@@ -8,10 +8,7 @@ import {
   MAX_PRICE_ADJUSTMENT_C,
   type PriceAdjustmentKind,
 } from '../packages/shared-domain/src/settings/priceOptimization';
-import {
-  readTemperatureControlModes,
-  type TemperatureControlMode,
-} from '../packages/shared-domain/src/settings/temperatureControl';
+import type { TemperatureControlMode } from '../packages/shared-domain/src/settings/temperatureControl';
 import type { FlowCardDeps } from './registerFlowCards';
 import { buildDeviceAutocompleteOptions } from './deviceArgs';
 import {
@@ -226,10 +223,9 @@ function readPriceAdjustmentKind(args: unknown): PriceAdjustmentKind {
 }
 
 function readTemperatureControlModeArg(args: unknown): TemperatureControlMode {
-  const raw = readFlowStringArg(args, 'choice');
-  const mode = readTemperatureControlModes({ choice: raw })?.choice;
-  if (!mode) throw new Error('Choose what happens when the temperature changes outside PELS.');
-  return mode;
+  const choice = readFlowStringArg(args, 'choice');
+  if (choice === 'mode' || choice === 'external' || choice === 'update_mode') return choice;
+  throw new Error('Choose what happens when the temperature changes outside PELS.');
 }
 
 function logSettingSaved(
