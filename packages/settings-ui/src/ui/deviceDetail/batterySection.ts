@@ -62,10 +62,9 @@ const syncDrivableRows = (drivable: boolean): void => {
  * Managed and Power-limit control switches are the shared ones, moved in by
  * the section layout; only the Power-limit hint changes with the kind.
  *
- * A battery PELS cannot drive has no Power-limit control and its place
- * protects nothing, so both rows are hidden; its status card already says
- * why (`resolveBatteryUndrivableLine`). Every other page gets the switch row
- * back. A battery PELS drives through its app's Flow actions also offers the
+ * A watch-only battery uses its status card to explain what PELS can see
+ * (`resolveBatteryUndrivableLine`). Hide the Power-limit control and priority
+ * rows on that page. A battery PELS drives through Flow actions also offers the
  * owner's Homey API key here (`batteryApiKey.tsx`).
  */
 export const renderDeviceDetailBattery = (device: SettingsUiDeviceDetailItem | null): void => {
@@ -91,12 +90,12 @@ export const renderDeviceDetailBattery = (device: SettingsUiDeviceDetailItem | n
 };
 
 /**
- * What the battery's place means, true for where it is: only last in the list
- * does it cover the whole house before any device is limited, and only with
- * Power-limit control on does its place protect anything at all. With no power
- * limit in force its place decides only when it gets spare solar, so the hint
- * says that; until the limits have been read it names the limit too, as
- * `resolveBatteryManagedHint` does.
+ * What the battery's place means. Its place in the list decides when it gets
+ * spare solar; holding a power limit uses available battery power before any
+ * device is limited, wherever it sits. With no power limit in force its place
+ * decides only when it gets spare solar, so the hint says that; until the
+ * limits have been read it names the limit too, as `resolveBatteryManagedHint`
+ * does.
  */
 export const resolveBatteryPriorityHint = (
   position: { rank: number; total: number },
@@ -113,9 +112,8 @@ export const resolveBatteryPriorityHint = (
       ? 'Last in the list, it stores the spare solar the devices above it leave.'
       : 'It stores spare solar before the devices below it get any.';
   }
-  return position.rank === position.total
-    ? 'Last in the list, it covers the whole house before any device is limited.'
-    : 'Devices below it are limited first, so it protects only those above it.';
+  return 'Your priority order decides when the battery gets spare solar. '
+    + 'When your home needs help holding its power limit, PELS uses available battery power before limiting devices.';
 };
 
 /**
