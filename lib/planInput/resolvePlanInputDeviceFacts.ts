@@ -135,7 +135,9 @@ const resolveSteppedPlanInputFields = (
 /** Resolve configuration and observation into the facts used by plan input. */
 function resolveLastResortSetup(source: PlanInputProjectionSource, device: ToPlanDeviceInput) {
   const maximumW = source.deviceControl.lastResortDevices?.[device.id];
-  if (maximumW === undefined || device.temperature !== undefined || device.isBatteryOrSolar
+  // The grant is for the switch. A setpoint on the same device follows the
+  // temperature logic, which needs no command authority, so it does not exclude it.
+  if (maximumW === undefined || device.isBatteryOrSolar
     || isEvDevice(device) || isSteppedLoadSnapshot(device)) return undefined;
   const observation = device.binaryControlObservation;
   return {
