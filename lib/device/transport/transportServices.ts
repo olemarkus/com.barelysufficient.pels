@@ -178,17 +178,17 @@ export class RealtimeIngestService {
   }
 
   handleCapabilityUpdate(
-    homeyDeviceId: string, reportedCapabilityId: string, value: unknown, transactionId: string | undefined,
+    homeyDeviceId: string, reportedCapabilityId: string, reportedValue: unknown, transactionId: string | undefined,
   ): void {
     // Classified once per Homey event, under the Homey device and capability PELS
     // wrote: whatever the adapter derives from PELS's echo is PELS's echo too.
     const echoed = this.observationBridge.state.ownWrites.takeEcho(homeyDeviceId, reportedCapabilityId, transactionId);
     const pelsEcho = echoed !== undefined;
-    // The view the report belongs to, and the capability as it reads it (`projectRead`).
+    // The view the report belongs to, and the capability and value as it reads them (`projectRead`).
     const source = this.reader.snapshotStore.getLastAcceptedRawDevice(homeyDeviceId);
-    const { deviceId, capabilityId } = source
-      ? getDeviceAdapter(source).routeReport(source, reportedCapabilityId)
-      : { deviceId: homeyDeviceId, capabilityId: reportedCapabilityId };
+    const { deviceId, capabilityId, value } = source
+      ? getDeviceAdapter(source).routeReport(source, reportedCapabilityId, reportedValue)
+      : { deviceId: homeyDeviceId, capabilityId: reportedCapabilityId, value: reportedValue };
     if (this.discardStaleSwitchEcho(deviceId, capabilityId, echoed)) return;
     if (echoed !== undefined && this.reader.shouldTrackRealtimeDevice(deviceId)) {
       this.observationProducers.temperature.observeTimedOutEcho(deviceId, echoed.transactionId, Date.now());

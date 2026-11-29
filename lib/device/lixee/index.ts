@@ -24,7 +24,7 @@ export const lixeeZlinkyAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isZlinky,
   projectRead: (device) => [projectPhaseNames(device, STANDARD_BY_VENDOR)],
-  routeReport: (device, capabilityId) => ({
-    deviceId: device.id, capabilityId: standardPhaseName(device, STANDARD_BY_VENDOR, capabilityId),
+  routeReport: (device, capabilityId, value) => ({
+    deviceId: device.id, capabilityId: standardPhaseName(device, STANDARD_BY_VENDOR, capabilityId), value,
   }),
 };

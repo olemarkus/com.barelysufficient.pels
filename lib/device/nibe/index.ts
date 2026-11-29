@@ -64,8 +64,8 @@ export const nibeMyUplinkAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isNibePump,
   projectRead: (device) => [projectRoomPair(device)],
-  routeReport: (device, capabilityId) => ({
-    deviceId: device.id, capabilityId: reportedRoomCapabilityId(device, capabilityId),
+  routeReport: (device, capabilityId, value) => ({
+    deviceId: device.id, capabilityId: reportedRoomCapabilityId(device, capabilityId), value,
   }),
   capabilityWrite: writeRoomSetpoint,
 };

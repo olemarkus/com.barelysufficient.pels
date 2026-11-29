@@ -109,13 +109,13 @@ function projectStiebelRead(device: HomeyDeviceLike): readonly HomeyDeviceLike[]
 }
 
 /** `device` is the accepted room view: it still declares the hot-water pair whenever the split applies. */
-function routeStiebelReport(device: HomeyDeviceLike, capabilityId: string): CapabilityRoute {
+function routeStiebelReport(device: HomeyDeviceLike, capabilityId: string, value: unknown): CapabilityRoute {
   const pair = declaredWarmWaterPair(device);
-  if (!pair) return { deviceId: device.id, capabilityId };
+  if (!pair) return { deviceId: device.id, capabilityId, value };
   const hotWaterCapability = hotWaterRenames(pair)[capabilityId];
   return hotWaterCapability === undefined
-    ? { deviceId: device.id, capabilityId: roomReportName(device, capabilityId) }
-    : { deviceId: `${device.id}${HOT_WATER_SUFFIX}`, capabilityId: hotWaterCapability };
+    ? { deviceId: device.id, capabilityId: roomReportName(device, capabilityId), value }
+    : { deviceId: `${device.id}${HOT_WATER_SUFFIX}`, capabilityId: hotWaterCapability, value };
 }
 
 /**

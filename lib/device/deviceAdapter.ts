@@ -62,8 +62,8 @@ export type ChargingCurrentBinding = {
 
 export type CapabilityWrite = { capabilityId: string; value: unknown };
 export type CapabilityUpdate = CapabilityWrite;
-/** A live report's view and capability as that view reads it (`DeviceAdapter.routeReport`). */
-export type CapabilityRoute = { deviceId: string; capabilityId: string };
+/** A live report's view, and its capability and value as that view reads them (`DeviceAdapter.routeReport`). */
+export type CapabilityRoute = { deviceId: string; capabilityId: string; value: unknown };
 export type AdapterSnapshot = Pick<TransportDeviceSnapshot,
   'controlAdapter' | 'capabilities' | 'binaryControl' | 'evChargingState' | 'reportedStepId' | 'steppedLoadProfile'
   | 'automaticPowerControl'>;
@@ -342,10 +342,10 @@ export type DeviceAdapter = {
   projectRead(device: HomeyDeviceLike): readonly HomeyDeviceLike[];
   /**
    * Where a live report for the Homey device belongs: which view, and the
-   * capability as that view names it. `device` is the accepted read of the
-   * first view, the one that keeps the Homey id.
+   * capability and value as that view reads them. `device` is the accepted read
+   * of the first view, the one that keeps the Homey id.
    */
-  routeReport(device: HomeyDeviceLike, capabilityId: string): CapabilityRoute;
+  routeReport(device: HomeyDeviceLike, capabilityId: string, value: unknown): CapabilityRoute;
   /**
    * The device's own capability for a write PELS requests on a view by its
    * standard name, for every write that is not the binary switch: the inverse

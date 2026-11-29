@@ -38,5 +38,7 @@ export const nousEnergyMonitorAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isD4z,
   projectRead: (device) => [projectD4zPhases(device)],
-  routeReport: (device, capabilityId) => ({ deviceId: device.id, capabilityId: routeD4zReport(device, capabilityId) }),
+  routeReport: (device, capabilityId, value) => ({
+    deviceId: device.id, capabilityId: routeD4zReport(device, capabilityId), value,
+  }),
 };
