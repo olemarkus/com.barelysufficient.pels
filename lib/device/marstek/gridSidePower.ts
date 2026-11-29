@@ -21,10 +21,11 @@ import type { CapabilityValue, HomeyDeviceLike } from '../../utils/types';
  * the published one times its factor. A raw port value is positive while the
  * battery delivers power, as Marstek's own Open API example reads (100 W on
  * the grid port of a 98 % battery in Auto mode); PELS's sign is positive while
- * charging, so the battery's power is the raw sum negated. If that reading of
- * the sign is ever wrong, the battery's power moves opposite to the
- * whole-home meter on PELS's first command, and verification turns control
- * off (`battery_control_sign_inverted`).
+ * charging, so the battery's power is the raw sum negated. A Venus E 3.0
+ * charging at full power has been seen publishing +2491 W on the grid port with
+ * the default factor, which agrees. If a battery ever reads the other way, its
+ * read power does not follow PELS's setpoint: verification releases it as not
+ * responding and re-probes after 15, 30, then every 60 minutes.
  *
  * The read keeps a battery power the app does publish, and derives one only
  * while `measure_power` has no value. A derived read names the on-grid port
@@ -38,7 +39,27 @@ const OFFGRID = 'measure_power_offgrid';
 const ONGRID_FACTOR = 'factor_ongrid_power';
 const OFFGRID_FACTOR = 'factor_offgrid_power';
 
-type Port = { publishedW: number; factor: number };
+/** A port's raw power as the battery reports it: positive while the battery delivers. */
+type Port = { rawW: number };
+
+/**
+ * The battery's Open API reports each port as an unsigned 16-bit number, so a
+ * small negative power arrives wrapped: an off-grid port drawing 11 W has been
+ * seen published as -65525 W (raw 65525). A raw value in the upper half of the
+ * 16-bit range is that wrap.
+ */
+const UINT16_SPAN = 65_536;
+const INT16_MAX = 32_767;
+/**
+ * The most a Venus port carries is 2500 W. Anything past this bound, after the
+ * wrap is undone, is a reading the battery could not have made: the port has no
+ * reading rather than a wrong one.
+ */
+const MAX_PORT_W = 5_000;
+
+const unwrap16 = (raw: number): number => (
+  Number.isInteger(raw) && raw > INT16_MAX && raw < UINT16_SPAN ? raw - UINT16_SPAN : raw
+);
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -47,25 +68,26 @@ const factorOf = (device: HomeyDeviceLike, settingId: string): number | undefine
   return finite(factor) && factor !== 0 ? factor : undefined;
 };
 
+/** The published value times the app's factor is the raw value; a wrapped raw value is unwrapped. */
 const portOf = (device: HomeyDeviceLike, settingId: string, publishedW: unknown): Port | undefined => {
   const factor = factorOf(device, settingId);
-  return finite(publishedW) && factor !== undefined ? { publishedW, factor } : undefined;
+  if (!finite(publishedW) || factor === undefined) return undefined;
+  const rawW = unwrap16(publishedW * factor);
+  return Math.abs(rawW) <= MAX_PORT_W ? { rawW } : undefined;
 };
 
 /**
  * The off-grid port as a read declares it: absent counts as 0 W, a declared
- * port without a reading (or without its factor) leaves the battery's power
- * unknown.
+ * port without a usable reading (or without its factor) leaves the battery's
+ * power unknown.
  */
 const offGridPortOf = (device: HomeyDeviceLike): Port | 'unknown' => {
-  if (!device.capabilities.includes(OFFGRID)) return { publishedW: 0, factor: 1 };
+  if (!device.capabilities.includes(OFFGRID)) return { rawW: 0 };
   return portOf(device, OFFGRID_FACTOR, device.capabilitiesObj[OFFGRID]?.value) ?? 'unknown';
 };
 
 /** PELS's sign: positive while charging. `0` rather than `-0` for an idle battery. */
-const batteryPowerW = (onGrid: Port, offGrid: Port): number => (
-  0 - (onGrid.publishedW * onGrid.factor + offGrid.publishedW * offGrid.factor)
-);
+const batteryPowerW = (onGrid: Port, offGrid: Port): number => 0 - (onGrid.rawW + offGrid.rawW);
 
 const laterEntry = (
   first: CapabilityValue<unknown>,

@@ -113,6 +113,37 @@ describe('Marstek Venus power read from its AC ports', () => {
     expect(parsed.batteryPower?.signedW).toBe(-600);
   });
 
+  it('undoes a wrapped off-grid port, as a charging Venus E 3.0 reported it', async () => {
+    // Charging at full power: grid port +2491 W, off-grid port published -65525 W
+    // (raw 65525, an unsigned 16-bit -11 W).
+    const parsed = await parse(venus({ onGridW: 2491, offGridW: -65525 }));
+
+    expect(parsed.batteryPower?.signedW).toBe(2502);
+  });
+
+  it('undoes a wrapped on-grid port the same way', async () => {
+    // Raw 65036 is -500 W: the battery takes 500 W from the grid port.
+    const parsed = await parse(venus({ onGridW: -65036 }));
+
+    expect(parsed.batteryPower?.signedW).toBe(500);
+  });
+
+  it('reads no battery power from a port beyond what a Venus can carry', async () => {
+    const parsed = await parse(venus({ onGridW: 9000 }));
+
+    expect(parsed.batteryPower).toBeUndefined();
+  });
+
+  it('keeps the last battery power through a live report beyond what a Venus can carry', async () => {
+    const transport = createTestDeviceTransport(homeyMock, loggerMock);
+    await initWithLiveFeed(transport);
+    await seedTransportDevices(transport, [venus({ onGridW: 600 })]);
+
+    await emitCapability('venus', 'measure_power_ongrid', 40_000);
+
+    expect(transport.getSnapshotByDeviceId('venus')?.batteryPower?.signedW).toBe(600);
+  });
+
   it('keeps the battery power the app does publish', async () => {
     const parsed = await parse(venus({ measurePowerW: 1200, onGridW: -900 }));
 
