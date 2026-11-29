@@ -37,8 +37,8 @@ export class DeviceHomeySdk {
   constructor(
     private readonly homey: Homey.App,
     private readonly logger: Logger,
-    private readonly onDeviceUpdate: (device: HomeyDeviceLike) => void,
-    private readonly onCapabilityUpdate: CapabilityUpdateCallback,
+    onDeviceUpdate: (device: HomeyDeviceLike) => void,
+    onCapabilityUpdate: CapabilityUpdateCallback,
     private readonly onDeviceInventoryChanged: () => Promise<void>,
     options: Parameters<typeof createExternalTemperatureSensors>[0],
   ) {
