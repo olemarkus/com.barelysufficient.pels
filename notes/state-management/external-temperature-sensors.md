@@ -1,0 +1,54 @@
+# External temperature sensors
+
+An on/off load with no setpoint of its own, such as a heater behind a relay,
+can be given a room sensor under **External sensors** (`device_temperature_sources`).
+PELS then runs the load as a thermostat on the sensor's reading.
+
+## One owner, at the Homey edge
+
+`lib/device/transport/externalTemperatureSensors.ts` sits where Homey's device
+reads, realtime events and writes enter transport (`DeviceHomeySdk` and
+`DeviceWriteService.sendCapabilityWrite`). Above that edge the load is an
+ordinary thermostat. Plan input, the planner, the executor, the actuator and the
+settings UI's device page carry no fact about the binding, so temperature per
+mode, price response, limiting by setback or by turning off, boost, smart tasks
+and learning all treat it as they treat any thermostat.
+
+The owner presents the bound load with:
+
+- class `thermostat`;
+- `measure_temperature` from the sensor, with the sensor's own timestamp. A
+  realtime sensor report is forwarded as a report on the load;
+- `onoff` and `target_temperature` held by PELS, each dated when it was last
+  set, and kept across restarts in the userdata database
+  (`virtualThermostatStore.ts`). It is regenerable state: a lost row restarts
+  the thermostat in the relay's state at 21 °C, and the plan writes the mode
+  target again;
+- the load's own `measure_power` and `meter_power`. Its other capabilities and
+  its real `onoff` are hidden;
+- `available` only while both the load and the sensor are available.
+
+A transport write to the load's `onoff` or `target_temperature` is taken by the
+owner (`takesWrite`). The owner saves the value and sends Homey's echo itself,
+with the write's transaction id, before the write answers, as Homey does. The
+existing echo and confirmation path therefore settles it.
+
+## The relay loop
+
+The owner switches the real relay with a plain Homey write carrying its own
+transaction id. The relay is on below the target by 0.5 °C, off at the target,
+and as it was in between (`resolveRelaySwitch`). It is off while the thermostat
+is off or the sensor reports no reading. The loop runs on every sensor reading,
+thermostat write, relay report and full read. A failed relay write is retried on
+the next of these.
+
+The relay's echo of the owner's own switch is recognised by its transaction id,
+even when it arrives after the write answered. Any other report of the relay's
+`onoff` is a switch from elsewhere, and the thermostat turns on or off with it,
+so external-off handling works as for any thermostat.
+
+Owner rulings (2026-11-29): an unavailable sensor turns the relay off; a relay
+switched elsewhere turns the thermostat on or off; the band is fixed at 0.5 °C.
+
+While PELS is not running, nothing switches the relay. On start, the first full
+read evaluates every thermostat again.

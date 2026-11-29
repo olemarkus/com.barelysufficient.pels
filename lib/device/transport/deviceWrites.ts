@@ -27,6 +27,7 @@ import { resolveHomeyHttpStatusCode } from '../../utils/homeyHttpStatusError';
 import { isSteppedLoadOffStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import { logEvCapabilityAccepted, logEvCapabilityRequest } from '../managerControl';
 import { hasRestClient, setRawCapabilityValue } from './managerHomeyApi';
+import type { ExternalTemperatureSensors } from './externalTemperatureSensors';
 import { recordLocalWriteObservation } from './managerObservation';
 import { isNativeSteppedLoadControlEnabled, type CapabilityWrite } from '../nativeSteppedLoadWiring';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
@@ -122,6 +123,7 @@ export class DeviceWriteService {
     private readonly getFlowTriggerCard: (cardId: string) => SteppedLoadFlowTriggerCard | undefined,
     private readonly dispatchObservedStateForDevice: (deviceId: string, capabilityId?: string) => void,
     private readonly answerTimes: Pick<WriteAnswerTimes, 'timeWrite' | 'kindOf'>,
+    private readonly externalTemperature: Pick<ExternalTemperatureSensors, 'takesWrite' | 'write'>,
   ) {}
 
   private requiresAdapterControl(deviceId: string): boolean {
@@ -573,7 +575,10 @@ export class DeviceWriteService {
   private async sendCapabilityWrite(
     deviceId: string, homeyDeviceId: string, write: CapabilityWrite, transactionId: string, kind: WriteAnswerKind,
   ): Promise<void> {
-    const failure = await this.answerTimes.timeWrite(deviceId, kind, () => setRawCapabilityValue(
+    // A thermostat on an external sensor takes its own setpoint and switch.
+    const send = this.externalTemperature.takesWrite(homeyDeviceId, write.capabilityId)
+      ? this.externalTemperature.write.bind(this.externalTemperature) : setRawCapabilityValue;
+    const failure = await this.answerTimes.timeWrite(deviceId, kind, () => send(
       homeyDeviceId, write.capabilityId, write.value, transactionId,
     )).then(() => null, (error: unknown) => ({ error }));
     try {

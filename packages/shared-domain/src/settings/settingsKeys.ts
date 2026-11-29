@@ -46,6 +46,7 @@ export const MODE_CATALOG_INITIALIZED = 'mode_catalog_initialized';
 export const DEVICE_POWER_SOURCES = 'device_power_sources';
 export const LAST_RESORT_DEVICES = 'last_resort_devices';
 export const DEVICE_BINARY_SWITCHES = 'device_binary_switches';
+export const DEVICE_TEMPERATURE_SOURCES = 'device_temperature_sources';
 export const MANAGED_DEVICES = 'managed_devices';
 export const CONTROLLABLE_DEVICES = 'controllable_devices';
 export const BUDGET_EXEMPT_DEVICES = 'budget_exempt_devices';

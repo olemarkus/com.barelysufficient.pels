@@ -280,6 +280,16 @@ The socket must report power, be in the same home as the device, and not be mana
 
 If the socket stops reporting, PELS stops limiting the device until the socket reports again. When you remove a device from Homey, PELS clears its setup, and its socket becomes free for another device.
 
+### Run an on/off heater on a room sensor {#room-sensor}
+
+A heater behind a plain relay, such as a panel heater on a relay module or waterborne heating on a Shelly, has an on/off switch but no thermostat. PELS can run it as a thermostat on a temperature sensor in the room. Open the device in **Devices**, expand **External sensors**, and choose the sensor under **Room temperature sensor**. Press **Save**. If the device is not in **Devices** yet, add it first through **Needs setup** (see [Set up a device that needs a meter or switch](#add-a-device)).
+
+The field is offered for a device with an on/off switch and no temperature target of its own. Any other device in the same home that reports a temperature can be its sensor, and one sensor can serve several heaters.
+
+From then on the device is a thermostat in PELS: it gets **Temperature per mode**, price response, boost and Smart tasks like any thermostat. PELS turns the relay on when the room is more than 0.5 °C below the target and off when it reaches the target. When PELS limits the device, it lowers the target or turns the thermostat off, as for any thermostat. Turning the relay on or off in Homey, from a Flow or on the device turns the thermostat on or off with it.
+
+While the sensor is unavailable, PELS keeps the relay off and the device's card shows it as unavailable. Switching happens inside PELS, so while PELS is not running, during an app update for example, the relay stays as it was. Choose **None** to stop: the device is an on/off device again.
+
 ### Choose which switch PELS uses {#on-off-control}
 
 Some devices have more than one on/off switch, such as a spa with a main switch and a separate heating switch. For such a device, **Setup** shows **On/off control** after **Control model**. Choose the switch and press **Save**. PELS then limits the device with that switch and leaves the others alone. **Default** uses the device's standard switch.

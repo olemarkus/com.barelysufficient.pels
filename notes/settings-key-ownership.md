@@ -133,6 +133,15 @@ ID. A socket ID chooses another device's live watts. An entry with value
 `ExternalDevicePower` resolves socket eligibility and links observations.
 See [external device power](state-management/external-device-power.md).
 
+`device_temperature_sources` maps a device ID to the ID of the room sensor PELS
+runs that on/off device on as a thermostat. One sensor may serve several
+devices; a device with a sensor is never itself a sensor. The settings UI writes
+the map and `DeviceControlSettings` retains its accepted generation.
+`ExternalTemperatureSensors` (device transport) presents the device as a
+thermostat and switches its relay. The thermostat's own on/off and target are
+runtime state in the userdata database (`virtualThermostatStore.ts`), not
+settings. See [external temperature sensors](state-management/external-temperature-sensors.md).
+
 `device_power_history_import` carries an explicit request and its correlated
 result for importing recent running power from an assigned socket. The
 device power history importer consumes live requests and publishes the result.
@@ -154,8 +163,8 @@ itself: it takes the configured relays from DeviceControlSettings
 (`readConfiguredLastResortDevices`), so a malformed write cannot hide relays the
 owner still holds, and it waits while that owner has accepted no read yet.
 
-The three device setup maps (`device_power_sources`, `last_resort_devices`,
-`device_binary_switches`) are also pruned by DeviceControlSettings: an entry
+The four device setup maps (`device_power_sources`, `last_resort_devices`,
+`device_binary_switches`, `device_temperature_sources`) are also pruned by DeviceControlSettings: an entry
 keyed by a device missing from Homey's full device list is removed, so a
 deleted or re-paired device stops reserving its metering socket. An entry whose
 socket is missing stays, so its device keeps showing the saved choice as

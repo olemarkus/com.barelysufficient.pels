@@ -26,6 +26,7 @@
  */
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { createRetainedPowerStore } from '../../lib/device/retainedPowerStore';
+import { createVirtualThermostatStore } from '../../lib/device/virtualThermostatStore';
 import { createDeviceEventStore } from '../../lib/diagnostics/deviceEventStore';
 import { createChargingFlowWritesStore } from '../../lib/flowApi/acceptedFlowConflictStore';
 import { vi } from 'vitest';
@@ -91,6 +92,7 @@ export const testParseSettings = (settings: Partial<DeviceTransportOptions['sett
   getEvCarAssumedCarId: () => undefined,
   resolveEvCarCurrentLimits: () => ({ kind: 'unrestricted' }),
   resolveEvChargerCurrentLimits: () => ({ kind: 'unrestricted' }),
+  deviceTemperatureSources: {},
   ...settings,
 });
 
@@ -189,7 +191,8 @@ export function createTestDeviceTransport(
   // reading as "caller injected nothing" — a transport that throws on its first
   // dispatch AND a subscribe helper attached to an emitter nothing reaches.
   const {
-    observedStateDispatcher: injected, retainedPowerStore, acceptedFlowWrites, deviceJournal, ...rest
+    observedStateDispatcher: injected, retainedPowerStore, acceptedFlowWrites, deviceJournal,
+    virtualThermostatStore, ...rest
   } = options ?? {};
   const onDeviceInventoryRefreshed = options?.onDeviceInventoryRefreshed ?? (() => undefined);
   const onSnapshotMutated = options?.onSnapshotMutated ?? (() => undefined);
@@ -199,6 +202,8 @@ export function createTestDeviceTransport(
   const flowWrites = acceptedFlowWrites
     ?? createChargingFlowWritesStore(openUserdataDatabase(IN_MEMORY_DATABASE));
   const journal = deviceJournal ?? createDeviceEventStore(openUserdataDatabase(IN_MEMORY_DATABASE));
+  const thermostats = virtualThermostatStore
+    ?? createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE));
   const owners = testTransportOwners(inputs);
   const externalPower = rest.externalPower ?? {
     settings: { devicePowerSources: {}, managedDevices: {}, isMeteringSocketReserved: () => false,
@@ -217,6 +222,7 @@ export function createTestDeviceTransport(
       retainedPowerStore: store,
       acceptedFlowWrites: flowWrites,
       deviceJournal: journal,
+      virtualThermostatStore: thermostats,
     });
   }
   const emitter = new ObservedStateEmitter();
@@ -230,6 +236,7 @@ export function createTestDeviceTransport(
     retainedPowerStore: store,
     acceptedFlowWrites: flowWrites,
     deviceJournal: journal,
+    virtualThermostatStore: thermostats,
   });
   emitterByTransport.set(transport, emitter);
   return transport;

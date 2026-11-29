@@ -14,6 +14,7 @@ import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDevic
 import { createSelectOption } from './materialSelectOption.ts';
 import type { MaterialSelectOptionElement } from './components.ts';
 import { persistDeviceSetup, type SetupDraft } from './devicePowerSetupWrites.ts';
+import { refreshDeviceTemperatureSetup, renderDeviceTemperatureSetup } from './deviceTemperatureSetup.ts';
 import {
   buildDevicePowerSetupForm, readSetupFields, renderSourceChangeNotice, setupControl,
   type SetupFields, type SetupPart, type SetupSelect,
@@ -25,15 +26,11 @@ export const acceptDevicePowerSetup = (read: DevicePowerSetupRead | undefined): 
   if (read) entries = read.devices;
 };
 
-const findSetupEntry = (id: string): DevicePowerSetupEntry | undefined => (
-  entries.find((entry) => entry.id === id)
-);
+const findSetupEntry = (id: string): DevicePowerSetupEntry | undefined => entries.find((entry) => entry.id === id);
 
 export const readDeviceSetupEntries = (): readonly DevicePowerSetupEntry[] => entries;
 
-const companionTarget = (entry: DevicePowerSetupEntry | undefined) => (
-  entry?.usedBy
-);
+const companionTarget = (entry: DevicePowerSetupEntry | undefined) => entry?.usedBy;
 
 export const devicePowerSetupHint = (deviceId: string): string | null => {
   const entry = findSetupEntry(deviceId);
@@ -547,6 +544,7 @@ export function renderDevicePowerSetup(actions: GuidedDeviceSetupActions): void 
   guidedActions = actions;
   refreshDeviceSetup = async () => { await actions.refresh(); };
   devicePageContainers().forEach((container) => setupForms.get(container)?.render());
+  refreshDeviceTemperatureSetup();
   const dialog = document.querySelector<MdDialog>('#device-power-setup');
   if (dialog?.open) setupForms.get(dialog)?.render();
 }
@@ -563,4 +561,5 @@ export function renderDeviceDetailPowerSetup(deviceId: string | undefined): void
     const container = document.getElementById(id);
     if (container) formFor(container, [part])?.show(deviceId);
   }
+  renderDeviceTemperatureSetup(deviceId, findSetupEntry, () => refreshDeviceSetup());
 }

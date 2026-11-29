@@ -1,0 +1,173 @@
+import Homey from 'homey';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { getLogger } from '../../lib/logging/logger';
+import { createTestDeviceTransport, initWithLiveFeed, seedTransportDevices } from '../helpers/deviceTransportHarness';
+import { emitCapability, emitDeviceUpdate, settleLiveFeed } from '../helpers/liveFeedSocketHarness';
+import { mockHomeyInstance } from '../mocks/homey';
+import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
+import { createVirtualThermostatStore, type VirtualThermostatStore } from '../../lib/device/virtualThermostatStore';
+import type { HomeyDeviceLike, Logger } from '../../lib/utils/types';
+
+const logger: Logger = { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('devices') };
+const STAMP = '2026-11-29T06:00:00.000Z';
+const RELAY_ONOFF = 'manager/devices/device/relay/capability/onoff';
+
+// A panel heater behind a relay module that Homey lists as a light.
+const relay = (overrides: Partial<HomeyDeviceLike> = {}): HomeyDeviceLike => ({
+  ...HOMEY_DEVICE_FIELDS,
+  id: 'relay', name: 'Kitchen heater', class: 'light', virtualClass: null,
+  capabilities: ['onoff', 'dim', 'measure_power', 'meter_power'],
+  capabilitiesObj: {
+    onoff: { value: false, setable: true, getable: true, lastUpdated: STAMP },
+    dim: { value: 1, setable: true, lastUpdated: STAMP },
+    measure_power: { value: 0, lastUpdated: STAMP },
+    meter_power: { value: 120, lastUpdated: STAMP },
+  },
+  available: true, ready: true,
+  ...overrides,
+});
+
+const sensor = (temperature: number, overrides: Partial<HomeyDeviceLike> = {}): HomeyDeviceLike => ({
+  ...HOMEY_DEVICE_FIELDS,
+  id: 'sensor', name: 'Kitchen sensor', class: 'sensor', virtualClass: null,
+  capabilities: ['measure_temperature', 'measure_humidity'],
+  capabilitiesObj: {
+    measure_temperature: { value: temperature, lastUpdated: STAMP },
+    measure_humidity: { value: 40, lastUpdated: STAMP },
+  },
+  available: true, ready: true,
+  ...overrides,
+});
+
+let put: MockInstance;
+const relayWrites = (): unknown[] => put.mock.calls
+  .filter(([path]) => path === RELAY_ONOFF).map(([, body]) => (body as { value: unknown }).value);
+
+const start = async (devices: HomeyDeviceLike[], store?: VirtualThermostatStore) => {
+  const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
+    settings: { deviceTemperatureSources: { relay: 'sensor' } },
+  }, undefined, store ? { virtualThermostatStore: store } : undefined);
+  await initWithLiveFeed(transport);
+  await seedTransportDevices(transport, devices);
+  await settleLiveFeed();
+  return transport;
+};
+
+const on = { value: true, setable: true, getable: true, lastUpdated: STAMP };
+const heating = () => relay({ capabilitiesObj: { ...relay().capabilitiesObj, onoff: on } });
+
+describe('an on/off load on an external temperature sensor', () => {
+  beforeEach(() => {
+    put = vi.spyOn(mockHomeyInstance.api, 'put').mockResolvedValue(undefined);
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('reads as a thermostat with the sensor\'s temperature, the relay\'s power and its on/off', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({
+      deviceClass: 'thermostat', deviceType: 'temperature', available: true, binaryControl: { on: true },
+      temperature: { currentTemperature: 19, target: { value: 21 } }, measuredPowerSource: 'measure_power',
+      capabilities: ['measure_power', 'meter_power', 'onoff', 'target_temperature', 'measure_temperature'],
+    });
+    expect(relayWrites()).toEqual([]);
+  });
+
+  it('starts off when the relay is off, and leaves the relay off', async () => {
+    const transport = await start([relay(), sensor(19)]);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: false } });
+    expect(relayWrites()).toEqual([]);
+  });
+
+  it('switches the relay off at the target and on again below the band', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    await emitCapability('sensor', 'measure_temperature', 20.8);
+    expect(relayWrites()).toEqual([]);
+    await emitCapability('sensor', 'measure_temperature', 21);
+    expect(relayWrites()).toEqual([false]);
+    await emitCapability('sensor', 'measure_temperature', 20.6);
+    expect(relayWrites()).toEqual([false]);
+    await emitCapability('sensor', 'measure_temperature', 20.4);
+    expect(relayWrites()).toEqual([false, true]);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({
+      binaryControl: { on: true }, temperature: { currentTemperature: 20.4 },
+    });
+  });
+
+  it('takes PELS\'s setpoint and switch, writing only the relay', async () => {
+    const transport = await start([heating(), sensor(22)]);
+    expect(relayWrites()).toEqual([false]);
+    await transport.setCapability('relay', 'target_temperature', 23);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ temperature: { target: { value: 23 } } });
+    expect(relayWrites()).toEqual([false, true]);
+    await transport.setCapability('relay', 'onoff', false);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: false } });
+    expect(relayWrites()).toEqual([false, true, false]);
+    expect(put.mock.calls.some(([path]) => String(path).endsWith('/target_temperature'))).toBe(false);
+  });
+
+  it('turns the thermostat off and on with the relay when it is switched elsewhere', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    await emitCapability('relay', 'onoff', false);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: false } });
+    await emitCapability('relay', 'onoff', true);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
+    expect(relayWrites()).toEqual([]);
+  });
+
+  it('does not read its own relay switch as a switch from elsewhere', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    await emitCapability('sensor', 'measure_temperature', 21.5);
+    const [, body] = put.mock.calls.find(([path]) => path === RELAY_ONOFF) ?? [];
+    await emitCapability('relay', 'onoff', false, (body as { transactionId: string }).transactionId);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
+  });
+
+  it('does not read the relay\'s own report of the loop\'s switch as a switch from elsewhere', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    await emitCapability('sensor', 'measure_temperature', 21.5);
+    expect(relayWrites()).toEqual([false]);
+    await emitCapability('relay', 'onoff', false, 'device-report');
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
+    await emitCapability('sensor', 'measure_temperature', 20);
+    expect(relayWrites()).toEqual([false, true]);
+  });
+
+  it('turns the relay off and the thermostat unavailable while the sensor is unavailable', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    emitDeviceUpdate(sensor(19, { available: false }));
+    await settleLiveFeed();
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ available: false });
+    expect(relayWrites()).toEqual([false]);
+  });
+
+  it('keeps its setpoint across a restart', async () => {
+    const store = createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE));
+    const first = await start([heating(), sensor(19)], store);
+    await first.setCapability('relay', 'target_temperature', 18);
+    const second = await start([heating(), sensor(19)], store);
+    expect(second.getSnapshotByDeviceId('relay')).toMatchObject({ temperature: { target: { value: 18 } } });
+  });
+
+  it('leaves a device without a sensor as Homey lists it', async () => {
+    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger);
+    await initWithLiveFeed(transport);
+    await seedTransportDevices(transport, [relay({ class: 'socket' }), sensor(19)]);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ deviceType: 'onoff' });
+    expect(relayWrites()).toEqual([]);
+  });
+
+  it('offers the room sensors to an on/off device without a setpoint, and shows the chosen one', async () => {
+    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger);
+    await initWithLiveFeed(transport);
+    await seedTransportDevices(transport, [relay(), sensor(19)]);
+    const entry = transport.readDevicePowerSetup()?.devices.find(({ id }) => id === 'relay');
+    expect(entry).toMatchObject({
+      temperatureSourceId: null,
+      temperatureSensors: [{ id: 'sensor', name: 'Kitchen sensor', available: true, temperatureC: 19 }],
+    });
+    const bound = (await start([heating(), sensor(19)])).readDevicePowerSetup()?.devices
+      .find(({ id }) => id === 'relay');
+    expect(bound).toMatchObject({ temperatureSourceId: 'sensor' });
+  });
+});
