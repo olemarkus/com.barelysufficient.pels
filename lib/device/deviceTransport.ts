@@ -253,7 +253,7 @@ export class DeviceTransport {
             this.logger,
             this.handleRealtimeDeviceUpdate,
             this.handleRealtimeCapabilityUpdate,
-            () => this.refreshService.refreshInventory(),
+            () => this.refreshService.refreshInventory(), options,
         );
         // One key owner, and the two owners that run actions on it, shared by the reads and writes below.
         const actionOwners = createHomeyActionOwners(this.deviceSdk, this.snapshotStore, logger, options);
@@ -367,7 +367,7 @@ export class DeviceTransport {
             this.observationProducers,
             (cardId) => this.getFlowTriggerCard?.(cardId),
             (deviceId, capabilityId) => this.dispatchObservedStateForDevice(deviceId, capabilityId),
-            this.writeAnswerTimes,
+            this.writeAnswerTimes, this.deviceSdk.externalTemperature,
         );
     }
 
@@ -515,7 +515,7 @@ export class DeviceTransport {
         const configuration = this.runtimeConfiguration.get(deviceId);
         return configuration && this.runtimeConfiguration.currentLimits.describe(configuration, nowMs);
     }
-    readDevicePowerSetup() { return this.snapshotStore.externalPower?.readSetup(); }
+    readDevicePowerSetup() { return this.deviceSdk.externalTemperature.withSetup(this.snapshotStore); }
 
     refreshExternalDevicePowers(): void { this.refreshService.requestDependentInventoryRefresh('ownership'); }
 

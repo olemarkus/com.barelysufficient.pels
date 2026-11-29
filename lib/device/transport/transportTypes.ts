@@ -8,6 +8,7 @@ import type { BatteryManagedRead } from '../../ports/batteryControlOwner';
 import type { AcceptedFlowConflictSlice } from '../../flowApi/acceptedFlowConflictStore';
 import type { FlowCapabilityWrites } from '../../flowApi/userFlows';
 import type { RetainedPowerStore } from '../retainedPowerStore';
+import type { VirtualThermostatStore } from '../virtualThermostatStore';
 /**
  * Public type contracts + pure helpers for the `DeviceTransport` leaf and its
  * homey-free collaborator modules. Extracted from `deviceTransport.ts` so the
@@ -142,6 +143,11 @@ export type DeviceTransportOptions = {
      * off can lose its power reading for good. Wiring builds it on the userdata
      * database; specs build it on an in-memory one through the harness.
      */
+    /**
+     * What PELS holds for each on/off load it runs as a thermostat on an external
+     * sensor (`virtualThermostatStore.ts`), kept across a restart.
+     */
+    virtualThermostatStore: VirtualThermostatStore;
     retainedPowerStore: RetainedPowerStore;
     /**
      * The Flow writes the charging-current routes last accepted, kept across a
@@ -152,6 +158,7 @@ export type DeviceTransportOptions = {
     /** The owner's per-device configuration (`DeviceControlSettings`). */
     settings: DeviceParseSettings & Pick<
       DeviceControlSettings, 'resolveEvCarCurrentLimits' | 'resolveEvChargerCurrentLimits' | 'deviceStartPolicies'
+      | 'deviceTemperatureSources'
     > & Partial<Pick<DeviceControlSettings,
       'getBinarySwitchSelection' | 'getBinarySwitchRevision' | 'isBinarySwitchWriteCurrent'
       | 'lastResortDevices' | 'isManaged'>>;

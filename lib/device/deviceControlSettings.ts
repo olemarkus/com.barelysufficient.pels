@@ -1,6 +1,6 @@
 import {
-  DeviceBinarySwitchSettings, pruneDeviceSetupForMissingDevices, readDevicePowerSources,
-  type ConfiguredLastResortDevicesRead, type DevicePowerSources, type LastResortDevices,
+  DeviceBinarySwitchSettings, pruneDeviceSetupForMissingDevices, readDevicePowerSources, readTemperatureSourcesSetting,
+  type ConfiguredLastResortDevicesRead, type DevicePowerSources, type DeviceTemperatureSources, type LastResortDevices,
 } from './deviceSetupSettings';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { normalizeEvChargingSessionSmoothingSettings, type EvChargingSessionSmoothingSettings }
@@ -102,6 +102,7 @@ type BooleanMap = Readonly<Record<string, boolean>>;
 type DeviceControlMaps = {
   readonly managed: BooleanMap;
   readonly powerSources: DevicePowerSources;
+  readonly temperatureSources: DeviceTemperatureSources;
   readonly managedFilterActive: boolean;
   readonly budgetExempt: BooleanMap;
   readonly phaseConnections: Readonly<Record<string, DevicePhaseConnection>>;
@@ -205,7 +206,7 @@ export type DeviceControlSettingsRead = Pick<DeviceControlSettings,
 export class DeviceControlSettings {
   private maps: DeviceControlMaps = {
     managed: {},
-    powerSources: {},
+    powerSources: {}, temperatureSources: {},
     managedFilterActive: false,
     budgetExempt: {},
     phaseConnections: {},
@@ -247,6 +248,8 @@ export class DeviceControlSettings {
   /** The runtime-held Power-limit control map (`controllable_devices`), the one the planner reads. */
   get controllableDevices(): BooleanMap { return this.powerLimitSettings.controllable; }
   get devicePowerSources(): DevicePowerSources { return this.maps.powerSources; }
+  /** The room sensor PELS runs each on/off load on as a thermostat (`device_temperature_sources`). */
+  get deviceTemperatureSources(): DeviceTemperatureSources { return this.maps.temperatureSources; }
   get lastResortDevices(): LastResortDevices { return this.binarySwitchSettings.lastResortDevices; }
   isLastResortConfigured(deviceId: string): boolean { return Object.hasOwn(this.lastResortDevices, deviceId); }
   /** The configured relays, or `unavailable` while no read of the setting has been accepted. */
@@ -435,6 +438,7 @@ export class DeviceControlSettings {
     this.maps = {
       managed,
       powerSources,
+      temperatureSources: readTemperatureSourcesSetting(settings, current.temperatureSources),
       managedFilterActive,
       budgetExempt: keep(settings.get(BUDGET_EXEMPT_DEVICES), isBooleanMap, current.budgetExempt),
       phaseConnections: readPhaseConnections(settings.get(DEVICE_PHASE_CONNECTIONS), current.phaseConnections),

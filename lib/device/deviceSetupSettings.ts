@@ -1,6 +1,6 @@
 import type { SettingsPort } from '../ports/homeyRuntime';
 import {
-  DEVICE_BINARY_SWITCHES, DEVICE_POWER_SOURCES, LAST_RESORT_DEVICES, MANAGED_DEVICES,
+  DEVICE_BINARY_SWITCHES, DEVICE_POWER_SOURCES, DEVICE_TEMPERATURE_SOURCES, LAST_RESORT_DEVICES, MANAGED_DEVICES,
 } from '../utils/settingsKeys';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import type { ConfiguredLastResortDevicesRead } from '../ports/configuredLastResortDevices';
@@ -12,6 +12,11 @@ import { readDeviceBinarySwitches, type DeviceBinarySwitches }
 
 export { readDevicePowerSources, type DevicePowerSources }
   from '../../packages/shared-domain/src/settings/devicePowerSources';
+import { readDeviceTemperatureSources, type DeviceTemperatureSources }
+  from '../../packages/shared-domain/src/settings/deviceTemperatureSources';
+
+export { readDeviceTemperatureSources, type DeviceTemperatureSources }
+  from '../../packages/shared-domain/src/settings/deviceTemperatureSources';
 
 import { readLastResortDevices, type LastResortDevices }
   from '../../packages/shared-domain/src/settings/lastResortDevices';
@@ -135,12 +140,30 @@ export class DeviceBinarySwitchSettings {
   }
 }
 
+/**
+ * The accepted `device_temperature_sources` map: a never-written key is none,
+ * and a read that is not the map keeps `current`.
+ */
+export function readTemperatureSourcesSetting(
+  settings: SetupSettingsPort, current: DeviceTemperatureSources,
+): DeviceTemperatureSources {
+  try {
+    const value = settings.get(DEVICE_TEMPERATURE_SOURCES);
+    const sources = readDeviceTemperatureSources(value);
+    if (sources) return sources;
+    const known = readSettingsKeyList(settings);
+    if (value == null && known.status === 'resolved' && !known.keys.includes(DEVICE_TEMPERATURE_SOURCES)) return {};
+  } catch { /* Keep the accepted sensors on an unreadable setting. */ }
+  return current;
+}
+
 type SetupMapReader = (value: unknown) => Readonly<Record<string, unknown>> | undefined;
 
 const DEVICE_SETUP_MAPS: readonly (readonly [string, SetupMapReader])[] = [
   [DEVICE_POWER_SOURCES, readDevicePowerSources],
   [LAST_RESORT_DEVICES, readLastResortDevices],
   [DEVICE_BINARY_SWITCHES, readDeviceBinarySwitches],
+  [DEVICE_TEMPERATURE_SOURCES, readDeviceTemperatureSources],
 ];
 
 /**

@@ -1812,10 +1812,21 @@
           <details class="settings-collapse detail-collapse" id="device-detail-power-setup-disclosure">
             <summary>
               <h3 class="section-title">External sensors</h3>
-              <span class="section-hint">A metering socket that measures this device</span>
+              <span class="section-hint">A metering socket or room sensor for this device</span>
               <svg class="disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6-1.41-1.41z" fill="currentColor"/></svg>
             </summary>
             <div class="collapse-content device-setup-form" data-setup-host></div>
+            <div class="collapse-content device-setup-form" id="device-detail-temperature-source-field" hidden>
+              <div class="device-setup-form__fields">
+                <div class="md-field-row">
+                  <md-filled-select id="device-detail-temperature-source" label="Room temperature sensor" aria-describedby="device-detail-temperature-source-help"></md-filled-select>
+                  <small class="field__hint" id="device-detail-temperature-source-help"></small>
+                </div>
+                <div class="device-setup-form__actions">
+                  <md-filled-tonal-button type="button" id="device-detail-temperature-source-save">Save</md-filled-tonal-button>
+                </div>
+              </div>
+            </div>
           </details>
         </section>
 

@@ -109,6 +109,13 @@ export type DevicePowerSetupEntry = {
     state: 'selectable' | 'managed' | 'assigned' | 'unavailable';
     measuredPowerW?: number;
   }[];
+  /** The room sensor PELS runs this on/off device on as a thermostat; null for none. */
+  temperatureSourceId?: string | null;
+  /**
+   * The sensors this device can use, present only for an on/off device without
+   * a setpoint of its own (and for one that already has a sensor).
+   */
+  temperatureSensors?: { id: string; name: string; available: boolean; temperatureC?: number }[];
 };
 
 export type DevicePowerSetupRead = { devices: DevicePowerSetupEntry[] };

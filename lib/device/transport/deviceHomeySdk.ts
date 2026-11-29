@@ -13,15 +13,24 @@ import {
   type DeviceFetchResult,
 } from './managerFetch';
 import { MeterInventory } from './meterInventory';
+import { createExternalTemperatureSensors, type ExternalTemperatureSensors } from './externalTemperatureSensors';
 import { addPerfDuration } from '../../utils/perfCounters';
 
 const emitSdkDebug = getDebugEmitter('devices', 'devices');
 
 export type DeviceCollector<T> = (devices: AsyncIterable<HomeyDeviceLike>) => Promise<T>;
 
+async function* mapDevices(
+  devices: AsyncIterable<HomeyDeviceLike>, map: (device: HomeyDeviceLike) => HomeyDeviceLike,
+): AsyncIterable<HomeyDeviceLike> {
+  for await (const device of devices) yield map(device);
+}
+
 /** Owns the Homey REST client and device realtime socket lifecycle. */
 export class DeviceHomeySdk {
   readonly meterInventory = new MeterInventory(() => this.liveFeed?.isHealthy() === true);
+  /** The thermostats PELS runs on external sensors, read and written at this edge. */
+  readonly externalTemperature: ExternalTemperatureSensors;
   private ready = false;
   private liveFeed: DeviceLiveFeed | null = null;
 
@@ -31,7 +40,11 @@ export class DeviceHomeySdk {
     private readonly onDeviceUpdate: (device: HomeyDeviceLike) => void,
     private readonly onCapabilityUpdate: CapabilityUpdateCallback,
     private readonly onDeviceInventoryChanged: () => Promise<void>,
-  ) {}
+    options: Parameters<typeof createExternalTemperatureSensors>[0],
+  ) {
+    this.externalTemperature = createExternalTemperatureSensors(options, logger.structuredLog);
+    this.externalTemperature.connect(onDeviceUpdate, onCapabilityUpdate);
+  }
 
   get runtime(): Homey.App['homey'] { return resolveHomeyInstance(this.homey); }
 
@@ -78,11 +91,13 @@ export class DeviceHomeySdk {
       callbacks: {
         onDeviceUpdate: (device) => {
           this.meterInventory.observeDevice(device.id, device.capabilities);
-          this.onDeviceUpdate(device);
+          this.externalTemperature.handleDeviceUpdate(device);
         },
         onInventoryInvalidated: () => this.meterInventory.invalidate(),
         onDeviceInventoryChanged: this.onDeviceInventoryChanged,
-        onCapabilityUpdate: this.onCapabilityUpdate,
+        onCapabilityUpdate: (deviceId, capabilityId, value, transactionId) => (
+          this.externalTemperature.handleCapabilityUpdate(deviceId, capabilityId, value, transactionId)
+        ),
       },
     });
     await this.liveFeed.start();
@@ -103,14 +118,22 @@ export class DeviceHomeySdk {
     }
   }
 
-  private readFull(): Promise<DeviceFetchResult> {
-    return this.meterInventory.withSnapshot((publish) => fetchDevicesWithFallback({ logger: this.logger, publish }));
+  private async readFull(): Promise<DeviceFetchResult> {
+    return this.withThermostats(await this.meterInventory.withSnapshot(
+      (publish) => fetchDevicesWithFallback({ logger: this.logger, publish }),
+    ));
+  }
+
+  /** A device read as the rest of PELS reads it: a load on an external sensor is its thermostat. */
+  private withThermostats(result: DeviceFetchResult): DeviceFetchResult {
+    return { ...result, devices: this.externalTemperature.readDevices(result.devices) };
   }
 
   async readDeviceInventory<T>(collect: DeviceCollector<T>): Promise<T> {
     const start = Date.now();
     try {
-      return await readDeviceInventory(this.logger, collect);
+      const present = (device: HomeyDeviceLike) => this.externalTemperature.present(device);
+      return await readDeviceInventory(this.logger, (devices) => collect(mapDevices(devices, present)));
     } finally {
       const durationMs = Date.now() - start;
       addPerfDuration('device_fetch_ms', durationMs);
@@ -121,7 +144,8 @@ export class DeviceHomeySdk {
   async fetchDevicesByIds(deviceIds: string[]): Promise<DeviceFetchResult> {
     const start = Date.now();
     try {
-      return await fetchDevicesByIdsFromSdk(deviceIds, this.logger, () => this.readFull());
+      const read = await fetchDevicesByIdsFromSdk(deviceIds, this.logger, () => this.readFull());
+      return read.fetchSource === 'targeted_by_id' ? this.withThermostats(read) : read;
     } finally {
       const durationMs = Date.now() - start;
       addPerfDuration('device_fetch_ms', durationMs);
@@ -130,7 +154,7 @@ export class DeviceHomeySdk {
   }
 
   updateTrackedDevices(deviceIds: string[]): void {
-    this.liveFeed?.updateTrackedDevices(deviceIds);
+    this.liveFeed?.updateTrackedDevices(this.externalTemperature.withSensors(deviceIds));
   }
 
   getHealth(): LiveFeedHealth | null {

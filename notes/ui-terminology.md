@@ -1074,7 +1074,15 @@ own **Save**, which stays off until something changes:
 - **External sensors**, a collapsed section above Activity log because few
   devices need it: **Power source**, which reads `This device` when the device
   has its own reading (shown in the help line), `None` when it has none, or a
-  metering socket.
+  metering socket. Below it, for an on/off device with no temperature target of
+  its own, **Room temperature sensor**: `None` or a sensor, each labelled with
+  its reading (`WC sensor (21.5 °C)`) or `(unavailable)`. Its help line reads
+  `Choose a sensor to let PELS run this device as a thermostat. It turns the
+  device on below the target temperature and off at it.` with none chosen,
+  `PELS turns the device on below the target temperature and off at it, using
+  WC sensor.` with one, and `WC sensor is unavailable. PELS keeps the device off
+  until it reports again.` while it is unavailable. The section hint reads `A
+  metering socket or room sensor for this device`.
 - **Setup**, after Control model: **On/off control** (`Default` or the device's
   other switch), only for a device that has another switch.
 - **Power limiting**: **Turn off as a last resort** for an on/off device without

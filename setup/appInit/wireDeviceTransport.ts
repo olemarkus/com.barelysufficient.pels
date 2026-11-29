@@ -9,6 +9,7 @@
  * The projection subscriptions retain their load-bearing registration order.
  */
 import { createRetainedPowerStore } from '../../lib/device/retainedPowerStore';
+import { createVirtualThermostatStore } from '../../lib/device/virtualThermostatStore';
 import type Homey from 'homey';
 import { DeviceTransport } from '../../lib/device/deviceTransport';
 import type { ObservedStateEmitter } from '../../lib/observer/observedStateEvents';
@@ -101,6 +102,7 @@ export function buildDeviceTransport(
     observedStateDispatcher,
     evCarLinkSnapshotAccess: createEvCarLinkAccessForApp(ctx),
     retainedPowerStore: createRetainedPowerStore(ctx.getUserdataDatabase()),
+    virtualThermostatStore: createVirtualThermostatStore(ctx.getUserdataDatabase()),
     deviceJournal: createDeviceEventStore(ctx.getUserdataDatabase()),
     acceptedFlowWrites: ctx.getChargingFlowWritesStore(),
     settings: ctx.deviceControlSettings,

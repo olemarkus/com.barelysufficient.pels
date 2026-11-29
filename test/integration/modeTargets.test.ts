@@ -201,4 +201,27 @@ describe('Mode device targets', () => {
       });
     }, { timeout: 3_000 });
   });
+
+  it('runs a relay on an external temperature sensor to the mode target', async () => {
+    const relay = new MockDevice('relay', 'Panel heater', ['onoff', 'measure_power'], 'light');
+    await relay.setCapabilityValue('onoff', true);
+    await relay.setCapabilityValue('measure_power', 0);
+    const sensor = new MockDevice('sensor', 'Room sensor', ['measure_temperature'], 'sensor');
+    await sensor.setCapabilityValue('measure_temperature', 22);
+    setMockDrivers({ driverA: new MockDriver('driverA', [relay, sensor]) });
+    mockHomeyInstance.settings.set('capacity_dry_run', false);
+    mockHomeyInstance.settings.set('device_temperature_sources', { relay: 'sensor' });
+    mockHomeyInstance.settings.set('controllable_devices', { relay: true });
+    mockHomeyInstance.settings.set('managed_devices', { relay: true });
+
+    const app = createApp();
+    await app.onInit();
+    await waitFor(() => relay.getSetCapabilityValue('onoff') === false);
+
+    mockHomeyInstance.settings.set('mode_device_targets', { Home: { relay: 23 } });
+    mockHomeyInstance.settings.set('operating_mode', 'Home');
+
+    await waitFor(() => relay.getSetCapabilityValue('onoff') === true);
+    expect(relay.getSetCapabilityValue('target_temperature')).toBeUndefined();
+  });
 });
