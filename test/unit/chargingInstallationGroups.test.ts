@@ -44,7 +44,7 @@ describe('charging installation groups', () => {
     }
     const inventory = await readHomeyDeviceInventory((collect) => collect(devices()), { kind: 'app', homeId: 'main' });
     if (inventory.state === 'unavailable') throw new Error('fixture inventory unavailable');
-    const section = reportHomeyDevices(inventory, () => undefined, () => undefined);
+    const section = reportHomeyDevices(inventory, () => undefined, () => undefined, () => undefined);
 
     expect(section.values).toMatchObject({ leftOut: 1 });
     expect(section.values.devices).toHaveLength(SUPPORT_REPORT_MAX_HOMEY_DEVICES);

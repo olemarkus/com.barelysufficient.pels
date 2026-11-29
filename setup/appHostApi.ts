@@ -1,4 +1,5 @@
 import { PowerHistoryRecoveryOwner } from '../lib/power/powerHistoryRecoveryOwner';
+import type { ExportPriceSetupRead } from '../lib/price/exportPriceSetupRead';
 import { NorwayMonthlyCapacityOwner } from '../lib/power/norwayMonthlyCapacityOwner';
 import { NorwayCapacityChoice } from '../lib/power/norwayCapacityChoice';
 import type { HomeTrackerPersistence } from '../lib/power/homeTrackerPersistence';
@@ -168,6 +169,11 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   public readPriceSetup = (): PriceSetupRead => {
     const coordinator = this.context.priceCoordinator;
     return coordinator ? coordinator.readPriceSetup() : { state: 'unavailable' };
+  };
+
+  public readExportPriceSetup = (): ExportPriceSetupRead => {
+    const coordinator = this.context.priceCoordinator;
+    return coordinator ? coordinator.readExportPriceSetup() : { state: 'unavailable' };
   };
 
   public readPriceLevelSummary = (): PriceLevelSummaryRead => {
