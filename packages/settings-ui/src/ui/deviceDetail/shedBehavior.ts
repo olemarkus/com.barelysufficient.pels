@@ -371,6 +371,16 @@ const resolveShedStatement = (params: {
   return 'When limiting this device, PELS turns it off and turns it back on when power allows.';
 };
 
+const DEFAULT_SHED_HINT = 'PELS uses this action when it needs to lower power.';
+const LEVEL_FIRST_CHARGER_SHED_HINT = 'PELS lowers the charging level first. '
+  + 'This sets what it does when the lowest level is still too much.';
+
+const resolveShedHint = (device: SettingsUiDeviceDetailItem | null): string => (
+  device !== null && resolveDeviceDetailKind(device) === 'ev_charger' && evLowersChargingLevelFirst(device)
+    ? LEVEL_FIRST_CHARGER_SHED_HINT
+    : DEFAULT_SHED_HINT
+);
+
 const renderShedStatement = (statement: string | null): void => {
   if (deviceDetailShedStatement) {
     deviceDetailShedStatement.textContent = statement ?? '';
@@ -403,6 +413,7 @@ export const setDeviceDetailShedBehavior = (
       deviceId,
       shedControls,
     }));
+    if (deviceDetailShedHint) deviceDetailShedHint.textContent = resolveShedHint(device);
   }
 
   updateShedActionOptions({
