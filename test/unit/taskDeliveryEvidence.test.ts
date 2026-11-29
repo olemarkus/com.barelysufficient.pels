@@ -54,10 +54,10 @@ describe('device-neutral delivery evidence', () => {
     expect(activeDeliveryCause(state)).toBe('capacity_limited');
   });
   it.each([
-    [{ kind: 'failed' }, 'refused start'],
-    [{ kind: 'pending' }, 'command in flight'],
-    [{ kind: 'no_decision' }, 'no command possible'],
-  ] as const)('names the device stop, not unsettled control, after %o (%s)', (control) => {
+    ['a refused start', { kind: 'failed' }],
+    ['a command in flight', { kind: 'pending' }],
+    ['no command possible', { kind: 'no_decision' }],
+  ] as const)('names the device stop, not unsettled control, after %s', (_case, control) => {
     const stopped = tick({ ...permitted, control, deviceConstraint: { kind: 'self_stopped', cause: 'device_not_accepting' } });
     expect(activeDeliveryCause(stopped)).toBe('device_not_accepting');
     expect(stopped.explanation).toMatchObject({ contributors: ['device_not_accepting'] });
