@@ -133,6 +133,52 @@ describe('an on/off load on an external temperature sensor', () => {
     expect(relayWrites()).toEqual([false, true]);
   });
 
+  it('takes the echoes of two overlapping relay switches as its own', async () => {
+    let answer: (() => void) | undefined;
+    put.mockImplementationOnce(() => new Promise<void>((resolve) => { answer = resolve; }));
+    const transport = await start([heating(), sensor(19)]);
+    await emitCapability('sensor', 'measure_temperature', 21.5);
+    await transport.setCapability('relay', 'target_temperature', 23);
+    expect(relayWrites()).toEqual([false, true]);
+    const ids = put.mock.calls.filter(([path]) => path === RELAY_ONOFF)
+      .map(([, body]) => (body as { transactionId: string }).transactionId);
+    await emitCapability('relay', 'onoff', false, ids[0]);
+    await emitCapability('relay', 'onoff', true, ids[1]);
+    answer?.();
+    await settleLiveFeed();
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
+    expect(relayWrites()).toEqual([false, true]);
+  });
+
+  it('follows a switch elsewhere that only a full read shows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-29T10:00:00Z'));
+    try {
+      const transport = await start([heating(), sensor(19)]);
+      await seedTransportDevices(transport, [relay(), sensor(19)]);
+      expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: false } });
+      expect(relayWrites()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('forgets the thermostat when its sensor is removed', async () => {
+    const store = createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE));
+    const sources: Record<string, string> = { relay: 'sensor' };
+    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
+      settings: { deviceTemperatureSources: sources },
+    }, undefined, { virtualThermostatStore: store });
+    await initWithLiveFeed(transport);
+    await seedTransportDevices(transport, [heating(), sensor(19)]);
+    await transport.setCapability('relay', 'target_temperature', 18);
+    delete sources.relay;
+    await seedTransportDevices(transport, [heating(), sensor(19)]);
+    // A light without a sensor is not one PELS lists, as before the sensor was chosen.
+    expect(transport.getSnapshotByDeviceId('relay')).toBeUndefined();
+    expect(store.load().has('relay')).toBe(false);
+  });
+
   it('turns the relay off and the thermostat unavailable while the sensor is unavailable', async () => {
     const transport = await start([heating(), sensor(19)]);
     emitDeviceUpdate(sensor(19, { available: false }));

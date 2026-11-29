@@ -42,10 +42,21 @@ is off or the sensor reports no reading. The loop runs on every sensor reading,
 thermostat write, relay report and full read. A failed relay write is retried on
 the next of these.
 
-The relay's echo of the owner's own switch is recognised by its transaction id,
-even when it arrives after the write answered. Any other report of the relay's
-`onoff` is a switch from elsewhere, and the thermostat turns on or off with it,
-so external-off handling works as for any thermostat.
+The relay's echoes of the owner's own switches are recognised by their
+transaction ids, all of them while several are on their way, and also when one
+arrives after the write answered. A report of the state the relay already has, or
+of the one the owner last switched it to, is not a switch either: many devices
+report again after a command under an id of their own. Any other report of the
+relay's `onoff` is a switch from elsewhere, and the thermostat turns on or off
+with it, so external-off handling works as for any thermostat. A switch the live
+feed missed shows on the next full read, which the owner follows the same way,
+except within two minutes of its own switch, when the read may predate it.
+
+A failed relay switch is tried again on the next event, or after a minute if
+none comes. A device whose on/off goes through another switch it chose
+(`device_binary_switches`) is not offered a sensor, because the loop switches
+`onoff`. Removing a device's sensor deletes its held state; the relay stays as
+it was and the device is read as Homey lists it again.
 
 Owner rulings (2026-11-29): an unavailable sensor turns the relay off; a relay
 switched elsewhere turns the thermostat on or off; the band is fixed at 0.5 °C.
