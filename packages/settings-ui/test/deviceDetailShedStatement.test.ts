@@ -47,7 +47,7 @@ const loadShedStatementHarness = async () => {
   const statement = { textContent: '', hidden: true };
   const segmented = { hidden: false };
   const segmentedLabel = { hidden: false };
-  const hint = { hidden: false };
+  const hint = { hidden: false, textContent: '' };
   const shedTemp = { value: '', disabled: false };
   const shedTempRow = { hidden: true };
   const shedCoolingTemp = { value: '', disabled: false };
@@ -164,6 +164,26 @@ describe('limiting card statement vs radiogroup', () => {
     expect(segmented.hidden).toBe(true);
   });
 
+  // Turn off vs the lowest level is only the floor: PELS lowers the level first,
+  // so the hint says so instead of reading as the one thing PELS does.
+  it('explains the floor choice for a stepped charger that can also pause', async () => {
+    const { state, segmented, hint, render } = await loadShedStatementHarness();
+    const device = buildDevice({
+      deviceClass: 'evcharger', deviceType: 'onoff',
+      steppedLoadProfile: { steps: [{ id: '6a', planningPowerW: 1380 }, { id: '10a', planningPowerW: 2300 }] },
+    });
+    state.managedMap = { [device.id]: true };
+    state.controllableMap = { [device.id]: true };
+
+    render(device);
+
+    expect(segmented.hidden).toBe(false);
+    expect(hint.hidden).toBe(false);
+    expect(hint.textContent).toBe(
+      'PELS lowers the charging level first. This sets what it does when the lowest level is still too much.',
+    );
+  });
+
   it('keeps the radiogroup for a thermostat with a genuine choice', async () => {
     const { state, statement, segmented, hint, render, summary } = await loadShedStatementHarness();
     const device = buildDevice({
@@ -180,6 +200,7 @@ describe('limiting card statement vs radiogroup', () => {
     expect(statement.hidden).toBe(true);
     expect(segmented.hidden).toBe(false);
     expect(hint.hidden).toBe(false);
+    expect(hint.textContent).toBe('PELS uses this action when it needs to lower power.');
     expect(summary(device)).toBe('On · lowers to 18° when limiting');
   });
 
