@@ -107,7 +107,7 @@ export const fetchHomeyEnergyResults = async (
   // Homey answers a day it has no prices for yet with an error (HTTP 500
   // `NotFoundError`), not an empty day, so a rejected tomorrow is the ordinary
   // state until the day-ahead auction is published. It is judged with a missing
-  // payload in `logHomeyEnergyPayloadStatus`: pending before the next day is due, an error after.
+  // payload in `logHomeyEnergyPayloadStatus`, which logs it as pending.
   if (tomorrowOutcome.status === 'rejected') {
     emitPriceDebug({
       event: 'homey_prices_tomorrow_fetch_rejected',
@@ -136,17 +136,17 @@ export const logHomeyEnergyPayloadStatus = (
       priceUnit: results.todayResult.priceUnit,
     });
   }
+  // Tomorrow's prices arrive some time after midday, and the half-hourly
+  // retry picks them up. A next day still missing is never an error on its
+  // own: if it never arrives, today's prices are missing at midnight.
   if (!results.tomorrowResult.payload) {
-    const details = {
+    emitPriceDebug({
+      event: 'homey_energy_tomorrow_pending',
       date: info.tomorrowKey,
+      due: isNextDayDue(info),
       intervalMinutes: results.tomorrowResult.intervalMinutes,
       priceUnit: results.tomorrowResult.priceUnit,
-    };
-    if (!isNextDayDue(info)) {
-      emitPriceDebug({ event: 'homey_energy_tomorrow_pending', ...details });
-    } else {
-      priceLogger.error({ event: 'homey_prices_missing_tomorrow', ...details });
-    }
+    });
   }
 };
 

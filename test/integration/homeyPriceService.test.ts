@@ -173,11 +173,11 @@ describe('Homey price service', () => {
   });
 
   // Homey answers a day it has no prices for with HTTP 500 `NotFoundError`.
-  // An unpublished tomorrow is expected before the auction. After 13:00 it is one error.
+  // An unpublished tomorrow is pending, not an error, before and after it is due.
   it.each([
-    { label: 'before 13:00 it is pending, not an error', utcHour: 8, missingTomorrowLogged: false },
-    { label: 'after 13:00 it is one missing-tomorrow error', utcHour: 14, missingTomorrowLogged: true },
-  ])('treats an unpublished tomorrow as unpublished: $label', async ({ utcHour, missingTomorrowLogged }) => {
+    { label: 'before 13:00', utcHour: 8 },
+    { label: 'after 13:00', utcHour: 14 },
+  ])('treats an unpublished tomorrow as unpublished: $label', async ({ utcHour }) => {
     const now = new Date(Date.UTC(2026, 0, 19, utcHour, 0, 0));
     vi.useFakeTimers().setSystemTime(now);
     const todayKey = getDateKeyInTimeZone(now, timeZone);
@@ -203,7 +203,7 @@ describe('Homey price service', () => {
     await service.refreshSpotPrices(true);
 
     expect(capture.findEvent('homey_prices_fetch_failed')).toBeUndefined();
-    expect(capture.findEvent('homey_prices_missing_tomorrow') !== undefined).toBe(missingTomorrowLogged);
+    expect(capture.findEvent('homey_prices_missing_tomorrow')).toBeUndefined();
     expect(priceCache.read(HOMEY_PRICES_TODAY)).toBeTruthy();
     expect(mockHomeyInstance.settings.getKeys()).not.toContain(HOMEY_PRICES_TOMORROW);
     expect(priceCache.read(HOMEY_PRICES_CURRENCY)).toBe('EUR');
