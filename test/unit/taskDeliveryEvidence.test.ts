@@ -53,6 +53,20 @@ describe('device-neutral delivery evidence', () => {
       control: { kind: 'restricted', cause: 'capacity_limited' } });
     expect(activeDeliveryCause(state)).toBe('capacity_limited');
   });
+  it.each([
+    [{ kind: 'failed' }, 'refused start'],
+    [{ kind: 'pending' }, 'command in flight'],
+    [{ kind: 'no_decision' }, 'no command possible'],
+  ] as const)('names the device stop, not unsettled control, after %o (%s)', (control) => {
+    const stopped = tick({ ...permitted, control, deviceConstraint: { kind: 'self_stopped', cause: 'device_not_accepting' } });
+    expect(activeDeliveryCause(stopped)).toBe('device_not_accepting');
+    expect(stopped.explanation).toMatchObject({ contributors: ['device_not_accepting'] });
+    const limited = tick({ ...permitted, control, deviceConstraint: { kind: 'limit_reached' } });
+    expect(activeDeliveryCause(limited)).toBe('device_limit');
+  });
+  it('keeps unsettled control as the cause while the device has no stop of its own', () => {
+    expect(activeDeliveryCause(tick({ ...permitted, control: { kind: 'failed' } }))).toBe('control_failed');
+  });
   it('clears a blocker on resumed draw and records it only as an earlier contributor', () => {
     const state = observeTaskDelivery(tick(), { ...permitted, observation: { kind: 'drawing', kw: 2 } }, 16 * MINUTE, MINUTE);
     expect(activeDeliveryCause(state)).toBe('clear');

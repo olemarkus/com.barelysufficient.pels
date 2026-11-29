@@ -92,13 +92,24 @@ const deviceConstraintBlocker = (facts: TaskDeliveryFacts): TaskDeliveryBlocker 
   }
   return { kind: 'clear' };
 };
+/**
+ * Control that has not settled: a command in flight, one the device refused, or
+ * no decision for a device PELS cannot command. When the device stopped itself
+ * (its own limit or stop), that is the consequence, not the cause, so the
+ * device-side constraint names the miss. A restriction PELS applied stays
+ * primary: that is PELS's own decision.
+ */
+const isUnsettledControl = (control: TaskDeliveryControl): boolean => (
+  control.kind === 'failed' || control.kind === 'pending' || control.kind === 'no_decision'
+);
 const resolveBlocker = (facts: TaskDeliveryFacts, confirmed: boolean): TaskDeliveryBlocker => {
   if (facts.obligation === 'deferred' || facts.obligation === 'satisfied') return { kind: 'clear' };
+  const deviceConstraint = deviceConstraintBlocker(facts);
   if (facts.obligation === 'claimed') {
     const control = controlBlocker(facts.control);
-    if (control.kind === 'blocked') return control;
+    const deviceStopped = deviceConstraint.kind === 'blocked' && isUnsettledControl(facts.control);
+    if (control.kind === 'blocked' && !deviceStopped) return control;
   }
-  const deviceConstraint = deviceConstraintBlocker(facts);
   if (deviceConstraint.kind === 'blocked') return deviceConstraint;
   if (facts.obligation === 'unavailable') {
     return { kind: 'blocked', cause: unavailablePlanCause(facts) };

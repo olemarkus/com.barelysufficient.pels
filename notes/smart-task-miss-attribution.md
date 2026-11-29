@@ -20,6 +20,12 @@ current-hour claim, progress and device constraint on the lifecycle clock.
 plan-history recorder owns each run's evidence alongside its measured energy.
 Setup injects these read ports; it makes no delivery decisions.
 
+A device-side constraint (the car's limit or its own stop) outranks unsettled
+control: `control_failed`, `control_pending`, and no decision for a device PELS
+cannot command. Those follow from the device's stop, and naming them would blame
+PELS for it. A restriction PELS applied, such as capacity limiting, stays
+primary.
+
 Active plans carry required `liveCompletion` facts separately from immutable
 allocation revisions. List, detail, widgets and Flow consumers use that live
 verdict. Fresh trusted temperature or draw can withdraw observer acceptance
@@ -61,8 +67,9 @@ schedule keeps that explanation.
 
 `reportTaskDeliveryStatus` lets only confirmed device-side causes downgrade a
 healthy live status, each with its own reason code and copy:
-`device_not_accepting` (the 15-minute non-delivery confirmation above, or a
-confirmed car self-stop), `device_limit` (the car at its qualified own charge
+`device_not_accepting` (the 15-minute non-delivery confirmation above, a
+confirmed car self-stop, or a charger session that reads `plugged_in_car_stopped`
+because the charger's app refused a start since the car stopped it), `device_limit` (the car at its qualified own charge
 limit) and `device_schedule` (a confirmed car schedule hold). The horizon plan
 cannot see these. Everything else is recorded as evidence only:
 

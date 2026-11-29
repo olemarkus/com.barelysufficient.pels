@@ -100,7 +100,11 @@ export class EvCarSelfStopWatcher {
 
     constructor(private readonly deps: SelfStopDeps) {}
 
-    /** Qualified limits use matched live readings; other stops require a confirmed episode. */
+    /**
+     * Qualified limits use matched live readings; other stops require a confirmed
+     * episode, or a session the charger reads as stopped by the car (its app
+     * refused a start for that reason), which needs no car link.
+     */
     getTaskDeliveryConstraint(
         chargerId: string,
         chargers: readonly EvCarLinkChargerView[],
@@ -115,7 +119,10 @@ export class EvCarSelfStopWatcher {
             return { kind: 'limit_reached' };
         }
         const episode = this.selfStopSince.get(chargerId);
-        if (!episode || !confirmed) return { kind: 'none' };
+        if (!episode || !confirmed) {
+            return charger?.evChargingState === 'plugged_in_car_stopped'
+                ? { kind: 'self_stopped', cause: 'device_not_accepting' } : { kind: 'none' };
+        }
         return {
             kind: 'self_stopped',
             cause: episode.reason === 'car_schedule_hold' ? 'device_schedule' : 'device_not_accepting',

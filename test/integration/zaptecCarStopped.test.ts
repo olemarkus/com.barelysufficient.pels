@@ -18,6 +18,8 @@ import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
  */
 const CAR_STOPPED = 'Failed to turn on the charger: Error: Device command rejected :  '
   + 'Charging is not Paused nor Scheduled; Resume command cannot be sent';
+/** The same answer from a newer app in Homey's Norwegian. */
+const CAR_STOPPED_NB = 'Kunne ikke starte lading: bilen sluttet å lade av seg selv, for eksempel fordi den er full';
 const ID = 'zaptec-target-power';
 
 const logger = (): Logger => ({ log: vi.fn(), error: vi.fn(), structuredLog: getLogger('test/zaptec-car-stopped') });
@@ -52,6 +54,18 @@ describe('a Zaptec whose car stopped its session', () => {
     expect(stateOf(transport)).toBe('plugged_in_car_stopped');
     await expect(transport.setCapability(ID, 'evcharger_charging', true)).rejects.toThrow('Device is not ready to start.');
     expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a smart task the car stopped, not PELS, while the session reads car-stopped', async () => {
+    const transport = await start();
+    expect(transport.getTaskDeliveryConstraint(ID)).toEqual({ kind: 'none' });
+
+    await refuseTurnOn(transport, new HomeyHttpStatusError(500, CAR_STOPPED_NB));
+    expect(transport.getTaskDeliveryConstraint(ID)).toEqual({ kind: 'self_stopped', cause: 'device_not_accepting' });
+
+    await emitCapability(ID, 'evcharger_charging_state', 'plugged_in_charging');
+    await settleLiveFeed();
+    expect(transport.getTaskDeliveryConstraint(ID)).toEqual({ kind: 'none' });
   });
 
   it.each([
