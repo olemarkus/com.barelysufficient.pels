@@ -1,4 +1,5 @@
 import type { DeyeDischargeHold } from '../executor/deyeDischargeHold';
+import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
 import type { NorwayMonthlyCapacityRead } from '../../packages/contracts/src/norwayMonthlyCapacity';
 import type { NorwayCapacityChoice } from '../power/norwayCapacityChoice';
 import { API_STARTING_MESSAGE } from '../utils/apiRequestError';
@@ -101,6 +102,8 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   readonly norwayCapacityChoice: NorwayCapacityChoice;
   readPriceOptimizationSetup(): PriceOptimizationSetupRead;
   readPriceSetup(): PriceSetupRead;
+  /** The export price in force, for diagnostics (`lib/price/exportPriceSetupRead.ts`). */
+  readExportPriceSetup(): ExportPriceSetupRead;
   suggestPriceSetup(): Promise<PriceSetupSuggestion>;
   readPriceLevelSummary(): PriceLevelSummaryRead;
   previewDailyBudgetModel(settings: Partial<DailyBudgetModelSettings>): DailyBudgetModelPreviewResponse;

@@ -42,6 +42,7 @@ import {
   readPowerhourPresence, type PowerhourInventory, type PowerhourPresence, type PowerhourRetry,
 } from './powerhourScheme';
 import { readPriceSetup } from './priceSetupRead';
+import { readExportPriceSetup, type ExportPriceSetupRead } from './exportPriceSetupRead';
 import type { PriceSourceSwitch } from './priceSchemeResolution';
 import type { BudgetPriceInputs } from './budgetPrice';
 import { type CombinedHourlyPrice, isCombinedPricesV1 } from './priceTypes';
@@ -205,6 +206,11 @@ export class PriceCoordinator {
 
   readPriceSetup(): PriceSetupRead {
     return readPriceSetup(this.deps.homey.settings, this.priceService.getResolvedPriceScheme());
+  }
+
+  /** The export price in force on the price source PELS runs on, for diagnostics. */
+  readExportPriceSetup(): ExportPriceSetupRead {
+    return readExportPriceSetup(this.deps.homey.settings, this.priceService.getResolvedPriceScheme().scheme);
   }
 
   /**

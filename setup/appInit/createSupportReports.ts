@@ -22,7 +22,7 @@ import { requireDeviceManager, requireHomeMembership, requirePlanService } from 
 export type SupportReportApp = Pick<PelsHost,
   | 'deviceManager' | 'homeMembership' | 'planService' | 'homeRuntimeRead' | 'getDeviceLogUiPayload'
   | 'getLatestPlanSnapshotForUi' | 'getCapacityScalars' | 'capacityGuard'
-  | 'getDailyBudgetUiPayload' | 'readPriceSetup'
+  | 'getDailyBudgetUiPayload' | 'readPriceSetup' | 'readExportPriceSetup' | 'readContinuousBatteryPlan'
   | 'getPriceTimelineForUi' | 'getUserdataDatabase' | 'readSchedules' | 'powerTracker'
   | 'flowBacked' | 'getSettingsUiManagedDevices'>
   & Pick<PelsHost, 'readDeviceDiagnosticConfiguration'>
@@ -58,6 +58,8 @@ export const createSupportReportReads = (
   }),
   getDailyBudgetUiPayload: () => app.getDailyBudgetUiPayload(),
   readPriceSetup: () => app.readPriceSetup(),
+  readExportPriceSetup: () => app.readExportPriceSetup(),
+  readContinuousBatteryPlan: (deviceId) => app.readContinuousBatteryPlan(deviceId),
   getPriceTimelineForUi: () => app.getPriceTimelineForUi(),
   getCarLinkDiagnostics: (deviceId) => requireDeviceManager(app).getCarLinkDiagnostics(deviceId),
   readSmartTask: (deviceId) => {

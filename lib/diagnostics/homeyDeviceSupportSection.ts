@@ -1,3 +1,4 @@
+import type { BatteryPlanReport } from './batteryPlanReport';
 import type {
   SupportReportSection, SupportReportSubject, SupportReportValue,
 } from '../../packages/contracts/src/supportReport';
@@ -195,6 +196,7 @@ export const reportHomeyDevices = (
   inventory: ProjectedHomeyInventory,
   isManaged: (deviceId: string) => boolean | undefined,
   readConfiguration: (deviceId: string) => DeviceDiagnosticConfigurationRead | undefined,
+  readBatteryPlan: (deviceId: string) => BatteryPlanReport | undefined,
 ): SupportReportSection => ({
   title: 'Current Homey devices',
   values: {
@@ -202,10 +204,13 @@ export const reportHomeyDevices = (
       const managed = isManaged(row.id);
       const configuration = readConfiguration(row.id);
       const chargingInstallation = inventory.installations.get(row.id);
+      // A battery's plan, for the same rows as its configuration: managed in this home.
+      const batteryPlan = row.class === 'battery' && configuration !== undefined ? readBatteryPlan(row.id) : undefined;
       return {
         ...row,
         ...(managed === undefined ? {} : { managed }),
         ...(configuration === undefined ? {} : { configuration }),
+        ...(batteryPlan === undefined ? {} : { batteryPlan }),
         ...(chargingInstallation === undefined ? {} : { chargingInstallation }),
       };
     }),

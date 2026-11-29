@@ -1,4 +1,7 @@
 import type { PowerFigureCheckEntry } from '../device/powerFigureCheck';
+import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
+import type { ContinuousBatteryPlanRead } from '../../packages/contracts/src/continuousBatteryPlan';
+import { reportBatteryPlan } from './batteryPlanReport';
 import type { WriteAnswerTimesEntry } from '../device/transport/writeAnswerTimes';
 import type { MeterResponseTimingSummary } from '../device/meterResponseTimings';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
@@ -87,6 +90,8 @@ export type SupportReportReads = {
   getPhaseReadingEvidence(): PhaseReadingEvidence;
   getDailyBudgetUiPayload(): DailyBudgetUiRead;
   readPriceSetup(): PriceSetupRead;
+  readExportPriceSetup(): ExportPriceSetupRead;
+  readContinuousBatteryPlan(deviceId: string): ContinuousBatteryPlanRead;
   getPriceTimelineForUi(): PriceTimelineRead;
   /** `undefined` for a device that is neither a charger nor a car the car link knows. */
   getCarLinkDiagnostics(deviceId: string): CarLinkDiagnostics | undefined;
@@ -164,11 +169,12 @@ const readInventoryConfiguration = (
 };
 
 const readHomeyDevicesSection = (
-  host: SupportReportReads, subject: SupportReportSubject, inventory: HomeyDeviceInventoryRead,
+  host: SupportReportReads, subject: SupportReportSubject, inventory: HomeyDeviceInventoryRead, capturedAtMs: number,
 ): SectionRead => readSection('Current Homey devices', () => (
   inventory.state === 'available' ? reportHomeyDevices(
     inventory, (deviceId) => readOptional(() => host.getDeviceSnapshot(deviceId)?.managed),
     (deviceId) => readInventoryConfiguration(host, subject, deviceId),
+    (deviceId) => readOptional(() => reportBatteryPlan(host.readContinuousBatteryPlan(deviceId), capturedAtMs)),
   ) : null
 ));
 
@@ -265,10 +271,11 @@ const readHomeSections = (
 const readPriceSections = (host: SupportReportReads, capturedAtMs: number): SectionRead[] => [
   readSection('Current app-wide price source', () => {
     const read = host.readPriceSetup();
-    return read.state === 'resolved' ? {
-      title: 'Current app-wide price source',
-      values: { scheme: read.setup.source.scheme, selection: read.setup.source.basis.kind },
-    } : null;
+    if (read.state !== 'resolved') return null;
+    const exportPrice = readOptional(() => host.readExportPriceSetup()); // a missed read keeps the source
+    const exported = exportPrice?.state === 'resolved' ? exportPrice.setup : 'unavailable';
+    const { scheme, basis } = read.setup.source;
+    return { title: 'Current app-wide price source', values: { scheme, selection: basis.kind, export: exported } };
   }),
   readSection('Current app-wide prices', () => {
     const read = host.getPriceTimelineForUi();
@@ -581,7 +588,7 @@ export class SupportReportEvidenceSource {
         ? reportMainPowerSource(host.readPowerSourceChoice(), host.readMainMeterSelection, inventory)
         : reportAreaPowerSource(area, inventory)),
       ...readPriceSections(host, capturedAtMs),
-      readHomeyDevicesSection(host, request.subject, inventory),
+      readHomeyDevicesSection(host, request.subject, inventory, capturedAtMs),
       readSection(INSTALLED_APP_VERSIONS_TITLE, () => (
         installedVersions ? reportInstalledAppVersions(inventory, installedVersions) : null
       )),

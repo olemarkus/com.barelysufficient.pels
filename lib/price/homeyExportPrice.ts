@@ -129,7 +129,7 @@ export const fetchHomeyExportTerms = async (
  * pays nothing for export here", which is a fact about the home; an absent key
  * means we have never had an answer.
  */
-type MirroredExportTerms =
+export type MirroredExportTerms =
   | { fixedAmount: number }
   | { mathExpression: string }
   | { disabled: true };

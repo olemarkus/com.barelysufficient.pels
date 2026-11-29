@@ -497,7 +497,9 @@ describe('support report evidence capture', () => {
     const report = await new SupportReportEvidenceSource(createSupportReportReads(host, objectiveStore(), noCycle, noHeating, appMemoryReading(), noAppVersions), homey)
       .capture(request, now);
     expect(values(report, 'Current app-wide prices')).toMatchObject({ importPrice: 42, level: 'cheap' });
-    expect(values(report, 'Current app-wide price source')).toEqual({ scheme: 'norway', selection: 'chosen' });
+    expect(values(report, 'Current app-wide price source')).toEqual({
+      scheme: 'norway', selection: 'chosen', export: 'unavailable',
+    });
     expect(values(report, 'Current daily budget')).toMatchObject({ dailyBudgetKWh: 50, usedKWh: 20 });
     expect(JSON.stringify(report)).not.toMatch(/secret|private-county|private-tariff|password|apiKey|token|rawDevice/);
     expect(settings.get).not.toHaveBeenCalled();
@@ -1193,6 +1195,84 @@ describe('device support request evidence', () => {
       expect(readConfiguration).not.toHaveBeenCalledWith('device-500');
       expect(list.leftOut).toBe(2);
       expect(JSON.stringify(report)).not.toContain('private settings error');
+    });
+
+    describe('a battery row', () => {
+      const battery = { ...relay, id: 'venus', name: 'Venus', class: 'battery',
+        ownerUri: 'homey:app:com.example.battery', driverId: 'homey:app:com.example.battery:local' };
+      const config = {
+        enabled: true, usableCapacityKWh: 5.12, minimumReservePercent: 11, roundTripEfficiency: 0.9,
+        wearCostPerKWh: 0.03, priceUnit: 'EUR', exportPolicy: { kind: 'household_only' as const },
+      };
+      const batteryHost = (managed: boolean, plan: PelsHost['readContinuousBatteryPlan']) => pelsHostDouble({
+        homeMembership: membership(),
+        readDeviceDiagnosticConfiguration: vi.fn(deviceDiagnosticConfigurationFixture),
+        readContinuousBatteryPlan: plan,
+        deviceManager: partialDouble<NonNullable<PelsHost['deviceManager']>>({
+          getSnapshotByDeviceId: (id) => ({ ...deviceSnapshot(), id, managed }),
+          readDeviceInventory: fixtureInventory(async () => [battery, relay]),
+        }),
+      });
+      const rows = (report: SupportReportEvidence) => (
+        values(report, 'Current Homey devices') as { devices: Array<{ id: string; batteryPlan?: unknown }> }
+      ).devices;
+
+      it('says what the plan waits for', async () => {
+        const host = batteryHost(true, () => ({ status: 'waiting', config, reason: 'battery_unavailable' }));
+        const report = await source(host).capture(appReport, now, 'daily');
+        expect(rows(report)[0].batteryPlan).toEqual({ status: 'waiting', config, reason: 'battery_unavailable' });
+        expect(rows(report)[1].batteryPlan).toBeUndefined();
+      });
+
+      it('gives a planned battery the period in force, not the whole horizon', async () => {
+        const period = (startsAtMs: number, batteryPowerKW: number, reason: 'hold_energy' | 'charge_grid') => ({
+          startsAtMs, durationMs: hour, batteryPowerKW, energyBeforeKWh: 2, energyAfterKWh: 2,
+          gridImportKWh: 0.5, gridExportKWh: 0, importCost: 0.2, exportRevenue: 0, wearCost: 0,
+          reason, storesSurplus: false,
+        });
+        const host = batteryHost(true, () => ({
+          status: 'planned', config, generatedAtMs: now - 60_000, priceUnit: 'EUR', unpricedSolarExport: true,
+          plan: {
+            status: 'planned', periods: [period(now - hour / 2, 0, 'hold_energy'), period(now + hour / 2, 2.5, 'charge_grid')],
+            importCost: 0.4, exportRevenue: 0, wearCost: 0, energyCost: 0.4, terminalEnergyValue: 0.8,
+            objectiveCost: -0.4, terminalEnergyKWh: 4.5, resolutionKWh: 0.0256,
+          },
+        }));
+        const report = await source(host).capture(appReport, now, 'daily');
+        expect(rows(report)[0].batteryPlan).toEqual({
+          status: 'planned', config, generatedAtMs: now - 60_000, unpricedSolarExport: true, periodCount: 2,
+          currentPeriod: {
+            startsAtMs: now - hour / 2, durationMs: hour, batteryPowerKW: 0, reason: 'hold_energy', storesSurplus: false,
+          },
+        });
+      });
+
+      it('leaves the plan out for a battery PELS does not manage', async () => {
+        const plan = vi.fn(() => ({ status: 'disabled' as const, config }));
+        const report = await source(batteryHost(false, plan)).capture(appReport, now, 'daily');
+        expect(rows(report)[0].batteryPlan).toBeUndefined();
+        expect(plan).not.toHaveBeenCalled();
+      });
+    });
+
+    it('states the export price in force beside the price source', async () => {
+      const host = currentHost();
+      host.readPriceSetup = () => ({ state: 'resolved', setup: {
+        source: { scheme: 'homey', basis: { kind: 'chosen' } },
+        norway: {
+          county: { value: '', chosen: false }, gridCompany: { kind: 'none' },
+          tariffGroup: { value: '', chosen: false },
+          pricingModel: { value: 'stromstotte', chosen: false }, priceArea: { value: '', chosen: false },
+        },
+      } });
+      host.readExportPriceSetup = () => ({ state: 'resolved', setup: {
+        enabled: true, source: 'homey_energy', terms: { mathExpression: '{{ [[importPrice]] }}' },
+      } });
+      const report = await source(host).capture(appReport, now, 'daily');
+      expect(values(report, 'Current app-wide price source')).toEqual({
+        scheme: 'homey', selection: 'chosen',
+        export: { enabled: true, source: 'homey_energy', terms: { mathExpression: '{{ [[importPrice]] }}' } },
+      });
     });
 
     it('does not expose another home configuration while ownership is pending', async () => {
