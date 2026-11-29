@@ -221,7 +221,7 @@ describe('set_device_price_adjustment', () => {
 });
 
 describe('set_device_temperature_control_mode', () => {
-  it.each(['external', 'update_mode'])('saves %s', async (choice) => {
+  it.each(['external', 'update_mode', 'hold_until_change'])('saves %s', async (choice) => {
     const { run } = register();
 
     await run('set_device_temperature_control_mode', { device: HEATER, choice });
@@ -231,14 +231,14 @@ describe('set_device_temperature_control_mode', () => {
     expect(settings.get(TEMPERATURE_CONTROL_MODES)).toEqual({ heater: 'mode' });
   });
 
-  it('refuses the Settings-only choice from this Flow card', async () => {
+  it('refuses an unknown temperature control choice', async () => {
     const { run } = register();
-    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'hold_until_change' }))
+    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'unknown' }))
       .rejects.toThrow('Choose what happens when the temperature changes outside PELS.');
     expect(settings.get(TEMPERATURE_CONTROL_MODES)).toBeNull();
   });
 
-  it.each(['external', 'update_mode'])('rejects %s while a Smart task is in progress', async (choice) => {
+  it.each(['external', 'update_mode', 'hold_until_change'])('rejects %s while a Smart task is in progress', async (choice) => {
     const { run } = register('in_progress');
 
     await expect(run('set_device_temperature_control_mode', { device: HEATER, choice }))
