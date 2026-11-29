@@ -287,6 +287,18 @@ empty while that API is off, so its binding's `noReadingsCause` is
 `local_api_off`: such a battery reads `needs_local_api`, `PELS can only watch it: turn on the battery's Local API so its app reports it`.
 An owner who pairs one battery with both drivers, as one did, sees which device
 PELS controls and what it needs.
+A Venus E 3.0 has been seen leaving `measure_power` and the charging state
+empty for days while its level, stored energy, totals and port powers update.
+Without a power reading PELS cannot plan or drive a battery, so while
+`measure_power` has no value the adapter reads the battery's power from its AC
+ports: `measure_power_ongrid` plus `measure_power_offgrid` (a Venus E has no
+solar input). The app shows each port divided by the owner-editable
+`factor_ongrid_power` / `factor_offgrid_power` (-1 by default), so the adapter
+multiplies back and negates: a raw port value is positive while the battery
+delivers, as Marstek's Open API example reads, and PELS's sign is positive
+while charging. A wrong sign would show on the first command as battery power
+moving opposite to the meter, and verification turns control off. A
+`measure_power` the app does publish always wins (`lib/device/marstek/gridSidePower.ts`).
 
 **Sigenergy.** The battery device reads the plant's ESS power; control is the
 plant device's cards. The adapter resolves the one `plant` device of the app
