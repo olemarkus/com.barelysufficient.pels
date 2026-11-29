@@ -295,10 +295,15 @@ ports: `measure_power_ongrid` plus `measure_power_offgrid` (a Venus E has no
 solar input). The app shows each port divided by the owner-editable
 `factor_ongrid_power` / `factor_offgrid_power` (-1 by default), so the adapter
 multiplies back and negates: a raw port value is positive while the battery
-delivers, as Marstek's Open API example reads, and PELS's sign is positive
-while charging. A wrong sign would show on the first command as battery power
-moving opposite to the meter, and verification turns control off. A
-`measure_power` the app does publish always wins (`lib/device/marstek/gridSidePower.ts`).
+delivers, as Marstek's Open API example reads (a Venus E 3.0 charging at full
+power published +2491 W on-grid), and PELS's sign is positive while charging.
+A battery that read the other way would not follow PELS's setpoint as read, so
+verification would release it as not responding and re-probe after 15, 30,
+then every 60 minutes. The battery reports each port as an unsigned 16-bit
+number, so a small negative power arrives wrapped (off-grid -65525 W published
+for a raw 65525, which is -11 W); the adapter undoes the wrap, and a port still
+beyond 5 kW has no reading. A `measure_power` the app does publish always wins
+(`lib/device/marstek/gridSidePower.ts`).
 
 **Sigenergy.** The battery device reads the plant's ESS power; control is the
 plant device's cards. The adapter resolves the one `plant` device of the app
