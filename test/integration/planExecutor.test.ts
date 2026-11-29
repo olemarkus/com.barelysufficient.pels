@@ -576,6 +576,7 @@ describe('PlanExecutor declined actuator requests', () => {
       kind: 'target',
       deviceId: 'dev-1',
       target: 'temperature',
+      purpose: 'plan',
       value: 23,
     });
     expect(result).toEqual({
