@@ -15,7 +15,7 @@ export { readDevicePowerSources, type DevicePowerSources }
 import { readDeviceTemperatureSources, type DeviceTemperatureSources }
   from '../../packages/shared-domain/src/settings/deviceTemperatureSources';
 
-export { readDeviceTemperatureSources, type DeviceTemperatureSources }
+export type { DeviceTemperatureSources }
   from '../../packages/shared-domain/src/settings/deviceTemperatureSources';
 
 import { readLastResortDevices, type LastResortDevices }
