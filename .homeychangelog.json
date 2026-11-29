@@ -919,5 +919,8 @@
   },
   "3.53.4": {
     "en": "EV Smart tasks can keep the home battery from charging the car: turn on Pause scheduled discharge for EV charging on the battery plan, or Pause when the home battery supplies power on the charger. You can also set a usable car battery capacity for each charger, and a matched car's capacity takes precedence. Victron EV chargers now get built-in current control.\n\nPast tasks has moved to its own page under Smart tasks."
+  },
+  "3.53.5": {
+    "en": "The hard cap is now called Peak demand target, and setup and Overview show its averaging period and target together. If the power meter goes quiet while no limit is on, PELS leaves your devices as they are until a new reading arrives. Tesla cars read through Tessie can now be matched to their charger.\n\nWhen charging from solar, PELS counts a car on the phases it actually charges on, and solar control is offered in homes where a managed battery takes the surplus. New installs in Belgium measure quarter-hours, and new installs in the Netherlands price exported power from Homey Energy."
   }
 }
