@@ -14,9 +14,9 @@ describe('headroomLimitedLabel', () => {
 
 describe('headroomLimitStateLabel', () => {
   it('reuses the hero chip vocabulary for the trajectory danger state', () => {
-    // Same canonical label as the Overview hero's "Above hard cap" chip — one
+    // Same canonical label as the Overview hero's "Projected over target" chip — one
     // vocabulary for the same signal across surfaces.
-    expect(headroomLimitStateLabel('over_cap')).toBe('Above hard cap');
+    expect(headroomLimitStateLabel('over_cap')).toBe('Projected over target');
     expect(headroomLimitStateLabel('at_pace')).toBe('At safe pace');
   });
 

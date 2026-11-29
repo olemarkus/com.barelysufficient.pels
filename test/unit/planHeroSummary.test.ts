@@ -121,8 +121,8 @@ describe('hero meter marker labels', () => {
     // The legend is the only touch-reachable home for these numbers (tippy
     // tooltips need hover), so the visible label carries the value.
     expect(formatSafePaceMeterMarkerLabels(11)).toEqual({
-      short: 'Safe pace now 11.0 kW',
-      aria: 'Safe pace now 11.0 kW',
+      short: 'Reduction threshold 11.0 kW',
+      aria: 'Reduction threshold 11.0 kW',
     });
   });
 
@@ -139,17 +139,17 @@ describe('hero meter marker labels', () => {
 
   it('carries the value in the energy cap label — the kWh threshold appears nowhere else', () => {
     expect(formatEnergyMeterMarkerLabels('cap', 8, 60)).toEqual({
-      short: 'Hard cap this hour 8.0 kWh',
-      aria: 'Hard cap this hour 8.0 kWh',
+      short: 'Peak demand target this hour 8.0 kWh',
+      aria: 'Peak demand target this hour 8.0 kWh',
     });
   });
 
   it('says when the cap marker is this month\'s peak rather than the configured hard cap', () => {
     expect(formatEnergyMeterMarkerLabels('cap', 1.9, 15, 'month_peak')).toEqual({
-      short: 'Hard cap this quarter 1.9 kWh · set by this month\'s peak',
-      aria: 'Hard cap this quarter 1.9 kWh · set by this month\'s peak',
+      short: 'Peak demand target this quarter 1.9 kWh · set by this month\'s peak',
+      aria: 'Peak demand target this quarter 1.9 kWh · set by this month\'s peak',
     });
-    expect(formatEnergyMeterMarkerLabels('cap', 1.2, 15, 'configured').short).toBe('Hard cap this quarter 1.2 kWh');
+    expect(formatEnergyMeterMarkerLabels('cap', 1.2, 15, 'configured').short).toBe('Peak demand target this quarter 1.2 kWh');
   });
 });
 
@@ -332,7 +332,7 @@ describe('buildDecisionSentence', () => {
       projectedOverHardCap: true,
       limitedCount: 2,
       sheddableManagedRunningCount: 1,
-    })).text).toBe('On pace to exceed the hard cap this hour. Easing devices off.');
+    })).text).toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
   });
 
   it('drops the action clause when nothing is left to ease off and no control-off device draws', () => {
@@ -343,7 +343,7 @@ describe('buildDecisionSentence', () => {
       projectedOverHardCap: true,
       capacityControlOffCount: 0,
       sheddableManagedRunningCount: 0,
-    })).text).toBe('On pace to exceed the hard cap this hour.');
+    })).text).toBe('Projected to exceed the peak demand target this hour.');
   });
 
   it('drops the action clause under simulation — PELS is not easing anything off', () => {
@@ -357,7 +357,7 @@ describe('buildDecisionSentence', () => {
       capacityControlOffCount: 1,
       sheddableManagedRunningCount: 0,
     }));
-    expect(result.text).toBe('On pace to exceed the hard cap this hour.');
+    expect(result.text).toBe('Projected to exceed the peak demand target this hour.');
     expect(result.text).not.toContain('Easing');
   });
 
@@ -369,7 +369,7 @@ describe('buildDecisionSentence', () => {
       limitedCount: 1,
       capacityControlOffCount: 1,
       sheddableManagedRunningCount: 1,
-    })).text).toBe('On pace to exceed the hard cap this hour. Easing devices off.');
+    })).text).toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
   });
 
   it('keeps the "easing off" copy on the over-cap trajectory while a managed device still draws', () => {
@@ -377,7 +377,7 @@ describe('buildDecisionSentence', () => {
       projectedOverHardCap: true,
       capacityControlOffCount: 0,
       sheddableManagedRunningCount: 2,
-    })).text).toBe('On pace to exceed the hard cap this hour. Easing devices off.');
+    })).text).toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
   });
 
   it('names a control-off device as one source of the remaining draw, beside the other appliances', () => {
@@ -460,7 +460,7 @@ describe('buildDecisionSentence', () => {
 
     it('lets every measured rung above it win', () => {
       expect(noLimit({ resumingCount: 1, jobs: counted(1, 0) }).text)
-        .toBe('Bringing 1 device back online. Power has stayed under the safe pace.');
+        .toBe('Bringing 1 device back online. Power has stayed below the reduction threshold.');
     });
 
     it('keeps the quiet hour while a limit is in force', () => {
@@ -479,7 +479,7 @@ describe('buildDecisionSentence', () => {
     expect(buildDecisionSentence(baseline({
       resumingCount: 1,
     }))).toEqual({
-      text: 'Bringing 1 device back online. Power has stayed under the safe pace.',
+      text: 'Bringing 1 device back online. Power has stayed below the reduction threshold.',
       positive: true,
     });
   });
@@ -735,11 +735,11 @@ describe('formatCheapestUpcomingHour', () => {
 
 describe('above-threshold subline formatters', () => {
   it('renders the overshoot as total minus safe pace, with the safe pace reference', () => {
-    expect(formatAboveSafePaceSubline(6.5, 5.0)).toBe('1.5 kW above safe pace (5.0 kW)');
+    expect(formatAboveSafePaceSubline(6.5, 5.0)).toBe('1.5 kW above the reduction threshold (5.0 kW)');
   });
 
   it('clamps overshoot to zero when the total is under the pace but still surfaces the reference', () => {
-    expect(formatAboveSafePaceSubline(3.0, 5.0)).toBe('0.0 kW above safe pace (5.0 kW)');
+    expect(formatAboveSafePaceSubline(3.0, 5.0)).toBe('0.0 kW above the reduction threshold (5.0 kW)');
   });
 });
 

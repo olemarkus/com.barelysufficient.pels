@@ -46,9 +46,9 @@ import { MdIconButton } from './materialWebJSX.tsx';
 type HeroStatus = 'on-track' | 'above-safe-pace' | 'projected-over-budget' | 'over-hard-cap' | 'dry-run';
 
 const HERO_STATUS_LABEL: Partial<Record<HeroStatus, string>> = {
-  'above-safe-pace': 'Above safe pace',
+  'above-safe-pace': 'Above reduction threshold',
   'projected-over-budget': 'Above budget',
-  'over-hard-cap': 'Above hard cap',
+  'over-hard-cap': 'Projected over target',
   'dry-run': 'Simulation mode',
 };
 
@@ -133,12 +133,14 @@ const buildDecisionSentence = ({
   devices,
   context,
   projectedOverHardCap,
+  peakTargetOnTrackKw,
   projectionTone,
   meta,
 }: {
   devices: PlanDeviceSnapshot[];
   context: HeroContext;
   projectedOverHardCap: boolean;
+  peakTargetOnTrackKw?: number;
   projectionTone: ProjectionTone | null;
   meta: PlanMetaSnapshot;
 }): { text: string; positive: boolean } => {
@@ -150,6 +152,7 @@ const buildDecisionSentence = ({
     dryRun: context.dryRun,
     jobs: context.jobs,
     projectedOverHardCap,
+    peakTargetOnTrackKw,
     projectedOverBudget: projectedOverHardCap
       || projectionTone === 'warning' || projectionTone === 'critical',
     // In simulation, judged by the draw with control on (`withControlOn`), as the plan is.
@@ -481,8 +484,8 @@ const PowerMeter = ({ scale, isLimiting }: { scale: BarScale; isLimiting: boolea
 
 // Two mutually exclusive sublines under the Power-now headline, matching
 // `notes/overview-hero-spec.md` § "Power now":
-//   - on track:           "Safe pace now 12.0 kW · set by this hour's pace"
-//   - above safe pace:    "1.5 kW above safe pace (12.0 kW · set by today's budget)"
+//   - on track:           "PELS starts reducing loads near 12.0 kW · set by this hour's pace"
+//   - above safe pace:    "1.5 kW above the reduction threshold (12.0 kW · set by today's budget)"
 // The subline only ever compares against the safe pace PELS reacts to — never
 // against the hard cap, which is an hourly-average ceiling, not an
 // instantaneous threshold.
@@ -752,6 +755,23 @@ const resolveCheapestUpcomingText = (
   });
 };
 
+const resolvePeakTargetOnTrackKw = (
+  meta: PlanMetaSnapshot,
+  energyScale: EnergyBarScale | null,
+  dryRun: boolean,
+  overReductionThreshold: boolean,
+): number | undefined => (
+  !overReductionThreshold
+  && meta.softLimitSource === 'capacity'
+  && meta.hardCapSource === 'configured'
+  && (!dryRun || meta.withControlOn !== undefined)
+  && energyScale !== null
+  && energyScale.projectedKWh !== null
+  && energyScale.hardCapKWh !== null
+  && energyScale.projectedKWh < Math.min(energyScale.budgetKWh, energyScale.hardCapKWh)
+    ? meta.hardCapLimitKw : undefined
+);
+
 export const PlanHero = ({
   plan,
   prices,
@@ -809,17 +829,12 @@ export const PlanHero = ({
     ),
     hardCapKWh: capacityPeriodEnergyKWh(headline.hardLimitKw, meta.capacityPeriodMinutes),
   });
-  const heroStatus = resolveHeroStatus(
-    headline,
-    devices,
-    context.dryRun,
-    projectionTone,
-    projectedOverHardCap,
-  );
+  const heroStatus = resolveHeroStatus(headline, devices, context.dryRun, projectionTone, projectedOverHardCap);
   const decision = buildDecisionSentence({
     devices,
     context,
     projectedOverHardCap,
+    peakTargetOnTrackKw: resolvePeakTargetOnTrackKw(meta, energyScale, context.dryRun, headline.overSoftLimit),
     projectionTone,
     meta,
   });

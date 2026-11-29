@@ -46,18 +46,18 @@ const peakEvidence = (read: ReadyRead): string => {
 };
 
 const capReason = (read: ReadyRead): string => {
-  if (read.remainingMonthCap.state === 'unbounded_tier') return 'There is no upper tariff boundary for this target.';
+  if (read.remainingMonthCap.state === 'unbounded_tier') return 'There is no upper boundary for this tariff tier.';
   if (read.targetLost && read.targetBoundaryKw !== null) {
     const loss = `The tier below ${kw(read.targetBoundaryKw)} is already out of reach this month.`;
     return read.remainingMonthCap.state === 'bounded'
-      ? `${loss} This hourly cap targets the ${capacityTierText(read.tier)}.` : loss;
+      ? `${loss} This hourly target is for the ${capacityTierText(read.tier)}.` : loss;
   }
   if (read.targetBoundaryKw === null || read.remainingMonthCap.state !== 'bounded') return '';
   const thirdPeak = read.peaks[2];
   if (thirdPeak && !thirdPeak.lowerBound) {
-    return `A higher day can replace the ${kw(thirdPeak.kw)} peak. The ${kw(read.remainingMonthCap.limitKw)} hourly cap helps keep that average below ${kw(read.targetBoundaryKw)}.`;
+    return `A higher day can replace the ${kw(thirdPeak.kw)} peak. The ${kw(read.remainingMonthCap.limitKw)} hourly target helps keep that average below ${kw(read.targetBoundaryKw)}.`;
   }
-  return `Keeping future hours within this cap helps keep your monthly average below ${kw(read.targetBoundaryKw)}.`;
+  return `Keeping future hours within this target helps keep your monthly average below ${kw(read.targetBoundaryKw)}.`;
 };
 
 export const MonthlyCapacityOverview = ({ read }: { read?: NorwayMonthlyCapacityRead }) => {
@@ -65,16 +65,16 @@ export const MonthlyCapacityOverview = ({ read }: { read?: NorwayMonthlyCapacity
     || read.advice.state !== 'suggestion' || !read.advice.actionable) return null;
   return <section class="pels-surface-card monthly-capacity-overview">
     <MdElevation aria-hidden="true" />
-    <h3 class="plan-card__title">{read.advice.direction === 'lower' ? 'Lower' : 'Raise'} this month’s Hard cap to {kw(read.advice.limitKw)}?</h3>
+    <h3 class="plan-card__title">{read.advice.direction === 'lower' ? 'Lower' : 'Raise'} this month’s peak demand target to {kw(read.advice.limitKw)}?</h3>
     <p class="monthly-capacity-copy">{read.targetLost ? capReason(read)
-      : `Based on your recorded daily peaks, this cap helps keep the monthly average below ${kw(read.targetBoundaryKw)}.`}</p>
-    <MdTextButton class="monthly-capacity-nav" type="button" data-settings-target="usage">Review monthly cap</MdTextButton>
+      : `Based on your recorded daily peaks, this target helps keep the monthly average below ${kw(read.targetBoundaryKw)}.`}</p>
+    <MdTextButton class="monthly-capacity-nav" type="button" data-settings-target="usage">Review monthly target</MdTextButton>
   </section>;
 };
 
 const RemainingMonthCap = ({ limitKw }: { limitKw: number }) => (
   <div class="monthly-capacity-limit">
-    <span class="pels-card-supporting">Hourly cap this month</span>
+    <span class="pels-card-supporting">Hourly target this month</span>
     <strong>≤ {kw(limitKw)}</strong>
   </div>
 );
@@ -104,18 +104,18 @@ export const MonthlyCapacityActions = ({ read, choice, busy, message, onApply, o
   MonthlyCapacityActionView & { read: NorwayMonthlyCapacityRead }) => (
   <>
     {choice?.state === 'active' && <div class="monthly-capacity-choice">
-      <p class="monthly-capacity-copy"><strong>{kw(choice.offer.limitKw)} Hard cap in use.</strong>{' '}
-        Your normal {kw(choice.normalLimitKw)} Hard cap returns on {resetDate(choice.offer.monthKey)}.</p>
+      <p class="monthly-capacity-copy"><strong>Peak demand target this month · {kw(choice.offer.limitKw)}.</strong>{' '}
+        Your usual {kw(choice.normalLimitKw)} target returns on {resetDate(choice.offer.monthKey)}.</p>
       <MdTextButton type="button" {...(busy ? { disabled: true } : {})} onClick={onCancel}>
-        Use normal limit now
+        Use usual target now
       </MdTextButton>
     </div>}
     {read.state === 'ready' && read.advice.state === 'suggestion' && read.advice.actionable && <div class="monthly-capacity-action">
       {choice?.state !== 'active' && <p class="pels-card-supporting">
-        Normal cap resumes on {resetDate(read.monthKey)}.
+        Your usual target resumes on {resetDate(read.monthKey)}.
       </p>}
       <MdFilledTonalButton type="button" {...(busy ? { disabled: true } : {})} onClick={onApply}>
-        {busy ? 'Saving monthly limit…' : `Use ${kw(read.advice.limitKw)} this month`}
+        {busy ? 'Saving monthly target…' : `Use ${kw(read.advice.limitKw)} this month`}
       </MdFilledTonalButton>
     </div>}
     {message && <p class="pels-card-supporting" role="status">{message}</p>}
@@ -129,12 +129,12 @@ const CapacitySummary = ({ read, choice }: { read: ReadyRead; choice?: NorwayCap
     <p class="monthly-capacity-copy">{peakEvidence(read)}{' '}{capReason(read)}</p>
     {cap.state === 'bounded' && <RemainingMonthCap limitKw={cap.limitKw} />}
     {cap.state === 'bounded' && recommendation.state === 'none' && <p class="monthly-capacity-copy">
-      This cap leaves no room for the safety margin, so PELS does not suggest it as a Hard cap.
+      This value leaves no room for the safety margin, so PELS has no new target to suggest.
     </p>}
-    {cap.state === 'keep_current' && <p class="monthly-capacity-copy">Keep the current Hard cap of {kw(cap.limitKw)} while the average is close to the tier boundary.</p>}
-    {cap.state === 'no_positive_limit' && <p class="monthly-capacity-copy">The recorded peaks leave no positive hourly cap for this target.</p>}
+    {cap.state === 'keep_current' && <p class="monthly-capacity-copy">Keep the current peak demand target of {kw(cap.limitKw)} while the average is close to the tier boundary.</p>}
+    {cap.state === 'no_positive_limit' && <p class="monthly-capacity-copy">The peaks recorded so far leave no room to stay within this tier.</p>}
     {recommendation.state === 'keep' && choice?.state !== 'active'
-      && <p class="monthly-capacity-copy">Keep Hard cap at <strong>{kw(recommendation.limitKw)}</strong>.</p>}
+      && <p class="monthly-capacity-copy">Keep your target at <strong>{kw(recommendation.limitKw)}</strong>.</p>}
     {read.coverage === 'partial' && <p class="pels-card-supporting">Some hours are missing. Your billed tier could be higher.</p>}
   </>;
 };
@@ -166,7 +166,7 @@ export const MonthlyCapacityCard = ({ read, nowMs, ...actions }:
       <summary>Three highest daily hours<ExpandMoreIcon class="disclosure-chevron" /></summary>
       <PeakHours peaks={read.peaks} nowMs={nowMs} />
       {read.hardCapRecommendation.state !== 'none' && <p class="pels-card-supporting">
-        PELS reserves {kw(read.hardCapRecommendation.marginKw)} below the Hard cap for unmanaged usage late in the hour.
+        PELS reserves {kw(read.hardCapRecommendation.marginKw)} below the target for unmanaged usage late in the hour.
       </p>}
       {read.coverage === 'partial' && <MdTextButton class="monthly-capacity-nav" type="button"
         data-settings-target="advanced" data-settings-anchor="#power-history-recovery">Recover missing hours</MdTextButton>}

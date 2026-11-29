@@ -46,8 +46,7 @@ test('single-home user sees the Main-home form, no scope bar', async ({ page }) 
   // With no meter areas the limits describe the whole house, and the app-global
   // settings card is just part of the page.
   await expect(page.locator('#settings-capacity-limit-hint')).toHaveText(
-    'The peak or tariff step you want to protect. PELS keeps each selected period’s average power under this. '
-      + 'Not charged for measured peaks? You can turn off Capacity limit.',
+    'PELS aims to keep average grid import below this target in each selected period.',
   );
   await expect(page.locator('#settings-limits-global')).toBeVisible();
   // Layout identity: the scope bar's mount stays display:none, so it claims no
@@ -85,7 +84,7 @@ test('a meter area activates control: switch, turn control on, set a cap', async
   // hard-cap hint names its home once the house is split.
   await expect(page.locator('#settings-limits-global')).toBeVisible();
   await expect(page.locator('#settings-capacity-limit-hint'))
-    .toContainText('The Main home’s peak or tariff step');
+    .toContainText('the Main home’s average grid import');
   await expect(page.locator('#limits-title')).toHaveText('Limits & safety');
 
   // Pick the meter area: the static form hides, the per-home editor appears, and

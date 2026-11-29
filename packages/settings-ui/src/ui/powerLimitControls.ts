@@ -103,13 +103,13 @@ export const syncHardCapChoice = (configured: boolean, scalars: CapacityScalarSe
     // All three ways out, so the line never contradicts a setup step that
     // explains why this home can turn the limit off.
     settingsCapacityChoiceText.textContent = `Not chosen yet. PELS uses ${limit}. `
-      + `Set the level you want to stay under, keep ${limit}, or turn off Capacity limit.`;
+      + `Set the level you want to stay under, keep ${limit}, or turn off Peak demand target.`;
   }
   if (settingsCapacityKeepButton) settingsCapacityKeepButton.textContent = `Keep ${limit}`;
 };
 
 export const MARGIN_NOT_BELOW_LIMIT_MESSAGE
-  = 'Safety margin must be less than the hard cap. Lower the margin to continue.';
+  = 'Safety margin must be less than the peak demand target. Lower the margin to continue.';
 
 // Stays silent when either number is empty or non-finite so partially-typed
 // values don't flash an error mid-edit.
@@ -202,8 +202,8 @@ export const validatePowerLimitSettings = (settings: CapacityScalarSettings): vo
   }
   if (!capacityEnabled) return;
   // Validate limit: must be a finite positive number within reasonable bounds.
-  if (!Number.isFinite(limit) || limit <= 0) throw new Error('Hard cap must be positive.');
-  if (limit > 1000) throw new Error('Hard cap cannot exceed 1000 kW.');
+  if (!Number.isFinite(limit) || limit <= 0) throw new Error('Peak demand target must be positive.');
+  if (limit > 1000) throw new Error('Peak demand target cannot exceed 1000 kW.');
 
   // Validate margin: must be a finite non-negative number within reasonable bounds.
   if (!Number.isFinite(margin) || margin < 0) throw new Error('Safety margin must be non-negative.');
@@ -233,7 +233,7 @@ export const readPowerLimitSettings = (fallback: CapacityScalarSettings): PowerL
     capacityEnabled,
     gridImportLimitKw: isGridImportSwitchOn()
       ? readNumberInput(settingsGridImportLimitInput, 'Grid import limit') : null,
-    limitKw: capacityEnabled ? readNumberInput(settingsCapacityLimitInput, 'Hard cap') : fallback.limitKw,
+    limitKw: capacityEnabled ? readNumberInput(settingsCapacityLimitInput, 'Peak demand target') : fallback.limitKw,
     marginKw: capacityEnabled ? readNumberInput(settingsCapacityMarginInput, 'Safety margin') : fallback.marginKw,
     periodMinutes: resolveCapacityPeriodMinutes(Number(settingsCapacityPeriodSelect?.value), fallback.periodMinutes),
   };

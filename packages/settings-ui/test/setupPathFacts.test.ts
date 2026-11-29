@@ -64,17 +64,17 @@ describe('setup path facts', () => {
     state.controllableMap = { heater: true };
     facts.publishSetupPower(NEVER);
     facts.publishSetupHardCapRead(true, { ...running, gridImportLimitKw: 3.3, limitKw: 5, marginKw: 0.3 });
-    expect(hardCapDetail(facts)).toBe('3.3 kW grid import limit, 5 kW hard cap (hourly average), 0.3 kW safety margin');
+    expect(hardCapDetail(facts)).toBe('3.3 kW grid import limit, Peak demand target · 5 kW hourly average, 0.3 kW safety margin');
     facts.publishSetupHardCapRead(true, { ...running, gridImportLimitKw: 3.3, capacityEnabled: false });
     expect(hardCapDetail(facts)).toBe('3.3 kW grid import limit');
     facts.publishSetupMarket({ state: 'resolved', country: 'BE' });
     facts.publishSetupHardCapRead(true, { ...running, gridImportLimitKw: 3.3, limitKw: 5, marginKw: 0.3 });
     expect(hardCapDetail(facts)).toBe(
-      '3.3 kW grid import limit, 5 kW hard cap (hourly average), 0.3 kW safety margin',
+      '3.3 kW grid import limit, Peak demand target · 5 kW hourly average, 0.3 kW safety margin',
     );
   });
 
-  it('judges nothing until the readings, the hard cap, the prices and the device list have all arrived', async () => {
+  it('judges nothing until the readings, the peak demand target, the prices and the device list have all arrived', async () => {
     const { facts, state } = await loadUnpublished();
     expect(facts.readSetupPath()).toEqual({ state: 'loading' });
     facts.publishSetupPower(NEVER);
@@ -266,7 +266,7 @@ describe('setup path facts', () => {
     expect(facts.readSetupPath().state).toBe('open');
   });
 
-  it('keeps a saved hard cap saved through an unreadable settings read', async () => {
+  it('keeps a saved peak demand target saved through an unreadable settings read', async () => {
     const { facts, state } = await load();
     state.devicesLoaded = true;
     // A device PELS may limit puts the hard cap in force, and so on the path.
@@ -276,7 +276,7 @@ describe('setup path facts', () => {
     facts.publishSetupPower(NEVER);
     facts.publishSetupHardCapRead(true, { ...running, limitKw: 8, marginKw: 0.4 });
     facts.publishSetupHardCapRead(true, { ...running, limitKw: 8, marginKw: 0.5 });
-    expect(hardCapDetail(facts)).toBe('8 kW hard cap (hourly average), 0.5 kW safety margin');
+    expect(hardCapDetail(facts)).toBe('Peak demand target · 8 kW hourly average, 0.5 kW safety margin');
   });
 
   it('counts only managed devices that still exist', async () => {

@@ -71,7 +71,7 @@ test.describe('settings shell layout regressions', () => {
     await openApp(page, 320);
     const composition = page.locator('.plan-hero__safe-pace-composition');
     await expect(composition).toHaveText(
-      'Safe pace reserves 7.0 kW for devices allowed beyond today\'s budget; '
+      'The reduction threshold includes 7.0 kW for devices allowed beyond today\'s budget; '
       + 'usage counted toward today\'s budget is paced at 5.0 kW.',
     );
     await expectNoHorizontalOverflow(page, 'Safe pace budget allowance');

@@ -18,7 +18,7 @@ The redesigned Overview uses a compact state word on each device card:
 | **Running** | The device is on, charging, heating, or otherwise active. |
 | **Idle** | The device is available and on (or has no binary switch), but currently has nothing to do. |
 | **Off** | Homey explicitly reports the device off, and PELS is not currently limiting or resuming it. |
-| **Limited** | PELS is currently lowering, pausing, turning off, or making the device wait for power — to stay within the grid import limit, the hard cap or daily budget pace, or because a scheduled smart task has power reserved. A limited device also names what Homey reports: **Limited · Off** when it is off, or **Limited · Low** (its reported level) when a stepped device still runs lower. |
+| **Limited** | PELS is currently lowering, pausing, turning off, or making the device wait for power — to stay within the grid import limit, the peak demand target or daily budget pace, or because a scheduled smart task has power reserved. A limited device also names what Homey reports: **Limited · Off** when it is off, or **Limited · Low** (its reported level) when a stepped device still runs lower. |
 | **Resuming** | PELS has decided to bring the device back and is turning it on, raising its level, or counting down a short restart wait. A device still waiting for power reads **Limited**. |
 | **Manual** | The device is managed, but PELS cannot use power-limit control for it right now. |
 | **Unavailable** | PELS has no usable device observation, or Homey reports the device as unavailable. |
@@ -33,9 +33,9 @@ Chips stay short. The status line below a chip explains why a device is waiting,
 limited, or resuming.
 
 A device card tells you **what that device needs**. It does not repeat which
-limit the whole house is up against — the hard cap, the current period's pace, or today's
+limit the whole house is up against — the peak demand target, the current period's pace, or today's
 budget — because that is the same for every device, and the Overview hero states
-it once under **Power now** (`Safe pace now 1.9 kW · set by today's budget`).
+it once under **Power now** (`PELS starts reducing loads near 1.9 kW · set by today's budget`).
 
 | Status wording | Meaning |
 | --- | --- |
@@ -44,7 +44,7 @@ it once under **Power now** (`Safe pace now 1.9 kW · set by today's budget`).
 | **Waiting to resume** | The device is waiting for power, but PELS cannot put a number on it yet. |
 | **Waiting for available power** | Shown when a device has been waiting on power long enough to be flagged, with no number available. |
 | **Held 2 h — 0.8 kW more needed** | The same power fact as the first row, for a device PELS has been holding back long enough to flag. The elapsed time is why this card offers **Let it run now** and its neighbours do not. |
-| **Manual action needed. Hard cap may be exceeded.** | Device detail and log: PELS projects a hard-cap breach in the current capacity period and cannot limit any more load. The card itself shows the power the device still needs. Use the **Hard cap breach imminent: manual action needed** trigger for alerts. |
+| **Manual action needed. Peak demand may exceed your target.** | Device detail and log: PELS projects that the current period will exceed the peak demand target and cannot limit any more load. The card itself shows the power the device still needs. Use the **Hard cap breach imminent: manual action needed** trigger for alerts. |
 | **Waiting to resume — 50s** | A resume cooldown is running and this is the device PELS resumes first when the timer ends: turned-off devices go before stepped increases and thermostat raises, and priority orders each group. An active stepped device says **Waiting to increase — 50s**. |
 | **Waiting to resume — other devices are ahead** | The same cooldown holds this device, but another device is ahead of it in that order. Active stepped devices say **Waiting to increase — other devices are ahead**. |
 | **Waiting for power meter to stabilise (50s)** | PELS recently changed or observed a device and is waiting for meter readings to settle. |
@@ -75,7 +75,7 @@ The raw plan still uses older internal identifiers. These are implementation ter
 | `reason: "shed while the meter is silent"` | Limited because the whole-home meter stopped reporting; the card shows **Waiting for a new power reading**. |
 | `reason: "shed due to daily budget"` | Limited by today's budget pacing; the card shows the power the device still needs, or offers **Let it run now**. |
 | `reason: "restore (...)"` | Waiting to resume, with the required and available power shown internally. |
-| `reason: "shortfall"` | Manual action needed. Hard cap may be exceeded; the card shows the power the device still needs. |
+| `reason: "shortfall"` | Manual action needed. Peak demand may exceed your target; the card shows the power the device still needs. |
 | `reason: "waiting for solar surplus"` | Held off until the home exports enough solar. |
 
 These raw strings may still appear in diagnostics, logs, tests, or older Homey capability values. Normal docs and UI should use the user-facing wording above.

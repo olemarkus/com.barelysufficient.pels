@@ -83,7 +83,7 @@ describe('instant limits', () => {
   });
 });
 
-describe('hard cap', () => {
+describe('peak demand target', () => {
   it('does not warn for a cap below past peaks', () => {
     const evidence = resolveLimitUsageEvidence(payload((ago) => (ago % 4 === 0 ? 6 : 0.5), 168), NOW);
     expect(checkHardCap(3, evidence, NOW)).toBeNull();

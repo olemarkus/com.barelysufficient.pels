@@ -17,9 +17,9 @@ const LIMITS_FORM_TEMPLATE = [
   '<md-filled-text-field id="settings-capacity-limit"></md-filled-text-field>',
   '<md-filled-text-field id="settings-capacity-margin"></md-filled-text-field>',
   '<md-filled-select id="settings-capacity-period"></md-filled-select>',
-  '<span id="settings-capacity-reaction-label">With these settings, safe pace starts each period at</span>',
+  '<span id="settings-capacity-reaction-label">PELS starts each period with a reduction threshold of</span>',
   '<span id="settings-capacity-reaction"></span>',
-  '<span id="settings-capacity-reaction-note">(hard cap minus safety margin; it adapts as the period is used)</span>',
+  '<span id="settings-capacity-reaction-note">The threshold starts at your target minus the safety margin and adjusts as the period progresses.</span>',
   '<div id="settings-capacity-monthly-peak" hidden><span id="settings-capacity-monthly-peak-value">Peak unavailable</span>',
   '<span id="settings-capacity-monthly-peak-note">Based on readings PELS received</span>',
   '<span id="settings-capacity-monthly-peak-state" hidden></span></div>',
@@ -148,7 +148,7 @@ const loadCapacityModule = async (
 
 describe('Limits & safety inline validation', () => {
 
-  it('offers to keep the built-in hard cap until the owner saves one, and keeping it saves it', async () => {
+  it('offers to keep the built-in peak demand target until the owner saves one, and keeping it saves it', async () => {
     // The form saves only a change, so without Keep an owner happy with the
     // built-in number could never make it theirs.
     const dom = buildLimitsDom();
@@ -157,7 +157,7 @@ describe('Limits & safety inline validation', () => {
     const choice = document.querySelector('#settings-capacity-choice') as HTMLElement;
     expect(choice.hidden).toBe(false);
     expect(document.querySelector('#settings-capacity-choice-text')?.textContent)
-      .toBe('Not chosen yet. PELS uses 10 kW. Set the level you want to stay under, keep 10 kW, or turn off Capacity limit.');
+      .toBe('Not chosen yet. PELS uses 10 kW. Set the level you want to stay under, keep 10 kW, or turn off Peak demand target.');
     expect(document.querySelector('#settings-capacity-keep')?.textContent).toBe('Keep 10 kW');
     expect(dom.limit.value).toBe('10');
 
@@ -166,7 +166,7 @@ describe('Limits & safety inline validation', () => {
     expect(choice.hidden).toBe(true);
   });
 
-  it('offers nothing to keep once a hard cap is saved', async () => {
+  it('offers nothing to keep once a peak demand target is saved', async () => {
     buildLimitsDom();
     const { capacity } = await loadCapacityModule();
     await capacity.loadCapacitySettings();
@@ -451,7 +451,7 @@ describe('Limits & safety inline validation', () => {
     expect(hint.classList.contains('field__hint--alert')).toBe(false);
   });
 
-  it('shows an alert when the margin meets or exceeds the hard cap', async () => {
+  it('shows an alert when the margin meets or exceeds the peak demand target', async () => {
     const dom = buildLimitsDom();
     const { capacity } = await loadCapacityModule();
     dom.limit.value = '8';
@@ -463,7 +463,7 @@ describe('Limits & safety inline validation', () => {
     expect(dom.alert.textContent).toBe(capacity.MARGIN_NOT_BELOW_LIMIT_MESSAGE);
   });
 
-  it('treats margin equal to the hard cap as invalid', async () => {
+  it('treats margin equal to the peak demand target as invalid', async () => {
     const dom = buildLimitsDom();
     const { capacity } = await loadCapacityModule();
     dom.limit.value = '8';
@@ -475,7 +475,7 @@ describe('Limits & safety inline validation', () => {
     expect(dom.alert.textContent).toBe(capacity.MARGIN_NOT_BELOW_LIMIT_MESSAGE);
   });
 
-  it('hides the alert once the margin is below the hard cap', async () => {
+  it('hides the alert once the margin is below the peak demand target', async () => {
     const dom = buildLimitsDom();
     const { capacity } = await loadCapacityModule();
     dom.limit.value = '8';
@@ -577,7 +577,7 @@ describe('Limits & safety inline validation', () => {
     await vi.waitFor(() => expect(setSetting.mock.calls).toEqual([['capacity_follow_month_peak', true]]));
   });
 
-  it('says what PELS holds while this month\'s peak is above the hard cap and followed', async () => {
+  it('says what PELS holds while this month\'s peak is above the peak demand target and followed', async () => {
     buildLimitsDom();
     const { capacity } = await loadCapacityModule(
       { capacity_limit_kw: 4, capacity_margin_kw: 0.2, capacity_period_minutes: 15, capacity_follow_month_peak: true },
@@ -587,14 +587,14 @@ describe('Limits & safety inline validation', () => {
 
     await capacity.loadCapacitySettings();
     expect(document.querySelector('#settings-capacity-reaction-label')?.textContent)
-      .toBe('This month PELS holds 6.4 kW, your highest completed quarter so far. Safe pace starts each period at');
+      .toBe('This month PELS holds 6.4 kW, your highest completed quarter so far. The reduction threshold starts each period at');
     expect(document.querySelector('#settings-capacity-reaction')?.textContent).toBe('6.2 kW');
     expect(document.querySelector('#settings-capacity-reaction-note')?.textContent)
-      .toBe('(that peak minus the safety margin). Your hard cap of 4 kW applies again from the 1st of next month.');
+      .toBe('(that peak minus the safety margin). Your peak demand target of 4 kW applies again from the 1st of next month.');
     expect(document.querySelector('#settings-capacity-monthly-peak-state')?.hasAttribute('hidden')).toBe(true);
   });
 
-  it('points to the switch while it is off and this month\'s peak is above the hard cap', async () => {
+  it('points to the switch while it is off and this month\'s peak is above the peak demand target', async () => {
     buildLimitsDom();
     const { capacity } = await loadCapacityModule(
       { capacity_limit_kw: 4, capacity_margin_kw: 0.2, capacity_period_minutes: 15 },
@@ -604,11 +604,11 @@ describe('Limits & safety inline validation', () => {
 
     await capacity.loadCapacitySettings();
     expect(document.querySelector('#settings-capacity-reaction-label')?.textContent)
-      .toBe('With these settings, safe pace starts each period at');
+      .toBe('PELS starts each period with a reduction threshold of');
     expect(document.querySelector('#settings-capacity-reaction')?.textContent).toBe('3.8 kW');
     const stateLine = document.querySelector('#settings-capacity-monthly-peak-state');
     expect(stateLine?.hasAttribute('hidden')).toBe(false);
-    expect(stateLine?.textContent).toBe('Above your hard cap. Turn on Follow this month’s peak to let devices use it.');
+    expect(stateLine?.textContent).toBe('Above your peak demand target. Turn on Follow this month’s peak to let devices use it.');
   });
 
   it('toasts which way the month-peak switch moved', async () => {

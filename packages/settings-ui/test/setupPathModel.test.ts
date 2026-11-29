@@ -92,15 +92,15 @@ describe('setup path', () => {
       expect(statuses({ ...priceOnlyOwner, power: NEVER })).toEqual(['power:next', 'devices:done', 'hardCap:done', 'prices:done']);
     });
 
-    it('shows the hard cap once a device may be limited, naming the number it is running on', () => {
+    it('shows the peak demand target once a device may be limited, naming the number it is running on', () => {
       // Now the cap IS in force, tariff or no tariff: every home runs one, and
       // this device will be held to 10 kW until the owner says otherwise.
       const facts = { ...priceOnlyOwner, limitableDeviceCount: 1 };
       expect(statuses(facts)).toEqual(['power:done', 'devices:done', 'hardCap:next', 'prices:done']);
-      expect(detailOf(facts, 'hardCap')).toContain('10 kW hard cap (hourly average) until you set yours');
+      expect(detailOf(facts, 'hardCap')).toContain('Peak demand target · 10 kW hourly average until you set yours');
     });
 
-    it('puts Devices before Hard cap: what may be limited, then to what', () => {
+    it('puts Devices before Peak demand target: what may be limited, then to what', () => {
       const path = pathOf({ ...freshInstall, actionableDeviceCount: 1, limitableDeviceCount: 1 });
       expect(path?.steps.map((step) => step.id)).toEqual(['power', 'devices', 'hardCap', 'prices']);
       expect(path && formatSetupProgress(path)).toBe('2 of 4');
@@ -124,22 +124,22 @@ describe('setup path', () => {
       limitableDeviceCount: 1,
       hardCap: { state: 'saved', limitKw: 2.5, marginKw: 0.2, periodMinutes },
     });
-    expect(detailOf(saved(15), 'hardCap')).toBe('2.5 kW hard cap (15-minute average), 0.2 kW safety margin');
-    expect(detailOf(saved(60), 'hardCap')).toBe('2.5 kW hard cap (hourly average), 0.2 kW safety margin');
+    expect(detailOf(saved(15), 'hardCap')).toBe('Peak demand target · 2.5 kW 15-minute average, 0.2 kW safety margin');
+    expect(detailOf(saved(60), 'hardCap')).toBe('Peak demand target · 2.5 kW hourly average, 0.2 kW safety margin');
   });
 
   it.each(['BE', 'SE', 'DE'])('asks about measured peaks in %s without choosing a target', (country) => {
     const facts = { ...freshInstall, actionableDeviceCount: 1, limitableDeviceCount: 1,
       market: { state: 'resolved' as const, country } };
     expect(detailOf(facts, 'hardCap')).toContain('Charged for your highest hourly or 15-minute average grid import?');
-    expect(detailOf(facts, 'hardCap')).toContain('10 kW hard cap (hourly average) until you set yours');
+    expect(detailOf(facts, 'hardCap')).toContain('Peak demand target · 10 kW hourly average until you set yours');
     expect(statuses(facts)).toContain('hardCap:later');
   });
 
   it('names the running default in Norway without asking, since every household pays for measured peaks', () => {
     const facts: SetupPathFacts = { ...freshInstall, actionableDeviceCount: 1, limitableDeviceCount: 1,
       market: { state: 'resolved', country: 'NO' } };
-    expect(detailOf(facts, 'hardCap')).toBe('10 kW hard cap (hourly average) until you set yours');
+    expect(detailOf(facts, 'hardCap')).toBe('Peak demand target · 10 kW hourly average until you set yours');
     expect(statuses(facts)).toContain('hardCap:later');
   });
 
@@ -153,11 +153,11 @@ describe('setup path', () => {
     const facts: SetupPathFacts = { ...freshInstall, actionableDeviceCount: 1, limitableDeviceCount: 1,
       market: { state: 'resolved', country: 'NL' } };
     expect(detailOf(facts, 'hardCap')).toContain('Dutch household grid charges depend on connection size');
-    expect(detailOf(facts, 'hardCap')).toContain('turn off Capacity limit and still use prices and solar');
-    expect(detailOf(facts, 'hardCap')).toContain('10 kW hard cap (hourly average) until you set yours');
+    expect(detailOf(facts, 'hardCap')).toContain('turn off Peak demand target and still use prices and solar');
+    expect(detailOf(facts, 'hardCap')).toContain('Peak demand target · 10 kW hourly average until you set yours');
     expect(statuses(facts)).toContain('hardCap:later');
     expect(detailOf({ ...facts, hardCap: { state: 'saved', limitKw: 4, marginKw: 0.2, periodMinutes: 60 } },
-      'hardCap')).toBe('4 kW hard cap (hourly average), 0.2 kW safety margin');
+      'hardCap')).toBe('Peak demand target · 4 kW hourly average, 0.2 kW safety margin');
     expect(statuses({ ...facts, hardCap: { state: 'disabled' } })).toContain('hardCap:done');
   });
 

@@ -15,7 +15,7 @@ describe('planHeroTooltips', () => {
     it('mentions both kW and kWh so the user can distinguish speed from distance', () => {
       expect(HERO_INFO_TOOLTIP_TEXT).toContain('kW');
       expect(HERO_INFO_TOOLTIP_TEXT).toContain('kWh');
-      expect(HERO_INFO_TOOLTIP_TEXT).toContain('Safe pace');
+      expect(HERO_INFO_TOOLTIP_TEXT).toContain('reduction threshold');
     });
   });
 
@@ -24,8 +24,8 @@ describe('planHeroTooltips', () => {
       const text = formatHeroInfoTooltip(60, false, true);
       expect(text).toContain('Power now is how fast the home draws from the grid right now, in kW.');
       expect(text).toContain('Grid import limit applies to the latest observed net power');
-      expect(text).toContain('Safe pace comes from your daily budget when you set one');
-      expect(text).not.toMatch(/hard cap/i);
+      expect(text).toContain('your daily budget can still set a reduction threshold');
+      expect(text).not.toContain('15-minute period');
       expect(text).not.toContain('—');
     });
 
@@ -42,7 +42,7 @@ describe('planHeroTooltips', () => {
       expect(Object.keys(SAFE_PACE_TOOLTIP_BY_SOURCE).sort()).toEqual(['capacity', 'daily']);
     });
 
-    it('starts each phrase lowercase so it reads after the "Safe pace now N kW — " stem', () => {
+    it('starts each phrase lowercase so it reads after the "Reduction threshold N kW — " stem', () => {
       for (const text of Object.values(SAFE_PACE_TOOLTIP_BY_SOURCE)) {
         expect(text[0]).toBe(text[0].toLowerCase());
       }
@@ -59,9 +59,9 @@ describe('planHeroTooltips', () => {
   });
 
   describe('formatSafePaceTooltip', () => {
-    it('renders the canonical "Safe pace now {kW} kW — {source}" string', () => {
+    it('renders the canonical "Reduction threshold {kW} kW — {source}" string', () => {
       const text = formatSafePaceTooltip(6, 'capacity', 60);
-      expect(text).toBe(`Safe pace now 6.0 kW — ${SAFE_PACE_TOOLTIP_BY_SOURCE.capacity}`);
+      expect(text).toBe(`Reduction threshold 6.0 kW — ${SAFE_PACE_TOOLTIP_BY_SOURCE.capacity}`);
     });
 
     it('explains the budget pace and added allowance when both are available', () => {
@@ -69,7 +69,7 @@ describe('planHeroTooltips', () => {
         budgetPaceKw: 5,
         projectedExemptKw: 7,
       })).toBe(
-        'Safe pace now 12.0 kW — today\'s budget paces counted usage at 5.0 kW, plus 7.0 kW '
+        'Reduction threshold 12.0 kW — today\'s budget paces counted usage at 5.0 kW, plus 7.0 kW '
         + 'reserved for devices allowed beyond it; PELS starts reacting here.',
       );
     });
@@ -90,7 +90,7 @@ describe('planHeroTooltips', () => {
         budgetPaceKw: 5,
         projectedExemptKw: 7,
       })).toBe(
-        'Safe pace reserves 7.0 kW for devices allowed beyond today\'s budget; '
+        'The reduction threshold includes 7.0 kW for devices allowed beyond today\'s budget; '
         + 'usage counted toward today\'s budget is paced at 5.0 kW.',
       );
     });
@@ -100,7 +100,7 @@ describe('planHeroTooltips', () => {
         budgetPaceKw: 5.04,
         projectedExemptKw: 7.04,
       })).toBe(
-        'Safe pace reserves 7.0 kW for devices allowed beyond today\'s budget; '
+        'The reduction threshold includes 7.0 kW for devices allowed beyond today\'s budget; '
         + 'usage counted toward today\'s budget is paced at 5.1 kW.',
       );
     });
@@ -127,7 +127,7 @@ describe('hourly pace explanation', () => {
   });
   it('explains a capacity pace higher than the hourly hard cap', () => {
     expect(formatHourlyPaceExplanation(meta)).toBe(
-      'The hard cap applies to the hourly average, so Safe pace can be higher for the rest of the hour.',
+      'Your target is an hourly average. If you’ve used less so far, PELS can wait longer before reducing loads.',
     );
   });
   it('explains daily pacing above the hard cap while hourly capacity control is active', () => {
@@ -151,15 +151,15 @@ describe('hourly pace explanation', () => {
     it('ties a cap held at this month\'s peak back to the configured hard cap', () => {
       expect(formatHardCapEnergyTooltip(1.6, 15, {
         hardCapSource: 'month_peak', hardCapLimitKw: 6.4, configuredHardCapLimitKw: 4,
-      })).toBe('Hard cap this quarter 1.6 kWh — landing past this raises the measured peak. '
+      })).toBe('Peak demand target this quarter 1.6 kWh — using more energy puts the average for this period above your target. '
         + 'Held at 6.4 kW, this month\'s highest completed quarter. '
-        + 'Your hard cap of 4 kW applies again from the 1st of next month.');
+        + 'Your peak demand target of 4 kW applies again from the 1st of next month.');
     });
 
     it('says only the cap while the configured hard cap holds', () => {
       expect(formatHardCapEnergyTooltip(1, 15, {
         hardCapSource: 'configured', hardCapLimitKw: 4, configuredHardCapLimitKw: 4,
-      })).toBe('Hard cap this quarter 1.0 kWh — landing past this raises the measured peak.');
+      })).toBe('Peak demand target this quarter 1.0 kWh — using more energy puts the average for this period above your target.');
     });
   });
 });

@@ -17,7 +17,7 @@ Answers **"how much room do I have right now?"**
 
 The widget shows:
 
-- **Power now** against **Safe pace now**, with a coloured bar that turns warning as you approach the safe pace and red when the current capacity period is on pace to exceed the hard cap.
+- **Power now** against **Safe pace now**, with a coloured bar that turns warning as you approach the safe pace and red when the current capacity period is on pace to exceed the peak demand target.
 - Available power remaining in the current capacity period (the hour, or the quarter on the 15-minute period).
 - The number of devices PELS is limiting, when any are.
 - A price-level chip when prices are cheap or expensive (hidden when prices are normal).
@@ -124,7 +124,7 @@ This is the dashboard equivalent of the **Add charging task** / **Add heating ta
 
 Answers **"why isn't this running — and can I let it now?"**
 
-The widget lists the devices PELS has kept below their target for at least 15 minutes, and how long each has waited: a thermostat, heat pump or water heater below its target temperature, or an EV charger below its target battery level (**Charge to a battery level**, see [EV Charger](/ev-charger)). Tap **Let it run now** on any of them to create a short Smart task that brings the device to its target, gives it leeway on today's budget and lets it take room from lower-priority devices. Your hard cap is never raised: the rescue only clears room underneath it, so a house already pressed against the cap may still make the device wait.
+The widget lists the devices PELS has kept below their target for at least 15 minutes, and how long each has waited: a thermostat, heat pump or water heater below its target temperature, or an EV charger below its target battery level (**Charge to a battery level**, see [EV Charger](/ev-charger)). Tap **Let it run now** on any of them to create a short Smart task that brings the device to its target, gives it leeway on today's budget and lets it take room from lower-priority devices. Your peak demand target is never raised: the rescue only clears room underneath it, so a house already pressed against the cap may still make the device wait.
 
 A device PELS limits that is not on the list is named under **Limited, not listed here**, with why: it has no target temperature or battery level, a charger has **Charge to a battery level** turned off or its car has not reported a battery level, it is already at its target, or it has not been held for 15 minutes yet and is listed once it has. When the list has rows, one line under them says which other devices are limited. The **Available power** widget counts every limited device.
 

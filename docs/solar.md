@@ -45,7 +45,7 @@ On a managed heating device you can turn on **"Use solar surplus"**. When you ar
 
 This boost:
 
-- yields to your hard cap and daily budget — capacity protection always comes first, and the boost's energy counts toward your daily budget like any other use;
+- yields to your peak demand target and daily budget — capacity protection always comes first, and the boost's energy counts toward your daily budget like any other use;
 - works on any managed device with a temperature target (a water heater, floor heating, or a thermostat) that has a target set for the current mode;
 - is a small, fixed step — once the room or tank reaches the raised target, the device stops drawing and any further surplus is exported.
 
@@ -75,26 +75,26 @@ The device shows **"Waiting for solar surplus"** on its card while PELS keeps it
 
 ### Charge a car on solar surplus
 
-On a managed device with **levels** (an EV charger with an **Automatic** or EV control model, or any device you configured as a stepped load) you can turn on **"Charge on solar surplus"** (a charger) or **"Match solar surplus"** (anything else). PELS then picks the level your export covers and moves it up and down as the sun changes, instead of running the device as hard as your hard cap allows.
+On a managed device with **levels** (an EV charger with an **Automatic** or EV control model, or any device you configured as a stepped load) you can turn on **"Charge on solar surplus"** (a charger) or **"Match solar surplus"** (anything else). PELS then picks the level your export covers and moves it up and down as the sun changes, instead of running the device as hard as your peak demand target allows.
 
 The surplus must cover the lowest usable charging current. The default minimum of **6 A** takes about **1.4 kW** on one phase or **4.1 kW** on three phases with a 400 V supply. A higher minimum for the charger or connected car needs more surplus. Under **Power limiting**, choose **Turn off** if charging should stop when surplus falls below that minimum. With **Set to step**, the charger can keep running at the selected step and draw the difference from the grid.
 
 Some things to know:
 
-- **Your hard cap and daily budget still come first.** The surplus setting can only ever lower the level PELS would otherwise pick, never raise it past a capacity decision.
+- **Your peak demand target and daily budget still come first.** The surplus setting can only ever lower the level PELS would otherwise pick, never raise it past a capacity decision.
 - **A smart task wins.** If the device has a [smart task](./smart-tasks.md) with a deadline, the task's schedule decides while it is running — a deadline you asked for is not something "use only your own sun" should quietly miss.
 - **It moves in steps, not smoothly**, and it waits a couple of minutes between increases so a passing cloud does not change your charging current every few seconds. Decreases are immediate.
 - While PELS is holding the device back, the card names the surplus its lowest level needs, for example **"Waiting for 4.1 kW of solar surplus"**.
 
 ### Big flexible loads use the freed-up power
 
-A managed device that is *not* set to match your surplus runs as hard as it can — an EV charger with current control takes up the room solar frees, up to your hard cap. So if a car is charging while the sun is up, much of that draw comes from your own solar rather than the grid.
+A managed device that is *not* set to match your surplus runs as hard as it can — an EV charger with current control takes up the room solar frees, up to your peak demand target. So if a car is charging while the sun is up, much of that draw comes from your own solar rather than the grid.
 
-PELS runs these loads to **available power up to your hard cap**, not matched to your surplus — so a large load can keep running (drawing from the grid) past the point the sun alone would cover, and charging after dark pulls entirely from the grid. If that is not what you want, the surplus setting above is how you change it.
+PELS runs these loads to **available power up to your peak demand target**, not matched to your surplus — so a large load can keep running (drawing from the grid) past the point the sun alone would cover, and charging after dark pulls entirely from the grid. If that is not what you want, the surplus setting above is how you change it.
 
 ### Your accounting stays honest under export
 
-When you export, PELS still uses net grid import for the **hard cap**, the **daily budget**, and your usage totals. An export hour is treated as zero energy used, so it never subtracts below zero or distorts your budget. Where your device meters show usage your panels covered locally, the managed/background split is labelled **"Before solar:"**. See [Daily Energy Budget](./daily-budget.md).
+When you export, PELS still uses net grid import for the **peak demand target**, the **daily budget**, and your usage totals. An export hour is treated as zero energy used, so it never subtracts below zero or distorts your budget. Where your device meters show usage your panels covered locally, the managed/background split is labelled **"Before solar:"**. See [Daily Energy Budget](./daily-budget.md).
 
 ### See what your solar does
 

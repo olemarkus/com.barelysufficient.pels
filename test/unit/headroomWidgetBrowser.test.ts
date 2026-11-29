@@ -109,7 +109,7 @@ describe('headroom widget browser', () => {
 
     expect(targets.root.dataset.tone).toBe('danger');
     // Same canonical label as the Overview hero chip for the same signal.
-    expect(targets.stateLabelEl.textContent).toBe('Above hard cap');
+    expect(targets.stateLabelEl.textContent).toBe('Projected over target');
     expect(targets.metaEl.dataset.tone).toBe('danger');
   });
 
@@ -130,7 +130,7 @@ describe('headroom widget browser', () => {
     // cap is an hourly-average ceiling, not an instantaneous threshold.
     expect(targets.metaEl.textContent).toBe('0 kW available · 3 limited');
     const aria = targets.root.getAttribute('aria-label') ?? '';
-    expect(aria).toContain('Above hard cap');
+    expect(aria).toContain('Projected over target');
     expect(aria).toContain('3 limited');
     expect(aria).not.toContain('over hard cap');
   });
@@ -167,7 +167,7 @@ describe('headroom widget browser', () => {
 
   test('a stale over_cap payload withdraws every current-state claim, not only the meta line', () => {
     // A gated boot serving last run's over-cap blob must not paint a live red
-    // alarm: the tones, the "Above hard cap" label, and the aria summary are
+    // alarm: the tones, the "Projected over target" label, and the aria summary are
     // all claims about NOW, and nothing vouches for them any more.
     const targets = resolveTargets();
     renderWidget(targets, {
@@ -179,7 +179,7 @@ describe('headroom widget browser', () => {
     expect(targets.barFillEl.dataset.tone).toBe('neutral');
     expect(targets.stateLabelEl.hidden).toBe(true);
     const aria = targets.root.getAttribute('aria-label') ?? '';
-    expect(aria).not.toContain('Above hard cap');
+    expect(aria).not.toContain('Projected over target');
   });
 
   test('renders the canonical price chip and a grammatical aria phrase', () => {

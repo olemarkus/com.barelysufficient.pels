@@ -1,6 +1,6 @@
 ---
-title: "PELS Glossary: kW vs kWh, Hard Cap, Safe Pace, Capacity Tariff & More"
-description: Plain-language definitions of the words PELS uses, from power vs energy, hard cap and safe pace to capacity tariff, daily budget, priority and Smart tasks.
+title: "PELS Glossary: kW vs kWh, Peak Demand Target, Safe Pace, Capacity Tariff & More"
+description: Plain-language definitions of the words PELS uses, from power vs energy, peak demand target and safe pace to capacity tariff, daily budget, priority and Smart tasks.
 ---
 
 # Glossary
@@ -17,20 +17,18 @@ How much electricity your home is drawing **right now** — an instantaneous rat
 
 ### Energy (kWh)
 Power used **over time** — the meter total. Running 2 kW for one hour uses 2 kWh.
-Think of it as *distance travelled*. Your daily budget is in kWh; your hard cap
-is about kW.
+Think of it as *distance travelled*. The daily budget is in kWh. The peak demand target is an average in kW.
 
 > **Power vs energy, in one line:** power (kW) is how fast you're using
 > electricity right now; energy (kWh) is how much you've used over an hour or a
-> day. The hard cap watches the selected capacity period's distance; the daily
+> day. The peak demand target watches the selected capacity period's distance; the daily
 > budget watches the whole day's.
 
-### Hard cap {#hard-cap}
-The maximum **average power** (in kW) you want the whole home to draw in one
-capacity period. PELS supports an hourly period and a 15-minute period,
-and treats the selected one as the period boundary it protects. Set it
-to match the peak or tariff step you want to protect. It is not a setting you
-raise to get more room. If your grid does not charge for measured peaks, turn off **Capacity limit**.
+### Peak demand target {#hard-cap}
+The **average grid import** (in kW) you aim to stay below in each hour or
+15-minute period. Choose the **Averaging period** and set a **Target** based on
+the peak or tariff step you want to protect. If your grid charges for measured
+peaks, this setting helps you stay in the desired tier.
 To stay under what the connection carries, set [Main fuse](#main-fuse). See
 [Getting Started → Set your limits](/getting-started#step-2-set-your-limits).
 
@@ -56,8 +54,8 @@ lists recent phase peaks with what was drawing.
 
 ### Grid import limit {#grid-import-limit}
 The most power, in kW, you want the home to draw from the grid at any moment, for example
-the contracted power of your meter. Unlike the hard cap, it is not an average: PELS compares
-the latest whole-home net import reading with it and starts reducing loads near 95% of it.
+the contracted power of your meter. PELS compares it with the latest whole-home net import reading
+and starts reducing loads near 95% of the limit.
 Solar export counts as available power. A short overshoot is possible while the meter updates
 and devices respond, so it is not a circuit breaker.
 
@@ -65,20 +63,20 @@ and devices respond, so it is not a circuit breaker.
 A grid pricing model — common in Norway, Sweden and Finland — where your monthly
 grid fee depends on your **highest power use**, sorted into steps. In Norway the
 charge is the *kapasitetsledd* and the steps are *effekttrinn*; staying under a
-step keeps you in a cheaper band. PELS's hard cap is how you hold a step.
+step keeps you in a cheaper band. PELS's peak demand target is how you hold a step.
 
 ### Safety margin
-A buffer (in kW) below the hard cap. PELS starts easing devices down *before* the
-home actually reaches the cap, so it has time to react. A margin of 0.3–0.5 kW is
+A buffer (in kW) below the peak demand target. PELS starts easing devices down *before* the
+home reaches the target, so it has time to react. A margin of 0.3–0.5 kW is
 a sensible start. See [Tips → Capacity tuning](/tips-and-best-practices#capacity-tuning-advice).
 
 ### Safe pace
 The power level where PELS starts acting right now. On the 15-minute period it
-never rises above the hard cap minus the safety margin. On the hourly period it
+never rises above the peak demand target minus the safety margin. On the hourly period it
 paces the allowance left in the hour, so in an under-used hour it legitimately
 sits *above* that level and tightens toward it as the hour ends. When a daily
 budget is active and tighter, it can drop below either. On the Overview it shows
-as the **Safe pace now** marker. It's a moving target, not a fixed limit.
+as the point near which PELS starts reducing loads. That threshold can move as the period progresses.
 
 ### Available power
 How much more load PELS can fit right now before it reaches the current safe
@@ -90,13 +88,13 @@ PELS holds or eases devices off.
 ### Daily budget
 An optional **soft** target for total energy in a day (in kWh). PELS paces the
 home toward it — leaning on cheap hours when price optimization is on — but it
-never overrides the hard cap and never raises an urgent alarm. Off by default.
+never overrides the peak demand target and never raises an urgent alarm. Off by default.
 See [Daily Energy Budget](/daily-budget).
 
 ### Daily pace
 How fast PELS thinks the home should be using power right now to land on the
 daily budget. Ahead of plan → the pace eases; behind plan → it rises. PELS always
-uses the **tighter** of the daily pace and the hard-cap pace.
+uses the **tighter** of the daily pace and the pace set by the peak demand target.
 
 ### Managed vs background usage
 **Managed** devices are the ones PELS plans and controls (the loads you marked
@@ -118,7 +116,7 @@ of priorities and target temperatures. Switch modes from Settings, use a PELS sc
 ### Device states (Limited, Resuming, Idle, Off, Manual)
 The state words on the Overview that say what each device is doing right now.
 **Limited** = PELS is lowering, pausing, or turning it off to stay under the grid
-import limit, the hard cap or daily budget pace, or keeping it waiting for power; **Resuming** = PELS has
+import limit, the peak demand target or daily budget pace, or keeping it waiting for power; **Resuming** = PELS has
 decided to bring it back and is turning it on or raising its level; **Idle** = on
 or available with nothing to do;
 **Off** = Homey reports the device off and PELS is not limiting it;
@@ -128,7 +126,7 @@ but PELS has no power-limit control of it right now. Full list:
 
 ### Power-limit control
 The per-device switch (**Limit** in the device list) that lets PELS lower, pause or
-turn off the device: to stay under your grid import limit or hard cap, to keep to your
+turn off the device: to stay under your grid import limit or peak demand target, to keep to your
 daily budget, or to follow your solar surplus. With it off, PELS still plans around
 the device but never limits it, which suits an EV charger you only want running
 during booked hours.

@@ -13,11 +13,10 @@ import {
 // stepped). Non-acted reasons pass through unchanged.
 
 describe('toSimulationReasonLine — held/limited reasons read hypothetically in simulation', () => {
-  it('flips the generic + thermostat hard-cap / daily / hourly "Limited …" lines', () => {
-    // Genuine capacity limiting still names the hard cap — that reading is
-    // accurate. Only the unknown-constraint fallback stopped borrowing it.
+  it('flips the generic and thermostat capacity, daily and hourly "Limited …" lines', () => {
+    // Genuine capacity limiting names the known constraint.
     expect(toSimulationReasonLine(PLAN_STATE_CAPACITY_STATUS, true))
-      .toBe('Would be limited by the hard cap (simulation)');
+      .toBe('Would be limited to stay within the peak demand target (simulation)');
     expect(toSimulationReasonLine(PLAN_STATE_DAILY_BUDGET_STATUS, true))
       .toBe("Would be limited by today's daily budget (simulation)");
     // The hourly-exhausted line shares the shortfall line's prefix, so it

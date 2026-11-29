@@ -128,7 +128,7 @@
             </span>
             <div>
               <strong>Limit</strong>
-              <p>PELS may lower, pause or turn off this device: to stay under your grid import limit or hard cap, to keep to your daily budget, or to follow your solar surplus. When off, PELS only starts it for smart tasks.</p>
+              <p>PELS may lower, pause or turn off this device: to stay under your grid import limit or peak demand target, to keep to your daily budget, or to follow your solar surplus. When off, PELS only starts it for smart tasks.</p>
             </div>
           </li>
           <li class="device-control-legend__item">
@@ -516,7 +516,7 @@
         <md-list-item type="button" class="settings-nav-card" data-settings-target="limits">
           <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm0 2.1 6 2.25V11c0 4-2.55 7.85-6 9-3.45-1.15-6-5-6-9V6.35L12 4.1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           <span slot="headline" class="settings-nav-card__title pels-text-card-title">Limits &amp; safety</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Grid import, capacity limits, power source</span>
+          <span slot="supporting-text" class="settings-nav-card__description">Grid import, peak demand, power source</span>
           <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
         </md-list-item>
         <md-list-item type="button" class="settings-nav-card" data-settings-target="budget-adjust">
@@ -730,7 +730,7 @@
           <md-switch aria-label="Grid import limit" id="settings-grid-import-enabled"></md-switch>
           <span class="md-switch-row__content">
             <span class="md-switch-row__label pels-text-settings-label" id="settings-grid-import-enabled-label">Grid import limit</span>
-            <small class="field__hint">Reduce flexible loads when household import approaches this level.</small>
+            <small class="field__hint">PELS starts reducing flexible loads as your current grid import approaches this value.</small>
           </span>
         </label>
         <div class="field" id="settings-grid-import-field" hidden>
@@ -741,27 +741,27 @@
           <small class="field__hint">Uses the latest whole-home net grid import reading. Solar export increases available power. Temporary overshoot is possible: response depends on meter updates and device response time. PELS is not a circuit breaker.</small>
         </div>
         <label class="md-switch-row">
-          <md-switch aria-label="Capacity limit" id="settings-capacity-enabled" selected></md-switch>
+          <md-switch aria-label="Peak demand target" id="settings-capacity-enabled" selected></md-switch>
           <span class="md-switch-row__content">
-            <span class="md-switch-row__label pels-text-settings-label" id="settings-capacity-enabled-label">Capacity limit</span>
-            <small class="field__hint">Limit measured hourly or 15-minute average grid import.</small>
+            <span class="md-switch-row__label pels-text-settings-label" id="settings-capacity-enabled-label">Peak demand target</span>
+            <small class="field__hint">Use this if your grid tariff charges for measured peaks.</small>
           </span>
         </label>
         <div id="settings-capacity-fields" class="form-grid">
         <div class="field">
-          <span class="field__label pels-text-settings-label" id="settings-capacity-period-label">Capacity period</span>
-          <md-filled-select id="settings-capacity-period" name="settings_capacity_period" aria-label="Capacity period">
+          <span class="field__label pels-text-settings-label" id="settings-capacity-period-label">Averaging period</span>
+          <md-filled-select id="settings-capacity-period" name="settings_capacity_period" aria-label="Averaging period">
             <md-select-option value="60" selected><div slot="headline">Hourly average</div></md-select-option>
             <md-select-option value="15"><div slot="headline">15-minute average</div></md-select-option>
           </md-filled-select>
           <small class="field__hint">Choose the period your grid tariff uses to measure peak power.</small>
         </div>
         <label class="field">
-          <span class="field__label pels-text-settings-label" id="settings-capacity-limit-label">Hard cap</span>
-          <md-filled-text-field id="settings-capacity-limit" name="settings_capacity_limit" type="text" step="0.1" min="0" inputmode="decimal" autocomplete="off" required suffix-text="kW" aria-label="Hard cap"></md-filled-text-field>
+          <span class="field__label pels-text-settings-label" id="settings-capacity-limit-label">Target</span>
+          <md-filled-text-field id="settings-capacity-limit" name="settings_capacity_limit" type="text" step="0.1" min="0" inputmode="decimal" autocomplete="off" required suffix-text="kW" aria-label="Target"></md-filled-text-field>
           <!-- Text owned by homeLimits once meter areas exist: "your" stops
                meaning the whole house the moment the home is split. -->
-          <small class="field__hint" id="settings-capacity-limit-hint">The peak or tariff step you want to protect. PELS keeps each selected period&rsquo;s average power under this. Not charged for measured peaks? You can turn off Capacity limit.</small>
+          <small class="field__hint" id="settings-capacity-limit-hint">PELS aims to keep average grid import below this target in each selected period.</small>
           <small class="field__hint field__hint--alert" id="settings-capacity-limit-usage-alert" role="status" hidden></small>
         </label>
         <!-- Shown while no hard cap has been saved: the number above is the
@@ -779,9 +779,9 @@
           <small class="field__hint field__hint--alert" id="settings-capacity-margin-alert" hidden></small>
         </label>
         <div class="settings-result" role="group" aria-labelledby="settings-capacity-reaction-label">
-          <span class="settings-result__label" id="settings-capacity-reaction-label">With these settings, safe pace starts each period at</span>
+          <span class="settings-result__label" id="settings-capacity-reaction-label">PELS starts each period with a reduction threshold of</span>
           <strong class="settings-result__value" id="settings-capacity-reaction">&mdash;</strong>
-          <span class="settings-result__note" id="settings-capacity-reaction-note">(hard cap minus safety margin; it adapts as the period is used)</span>
+          <span class="settings-result__note" id="settings-capacity-reaction-note">The threshold starts at your target minus the safety margin and adjusts as the period progresses.</span>
         </div>
         </div>
         <div class="settings-result" id="settings-capacity-monthly-peak" role="group" aria-labelledby="settings-capacity-monthly-peak-label" hidden>
@@ -798,7 +798,7 @@
           <md-switch aria-label="Follow this month’s peak" id="settings-capacity-follow-month-peak"></md-switch>
           <span class="md-switch-row__content">
             <span class="md-switch-row__label pels-text-settings-label" id="settings-capacity-follow-month-peak-label">Follow this month’s peak</span>
-            <small class="field__hint">When this month’s highest completed quarter is above the hard cap, PELS uses that peak, minus the safety margin, until the month ends. Your grid tariff already counts that peak.</small>
+            <small class="field__hint">When this month’s highest completed quarter is above the peak demand target, PELS uses that peak, minus the safety margin, until the month ends. Your grid tariff already counts that peak.</small>
           </span>
         </label>
       </form>
@@ -1272,7 +1272,7 @@
                 <md-switch aria-label="Power-limit control" id="device-detail-controllable"></md-switch>
                 <span class="md-switch-row__content">
                   <span class="md-switch-row__label pels-text-settings-label">Power-limit control</span>
-                  <small class="field__hint" id="device-detail-controllable-hint">Allow PELS to limit this device: to stay under your grid import limit or hard cap, to keep to your daily budget, or to follow your solar surplus.</small>
+                  <small class="field__hint" id="device-detail-controllable-hint">Allow PELS to limit this device: to stay under your grid import limit or peak demand target, to keep to your daily budget, or to follow your solar surplus.</small>
                   <!-- Who starts the device with these settings (deviceStartRule.ts),
                        the half of Power-limit control owners do not expect: PELS
                        also turns the device on. A Smart task states the same rule

@@ -103,7 +103,7 @@ test('the hero names the binding ceiling and the card states what the device nee
   await applyProdHeldState(page);
 
   // The hero owns the house-level fact — visible text, not a hover tooltip.
-  await expect(heroSubline(page)).toHaveText("Safe pace now 1.9 kW · set by today's budget");
+  await expect(heroSubline(page)).toHaveText("PELS starts reducing loads near 1.9 kW · set by today's budget");
 
   // The card owns the per-device fact.
   await expect(reasonLine(page)).toHaveText('Waiting to resume — 0.9 kW more needed');
@@ -122,7 +122,7 @@ test('the card never repeats the ceiling or claims PELS turned the device off', 
   for (const retired of [
     'Turned off by PELS',
     'Lowered by PELS',
-    'Limited by the hard cap',
+    'Limited by the peak demand target',
     "Limited by today's daily budget",
   ]) {
     expect(text).not.toContain(retired);

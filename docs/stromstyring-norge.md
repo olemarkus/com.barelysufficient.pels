@@ -38,18 +38,18 @@ Du trenger Homey Pro med PELS installert, en løpende måling av effekten for he
 1. Åpne **Mer > Apper > PELS > Innstillinger** i Homey. På oversikten velger du **Power meter** under **Set up PELS**.
 2. Sjekk at PELS viser målingen fra strømmåleren din. Skal du velge måleren selv, åpner du **Power source > Power meter** og velger den under **Whole-home meter**. Bruker du en Flow, sender kortet **Report power usage** effekten i watt.
 3. Gå videre med **Continue**, eller velg **Devices** under **Set up PELS** på oversikten. Velg for eksempel en varmtvannsbereder eller elbillader som allerede finnes i Homey. Slå på **Managed by PELS** for enheten.
-4. Vil du holde deg under et bestemt kapasitetstrinn i nettleien, setter du **Hard cap** til den øvre grensen for trinnet. Prisoppsettet trengs når du velger en funksjon som bruker strømpriser.
+4. Vil du holde deg under et bestemt kapasitetstrinn i nettleien, slår du på **Peak demand target** og setter **Target** til den øvre grensen for trinnet. Prisoppsettet trengs når du velger en funksjon som bruker strømpriser.
 5. Åpne **Review setup** og les hva PELS vil gjøre med enheten. Velg **Start managing** for å slå på styringen. Velg **Keep simulating** hvis du først vil se hvordan PELS ville styrt enheten. Du kan starte styringen senere med **Review and start** på oversikten.
 
 **PELS Insights** er en valgfri enhet som viser status i Homey.
 
 ## Effektledd, kapasitetsledd og effektgrense
 
-I PELS setter du grensen som **Hard cap**. Det er den øvre grensen PELS prøver å holde boligen under. Hvis du for eksempel setter grensen til 5 kW, begynner PELS å begrense fleksibelt forbruk før timesnittet blir for høyt.
+Med **Peak demand target** prøver PELS å holde timesnittet for strøm fra nettet under grensen du velger. Setter du **Target** til 5 kW, begynner PELS å begrense fleksibelt forbruk før timesnittet kommer over 5 kW.
 
 To innstillinger er sentrale:
 
-- **Hard cap**: den øvre grensen PELS prøver å holde boligen under.
+- **Target**: grensen for timesnittet, oppgitt i kW.
 - **Safety margin**: sikkerhetsmarginen under grensen, slik at PELS rekker å reagere før timen kan telle mot et høyere kapasitetstrinn.
 
 ## Elbillading

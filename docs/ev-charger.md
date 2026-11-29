@@ -70,7 +70,7 @@ Then configure the charger as a normal managed device:
 2. Enable **Power-limit control**.
 3. Set a priority that matches how important EV charging is compared with heaters, water tanks, and other managed devices.
 
-Lower priority numbers are more important. Devices with higher numbers are limited first when PELS needs to stay under your grid import limit or hard cap.
+Lower priority numbers are more important. Devices with higher numbers are limited first when PELS needs to stay under your grid import limit or peak demand target.
 
 When PELS manages the current for a shared charging installation, its chargers move together in the priority list. They share the available current and keep separate switches, car settings and battery-level smart tasks. **Setup → Charging current** shows which charger PELS uses to set the installation's current. See [Several chargers on one installation](/zaptec-ev-charger#several-chargers-on-one-installation).
 
@@ -84,11 +84,11 @@ A charger whose **Automatic** model uses power levels in watts from its own sett
 
 ## Step 3 (Optional): Charge on Solar Surplus
 
-If you have solar and PELS can see your export, you can have the charger follow the sun instead of running to your hard cap. In the charger's device page, turn on **Charge on solar surplus**.
+If you have solar and PELS can see your export, you can have the charger follow the sun instead of running to your peak demand target. In the charger's device page, turn on **Charge on solar surplus**.
 
-PELS then picks the charging current your export covers and adjusts it as the sun changes. The default minimum is **6 A** — about 1.4 kW on one phase, 4.1 kW on three. If the active car or charger range has a higher minimum, surplus must cover that level. When it cannot, PELS falls back to the same **Power limiting** choice it uses for your hard cap: charging is turned off, or lowered to the step you picked and topped up from the grid.
+PELS then picks the charging current your export covers and adjusts it as the sun changes. The default minimum is **6 A** — about 1.4 kW on one phase, 4.1 kW on three. If the active car or charger range has a higher minimum, surplus must cover that level. When it cannot, PELS falls back to the same **Power limiting** choice it uses for your peak demand target: charging is turned off, or lowered to the step you picked and topped up from the grid.
 
-Your grid import limit, hard cap and daily budget still come first, and a smart task with a deadline overrides this while it is running. See [Solar and Self-Consumption](/solar) for the full picture.
+Your grid import limit, peak demand target and daily budget still come first, and a smart task with a deadline overrides this while it is running. See [Solar and Self-Consumption](/solar) for the full picture.
 
 ## Step 4: Configure Boost Mode Battery Reporting
 

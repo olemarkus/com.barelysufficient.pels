@@ -4,9 +4,9 @@ import {
 } from '../../packages/shared-domain/src/dailyBudgetWarningStrings';
 
 describe('dailyBudgetWarningStrings', () => {
-  it('titles the warning around the hard cap, not an "hourly limit"', () => {
+  it('titles the warning around the peak demand target in either period', () => {
     expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.capacity).toBe(
-      'Daily budget exceeds what your hard cap can deliver',
+      'Daily budget is too high for your peak demand target',
     );
     expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.capacity).not.toMatch(/hourly/i);
   });
@@ -15,24 +15,24 @@ describe('dailyBudgetWarningStrings', () => {
     expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.grid).toBe(
       'Daily budget exceeds what your grid import limit can deliver',
     );
-    expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.grid).not.toMatch(/hard cap/i);
+    expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.grid).not.toMatch(/peak demand target/i);
   });
 
-  it('uses "hard cap" in both body branches and never "hourly (power )?limit"', () => {
+  it('names the peak demand target in both body branches', () => {
     const withCeiling = formatDailyBudgetAllocationWarningBody('capacity', '60.0 kWh', '48.0 kWh');
     const withoutCeiling = formatDailyBudgetAllocationWarningBody('capacity', '60.0 kWh', null);
     for (const text of [withCeiling, withoutCeiling]) {
-      expect(text).toContain('hard cap');
+      expect(text).toContain('peak demand target');
       expect(text).not.toMatch(/hourly/i);
     }
   });
 
-  it('names the grid import limit, never the hard cap, in both grid body branches', () => {
+  it('names the grid import limit in both grid body branches', () => {
     const withCeiling = formatDailyBudgetAllocationWarningBody('grid', '200.0 kWh', '168.0 kWh');
     const withoutCeiling = formatDailyBudgetAllocationWarningBody('grid', '200.0 kWh', null);
     for (const text of [withCeiling, withoutCeiling]) {
       expect(text).toContain('grid import limit');
-      expect(text).not.toMatch(/hard cap|hourly/i);
+      expect(text).not.toMatch(/peak demand target|hourly/i);
     }
   });
 
@@ -41,8 +41,8 @@ describe('dailyBudgetWarningStrings', () => {
       const withCeiling = formatDailyBudgetAllocationWarningBody(limit, '60.0 kWh', '48.0 kWh');
       const withoutCeiling = formatDailyBudgetAllocationWarningBody(limit, '60.0 kWh', null);
       for (const text of [withCeiling, withoutCeiling]) {
-        // Hard cap is an hourly ceiling — copy must never suggest raising it as a remedy.
-        expect(text).not.toMatch(/raise.*hard cap|increase.*hard cap|raise.*cap|increase.*cap|raise.*limit/i);
+        // The remedy is to lower the daily budget.
+        expect(text).not.toMatch(/(?:raise|increase).*(?:target|limit)/i);
         expect(text.toLowerCase()).toContain('lower the daily budget');
       }
     }

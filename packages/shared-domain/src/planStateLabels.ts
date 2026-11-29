@@ -53,7 +53,7 @@ export const PLAN_STATE_TONE: Record<PlanStateKind, PlanStateTone> = {
 // house-level fact the hero states once (`notes/ui-terminology.md` § "Device
 // cards say what a device needs"). This now serves `formatDeviceReasonUserFacing`
 // only, for the runtime logs; device detail shows the card's own reason.
-export const PLAN_STATE_CAPACITY_STATUS = 'Limited by the hard cap';
+export const PLAN_STATE_CAPACITY_STATUS = 'Limited to stay within the peak demand target';
 
 // The same log/device-detail role for a `gridImport` hold: the live grid import
 // limit, not the period hard cap, is what the device is held against. The two

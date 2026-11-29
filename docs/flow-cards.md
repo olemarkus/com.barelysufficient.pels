@@ -23,7 +23,7 @@ While **Power source** is **Power meter**, PELS reads the meter itself and ignor
 
 | Card | What it does |
 | --- | --- |
-| **Hard cap breach imminent: manual action needed** | Fires when PELS projects that the current capacity period's hard-cap budget will be breached at the current run rate and no more devices can be limited. Exposes a `Home` tag naming which part of the home it came from: `Main home`, or the name of the [meter area](/meter-areas). Put it in the notification so you know where to go. |
+| **Hard cap breach imminent: manual action needed** | Fires when PELS projects that the current period will end above the peak demand target at the current rate and no more devices can be limited. Exposes a `Home` tag naming which part of the home it came from: `Main home`, or the name of the [meter area](/meter-areas). Put it in the notification so you know where to go. |
 | **Hard cap breach imminent for at least...: manual action needed** | The same situation, but only once it has lasted the time you choose (from 10 seconds up to 10 minutes, in 10-second steps). If the situation clears inside that time, nothing fires. Exposes the same `Home` tag. Use it when a brief spike is not worth a notification. |
 | **Operating mode changed to** | Fires when the current PELS operating mode changes to the selected mode. |
 | **Price level changed to** | Fires when the price level changes between Cheap, Normal, Expensive, or Unknown. |
@@ -32,7 +32,7 @@ While **Power source** is **Power meter**, PELS reads the meter itself and ignor
 | **PELS limited a device** | Fires when PELS switches a device off or observes the temperature setback or lower step it requested. Choose the device or **Any device**. Tags include **Device name**, **Reason**, **Action**, **This hour’s usage (kWh)** and **Available power under home limits (kW)**. A negative value means the home is above its limit. |
 | **PELS resumed a device** | Fires when PELS resumes a device it limited during this app run. Choose the device or **Any device**. Tags include **Device name**, **Time limited (minutes)** and **This hour’s usage (kWh)**. |
 | **Stepped device target changed** | Fires when PELS wants a stepped-load device, including EV charger control modes, to move to another configured step. |
-| **Smart task status changed** | Fires when PELS saves a new Smart task status for a device, such as **On track** to **At risk**. Short mid-hour recalculations do not fire it, and PELS limiting the device for the grid import limit, the hard cap, the daily budget or a higher-priority device does not change the status on its own. For a metered on/off energy task, sustained idle during permitted delivery can give the live status **Tentatively met** (`device_idle`). The task can reopen if the device draws again. |
+| **Smart task status changed** | Fires when PELS saves a new Smart task status for a device, such as **On track** to **At risk**. Short mid-hour recalculations do not fire it, and PELS limiting the device for the grid import limit, the peak demand target, the daily budget or a higher-priority device does not change the status on its own. For a metered on/off energy task, sustained idle during permitted delivery can give the live status **Tentatively met** (`device_idle`). The task can reopen if the device draws again. |
 | **Smart task schedule changed** | Fires when the total scheduled duration changes. Moving scheduled periods without changing their total duration, or changing only the energy estimate, does not fire it. |
 | **Smart task ended** | Fires once when a task run concludes. The **Outcome** tag is `succeeded`, `device_idle`, `missed`, or `abandoned`. Include `device_idle` in your filter if you want a notification when sustained device idle explains the remaining gap to an energy target. |
 | **Smart task time is running low** | Fires once when the time left before a task's ready-by drops to or below a chosen number of hours, re-arming if the ready-by is rescheduled. Exposes an `hours_remaining` tag. Use it to act a fixed lead-time before a deadline, such as 2 hours left. |
@@ -47,7 +47,7 @@ or write to the Homey timeline from a Flow. Check **Available power is known** b
 available power number. When the meter is unavailable or no home limit applies, the card supplies
 zero and the **Available power is known** tag is false.
 
-Use either hard cap card for urgent notifications, not for normal daily pacing. Pick
+Use either card for urgent projected peak-demand alerts. Pick
 **Hard cap breach imminent: manual action needed** when you want to know the moment PELS runs out of load it can
 turn down, and **Hard cap breach imminent for at least...** when you would rather wait out a short spike first.
 PELS limits managed devices immediately. This card decides when your Flow starts.
@@ -70,7 +70,7 @@ passes without a reading. Report power more often than once a minute, for exampl
 | **Current price is one of the lowest before a time** | True when the current hour is among the selected number of cheapest hours in a window before a chosen end hour. |
 | **Is device managed by PELS?** | Checks whether PELS currently manages the selected device. |
 | **Is power-limit control enabled for device?** | Checks whether power-limit control is enabled for the selected device. |
-| **Does device have budget exemption?** | Checks whether the selected device is ignored by daily-budget control while still counting in real usage and hard-cap protection. |
+| **Does device have budget exemption?** | Checks whether the selected device is ignored by daily-budget control while still counting in real usage and peak-demand control. |
 | **Smart task status is** | True when the saved Smart task status for the chosen device matches **Waiting**, **On track**, **At risk**, **Cannot finish**, **Tentatively met**, or **Satisfied**. |
 | **Has smart task** | True when the device has a stored Smart task. |
 | **A charger is waiting to match a car** | True while the charger is connected, has cars selected in its **Car** section, and has no car matched. |
@@ -82,11 +82,11 @@ The device-aware available-power condition includes built-in hysteresis after re
 | Card | What it does |
 | --- | --- |
 | **Report power usage** | Feeds live meter data into PELS. Required unless the power source is Power meter. |
-| **Set capacity limit** | Changes the configured hard cap dynamically. It does not turn on **Capacity limit**. |
+| **Set capacity limit** | Changes the configured peak demand target dynamically. It does not turn on **Peak demand target**. |
 | **Set operating mode** | Switches between stored modes such as Home or Night. |
 | **Prepare operating mode** | Heats eligible devices early and switches mode at the ready-by time. |
 | **Set daily budget** | Sets the daily budget from a Flow. Use `0` to disable daily budget. |
-| **Add budget exemption for device** | Makes a device skip daily-budget control. Real usage still counts in charts, the grid import limit and hard-cap protection. |
+| **Add budget exemption for device** | Makes a device skip daily-budget control. Real usage still counts in charts, the grid import limit and peak-demand control. |
 | **Remove budget exemption for device** | Makes a device follow daily-budget control again. |
 | **Enable power-limit control for device** | Turns on power-limit control for one device. Only devices PELS can limit are offered; for a device with no power reading (no power meter and no *Energy used when on* in its Homey settings) the card does nothing and PELS logs why. |
 | **Disable power-limit control for device** | Turns off power-limit control for one device. |
@@ -107,7 +107,7 @@ The device-aware available-power condition includes built-in hysteresis after re
 | **Add charging task** | Stores a target battery percentage and ready-by time for an EV charger. |
 | **Add energy task** | Stores an amount of energy (kWh) and ready-by time for an eligible EV charger or an on/off device with a live power reading, such as a water heater switched by a relay. PELS delivers that energy in the cheapest hours before the ready-by time. See [Energy tasks](/smart-tasks#energy-tasks). |
 | **Clear smart task** | Removes any active Smart task for a device. |
-| **Set what a smart task may do** | Grants a task extra leeway while it is scheduled to run: **go over today's budget**, **limit lower-priority devices**, and/or **reserve power so this task can start sooner**. Use it when a deadline matters enough to push past normal pacing. The hard cap is never raised. See [Smart Tasks](/smart-tasks). |
+| **Set what a smart task may do** | Grants a task extra leeway while it is scheduled to run: **go over today's budget**, **limit lower-priority devices**, and/or **reserve power so this task can start sooner**. Use it when a deadline matters enough to push past normal pacing. The peak demand target is never raised. See [Smart Tasks](/smart-tasks). |
 
 ## Common Automation Patterns
 
@@ -133,7 +133,7 @@ Let your Flows change PELS's settings for a thermostat instead of writing to the
 
 Use **Set daily budget** when the daily target should vary by season, tariff, occupancy, or manual Homey controls.
 
-Use **Add budget exemption for device** for a device that should not cause other devices to be limited just to compensate for its daily energy use. Exempt devices still count in real usage, the grid import limit and hard-cap protection.
+Use **Add budget exemption for device** for a device that should not cause other devices to be limited just to compensate for its daily energy use. Exempt devices still count in real usage, the grid import limit and peak-demand control.
 
 ### Device state checks
 
@@ -176,7 +176,7 @@ For a one-off goal, open **Smart tasks > New smart task**. For a regular departu
 
 Smart tasks use the periods supplied by your electricity-price source: 15-minute prices let PELS
 schedule individual quarters; hourly prices keep hourly scheduling. This applies to charging,
-temperature and energy tasks automatically, independently of the **Capacity period** setting.
+temperature and energy tasks automatically, independently of the **Averaging period** setting.
 
 Use **Smart task status changed** for notifications after the task status has settled,
 **Smart task schedule changed** when the total scheduled duration changes, and **Has smart task**
@@ -203,7 +203,7 @@ Example:
 
 This matches the 5 cheapest hours in the 12 hours before 07:00. The window can cross midnight.
 
-Pair that condition or trigger with **Enable power-limit control for device** and **Disable power-limit control for device** so your Flow chooses the booked hours while PELS still protects your grid import limit and hard cap.
+Pair that condition or trigger with **Enable power-limit control for device** and **Disable power-limit control for device** so your Flow chooses the booked hours while PELS still protects your grid import limit and peak demand target.
 
 See [Book Cheap Hours With Flows](/how-to-book-cheap-hours-with-flows).
 

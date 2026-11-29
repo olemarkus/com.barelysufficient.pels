@@ -132,12 +132,12 @@ export const formatProjectedEnergySubline = (
 
 export type HeroMeterMarkerLabels = {
   // Visible legend label. Power-bar markers include the numeric value
-  // ("Safe pace now 5.5 kW") because the legend is the only touch-reachable
+  // ("Reduction threshold 5.5 kW") because the legend is the only touch-reachable
   // home for those numbers (tippy tooltips need hover); energy-bar markers
   // stay value-free because their numbers already sit in the headline
   // directly above the bar. See `notes/ui-terminology.md` § "Hero legend".
   short: string;
-  // Screen-reader label with the numeric value — e.g. "Safe pace now 12.0 kW".
+  // Screen-reader label with the numeric value — e.g. "Reduction threshold 12.0 kW".
   aria: string;
 };
 
@@ -145,7 +145,7 @@ const formatKw = (kw: number): string => `${kw.toFixed(1)} kW`;
 const formatKWh = (kwh: number): string => `${kwh.toFixed(1)} kWh`;
 
 export const formatSafePaceMeterMarkerLabels = (valueKw: number): HeroMeterMarkerLabels => {
-  const label = `Safe pace now ${formatKw(valueKw)}`;
+  const label = `Reduction threshold ${formatKw(valueKw)}`;
   return { short: label, aria: label };
 };
 
@@ -175,7 +175,7 @@ export const formatEnergyMeterMarkerLabels = (
   // A cap held at this month's peak says so, in the same "set by" voice the
   // safe-pace line uses, because the number differs from the one the owner saved.
   if (kind === 'cap') {
-    const cap = `Hard cap this ${period} ${formatKWh(valueKWh)}`;
+    const cap = `Peak demand target this ${period} ${formatKWh(valueKWh)}`;
     const label = hardCapSource === 'month_peak' ? `${cap} · set by this month's peak` : cap;
     return { short: label, aria: label };
   }
@@ -204,7 +204,7 @@ export const formatAboveSafePaceSubline = (
 ): string => {
   const overshootKw = Math.max(0, totalKw - safePaceKw);
   const pace = sourceText ? `${formatKw(safePaceKw)} · ${sourceText}` : formatKw(safePaceKw);
-  return `${formatKw(overshootKw)} above safe pace (${pace})`;
+  return `${formatKw(overshootKw)} above the reduction threshold (${pace})`;
 };
 
 // On-track sibling of the above. Same rule: the ceiling is named here because it
@@ -213,7 +213,7 @@ export const formatSafePaceSubline = (
   safePaceKw: number,
   sourceText?: string | null,
 ): string => {
-  const base = `Safe pace now ${formatKw(safePaceKw)}`;
+  const base = `PELS starts reducing loads near ${formatKw(safePaceKw)}`;
   return sourceText ? `${base} · ${sourceText}` : base;
 };
 
@@ -275,6 +275,7 @@ export type DecisionSentenceInput = {
   // instantaneous kW vs the cap (that is not a breach; see
   // `notes/ui-terminology.md` § "Hard cap is an hourly ceiling").
   projectedOverHardCap: boolean;
+  peakTargetOnTrackKw?: number;
   projectedOverBudget: boolean;
   // Measured import is above the grid import limit's working target. Unlike the
   // hard cap this IS an instantaneous limit, so the live reading is the trigger.
@@ -504,7 +505,7 @@ const resolveOverHardCapDecisionSentence = (
   // and status chip already name simulation; hypothetical-voice rule in
   // `notes/overview-hero-spec.md` § "Decision sentence").
   if (input.dryRun) {
-    return { text: `On pace to exceed the hard cap this ${period}.`, positive: false };
+    return { text: `Projected to exceed the peak demand target this ${period}.`, positive: false };
   }
   const { capacityControlOffCount, sheddableManagedRunningCount } = input;
   // "Easing devices off" only while a controllable managed device is actually
@@ -512,12 +513,12 @@ const resolveOverHardCapDecisionSentence = (
   // left to act on (the hour may have banked the energy already, with every
   // managed device settled off and draw near zero).
   if (sheddableManagedRunningCount > 0) {
-    return { text: `On pace to exceed the hard cap this ${period}. Easing devices off.`, positive: false };
+    return { text: `Projected to exceed the peak demand target this ${period}. Easing devices off.`, positive: false };
   }
   if (capacityControlOffCount === 0) {
     // Nothing left to ease off and no control-off culprit: state the
     // trajectory without claiming action PELS cannot take.
-    return { text: `On pace to exceed the hard cap this ${period}.`, positive: false };
+    return { text: `Projected to exceed the peak demand target this ${period}.`, positive: false };
   }
   // Any draw counts a control-off device here, so it is one source of the
   // remaining draw, not necessarily its cause: name it beside the other
@@ -622,6 +623,32 @@ const buildQuietDecisionSentence = (dryRun: boolean): DecisionSentenceResult => 
   positive: true,
 });
 
+const resolveIdleDecisionSentence = (input: DecisionSentenceInput): DecisionSentenceResult => {
+  // 7. A battery holds the limit, so no device needs to be limited; in
+  // simulation, a battery would.
+  const batteryHold = resolveBatteryHoldSentence(input);
+  if (batteryHold !== null) return batteryHold;
+
+  // 8. Nothing managed. "Quiet hour" would be a verdict on devices PELS does not
+  // have; a brand-new owner reads it as an assessed-calm home. Not positive:
+  // this is an unconfigured state, not reassurance.
+  if (input.managedDeviceCount === 0) {
+    return { text: 'PELS is not managing any devices.', positive: false };
+  }
+
+  // 9. On track. With no limit in force there is no hour to keep quiet: the
+  // sentence names what PELS does for the home. It states facts and never
+  // nudges; Setup & recommendations is where PELS offers more.
+  if (input.safePaceKw === null) return resolveNoLimitSentence(input.jobs);
+  if (input.peakTargetOnTrackKw !== undefined) {
+    const period = input.capacityPeriodMinutes === 60 ? 'hourly' : '15-minute';
+    const target = `${formatKw(input.peakTargetOnTrackKw)} ${period} target`;
+    const lead = input.dryRun ? 'With control on, on track' : 'On track';
+    return { text: `${lead} for the ${target}.`, positive: true };
+  }
+  return buildQuietDecisionSentence(input.dryRun);
+};
+
 export const buildDecisionSentence = (
   input: DecisionSentenceInput,
 ): DecisionSentenceResult => {
@@ -659,7 +686,8 @@ export const buildDecisionSentence = (
   // 5. Resuming.
   if (input.resumingCount > 0) {
     return {
-      text: `Bringing ${formatDevices(input.resumingCount)} back online. Power has stayed under the safe pace.`,
+      text: `Bringing ${formatDevices(input.resumingCount)} back online. `
+        + 'Power has stayed below the reduction threshold.',
       positive: true,
     };
   }
@@ -673,23 +701,7 @@ export const buildDecisionSentence = (
     };
   }
 
-  // 7. A battery holds the limit, so no device needs to be limited; in
-  // simulation, a battery would.
-  const batteryHold = resolveBatteryHoldSentence(input);
-  if (batteryHold !== null) return batteryHold;
-
-  // 8. Nothing managed. "Quiet hour" would be a verdict on devices PELS does not
-  // have; a brand-new owner reads it as an assessed-calm home. Not positive:
-  // this is an unconfigured state, not reassurance.
-  if (input.managedDeviceCount === 0) {
-    return { text: 'PELS is not managing any devices.', positive: false };
-  }
-
-  // 9. On track. With no limit in force there is no hour to keep quiet: the
-  // sentence names what PELS does for the home. It states facts and never
-  // nudges; Setup & recommendations is where PELS offers more.
-  if (input.safePaceKw === null) return resolveNoLimitSentence(input.jobs);
-  return buildQuietDecisionSentence(input.dryRun);
+  return resolveIdleDecisionSentence(input);
 };
 
 const resolveNoLimitSentence = (counts: MainHomeJobs): { text: string; positive: boolean } => {

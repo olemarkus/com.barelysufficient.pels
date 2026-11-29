@@ -7,7 +7,7 @@ description: Use PELS to coordinate EV charging with whole-home power limits, ch
 
 EV charging is usually one of the largest flexible loads in a home. That makes it useful for price shifting and peak shaving, but risky if it runs at the same time as heating, hot water, cooking, or ventilation.
 
-PELS helps Homey coordinate EV charging with the rest of the house. It watches whole-home power, protects the configured hard cap, and calculates how much available power can be used by lower-priority loads. When there is room, charging can continue. When the house approaches the power limit, PELS can reduce or pause charging before the limit is crossed.
+PELS helps Homey coordinate EV charging with the rest of the house. It watches whole-home power, protects the configured peak demand target, and calculates how much available power can be used by lower-priority loads. When there is room, charging can continue. When the house approaches the power limit, PELS can reduce or pause charging before the limit is crossed.
 
 ## When this is useful
 
@@ -16,7 +16,7 @@ Use this setup when you want to:
 - charge an EV in cheaper hours
 - charge in cheap hours without letting charging ignore the rest of the home
 - avoid crossing a capacity tariff or power-limit step
-- use peak shaving to keep short high-load periods below the hard cap
+- use peak shaving to keep short high-load periods below the peak demand target
 - keep EV charging from competing blindly with heating or hot water
 - let higher-priority devices win when available power is limited
 
@@ -25,7 +25,7 @@ PELS plays the brain role and lets your charger app keep doing what it does best
 ## How it works
 
 1. Homey receives whole-home power from Homey Energy, Tibber Pulse, AMS/HAN/P1, or Flow data.
-2. PELS reads the current house load and configured hard cap.
+2. PELS reads the current house load and configured peak demand target.
 3. PELS calculates how much power is available for managed devices.
 4. PELS sets the charging current or power through the charger's Homey app.
 
@@ -50,7 +50,7 @@ Example priority order:
 4. EV charging
 5. ventilation boost or other flexible loads
 
-If total power gets close to the hard cap, PELS can reduce or pause the EV first. When the house load drops again, PELS can resume charging.
+If total power gets close to the peak demand target, PELS can reduce or pause the EV first. When the house load drops again, PELS can resume charging.
 
 This is a good default for homes where the car only needs to be ready by morning, not charge as fast as possible all evening.
 
@@ -58,9 +58,9 @@ This is a good default for homes where the car only needs to be ready by morning
 
 Sometimes the EV is the important task. For example, the car may need enough charge before an early trip.
 
-In that case, give the EV a higher priority or use a Smart task with a target and ready-by time. PELS can then protect the hard cap while still giving the EV more room than less important loads.
+In that case, give the EV a higher priority or use a Smart task with a target and ready-by time. PELS can then protect the peak demand target while still giving the EV more room than less important loads.
 
-This does not mean the hard cap is ignored. The hard cap still wins. Priorities decide which devices are reduced first when power is limited.
+The peak demand target still applies. Priorities decide which devices PELS reduces first.
 
 ## Cheap hours still need power room
 
@@ -68,7 +68,7 @@ Cheap electricity is only useful if there is available power.
 
 PELS can move flexible charging toward cheaper hours, but it should not blindly start everything at the same time just because the price is low. If heating, hot water, and EV charging all run together, the home may cross the configured power limit.
 
-PELS therefore treats the hard cap as the safety boundary. Price shifting happens inside that boundary.
+PELS therefore treats the peak demand target as the safety boundary. Price shifting happens inside that boundary.
 
 ## What cheap-hour charging saves (illustrative)
 
@@ -80,7 +80,7 @@ a 1.20 kr/kWh evening peak, and you pay about **16 kr instead of 48 kr** — rou
 The figures are illustrative; the wider your day's cheap-to-expensive price
 spread, the more there is to save. A [Smart task](../smart-tasks.md) or
 [Flow-booked hours](../how-to-book-cheap-hours-with-flows.md) place the charging
-for you, inside the hard cap. To check your own numbers, see the **Budget → Hourly plan**
+for you, inside the peak demand target. To check your own numbers, see the **Budget → Hourly plan**
 view and the price level on [PELS Insights](../insights-device.md).
 
 ## What you need

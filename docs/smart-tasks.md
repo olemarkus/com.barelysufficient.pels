@@ -116,7 +116,7 @@ The device page states the same rule under **Power-limit control**, beginning wi
 
 Smart tasks compose with the rest of PELS — every layer keeps working underneath the task:
 
-- **Capacity limit**, when enabled, protects the **hard cap** over the selected hourly or 15-minute averaging period.
+- **Peak demand target**, when enabled, applies to average import over the selected hourly or 15-minute period.
 - **Grid import limit**, when enabled, limits current grid import. Either limit can be used on its own, both can apply, or both can be off. Price-period length and capacity averaging period are separate settings.
 - **Daily budget** holds the task to a sensible pace when the day is already running hot.
 - **Priority** decides which devices get room first when something has to wait.
@@ -156,7 +156,7 @@ Use **Review power guarantee** to preview permission changes before saving. If n
 
 Two things stay true no matter what you grant:
 
-- All three permissions respect the enabled house power limits. They do not raise the **hard cap** or **Grid import limit**. If a task still cannot finish, review its target, ready-by time, competing loads and the reason PELS gives.
+- All three permissions respect the enabled house power limits. They do not raise the **peak demand target** or **Grid import limit**. If a task still cannot finish, review its target, ready-by time, competing loads and the reason PELS gives.
 - Permissions persist once you grant them and can affect scheduled operation even while the task is **On track**. Limiting lower-priority devices and reserving startup power apply in periods with planned energy. A period kept without planned energy uses free power only; it does not take power from lower-priority devices.
 
 ### Example: a water heater that must be ready
@@ -265,7 +265,7 @@ When the **History** view shows a missed entry, PELS surfaces at most one recour
 
 | Recourse button | What happened | What to do |
 | --- | --- | --- |
-| **Lower daily budget** | The daily energy budget ran out before the ready-by time. PELS had periods scheduled but the budget cap closed those periods down. | Lower the daily budget so future days reserve usable power earlier — in the **Budget** tab or via the **Set daily budget** Flow card. Raising the **hard cap** is not the right answer: the hard cap reflects your grid tariff step, not a tuning knob. |
+| **Lower daily budget** | The daily energy budget ran out before the ready-by time. PELS had periods scheduled but the budget cap closed those periods down. | Lower the daily budget so future days reserve usable power earlier — in the **Budget** tab or via the **Set daily budget** Flow card. Raising the **peak demand target** is not the right answer: the peak demand target reflects your grid tariff step, not a tuning knob. |
 | **Review device** | Any other last blocker: the device stopped taking power, not enough available power was left, a higher-priority device took the room, or the plan did not leave enough time. | The button deep-links you to the device-settings overlay. Check stepped-load planning power, target temperature, priority, **What PELS does when limiting this device**, and the Flow wiring that reports state back to PELS. |
 | (no button) | The car stopped at its own charge limit, or delayed charging on its own schedule or smart charging. | Raise the car's charge limit, or turn off its own charging schedule, in the car. |
 

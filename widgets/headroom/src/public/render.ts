@@ -84,7 +84,7 @@ const renderReady = (targets: RenderTargets, payload: HeadroomWidgetReadyPayload
     : 0;
   barFillEl.style.width = `${(ratio * 100).toFixed(1)}%`;
   // A stale payload withdraws every CURRENT-state claim, not only the meta
-  // line: the tones and the state label ("Above hard cap", "At safe pace")
+  // line: the tones and the state label ("Projected over target", "At safe pace")
   // assert a state of the house nothing vouches for any more — a gated boot
   // would otherwise paint a fully saturated red alarm from the previous run's
   // blob under a line saying the data is not current. Only the dimmed numbers
@@ -99,7 +99,7 @@ const renderReady = (targets: RenderTargets, payload: HeadroomWidgetReadyPayload
   const limitedLabel = headroomLimitedLabel(payload.shedCount);
   // One meta pattern across all states: available power, plus the limited
   // count when devices are paused. In `over_cap` the state label above already
-  // carries the severity ("Above hard cap", red tone), and the clamped
+  // carries the severity ("Projected over target", red tone), and the clamped
   // "0 kW available" is factually right — on pace over the cap implies draw
   // above the safe pace, so there is no available power.
   //

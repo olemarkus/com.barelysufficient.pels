@@ -387,7 +387,7 @@ const resolveHardCapHeaderChoice = (
   const period = periodMinutes === 15 ? '15-minute' : 'hourly';
   return {
     label,
-    detail: `PELS uses ${label} as the hard cap for your ${period} average grid import.`,
+    detail: `PELS uses ${label} as the peak demand target for your ${period} average grid import.`,
     canKeep: canKeepHardCap(runningLimitKw),
     onKeep: () => {
       if (canKeepHardCap(runningLimitKw)) void autoSaveSettingsLimits();

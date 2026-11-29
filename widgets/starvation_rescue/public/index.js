@@ -40,10 +40,9 @@
     // Names the consequence honestly per the money-action guardrail: the rescue
     // lets this device go over today's budget so it reaches its normal target.
     rescueConsequence: "This lets the device use power beyond today\u2019s budget until it reaches its normal target.",
-    // The same consequence when no daily budget is on: the exemption the rescue
-    // carries lifts nothing, so it can only take power from lower-priority
-    // devices, and never above the hard cap.
-    rescueConsequenceWithinCap: "This lets the device take power from lower-priority devices until it reaches its normal target, within the hard cap.",
+    // With the daily budget off, the rescue uses priority and follows the
+    // enabled power limits.
+    rescueConsequenceWithinCap: "This lets the device take power from lower-priority devices until it reaches its normal target. Any enabled power limits still apply.",
     // What the rescue does whether or not a budget is on, for the card chip's
     // tooltip, which is shown before a preview says which consequence applies.
     rescueSummary: "This lets the device take power ahead of lower-priority devices until it reaches its normal target.",
@@ -80,7 +79,7 @@
     // the "Running as soon as there’s room" flash for the same honesty when the
     // rescue is committed.
     atPowerLimitNote: {
-      capacity: "Your hard cap is maxed out right now, so it may wait for room before running.",
+      capacity: "Your home\u2019s current draw is high compared with your peak demand target, so the device may wait for room before running.",
       grid: "Import is at your grid import limit right now, so it may wait for room before running."
     },
     // Preview couldn't be projected (no prices yet, missing reading, price

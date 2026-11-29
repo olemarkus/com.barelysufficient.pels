@@ -129,7 +129,7 @@ test.describe('Weather insight', () => {
     await openBudgetTab(page);
     const banner = page.locator('#weather-tomorrow-card #weather-overcap-banner');
     await expect(banner).toBeVisible();
-    await expect(banner).toContainText('hard cap');
+    await expect(banner).toContainText('peak demand target');
   });
 
   test('on: Tomorrow card → Weather details → chart → Done loop', async ({ page }) => {

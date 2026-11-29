@@ -58,7 +58,7 @@ export type HomeLimitsStatus = {
 
 export const HOME_LIMITS_STATUS_TITLE = 'Status now';
 export const HOME_LIMITS_STATUS_POWER_NOW_LABEL = 'Power now';
-export const HOME_LIMITS_STATUS_HARD_CAP_LABEL = 'Hard cap';
+export const HOME_LIMITS_STATUS_HARD_CAP_LABEL = 'Peak demand target';
 
 export const HOME_LIMITS_STATUS_CHIP_SIMULATING = 'Simulating';
 export const HOME_LIMITS_STATUS_CHIP_ACTIVE = 'Active';

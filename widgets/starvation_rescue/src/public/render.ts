@@ -342,7 +342,7 @@ const renderConfirm = (
   const { confirmBtn, confirmTitle, confirmConsequenceEl } = targets;
   confirmTitle.textContent = device.deviceName;
   // The honest consequence sits above the figures (money-action guardrail): over
-  // today's budget, or within the hard cap when no budget is on. Until a preview
+  // today's budget, or within enabled power limits when no budget is on. Until a preview
   // says which, it is not stated; the confirm stays disabled meanwhile, so
   // nothing is authorised unseen.
   setLine(confirmConsequenceEl, response?.ok === true

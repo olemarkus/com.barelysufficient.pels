@@ -23,7 +23,7 @@ editLink: false
   <div class="landing-panel landing-panel-accent">
     <figure class="landing-screenshot-frame">
       <img class="landing-screenshot" src="/screenshots/landing-overview.png" alt="PELS Overview tab showing whole-home power now, the Safe pace now marker, live solar production, and a home battery supplying 2.4 kW to hold the limit" />
-      <figcaption>The overview shows current whole-home power, the Safe pace now marker, your solar right now, and what PELS is doing to hold your limit.</figcaption>
+      <figcaption>The overview shows current whole-home power, where PELS starts reducing loads, your solar right now, and what PELS is doing to hold your limit.</figcaption>
     </figure>
   </div>
 </section>
@@ -92,7 +92,7 @@ editLink: false
 
   ### Run hot water, heating and ventilation in the cheapest hours
 
-  With a dynamic electricity contract, known in various countries as <span lang="nl">dynamisch energiecontract</span>, <span lang="de">dynamischer Stromtarif</span> or <span lang="nb">spotpris</span>, a water heater, heat pump, floor heating, panel heater or ventilation unit can run when power is cheapest. Use price shifting, Smart tasks or Flow-booked cheap hours. The hard cap still takes priority.
+  With a dynamic electricity contract, known in various countries as <span lang="nl">dynamisch energiecontract</span>, <span lang="de">dynamischer Stromtarif</span> or <span lang="nb">spotpris</span>, a water heater, heat pump, floor heating, panel heater or ventilation unit can run when power is cheapest. Use price shifting, Smart tasks or Flow-booked cheap hours. The peak demand target still takes priority.
 
   [Read the hot water and heating use case](./use-cases/homey-water-heater-cheap-hours.md) · [Compare cost-saving functions](./cost-saving-functions.md) · [Smart Tasks](./smart-tasks.md) · [Book cheap hours with Flows](./how-to-book-cheap-hours-with-flows.md)
 

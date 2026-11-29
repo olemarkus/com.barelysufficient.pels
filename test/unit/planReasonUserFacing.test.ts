@@ -21,15 +21,15 @@ describe('formatDeviceReasonUserFacing — terminology guide alignment', () => {
     {
       label: 'shortfall reason maps to the manual action label',
       reason: { code: PLAN_REASON_CODES.shortfall, shortfallKw: 1.1 },
-      expected: 'Manual action needed. Hard cap may be exceeded.',
+      expected: 'Manual action needed. Peak demand may exceed your target.',
     },
     {
-      label: 'capacity shed maps to the hard-cap label',
+      label: 'capacity hold maps to the peak demand target label',
       reason: { code: PLAN_REASON_CODES.capacity },
       expected: PLAN_STATE_CAPACITY_STATUS,
     },
     {
-      label: 'grid import shed names the grid import limit, never the hard cap',
+      label: 'grid import hold names the grid import limit',
       reason: { code: PLAN_REASON_CODES.gridImport },
       expected: PLAN_STATE_GRID_IMPORT_STATUS,
     },

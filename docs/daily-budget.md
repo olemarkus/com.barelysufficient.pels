@@ -9,19 +9,19 @@ The Daily Energy Budget is your daily kWh target. You set, for example, "I want 
 
 ## Why set a daily budget?
 
-The hard cap protects a capacity tariff: it keeps each selected capacity period's average under the peak or tariff step you want to protect. The daily budget is a limit you *choose* to add on top, when you want one of these:
+The peak demand target protects a capacity tariff: it keeps each selected capacity period's average under the peak or tariff step you want to protect. The daily budget is a limit you *choose* to add on top, when you want one of these:
 
 - **Spend less by leaning on cheap hours.** With price optimization enabled, the budget gives cheaper hours more of the day's energy and expensive hours less, so flexible load — water heater, floor heating, EV charger — runs when power is cheapest. This is the main money lever.
 - **Use less, deliberately.** If you want the whole home to stay under a daily energy ceiling — to keep cost down, cut waste, or just stay disciplined — the budget paces every hour toward that total instead of letting the day run flat out.
-- **Smooth the day so peaks are rarer.** Pacing whole-home usage across the day makes it less likely you bump up against the hard cap during busy evening hours.
+- **Smooth the day so peaks are rarer.** Pacing whole-home usage across the day makes it less likely you bump up against the peak demand target during busy evening hours.
 
-**You may not need it.** If your only goal is to stay under the grid tariff step, the hard cap alone already does that. The daily budget is the extra layer you add for cheap-hour shifting or conscious whole-home reduction, and it is off by default.
+**You may not need it.** If your only goal is to stay under the grid tariff step, the peak demand target alone already does that. The daily budget is the extra layer you add for cheap-hour shifting or conscious whole-home reduction, and it is off by default.
 
 **A budget caps energy, not money.** The target is in kWh, and the price of each kWh varies through the day. The savings come from *shifting* usage into cheap hours, not from the kWh number itself — a low budget on an expensive day can still result in high costs.
 
-## How it relates to the hard cap
+## How it relates to the peak demand target {#how-it-relates-to-the-hard-cap}
 
-The daily budget is a **soft pacing target**, separate from the selected-period hard cap. PELS keeps running across it, devices keep heating, and the only thing that ever raises an urgent alarm is the **hard cap**. Daily budget shapes the day; the hard cap protects the selected capacity period.
+The daily budget is a **soft pacing target**, separate from the selected-period peak demand target. PELS keeps running across it, devices keep heating, and the only thing that ever raises an urgent alarm is the **peak demand target**. Daily budget shapes the day; the peak demand target protects the selected capacity period.
 
 PELS reads your existing whole-home power meter to track today's usage — the same data you already see in the Usage tab. You do not need to set up anything extra.
 
@@ -59,7 +59,7 @@ Budget exemption is a control rule, not a meter rewrite:
 - Exempt devices are ignored by daily budget control.
 - Their real usage still counts in `used`, `remaining`, `deviation`, and budget overrun reporting.
 - Exemption does not change how PELS learns your home's usage. A device under Power-limit control is learned as a managed device, and everything else as background, so the two always add up to the home's metered usage. A smart task with Power-limit control off leaves its device unmanaged, so its energy is background that the plan leaves room for.
-- They still count toward selected-period capacity protection, including hard-cap and safety-margin limiting.
+- They still count toward selected-period capacity protection, including the peak demand target and safety margin.
 
 This means a budget-exempt device can leave the household over the daily budget without causing other devices to be limited just to compensate for that exempt load.
 
@@ -72,7 +72,7 @@ Shared capacity terminology and units are defined in:
 Daily-budget-specific terms:
 
 - **Daily pace** — how fast PELS thinks the house should be using power right now to land on the daily target. If you are ahead of plan, the daily pace is lower; if you are behind, it is higher.
-- **Effective pace** — PELS protects the hard cap and the daily target at the same time. Whichever is stricter at the moment is the one currently in effect.
+- **Effective pace** — PELS protects the peak demand target and the daily target at the same time. Whichever is stricter at the moment is the one currently in effect.
 - **Allowed by now** — how much of the day's budget should have been used by this hour according to the plan.
 - **Remaining** — daily budget minus what has been used so far today. Can be negative if you have already gone over.
 
@@ -87,13 +87,13 @@ Daily-budget-specific terms:
 
 ## How the Daily Pace is Applied
 
-PELS is always watching two things at once: how close the current capacity period is to the hard cap, and how close the day is to the daily target. Whichever needs more care right now is the one driving decisions.
+PELS is always watching two things at once: how close the current capacity period is to the peak demand target, and how close the day is to the daily target. Whichever needs more care right now is the one driving decisions.
 
-If you are well under the daily target, only the hard cap matters and the day just runs normally. If you are running ahead of the daily target, PELS becomes a bit more conservative: it may keep a heater paused a little longer, or hold off on resuming a water heater until the next hour.
+If you are well under the daily target, only the peak demand target matters and the day just runs normally. If you are running ahead of the daily target, PELS becomes a bit more conservative: it may keep a heater paused a little longer, or hold off on resuming a water heater until the next hour.
 
-The daily pace can never raise the selected-period hard cap. Your peak or tariff step is protected. The daily target only ever makes PELS more cautious, never less.
+The daily pace can never raise the selected-period peak demand target. Your peak or tariff step is protected. The daily target only ever makes PELS more cautious, never less.
 
-End-of-hour rules that protect the hard cap from a last-minute burst do not apply to the daily target. Going slightly over a daily target at 23:55 is not a problem — there is no penalty.
+End-of-hour rules that protect the peak demand target from a last-minute burst do not apply to the daily target. Going slightly over a daily target at 23:55 is not a problem — there is no penalty.
 
 ## Examples (Scenarios)
 
@@ -103,7 +103,7 @@ The daily pace for this hour becomes lower than the capacity-period pace. That r
 
 ### 2) Behind plan, capacity protection stays in charge
 It's 10:00. The plan says 18 kWh by now, but you have used 12 kWh.
-The daily pace becomes higher than the capacity-period pace, so the hard cap remains the tighter limit. Resumes and boosts are still allowed if there is available power.
+The daily pace becomes higher than the capacity-period pace, so the peak demand target remains the tighter limit. Resumes and boosts are still allowed if there is available power.
 
 ### 3) Overspent early hour, plan freezes until you catch up
 At 08:00 the plan allowed 6 kWh, but you already used 7.5 kWh.
@@ -178,13 +178,13 @@ The plan is a cumulative curve. The current bucket's planned kWh is turned into 
 
 ## Interaction With Other Features
 
-- **Capacity limit (hard cap)**: Enforced whenever **Capacity limit** is on. Daily budget never bypasses it. Only projected breaches of the capacity period's hard-cap budget trigger urgent manual-action Flows.
-- **Planned hours**: No hour of the plan is planned above the lower enabled limit: the hard cap minus the safety margin, or the level where PELS starts reducing loads under the grid import limit. With Capacity limit off the hard cap no longer caps the hours; with no limit on, only your observed usage does.
+- **Peak demand target** applies whenever it is on. The daily budget respects this target. Urgent manual-action Flows apply when PELS projects that the current period will exceed the target and has no more load it can limit.
+- **Planned hours**: No hour of the plan is planned above the lower enabled limit: the peak demand target minus the safety margin, or the level where PELS starts reducing loads under the grid import limit. When both are off, PELS plans the hours from observed usage.
 - **Daily pace**: Combined with the hourly pace by taking the tighter limit. Never triggers emergency alarms.
 - **Grid import limit**: Enforced whenever it is on. Daily budget never bypasses it.
-- **Budget-exempt devices**: Skipped by daily-budget control, but still visible in real usage and still count toward the grid import limit and the hard cap.
+- **Budget-exempt devices**: Skipped by daily-budget control, but still visible in real usage and still count toward the grid import limit and the peak demand target.
 - **Price optimization**: Can reshape the daily plan if price shaping is enabled.
-- **Smart tasks**: Still respect the grid import limit and the hard cap. Daily budget can make a task more conservative when the day is already over plan.
+- **Smart tasks**: Still respect the grid import limit and the peak demand target. Daily budget can make a task more conservative when the day is already over plan.
 
 ## Insights
 
@@ -193,4 +193,4 @@ These are exposed on the PELS Insights device:
 - `pels_hourly_limit_kw` (the current effective safe pace in kW; the capability keeps its historical name, but the value is the lowest enabled limit: the capacity-period pace, the daily budget pace, or the level where PELS starts reducing loads under the Grid import limit; empty while every power limit is off)
 - `pels_daily_budget_remaining_kwh`
 - `pels_daily_budget_exceeded`
-- `pels_limit_reason` (which limit is holding devices back: `hourly` for the capacity limit, `daily` for the daily budget, `grid` for the grid import limit, `both` for more than one, or `none`)
+- `pels_limit_reason` (which limit is holding devices back: `hourly` for the peak demand target, `daily` for the daily budget, `grid` for the grid import limit, `both` for more than one, or `none`)

@@ -273,7 +273,7 @@ const initLimitsAndSimulationHandlers = () => {
     const period = settingsCapacityPeriodSelect?.value;
     if (period !== '15' && period !== '60') return;
     void saveCapacityPeriodSettings(period === '15' ? 15 : 60)
-      .catch((error) => showToastError(error, 'Could not save the capacity period.'));
+      .catch((error) => showToastError(error, 'Could not save the averaging period.'));
   });
   // Saving the form as shown writes the hard cap key, which is what makes the
   // built-in number the owner's own (`syncHardCapChoice`).

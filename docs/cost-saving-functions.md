@@ -13,7 +13,7 @@ Use this page when you are deciding whether to rely on power limiting, daily bud
 
 | Function | Best for | What PELS changes | Main constraint |
 | --- | --- | --- | --- |
-| **Power limiting** | Staying below a grid tariff step or quarter-hour peak | Pauses, lowers, or resumes managed devices when the home gets close to the hard cap | Selected-period hard cap |
+| **Power limiting** | Staying below a grid tariff step or quarter-hour peak | Pauses, lowers, or resumes managed devices when the home gets close to the peak demand target | Selected-period peak demand target |
 | **Daily budget** | Spending less and using less by pacing whole-home energy across the day | Gives more room to cheap or useful hours and less room to expensive hours | Daily kWh budget and any enabled house limits |
 | **Price-based temperature shift** | Moving heating or cooling on devices with thermal mass | Works the device harder in cheap hours and lets it coast in expensive ones | Temperature comfort range |
 | **Smart tasks** | Getting a specific device ready by a time | Plans the cheapest useful hours before the ready-by time | Target, ready-by time, prices, and any enabled limits or budget |
@@ -24,7 +24,7 @@ Use this page when you are deciding whether to rely on power limiting, daily bud
 
 ## Power Limiting
 
-Power limiting is the core safety feature. PELS watches whole-home power and limits lower-priority devices before the selected capacity period is likely to exceed your configured hard cap.
+Power limiting is the core safety feature. PELS watches whole-home power and limits lower-priority devices before the selected capacity period is likely to exceed your configured peak demand target.
 
 Use it when:
 
@@ -39,7 +39,7 @@ Typical devices:
 - ventilation
 - EV charger with current control
 
-Power limiting is focused: it answers "Can this device run right now without pushing the home over the hard cap?" Layer daily budget, price-based temperature shift, or Smart tasks on top when you want cheap-hour behavior as well.
+Power limiting is focused: it answers "Can this device run right now without pushing the home over the peak demand target?" Layer daily budget, price-based temperature shift, or Smart tasks on top when you want cheap-hour behavior as well.
 
 ## Daily Budget
 
@@ -82,7 +82,7 @@ Use them when:
 - A water heater or room should be ready before a known time.
 - You want the selected device, not just any household load, to use the best hours.
 
-Smart tasks compose with the rest of PELS: the hard cap, priorities, and daily budget all keep working underneath the task, so a deadline lands without breaking the rest of the home.
+Smart tasks compose with the rest of PELS: the peak demand target, priorities, and daily budget all keep working underneath the task, so a deadline lands without breaking the rest of the home.
 
 Mode targets, boost settings, and Smart task targets can be different on purpose. See [Different Targets Can Be Useful](/smart-tasks#different-targets-can-be-useful).
 
@@ -96,7 +96,7 @@ Keep the device managed. The opening Flow enables **Power-limit control** during
 
 ## Which One Should I Use?
 
-Use **Capacity limit** to protect an hourly or 15-minute average, or **Grid import limit** to limit current grid import. You can also use price-based control or Smart tasks with both limits off.
+Use **Peak demand target** to protect an hourly or 15-minute average, or **Grid import limit** to limit current grid import. You can also use price-based control or Smart tasks with both limits off.
 
 Add daily budget if you want whole-home pacing across the day.
 

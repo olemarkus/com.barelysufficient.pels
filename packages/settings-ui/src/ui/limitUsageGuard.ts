@@ -149,5 +149,6 @@ export const formatInstantLimitFinding = (
 
 export const formatHardCapFinding = (finding: HardCapFinding): string => (
   'In about 9 of 10 measured hours over the last 7 days your home averaged at least '
-  + `${formatKw(finding.baseLoadKw)} kW, above the ${formatKw(finding.targetKw)} kW PELS aims for under this hard cap.`
+  + `${formatKw(finding.baseLoadKw)} kW, above the ${formatKw(finding.targetKw)} kW PELS aims for `
+  + `under this peak demand target.`
 );

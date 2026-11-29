@@ -974,13 +974,13 @@ const BudgetAdjustView = ({
                 late in an under-used period. One phrasing on both pages. */}
             {showCapacity && hourStartPaceKw !== null ? (
               <div class="settings-result" role="group">
-                <span class="settings-result__label">With these settings, safe pace starts each period at</span>
+                <span class="settings-result__label">PELS starts each period with a reduction threshold of</span>
                 <strong class="settings-result__value">{formatKw(hourStartPaceKw)}</strong>
-                <span class="settings-result__note">(hard cap minus safety margin; it adapts as the period is used)</span>
+                <span class="settings-result__note">The threshold starts at your target minus the safety margin and adjusts as the period progresses.</span>
               </div>
             ) : null}
             {showCapacity && hourStartPaceKw === null ? (
-              <p class="pels-card-supporting">Safe pace adapts through each capacity period to keep it within the hard cap.</p>
+              <p class="pels-card-supporting">PELS adjusts when it starts reducing loads to stay within the peak demand target.</p>
             ) : null}
             {!showCapacity && !showGridImport ? (
               <p class="pels-card-supporting">Power limits off</p>
@@ -995,7 +995,7 @@ const BudgetAdjustView = ({
             {showCapacity ? (
               <>
                 <div class="budget-setting-row">
-                  <span class="budget-setting-row__label">Hard cap</span>
+                  <span class="budget-setting-row__label">Peak demand target</span>
                   <span class="budget-setting-row__value">{formatFormKw(form?.limitKw)}</span>
                 </div>
                 <div class="budget-setting-row">

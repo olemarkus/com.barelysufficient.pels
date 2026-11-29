@@ -1,13 +1,13 @@
 ---
 title: Run hot water and heating in cheaper hours with Homey
-description: Use PELS to move water heaters, floor heating, panel heaters and ventilation toward cheap electricity hours while protecting your hard cap.
+description: Use PELS to move water heaters, floor heating, panel heaters and ventilation toward cheap electricity hours while protecting your peak demand target.
 ---
 
 # Run hot water and heating in cheaper hours with Homey
 
 Water heaters, floor heating, panel heaters and ventilation can use a lot of power. They are also often flexible: they do not always need to run at the exact moment the price is high.
 
-PELS helps Homey move flexible load toward cheaper hours while still protecting the hard cap. That matters because the cheapest hour is not always the best hour if EV charging, cooking, heating, and hot water all run at the same time.
+PELS helps Homey move flexible load toward cheaper hours while still protecting the peak demand target. That matters because the cheapest hour is not always the best hour if EV charging, cooking, heating, and hot water all run at the same time.
 
 ## When this is useful
 
@@ -17,7 +17,7 @@ Use this setup when you want to:
 - preheat rooms before you come home
 - lower heating when prices are high
 - avoid running several large loads at the same time
-- keep the home below a capacity tariff step or hard cap
+- keep the home below a capacity tariff step or peak demand target
 - let higher-priority devices win when available power is limited
 
 PELS shines on loads that can move in time — water heaters, floor heating loops, and panel heaters all carry enough thermal buffer to shift cleanly into the cheapest hours of the night.
@@ -26,13 +26,13 @@ PELS shines on loads that can move in time — water heaters, floor heating loop
 
 <span id="price-shifting-still-needs-a-hard-cap"></span>
 
-## Using a capacity limit with price shifting
+## Using a peak demand target with price shifting
 
-You can use price shifting on its own. If your grid bill depends on measured peaks, starting several devices in the same cheap hour can move you into a higher tariff step. Enable **Capacity limit** to have PELS limit devices under power-limit control when their combined demand puts the average at risk.
+You can use price shifting on its own. If your grid bill depends on measured peaks, starting several devices in the same cheap hour can move you into a higher tariff step. Enable **Peak demand target** to have PELS limit devices under power-limit control when their combined demand puts the average at risk.
 
 <figure class="docs-figure">
-  <img class="docs-diagram" src="/diagrams/cheap-hours-hard-cap.svg" alt="Diagram comparing two low-price hours: one where house load is already high and PELS waits or limits devices, and one where house load is below the hard cap and hot water or heating is a good candidate." />
-  <figcaption>With Capacity limit on, PELS can hold a device back in a cheap hour to protect the hard cap.</figcaption>
+  <img class="docs-diagram" src="/diagrams/cheap-hours-hard-cap.svg" alt="Diagram comparing two low-price hours: one where house load is already high and PELS waits or limits devices, and one where house load is below the peak demand target and hot water or heating is a good candidate." />
+  <figcaption>With a peak demand target set, PELS can hold a device back in a cheap hour when the hourly average is close to the target.</figcaption>
 </figure>
 
 ## Typical priority setup
@@ -51,7 +51,7 @@ Tune the order to fit your home. Push EV charging up the list when the car has t
 
 A water heater is a good candidate for cheap-hour shifting because it stores heat.
 
-PELS can prefer cheaper hours when there is enough room under the hard cap. If the house load gets too high, PELS can lower, pause or turn off lower-priority devices first. When power becomes available again, PELS resumes devices in priority order.
+PELS can prefer cheaper hours when there is enough room under the peak demand target. If the house load gets too high, PELS can lower, pause or turn off lower-priority devices first. When power becomes available again, PELS resumes devices in priority order.
 
 For a compatible water heater, **built-in device control** is on by default, so PELS adjusts the heater directly without you wiring up Homey Flows. If you already run a Flow that sets the heater's power level, PELS leaves built-in control off and shows a notice on the device so the existing setup keeps working. To switch, turn off only the conflicting action in that Flow, then enable built-in device control under the device's **Setup** section. A Flow that only reads the device, only adjusts its temperature, or only turns it on or off does not count as a conflict.
 
@@ -108,7 +108,7 @@ PELS assigns priorities automatically. If you use power limiting, review the ord
 
 Use this rough guide:
 
-- Use power limiting when the main concern is staying below the hard cap.
+- Use power limiting when the main concern is staying below the peak demand target.
 - Use price shifting when the load can move to cheaper hours.
 - Use daily budget when you want PELS to pace energy use across the day.
 - Use Smart tasks when something must be ready by a specific time.

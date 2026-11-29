@@ -20,9 +20,9 @@ import { resolveHomeAreaDisplayName } from '../../../shared-domain/src/homeNames
 
 // ── Cap + margin fields (units in the label per the style rules) ─────────────
 
-export const HOME_LIMITS_HARD_CAP_LABEL = 'Hard cap (kW)';
-export const HOME_LIMITS_HARD_CAP_HINT = 'The peak or tariff step this meter area should protect. '
-  + 'PELS keeps each selected period’s average power under this.';
+export const HOME_LIMITS_HARD_CAP_LABEL = 'Peak demand target (kW)';
+export const HOME_LIMITS_HARD_CAP_HINT
+  = 'PELS aims to keep this meter area’s average grid import below this target in each selected period.';
 
 // The Main-home form's own hard-cap hint, which the static markup ships and
 // this module re-owns once meter areas exist. "Your grid tariff step" is true
@@ -33,11 +33,10 @@ export const HOME_LIMITS_HARD_CAP_HINT = 'The peak or tariff step this meter are
 //
 // Homes without measured-peak charges can turn this axis off independently
 // of grid import control. The setting does not need an artificially high cap.
-export const HOME_LIMITS_MAIN_HARD_CAP_HINT = 'The peak or tariff step you want to protect. '
-  + 'PELS keeps each selected period’s average power under this. '
-  + 'Not charged for measured peaks? You can turn off Capacity limit.';
-export const HOME_LIMITS_MAIN_HARD_CAP_HINT_WITH_AREAS = 'The Main home’s peak or tariff step. '
-  + 'PELS keeps each selected period’s average power under this.';
+export const HOME_LIMITS_MAIN_HARD_CAP_HINT
+  = 'PELS aims to keep average grid import below this target in each selected period.';
+export const HOME_LIMITS_MAIN_HARD_CAP_HINT_WITH_AREAS
+  = 'PELS aims to keep the Main home’s average grid import below this target in each selected period.';
 
 /**
  * Shown in place of the Power source / Whole-home meter card while a meter area
@@ -62,7 +61,7 @@ export const HOME_LIMITS_TRACKED_PEAK_NOTE = 'Tracked estimate; your grid operat
   + 'or combine several monthly peaks.';
 
 export const FOLLOW_MONTH_PEAK_LABEL = 'Follow this month’s peak';
-export const FOLLOW_MONTH_PEAK_HINT = 'When this month’s highest completed quarter is above the hard cap, '
+export const FOLLOW_MONTH_PEAK_HINT = 'When this month’s highest completed quarter is above the peak demand target, '
   + 'PELS uses that peak, minus the safety margin, until the month ends. '
   + 'Your grid tariff already counts that peak.';
 export const followMonthPeakSavedToast = (followMonthPeak: boolean): string => (
@@ -73,14 +72,15 @@ export const FOLLOW_MONTH_PEAK_SAVE_FAILED_TOAST = 'Could not save Follow this m
 // (`capacity.ts`); these existing copies stay in step by convention (the
 // notes/ui-terminology copy-origin rule yields to the byte-identical-main constraint).
 export const HOME_LIMITS_MARGIN_TOO_HIGH
-  = 'Safety margin must be less than the hard cap. Lower the margin to continue.';
-export const HOME_LIMITS_HARD_CAP_POSITIVE = 'Hard cap must be positive.';
-export const HOME_LIMITS_HARD_CAP_MAX = 'Hard cap cannot exceed 1000 kW.';
+  = 'Safety margin must be less than the peak demand target. Lower the margin to continue.';
+export const HOME_LIMITS_HARD_CAP_POSITIVE = 'Peak demand target must be positive.';
+export const HOME_LIMITS_HARD_CAP_MAX = 'Peak demand target cannot exceed 1000 kW.';
 export const HOME_LIMITS_MARGIN_NEGATIVE = 'Safety margin must be non-negative.';
 
 /** Computed-ceiling readout row (mirrors the Main-home form's result row). */
-export const HOME_LIMITS_REACTION_LABEL = 'With these settings, safe pace starts each period at';
-export const HOME_LIMITS_REACTION_NOTE = '(hard cap minus safety margin; it adapts as the period is used)';
+export const HOME_LIMITS_REACTION_LABEL = 'PELS starts each period with a reduction threshold of';
+export const HOME_LIMITS_REACTION_NOTE
+  = 'The threshold starts at your target minus the safety margin and adjusts as the period progresses.';
 
 // ── Control (the activation affordance) ─────────────────────────────────────
 //
@@ -92,7 +92,7 @@ export const HOME_LIMITS_REACTION_NOTE = '(hard cap minus safety margin; it adap
 
 export const HOME_LIMITS_CONTROL_LABEL = 'Control devices in this area';
 export const HOME_LIMITS_CONTROL_HINT
-  = 'When on, PELS limits devices in this meter area to keep each selected period under its cap.';
+  = 'When on, PELS limits devices in this meter area to stay within the peak demand target.';
 
 /**
  * The unmissable activation notice, shown only while the selected meter area is

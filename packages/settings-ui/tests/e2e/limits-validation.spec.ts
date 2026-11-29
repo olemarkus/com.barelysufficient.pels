@@ -23,12 +23,12 @@ test.describe('Limits & safety controls', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await openLimitsAndSafety(page);
     const panel = page.locator('#limits-panel');
-    for (const name of ['Main fuse', 'Grid import limit', 'Capacity limit']) {
+    for (const name of ['Main fuse', 'Grid import limit', 'Peak demand target']) {
       await expect(panel.getByRole('switch', { name, exact: true })).toBeVisible();
     }
-    await expect(panel.getByRole('textbox', { name: 'Hard cap', exact: true })).toBeVisible();
+    await expect(panel.getByRole('textbox', { name: 'Target', exact: true })).toBeVisible();
     await expect(panel.getByRole('textbox', { name: 'Safety margin', exact: true })).toBeVisible();
-    await expect(panel.getByRole('combobox', { name: 'Capacity period', exact: true })).toBeVisible();
+    await expect(panel.getByRole('combobox', { name: 'Averaging period', exact: true })).toBeVisible();
     await expect(panel.getByRole('combobox', { name: 'Power source', exact: true })).toBeVisible();
   });
 
@@ -44,7 +44,7 @@ test.describe('Limits & safety controls', () => {
 });
 
 test.describe('Limits & safety inline validation', () => {
-  test('shows an inline alert when safety margin meets or exceeds the hard cap', async ({ page }) => {
+  test('shows an inline alert when safety margin meets or exceeds the peak demand target', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await openLimitsAndSafety(page);
 
@@ -62,7 +62,7 @@ test.describe('Limits & safety inline validation', () => {
     });
 
     await expect(alert).toBeVisible();
-    await expect(alert).toContainText('Safety margin must be less than the hard cap');
+    await expect(alert).toContainText('Safety margin must be less than the peak demand target');
 
     // Dial the margin back below the cap; the alert hides again.
     await page.locator('#settings-capacity-margin').evaluate((el) => {
@@ -72,7 +72,7 @@ test.describe('Limits & safety inline validation', () => {
     await expect(alert).toBeHidden();
   });
 
-  test('blocks the persisted save when the margin would equal or exceed the hard cap', async ({ page }) => {
+  test('blocks the persisted save when the margin would equal or exceed the peak demand target', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await openLimitsAndSafety(page);
 
@@ -88,7 +88,7 @@ test.describe('Limits & safety inline validation', () => {
 
     const alert = page.locator('#settings-capacity-margin-alert');
     await expect(alert).toBeVisible();
-    await expect(alert).toContainText('Safety margin must be less than the hard cap');
+    await expect(alert).toContainText('Safety margin must be less than the peak demand target');
 
     // The persisted margin must not have moved.
     const persistedMargin = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {

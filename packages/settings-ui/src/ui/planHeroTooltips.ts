@@ -1,7 +1,7 @@
 // Canonical tooltip copy for the Overview hero. Lives with its browser consumer;
 // any future runtime log line must first establish a genuine shared consumer
 // (Rule 7, `notes/ui-terminology.md`). Wording is sourced from
-// `notes/ui-terminology.md` § "Safe pace now — one label, two possible
+// `notes/ui-terminology.md` § "Reduction threshold and its
 // sources" and § "Hero bar vocabulary".
 
 import type { PlanMetaSnapshot } from './planTypes.ts';
@@ -20,10 +20,10 @@ export type SafePaceSource = 'capacity' | 'daily';
 export const HERO_INFO_TOOLTIP_TEXT = [
   'Power now is measured in kW — how fast electricity is being used right now.',
   'Energy this hour is measured in kWh — how much has been used so far this hour.',
-  'Safe pace is the whole-home power rate where PELS starts reacting.',
-  'It can be set by this hour\'s energy pace or today\'s budget pace.',
-  'The hard cap is your grid tariff step — an hourly average, so short bursts above it are fine '
-  + 'while the hour\'s energy stays under it.',
+  'The reduction threshold is where PELS starts reducing loads.',
+  'PELS sets it from this hour\'s usage or today\'s budget.',
+  'The peak demand target applies to average grid import over each hour. '
+  + 'Short bursts above it can fit if the hourly average stays below the target.',
   'kW is speed. kWh is distance.',
 ].join(' ');
 
@@ -40,8 +40,7 @@ export const formatHeroInfoTooltip = (
   if (!capacityEnabled) return [
     'Power now is how fast the home draws from the grid right now, in kW.',
     gridText,
-    'With Capacity limit off, Safe pace comes from your daily budget when you set one: '
-      + 'the whole-home rate where PELS starts reacting.',
+    'With the peak demand target off, your daily budget can still set a reduction threshold.',
   ].filter(Boolean).join(' ');
   const capacityText = formatCapacityHeroInfoTooltip(periodMinutes);
   return [capacityText, gridText].filter(Boolean).join(' ');
@@ -52,16 +51,16 @@ const formatCapacityHeroInfoTooltip = (periodMinutes: CapacityPeriodMinutes): st
   return [
     'Power now is measured in kW — how fast electricity is being used right now.',
     'Energy this quarter is measured in kWh — how much has been used so far this quarter.',
-    'Safe pace is the whole-home power rate where PELS starts reacting.',
+    'The reduction threshold is where PELS starts reducing loads.',
     'It can be set by this quarter\'s energy pace or today\'s budget pace.',
-    'The hard cap is your grid tariff step, measured as a 15-minute average.',
-    'PELS keeps each quarter at or below the hard cap minus your safety margin, '
+    'The peak demand target applies to average grid import over each 15-minute period.',
+    'PELS aims to stay below the target minus your safety margin, '
       + 'and does not save unused energy for later in the quarter.',
     'kW is speed. kWh is distance.',
   ].join(' ');
 };
 
-// Tooltips appended after "Safe pace now {N} kW — ", so each phrase starts in
+// Tooltips appended after "Reduction threshold {N} kW — ", so each phrase starts in
 // lowercase and uses a semicolon (not a second em-dash) as its internal
 // separator. Source-specific copy mirrors `notes/ui-terminology.md`.
 export const SAFE_PACE_TOOLTIP_BY_SOURCE: Record<'capacity' | 'daily', string> = {
@@ -124,9 +123,9 @@ export const formatSafePaceTooltip = (
   if (source === 'daily' && detail !== null) {
     const compositionDetail = `today's budget paces counted usage at ${formatKw(detail.budgetPaceKw)}, `
       + `plus ${formatKw(detail.projectedExemptKw)} reserved for devices allowed beyond it; `;
-    return `Safe pace now ${formatKw(safePaceKw)} — ${compositionDetail}PELS starts reacting here.`;
+    return `Reduction threshold ${formatKw(safePaceKw)} — ${compositionDetail}PELS starts reacting here.`;
   }
-  return `Safe pace now ${formatKw(safePaceKw)} — ${resolveSafePaceTooltipBySource(source, periodMinutes)}`;
+  return `Reduction threshold ${formatKw(safePaceKw)} — ${resolveSafePaceTooltipBySource(source, periodMinutes)}`;
 };
 
 export type SafePaceComposition = {
@@ -168,7 +167,8 @@ export const formatSafePaceComposition = (
   if (source !== 'daily') return null;
   const detail = resolveSafePaceComposition(safePaceKw, composition);
   if (detail === null) return null;
-  return `Safe pace reserves ${formatKw(detail.projectedExemptKw)} for devices allowed beyond today's budget; `
+  return `The reduction threshold includes ${formatKw(detail.projectedExemptKw)} for devices allowed `
+    + `beyond today's budget; `
     + `usage counted toward today's budget is paced at ${formatKw(detail.budgetPaceKw)}.`;
 };
 
@@ -186,10 +186,12 @@ export const formatHardCapEnergyTooltip = (
   hardCap: HeroHardCap,
 ): string => {
   const period = capacityPeriodNoun(periodMinutes);
-  const base = `Hard cap this ${period} ${hardCapKWh.toFixed(1)} kWh — landing past this raises the measured peak.`;
+  const base = `Peak demand target this ${period} ${hardCapKWh.toFixed(1)} kWh — `
+    + `using more energy puts the average for this period above your target.`;
   if (hardCap.hardCapSource !== 'month_peak') return base;
   return `${base} Held at ${formatCapKw(hardCap.hardCapLimitKw)}, this month's highest completed quarter. `
-    + `Your hard cap of ${formatCapKw(hardCap.configuredHardCapLimitKw)} applies again from the 1st of next month.`;
+    + `Your peak demand target of ${formatCapKw(hardCap.configuredHardCapLimitKw)} `
+    + `applies again from the 1st of next month.`;
 };
 
 /** Explain an above-cap pace while an hourly capacity limit is active. */
@@ -199,5 +201,5 @@ export const formatHourlyPaceExplanation = (meta: PlanMetaSnapshot): string | nu
   if (!hasHourlyCapacityPace || meta.capacityPeriodMinutes !== 60
     || meta.softLimitKw === null
     || Number(meta.softLimitKw.toFixed(1)) <= Number(meta.hardCapLimitKw.toFixed(1))) return null;
-  return 'The hard cap applies to the hourly average, so Safe pace can be higher for the rest of the hour.';
+  return 'Your target is an hourly average. If you’ve used less so far, PELS can wait longer before reducing loads.';
 };

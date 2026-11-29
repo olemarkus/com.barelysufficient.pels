@@ -269,7 +269,7 @@ describe('main-home meter notice', () => {
     // The notice used to describe only the first, so the owner in the more
     // serious state was told the opposite of what was happening.
     expect(HOMES_MAIN_METER_NOTICE).toContain('stops limiting Main home devices');
-    expect(HOMES_MAIN_METER_NOTICE).toContain('hard cap');
+    expect(HOMES_MAIN_METER_NOTICE).toContain('peak demand target');
     // The hard cap is a physical tariff step, never offered as a thing to raise.
     expect(HOMES_MAIN_METER_NOTICE).not.toMatch(/raise|increase|higher/i);
   });

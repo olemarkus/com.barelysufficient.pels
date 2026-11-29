@@ -100,7 +100,7 @@ const SafePaceResult = ({ editor }: { editor: HomeLimitsEditorView }) => {
 const CapFields = ({ editor }: { editor: HomeLimitsEditorView }) => (
   <section class="settings-form-card home-limits__fields">
     <div class="field">
-      <span class="field__label pels-text-settings-label" id="home-limits-period-label">Capacity period</span>
+      <span class="field__label pels-text-settings-label" id="home-limits-period-label">Averaging period</span>
       <MdFilledSelect
         id="home-limits-period"
         aria-labelledby="home-limits-period-label"

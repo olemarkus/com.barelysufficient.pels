@@ -20,7 +20,7 @@
     /**
      * Eyebrow/caption for the right number — the dynamic this-hour threshold.
      * Canonical term carries "now" (notes/ui-terminology.md) to disambiguate the
-     * dynamic safe pace from the static "Hard cap"; reads parallel with "Power now".
+     * dynamic safe pace from the configured peak demand target.
      */
     safePaceLabel: "Safe pace now",
     /** Shown when there is no status to render yet. */
@@ -59,7 +59,7 @@
     under: "",
     near: "",
     at_pace: "At safe pace",
-    over_cap: "Above hard cap"
+    over_cap: "Projected over target"
   };
   var headroomPriceChipLabel = (level) => {
     if (level === "unknown") return PLACEHOLDER_LABEL;

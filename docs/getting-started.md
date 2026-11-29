@@ -44,18 +44,18 @@ A dynamic-price contract, battery, daily budget, and Smart task are not required
 
 Review the choices PELS shows for this home:
 
-- **Capacity limit** applies to measured hourly or 15-minute average grid import. A new install starts with it on in Norway and Belgium, where households pay for measured peaks, and off everywhere else. Choose the period, hard cap, and safety margin, or turn it on or off to match how your grid charges you.
-  Dutch household grid charges depend on connection size. When Capacity limit is on in the Netherlands, setup offers **Turn off Capacity limit** in one tap. Prices and solar keep working.
-  French household grid charges depend on the subscribed power in kVA. In France, setup points to **Main fuse**, where you enter your subscription in kVA, and offers **Turn off Capacity limit** the same way.
+- **Peak demand target** applies to measured hourly or 15-minute average grid import. A new install starts with it on in Norway and Belgium, where households pay for measured peaks, and off everywhere else. Turn it on if your grid charges for measured peaks. Then choose the **Averaging period**, **Target** in kW, and **Safety margin**.
+  Dutch household grid charges depend on connection size. When **Peak demand target** is on in the Netherlands, setup offers **Turn off Peak demand target** in one tap. Prices and solar keep working.
+  French household grid charges depend on the subscribed power in kVA. In France, setup points to **Main fuse**, where you enter your subscription in kVA, and offers **Turn off Peak demand target** the same way.
 - **Grid import limit** is a separate choice for limiting current grid import. Use either limit, both, or neither.
 - **Prices** appears in setup only when an enabled feature uses them.
 
-A new install in Belgium starts on the **15-minute average** and follows the month's peak. On an older install, use **15-minute average** in Flanders if your bill uses measured quarter-hour peaks. **Use 15-minute average** changes only the period; confirm your hard cap separately. Advice can be dismissed and never changes settings automatically.
+A new install in Belgium starts on the **15-minute average** and follows the month's peak. On an older install, use **15-minute average** in Flanders if your bill uses measured quarter-hour peaks. **Use 15-minute average** changes only the period; confirm your peak demand target separately. Advice can be dismissed and never changes settings automatically.
 
 <details>
 <summary>Dutch connection tariffs and Flemish peak billing</summary>
 
-Dutch bills also use “capacity tariff” for connection-capacity charges. PELS's **Capacity limit** concerns measured average peaks. [ACM guidance](https://consument.acm.nl/elektriciteit-en-gas/wat-betaal-ik-voor-mijn-energie/wat-zijn-netwerkkosten-capaciteitstarief-aansluittarief-meettarief).
+Dutch bills also use “capacity tariff” for connection-capacity charges. PELS's **Peak demand target** concerns measured average peaks. [ACM guidance](https://consument.acm.nl/elektriciteit-en-gas/wat-betaal-ik-voor-mijn-energie/wat-zijn-netwerkkosten-capaciteitstarief-aansluittarief-meettarief).
 
 For eligible Flemish digital-meter households, the **2.5 kW billing minimum** is a billing rule, not a recommended PELS target. **Highest completed quarter this month** is based on readings received by PELS, or on the monthly peak your meter reports when it reports one. It does not reproduce the operator's billing calculation, which applies its own minimums and aggregation. [Vlaamse Nutsregulator guidance](https://www.vlaamsenutsregulator.be/elektriciteit-en-aardgas/nettarieven/capaciteitstarief).
 

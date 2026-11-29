@@ -9,7 +9,7 @@ This document explains the internal logic and assumptions PELS uses to manage yo
 
 ## Grid import limit
 
-Grid import limit is independent of the hourly or 15-minute capacity limit. Enable either, both, or neither in **Limits & safety**. Existing installations keep capacity control on; grid import control starts off. The first release supports the Main home; meter areas retain their existing capacity controls.
+Grid import limit is independent of the peak demand target for hourly or 15-minute average import. Enable either, both, or neither in **Limits & safety**. Existing installations keep capacity control on; grid import control starts off. The first release supports the Main home; meter areas retain their existing capacity controls.
 
 PELS compares the latest accepted signed whole-home import reading with 95% of the configured grid limit. Negative power means export: solar production is not added back to this constraint. Above that working target, the next meter-driven plan reduces flexible loads immediately, without capacity-period energy grace or recent-resume protection. Device priorities, supported step reductions, configured floors and EV minimum charging current still apply. All admissions, including budget-exempt devices and Smart tasks, must fit measured grid headroom; price and solar policies cannot bypass it.
 
@@ -17,9 +17,9 @@ An undelivered direct electrical reduction keeps the existing bounded 30-second 
 
 This is an observed-power control loop, not electrical protection. Temporary overshoot can occur before the meter updates and devices respond. Use a whole-home net grid meter and choose a threshold appropriate to the connection. Telemetry gaps use the same existing 10-minute silence and frozen-reading policy as other limits, including its one-time fail-closed reduction. No separate grid timeout is introduced.
 
-Capacity-period energy tracking and peak history continue when Capacity limit is off, but its pacing, exhaustion holds, projections and shortfall/manual-action verdicts do not control devices. Grid pressure has its own reason and status, and does not fire capacity-period shortfall Flows.
+Capacity-period energy tracking and peak history continue when Peak demand target is off, but its pacing, exhaustion holds, projections and shortfall/manual-action verdicts do not control devices. Grid pressure has its own reason and status, and does not fire capacity-period shortfall Flows.
 
-Each forecast interval has a planning ceiling: the hard cap minus the safety margin while Capacity limit is on, the grid import target while Grid import limit is on, and the lower of the two when both are. The daily budget caps each hour at it, smart tasks reserve room under it, the weather suggestion and the daily budget's recommended maximum are sized from it, and the daily-budget warning names the limit that sets it. Smart tasks and battery planning use the held monthly cap before month-end when **Follow this month’s peak** applies. The smart-task "maxed out" note names the limit that household import has reached: 98% of the hard cap, or the grid import target. With neither limit on there is no planning ceiling: no hour is capped by a power limit, smart tasks reserve no room, and a smart task granted both extra permissions plans at its device's top charging or heating level. These forecasts spend the instantaneous grid target as an hourly rate, an approximation; live planner admission still enforces measured grid headroom. Because that limit is instantaneous, a smart task in a home without solar panels never plans a charging or heating level above the grid import target; with solar panels, export can make room for it, so live control decides.
+Each forecast interval has a planning ceiling: the enabled peak demand target minus the safety margin, the grid import target while Grid import limit is on, and the lower of the two when both are. The daily budget caps each hour at it, smart tasks reserve room under it, the weather suggestion and the daily budget's recommended maximum are sized from it, and the daily-budget warning names the limit that sets it. Smart tasks and battery planning use the held monthly cap before month-end when **Follow this month’s peak** applies. The smart-task "maxed out" note names the limit that household import has reached: 98% of the peak demand target, or the grid import target. With neither limit on there is no planning ceiling: no hour is capped by a power limit, smart tasks reserve no room, and a smart task granted both extra permissions plans at its device's top charging or heating level. These forecasts spend the instantaneous grid target as an hourly rate, an approximation; live planner admission still enforces measured grid headroom. Because that limit is instantaneous, a smart task in a home without solar panels never plans a charging or heating level above the grid import target; with solar panels, export can make room for it, so live control decides.
 
 ## Permissions
 
@@ -35,7 +35,7 @@ This permission is what lets PELS act on Homey's full device graph the moment a 
 
 ## Capacity Budget Model
 
-PELS converts the configured hard cap into an energy allowance for each capacity period. The default is a whole hour, matching Nordic hourly capacity tariffs. A per-home 15-minute option matches quarter-hour peak measurement, used by Belgium's capacity tariff and 15-minute peak tariffs in other markets. A 10 kW cap therefore means 10 kWh per hour or 2.5 kWh per quarter.
+PELS converts the configured peak demand target into an energy allowance for each capacity period. The default is a whole hour, matching Nordic hourly capacity tariffs. A per-home 15-minute option matches quarter-hour peak measurement, used by Belgium's capacity tariff and 15-minute peak tariffs in other markets. A 10 kW cap therefore means 10 kWh per hour or 2.5 kWh per quarter.
 
 ### Terminology and Units
 
@@ -47,36 +47,36 @@ This technical document uses those same definitions.
 
 ### Solar Accounting
 
-When Homey Energy reports solar production, PELS keeps two accounting figures separate. The net grid import drives hard-cap protection, daily-budget totals, and billed-usage buckets; negative export is floored at zero for kWh totals. Gross consumption (`net + generation`) is used only where the UI or smart-task reservation needs to understand real managed/background usage before solar production offsets it.
+When Homey Energy reports solar production, PELS keeps two accounting figures separate. The net grid import drives peak-demand control, daily-budget totals, and billed-usage buckets; negative export is floored at zero for kWh totals. Gross consumption (`net + generation`) is used only where the UI or smart-task reservation needs to understand real managed/background usage before solar production offsets it.
 
-### Hard Cap and Capacity Safe Pace
+### Peak demand target and safe pace
 
-- **Hard cap**: The configured average-power ceiling (`limitKw`) for the selected period.
+- **Peak demand target**: The configured average-power ceiling (`limitKw`) for the selected period.
 - **Capacity safe pace**: A dynamic run-rate limit derived from the period allowance after the safety margin and the time remaining. PELS starts limiting managed devices when power exceeds this, giving time to react.
-- **Manual action needed**: Triggered when PELS projects a hard-cap breach in the current capacity period and cannot limit any more devices. The **Hard cap breach imminent for at least...** trigger fires the same condition only once it has lasted a chosen number of seconds. Diagnostics may still call this `shortfall`.
+- **Manual action needed**: Triggered when PELS projects that the current period will exceed the peak demand target and cannot limit any more devices. The **Hard cap breach imminent for at least...** trigger fires the same condition only once it has lasted a chosen number of seconds. Diagnostics may still call this `shortfall`.
 
-The Overview label **Safe pace now** can come from the capacity safe pace or the daily budget pace, and the Power-now subline names which one it is. This section describes the capacity side.
+Overview labels the dynamic power marker **Reduction threshold** and explains which limit or budget sets it. This section describes the capacity side.
 
 ### Dynamic Capacity Safe Pace
 
-Rather than simply comparing instantaneous power against your hard cap, PELS calculates a safe pace that adapts throughout the selected period. Internal code and diagnostics may call this the `softLimit`.
+Rather than simply comparing instantaneous power against your peak demand target, PELS calculates a safe pace that adapts throughout the selected period. Internal code and diagnostics may call this the `softLimit`.
 
-1. **Period allowance after safety margin**: `(hard cap − margin) × period hours` (for example, 9.8 kWh hourly or 2.45 kWh per quarter)
+1. **Period allowance after safety margin**: `(peak demand target − margin) × period hours` (for example, 9.8 kWh hourly or 2.45 kWh per quarter)
 2. **Used**: Energy already consumed in this period (tracked via power samples)
 3. **Remaining**: Budget minus used energy
 4. **Time left**: Minutes remaining until the period ends
 5. **Burst rate**: Remaining kWh ÷ time left = maximum instantaneous power allowed (on the 15-minute period this is additionally capped at the sustainable rate; see [End-of-Period Drain](#end-of-period-drain) below)
 
-**Example**: If you've used 5 kWh with 30 minutes left in the hour and have a 10 kWh hard-cap budget:
+**Example**: If you've used 5 kWh with 30 minutes left in the hour and have a 10 kWh target for that hour:
 - Remaining: 10 - 5 = 5 kWh
 - Time left: 0.5 hours
 - Burst rate: 5 ÷ 0.5 = 10 kW allowed
 
 ### End-of-Period Drain
 
-On the hourly period, the last ten minutes bring the house down to the sustainable rate (hard cap minus safety margin), so the next hour starts at its target rather than over it. At :50 the capacity safe pace is what the house is drawing. It then falls to the sustainable rate at :00, cutting a little at first and the most in the final minutes, and devices are limited one at a time in priority order. In those ten minutes nothing is turned on or stepped up unless the house would still be within the sustainable rate with it, because it would keep running into the next hour. An on/off device cannot run at part power, so when it is next in priority order it is limited as soon as the falling pace passes below the house's draw, which can be early in the window.
+On the hourly period, the last ten minutes bring the house down to the sustainable rate (peak demand target minus safety margin), so the next hour starts at its target rather than over it. At :50 the capacity safe pace is what the house is drawing. It then falls to the sustainable rate at :00, cutting a little at first and the most in the final minutes, and devices are limited one at a time in priority order. In those ten minutes nothing is turned on or stepped up unless the house would still be within the sustainable rate with it, because it would keep running into the next hour. An on/off device cannot run at part power, so when it is next in priority order it is limited as soon as the falling pace passes below the house's draw, which can be early in the window.
 
-A 15-minute quarter is too short to wind down gradually, so it never bursts in the first place: the safe pace never goes above the hard cap minus the safety margin. Energy you did not use early in a quarter is not spent later in it. The safety margin is your buffer, so size it for your slowest device. The pace still drops below that level after a heavy start, so the quarter's average stays under the hard cap.
+A 15-minute quarter is too short to wind down gradually, so it never bursts in the first place: the safe pace never goes above the peak demand target minus the safety margin. Energy you did not use early in a quarter is not spent later in it. The safety margin is your buffer, so size it for your slowest device. The pace still drops below that level after a heavy start, so the quarter's average stays under the peak demand target.
 
 This drain applies only to the capacity controller. The daily budget is a pacing target and has no equivalent period-boundary penalty.
 
@@ -97,7 +97,7 @@ PELS handles this automatically—there's no manual intervention needed.
 
 ## Daily Budget (Soft Constraint)
 
-The daily energy budget is a **soft constraint** that helps pace energy use throughout the day. Unlike the capacity limit:
+The daily energy budget is a **soft constraint** that helps pace energy use throughout the day. Compared with peak-demand control:
 
 - **Never triggers manual-action alarms**: If PELS cannot limit enough devices to meet the daily budget, it continues operating without emergency alarms.
 - **No period-boundary tightening**: Daily budget pacing is not time-critical, so it does not tighten toward the sustainable rate as a capacity period ends.
@@ -169,21 +169,21 @@ A device with power steps, such as a charger, is lowered to the gentlest step th
 ## Brief Power Spikes and Slow Devices
 
 PELS can leave devices running through a brief rise above safe pace. With
-Capacity limit enabled, it funds this waiting from half the selected period's
+Peak demand target enabled, it funds this waiting from half the selected period's
 safety margin. The consumption projection must leave the other half available
 for device response.
 A 0.2 kW safety margin provides a 100 Wh waiting allowance in an hour, or
-25 Wh in a quarter-hour. Waiting also requires enough room below the hard cap
+25 Wh in a quarter-hour. Waiting also requires enough room below the peak demand target
 on the current consumption projection; a safety margin already being used by
 that projection cannot be spent again.
 
 PELS reassesses on whole-home readings. Each pressure episode has a 60-second
 deadline, and subsequent spikes share the same period allowance. A late reading
 charges the whole waiting interval. After a restart, additional capacity waiting
-begins with the next observed capacity period. With Capacity limit disabled,
+begins with the next observed capacity period. With Peak demand target disabled,
 daily-budget pressure uses the bounded wait without a capacity allowance.
 
-Grid import pressure and a projected hard-cap breach receive an immediate
+Grid import pressure and a projected peak demand target overshoot receive an immediate
 response. Lowering a heat pump's target requests less heating; PELS continues
 to read its electrical draw separately. When immediate electrical reductions
 are needed, it continues through the priority order to devices that can provide
@@ -226,7 +226,7 @@ A managed home battery is a limiting candidate at its place in the mode's priori
 - **Restart record.** Before first switching a battery to its Homey or API mode, PELS saves the previous mode. After a restart, PELS can reuse a compatible recorded claim when meter readings resume. The record also lets PELS restore the previous mode when control is turned off or safe operation is no longer possible.
 - **Power-limit control.** On by default. Off, PELS never takes the battery over: it is no limiting candidate and no surplus consumer, any hold PELS has on it is handed back at once, and its charge counts as household load. Its discharge still stays out of the solar surplus, and while **Managed by PELS** is on PELS still reads it and shows it on the Overview. The **Enable/Disable power-limit control for device** Flow cards set it like any device's.
 
-Grid charging counts toward the hard cap and the daily budget like any load. On a meter outage the one-time fail-closed pass hands the battery back instead of raising its discharge, and Simulation mode hands it back too.
+Grid charging counts toward the peak demand target and the daily budget like any load. On a meter outage the one-time fail-closed pass hands the battery back instead of raising its discharge, and Simulation mode hands it back too.
 
 ---
 
@@ -422,7 +422,7 @@ Heaters and chargers on local protocols respond within seconds; cloud-mediated d
 
 ### Capacity-period enforcement
 
-PELS enforces the hard cap on the selected **capacity period**: a clock hour for hourly tariffs or an aligned 15-minute quarter for quarter-hour peak tariffs. In hourly mode, the period-end drain brings the safe pace down to the sustainable rate over the last ten minutes of the hour. In 15-minute mode the safe pace never rises above that rate. Either way the house enters the next period at that steady rate. With an hourly period, an on/off device that is bigger than the room it could fill can run for part of the hour: once enough of the hour is unused, PELS starts it and turns it off again when the energy left only covers the rest of the house, with a reserve, and always before the last ten minutes. The hard cap keeps its full safety margin while it runs.
+PELS enforces the peak demand target on the selected **capacity period**: a clock hour for hourly tariffs or an aligned 15-minute quarter for quarter-hour peak tariffs. In hourly mode, the period-end drain brings the safe pace down to the sustainable rate over the last ten minutes of the hour. In 15-minute mode the safe pace never rises above that rate. Either way the house enters the next period at that steady rate. With an hourly period, an on/off device that is bigger than the room it could fill can run for part of the hour: once enough of the hour is unused, PELS starts it and turns it off again when the energy left only covers the rest of the house, with a reserve, and always before the last ten minutes. The peak demand target keeps its full safety margin while it runs.
 
 ### Local Control
 
@@ -434,7 +434,7 @@ Charging, temperature and energy Smart tasks follow the electricity-price source
 With 15-minute prices, PELS can choose individual quarters within an hour; hourly prices retain
 hourly scheduling. Each scheduled interval has explicit start and end times, including a partial
 first period or a ready-by time between price boundaries. This scheduling resolution is independent
-of the **Capacity period** used to enforce the hard cap.
+of the **Averaging period** used to enforce the peak demand target.
 
 The schedule is normally reconsidered once per hour at the existing `:58` settle, with the existing
 initial-planning and explicit-change paths. Between settles, each whole-home meter reading uses
