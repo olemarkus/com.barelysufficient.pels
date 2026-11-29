@@ -1,8 +1,10 @@
+import type { HomeyDeviceLike } from '../../utils/types';
 import type {
   DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryWatchOnlyBinding,
 } from '../deviceAdapter';
 import { isDeviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import { projectGridSideBatteryPower, routeGridSideBatteryPowerReport } from './gridSidePower';
 
 /*
  * Marstek Venus through the Marstek Battery Connector app
@@ -42,6 +44,9 @@ import { standardDeviceAdapter } from '../standardDeviceAdapter';
  * The local driver reads the battery over its Local API. With that API off,
  * the app lists the battery's readings and fills none, which PELS reads as
  * the Local API being off (`noReadingsCause`).
+ *
+ * A battery whose status answer leaves out the battery power (seen on a
+ * Venus E 3.0) is read from its AC ports instead (`gridSidePower.ts`).
  */
 const MARSTEK_CONNECTOR_APP_ID = 'com.niewold.marstek';
 const MARSTEK_LOCAL_DRIVER_ID = 'marstek-venus';
@@ -90,13 +95,20 @@ const MARSTEK_WATCH_ONLY_BINDING: HomeBatteryWatchOnlyBinding = {
   kind: 'watch_only', reason: 'controlled_through_local_device',
 };
 
+const isLocalDriver = (device: HomeyDeviceLike): boolean => (
+  isDeviceOfAppDriver(device, MARSTEK_CONNECTOR_APP_ID, MARSTEK_LOCAL_DRIVER_ID)
+);
+
 export const marstekConnectorAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: (device) => MARSTEK_DRIVER_IDS.some((driverId) => (
     isDeviceOfAppDriver(device, MARSTEK_CONNECTOR_APP_ID, driverId)
   )),
-  homeBatteryBinding: (device) => (
-    isDeviceOfAppDriver(device, MARSTEK_CONNECTOR_APP_ID, MARSTEK_LOCAL_DRIVER_ID)
-      ? MARSTEK_BINDING : MARSTEK_WATCH_ONLY_BINDING
+  projectRead: (device) => [isLocalDriver(device) ? projectGridSideBatteryPower(device) : device],
+  routeReport: (device, capabilityId, value) => (
+    isLocalDriver(device)
+      ? routeGridSideBatteryPowerReport(device, capabilityId, value)
+      : standardDeviceAdapter.routeReport(device, capabilityId, value)
   ),
+  homeBatteryBinding: (device) => (isLocalDriver(device) ? MARSTEK_BINDING : MARSTEK_WATCH_ONLY_BINDING),
 };
