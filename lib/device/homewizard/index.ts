@@ -83,11 +83,11 @@ function projectHomeWizardRead(device: HomeyDeviceLike): readonly HomeyDeviceLik
 }
 
 /** `device` is the P1's accepted read: a group report goes to the battery view, by its name there. */
-function routeHomeWizardReport(device: HomeyDeviceLike, capabilityId: string): CapabilityRoute {
+function routeHomeWizardReport(device: HomeyDeviceLike, capabilityId: string, value: unknown): CapabilityRoute {
   const renamed = isP1(device) && holdsBatteryGroup(device) ? GROUP_RENAMES[capabilityId] : undefined;
   return renamed === undefined
-    ? { deviceId: device.id, capabilityId }
-    : { deviceId: `${device.id}${GROUP_SUFFIX}`, capabilityId: renamed };
+    ? { deviceId: device.id, capabilityId, value }
+    : { deviceId: `${device.id}${GROUP_SUFFIX}`, capabilityId: renamed, value };
 }
 
 const readPositiveW = (values: DeviceCapabilityMap, capabilityId: string): number | undefined => {
