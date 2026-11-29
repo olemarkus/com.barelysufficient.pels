@@ -71,6 +71,24 @@ describe('external device power', () => {
     }));
   });
 
+  it('offers last-resort control to an unmetered thermostat, as to any unmetered switch', () => {
+    const { inventory, external, settings } = setup();
+    settings.devicePowerSources = {} as typeof settings.devicePowerSources;
+    const thermostat: HomeyDeviceLike = {
+      ...target, id: 'thermostat', class: 'thermostat',
+      capabilities: ['onoff', 'target_temperature', 'measure_temperature'],
+      capabilitiesObj: {
+        onoff: { value: true, lastUpdated: 1000, setable: true },
+        target_temperature: { value: 21, lastUpdated: 1000, setable: true },
+        measure_temperature: { value: 20, lastUpdated: 1000 },
+      },
+    };
+    inventory.replaceLatestRawDevices([thermostat], [thermostat]);
+    expect(external.readSetup().devices).toContainEqual(expect.objectContaining({
+      id: 'thermostat', lastResortAvailable: true,
+    }));
+  });
+
   it('uses the same Homey Energy reading as the picker for relays outside the runtime roster', () => {
     const { inventory, external } = setup();
     const devices = [

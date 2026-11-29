@@ -215,7 +215,7 @@ export class ExternalDevicePower {
   }
 
   private canSetUpLastResort(device: HomeyDeviceLike): boolean {
-    return supportsBinarySwitchSetup(device) && !device.capabilities.includes('target_temperature')
+    return supportsBinarySwitchSetup(device)
       && !this.inventory.binarySwitches.settings?.getDeviceControlProfile(device.id)
       && (availableBinarySwitches(device).length > 0 || hasAcceptedBinarySwitch(device, 'onoff'))
       && !hasUsableDevicePower(

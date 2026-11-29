@@ -72,6 +72,36 @@ describe('last-resort relay control', () => {
     )).toMatchObject({ deviceId: 'healthy' });
   });
 
+  it('grants the switch of an unmetered thermostat while its setpoint keeps following the temperature logic', () => {
+    const ctx = createAppContextMock({
+      deviceControlSettings: deviceControlSettingsFixture({ lastResortDevices: { heater: 2000 } }),
+      resolveManagedState: () => true,
+    });
+    const now = Date.now();
+    const target = { id: 'target_temperature' as const, value: 21, unit: '°C', min: 5, max: 30, step: 0.5 };
+    const heater = {
+      ...toPlanDevice(ctx, withDeviceConfiguration({
+        id: 'heater', name: 'Waterborne heating', deviceClass: 'thermostat', deviceType: 'temperature' as const,
+        available: true, canSetControl: true, targets: [target],
+        temperature: { currentTemperature: 20, target },
+        binaryCapabilityId: 'onoff', binaryControl: { on: true },
+        binaryControlObservation: {
+          valid: true as const, capabilityId: 'onoff', observedCapabilityIds: ['onoff'],
+          observedValue: true, observedAtMs: now, source: 'snapshot_refresh' as const,
+        },
+      })), priority: 1,
+    };
+    expect(heater.lastResort).toMatchObject({ maximumW: 2000 });
+    expect(heater.control.commandAuthority).toBe(true);
+    expect(heater.targets).toEqual([expect.objectContaining({ id: 'target_temperature', value: 21 })]);
+    const pending = createPendingBinaryCommandStore({}, fixedConfirmationWindows);
+    expect(selectLastResortCut(
+      buildPlanContextFixture({ devices: [heater], nowTs: now }),
+      buildMeasuredPower({ sampledAtMs: now, headroomKw: -2 }),
+      createPlanEngineState(now), buildOrdinaryAnswer(), phaseAnswer, pending,
+    )).toMatchObject({ deviceId: 'heater' });
+  });
+
   it('keeps authority over an OFF relay that starts reporting power, never over a running one', () => {
     const ctx = createAppContextMock({
       deviceControlSettings: deviceControlSettingsFixture({ lastResortDevices: { relay: 4000 } }),

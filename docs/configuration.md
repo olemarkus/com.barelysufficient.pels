@@ -288,6 +288,8 @@ The field is offered for a device with an on/off switch and no temperature targe
 
 From then on the device is a thermostat in PELS: it gets **Temperature per mode**, price response, boost and Smart tasks like any thermostat. PELS turns the relay on when the room is more than 0.5 °C below the target and off when it reaches the target. When PELS limits the device, it lowers the target or turns the thermostat off, as for any thermostat. Turning the relay on or off in Homey, from a Flow or on the device turns the thermostat on or off with it.
 
+A relay without a power reading, such as a Shelly 1, can also be limited as a last resort: set up **Turn off as a last resort** under **Power limiting** (see [Last-resort control for an unmetered relay](#last-resort)). PELS keeps setting its temperature, and turns the thermostat off only once ordinary limiting is exhausted.
+
 While the sensor is unavailable, PELS keeps the relay off and the device's card shows it as unavailable. Switching happens inside PELS, so while PELS is not running, during an app update for example, the relay stays as it was. Choose **None** to stop: the relay stays as it is, and the device is an on/off device again.
 
 ### Choose which switch PELS uses {#on-off-control}
@@ -302,7 +304,7 @@ If PELS already manages the socket, **Use only as a meter** turns off PELS manag
 
 ### Last-resort control for an unmetered relay {#last-resort}
 
-If a relay has no device power reading, choose **Turn off as a last resort** during setup and enter the highest total draw of everything the switch powers in **Maximum power draw**. For an already listed relay, you can also open its **Power limiting** settings to make this change. The maximum, plus a little room for the start, must fit under the level PELS keeps import at for your grid import limit, and with a 15-minute capacity period under your peak demand target minus the safety margin. Otherwise PELS turns the relay back on only while solar or a battery makes room for it: its card says so, and other devices resume without waiting for it.
+If a relay or a thermostat has no device power reading, choose **Turn off as a last resort** during setup and enter the highest total draw of everything the switch powers in **Maximum power draw**. For an already listed relay, you can also open its **Power limiting** settings to make this change. The maximum, plus a little room for the start, must fit under the level PELS keeps import at for your grid import limit, and with a 15-minute capacity period under your peak demand target minus the safety margin. Otherwise PELS turns the relay back on only while solar or a battery makes room for it: its card says so, and other devices resume without waiting for it.
 
 PELS uses the household meter for the load's contribution. It turns off the relay only after ordinary limiting is exhausted, or when the household meter stops reporting. Before PELS turns the relay on, it needs room for the full configured maximum plus extra room for the start. Last-resort devices stay at the top of **Modes**. Order them there to choose which resumes first. While the next relay waits for available power, PELS holds other devices that would otherwise resume or increase their draw.
 
