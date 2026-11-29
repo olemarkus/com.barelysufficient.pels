@@ -65,4 +65,24 @@ describe('settings UI logging', () => {
       error: 'Homey api POST /ui_refresh_prices not available',
     });
   });
+  it('sends a failed call\'s page facts with the log entry', async () => {
+    const callApi = vi.fn().mockResolvedValue({ ok: true });
+    vi.doMock('../src/ui/homey.ts', () => ({
+      callApi,
+    }));
+
+    const { HomeyApiCallError } = await import('../src/ui/apiCallFailure.ts');
+    const { logSettingsError } = await import('../src/ui/logging.ts');
+
+    const startedAt = Date.now();
+    const error = new HomeyApiCallError(
+      new Error('Homey api GET /ui_power failed: App is not available'),
+      { method: 'GET', uri: '/ui_power', attempts: 1, startedAt, lastAttemptStartedAt: startedAt },
+    );
+    await logSettingsError('Failed to load runtime capacity state', error, 'capacity');
+
+    const [, , entry] = callApi.mock.calls[0];
+    expect(entry.message).toBe('Failed to load runtime capacity state');
+    expect(entry.failure).toMatchObject({ method: 'GET', uri: '/ui_power', attempts: 1, visibility: 'visible' });
+  });
 });

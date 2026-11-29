@@ -123,6 +123,41 @@ describe('callApi', () => {
     expect(api).toHaveBeenCalledTimes(3);
   });
 
+  it('attaches the page facts to a call that fails for good', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-04-15T12:00:00.000Z'));
+    let calls = 0;
+    const api = vi.fn((
+      _method: string,
+      _uri: string,
+      bodyOrCallback: unknown,
+      callback?: HomeyCallback<unknown>,
+    ) => {
+      const cb = typeof bodyOrCallback === 'function' ? bodyOrCallback : callback;
+      calls += 1;
+      if (calls === 1) cb?.(null, { ok: true });
+      else cb?.(new Error('App is not available'));
+    });
+    const { callApi, setHomeyClient } = await import('../src/ui/homey.ts');
+    const { readCallFailure } = await import('../src/ui/apiCallFailure.ts');
+    setHomeyClient(createClient({ api }));
+
+    await callApi('GET', '/ui_bootstrap');
+    await vi.advanceTimersByTimeAsync(30_000);
+    const error = await callApi('GET', '/ui_power').catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe('Homey api GET /ui_power failed: App is not available');
+    expect(readCallFailure(error)).toMatchObject({
+      method: 'GET',
+      uri: '/ui_power',
+      attempts: 1,
+      elapsedMs: 0,
+      visibility: 'visible',
+      sinceApiSuccessMs: 30_000,
+    });
+  });
+
   it('retries transient GET failures and resolves on a later attempt', async () => {
     vi.useFakeTimers();
     let attempts = 0;
