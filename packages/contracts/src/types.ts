@@ -1337,11 +1337,34 @@ export type DeviceDescriptorRead = DeviceDescriptor & SteppedLoadDescriptorProbe
 
 export type SettingsUiLogLevel = 'info' | 'warn' | 'error';
 
+/**
+ * What the settings page saw around a Homey API call that failed for good, so a
+ * report can tell a phone, network or WebView gap from an app that did not
+ * answer. Times are milliseconds; `failedAt` is the page's clock. An absent
+ * `sinceVisibleMs` means the page has been visible since it loaded; an absent
+ * `sinceApiSuccessMs` means no call had succeeded yet; an absent `online` means
+ * the WebView does not report it.
+ */
+export type SettingsUiCallFailure = {
+    method: string;
+    uri: string;
+    attempts: number;
+    elapsedMs: number;
+    lastAttemptMs: number;
+    failedAt: number;
+    pageAgeMs: number;
+    visibility: 'visible' | 'hidden';
+    sinceVisibleMs?: number;
+    online?: boolean;
+    sinceApiSuccessMs?: number;
+};
+
 export type SettingsUiLogEntry = {
     level: SettingsUiLogLevel;
     message: string;
     detail?: string;
     context?: string;
+    failure?: SettingsUiCallFailure;
     timestamp: number;
 };
 

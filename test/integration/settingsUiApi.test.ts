@@ -1431,4 +1431,37 @@ describe('settingsUiApi', () => {
     ]);
     capture.restore();
   });
+
+  it('keeps a failed call\'s page facts on the log line and drops malformed ones', () => {
+    const homey = createHomey();
+    const capture = captureLogger('info', []);
+    const failure = {
+      method: 'GET',
+      uri: '/ui_power',
+      attempts: 1,
+      elapsedMs: 40,
+      lastAttemptMs: 40,
+      failedAt: 1_700_000_000_000,
+      pageAgeMs: 600_000,
+      visibility: 'visible',
+      sinceVisibleMs: 1_200,
+      online: true,
+      sinceApiSuccessMs: 30_000,
+    };
+
+    logSettingsUiMessage({
+      homey: homey as never,
+      body: { level: 'error', message: 'Failed', failure, timestamp: Date.now() },
+    });
+    logSettingsUiMessage({
+      homey: homey as never,
+      body: { level: 'error', message: 'Malformed', failure: { ...failure, elapsedMs: 'soon' }, timestamp: Date.now() },
+    });
+
+    const [kept, dropped] = capture.findEvents('settings_ui_log');
+    expect(kept).toMatchObject({ message: 'Failed', failure });
+    expect(dropped).toMatchObject({ message: 'Malformed' });
+    expect(dropped).not.toHaveProperty('failure');
+    capture.restore();
+  });
 });

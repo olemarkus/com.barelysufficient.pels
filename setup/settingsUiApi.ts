@@ -26,7 +26,6 @@ import type {
 import type { SettingsUiDeviceDiagnosticsResponse } from '../packages/contracts/src/deviceDiagnosticsTypes';
 import type {
   SettingsUiBootstrap,
-  SettingsUiLogRequest,
 } from '../packages/contracts/src/settingsUi/bootstrap';
 import type {
   SettingsUiDeviceLogPayload,
@@ -54,6 +53,7 @@ import type {
   ProjectedObservedDeviceState,
   StateOfChargeObservedProbe,
 } from '../packages/contracts/src/types';
+import { isValidLogRequest, parseCallFailure } from './settingsUiLogRequest';
 import { hasObservedStateOfCharge } from '../packages/shared-domain/src/stateOfChargeObservedState';
 import { hasSolarProductionCandidate } from '../lib/device/solarPresence';
 import { readChargerPhasePresetsFromHomey } from '../lib/device/settingsUiDeviceReads';
@@ -122,12 +122,6 @@ type ApiContext = {
 type HomeScopedApiContext = ApiContext & { query?: unknown };
 
 const settingsUiLogger = getLogger('settings-ui');
-
-const isValidLogRequest = (value: unknown): value is SettingsUiLogRequest => {
-  if (!value || typeof value !== 'object') return false;
-  const entry = value as Partial<SettingsUiLogRequest>;
-  return typeof entry.level === 'string' && typeof entry.message === 'string';
-};
 
 const asDailyBudgetModelSettings = (value: unknown): Partial<DailyBudgetModelSettings> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -784,11 +778,13 @@ export const logSettingsUiMessage = ({ homey, body }: ApiContext & { body?: unkn
     return { ok: false };
   }
 
+  const failure = parseCallFailure(body.failure);
   const fields = {
     event: 'settings_ui_log',
     message: body.message,
     ...(body.context ? { context: body.context } : {}),
     ...(body.detail ? { detail: body.detail } : {}),
+    ...(failure ? { failure } : {}),
   };
   if (body.level === 'error') settingsUiLogger.error(fields);
   else if (body.level === 'warn') settingsUiLogger.warn(fields);

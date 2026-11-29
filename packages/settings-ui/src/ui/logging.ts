@@ -2,6 +2,7 @@ import type { SettingsUiLogEntry, SettingsUiLogLevel } from '../../../contracts/
 import { SETTINGS_UI_LOG_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { callApi } from './homey.ts';
 import { isHomeyTransportErrorMessage } from './homeyTransportErrors.ts';
+import { readCallFailure } from './apiCallFailure.ts';
 
 const pendingLogs: SettingsUiLogEntry[] = [];
 const NETWORK_FAILURE_WINDOW_MS = 5_000;
@@ -90,15 +91,20 @@ const pruneRecentNetworkFailures = (now: number) => {
 const buildLogEntry = (
   level: SettingsUiLogLevel,
   message: string,
+  error: unknown,
   detail?: string,
   context?: string,
-): SettingsUiLogEntry => ({
-  level,
-  message,
-  detail,
-  context,
-  timestamp: Date.now(),
-});
+): SettingsUiLogEntry => {
+  const failure = readCallFailure(error);
+  return {
+    level,
+    message,
+    detail,
+    context,
+    ...(failure ? { failure } : {}),
+    timestamp: Date.now(),
+  };
+};
 
 const sendLog = async (entry: SettingsUiLogEntry): Promise<void> => {
   await callApi('POST', SETTINGS_UI_LOG_PATH, entry);
@@ -143,6 +149,7 @@ export const logSettingsMessage = async (
     const entry = buildLogEntry(
       level,
       'settings_ui_network_failure',
+      error,
       buildNetworkFailureDetail(message, error, context, {
         ...nextState,
         suppressedCount,
@@ -157,7 +164,7 @@ export const logSettingsMessage = async (
     pruneRecentNetworkFailures(now);
     return;
   }
-  const entry = buildLogEntry(level, message, detail, context);
+  const entry = buildLogEntry(level, message, error, detail, context);
   try {
     await sendLog(entry);
   } catch {

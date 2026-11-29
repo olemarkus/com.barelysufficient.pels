@@ -9,6 +9,7 @@ import {
   isAppNotReadyErrorMessage,
   isRetryableHomeyTransportErrorMessage,
 } from './homeyTransportErrors.ts';
+import { HomeyApiCallError, noteApiCallSucceeded } from './apiCallFailure.ts';
 import { SETTINGS_UI_HOME_ID_QUERY_PARAM } from '../../../shared-domain/src/settingsUiHomeIdQuery.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
@@ -370,9 +371,21 @@ export const callApi = async <T>(
 ): Promise<T> => {
   let attempt = 0;
   let appNotReadyAttempt = 0;
+  const startedAt = Date.now();
+  let attempts = 0;
+  let lastAttemptStartedAt = startedAt;
+  const finalError = (error: unknown): unknown => (
+    error instanceof Error
+      ? new HomeyApiCallError(error, { method, uri, attempts, startedAt, lastAttemptStartedAt })
+      : error
+  );
   while (true) {
     try {
-      return await callApiOnce<T>(method, uri, body);
+      attempts += 1;
+      lastAttemptStartedAt = Date.now();
+      const value = await callApiOnce<T>(method, uri, body);
+      noteApiCallSucceeded();
+      return value;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // A ladder that has no next rung is a ladder that is spent: the delay
@@ -387,7 +400,7 @@ export const callApi = async <T>(
       const canRetry = method === 'GET'
         && retryDelayMs !== undefined
         && isRetryableHomeyTransportErrorMessage(message);
-      if (!canRetry) throw error;
+      if (!canRetry) throw finalError(error);
       await sleep(retryDelayMs);
       attempt += 1;
     }
