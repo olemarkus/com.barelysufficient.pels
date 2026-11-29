@@ -8,8 +8,7 @@
 // Vocabulary follows `notes/ui-terminology.md` § "Hero bar vocabulary":
 //   - left number  = "Power now"      (current instantaneous draw)
 //   - right number = "Safe pace now"  (dynamic kW threshold PELS reacts at)
-//   - the fixed ceiling is "Hard cap" — a DIFFERENT value, never shown as the
-//     right-hand number here.
+//   - the configured "Peak demand target" is a period average.
 //
 // The price chip reuses the canonical "Price low" / "Price high" pair from
 // `priceLevelChips.ts` (notes/ui-terminology.md § "Headroom-widget chips") so
@@ -44,7 +43,7 @@ export const HEADROOM_WIDGET_COPY = {
   /**
    * Eyebrow/caption for the right number — the dynamic this-hour threshold.
    * Canonical term carries "now" (notes/ui-terminology.md) to disambiguate the
-   * dynamic safe pace from the static "Hard cap"; reads parallel with "Power now".
+   * dynamic safe pace from the configured peak demand target.
    */
   safePaceLabel: 'Safe pace now',
   /** Shown when there is no status to render yet. */
@@ -94,7 +93,7 @@ const LIMIT_STATE_LABELS: Record<HeadroomWidgetLimitState, string> = {
   under: '',
   near: '',
   at_pace: 'At safe pace',
-  over_cap: 'Above hard cap',
+  over_cap: 'Projected over target',
 };
 
 /**

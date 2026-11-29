@@ -22,7 +22,7 @@ export const resolveRecommendationTask = (
   navigation: RecommendationNavigation | null,
 ): RecommendationTask | null => {
   if (target.kind === 'quarter-hour' && navigation) {
-    return { run: navigation.useQuarterHour, failureMessage: 'Could not save the capacity period.' };
+    return { run: navigation.useQuarterHour, failureMessage: 'Could not save the averaging period.' };
   }
   if (target.kind === 'expected-power') {
     return {

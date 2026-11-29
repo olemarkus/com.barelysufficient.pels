@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" role="img">
   <title>PELS control loop</title>
-  <desc>Whole-home power data flows into PELS. PELS uses the hard cap, priorities, prices, modes, and Smart tasks to decide which managed devices should run, pause, or resume.</desc>
+  <desc>Whole-home power data flows into PELS. PELS uses the peak demand target, priorities, prices, modes, and Smart tasks to decide which managed devices should run, pause, or resume.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
       <path d="M0,0 L0,6 L8,3 z" fill="#126c33" />
@@ -28,7 +28,7 @@
   <line class="line" x1="360" y1="232" x2="360" y2="278" />
 
   <rect class="panel" x="90" y="280" width="540" height="72" rx="14" />
-  <text class="label" x="360" y="309" text-anchor="middle">Hard cap + priorities + prices</text>
+  <text class="label" x="360" y="309" text-anchor="middle">Peak demand target + priorities + prices</text>
   <text class="small" x="360" y="335" text-anchor="middle">modes + Smart tasks</text>
 
   <line class="line" x1="360" y1="354" x2="360" y2="384" />

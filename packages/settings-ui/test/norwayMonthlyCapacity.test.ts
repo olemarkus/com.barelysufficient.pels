@@ -3,6 +3,7 @@ import { h, render } from 'preact';
 import type { NorwayMonthlyCapacityRead } from '../../contracts/src/norwayMonthlyCapacity.ts';
 import { classifyNorwayMonthlyCapacity } from '../src/ui/norwayMonthlyCapacityRead.ts';
 import { MonthlyCapacityCard, MonthlyCapacityOverview } from '../src/ui/views/NorwayMonthlyCapacity.tsx';
+import { renderMonthlyCapacityLimits } from '../src/ui/views/NorwayMonthlyCapacityLimits.tsx';
 
 type Ready = Extract<NorwayMonthlyCapacityRead, { state: 'ready' }>;
 const ready = (patch: Partial<Ready> = {}): Ready => ({
@@ -20,6 +21,24 @@ const mount = (): HTMLElement => {
 afterEach(() => { document.body.replaceChildren(); });
 
 describe('monthly capacity presentation', () => {
+  it('hides the empty Limits mount and keeps an active monthly target visible', () => {
+    const node = mount();
+    node.id = 'monthly-capacity-limits-mount';
+    const props = {
+      read: { state: 'unavailable', reason: 'grid_company' } as const,
+      busy: false, message: '', onApply: vi.fn(), onCancel: vi.fn(),
+    };
+    renderMonthlyCapacityLimits({ ...props, choice: { state: 'normal' } });
+    expect(node.hidden).toBe(true);
+    renderMonthlyCapacityLimits({ ...props, choice: {
+      state: 'active', normalLimitKw: 5,
+      offer: { monthKey: '2026-11', tariffIdentity: 'grid', limitKw: 4.8, revision: 'lower' },
+    } });
+    expect(node.hidden).toBe(false);
+    expect(node.textContent).toContain('Monthly peak demand target');
+    expect(node.textContent).toContain('Use usual target now');
+  });
+
   it('applies directly from Usage, disables a pending action, and shows the outcome', () => {
     const onApply = vi.fn();
     const read = ready({ coverage: 'partial', advice: { state: 'suggestion',
@@ -31,7 +50,7 @@ describe('monthly capacity presentation', () => {
     button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(onApply).toHaveBeenCalledOnce();
     expect(node.textContent).toContain('Some hours are missing');
-    expect(node.textContent).not.toContain('Recommended Hard cap:');
+    expect(node.textContent).not.toContain('Recommended peak demand target:');
     render(h(MonthlyCapacityCard, { read, nowMs: 0, busy: true, onApply }), node);
     expect(node.querySelector('md-filled-tonal-button')?.hasAttribute('disabled')).toBe(true);
     render(h(MonthlyCapacityCard, { read, nowMs: 0, message: 'The advice changed.' }), node);
@@ -45,8 +64,8 @@ describe('monthly capacity presentation', () => {
       state: 'active', normalLimitKw: 5,
       offer: { monthKey: '2026-11', tariffIdentity: 'grid', limitKw: 4.8, revision: 'lower' },
     } }), node);
-    expect(node.textContent).toContain('4.8 kW Hard cap in use');
-    expect(node.textContent).toContain('normal 5 kW Hard cap returns on 1 December');
+    expect(node.textContent).toContain('Peak demand target this month · 4.8 kW');
+    expect(node.textContent).toContain('usual 5 kW target returns on 1 December');
     const cancel = node.querySelector('.monthly-capacity-choice md-text-button');
     cancel?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(onCancel).toHaveBeenCalledOnce();
@@ -59,7 +78,7 @@ describe('monthly capacity presentation', () => {
         kw: 1.42, lowerBound: true }],
     });
     const node = mount(); render(h(MonthlyCapacityCard, { read, nowMs: Date.parse('2026-11-18T15:30:00Z') }), node);
-    expect(node.textContent).toContain('Hourly cap this month');
+    expect(node.textContent).toContain('Hourly target this month');
     expect(node.textContent).toContain('≤ 4.9 kW');
     expect(node.textContent).toContain('Some hours are missing');
     expect(node.textContent).toContain('Three highest daily hours');
@@ -75,12 +94,12 @@ describe('monthly capacity presentation', () => {
     const node = mount(); render(h(MonthlyCapacityCard, { read, nowMs: 0 }), node);
     expect(node.textContent).toContain('≤ 4.8 kW');
     expect(node.textContent).toContain('Use 4.8 kW this month');
-    expect(node.textContent).toContain('Normal cap resumes on 1 December');
-    expect(node.textContent).toContain('reserves 0.3 kW below the Hard cap for unmanaged usage late in the hour');
+    expect(node.textContent).toContain('Your usual target resumes on 1 December');
+    expect(node.textContent).toContain('reserves 0.3 kW below the target for unmanaged usage late in the hour');
     expect(node.querySelector('details')?.open).toBe(false);
     render(h(MonthlyCapacityCard, { read: { ...read,
       hardCapRecommendation: { state: 'keep', limitKw: 4.8, marginKw: 0.3 } }, nowMs: 0 }), node);
-    expect(node.textContent).toContain('Keep Hard cap at 4.8 kW');
+    expect(node.textContent).toContain('Keep your target at 4.8 kW');
     expect(node.querySelector('[data-settings-target="limits"]')).toBeNull();
   });
 
@@ -89,7 +108,7 @@ describe('monthly capacity presentation', () => {
       remainingMonthCap: { state: 'keep_current', limitKw: 5 }, hardCapRecommendation: { state: 'none' }, advice: { state: 'none' } });
     const node = mount(); render(h(MonthlyCapacityCard, { read, nowMs: 0 }), node);
     const cap = node;
-    expect(cap?.textContent).toContain('Keep the current Hard cap');
+    expect(cap?.textContent).toContain('Keep the current peak demand target');
     expect(cap?.textContent).toContain('5 kW');
     expect(node.textContent).toContain('Some hours are missing');
     expect(cap?.textContent).not.toContain('protect');
@@ -105,12 +124,12 @@ describe('monthly capacity presentation', () => {
     node.querySelector('details')?.remove();
     expect(node.textContent).toContain('top three daily peaks average 4.92 kW');
     expect(node.textContent).toContain('replace the 4.66 kW peak');
-    expect(node.textContent).toContain('hourly cap helps keep that average below 5 kW');
-    expect(node.textContent).toContain('Normal cap resumes on 1 January');
+    expect(node.textContent).toContain('hourly target helps keep that average below 5 kW');
+    expect(node.textContent).toContain('Your usual target resumes on 1 January');
     const overview = mount();
     render(h(MonthlyCapacityOverview, { read }), overview);
-    expect(overview.textContent).toContain('Lower this month’s Hard cap to 4.9 kW?');
-    expect(overview.querySelector('[data-settings-target="usage"]')?.textContent).toBe('Review monthly cap');
+    expect(overview.textContent).toContain('Lower this month’s peak demand target to 4.9 kW?');
+    expect(overview.querySelector('[data-settings-target="usage"]')?.textContent).toBe('Review monthly target');
   });
 
   it('rejects a missing or malformed remaining-cap read rather than inventing one', () => {
@@ -144,7 +163,7 @@ describe('monthly capacity presentation', () => {
       advice: { state: 'none' },
       tier: { lowerKw: 100, upperKw: null }, average: { state: 'recorded', kw: 105 } });
     const node = mount(); render(h(MonthlyCapacityCard, { read, nowMs: 0 }), node);
-    expect(node.textContent).toContain('no upper tariff boundary');
+    expect(node.textContent).toContain('no upper boundary for this tariff tier');
     expect(node.textContent).toContain('100 kW and above');
     expect(node.textContent).not.toContain('unavailable');
     expect(classifyNorwayMonthlyCapacity(read).state).toBe('ready');

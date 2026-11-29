@@ -171,12 +171,10 @@ export const composeBudgetLimitingReason = (budgetPressureKwh: number, budgetMay
     + 'covers recent demand beyond your budget.';
 };
 
-// Over-hard-cap warning: tomorrow's expected usage is more than the hard cap can
-// physically deliver in a day, so the suggestion was capped at the cap. The cap
-// is physical — copy NEVER suggests raising it; it states what PELS will do.
-export const WEATHER_WARN_OVER_HARDCAP_TITLE = 'Tomorrow may need more than your hard cap allows';
-export const WEATHER_WARN_OVER_HARDCAP_BODY = 'Tomorrow’s expected usage is higher than your hard cap '
-  + 'can deliver in a day. PELS will hold the cap, so some managed usage may be limited in the coldest hours.';
+// Tomorrow’s expected usage is higher than PELS can plan within this target.
+export const WEATHER_WARN_OVER_HARDCAP_TITLE = 'Tomorrow may need more than your peak demand target allows';
+export const WEATHER_WARN_OVER_HARDCAP_BODY = 'PELS may need to limit some devices in the coldest hours '
+  + 'to stay within your peak demand target.';
 
 // The same warning when the grid import limit sets the day's ceiling (Capacity
 // limit off, or a grid limit below hard cap minus safety margin): naming the hard

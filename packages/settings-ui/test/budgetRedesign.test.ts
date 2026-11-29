@@ -940,9 +940,9 @@ describe('resolveAllocationWarning', () => {
       powerLimitCeiling: { limit: 'capacity', maxFittingDailyBudgetKWh: 48 },
     };
     const result = resolveAllocationWarning(payload);
-    expect(result?.title).toBe('Daily budget exceeds what your hard cap can deliver');
+    expect(result?.title).toBe('Daily budget is too high for your peak demand target');
     expect(result?.title).not.toMatch(/hourly/i);
-    expect(result?.body).toContain('hard cap');
+    expect(result?.body).toContain('peak demand target');
     expect(result?.body).not.toMatch(/hourly/i);
     expect(result?.body).toContain('60.0 kWh');
     expect(result?.body).toContain('48.0 kWh');
@@ -978,12 +978,12 @@ describe('resolveAllocationWarning', () => {
     const result = resolveAllocationWarning(payload);
     expect(result?.body).toContain('60.0 kWh');
     expect(result?.body).toContain('Lower the daily budget');
-    expect(result?.body).toContain('hard cap');
+    expect(result?.body).toContain('peak demand target');
     expect(result?.body).not.toMatch(/hourly/i);
     expect(result?.body).not.toContain('48.0');
   });
 
-  it('names the grid import limit, not the hard cap, when its target sets the ceiling', () => {
+  it('names the grid import limit, not the peak demand target, when its target sets the ceiling', () => {
     // Capacity limit off (or a grid limit below hard cap minus margin): the day's
     // ceiling is the grid import target, and blaming the hard cap would name a
     // limit that is not binding.
@@ -1000,7 +1000,7 @@ describe('resolveAllocationWarning', () => {
     expect(result?.title).toBe('Daily budget exceeds what your grid import limit can deliver');
     expect(result?.body).toContain('grid import limit');
     expect(result?.body).toContain('168.0 kWh');
-    expect(`${result?.title} ${result?.body}`).not.toMatch(/hard cap/i);
+    expect(`${result?.title} ${result?.body}`).not.toMatch(/peak demand target/i);
   });
 
   it('shows no limit warning when no power limit is enabled', () => {

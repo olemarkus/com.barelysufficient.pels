@@ -37,6 +37,6 @@ describe('planStarvation', () => {
       accumulatedMs: 12 * 60 * 1000,
     });
     expect(badge).not.toBeNull();
-    expect(`${badge!.label} ${badge!.tooltip}`.toLowerCase()).not.toMatch(/budget|hard cap/);
+    expect(`${badge!.label} ${badge!.tooltip}`.toLowerCase()).not.toMatch(/budget|peak demand target/);
   });
 });

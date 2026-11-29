@@ -52,8 +52,7 @@ const homesPayload = () => ({
   configDegraded: false,
 });
 
-const MAIN_HINT_AT_INSTALL = 'The peak or tariff step you want to protect. PELS keeps each selected period’s average power under this. '
-  + 'Not charged for measured peaks? You can turn off Capacity limit.';
+const MAIN_HINT_AT_INSTALL = 'PELS aims to keep average grid import below this target in each selected period.';
 
 const setupDom = () => {
   document.body.innerHTML = '<div id="home-scope-bar" hidden></div>'
@@ -202,7 +201,7 @@ describe('scope bar + static-form visibility', () => {
     // over the whole house from one home among several).
     expect(panelTitle().textContent).toBe('Limits & safety');
     expect(globalCard().hidden).toBe(false);
-    expect(mainCapHint().textContent).toContain('The Main home’s peak or tariff step');
+    expect(mainCapHint().textContent).toContain('the Main home’s average grid import');
 
     await selectArea(AREA_ID);
     // Area scope: the title carries the area (survives scrolling, a persisted

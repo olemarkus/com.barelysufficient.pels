@@ -274,7 +274,7 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
     {props.capacityOffAction && (
       <div class="setup-recommendation-card__actions">
         <MdFilledTonalButton type="button" disabled={props.busy} onClick={props.onCapacityOff}>
-          Turn off Capacity limit
+          Turn off Peak demand target
         </MdFilledTonalButton>
       </div>
     )}
@@ -308,7 +308,7 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
         Keep {props.hardCapChoice.label}
       </MdFilledTonalButton>
       <MdTextButton type="button" disabled={props.busy} onClick={props.hardCapChoice.onChange}>
-        Change hard cap
+        Change peak demand target
       </MdTextButton>
     </div>}
     {props.journeyActions && <div class="setup-recommendation-card__actions">

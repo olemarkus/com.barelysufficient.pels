@@ -55,8 +55,8 @@ describe('resolveHardCapReachRecommendations', () => {
       id: 'capacity:hard-cap-out-of-reach',
       version: 5000,
       category: 'recommendation',
-      title: 'The 5.0 kW hard cap is often out of reach',
-      body: 'On 3 of the last 7 days, the home was on pace to exceed the hard cap and PELS had nothing '
+      title: 'The 5.0 kW peak demand target is often out of reach',
+      body: 'On 3 of the last 7 days, the home was on pace to exceed the peak demand target and PELS had nothing '
         + 'left it could turn down. Devices PELS does not control drew about 2.7 kW at those times. '
         + 'To stay under it, let PELS control more of the load: add devices, or turn Power-limit control back '
         + 'on for a device.',
@@ -77,12 +77,12 @@ describe('resolveHardCapReachRecommendations', () => {
     expect(resolveHardCapReachRecommendations(facts(incidents), now, TZ)).toEqual([]);
   });
 
-  it('starts a new record when the owner changes the hard cap', () => {
+  it('starts a new record when the owner changes the peak demand target', () => {
     const shortfalls = [...onDays([3, 4, 5], { hardCapKw: 4 }), ...onDays([0])];
     expect(resolveHardCapReachRecommendations(facts(shortfalls), NOW, TZ)).toEqual([]);
   });
 
-  it('says nothing while Capacity limit is off', () => {
+  it('says nothing while Peak demand target is off', () => {
     expect(resolveHardCapReachRecommendations(facts(onDays([0, 1, 2]), { capacityEnabled: false }), NOW, TZ))
       .toEqual([]);
   });

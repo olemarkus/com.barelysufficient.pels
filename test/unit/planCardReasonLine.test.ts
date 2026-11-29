@@ -208,7 +208,7 @@ describe('resolveHeldCardReasonLine', () => {
     ] as const)('%s without a shortfall falls back to the bare waiting line', (code) => {
       const line = resolveHeldCardReasonLine({ code, detail: null, targetName: null });
       expect(line).toBe(PLAN_STATE_HELD_FALLBACK_STATUS);
-      expect(line).not.toMatch(/hard cap|budget|higher-priority/i);
+      expect(line).not.toMatch(/peak demand target|budget|higher-priority/i);
     });
 
     it('falls back when a budget hold carries no shortfall', () => {

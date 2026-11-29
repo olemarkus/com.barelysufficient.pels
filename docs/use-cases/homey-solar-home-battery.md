@@ -103,7 +103,7 @@ If you uninstall PELS while it holds the battery, switch the battery's mode back
 
 ## A sunny day and an evening
 
-Take a home with a 5 kW hard cap, 6 kW of panels, a 10 kWh battery, a water heater with **Use solar surplus**, and an EV charger with **Charge on solar surplus**. The battery is last in priority.
+Take a home with a 5 kW peak demand target, 6 kW of panels, a 10 kWh battery, a water heater with **Use solar surplus**, and an EV charger with **Charge on solar surplus**. The battery is last in priority.
 
 **10:00.** The panels make 3 kW and the house uses 1 kW. The water heater's target is raised, and it takes the surplus first. PELS uses the remaining surplus to charge the battery.
 
@@ -113,7 +113,7 @@ Take a home with a 5 kW hard cap, 6 kW of panels, a 10 kWh battery, a water heat
 
 **18:00.** Dinner, floor heating and the dishwasher push the house past its safe pace. The battery is last in the list, so its turn comes first: `Supplying` · `Holding your limit so your devices keep running`, and the hero reads `Sessy battery is supplying 2.4 kW to hold your limit.` No device is turned down, and the hour stays under 5 kW.
 
-**21:30.** The battery is empty. PELS limits the floor heating in priority order, exactly as it would without a battery, and the hard cap still holds.
+**21:30.** The battery is empty. PELS limits the floor heating in priority order, exactly as it would without a battery, and the peak demand target still holds.
 
 **02:00.** With **Plan charging with PELS** enabled, the battery can charge from the grid in a cheap hour while a Smart task charges the car for the morning. As the house nears its limit, PELS caps the battery’s charge first. The car finishes on time and PELS resumes the battery plan as room becomes available.
 

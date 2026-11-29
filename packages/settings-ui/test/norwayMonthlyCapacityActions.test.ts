@@ -115,11 +115,11 @@ describe('monthly capacity actions', () => {
     mocks.panelState.activePanel = 'usage';
     updateMonthlyCapacityUsage(payload() as SettingsUiPowerPayload);
     mocks.get.mockImplementation(async () => ({ ...payload(), norwayMonthlyCapacityOutcome: {
-      state: 'accepted', requestId: mocks.set.mock.calls[0][1].id, message: 'Normal capacity limit restored.',
+      state: 'accepted', requestId: mocks.set.mock.calls[0][1].id, message: 'Normal peak demand target restored.',
     } }));
     await sendMonthlyCapacityAction('cancel');
     expect(mocks.renderUsage.mock.lastCall?.[1]).toMatchObject({ busy: false,
-      choice: { state: 'normal' }, message: 'Normal capacity limit restored.' });
+      choice: { state: 'normal' }, message: 'Normal peak demand target restored.' });
   });
 
   it.each(['capacity_margin_kw', 'price_scheme', 'nettleie_orgnr', 'nettleie_tariffgruppe', 'norway_capacity_choice_state'])(
@@ -178,10 +178,10 @@ describe('monthly capacity actions', () => {
   it('waits for the matching acknowledgement when cancelling a temporary choice', async () => {
     await refreshMonthlyCapacityLimits();
     mocks.get.mockImplementation(async () => ({ ...payload(), norwayMonthlyCapacityOutcome: {
-      state: 'accepted', requestId: mocks.set.mock.calls[0][1].id, message: 'Normal capacity limit restored.',
+      state: 'accepted', requestId: mocks.set.mock.calls[0][1].id, message: 'Normal peak demand target restored.',
     } }));
     await sendMonthlyCapacityAction('cancel');
     expect(mocks.set.mock.calls[0][1]).toMatchObject({ action: 'cancel' });
-    expect(mocks.render.mock.lastCall?.[0]).toMatchObject({ busy: false, message: 'Normal capacity limit restored.' });
+    expect(mocks.render.mock.lastCall?.[0]).toMatchObject({ busy: false, message: 'Normal peak demand target restored.' });
   });
 });

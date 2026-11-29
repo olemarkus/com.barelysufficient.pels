@@ -127,7 +127,7 @@ describe('meter-area editor', () => {
     expect(busy.querySelector('#home-limits-follow-month-peak')!.hasAttribute('disabled')).toBe(true);
   });
 
-  it('says what the area holds while this month\'s peak stands in for its hard cap', () => {
+  it('says what the area holds while this month\'s peak stands in for its peak demand target', () => {
     const surface = mountWith(baseProps({
       editor: baseEditor({
         periodMinutes: 15,
@@ -137,10 +137,10 @@ describe('meter-area editor', () => {
       }),
     }));
     expect(surface.querySelector('#home-limits-reaction-label')?.textContent)
-      .toBe('This month PELS holds 6.4 kW, your highest completed quarter so far. Safe pace starts each period at');
+      .toBe('This month PELS holds 6.4 kW, your highest completed quarter so far. The reduction threshold starts each period at');
     expect(surface.querySelector('#home-limits-reaction')?.textContent).toBe('6.2 kW');
     expect(surface.querySelector('#home-limits-reaction-note')?.textContent)
-      .toBe('(that peak minus the safety margin). Your hard cap of 4 kW applies again from the 1st of next month.');
+      .toBe('(that peak minus the safety margin). Your peak demand target of 4 kW applies again from the 1st of next month.');
     expect(surface.querySelector('#home-limits-monthly-peak-state')).toBeNull();
   });
 
@@ -149,7 +149,7 @@ describe('meter-area editor', () => {
       editor: baseEditor({ periodMinutes: 15, monthPeak: { hold: null, stateLine: MONTH_PEAK_ABOVE_HARD_CAP_NOTE } }),
     }));
     expect(surface.querySelector('#home-limits-monthly-peak-state')?.textContent)
-      .toBe('Above your hard cap. Turn on Follow this month’s peak to let devices use it.');
+      .toBe('Above your peak demand target. Turn on Follow this month’s peak to let devices use it.');
   });
 
   it('distinguishes an unavailable peak from a month with no completed quarter', () => {
@@ -196,10 +196,10 @@ describe('meter-area editor', () => {
 
   it('shows the margin-vs-cap alert when present', () => {
     const surface = mountWith(baseProps({
-      editor: baseEditor({ marginError: 'Safety margin must be less than the hard cap. Lower the margin to continue.' }),
+      editor: baseEditor({ marginError: 'Safety margin must be less than the peak demand target. Lower the margin to continue.' }),
     }));
     expect(surface.querySelector('#home-limits-margin-alert')?.textContent)
-      .toContain('Safety margin must be less than the hard cap');
+      .toContain('Safety margin must be less than the peak demand target');
   });
 
   it('renders the status card from the resolved blob (power now, cap, posture, state line)', () => {

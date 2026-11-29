@@ -4573,7 +4573,7 @@ describe('shared-domain pending-hero copy', () => {
     // running — per `feedback_hard_cap_is_physical.md` we never suggest
     // raising the global capacity hard cap as a remedy.
     expect(copy.recourse?.targetTab).toBe('overview');
-    expect(copy.recourse?.label).not.toMatch(/hard cap/i);
+    expect(copy.recourse?.label).not.toMatch(/peak demand target/i);
   });
 
   it('temperature invalid_session falls back to device_data_missing copy (thermal can’t go invalid)', async () => {

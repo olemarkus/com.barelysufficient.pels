@@ -14,11 +14,11 @@ If you arrived from a Homey notification, jump straight to the matching section:
 or [a budget overshoot](#i-went-over-my-daily-budget).
 
 ::: tip One rule worth knowing up front
-The **hard cap** is your grid tariff step (effekttrinn) — the average power
+The **peak demand target** is your grid tariff step (effekttrinn) — the average power
 you've decided no capacity period (hour or quarter-hour) should exceed, not a tuning knob. When PELS runs short of
 room, the answer is to give it *less* to do (a lower daily budget, fewer competing
-devices), **never** to raise the hard cap. Raising it just moves you into a more
-expensive tariff step. See [hard cap](/glossary#hard-cap).
+devices), **never** to raise the peak demand target. Raising it just moves you into a more
+expensive tariff step. See [peak demand target](/glossary#hard-cap).
 :::
 
 ## PELS isn't limiting or turning down a device
@@ -39,12 +39,12 @@ lowered, paused, or turned off, three things must all be true:
    and it can be simulating while Simulation mode is off.
 
 A device with **Power-limit control** turned off stays under PELS's planning but
-is never limited to protect the hard cap. To limit a device for power, PELS needs a live reading from that device, from Homey Energy for it, or from a metering socket chosen under **External sensors** on its device page. Check whether its power changes in Homey when it runs. A value entered under **Power when running** changes the estimated load. A temperature device can still follow mode targets and prices while waiting for its first power reading. See [Configuration → Devices](/configuration#settings-devices).
+is never limited to protect the peak demand target. To limit a device for power, PELS needs a live reading from that device, from Homey Energy for it, or from a metering socket chosen under **External sensors** on its device page. Check whether its power changes in Homey when it runs. A value entered under **Power when running** changes the estimated load. A temperature device can still follow mode targets and prices while waiting for its first power reading. See [Configuration → Devices](/configuration#settings-devices).
 
 ## Manual action needed
 
 PELS shows **Manual action needed** when the home is on pace to exceed the
-**hard cap** for the current hour or quarter-hour and PELS has nothing left it
+**peak demand target** for the current hour or quarter-hour and PELS has nothing left it
 can turn down. To get a Homey notification, use **Hard cap breach imminent:
 manual action needed** as a Flow trigger and add a notification action. Include
 the **Home** tag to see which part of the home needs attention.
@@ -59,7 +59,7 @@ What to do, in order:
 - **Reduce fixed load you're running by hand.** If the breach is from
   unmanaged usage (an oven, a kettle, a charger PELS doesn't control), the only
   immediate fix is to use less at once for the rest of the capacity period.
-- **Don't raise the hard cap.** It reflects the tariff step you're holding. If breaches are
+- **Don't raise the peak demand target.** It reflects the tariff step you're holding. If breaches are
   routine, the real fixes are bringing more big loads under management or pacing
   the day with a [daily budget](/daily-budget).
 
@@ -91,7 +91,7 @@ buttons that tell you what to investigate:
 
 - **Lower daily budget** — the day's energy budget ran out before the ready-by
   time and closed down hours PELS had scheduled. Lower the daily budget so future
-  days reserve power earlier. (Raising the hard cap is *not* the fix — it just
+  days reserve power earlier. (Raising the peak demand target is *not* the fix — it just
   costs you a higher tariff step.)
 - **Review device** — any other last blocker: the device stopped taking power,
   not enough available power was left, a higher-priority device took the room, or
@@ -108,7 +108,7 @@ buttons that tell you what to investigate:
 If a task is **At risk** before the deadline and the timing matters, grant it
 extra leeway from the task’s **Review power guarantee** action (or **Edit task** if no plan inputs are available) — *go over today's budget*,
 *limit lower-priority devices*, or *reserve power so this task can start
-sooner*. All three stay inside the hard cap. See
+sooner*. All three stay inside the peak demand target. See
 [Letting a Task Push Harder](/smart-tasks#letting-a-task-push-harder).
 
 A run marked **Abandoned** usually needs no fix — it means the situation changed

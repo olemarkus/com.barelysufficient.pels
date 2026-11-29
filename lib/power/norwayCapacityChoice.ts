@@ -151,7 +151,7 @@ export class NorwayCapacityChoice {
     if (this.saved.outcome.state !== 'idle' && this.saved.outcome.requestId === request.id) return false;
     if (request.action === 'cancel') {
       this.save({ choice: { state: 'normal' }, outcome: {
-        state: 'accepted', requestId: request.id, message: 'Normal capacity limit restored.',
+        state: 'accepted', requestId: request.id, message: 'Normal peak demand target restored.',
       } });
       return true;
     }
@@ -167,7 +167,7 @@ export class NorwayCapacityChoice {
     }
     this.save({ configuration: this.captureConfiguration(), marginKw: scalars.marginKw,
       choice: { state: 'active', offer: current, normalLimitKw: scalars.limitKw }, outcome: {
-      state: 'accepted', requestId: request.id, message: 'Capacity limit applied for this month.',
+      state: 'accepted', requestId: request.id, message: 'Peak demand target applied for this month.',
     } });
     return true;
   }

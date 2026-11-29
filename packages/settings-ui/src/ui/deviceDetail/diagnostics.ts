@@ -111,7 +111,7 @@ const STARVATION_REASON_LABELS: Record<StarvationReason, string> = {
   daily_budget: PLAN_STATE_DAILY_BUDGET_STATUS,
   // The status line already states the hold; only the spent-period fact follows.
   hourly_budget: PLAN_STATE_HOURLY_BUDGET_SPENT,
-  shortfall: 'Hard cap may be exceeded',
+  shortfall: 'Peak demand target may be exceeded',
   swap_pending: 'Waiting for higher-priority device',
   swapped_out: 'Waiting for higher-priority device',
   insufficient_headroom: STARVATION_WAITING_FOR_POWER_COPY,

@@ -58,7 +58,7 @@ for (const width of [320, 480]) {
           await page.goto(url);
           await expect(page.locator(ready).first()).toBeVisible();
           await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-          if (name === 'overview') await expect(page.locator('#overview-panel .plan-hero')).toContainText('The hard cap applies to the hourly average, so Safe pace can be higher for the rest of the hour.');
+          if (name === 'overview') await expect(page.locator('#overview-panel .plan-hero')).toContainText('Your target is an hourly average. If you’ve used less so far, PELS can wait longer before reducing loads.');
           await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: !dark, scale: 'css' });
           if (name === 'prices') {
             await page.getByRole('button', { name: 'Use these', exact: true }).click();

@@ -50,7 +50,7 @@ describe('composeBudgetLimitingReason', () => {
       composeBudgetLimitingReason(7), composeBudgetLimitingReason(7, false),
       composeBudgetLimitingReason(0, false), WEATHER_WARN_OVER_HARDCAP_BODY,
     ]) expect(line).not.toContain('—');
-    expect(WEATHER_WARN_OVER_HARDCAP_BODY).toContain('limited in the coldest hours');
+    expect(WEATHER_WARN_OVER_HARDCAP_BODY).toContain('in the coldest hours');
   });
 
   it('drops a contribution too small to act on, and never renders a junk number', () => {

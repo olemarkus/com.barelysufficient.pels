@@ -732,7 +732,7 @@ describe('savePowerSourceSetting', () => {
     expect(select.value).toBe('homey_energy');
   });
 
-  it('does not let an older capacity load overwrite a newer saved hard cap', async () => {
+  it('does not let an older capacity load overwrite a newer saved peak demand target', async () => {
     let resolveOldLimit!: (value: number) => void;
     let markOldReadStarted!: () => void;
     const oldReadStarted = new Promise<void>((resolve) => { markOldReadStarted = resolve; });

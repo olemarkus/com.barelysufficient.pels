@@ -367,7 +367,7 @@ export function resolveRestoreShortfallKw(reason: unknown): number | null {
   return null;
 }
 
-const SHORTFALL_STATUS = 'Manual action needed. Hard cap may be exceeded.';
+const SHORTFALL_STATUS = 'Manual action needed. Peak demand may exceed your target.';
 
 // Reads the loosely-typed `detail` slot off a `DeviceReason`-shaped value
 // without an `as` cast. The snapshot boundary serialises some reason variants
@@ -593,7 +593,7 @@ export function formatLastResortAboveLimitStatus(
   const limitKw = reason.limitKw.toFixed(1);
   const limit = reason.limit === 'grid'
     ? `your grid import limit, which PELS keeps at ${limitKw} kW`
-    : `your hard cap (${limitKw} kW after the safety margin)`;
+    : `your peak demand target (${limitKw} kW after the safety margin)`;
   return `Maximum power draw ${reason.maximumKw.toFixed(1)} kW plus room for its start does not fit under ${limit}, `
     + 'so PELS turns it on only while solar or a battery makes room. Lower it under Power limiting.';
 }

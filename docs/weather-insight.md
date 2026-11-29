@@ -64,7 +64,7 @@ The suggestion follows the forecast, but it also learns from how recent days wen
 
 When the correction is at least 1 kWh, the line names it: *"… 6.0 kWh of the suggestion covers recent demand beyond your budget."*, or for the second case *"The suggestion includes 6.0 kWh of extra room based on recent demand."* The number is the part of the suggestion the correction accounts for, not the whole difference from your current budget, since the suggestion also includes ordinary headroom.
 
-Only usage counted toward your daily budget can count as going over it. Energy used by devices allowed beyond today's budget still shows in your real usage, but it never counts as going over the budget. The correction grows by at most 10 kWh per day and never goes past what your power limit can deliver in a day: the hard cap minus its safety margin, or the grid import limit's reduction level when that is lower or Capacity limit is off. With no power limit on, nothing caps it. It fades on days that bring no new evidence, and fades faster when usage stays under the budget.
+Only usage counted toward your daily budget can count as going over it. Energy used by devices allowed beyond today's budget still shows in your real usage, but it never counts as going over the budget. The correction grows by at most 10 kWh per day and never goes past what your power limit can deliver in a day: the peak demand target minus its safety margin, or the grid import limit's reduction level when that is lower or Peak demand target is off. With no power limit on, nothing caps it. It fades on days that bring no new evidence, and fades faster when usage stays under the budget.
 
 ## What PELS learned about your home
 
@@ -83,16 +83,16 @@ Below that, a chart plots every day of the last year so you can see the pattern 
 ![PELS Weather insight scatter chart "Usage and outside temperature": dots for each day's energy use against outdoor temperature, sloping up as it gets colder and flattening out in mild weather, with an estimate line, a balance-point tick, a hollow "Tomorrow" marker, and a coverage band reading "Solid from −5 °C to 15 °C. Few days colder than −5 °C — estimates there are rougher."](screenshots/weather-insight/usage-vs-temperature.png)
 *Figure 5. Each dot is one day. The line is PELS's estimate of typical usage at a given temperature; the hollow dot is tomorrow's forecast placed on it. The band under the chart shows which temperatures PELS has plenty of data for (darker) versus few (lighter) — so you can tell where the estimate is solid and where it's a rougher guess.*
 
-## When tomorrow needs more than your hard cap
+## When tomorrow needs more than your peak demand target
 
-If tomorrow's expected usage is more than your [hard cap](/glossary#hard-cap) could deliver across a whole day, the Tomorrow card replaces the calm verdict with a warning.
+If tomorrow's expected usage is more than your [peak demand target](/glossary#hard-cap) could deliver across a whole day, the Tomorrow card replaces the calm verdict with a warning.
 
-![PELS Tomorrow card with a warning banner: "Tomorrow may need more than your hard cap allows — Tomorrow's expected usage is higher than your hard cap can deliver in a day. PELS will hold the cap, so some managed usage may be limited in the coldest hours."](screenshots/weather-insight/over-cap-warning.png)
-*Figure 6. When the suggestion bumps against the hard cap, PELS warns you plainly and tells you what will happen: it holds the cap and limits some managed usage in the coldest hours.*
+![PELS Tomorrow card warning that expected usage may exceed what the peak demand target allows](screenshots/weather-insight/over-cap-warning.png)
+*Figure 6. When the suggestion bumps against the peak demand target, PELS warns you plainly and tells you what will happen: it holds the cap and limits some managed usage in the coldest hours.*
 
-The hard cap is your **grid tariff step** (effekttrinn) — not a budget you can nudge up to make the warning go away. Raising it to fit a cold day would defeat its purpose. The honest response to this warning is to expect that managed devices (water heater, floor heating, EV charging) will be paced harder in the coldest hours, and to plan flexible load accordingly.
+The peak demand target is your **grid tariff step** (effekttrinn) — not a budget you can nudge up to make the warning go away. Raising it to fit a cold day would defeat its purpose. The honest response to this warning is to expect that managed devices (water heater, floor heating, EV charging) will be paced harder in the coldest hours, and to plan flexible load accordingly.
 
-When the **Grid import limit** sets the day's ceiling instead (Capacity limit is off, or the grid limit is the lower of the two), the same warning names it: *"Tomorrow may need more than your grid import limit allows"*, and says PELS will reduce flexible loads near the limit, so some managed usage may be limited in the coldest hours. With no power limit on, nothing caps the suggestion and the warning never shows.
+When the **Grid import limit** sets the day's ceiling instead (Peak demand target is off, or the grid limit is the lower of the two), the same warning names it: *"Tomorrow may need more than your grid import limit allows"*, and says PELS will reduce flexible loads near the limit, so some managed usage may be limited in the coldest hours. With no power limit on, nothing caps the suggestion and the warning never shows.
 
 ## When the forecast isn't available
 
@@ -116,9 +116,9 @@ Weather insight is deliberately scoped. It does **not**:
 
 ## How it fits with the daily budget
 
-Weather insight is an **input to the daily budget**, not a separate controller. The suggestion and verdict are about the daily budget's number; the daily budget is what actually paces your home. And the daily budget, in turn, never overrides the selected-period hard cap.
+Weather insight is an **input to the daily budget**, not a separate controller. The suggestion and verdict are about the daily budget's number; the daily budget is what actually paces your home. And the daily budget, in turn, never overrides the selected-period peak demand target.
 
-So the chain is: weather insight suggests a number → the [daily budget](daily-budget.md) paces the day toward it → the [hard cap](technical.md) protects your grid connection no matter what. For how PELS makes decisions across all three, see [How PELS decides](how-pels-decides.md).
+So the chain is: weather insight suggests a number → the [daily budget](daily-budget.md) paces the day toward it → the [peak demand target](technical.md) protects your grid connection no matter what. For how PELS makes decisions across all three, see [How PELS decides](how-pels-decides.md).
 
 ## Terminology
 

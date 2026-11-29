@@ -42,7 +42,7 @@ describe('Redesign plan UI', () => {
       snapshot.generatedAtMs ?? Date.now()), priority: device.priority })) };
   };
 
-  const renderPlanSnapshot = async (plan: unknown) => {
+  const renderPlanSnapshot = async (plan: unknown, dryRun = false) => {
     vi.resetModules();
     setupPlanDom();
     await admitMainHomeMembership();
@@ -53,6 +53,7 @@ describe('Redesign plan UI', () => {
     // devices, so mirroring the plan's ids is the faithful minimum. A device in
     // the plan is one PELS manages.
     const { state } = await import('../src/ui/state.ts');
+    state.dryRun = dryRun;
     state.latestDevices = (normalized.devices ?? []).map((device: Record<string, unknown>) => ({
       id: device.id,
       name: device.name,
@@ -107,8 +108,8 @@ describe('Redesign plan UI', () => {
       });
 
       expect(document.body.textContent).toContain('Energy used this quarter');
-      expect(document.body.textContent).toContain('Hard cap this quarter 1.3 kWh');
-      expect(document.body.textContent).toContain('On pace to exceed the hard cap this quarter.');
+      expect(document.body.textContent).toContain('Peak demand target this quarter 1.3 kWh');
+      expect(document.body.textContent).toContain('Projected to exceed the peak demand target this quarter.');
     });
 
     it('withholds the Belgian trajectory while the quarter has partial coverage', async () => {
@@ -128,7 +129,7 @@ describe('Redesign plan UI', () => {
       });
 
       expect(document.body.textContent).not.toContain('Energy used this quarter');
-      expect(document.body.textContent).not.toContain('On pace to exceed the hard cap this quarter.');
+      expect(document.body.textContent).not.toContain('Projected to exceed the peak demand target this quarter.');
       expect(document.body.textContent).not.toContain('projected');
     });
 
@@ -148,8 +149,8 @@ describe('Redesign plan UI', () => {
       });
 
       expect(document.querySelector('.plan-hero')).toBeNull();
-      expect(document.body.textContent).not.toContain('Above safe pace');
-      expect(document.body.textContent).not.toContain('above safe pace');
+      expect(document.body.textContent).not.toContain('Above reduction threshold');
+      expect(document.body.textContent).not.toContain('above the reduction threshold');
       expect(getFirstPlanCard()).not.toBeNull();
     });
 
@@ -188,7 +189,7 @@ describe('Redesign plan UI', () => {
       // this is where the owner reads it (a hover tooltip is unreachable in the
       // touch WebView).
       expect((document.querySelector('.plan-hero .plan-hero__subline:not(.plan-hero__subline--muted)') as HTMLElement | null)
-        ?.textContent?.trim()).toBe("Safe pace now 11.0 kW · set by today's budget");
+        ?.textContent?.trim()).toBe("PELS starts reducing loads near 11.0 kW · set by today's budget");
       // Energy section shows the explicit backend-provided hour budget, not legacy budget fields.
       expect(headlines.some((h) => h?.includes('4.2 of 11.0 kWh used'))).toBe(true);
       expect(document.querySelectorAll('.plan-hero .pels-meter-track')).toHaveLength(2);
@@ -409,7 +410,13 @@ describe('Redesign plan UI', () => {
       expect(decision?.startsWith('Grid import is high.')).toBe(false);
     });
 
-    it('writes the spec decision sentence when nothing is being limited', async () => {
+    it.each([
+      [true, 0.8, 'On track for the 8.0 kW hourly target.'],
+      [false, 0.8, 'No devices are being limited.'],
+      [true, 4.26, 'No devices are being limited.'],
+    ])('reassures only with complete coverage and room below the budget (%s, %s kWh)', async (
+      capacityPeriodCoverageComplete, usedKWh, decision,
+    ) => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
           totalKw: 1.2,
@@ -417,7 +424,8 @@ describe('Redesign plan UI', () => {
           hardCapLimitKw: 8,
           hardCapSource: 'configured',
           configuredHardCapLimitKw: 8,
-          usedKWh: 0.8,
+          capacityPeriodCoverageComplete,
+          usedKWh,
           hourBudgetKWh: 5,
           minutesRemaining: 38}),
         devices: [
@@ -425,7 +433,35 @@ describe('Redesign plan UI', () => {
         ],
       });
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('No devices are being limited.');
+        .toBe(decision);
+    });
+
+    it.each([
+      { period: 15, dryRun: false, source: 'configured', expected: 'On track for the 8.0 kW 15-minute target.' },
+      { period: 60, dryRun: true, source: 'configured', expected: 'With control on, on track for the 8.0 kW hourly target.' },
+      { period: 15, dryRun: false, source: 'month_peak', expected: 'No devices are being limited.' },
+    ] as const)('names the target only when the projection can support it ($source, $dryRun)', async ({
+      period, dryRun, source, expected,
+    }) => {
+      await renderPlanSnapshot({
+        meta: {
+          ...buildPlanMeta({
+            capacityPeriodMinutes: period,
+            hardCapLimitKw: 8,
+            configuredHardCapLimitKw: source === 'configured' ? 8 : 6,
+            hardCapSource: source,
+            totalKw: 1.2,
+            softLimitKw: 5,
+            usedKWh: 0.1,
+            hourBudgetKWh: 1.5,
+            minutesRemaining: 10,
+          }),
+          ...(dryRun ? { withControlOn: { usedKWh: 0.1, drawKw: 1.2 } } : {}),
+        },
+        devices: [{ id: 'dev-1', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'keep' }],
+      }, dryRun);
+
+      expect(document.querySelector('.plan-hero__decision')?.textContent).toBe(expected);
     });
 
     it.each(['capacity', 'daily_budget', 'deferred_objective_avoid'])(
@@ -506,17 +542,17 @@ describe('Redesign plan UI', () => {
         ],
       });
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('On pace to exceed the hard cap this hour. Easing devices off.');
+        .toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
       // The alert chip keys off the same trajectory judgement.
       expect((document.querySelector('.plan-hero .plan-chip--alert') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Above hard cap');
+        .toBe('Projected over target');
       // The energy bar renders the cap's kWh tick — the threshold that turned
       // the projection red, printed where the judgement lives (the projection
       // overshoot stretches the scale past the cap, so it fits).
       const energySection = document.querySelectorAll('.plan-hero .plan-hero__section')[1]!;
       const energyMarkerLabels = Array.from(energySection.querySelectorAll('.pels-meter-track__marker'))
         .map((m) => m.getAttribute('aria-label'));
-      expect(energyMarkerLabels).toContain('Hard cap this hour 8.0 kWh');
+      expect(energyMarkerLabels).toContain('Peak demand target this hour 8.0 kWh');
       // Breathing motion must run in the over-hard-cap case too — it's the
       // most-active limiting state and the gate should not freeze it.
       expect(document.querySelector('.pels-meter-segments__seg--managed[data-limiting]')).not.toBeNull();
@@ -551,9 +587,9 @@ describe('Redesign plan UI', () => {
         ],
       }) as Parameters<typeof renderPlan>[0]);
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('On pace to exceed the hard cap this hour.');
+        .toBe('Projected to exceed the peak demand target this hour.');
       expect((document.querySelector('.plan-hero .plan-chip--alert') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Above hard cap');
+        .toBe('Projected over target');
     });
 
     it('in simulation, follows the hour with control on: no hard-cap alarm the plan would avoid', async () => {
@@ -618,7 +654,7 @@ describe('Redesign plan UI', () => {
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
         .toBe('Sessy battery would supply 1.5 kW to hold your limit.');
       expect(document.querySelector('.plan-hero')?.textContent).toContain('Simulation mode');
-      expect(document.querySelector('.plan-hero')?.textContent).not.toContain('Above safe pace');
+      expect(document.querySelector('.plan-hero')?.textContent).not.toContain('Above reduction threshold');
       expect(document.querySelector('.plan-hero .plan-chip--alert')).toBeNull();
     });
 
@@ -648,9 +684,9 @@ describe('Redesign plan UI', () => {
       expect(document.querySelectorAll('.plan-hero .plan-hero__section')).toHaveLength(1);
       // …but the trajectory alarm still fires, matching the widget's verdict.
       expect((document.querySelector('.plan-hero .plan-chip--alert') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Above hard cap');
+        .toBe('Projected over target');
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('On pace to exceed the hard cap this hour.');
+        .toBe('Projected to exceed the peak demand target this hour.');
     });
 
     it('tells the honest story over the cap when the managed cascade is exhausted and a control-off device breaches', async () => {
@@ -721,7 +757,7 @@ describe('Redesign plan UI', () => {
         ],
       });
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('On pace to exceed the hard cap this hour.');
+        .toBe('Projected to exceed the peak demand target this hour.');
     });
 
     it('keeps the default over-cap copy while a managed device is mid-shed but still drawing', async () => {
@@ -762,7 +798,7 @@ describe('Redesign plan UI', () => {
         ],
       });
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('On pace to exceed the hard cap this hour. Easing devices off.');
+        .toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
     });
 
     it('keeps the default over-cap copy for a pending shed on an unmetered device', async () => {
@@ -807,7 +843,7 @@ describe('Redesign plan UI', () => {
         ],
       });
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('On pace to exceed the hard cap this hour. Easing devices off.');
+        .toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
     });
 
     it('writes the actively-limiting decision sentence when one device is held below safe pace', async () => {
@@ -829,7 +865,7 @@ describe('Redesign plan UI', () => {
         .toBe('Holding back 1 device so the house stays under 5.0 kW.');
     });
 
-    it('uses the same declarative voice when limiting above safe pace', async () => {
+    it('uses the same declarative voice when limiting above the reduction threshold', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
           totalKw: 7.0,
@@ -866,7 +902,7 @@ describe('Redesign plan UI', () => {
         .toBe('On pace to overshoot this hour’s energy budget.');
     });
 
-    it('surfaces the "X kW above safe pace" subline when current power is above safe pace', async () => {
+    it('surfaces the "X kW above the reduction threshold" subline when current power is above the reduction threshold', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
           totalKw: 6.5,
@@ -881,7 +917,7 @@ describe('Redesign plan UI', () => {
       });
       const subline = document.querySelector('.plan-hero .plan-hero__subline') as HTMLElement | null;
       expect(subline?.textContent?.trim())
-        .toBe('1.5 kW above safe pace (5.0 kW \u00b7 set by this hour\'s pace)');
+        .toBe('1.5 kW above the reduction threshold (5.0 kW \u00b7 set by this hour\'s pace)');
     });
 
     it('stays calm when instantaneous power is above the cap but the hour is on track', async () => {
@@ -912,17 +948,17 @@ describe('Redesign plan UI', () => {
       expect(document.querySelectorAll('.plan-hero .plan-chip')).toHaveLength(0);
       // The subline keeps the safe-pace value visible instead of an over-cap claim.
       const subline = document.querySelector('.plan-hero .plan-hero__subline') as HTMLElement | null;
-      expect(subline?.textContent?.trim()).toBe('Safe pace now 5.5 kW \u00b7 set by this hour\'s pace');
+      expect(subline?.textContent?.trim()).toBe('PELS starts reducing loads near 5.5 kW \u00b7 set by this hour\'s pace');
       // The power bar compares only current draw with safe pace. The hard cap
       // is an average over the hour and appears on the energy bar in kWh.
       const powerMarkers = Array.from(document.querySelectorAll('.plan-hero .plan-hero__section')[0]!
         .querySelectorAll('.pels-meter-track__marker')) as HTMLElement[];
       expect(powerMarkers.map((m) => m.getAttribute('aria-label'))).toEqual([
-        'Safe pace now 5.5 kW',
+        'Reduction threshold 5.5 kW',
       ]);
       const energyMarkers = Array.from(document.querySelectorAll('.plan-hero .plan-hero__section')[1]!
         .querySelectorAll('.pels-meter-track__marker')) as HTMLElement[];
-      expect(energyMarkers.map((m) => m.getAttribute('aria-label'))).toContain('Hard cap this hour 5.0 kWh');
+      expect(energyMarkers.map((m) => m.getAttribute('aria-label'))).toContain('Peak demand target this hour 5.0 kWh');
       // The decision sentence describes what PELS is actually doing.
       expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
         .toBe('Holding back 1 device so the house stays under 5.5 kW.');
@@ -951,7 +987,7 @@ describe('Redesign plan UI', () => {
       const powerMarkers = Array.from(sections[0]!.querySelectorAll('.pels-meter-track__marker')) as HTMLElement[];
       expect(powerMarkers).toHaveLength(1);
       expect(powerMarkers.map((m) => m.getAttribute('aria-label'))).toEqual([
-        'Safe pace now 11.0 kW',
+        'Reduction threshold 11.0 kW',
       ]);
       expect(powerMarkers.every((m) => m.getAttribute('role') === 'img')).toBe(true);
 
@@ -965,7 +1001,7 @@ describe('Redesign plan UI', () => {
       expect(energyMarkers.map((m) => m.getAttribute('aria-label'))).toEqual([
         'Budget this hour 11.0 kWh',
         expect.stringMatching(/^Projected this hour [\d.]+ kWh$/),
-        'Hard cap this hour 14.0 kWh',
+        'Peak demand target this hour 14.0 kWh',
       ]);
 
       // Both bars retain visible legends; the hard cap is only on the energy
@@ -974,9 +1010,9 @@ describe('Redesign plan UI', () => {
       expect(legends).toHaveLength(2);
       const legendLabels = legends.map((l) => Array.from(l.querySelectorAll('.plan-hero__legend-label'))
         .map((el) => el.textContent?.trim()));
-      expect(legendLabels[0]).toEqual(['Safe pace now 11.0 kW']);
+      expect(legendLabels[0]).toEqual(['Reduction threshold 11.0 kW']);
       // The cap is labelled in its period-equivalent kWh unit.
-      expect(legendLabels[1]).toEqual(['Budget this hour', 'Projected this hour', 'Hard cap this hour 14.0 kWh']);
+      expect(legendLabels[1]).toEqual(['Budget this hour', 'Projected this hour', 'Peak demand target this hour 14.0 kWh']);
     });
 
     it('renders a visible legend for the safe-pace power marker', async () => {
@@ -1000,7 +1036,7 @@ describe('Redesign plan UI', () => {
       const powerLegend = sections[0]!.querySelector('.plan-hero__legend');
       expect(powerLegend, 'the power bar renders a legend').not.toBeNull();
       const labels = Array.from(powerLegend!.querySelectorAll('.plan-hero__legend-label')).map((el) => el.textContent?.trim());
-      expect(labels).toEqual(['Safe pace now 2.3 kW']);
+      expect(labels).toEqual(['Reduction threshold 2.3 kW']);
     });
 
     it('explains a daily safe pace that includes power allowed beyond the daily budget', async () => {
@@ -1018,7 +1054,7 @@ describe('Redesign plan UI', () => {
 
       const line = document.querySelector('.plan-hero__safe-pace-composition') as HTMLElement | null;
       expect(line?.textContent?.trim()).toBe(
-        'Safe pace reserves 7.0 kW for devices allowed beyond today\'s budget; '
+        'The reduction threshold includes 7.0 kW for devices allowed beyond today\'s budget; '
         + 'usage counted toward today\'s budget is paced at 5.0 kW.',
       );
       const marker = document.querySelector(
@@ -1027,7 +1063,7 @@ describe('Redesign plan UI', () => {
       expect(marker?.dataset.tooltip).toContain(
         'today\'s budget paces counted usage at 5.0 kW, plus 7.0 kW reserved for devices allowed beyond it',
       );
-      expect(document.querySelector('.plan-chip--warn')?.textContent).toBe('Above safe pace');
+      expect(document.querySelector('.plan-chip--warn')?.textContent).toBe('Above reduction threshold');
     });
 
     it.each([
@@ -1152,7 +1188,7 @@ describe('Redesign plan UI', () => {
       expect(chip).toBeNull();
       // Safe pace subline shown when devices are held
       const subline = document.querySelector('.plan-hero .plan-hero__subline') as HTMLElement | null;
-      expect(subline?.textContent?.trim()).toBe('Safe pace now 5.0 kW \u00b7 set by this hour\'s pace');
+      expect(subline?.textContent?.trim()).toBe('PELS starts reducing loads near 5.0 kW \u00b7 set by this hour\'s pace');
     });
   
     it('surfaces starvation badges and the held-back reason line', async () => {

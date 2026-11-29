@@ -256,7 +256,7 @@ describe('recommended daily budget hint', () => {
   const hintText = (): string => [...mount.querySelectorAll('.field__hint-range')]
     .map((node) => node.textContent ?? '').join(' ');
 
-  it('keeps the safe-pace recommendation with only Capacity limit on', () => {
+  it('keeps the safe-pace recommendation with only Peak demand target on', () => {
     renderWithLimits(capacityOnly, { limit: 'capacity', kw: 11 });
     expect(hintText()).toContain('Recommended up to 264.0 kWh (safe pace × 24h).');
   });
@@ -266,7 +266,7 @@ describe('recommended daily budget hint', () => {
       limit: 'grid', kw: 7.03,
     });
     expect(hintText()).toContain('Recommended up to 168.7 kWh, what your grid import limit allows in a day.');
-    expect(hintText()).not.toMatch(/safe pace|hard cap/i);
+    expect(hintText()).not.toMatch(/safe pace|peak demand target/i);
   });
 
   it('recommends no maximum without a planning ceiling', () => {
@@ -287,34 +287,34 @@ const limitsCardRows = (): string[] => [...limitsCard().querySelectorAll('.budge
   .map((row) => (row.textContent ?? '').trim());
 
 describe('current limits card', () => {
-  it('renders the capacity rows and safe pace with only Capacity limit on', () => {
+  it('renders the capacity rows and safe pace with only Peak demand target on', () => {
     renderWithLimits(capacityOnly);
     expect(limitsCard().querySelector('.settings-result__value')?.textContent).toBe('11.0 kW');
-    expect(limitsCardRows()).toEqual(['Hard cap12.0 kW', 'Safety margin1.0 kW']);
+    expect(limitsCardRows()).toEqual(['Peak demand target12.0 kW', 'Safety margin1.0 kW']);
     expect(limitsCard().textContent).not.toContain('Power limits off');
   });
 
-  it('shows only the grid import limit with Capacity limit off', () => {
+  it('shows only the grid import limit with Peak demand target off', () => {
     renderWithLimits({ ...capacityOnly, capacityEnabled: false, gridImportEnabled: true, gridImportLimitKw: 7.4 });
     expect(limitsCardRows()).toEqual(['Grid import limit7.4 kW']);
-    expect(limitsCard().textContent).not.toMatch(/hard cap|safety margin|safe pace/i);
+    expect(limitsCard().textContent).not.toMatch(/peak demand target|safety margin|safe pace/i);
   });
 
   it('adds the grid import limit row beside the capacity rows when both are on', () => {
     renderWithLimits({ ...capacityOnly, gridImportEnabled: true, gridImportLimitKw: 17 });
-    expect(limitsCardRows()).toEqual(['Hard cap12.0 kW', 'Safety margin1.0 kW', 'Grid import limit17.0 kW']);
+    expect(limitsCardRows()).toEqual(['Peak demand target12.0 kW', 'Safety margin1.0 kW', 'Grid import limit17.0 kW']);
   });
 
   it('states that power limits are off when neither is on', () => {
     renderWithLimits({ ...capacityOnly, capacityEnabled: false });
     expect(limitsCardRows()).toEqual([]);
     expect(limitsCard().querySelector('.pels-card-supporting')?.textContent).toBe('Power limits off');
-    expect(limitsCard().textContent).not.toMatch(/hard cap|safety margin|safe pace/i);
+    expect(limitsCard().textContent).not.toMatch(/peak demand target|safety margin|safe pace/i);
   });
 
   it('keeps the capacity rows with unknown values while the Limits form is not rendered', () => {
     renderWithLimits(null);
-    expect(limitsCardRows()).toEqual(['Hard cap-- kW', 'Safety margin-- kW']);
+    expect(limitsCardRows()).toEqual(['Peak demand target-- kW', 'Safety margin-- kW']);
   });
 });
 
@@ -351,6 +351,6 @@ describe('current limits card read from the Limits form', () => {
     renderWithLimits(readPowerLimitFormView(), null);
 
     expect(limitsCardRows()).toEqual(['Grid import limit-- kW']);
-    expect(limitsCard().textContent).not.toMatch(/hard cap|safety margin|safe pace/i);
+    expect(limitsCard().textContent).not.toMatch(/peak demand target|safety margin|safe pace/i);
   });
 });

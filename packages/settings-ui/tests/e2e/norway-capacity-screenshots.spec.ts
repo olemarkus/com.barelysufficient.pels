@@ -72,7 +72,7 @@ const mockMonthlyChoice = async (page: Page): Promise<void> => {
         payload.norwayMonthlyCapacityChoice = request.action === 'apply'
           ? { state: 'active', offer: request.offer, normalLimitKw: 5 } : { state: 'normal' };
         payload.norwayMonthlyCapacityOutcome = { state: 'accepted', requestId: request.id,
-          message: request.action === 'apply' ? 'Capacity limit applied for this month.' : 'Normal capacity limit restored.' };
+          message: request.action === 'apply' ? 'Peak demand target applied for this month.' : 'Normal peak demand target restored.' };
         read.advice = request.action === 'apply' ? { state: 'none' }
           : { state: 'suggestion', limitKw: 4.8, version: 'r2', direction: 'lower', actionable: true };
         read.hardCapRecommendation = { state: request.action === 'apply' ? 'keep' : 'set', limitKw: 4.8, marginKw: 0.3 };
@@ -147,12 +147,12 @@ for (const width of [320, 480]) {
             await mockMonthlyChoice(page);
             const card = page.locator('#monthly-capacity-card');
             await card.getByRole('button', { name: 'Use 4.8 kW this month', exact: true }).click();
-            await expect(card).toContainText('Your normal 5 kW Hard cap returns on 1 December.');
+            await expect(card).toContainText('Your usual 5 kW target returns on 1 December.');
             await expect(card.getByRole('status')).toContainText('applied for this month');
             await card.locator('details summary').click();
             await page.screenshot({ path: path.join(OUT, `usage-applied-history-${width}-${dark ? 'dark' : 'light'}.png`) });
-            await card.getByRole('button', { name: 'Use normal limit now', exact: true }).click();
-            await expect(card.getByRole('status')).toContainText('Normal capacity limit restored.');
+            await card.getByRole('button', { name: 'Use usual target now', exact: true }).click();
+            await expect(card.getByRole('status')).toContainText('Normal peak demand target restored.');
             await expect(card.getByRole('button', { name: 'Use 4.8 kW this month', exact: true })).toBeVisible();
             expect(await page.evaluate(() => (window as unknown as {
               Homey: { __stub: { getSetting: (key: string) => unknown } };

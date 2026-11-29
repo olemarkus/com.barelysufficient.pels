@@ -97,8 +97,8 @@ export const resolveHardCapReachRecommendations = (
     id: 'capacity:hard-cap-out-of-reach',
     version: Math.round(hardCapKw * 1000),
     category: 'recommendation',
-    title: `The ${formatKw(hardCapKw)} hard cap is often out of reach`,
-    body: `On ${dayCount} of the last ${WINDOW_DAYS} days, the home was on pace to exceed the hard cap `
+    title: `The ${formatKw(hardCapKw)} peak demand target is often out of reach`,
+    body: `On ${dayCount} of the last ${WINDOW_DAYS} days, the home was on pace to exceed the peak demand target `
       + `and PELS had nothing left it could turn down.${uncontrolled} `
       + 'To stay under it, let PELS control more of the load: add devices, '
       + 'or turn Power-limit control back on for a device.',

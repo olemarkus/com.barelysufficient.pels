@@ -136,7 +136,7 @@ test.describe('Onboarding links', () => {
     await expect(page.locator('#settings-power-source')).toBeInViewport();
   });
 
-  test('the Limits stage offers the hard cap choice on the first screen', async ({ page }) => {
+  test('the Limits stage offers the peak demand target choice on the first screen', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     // Readings arriving, devices managed and limitable (the default fixture),
     // but no hard cap ever saved: the built-in 10 kW is now being enforced on
@@ -155,12 +155,12 @@ test.describe('Onboarding links', () => {
     await expect(card.locator('[data-setup-step="prices"]')).toHaveAttribute('data-setup-status', 'done');
     const hardCap = card.locator('[data-setup-step="hardCap"]');
     await expect(hardCap).toHaveAttribute('data-setup-status', 'next');
-    await expect(hardCap).toContainText('10 kW hard cap (hourly average) until you set yours');
+    await expect(hardCap).toContainText('Peak demand target · 10 kW hourly average until you set yours');
 
     await hardCap.click();
     const progress = page.getByRole('region', { name: 'Setup progress' });
     const keep = progress.getByRole('button', { name: 'Keep 10 kW' });
-    const change = progress.getByRole('button', { name: 'Change hard cap' });
+    const change = progress.getByRole('button', { name: 'Change peak demand target' });
     const advance = progress.getByRole('button', { name: /^(Continue|Review setup)$/ });
     await expect(progress).toContainText('hourly average grid import');
     await expect(advance).toBeDisabled();
@@ -168,7 +168,7 @@ test.describe('Onboarding links', () => {
     await expect(change).toBeInViewport({ ratio: 1 });
 
     await change.click();
-    const hardCapField = page.getByRole('textbox', { name: 'Hard cap', exact: true });
+    const hardCapField = page.getByRole('textbox', { name: 'Target', exact: true });
     await expect(hardCapField).toBeFocused();
     await hardCapField.fill('10,0');
     await expect(keep).toBeEnabled();
@@ -377,7 +377,7 @@ test.describe('Onboarding links', () => {
     await expect(banner).toContainText('1 recommendation');
     await banner.getByText('Review').click();
 
-    const card = page.locator('.setup-recommendation-card', { hasText: 'Check your capacity period' });
+    const card = page.locator('.setup-recommendation-card', { hasText: 'Check your averaging period' });
     await expect(card).toContainText('In Flanders?');
     // Wallonia and Brussels have no such tariff, and a country code cannot tell.
     await expect(card.locator('.plan-chip')).toHaveText('Recommended');

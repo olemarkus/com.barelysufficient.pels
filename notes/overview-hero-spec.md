@@ -29,12 +29,12 @@ One elevated Material 3 card with tonal background that shifts with state.
 │                                              │
 │ Power now                                    │
 │ 7.0 kW                                      │
-│ Safe pace now 12.0 kW · set by this hour's   │
-│ pace                                         │
+│ PELS starts reducing loads near 12.0 kW      │
+│ · set by this hour's pace                    │
 │                                              │
 │ [managed][other][free.................]      │
 │                  ↑ safe pace                 │
-│ ▮ Safe pace now 12.0 kW                       │
+│ ▮ Reduction threshold 12.0 kW                │
 │ Managed 3.2 kW · Background 3.8 kW          │
 │                                              │
 │ Energy used this hour                        │
@@ -42,7 +42,7 @@ One elevated Material 3 card with tonal background that shifts with state.
 │ projected 4.4 kWh                            │
 │ [====used====|projected|...............]     │
 │                                              │
-│ No action needed — this hour is on track.   │
+│ On track for the 10.0 kW hourly target.      │
 └──────────────────────────────────────────────┘
 ```
 
@@ -80,20 +80,20 @@ numbers it prints, `totalKw` against `softLimitKw` (see "Power now" below).
 
 | Condition | Label | Tone |
 |---|---|---|
-| Power above safe pace | `Above safe pace` | warning |
+| Power above safe pace | `Above reduction threshold` | warning |
 | Power above the grid import limit's working target while that target binds | `Grid import pressure` | warning |
 | Projected hour above budget (but not past the cap) | `Above budget` | warning |
-| Projected hour above the hard cap's kWh | `Above hard cap` | error |
+| Projected hour above the peak demand target's kWh | `Projected over target` | error |
 | Simulation mode enabled and PELS would act | `Simulation mode` | warning |
 
 When power is below safe pace and the projected hour is below budget, no chip
 renders.
 
-`Above hard cap` is a **trajectory** judgement (projection tone `critical`),
+`Projected over target` is a **trajectory** judgement (projection tone `critical`),
 never instantaneous kW vs the cap: the cap is an hourly-average tariff-step
 ceiling, a momentary excursion above it is not a breach, and the dynamic safe
 pace legitimately exceeds the cap late in an under-used hour (see
-`notes/ui-terminology.md` § "Hard cap is a capacity-period ceiling").
+`notes/ui-terminology.md` § "Peak demand target is a capacity-period ceiling").
 
 ### Mode (page chrome, not hero chip)
 
@@ -107,8 +107,8 @@ Small Material icon button (`info`) at top-right. Its current copy is supplied
 by `formatHeroInfoTooltip` in `packages/settings-ui/src/ui/planHeroTooltips.ts`:
 it explains power, period energy, safe pace, and the grid-tariff cap using the
 selected capacity period's terminology, adds the grid import limit's explanation
-when that limit is on, and with Capacity limit off drops the period energy and
-hard cap and says where safe pace comes from instead.
+when that limit is on, and with Peak demand target off drops the period energy and
+peak demand target and says where safe pace comes from instead.
 
 ---
 
@@ -120,14 +120,14 @@ Normal / on track:
 ```
 Power now
 7.0 kW
-Safe pace now 12.0 kW · set by this hour's pace
+PELS starts reducing loads near 12.0 kW · set by this hour's pace
 ```
 
 Above safe pace:
 ```
 Power now
 13.5 kW
-1.5 kW above safe pace (12.0 kW · set by today's budget)
+1.5 kW above the reduction threshold (12.0 kW · set by today's budget)
 ```
 
 The above-safe-pace state and the overshoot figure are derived from the two
@@ -153,7 +153,7 @@ limit on: `Power limits off`. There is deliberately NO above-hard-cap subline:
 instantaneous kW above the cap is not a breach, so the subline only ever compares
 against the safe pace or the grid import limit, the one instantaneous limit.
 
-"Safe pace now" is intentionally dynamic phrasing — it changes as the hour progresses and energy accumulates. Do not say "OK up to X kW for the rest of this hour", which implies stability.
+The reduction threshold describes the current moment — it changes as the hour progresses and energy accumulates. Do not say "OK up to X kW for the rest of this hour", which implies stability.
 
 ### Solar now subline (solar homes only)
 
@@ -182,7 +182,7 @@ Vocabulary registered in `notes/ui-terminology.md` § Solar.
 
 Threshold gauge, not a progress bar. It shows the safe pace where PELS starts
 reacting to current draw. Scale tracks `max(safe pace × 1.2, grid import limit × 1.2 when set, draw × 1.05)` so
-the pace tick stays on-scale. The hard cap is an average over the selected
+the pace tick stays on-scale. The peak demand target is an average over the selected
 capacity period, so it is not a threshold on this instantaneous-power gauge;
 its kWh equivalent belongs on the energy bar.
 
@@ -208,7 +208,7 @@ The power bar's overflow tone only compares current draw with safe pace. The
 hard-cap story is the trajectory chip plus the energy bar's projection marker
 and kWh cap tick.
 
-The safe-pace tick and its value (`Safe pace now 12.0 kW`) live in the legend
+The safe-pace tick and its value (`Reduction threshold 12.0 kW`) live in the legend
 row below the bar because tippy tooltips are not discoverable on touch; the
 tooltip adds the source explanation on hover.
 
@@ -262,14 +262,14 @@ safety margin, but the tighter daily-pacing allocation when that binds — the
 budget exists to absorb exactly this); `critical` = projected past the hard
 cap's kWh via the shared `isProjectedOverHardCap` predicate (checked before
 the warn tolerance, same verdict as the `pels_status` producer flag; never
-fires when no cap is known). Critical is what drives the `Above hard cap`
+fires when no cap is known). Critical is what drives the `Projected over target`
 chip and decision-sentence rule 2. The subline keeps a single warn rung
 (critical falls through to neutral text) so the red story stays one voice:
 chip + projection marker + cap tick.
 
 The energy bar renders a cap tick at `hardCapKWh` in the selected capacity
-period's kWh. Its legend reads `Hard cap this hour N kWh` in hourly mode or
-`Hard cap this quarter N kWh` in quarter-hour mode — the threshold that turns
+period's kWh. Its legend reads `Peak demand target this hour N kWh` in hourly mode or
+`Peak demand target this quarter N kWh` in quarter-hour mode — the threshold that turns
 the projection red, printed in the unit where the judgement lives. **The tick
 renders in every capacity period, calm or not** (2026-07-25): the scale includes
 the cap so it cannot fall off-scale. It used to appear only when a projection
@@ -310,7 +310,7 @@ Projection formula: `projectedKWh = usedKWh + (currentKw × minutesRemaining / 6
 Standard Material linear progress bar with a projected-end marker.
 
 ```
-                ↓ projected end        ↓ hard cap
+                ↓ projected end        ↓ peak demand target
 [ used ====== ][ remaining budget ........ ]
 ```
 
@@ -318,10 +318,10 @@ Standard Material linear progress bar with a projected-end marker.
 - Empty = remaining budget
 - Projected marker: warning tone if beyond budget
 - Hard-cap marker: the selected capacity period's kWh ceiling. **This is the
-  bar that owns the cap's value.** The hard cap is an average-power tariff
+  bar that owns the cap's value.** The peak demand target is an average-power tariff
   ceiling, so its period-equivalent kWh value belongs here, not as a kW tick on
   the instantaneous power bar. Scale is
-  `max(budget or overshoot × 1.05, hard cap)`; the cap term keeps the marker
+  `max(budget or overshoot × 1.05, peak demand target)`; the cap term keeps the marker
   visible because the cap normally sits ABOVE the budget (budget = cap − safety
   margin, or a tighter daily allocation) and would otherwise fall off-scale in
   healthy hours.
@@ -367,12 +367,12 @@ Priority order (first matching condition wins):
    limit.` With nothing held either: `Grid import is high and PELS has no more
    devices to ease off. Turn off other appliances to stay under your limit.`
    Never say the grid has no power: it is still supplying it.
-1. Above hard cap (trajectory — projected hour past the cap's kWh):
-   `On pace to exceed the hard cap this hour. Easing devices off.`
+1. Projected over target (projected period energy exceeds the target in kWh)
+   `Projected to exceed the peak demand target this hour. Easing devices off.`
    The action clause renders only while a controllable managed device is
    still drawing — the trajectory alone does not imply PELS has load left to
    act on (an hour that already banked the energy with everything settled off
-   drops to the bare `On pace to exceed the hard cap this hour.`). Under
+   drops to the bare `Projected to exceed the peak demand target this hour.`). Under
    Simulation mode the action clause is likewise dropped, because PELS is not
    acting (rule 2's hypothetical-voice principle applies here too).
    When the managed shed cascade is exhausted (no controllable managed device
@@ -386,8 +386,8 @@ Priority order (first matching condition wins):
    control-off tank beside 20 kW of background once read `The remaining draw
    is from a device that has Power-limit control turned off`, and turning its
    control back on still left the hour over the cap. The recourse pluralises
-   when several control-off devices draw; the hard cap is never offered as a
-   remedy (see `notes/ui-terminology.md` § "Hard cap is a capacity-period
+   when several control-off devices draw; the peak demand target is never offered as a
+   remedy (see `notes/ui-terminology.md` § "Peak demand target is a capacity-period
    ceiling").
 2. Simulation mode would act: `2 devices would be limited right now.`
    The slim simulation banner and the `Simulation mode` status chip already
@@ -433,9 +433,13 @@ Priority order (first matching condition wins):
    the `No managed devices` empty state. Not positive: it is an unconfigured
    state, not reassurance. Every rung above it still wins, because those state
    measured facts about the house.
-7. On track: `No devices are being limited.` In simulation, `No devices would
-   be limited right now.` These describe limiting, not ordinary mode temperature
-   changes: the device card names a proposed temperature change separately.
+7. On track: `On track for the 10.0 kW hourly target.` In simulation,
+   `With control on, on track for the 10.0 kW hourly target.` Complete period
+   coverage and a projection below the target minus the safety margin support
+   this verdict. Use the effective target and period in force. When the verdict
+   is unavailable, retain `No devices are being limited.` or, in simulation,
+   `No devices would be limited right now.` Device cards describe ordinary
+   mode temperature changes separately.
    With no limit in force (the power
    subline reads `Power limits off`) no hour is quiet against one, so the
    sentence says what PELS does for the home instead (added 2026-10-29 after

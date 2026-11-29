@@ -162,7 +162,7 @@ describe('BudgetExemptChip', () => {
     expect(caption?.textContent).toContain(`${STARVATION_RESCUE_WIDGET_COPY.byLabel} Today 17:00`);
   });
 
-  it('names the hard cap, not a budget, while no daily budget is on', async () => {
+  it('names the peak demand target, not a budget, while no daily budget is on', async () => {
     // The rescue still carries the budget exemption, but with no budget on it
     // lifts nothing. The card must not promise to go over a budget there is none of.
     callApi.mockImplementation((method: string, uri: string) => {
@@ -390,7 +390,7 @@ describe('held-card reason line states what the device needs', () => {
     // None of the retired ceiling-naming lines.
     expect(reason).not.toBe("Limited to stay within today's budget");
     expect(reason).not.toBe(PLAN_STATE_HELD_FALLBACK_STATUS);
-    expect(reason.toLowerCase()).not.toContain('hard cap');
+    expect(reason.toLowerCase()).not.toContain('peak demand target');
   });
 
   it('reads identically whichever ceiling is binding', () => {
@@ -455,7 +455,7 @@ describe('PlanTemperatureCard reason line states what the device needs', () => {
     expect(reason).not.toBe("Limited to stay within today's budget");
     expect(reason).not.toBe('Waiting for available power');
     expect(reason).not.toBe(PLAN_STATE_HELD_FALLBACK_STATUS);
-    expect(reason.toLowerCase()).not.toContain('hard cap');
+    expect(reason.toLowerCase()).not.toContain('peak demand target');
   });
 
   it('offers the rescue chip alongside that line', () => {
@@ -529,7 +529,7 @@ describe('PlanSteppedCard status line states what the device needs', () => {
     expect(status).toContain('Held 5');
     expect(status).not.toBe("Limited to stay within today's budget");
     expect(status).not.toBe('Waiting for available power');
-    expect(status.toLowerCase()).not.toContain('hard cap');
+    expect(status.toLowerCase()).not.toContain('peak demand target');
   });
 
   it('offers the rescue chip alongside that line', () => {

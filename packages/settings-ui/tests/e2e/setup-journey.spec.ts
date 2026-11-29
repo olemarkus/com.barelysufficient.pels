@@ -190,7 +190,7 @@ test('one solar device can be configured without prices and the action reaches i
   await choosePump(page);
   await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('#limits-panel .setup-journey')).toContainText('Dutch household grid charges depend on connection size');
-  await expect(page.locator('#limits-panel .setup-journey')).toContainText('turn off Capacity limit and still use prices and solar');
+  await expect(page.locator('#limits-panel .setup-journey')).toContainText('turn off Peak demand target and still use prices and solar');
   await page.locator('#settings-capacity-enabled').click();
   await expect.poll(() => stored(page, 'capacity_enabled')).toBe(false);
   await page.locator('#limits-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
@@ -452,7 +452,7 @@ test('Flemish period advice changes only the period and respects dismissal', asy
   await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
   const header = page.locator('#limits-panel .setup-journey');
   await expect(header.getByText('Use 15-minute average', { exact: true })).toBeVisible();
-  await expect(header.getByText('Turn off Capacity limit', { exact: true })).toHaveCount(0);
+  await expect(header.getByText('Turn off Peak demand target', { exact: true })).toHaveCount(0);
   expect(await stored(page, 'capacity_period_minutes')).not.toBe(15);
   await header.getByText('Dismiss', { exact: true }).click();
   await expect(header.getByText('Use 15-minute average', { exact: true })).toHaveCount(0);
@@ -513,7 +513,7 @@ test('the quarter-hour setup goal shows the measured peak and retries a cap save
   await expect.poll(() => stored(page, 'capacity_limit_kw')).toBe(10);
 });
 
-test('the Dutch Limits step turns off Capacity limit in one tap without confirming the hard cap', async ({ page }) => {
+test('the Dutch Limits step turns off Peak demand target in one tap without confirming the peak demand target', async ({ page }) => {
   await seed(page, 'NL');
   await page.goto('/?page=settings/devices&setup=devices');
   await choosePump(page);
@@ -521,23 +521,23 @@ test('the Dutch Limits step turns off Capacity limit in one tap without confirmi
   const header = page.locator('#limits-panel .setup-journey');
   await expect(header).toContainText('Dutch household grid charges depend on connection size');
   await expect(header.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
-  await header.getByRole('button', { name: 'Turn off Capacity limit', exact: true }).click();
+  await header.getByRole('button', { name: 'Turn off Peak demand target', exact: true }).click();
   await expect.poll(() => stored(page, 'capacity_enabled')).toBe(false);
   expect(await stored(page, 'capacity_limit_kw')).toBeUndefined();
   await expect.poll(() => page.locator('#settings-capacity-enabled').evaluate(
     (element) => (element as HTMLElement & { selected: boolean }).selected,
   )).toBe(false);
-  await expect(header.getByText('Turn off Capacity limit', { exact: true })).toHaveCount(0);
+  await expect(header.getByText('Turn off Peak demand target', { exact: true })).toHaveCount(0);
   await expect(header.getByRole('button', { name: 'Review setup', exact: true })).toBeEnabled();
 });
 
-test('the Dutch Capacity limit action retries a failed save', async ({ page }) => {
+test('the Dutch Peak demand target action retries a failed save', async ({ page }) => {
   await seed(page, 'NL');
   await page.goto('/?page=settings/devices&setup=devices');
   await choosePump(page);
   await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
   const header = page.locator('#limits-panel .setup-journey');
-  const action = header.getByRole('button', { name: 'Turn off Capacity limit', exact: true });
+  const action = header.getByRole('button', { name: 'Turn off Peak demand target', exact: true });
   await expect(action).toBeVisible();
   await page.evaluate(() => {
     const homey = (window as unknown as { Homey: { set: (key: string, value: unknown, cb: (error?: Error) => void) => void } }).Homey;
@@ -560,7 +560,7 @@ test('the Dutch Capacity limit action retries a failed save', async ({ page }) =
   expect(await stored(page, 'capacity_limit_kw')).toBeUndefined();
 });
 
-test('the Flemish period action retries a failed save without confirming the hard cap', async ({ page }) => {
+test('the Flemish period action retries a failed save without confirming the peak demand target', async ({ page }) => {
   await seed(page, 'BE');
   await page.goto('/?page=settings/devices&setup=devices');
   await choosePump(page);
@@ -726,7 +726,7 @@ test('a fresh install goes from the Overview setup card to Start managing in one
   const review = page.locator('#setup-review-root');
   await expect(review).toContainText('Simulation mode is on');
   await expect(review).toContainText('Pool pump');
-  await expect(review).toContainText('10 kW hard cap');
+  await expect(review).toContainText('Peak demand target · 10 kW');
   expect(await stored(page, 'capacity_dry_run')).toBe(true);
 
   await review.getByText('Start managing', { exact: true }).click();

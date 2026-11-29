@@ -319,7 +319,7 @@ describe('WeatherBudgetCard (Budget plan slot)', () => {
     expect(mount.querySelector('.weather-card__verdict--ok')).not.toBeNull();
   });
 
-  it('names the grid import limit, not the hard cap, when that limit caps the suggestion', () => {
+  it('names the grid import limit, not the peak demand target, when that limit caps the suggestion', () => {
     const mount = mountIntoBody();
     const capped = buildReadout({
       suggestion: {
@@ -331,7 +331,7 @@ describe('WeatherBudgetCard (Budget plan slot)', () => {
     const banner = mount.querySelector('#weather-overcap-banner');
     expect(banner).not.toBeNull();
     expect(banner?.textContent).toContain(WEATHER_WARN_OVER_GRID_LIMIT_TITLE);
-    expect(banner?.textContent).not.toMatch(/hard cap/i);
+    expect(banner?.textContent).not.toMatch(/peak demand target/i);
     expect(banner?.textContent?.toLowerCase()).not.toContain('raise');
     expect(mount.querySelector('.weather-card__verdict--ok')).toBeNull();
   });

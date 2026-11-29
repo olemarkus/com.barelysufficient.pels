@@ -608,7 +608,7 @@ const saveCapacityFieldCommand = async (
 };
 
 export const saveCapacityPeriodSettings = (periodMinutes: 15 | 60): Promise<void> => (
-  saveCapacityFieldCommand({ kind: 'period', periodMinutes }, 'Capacity period saved.')
+  saveCapacityFieldCommand({ kind: 'period', periodMinutes }, 'Averaging period saved.')
 );
 
 // The month-peak switch saves itself, bound here beside its command like the plan-measurement subscription above.
@@ -620,7 +620,7 @@ settingsCapacityFollowMonthPeakInput?.addEventListener('change', (event) => {
 });
 
 export const saveCapacityOffSettings = (): Promise<void> => (
-  saveCapacityFieldCommand({ kind: 'capacity-off' }, 'Capacity limit turned off.')
+  saveCapacityFieldCommand({ kind: 'capacity-off' }, 'Peak demand target turned off.')
 );
 
 export const saveSimulationModeSettings = async (

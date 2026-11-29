@@ -65,7 +65,7 @@ describe('last-resort relay whose maximum can never fit', () => {
   });
 
   it.each([
-    ['capacity', 'your hard cap (4.8 kW after the safety margin)'],
+    ['capacity', 'your peak demand target (4.8 kW after the safety margin)'],
     ['grid', 'your grid import limit, which PELS keeps at 4.8 kW'],
   ] as const)('warns on the card and names the %s limit', (limit, named) => {
     expect(buildDeviceStatus(offRelay(limit), false, 0).reason).toEqual({

@@ -339,7 +339,7 @@ describe('starvation rescue widget browser', () => {
       .toBe(STARVATION_RESCUE_WIDGET_COPY.temporaryUnavailableNote);
   });
 
-  test('names the hard cap, not a budget, while no daily budget is on', async () => {
+  test('mentions enabled power limits while the daily budget is off', async () => {
     // The rescue still carries the budget exemption, but with no budget on it
     // lifts nothing, so neither the consequence nor the permissions mention one.
     const withinCap = { ...OK_PREVIEW, dailyBudgetEnabled: false };
@@ -490,7 +490,7 @@ describe('starvation rescue widget browser', () => {
   });
 
   // The note names the limit the backend reports as pressed, so a switched-off
-  // hard cap is never blamed when the grid import limit is the one reached.
+  // peak demand target is never blamed when the grid import limit is the one reached.
   test.each(['capacity', 'grid'] as const)('an at-limit (%s) preview surfaces the factual honesty note', async (limit) => {
     const homey = buildHomey({
       api: vi.fn(async (_method: string, path: string) => {
@@ -512,7 +512,7 @@ describe('starvation rescue widget browser', () => {
     const atCap = document.querySelector('[data-confirm-at-cap]') as HTMLElement;
     expect(atCap.hidden).toBe(false);
     expect(atCap.textContent).toBe(STARVATION_RESCUE_WIDGET_COPY.atPowerLimitNote[limit]);
-    if (limit === 'grid') expect(atCap.textContent).not.toMatch(/hard cap/i);
+    if (limit === 'grid') expect(atCap.textContent).not.toMatch(/peak demand target/i);
   });
 
   test('a preview that is NOT at cap hides the at-cap note', async () => {

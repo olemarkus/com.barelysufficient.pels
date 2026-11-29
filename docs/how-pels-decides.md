@@ -15,13 +15,13 @@ here, see the [Glossary](/glossary).
 Every time your whole-home power reading changes, PELS runs the same short loop:
 
 <figure class="docs-figure">
-  <img class="docs-diagram" src="/diagrams/pels-control-loop.svg" alt="Diagram showing whole-home power data flowing into PELS, PELS applying hard cap, priorities, prices, modes and Smart tasks, and then managing EV charging, hot water, heating and ventilation." />
+  <img class="docs-diagram" src="/diagrams/pels-control-loop.svg" alt="Diagram showing whole-home power data flowing into PELS, PELS applying peak demand target, priorities, prices, modes and Smart tasks, and then managing EV charging, hot water, heating and ventilation." />
   <figcaption>PELS sits between your power meter and your big loads, deciding what should run, pause, or resume every hour.</figcaption>
 </figure>
 
 1. **Measure.** Read how much power the home is drawing right now (from
    [Homey Energy](/homey-energy) or a Flow).
-2. **Plan.** Compare that against your [hard cap](/glossary#hard-cap), today's
+2. **Plan.** Compare that against your [peak demand target](/glossary#hard-cap), today's
    [daily budget](/glossary#daily-budget), prices, the active [mode](/glossary#mode),
    and any [Smart tasks](/glossary#smart-task).
 3. **Act.** Lower, pause, or resume the [managed devices](/glossary#managed-vs-background-usage)
@@ -34,9 +34,9 @@ happened.
 
 The features stack. Each one works *inside* the one above it, so they never fight:
 
-1. **The hard cap comes first.** PELS will always act to keep the home's average
+1. **The peak demand target comes first.** PELS will always act to keep the home's average
    power for each capacity period (hour or quarter-hour) under your
-   [hard cap](/glossary#hard-cap). This is the only thing that
+   [peak demand target](/glossary#hard-cap). This is the only thing that
    triggers an urgent alert, because crossing it costs you — a higher capacity
    tariff step.
 2. **The daily budget paces the day.** If you've set one, PELS spreads your kWh
@@ -54,7 +54,7 @@ The features stack. Each one works *inside* the one above it, so they never figh
 
 PELS reacts at the [safe pace](/glossary#safe-pace): the power level that keeps
 the remaining energy allowance on track. During an under-used hour it can sit
-above the hard cap minus your [safety margin](/glossary#safety-margin), then
+above the peak demand target minus your [safety margin](/glossary#safety-margin), then
 tighten toward that steady rate as the hour ends. On the 15-minute period it
 never rises above that rate. A tighter daily budget can lower the pace further.
 When the home crosses the safe pace, PELS eases devices off
@@ -87,7 +87,7 @@ running ahead of its daily budget, resumes wait a little longer.
 
 | You decide (once) | PELS handles (every hour) |
 | --- | --- |
-| The hard cap and safety margin | Watching live power and projecting the hour |
+| The peak demand target and safety margin | Watching live power and projecting the hour |
 | Which devices are managed, and which it may limit | Easing devices off before the cap |
 | Priorities and target temperatures per mode | Choosing what to turn down, and what to keep |
 | An optional daily budget and price source | Shifting flexible load into cheaper hours |

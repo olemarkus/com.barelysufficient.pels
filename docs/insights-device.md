@@ -21,13 +21,13 @@ The Insights device exposes these readings. The labels below match the capabilit
 | Reading | Meaning |
 | --- | --- |
 | **Mode** | Current PELS mode — tap the tile to switch directly, or change it in settings / via Flow |
-| **Manual action needed** | Whether PELS projects a hard-cap breach in the current capacity period and cannot limit any more load |
+| **Manual action needed** | Whether PELS projects that the current period will exceed the peak demand target and cannot limit any more load |
 | **Available power** | Extra power PELS can fit before the current safe pace; empty while every power limit is off |
 | **Current safe pace** | Current effective pace used for power limiting; empty while every power limit is off |
 | **Used this hour** | Energy consumed so far in the current hour |
 | **Daily budget remaining** | Remaining daily budget, when daily pacing is enabled |
 | **Daily budget exceeded** | Whether the daily plan is currently over target |
-| **Limit reason** | Which limit is holding devices back: `hourly` for the capacity limit, `daily` for the daily budget, `grid` for the grid import limit, `both` for more than one, or `none` |
+| **Limit reason** | Which limit is holding devices back: `hourly` for the peak demand target, `daily` for the daily budget, `grid` for the grid import limit, `both` for more than one, or `none` |
 | **Managed device usage** | Power currently being drawn by managed devices |
 | **Background usage** | Power currently being drawn outside managed devices |
 | **Price level** | Current price bucket relative to the day average |
@@ -40,11 +40,11 @@ The Insights device exposes these readings. The labels below match the capabilit
 - Use it as a visual companion to the **Hard cap breach imminent: manual action needed** trigger.
 - Check **Limit reason** and **Available power** before assuming something is wrong with a device.
 
-## What the hard-cap breach alarm means
+## What the manual-action alert means {#what-the-hard-cap-breach-alarm-means}
 
-The hard-cap breach alarm is intentionally strict.
+The manual-action alert uses the current period’s projected average import.
 
-- It only applies to projected **hard-cap** breaches in the current capacity period (the hour, or the quarter on the 15-minute period).
+- It applies to a projected overshoot of your peak demand target in the current hour or 15-minute period.
 - It does **not** fire for daily budget misses.
 - It means PELS has already exhausted the available managed-device limiting options.
 

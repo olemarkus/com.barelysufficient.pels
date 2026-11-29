@@ -4,16 +4,17 @@ Canonical user-facing vocabulary for PELS. Follow it in UI labels, help text, st
 
 ## Grid import limit and optional capacity control
 
-**Terminology addition:** **Grid import limit** names a separate live import
-constraint. **Capacity limit** is the independent enable switch for the existing
-period control; its **Hard cap**, **Capacity period** and **Safety margin** labels
-retain their meanings. Setup now calls the choice **Limits**, since choosing grid
-control or turning both off is also a complete choice.
+**Peak demand target** concerns average grid import over a fixed hour or
+15-minute period. Group the switch with **Averaging period**, **Target** (in kW)
+and **Safety margin**. Connect the setting to tariffs based on measured peaks.
+**Grid import limit** applies to the latest net import reading. **Main fuse**
+uses the connection's current or subscribed power. Setup calls the step
+**Limits** because the owner can choose which controls apply to their home.
 
 On **Power now**, show **Grid import limit N kW** at the configured grid threshold.
 When grid control binds, the subline names the configured limit and the reduction
-threshold; use **Grid import pressure** for the warning chip. Keep **Safe pace now**
-for capacity/daily pacing. If no axis is enabled, show **Power limits off**. Hide
+threshold. Use **Grid import pressure** for the warning chip. For capacity and
+daily pacing, say where PELS starts reducing loads and what sets that level. If no axis is enabled, show **Power limits off**. Hide
 capacity energy projections when capacity control is off; keep historical usage
 and peak measurements. The Available-power widget keeps **Safe pace now** for the
 binding rate across all sources; without a limit it shows **Power limits off**,
@@ -29,27 +30,27 @@ its cause), or tells the owner `Turn off other appliances to stay under your
 limit.`
 Never say the grid has no power available: the grid is still supplying it. Where a
 surface falls back to the shared reason formatter, a grid hold reads `Limited by
-the grid import limit`, never the hard cap.
+the grid import limit`, never the peak demand target.
 
 Copy about a plan that looks ahead names the limit that sets the planning ceiling
-(hard cap minus safety margin, or the grid import target, whichever enabled limit is
-lower), never a hard cap that is switched off. With no limit enabled, the copy that
+(peak demand target minus safety margin, or the grid import target, whichever enabled limit is
+lower), never a peak demand target that is switched off. With no limit enabled, the copy that
 blames a limit does not render. The grid variants are:
 
 - Daily budget warning: `Daily budget exceeds what your grid import limit can deliver`,
   body `… at most N kWh fits within your grid import limit …` (`dailyBudgetWarningStrings.ts`).
 - Daily budget field hint: `Recommended up to N kWh, what your grid import limit allows
-  in a day.` The hard cap keeps `(safe pace × 24h)`.
+  in a day.` The peak demand target keeps `(safe pace × 24h)`.
 - Smart-task preview note: `Import is at your grid import limit right now, so it may
   wait for room before running.` (`planStarvation.ts`, `atPowerLimitNote`).
 - Weather card: `Tomorrow may need more than your grid import limit allows`, body
   `… PELS will reduce flexible loads near the limit …` (`weatherInsightCopy.ts`).
-- Budget page "Current limits" card: only the limits that are on. Capacity limit
-  shows `Hard cap`, `Safety margin` and the safe-pace row; Grid import limit
+- Budget page "Current limits" card: only the limits that are on. Peak demand target
+  shows `Peak demand target`, `Safety margin` and the safe-pace row; Grid import limit
   shows a `Grid import limit N kW` row; neither shows `Power limits off`.
 
-The settings hint is “Reduce flexible loads when household import approaches this
-level.” Net import is the measurement, including negative export with solar. The
+The settings hint says PELS starts reducing flexible loads when current grid
+import approaches the limit. Net import is the measurement, including negative export with solar. The
 settings explanation names meter cadence, device response and temporary overshoot,
 and says PELS is not a circuit breaker. Do not claim uninterrupted supply.
 
@@ -73,8 +74,8 @@ The overview hero uses a specific vocabulary to keep the power/energy distinctio
 | Concept | Label | Avoid |
 |---|---|---|
 | Current instantaneous draw | **Power now** | Power consumed currently, Current load |
-| Dynamic kW threshold (see below) | **Safe pace now** | PELS limit, Soft limit, Reaction limit |
-| Fixed user-configured capacity ceiling | **Hard cap** | Power limit, Grid cap |
+| Dynamic kW threshold (see below) | **Reduction threshold** on the chart. Explain what PELS does in the subline. | PELS limit, Soft limit |
+| Fixed user-configured capacity ceiling | **Peak demand target** | Power limit, Grid cap |
 | kWh used so far this hour | **Energy used this hour** | Usage now, Consumed |
 | kWh allowed for this hour | **Budget this hour** | Hourly energy budget, Hourly target |
 | Projected end-of-hour kWh | **Projected this hour** | Estimate, Forecast, Planner result |
@@ -84,7 +85,7 @@ Projection formula: `projectedKWh = usedKWh + (currentKw × minutesRemaining / 6
 In **Simulation mode** nothing is limited, so the measured energy runs ahead of
 the period live control would have had. **Energy used this hour** stays the
 measured figure, and the line under it gives the period with control on, which
-the projection, its marker, the `Above hard cap` verdict and the status chip
+the projection, its marker, the `Projected over target` verdict and the status chip
 follow (`withControlOn` on the plan meta; `formatProjectedEnergySubline` in
 `planHeroSummary.ts`):
 
@@ -112,7 +113,7 @@ The widget headline lead is byte-aligned with the Budget tab's
 widget copy imports those constants (`planPriceWidgetCopy.ts`) so the two
 surfaces cannot drift.
 
-### "Safe pace now" — one label, two possible sources
+### Reduction threshold and its sources
 
 The dynamic tick on the power bar shows where PELS starts reacting. It can come
 from two constraints, and **the hero names which one, visibly** — on the
@@ -132,9 +133,9 @@ limits are off. Neither state claims a settlement-period pace.
 (Unrelated to `limitReason` in the home-limits payload, which has a real
 union including `grid` and `both`.)
 
-So the on-track subline reads `Safe pace now 1.9 kW · set by today's budget`,
+The threshold subline can read `PELS starts reducing loads near 1.9 kW · set by today's budget`,
 and the over-pace subline folds the same clause into its existing parenthetical:
-`1.5 kW above safe pace (12.0 kW · set by today's budget)`.
+`1.5 kW above the reduction threshold (12.0 kW · set by today's budget)`.
 
 This became load-bearing on 2026-08-02, when device cards stopped naming the
 binding ceiling (see § "Device cards say what a device needs"). WHICH ceiling
@@ -144,39 +145,39 @@ place the owner can read it — and a hover tooltip is not a place: the settings
 UI runs in a touch WebView where nothing hovers. The clause renders for capacity
 and daily pacing. `softLimitSource` also represents grid control and limits
 off, which have their own overview framing. Never guess an attribution or
-name the hard cap when it is not binding.
+name the peak demand target when it is not binding.
 
 The marker tooltip below keeps the longer explanation for pointer devices.
 
-| Source (`meta.softLimitSource`) | Tooltip (appended after the `Safe pace now N kW —` stem plus a space, so the body separates with a semicolon, not a second em-dash) |
+| Source (`meta.softLimitSource`) | Tooltip (appended after the `Reduction threshold N kW —` stem plus a space, so the body separates with a semicolon, not a second em-dash) |
 |---|---|
 | `capacity` | the hourly pace sets this marker; PELS starts reacting here (15-minute capacity period: `the quarter-hour pace sets this marker; …`) |
 | `daily` | today's budget sets this marker, which may include power allowed beyond today's budget; PELS starts reacting here |
 
 When `daily` is active and the plan supplies a non-zero allowance for devices
 outside today's budget, expose the composition below the power bar:
-`Safe pace reserves 7.0 kW for devices allowed beyond today's budget; usage
+`The reduction threshold includes 7.0 kW for devices allowed beyond today's budget; usage
 counted toward today's budget is paced at 5.0 kW.` The marker tooltip uses the
 corresponding detailed form:
-`Safe pace now 12.0 kW — today's budget paces counted usage at 5.0 kW, plus
+`Reduction threshold 12.0 kW — today's budget paces counted usage at 5.0 kW, plus
 7.0 kW reserved for devices allowed beyond it; PELS starts reacting here.`
 Do not call those devices "exempt" in user-facing copy.
 
-The hard cap is an average over the selected capacity period, not an instantaneous power threshold. Do not put a hard-cap tick on the Power-now gauge. The energy bar renders the cap as its period-equivalent energy value, labelled `Hard cap this hour N kWh` or `Hard cap this quarter N kWh` (followed by ` · set by this month's peak` while live control holds this month's peak, `capacity_follow_month_peak`) — the threshold that turns the projection critical, printed in kWh where the judgement is made. Never say "breaker trips": an average-power tariff ceiling cannot prevent them (see § "Hard cap is a capacity-period ceiling").
+The peak demand target is an average over the selected capacity period, not an instantaneous power threshold. Do not put a hard-cap tick on the Power-now gauge. The energy bar renders the cap as its period-equivalent energy value, labelled `Peak demand target this hour N kWh` or `Peak demand target this quarter N kWh` (followed by ` · set by this month's peak` while live control holds this month's peak, `capacity_follow_month_peak`) — the threshold that turns the projection critical, printed in kWh where the judgement is made. Never say "breaker trips": an average-power tariff ceiling cannot prevent them (see § "Peak demand target is a capacity-period ceiling").
 
-While live control holds this month's peak (`hardCapSource: 'month_peak'`), the marker's tooltip ties the number back to the owner's own cap: `Held at 6.4 kW, this month's highest completed quarter. Your hard cap of 4 kW applies again from the 1st of next month.` On Limits & safety (Main form and each meter area) the same state replaces the safe-pace summary's words: `This month PELS holds 6.4 kW, your highest completed quarter so far. Safe pace starts each period at 6.2 kW (that peak minus the safety margin). Your hard cap of 4 kW applies again from the 1st of next month.` With the switch off and this month's highest completed quarter above the hard cap, one line under the month's peak readout says `Above your hard cap. Turn on Follow this month's peak to let devices use it.`; no line in the other states. The switch's helper text is `When this month's highest completed quarter is above the hard cap, PELS uses that peak, minus the safety margin, until the month ends. Your grid tariff already counts that peak.` Its toasts name the switch: `Follow this month's peak turned on.` / `Follow this month's peak turned off.`, and `Could not save Follow this month's peak.` on failure.
+While live control holds this month's peak (`hardCapSource: 'month_peak'`), the marker's tooltip ties the number back to the owner's own cap: `Held at 6.4 kW, this month's highest completed quarter. Your peak demand target of 4 kW applies again from the 1st of next month.` On Limits & safety (Main form and each meter area) the same state replaces the safe-pace summary's words: `This month PELS holds 6.4 kW, your highest completed quarter so far. The reduction threshold starts each period at 6.2 kW (that peak minus the safety margin). Your peak demand target of 4 kW applies again from the 1st of next month.` With the switch off and this month's highest completed quarter above the peak demand target, one line under the month's peak readout says `Above your peak demand target. Turn on Follow this month's peak to let devices use it.`; no line in the other states. The switch's helper text is `When this month's highest completed quarter is above the peak demand target, PELS uses that peak, minus the safety margin, until the month ends. Your grid tariff already counts that peak.` Its toasts name the switch: `Follow this month's peak turned on.` / `Follow this month's peak turned off.`, and `Could not save Follow this month's peak.` on failure.
 
-### Safe pace, hard cap, and safety margin
+### Safe pace, peak demand target, and safety margin
 
 Keep these three concepts distinct:
 
 | Term | Meaning |
 |---|---|
-| **Safe pace** | Dynamic planning pace to stay on track. In hourly mode it legitimately rises above the hard cap late in an under-used hour. In 15-minute mode it never rises above the hard cap minus the safety margin: unused energy is not saved for later in the quarter (`notes/capacity-periods.md` § "Control rule"). |
-| **Hard cap** | Configured average-power ceiling for the selected hour or quarter-hour period. |
+| **Safe pace** | Dynamic planning pace to stay on track. In hourly mode it legitimately rises above the peak demand target late in an under-used hour. In 15-minute mode it never rises above the peak demand target minus the safety margin: unused energy is not saved for later in the quarter (`notes/capacity-periods.md` § "Control rule"). |
+| **Peak demand target** | Configured average-power ceiling for the selected hour or quarter-hour period. |
 | **Safety margin** | Buffer below the configured capacity/tariff limit. |
 
-Do not use `power limit` as a casual threshold label where it could blur Safe pace vs Hard cap.
+Do not use `power limit` as a casual threshold label where it could blur Safe pace vs Peak demand target.
 
 ### Hero legend
 
@@ -185,7 +186,7 @@ value, the only touch-reachable home for this number since tooltips need
 hover), then the segment split:
 
 ```text
-▮ Safe pace now 6.0 kW
+▮ Reduction threshold 6.0 kW
 Managed 3.2 kW  ·  Background 2.9 kW
 ```
 
@@ -207,29 +208,28 @@ Marker grammar for read-only meter tracks:
 | Solid dot | Actual/current value |
 | Hollow dot | Projected/forecast value |
 | Thin tick (neutral) | Threshold/target |
-| Thin tick (warning-toned) | Hard-cap reference on the energy bar, in the selected capacity period's kWh; on the Power-now gauge, the grid import limit in kW (an instantaneous limit, so it belongs on that gauge, unlike the hard cap) |
+| Thin tick (warning-toned) | Peak demand target on the energy bar, in the selected capacity period's kWh; on the Power-now gauge, the grid import limit in kW (an instantaneous limit, so it belongs on that gauge, unlike the peak demand target) |
 
 Overview status chips are hidden when everything is normal. Show short exception chips only:
 
 | Condition | Chip |
 |---|---|
-| Current power is above the dynamic threshold | `Above safe pace` |
+| Current power is above the dynamic threshold | `Above reduction threshold` |
 | Projected capacity-period energy is above budget | `Above budget` |
-| Projected capacity-period energy is above the hard cap | `Above hard cap` |
+| Projected capacity-period energy is above the peak demand target | `Projected over target` |
 
-`Above hard cap` is a **trajectory** chip: it fires when the selected capacity
+`Projected over target` is a **trajectory** chip: it fires when the selected capacity
 period is on pace to land past its cap energy, never on instantaneous kW above
-the cap (see § "Hard cap is a capacity-period ceiling").
+the cap (see § "Peak demand target is a capacity-period ceiling").
 
 The hero's decision sentence (the named-subject conclusion at the bottom of the
 card — ladder in [`notes/overview-hero-spec.md`](overview-hero-spec.md)
 § "Decision sentence") differentiates the above-hard-cap case so it never
-overpromises mitigation. The default reads `On pace to exceed the hard cap this
-hour. Easing devices off.` — but the action clause renders only while a
+overpromises mitigation. The default reads `Projected to exceed the peak demand target this hour.
+Easing devices off.` — but the action clause renders only while a
 controllable managed device is still drawing (the trajectory alone does not
 imply PELS has load left to act on: the hour may have banked the energy with
-everything already settled off, where the sentence is just `On pace to exceed
-the hard cap this hour.`). Under Simulation mode the action clause is likewise
+everything already settled off, where the sentence is just `Projected to exceed the peak demand target this hour.`). Under Simulation mode the action clause is likewise
 dropped, because PELS is not acting and must never claim it is. When the
 managed shed cascade is exhausted (no
 controllable managed device left running to ease off) and a device with
@@ -240,12 +240,24 @@ control back on, or turn off other appliances to stay under your limit.` The
 device is one source of the remaining draw, not necessarily its cause, the same
 framing as the grid sentence. It names the actual
 control (never an invented feature name) and the user's real recourses — turning
-that device's Power-limit control back on, or other appliances off, **not** raising the hard cap (see
-§ "Hard cap is a capacity-period ceiling"). **`eased off`** / **`ease off`** is the sanctioned verb for
+that device's Power-limit control back on, or other appliances off, **not** raising the peak demand target (see
+§ "Peak demand target is a capacity-period ceiling"). **`eased off`** / **`ease off`** is the sanctioned verb for
 the hard-cap shed cascade in this decision sentence (it pairs with the default
 `Easing devices off.`); reuse it here rather than reaching for a synonym, and
 keep the chip/secondary-text language (`Limited`, and the per-device reason
 ladder) for the per-device surfaces below.
+
+When the home is quiet and the projection stays below the target minus the
+safety margin with complete coverage, the decision says
+`On track for the 10.0 kW hourly target.` In simulation it says
+`With control on, on track for the 10.0 kW hourly target.` Use the effective
+target and the period in force. Phase, grid import, and budget decisions keep
+their precedence.
+
+The monthly settings card appears only when it can show a recommendation,
+an active choice or related feedback. Use **Monthly capacity recommendation**
+for advice and **Monthly peak demand target** while a temporary target is in
+force. Keep the return date and action to resume the normal target visible.
 
 ## Device state words (Overview cards)
 
@@ -482,9 +494,9 @@ changes. It leaves once a level comes back.
 ### Device cards say what a device needs; the hero says what limits the house
 
 The reason line under a Limited card states **what this device needs**. It does
-NOT name the binding ceiling: which ceiling binds — the hard cap, this hour's
+NOT name the binding ceiling: which ceiling binds — the peak demand target, this hour's
 pace, today's budget — is one house-level fact, identical for every device, and
-the hero states it once on the Power-now subline (§ "Safe pace now"). Repeating
+the hero states it once on the Power-now subline (§ "Reduction threshold and its sources"). Repeating
 it per card printed the same sentence N times while the reader's actual question
 went unanswered.
 
@@ -618,12 +630,12 @@ The meter-outage hold reads `Waiting for a new power reading` on the card, in
 device detail and in the activity log alike (`PLAN_STATE_METER_SILENT_STATUS`,
 reason code `meterSilent`). The whole-home meter stopped reporting past the
 10-minute shed timeout and the fail-closed pass limited every managed device.
-The line is the same in every mode, Capacity limit on or off and grid import
+The line is the same in every mode, Peak demand target on or off and grid import
 limit on or off: without a measurement no ceiling is known to bind, so it names
 none. Like the spent-hour line it carries no kW, because freeing power would not
 resume the device; unlike it, it states what the device needs. It pairs with the
 no-readings banner's explanation of how the meter outage affects the plan.
-Do not substitute `Limited by the hard cap`: with Capacity limit off that named
+Do not substitute `Limited by the peak demand target`: with Peak demand target off that named
 a limit that was not even on.
 
 A device held while PELS is out of levers (`shortfall`) also reads
@@ -647,7 +659,7 @@ from a `blocked_by_reserve` admission, which is reached only when a reserve
 actually claims against the device, and every reserve carries the holder's name.
 
 **Retired 2026-08-02 — do not reintroduce on a card:** `Turned off by PELS`,
-`Lowered by PELS`, `Limited by the hard cap`, `Limited by today's daily budget`,
+`Lowered by PELS`, `Limited by the peak demand target`, `Limited by today's daily budget`,
 `Limited — this hour is near the hard cap`, `Making room for higher-priority
 device`, `Blocked by safety rule`. The first two restated the bold `Limited`
 state word and named no cause at all; the rest are house-level.
@@ -1070,11 +1082,11 @@ When a running last-resort relay gains a power reading, its Overview card shows
 the measured power and says `Has its own power reading. Turn off last-resort
 control under Power limiting.`
 When a relay's maximum plus its start room is above the highest rate admission
-can offer from the grid (the grid import target, or the hard cap minus the
+can offer from the grid (the grid import target, or the peak demand target minus the
 safety margin in 15-minute periods), it fits only while solar export or a
 battery makes room. It then gets no priority turn and holds no other device.
 Its card shows a warning that names the limit, for example `Maximum power draw
-6.0 kW plus room for its start does not fit under your hard cap (4.8 kW after
+6.0 kW plus room for its start does not fit under your peak demand target (4.8 kW after
 the safety margin), so PELS turns it on only while solar or a battery makes
 room. Lower it under Power limiting.`, or `… under your grid import limit,
 which PELS keeps at 4.8 kW, …` (`lastResortAboveLimit`). An hourly capacity
@@ -1122,7 +1134,7 @@ list, `lib/device/powerFigureCheck.ts`). Source of truth for the copy:
 
 ### "Held back" — the Held-back devices widget
 
-The standalone **Held-back devices** dashboard widget (formerly "Get power now") uses **Held back** for a device PELS is restraining, with a per-device **Let it run now** action (a one-device rescue that lifts the budget for it and clears room from lower-priority load — never a hard-cap change). Its confirm states the consequence for today: `This lets the device use power beyond today’s budget until it reaches its normal target.`, or, while no daily budget is on, `This lets the device take power from lower-priority devices until it reaches its normal target, within the hard cap.` Every rescue keeps its budget exemption either way, because it is one of the conditions under which the planner fully reserves the device's steps; the surfaces choose the wording from whether a daily budget is on, and the permission line leaves out `May go over daily budget` without one. The overview card's chip tooltip, shown before any preview, reads `This lets the device take power ahead of lower-priority devices until it reaches its normal target.` Every row reads `Held back · N min`, rolling over into hours past 60 minutes (`Held back · 2 h 15 min`). The former cause-specific `Waiting · N min` variant went with the `budget`/`capacity` bucket on 2026-08-04: the bucket was a snapshot of whichever constraint bound on the last tick, so a steady device flipped chip word — and rescue button — between cycles. (There is no "manual"/"external" cause either: a device held below its target by its own mode or schedule, not by PELS, is not held back and never appears here.) The only row without a rescue button is one whose device already has its own smart task, which says so in a note. This is a deliberate, widget-scoped synonym of the overview **Limited** state word: the widget's job is the devices PELS has kept below a target temperature or battery level, which the owner can release, so the conversational "held back" reads better there than "Limited". The **device-detail diagnostics** surface now also uses **Held back** (formerly "Starved") for the same condition, so the advanced surface no longer forks the user-facing vocabulary. Keep these two deliberate: **Limited** (overview state word) and **Held back** (the widget and device-detail diagnostics).
+The standalone **Held-back devices** dashboard widget (formerly "Get power now") uses **Held back** for a device PELS is restraining, with a per-device **Let it run now** action (a one-device rescue that lifts the budget for it and clears room from lower-priority load — never a hard-cap change). Its confirm states the consequence for today: `This lets the device use power beyond today’s budget until it reaches its normal target.`, or, while no daily budget is on, `This lets the device take power from lower-priority devices until it reaches its normal target, within the peak demand target.` Every rescue keeps its budget exemption either way, because it is one of the conditions under which the planner fully reserves the device's steps; the surfaces choose the wording from whether a daily budget is on, and the permission line leaves out `May go over daily budget` without one. The overview card's chip tooltip, shown before any preview, reads `This lets the device take power ahead of lower-priority devices until it reaches its normal target.` Every row reads `Held back · N min`, rolling over into hours past 60 minutes (`Held back · 2 h 15 min`). The former cause-specific `Waiting · N min` variant went with the `budget`/`capacity` bucket on 2026-08-04: the bucket was a snapshot of whichever constraint bound on the last tick, so a steady device flipped chip word — and rescue button — between cycles. (There is no "manual"/"external" cause either: a device held below its target by its own mode or schedule, not by PELS, is not held back and never appears here.) The only row without a rescue button is one whose device already has its own smart task, which says so in a note. This is a deliberate, widget-scoped synonym of the overview **Limited** state word: the widget's job is the devices PELS has kept below a target temperature or battery level, which the owner can release, so the conversational "held back" reads better there than "Limited". The **device-detail diagnostics** surface now also uses **Held back** (formerly "Starved") for the same condition, so the advanced surface no longer forks the user-facing vocabulary. Keep these two deliberate: **Limited** (overview state word) and **Held back** (the widget and device-detail diagnostics).
 
 The widget lists devices PELS has kept below their target for 15 minutes: a temperature device below its mode target, or a charger below its target battery level. A charger's row reads `Held below 80%` where a heater's reads `Held below 65 °C`. Every other device PELS limits is accounted for rather than absent, because a bare "No device is being held back right now" beside two limited devices read as a fault:
 
@@ -1228,7 +1240,7 @@ neither), never `Limited` or `Selling to grid`; one PELS would leave alone reads
 hypothetically, with the `(simulation)` tag (source:
 `BATTERY_SIMULATED_REASON_LINES` in `lib/plan/batteryStatusReadModel.ts`), and
 the hero names the battery hypothetically, never as supplying, under the
-`Simulation mode` chip rather than `Above safe pace` (the measured draw over
+`Simulation mode` chip rather than `Above reduction threshold` (the measured draw over
 the safe pace is what the battery would cover):
 
 | Hold | Simulation reason |
@@ -1581,7 +1593,7 @@ surfaces explain the budget (with `Open Budget` where it applies) rather than as
 limit that would not finish the task. List card lines carry no final period, like the other short
 lines beside the target; with no current reading the same line is the detail card's headline. The car rows come only from the EV car link,
 whatever the task's kind; the not-accepting row is device-neutral and never says *charge*. PELS's
-own decisions never downgrade a status: limiting for the hard cap, the daily budget or a
+own decisions never downgrade a status: limiting for the peak demand target, the daily budget or a
 higher-priority device, and the settle after a command, are already in the plan, and treating them
 as live risk flipped the chip (and the status Flow) on every shed cycle. They still appear in the
 past-task explanation.
@@ -1706,7 +1718,7 @@ A missed run's one-line explanation. Source of truth: `formatRefinedMissCause` i
 Rendered on the past-tasks list card, the history-detail hero, and the smart-tasks widget
 row, always prefixed `Why:`. Every cause renders its `CAUSE_COPY` sentence; for example
 `budget_limited` reads `The daily budget held delivery back.` None of them may name a
-remedy (the recourse button owns that), and none may suggest raising the hard cap or the
+remedy (the recourse button owns that), and none may suggest raising the peak demand target or the
 daily budget.
 
 A run names its last blocker as a full sentence from
@@ -1821,7 +1833,7 @@ character-identical.
 
 Copy says PELS can let a task go over today's budget, limit lower-priority devices, or reserve power so the task can
 start sooner. Stay forward: action verbs over hedge phrasing, no "does not
-guarantee" disclaimer (raising the hard cap is never a remedy — see § "Hard cap
+guarantee" disclaimer (raising the peak demand target is never a remedy — see § "Peak demand target
 is a capacity-period ceiling"; every smart-task surface doesn't need to repeat the
 disclaimer).
 
@@ -1862,7 +1874,7 @@ power so the task can start sooner, where `limit` boosts the device past the
 fairness rules. Never conflate it with boost.
 
 The canonical verb for this is **reserve**, matching shipped copy elsewhere
-(`Safe pace reserves 7.0 kW…`, `Background usage reserve`). Do **not** invent
+(`The reduction threshold includes 7.0 kW…`, `Background usage reserve`). Do **not** invent
 `keep power free`, `hold power`, or `set power aside`.
 
 A lower-priority device waiting on a reservation renders the reason line
@@ -2153,7 +2165,7 @@ one of them.
 Two different colour systems coexist, and mixing them up is a review trap.
 
 - **Neutral semantic palette** — every *data* chart (Usage hourly + daily, Budget progress + hourly, smart-task schedule + trajectory). One hue carries one fixed meaning regardless of value: mint = actual/measured/managed/picked, ice-blue = projection/plan/forecast, slate = background/neutral (with bright-slate dashed = budget reference), amber = warning only, red = error only. The tokens are `pels.chart.*` (see `tokens/component.json`). A projection is ice-blue whether it lands above or below budget; a background segment is slate whether usage is high or low.
-- **Status-toned hero gauge** — the Overview `Power now` meter is not a semantic-palette chart; its segments show current draw against safe pace. Under safe pace the managed/background pair uses success tones; the trailing segment turns warning-toned when draw crosses safe pace. A momentary kW reading above the hard cap does not turn the power segments critical because the cap is an average over the selected capacity period. When the projected period energy exceeds the cap, the `Above hard cap` chip, hero rim, and energy-bar projection marker carry the critical signal. This is intentional and governed by `notes/overview-hero-spec.md`; preserve the dimmed background segment so the managed/background split remains readable. Colour still never carries meaning alone here: the status chip and the `Managed X kW · Background Y kW` line carry the split and state in text.
+- **Status-toned hero gauge** — the Overview `Power now` meter is not a semantic-palette chart; its segments show current draw against safe pace. Under safe pace the managed/background pair uses success tones; the trailing segment turns warning-toned when draw crosses safe pace. A momentary kW reading above the peak demand target does not turn the power segments critical because the cap is an average over the selected capacity period. When the projected period energy exceeds the cap, the `Projected over target` chip, hero rim, and energy-bar projection marker carry the critical signal. This is intentional and governed by `notes/overview-hero-spec.md`; preserve the dimmed background segment so the managed/background split remains readable. Colour still never carries meaning alone here: the status chip and the `Managed X kW · Background Y kW` line carry the split and state in text.
 
 ## Solar and export price vocabulary
 
@@ -2489,7 +2501,7 @@ classifications). Copy says what happens ("Its devices move back to the Main
 home", "your settings couldn't be read"), never the resolver or store
 vocabulary.
 
-The same two names reach Flow. Both hard-cap triggers, `Hard cap breach imminent:
+The same two names reach Flow. Both peak-demand triggers, `Hard cap breach imminent:
 manual action needed` and its sustained sibling `Hard cap breach imminent for at
 least...`, carry a `Home` tag naming the part of the home that fired it:
 
@@ -2693,9 +2705,9 @@ settings. No tour-completed flag is persisted.
   entry. `Power meter` and `Devices` apply to every home. `Limits` applies once
   a managed device may be limited, because a home that has never chosen still
   runs the capacity limit on a built-in 10 kW. A new install starts with
-  Capacity limit off outside Norway and Belgium (owner ruling 2026-10-29: on by
+  Peak demand target off outside Norway and Belgium (owner ruling 2026-10-29: on by
   default only where households pay for measured peaks), so its step is already
-  done as `Power limits off`. A saved hard cap, a saved grid import limit, or an
+  done as `Power limits off`. A saved peak demand target, a saved grid import limit, or an
   explicit choice to disable both completes that step.
 - **`Prices` appears once something uses prices** (owner ruling 2026-10-11).
   It stays open while PELS prices with a source the owner never chose, a source
@@ -2726,10 +2738,10 @@ settings. No tour-completed flag is persisted.
   choice. The one exception is an unchosen Limits step, which names the running
   default and then says how to finish it, because only the owner knows how the
   grid bills the home.
-- The Limits detail names each limit in force and the capacity period: `8 kW
-  hard cap (hourly average), 0.4 kW safety margin`, led by the grid import
-  limit when it is on. Unchosen, it starts `10 kW hard cap (hourly average)
-  until you set yours`, so the running default is never silent.
+- The Limits detail names each enabled limit. For example,
+  `Peak demand target · 8 kW hourly average, 0.4 kW safety margin`. It shows the
+  grid import limit first when enabled and names the running default until the
+  owner confirms a target.
 - Ask about **measured hourly or 15-minute average grid import**, not whether
   the owner has a “capacity tariff”. Connection-capacity charges use that name
   too. `Grid import limit` stays a separate choice. Norway is not asked: every
@@ -2815,17 +2827,17 @@ the map. **Never infer a market from the hub's language** (owner ruling
 unavailable market uses neutral copy. The UI and getting-started guide remain
 English-only.
 
-- A new install starts with Capacity limit on only in Norway and Belgium
+- A new install starts with Peak demand target on only in Norway and Belgium
   (owner ruling 2026-10-29), where households pay for measured peaks; elsewhere
   the runtime writes it off once the hub's country is known
   (`lib/power/capacityMarketDefault.ts`). That is the one place geography sets
   a limit. It leaves an existing install's limit alone (unless a flaky first
   read at boot takes it for new) and never replaces a saved target.
-- For Dutch households, an unchosen Capacity limit (an install from before that
+- For Dutch households, an unchosen Peak demand target (an install from before that
   default) explains that grid charges depend on connection size, and that
   turning this limit off preserves prices and solar. The guided Limits step
-  offers `Turn off Capacity limit` beside that detail. Like `Use 15-minute
-  average`, it writes only its own setting, so the built-in hard cap stays
+  offers `Turn off Peak demand target` beside that detail. Like `Use 15-minute
+  average`, it writes only its own setting, so the built-in peak demand target stays
   unchosen. Keep the running default visible until the owner makes a choice.
 - Dutch solar setup needs no dynamic contract or price configuration. Never
   mention the end of Dutch net metering (salderingsregeling) or its date in the
@@ -2834,7 +2846,7 @@ English-only.
   (export price, solar use, battery plan) on what they do.
 - Belgian advice stays conditional: `In Flanders? Use the 15-minute average for
   measured peaks.` The action is `Use 15-minute average`. It saves only the
-  period, never confirms the built-in hard cap, and preserves completed setup.
+  period, never confirms the built-in peak demand target, and preserves completed setup.
   Reuse the existing recommendation dismissal. Advice never changes a setting.
   The one geographic write is the new-install market default
   (`lib/power/capacityMarketDefault.ts`): a new Belgian install starts on the
@@ -2939,26 +2951,26 @@ has closed for most homes that reach this state.
 - Action: `Review device`, opening the device page.
 - Saving a usable key removes the recommendation; dismissing it is retained.
 
-### A hard cap the home keeps running into
+### A peak demand target the home keeps running into
 
-When the home is on pace to exceed the hard cap and PELS has nothing left it
-can turn down on 3 or more of the last 7 local days, under the hard cap
+When the home is on pace to exceed the peak demand target and PELS has nothing left it
+can turn down on 3 or more of the last 7 local days, under the peak demand target
 in force now, Setup & recommendations shows a recommendation
 (`resolveHardCapReachRecommendations` in
 `packages/settings-ui/src/ui/hardCapReachRecommendation.ts`, from the Main home's
 `hard_cap_shortfalls` log served on the power payload).
 
-- Title: `The {5.0 kW} hard cap is often out of reach`.
-- Body: `On {N} of the last 7 days, the home was on pace to exceed the hard cap and
+- Title: `The {5.0 kW} peak demand target is often out of reach`.
+- Body: `On {N} of the last 7 days, the home was on pace to exceed the peak demand target and
   PELS had nothing left it could turn down. Devices PELS does not control
   drew about {2.7 kW} at those times. To stay under it, let PELS control more of the
   load: add devices, or turn Power-limit control back on for a device.` The
   uncontrolled-load sentence is left out when that load averaged under 0.05 kW.
 - Action: `Review devices`, opening the Devices page.
-- It never suggests raising the hard cap or names a cap figure to move to: the cap
-  is the owner's tariff step (§ "Hard cap is a capacity-period ceiling").
-- Changing the hard cap starts a new record, and the dismissal is kept per cap, so
-  a later run of days under another cap shows it again. With Capacity limit off it
+- It never suggests raising the peak demand target or names a cap figure to move to: the cap
+  is the owner's tariff step (§ "Peak demand target is a capacity-period ceiling").
+- Changing the peak demand target starts a new record, and the dismissal is kept per cap, so
+  a later run of days under another cap shows it again. With Peak demand target off it
   does not show.
 
 ### Car battery recommendations
@@ -3197,15 +3209,15 @@ The Overview hero does not chip the mode — see
 ## Style rules
 
 1. **Concrete action words.** `limited`, not `shed`. `resume`, not `restore`. `available power`, not `headroom`.
-2. **Units in the field suffix, not the label.** `Hard cap` with suffix `kW`, `Cheap-hour boost` with suffix `°C`.
+2. **Units in the field suffix, not the label.** `Target` with suffix `kW`, `Cheap-hour boost` with suffix `°C`.
 3. **No abbreviations in visible labels.** No bare `Cap`, no `delta`.
 4. **Chips are short; reason lines are longer.** Chip: `Limited`. Reason: `Waiting to resume — 0.8 kW more needed`.
 5. **No internal planner terms in normal live status.** `backoff`, `invariant`, `shortfall`, `swap` belong in advanced diagnostics only.
 6. **Don't rename established user-facing terms unless the change is clearly better.** Confusion from renaming has a cost too. `Budget`, `Managed`/`Unmanaged`, `Capacity`, `Priority`, `Mode` stay.
 
-## Hard cap is a capacity-period ceiling
+## Peak demand target is a capacity-period ceiling
 
-The hard cap is the user's grid tariff step or peak target: an average-power
+The peak demand target is the user's grid tariff step or peak target: an average-power
 ceiling over the configured capacity period. The default whole hour matches
 Nordic hourly tariffs; the 15-minute option matches quarter-hour peak
 measurement, which Belgium bills households on and other markets bill larger
@@ -3218,30 +3230,29 @@ label reads as "not for me" to everyone else on a quarter-hour tariff. Two rules
    path treats it as a breach to correct directly (it only escalates
    plan-rebuild urgency and shortfall-detection timing — see
    `lib/plan/rebuildScheduler`); the dynamic safe pace legitimately exceeds
-   the cap late in an under-used period. Every over-cap alarm (`Above hard cap` chip,
+   the cap late in an under-used period. Every over-cap alarm (`Projected over target` chip,
    widget danger state, flow trigger) keys off the period's **trajectory** —
    projected energy past the period's allowance. Never pair the cap with
    "breaker trips" in copy: an average-power ceiling cannot prevent them (the
    main fuse is a separate physical limit; Grid import limit can reduce load
    against observed import but is not electrical protection).
-2. **Not a tuning knob.** UI copy must not suggest users raise the hard cap to
+2. **Not a tuning knob.** UI copy must not suggest users raise the peak demand target to
    relieve pressure. The recommended remedy when the daily budget runs out
    before a deadline is to **lower the daily budget** so future days reserve
    available power earlier — see `cannotMeetDailyBudgetExhausted` copy in
    `smartTaskCopy/deadlineLabels.ts`.
 3. **A home not charged for measured peaks is told so, once, where the cap is
-   set.** The Main home's **Capacity limit** switch turns the hard cap off, so an
-   owner whose grid bills no measured peak (the Netherlands, Wallonia) is no
-   longer held to a number that means nothing to them. Never call that home one
+   set.** The Main home's **Peak demand target** switch lets an
+   owner whose grid bills no measured peak (the Netherlands, Wallonia) turn it off. Never call that home one
    with "no capacity tariff": Dutch bills name the fixed connection-size charge a
-   capacity tariff. The single-home hard cap hint ends `Not charged for measured
-   peaks? You can turn off Capacity limit.` (`HOME_LIMITS_MAIN_HARD_CAP_HINT`).
+   capacity tariff. The switch helper says `Use this if your grid tariff charges for measured peaks.`
+   The target field explains what PELS aims to keep below the number.
    This is a setup-time instruction for a home the cap does not apply to, not
    rule 2's forbidden remedy: for a home WITH a tariff the cap stays a given.
    Meter areas still always run a cap. Do not repeat it in status copy, reason
    lines or remedies.
 4. **Limit is not a hard-cap control.** It governs everything PELS commands on a
-   device: staying under the grid import limit or hard cap, keeping to the daily
+   device: staying under the grid import limit or peak demand target, keeping to the daily
    budget, and following solar surplus. Copy that describes the Limit toggle
    names all of them, so an owner who came for solar, or for the grid import
    limit alone, does not read it as somebody else's feature (owner ruling

@@ -1,6 +1,6 @@
 ---
 title: Meter Areas (Multiple Meters)
-description: Give a rental unit, annex, or cabin its own capacity limit by measuring it with its own meter, separate from the rest of your home.
+description: Give a rental unit, annex, or cabin its own peak demand target by measuring it with its own meter, separate from the rest of your home.
 ---
 
 # Meter Areas
@@ -20,7 +20,7 @@ working exactly as it always has.
 Set up a meter area when a part of your home:
 
 - Has its **own electricity meter** that Homey can read, and
-- Has its **own capacity limit** you want to hold, most often its own grid
+- Has its **own peak demand target** you want to hold, most often its own grid
   tariff step, billed separately from the main house.
 
 The classic case is a rental unit with a separate meter and a separate bill.
@@ -29,7 +29,7 @@ house's available power (and the other way around). With a meter area, each
 part stays under its own cap on its own terms.
 
 **If your whole home is on a single meter, you don't need this.** One meter is
-the Main home, and the [selected-period hard cap](configuration.md) already covers it.
+the Main home, and the [selected-period peak demand target](configuration.md) already covers it.
 
 ::: tip A meter area can be somewhere else entirely
 The parts don't have to share a building. A cabin at another address works too,
@@ -115,8 +115,8 @@ Pick the **Main home** or any meter area there, and the cap and margin below
 apply to whichever you've selected. The bar stays put as you scroll, so the
 part of the home you're editing is always named on screen:
 
-- **Capacity period:** hourly, or 15-minute for a quarter-hour peak tariff.
-- **Hard cap (kW):** that area's grid tariff step or peak target. PELS keeps
+- **Averaging period:** hourly, or 15-minute for a quarter-hour peak tariff.
+- **Peak demand target (kW):** that area's grid tariff step or peak target. PELS keeps
   the selected period's average power under this, the same way it does for the
   whole home.
 - **Safety margin (kW):** the buffer below the cap where PELS starts easing
@@ -192,7 +192,7 @@ separate the Main home from those areas.
 ## What a meter area governs
 
 A meter area is about **capacity and safety for its own meter**. Each one has
-its own hard cap and safety margin, and its own real-time limiting and resume on
+its own peak demand target and safety margin, and its own real-time limiting and resume on
 that meter.
 
 Each home has its own **modes and device priorities**. On the Modes page, use
@@ -272,7 +272,7 @@ you *where* to go and switch something off.
 
 ## See also
 
-- [Configuration](configuration.md): the hard cap and safety margin, explained
+- [Configuration](configuration.md): the peak demand target and safety margin, explained
   for a single-meter home.
 - [Using Homey Energy with PELS](homey-energy.md): the power source meter areas
   build on.

@@ -161,8 +161,8 @@ export const resolveSetupCapacityLimit = (hardCap: SetupHardCap): SetupCapacityL
 const formatCapacityDetail = (capacity: SetupCapacityLimit): string => {
   const period = formatPeriod(capacity.periodMinutes);
   return capacity.state === 'saved'
-    ? `${formatKw(capacity.limitKw)} hard cap (${period}), ${formatKw(capacity.marginKw)} safety margin`
-    : `${formatKw(capacity.runningLimitKw)} hard cap (${period}) until you set yours`;
+    ? `Peak demand target · ${formatKw(capacity.limitKw)} ${period}, ${formatKw(capacity.marginKw)} safety margin`
+    : `Peak demand target · ${formatKw(capacity.runningLimitKw)} ${period} until you set yours`;
 };
 
 const formatLimitsSummary = (hardCap: SetupHardCap): string => {
@@ -180,14 +180,14 @@ export const isBelgianHourlySetup = (market: SettingsUiHubMarketRead, hardCap: S
 
 // Ask about measured peaks: connection-capacity charges use similar names.
 const MEASURED_PEAK_QUESTION = 'Charged for your highest hourly or 15-minute average grid import? '
-  + 'Set your hard cap, or turn off Capacity limit.';
+  + 'Set a target for your tariff, or turn off Peak demand target.';
 
 // Outside Norway and Belgium a new install starts with Capacity limit off, and
 // whether the home pays for its peaks depends on the grid company, so the step
 // says how to turn it on. In Norway and Belgium it starts on: a home there with
 // it off turned it off itself.
 const MEASURED_PEAK_OFFER = 'Charged for your highest hourly or 15-minute average grid import? '
-  + 'Turn on Capacity limit and set your hard cap.';
+  + 'Turn on Peak demand target and choose a value for your tariff.';
 
 // Dutch and French homes are offered Main fuse in place of a grid import limit
 // (owner ruling for the Netherlands): what the connection carries, or the power
@@ -198,12 +198,12 @@ const MAIN_FUSE_MARKETS: Readonly<Record<string, MainFuseMarketCopy>> = {
   NL: {
     offer: 'Set your main fuse so PELS keeps the home within what your connection carries.',
     tariff: 'Dutch household grid charges depend on connection size, not measured peaks. '
-      + 'You can turn off Capacity limit and still use prices and solar.',
+      + 'You can turn off Peak demand target and still use prices and solar.',
   },
   FR: {
     offer: 'Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.',
     tariff: 'French household grid charges depend on your subscribed power, not measured peaks. '
-      + 'You can turn off Capacity limit and still use prices and solar.',
+      + 'You can turn off Peak demand target and still use prices and solar.',
   },
 };
 

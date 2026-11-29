@@ -241,7 +241,7 @@ export const HOMES_CONFIG_DEGRADED = 'PELS can’t safely change meter areas rig
 export const HOMES_MAIN_METER_NOTICE = 'Right now PELS can’t tell which meter it’s reading for '
   + 'the Main home. Main home devices can get limited by usage that belongs to a meter area, and '
   + 'if the meter PELS reads turns out to be a meter area’s own, PELS stops limiting Main home '
-  + 'devices at all, so nothing keeps the Main home under its hard cap. '
+  + 'devices at all, so nothing keeps the Main home under its peak demand target. '
   + 'Pick the Main home’s own meter — “Whole-home meter”, under Limits & safety.';
 export const HOMES_MAIN_METER_NOTICE_LINK = 'Open Limits & safety';
 

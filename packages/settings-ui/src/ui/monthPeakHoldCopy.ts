@@ -48,13 +48,13 @@ export const composeSafePaceSummaryCopy = (hold: MonthPeakHold | null): SafePace
     ? DEFAULT_SAFE_PACE_SUMMARY
     : {
       label: `This month PELS holds ${formatHardCapKw(hold.heldKw)}, your highest completed quarter so far. `
-        + 'Safe pace starts each period at',
-      note: `(that peak minus the safety margin). Your hard cap of ${formatHardCapKw(hold.hardCapKw)} `
+        + 'The reduction threshold starts each period at',
+      note: `(that peak minus the safety margin). Your peak demand target of ${formatHardCapKw(hold.hardCapKw)} `
         + 'applies again from the 1st of next month.',
     }
 );
 
-export const MONTH_PEAK_ABOVE_HARD_CAP_NOTE = 'Above your hard cap. '
+export const MONTH_PEAK_ABOVE_HARD_CAP_NOTE = 'Above your peak demand target. '
   + 'Turn on Follow this month’s peak to let devices use it.';
 
 /**

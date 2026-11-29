@@ -87,7 +87,7 @@ const FLANDERS_PERIOD: SetupRecommendation = {
   id: 'market:flanders-capacity-period',
   version: VERSION,
   category: 'recommendation',
-  title: 'Check your capacity period',
+  title: 'Check your averaging period',
   body: 'In Flanders? Use the 15-minute average for measured peaks.',
   actionLabel: 'Use 15-minute average',
   target: { kind: 'quarter-hour' },

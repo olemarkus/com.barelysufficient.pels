@@ -1,13 +1,13 @@
 ---
 title: Book Cheap Hours With Flows
-description: Use PELS Flow cards to allow a device to run only during the cheapest hours before a chosen time while PELS still protects the hard cap.
+description: Use PELS Flow cards to allow a device to run only during the cheapest hours before a chosen time while PELS still protects the peak demand target.
 ---
 
 # Book Cheap Hours With Flows
 
 Use this pattern when you want to run a device for a fixed number of cheap hours before a chosen time, without using a target-based Smart task.
 
-The common EV example is: "Allow charging during the 5 cheapest hours before 07:00, but still let PELS reduce the charger if the home gets close to the hard cap."
+The common EV example is: "Allow charging during the 5 cheapest hours before 07:00, but still let PELS reduce the charger if the home gets close to the peak demand target."
 
 ![Homey Flow that enables capacity control during cheap hours and disables it outside those hours](images/howto_book_cheap_hours_flow_example.png)
 *Figure 1. One Flow can check the cheapest-hour condition every hour, enable PELS control when the condition is true, and disable control plus stop charging when it is false.*
@@ -31,7 +31,7 @@ You will create two Flows:
 2. A Flow that disables **Power-limit control** outside those selected hours and tells the device app to stop or turn off.
 
 The device stays managed by PELS. Your Flow decides when it may run. During
-allowed hours, PELS can limit its power to help protect the hard cap.
+allowed hours, PELS can limit its power to help protect the peak demand target.
 
 This pattern does not create a Smart task plan or history entry. The Flow owns the schedule; PELS owns power-limit decisions while the device is allowed to run.
 
@@ -86,7 +86,7 @@ Use the same **Hours**, **Lowest count**, and **End hour** values as the enablin
 Disabling **Power-limit control** stops PELS from starting the device when
 power is available. The separate stop action ends a run when the booked hour
 ends. If the device keeps running or starts again while **Power-limit control**
-is off, its draw still counts toward the hard cap and PELS cannot limit it
+is off, its draw still counts toward the peak demand target and PELS cannot limit it
 to protect that cap.
 
 ## Example: EV Charging 5 Cheap Hours Before 07:00
@@ -118,7 +118,7 @@ Use the same pattern with:
 - `Lowest count = 3`
 - `End hour = 6`
 
-This lets the water heater run in the 3 cheapest hours before 06:00. If the home is already close to the hard cap, PELS can still limit the heater even inside a selected hour.
+This lets the water heater run in the 3 cheapest hours before 06:00. If the home is already close to the peak demand target, PELS can still limit the heater even inside a selected hour.
 
 ## Common Pitfalls
 

@@ -232,7 +232,7 @@ describe('resolveTemperatureReasonLine', () => {
       'Waiting to resume — 0.5 kW more needed',
     ]);
     for (const line of lines) {
-      expect(line).not.toMatch(/hard cap|limited by/i);
+      expect(line).not.toMatch(/peak demand target|limited by/i);
     }
   });
 

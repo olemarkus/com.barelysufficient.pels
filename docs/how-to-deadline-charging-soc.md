@@ -23,7 +23,7 @@ SoC-based deadline charging is the best EV charging pattern in PELS because it c
 | Hope the chosen hours are enough. | PELS tracks progress against the target. |
 | Manually adjust after cold weather, slow charging, or a half-full battery. | PELS learns the charger and replans when the estimate changes. |
 | Cheap hours are the goal. | Readiness is the goal; cheaper periods are used when they still fit. |
-| Hard-cap handling is separate from the schedule. | The same plan still respects enabled house power limits and priorities. |
+| The schedule works alongside the peak demand target. | The same plan still respects enabled house power limits and priorities. |
 
 Open **Smart tasks** in PELS to create a task, check its progress or see why the plan changed. If you use a Homey dashboard, the **Smart task list** widget also shows whether the car is on track.
 

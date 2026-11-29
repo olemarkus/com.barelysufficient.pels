@@ -28,8 +28,8 @@ Once the behavior matches your expectations, expand the managed device set.
 
 - Set the limit slightly below the actual grid limit if you want extra safety.
 - A safety margin of `0.3` to `0.5 kW` is a reasonable starting point.
-  - **On the hourly period**, narrow it if PELS keeps limiting devices when the home is well below the hard cap. Widen toward `1.0 kW` if PELS reacts later than you want — a larger margin pushes the safe pace further below the hard cap, so PELS starts limiting sooner.
-  - **On the 15-minute period**, the margin is the whole buffer: PELS never paces above the hard cap minus the margin, so limiting while you are below the cap is the design rather than a sign the margin is too wide. Size it for your slowest device. Narrowing it because PELS limits below the cap removes the only room the quarter has to absorb a device that reacts late.
+  - **On the hourly period**, narrow it if PELS keeps limiting devices when the home is well below the peak demand target. Widen toward `1.0 kW` if PELS reacts later than you want — a larger margin pushes the safe pace further below the peak demand target, so PELS starts limiting sooner.
+  - **On the 15-minute period**, the margin is the whole buffer: PELS never paces above the peak demand target minus the margin, so limiting while you are below the cap is the design rather than a sign the margin is too wide. Size it for your slowest device. Narrowing it because PELS limits below the cap removes the only room the quarter has to absorb a device that reacts late.
 - Use **Simulation mode** first if you want to see what PELS would do without touching real devices.
 
 ## Price optimization advice

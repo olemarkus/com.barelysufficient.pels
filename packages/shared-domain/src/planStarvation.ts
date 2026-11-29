@@ -104,11 +104,10 @@ export const STARVATION_RESCUE_WIDGET_COPY = {
   // Names the consequence honestly per the money-action guardrail: the rescue
   // lets this device go over today's budget so it reaches its normal target.
   rescueConsequence: 'This lets the device use power beyond today’s budget until it reaches its normal target.',
-  // The same consequence when no daily budget is on: the exemption the rescue
-  // carries lifts nothing, so it can only take power from lower-priority
-  // devices, and never above the hard cap.
+  // With the daily budget off, the rescue uses priority and follows the
+  // enabled power limits.
   rescueConsequenceWithinCap: 'This lets the device take power from lower-priority devices until it reaches '
-    + 'its normal target, within the hard cap.',
+    + 'its normal target. Any enabled power limits still apply.',
   // What the rescue does whether or not a budget is on, for the card chip's
   // tooltip, which is shown before a preview says which consequence applies.
   rescueSummary: 'This lets the device take power ahead of lower-priority devices until it reaches '
@@ -146,7 +145,8 @@ export const STARVATION_RESCUE_WIDGET_COPY = {
   // the "Running as soon as there’s room" flash for the same honesty when the
   // rescue is committed.
   atPowerLimitNote: {
-    capacity: 'Your hard cap is maxed out right now, so it may wait for room before running.',
+    capacity: 'Your home’s current draw is high compared with your peak demand target, '
+      + 'so the device may wait for room before running.',
     grid: 'Import is at your grid import limit right now, so it may wait for room before running.',
   },
   // Preview couldn't be projected (no prices yet, missing reading, price
@@ -431,7 +431,7 @@ export const resolveStarvationRescueRejectCopy = (reason: string | undefined): s
 // The rescue's consequence today. Every rescue carries the budget exemption
 // (it is part of what lets the planner fully reserve the device's steps), but
 // it lifts something only while a daily budget is on: over today's budget then,
-// otherwise within the hard cap.
+// otherwise within the enabled power limits.
 export const resolveStarvationRescueConsequence = (dailyBudgetEnabled: boolean): string => (
   dailyBudgetEnabled
     ? STARVATION_RESCUE_WIDGET_COPY.rescueConsequence
