@@ -16,6 +16,13 @@ const BATTERY_THROUGH_LOCAL_DEVICE_REASON_LINE = 'PELS can only watch this devic
 const BATTERY_NEEDS_API_KEY_REASON_LINE = 'PELS can only watch it: add a Homey API key '
   + 'so it can help with your limit and solar';
 
+/**
+ * The switch that lets PELS charge and discharge a battery it can drive: a
+ * load's "Power-limit control", named for what it does on a battery (owner
+ * ruling 2026-11-30). Its device page and device-list row use it.
+ */
+export const BATTERY_CONTROL_SWITCH_LABEL = 'Let PELS control this battery';
+
 /** Why PELS cannot drive this battery, or `null` for one it can (and for a device that is not a battery). */
 export const resolveBatteryUndrivableLine = (
   control: HomeBatteryControlCapability | 'not_battery',

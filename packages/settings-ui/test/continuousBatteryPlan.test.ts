@@ -144,7 +144,7 @@ test('explains the priority order only while other batteries also have the plan 
 test('a saved plan that cannot run keeps the managed hint', async () => {
   powerLimit = false;
   await openBattery();
-  expect(document.body.textContent).toContain('Turn on Power-limit control to let PELS execute the battery plan.');
+  expect(document.body.textContent).toContain('Let PELS control this battery so it can run the battery plan.');
   expect(document.getElementById('device-detail-managed-hint')?.textContent).not.toContain('PELS plans');
 });
 
@@ -169,7 +169,7 @@ test('a plan refresh keeps an unsaved reserve edit and saves through the setting
 test('explains a power-limit gate and allows disabling an already configured plan', async () => {
   powerLimit = false;
   await openBattery();
-  expect(document.body.textContent).toContain('Turn on Power-limit control');
+  expect(document.body.textContent).toContain('Let PELS control this battery so it can run the battery plan.');
   const toggle = document.querySelector<HTMLElement & { selected: boolean }>('md-switch')!;
   await act(async () => { toggle.selected = false; toggle.dispatchEvent(new Event('change')); });
   expect(button('Save battery plan').hasAttribute('disabled')).toBe(false);

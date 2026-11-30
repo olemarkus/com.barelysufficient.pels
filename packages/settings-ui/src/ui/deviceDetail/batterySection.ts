@@ -1,6 +1,7 @@
 import { MAIN_HOME_ID } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import { isHomeBatteryClassKey } from '../../../../shared-domain/src/batteryOrSolarRole.ts';
 import { formatDisplayDeviceName } from '../../../../shared-domain/src/displayDeviceName.ts';
+import { BATTERY_CONTROL_SWITCH_LABEL } from '../../../../shared-domain/src/batteryControlCopy.ts';
 import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { setBatteryApiKeyDevice } from './batteryApiKey.tsx';
 import { renderBatteryRecovery } from './batteryRecovery.tsx';
@@ -27,8 +28,17 @@ const resolveBatteryPriorityPosition = (
   return { rank: order.getPriority(deviceId), total: managedIds.length, mode };
 };
 
-/** The Power-limit control hint says what the switch lets PELS do to this kind of device. */
+const LOAD_CONTROL_SWITCH_LABEL = 'Power-limit control';
+
+/**
+ * The control switch's name and hint say what it lets PELS do to this kind of
+ * device: on a battery, everything PELS does with it (owner ruling 2026-11-30).
+ */
 const syncPowerLimitHint = (isHomeBattery: boolean): void => {
+  const label = isHomeBattery ? BATTERY_CONTROL_SWITCH_LABEL : LOAD_CONTROL_SWITCH_LABEL;
+  const labelText = document.getElementById('device-detail-controllable-label');
+  if (labelText) labelText.textContent = label;
+  document.getElementById('device-detail-controllable')?.setAttribute('aria-label', label);
   const loadHint = document.getElementById('device-detail-controllable-hint');
   if (loadHint) loadHint.hidden = isHomeBattery;
   const batteryHint = document.getElementById('device-detail-controllable-battery-hint');
@@ -95,8 +105,8 @@ export const resolveBatteryPriorityHint = (
   const noLimit = readSetupLimitsInForce() === false;
   if (!powerLimitOn) {
     return noLimit
-      ? 'Turn on Power-limit control to let it store spare solar when its turn comes.'
-      : 'Turn on Power-limit control to let it hold your limit and store spare solar when its turn comes.';
+      ? 'Let PELS control this battery so it can store spare solar when its turn comes.'
+      : 'Let PELS control this battery so it can hold your limit and store spare solar when its turn comes.';
   }
   if (noLimit) {
     return position.rank === position.total
@@ -137,17 +147,20 @@ export const renderPriorityBatteryNote = (note: HTMLElement | null, orderedDevic
   /* eslint-enable no-param-reassign */
 };
 
-/**
- * The Managed switch's hint, for a battery PELS can drive: what turning it on
- * lets PELS do. With no power limit in force there is no limit to hold, so it
- * names the job it still has: sharing spare solar between the battery and the
- * devices. Until the limits have been read it names the limit too.
- */
-export const resolveBatteryManagedHint = (): string => (
-  readSetupLimitsInForce() === false
-    ? 'PELS controls charging to store spare solar in priority order.'
-    : 'PELS controls charging and discharging to store spare solar and hold your limit.'
-);
-
-/** The Managed switch's hint, for a battery PELS can only watch. */
+/** The Managed switch's hint, for a battery PELS can only watch or is not let control. */
 export const BATTERY_WATCH_MANAGED_HINT = 'PELS reads its power and charge level and shows it on the Overview.';
+
+/**
+ * The Managed switch's hint, for a battery PELS can drive: what PELS does with
+ * it. With no power limit in force there is no limit to hold, so it names the
+ * job it still has: sharing spare solar between the battery and the devices.
+ * Until the limits have been read it names the limit too. While the owner has
+ * not let PELS control it, PELS only reads it, and the hint says that rather
+ * than claim control (`controlOn`).
+ */
+export const resolveBatteryManagedHint = (controlOn = true): string => {
+  if (!controlOn) return BATTERY_WATCH_MANAGED_HINT;
+  return readSetupLimitsInForce() === false
+    ? 'PELS controls charging to store spare solar in priority order.'
+    : 'PELS controls charging and discharging to store spare solar and hold your limit.';
+};

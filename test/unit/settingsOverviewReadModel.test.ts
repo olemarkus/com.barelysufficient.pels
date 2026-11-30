@@ -1172,7 +1172,7 @@ describe('settingsOverviewReadModel home battery card', () => {
       label: 'Own mode',
       kind: 'idle',
       factText: '78 % charged · supplying',
-      reason: { text: 'Power-limit control is off: its own app is in charge' },
+      reason: { text: 'PELS control is off: its own app is in charge' },
     });
     expect(card.homeBattery).toEqual({ activity: 'own_mode', power: { kind: 'observed', kw: 0.4 }, holdsLimit: false });
   });
@@ -1222,7 +1222,7 @@ describe('settingsOverviewReadModel home battery card', () => {
     const card = buildDeviceCard(batteryDevice({ kind: 'power_limit_off' }), battery({
       delivery: { kind: 'not_following', controlMode: { kind: 'own', mode: 'AI mode' } },
     }));
-    expect(card.status).toMatchObject({ reason: { text: 'Power-limit control is off: its own app is in charge' } });
+    expect(card.status).toMatchObject({ reason: { text: 'PELS control is off: its own app is in charge' } });
   });
 
   it('keeps the watch-only line over a not-following one', () => {

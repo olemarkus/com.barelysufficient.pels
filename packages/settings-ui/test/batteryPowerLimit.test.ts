@@ -251,7 +251,7 @@ describe('Modes priority note', () => {
       .toBe('Marstek: devices below it are limited first, so it protects only those above it.');
     state.controllableMap = { 'battery-2': false };
     expect(resolvePriorityBatteryNote(['heater-1', 'battery-2']))
-      .toBe('Marstek: turn on Power-limit control to let it hold your limit and store spare solar when its turn comes.');
+      .toBe('Marstek: let PELS control this battery so it can hold your limit and store spare solar when its turn comes.');
     expect(resolvePriorityBatteryNote(['heater-1', 'battery-1'])).toBeNull();
   });
 
@@ -272,7 +272,7 @@ describe('Modes priority note', () => {
       .toBe('Thuisbatterij: it stores spare solar before the devices below it get any.');
     state.controllableMap = { 'battery-2': false };
     expect(resolvePriorityBatteryNote(['heater-1', 'battery-2']))
-      .toBe('Thuisbatterij: turn on Power-limit control to let it store spare solar when its turn comes.');
+      .toBe('Thuisbatterij: let PELS control this battery so it can store spare solar when its turn comes.');
   });
 });
 
@@ -352,7 +352,7 @@ describe('battery device list row', () => {
     const { limit } = await renderLimitToggle({ 'battery-1': false }, {});
     expect(limit.getAttribute('aria-checked')).toBe('false');
     expect(limit.getAttribute('aria-disabled')).toBe('true');
-    expect(limit.getAttribute('aria-label')).toBe('Power-limit control (requires Managed by PELS)');
+    expect(limit.getAttribute('aria-label')).toBe('Let PELS control this battery (requires Managed by PELS)');
   });
 
   it('writes an explicit false when the owner turns Limit off', async () => {
