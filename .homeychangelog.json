@@ -928,5 +928,8 @@
   },
   "3.53.7": {
     "en": "A Wallbox 2.x charger now resumes even when its target power was never set, and PELS plans its current in three-phase watts. A Marstek Venus battery reports its power from its AC ports when the app gives none, with the port readings decoded correctly.\n\nThe solar-surplus switches stay usable while a Smart task runs. Diagnostics reports now include the battery's plan and the export price."
+  },
+  "3.53.8": {
+    "en": "With a Grid import limit on, PELS now turns stepped devices back up in larger steps instead of one step at a time. Wallbox chargers confirm a charging step from their configured current, Alfen Pro-line chargers tell their own automatic pauses apart, a Smappee EV Wall shows its state from the first connector report, and a Zinvolt battery is handed back again after a zero setpoint.\n\nThe battery switch is now called Let PELS control this battery. A room sensor shows when its temperature last changed, and setup shows Dutch homes what PELS can do for them."
   }
 }
