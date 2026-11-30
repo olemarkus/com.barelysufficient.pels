@@ -13,7 +13,9 @@ const pathFor = (capability: string) => `manager/devices/device/${ID}/capability
 const CHANGE_AMPERE_CARD = 'homey:app:nl.xseth.wallbox:change_ampere';
 const MAX_AVAILABLE_A = 32;
 
-type LoggedEvent = { event?: unknown };
+type LoggedEvent = {
+  event?: unknown; reportedStepId?: unknown; planningPowerW?: number; rebuildId?: string; softLimitKw?: number;
+};
 type Car = 'drawing' | 'full';
 
 /**
@@ -133,54 +135,66 @@ function recordingLog(events: LoggedEvent[], log: (...args: unknown[]) => void):
   };
 }
 
-/**
- * The Wallbox app from 2.0.0 also declares `onoff`, `target_power` and
- * `target_power_mode` on every charger, with no value until written.
- * - `target_power` is the charging current times 230 W, whatever the charger's
- *   phases, declared 0 W to `max_available_current` × 230 W in 230 W steps,
- *   with 1380 W (6 A) excluded below.
- * - A `target_power` written while paused is kept and applied at the next
- *   start. A start (`evcharger_charging` true) applies the kept value, or 0 A
- *   with none, then resumes; one written while charging sets the current.
- * - `onoff` keeps no value and is not used.
- */
+/** Wallbox 2.x keeps a watt target and polls the applied current independently. */
 function simulateWallboxTargetPower(charger: MockDevice, initialA: number, phases: 1 | 3) {
   let maxA = initialA;
   let paused = true;
+  let car: Car = 'drawing';
+  let loginRejected = false;
   let targetW: number | null = null;
   const startCurrents: number[] = [];
   const appliedCurrents: number[] = [];
-  const status = (): string => (paused ? 'Paused' : 'Charging');
-  const chargingW = (): number => (paused ? 0 : maxA * 230 * phases);
+  const status = (): string => {
+    if (paused) return 'Paused';
+    return car === 'drawing' ? 'Charging' : 'Waiting';
+  };
+  const chargingW = (): number => (status() === 'Charging' ? maxA * 230 * phases : 0);
   const poll = (): void => {
+    if (loginRejected) {
+      charger.setAvailable(false);
+      return;
+    }
+    charger.setAvailable(true);
     charger.setActualCapabilityValue('status', status());
-    charger.setActualCapabilityValue('evcharger_charging', !paused);
-    charger.setActualCapabilityValue('evcharger_charging_state', paused ? 'plugged_in_paused' : 'plugged_in_charging');
+    charger.setActualCapabilityValue('evcharger_charging', status() === 'Charging');
+    const connectedState = status() === 'Charging' ? 'plugged_in_charging' : 'plugged_in';
+    const state = paused ? 'plugged_in_paused' : connectedState;
+    charger.setActualCapabilityValue('evcharger_charging_state', state);
     charger.setActualCapabilityValue('measure_current', maxA);
     charger.setActualCapabilityValue('measure_power', chargingW());
   };
+  const startApp = (firstPoll: 'success' | 'failed' | 'login_rejected'): void => {
+    loginRejected = firstPoll === 'login_rejected';
+    if (firstPoll === 'success') poll();
+    else charger.setAvailable(false);
+    setTargetRange(charger, firstPoll === 'success' ? MAX_AVAILABLE_A * 230 : 22_000);
+  };
+  const applyCurrent = (watts: number): number => {
+    const amps = Math.round(watts / 230);
+    if (amps < 1 || amps > MAX_AVAILABLE_A) throw new Error('Charging current outside range');
+    maxA = amps;
+    appliedCurrents.push(amps);
+    return amps;
+  };
+  startApp('success');
   setInterval(poll, 123_000);
   const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
   const put = vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation(async (path, body) => {
-    await originalPut(path, body);
     const value: unknown = body && typeof body === 'object' && 'value' in body ? body.value : undefined;
     if (path === pathFor('target_power') && typeof value === 'number') {
-      targetW = value;
-      if (!paused) {
-        maxA = Math.round(value / 230);
-        appliedCurrents.push(maxA);
+      if (charger.getActualCapabilityValue('status') === 'Charging') {
+        if (value === 0) paused = true;
+        else applyCurrent(value);
       }
+      targetW = value;
       setTimeout(poll, 10_000);
     }
     if (path === pathFor('evcharger_charging') && typeof value === 'boolean') {
-      if (value) {
-        maxA = Math.round((targetW ?? 0) / 230);
-        startCurrents.push(maxA);
-        appliedCurrents.push(maxA);
-      }
       paused = !value;
       setTimeout(poll, 10_000);
+      if (value) startCurrents.push(applyCurrent(targetW ?? 0));
     }
+    await originalPut(path, body);
   });
   vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no change_ampere on 2.x'); }));
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
@@ -194,6 +208,23 @@ function simulateWallboxTargetPower(charger: MockDevice, initialA: number, phase
   return {
     startCurrents,
     appliedCurrents,
+    startApp,
+    poll,
+    setWaiting: () => {
+      paused = false;
+      car = 'full';
+      poll();
+    },
+    startDrawing: () => {
+      car = 'drawing';
+      charger.setActualCapabilityValue('status', status(), { emitDeviceUpdate: false });
+      charger.setActualCapabilityValue('measure_power', chargingW(), { emitDeviceUpdate: false });
+    },
+    changeCurrent: (amps: number) => {
+      maxA = amps;
+      poll();
+    },
+    maxA: () => maxA,
     paused: () => paused,
     targetWrites: () => put.mock.calls.filter(([path]) => path === pathFor('target_power'))
       .map(([, body]) => (body as { value: number }).value),
@@ -202,15 +233,19 @@ function simulateWallboxTargetPower(charger: MockDevice, initialA: number, phase
   };
 }
 
-async function buildPausedWallboxTargetPower(maxAvailableA: number, currentA: number): Promise<MockDevice> {
+function setTargetRange(device: MockDevice, maximumW: number): void {
+  device.setCapabilityMetadata('target_power', {
+    units: 'W', min: 0, max: maximumW, step: 230, excludeMin: 0, excludeMax: 1380, setable: true,
+  });
+}
+
+async function buildPausedWallboxTargetPower(currentA: number): Promise<MockDevice> {
   const device = new MockDevice(ID, 'Wallbox Pulsar', [
     'locked', 'evcharger_charging_state', 'evcharger_charging', 'meter_power.charged', 'measure_current',
     'measure_power', 'target_power', 'target_power_mode', 'status', 'onoff',
   ], 'evcharger');
   device.setDriverIdentity({ ownerUri: 'homey:app:nl.xseth.wallbox', driverId: 'homey:app:nl.xseth.wallbox:wallbox' });
-  device.setCapabilityMetadata('target_power', {
-    units: 'W', min: 0, max: maxAvailableA * 230, step: 230, excludeMin: 0, excludeMax: 1380, setable: true,
-  });
+  setTargetRange(device, 22_000);
   device.setCapabilityMetadata('target_power_mode', { setable: true, values: [{ id: 'homey' }, { id: 'device' }] });
   device.setCapabilityMetadata('onoff', { setable: true });
   await device.setCapabilityValue('locked', false);
@@ -294,7 +329,7 @@ describe('Wallbox (nl.xseth.wallbox) at the SDK boundary', () => {
     { name: 'without an API key', key: false },
     { name: 'with a saved built-in setup and API key from 1.2.0', key: true },
   ])('2.x: resumes a paused charger whose target_power has no value, current first ($name)', async ({ key }) => {
-    const charger = await buildPausedWallboxTargetPower(32, 16);
+    const charger = await buildPausedWallboxTargetPower(16);
     const simulation = simulateWallboxTargetPower(charger, 16, 3);
     configureRuntime(10_000);
     mockHomeyInstance.settings.set(DEVICE_TARGET_POWER_CONFIGS, { [ID]: { enabled: true, preset: 'ev_charger_3_phase' } });
@@ -319,11 +354,15 @@ describe('Wallbox (nl.xseth.wallbox) at the SDK boundary', () => {
     expect(simulation.startCurrents[0]).toBeGreaterThanOrEqual(6);
     expect(simulation.startCurrents[0]! * 230 * 3).toBeLessThanOrEqual(10_000 - 1400);
   });
-  it('2.x without a phase preset: plans each amp as three-phase watts, so a 3-phase charger stays within the limit', async () => {
-    const charger = await buildPausedWallboxTargetPower(32, 16);
+  it('2.x without a phase preset: plans each amp as three-phase watts', async () => {
+    const charger = await buildPausedWallboxTargetPower(16);
     const simulation = simulateWallboxTargetPower(charger, 16, 3);
     configureRuntime(10_000);
-    await createApp().onInit();
+    mockHomeyInstance.settings.set('debug_logging_topics', ['plan']);
+    const app = createApp();
+    const events: LoggedEvent[] = [];
+    app.log = recordingLog(events, app.log.bind(app));
+    await app.onInit();
     await vi.advanceTimersByTimeAsync(1_800_000);
     expect(simulation.switchWrites().filter((value) => value)).toEqual([true]);
     expect(simulation.paused()).toBe(false);
@@ -331,19 +370,24 @@ describe('Wallbox (nl.xseth.wallbox) at the SDK boundary', () => {
       expect(watts % 230).toBe(0);
       expect(watts / 230).toBeGreaterThanOrEqual(6);
     }
-    // 10 kW less 1.4 kW of house load leaves 8.6 kW: 12 A on three phases. Read as
-    // one-phase watts, the app's range would let PELS pick up to 32 A (22 kW).
+    // Safe pace changes over the hour. Confirm each command budgets the
+    // charger's full three-phase draw at the current it sends in app units.
     expect(simulation.appliedCurrents.length).toBeGreaterThan(0);
-    // Each write reads back on its own rung, so the current is not resent in a loop.
-    expect(simulation.targetWrites().length).toBeLessThan(10);
-    for (const amps of simulation.appliedCurrents) {
-      expect(amps).toBeGreaterThanOrEqual(6);
-      expect(amps * 230 * 3).toBeLessThanOrEqual(10_000 - 1400);
+    const commands = events.filter(({ event }) => event === 'stepped_load_command_requested');
+    expect(commands.map(({ planningPowerW }) => planningPowerW))
+      .toEqual(simulation.targetWrites().map((watts) => watts * 3));
+    const paceByRebuild = new Map(events.filter(({ event }) => event === 'plan_debug_summary')
+      .map(({ rebuildId, softLimitKw }) => [rebuildId, softLimitKw]));
+    for (const [index, command] of commands.entries()) {
+      // The initial preparation uses the conservative base limit.
+      const limitKw = index === 0 ? 10 : paceByRebuild.get(command.rebuildId);
+      expect((command.planningPowerW ?? Infinity) + 1400).toBeLessThanOrEqual((limitKw ?? 0) * 1000);
     }
+    expect(simulation.targetWrites().length).toBeLessThan(10);
   });
 
   it('2.x with a 1-phase preset on a 1-phase charger: plans 230 W per amp and writes amps times 230 W', async () => {
-    const charger = await buildPausedWallboxTargetPower(32, 16);
+    const charger = await buildPausedWallboxTargetPower(16);
     const simulation = simulateWallboxTargetPower(charger, 16, 1);
     configureRuntime(10_000);
     mockHomeyInstance.settings.set(DEVICE_TARGET_POWER_CONFIGS, { [ID]: { enabled: true, preset: 'ev_charger_1_phase' } });
@@ -359,5 +403,102 @@ describe('Wallbox (nl.xseth.wallbox) at the SDK boundary', () => {
     for (const amps of simulation.appliedCurrents) expect(amps * 230).toBeLessThanOrEqual(10_000 - 1400);
     // One-phase watts: the headroom fits more than a three-phase reading would allow.
     expect(Math.max(...simulation.appliedCurrents)).toBeGreaterThan(12);
+  });
+
+  it('2.x: reapplies a target prepared in Waiting when Charging starts without a target report', async () => {
+    const charger = await buildPausedWallboxTargetPower(32);
+    const simulation = simulateWallboxTargetPower(charger, 32, 3);
+    simulation.setWaiting();
+    configureRuntime(10_000);
+    mockHomeyInstance.settings.set('overshoot_behaviors', { [ID]: { action: 'set_step' } });
+    const app = createApp();
+    const events: LoggedEvent[] = [];
+    app.log = recordingLog(events, app.log.bind(app));
+    await app.onInit();
+    await vi.advanceTimersByTimeAsync(180_000);
+
+    const writesWhileWaiting = simulation.targetWrites().length;
+    expect(writesWhileWaiting).toBeGreaterThan(0);
+    expect(simulation.appliedCurrents).toEqual([]);
+    const eventsWhileWaiting = events.length;
+    simulation.startDrawing();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(events.slice(eventsWhileWaiting)).toContainEqual(expect.objectContaining({
+      event: 'native_stepped_load_report_changed', reportedStepId: '22080w',
+    }));
+    await vi.advanceTimersByTimeAsync(180_000);
+
+    expect(simulation.targetWrites().length).toBeGreaterThan(writesWhileWaiting);
+    expect(simulation.maxA()).toBeLessThan(32);
+    expect(simulation.switchWrites()).toEqual([]);
+  });
+
+  it('2.x: corrects an outside current increase and waits for the next poll to confirm the write', async () => {
+    const charger = await buildPausedWallboxTargetPower(16);
+    const simulation = simulateWallboxTargetPower(charger, 16, 3);
+    configureRuntime(10_000);
+    mockHomeyInstance.settings.set('overshoot_behaviors', { [ID]: { action: 'set_step' } });
+    mockHomeyInstance.settings.set(DEVICE_TARGET_POWER_CONFIGS, { [ID]: { enabled: true, preset: 'ev_charger_3_phase' } });
+    const app = createApp();
+    const events: LoggedEvent[] = [];
+    app.log = recordingLog(events, app.log.bind(app));
+    await app.onInit();
+    await vi.advanceTimersByTimeAsync(900_000);
+
+    const writesBeforeChange = simulation.targetWrites().length;
+    const eventsBeforeChange = events.length;
+    simulation.changeCurrent(32);
+    for (let i = 0; i < 180 && simulation.targetWrites().length === writesBeforeChange; i += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(events.slice(eventsBeforeChange)).toContainEqual(expect.objectContaining({
+      event: 'native_stepped_load_report_changed', reportedStepId: '32a',
+    }));
+    expect(simulation.targetWrites()).toHaveLength(writesBeforeChange + 1);
+    expect(charger.getActualCapabilityValue('measure_current')).toBe(32);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(simulation.targetWrites()).toHaveLength(writesBeforeChange + 1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(charger.getActualCapabilityValue('measure_current')).toBe(simulation.maxA());
+    expect(simulation.maxA()).toBeLessThan(32);
+  });
+
+  it('2.x SDK model: resumes before rejecting 0 A when there is no saved target', async () => {
+    const charger = await buildPausedWallboxTargetPower(16);
+    const simulation = simulateWallboxTargetPower(charger, 16, 3);
+
+    await expect(mockHomeyInstance.api.put(pathFor('evcharger_charging'), { value: true }))
+      .rejects.toThrow('Charging current outside range');
+    expect(simulation.paused()).toBe(false);
+    expect(simulation.maxA()).toBe(16);
+  });
+
+  it('2.x SDK model: keeps the default range after a failed first poll until the app restarts', async () => {
+    const charger = await buildPausedWallboxTargetPower(16);
+    const simulation = simulateWallboxTargetPower(charger, 16, 3);
+    simulation.startApp('failed');
+    const readMaximum = () => (
+      charger.toHomeyApiDevice().capabilitiesObj as Record<string, { max?: number }>
+    ).target_power?.max;
+    expect(readMaximum()).toBe(22_000);
+    simulation.poll();
+    expect(readMaximum()).toBe(22_000);
+    simulation.startApp('success');
+    expect(readMaximum()).toBe(MAX_AVAILABLE_A * 230);
+  });
+
+  it('2.x: a rejected login keeps the charger unavailable until the app restarts', async () => {
+    const charger = await buildPausedWallboxTargetPower(16);
+    const simulation = simulateWallboxTargetPower(charger, 16, 3);
+    simulation.startApp('login_rejected');
+    configureRuntime(10_000);
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(simulation.switchWrites()).toEqual([]);
+    expect(simulation.targetWrites()).toEqual([]);
+
+    simulation.startApp('success');
+    await vi.advanceTimersByTimeAsync(900_000);
+    expect(simulation.switchWrites().filter(Boolean)).toEqual([true]);
   });
 });

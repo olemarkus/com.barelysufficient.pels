@@ -11,23 +11,22 @@
  * Before 2.0.0 the charging current has no capability: the app's
  * `change_ampere` card sets the charger's maximum charging current in the
  * Wallbox cloud. From 2.0.0 the app declares `target_power`, the current times
- * 230 W whatever the charger's phases, and applies it at the next start when
- * written while paused; it starts from 0 A when the value was never written,
- * so PELS writes the current before it resumes.
+ * 230 W whatever the charger's phases. A current-only write applies while
+ * Charging. While Paused or Waiting the app holds it for an explicit start.
+ * PELS prepares a nonzero target before resuming because 0 A is rejected.
  *
  * The app reports no phases, so PELS reads its `target_power` (value and
  * declared range) as three-phase watts: 690 W per amp. A three-phase charger
  * is then planned at its real draw, and a one-phase one is over-estimated
  * rather than under-estimated until the owner picks an EV phase preset, whose
  * ladder then plans in its own phase watts. Every write goes back to the app
- * as amps times 230 W. Either way the app's poll
- * publishes the configured maximum on `measure_current`. That is the cloud's
- * answer, not proof the charger applied it, accepted as Futurehome's saved
- * limit is; it reaches PELS as the charger's current reading.
+ * as amps times 230 W. While Charging, PELS confirms the step from the
+ * configured maximum published by the app on `measure_current`. While
+ * Paused or Waiting, the stored target is the prepared step.
  */
-import type { DeviceAdapter, DeviceEvOverlay, SwitchWrite } from '../deviceAdapter';
+import type { CapabilityUpdate, DeviceAdapter, DeviceEvOverlay, SwitchWrite } from '../deviceAdapter';
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
-import type { DeviceCapabilityMap } from '../managerControl';
+import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
@@ -43,6 +42,7 @@ const RUNNING_STATUSES = new Set(['Charging', 'Waiting']);
 const APP_WATTS_PER_AMP = 230;
 /** PELS reads that unit as three-phase watts while the owner has chosen no phase preset. */
 const READ_PHASES = 3;
+const MIN_CHARGING_CURRENT_A = 6;
 const READ_WATTS_PER_AMP = APP_WATTS_PER_AMP * READ_PHASES;
 
 function isWallbox(device: HomeyDeviceLike): boolean {
@@ -69,7 +69,7 @@ function withThreePhaseTargetPower(values: DeviceCapabilityMap): DeviceCapabilit
   const target = values.target_power;
   if (!target) return values;
   return { ...values, target_power: { ...target,
-    value: readTargetW(target.value),
+    ...readTargetStep(values),
     ...(target.min === undefined ? {} : { min: readTargetW(target.min) as number }),
     ...(target.max === undefined ? {} : { max: readTargetW(target.max) as number }),
     ...(target.step === undefined ? {} : { step: readTargetW(target.step) as number }),
@@ -78,7 +78,31 @@ function withThreePhaseTargetPower(values: DeviceCapabilityMap): DeviceCapabilit
   } };
 }
 
-function readCurrentA(value: unknown): number | undefined {
+/** Both snapshot and live step reports use three-phase watts before a preset is applied. */
+function readTargetStep(values: DeviceCapabilityMap): Pick<DeviceCapabilityMap[string], 'value' | 'lastUpdated'> {
+  const status = values[STATUS_CAPABILITY];
+  const targetW = readNonnegativeNumber(values.target_power?.value);
+  const charging = status?.value === 'Charging';
+  const source = charging ? values[CONFIGURED_CURRENT_CAPABILITY] : values.target_power;
+  const reading = readNonnegativeNumber(source?.value);
+  // A charger started outside PELS can be charging without a target. Until a
+  // target is prepared, its current must not satisfy the next start's preflight.
+  const watts = targetW === undefined ? undefined : toPlanningWatts(charging, reading);
+  const statusAt = toCapabilityTimestampMs(status?.lastUpdated);
+  const sourceAt = toCapabilityTimestampMs(source?.lastUpdated);
+  return {
+    value: watts,
+    // A status change can select a different source with an unchanged value.
+    lastUpdated: Math.max(statusAt ?? 0, sourceAt ?? 0) || undefined,
+  };
+}
+
+function toPlanningWatts(charging: boolean, reading: number | undefined): number | undefined {
+  if (reading === undefined || (charging && reading < MIN_CHARGING_CURRENT_A)) return undefined;
+  return reading * (charging ? READ_WATTS_PER_AMP : READ_PHASES);
+}
+
+function readNonnegativeNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
@@ -87,7 +111,7 @@ function withWallboxObservation(values: DeviceCapabilityMap): DeviceCapabilityMa
   const status = values[STATUS_CAPABILITY];
   const charging = values.evcharger_charging;
   const configured = values[CONFIGURED_CURRENT_CAPABILITY];
-  const currentA = readCurrentA(configured?.value);
+  const currentA = readNonnegativeNumber(configured?.value);
   return {
     ...values,
     ...(charging !== undefined && typeof status?.value === 'string' ? {
@@ -105,8 +129,7 @@ function wallboxOverlay(device: HomeyDeviceLike, capabilities: string[], values:
   const observed = withWallboxObservation(values);
   return {
     kind: 'adapted', capabilities, capabilityObj: targetPower ? withThreePhaseTargetPower(observed) : observed,
-    // A start applies the kept target, or 0 A when none was ever written:
-    // prepare the current before resuming.
+    // Prepare the target before starting so the app does not attempt 0 A.
     controlAdapter: targetPower
       ? { kind: 'capability_adapter', activationRequired: false, activationAvailable: false,
         activationEnabled: true, activationOrder: 'current_before_start' }
@@ -115,16 +138,35 @@ function wallboxOverlay(device: HomeyDeviceLike, capabilities: string[], values:
   };
 }
 
-const normalizeObservation = whileBuiltInControlEnabled((_snapshot, capabilityId, value) => {
+function normalizeObservation(capabilityId: string, value: unknown): CapabilityUpdate[] {
   // The app's switch says "charging now", not whether PELS lets the session run.
   if (capabilityId === 'evcharger_charging') return [];
   if (capabilityId === STATUS_CAPABILITY && typeof value === 'string') {
     return [{ capabilityId, value }, { capabilityId: 'evcharger_charging', value: RUNNING_STATUSES.has(value) }];
   }
-  const currentA = capabilityId === CONFIGURED_CURRENT_CAPABILITY ? readCurrentA(value) : undefined;
+  const currentA = capabilityId === CONFIGURED_CURRENT_CAPABILITY ? readNonnegativeNumber(value) : undefined;
   return currentA === undefined ? [{ capabilityId, value }]
     : [{ capabilityId, value }, { capabilityId: INSTALLATION_CURRENT, value: currentA }];
-});
+}
+
+const normalizeLegacyObservation = whileBuiltInControlEnabled((_snapshot, capabilityId, value) => (
+  normalizeObservation(capabilityId, value)
+));
+
+function normalizeTargetPowerObservation(
+  capabilityId: string, value: unknown, values: DeviceCapabilityMap,
+): CapabilityUpdate[] {
+  // Transport has already accepted the source report into this raw map.
+  const charging = values[STATUS_CAPABILITY]?.value === 'Charging';
+  if (capabilityId === 'target_power' && charging) return [];
+  const updates = capabilityId === 'target_power' ? [] : normalizeObservation(capabilityId, value);
+  const readsStep = capabilityId === STATUS_CAPABILITY && typeof value === 'string'
+    || capabilityId === CONFIGURED_CURRENT_CAPABILITY && charging && readNonnegativeNumber(value) !== undefined
+    || capabilityId === 'target_power' && readNonnegativeNumber(value) !== undefined;
+  if (!readsStep) return updates;
+  const target = readTargetStep(values);
+  return target.value === undefined ? updates : [...updates, { capabilityId: 'target_power', value: target.value }];
+}
 
 export const wallboxAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
@@ -132,6 +174,12 @@ export const wallboxAdapter: DeviceAdapter = {
   matchesCapabilities: (capabilities) => capabilities.includes(STATUS_CAPABILITY)
     && capabilities.includes('locked') && capabilities.includes('evcharger_charging'),
   overlay: wallboxOverlay,
+  readRules: () => ({
+    [STATUS_CAPABILITY]: 'string',
+    [CONFIGURED_CURRENT_CAPABILITY]: (value) => readNonnegativeNumber(value) !== undefined,
+  }),
+  // A stored write cannot replace the current the charger reports.
+  readBackAfterWrite: false,
   // A phase preset plans the read amps in its own phase watts.
   targetPowerReading: (_device, config, value) => {
     const phases = resolveTargetPowerPresetPhaseCount(config.preset);
@@ -144,11 +192,13 @@ export const wallboxAdapter: DeviceAdapter = {
     const amps = step.planningCurrentA ?? ampsFromReadW(command.value);
     return { ...command, value: Math.round(amps * APP_WATTS_PER_AMP) };
   },
-  normalize: (snapshot, capabilityId, value, device) => (
-    capabilityId === 'target_power' && hasTargetPower(device.capabilities, device.capabilitiesObj)
-      ? [{ capabilityId, value: readTargetW(value) }]
-      : normalizeObservation(snapshot, capabilityId, value, device)
-  ),
+  normalize: (snapshot, capabilityId, value, device) => {
+    const nativeTarget = hasTargetPower(device.capabilities, device.capabilitiesObj);
+    if (nativeTarget && (capabilityId === 'target_power' || snapshot.controlAdapter?.activationEnabled)) {
+      return normalizeTargetPowerObservation(capabilityId, value, device.capabilitiesObj as DeviceCapabilityMap);
+    }
+    return normalizeLegacyObservation(snapshot, capabilityId, value, device);
+  },
   // Read from the status, the switch is no observation of PELS's own write.
   switchWrite: (snapshot, request): SwitchWrite => {
     const plain = standardDeviceAdapter.switchWrite(snapshot, request);
