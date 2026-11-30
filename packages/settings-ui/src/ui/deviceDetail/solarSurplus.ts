@@ -1,7 +1,6 @@
 import { supportsTemperatureAdjustments, temperatureAdjustmentGateHint } from './temperaturePolicy.ts';
 import { POWER_READING_REMEDY } from '../deviceControlAvailability.ts';
 import {
-  deviceDetailDumpLoadDisabledHint,
   deviceDetailDumpLoadOpt,
   deviceDetailDumpLoadPowerLimitHint,
   deviceDetailDumpLoadRow,
@@ -25,8 +24,7 @@ import { findLatestDevice,
   resolveSurplusControlAvailable,
   resolveManagedState,
   state,
-  defaultPriceOptimizationConfig,
-  hasActiveDeadlineObjective } from '../state.ts';
+  defaultPriceOptimizationConfig } from '../state.ts';
 import { savePriceOptimizationPatch, SURPLUS_ONLY_PRICE_OPTIMIZATION_CONFIG } from './priceOptimizationPatch.ts';
 import { resolveDeviceDetailControlMode } from '../deviceKind.ts';
 import { resolveDeviceDetailControlState } from './controlState.ts';
@@ -183,8 +181,6 @@ export const initDeviceDetailSurplusOptHandlers = (params: {
 // `canManageDevice` is fixed here for the new section; the pre-existing
 // temperature gating is deliberately left unchanged in this PR).
 
-const hasActiveSmartTask = (deviceId: string): boolean => hasActiveDeadlineObjective(deviceId);
-
 // Device-shape candidacy WITHOUT the solar-presence gate: managed,
 // power-limit-controllable binary device, not temperature/stepped/EV. Mirrors the
 // runtime `resolveSurplusOnlyPosture` (which likewise never checks solar presence —
@@ -220,21 +216,15 @@ const isPowerLimitControlOn = (deviceId: string): boolean => state.controllableM
  * is a fresh candidate (shape-valid AND the home has solar) OR is ALREADY opted
  * in — so the opt-OUT stays reachable even if the solar device later disappears.
  * The switch reflects the persisted `surplusWilling`, and is disabled — with a
- * visible "why" hint — while EITHER the device's Power-limit control is off (the
- * posture would be inert at runtime; recourse is right above in the same cluster)
- * OR the device has an active smart task (the schedule wins). Byte-identical to
- * the pre-existing behaviour in the enabled case (power-limit on, no smart task).
+ * visible "why" hint — while the device's Power-limit control is off (the
+ * posture would be inert at runtime; recourse is right above in the same
+ * cluster). A Smart task does not lock it: between the periods the task books,
+ * the device keeps running on surplus (owner ruling 2026-11-17).
  */
-// Resolve + apply the enabled switch's disabled state and the two "why" hints.
-// Power-limit-off is the more fundamental blocker, so its hint wins when both apply.
 const applyDumpLoadDisabledState = (deviceId: string): void => {
   const powerLimitOff = !isPowerLimitControlOn(deviceId);
-  const disabledBySmartTask = hasActiveSmartTask(deviceId);
-  if (deviceDetailDumpLoadOpt) deviceDetailDumpLoadOpt.disabled = powerLimitOff || disabledBySmartTask;
+  if (deviceDetailDumpLoadOpt) deviceDetailDumpLoadOpt.disabled = powerLimitOff;
   if (deviceDetailDumpLoadPowerLimitHint) deviceDetailDumpLoadPowerLimitHint.hidden = !powerLimitOff;
-  if (deviceDetailDumpLoadDisabledHint) {
-    deviceDetailDumpLoadDisabledHint.hidden = !(disabledBySmartTask && !powerLimitOff);
-  }
 };
 
 const hideDumpLoadRow = (): void => {
@@ -242,7 +232,6 @@ const hideDumpLoadRow = (): void => {
     deviceDetailDumpLoadOpt.selected = false;
     deviceDetailDumpLoadOpt.disabled = true;
   }
-  if (deviceDetailDumpLoadDisabledHint) deviceDetailDumpLoadDisabledHint.hidden = true;
   if (deviceDetailDumpLoadPowerLimitHint) deviceDetailDumpLoadPowerLimitHint.hidden = true;
 };
 

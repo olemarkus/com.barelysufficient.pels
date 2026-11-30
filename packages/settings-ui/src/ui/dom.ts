@@ -255,7 +255,6 @@ export const deviceDetailSurplusDelta = document.querySelector(
 ) as MdFilledTextFieldElement;
 export const deviceDetailDumpLoadRow = qs('#device-detail-dump-load-row');
 export const deviceDetailDumpLoadOpt = document.querySelector('#device-detail-dump-load-opt') as MdSwitchElement;
-export const deviceDetailDumpLoadDisabledHint = qs('#device-detail-dump-load-disabled-hint');
 export const deviceDetailDumpLoadPowerLimitHint = qs('#device-detail-dump-load-power-limit-hint');
 export const deviceDetailSurplusTrackRow = qs('#device-detail-surplus-track-row');
 export const deviceDetailSolarPendingHint = qs('#device-detail-solar-pending-hint');
@@ -265,7 +264,6 @@ export const deviceDetailSurplusTrackOpt = document.querySelector(
 export const deviceDetailSurplusTrackLabel = qs('#device-detail-surplus-track-label');
 export const deviceDetailSurplusTrackSmartTaskNote = qs('#device-detail-surplus-track-smart-task-note');
 export const deviceDetailSurplusTrackHint = qs('#device-detail-surplus-track-hint');
-export const deviceDetailSurplusTrackDisabledHint = qs('#device-detail-surplus-track-disabled-hint');
 export const deviceDetailSurplusTrackPowerLimitHint
   = qs('#device-detail-surplus-track-power-limit-hint');
 export const deviceDetailShedAction = document.querySelector('#device-detail-overshoot') as MdFilledSelectElement;
