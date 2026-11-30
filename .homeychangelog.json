@@ -925,5 +925,8 @@
   },
   "3.53.6": {
     "en": "An on/off heater on a relay can now run as a thermostat using a room temperature sensor. A thermostat that reports no power reading can be turned off as a last resort. When the temperature changes outside PELS, a thermostat can now Keep until the next change: PELS keeps your setpoint until the next price level, mode change or Smart task.\n\nWhen a car stops its own charging session, the Smart task now says the car stopped instead of blaming PELS. The settings page logs more detail when a Homey call fails, to help with support reports."
+  },
+  "3.53.7": {
+    "en": "A Wallbox 2.x charger now resumes even when its target power was never set, and PELS plans its current in three-phase watts. A Marstek Venus battery reports its power from its AC ports when the app gives none, with the port readings decoded correctly.\n\nThe solar-surplus switches stay usable while a Smart task runs. Diagnostics reports now include the battery's plan and the export price."
   }
 }
