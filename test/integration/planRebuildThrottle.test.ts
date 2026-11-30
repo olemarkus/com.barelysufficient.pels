@@ -38,9 +38,10 @@ const SHORTFALL_THRESHOLD_KW = 4.961;
 // Capacity limit off, the 3.135 kW grid target of a 3.3 kW limit — and there is
 // no shortfall threshold (`resolveShortfallThresholdKw`).
 const GRID_LIMIT_KW = 3.3;
+const gridImportCeiling = { kind: 'on', limitKw: GRID_LIMIT_KW, source: 'grid_import_limit' } as const;
 const gridSample = (currentPowerW: number, posture: Partial<ThrottleSampleForTest> = {}): ThrottleSampleForTest => ({
   currentPowerW,
-  gridImportLimitKw: GRID_LIMIT_KW,
+  gridImportCeiling,
   powerLimitKw: gridImportTargetKw(GRID_LIMIT_KW),
   shortfallThresholdKw: null,
   ...posture,
@@ -77,7 +78,29 @@ describe('PlanRebuildThrottle — rebuild gates', () => {
       lastRebuild: { msAgo: 20_000, reading: gridSample(2600) },
     });
     await sampleThrottle(throttle, gridSample(4600, { unactionable: true }));
-    expect(rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('grid_import_pressure');
+    expect(rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('grid_import_pressure', { sampleGridImportCeiling: gridImportCeiling });
+  });
+
+  it('logs the ceiling from the latest coalesced pressure sample', async () => {
+    const rebuildPlanFromCache = vi.fn().mockResolvedValue(unchangedRebuildOutcome());
+    const { throttle } = await createTestPlanRebuildThrottle({
+      rebuildPlanFromCache,
+      lastRebuild: { msAgo: 0, reading: gridSample(2600) },
+    });
+
+    const fuseCeiling = { kind: 'on', limitKw: 2.99, source: 'main_fuse' } as const;
+    const first = sampleThrottle(throttle, gridSample(4600, { unactionable: true }));
+    const second = sampleThrottle(throttle, gridSample(4800, {
+      gridImportCeiling: fuseCeiling,
+      powerLimitKw: gridImportTargetKw(fuseCeiling.limitKw),
+      unactionable: true,
+    }));
+    expect(rebuildPlanFromCache).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await Promise.all([first, second]);
+    expect(rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('grid_import_pressure', {
+      sampleGridImportCeiling: fuseCeiling,
+    });
   });
 
   it('rebuilds on a phase over the fuse while the net sits calm', async () => {
@@ -1396,7 +1419,7 @@ describe('PlanRebuildThrottle — a grid import breach', () => {
       lastRebuild: { msAgo: 20_000, reading: gridSample(2600) },
     });
     await sampleThrottle(throttle, gridSample(4600));
-    expect(rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('grid_import_pressure');
+    expect(rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('grid_import_pressure', { sampleGridImportCeiling: gridImportCeiling });
 
     // The no-op armed a 15 s backoff. The same breach, and one worse by less than
     // the 1 W tolerance, wait it out.
@@ -1410,7 +1433,7 @@ describe('PlanRebuildThrottle — a grid import breach', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     await sampleThrottle(throttle, gridSample(4600));
     expect(rebuildPlanFromCache).toHaveBeenCalledTimes(2);
-    expect(rebuildPlanFromCache).toHaveBeenLastCalledWith('grid_import_pressure');
+    expect(rebuildPlanFromCache).toHaveBeenLastCalledWith('grid_import_pressure', { sampleGridImportCeiling: gridImportCeiling });
   });
 
   it('rebuilds at once on a breach that worsens past the tolerance, inside the backoff', async () => {
@@ -1495,6 +1518,6 @@ describe('PlanRebuildThrottle — a grid import breach', () => {
     await vi.advanceTimersByTimeAsync(11_000);
     await pending;
     expect(rebuildPlanFromCache).toHaveBeenCalledTimes(2);
-    expect(rebuildPlanFromCache).toHaveBeenLastCalledWith('grid_import_pressure');
+    expect(rebuildPlanFromCache).toHaveBeenLastCalledWith('grid_import_pressure', { sampleGridImportCeiling: gridImportCeiling });
   });
 });

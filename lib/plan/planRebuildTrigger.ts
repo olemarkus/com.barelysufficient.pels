@@ -1,3 +1,5 @@
+import type { ActiveGridImportCeiling } from '../power/gridImportCeiling';
+
 /**
  * The complete set of things that may cause PELS to re-decide.
  *
@@ -111,6 +113,8 @@ export type PlanRebuildRequestOptions = {
    * else. No decision, counter, or gate reads it.
    */
   detail?: string;
+  /** The whole-home ceiling applied to the triggering meter sample, for logging. */
+  sampleGridImportCeiling?: ActiveGridImportCeiling;
   shouldAbort?: () => boolean;
   onAbort?: () => void;
 };

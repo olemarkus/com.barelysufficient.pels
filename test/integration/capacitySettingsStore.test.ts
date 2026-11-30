@@ -32,12 +32,22 @@ const resolvedValue = (read: CapacityScalarSettingsRead): CapacityScalarSettings
 };
 
 describe('createCapacitySettingsStore', () => {
-  it('enforces the main fuse total through the grid import limit', () => {
+  it.each([
+    [null, 17.25, 'main_fuse'],
+    [10, 10, 'grid_import_limit'],
+    [20, 17.25, 'main_fuse'],
+    [17.25, 17.25, 'both'],
+  ])('attributes the effective ceiling with configured grid limit %s', (configuredKw, limitKw, source) => {
     const settings = new MockSettings();
     settings.set(MAIN_FUSE_SUPPLY, 'three_phase_neutral');
     settings.set(MAIN_FUSE_AMPS, 25);
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
-    expect(resolvedValue(store.read()).gridImportLimitKw).toBe(17.25);
+    if (configuredKw !== null) {
+      settings.set(GRID_IMPORT_ENABLED, true);
+      settings.set(GRID_IMPORT_LIMIT_KW, configuredKw);
+    }
+    expect(resolvedValue(store.read()).gridImportLimitKw).toBe(limitKw);
+    expect(store.gridImportCeiling()).toEqual({ kind: 'on', limitKw, source });
   });
 
   it('keeps the last accepted main fuse across a malformed read', () => {
@@ -51,6 +61,7 @@ describe('createCapacitySettingsStore', () => {
     expect(read.state).toBe('retained');
     if (read.state === 'unavailable') throw new Error('expected a value');
     expect(read.value.gridImportLimitKw).toBe(17.25);
+    expect(store.gridImportCeiling()).toEqual({ kind: 'on', limitKw: 17.25, source: 'main_fuse' });
   });
 
   it('supports grid control independently of settlement capacity', () => {
@@ -60,6 +71,7 @@ describe('createCapacitySettingsStore', () => {
     settings.set(GRID_IMPORT_LIMIT_KW, 3.3);
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
     expect(resolvedValue(store.read())).toMatchObject({ capacityEnabled: false, gridImportLimitKw: 3.3 });
+    expect(store.gridImportCeiling()).toEqual({ kind: 'on', limitKw: 3.3, source: 'grid_import_limit' });
   });
 
   // At boot nothing has been accepted, and the caller's last-good is the app's
@@ -69,7 +81,9 @@ describe('createCapacitySettingsStore', () => {
     const settings = new MockSettings();
     settings.set(GRID_IMPORT_ENABLED, true);
     settings.set(GRID_IMPORT_LIMIT_KW, value);
-    expect(createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback).read()).toEqual({ state: 'unavailable' });
+    const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
+    expect(store.read()).toEqual({ state: 'unavailable' });
+    expect(store.gridImportCeiling()).toEqual({ kind: 'off' });
   });
 
   it('rejects a malformed Capacity limit switch, and a switch on without a threshold, at boot', () => {

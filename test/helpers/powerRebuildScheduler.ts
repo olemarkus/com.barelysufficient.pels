@@ -1,8 +1,9 @@
 import { vi, type MockInstance } from 'vitest';
+import type { GridImportCeiling } from '../../lib/power/gridImportCeiling';
 import type CapacityGuard from '../../lib/power/capacityGuard';
 import type { RebuildOutcome } from '../../lib/plan/rebuildScheduler/policy';
 import { PlanRebuildScheduler } from '../../lib/plan/rebuildScheduler/scheduler';
-import { PlanRebuildThrottle } from '../../lib/plan/rebuildScheduler/throttle';
+import { PlanRebuildThrottle, type PlanRebuildThrottleDeps } from '../../lib/plan/rebuildScheduler/throttle';
 import { createTestCapacityGuard, planVerdictSummaryFixture } from './createTestCapacityGuard';
 
 /**
@@ -36,7 +37,7 @@ export type ThrottleSampleForTest = {
   limitKw?: number;
   /** Defaults to `limitKw`. */
   powerLimitKw?: number | null;
-  gridImportLimitKw?: number | null;
+  gridImportCeiling?: GridImportCeiling;
   /** Defaults to `limitKw`. */
   shortfallThresholdKw?: number | null;
   phaseDeficitKw?: number;
@@ -54,7 +55,7 @@ export const sampleThrottle = (
   const limitKw = sample.limitKw ?? 10;
   return throttle.onSample(
     {
-      gridImportLimitKw: sample.gridImportLimitKw ?? null,
+      gridImportCeiling: sample.gridImportCeiling ?? { kind: 'off' },
       currentPowerW: sample.currentPowerW,
       totalKw: sample.totalKw ?? sample.currentPowerW / 1000,
       limitKw,
@@ -118,7 +119,7 @@ export const createGuardInShortfall = async (
  * reading the throttle handed it without stubbing the guard away.
  */
 export const createTestPlanRebuildThrottle = async (params: {
-  rebuildPlanFromCache: (reason?: string) => Promise<RebuildOutcome>;
+  rebuildPlanFromCache: PlanRebuildThrottleDeps['rebuildPlanFromCache'];
   getNowMs?: () => number;
   logError?: (error: Error) => void;
   capacityGuard?: CapacityGuard;
@@ -133,8 +134,8 @@ export const createTestPlanRebuildThrottle = async (params: {
     getCapacityGuard: () => guard,
     getNowMs,
     getWallClockMs: Date.now,
-    rebuildPlanFromCache: (trigger) => (
-      priming ? Promise.resolve(unchangedRebuildOutcome()) : params.rebuildPlanFromCache(trigger)
+    rebuildPlanFromCache: (...args) => (
+      priming ? Promise.resolve(unchangedRebuildOutcome()) : params.rebuildPlanFromCache(...args)
     ),
   });
   const scheduler: PlanRebuildScheduler = createTestPlanRebuildScheduler({

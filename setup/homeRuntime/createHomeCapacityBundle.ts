@@ -274,7 +274,7 @@ function createBundleSamplePipeline(
     ctx.timers,
     timerKey,
     () => guard,
-    (trigger) => planService.rebuildPlanFromCache(trigger),
+    (trigger, options) => planService.rebuildPlanFromCache(trigger, options),
     () => ctx.getStructuredLogger('plan'),
   );
   const pipeline = createHomePowerPipeline({
@@ -288,6 +288,7 @@ function createBundleSamplePipeline(
     savePowerTracker: tracker.save,
     getPowerTracker: tracker.getState,
     getHeldPowerLimits: scope.getCapacitySettings,
+    getGridImportCeiling: () => ({ kind: 'off' }),
     getCapacityGuard: () => guard,
     // A meter area's meter is not the whole-home meter, so this area has no
     // identity to publish into membership's sampled-meter ownership fence —

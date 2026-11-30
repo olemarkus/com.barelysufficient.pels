@@ -141,6 +141,9 @@ boot `console.error` (`setup/api/defineRoutes.ts`) is the one exemption, by name
   counted twice; the executor owns the `outcome_unknown` line.
 - `restore_command_skipped`
 - `device_snapshot_refresh_completed`
+- `plan_rebuild_completed` includes `sampleGridImportCeiling` when the triggering meter sample
+  had a whole-home ceiling. Its `limitKw` is the effective ceiling before the automatic margin,
+  and `source` is `grid_import_limit`, `main_fuse`, or `both` when the settings tie.
 - `periodic_status`
 - `daily_budget_periodic_status`
 - `capacity_overshoot_escalation_blocked`

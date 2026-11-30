@@ -341,6 +341,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       readHardCapConfiguration: () => ({ state: 'resolved', configured: true }),
       noteWrite: () => false,
       mainFuse: () => ({ kind: 'off' }),
+      gridImportCeiling: () => ({ kind: 'off' }),
     },
     getCapacityScalars: () => ({ ...capacitySettings, dryRun: capacityDryRun, followMonthPeak: false }),
     getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),

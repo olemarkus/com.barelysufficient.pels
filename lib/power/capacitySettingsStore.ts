@@ -76,9 +76,9 @@ import {
 } from '../../packages/shared-domain/src/settings/capacityFollowMonthPeak';
 import {
   MAIN_FUSE_OFF,
-  effectiveGridImportLimitKw,
   resolveMainFuseSetting,
 } from '../../packages/shared-domain/src/settings/mainFuse';
+import { resolveGridImportCeiling, type GridImportCeiling } from './gridImportCeiling';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
@@ -244,6 +244,8 @@ export type CapacitySettingsStore = {
   readHardCapConfiguration(): SettingsUiHardCapConfigurationRead;
   /** The main fuse this store last accepted; off before any read. */
   mainFuse(): MainFuse;
+  /** The whole-home grid ceiling from the same accepted settings as the installed scalars. */
+  gridImportCeiling(): GridImportCeiling;
 };
 
 const CAPACITY_SCALAR_KEYS: ReadonlySet<string> = new Set([
@@ -278,7 +280,13 @@ export function createCapacitySettingsStore(
   // When the open malformed-read window started; null while every carried field
   // reads well-formed, or after an explicit write until the next malformed read.
   let malformedSinceMs: number | null = null;
+  const gridImportCeiling = (): GridImportCeiling => {
+    const { gridImportLimitKw, mainFuse } = accepted;
+    if (gridImportLimitKw.state === 'none' || mainFuse.state === 'none') return { kind: 'off' };
+    return resolveGridImportCeiling(gridImportLimitKw.value, mainFuse.value);
+  };
   return {
+    gridImportCeiling,
     mainFuse: () => (accepted.mainFuse.state === 'accepted' ? accepted.mainFuse.value : { kind: 'off' }),
     readHardCapConfiguration(): SettingsUiHardCapConfigurationRead {
       try {
@@ -327,9 +335,10 @@ export function createCapacitySettingsStore(
           return { state: 'unavailable' };
         }
         accepted = { capacityEnabled, gridImportLimitKw, mainFuse, periodMinutes, followMonthPeak };
+        const ceiling = gridImportCeiling();
         const value: CapacityScalarSettings = {
           capacityEnabled: capacityEnabled.value,
-          gridImportLimitKw: effectiveGridImportLimitKw(gridImportLimitKw.value, mainFuse.value),
+          gridImportLimitKw: ceiling.kind === 'on' ? ceiling.limitKw : null,
           limitKw: isFiniteNumber(limit) ? limit : fallback.limitKw,
           marginKw: isFiniteNumber(margin) ? margin : fallback.marginKw,
           dryRun: typeof dryRun === 'boolean' ? dryRun : fallback.dryRun,

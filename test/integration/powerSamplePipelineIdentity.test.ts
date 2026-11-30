@@ -61,6 +61,7 @@ const buildPipeline = (
     getPowerTracker: () => powerTracker,
     getCapacityGuard: () => capacityGuard,
     getHeldPowerLimits: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5, periodMinutes }),
+    getGridImportCeiling: () => ({ kind: 'off' }),
     getTimeZone: () => 'UTC',
     getPlanEngine: () => ({
       computeShortfallThreshold: () => 10,

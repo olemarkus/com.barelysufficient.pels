@@ -7,7 +7,7 @@ import { cleanupApps, createApp } from '../utils/appTestUtils';
 import {
   CAPACITY_DRY_RUN, CAPACITY_ENABLED, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES, GRID_IMPORT_ENABLED, GRID_IMPORT_LIMIT_KW,
-  CONTROLLABLE_DEVICES, MANAGED_DEVICES, OPERATING_MODE_SETTING, OVERSHOOT_BEHAVIORS,
+  CONTROLLABLE_DEVICES, MAIN_FUSE_AMPS, MAIN_FUSE_SUPPLY, MANAGED_DEVICES, OPERATING_MODE_SETTING, OVERSHOOT_BEHAVIORS,
 } from '../../lib/utils/settingsKeys';
 
 const poll = async (): Promise<void> => {
@@ -17,7 +17,7 @@ const poll = async (): Promise<void> => {
 
 // Only Homey reads, writes and the clock are mocked. The actual measurement,
 // planner, executor and command-confirmation path run together.
-const boot = async (capacityEnabled = false, gridEnabled = true, simulating = false) => {
+const boot = async (capacityEnabled = false, gridEnabled = true, simulating = false, fuseAmps?: number) => {
   const ev = new MockDevice('flex', 'Flexible load', ['onoff', 'measure_power', 'meter_power'], 'socket');
   const heater = new MockDevice('heater', 'Water heater', ['onoff', 'measure_power', 'meter_power'], 'socket');
   for (const [device, powerW] of [[ev, 1400], [heater, 800]] as const) {
@@ -35,6 +35,10 @@ const boot = async (capacityEnabled = false, gridEnabled = true, simulating = fa
   settings.set(CAPACITY_MARGIN_KW, 0.2);
   settings.set(GRID_IMPORT_ENABLED, gridEnabled);
   settings.set(GRID_IMPORT_LIMIT_KW, 3.3);
+  if (fuseAmps !== undefined) {
+    settings.set(MAIN_FUSE_SUPPLY, 'one_phase');
+    settings.set(MAIN_FUSE_AMPS, fuseAmps);
+  }
   settings.set(CAPACITY_DRY_RUN, simulating);
   settings.set(OPERATING_MODE_SETTING, 'Home');
   settings.set(CONTROLLABLE_DEVICES, { flex: true, heater: true });
@@ -98,6 +102,20 @@ describe('grid import control through Homey', () => {
     await cleanupApps();
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it.each([
+    [true, undefined, 'grid_import_limit', 3.3],
+    [false, 15, 'main_fuse', 3.45],
+  ] as const)('attributes whole-home pressure in the rebuild log to %s / %s', async (gridEnabled, fuseAmps, source, limitKw) => {
+    const home = await boot(false, gridEnabled, false, fuseAmps);
+    home.setBackground(2400);
+    await poll();
+    expect(home.records).toContainEqual(expect.objectContaining({
+      event: 'plan_rebuild_completed',
+      reasonCode: 'grid_import_pressure',
+      sampleGridImportCeiling: { kind: 'on', source, limitKw },
+    }));
   });
 
   it('reduces an oven spike at the next poll and restores gradually when the oven stops', async () => {

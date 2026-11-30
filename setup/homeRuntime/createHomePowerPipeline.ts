@@ -35,6 +35,7 @@ export type HomePowerPipelineDeps = Pick<PowerSamplePipelineDeps,
   | 'planRebuildThrottle'
   | 'getPowerTracker'
   | 'getHeldPowerLimits'
+  | 'getGridImportCeiling'
   | 'getCapacityGuard'
   | 'getOutdoorTemperatureC'
   | 'recordPvGenerationSample'
@@ -72,6 +73,7 @@ export function createHomePowerPipeline(deps: HomePowerPipelineDeps): PowerSampl
     ingestQueue: createSampleIngestQueue(),
     getPowerTracker: deps.getPowerTracker,
     getHeldPowerLimits: deps.getHeldPowerLimits,
+    getGridImportCeiling: deps.getGridImportCeiling,
     getTimeZone: ctx.getTimeZone,
     getCapacityGuard: deps.getCapacityGuard,
     getPlanEngine: deps.getPlanEngine,
