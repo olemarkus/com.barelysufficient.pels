@@ -1136,7 +1136,12 @@ export type HomeBatteryMeterModes = {
  *   evidence it landed.
  */
 export type HomeBatteryResponse =
-    | { kind: 'delivers_setpoint'; claimValue: string }
+    | {
+        kind: 'delivers_setpoint';
+        claimValue: string;
+        /** Declared mode the battery reports when PELS zeroes it during hand-back. */
+        releaseZeroMode?: string;
+    }
     | { kind: 'follows_meter'; modes: HomeBatteryMeterModes };
 
 export type HomeBatteryControlSurface =

@@ -137,9 +137,16 @@ export function resolveBatteryControlSurface(
   if (candidates.length === 0) return { kind: 'observe_only', reason: 'no_claim_capability' };
   const claim = candidates.find((candidate) => candidate.values.includes(candidate.homeyValue));
   if (claim === undefined) return { kind: 'observe_only', reason: 'claim_value_missing' };
+  const { releaseZeroMode } = binding;
+  const hasReleaseZeroMode = releaseZeroMode !== undefined && binding.zeroSetpointW !== 0
+    && releaseZeroMode !== claim.homeyValue && claim.values.includes(releaseZeroMode);
   return {
     kind: 'setpoint',
-    response: { kind: 'delivers_setpoint', claimValue: claim.homeyValue },
+    response: {
+      kind: 'delivers_setpoint',
+      claimValue: claim.homeyValue,
+      ...(hasReleaseZeroMode ? { releaseZeroMode } : {}),
+    },
     claim: { capabilityId: claim.capabilityId, values: claim.values, rejection: claim.rejection },
     range,
   };

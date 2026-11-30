@@ -18,7 +18,6 @@ import type {
   SteppedLoadWrite, SteppedLoadStepRequestResult, TargetPowerControlClaimResult, TargetPowerControlClaimWrite,
 } from '../../ports/steppedLoadWrite';
 import type { StoragePowerCommand, StoragePowerWrite, StorageReleaseCommand } from '../../ports/storageCommand';
-import type { HomeBatteryControlSurface } from '../../../packages/contracts/src/types';
 import type { InverterControlBinding, InverterControlSurface } from '../../../packages/contracts/src/inverterControl';
 import { getDebugEmitter } from '../../logging/logger';
 import { incPerfCounter } from '../../utils/perfCounters';
@@ -43,7 +42,7 @@ import {
   toBatterySetpointCapabilityValue,
   toTargetPowerCapabilityValue,
 } from '../batteryControlWiring';
-import { isHomeBatterySnapshot } from './homeBatteryObservation';
+import { requireDrivableSurface, writeBatteryClaim, writeBatteryTarget } from './homeBatteryCapabilityWrites';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
 import type { NativeWiringRead } from './managerParseDevice';
 import type { TransportObservationState } from './transportObservationState';
@@ -71,25 +70,6 @@ function emitCapabilityWriteDebug(
         valueType: typeof value,
         writeValue: write.value,
     });
-}
-
-type DrivableSurface =Extract<HomeBatteryControlSurface, { kind: 'setpoint' } | { kind: 'app_actions' }>;
-
-/**
- * The surface a storage intent's writes are resolved from: a setpoint
- * surface, or the app's actions. A device that is not a home battery, or one
- * PELS can only observe, has no storage binding: the intent is refused, never
- * improvised.
- */
-function requireDrivableSurface(snapshot: TransportDeviceSnapshot | undefined, deviceId: string): DrivableSurface {
-    if (snapshot === undefined || !isHomeBatterySnapshot(snapshot)) {
-        throw new Error(`No home battery binding for device ${deviceId}`);
-    }
-    const surface = snapshot.homeBattery.controlSurface;
-    if (surface.kind === 'observe_only') {
-        throw new Error(`Home battery ${deviceId} is observe-only (${surface.reason})`);
-    }
-    return surface;
 }
 
 /**
@@ -312,44 +292,27 @@ export class DeviceWriteService {
     // PELS is not mistaken for one the battery's app rejected.
     if (!hasRestClient()) throw new Error('REST client not ready');
     const { response } = surface;
+    const writeCapability = (capabilityId: string, value: unknown) => this.setCapability(deviceId, capabilityId, value);
     if (response.kind === 'follows_meter') {
       // The mode is the command: one claim write, whatever the battery reports now.
       const setpointW = toTargetPowerCapabilityValue(command.setpointW, surface.range);
       const mode = meterModeFor(response.modes, setpointW);
-      const rejected = await this.writeClaim(deviceId, surface.claim.capabilityId, mode);
+      const rejected = await writeBatteryClaim(surface.claim.capabilityId, mode, writeCapability);
       return rejected ?? { kind: 'written', setpointW };
     }
     const binding = requireHomeBatteryBinding(this.snapshotStore, deviceId);
-    if (snapshot?.batteryClaim?.value !== response.claimValue) {
-      const rejected = await this.writeClaim(deviceId, surface.claim.capabilityId, response.claimValue);
+    const needsClaim = snapshot?.batteryClaim?.value !== response.claimValue;
+    if (needsClaim) {
+      const rejected = await writeBatteryClaim(surface.claim.capabilityId, response.claimValue, writeCapability);
       if (rejected !== undefined) return rejected;
     }
     const setpointW = toTargetPowerCapabilityValue(command.setpointW, surface.range);
-    await this.setCapability(
-      deviceId, HOME_BATTERY_SETPOINT_CAPABILITY_ID, toBatterySetpointCapabilityValue(binding, setpointW),
+    await writeBatteryTarget(
+      toBatterySetpointCapabilityValue(binding, setpointW),
+      needsClaim && response.releaseZeroMode !== undefined,
+      writeCapability,
     );
     return { kind: 'written', setpointW };
-  }
-
-  /**
-   * Write a battery's claim capability: `undefined` once written, or the
-   * rejection the battery's app answered. Only an answer is a rejection: an
-   * HTTP error status, which is how Homey returns a capability listener's
-   * throw (an app's own error comes back as HTTP 500, as myUplink's "Failed to
-   * change the settings." does). A timeout, a connection reset or an
-   * unreadable 2xx may have landed: its outcome is unknown, and it throws like
-   * any other failed write.
-   */
-  private async writeClaim(
-    deviceId: string, capabilityId: string, value: string,
-  ): Promise<Extract<StoragePowerWrite, { kind: 'claim_rejected' }> | undefined> {
-    try {
-      await this.setCapability(deviceId, capabilityId, value);
-      return undefined;
-    } catch (error) {
-      if (resolveHomeyHttpStatusCode(error) === undefined) throw error;
-      return { kind: 'claim_rejected', errorMessage: normalizeError(error).message };
-    }
   }
 
   /** Native solar production caps and their hand-back, without synthetic telemetry. */

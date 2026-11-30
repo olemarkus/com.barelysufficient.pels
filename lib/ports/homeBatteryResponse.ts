@@ -30,7 +30,10 @@ export const isPelsClaimValue = (response: HomeBatteryResponse, value: string): 
 
 /** Whether two responses describe the same control. */
 export const isSameResponse = (a: HomeBatteryResponse, b: HomeBatteryResponse): boolean => {
-  if (a.kind === 'delivers_setpoint') return b.kind === 'delivers_setpoint' && a.claimValue === b.claimValue;
+  if (a.kind === 'delivers_setpoint') {
+    return b.kind === 'delivers_setpoint'
+      && a.claimValue === b.claimValue && a.releaseZeroMode === b.releaseZeroMode;
+  }
   if (b.kind !== 'follows_meter') return false;
   const am = a.modes;
   const bm = b.modes;

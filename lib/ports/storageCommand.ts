@@ -61,9 +61,18 @@ export type StorageClaimRejected = { kind: 'claim_rejected'; errorMessage: strin
  * or the claim write the battery's app rejected (Homey answered it with an
  * HTTP error status). Any other failure (a setpoint write refused, a claim
  * write with no answer, whose outcome is unknown, no REST client yet) throws,
- * as every other write does.
+ * as every other write does. A binding that needs to recover from a failed
+ * setpoint after an accepted claim receives `SetpointAfterClaimError`.
  */
 export type StoragePowerWrite = { kind: 'written'; setpointW: number } | StorageClaimRejected;
+
+/** The claim was accepted before the setpoint failed and the binding needs a hand-back. */
+export class SetpointAfterClaimError extends Error {
+  constructor(cause: unknown) {
+    super('Storage setpoint failed after the claim was accepted', { cause });
+    this.name = 'SetpointAfterClaimError';
+  }
+}
 
 /**
  * The write seam as the battery owner sees it. The injected `Actuator`
