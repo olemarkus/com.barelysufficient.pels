@@ -11,6 +11,7 @@
  * helpers; the intent-queue serialization stays in `PlanService`.
  */
 import { randomUUID } from 'node:crypto';
+import type { ActiveGridImportCeiling } from '../power/gridImportCeiling';
 import type { SteppedSettleDevice } from '../observer/steppedSettleSnapshot';
 import { incPerfCounter } from '../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../utils/opRssTracker';
@@ -65,6 +66,7 @@ export async function performPlanRebuild(
   detail: string | undefined,
   queueWaitMs: number,
   queueDepth: number,
+  sampleGridImportCeiling: ActiveGridImportCeiling | undefined,
 ): Promise<PlanRebuildOutcome> {
   // The composed label is for humans reading logs. Everything that DECIDES
   // anything keeps the closed `trigger` value.
@@ -99,6 +101,7 @@ export async function performPlanRebuild(
           statusMs: outcome.statusMs,
           applyMs: outcome.applyMs,
           reasonCode: reason,
+          sampleGridImportCeiling,
           actionChanged: outcome.actionChanged,
           detailChanged: outcome.detailChanged,
           metaChanged: outcome.metaChanged,

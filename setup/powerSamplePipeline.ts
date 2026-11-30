@@ -1,3 +1,4 @@
+import type { GridImportCeiling } from '../lib/power/gridImportCeiling';
 import type CapacityGuard from '../lib/power/capacityGuard';
 import type { PlanEngine } from '../lib/plan/planEngine';
 import type { PlanService } from '../lib/plan/planService';
@@ -44,6 +45,7 @@ export type PowerSamplePipelineDeps = {
    * a quarter this sample completed may have raised the held hard cap.
    */
   getHeldPowerLimits: () => HeldPowerLimitSettings;
+  getGridImportCeiling: () => GridImportCeiling;
   getTimeZone: () => string;
   /**
    * Late-bound by necessity: main's pipeline is a `PelsApp` field
@@ -393,7 +395,7 @@ export class PowerSamplePipeline {
           await this.deps.planRebuildThrottle.onSample(
             {
               currentPowerW,
-              gridImportLimitKw: heldLimits.gridImportLimitKw,
+              gridImportCeiling: this.deps.getGridImportCeiling(),
               totalKw: requireLastTotalPowerKw(admittedTracker),
               limitKw: heldLimits.limitKw,
               powerLimitKw: planService.computePhysicalPowerLimit(),

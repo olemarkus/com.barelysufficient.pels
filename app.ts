@@ -332,6 +332,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     // so the home it serves says where its state lives.
     getPowerTracker: () => this.powerTracker,
     getHeldPowerLimits: () => this.readHeldPowerLimits(),
+    getGridImportCeiling: this.capacitySettingsStore.gridImportCeiling,
     getCapacityGuard: () => this.capacityGuard,
     // Main's meter IS the whole-home meter, so Main is the home that feeds
     // membership's sampled-meter ownership fence. Lazy: membership is wired

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  effectiveGridImportLimitKw,
   mainFuseTotalKw,
   resolveMainFuseSetting,
 } from '../../packages/shared-domain/src/settings/mainFuse';
@@ -25,14 +24,5 @@ describe('main fuse setting', () => {
     ['three_phase_no_neutral', 25, 9.959],
   ] as const)('%s at %d A carries %d kW', (supply, amps, kw) => {
     expect(mainFuseTotalKw({ kind: 'on', supply, amps })).toBeCloseTo(kw, 2);
-  });
-
-  it('enforces the lower of the owner limit and the fuse total', () => {
-    const fuse = { kind: 'on', supply: 'three_phase_neutral', amps: 25 } as const;
-    expect(effectiveGridImportLimitKw(null, { kind: 'off' })).toBeNull();
-    expect(effectiveGridImportLimitKw(10, { kind: 'off' })).toBe(10);
-    expect(effectiveGridImportLimitKw(null, fuse)).toBe(17.25);
-    expect(effectiveGridImportLimitKw(10, fuse)).toBe(10);
-    expect(effectiveGridImportLimitKw(20, fuse)).toBe(17.25);
   });
 });

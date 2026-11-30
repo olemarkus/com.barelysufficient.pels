@@ -115,6 +115,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
     getPowerTracker: () => tracker,
     getCapacityGuard: () => guard,
     getHeldPowerLimits: () => configuredHardCap(capacityOnlyPowerLimits(10)),
+    getGridImportCeiling: () => ({ kind: 'off' }),
     getTimeZone: () => 'UTC',
     getPlanEngine: () => partialDouble<PlanEngine>({
       computeShortfallThreshold: () => 10,

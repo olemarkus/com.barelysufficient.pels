@@ -1,6 +1,6 @@
 import type CapacityGuard from '../../power/capacityGuard';
 import { addPerfDuration, incPerfCounter, incPerfCounters } from '../../utils/perfCounters';
-import type { PlanRebuildTrigger, PowerSampleRebuildTrigger } from '../planRebuildTrigger';
+import type { PlanRebuildRequestOptions, PlanRebuildTrigger, PowerSampleRebuildTrigger } from '../planRebuildTrigger';
 import { resolveGridImportTargetKw } from '../powerLimitMath';
 import {
   isTightReason,
@@ -78,7 +78,9 @@ export type PlanRebuildThrottleDeps = {
    * contains a build that threw and resolves it as `failed: true`, which is the
    * only failure this throttle handles.
    */
-  rebuildPlanFromCache: (trigger: PowerSampleRebuildTrigger) => Promise<RebuildOutcome>;
+  rebuildPlanFromCache: (
+    trigger: PowerSampleRebuildTrigger, options?: PlanRebuildRequestOptions,
+  ) => Promise<RebuildOutcome>;
 };
 
 const createDeferred = (): RebuildDeferred => {
@@ -143,7 +145,9 @@ export class PlanRebuildThrottle {
   onSample(reading: AdmittedPowerReading, posture: PlanRebuildPosture): Promise<void | string> {
     const rebuildStart = Date.now();
     const phaseBreach: LimitBreach = { breached: reading.phaseDeficitKw > 0, deficitKw: reading.phaseDeficitKw };
-    const gridBreach = resolveLimitBreach(reading.totalKw, resolveGridImportTargetKw(reading.gridImportLimitKw));
+    const gridImportCeiling = reading.gridImportCeiling;
+    const gridTargetKw = resolveGridImportTargetKw(gridImportCeiling.kind === 'on' ? gridImportCeiling.limitKw : null);
+    const gridBreach = resolveLimitBreach(reading.totalKw, gridTargetKw);
     const hardCapBreach = resolveLimitBreach(reading.totalKw, reading.shortfallThresholdKw);
     // Only the phase has nothing left: a home over another limit may still have work to do.
     const onlyPhaseStuck = posture.phaseNothingToLimit && phaseBreach.breached
@@ -161,6 +165,7 @@ export class PlanRebuildThrottle {
       isInShortfall: reading.shortfallThresholdKw !== null && this.deps.getCapacityGuard().isInShortfall(),
       hardCapBreach,
       gridBreach,
+      gridImportCeiling,
       phaseBreach,
       planConvergenceActive: posture.planConvergenceActive,
       unactionable: posture.unactionable || onlyPhaseStuck,
@@ -201,7 +206,11 @@ export class PlanRebuildThrottle {
     incPerfCounters(['plan_rebuild_execute_total', 'plan_rebuild_execute.power_sample_total']);
     incReasonCounter('plan_rebuild_execute.power_sample_reason', trigger);
 
-    return this.deps.rebuildPlanFromCache(trigger)
+    const { gridImportCeiling } = signal;
+    const rebuild = gridImportCeiling.kind === 'on'
+      ? this.deps.rebuildPlanFromCache(trigger, { sampleGridImportCeiling: gridImportCeiling })
+      : this.deps.rebuildPlanFromCache(trigger);
+    return rebuild
       .then((outcome) => {
         // Nothing here tells the guard about the breach. A build that ran told
         // it with the plan's own verdict (`reportShortfallToGuard`); a gated one had

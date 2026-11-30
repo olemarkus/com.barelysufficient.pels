@@ -38,17 +38,6 @@ export const mainFuseTotalKw = (fuse: Extract<MainFuse, { kind: 'on' }>): number
   WIRE_FACTOR[fuse.supply] * NOMINAL_PHASE_VOLTAGE_V * fuse.amps / 1000
 );
 
-/**
- * The grid import limit the runtime enforces: the owner's own, the fuse's
- * total, or the lower of the two. The fuse reuses the grid axis, so a total
- * ceiling needs no planner knowledge of fuses.
- */
-export function effectiveGridImportLimitKw(ownerLimitKw: number | null, fuse: MainFuse): number | null {
-  if (fuse.kind === 'off') return ownerLimitKw;
-  const fuseKw = mainFuseTotalKw(fuse);
-  return ownerLimitKw === null ? fuseKw : Math.min(ownerLimitKw, fuseKw);
-}
-
 /** Share of the fuse a phase is held to: closer with measured current, since power alone understates it. */
 const PHASE_TARGET_SHARE_WITH_CURRENT = 0.95;
 const PHASE_TARGET_SHARE_POWER_ONLY = 0.90;

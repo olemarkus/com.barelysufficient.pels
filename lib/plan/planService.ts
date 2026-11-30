@@ -465,7 +465,7 @@ export class PlanService {
     trigger: PlanRebuildTrigger,
     options?: PlanRebuildRequestOptions,
   ): Promise<PlanRebuildOutcome> {
-    const { detail, shouldAbort, onAbort } = options ?? {};
+    const { detail, sampleGridImportCeiling, shouldAbort, onAbort } = options ?? {};
     // Hold the first rebuild until the warmup gate releases (snapshot ready
     // or bound elapsed). Awaiting here — before enqueuing — means the gate
     // does not block `enqueuePlanOperation` ordering and, once released,
@@ -519,7 +519,7 @@ export class PlanService {
           incPerfCounter('plan_rebuild_aborted_stale_total');
           return createPlanRebuildOutcome(this.deps.getCapacityDryRun());
         }
-        return performPlanRebuild(this.rebuildHost, trigger, detail, waitMs, queueDepth);
+        return performPlanRebuild(this.rebuildHost, trigger, detail, waitMs, queueDepth, sampleGridImportCeiling);
       },
       'Failed to rebuild plan',
       fallbackOutcome,

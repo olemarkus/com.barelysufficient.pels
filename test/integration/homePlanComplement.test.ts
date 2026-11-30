@@ -478,6 +478,7 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
       getPlanService: () => planService,
       getPowerTracker: () => ctx.powerTracker,
       getHeldPowerLimits: () => configuredHardCap(ctx.capacitySettings),
+      getGridImportCeiling: () => ({ kind: 'off' }),
       getCapacityGuard: () => guard,
       // Never called: these samples carry no meter identity.
       noteResolvedHomeMeter: () => {},

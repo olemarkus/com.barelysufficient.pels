@@ -1,3 +1,5 @@
+import type { GridImportCeiling } from '../../power/gridImportCeiling';
+
 /**
  * What one admitted whole-home reading says about whether to rebuild.
  *
@@ -36,6 +38,7 @@ export type PowerRebuildSignal = {
   hardCapBreach: LimitBreach;
   /** The draw against the grid import target. */
   gridBreach: LimitBreach;
+  gridImportCeiling: GridImportCeiling;
   /** The worst phase against its share of the main fuse. */
   phaseBreach: LimitBreach;
   /** The last plan is still converging, so power deltas are worth rebuilding on. */
@@ -70,7 +73,7 @@ export type RebuildCadence = {
  * what a breach or a tight headroom IS, is policy.
  */
 export type AdmittedPowerReading = {
-  gridImportLimitKw: number | null;
+  gridImportCeiling: GridImportCeiling;
   currentPowerW: number;
   totalKw: number;
   limitKw: number;

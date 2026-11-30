@@ -21,6 +21,7 @@ const scriptedStore = (reads: CapacityScalarSettingsRead[]) => {
     noteWrite: vi.fn((key: string) => key === 'grid_import_limit_kw'),
     readHardCapConfiguration: () => ({ state: 'resolved', configured: true }),
     mainFuse: () => ({ kind: 'off' }),
+    gridImportCeiling: () => ({ kind: 'off' }),
   };
   return store;
 };
