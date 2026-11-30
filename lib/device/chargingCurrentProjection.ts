@@ -1,4 +1,4 @@
-import type { ChargingInstallation } from '../../packages/contracts/src/types';
+import type { ChargingInstallation, DeviceControlAdapterSnapshot } from '../../packages/contracts/src/types';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { ChargingCurrentRead, ChargingCurrentSetup } from '../../packages/contracts/src/chargingControl';
 import type { ChargingCurrentBinding } from './deviceAdapter';
@@ -33,10 +33,23 @@ export function withChargingInstallation(
     const { chargingInstallation: _dropped, ...controlAdapter } = source.controlAdapter;
     return { ...source, controlAdapter };
   }
-  return { ...source, controlAdapter: {
+  return { ...source, controlAdapter: withInstallationControl(source.controlAdapter, chargingInstallation) };
+}
+
+export function withInstallationControl(
+  control: DeviceControlAdapterSnapshot | undefined, chargingInstallation: ChargingInstallation | undefined,
+): DeviceControlAdapterSnapshot | undefined {
+  return chargingInstallation ? {
     kind: 'capability_adapter', activationRequired: false, activationEnabled: false,
-    ...source.controlAdapter, chargingInstallation,
-  } };
+    ...control, chargingInstallation,
+  } : control;
+}
+
+export function describeInstallationCurrent(
+  main: { id: string; name: string }, deviceId: string, automatic: boolean,
+): NonNullable<ChargingCurrentRead['chargingInstallation']> {
+  const role = deviceId === main.id ? 'main' : 'secondary';
+  return { role, mainName: main.name, automaticWatts: role === 'main' && automatic };
 }
 
 // A retained snapshot (one whose refresh read was rejected) is projected again
@@ -84,4 +97,28 @@ export function lazyChargingCurrentSetup(read: () => ChargingCurrentSetup): () =
 
 export function trustEpochOf(trust: { connected: boolean; revision: number }): string {
   return `${trust.connected}:${trust.revision}`;
+}
+
+export const SECONDARY_CURRENT_ERROR
+  = 'This charger shares its installation current; PELS sets it through another charger.';
+
+export function assertBuiltInActivationAllowed(
+  device: ChargingCurrentRead, setup: ChargingCurrentSetup, keyReady: boolean,
+): void {
+  if (device.flowCheck !== 'clear') {
+    throw new Error('Remove the current-setting Flow action and check again before enabling built-in control.');
+  }
+  if (device.chargingInstallation?.role === 'secondary') {
+    throw new Error(SECONDARY_CURRENT_ERROR);
+  }
+  if (device.scope === 'installation' && device.chargingInstallation?.role !== 'main'
+    && (setup.confirmation !== 'single_charger' || device.sharedInstallation)) {
+    throw new Error('Built-in current control requires a single-charger installation.');
+  }
+  if (!device.capabilityWritable && !device.supportsAppAction) {
+    throw new Error('Update the charger app or use a Flow to set charging current.');
+  }
+  if (!device.capabilityWritable && !keyReady) {
+    throw new Error('Check the Homey API key before enabling built-in control.');
+  }
 }

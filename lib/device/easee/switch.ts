@@ -22,6 +22,7 @@ import {
 } from './current';
 import { isNativeSteppedLoadControlEnabled } from '../deviceAdapter';
 import type { CapabilityWrite } from '../deviceAdapter';
+import { easeeMemberCurrentCeiling } from './circuit';
 import { buildEvTargetPowerCandidateProfile, isEvTargetPowerConfig } from '../targetPowerReachability';
 
 /**
@@ -110,6 +111,9 @@ export function resolveEaseeSwitchWrite(snapshot: TransportDeviceSnapshot, desir
 export function recoverEaseeSwitchWrite(
   snapshot: TransportDeviceSnapshot, device: HomeyDeviceLike, desired: boolean,
 ): EaseeSwitchWrite {
+  if (snapshot.controlAdapter?.chargingInstallation && desired && !needsStart(snapshot)) {
+    return reopenSharedCharger(device);
+  }
   if (isEaseeUnderBuiltInControl(snapshot) || !desired || snapshot.evChargingState !== 'plugged_in_paused') {
     return resolveEaseeSwitchWrite(snapshot, desired);
   }
@@ -117,6 +121,14 @@ export function recoverEaseeSwitchWrite(
   if (!isEaseeChargerCurrentCandidate(device, capabilityObj)) return SWITCH;
   const currentA = readCurrentA(capabilityObj[EASEE_CHARGER_CURRENT_CAPABILITY_ID]?.value);
   return currentA !== undefined && !holdsChargingCurrent(currentA) ? resume(snapshot) : SWITCH;
+}
+
+function reopenSharedCharger(device: HomeyDeviceLike): EaseeSwitchWrite {
+  // The circuit sets the available current. Reopen this charger up to its own
+  // hardware limit so a 6 A resume does not cap the car for the whole session.
+  const value = easeeMemberCurrentCeiling(device);
+  if (value === undefined) return NOTHING;
+  return { kind: 'current', write: { capabilityId: EASEE_CHARGER_CURRENT_CAPABILITY_ID, value } };
 }
 
 /** No session runs, and only a start opens one. */
@@ -172,9 +184,9 @@ function readsSwitchFromCurrent(state: EvChargingState): boolean {
 
 /** An Easee charger whose current PELS writes itself (built-in device control on). */
 export function isEaseeUnderBuiltInControl(
-  snapshot: Pick<TransportDeviceSnapshot, 'controlAdapter' | 'capabilities'>,
+  snapshot: Pick<TransportDeviceSnapshot, 'controlAdapter'> & { capabilities?: readonly string[] },
 ): boolean {
-  return isNativeSteppedLoadControlEnabled(snapshot)
+  return (snapshot.controlAdapter?.chargingInstallation !== undefined || isNativeSteppedLoadControlEnabled(snapshot))
     && snapshot.capabilities?.includes(EASEE_CHARGER_CURRENT_CAPABILITY_ID) === true;
 }
 
@@ -219,9 +231,11 @@ export function withEaseeObservedCharging(capabilityObj: DeviceCapabilityMap): D
  * says nothing about the switch.
  */
 export function resolveEaseeRealtimeUpdates(
-  snapshot: Pick<TransportDeviceSnapshot, 'evChargingState' | 'reportedStepId' | 'steppedLoadProfile'>,
+  snapshot: Pick<TransportDeviceSnapshot,
+    'evChargingState' | 'reportedStepId' | 'steppedLoadProfile' | 'controlAdapter'>,
   capabilityId: string,
   value: unknown,
+  device: HomeyDeviceLike,
 ): Array<{ capabilityId: string; value: unknown }> {
   const event = { capabilityId, value };
   switch (capabilityId) {
@@ -230,6 +244,10 @@ export function resolveEaseeRealtimeUpdates(
     case 'evcharger_charging_state': {
       if (!isEvChargingState(value)) return [event];
       if (!readsSwitchFromCurrent(value)) return [event, switchEvent(isChargingSwitchOn(value, false))];
+      if (snapshot.controlAdapter?.chargingInstallation) {
+        const amps = readCurrentA(device.capabilitiesObj[EASEE_CHARGER_CURRENT_CAPABILITY_ID]?.value);
+        return amps === undefined ? [event] : [event, switchEvent(holdsChargingCurrent(amps))];
+      }
       const { reportedStepId, steppedLoadProfile } = snapshot;
       if (reportedStepId === undefined || steppedLoadProfile === undefined) return [event];
       return [event, switchEvent(!isSteppedLoadOffStep(steppedLoadProfile, reportedStepId))];

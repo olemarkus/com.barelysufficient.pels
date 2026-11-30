@@ -53,6 +53,9 @@ export type ChargingCurrentBinding = {
   /** Independently reported ceiling on this action’s accepted current settings. */
   actionCurrentCeilingA?: number;
   actionId: string;
+  additionalFlowWrites?: readonly string[];
+  /** A capability controlled only on a verified shared circuit, with its physical range. */
+  sharedCircuit?: { kind: 'unavailable' } | { kind: 'available'; maxA: number; wattsPerAmp: number };
   appUri: string;
   /** What one current command reaches: a car, a whole installation, or this charger alone. */
   scope: { kind: 'vehicle' } | { kind: 'installation'; installationId: string } | { kind: 'charger' };
@@ -397,7 +400,7 @@ export type DeviceAdapterSession = {
    * `inventory`: `complete` when the list proves a device it lacks is absent: read under the
    * current trust epoch, with no payload dropped at the parse.
    */
-  retainDevices(devices: readonly HomeyDeviceLike[], inventory: InventoryCompleteness): void;
+  retainDevices(devices: readonly HomeyDeviceLike[], inventory: InventoryCompleteness, readAtMs: number): void;
   /**
    * The capabilities a read of `device` is parsed without, as if it did not
    * declare them: a control it cannot hold alone, as the last full inventory

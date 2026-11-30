@@ -133,8 +133,8 @@ export class DeviceAdapterSessions {
   observeCapability(id: string, capability: string, value: unknown): void {
     for (const session of this.sessions) session.observeCapability(id, capability, value);
   }
-  retainDevices(devices: readonly HomeyDeviceLike[], inventory: InventoryCompleteness): void {
-    for (const session of this.sessions) session.retainDevices(devices, inventory);
+  retainDevices(devices: readonly HomeyDeviceLike[], inventory: InventoryCompleteness, readAtMs: number): void {
+    for (const session of this.sessions) session.retainDevices(devices, inventory, readAtMs);
     if (inventory === 'complete') this.targetPowerClaims.retainDevices(new Set(devices.map((device) => device.id)));
   }
   /**

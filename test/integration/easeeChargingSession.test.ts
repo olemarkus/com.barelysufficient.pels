@@ -29,8 +29,27 @@ describe('Easee charging-session observations', () => {
     const second = new EaseeChargingSession();
     expect(first.controls({ id: 'charger', capabilities: [] })).toBe(true);
     expect(second.controls({ id: 'charger', capabilities: [] })).toBe(false);
-    first.retainDevices([]);
+    first.retainDevices([], 'complete', Date.now());
     expect(first.controls({ id: 'charger', capabilities: [] })).toBe(false);
+  });
+
+  it('rejects inventory started before a newer circuit-role observation', () => {
+    const session = new EaseeChargingSession();
+    const started = Date.now();
+    const master = { ...device('Paused'), class: 'evcharger',
+      settings: { siteId: 'site', circuitId: 'circuit', nodeType: 'Master', circuitFuse: 20,
+        detectedPowerGridType: 'IT_3_PHASE', maxChargerCurrent: 32 },
+      capabilities: ['charger_status', 'target_charger_current'],
+      capabilitiesObj: { target_charger_current: { value: 0, max: 40, setable: true } } };
+    const member = { ...master, id: 'member', settings: { ...master.settings, nodeType: 'Extender' } };
+    session.retainDevices([master, member], 'complete', started);
+    expect(session.chargingInstallationOf(master)?.mainId).toBe(master.id);
+
+    session.observeDevice({ ...member, settings: master.settings }, started + 1000);
+    session.retainDevices([master, member], 'complete', started + 500);
+    expect(session.chargingInstallationOf(master)).toBeUndefined();
+    session.retainDevices([master, member], 'complete', started + 2000);
+    expect(session.chargingInstallationOf(master)?.mainId).toBe(master.id);
   });
 
   it.each(['capability', 'identity'])('relinquishes status authority when an accepted read removes its %s', removed => {

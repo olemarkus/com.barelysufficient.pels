@@ -60,6 +60,14 @@ To switch to built-in control, disable or delete the part of that Flow that sets
 
 A Flow that only reports the car's battery level to PELS is not a current-control conflict. Keep it if you use Flow battery reporting and have no car selected in the charger's **Car** section. If you select a car there, PELS ignores the battery-reporting Flow.
 
+## Several Chargers on One Circuit
+
+Pair every charger on the circuit with Homey, turn on **Managed by PELS** for each, and grant each charger either **Power-limit control** or **Only PELS starts this device**. On the Easee master charger, open **Setup → Charging current** and choose **Use built-in control**. All chargers must report the same circuit fuse and grid type to PELS.
+
+PELS sets one dynamic current limit for the circuit through its master. Easee shares it between the cars. The chargers move together in **Modes**, and PELS can still pause and resume each car separately. PELS sizes the shared limit from the detected wiring. On a three-phase circuit, single-phase cars can charge on different phases.
+
+If a Flow controls the circuit or a member's current, PELS leaves the circuit limit to that Flow. When PELS stops managing the circuit, it leaves the current limit at the last setting. You can change it again in Easee.
+
 ## Charging Session Starts
 
 An Easee charger goes back to its maximum current whenever a charging session starts: when the car is plugged in, or when PELS starts a session that was stopped outside PELS. Pausing and resuming does not start a new session. PELS sees that on the charger and sets the planned current again after the next whole-home power reading. With a Homey Energy power source that reading normally arrives within 10 seconds. With a Flow power source, the timing follows your **Report power usage** Flow. Until that reading arrives, the car can draw more than PELS planned.

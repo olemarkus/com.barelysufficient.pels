@@ -114,6 +114,8 @@ const testTransportOwners = (inputs: TestTransportInputs) => ({
   batteryManaged: { isManaged: () => true, ...inputs.batteryManaged },
   chargingCurrent: inputs.chargingCurrent ?? {
     requiresManualControl: () => false,
+    sharedCircuitInstallation: () => undefined,
+    sharedCircuitProfile: () => undefined,
     withdrawsCurrentLadder: () => false,
     withholdsInstallationSteps: () => false,
     isInstallationMain: () => false,

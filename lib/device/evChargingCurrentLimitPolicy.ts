@@ -108,7 +108,7 @@ export class EvChargingCurrentLimitPolicy {
     if (installation.mainId !== configuration.id || configuration.controlModel !== 'stepped_load') return configuration;
     const { steppedLoadProfile, targetPowerConfig } = configuration;
     const steps = steppedLoadProfile.steps.map((step) => ({
-      ...step, planningCurrentA: step.planningPowerW / range.wattsPerAmp,
+      ...step, planningCurrentA: step.planningCurrentA ?? step.planningPowerW / range.wattsPerAmp,
     }));
     const profile = { ...steppedLoadProfile, steps };
     const limits = { ...targetPowerConfig, currentLimits: range.limits };
@@ -161,7 +161,7 @@ export class EvChargingCurrentLimitPolicy {
     if (binding?.kind === 'capability' && write.capabilityId === binding.capabilityId
       && typeof write.value === 'number') {
       const wattsPerAmp = this.installations.installationWattsPerAmp(installation.mainId);
-      this.assertInstallationCurrent(installation, wattsPerAmp && write.value * wattsPerAmp);
+      this.assertInstallationCurrent(installation, wattsPerAmp && Math.round(write.value * wattsPerAmp));
     }
   }
 

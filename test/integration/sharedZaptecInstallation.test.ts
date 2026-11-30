@@ -45,7 +45,7 @@ function fixture(
       managedDevices, controllableDevices, deviceStartPolicies,
       deviceTargetPowerConfigs: { 'homey-b': { enabled: true, preset: 'ev_charger_3_phase', max: 22080 } },
     }), homes, (id) => inventory.some((device) => device.id === id));
-  control.retainDevices(inventory, control.trustEpoch(), 0);
+  control.retainDevices(inventory, control.trustEpoch(), 0, Date.now());
   control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
   return { control, values };
 }
@@ -178,7 +178,7 @@ test('a partial read cannot elect a new main', async () => {
   const inventory = [garage(), driveway()];
   const { control } = fixture(inventory, { 'homey-b': true, 'homey-a': true });
   await control.save('homey-b', { ...selected, confirmation: 'none' });
-  control.retainDevices([garage()], control.trustEpoch(), 1);
+  control.retainDevices([garage()], control.trustEpoch(), 1, Date.now());
   expect(control.chargingInstallation('homey-a')).toMatchObject({ mainId: 'homey-b' });
 });
 

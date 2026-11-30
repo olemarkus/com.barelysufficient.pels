@@ -30,7 +30,8 @@ export function installationCurrentFlows(
 
 export function currentSettingCapabilities(binding?: ChargingCurrentBinding): readonly string[] {
   if (!binding) return [];
-  return binding.current.kind === 'capability' ? [binding.current.capabilityId, binding.actionId] : [binding.actionId];
+  const actionIds = [binding.actionId, ...binding.additionalFlowWrites ?? []];
+  return binding.current.kind === 'capability' ? [binding.current.capabilityId, ...actionIds] : actionIds;
 }
 
 function collectFlowNames(
