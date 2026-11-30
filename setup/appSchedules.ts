@@ -2,9 +2,10 @@ import {
   ScheduleActionExecutor, ScheduleService, createScheduleReceiptStore, requireScheduledTaskCandidates,
   type ScheduleRuntimePort,
 } from '../lib/schedules';
-import { registerScheduleFlowCards } from '../flowCards/scheduleCards';
+import { emitModePreparationFlow, registerScheduleFlowCards } from '../flowCards/scheduleCards';
 
 import type { AppContext } from '../lib/app/appContext';
+import type { ModePreparationResolver } from '../lib/thermostat/modePreparation';
 import { createScheduledSmartTaskHost } from './appSmartTaskCommands';
 
 type ScheduledModeCatalog = {
@@ -16,7 +17,7 @@ type ScheduledModeCatalog = {
 export const createAppSchedules = (
   ctx: AppContext,
   modes: ScheduledModeCatalog,
-  previewPreparation: ScheduleRuntimePort['previewPreparation'],
+  preparation: Pick<ModePreparationResolver, 'preview' | 'isPreparingMode' | 'startedFor'>,
   preparationResult: ScheduleRuntimePort['preparationResult'],
 ): ScheduleService => {
   const listTaskDevices = () => requireScheduledTaskCandidates(ctx.getCreateSmartTaskCandidateDevices());
@@ -30,9 +31,11 @@ export const createAppSchedules = (
     currentMode: modes.getOperatingMode,
     listTaskDevices,
     execute: (schedule, at) => executor.execute(schedule, at),
-    previewPreparation,
+    previewPreparation: preparation.preview,
+    isPreparationStarted: preparation.startedFor,
     preparationResult,
+    preparationFinished: (occurrence) => emitModePreparationFlow(ctx.homey.flow, 'finished', occurrence),
   });
-  registerScheduleFlowCards(ctx.homey, schedules, listTaskDevices);
+  registerScheduleFlowCards(ctx.homey, schedules, listTaskDevices, modes.resolveModeName, preparation.isPreparingMode);
   return schedules;
 };

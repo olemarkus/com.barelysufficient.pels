@@ -140,7 +140,9 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
   const execute = vi.fn((schedule: Schedule, atMs: number) => executor.execute(schedule, atMs));
   const service = new ScheduleService({
     previewPreparation: () => [],
+    isPreparationStarted: () => false,
     preparationResult: () => '',
+    preparationFinished: () => {},
     settings, clock: CLOCK, timers: new TimerRegistry(), getNowMs: Date.now,
     listModes: () => ['Home'], resolveModeName: (mode) => mode, currentMode: () => 'Home',
     listTaskDevices: host.listTaskDevices, execute,
