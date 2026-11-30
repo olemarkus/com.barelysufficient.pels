@@ -274,7 +274,7 @@ function createBundleSamplePipeline(
     ctx.timers,
     timerKey,
     () => guard,
-    (trigger, options) => planService.rebuildPlanFromCache(trigger, options),
+    (...args) => planService.rebuildPlanFromCache(...args),
     () => ctx.getStructuredLogger('plan'),
   );
   const pipeline = createHomePowerPipeline({
