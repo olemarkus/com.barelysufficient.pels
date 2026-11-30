@@ -59,36 +59,41 @@ starts it at 32 A through the app's switch.
 
 ## Community Pro-line/ACE app (`Alfen.ProlineSingle`, `alfen-ace` driver)
 
-`lib/device/alfenProline/` owns it. Behaviour as of version 1.3.7. It
+`lib/device/alfenProline/` owns it. Behaviour as of version 1.3.10. It
 is a Modbus TCP driver for Pro-line and ACE stations.
 
 `max_current` is the socket's charging current, in
 whole amps from 1 A to the cable limit setting. The app:
 
 - writes it and reads it back;
-- lifts its own pause on any write;
-- rewrites the last written current every 30 s, so the charger's 60 s setpoint
-  validity never lapses;
-- clamps that keep-alive to at least 6 A while not paused.
+- lifts either pause on a direct current write;
+- repeats the current setpoint before the charger's 60 s validity expires,
+  including a 5 A pause.
 
-The app's `evcharger_charging = false` pauses the charger at 5 A, held by the
-same keep-alive. `true` restores the current from before the pause, which may
-be more than the house affords by then. The app publishes the switch as
-"charging now" (Mode 3 `C2`/`D2`).
+The app can set 5 A while its load balancing or solar charging waits for
+enough current. It keeps `charging_paused` false and can resume on its own
+once room is stable. Its `evcharger_charging` switch reports active charging.
+Writing true during this pause has no effect. Writing false sets
+`charging_paused` true before writing 5 A, which prevents an automatic
+resume. An app restart clears that pause.
 
 The adapter is built with `createCurrentSwitchChargerAdapter`
 (`lib/device/currentSwitchCharger.ts`):
 
 - `max_current` is a native current control, and Automatic builds whole-amp
   levels from 6 A to the declared maximum.
-- **on** writes 6 A, which also lifts the pause; it never uses the app's resume.
-- **off** uses the app's pause.
-- The switch is read from the current: on at 6 A or more.
+- **on** writes 6 A, which also lifts the pause.
+- **off** uses the app's explicit pause.
+- At 5 A with `charging_paused` false, the binary axis stays enabled because
+  the app can resume on its own. The observed step stays off, so a PELS
+  restore still requires headroom. The ordinary stepped restore cooldown
+  paces another attempt if the app pauses again.
+- Setting the current slider to exactly 5 A also produces this combination.
+  Use the charging switch to request an explicit pause.
 
 Phases come from the charger's `charge_phases` capability, else from
 the `grid_phases` setting.
 
-`test/e2e/alfenProlineChargerSdkE2E.test.ts` drives PELS against a model of this app's
-pause, resume, keep-alive and read-back. It covers the ladder,
-reductions, a pause followed by a safe resume (never the pre-pause current),
-and staying paused when 6 A does not fit.
+`test/e2e/alfenProlineChargerSdkE2E.test.ts` covers the ladder, current
+reductions, explicit pause and safe resume, and the app's internal pause,
+automatic resume, and restart.
