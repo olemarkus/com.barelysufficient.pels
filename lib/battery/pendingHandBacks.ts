@@ -17,9 +17,11 @@ export const BATTERY_RELEASE_RETRY_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000
 
 /**
  * Why the owner hands a battery back: a plan decision, or one of its own
- * (`homey_api_key_removed`: before the key its hand-back runs on goes).
+ * (`homey_api_key_removed`: before the key its hand-back runs on goes;
+ * `setpoint_failed_after_claim`: the claim was accepted and its first setpoint failed).
  */
-export type ReleaseReason = 'opted_out' | 'boot_recovery' | 'retry' | 'homey_api_key_removed' | StorageReleaseReason;
+export type ReleaseReason = StorageReleaseReason
+  | 'opted_out' | 'boot_recovery' | 'retry' | 'homey_api_key_removed' | 'setpoint_failed_after_claim';
 
 /** Why this hand-back attempt failed; a later one may succeed. */
 export type RetryableReleaseFailure =

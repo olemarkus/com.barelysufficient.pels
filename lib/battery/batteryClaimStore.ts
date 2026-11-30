@@ -46,6 +46,7 @@ import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX } from '../utils/settingsKeys';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
+import type { ReleaseReason } from './pendingHandBacks';
 
 /**
  * What PELS owes a battery it claimed, and when PELS admitted the claim:
@@ -184,6 +185,16 @@ export class BatteryClaimStore {
     }
     this.cache = { ...claims, unreadable };
     return this.cache;
+  }
+
+  /** Mark a hand-back owed before writing it. The original record still names the target on a settings failure. */
+  noteReleasePending(deviceId: string, reason: ReleaseReason): void {
+    const claims = this.load();
+    if (claims.status !== 'loaded') return;
+    const record = claims.records.get(deviceId);
+    if (record && !this.setReleasePending(claims, deviceId, record, true)) {
+      logger.warn({ event: 'battery_control_release_record_failed', deviceId, reason });
+    }
   }
 
   /** Persist a hand-back before touching the battery, or clear it when a new admission supersedes it. */

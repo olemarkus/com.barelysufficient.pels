@@ -114,7 +114,7 @@ import type {
   StorageReleaseReason,
 } from '../ports/batteryControlOwner';
 import type { SettingsPort } from '../ports/homeyRuntime';
-import type { StorageActuation, StorageControlBinding } from '../ports/storageCommand';
+import { SetpointAfterClaimError, type StorageActuation, type StorageControlBinding } from '../ports/storageCommand';
 import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../packages/shared-domain/src/powerFreshness';
 import { normalizeError } from '../utils/errorUtils';
 import { BatteryClaimStore, type BatteryClaimRecord, type LoadedBatteryClaims } from './batteryClaimStore';
@@ -265,7 +265,12 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       // that does not report Homey's value (`requestStoragePower`).
       const battery = this.devices.readBatteryControl(deviceId);
       if (battery.kind === 'setpoint' && !isClaimEngaged(battery)) this.claimWrites.noteWrite(deviceId, Date.now());
-      const written = await write(admission.control);
+      const written = await write(admission.control).catch((error: unknown) => {
+        if (!(error instanceof SetpointAfterClaimError)) throw error;
+        // Run after the failed setpoint leaves this battery's write queue.
+        void this.release(deviceId, 'setpoint_failed_after_claim');
+        throw error.cause;
+      });
       if (typeof written === 'object') {
         // The record this dispatch made names a claim the rejected write never
         // took: nothing to hand back. One made before keeps its restore value.
@@ -654,6 +659,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
    * joins it. Never rejects.
    */
   private release(deviceId: string, reason: ReleaseReason): Promise<boolean> {
+    if (reason === 'setpoint_failed_after_claim') this.store.noteReleasePending(deviceId, reason);
     const running = this.releasing.get(deviceId);
     if (running !== undefined) return running;
     const work = this.writes.run(deviceId, () => this.runRelease(deviceId, reason)).finally(() => {
@@ -682,10 +688,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
     const verdict: ReleaseVerdict = battery.kind === 'unobserved' ? { kind: 'release' }
       : this.claimWrites.classifyRelease(deviceId, record, battery, this.isBootRecovery(deviceId), Date.now());
     if (verdict.kind !== 'release') return this.settleWithoutWrite(claims, deviceId, record, reason, verdict);
-    if (!this.store.setReleasePending(claims, deviceId, record, true)) {
-      // A settings failure cannot keep an unsafe setpoint running. The original claim still names the restore target.
-      logger.warn({ event: 'battery_control_release_record_failed', deviceId, reason });
-    }
+    this.store.noteReleasePending(deviceId, reason);
     this.pending.noteRestoreUnreported(deviceId, reason);
     this.claimWrites.noteRestore(deviceId, Date.now());
     try {

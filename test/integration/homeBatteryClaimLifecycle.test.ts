@@ -1,8 +1,5 @@
-// A battery claimed and handed back in one run through the real stack below
-// the executor: the battery control owner, the device actuator and the device
-// transport, down to the Homey Web API (`api.put`) against a MockDevice. Only
-// the SDK seam is simulated; no realtime echo reaches the transport, so every
-// decision is made against the snapshot as it was before PELS wrote.
+// Claim and hand-back through the battery owner, actuator and transport.
+// The SDK seam is simulated and specs send capability reports explicitly.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Homey from 'homey';
 import { createDeviceActuator } from '../../lib/actuator/deviceActuator';
@@ -240,6 +237,80 @@ describe('home battery claim and hand-back through the real transport', () => {
       ['target_power_mode', 'homey'], ['target_power', 800],
       ['target_power', 0], ['target_power_mode', 'self_consumption'],
     ]);
+    expect(settings.get(CLAIM_KEY)).toBeNull();
+  });
+
+  it.each([
+    { restart: false, previousMode: 'SELF_USE' },
+    { restart: true, previousMode: 'SELF_USE' },
+    { restart: true, previousMode: 'INACTIVE' },
+  ])('retries a Zinvolt restore to $previousMode after an Inactive zero echo (restart=$restart)', async ({
+    restart, previousMode,
+  }) => {
+    const device = buildZinvoltBatteryDevice({ id: BATTERY, mode: previousMode });
+    const started = await setup(device);
+    await started.command(-800);
+    vi.setSystemTime(Date.now() + CONTROL_COMMAND_CONFIRMATION_MS);
+    started.put.mockImplementation(async (path, body) => {
+      if (path.endsWith('/target_power_mode')) throw new Error('Restore failed');
+      const answer = await started.sdkPut(path, body);
+      vi.setSystemTime(Date.now() + 1);
+      device.setActualCapabilityValue('target_power_mode', 'INACTIVE', {
+        emitCapabilityEvent: false, emitDeviceUpdate: false,
+      });
+      await emitCapability(BATTERY, 'target_power_mode', 'INACTIVE');
+      return answer;
+    });
+    expect(await started.owner.releaseClaim(BATTERY, 'idle')).toBe('not_released');
+    expect(started.settings.get(CLAIM_KEY)).toMatchObject({ previousValue: previousMode, releasePending: true });
+    expect(device.getActualCapabilityValue('target_power')).toBe(0);
+    expect(started.transport.getSnapshotByDeviceId(BATTERY)?.batteryClaim?.value).toBe('INACTIVE');
+
+    vi.setSystemTime(Date.now() + CONTROL_COMMAND_CONFIRMATION_MS);
+    if (restart) started.put.mockRestore();
+    else started.put.mockClear().mockImplementation(started.sdkPut);
+    const active = restart ? await setup(device) : started;
+    active.owner.onSnapshotCommitted({ entries: [] });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(active.owner.isManaged(BATTERY)).toBe(true);
+    expect(active.owner.wasTakenOver(BATTERY)).toBe(false);
+    expect(active.writes()).toEqual([
+      ['target_power', 0], ['target_power_mode', previousMode],
+    ]);
+    expect(device.getActualCapabilityValue('target_power_mode')).toBe(previousMode);
+    expect(active.settings.get(CLAIM_KEY)).toBeNull();
+  });
+
+  it('hands a Zinvolt back after its accepted claim is followed by a failed setpoint and an Inactive report', async () => {
+    const device = buildZinvoltBatteryDevice({ id: BATTERY, mode: 'SELF_USE' });
+    const { owner, transport, settings, writes, command, put, sdkPut } = await setup(device);
+    const failedSetpoint = new HomeyRequestTimeoutError('PUT', 'target_power');
+    put.mockImplementation(async (path, body) => {
+      const value = (body as { value?: unknown } | undefined)?.value;
+      if (path.endsWith('/target_power') && value === -800) {
+        vi.setSystemTime(Date.now() + 5_000);
+        await emitCapability(BATTERY, 'target_power_mode', 'INACTIVE');
+        throw failedSetpoint;
+      }
+      if (path.endsWith('/target_power') && value === 0) {
+        expect(settings.get(CLAIM_KEY)).toMatchObject({ previousValue: 'SELF_USE', releasePending: true });
+        expect(transport.getSnapshotByDeviceId(BATTERY)?.batteryClaim?.value).toBe('INACTIVE');
+      }
+      return sdkPut(path, body);
+    });
+    await expect(command(-800)).rejects.toBe(failedSetpoint);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writes()).toEqual([
+      ['target_power_mode', 'homey'], ['target_power', -800],
+      ['target_power', 0], ['target_power_mode', 'SELF_USE'],
+    ]);
+
+    vi.setSystemTime(Date.now() + CONTROL_COMMAND_CONFIRMATION_MS);
+    owner.onSnapshotCommitted({ entries: [] });
+    expect(owner.isManaged(BATTERY)).toBe(true);
+    expect(owner.wasTakenOver(BATTERY)).toBe(false);
+    expect(device.getActualCapabilityValue('target_power_mode')).toBe('SELF_USE');
     expect(settings.get(CLAIM_KEY)).toBeNull();
   });
 

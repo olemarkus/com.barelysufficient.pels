@@ -155,6 +155,8 @@ export type HomeBatteryCapabilityBinding = {
   setpointSign: 1 | -1;
   rangeDefaults: TargetPowerDefaults;
   zeroSetpointW: number;
+  /** The claim mode reported after the exact 0 W of a hand-back. */
+  releaseZeroMode?: string;
 };
 
 /**

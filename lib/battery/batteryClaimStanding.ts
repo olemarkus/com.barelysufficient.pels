@@ -238,6 +238,12 @@ export const describeHandBack = (record: BatteryClaimRecord): string => (
   record.kind === 'claim_capability' ? record.previousValue : 'app_actions'
 );
 
+/** Whether this report can be the zero from a hand-back PELS still owes. */
+const reportsHandBackZero = (record: BatteryClaimRecord, battery: SetpointBatteryRead): boolean => (
+  record.releasePending === true && battery.surface.response.kind === 'delivers_setpoint'
+    && !('kind' in battery.claim) && battery.claim.value === battery.surface.response.releaseZeroMode
+);
+
 /**
  * When PELS last wrote each recorded battery's claim this run, and each
  * battery's claim standing against it. Before the first write of a run, the
@@ -278,6 +284,8 @@ export class ClaimWriteLog {
   ): boolean {
     const { claim } = battery;
     if (record.kind !== 'claim_capability' || 'kind' in claim || claim.value !== record.previousValue) return false;
+    // The zero can report the same mode before the restore has even been sent.
+    if (reportsHandBackZero(record, battery)) return false;
     const restoredAtMs = this.restoredAtMs.get(deviceId);
     if (restoredAtMs !== undefined) {
       return claim.observedAtMs > restoredAtMs
@@ -337,6 +345,7 @@ export class ClaimWriteLog {
     if (battery.kind === 'app_actions' || record.kind !== 'claim_capability') return 'held';
     const { claim, surface } = battery;
     if (surface.claim.capabilityId !== record.capabilityId || 'kind' in claim) return 'held';
+    if (reportsHandBackZero(record, battery)) return 'held';
     // No claim write yet this run: the record's claim time is the last one known.
     const lastWriteMs = this.writtenAtMs.get(deviceId) ?? record.claimedAtMs;
     if (isPelsClaimValue(surface.response, claim.value) || claim.observedAtMs <= lastWriteMs) return 'held';

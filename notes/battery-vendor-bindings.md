@@ -239,7 +239,7 @@ remove once the key is saved (`batteryUsesHomeyApiKey` on the device list).
 | Marstek Venus (`com.kaoh.marstek`), AlphaESS (`com.alphaess`), SOLARWATT (`com.solarwatt`), SolarEdge (`com.solaredge`, `battery_modbus`) | standard | none |
 | Sessy (`nl.sessy`) | claim `control_strategy` = `POWER_STRATEGY_API`, rejection = `app_refuses_control`; range defaults -1800/+2200 W | `lib/device/sessy/` |
 | Anker SOLIX (`com.anker.solix` 1.1.0, driver `battery`) | standard claim; `setpointSign` -1 | `lib/device/anker/` |
-| Zinvolt (`com.zinvolt` 1.1.0, drivers `base`, `power`) | standard claim; `zeroSetpointW` 10 | `lib/device/zinvolt/` |
+| Zinvolt (`com.zinvolt` 1.2.1, drivers `base`, `core`, `power`) | standard claim; `zeroSetpointW` 10; hand-back zero reports `INACTIVE` | `lib/device/zinvolt/` |
 | Marstek Venus (Marstek Battery Connector, `com.niewold.marstek` 0.9.1, driver `marstek-venus`) | app actions: `marstek_passive_mode` (`power` W, negative charges; `seconds` 300) to command, `marstek_auto_mode` to hand back; expires after 300 s; ±2500 W | `lib/device/marstek/` |
 | Sigenergy (`com.sigenergy` 0.6.6, driver `battery`, cards on the `plant`) | app actions on the plant, kW: charge `force_charge_from_grid`; discharge `set_ess_max_discharge_power` then mode 6; hold mode 1 (Standby); hand back `set_remote_ems` off, then both limits removed; persistent; range from the plant's rated powers | `lib/device/sigenergy/` |
 | Zendure SolarFlow 2400 AC / 800 Pro (local Zendure app, `com.tweakers.zendure` 1.0.16, driver `zendure`) | app actions: `set-power` (`power` W, ±2400, positive discharges) to command and hold 0 W; hand back `set-power` 0 (the app's idle; it has no own mode); a charge expires (90 s), a discharge and the hold persist | `lib/device/zendure/` |
@@ -262,14 +262,14 @@ Power (+) / Grid-to-Battery Charge Power (-)": positive discharges. Without the 
 discharge when it meant to charge, and the executor's sign check would
 eventually mark the battery sign-inverted and stop driving it.
 
-**Zinvolt.** The app maps an exact 0 W `target_power` onto its own `INACTIVE`
-mode, and polls then report `target_power_mode` = `INACTIVE`, which PELS
-reads as the owner taking the battery back. The binding writes the app's
-smallest charge step, 10 W, for a 0 W hold, so `INACTIVE` keeps one meaning:
-someone other than PELS chose it. Counting `INACTIVE` as engaged instead would
-hide an owner who picks Inactive while PELS holds the battery, and would make
-PELS refuse a battery left Inactive. The cost is a 10 W trickle charge during a
-0 W hold.
+**Zinvolt.** The binding uses the app's smallest charge step, 10 W, for a 0 W
+hold so the battery keeps reporting `target_power_mode` = `homey`. From
+1.2.1, the exact 0 W `target_power` of a hand-back succeeds and immediately
+reports `INACTIVE`. While a hand-back is pending, PELS treats that report as
+its own idle command and retries the recorded mode, including after restart.
+A claim over a saved zero can also report `INACTIVE` before its first setpoint.
+If that setpoint fails after the claim was accepted, PELS hands the battery
+back. During ordinary control, an owner choosing `INACTIVE` still takes over.
 
 **Marstek Venus (Connector app).** The local driver declares no
 `target_power`, only readings; its passive-mode card sets a power for a

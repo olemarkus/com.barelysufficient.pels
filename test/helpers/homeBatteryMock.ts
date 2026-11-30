@@ -106,7 +106,7 @@ export const buildAnkerSolixBatteryDevice = (params: { id: string; mode: string;
 export const ZINVOLT_MODES = ['homey', 'INACTIVE', 'SELF_USE', 'DYNAMIC', 'FEED'] as const;
 
 /**
- * A Zinvolt at the SDK boundary, as com.zinvolt 1.1.0 declares its `power`
+ * A Zinvolt at the SDK boundary, as com.zinvolt 1.2.1 declares its `power`
  * driver: Homey's signed `target_power` (-800..2000 W, step 10) taken over
  * through `target_power_mode` = `homey`. The app maps an exact 0 W setpoint
  * onto its own `INACTIVE` mode; a spec emulates that echo where it matters.
