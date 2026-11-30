@@ -13,7 +13,14 @@
  * Wallbox cloud. From 2.0.0 the app declares `target_power`, the current times
  * 230 W whatever the charger's phases, and applies it at the next start when
  * written while paused; it starts from 0 A when the value was never written,
- * so PELS writes the current before it resumes. Either way the app's poll
+ * so PELS writes the current before it resumes.
+ *
+ * The app reports no phases, so PELS reads its `target_power` (value and
+ * declared range) as three-phase watts: 690 W per amp. A three-phase charger
+ * is then planned at its real draw, and a one-phase one is over-estimated
+ * rather than under-estimated until the owner picks an EV phase preset, whose
+ * ladder then plans in its own phase watts. Every write goes back to the app
+ * as amps times 230 W. Either way the app's poll
  * publishes the configured maximum on `measure_current`. That is the cloud's
  * answer, not proof the charger applied it, accepted as Futurehome's saved
  * limit is; it reaches PELS as the charger's current reading.
@@ -34,14 +41,41 @@ const INSTALLATION_CURRENT = 'available_installation_current';
 const RUNNING_STATUSES = new Set(['Charging', 'Waiting']);
 /** The app's `target_power` unit: one amp of charging current, on any number of phases. */
 const APP_WATTS_PER_AMP = 230;
+/** PELS reads that unit as three-phase watts while the owner has chosen no phase preset. */
+const READ_PHASES = 3;
+const READ_WATTS_PER_AMP = APP_WATTS_PER_AMP * READ_PHASES;
 
 function isWallbox(device: HomeyDeviceLike): boolean {
   return DRIVER_IDS.has(device.driverId.trim().toLowerCase());
 }
 
 /** The app's own current control, from 2.0.0. */
-function hasTargetPower(device: HomeyDeviceLike): boolean {
-  return device.capabilities.includes('target_power') && device.capabilitiesObj.target_power?.setable === true;
+function hasTargetPower(
+  capabilities: readonly string[], values: Pick<HomeyDeviceLike['capabilitiesObj'], 'target_power'>,
+): boolean {
+  return capabilities.includes('target_power') && values.target_power?.setable === true;
+}
+
+/** An app value or range bound, as PELS reads it. */
+function readTargetW(value: unknown): unknown {
+  return typeof value === 'number' && Number.isFinite(value) ? value * READ_PHASES : value;
+}
+
+/** The app's watts as amps, decoded from either the app's or PELS's reading of them. */
+const ampsFromReadW = (watts: number): number => Math.round(watts / READ_WATTS_PER_AMP);
+
+/** The declared range and value in three-phase watts: the same whole amps, at their real three-phase draw. */
+function withThreePhaseTargetPower(values: DeviceCapabilityMap): DeviceCapabilityMap {
+  const target = values.target_power;
+  if (!target) return values;
+  return { ...values, target_power: { ...target,
+    value: readTargetW(target.value),
+    ...(target.min === undefined ? {} : { min: readTargetW(target.min) as number }),
+    ...(target.max === undefined ? {} : { max: readTargetW(target.max) as number }),
+    ...(target.step === undefined ? {} : { step: readTargetW(target.step) as number }),
+    ...(target.excludeMin === undefined ? {} : { excludeMin: readTargetW(target.excludeMin) as number }),
+    ...(target.excludeMax === undefined ? {} : { excludeMax: readTargetW(target.excludeMax) as number }),
+  } };
 }
 
 function readCurrentA(value: unknown): number | undefined {
@@ -67,9 +101,10 @@ function withWallboxObservation(values: DeviceCapabilityMap): DeviceCapabilityMa
 
 function wallboxOverlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {
   if (!isWallbox(device)) return { kind: 'standard', capabilities, capabilityObj: values };
-  const targetPower = capabilities.includes('target_power') && values.target_power?.setable === true;
+  const targetPower = hasTargetPower(capabilities, values);
+  const observed = withWallboxObservation(values);
   return {
-    kind: 'adapted', capabilities, capabilityObj: withWallboxObservation(values),
+    kind: 'adapted', capabilities, capabilityObj: targetPower ? withThreePhaseTargetPower(observed) : observed,
     // A start applies the kept target, or 0 A when none was ever written:
     // prepare the current before resuming.
     controlAdapter: targetPower
@@ -80,31 +115,40 @@ function wallboxOverlay(device: HomeyDeviceLike, capabilities: string[], values:
   };
 }
 
+const normalizeObservation = whileBuiltInControlEnabled((_snapshot, capabilityId, value) => {
+  // The app's switch says "charging now", not whether PELS lets the session run.
+  if (capabilityId === 'evcharger_charging') return [];
+  if (capabilityId === STATUS_CAPABILITY && typeof value === 'string') {
+    return [{ capabilityId, value }, { capabilityId: 'evcharger_charging', value: RUNNING_STATUSES.has(value) }];
+  }
+  const currentA = capabilityId === CONFIGURED_CURRENT_CAPABILITY ? readCurrentA(value) : undefined;
+  return currentA === undefined ? [{ capabilityId, value }]
+    : [{ capabilityId, value }, { capabilityId: INSTALLATION_CURRENT, value: currentA }];
+});
+
 export const wallboxAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isWallbox,
   matchesCapabilities: (capabilities) => capabilities.includes(STATUS_CAPABILITY)
     && capabilities.includes('locked') && capabilities.includes('evcharger_charging'),
   overlay: wallboxOverlay,
-  // The app keeps amps times 230 W; a phase preset plans in the car's phase watts.
+  // A phase preset plans the read amps in its own phase watts.
   targetPowerReading: (_device, config, value) => {
     const phases = resolveTargetPowerPresetPhaseCount(config.preset);
-    return phases ? Math.round(value / APP_WATTS_PER_AMP) * APP_WATTS_PER_AMP * phases : value;
+    return phases ? ampsFromReadW(value) * APP_WATTS_PER_AMP * phases : value;
   },
-  stepCommand: (_device, step, command) => (
-    command.capabilityId === 'target_power' && step.planningCurrentA !== undefined
-      ? { ...command, value: Math.round(step.planningCurrentA * APP_WATTS_PER_AMP) } : command
+  // Every write goes back as amps times 230 W: a preset step by its current, a
+  // read-range step by its three-phase watts.
+  stepCommand: (_device, step, command) => {
+    if (command.capabilityId !== 'target_power' || typeof command.value !== 'number') return command;
+    const amps = step.planningCurrentA ?? ampsFromReadW(command.value);
+    return { ...command, value: Math.round(amps * APP_WATTS_PER_AMP) };
+  },
+  normalize: (snapshot, capabilityId, value, device) => (
+    capabilityId === 'target_power' && hasTargetPower(device.capabilities, device.capabilitiesObj)
+      ? [{ capabilityId, value: readTargetW(value) }]
+      : normalizeObservation(snapshot, capabilityId, value, device)
   ),
-  normalize: whileBuiltInControlEnabled((_snapshot, capabilityId, value) => {
-    // The app's switch says "charging now", not whether PELS lets the session run.
-    if (capabilityId === 'evcharger_charging') return [];
-    if (capabilityId === STATUS_CAPABILITY && typeof value === 'string') {
-      return [{ capabilityId, value }, { capabilityId: 'evcharger_charging', value: RUNNING_STATUSES.has(value) }];
-    }
-    const currentA = capabilityId === CONFIGURED_CURRENT_CAPABILITY ? readCurrentA(value) : undefined;
-    return currentA === undefined ? [{ capabilityId, value }]
-      : [{ capabilityId, value }, { capabilityId: INSTALLATION_CURRENT, value: currentA }];
-  }),
   // Read from the status, the switch is no observation of PELS's own write.
   switchWrite: (snapshot, request): SwitchWrite => {
     const plain = standardDeviceAdapter.switchWrite(snapshot, request);
@@ -113,7 +157,7 @@ export const wallboxAdapter: DeviceAdapter = {
   },
   recoverSwitchWrite: (snapshot, _raw, request) => wallboxAdapter.switchWrite(snapshot, request),
   // From 2.0.0 the app's `target_power` carries the current, without an API key.
-  currentBindings: (device) => isWallbox(device) && !hasTargetPower(device) ? [{
+  currentBindings: (device) => isWallbox(device) && !hasTargetPower(device.capabilities, device.capabilitiesObj) ? [{
     deviceId: device.id,
     current: { kind: 'action_only' },
     appUri: 'homey:app:nl.xseth.wallbox',
