@@ -18,6 +18,7 @@ import type { FlowCardDeps } from './registerFlowCards';
 const emitFlowDebug = getDebugEmitter('flow', 'settings');
 
 const EV_SOC_CARD_ID = 'report_evcharger_battery_level';
+const EV_CAR_CHARGE_LIMIT_CARD_ID = 'report_evcharger_car_charge_limit';
 
 export function registerHeadroomForDeviceCard(deps: FlowCardDeps): void {
   const hasHeadroomForDeviceCond = deps.homey.flow.getConditionCard('has_headroom_for_device');
@@ -99,6 +100,24 @@ function logHeadroomCheck(
 export function registerEvSocCard(deps: FlowCardDeps): void {
   const card = deps.homey.flow.getActionCard(EV_SOC_CARD_ID);
   card.registerRunListener(async (args: unknown) => handleEvSocCardRun(deps, args));
+  card.registerArgumentAutocompleteListener('device', async (query: string) => (
+    getEvChargerDeviceOptions(deps, query)
+  ));
+}
+
+export function registerEvCarChargeLimitCard(deps: FlowCardDeps): void {
+  const card = deps.homey.flow.getActionCard(EV_CAR_CHARGE_LIMIT_CARD_ID);
+  card.registerRunListener(async (args: unknown) => {
+    const chargerId = readFlowDeviceArg(args);
+    if (!chargerId) throw new Error('Charger device must be provided.');
+    const percent = readFlowNumberArg(args, 'charge_limit_percent');
+    if (percent === null || percent < 0 || percent > 100) {
+      throw new Error('Car charge limit must be a number between 0 and 100.');
+    }
+    await requireEvChargerSnapshot(deps, chargerId);
+    deps.reportEvCarChargeLimit(chargerId, Math.round(percent * 10) / 10);
+    return true;
+  });
   card.registerArgumentAutocompleteListener('device', async (query: string) => (
     getEvChargerDeviceOptions(deps, query)
   ));

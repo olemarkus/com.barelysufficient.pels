@@ -152,6 +152,8 @@ Choose the same charger in the PELS action card, and map the battery percentage 
 
 With no car selected, this Flow supplies battery reports for the charger. EV boost mode can use the resulting battery level to let the charger take power from lower-priority devices while the car is below the configured boost threshold.
 
+If your car app also exposes a charge-limit tag, use **Report car charge limit for charger** with the same charger. Run the action after plugging in, whenever the limit changes, and after PELS restarts. Once PELS has the car's battery level, a Smart task plans to the reported limit if it is lower than the requested target and is met there.
+
 ## Step 5 (Optional): Charge to a Battery Level
 
 Without a target battery level, a charger under power limiting charges until the car stops, at the car's own charge limit. To keep the car at an everyday level instead, open the charger's device page and turn on **Charge to a battery level** in the **Charging** card, then set the level, for example 30%.

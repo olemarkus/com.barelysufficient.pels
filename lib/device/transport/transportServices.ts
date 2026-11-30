@@ -35,6 +35,7 @@ import {
   projectFlowInventoryDevice, type FlowReportedCapabilityId, type FlowReportedCapabilityEntry,
 } from './flowReportedCapabilities';
 import { reprojectFlowReport } from './flowReportObservation';
+import { updateFlowCarChargeLimit } from './stateOfCharge';
 
 /** Why a charger's wait for a car ended, with the car that ended it. */
 type WaitEnd = Pick<Extract<EvCarLinkEvent, { event: 'ev_car_link_waiting_ended' }>, 'reason' | 'carId' | 'carName'>;
@@ -92,6 +93,16 @@ export class RealtimeIngestService {
     deviceId: string, capabilityId: FlowReportedCapabilityId, report: FlowReportedCapabilityEntry,
   ): void {
     reprojectFlowReport(this, deviceId, capabilityId, report);
+  }
+
+  reportCarChargeLimit(chargerId: string, percent: number): void {
+    const charger = this.reader.snapshotStore.getSnapshotByDeviceId(chargerId);
+    if (!charger?.isEvCharger) throw new Error('Select an EV charger.');
+    if (this.reader.sources.settings.getEvCarAssociationCarIds(chargerId).length > 0) return;
+    if (!isEvObserved(charger) || !isEvPlugStateConnected(charger.evChargingState)) {
+      throw new Error('Connect a car before reporting its charge limit.');
+    }
+    if (updateFlowCarChargeLimit(charger, percent)) this.observationBridge.dispatchStateForDevice(chargerId);
   }
 
   /** Re-admit a device's facets from its accepted read, as a whole-device update would. */

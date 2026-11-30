@@ -223,9 +223,9 @@ export class DeviceTransport {
         }, capturedAtMs);
     }
 
-    getCarAssociationCarIds(chargerId: string): readonly string[] {
-        return this.sources.settings.getEvCarAssociationCarIds(chargerId);
-    }
+    getCarAssociationCarIds(id: string) { return this.sources.settings.getEvCarAssociationCarIds(id); }
+
+    reportCarChargeLimit(id: string, pct: number): void { this.realtimeIngest.reportCarChargeLimit(id, pct); }
 
     private readonly handleRealtimeDeviceUpdate = (device: HomeyDeviceLike): void => {
         this.realtimeIngest.handleDeviceUpdate(device);
