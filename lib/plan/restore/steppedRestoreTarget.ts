@@ -60,19 +60,18 @@ export function resolveSteppedRestoreTarget(
   return buildTarget(cycle, dev, fallback, adjacent);
 }
 
-// No headroom figure means no limit on any axis this device answers to, so the
-// increase is bounded by nothing, as the first one under a limit is bounded by
-// the full room. Without a batch the pass admits only that one increase. A batch
-// disabled with a finite device headroom (grid import control, the exempt lane
-// under a capacity limit, a setpoint resume) keeps increases to the adjacent rung.
+// An unconstrained device, the first grid-limited increase, or a device with a batch slot may jump.
 function canConsiderJump(batch: RestoreCycle['batchState'], loop: RestoreLoopState): boolean {
-  return loop.availableHeadroom === null || (batch.enabled && batch.admittedCount < batch.maxDevices);
+  if (loop.availableHeadroom === null) return true;
+  if (batch.mode === 'single_jump') return !loop.restoredOneThisCycle;
+  return batch.mode === 'batched' && batch.admittedCount < batch.maxDevices;
 }
 
 // The first admission of the cycle is bounded by the room itself (reserve
 // admission below); later ones also by the shared batch allowance.
 function canAdmitJump(batch: RestoreCycle['batchState'], loop: RestoreLoopState, neededKw: number): boolean {
-  return loop.availableHeadroom === null || batch.admittedCount === 0 || canAdmitWithinBatch(batch, neededKw);
+  return loop.availableHeadroom === null || batch.mode === 'single_jump'
+    || batch.admittedCount === 0 || canAdmitWithinBatch(batch, neededKw);
 }
 
 function buildTarget(

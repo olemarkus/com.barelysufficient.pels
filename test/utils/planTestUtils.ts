@@ -37,7 +37,7 @@ import { buildInitialPlanDevices, type PlanDevicesDeps } from '../../lib/plan/pl
 import type { MeasuredPower, PlanContext } from '../../lib/plan/planContext';
 import { createPlanEngineState } from './planEngineStateFixture';
 import type { PowerTrackerState } from '../../lib/power/tracker';
-import { buildDisabledRestoreBatchState } from '../../lib/plan/restore/batch';
+import { buildUnbatchedRestoreState } from '../../lib/plan/restore/batch';
 import { resolveRestoreDecisionPhase } from '../../lib/plan/admission';
 import type { TemperatureSetpointsByDevice } from '../../packages/planner-types/src/temperatureSetpoints';
 import { applyShedTemperatureHold } from '../../lib/plan/planReasons';
@@ -1495,7 +1495,7 @@ export const restoreCycleFixture = (
   storageLevers: {},
   storageHandBackWaitingAt: Number.POSITIVE_INFINITY,
   headroomReserves: [],
-  batchState: buildDisabledRestoreBatchState(),
+  batchState: buildUnbatchedRestoreState(),
   readPhaseExportRoomKw: () => null,
   readPhaseRoom: () => ({ kind: 'off' }),
   phase: resolveRestoreDecisionPhase(state.currentRebuildTrigger),

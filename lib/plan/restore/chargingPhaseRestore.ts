@@ -58,7 +58,7 @@ export function tryPlanChargingPhaseRestore(
   );
   const fairnessBlocked = neededKw > 0
     && !device.boostActive && countFairnessLimitedDevices(cycle.deviceMap, device, cycle.state.shedDecisions) > 0;
-  const batchBlocked = loop.restoredOneThisCycle && (!cycle.batchState.enabled
+  const batchBlocked = loop.restoredOneThisCycle && (cycle.batchState.mode !== 'batched'
     || !canAdmitWithinBatch(cycle.batchState, neededKw));
   if (!isReserveAdmitted(admitted) || fairnessBlocked || batchBlocked) {
     phases.decline(device.id);

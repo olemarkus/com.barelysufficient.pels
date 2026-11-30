@@ -165,7 +165,7 @@ function applyRestoreCandidate(
   return loop;
 }
 
-/** A setpoint demand raise ends batch continuation at its place in the priority walk. */
+/** A setpoint demand raise closes batching and grid-limited jumps at its place in the priority walk. */
 function closeBatchAtSetpointResume(cycle: RestoreCycle, dev: DevicePlanDevice): void {
   if (!isTemperaturePlanDevice(dev)) return;
   const setpoints = cycle.deps.temperatureSetpoints;
@@ -174,8 +174,8 @@ function closeBatchAtSetpointResume(cycle: RestoreCycle, dev: DevicePlanDevice):
     || !unlimitedSetpointAddsDemand(setpoints, dev)
   ) return;
   // Keep the candidate in its electrical admission lane: an OFF start and a
-  // stepped increase must still be priced. Only continuation across this
-  // slower demand change is closed for the remainder of the cycle.
+  // stepped increase must still be priced. Close batching and grid-limited jumps across
+  // this slower demand change for the remainder of the cycle.
   // eslint-disable-next-line functional/immutable-data -- The restore cycle owns its batch admission state.
-  Object.assign(cycle.batchState, { enabled: false });
+  Object.assign(cycle.batchState, { mode: 'disabled' });
 }

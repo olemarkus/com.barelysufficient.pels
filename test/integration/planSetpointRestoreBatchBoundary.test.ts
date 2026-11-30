@@ -32,19 +32,22 @@ const direct = (priority: number) => buildPlanInputDevice({
   binaryCapabilityId: 'onoff', binaryControl: { on: false }, currentDrawKw: 0, expectedPowerKw: 0.5,
 });
 
-async function recoveryPlan(devices: MeteredPlanInputDevice[], paceKw = 10, previouslyShed = true) {
+async function recoveryPlan(
+  devices: MeteredPlanInputDevice[], paceKw = 10, previouslyShed = true, gridImportLimitKw: number | null = null,
+) {
   const state = createPlanEngineState();
   state.shedDecisions.lastPlannedDeviceIds = new Set(devices.map(({ id }) => id));
   if (previouslyShed) state.shedDecisions.lastPlannedShedIds = new Set(devices.map(({ id }) => id));
   else state.shedDecisions.lastPlannedKeptIds = new Set(devices.map(({ id }) => id));
   const temperatureIds = new Set(devices.filter(isTemperaturePlanDevice).map(({ id }) => id));
   const getShedBehavior = (id: string) => temperatureIds.has(id) ? LIMIT : { action: 'turn_off' as const };
+  const settings = { ...SETTINGS, gridImportLimitKw };
   const builder = new PlanBuilder({
     ...planBuilderWiring(),
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-    getCapacitySettings: () => configuredHardCap(SETTINGS),
+    getCapacitySettings: () => configuredHardCap(settings),
     // The meter sees the pump's 1 kW, or a 1 kW background while a pump is OFF.
-    getPowerTracker: () => withCapacityPace({ lastTimestamp: Date.now(), lastPowerW: 1000 }, SETTINGS, paceKw),
+    getPowerTracker: () => withCapacityPace({ lastTimestamp: Date.now(), lastPowerW: 1000 }, settings, paceKw),
     getShedBehavior,
     resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
       getShedBehavior,
@@ -106,7 +109,13 @@ describe('setpoint demand closes electrical restore batching through the full pl
     expect(admitted.devices[0].plannedState).toBe('keep');
   });
 
-  it.each([true, false])('keeps an ON temperature/stepped device on its priced rung path (previously shed: %s)', async (previouslyShed) => {
+  it.each([
+    { previouslyShed: true, paceKw: 3.5, gridLimitKw: null },
+    { previouslyShed: false, paceKw: 3.5, gridLimitKw: null },
+    { previouslyShed: false, paceKw: 10, gridLimitKw: 15 },
+  ])('keeps an ON temperature/stepped device on its priced rung path ($previouslyShed, grid $gridLimitKw kW)', async ({
+    previouslyShed, paceKw, gridLimitKw,
+  }) => {
     const hybrid = buildPlanInputDevice({
       id: 'hybrid', name: 'Hybrid', priority: 1, deviceType: 'temperature',
       binaryCapabilityId: 'onoff', binaryControl: { on: true },
@@ -121,10 +130,9 @@ describe('setpoint demand closes electrical restore batching through the full pl
       },
       selectedStepId: 'low', desiredStepId: 'max', shedBehavior: LIMIT,
     });
-    // Only 2.5 kW of headroom: its full 5 kW jump cannot pass admission.
-    // The producer's current-rung restore quantity is 1 kW; a target-only
-    // admission must not leave the input's requested max rung unpriced.
-    const plan = await recoveryPlan([hybrid], 3.5, previouslyShed);
+    // Capacity-only cases have 2.5 kW of room. With grid control on, the full 5 kW rise
+    // fits, but the concurrent setpoint raise limits the electrical increase to one rung.
+    const plan = await recoveryPlan([hybrid], paceKw, previouslyShed, gridLimitKw);
     const planned = plan.devices[0];
     expect(planned).toMatchObject({ desiredStepId: 'mid', reason: { code: 'restore_need', needKw: 1.2 } });
     expect(buildExecutableSteppedLoadIntent(planned)?.desired.stepId).toBe('mid');
