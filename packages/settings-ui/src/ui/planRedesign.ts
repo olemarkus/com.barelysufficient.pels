@@ -29,7 +29,9 @@ import { buildOverviewDeviceRows } from './overviewDeviceRows.ts';
 import { parsePlanSnapshot } from './planSnapshotParse.ts';
 import { registerPlanSurfaceRenderer } from './planSurfaceRefresh.ts';
 import { state } from './state.ts';
-import { onSetupPathChange, readSetupPath } from './setupPathFacts.ts';
+import { onSetupPathChange, readSetupMarket, readSetupPath, readSetupReview } from './setupPathFacts.ts';
+import { resolveSetupGoalChoices, type SetupGoalChoice } from './setupGoals.ts';
+import type { DutchSetupNextStep } from './planHeroSummary.ts';
 import {
   resolveOverviewSmartTaskRow,
   type OverviewSmartTaskRow,
@@ -250,6 +252,30 @@ const resolveOverviewTaskRows = (now: number) => {
   return { smartTaskStatuses, missedTask, smartTaskRow };
 };
 
+const hasConfiguredSetupGoal = ({ price, smartTask, solar, battery }: SetupGoalChoice): boolean => (
+  price?.enabled === true || smartTask?.state === 'open' || solar?.configured === true
+  || (battery?.state === 'ready' && battery.enabled)
+);
+
+const isDutchMainPlanWithoutLimit = (): boolean => {
+  const market = readSetupMarket();
+  return overviewScope.kind === 'main' && currentPlan?.meta?.softLimitKw === null
+    && market.state === 'resolved' && market.country === 'NL';
+};
+
+const readDutchSetupNextStep = (setup: SetupPathRead): DutchSetupNextStep | undefined => {
+  if (!isDutchMainPlanWithoutLimit()) return undefined;
+  if (setup.state === 'open') return 'setup';
+  if (setup.state !== 'complete') return 'none';
+
+  const choices = resolveSetupGoalChoices();
+  if (choices.state !== 'ready') return 'none';
+  if (choices.devices.some(hasConfiguredSetupGoal)) return 'none';
+  if (choices.hasActions) return 'goals';
+  const hasPhases = cachedPhaseLoad.state === 'phases' || cachedPhaseLoad.phasesRecognised === true;
+  return hasPhases && readSetupReview()?.offersMainFuse ? 'fuse' : 'none';
+};
+
 const doRender = () => {
   const surface = getPlanSurface();
   if (!surface) return;
@@ -265,6 +291,7 @@ const doRender = () => {
   }
   const now = Date.now();
   const setup = resolveOverviewSetupPath();
+  const dutchSetupNextStep = readDutchSetupNextStep(setup);
   const smartTaskRows = resolveOverviewTaskRows(now);
   const devices = overviewDeviceRows();
   renderPlanOverview(surface, {
@@ -291,6 +318,7 @@ const doRender = () => {
     evStateLines: overviewScope.kind === 'main' ? resolveEvCardStateLines(now) : new Map(),
     setupPath: setup,
     context: {
+      ...(dutchSetupNextStep === undefined ? {} : { dutchSetupNextStep }),
       dryRun: overviewScope.kind === 'main' ? state.dryRun : overviewScope.simulating,
       // Main-only, like the smart-task row: price and task settings are the Main home's.
       jobs: overviewScope.kind === 'main' ? countMainHomeJobs(now) : { state: 'uncounted' },

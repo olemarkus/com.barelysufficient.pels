@@ -1,3 +1,4 @@
+import type { SettingsUiPhaseLoad } from '../../../contracts/src/settingsUi/power.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
 import { getChosenWholeHomeMeterName, WHOLE_HOME_METER_CHANGED } from './homeyEnergyMeter.ts';
 import { settingsCapacityLimitInput, settingsPowerSourceSelect } from './dom.ts';
@@ -43,9 +44,10 @@ import { flushDebouncedSettingSaves } from './utils.ts';
 import { formatHardCapKw } from './monthPeakHoldCopy.ts';
 import { resolveSolarSetupAction, retrySetupDeviceReads } from './setupDevices.ts';
 import { getPowerReadModel } from './power.ts';
+import { formatMeterReading, formatOptionalMainFuseDetail } from './setupPowerCopy.ts';
 import { getApiReadModel, invalidateApiCache } from './homey.ts';
 import {
-  SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, SETTINGS_UI_PLAN_PATH,
+  SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, SETTINGS_UI_PLAN_PATH, SETTINGS_UI_POWER_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
 import { loadDeferredObjectiveSettings, waitForDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
 import { logSettingsError } from './logging.ts';
@@ -70,6 +72,7 @@ import {
 let actionBusy = false;
 let error: string | null = null;
 let meterLine: string | null = null;
+let setupPhaseLoad: SettingsUiPhaseLoad = { state: 'none' };
 // Whether this visit has shown `Choose what PELS does`. Navigation, not
 // completion: Continue offers the page once, then goes on to the review, so a
 // step the page reopens (Prices, once a device follows them) does not lead
@@ -320,10 +323,7 @@ const headerDetail = (step: SetupJourneyStep, fact: SetupStep | undefined): stri
 };
 
 const optionalMainFuseDetail = (step: SetupJourneyStep, path: SetupPath | null): string | null => (
-  step === 'hardCap' && path?.offersMainFuse
-    ? 'Optional. Set your main fuse to protect each phase. '
-      + 'One phase can overload even when solar on another offsets its draw.'
-    : null
+  step === 'hardCap' && path?.offersMainFuse ? formatOptionalMainFuseDetail(setupPhaseLoad, Date.now()) : null
 );
 
 // Dutch and French households pay by connection or subscription size, so the
@@ -467,11 +467,6 @@ const repaintJourney = (): void => {
   if (step === 'goals' || step === 'devices') renderDevices(state.latestDevices);
 };
 
-const formatMeterReading = (kw: number, stamp: number): string => {
-  const time = new Date(stamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return `${Number(kw.toFixed(2))} kW · Updated ${time}`;
-};
-
 const refreshLivePreview = async (): Promise<void> => {
   const step = currentStep();
   if (!step || step === 'intent') return;
@@ -480,6 +475,7 @@ const refreshLivePreview = async (): Promise<void> => {
     getPowerReadModel(), getApiReadModel<SettingsUiPlanPayload>(SETTINGS_UI_PLAN_PATH),
   ]);
   if (generation !== liveReadGeneration || currentStep() !== step) return;
+  setupPhaseLoad = powerRead.status === 'fulfilled' ? powerRead.value.phaseLoad : { state: 'none' };
   if (powerRead.status === 'fulfilled') {
     const power = powerRead.value;
     const kw = power.status.state === 'live' ? power.status.status.powerNowKw : null;
@@ -516,13 +512,18 @@ export const initSetupJourney = (): void => {
     if (currentStep() === 'hardCap') paintJourney();
   });
   document.addEventListener(CHARGING_SETUP_UPDATED, repaintJourney);
-  document.addEventListener(WHOLE_HOME_METER_CHANGED, paintJourney);
+  document.addEventListener(WHOLE_HOME_METER_CHANGED, () => {
+    setupPhaseLoad = { state: 'none' };
+    paintJourney();
+  });
   void loadSetupBatteryPlans();
   document.addEventListener(SETUP_INTENT_CHANGED, repaintJourney);
   void loadSetupIntent();
   document.addEventListener('pels:tab-shown', () => {
     error = null;
+    setupPhaseLoad = { state: 'none' };
     const step = currentStep();
+    if (step === 'hardCap' && readSetupReview()?.offersMainFuse) invalidateApiCache(SETTINGS_UI_POWER_PATH);
     if (step) {
       selectHomeScope(MAIN_HOME_ID);
       window.scrollTo(0, 0);

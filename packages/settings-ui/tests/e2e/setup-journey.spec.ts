@@ -216,8 +216,8 @@ test('one solar device can be configured without prices and the action reaches i
 
 // A Dutch home with a heat pump and an EV charger and no limit to hold: after
 // the required steps, setup offers what PELS can do with them.
-const seedHeatPumpAndCharger = async (page: Page, managedAtStart = false, exported = false) => {
-  await page.addInitScript(({ managedAtStart, exported }) => {
+const seedHeatPumpAndCharger = async (page: Page, managedAtStart = false, exported = false, showPhaseSample = false) => {
+  await page.addInitScript(({ managedAtStart, exported, showPhaseSample }) => {
     const devices = [{
       id: 'setup-heatpump', name: 'Heat pump', zone: 'z-hall', zoneName: 'Hall', available: true,
       deviceClass: 'heater', deviceType: 'temperature', isEvCharger: false,
@@ -252,6 +252,30 @@ const seedHeatPumpAndCharger = async (page: Page, managedAtStart = false, export
       },
       unsetSettings: ['capacity_limit_kw', 'capacity_margin_kw'],
       apiHandlers: {
+        ...(showPhaseSample ? {
+          'GET /ui_power': () => {
+            const atMs = Date.now();
+            return {
+              tracker: { lastTimestamp: atMs, lastPowerW: 1600 },
+              readings: { state: 'received', lastPowerUpdateMs: atMs },
+              status: { state: 'live', status: { powerNowKw: 1.6 } },
+              phaseLoad: {
+                state: 'none',
+                meterCapabilityIds: ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+                phasesRecognised: true,
+                measuredCurrent: { phase: 'L2', amps: 9.1, atMs },
+              },
+              capacityScalars: {
+                state: 'resolved',
+                scalars: {
+                  capacityEnabled: false, gridImportLimitKw: null, limitKw: 10,
+                  marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
+                },
+              },
+              hardCapConfiguration: { state: 'resolved', configured: false },
+            };
+          },
+        } : {}),
         'GET /ui_devices': () => ({
           devices: devices.map((device) => ({ ...device, managed: managed()[device.id] === true }))
             .sort((a, b) => Number(b.managed) - Number(a.managed)),
@@ -260,11 +284,11 @@ const seedHeatPumpAndCharger = async (page: Page, managedAtStart = false, export
         }),
       },
     };
-  }, { managedAtStart, exported });
+  }, { managedAtStart, exported, showPhaseSample });
 };
 
 test('setup offers what PELS can do before the review, and the review names it', async ({ page }, testInfo) => {
-  await seedHeatPumpAndCharger(page);
+  await seedHeatPumpAndCharger(page, false, false, true);
   await page.goto('/?page=settings/devices&setup=devices');
   await expect(page.locator('#devices-panel .setup-journey')).toContainText('Step 2 of 4');
   const deviceCards = page.locator('#device-card-list .setup-journey__device');
@@ -279,6 +303,8 @@ test('setup offers what PELS can do before the review, and the review names it',
   await expect(page).toHaveURL(/setup=hardCap/);
   const limitsHeader = page.locator('#limits-panel .setup-journey');
   await expect(limitsHeader).toContainText('Optional. Set your main fuse to protect each phase.');
+  await expect(limitsHeader).toContainText('Your meter reports three phases. Confirm your connection type.');
+  await expect(limitsHeader).toContainText(/L2 had the highest measured current \(9[.,]1 A\)/);
   await expect(page.getByRole('switch', { name: 'Main fuse', exact: true })).toBeVisible();
   for (const width of [320, 480]) {
     await page.setViewportSize({ width, height: 900 });

@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
+import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import type { PlanEngineState } from '../utils/planEngineStateFixture';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
-import { buildPlanInputDevice, NO_STORAGE_SURPLUS, resolveSurplusEligibilityForSpec } from '../utils/planTestUtils';
+import {
+  buildPlanInputDevice, NO_STORAGE_SURPLUS, resolveSurplusEligibilityForSpec, steppedInputDevice,
+} from '../utils/planTestUtils';
 import { resolvePriceOptimizationConfig } from '../../lib/price/priceOptimizer';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import type { PhaseFootprint } from '../../packages/planner-types/src/phaseFootprint';
@@ -28,14 +31,20 @@ const L2: PhaseFootprint = { kind: 'single', phase: 'L2' };
 const ALL: PhaseFootprint = { kind: 'all_three' };
 const UNKNOWN: PhaseFootprint = { kind: 'unknown' };
 
-const buildCycle = (state: PlanEngineState, phasesKw: PhasesKw, fuse: MainFuse = FUSE, limits = LIMITS) => {
+const buildCycle = (
+  state: PlanEngineState,
+  phasesKw: PhasesKw,
+  fuse: MainFuse = FUSE,
+  limits = LIMITS,
+  wiring = planBuilderWiring(),
+) => {
   const netKw = phasesKw.reduce((sum, kw) => sum + kw, 0);
   const capacityGuard = createTestCapacityGuard({ homeId: 'main' });
   capacityGuard.phaseReadings.admit({
     state: 'read', capabilityIds: [], powerW: phasesKw.map((kw) => kw * 1000) as unknown as readonly [number, number, number],
   }, netKw * 1000, Date.now());
   return new PlanBuilder({
-    ...planBuilderWiring(),
+    ...wiring,
     getMainFuse: () => fuse,
     capacityGuard,
     getCapacitySettings: () => configuredHardCap(limits),
@@ -209,6 +218,48 @@ describe('main fuse phase protection in the planner', () => {
     vi.setSystemTime(Date.now() + 700_000);
     const plan = await buildCycle(state, [4, 0.5, 0.5]).buildDevicePlanSnapshot([off]);
     expect(planned(plan, 'heater')?.plannedState).toBe('shed');
+  });
+
+  it('reserves a pending battery grid charge on its phase before starting a booked EV', async () => {
+    const stateStartedAtMs = Date.now();
+    vi.setSystemTime(stateStartedAtMs + 700_000);
+    const idleBattery = batteryOn('battery', L1, 0);
+    const battery = {
+      ...idleBattery,
+      storage: {
+        ...idleBattery.storage,
+        continuousPlan: { reason: 'charge_grid' as const, setpointW: 2000, validUntilMs: Date.now() + 3_600_000 },
+      },
+    };
+    const charger = steppedInputDevice({
+      id: 'ev', isEvCharger: true, commandableNow: true, controllable: true, priority: 1,
+      evChargingState: 'plugged_in_paused', binaryControl: { on: false },
+      currentDrawKw: 0, expectedPowerKw: 1.38, selectedStepId: 'off', reportedStepId: 'off', targets: [],
+      steppedLoadProfile: { steps: [{ id: 'off', planningPowerW: 0 }, { id: 'low', planningPowerW: 1380 }] },
+    });
+    const bookedEvWiring: ReturnType<typeof planBuilderWiring> = {
+      ...planBuilderWiring(),
+      getShedBehavior: () => ({ action: 'set_step' }),
+      decorateDeferredObjectives: ({ devices }) => ({
+        ...buildIdentityDecorationBundle(devices),
+        admittedDeviceIds: new Set(['ev']),
+        drivingDeviceIds: new Set(['ev']),
+        bookedEvTask: true,
+      }),
+    };
+
+    // L1 has room for either increase on its own. The battery has not drawn its 2 kW yet.
+    const buildWithChargerOn = (phaseFootprint: PhaseFootprint) => buildCycle(
+      createPlanEngineState(stateStartedAtMs), [2.2, 0.5, 0.5], FUSE, LIMITS, bookedEvWiring,
+    ).buildDevicePlanSnapshot([{ ...charger, phaseFootprint }, battery]);
+
+    const sharedPhase = await buildWithChargerOn(L1);
+    expect(planned(sharedPhase, 'battery')).toMatchObject({ storageDecision: { kind: 'setpoint', setpointW: 2000 } });
+    expect(planned(sharedPhase, 'ev')).toMatchObject({ plannedState: 'shed' });
+
+    const separatePhases = await buildWithChargerOn(L2);
+    expect(planned(separatePhases, 'battery')).toMatchObject({ storageDecision: { kind: 'setpoint', setpointW: 2000 } });
+    expect(planned(separatePhases, 'ev')).toMatchObject({ plannedState: 'keep', desiredStepId: 'low' });
   });
 
   it('names the phase when nothing managed can relieve it', async () => {
