@@ -53,16 +53,20 @@ export class CapabilityNativeSteppedLoadCommandAdapter implements NativeSteppedL
   constructor(device: HomeyDeviceLike, initialPowerControlMode: DevicePowerControlMode | undefined) {
     this.raw = device;
     this.capabilities = Array.isArray(device.capabilities) ? [...device.capabilities] : [];
-    this.capabilityObj = getCapabilityObj(device);
-    this.automaticProfile = resolveDeviceAutomaticProfile(device);
+    const overlay = getDeviceAdapter(device).overlay(device, this.capabilities, getCapabilityObj(device));
+    this.capabilityObj = overlay.capabilityObj;
+    this.automaticProfile = resolveAutomaticSteppedLoadProfile(device, overlay.capabilities, overlay.capabilityObj);
     this.powerControlMode = initialPowerControlMode;
   }
 
   syncDevice(nextDevice: HomeyDeviceLike): void {
     this.raw = nextDevice;
     this.capabilities = Array.isArray(nextDevice.capabilities) ? [...nextDevice.capabilities] : [];
-    this.capabilityObj = getCapabilityObj(nextDevice);
-    this.observeAutomaticProfile(resolveDeviceAutomaticProfile(nextDevice));
+    const overlay = getDeviceAdapter(nextDevice).overlay(nextDevice, this.capabilities, getCapabilityObj(nextDevice));
+    this.capabilityObj = overlay.capabilityObj;
+    this.observeAutomaticProfile(
+      resolveAutomaticSteppedLoadProfile(nextDevice, overlay.capabilities, overlay.capabilityObj),
+    );
   }
 
   async setStep(
@@ -203,11 +207,6 @@ function sameAutomaticProfile(previous: SteppedLoadProfile, next: SteppedLoadPro
       return other !== undefined && step.id === other.id && step.planningPowerW === other.planningPowerW
         && step.planningCurrentA === other.planningCurrentA;
     });
-}
-
-function resolveDeviceAutomaticProfile(device: HomeyDeviceLike): SteppedLoadProfile | undefined {
-  const overlay = getDeviceAdapter(device).overlay(device, device.capabilities, getCapabilityObj(device));
-  return resolveAutomaticSteppedLoadProfile(device, overlay.capabilities, overlay.capabilityObj);
 }
 
 export function getCapabilityObj(device: HomeyDeviceLike): DeviceCapabilityMap {
