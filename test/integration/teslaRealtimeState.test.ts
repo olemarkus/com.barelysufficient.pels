@@ -85,3 +85,28 @@ test.each(['Unknown', 'NoPower', 'Calibrating'])(
     });
   },
 );
+
+test('updates the managed Tesla charge limit without restamping its battery level', async () => {
+  const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App,
+    { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('test') });
+  await initWithLiveFeed(transport);
+  const [battery, ...others] = devices();
+  const state = () => transport.getSnapshotByDeviceId('battery')?.stateOfCharge;
+  const initial = [{
+    ...battery!,
+    capabilities: [...battery!.capabilities, 'measure_charge_limit_soc'],
+    capabilitiesObj: { ...battery!.capabilitiesObj, measure_charge_limit_soc: cap(80) },
+  }, ...others];
+  await seedTransportDevices(transport, initial);
+  const report = state()?.report;
+  expect(state()?.level).toMatchObject({ percent: 55, carChargeLimitPercent: 80 });
+
+  const observed = vi.fn();
+  onObservedState(transport, observed);
+  await emitCapability('battery', 'measure_charge_limit_soc', 100);
+  expect(observed).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'battery' }));
+  expect(state()?.level).toMatchObject({ percent: 55, carChargeLimitPercent: 100 });
+  expect(state()?.report).toEqual(report);
+  await seedTransportDevices(transport, initial);
+  expect(state()?.level).toMatchObject({ percent: 55, carChargeLimitPercent: 100 });
+});

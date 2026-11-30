@@ -1,3 +1,4 @@
+import { CAR_CHARGE_LIMIT_CAPABILITY_ID, isCarChargeLimitPercent } from '../carChargeLimit';
 import { isIgnoredOwnStepEcho } from './nativeSteppedRealtime';
 import { withAcceptedCapabilityReport } from './deviceReadContract';
 import type { OwnCapabilityWrite } from './ownCapabilityWrites';
@@ -129,7 +130,7 @@ export class RealtimeIngestService {
     return true;
   }
 
-  private acceptCapabilityReport(
+  private consumeSwitchOrRetainCapabilityReport(
     device: HomeyDeviceLike, capabilityId: string, value: unknown, echo: boolean,
   ): boolean {
     if (device.selectedBinarySwitch?.id === capabilityId) {
@@ -167,6 +168,13 @@ export class RealtimeIngestService {
     return true;
   }
 
+  private handleChargerChargeLimitReport(deviceId: string, capabilityId: string, value: unknown): boolean {
+    if (capabilityId !== CAR_CHARGE_LIMIT_CAPABILITY_ID
+      || this.reader.snapshotStore.getSnapshotByDeviceId(deviceId)?.deviceClass !== 'evcharger') return false;
+    if (isCarChargeLimitPercent(value)) this.rebuildFromAcceptedRead(deviceId);
+    return true;
+  }
+
   private handleExternalPowerReport(deviceId: string, capabilityId: string): boolean {
     const power = this.reader.externalPower;
     if (!power) return false;
@@ -197,7 +205,8 @@ export class RealtimeIngestService {
     // retain them. Follow the step lane's echo policy: native current echoes
     // are accepted observations; other local writes are not.
     const raw = this.reader.snapshotStore.getLastAcceptedRawDevice(deviceId);
-    if (raw && this.acceptCapabilityReport(raw, capabilityId, value, pelsEcho)) return;
+    if (raw && this.consumeSwitchOrRetainCapabilityReport(raw, capabilityId, value, pelsEcho)) return;
+    if (this.handleChargerChargeLimitReport(deviceId, capabilityId, value)) return;
     if (this.handleExternalPowerReport(deviceId, capabilityId)) return;
     const session = this.reader.chargingCurrentControl.sessions;
     this.reader.chargingCurrentControl.synchronizeTrust();

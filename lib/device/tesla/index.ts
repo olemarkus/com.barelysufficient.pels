@@ -1,5 +1,6 @@
 import type { DeviceAdapter, DeviceReadRule, DeviceEvOverlay } from '../deviceAdapter';
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
+import { bindCarChargeLimit, readCarChargeLimitPercent } from '../carChargeLimit';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { isTeslaChargingDevice, teslaDriver } from './identity';
 import { teslaChargingCapabilities, normalizeTeslaChargingUpdate,
@@ -21,12 +22,18 @@ const TESLA_MODEL_CAPABILITY_TYPES: Readonly<Record<string, Readonly<Record<stri
         car_state: 'string', car_shift_state: 'string', measure_car_drive_speed: 'number',
     },
 };
+const chargeLimit = bindCarChargeLimit('measure_charge_limit_soc', readCarChargeLimitPercent);
+
 export const teslaAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: (device) => teslaDriver(device) !== undefined,
   matchesCapabilities: (capabilities) => capabilities.includes('charging_on'),
   identity: (device) => isTeslaChargingDevice(device)
     ? { ...device, class: 'evcharger', virtualClass: 'evcharger' } : device,
+  projectRead: (device) => [isTeslaChargingDevice(device) ? chargeLimit.project(device) : device],
+  routeReport: (device, capabilityId, value) => isTeslaChargingDevice(device)
+    ? chargeLimit.route(device, capabilityId, value)
+    : standardDeviceAdapter.routeReport(device, capabilityId, value),
   overlay: chargingOverlay,
   normalize: whileBuiltInControlEnabled(
     (_snapshot, capabilityId, value) => normalizeTeslaChargingUpdate(capabilityId, value),

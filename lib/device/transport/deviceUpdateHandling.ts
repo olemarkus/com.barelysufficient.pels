@@ -7,6 +7,7 @@
  *
  * NOT in the Homey-SDK-leaf allowlist — must stay homey-free.
  */
+import { stateOfChargeLevelsDiffer } from './stateOfChargeLevel';
 import { resolveDeviceViews } from './deviceReadContract';
 import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
@@ -245,7 +246,8 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
 /** The facets a whole-device update can change with no capability event of their own. */
 type ObservedFlushFacets = Pick<TransportDeviceSnapshot,
     'available' | 'binaryCapabilityId' | 'reportedStepId' | 'reportedStepObservedAtMs' | 'acknowledgedStep'
-    | 'externalPowerSocketId' | 'measuredPowerKw' | 'measuredPowerObservedAtMs' | 'binarySwitchGeneration'>;
+    | 'externalPowerSocketId' | 'measuredPowerKw' | 'measuredPowerObservedAtMs' | 'binarySwitchGeneration'
+    | 'stateOfCharge'>;
 
 // Dispatch the reconcile's deferred observed-state events — and when it emitted
 // none, still dispatch for an availability flip or a reported-step change. Availability is not a
@@ -280,7 +282,10 @@ function flushDeferredObservedState(
         return;
     }
     if (events.length > 0) return;
-    if (observedFlushFacetsUnchanged(previousSnapshot, currentSnapshot)) return;
+    if (observedFlushFacetsUnchanged(previousSnapshot, currentSnapshot)
+        && !stateOfChargeLevelsDiffer(previousSnapshot?.stateOfCharge?.level, currentSnapshot.stateOfCharge?.level)) {
+        return;
+    }
     ingest.observationBridge.dispatchStateForDevice(deviceId);
 }
 

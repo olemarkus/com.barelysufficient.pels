@@ -347,13 +347,7 @@ export type DeviceStateOfChargeSnapshot = {
              * (`lib/objectives/profileLadder.ts`).
              */
             carId: string | null;
-            /**
-             * The charge the associated car stops at on its own, once its stops
-             * qualify one (`resolveEvCarChargeLimit`). Present only on a level the
-             * car lends its charger (`source.kind === 'car'`), and gone with it:
-             * the ceiling is the car's, not the charger's. A `charger`-sourced reading
-             * never carries it — no Homey capability reports a car's limit.
-             */
+            /** The connected car's configured or inferred charge limit. */
             carChargeLimitPercent?: number;
         }
         | { kind: 'unavailable'; reasonCode: EvSocUnavailableReason };
@@ -417,7 +411,7 @@ export type DeviceStateOfChargeSnapshot = {
      * `level`.
      */
     source:
-        | { kind: 'charger' }
+        | { kind: 'charger'; nativeChargeLimit?: { percent: number; observedAtMs: number } }
         // `chargeLimitPercent` rides with the car's id because it is the car's:
         // kept here, every rebuild of `level` from `report` re-derives it, so the
         // ceiling cannot drop out between two car readings. `null` while the

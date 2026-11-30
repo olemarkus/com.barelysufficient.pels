@@ -15,9 +15,10 @@ type StateOfChargeLevel = DeviceStateOfChargeSnapshot['level'];
  */
 export const stateOfChargeLevelsDiffer = (
   previous: StateOfChargeLevel | undefined,
-  next: StateOfChargeLevel,
+  next: StateOfChargeLevel | undefined,
 ): boolean => {
-  if (previous === undefined || previous.kind !== next.kind) return true;
+  if (previous === undefined || next === undefined) return previous !== next;
+  if (previous.kind !== next.kind) return true;
   // Percent only, deliberately, even though the known arm also carries
   // `observedAtMs`: this asks whether the ANSWER moved, and a level re-stamped at
   // the same percentage says the same thing. Callers that care about the stamp

@@ -16,5 +16,4 @@ elsewhere: `Disconnected` is `plugged_out`, `Charging` is `plugged_in_charging`,
 so the read carries no value and car matching keeps the last accepted state.
 
 The car is then offered in the charger's **Car** section and matched to the
-charger it is plugged into like any other car. PELS reads it only; it does not
-use the app's `charging_amps` or `charging_control`.
+charger it is plugged into like any other car. The read-only adapter also converts `charge_limit` from a fraction to a percentage.

@@ -31,12 +31,12 @@ managed loads. See "Adoption" for source exclusivity and session handling.
 
 ## Capability contract
 
-**Official Homey capabilities only.** No vendor-, app-, or driver-specific capability id
-appears anywhere in this feature, and there is no `driverId` branching.
+Car matching uses standard Homey plug state and battery level. Integration adapters
+translate app-specific readings at the Homey boundary.
 
 | Side | Reads |
 |---|---|
-| Car (`class: 'car'` or `'vehicle'`) | `ev_charging_state`, `measure_battery` |
+| Car (`class: 'car'` or `'vehicle'`) | `ev_charging_state`, `measure_battery`, configured charge limit when available |
 | Charger | PELS's already-resolved `evChargingState` + measured power, off the parsed snapshot |
 
 The official Hyundai and Kia apps use Homey's `vehicle` class with these standard
@@ -57,14 +57,15 @@ cloud-update behavior.
 
 Two consequences follow, and both are deliberate:
 
-- **The car's charge limit is not readable.** No Homey capability carries an EV target
-  SoC. It is inferred from where `measure_battery` repeatedly stops (`stopSocPct`), which
-  is the only sanctioned route. Vendor capabilities that do expose it (e.g. the Polestar
-  app's `target_polestarChargeLimit`) are off-limits.
+- **The car's configured charge limit takes precedence.** Tessie, Polestar, Hyundai,
+  Kia and Škoda provide a limit through their adapters. Hyundai and Kia supply their
+  AC limit. Full reads need a source timestamp, and invalid or older reads leave
+  the accepted limit in place. Without a configured value, PELS uses the limit
+  inferred from repeated self-stops.
 - **Battery adoption requires both capabilities.** A car with readable standard plug
   state can contribute correlation evidence and affinity history without a battery
   reading, but it is not offered in the battery picker unless it declares both
-  capabilities. No per-vendor fallback is added.
+  capabilities. An adapter can provide standard plug state when its app uses a different capability.
 
 The charger side reads PELS's *resolved* `evChargingState` rather than a raw capability.
 Some chargers only have their plug state derived at the device boundary (the Zaptec

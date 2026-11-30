@@ -1,5 +1,6 @@
 import type { DeviceAdapter } from '../deviceAdapter';
 import type { HomeyDeviceLike } from '../../utils/types';
+import { bindCarChargeLimit } from '../carChargeLimit';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 // A Tesla read through Tessie (`com.adamnoren.tessie`, driver `car`,
@@ -13,6 +14,9 @@ const TESSIE_CAR_DRIVER_IDS: ReadonlySet<string> = new Set(['homey:app:com.adamn
 
 const VENDOR_STATE = 'charging_status';
 const STANDARD_STATE = 'ev_charging_state';
+const chargeLimit = bindCarChargeLimit('charge_limit', (value) => (
+  typeof value === 'number' && value >= 0.5 && value <= 1 ? Math.round(value * 1_000) / 10 : undefined
+));
 
 const isTessieCar = (device: HomeyDeviceLike): boolean => TESSIE_CAR_DRIVER_IDS.has(device.driverId);
 
@@ -51,12 +55,12 @@ function projectTessieRead(device: HomeyDeviceLike): HomeyDeviceLike {
 export const tessieCarAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isTessieCar,
-  projectRead: (device) => [projectTessieRead(device)],
+  projectRead: (device) => [chargeLimit.project(projectTessieRead(device))],
   // `device` is the accepted read: once renamed, a live state report reads as the standard one.
   routeReport: (device, capabilityId, value) => (
     capabilityId === VENDOR_STATE && device.capabilities.includes(STANDARD_STATE)
     && !device.capabilities.includes(VENDOR_STATE)
       ? { deviceId: device.id, capabilityId: STANDARD_STATE, value: resolveTessiePlugState(value) }
-      : { deviceId: device.id, capabilityId, value }
+      : chargeLimit.route(device, capabilityId, value)
   ),
 };
