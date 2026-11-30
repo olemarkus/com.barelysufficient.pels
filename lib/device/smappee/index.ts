@@ -7,13 +7,10 @@
  * charger's MQTT charging state publishes the mode back. `cable_connected`
  * and a "the connector is charging now" reading carry the IEC state: the 1.3
  * app names that reading `charging`; the 1.4 app removes `charging` and
- * publishes it as its own `evcharger_charging`, which takes no write, next to
- * its own `evcharger_charging_state`. The adapter reads the switch as "not
- * paused", writes it as `normal` or `paused`, and derives the plug state, on
- * both app generations: the 1.4 app's own `evcharger_charging` and
- * `evcharger_charging_state` are read as the connector reading only, never as
- * the switch or the plug state. The 1.3 app files the charger under Homey's
- * `other` class; its identity is a charger.
+ * publishes it as its own `evcharger_charging`. The adapter reads both as
+ * `charging` and derives the plug state from the connector, cable and mode.
+ * PELS reads its switch from the mode and writes `normal` or `paused`. The
+ * adapter recognizes EV Walls paired under Homey's `other` class.
  *
  * The app offers no current control (`dim` is the charger LED's brightness):
  * PELS starts and stops this charger only.
@@ -27,9 +24,9 @@ import { standardDeviceAdapter } from '../standardDeviceAdapter';
 const DRIVER_IDS = new Set(['homey:app:com.smappee:ev-wall', 'com.smappee:ev-wall']);
 const MODE_CAPABILITY = 'charging_mode';
 const CONNECTED_CAPABILITY = 'cable_connected';
-/** The 1.3 app's "the connector is charging now". */
+/** Connector observation in the accepted read. The 1.3 app already uses this ID. */
 const CHARGING_CAPABILITY = 'charging';
-/** The switch PELS reads from the mode; on the 1.4 app, also the app's own "charging now". */
+/** PELS's mode-derived switch, also the app's connector observation on 1.4. */
 const SWITCH_CAPABILITY = 'evcharger_charging';
 const PLUG_STATE_CAPABILITY = 'evcharger_charging_state';
 const PAUSED_MODE = 'paused';
@@ -54,17 +51,24 @@ function readBoolean(values: CapabilityReadings, capabilityId: string): Capabili
 }
 
 /**
- * Whether the connector is charging now: the 1.3 app's `charging` when there
- * is one, else the 1.4 app's own `evcharger_charging`, which it declares. An
- * adapted map carries the reading as `charging` (`withSmappeeObservation`), so
- * reading it again, after its `evcharger_charging` became the switch, reads the
- * same connector.
+ * Read the app's connector separately from PELS's mode-derived switch, even
+ * when the connector is unset after migration. Live reports use the same ID
+ * so an accepted value survives a later read that still has no connector value.
  */
-function readConnectorCharging(
-  capabilities: readonly string[], values: CapabilityReadings,
-): CapabilityValue<boolean> | undefined {
-  return readBoolean(values, CHARGING_CAPABILITY)
-    ?? (capabilities.includes(SWITCH_CAPABILITY) ? readBoolean(values, SWITCH_CAPABILITY) : undefined);
+function projectConnectorRead(device: HomeyDeviceLike): HomeyDeviceLike {
+  if (!device.capabilities.includes(SWITCH_CAPABILITY)) return device;
+  const { [SWITCH_CAPABILITY]: connector, ...readings } = device.capabilitiesObj;
+  return {
+    ...device,
+    capabilities: [
+      ...device.capabilities.filter((id) => id !== SWITCH_CAPABILITY && id !== CHARGING_CAPABILITY),
+      CHARGING_CAPABILITY,
+    ],
+    capabilitiesObj: {
+      ...readings,
+      [CHARGING_CAPABILITY]: connector && { ...connector, id: CHARGING_CAPABILITY, setable: false },
+    },
+  };
 }
 
 function newestDate(readings: readonly CapabilityValue<unknown>[]): string | undefined {
@@ -82,12 +86,12 @@ function newestDate(readings: readonly CapabilityValue<unknown>[]): string | und
  * the state unread.
  */
 function resolvePlugState(
-  connected: CapabilityValue<boolean> | undefined,
-  charging: CapabilityValue<boolean> | undefined,
-  mode: CapabilityValue<string> | undefined,
+  values: CapabilityReadings, mode: CapabilityValue<string> | undefined,
 ): CapabilityValue<string> | undefined {
+  const connected = readBoolean(values, CONNECTED_CAPABILITY);
   if (!connected) return undefined;
   if (!connected.value) return { value: 'plugged_out', lastUpdated: newestDate([connected]) };
+  const charging = readBoolean(values, CHARGING_CAPABILITY);
   if (!charging || !mode) return undefined;
   let value = 'plugged_in';
   if (charging.value) value = 'plugged_in_charging';
@@ -95,30 +99,14 @@ function resolvePlugState(
   return { value, lastUpdated: newestDate([connected, charging, mode]) };
 }
 
-function plugStateOf(capabilities: readonly string[], values: CapabilityReadings): CapabilityValue<string> | undefined {
-  return resolvePlugState(
-    readBoolean(values, CONNECTED_CAPABILITY), readConnectorCharging(capabilities, values), readMode(values),
-  );
-}
-
-/**
- * The switch read from the mode and the derived plug state, in place of the
- * 1.4 app's own `evcharger_charging` and `evcharger_charging_state`. The
- * connector reading stays under `charging`.
- */
-function withSmappeeObservation(
-  device: HomeyDeviceLike, capabilities: readonly string[], values: DeviceCapabilityMap,
-): DeviceCapabilityMap {
-  if (!isSmappeeEvWall(device)) return values;
+function withSmappeeObservation(values: DeviceCapabilityMap): DeviceCapabilityMap {
   const mode = readMode(values);
-  const charging = readConnectorCharging(capabilities, values);
-  const plugState = plugStateOf(capabilities, values);
+  const plugState = resolvePlugState(values, mode);
   const {
-    [SWITCH_CAPABILITY]: _appCharging, [PLUG_STATE_CAPABILITY]: _appPlugState, ...readings
+    [SWITCH_CAPABILITY]: _switch, [PLUG_STATE_CAPABILITY]: _plugState, ...readings
   } = values;
   return {
     ...readings,
-    ...(charging ? { [CHARGING_CAPABILITY]: charging } : {}),
     ...(mode ? { [SWITCH_CAPABILITY]: { ...mode, value: mode.value !== PAUSED_MODE } } : {}),
     ...(plugState ? { [PLUG_STATE_CAPABILITY]: plugState } : {}),
   };
@@ -126,7 +114,7 @@ function withSmappeeObservation(
 
 function smappeeOverlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {
   if (!isSmappeeEvWall(device)) return { kind: 'standard', capabilities, capabilityObj: values };
-  const capabilityObj = withSmappeeObservation(device, capabilities, values);
+  const capabilityObj = withSmappeeObservation(values);
   const derived = [SWITCH_CAPABILITY, PLUG_STATE_CAPABILITY];
   return {
     kind: 'adapted',
@@ -141,18 +129,18 @@ function smappeeOverlay(device: HomeyDeviceLike, capabilities: string[], values:
   };
 }
 
-/**
- * One live report. `device` is the accepted read with the report applied, so
- * its `evcharger_charging` is still the 1.4 app's connector reading. That
- * report and the app's own plug state only feed the derived plug state.
- */
+/** The accepted raw read already contains the live report under its projected ID. */
 function normalizeReport(capabilityId: string, value: unknown, device: HomeyDeviceLike): CapabilityUpdate[] {
-  const appReport = capabilityId === SWITCH_CAPABILITY || capabilityId === PLUG_STATE_CAPABILITY;
-  if (!appReport && capabilityId !== MODE_CAPABILITY && capabilityId !== CONNECTED_CAPABILITY
-    && capabilityId !== CHARGING_CAPABILITY) return [{ capabilityId, value }];
-  const plugState = plugStateOf(device.capabilities, device.capabilitiesObj);
+  if (capabilityId === PLUG_STATE_CAPABILITY) return [];
+  const connectorReport = capabilityId === CHARGING_CAPABILITY;
+  if (connectorReport && typeof value !== 'boolean') return [];
+  if (!connectorReport && capabilityId !== MODE_CAPABILITY && capabilityId !== CONNECTED_CAPABILITY) {
+    return [{ capabilityId, value }];
+  }
+  const values = device.capabilitiesObj;
+  const plugState = resolvePlugState(values, readMode(values));
   return [
-    ...(appReport ? [] : [{ capabilityId, value }]),
+    { capabilityId, value },
     ...(capabilityId === MODE_CAPABILITY && typeof value === 'string' && MODES.has(value)
       ? [{ capabilityId: SWITCH_CAPABILITY, value: value !== PAUSED_MODE }] : []),
     ...(plugState ? [{ capabilityId: PLUG_STATE_CAPABILITY, value: plugState.value }] : []),
@@ -186,10 +174,12 @@ export const smappeeAdapter: DeviceAdapter = {
   // The 1.3 app files the EV Wall under Homey's `other` class.
   identity: (device) => isSmappeeEvWall(device)
     ? { ...device, class: 'evcharger', virtualClass: 'evcharger' } : device,
+  projectRead: (device) => [projectConnectorRead(device)],
+  routeReport: (device, capabilityId, value) => ({
+    deviceId: device.id, capabilityId: capabilityId === SWITCH_CAPABILITY ? CHARGING_CAPABILITY : capabilityId, value,
+  }),
   overlay: smappeeOverlay,
-  observation: (device) => withSmappeeObservation(
-    device, device.capabilities, standardDeviceAdapter.observation(device),
-  ),
+  observation: (device) => withSmappeeObservation(standardDeviceAdapter.observation(device)),
   normalize: whileBuiltInControlEnabled((_snapshot, capabilityId, value, device) => (
     normalizeReport(capabilityId, value, device)
   )),

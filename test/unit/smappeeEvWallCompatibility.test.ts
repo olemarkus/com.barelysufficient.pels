@@ -24,11 +24,17 @@ const charger = (capabilities: readonly string[], status: Status): HomeyDeviceLi
   }])),
 });
 
-/** A full read as the parse sees it: the observation, then the overlay on what it returned. */
+function project(device: HomeyDeviceLike): HomeyDeviceLike {
+  const [view] = getDeviceAdapter(device).projectRead(device);
+  if (!view) throw new Error('EV Wall missing from the projected read');
+  return view;
+}
+
+/** A full device update projects the raw view before deriving the observations. */
 const read = (device: HomeyDeviceLike) => {
   const adapter = getDeviceAdapter(device);
-  const observed = adapter.observation(device);
-  return adapter.overlay(device, device.capabilities, observed);
+  const view = project(device);
+  return adapter.overlay(view, view.capabilities, adapter.observation(view));
 };
 const plugState = (device: HomeyDeviceLike) => read(device).capabilityObj.evcharger_charging_state?.value;
 const switchOn = (device: HomeyDeviceLike) => read(device).capabilityObj.evcharger_charging?.value;
@@ -82,30 +88,41 @@ describe.each(generations)('Smappee EV Wall on app $app', ({ capabilities, conne
   });
 });
 
+it('reads the 1.4 connector when both versions of the capability are present', () => {
+  const device = charger([...v14, 'charging'], {
+    charging_mode: 'normal', cable_connected: true, charging: true, evcharger_charging: false,
+  });
+  expect(plugState(device)).toBe('plugged_in');
+});
+
 describe('Smappee EV Wall realtime reports', () => {
   const control = (device: HomeyDeviceLike): AdapterSnapshot => {
     const overlay = read(device);
     return partialDouble<AdapterSnapshot>({ controlAdapter: overlay.kind === 'adapted' ? overlay.controlAdapter : undefined });
   };
 
-  it('reads the 1.4 app\'s own charging report as the connector only while the mode is normal', () => {
-    const device = charger(v14, {
-      charging_mode: 'normal', cable_connected: true, evcharger_charging: false, evcharger_charging_state: 'plugged_in',
-    });
-    const adapter = getDeviceAdapter(device);
-    expect(adapter.normalize(control(device), 'evcharger_charging', false, device)).toEqual([
+  it('forwards the 1.3 connector report and derives its plug state', () => {
+    const device = charger(v134, { charging_mode: 'normal', cable_connected: true, charging: false });
+    expect(getDeviceAdapter(device).normalize(control(device), 'charging', false, device)).toEqual([
+      { capabilityId: 'charging', value: false },
       { capabilityId: 'evcharger_charging_state', value: 'plugged_in' },
     ]);
-    expect(adapter.normalize(control(device), 'evcharger_charging_state', 'plugged_in', device)).toEqual([
-      { capabilityId: 'evcharger_charging_state', value: 'plugged_in' },
-    ]);
-    const charging = charger(v14, {
-      charging_mode: 'normal', cable_connected: true, evcharger_charging: true,
-      evcharger_charging_state: 'plugged_in_charging',
-    });
-    expect(adapter.normalize(control(charging), 'evcharger_charging', true, charging)).toEqual([
-      { capabilityId: 'evcharger_charging_state', value: 'plugged_in_charging' },
-    ]);
+  });
+
+  it('routes the 1.4 charging report through the same connector as a full read', () => {
+    for (const charging of [false, true]) {
+      const raw = charger(v14, {
+        charging_mode: 'normal', cable_connected: true, evcharger_charging: charging,
+      });
+      const adapter = getDeviceAdapter(raw);
+      const device = project(raw);
+      const report = adapter.routeReport(device, 'evcharger_charging', charging);
+      expect(adapter.normalize(control(raw), report.capabilityId, report.value, device)).toEqual([
+        { capabilityId: 'charging', value: charging },
+        { capabilityId: 'evcharger_charging_state', value: charging ? 'plugged_in_charging' : 'plugged_in' },
+      ]);
+      expect(adapter.normalize(control(raw), 'evcharger_charging_state', 'plugged_in', device)).toEqual([]);
+    }
   });
 
   it('derives the switch and a paused plug state from a mode report on either app', () => {
@@ -114,7 +131,8 @@ describe('Smappee EV Wall realtime reports', () => {
       charger(v14, { charging_mode: 'paused', cable_connected: true, evcharger_charging: false,
         evcharger_charging_state: 'plugged_in' }),
     ]) {
-      expect(getDeviceAdapter(device).normalize(control(device), 'charging_mode', 'paused', device)).toEqual([
+      const adapter = getDeviceAdapter(device);
+      expect(adapter.normalize(control(device), 'charging_mode', 'paused', project(device))).toEqual([
         { capabilityId: 'charging_mode', value: 'paused' },
         { capabilityId: 'evcharger_charging', value: false },
         { capabilityId: 'evcharger_charging_state', value: 'plugged_in_paused' },

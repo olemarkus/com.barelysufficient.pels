@@ -86,6 +86,10 @@ marked as tracking total home consumption, PELS picks it on its own.
 
 Common meters that work: Tibber Pulse, P1/HAN readers, Shelly EM, or any device Homey recognizes as a whole-home energy tracker.
 
+In a home with solar, choose a Smappee Genius, Connect, Plus, Energy or Solar
+as the **Whole-home meter** only if its power reading goes negative when your
+home exports to the grid.
+
 ### When to use the Flow card instead
 
 - Your meter is not tracked by Homey Energy.
