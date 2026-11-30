@@ -127,10 +127,10 @@ function simulateSmappee14(charger: MockDevice, chargingW: number) {
   };
 }
 
-async function buildSmappee14(chargingW: number): Promise<MockDevice> {
+async function buildSmappee14(chargingW: number, setup: 'paired' | 'migrated' = 'paired'): Promise<MockDevice> {
   const device = new MockDevice(ID, 'EV Wall', [
     'measure_power', 'cable_connected', 'charging_mode', 'evcharger_charging', 'evcharger_charging_state', 'dim',
-  ], 'evcharger');
+  ], setup === 'migrated' ? 'other' : 'evcharger');
   device.setDriverIdentity({ ownerUri: 'homey:app:com.smappee', driverId: 'homey:app:com.smappee:ev-wall' });
   device.setCapabilityMetadata('cable_connected', { setable: false });
   device.setCapabilityMetadata('charging_mode', { setable: true, values: MODES.map((id) => ({ id })) });
@@ -139,8 +139,8 @@ async function buildSmappee14(chargingW: number): Promise<MockDevice> {
   device.setCapabilityMetadata('dim', { setable: true, min: 0, max: 1 });
   await device.setCapabilityValue('cable_connected', true);
   await device.setCapabilityValue('charging_mode', 'normal');
-  await device.setCapabilityValue('evcharger_charging', true);
-  await device.setCapabilityValue('evcharger_charging_state', 'plugged_in_charging');
+  await device.setCapabilityValue('evcharger_charging', setup === 'migrated' ? null : true);
+  await device.setCapabilityValue('evcharger_charging_state', setup === 'migrated' ? null : 'plugged_in_charging');
   await device.setCapabilityValue('dim', 0.5);
   await device.setCapabilityValue('measure_power', chargingW);
   setMockDrivers({ chargers: new MockDriver('chargers', [device]) });
@@ -213,6 +213,36 @@ describe('Smappee EV Wall (com.smappee) at the SDK boundary', () => {
     expect(simulation.mode()).toBe('normal');
     expect(simulation.modeWrites()).toEqual(['paused', 'normal']);
     expect(simulation.deviceWrites().every((path) => path === pathFor('charging_mode'))).toBe(true);
+  });
+
+  it('recovers a migrated charger on its first connector report and still controls it through charging_mode', async () => {
+    const charger = await buildSmappee14(0, 'migrated');
+    const simulation = simulateSmappee14(charger, 16 * 230);
+    configureRuntime(1000 + 40 * 230);
+    mockHomeyInstance.settings.set('overshoot_behaviors', { [ID]: { action: 'turn_off' } });
+    await createApp().onInit();
+    await drainPending();
+
+    const initial = await readCharger();
+    expect(initial.binaryControl).toEqual({ on: true });
+    expect('evChargingState' in initial ? initial.evChargingState : undefined).toBeUndefined();
+    expect(simulation.deviceWrites()).toEqual([]);
+
+    // Only the connector reports. A later full read can still carry both unset values.
+    charger.setActualCapabilityValue('evcharger_charging', false, { updateApi: false, emitDeviceUpdate: false });
+    await drainPending();
+    expect(await readCharger()).toMatchObject({ binaryControl: { on: true }, evChargingState: 'plugged_in' });
+    await api.ui_refresh_devices({ homey: mockHomeyInstance as never });
+    expect(await readCharger()).toMatchObject({ binaryControl: { on: true }, evChargingState: 'plugged_in' });
+
+    charger.setActualCapabilityValue('evcharger_charging', true, { emitDeviceUpdate: false });
+    charger.setActualCapabilityValue('measure_power', 16 * 230, { emitDeviceUpdate: false });
+    await drainPending();
+    expect(await readCharger()).toMatchObject({ evChargingState: 'plugged_in_charging' });
+    simulation.setBackground(1000 + 41 * 230);
+    await vi.advanceTimersByTimeAsync(95_000);
+    expect(simulation.modeWrites()).toEqual(['paused']);
+    expect(simulation.deviceWrites()).toEqual([pathFor('charging_mode')]);
   });
 
   it('keeps a finished car on the 1.4 app switched on while its connector stops charging', async () => {
