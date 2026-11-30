@@ -7,7 +7,7 @@ import { SURPLUS_ABSORB_SETTLE_MS } from '../../lib/plan/admission/surplusAbsorb
 import type { ChargingPhaseEnvelope } from '../../packages/planner-types/src/chargingPhases';
 import type { ChargingPhasePlanningRead } from '../../lib/ports/chargingPhases';
 import { tryPlanChargingPhaseRestore } from '../../lib/plan/restore/chargingPhaseRestore';
-import { buildDisabledRestoreBatchState } from '../../lib/plan/restore/batch';
+import { buildUnbatchedRestoreState } from '../../lib/plan/restore/batch';
 import type { RestoreCycle } from '../../lib/plan/restore/types';
 import { partialDouble } from '../helpers/partialDouble';
 import type { MeteredKind, SteppedPlanDevice, MeteredPlanInputDevice } from '../../lib/plan/planTypes';
@@ -85,7 +85,7 @@ it('keeps the ordinary solar rung when restore declines a phase proposal and low
   const device = partialDouble<SteppedPlanDevice & MeteredKind>({ ...input, reservesStartupPower: undefined,
     steppedLoadProfile: highEnvelopes[0].profile, plannedState: 'keep', boostActive: false, desiredStepId: '16a' });
   const cycle = partialDouble<RestoreCycle>({ state, deviceMap: new Map([[device.id, device]]),
-    headroomReserves: [], restoredThisCycle: new Set(), batchState: buildDisabledRestoreBatchState() });
+    headroomReserves: [], restoredThisCycle: new Set(), batchState: buildUnbatchedRestoreState() });
   state.chargingPhaseCycle.offerRestoreBudget(device.id, {
     capacity: { kind: 'off' }, grid: { kind: 'off' }, budget: { kind: 'off' }, phase: { kind: 'off' },
   });

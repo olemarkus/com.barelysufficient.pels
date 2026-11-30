@@ -3,7 +3,7 @@ import { getRestoreCandidates, getStorageHandBackCandidates, sortRestoreCandidat
 import { markSteppedDevicesStayAtCurrentLevel } from './helpers';
 import { markOffDevicesStayOff } from './marking';
 import type { RestoreHeadroomLedger } from './headroomLedger';
-import { buildDisabledRestoreBatchState } from './batch';
+import { buildUnbatchedRestoreState } from './batch';
 import { applyRestoreLanes } from './candidateLoop';
 import type { RestoreCycle, RestoreLane } from './types';
 import { withChargingPhaseOffCandidates } from './chargingPhaseRestore';
@@ -38,7 +38,7 @@ export function applyBudgetExemptRestorePass(
   // No swap sources: `attemptSwapRestore` finds nothing and falls through to the
   // ordinary insufficient-headroom reject. The batch throttle is disabled here,
   // so this lane derives its own cycle rather than borrowing the caller's.
-  const laneCycle: RestoreCycle = { ...cycle, batchState: buildDisabledRestoreBatchState() };
+  const laneCycle: RestoreCycle = { ...cycle, batchState: buildUnbatchedRestoreState() };
   const lane: RestoreLane = { onDevices: [] };
 
   // Mark non-exempt devices FIRST (and only them): an admitted exempt device is

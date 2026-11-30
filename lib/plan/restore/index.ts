@@ -30,7 +30,7 @@ import { buildRestoreHeadroomLedger, type RestoreHeadroomLedger } from './headro
 import { phaseExportRoomKw } from '../phase/phasePower';
 import { resolvePhaseRoomAxis } from '../phase/phaseRoom';
 import { withChargingPhaseOffCandidates } from './chargingPhaseRestore';
-import { buildDisabledRestoreBatchState, buildRestoreBatchState } from './batch';
+import { buildUnbatchedRestoreState, buildRestoreBatchState } from './batch';
 import {
   resolveAcknowledgedStepUpReservationKw, resolveRunningInstallationReservationKw,
 } from '../planSteppedRestorePending';
@@ -134,10 +134,9 @@ export function applyRestorePlan(
   reservePendingChargingPhases(ledger, state, deviceMap);
   reserveAuthorizedPower(ledger, planDevices);
   const availablePowerDevices = accountForAvailablePowerDevices(deviceMap, ledger, drawIncludedInMeter(deps));
-  const batchState = context.grid.kind === 'on' ? buildDisabledRestoreBatchState() : buildRestoreBatchState({
-    timing: effectiveTiming,
-    availableHeadroom: ledger.summaryAvailableKw(),
-  });
+  const batchState = context.grid.kind === 'on'
+    ? buildUnbatchedRestoreState('single_jump')
+    : buildRestoreBatchState({ timing: effectiveTiming, availableHeadroom: ledger.summaryAvailableKw() });
 
   // The pass, as every stage of it sees the pass. Built once here from the
   // values above; the lanes derive from it rather than re-listing it.

@@ -6,7 +6,7 @@ import { applyRestoreCandidates } from '../../lib/plan/restore/candidateLoop';
 import {
   tryPlanChargingPhaseRestore, withChargingPhaseOffCandidates,
 } from '../../lib/plan/restore/chargingPhaseRestore';
-import { buildDisabledRestoreBatchState } from '../../lib/plan/restore/batch';
+import { buildUnbatchedRestoreState } from '../../lib/plan/restore/batch';
 import { buildRestoreHeadroomLedger } from '../../lib/plan/restore/headroomLedger';
 import type { RestoreCycle } from '../../lib/plan/restore/types';
 import type { RestoreTiming } from '../../lib/plan/restore/timing';
@@ -46,7 +46,7 @@ function fixture(mode: 'single' | 'automatic' = 'single', currentA = 0) {
   const cycle = partialDouble<RestoreCycle>({
     state, deviceMap: new Map([[device.id, device]]), swapLedger: state.swapLedger,
     restoredThisCycle: new Set(), headroomReserves: [], storageHandBackWaitingAt: Infinity,
-    batchState: buildDisabledRestoreBatchState(),
+    batchState: buildUnbatchedRestoreState(),
     timing: partialDouble<RestoreTiming>({ nowTs: NOW, measurementTs: NOW }),
     phase: 'runtime',
   });

@@ -34,7 +34,7 @@ export type RestoreDeps = {
 };
 
 export type RestoreBatchState = {
-  enabled: boolean;
+  mode: 'disabled' | 'single_jump' | 'batched';
   maxDevices: number;
   maxNeedKw: number;
   admittedCount: number;

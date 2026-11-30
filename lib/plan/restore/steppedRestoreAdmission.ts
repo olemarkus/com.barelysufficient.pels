@@ -126,7 +126,7 @@ export function admitSteppedRestore(
     decision: 'admitted',
     ...buildRestoreEvidenceLogFields(cycle.timing),
   });
-  if (batchState.enabled && target.kind === 'jump') {
+  if (batchState.mode === 'batched' && target.kind === 'jump') {
     recordBatchAdmission(batchState, needed);
   } else {
     recordShedPostureRestoreBatchAdmission(batchState, state.shedDecisions, dev.id, needed);

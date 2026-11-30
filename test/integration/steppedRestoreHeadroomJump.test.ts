@@ -171,7 +171,7 @@ describe('running stepped loads jump on the full room, and later devices on the 
 
   it.each([
     { label: 'ordinary', headroom: 12, grid: false, budget: null, target: '6' },
-    { label: 'grid import enabled', headroom: 12, grid: true, budget: null, target: '2' },
+    { label: 'grid import enabled', headroom: 12, grid: true, budget: null, target: '6' },
     { label: 'budget binds', headroom: 12, grid: false, budget: 4.6, target: '5' },
     { label: 'no limits', headroom: null, grid: false, budget: null, target: '6' },
     { label: 'budget-exempt with only daily budget on', headroom: null, grid: false, budget: 1, exempt: true, target: '6' },
@@ -205,6 +205,64 @@ describe('running stepped loads jump on the full room, and later devices on the 
     });
     expect(result.planDevices.find((device) => device.id === dev.id)?.desiredStepId).toBe('16a');
   });
+
+  it.each([
+    { limit: 'grid import', gridRoomKw: 2.2, phaseRoomKw: 5 },
+    { limit: 'charger phase', gridRoomKw: 5, phaseRoomKw: 2.6 },
+  ])('takes the highest EV rung that fits when limited by $limit', ({ gridRoomKw, phaseRoomKw }) => {
+    const amps = Array.from({ length: 11 }, (_, index) => index + 6);
+    const dev = runningDevice({
+      isEvCharger: true, selectedStepId: '6a', desiredStepId: '6a', currentDrawKw: 1.38,
+      phaseFootprint: { kind: 'single', phase: 'L1' },
+      steppedLoadProfile: {
+        steps: [{ id: 'off', planningPowerW: 0 }, ...amps.map((a) => ({ id: `${a}a`, planningPowerW: a * 230 }))],
+      },
+    });
+    const { context, power } = buildPlanCycle({
+      headroomKw: gridRoomKw, capacityHeadroomKw: 8, capacitySoftLimit: 11,
+      gridImportLimitKw: 6, gridImportTargetKw: 5.7, gridHeadroomKw: gridRoomKw,
+    });
+    const result = applyRestorePlanForSpec({
+      planDevices: [dev], state: createPlanEngineState(), sheddingActive: false, context,
+      power: { ...power, phase: { kind: 'on', phases: (['L1', 'L2', 'L3'] as const).map((phase) => ({
+        phase, targetKw: 5, drawKw: phase === 'L1' ? 5 - phaseRoomKw : 0,
+        roomKw: phase === 'L1' ? phaseRoomKw : 5,
+        breached: false, exportBreached: false, exportExcessKw: 0,
+      })) } },
+      deps: cycleFor(dev, 12).deps,
+    });
+    // After the phase clear band, either limit leaves 2.2 kW. Buffered 14 A fits (2.124 kW), 15 A does not (2.377 kW).
+    expect(result.planDevices[0]).toMatchObject({
+      desiredStepId: '14a', reason: { code: PLAN_REASON_CODES.restoreNeed, needKw: expect.closeTo(2.124) },
+    });
+  });
+
+  it.each([
+    { currentState: 'on' as const, step: '1', drawKw: 1, target: '6' },
+    { currentState: 'off' as const, step: '0', drawKw: 0, target: '1' },
+  ])('makes only one restore with grid control enabled when the first device is $currentState',
+    ({ currentState, step, drawKw, target }) => {
+      const first = runningDevice({
+        id: 'first', isEvCharger: true, priority: 1, currentState, currentOn: currentState === 'on',
+        selectedStepId: step, desiredStepId: step, currentDrawKw: drawKw,
+      });
+      const second = runningDevice({
+        id: 'second', isEvCharger: true, priority: 2, currentState, currentOn: currentState === 'on',
+        selectedStepId: step, desiredStepId: step, currentDrawKw: drawKw,
+      });
+      const state = createPlanEngineState();
+      if (currentState === 'off') state.shedDecisions.lastPlannedShedIds = new Set([first.id, second.id]);
+      const result = applyRestorePlanForSpec({
+        planDevices: [first, second], state, sheddingActive: false,
+        ...buildPlanCycle({ headroomKw: 20, capacitySoftLimit: null, gridImportTargetKw: 23 }),
+        deps: cycleFor(first, 20).deps,
+      });
+      expect(result.restoredThisCycle).toEqual(new Set([first.id]));
+      expect(result.planDevices.find((device) => device.id === first.id)?.desiredStepId).toBe(target);
+      expect(result.planDevices.find((device) => device.id === second.id)).toMatchObject({
+        desiredStepId: step, reason: { code: PLAN_REASON_CODES.meterSettling },
+      });
+    });
 
   it('with no limit on, still respects the solar ceiling', () => {
     const dev = runningDevice({ surplusTracking: true });
