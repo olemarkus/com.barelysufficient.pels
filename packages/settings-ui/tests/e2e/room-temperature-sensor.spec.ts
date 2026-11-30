@@ -1,5 +1,8 @@
 import { expect, test, type Page } from './fixtures/test';
 
+// Homey uses UTC in the settings stub. The phone can be in a different zone.
+test.use({ timezoneId: 'Pacific/Auckland' });
+
 // A panel heater behind a relay module, managed as an on/off device, and a
 // room sensor beside it. Choosing the sensor under External sensors saves it.
 const seed = async (page: Page) => {
@@ -24,7 +27,10 @@ const seed = async (page: Page) => {
           sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, ownPowerW: 800, sources: [],
           temperatureSourceId: sources.relay ?? null,
           temperatureSensors: [
-            { id: 'aqara', name: 'Kitchen sensor', available: true, temperatureC: 20.5 },
+            {
+              id: 'aqara', name: 'Kitchen sensor', available: true, temperatureC: 20.5,
+              temperatureChangedAtMs: Date.UTC(2026, 0, 12, 11, 15),
+            },
             { id: 'netatmo', name: 'Living room', available: false },
           ],
         }] },
@@ -42,7 +48,6 @@ const seed = async (page: Page) => {
 };
 
 test('an on/off heater can be given a room temperature sensor under External sensors', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 360, height: 900 });
   await seed(page);
   await page.goto('/?page=settings/devices');
   const row = page.locator('#devices-panel [data-device-id="relay"]').first();
@@ -57,8 +62,9 @@ test('an on/off heater can be given a room temperature sensor under External sen
   await page.locator('#device-detail-temperature-source').click();
   await page.getByRole('option', { name: 'Kitchen sensor (20.5 °C)' }).click();
   await expect(page.locator('#device-detail-temperature-source-help'))
-    .toHaveText('PELS turns the device on below the target temperature and off at it, using Kitchen sensor.');
-  await sensors.screenshot({ path: testInfo.outputPath('room-temperature-sensor.png') });
+    .toHaveText('PELS turns the device on below the target temperature and off at it, using Kitchen sensor. '
+      + 'Temperature last changed on 12 Jan 2026, 11:15.');
+  await sensors.screenshot({ path: testInfo.outputPath('room-temperature-sensor.png'), animations: 'disabled' });
   await page.locator('#device-detail-temperature-source-save').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as {
     Homey: { __stub: { getSetting: (key: string) => unknown } };

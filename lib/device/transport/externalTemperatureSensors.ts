@@ -7,6 +7,7 @@ import type { VirtualThermostatState, VirtualThermostatStore } from '../virtualT
 import type { CapabilityUpdateCallback } from '../liveFeed';
 import type { PowerSourceHome } from './externalDevicePower';
 import { resolveZoneId } from './managerHelpers';
+import { toCapabilityTimestampMs } from '../managerControl';
 import { setRawCapabilityValue } from './managerHomeyApi';
 import type { DeviceTransportOptions } from './transportTypes';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
@@ -135,11 +136,15 @@ export class ExternalTemperatureSensors {
     if (!read || !resolveHome) return read;
     const devices = inventory.getLastAcceptedRawDevicesById();
     const homeOf = (device: HomeyDeviceLike) => resolveHome(device.id, resolveZoneId(device) ?? null);
+    const now = Date.now();
     const sensors = Array.from(devices.values()).flatMap((device) => {
-      const value = device.capabilitiesObj.measure_temperature?.value;
+      const reading = device.capabilitiesObj.measure_temperature;
+      const value = reading?.value;
       if (this.sensorFor(device.id) !== undefined || !device.capabilities.includes('measure_temperature')
         || typeof value !== 'number' || !Number.isFinite(value)) return [];
-      return [{ device, homeId: homeOf(device), temperatureC: value }];
+      const changedAt = toCapabilityTimestampMs(reading?.lastUpdated);
+      const temperatureChangedAtMs = changedAt !== undefined && changedAt <= now ? changedAt : undefined;
+      return [{ device, homeId: homeOf(device), temperatureC: value, temperatureChangedAtMs }];
     }).sort((a, b) => a.device.name.localeCompare(b.device.name));
     return {
       devices: read.devices.map((entry) => {
@@ -154,8 +159,8 @@ export class ExternalTemperatureSensors {
           temperatureSourceId: sourceId,
           temperatureSensors: sensors
             .filter(({ device: sensor, homeId }) => sensor.id !== entry.id && homeId === entry.homeId)
-            .map(({ device: sensor, temperatureC }) => ({
-              id: sensor.id, name: sensor.name, available: sensor.available, temperatureC,
+            .map(({ device: sensor, temperatureC, temperatureChangedAtMs }) => ({
+              id: sensor.id, name: sensor.name, available: sensor.available, temperatureC, temperatureChangedAtMs,
             })),
         };
       }),
