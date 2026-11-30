@@ -5,6 +5,7 @@ import {
 } from '../../../shared-domain/src/settings/deviceTemperatureSources.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { createSelectOption } from './materialSelectOption.ts';
+import { getHomeyTimezone } from './homey.ts';
 import { writeFreshSetting } from './deviceDetail/settingsWrite.ts';
 
 // The room sensor field under External sensors: an on/off device with no
@@ -37,7 +38,19 @@ export function temperatureSourceHelp(entry: DevicePowerSetupEntry, selected: st
   if (!sensor) return 'The chosen sensor is no longer in Homey. PELS keeps the device off. Choose another sensor.';
   const name = formatDisplayDeviceName(sensor.name);
   if (!sensor.available) return `${name} is unavailable. PELS keeps the device off until it reports again.`;
-  return `PELS turns the device on below the target temperature and off at it, using ${name}.`;
+  const action = `PELS turns the device on below the target temperature and off at it, using ${name}.`;
+  if (sensor.temperatureChangedAtMs === undefined) return action;
+  try {
+    const changed = new Intl.DateTimeFormat('en-GB', {
+      timeZone: getHomeyTimezone(),
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(sensor.temperatureChangedAtMs);
+    return `${action} Temperature last changed on ${changed}.`;
+  } catch (error) {
+    if (error instanceof RangeError) return action;
+    throw error;
+  }
 }
 
 /** The saved map with `deviceId` set to `sensorId`, or its entry removed for none. */

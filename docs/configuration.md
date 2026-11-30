@@ -312,6 +312,8 @@ A heater behind a plain relay, such as a panel heater on a relay module or water
 
 The field is offered for a device with an on/off switch and no temperature target of its own. Any other device in the same home that reports a temperature can be its sensor, and one sensor can serve several heaters.
 
+For closer temperature control, choose a sensor that reports every few minutes. Longer gaps can let the room warm or cool further before PELS switches the relay. If Homey provides the time, it appears below the sensor field.
+
 From then on the device is a thermostat in PELS: it gets **Temperature per mode**, price response, boost and Smart tasks like any thermostat. PELS turns the relay on when the room is more than 0.5 °C below the target and off when it reaches the target. When PELS limits the device, it lowers the target or turns the thermostat off, as for any thermostat. Turning the relay on or off in Homey, from a Flow or on the device turns the thermostat on or off with it.
 
 A relay without a power reading, such as a Shelly 1, can also be limited as a last resort: set up **Turn off as a last resort** under **Power limiting** (see [Last-resort control for an unmetered relay](#last-resort)). PELS keeps setting its temperature, and turns the thermostat off only once ordinary limiting is exhausted.

@@ -115,7 +115,14 @@ export type DevicePowerSetupEntry = {
    * The sensors this device can use, present only for an on/off device without
    * a setpoint of its own (and for one that already has a sensor).
    */
-  temperatureSensors?: { id: string; name: string; available: boolean; temperatureC?: number }[];
+  temperatureSensors?: {
+    id: string;
+    name: string;
+    available: boolean;
+    temperatureC?: number;
+    /** Homey dates value changes, so this timestamp is for display only. */
+    temperatureChangedAtMs?: number;
+  }[];
 };
 
 export type DevicePowerSetupRead = { devices: DevicePowerSetupEntry[] };
