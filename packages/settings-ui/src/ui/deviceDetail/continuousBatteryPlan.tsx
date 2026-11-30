@@ -52,7 +52,7 @@ function display(current: BatteryPlanSession): void {
     // A blocked or waiting plan says so below; the hint claims planning only while a plan runs.
     managedHint.textContent = current.read.status === 'planned' && current.blockedReason === ''
       ? 'PELS plans charging and household supply around your prices and solar.'
-      : resolveBatteryManagedHint();
+      : resolveBatteryManagedHint(resolveBatteryPowerLimitOn(current.deviceId));
   }
   if (current.read === null || current.config === null) {
     render(<ContinuousBatteryPlanLoading failed={current.error !== ''} onRetry={() => refresh(current)} />, mount);
@@ -135,7 +135,7 @@ export const resolveBatteryPlanControlBlock = (device: Pick<SettingsUiDeviceList
   if (device.batteryControl === 'not_reporting') return 'The battery app must report the battery\'s readings before PELS can execute the battery plan.';
   if (device.batteryControl !== 'drivable') return 'The battery app must give Homey a power setting and a Homey or API control mode.';
   if (!resolveManagedState(device.id)) return 'Turn on Managed by PELS to let PELS plan battery use.';
-  if (!resolveBatteryPowerLimitOn(device.id)) return 'Turn on Power-limit control to let PELS execute the battery plan.';
+  if (!resolveBatteryPowerLimitOn(device.id)) return 'Let PELS control this battery so it can run the battery plan.';
   return '';
 };
 

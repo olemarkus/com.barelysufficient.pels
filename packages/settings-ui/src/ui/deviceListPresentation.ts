@@ -22,7 +22,9 @@ import {
   state,
 } from './state.ts';
 import { isHomeBatteryClassKey } from '../../../shared-domain/src/batteryOrSolarRole.ts';
-import { resolveBatteryUndrivableLine } from '../../../shared-domain/src/batteryControlCopy.ts';
+import {
+  BATTERY_CONTROL_SWITCH_LABEL, resolveBatteryUndrivableLine,
+} from '../../../shared-domain/src/batteryControlCopy.ts';
 import { LEGEND_ONLY_REASONS, type RowDisabledReasons } from './deviceControlAvailability.ts';
 
 export type DeviceGroup = {
@@ -219,6 +221,11 @@ export const resolveBatteryRowReasons = (
 /** The Limit cell's title for a battery PELS cannot drive, or `null` for one it can. */
 export const resolveBatteryLimitTitle = (device: SettingsUiDeviceListItem): string | null => (
   isHomeBatteryClassKey(device.deviceClass) ? resolveBatteryUndrivableLine(device.batteryControl) : null
+);
+
+/** The control switch's name on a row: a battery's own (owner ruling 2026-11-30), a load's otherwise. */
+export const resolveControlSwitchLabel = (device: SettingsUiDeviceListItem): string | undefined => (
+  isHomeBatteryClassKey(device.deviceClass) ? BATTERY_CONTROL_SWITCH_LABEL : undefined
 );
 
 export const groupDevicesByClass = (devices: SettingsUiDeviceListItem[]): DeviceGroup[] => {

@@ -72,11 +72,12 @@ export const getCapacityTitle = (
   isLoadingComplete: boolean,
   manageability: DeviceControlAvailabilityState,
   lastResortHint?: string,
+  label = 'Power-limit control',
 ): string => {
   if (!isLoadingComplete) return 'Loading...';
-  if (!manageability.supportsPower) return lastResortHint ?? `Power-limit control (needs ${POWER_READING_REMEDY})`;
-  if (manageability.isManaged) return 'Power-limit control';
-  return 'Power-limit control (requires Managed by PELS)';
+  if (!manageability.supportsPower) return lastResortHint ?? `${label} (needs ${POWER_READING_REMEDY})`;
+  if (manageability.isManaged) return label;
+  return `${label} (requires Managed by PELS)`;
 };
 
 export const getLimitDisabledReason = (params: {

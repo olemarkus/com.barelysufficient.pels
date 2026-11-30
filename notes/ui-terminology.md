@@ -1219,7 +1219,7 @@ keeps the word for what PELS holds it to do.
 | Reason in its own mode (a battery PELS can drive) | `Waiting for PELS to take control` |
 | Reason while a battery PELS can drive left a setpoint unanswered, through the back-off and the re-probe, until it answers one (any hold but Power-limit control off, whose own line stays) | `Did not follow PELS's request: trying again later` |
 | The same, while its app reports running a mode of its own (a Sigenergy plant in its own EMS) | `Did not follow PELS's request: its app runs AI mode` (the mode as its app names it) |
-| Reason in its own mode, Power-limit control off (PELS never takes it over: no charge cap, no discharge, no surplus claim) | `Power-limit control is off: its own app is in charge` |
+| Reason in its own mode, control switch off (PELS never takes it over: no charge cap, no discharge, no surplus claim) | `PELS control is off: its own app is in charge` |
 | Reason in its own mode, its app rejected PELS's claim (a Sessy on its cloud login), for 6 h, or until PELS restarts or its controls change | `PELS can only watch it: its app does not accept control` |
 | Reason in its own mode, a battery PELS cannot claim (no usable signed power setpoint, or no Homey/API mode to switch to) | `PELS can only watch it: its app does not give Homey control` |
 | Reason in its own mode, a battery PELS drives through its app's Flow actions whose app lists its readings and fills none | `PELS can only watch it: its app reports no readings from the battery` |
@@ -1234,17 +1234,19 @@ keeps the word for what PELS holds it to do.
 | Overview hero, one battery supplying while PELS holds it for the limit (only while it supplies: a capped charge holds nothing) | `Sessy battery is supplying 2.4 kW to hold your limit.` |
 | Overview hero, several | `2 batteries are supplying 4.2 kW to hold your limit.` |
 | Overview hero, a battery supplying while devices are also limited | `Sessy battery is supplying 2.4 kW to hold your limit. Holding back 2 devices…` |
-| Device page, Managed hint | `PELS controls charging and discharging to store spare solar and hold your limit.`; with Power limits off, `PELS controls charging to store spare solar in priority order.` |
+| Device page, Managed hint | `PELS controls charging and discharging to store spare solar and hold your limit.`; with Power limits off, `PELS controls charging to store spare solar in priority order.`; while the control switch is off, `PELS reads its power and charge level and shows it on the Overview.` (never claim control PELS does not have) |
 | Setup, `Choose what PELS does`, battery row | Switch `Plan charging with PELS` (the device page's), `PELS plans charging and household supply around your prices and solar. With planning off, PELS stores spare solar and uses the battery to hold your limit.`; while off, a `Usable capacity (kWh)` field (`From your battery’s specification. PELS needs it to plan.`), empty until a capacity was saved, and the switch waits for it; while on, `Planned for 10 kWh usable capacity.` (+ ` The plan runs once you start managing.` in Simulation mode). Review lists `Plan charging with PELS on`. |
 | Device page, Managed hint, a battery PELS cannot drive | `PELS reads its power and charge level and shows it on the Overview.` |
-| Device page, Power-limit control hint (greyed out while Managed is off) | `PELS may cap its charge, call on it to hold your limit and share your solar between it and your devices, each at its turn in your priority order.` |
+| Device page, control switch hint (greyed out while Managed is off) | `PELS may cap its charge, call on it to hold your limit and share your solar between it and your devices, each at its turn in your priority order.` |
 | Device page, takeover notice (amber) | `You changed its mode in the battery app` / `PELS has stepped back and leaves it alone. Turn on Managed when you want PELS to use it again.` |
 | Device page, legacy claim awaiting recovery (amber) | `Restore the battery’s own control`. Turn off `Managed by PELS`, then `Restore selected plant` for the original plant or choose `I restored it manually` after turning off remote EMS and removing both limits in the battery’s app. |
 | Device-list row, takeover notice (Managed off) | `You changed its mode in the battery app. PELS leaves it alone until you turn on Managed.` |
 | Device page, priority value | `N of M in <mode>` (e.g. `9 of 9 in Home`) |
 | Device page, priority hint, battery last in the mode | `Last in the list, it covers the whole house before any device is limited.` |
 | Device page, priority hint, battery above other devices | `Devices below it are limited first, so it protects only those above it.` |
-| Device page, priority hint, Power-limit control off (the priority readout stays) | `Turn on Power-limit control to let it hold your limit and store spare solar when its turn comes.` |
+| Device page, priority hint, control switch off (the priority readout stays) | `Let PELS control this battery so it can hold your limit and store spare solar when its turn comes.`; with Power limits off, `Let PELS control this battery so it can store spare solar when its turn comes.` |
+| Device page and device-list row, the control switch of a battery PELS can drive (a load's Power-limit control; owner ruling 2026-11-30) | `Let PELS control this battery` |
+| Device page, under Plan charging with PELS, control switch off | `Let PELS control this battery so it can run the battery plan.` |
 | Device page, priority hint, with Power limits off (no limit to hold: its place decides only when it gets spare solar) | last: `Last in the list, it stores the spare solar the devices above it leave.`; above other devices: `It stores spare solar before the devices below it get any.`; Power-limit control off: `Turn on Power-limit control to let it store spare solar when its turn comes.` |
 | Modes page note, under a list holding a battery PELS can drive (none for a battery it can only watch) | `<battery>: <priority hint for its place in this list>`, e.g. `Sessy battery: last in the list, it covers the whole house before any device is limited.`; one per such battery |
 

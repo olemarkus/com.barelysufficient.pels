@@ -273,10 +273,10 @@ Check these, in order:
   If the device page or its row in the device list says you changed its mode
   in the battery app, PELS stepped back on purpose; turning **Managed by PELS** on again hands
   the battery to PELS.
-- **Power-limit control is off.** PELS then never takes the battery over, for
+- **Let PELS control this battery** **is off.** PELS then never takes the battery over, for
   your limit or for your solar, and its card reads
-  `Power-limit control is off: its own app is in charge`. Turn on
-  **Power-limit control** so it can hold your limit and share your solar on its
+  `PELS control is off: its own app is in charge`. Turn on
+  **Let PELS control this battery** so it can hold your limit and share your solar on its
   turn.
 - **The battery is in a [meter area](/meter-areas).** A battery in a meter area
   keeps its own mode; PELS uses batteries in the Main home.
@@ -325,7 +325,7 @@ the priority list. Its card reads **Limited · Charging** with
 has room.
 
 To let the night charge go ahead of other devices, move the battery up in your
-priority list (its device page → **Reorder**, or the **Modes** page). To return control to the battery’s own schedule, turn off **Managed by PELS** or **Power-limit control** on the battery.
+priority list (its device page → **Reorder**, or the **Modes** page). To return control to the battery’s own schedule, turn off **Managed by PELS** or **Let PELS control this battery** on the battery.
 
 ## A device doesn't keep PELS's changes
 

@@ -51,6 +51,7 @@ import {
   groupDevicesByClass,
   isLimitToggleOn,
   resolveBatteryLimitTitle,
+  resolveControlSwitchLabel,
   resolveBatteryRowReasons,
   resolveDeviceManageability,
   resolveDevicePowerSetupPresentation,
@@ -354,7 +355,7 @@ const buildRedesignDeviceRow = (device: SettingsUiDeviceListItem): HTMLElement =
   const titles: RowSwitchTitles = {
     managed: getManagedTitle(isLoadingComplete, manageability.supportsManage, manageability.nativeWiringRequired),
     limit: resolveBatteryLimitTitle(device)
-      ?? getCapacityTitle(isLoadingComplete, manageability, setup.lastResortHint),
+      ?? getCapacityTitle(isLoadingComplete, manageability, setup.lastResortHint, resolveControlSwitchLabel(device)),
     price: getPriceTitle(isLoadingComplete, manageability),
   };
 
