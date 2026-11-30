@@ -3,6 +3,7 @@ import api from '../../api';
 import {
   CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CONTROLLABLE_DEVICES,
   MANAGED_DEVICES, OPERATING_MODE_SETTING, DEVICE_POWER_CONTROL_MODES,
+  PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX, RESPECT_EXTERNAL_OFF_DEVICES,
 } from '../../lib/utils/settingsKeys';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
@@ -12,47 +13,90 @@ const ID = 'alfen-ace';
 const pathFor = (capability: string) => `manager/devices/device/${ID}/capability/${capability}`;
 const CABLE_MAX_A = 16;
 const PAUSE_CURRENT_A = 5;
+const CHARGING_CURRENT_A = 6;
 
 type Phases = 1 | 3;
 type LoggedEvent = { event?: unknown };
 
 /**
- * The community Alfen Pro-line/ACE app (`Alfen.ProlineSingle` 1.3.7,
- * `alfen-ace` driver), as the app behaves without its own
- * load balancing or solar mode:
- * - `max_current` writes the charging current (1 A to the cable
- *   limit), lifts a pause, and reads the current back.
- * - `evcharger_charging = false` pauses at 5 A; `true` restores the current
- *   from before the pause.
- * - A periodic keep-alive rewrites the current (5 A while paused, otherwise the
- *   last written current, at least 6 A); a periodic poll publishes the Mode 3
- *   state, with `evcharger_charging` true only while the car draws, and while
- *   paused the app holds `plugged_in_paused` and `evcharger_charging = false`.
- * A car takes current from 6 A; below that the charger suspends it.
+ * The Alfen Pro-line/ACE app 1.3.10 keeps the setpoint alive and pauses at 5 A
+ * when load balancing leaves too little room. It resumes when room has been
+ * stable for a minute. An explicit pause sets `charging_paused` first and
+ * prevents automatic resume. A current write lifts either pause.
  */
 function simulateProline(charger: MockDevice, phases: Phases, initialA: number) {
+  for (const capability of ['evcharger_charging', 'max_current']) {
+    charger.configureCapabilityBehavior(capability, { onApiWrite: { updateActual: false, updateApi: false } });
+  }
   let backgroundW = 1000;
   let setpointA = initialA;
   let userMaxA = CABLE_MAX_A;
   let paused = false;
   let prePauseA: number | null = null;
+  let roomA: number | undefined;
+  let autoPausedAt: number | undefined;
+  let resumeRoomAt: number | undefined;
+  let beforeOff: (() => Promise<void>) | undefined;
   const resumes: number[] = [];
-  const chargingW = (): number => (setpointA >= 6 ? setpointA * phases * 230 : 0);
-  const publishCurrent = (): void => charger.setActualCapabilityValue('max_current', setpointA);
+  const autoResumes: number[] = [];
+  const chargingW = (): number => (setpointA >= CHARGING_CURRENT_A ? setpointA * phases * 230 : 0);
+  const publish = (capability: string, value: unknown): void => {
+    if (charger.getActualCapabilityValue(capability) === value) return;
+    charger.setActualCapabilityValue(capability, value, { emitDeviceUpdate: false });
+  };
+  const publishCurrent = (): void => publish('max_current', setpointA);
   const poll = (): void => {
     publishCurrent();
-    charger.setActualCapabilityValue('charging_paused', paused);
-    charger.setActualCapabilityValue('measure_power', chargingW());
+    publish('charging_paused', paused);
+    publish('measure_power', chargingW());
     if (paused) return;
-    charger.setActualCapabilityValue('evcharger_charging', chargingW() > 0);
-    charger.setActualCapabilityValue('evcharger_charging_state', chargingW() > 0 ? 'plugged_in_charging' : 'plugged_in_paused');
+    publish('evcharger_charging', chargingW() > 0);
+    publish('evcharger_charging_state', chargingW() > 0 ? 'plugged_in_charging' : 'plugged_in');
   };
-  const keepalive = (): void => {
-    setpointA = paused ? PAUSE_CURRENT_A : Math.max(6, Math.min(setpointA, userMaxA));
+  const clearAutoPause = (): void => {
+    autoPausedAt = undefined;
+    resumeRoomAt = undefined;
+  };
+  const regulate = (): void => {
+    if (paused || roomA === undefined) return;
+    const now = Date.now();
+    const minimumA = Math.min(userMaxA, 7);
+    if (roomA < minimumA) {
+      autoPausedAt ??= now;
+      resumeRoomAt = undefined;
+      setpointA = PAUSE_CURRENT_A;
+      return;
+    }
+    if (autoPausedAt !== undefined) {
+      const resumeA = Math.max(minimumA, Math.min(userMaxA, 8));
+      if (roomA < resumeA) {
+        resumeRoomAt = undefined;
+        return;
+      }
+      resumeRoomAt ??= now;
+      if (now - Math.max(autoPausedAt, resumeRoomAt) < 60_000) return;
+      clearAutoPause();
+      autoResumes.push(Math.min(userMaxA, roomA));
+    }
+    setpointA = Math.min(userMaxA, roomA);
+  };
+  const pauseManually = (): void => {
+    if (paused) return;
+    prePauseA = setpointA >= CHARGING_CURRENT_A ? setpointA : null;
+    paused = true;
+    clearAutoPause();
+    publish('charging_paused', true);
+    setpointA = PAUSE_CURRENT_A;
     publishCurrent();
+    publish('evcharger_charging', false);
+    publish('evcharger_charging_state', 'plugged_in_paused');
+    publish('measure_power', chargingW());
   };
-  setInterval(poll, 30_000);
-  setInterval(keepalive, 30_000);
+  const keepAlive = (): void => {
+    regulate();
+    poll();
+  };
+  setInterval(keepAlive, 30_000);
   const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
   const putSpy = vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation(async (path, body) => {
     await originalPut(path, body);
@@ -60,27 +104,24 @@ function simulateProline(charger: MockDevice, phases: Phases, initialA: number) 
     if (path === pathFor('max_current') && typeof value === 'number') {
       paused = false;
       prePauseA = null;
-      charger.setActualCapabilityValue('charging_paused', false);
+      clearAutoPause();
+      publish('charging_paused', false);
       setpointA = value;
       userMaxA = value;
       publishCurrent();
     }
-    if (path === pathFor('evcharger_charging') && value === false && !paused) {
-      prePauseA = setpointA;
-      paused = true;
-      setpointA = PAUSE_CURRENT_A;
-      publishCurrent();
-      charger.setActualCapabilityValue('charging_paused', true);
-      charger.setActualCapabilityValue('evcharger_charging', false);
-      charger.setActualCapabilityValue('evcharger_charging_state', 'plugged_in_paused');
+    if (path === pathFor('evcharger_charging') && value === false) {
+      await beforeOff?.();
+      pauseManually();
     }
     if (path === pathFor('evcharger_charging') && value === true && paused) {
       paused = false;
-      setpointA = prePauseA ?? setpointA;
+      publish('charging_paused', false);
+      setpointA = prePauseA ?? userMaxA;
+      regulate();
       resumes.push(setpointA);
       prePauseA = null;
-      publishCurrent();
-      charger.setActualCapabilityValue('charging_paused', false);
+      poll();
     }
   });
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
@@ -93,12 +134,26 @@ function simulateProline(charger: MockDevice, phases: Phases, initialA: number) 
   });
   return {
     resumes,
+    autoResumes,
     setpointA: () => setpointA,
     paused: () => paused,
     chargingW,
     currentWrites: () => putSpy.mock.calls.filter(([path]) => path === pathFor('max_current'))
       .map(([, body]) => (body as { value: number }).value),
     setBackground: (watts: number) => { backgroundW = watts; },
+    setRoomA: (amps: number) => { roomA = amps; keepAlive(); },
+    pauseManually,
+    beforeOff: (hook: () => Promise<void>) => { beforeOff = hook; },
+    offWrites: () => putSpy.mock.calls.filter(([path, body]) => (
+      path === pathFor('evcharger_charging') && (body as { value: unknown }).value === false
+    )).length,
+    restart: () => {
+      paused = false;
+      prePauseA = null;
+      clearAutoPause();
+      poll();
+      keepAlive();
+    },
   };
 }
 
@@ -234,5 +289,94 @@ describe.each([1, 3] as const)('Alfen Pro-line (Alfen.ProlineSingle) on %i phase
     expect(simulation.paused()).toBe(true);
     expect(simulation.chargingW()).toBe(0);
     expect(simulation.resumes).toEqual([]);
+  });
+
+  it('keeps an internal pause out of the external-off hold and still respects a user pause', async () => {
+    const charger = await buildProline(phases, CABLE_MAX_A);
+    const simulation = simulateProline(charger, phases, CABLE_MAX_A);
+    const limitW = 1000 + CABLE_MAX_A * wattsPerAmp;
+    configureRuntime(limitW);
+    mockHomeyInstance.settings.set(CAPACITY_DRY_RUN, true);
+    mockHomeyInstance.settings.set(RESPECT_EXTERNAL_OFF_DEVICES, { [ID]: true });
+    const holdKey = `${PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX}${ID}`;
+    await createApp().onInit();
+
+    simulation.setRoomA(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(simulation.setpointA()).toBe(PAUSE_CURRENT_A);
+    expect((await readCharger()).binaryControlObservation?.observedValue).toBe(true);
+    expect(mockHomeyInstance.settings.getKeys()).not.toContain(holdKey);
+
+    await mockHomeyInstance.api.put(pathFor('evcharger_charging'), { value: true });
+    expect(simulation.setpointA()).toBe(PAUSE_CURRENT_A);
+    expect(simulation.resumes).toEqual([]);
+
+    simulation.setRoomA(CABLE_MAX_A);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(simulation.autoResumes).toEqual([CABLE_MAX_A]);
+    expect(simulation.currentWrites()).toEqual([]);
+    simulation.pauseManually();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await readCharger()).binaryControl).toEqual({ on: false });
+    expect(mockHomeyInstance.settings.getKeys()).toContain(holdKey);
+  });
+
+  it('paces another restore when load balancing pauses again after a 6 A write', async () => {
+    const charger = await buildProline(phases, CABLE_MAX_A);
+    const simulation = simulateProline(charger, phases, CABLE_MAX_A);
+    configureRuntime(1000 + CABLE_MAX_A * wattsPerAmp);
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(95_000);
+    simulation.setRoomA(1);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(simulation.setpointA()).toBe(PAUSE_CURRENT_A);
+    expect(simulation.currentWrites()).toEqual([CHARGING_CURRENT_A]);
+
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(simulation.currentWrites()).toEqual([CHARGING_CURRENT_A]);
+    simulation.setRoomA(CABLE_MAX_A);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(simulation.autoResumes).toEqual([CHARGING_CURRENT_A]);
+  });
+
+  it('waits for an explicit pause and reasserts it if the app restarts under pressure', async () => {
+    const charger = await buildProline(phases, CABLE_MAX_A);
+    const simulation = simulateProline(charger, phases, CABLE_MAX_A);
+    const limitW = 1000 + CABLE_MAX_A * wattsPerAmp;
+    configureRuntime(limitW);
+    const app = createApp();
+    const loggedEvents: LoggedEvent[] = [];
+    app.log = recordingLog(loggedEvents, app.log.bind(app));
+    let allowOff!: () => void;
+    const waitForOff = new Promise<void>((resolve) => { allowOff = resolve; });
+    simulation.beforeOff(async () => {
+      if (simulation.offWrites() !== 1) return;
+      simulation.setRoomA(1);
+      await waitForOff;
+    });
+    const succeeded = () => loggedEvents.filter(({ event }) => event === 'binary_command_succeeded').length;
+    await app.onInit();
+    await vi.advanceTimersByTimeAsync(95_000);
+    simulation.setBackground(limitW);
+    try {
+      await vi.waitFor(() => expect(simulation.offWrites()).toBe(1), { interval: 100, timeout: 120_000 });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(simulation.setpointA()).toBe(PAUSE_CURRENT_A);
+      expect((await readCharger()).binaryControlObservation?.observedValue).toBe(true);
+      expect(succeeded()).toBe(0);
+    } finally {
+      allowOff();
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(simulation.paused()).toBe(true);
+    expect(succeeded()).toBe(1);
+
+    simulation.setRoomA(CABLE_MAX_A);
+    simulation.restart();
+    expect(simulation.chargingW()).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(simulation.offWrites()).toBe(2);
+    expect(simulation.paused()).toBe(true);
+    expect(simulation.chargingW()).toBe(0);
   });
 });

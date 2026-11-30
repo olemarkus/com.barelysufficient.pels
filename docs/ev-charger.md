@@ -35,6 +35,8 @@ A Homey API key with **Flow** permission is created with [Homey's API-key guide]
 
 If one of your Flows already sets the charger's current, PELS keeps that Flow working and leaves built-in control off or paused, because PELS cannot stop a Flow and the two would override each other. To switch, remove the Flow's current-setting action and choose **Check again**. Keep unrelated Flows, such as battery reporting.
 
+When PELS controls an **Alfen Pro-line/ACE**, leave **Energy meter device ID** empty in the charger settings, disable any **Update grid current measurement** Flow for the charger, and leave the Alfen app's solar charging off. Restart the Alfen app after disabling the Flow so it stops using the earlier meter input.
+
 ## Before You Begin
 
 - PELS must already be installed and configured with live whole-home power data.
