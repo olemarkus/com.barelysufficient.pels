@@ -70,7 +70,7 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
 
   it.each(['user task', 'mode preparation'])('heats toward the target during %s', async (source) => {
     seedSettings();
-    const settings = mockHomeyInstance.settings;
+    const { settings, flow } = mockHomeyInstance;
     if (source === 'mode preparation') {
       vi.setSystemTime(DAY_MS + 15 * HOUR_MS - 5 * 60_000);
       settings.unset(`deferred_objective.${THERMOSTAT_ID}`);
@@ -109,6 +109,12 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
     }
 
     if (source === 'mode preparation') {
+      const condition = flow._conditionCardListeners.is_preparing_operating_mode;
+      const started = () => flow._triggerCardTriggers.mode_preparation_started ?? [];
+      const finished = () => flow._triggerCardTriggers.mode_preparation_finished ?? [];
+      const event = { tokens: { mode: 'Home' }, state: {} };
+      await expect(condition({ mode: 'Home' })).resolves.toBe(false);
+      expect(started()).toEqual([]);
       expect(settings.get(`deferred_objective.${THERMOSTAT_ID}`)).toBeFalsy();
       expect(writes).not.toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(TASK_TARGET_C));
       for (let minute = 0; minute < 5; minute += 1) {
@@ -122,6 +128,15 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
       expect(settings.get('mode_device_targets')).toEqual({
         Night: { [THERMOSTAT_ID]: MODE_TARGET_C }, Home: { [THERMOSTAT_ID]: TASK_TARGET_C },
       });
+      await expect(condition({ mode: 'Home' })).resolves.toBe(true);
+      expect(started()).toEqual([event]);
+      expect(finished()).toEqual([]);
+      vi.setSystemTime(DAY_MS + 17 * HOUR_MS - 5_000);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(settings.get(OPERATING_MODE_SETTING)).toBe('Home');
+      await expect(condition({ mode: 'Home' })).resolves.toBe(false);
+      expect(started()).toEqual([event]);
+      expect(finished()).toEqual([event]);
     }
     expect(writes).toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(TASK_TARGET_C));
   });

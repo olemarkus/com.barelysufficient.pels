@@ -143,6 +143,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
   const service = new ScheduleService({
     previewPreparation: () => [],
     preparationResult: () => '',
+    notifyPreparation: () => {},
     settings, clock: CLOCK, timers: new TimerRegistry(), getNowMs: Date.now,
     listModes: () => ['Home'], resolveModeName: (mode) => mode, currentMode: () => 'Home',
     listTaskDevices: host.listTaskDevices, execute,

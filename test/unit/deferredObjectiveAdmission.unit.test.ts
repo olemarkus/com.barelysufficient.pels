@@ -135,7 +135,7 @@ describe('mode preparation admission', () => {
 
     expect(admission?.decision).toEqual({
       kind: 'mode_preparation', budgetExempt: false,
-      temperature: { kind: 'claimed', target: { mode: 'Home', at: '07:00', targetC: 65 } },
+      temperature: { kind: 'claimed', target: { scheduleId: 'morning', atMs, mode: 'Home', at: '07:00', targetC: 65 } },
     });
     const result = applyDeferredAdmissionToInput([heater], new Map([[heater.id, admission!.decision]]));
     expect(result.devices[0]).toEqual({ ...heater, modePreparationTemperature: admission!.decision.temperature });

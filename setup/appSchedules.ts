@@ -2,7 +2,7 @@ import {
   ScheduleActionExecutor, ScheduleService, createScheduleReceiptStore, requireScheduledTaskCandidates,
   type ScheduleRuntimePort,
 } from '../lib/schedules';
-import { registerScheduleFlowCards } from '../flowCards/scheduleCards';
+import { emitModePreparationFlow, registerScheduleFlowCards } from '../flowCards/scheduleCards';
 
 import type { AppContext } from '../lib/app/appContext';
 import { createScheduledSmartTaskHost } from './appSmartTaskCommands';
@@ -35,6 +35,7 @@ export const createAppSchedules = (
     execute: (schedule, at) => executor.execute(schedule, at),
     previewPreparation,
     preparationResult,
+    notifyPreparation: (transition, occurrence) => emitModePreparationFlow(ctx.homey.flow, transition, occurrence),
   });
   registerScheduleFlowCards(ctx.homey, schedules, listTaskDevices);
   return schedules;

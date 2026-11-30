@@ -52,7 +52,9 @@ export type PriceTargetShift =
   | { kind: 'none' }
   | { kind: 'shifted'; direction: 'raised' | 'lowered'; priceLevel: 'cheap' | 'expensive' };
 
-export type PreparedModeTarget = { targetC: number; mode: string; at: string; atRisk?: true };
+export type ModePreparationOccurrence = { scheduleId: string; mode: string; at: string; atMs: number };
+
+export type PreparedModeTarget = ModePreparationOccurrence & { targetC: number; atRisk?: true };
 
 /** Preparation asks for a setpoint only during a claimed interval. */
 export type ModePreparationTemperaturePosture =

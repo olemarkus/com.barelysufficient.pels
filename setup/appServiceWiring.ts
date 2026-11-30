@@ -18,9 +18,7 @@ import type { SupportReportService } from '../lib/diagnostics/supportReportServi
 import { normalizeError } from '../lib/utils/errorUtils';
 import type { TimerRegistry } from '../lib/utils/timerRegistry';
 import {
-  requireInitializedAppContext,
-  type AppContext,
-  type StartupBootstrapConfig,
+  requireInitializedAppContext, type AppContext, type StartupBootstrapConfig,
 } from '../lib/app/appContext';
 import type { ModePriorityOrder } from '../packages/shared-domain/src/settings/modePriorities';
 import { buildTaskEvaluationSource } from './appInit/taskEvaluationSource';
@@ -126,6 +124,7 @@ export type AppServiceWiringDeps = {
   getPrioritiesForDevices: (ids: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder;
   getModeDeviceTargets: () => Record<string, Record<string, number>>;
   getPreparedModeTargets: Parameters<typeof bindTemperatureSetpoints>[2];
+  reportActivePreparation: NonNullable<Parameters<typeof bindTemperatureSetpoints>[3]>;
   readPreparedTemperatureC: Parameters<typeof createObservedTemperatureModeUpdates>[4];
   resolveOperatingModeForDevice: Parameters<typeof createObservedTemperatureModeUpdates>[1];
   createHomeRuntimeRegistry: (
@@ -479,6 +478,7 @@ export class AppServiceWiring {
       evDischargeHold: bindMainDischargeHold(this.deps.evDischargeHold, () => this.isMainActuationFenced(),
         () => !this.isMainHomeWideFenced() && this.deps.powerTrackerHelpers.hasRecentMeterEvidence()),
       getPreparedModeTargets: this.deps.getPreparedModeTargets,
+      reportActivePreparation: this.deps.reportActivePreparation,
       getChargingPhasePauseTarget: (deviceId) => {
         const route = this.deps.handles.homeRuntimeRegistry?.getOwningHomeRouteForDevice(deviceId);
         return route ? { homeId: route.homeId, pendingCommands: route.hooks.pendingBinaryCommandStore } : undefined;

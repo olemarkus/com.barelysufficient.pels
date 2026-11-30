@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerScheduleFlowCards } from '../../flowCards/scheduleCards';
-import type { ScheduleService } from '../../lib/schedules/scheduleService';
 import type { FlowHomeyLike } from '../../lib/utils/types';
 import type { Schedule, ScheduleEntry, SchedulesSnapshot } from '../../packages/contracts/src/schedules';
 import type { SmartTaskCandidateDevice } from '../../packages/contracts/src/smartTaskEdit';
@@ -41,8 +40,9 @@ function register(entries: ScheduleEntry[] = [entry(modeSchedule()), entry(taskS
   });
   const write = vi.fn(() => {});
   const prepareModeBy = vi.fn();
-  const owner: Pick<ScheduleService, 'definitions' | 'lookup' | 'write' | 'listModes' | 'prepareModeBy'> = {
-    definitions, lookup, write, listModes: () => snapshot.modes, prepareModeBy,
+  const isPreparingMode = vi.fn((mode: string) => mode === 'Night');
+  const owner = {
+    definitions, lookup, write, listModes: () => snapshot.modes, prepareModeBy, isPreparingMode,
   };
   const getTaskDevices = vi.fn(() => [waterHeater()]);
   registerScheduleFlowCards(mockHomeyInstance as unknown as FlowHomeyLike, owner, getTaskDevices);
@@ -50,7 +50,7 @@ function register(entries: ScheduleEntry[] = [entry(modeSchedule()), entry(taskS
   const autocomplete = (id: string, arg: string, query = '') => (
     mockHomeyInstance.flow._actionCardAutocompleteListeners[id][arg](query)
   );
-  return { snapshot, definitions, lookup, write, run, autocomplete, getTaskDevices, prepareModeBy };
+  return { snapshot, definitions, lookup, write, run, autocomplete, getTaskDevices, prepareModeBy, isPreparingMode };
 }
 
 describe('schedule Flow cards', () => {
@@ -67,6 +67,20 @@ describe('schedule Flow cards', () => {
 
     await expect(run('prepare_operating_mode', { mode: { id: 'Night' }, ready_by: ' 07:30 ' })).resolves.toBe(true);
     expect(prepareModeBy).toHaveBeenCalledExactlyOnceWith('Night', '07:30');
+  });
+
+  it('checks the preparation condition for the selected mode', async () => {
+    const { isPreparingMode, write } = register();
+    const id = 'is_preparing_operating_mode';
+    const condition = mockHomeyInstance.flow._conditionCardListeners[id];
+    const autocomplete = mockHomeyInstance.flow._conditionCardAutocompleteListeners[id].mode;
+
+    await expect(autocomplete('nig')).resolves.toEqual([{ id: 'Night', name: 'Night' }]);
+    await expect(condition({ mode: {} })).rejects.toThrow('Select a mode');
+    expect(isPreparingMode).not.toHaveBeenCalled();
+    await expect(condition({ mode: { id: 'Night' } })).resolves.toBe(true);
+    await expect(condition({ mode: 'Home' })).resolves.toBe(false);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('can select a mode schedule when the task-device read is unavailable', async () => {
