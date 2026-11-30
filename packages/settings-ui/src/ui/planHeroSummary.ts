@@ -262,7 +262,33 @@ export type MainHomeJobs =
   | { state: 'counted'; priceFollowingCount: number; smartTaskDeviceCount: number }
   | { state: 'uncounted' };
 
+export type DutchSetupNextStep = 'setup' | 'goals' | 'fuse' | 'none';
+
+export type HeroContext = {
+  dryRun: boolean;
+  dutchSetupNextStep?: DutchSetupNextStep;
+  /** What PELS does for the home besides holding a limit. */
+  jobs: MainHomeJobs;
+};
+
+export const resolveDutchHeroFacts = (
+  devices: readonly SettingsUiPlanDeviceSnapshot[],
+  context: HeroContext,
+): Pick<DecisionSentenceInput, 'dutchSetupNextStep' | 'chargingBatteryCount'> => {
+  if (context.dutchSetupNextStep === undefined) return {};
+  return {
+    dutchSetupNextStep: context.dutchSetupNextStep,
+    ...(!context.dryRun ? {
+      chargingBatteryCount: devices.filter(({ homeBattery }) => (
+        homeBattery?.activity === 'charging' && homeBattery.power.kind === 'observed'
+      )).length,
+    } : {}),
+  };
+};
+
 export type DecisionSentenceInput = {
+  dutchSetupNextStep?: DutchSetupNextStep;
+  chargingBatteryCount?: number;
   // Devices the plan carries, which are exactly the devices PELS manages (the
   // planner admits only managed devices). With none, the on-track rung must not
   // claim a calm hour PELS never assessed: it states that nothing is managed.
@@ -632,6 +658,9 @@ const resolveIdleDecisionSentence = (input: DecisionSentenceInput): DecisionSent
   // 8. Nothing managed. "Quiet hour" would be a verdict on devices PELS does not
   // have; a brand-new owner reads it as an assessed-calm home. Not positive:
   // this is an unconfigured state, not reassurance.
+  if (input.safePaceKw === null && input.dutchSetupNextStep !== undefined) {
+    return resolveDutchNoLimitSentence(input);
+  }
   if (input.managedDeviceCount === 0) {
     return { text: 'PELS is not managing any devices.', positive: false };
   }
@@ -649,6 +678,17 @@ const resolveIdleDecisionSentence = (input: DecisionSentenceInput): DecisionSent
   return buildQuietDecisionSentence(input.dryRun);
 };
 
+const resolveDutchNoLimitOpening = (input: DecisionSentenceInput): DecisionSentenceResult | null => {
+  if (input.safePaceKw !== null || input.dutchSetupNextStep === undefined) return null;
+  if (input.limitedCount === 0 || input.solarSurplusWaitingCount !== input.limitedCount) return null;
+  return {
+    text: input.dryRun
+      ? `${formatDevices(input.limitedCount)} would wait for solar surplus.`
+      : formatSolarWaitingSentence(input.limitedCount),
+    positive: !input.dryRun,
+  };
+};
+
 export const buildDecisionSentence = (
   input: DecisionSentenceInput,
 ): DecisionSentenceResult => {
@@ -664,6 +704,9 @@ export const buildDecisionSentence = (
   // dropped" — retired with the freshness label: staleness is the global
   // banner's fact now, owner ruling 2026-08-31.)
   if (input.projectedOverHardCap) return resolveOverHardCapDecisionSentence(input);
+
+  const dutchOpening = resolveDutchNoLimitOpening(input);
+  if (dutchOpening !== null) return dutchOpening;
 
   // 3. Simulation mode would act. The banner + `Simulation mode` status chip
   // already name simulation on the Overview; this conclusion drops the
@@ -702,6 +745,29 @@ export const buildDecisionSentence = (
   }
 
   return resolveIdleDecisionSentence(input);
+};
+
+const resolveDutchNoLimitSentence = (input: DecisionSentenceInput): DecisionSentenceResult => {
+  const charging = input.chargingBatteryCount ?? 0;
+  if (!input.dryRun && charging > 0) {
+    return {
+      text: charging === 1 ? '1 home battery is charging.' : `${charging} home batteries are charging.`,
+      positive: true,
+    };
+  }
+  if (input.jobs.state === 'uncounted') return { text: 'No limit to hold.', positive: false };
+  const { priceFollowingCount: prices, smartTaskDeviceCount: tasks } = input.jobs;
+  const jobs = [
+    prices > 0 ? `Price-based control is on for ${formatDevices(prices)}.` : null,
+    tasks > 0 ? `${formatDevices(tasks)} ${tasks === 1 ? 'has a smart task' : 'have smart tasks'}.` : null,
+  ].filter((job): job is string => job !== null);
+  if (jobs.length > 0) return { text: jobs.join(' '), positive: !input.dryRun };
+
+  const nextStep = input.dutchSetupNextStep;
+  if (nextStep === 'setup') return { text: 'Continue with Set up PELS.', positive: false };
+  if (nextStep === 'goals') return { text: 'Choose what PELS does with your devices.', positive: false };
+  if (nextStep === 'fuse') return { text: 'Set Main fuse to protect each phase.', positive: false };
+  return resolveNoLimitSentence(input.jobs);
 };
 
 const resolveNoLimitSentence = (counts: MainHomeJobs): { text: string; positive: boolean } => {

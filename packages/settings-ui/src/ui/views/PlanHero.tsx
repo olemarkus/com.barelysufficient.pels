@@ -21,7 +21,8 @@ import {
   formatSafePaceSubline,
   type HeroHeadline,
   type HeroMeterMarkerLabels,
-  type MainHomeJobs,
+  resolveDutchHeroFacts,
+  type HeroContext,
 } from '../planHeroSummary.ts';
 import {
   formatHeroInfoTooltip,
@@ -151,6 +152,7 @@ const buildDecisionSentence = ({
     resumingCount: devices.filter(isResumingDevice).length,
     dryRun: context.dryRun,
     jobs: context.jobs,
+    ...resolveDutchHeroFacts(devices, context),
     projectedOverHardCap,
     peakTargetOnTrackKw,
     projectedOverBudget: projectedOverHardCap
@@ -704,11 +706,7 @@ const EnergySection = ({
 
 // ─── PlanHero component ───────────────────────────────────────────────────────
 
-export type HeroContext = {
-  dryRun: boolean;
-  /** What PELS does for the home besides holding a limit; the decision sentence names it while no limit is in force. */
-  jobs: MainHomeJobs;
-};
+export type { HeroContext } from '../planHeroSummary.ts';
 
 // Format an upcoming-hour timestamp in the user's locale, 24h clock — matches
 // the dayViewChart x-axis convention used elsewhere in the settings UI.

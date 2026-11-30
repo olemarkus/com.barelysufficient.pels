@@ -142,6 +142,12 @@ export type SettingsUiPhaseLoad =
     readonly meterCapabilityIds?: readonly string[];
     /** The meter's phases already read well, so no owner choice is needed. */
     readonly phasesRecognised?: true;
+    /** Highest measured current among the three phases in one accepted reading. */
+    readonly measuredCurrent?: {
+      readonly phase: 'L1' | 'L2' | 'L3';
+      readonly amps: number;
+      readonly atMs: number;
+    };
     /** As on `phases`: the hint states the real target before the fuse is on. */
     readonly powerOnly?: true;
   }

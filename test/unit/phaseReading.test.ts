@@ -151,6 +151,19 @@ describe('projectPhaseLoadForUi', () => {
     expect(projectPhaseLoadForUi(powerOnly.current(), { kind: 'off' }, ['measure_power.a'])).toMatchObject({ powerOnly: true });
   });
 
+  it('shows the highest current from an accepted sample even before a fuse is set', () => {
+    const tracker = new PhaseReadingTracker();
+    const capabilityIds = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'];
+    tracker.admit({ state: 'read', capabilityIds, currentA: [4, 9.1, 2] }, 2200, 1234);
+    expect(projectPhaseLoadForUi(tracker.current(), { kind: 'off' }, capabilityIds)).toMatchObject({
+      measuredCurrent: { phase: 'L2', amps: 9.1, atMs: 1234 },
+    });
+
+    tracker.admit({ state: 'read', capabilityIds, powerW: [1800, 400, 0] }, 2200, 1240);
+    expect(projectPhaseLoadForUi(tracker.current(), { kind: 'off' }, capabilityIds))
+      .not.toHaveProperty('measuredCurrent');
+  });
+
   it('shows nothing without a fuse, on other supplies, or without trusted phases', () => {
     expect(projectPhaseLoadForUi(healthy(), { kind: 'off' }, [])).toEqual({ state: 'none' });
     expect(projectPhaseLoadForUi(healthy(), { ...fuse, supply: 'three_phase_no_neutral' }, [])).toEqual({ state: 'none' });

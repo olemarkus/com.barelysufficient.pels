@@ -3,12 +3,25 @@ import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 
 const NONE: SettingsUiPhaseLoad = { state: 'none' };
 
+type MeasuredCurrent = NonNullable<Extract<SettingsUiPhaseLoad, { state: 'none' }>['measuredCurrent']>;
+
+const classifyMeasuredCurrent = (value: unknown): MeasuredCurrent | null => {
+  if (!isUnknownRecord(value)) return null;
+  const { phase, amps, atMs } = value;
+  if (phase !== 'L1' && phase !== 'L2' && phase !== 'L3') return null;
+  return typeof amps === 'number' && Number.isFinite(amps) && amps >= 0
+    && typeof atMs === 'number' && Number.isFinite(atMs)
+    ? { phase, amps, atMs } : null;
+};
+
 const classifyNoPhases = (value: Record<string, unknown>): SettingsUiPhaseLoad => {
   if (!Array.isArray(value.meterCapabilityIds)) return NONE;
+  const measuredCurrent = value.phasesRecognised === true ? classifyMeasuredCurrent(value.measuredCurrent) : null;
   return {
     state: 'none',
     meterCapabilityIds: value.meterCapabilityIds.filter((id): id is string => typeof id === 'string'),
     ...(value.phasesRecognised === true ? { phasesRecognised: true } : {}),
+    ...(measuredCurrent === null ? {} : { measuredCurrent }),
     ...(value.powerOnly === true ? { powerOnly: true } : {}),
   };
 };

@@ -432,6 +432,37 @@ describe('buildDecisionSentence', () => {
     })).text).toBe('Holding back 1 device so the house stays under 12.0 kW.');
   });
 
+  describe('with no limit in the Dutch Main home', () => {
+    const noLimit = (overrides: Partial<DecisionSentenceInput> = {}) => buildDecisionSentence(baseline({
+      safePaceKw: null, dutchSetupNextStep: 'goals', ...overrides,
+    }));
+
+    it('names the simulated solar wait without claiming to limit a device', () => {
+      expect(noLimit({ dryRun: true, limitedCount: 1, solarSurplusWaitingCount: 1 }))
+        .toEqual({ text: '1 device would wait for solar surplus.', positive: false });
+      expect(noLimit({ limitedCount: 2, solarSurplusWaitingCount: 2 }).text)
+        .toBe('2 devices are waiting for solar surplus.');
+    });
+
+    it('says the battery is charging only when its activity was observed during live control', () => {
+      expect(noLimit({ chargingBatteryCount: 1 }).text).toBe('1 home battery is charging.');
+      expect(noLimit({ chargingBatteryCount: 1, dryRun: true }).text)
+        .toBe('Choose what PELS does with your devices.');
+    });
+
+    it('names configured work ahead of a setup step', () => {
+      expect(noLimit({
+        dryRun: true, jobs: { state: 'counted', priceFollowingCount: 1, smartTaskDeviceCount: 1 },
+      })).toEqual({ text: 'Price-based control is on for 1 device. 1 device has a smart task.', positive: false });
+    });
+
+    it('names one available setup action and stays neutral while jobs are unknown', () => {
+      expect(noLimit()).toEqual({ text: 'Choose what PELS does with your devices.', positive: false });
+      expect(noLimit({ dutchSetupNextStep: 'fuse' }).text).toBe('Set Main fuse to protect each phase.');
+      expect(noLimit({ jobs: { state: 'uncounted' } }).text).toBe('No limit to hold.');
+    });
+  });
+
   describe('with no limit in force', () => {
     const counted = (priceFollowingCount: number, smartTaskDeviceCount: number): DecisionSentenceInput['jobs'] => (
       { state: 'counted', priceFollowingCount, smartTaskDeviceCount }

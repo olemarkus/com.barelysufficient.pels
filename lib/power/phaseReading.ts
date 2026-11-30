@@ -141,6 +141,15 @@ export class PhaseReadingTracker {
 /** A phase's load in amps: measured when the meter reports it, derived at nominal voltage otherwise. */
 const phaseAmps = (load: PhaseLoad): number => load.currentA ?? Math.abs(load.kw) * 1000 / NOMINAL_VOLTAGE_V;
 
+const highestMeasuredCurrent = (reading: Extract<PhaseReading, { kind: 'healthy' }>) => {
+  let highest: { phase: PhaseLoad['phase']; amps: number } | undefined;
+  for (const { phase, currentA } of reading.phases) {
+    if (currentA === undefined) return undefined;
+    if (highest === undefined || currentA > highest.amps) highest = { phase, amps: currentA };
+  }
+  return highest === undefined ? undefined : { ...highest, atMs: reading.acceptedAtMs };
+};
+
 /** The settings UI's view: only a three-phase fuse with trusted phases has anything to show. */
 export function projectPhaseLoadForUi(
   reading: PhaseReading,
@@ -151,10 +160,12 @@ export function projectPhaseLoadForUi(
     // Carried with the fuse off, so the picker can appear the moment it is turned on.
     if (meterCapabilityIds.length === 0) return { state: 'none' };
     if (reading.kind !== 'healthy') return { state: 'none', meterCapabilityIds };
+    const measuredCurrent = highestMeasuredCurrent(reading);
     return {
       state: 'none',
       meterCapabilityIds,
       phasesRecognised: true,
+      ...(measuredCurrent === undefined ? {} : { measuredCurrent }),
       ...(reading.phases.some((load) => load.currentA === undefined) ? { powerOnly: true } : {}),
     };
   }
