@@ -91,6 +91,8 @@ export type TransportDeviceSnapshot =
     measuredPowerSource?: MeasuredPowerSource;
     externalPowerSocketId?: string;
     externalPowerSocketName?: string;
+    /** Session-only limit reported by Flow, held even before the car's first battery level. */
+    flowCarChargeLimitPercent?: number;
   } & EvObservedProbe & TemperatureObservedProbe & ThermostatModeObservedProbe
   & StateOfChargeObservedProbe & MeasuredPowerObservedProbe
   & SteppedLoadDescriptorProbe & ReportedStepObservedProbe

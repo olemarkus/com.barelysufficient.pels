@@ -134,6 +134,40 @@ function retainedCarCandidate(
   };
 }
 
+/** Carry the report only while the same charger session is observed. */
+export function retainFlowCarChargeLimit(
+  snapshot: TransportDeviceSnapshot,
+  previous: TransportDeviceSnapshot | undefined,
+  eligibleCarIds: readonly string[],
+  sessionCapabilities: DeviceCapabilityMap,
+): TransportDeviceSnapshot {
+  const percent = previous?.flowCarChargeLimitPercent;
+  if (!snapshot.isEvCharger || percent === undefined || eligibleCarIds.length > 0
+    || isDisconnectedEvState(getStringCapabilityValue(sessionCapabilities.evcharger_charging_state?.value))) {
+    return snapshot;
+  }
+  const { stateOfCharge } = snapshot;
+  return {
+    ...snapshot,
+    flowCarChargeLimitPercent: percent,
+    ...(stateOfCharge ? { stateOfCharge: withLevel(stateOfCharge, percent) } : {}),
+  };
+}
+
+/* eslint-disable functional/immutable-data, no-param-reassign -- Update the live transport snapshot. */
+/** Returns whether an accepted Flow report changes the published level. */
+export function updateFlowCarChargeLimit(snapshot: TransportDeviceSnapshot, percent: number): boolean {
+  if (snapshot.flowCarChargeLimitPercent === percent) return false;
+  snapshot.flowCarChargeLimitPercent = percent;
+  const previous = snapshot.stateOfCharge;
+  if (!previous) return false;
+  const next = withLevel(previous, percent);
+  if (!stateOfChargeLevelsDiffer(previous.level, next.level)) return false;
+  snapshot.stateOfCharge = next;
+  return true;
+}
+/* eslint-enable functional/immutable-data, no-param-reassign */
+
 /**
  * Writes a live battery-level reading onto the charger — its own
  * (`updateStateOfChargeFromRealtimeCapability`) or its associated car's
@@ -150,6 +184,7 @@ function applyLiveStateOfChargeReading(
   reading: StateOfChargeCandidate,
 ): { built: DeviceStateOfChargeSnapshot; stored: DeviceStateOfChargeSnapshot } {
   const previous = snapshot.stateOfCharge;
+  const flowCarChargeLimitPercent = snapshot.flowCarChargeLimitPercent;
   const next = buildStateOfChargeSnapshot(reading, resolveEvSessionBoundary(
     {
       evcharger_charging_state: {
@@ -159,7 +194,7 @@ function applyLiveStateOfChargeReading(
     },
     {},
     previous,
-  ));
+  ), flowCarChargeLimitPercent);
   const invalidatedAtMs = maxPositive([
     previous?.invalidatedAtMs,
     next.invalidatedAtMs,
@@ -169,7 +204,7 @@ function applyLiveStateOfChargeReading(
     ...next,
     ...(sessionStartedAtMs ? { sessionStartedAtMs } : {}),
     ...(invalidatedAtMs ? { invalidatedAtMs } : {}),
-  });
+  }, flowCarChargeLimitPercent);
   snapshot.stateOfCharge = stored;
   return { built: next, stored };
 }
@@ -209,7 +244,7 @@ export function updateStateOfChargeObservationFreshness(
   snapshot.stateOfCharge = withLevel({
     ...previous,
     report: { ...previous.report, observedAtMs },
-  });
+  }, snapshot.flowCarChargeLimitPercent);
   return true;
 }
 /* eslint-enable functional/immutable-data, no-param-reassign */
@@ -250,6 +285,7 @@ export function updateStateOfChargeSessionBoundary(
   evChargingState: EvChargingState,
   observedAtMs: number,
 ): boolean {
+  if (isDisconnectedEvState(evChargingState)) delete snapshot.flowCarChargeLimitPercent;
   const previous = snapshot.stateOfCharge;
   if (!previous) return false;
   const sessionStartedAtMs = shouldStartNewSession(previous, evChargingState)
@@ -262,7 +298,7 @@ export function updateStateOfChargeSessionBoundary(
     ...previous,
     ...(sessionStartedAtMs ? { sessionStartedAtMs } : {}),
     ...(invalidatedAtMs ? { invalidatedAtMs } : {}),
-  });
+  }, snapshot.flowCarChargeLimitPercent);
   return stateOfChargeLevelsDiffer(previous.level, snapshot.stateOfCharge.level)
     || previous.sessionStartedAtMs !== snapshot.stateOfCharge.sessionStartedAtMs
     || previous.invalidatedAtMs !== snapshot.stateOfCharge.invalidatedAtMs;
@@ -339,6 +375,7 @@ function resolveStateOfChargeCandidate(capabilityObj: DeviceCapabilityMap): Stat
 function buildStateOfChargeSnapshot(
   reading: StateOfChargeCandidate,
   session: RetainedStateOfChargeSession,
+  flowCarChargeLimitPercent?: number,
 ): DeviceStateOfChargeSnapshot {
   const { percent, observedAtMs, capabilityId, source } = reading;
   return withLevel({
@@ -347,7 +384,7 @@ function buildStateOfChargeSnapshot(
     source,
     ...(session.sessionStartedAtMs ? { sessionStartedAtMs: session.sessionStartedAtMs } : {}),
     ...(session.invalidatedAtMs ? { invalidatedAtMs: session.invalidatedAtMs } : {}),
-  });
+  }, flowCarChargeLimitPercent);
 }
 
 /**
@@ -411,9 +448,17 @@ function resolveStateOfChargeLevel(
   return { kind: 'known', percent, observedAtMs, carId: null };
 }
 
-/** The reading with the level its session gives it, which the reading's other fields decide. */
-function withLevel(stateOfCharge: Omit<DeviceStateOfChargeSnapshot, 'level'>): DeviceStateOfChargeSnapshot {
-  return { ...stateOfCharge, level: resolveStateOfChargeLevel(stateOfCharge) };
+/** Resolve the level for the session and use the Flow limit as a fallback. */
+function withLevel(
+  stateOfCharge: Omit<DeviceStateOfChargeSnapshot, 'level'>,
+  flowCarChargeLimitPercent?: number,
+): DeviceStateOfChargeSnapshot {
+  const level = resolveStateOfChargeLevel(stateOfCharge);
+  if (level.kind === 'known' && stateOfCharge.source.kind === 'charger'
+    && level.carChargeLimitPercent === undefined && flowCarChargeLimitPercent !== undefined) {
+    return { ...stateOfCharge, level: { ...level, carChargeLimitPercent: flowCarChargeLimitPercent } };
+  }
+  return { ...stateOfCharge, level };
 }
 
 function resolveEvSessionBoundary(

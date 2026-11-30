@@ -101,6 +101,7 @@ The device-aware available-power condition includes built-in hysteresis after re
 | **Report stepped load** as **step** | Reports the selected stepped-load level directly, usually after a vendor-specific action card. |
 | **Report stepped load** matching **power** | Reports a power value and lets PELS match it to the configured stepped-load planning power. Accepts values such as `1750` or `1750 W`. |
 | **Report battery level for charger** | Supplies battery percentage from a Flow when the charger’s **Car** selection is empty. Used by charge boost and charging Smart tasks. |
+| **Report car charge limit for charger** | Supplies the connected car’s charge limit for Smart task reporting when the charger’s **Car** selection is empty. Send it after plugging in, when it changes, and after PELS restarts. |
 | **Set EV charging phase** | Tells PELS the charger or car is now in **1-phase** or **3-phase** mode so power calculations match reality. Use it after the phase has already switched — this card does not switch the charger hardware. |
 | **Associate a car with a charger for this connection** | Matches the chosen car to the charger for the current connection and uses that car's battery level, even if the car's app has not reported it plugged in. The car must already be selected in the charger's **Car** section. |
 | **Add heating task** | Stores a target temperature and ready-by time for a temperature device. PELS picks useful cheaper hours before the ready-by time. |

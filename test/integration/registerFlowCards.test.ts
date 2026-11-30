@@ -140,6 +140,7 @@ const buildDeps = (overrides: Partial<FlowCardDeps> = {}) => {
     refreshSnapshot: vi.fn().mockResolvedValue(undefined),
     getHomeyDevicesForFlow: vi.fn().mockResolvedValue([]),
     reportFlowBackedCapability: vi.fn(() => stateChangedOutcome()),
+    reportEvCarChargeLimit: vi.fn(),
     reportSteppedLoadActualStep: vi.fn((): ReportSteppedLoadActualStepResult => 'changed'),
     setExpectedOverride: vi.fn(() => false),
     storeFlowPriceData: vi.fn(),
@@ -586,6 +587,7 @@ describe('registerFlowCards', () => {
     expect(actionListeners.report_flow_backed_device_onoff).toBeUndefined();
     expect(actionListeners.report_flow_backed_device_evcharger_charging).toBeUndefined();
     expect(actionListeners.report_evcharger_battery_level).toEqual(expect.any(Function));
+    expect(actionListeners.report_evcharger_car_charge_limit).toEqual(expect.any(Function));
     expect(triggerListeners.flow_backed_device_turn_on_requested).toBeUndefined();
     expect(triggerListeners.flow_backed_device_refresh_requested).toBeUndefined();
     expect(actionListeners.report_stepped_load_actual_step).toEqual(expect.any(Function));
@@ -1037,6 +1039,32 @@ describe('registerFlowCards', () => {
 
     expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('ev-1', 'measure_battery', 39);
     expect(deps.refreshSnapshot).toHaveBeenCalled();
+  });
+
+  it('reports a car charge limit for an EV charger without refreshing the snapshot', async () => {
+    const { deps, actionListeners } = buildDeps({
+      getSnapshot: vi.fn().mockResolvedValue([
+        { id: 'ev-1', name: 'EV charger', isEvCharger: true },
+        { id: 'heater', name: 'Heater', isEvCharger: false },
+      ]),
+    });
+    registerFlowCards(deps);
+    const report = actionListeners.report_evcharger_car_charge_limit;
+
+    await expect(report({ device: { id: 'ev-1' }, charge_limit_percent: '80.5' })).resolves.toBe(true);
+    await expect(report({ device: { id: 'heater' }, charge_limit_percent: 80 })).rejects.toThrow('not an EV charger');
+    expect(deps.reportEvCarChargeLimit).toHaveBeenCalledExactlyOnceWith('ev-1', 80.5);
+    expect(deps.refreshSnapshot).not.toHaveBeenCalled();
+  });
+
+  it.each([null, false, '', 'invalid', Infinity, -1, 101])('rejects car charge limit %s', async (percent) => {
+    const { deps, actionListeners } = buildDeps({});
+    registerFlowCards(deps);
+
+    await expect(actionListeners.report_evcharger_car_charge_limit({
+      device: 'ev-1', charge_limit_percent: percent,
+    })).rejects.toThrow('Car charge limit must be a number between 0 and 100.');
+    expect(deps.reportEvCarChargeLimit).not.toHaveBeenCalled();
   });
 
   it('rejects EV charger battery reports outside 0-100 or non-numeric input', async () => {
