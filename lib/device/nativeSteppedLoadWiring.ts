@@ -96,6 +96,35 @@ export function isNativeSteppedLoadWiringCandidate(params: {
 }
 
 /**
+ * Owned native-write capabilities for the flow-conflict signal
+ * (notes/native-wiring/). Resolved from the RAW capabilities so:
+ *   - the real native control caps (max_power_* / target_power) are present
+ *     (the public snapshot list has them stripped), and
+ *   - a SYNTHETIC target_power (injected for a saved target-power/EV preset on
+ *     a device with no real setable target_power) is excluded — PELS does not
+ *     natively write that capability there, so it must not be flagged as a
+ *     conflict.
+ * Gated on genuine native candidacy (`isNativeSteppedLoadWiringCandidate`),
+ * which holds even when native wiring is OFF — so the not-yet-enabled devices
+ * the conflict gate exists for are still covered. Returns undefined when not a
+ * native candidate or no native-write capability is present.
+ */
+export function resolveCandidateNativeWriteCapabilities(
+  device: HomeyDeviceLike,
+  rawCapabilities: readonly string[],
+  rawCapabilityObj: DeviceCapabilityMap,
+): string[] | undefined {
+  const isCandidate = isNativeSteppedLoadWiringCandidate({
+    device,
+    capabilities: rawCapabilities,
+    capabilityObj: rawCapabilityObj,
+  });
+  if (!isCandidate) return undefined;
+  const owned = resolveNativeSteppedLoadWriteCapabilities(rawCapabilities);
+  return owned.length > 0 ? owned : undefined;
+}
+
+/**
  * The capabilities PELS writes when it natively drives a stepped-load device,
  * mirroring `resolveNativeSteppedLoadCommand`'s write targets:
  *   - target_power steppers  → `target_power` (off step writes 0, same cap)

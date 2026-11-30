@@ -39,12 +39,13 @@ import {
   resolveNativeSteppedLoadObservationCapabilityId,
   resolveNativeSteppedLoadProfileSuggestion,
   resolveNativeSteppedLoadReportedStepId,
-  resolveNativeSteppedLoadWriteCapabilities,
+  resolveCandidateNativeWriteCapabilities,
   resolveTargetPowerReportedStepId,
   resolveTargetPowerSteppedControl,
   stripNativeSteppedLoadControlCapabilities,
 } from './nativeSteppedLoadWiring';
 import { getDeviceAdapter } from './deviceAdapterRegistry';
+import { withInstallationControl } from './chargingCurrentProjection';
 import { resolveActionCurrentLadder, resolveInstallationCurrentTargetPowerObservation } from './chargingCurrentAdapter';
 import { ACKNOWLEDGED_CURRENT_CAPABILITY_ID } from './deviceAdapter';
 import { resolveAcknowledgedStepObservation } from './acknowledgedStep';
@@ -96,8 +97,11 @@ export function resolveFlowCapabilityOverlay(
   // class key is known: no ladder-contract warning, no owner-configured or
   // native ladder (so no control adapter, which is what every later stepped
   // write and realtime path keys on), and its `target_power` is not stripped.
-  const steppedLoad = supportsSteppedLoad(deviceClassKey, device, sources.chargingCurrent);
-  const { targetPowerOverlay, nativeSteppedOverlay, automaticPowerControl }: SteppedLoadOverlays = steppedLoad
+  const steppedLoad = !isBatteryOrSolarClassKey(deviceClassKey)
+    && !sources.chargingCurrent.withholdsInstallationSteps(device);
+  const {
+    targetPowerOverlay, nativeSteppedOverlay, automaticPowerControl, usesCircuitLadder,
+  }: SteppedLoadOverlays = steppedLoad
     ? applySteppedLoadOverlays(device, deviceId, nativeEvOverlay, sources, logger)
     : { targetPowerOverlay: nativeEvOverlay, nativeSteppedOverlay: {} };
   const targetCapabilityIds = targetPowerOverlay.capabilities
@@ -127,7 +131,9 @@ export function resolveFlowCapabilityOverlay(
   const controlAdapter = resolveOverlayControlAdapter(nativeEvOverlay, nativeSteppedOverlay.controlAdapter);
   const activeNativeSteppedProfile = resolveActiveNativeSteppedProfile(nativeSteppedOverlay);
   const savedFlowProfile = steppedLoad ? sources.settings.getDeviceControlProfile(deviceId) : undefined;
-  const chargingPhaseProfile = steppedLoad ? sources.chargingPhases.profile(device) : undefined;
+  const installation = sources.chargingCurrent.sharedCircuitInstallation(device);
+  const chargingPhaseProfile = steppedLoad && !usesCircuitLadder
+    ? sources.chargingPhases.profile(device) : undefined;
   const profile = resolveSteppedLoadProfilePrecedence(
     chargingPhaseProfile, activeNativeSteppedProfile, targetPowerOverlay.steppedLoadProfile,
     savedFlowProfile, sources.nativeWiring.steppedLoadFlowSetup(deviceId),
@@ -138,8 +144,9 @@ export function resolveFlowCapabilityOverlay(
   const finalCapabilities = steppedLoad
     ? stripNativeSteppedLoadControlCapabilities({ device, capabilities, capabilityObj })
     : capabilities;
-  const finalCapabilityObj = controlAdapter
-    ? getDeviceAdapter(device).finalizeObservation(controlAdapter, finalCapabilities, capabilityObj)
+  const observationControl = withInstallationControl(controlAdapter, installation);
+  const finalCapabilityObj = observationControl
+    ? getDeviceAdapter(device).finalizeObservation(observationControl, finalCapabilities, capabilityObj)
     : capabilityObj;
   return {
     capabilities: finalCapabilities,
@@ -164,45 +171,11 @@ export function resolveFlowCapabilityOverlay(
   };
 }
 
-function supportsSteppedLoad(
-  deviceClassKey: string, device: HomeyDeviceLike, charging: DeviceParseSources['chargingCurrent'],
-): boolean {
-  return !isBatteryOrSolarClassKey(deviceClassKey) && !charging.withholdsInstallationSteps(device);
-}
-
-/**
- * Owned native-write capabilities for the flow-conflict signal
- * (notes/native-wiring/). Resolved from the RAW capabilities so:
- *   - the real native control caps (max_power_* / target_power) are present
- *     (the public snapshot list has them stripped), and
- *   - a SYNTHETIC target_power (injected for a saved target-power/EV preset on
- *     a device with no real setable target_power) is excluded — PELS does not
- *     natively write that capability there, so it must not be flagged as a
- *     conflict.
- * Gated on genuine native candidacy (`isNativeSteppedLoadWiringCandidate`),
- * which holds even when native wiring is OFF — so the not-yet-enabled devices
- * the conflict gate exists for are still covered. Returns undefined when not a
- * native candidate or no native-write capability is present.
- */
-function resolveCandidateNativeWriteCapabilities(
-  device: HomeyDeviceLike,
-  rawCapabilities: readonly string[],
-  rawCapabilityObj: DeviceCapabilityMap,
-): string[] | undefined {
-  const isCandidate = isNativeSteppedLoadWiringCandidate({
-    device,
-    capabilities: rawCapabilities,
-    capabilityObj: rawCapabilityObj,
-  });
-  if (!isCandidate) return undefined;
-  const owned = resolveNativeSteppedLoadWriteCapabilities(rawCapabilities);
-  return owned.length > 0 ? owned : undefined;
-}
-
 type SteppedLoadOverlays = {
   targetPowerOverlay: ReturnType<typeof applySyntheticTargetPowerOverlay>;
   nativeSteppedOverlay: ReturnType<typeof resolveNativeSteppedLoadOverlay>;
   automaticPowerControl?: AutomaticPowerControl;
+  usesCircuitLadder?: true;
 };
 
 /**
@@ -216,6 +189,16 @@ function applySteppedLoadOverlays(
   sources: DeviceParseSources,
   logger: Logger,
 ): SteppedLoadOverlays {
+  const circuit = sources.chargingCurrent.sharedCircuitProfile(device);
+  if (circuit) {
+    return {
+      targetPowerOverlay: { ...nativeEvOverlay, steppedLoadProfile: circuit.profile,
+        reportedStepId: circuit.step?.id, reportedStepPowerW: circuit.step?.planningPowerW,
+        reportedStepObservedAtMs: circuit.observedAtMs },
+      nativeSteppedOverlay: {},
+      usesCircuitLadder: true,
+    };
+  }
   warnIfTargetPowerCapabilityViolatesContract({
     logger,
     device,
@@ -387,7 +370,8 @@ function applySyntheticTargetPowerOverlay(
 }
 
 function usesManualCurrentControl(device: HomeyDeviceLike, automatic: AutomaticPowerControl | undefined): boolean {
-  return automatic?.mode === 'manual' && getDeviceAdapter(device).currentBindings(device).length > 0;
+  return automatic?.mode === 'manual'
+    && getDeviceAdapter(device).currentBindings(device).some((binding) => binding.sharedCircuit === undefined);
 }
 
 function resolveInstallationCurrent(

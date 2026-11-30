@@ -15,14 +15,15 @@ import { HomeyRequestInFlightError } from '../utils/homeyRequestInFlightError';
 import type { UnusedBuiltInControl } from './builtInControlFlowGate';
 import {
   canSetChargingCurrent, hasSharedChargingInstallation, resolveChargingCurrentAdapter, resolveChargingCurrentAction,
-  assertCurrentActionCeiling, installationPresetWattsPerAmp, resolveInstallationCurrentTargetPowerObservation,
+  assertCurrentActionCeiling, builtInInstallationLevelW, installationPresetWattsPerAmp, sharedCircuitLadder,
 } from './chargingCurrentAdapter';
 import type { CapabilityWrite, ChargingCurrentBinding, InstallationCurrentAccess } from './deviceAdapter';
 import {
   actionControlHoldReason, currentSettingCapabilities, currentSettingFlows, installationCurrentFlows,
 } from './chargingCurrentFlowRoutes';
 import {
-  describeCurrentBinding, describeCurrentFlowCheck, projectedInstallationRole, withChargingInstallation,
+  describeCurrentBinding, describeCurrentFlowCheck, describeInstallationCurrent,
+  projectedInstallationRole, withChargingInstallation, assertBuiltInActivationAllowed, SECONDARY_CURRENT_ERROR,
   lazyChargingCurrentSetup, readChargingCurrentSetup, trustEpochOf, withCurrentActionHold, withCurrentRoute,
 } from './chargingCurrentProjection';
 import {
@@ -42,14 +43,13 @@ import { resolveDeviceCompatibilityTargetPowerConfig } from './compatibility';
 
 const SETTINGS_KEY = 'charging_current_control';
 const MIN_CURRENT_A = 6;
-const SECONDARY_CURRENT_ERROR = 'This charger shares its installation current; PELS sets it through another charger.';
 const SHARED_CURRENT_UNAVAILABLE = 'PELS cannot set the shared current for this installation.';
 const DEFAULT_SETUP: ChargingCurrentSetup = { method: 'flow', confirmation: 'none' };
 
 /** What a device parse reads from the current-route owner. */
 export type ChargingCurrentParseRead = Pick<
   ChargingCurrentControl, 'requiresManualControl' | 'withdrawsCurrentLadder' | 'withholdsInstallationSteps'
-  | 'isInstallationMain' | 'routesBuiltIn'
+  | 'isInstallationMain' | 'routesBuiltIn' | 'sharedCircuitInstallation' | 'sharedCircuitProfile'
 >;
 
 /** Owns current-route selection. Binary control remains independent of this choice. */
@@ -213,11 +213,13 @@ export class ChargingCurrentControl {
    * force now (`startedUnder`, from `trustEpoch` before the fetch) and dropped no payload at
    * the parse; otherwise a session keeps failing closed on a companion it does not see.
    */
-  retainDevices(devices: readonly HomeyDeviceLike[], startedUnder: string, rejectedPayloads: number): void {
+  retainDevices(
+    devices: readonly HomeyDeviceLike[], startedUnder: string, rejectedPayloads: number, readAtMs: number,
+  ): void {
     // Synchronized first, so the record survives the observation that follows in the same refresh.
     this.synchronizeTrust();
     const inventory = rejectedPayloads === 0 && startedUnder === this.trustEpoch() ? 'complete' : 'partial';
-    this.sessions.retainDevices(devices, inventory);
+    this.sessions.retainDevices(devices, inventory, readAtMs);
     if (inventory !== 'complete') return;
     const present = new Set(devices.map((device) => device.id));
     for (const id of this.observedDevices.keys()) if (!present.has(id)) this.observedDevices.delete(id);
@@ -244,7 +246,8 @@ export class ChargingCurrentControl {
 
   private lacksCurrentRouteFor(device: HomeyDeviceLike, access: InstallationCurrentAccess): boolean {
     const adapter = resolveChargingCurrentAdapter(device);
-    if (!adapter || this.routesAutomaticWatts(device, access) || access === 'secondary') return false;
+    if (!adapter || adapter.sharedCircuit !== undefined || this.routesAutomaticWatts(device, access)
+      || access === 'secondary') return false;
     if (access !== 'main' && hasSharedChargingInstallation(adapter, this.knownDevices())) return false;
     return !this.routesBuiltInFor(device, access)
       && currentSettingFlows(adapter, this.flowWrites).size === 0;
@@ -354,14 +357,16 @@ export class ChargingCurrentControl {
 
   private hasManualInstallationLadder(main: HomeyDeviceLike): boolean {
     const adapter = resolveChargingCurrentAdapter(main);
+    if (adapter?.sharedCircuit !== undefined) return canSetChargingCurrent(adapter);
     const saved = this.resolveTargetPowerConfig(main);
     return adapter !== undefined && canSetChargingCurrent(adapter) && saved !== undefined
-      && resolveTargetPowerSteppedControl(getDeviceAdapter(main).configureTargetPower(main, saved)) !== undefined;
+      && resolveTargetPowerSteppedControl(saved) !== undefined;
   }
 
   private resolveTargetPowerConfig(device: HomeyDeviceLike) {
-    return this.deviceSettings.getDeviceTargetPowerConfig(device.id)
+    const saved = this.deviceSettings.getDeviceTargetPowerConfig(device.id)
       ?? resolveDeviceCompatibilityTargetPowerConfig(device);
+    return saved && getDeviceAdapter(device).configureTargetPower(device, saved);
   }
 
   private assertInstallationWrite(deviceId: string, capabilityId: string): void {
@@ -369,6 +374,8 @@ export class ChargingCurrentControl {
     if (!device) return;
     const adapter = resolveChargingCurrentAdapter(device);
     const currentCapability = adapter?.current.kind === 'capability' ? adapter.current.capabilityId : undefined;
+    if (capabilityId === currentCapability && adapter?.sharedCircuit !== undefined
+      && !this.routesBuiltIn(deviceId)) throw new Error(SHARED_CURRENT_UNAVAILABLE);
     if (capabilityId === currentCapability || WATT_CONTROL_CAPABILITIES.includes(capabilityId)) {
       this.assertInstallationStepAllowed(deviceId, true);
     }
@@ -392,7 +399,7 @@ export class ChargingCurrentControl {
     if (!device || this.installations.accessOf(device) !== 'main') return undefined;
     const adapter = getDeviceAdapter(device);
     return this.routesBuiltInFor(device, 'main')
-      ? this.builtInInstallationLevelW(device) : adapter.installationLevelW(device);
+      ? builtInInstallationLevelW(device, this.resolveTargetPowerConfig(device)) : adapter.installationLevelW(device);
   }
 
   installationWattsPerAmp(deviceId: string): number | undefined {
@@ -400,20 +407,23 @@ export class ChargingCurrentControl {
     if (!device) return undefined;
     const integration = getDeviceAdapter(device);
     if (!this.routesBuiltIn(deviceId)) return integration.installationWattsPerAmp(device);
+    const circuit = resolveChargingCurrentAdapter(device)?.sharedCircuit;
+    if (circuit?.kind === 'available') return circuit.wattsPerAmp;
     const config = this.resolveTargetPowerConfig(device);
-    return config && installationPresetWattsPerAmp(integration.configureTargetPower(device, config));
+    return config && installationPresetWattsPerAmp(config);
   }
 
-  private builtInInstallationLevelW(device: HomeyDeviceLike): number | undefined {
+  sharedCircuitProfile(device: HomeyDeviceLike) {
     const binding = resolveChargingCurrentAdapter(device);
-    if (binding?.current.kind !== 'capability') return undefined;
-    const current = device.capabilitiesObj[binding.current.capabilityId];
-    const savedConfig = this.resolveTargetPowerConfig(device);
-    if (!current || !savedConfig) return undefined;
-    const config = getDeviceAdapter(device).configureTargetPower(device, savedConfig);
-    const level = resolveInstallationCurrentTargetPowerObservation(config, current);
-    if (!level) return undefined;
-    return typeof current.value === 'number' && current.value < MIN_CURRENT_A ? 0 : level.value;
+    const circuit = binding?.sharedCircuit;
+    if (!binding || circuit?.kind !== 'available' || binding.current.kind !== 'capability'
+      || !this.routesBuiltInFor(device, this.installations.accessOf(device))) return undefined;
+    return sharedCircuitLadder(circuit, device.capabilitiesObj[binding.current.capabilityId]);
+  }
+
+  sharedCircuitInstallation(device: HomeyDeviceLike): ChargingInstallation | undefined {
+    return resolveChargingCurrentAdapter(device)?.sharedCircuit === undefined
+      ? undefined : this.installations.installationOf(device);
   }
 
   isInstallationMain(deviceId: string): boolean {
@@ -430,7 +440,8 @@ export class ChargingCurrentControl {
     }
     if (access === 'per_charger') {
       return snapshot.controlAdapter?.chargingInstallation !== undefined
-        || snapshot.automaticPowerControl?.mode === 'automatic';
+        || ((!device || resolveChargingCurrentAdapter(device)?.sharedCircuit === undefined)
+          && snapshot.automaticPowerControl?.mode === 'automatic');
     }
     return access !== projectedInstallationRole(snapshot.controlAdapter?.chargingInstallation, snapshot.id);
   }
@@ -443,7 +454,10 @@ export class ChargingCurrentControl {
   /** An unread legacy route cannot authorize a new automatic takeover. */
   requiresManualControl(deviceId: string): boolean {
     this.sync();
-    return this.setupsReadState === 'unavailable' || this.setups.has(deviceId);
+    if (this.setupsReadState === 'unavailable') return true;
+    if (!this.setups.has(deviceId)) return false;
+    const device = this.findDevice(deviceId);
+    return !device || resolveChargingCurrentAdapter(device)?.sharedCircuit === undefined;
   }
 
   withholdsInstallationSteps(device: HomeyDeviceLike): boolean {
@@ -487,6 +501,7 @@ export class ChargingCurrentControl {
     return devices.flatMap((device) => {
       const adapter = resolveChargingCurrentAdapter(device);
       const memberIds = this.sessions.sharedChargingMemberIds(device);
+      if (adapter?.sharedCircuit !== undefined && memberIds === undefined) return [];
       const names = flows.status === 'ok' ? this.describeFlows(adapter, memberIds, flows.facts.writes) : undefined;
       const { chargingInstallation, sharedInstallationStartPolicyRequiredBy } = this.describeInstallation(device);
       if (!adapter && !chargingInstallation && !sharedInstallationStartPolicyRequiredBy) return [];
@@ -521,8 +536,7 @@ export class ChargingCurrentControl {
     if (!automatic && !this.hasManualInstallationLadder(main)) return {};
     if (missingGrants.length > 0) return missingGrants.every(({ id }) => this.hasBinaryControl(id))
       ? { sharedInstallationStartPolicyRequiredBy: missingGrants } : {};
-    const role = device.id === main.id ? 'main' : 'secondary';
-    return { chargingInstallation: { role, mainName: main.name, automaticWatts: role === 'main' && automatic } };
+    return { chargingInstallation: describeInstallationCurrent(main, device.id, automatic) };
   }
 
   async save(deviceId: string, body: unknown): Promise<void> {
@@ -537,32 +551,14 @@ export class ChargingCurrentControl {
     }
     const revokingVehicleControl = device.scope === 'vehicle' && setup.confirmation === 'none';
     if (setup.method === 'built_in' && !revokingVehicleControl) {
-      this.assertBuiltInActivationAllowed(device, setup);
+      const keyReady = device.capabilityWritable || this.access.status().state === 'ready';
+      assertBuiltInActivationAllowed(device, setup, keyReady);
     }
     const next = new Map(this.setups);
     next.set(deviceId, setup);
     const saved = Object.fromEntries(next);
     this.settings.set(SETTINGS_KEY, saved);
     this.setups.set(deviceId, setup);
-  }
-
-  private assertBuiltInActivationAllowed(device: ChargingCurrentRead, setup: ChargingCurrentSetup): void {
-    if (device.flowCheck !== 'clear') {
-      throw new Error('Remove the current-setting Flow action and check again before enabling built-in control.');
-    }
-    if (device.chargingInstallation?.role === 'secondary') {
-      throw new Error(SECONDARY_CURRENT_ERROR);
-    }
-    if (device.scope === 'installation' && device.chargingInstallation?.role !== 'main'
-      && (setup.confirmation !== 'single_charger' || device.sharedInstallation)) {
-      throw new Error('Built-in current control requires a single-charger installation.');
-    }
-    if (!device.capabilityWritable && !device.supportsAppAction) {
-      throw new Error('Update the charger app or use a Flow to set charging current.');
-    }
-    if (!device.capabilityWritable && this.access.status().state !== 'ready') {
-      throw new Error('Check the Homey API key before enabling built-in control.');
-    }
   }
 
   /** No fallback: an unavailable selected route must not run an owner's Flow. */
@@ -577,8 +573,9 @@ export class ChargingCurrentControl {
     if (!adapter || !this.routesBuiltIn(device.id)) {
       throw new Error('Built-in current control is not enabled.');
     }
-    if (!Number.isInteger(currentA) || currentA < MIN_CURRENT_A || currentA > 32) {
-      throw new Error('Charging current must be 6–32 A.');
+    const maxA = adapter.sharedCircuit?.kind === 'available' ? adapter.sharedCircuit.maxA : 32;
+    if (!Number.isInteger(currentA) || currentA < MIN_CURRENT_A || currentA > maxA) {
+      throw new Error('Charging current is outside the supported range.');
     }
     if (adapter.current.kind === 'capability' && adapter.current.writable) {
       await setCapability(adapter.current.capabilityId, currentA);
@@ -616,6 +613,7 @@ export class ChargingCurrentControl {
     adapter: ChargingCurrentBinding, setup: ChargingCurrentSetup, access: InstallationCurrentAccess,
   ): boolean {
     if (adapter.scope.kind !== 'installation' || access === 'main') return true;
+    if (adapter.sharedCircuit !== undefined) return false;
     return setup.confirmation === 'single_charger' && !hasSharedChargingInstallation(adapter, this.knownDevices());
   }
 

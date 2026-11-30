@@ -10,6 +10,7 @@ import { isEaseeUnderBuiltInControl, resolveEaseeRealtimeUpdates, withEaseeObser
   resolveEaseeSwitchWrite, recoverEaseeSwitchWrite, type EaseeSwitchWrite } from './switch';
 import { EASEE_CHARGER_STATUS, withEaseeChargingState } from './chargingState';
 import { EaseeChargingSession } from './session';
+import { easeeCircuitBinding, EASEE_CIRCUIT_CURRENT } from './circuit';
 import { resolveEaseeAutomaticProfile } from './automaticProfile';
 
 const currentControl: NativeCurrentControl = {
@@ -42,20 +43,25 @@ export const easeeAdapter: DeviceAdapter = {
     kind: 'standard', capabilities, capabilityObj: withEaseeChargingState(capabilities, values),
   }),
   observation: (device) => withEaseeChargingState(device.capabilities, standardDeviceAdapter.observation(device)),
-  normalize: (snapshot, capabilityId, value) => isEaseeUnderBuiltInControl(snapshot)
-    ? resolveEaseeRealtimeUpdates(snapshot, capabilityId, value) : [{ capabilityId, value }],
-  finalizeObservation: (control, capabilities, values) => control.activationAvailable !== undefined
-    && control.activationEnabled && capabilities.includes(EASEE_CHARGER_CURRENT_CAPABILITY_ID)
+  normalize: (snapshot, capabilityId, value, device) => isEaseeUnderBuiltInControl(snapshot)
+    ? resolveEaseeRealtimeUpdates(snapshot, capabilityId, value, device) : [{ capabilityId, value }],
+  finalizeObservation: (control, capabilities, values) => isEaseeUnderBuiltInControl({
+    controlAdapter: control, capabilities,
+  })
     ? withEaseeObservedCharging(values) : values,
   readRules: (device): DeviceReadRules => isEaseeChargerDevice(device)
     ? {
       [EASEE_CHARGER_CURRENT_CAPABILITY_ID]: (value) => (
         typeof value === 'number' && Number.isFinite(value) && value >= 0
       ),
+      [EASEE_CIRCUIT_CURRENT]: (value) => (
+        typeof value === 'number' && Number.isFinite(value) && value >= 0
+      ),
       ...(device.capabilities.includes(EASEE_CHARGER_STATUS)
         // Any mode name: a full read with one this adapter does not know carries the app's own plug state.
         ? { [EASEE_CHARGER_STATUS]: 'string' } : {}),
     } : {},
+  currentBindings: easeeCircuitBinding,
   createSession: () => new EaseeChargingSession(),
   phaseReport: (device) => isEaseeDevice(device) ? resolveEaseePhaseReport(device.settings) : { kind: 'not_reported' },
   nativeCurrentControls: [currentControl],

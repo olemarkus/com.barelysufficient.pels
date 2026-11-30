@@ -546,7 +546,7 @@ export class SnapshotRefreshService {
   }
 
   private acceptRawDevices(
-    devices: HomeyDeviceLike[], fetch: DeviceFetchResult, trustEpoch: string,
+    devices: HomeyDeviceLike[], fetch: DeviceFetchResult, trustEpoch: string, readAtMs: number,
   ): void {
     const store = this.reader.snapshotStore;
     if (fetch.fetchSource !== 'raw_manager_devices') {
@@ -555,7 +555,7 @@ export class SnapshotRefreshService {
     }
     // Resolve membership against this accepted read before projecting current authority.
     store.replaceLatestRawDevices(devices, fetch.devices);
-    this.reader.chargingCurrentControl.retainDevices(devices, trustEpoch, fetch.rejectedPayloads);
+    this.reader.chargingCurrentControl.retainDevices(devices, trustEpoch, fetch.rejectedPayloads, readAtMs);
     if (fetch.rejectedPayloads === 0) retainDeviceReadLogs(store, devices);
   }
 
@@ -588,7 +588,7 @@ export class SnapshotRefreshService {
         this.reader.logger.structuredLog,
         this.reader.snapshotStore.getLastAcceptedRawDevice,
     ).map((source) => this.reader.mergeRefreshedBindingReads(source, start)));
-    this.acceptRawDevices(acceptedRawDevices, fetchResult, inventoryTrustEpoch);
+    this.acceptRawDevices(acceptedRawDevices, fetchResult, inventoryTrustEpoch, start);
     const effectiveList = observeBatteryStateFromList(
         this.observationProducers.battery,
         this.observationProducers.solar,

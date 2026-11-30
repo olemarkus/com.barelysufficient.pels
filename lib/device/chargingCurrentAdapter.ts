@@ -4,7 +4,7 @@ import type { HomeyFlowAction } from './transport/homeyActionAccess';
 import { resolveDeviceActionCard, type FlowActionCardIds } from './flowActionCards';
 
 import type { ChargingCurrentBinding } from './deviceAdapter';
-import type { DeviceCapabilityMap } from './managerControl';
+import { toCapabilityTimestampMs, type DeviceCapabilityMap } from './managerControl';
 import type { SteppedLoadProfile, TargetPowerSteppedLoadConfig } from '../../packages/contracts/src/types';
 import { resolveTargetPowerPresetPhaseCount } from '../../packages/shared-domain/src/targetPowerStepping';
 
@@ -117,4 +117,45 @@ export function resolveActionCurrentLadder(
   };
   const steppedLoadProfile = buildEvTargetPowerCandidateProfile(targetPowerConfig);
   return hasUsableSteppedLoadLadder(steppedLoadProfile) ? { steppedLoadProfile, targetPowerConfig } : {};
+}
+
+type SharedCircuit = Extract<ChargingCurrentBinding['sharedCircuit'], { kind: 'available' }>;
+const MIN_CIRCUIT_CURRENT_A = 6;
+
+function readCircuitLevelW(
+  circuit: SharedCircuit, current: DeviceCapabilityMap[string] | undefined,
+): number | undefined {
+  if (typeof current?.value !== 'number') return undefined;
+  return current.value < MIN_CIRCUIT_CURRENT_A ? 0 : Math.round(current.value * circuit.wattsPerAmp);
+}
+
+export function sharedCircuitLadder(circuit: SharedCircuit, current: DeviceCapabilityMap[string] | undefined) {
+  const { maxA, wattsPerAmp } = circuit;
+  const off = { id: 'off', planningCurrentA: 0, planningPowerW: 0 };
+  const active = Array.from({ length: maxA - MIN_CIRCUIT_CURRENT_A + 1 }, (_, index) => {
+    const amps = MIN_CIRCUIT_CURRENT_A + index;
+    return { id: amps + 'a', planningCurrentA: amps, planningPowerW: Math.round(amps * wattsPerAmp) };
+  });
+  const amps = current?.value;
+  const step = typeof amps === 'number' ? circuitStep(off, active, amps, maxA) : undefined;
+  return { profile: { steps: [off, ...active] }, step,
+    observedAtMs: step === undefined ? undefined : toCapabilityTimestampMs(current?.lastUpdated) };
+}
+
+function circuitStep(off: SteppedLoadProfile['steps'][number], active: SteppedLoadProfile['steps'],
+  amps: number, maxA: number): SteppedLoadProfile['steps'][number] | undefined {
+  return amps < MIN_CIRCUIT_CURRENT_A ? off : active[Math.min(Math.floor(amps), maxA) - MIN_CIRCUIT_CURRENT_A];
+}
+
+export function builtInInstallationLevelW(
+  device: HomeyDeviceLike, config: TargetPowerSteppedLoadConfig | undefined,
+): number | undefined {
+  const binding = resolveChargingCurrentAdapter(device);
+  if (binding?.current.kind !== 'capability') return undefined;
+  const current = device.capabilitiesObj[binding.current.capabilityId];
+  if (binding.sharedCircuit?.kind === 'available') return readCircuitLevelW(binding.sharedCircuit, current);
+  if (!current || !config) return undefined;
+  const level = resolveInstallationCurrentTargetPowerObservation(config, current);
+  if (!level) return undefined;
+  return typeof current.value === 'number' && current.value < MIN_CIRCUIT_CURRENT_A ? 0 : level.value;
 }

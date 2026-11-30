@@ -228,9 +228,12 @@ function resolveReadDescriptorIds(device: HomeyDeviceLike): Set<string> {
         entry === undefined ? [] : [[id, entry]]
     )));
     const overlay = applyNativeEvWiringOverlay(device, device.capabilities, values);
+    const adapter = getDeviceAdapter(device);
     const descriptors = new Set([
         'measure_temperature', 'target_temperature', 'target_power', 'target_power_mode',
-        ...getDeviceAdapter(device).nativeCurrentControls.map((control) => control.capabilityId),
+        ...adapter.nativeCurrentControls.map((control) => control.capabilityId),
+        ...adapter.currentBindings(device).flatMap(({ current }) => current.kind === 'capability'
+            ? [current.capabilityId] : []),
         ...(overlay.binaryWriteCapabilityId ? [overlay.binaryWriteCapabilityId] : []),
     ]);
     // A real write descriptor is not an observed binary facet.

@@ -143,6 +143,7 @@ export class DeviceWriteService {
    * value there by itself, so waiting for one would leave the charger off.
    */
   private needsNativeControlReadBeforeStart(snapshot: TransportDeviceSnapshot): boolean {
+    if (!this.hasCurrentInstallationRoute(snapshot)) return true;
     if (snapshot.controlAdapter?.currentActionEpoch !== undefined && !snapshot.steppedLoadProfile) return true;
     const tracked = this.snapshotStore.getTrackedRawDevice(snapshot.id);
     if (!tracked) return false;
@@ -157,6 +158,13 @@ export class DeviceWriteService {
       if (!raw.capabilities.includes(control.capabilityId) || current?.setable === false) return false;
       return current?.setable !== true || current.value === undefined;
     });
+  }
+
+  private hasCurrentInstallationRoute(snapshot: TransportDeviceSnapshot): boolean {
+    const planned = snapshot.controlAdapter?.chargingInstallation;
+    if (!planned) return true;
+    const current = this.chargingCurrentControl.chargingInstallation(snapshot.id);
+    return current?.id === planned.id && current.mainId === planned.mainId;
   }
 
   private needsNativeWattReadBeforeStart(raw: HomeyDeviceLike): boolean {
@@ -429,13 +437,15 @@ export class DeviceWriteService {
       this.observationProducers.evCarLink.noteStopCommand(deviceId, Date.now());
     }
     const rawDevice = this.assertControlAllowed(deviceId, undefined, isSteppedLoadOffStep(profile, desiredStepId));
-    if (rawDevice && resolveChargingCurrentAdapter(rawDevice)) {
+    const binding = rawDevice && resolveChargingCurrentAdapter(rawDevice);
+    const routesBuiltIn = binding !== undefined && this.chargingCurrentControl.routesBuiltIn(deviceId);
+    if (rawDevice && binding && (binding.sharedCircuit === undefined || routesBuiltIn)) {
       if (isSteppedLoadOffStep(profile, desiredStepId)) {
         if (!snapshot?.binaryCapabilityId) return { requested: false };
         await this.setCapability(deviceId, snapshot.binaryCapabilityId, false);
         return { requested: true, acknowledged: true, transport: 'native_capability' };
       }
-      if (this.chargingCurrentControl.routesBuiltIn(deviceId)) {
+      if (routesBuiltIn) {
         return this.requestBuiltInCurrent(params, rawDevice);
       }
     }
@@ -448,7 +458,7 @@ export class DeviceWriteService {
 
   private resolveStepWriteRoute(snapshot: TransportDeviceSnapshot | undefined): 'native' | 'flow' | 'waiting' {
     if (!snapshot) return 'flow';
-    if (snapshot.pendingSteppedLoad) return 'waiting';
+    if (snapshot.pendingSteppedLoad || !this.hasCurrentInstallationRoute(snapshot)) return 'waiting';
     if (snapshot.manualFlowSteppedLoad && this.nativeWiring.steppedLoadFlowSetup(snapshot.id) !== 'ready') {
       return 'waiting';
     }
