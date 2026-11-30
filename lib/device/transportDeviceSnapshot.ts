@@ -94,6 +94,8 @@ export type TransportDeviceSnapshot =
     /** Written with every `measuredPowerKw`, by the same seams. */
     measuredPowerSource?: MeasuredPowerSource;
     externalPowerSocket?: { kind: 'eligible'; id: string; name: string } | { kind: 'unavailable'; id: string };
+    /** Session-only limit reported by Flow, held even before the car's first battery level. */
+    flowCarChargeLimitPercent?: number;
   } & EvObservedProbe & TemperatureObservedProbe & ThermostatModeObservedProbe
   & StateOfChargeObservedProbe & MeasuredPowerObservedProbe
   & SteppedLoadDescriptorProbe & ReportedStepObservedProbe

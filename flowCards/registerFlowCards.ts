@@ -38,7 +38,9 @@ import {
   registerLowestPriceCards,
   registerPriceLevelCards,
 } from './priceFlowCards';
-import { registerEvSocCard, registerHeadroomForDeviceCard } from './headroomAndEvSocCards';
+import {
+  registerEvCarChargeLimitCard, registerEvSocCard, registerHeadroomForDeviceCard,
+} from './headroomAndEvSocCards';
 import { registerSteppedLoadCards } from './steppedLoadFlowCards';
 import { registerTemperatureSettingsCards } from './temperatureSettingsCards';
 import type { DeviceModeTargetEdit, ModeTargetSelection } from '../lib/home/modeDeviceTargetWrite';
@@ -128,6 +130,7 @@ export type FlowCardDeps = SmartTaskCommandPort & {
     capabilityId: FlowReportedCapabilityId,
     value: boolean | number | string,
   ) => FlowBackedCapabilityReportOutcome;
+  reportEvCarChargeLimit: (chargerId: string, percent: number) => void;
   reportSteppedLoadActualStep: (
     deviceId: string,
     stepId: string,
@@ -176,6 +179,7 @@ export function registerFlowCards(deps: FlowCardDeps): void {
     registerHeadroomForDeviceCard(deps);
     registerCapacityAndModeCards(deps);
     registerEvSocCard(deps);
+    registerEvCarChargeLimitCard(deps);
     if (deps.areFlowBackedCardsAvailable()) {
       registerFlowBackedDeviceCards(deps);
     }

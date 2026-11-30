@@ -133,8 +133,8 @@ const hasUsableTemperatureProgress = (params: {
  * The target this task can reach, in the task's own unit: the requested target,
  * capped by the car's own charge limit when an EV task's car stops below it. A
  * car that stops at 70 % cannot be charged to 80 % by any plan, so energy is
- * sized to 70 % and the task is met there. The limit is the one the car's Homey
- * app reports, lent with the car's level (`carChargeLimitPercent`); a limit
+ * sized to 70 % and the task is met there. The limit is reported by the car's
+ * Homey app or a Flow and carried with the car's level (`carChargeLimitPercent`); a limit
  * inferred from the car's own stops never reaches a task.
  */
 export const resolveReachableTargetValue = (

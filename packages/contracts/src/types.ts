@@ -356,9 +356,8 @@ export type DeviceStateOfChargeSnapshot = {
              */
             carId: string | null;
             /**
-             * The connected car's charge limit as its Homey app reports it (a car
-             * linked to the charger, or a car that is its own charger). A smart task
-             * plans to it when it is below the target. A limit inferred from the
+             * The connected car's charge limit as reported by its Homey app or a Flow.
+             * A smart task plans to it when it is below the target. A limit inferred from the
              * car's own stops is never here.
              */
             carChargeLimitPercent?: number;

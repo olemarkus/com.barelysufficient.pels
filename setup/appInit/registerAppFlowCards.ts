@@ -79,6 +79,7 @@ export function registerAppFlowCards(
     reportFlowBackedCapability: (deviceId, capabilityId, value) => (
       ctx.flowBacked.reportFlowBackedCapability(deviceId, capabilityId, value)
     ),
+    reportEvCarChargeLimit: (chargerId, percent) => requireDeviceManager(ctx).reportCarChargeLimit(chargerId, percent),
     reportSteppedLoadActualStep: (deviceId, stepId, planningPowerW) => (
       ctx.deviceControlHelpers.reportSteppedLoadActualStep(deviceId, stepId, planningPowerW)
     ),

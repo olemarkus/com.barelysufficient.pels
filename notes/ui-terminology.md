@@ -1630,8 +1630,8 @@ there (owner decision 2026-12-04). The car's limit is information about the plan
 holding the task back, so it never downgrades the status: before the car gets there the plan's own
 verdict stands, and once it has stopped there the task is **`Satisfied`**. The surfaces show the
 limit wherever the task has a plan (`resolveReportedCarChargeLimit`: `limitValue < targetValue`),
-so a task done at 70 % under an 80 % target does not read as a mistake. Only a limit the car's
-own Homey app reports reaches these surfaces; a limit inferred from the car's own stops is never
+so a task done at 70 % under an 80 % target does not read as a mistake. A configured limit reported by the car's
+Homey app or a Flow reaches these surfaces; a limit inferred from the car's own stops is never
 planned from (it explains a miss only, below):
 
 | Surface | Copy |
