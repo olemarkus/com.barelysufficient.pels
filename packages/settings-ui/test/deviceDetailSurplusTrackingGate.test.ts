@@ -33,7 +33,6 @@ const buildDom = () => {
           <md-switch id="device-detail-surplus-track-opt"></md-switch>
           <span id="device-detail-surplus-track-label"></span>
           <small id="device-detail-surplus-track-hint"></small>
-          <small id="device-detail-surplus-track-disabled-hint" hidden></small>
           <small id="device-detail-surplus-track-power-limit-hint" hidden></small>
         </div>
         <div id="device-detail-expected-power-row">
@@ -197,7 +196,6 @@ const trackRow = () => document.querySelector('#device-detail-surplus-track-row'
 const trackSwitch = () => document.querySelector('#device-detail-surplus-track-opt') as MdSwitchLike | null;
 const trackLabel = () => document.querySelector('#device-detail-surplus-track-label') as HTMLElement | null;
 const powerLimitHint = () => document.querySelector('#device-detail-surplus-track-power-limit-hint') as HTMLElement | null;
-const smartTaskHint = () => document.querySelector('#device-detail-surplus-track-disabled-hint') as HTMLElement | null;
 
 describe('device detail solar-surplus tracking gating', () => {
   beforeEach(() => {
@@ -353,10 +351,11 @@ describe('device detail solar-surplus tracking gating', () => {
     });
   });
 
-  it('disables the switch while a smart task governs the device, and says why', async () => {
+  it('keeps the switch usable while a smart task runs: the charger still takes solar between its periods', async () => {
     await openPanel({ device: buildCharger(), activeSmartTask: true });
-    expect(trackSwitch()?.disabled).toBe(true);
-    expect(smartTaskHint()?.hidden).toBe(false);
+    expect(trackRow()?.hidden).toBe(false);
+    expect(trackSwitch()?.disabled).toBe(false);
+    expect(powerLimitHint()?.hidden).toBe(true);
   });
 
   describe('copy', () => {

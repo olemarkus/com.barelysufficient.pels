@@ -1,5 +1,4 @@
 import {
-  deviceDetailSurplusTrackDisabledHint,
   deviceDetailSurplusTrackHint,
   deviceDetailSurplusTrackLabel,
   deviceDetailSurplusTrackOpt,
@@ -13,7 +12,6 @@ import {
 } from '../deviceUtils.ts';
 import {
   findLatestDevice,
-  hasActiveDeadlineObjective,
   resolveSurplusControlAvailable,
   state,
 } from '../state.ts';
@@ -72,17 +70,14 @@ const resolveCopyKind = (device: SettingsUiDeviceDetailItem): SurplusTrackingCop
 // the controllable half here or the toggle silently does nothing.
 const isPowerLimitControlOn = (deviceId: string): boolean => state.controllableMap[deviceId] === true;
 
+// A Smart task does not lock the switch: between the periods it books, the
+// device keeps following its solar-surplus setting (owner ruling 2026-11-17,
+// `followsSurplusWhileWaiting`), as the note under the switch says.
 const applyTrackingDisabledState = (deviceId: string): void => {
   const powerLimitOff = !isPowerLimitControlOn(deviceId);
-  const disabledBySmartTask = hasActiveDeadlineObjective(deviceId);
-  if (deviceDetailSurplusTrackOpt) {
-    deviceDetailSurplusTrackOpt.disabled = powerLimitOff || disabledBySmartTask;
-  }
+  if (deviceDetailSurplusTrackOpt) deviceDetailSurplusTrackOpt.disabled = powerLimitOff;
   if (deviceDetailSurplusTrackPowerLimitHint) {
     deviceDetailSurplusTrackPowerLimitHint.hidden = !powerLimitOff;
-  }
-  if (deviceDetailSurplusTrackDisabledHint) {
-    deviceDetailSurplusTrackDisabledHint.hidden = !(disabledBySmartTask && !powerLimitOff);
   }
 };
 
@@ -91,7 +86,6 @@ const hideTrackingRow = (): void => {
     deviceDetailSurplusTrackOpt.selected = false;
     deviceDetailSurplusTrackOpt.disabled = true;
   }
-  if (deviceDetailSurplusTrackDisabledHint) deviceDetailSurplusTrackDisabledHint.hidden = true;
   if (deviceDetailSurplusTrackPowerLimitHint) deviceDetailSurplusTrackPowerLimitHint.hidden = true;
 };
 

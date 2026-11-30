@@ -1,9 +1,10 @@
 // The per-device "Run on solar surplus" (dump-load) control gates on the FULL
 // candidacy: home has a tracked solar device, the device is a managed,
 // manageable (canManageDevice — fixed for this section from day one), plain
-// binary device — not temperature, not stepped, not EV. The switch itself is
-// additionally disabled while the device has an active smart task
-// (defense-in-depth mirror of the plan-side admittedDeviceIds exclusion).
+// binary device — not temperature, not stepped, not EV. The switch is disabled
+// only while Power-limit control is off; an active smart task does not lock it
+// (owner ruling 2026-11-17: the device keeps running on surplus between the
+// periods the task books).
 // Also covers the blob round-trip: enabling writes the full valid entry
 // {enabled:false, cheapDelta:0, expensiveDelta:0, surplusWilling:true}.
 import { createHomeyMock } from './helpers/homeyApiMock';
@@ -34,7 +35,6 @@ const buildDom = () => {
         </div>
         <div class="md-switch-row" id="device-detail-dump-load-row" hidden>
           <md-switch id="device-detail-dump-load-opt"></md-switch>
-          <small class="field__hint" id="device-detail-dump-load-disabled-hint" hidden>Unavailable while this device has an active smart task — the task's schedule decides when it runs.</small>
           <small class="field__hint" id="device-detail-dump-load-power-limit-hint" hidden>Turn on Power-limit control above first — PELS needs it to switch this device on and off.</small>
         </div>
         <small class="field__hint" id="device-detail-solar-pending-hint" hidden></small>
@@ -160,7 +160,6 @@ const openPanel = async (params: OpenPanelParams) => {
 type MdSwitchLike = HTMLElement & { selected?: boolean; disabled?: boolean };
 const dumpLoadRow = () => document.querySelector('#device-detail-dump-load-row') as HTMLElement | null;
 const dumpLoadSwitch = () => document.querySelector('#device-detail-dump-load-opt') as MdSwitchLike | null;
-const dumpLoadDisabledHint = () => document.querySelector('#device-detail-dump-load-disabled-hint') as HTMLElement | null;
 const dumpLoadPowerLimitHint = () => document.querySelector('#device-detail-dump-load-power-limit-hint') as HTMLElement | null;
 
 describe('device detail "Run on solar surplus" (dump-load) gating', () => {
@@ -322,19 +321,16 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
     expect(dumpLoadRow()?.hidden).toBe(true);
   });
 
-  it('disables the switch with a visible "why" hint while the device has an active smart task', async () => {
+  it('keeps the switch usable while the device has an active smart task', async () => {
     await openPanel({ hasManagedSolarDevice: true, device: buildBinaryDevice(), activeSmartTask: true });
     expect(dumpLoadRow()?.hidden).toBe(false);
-    expect(dumpLoadSwitch()?.disabled).toBe(true);
-    // The disabled state has an explanation (never reads "on but broken").
-    expect(dumpLoadDisabledHint()?.hidden).toBe(false);
-    expect(dumpLoadDisabledHint()?.textContent).toContain('active smart task');
+    expect(dumpLoadSwitch()?.disabled).toBe(false);
+    expect(dumpLoadPowerLimitHint()?.hidden).toBe(true);
   });
 
-  it('hides the disabled hint when the switch is enabled', async () => {
+  it('hides the power-limit hint when the switch is enabled', async () => {
     await openPanel({ hasManagedSolarDevice: true, device: buildBinaryDevice() });
     expect(dumpLoadSwitch()?.disabled).toBe(false);
-    expect(dumpLoadDisabledHint()?.hidden).toBe(true);
     expect(dumpLoadPowerLimitHint()?.hidden).toBe(true);
   });
 
@@ -346,10 +342,9 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
     expect(dumpLoadSwitch()?.disabled).toBe(true);
     expect(dumpLoadPowerLimitHint()?.hidden).toBe(false);
     expect(dumpLoadPowerLimitHint()?.textContent).toContain('Power-limit control');
-    expect(dumpLoadDisabledHint()?.hidden).toBe(true);
   });
 
-  it('shows the power-limit hint (not the smart-task hint) when both blockers apply', async () => {
+  it('is disabled by Power-limit control off, not by a smart task, when both apply', async () => {
     await openPanel({
       hasManagedSolarDevice: true,
       device: buildBinaryDevice(),
@@ -358,7 +353,6 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
     });
     expect(dumpLoadSwitch()?.disabled).toBe(true);
     expect(dumpLoadPowerLimitHint()?.hidden).toBe(false);
-    expect(dumpLoadDisabledHint()?.hidden).toBe(true);
   });
 
   it('reflects the opted-in state while disabled by power-limit-off (honest, not hidden)', async () => {
