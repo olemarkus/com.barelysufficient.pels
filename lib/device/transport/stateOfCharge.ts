@@ -1,3 +1,4 @@
+import { CAR_CHARGE_LIMIT_CAPABILITY_ID, readConfiguredCarChargeLimit } from '../carChargeLimit';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 import { isEvChargingState, isEvPlugStateConnected } from '../../../packages/shared-domain/src/evPlugState';
 import type {
@@ -93,7 +94,7 @@ export function resolveStateOfChargeSnapshot(
 
   const candidate = eligibleCarIds.length > 0
     ? retainedCarCandidate(retained, eligibleCarIds)
-    : resolveStateOfChargeCandidate(capabilityObj);
+    : resolveStateOfChargeCandidate(capabilityObj, retained?.source);
   if (!candidate) return undefined;
 
   // The candidate's provenance travels with it into the build; there is no
@@ -235,7 +236,8 @@ export function updateStateOfChargeFromRealtimeCapability(
   const previous = snapshot.stateOfCharge;
   // Reached only past the car guard above, so this reading arrived on the charger device.
   const { built: next } = applyLiveStateOfChargeReading(snapshot, {
-    percent, observedAtMs, capabilityId, source: CHARGER_SOURCE,
+    percent, observedAtMs, capabilityId,
+    source: previous?.source.kind === 'charger' ? previous.source : CHARGER_SOURCE,
   });
   return !previous
     || previous.report.percent !== next.report.percent
@@ -319,7 +321,14 @@ function shouldStartNewSession(
   return isEvPlugStateConnected(evChargingState) && hasPendingReconnect(previous);
 }
 
-function resolveStateOfChargeCandidate(capabilityObj: DeviceCapabilityMap): StateOfChargeCandidate | null {
+function resolveStateOfChargeCandidate(
+  capabilityObj: DeviceCapabilityMap,
+  previousSource: DeviceStateOfChargeSnapshot['source'] | undefined,
+): StateOfChargeCandidate | null {
+  const heldLimit = previousSource?.kind === 'charger' ? previousSource.nativeChargeLimit : undefined;
+  const limit = readConfiguredCarChargeLimit(capabilityObj[CAR_CHARGE_LIMIT_CAPABILITY_ID], Date.now());
+  const nativeChargeLimit = limit && (!heldLimit || limit.observedAtMs > heldLimit.observedAtMs)
+    ? limit : heldLimit;
   for (const capabilityId of EV_SOC_NATIVE_CAPABILITY_IDS) {
     const capability = capabilityObj[capabilityId];
     const percent = normalizeStateOfChargePercent(capability?.value);
@@ -330,7 +339,7 @@ function resolveStateOfChargeCandidate(capabilityObj: DeviceCapabilityMap): Stat
       percent,
       observedAtMs,
       capabilityId,
-      source: CHARGER_SOURCE,
+      source: nativeChargeLimit ? { kind: 'charger', nativeChargeLimit } : CHARGER_SOURCE,
     };
   }
   return null;
@@ -408,7 +417,10 @@ function resolveStateOfChargeLevel(
   ) {
     return { kind: 'unavailable', reasonCode: 'not_reported' };
   }
-  return { kind: 'known', percent, observedAtMs, carId: null };
+  return {
+    kind: 'known', percent, observedAtMs, carId: null,
+    ...(source.nativeChargeLimit && { carChargeLimitPercent: source.nativeChargeLimit.percent }),
+  };
 }
 
 /** The reading with the level its session gives it, which the reading's other fields decide. */

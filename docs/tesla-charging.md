@@ -5,7 +5,7 @@ description: Control Tesla charging through Tesla Car & Energy with the PELS EV 
 
 # Tesla vehicle charging
 
-PELS can manage charging through the **Battery & charging** device in **Tesla Car & Energy**. It appears as an EV charger in PELS, with charging steps, priorities and Smart tasks. Its battery level is available without a battery-reporting Flow.
+PELS can manage charging through the **Battery & charging** device in **Tesla Car & Energy**. It appears as an EV charger in PELS, with charging steps, priorities and Smart tasks. Its battery level and configured charge limit are available without a reporting Flow.
 
 ## Set up the car
 

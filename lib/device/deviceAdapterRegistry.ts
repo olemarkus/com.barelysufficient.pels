@@ -40,6 +40,9 @@ import { homeWizardAdapter } from './homewizard';
 import { lixeeZlinkyAdapter } from './lixee';
 import { nousEnergyMonitorAdapter } from './nous';
 import { tessieCarAdapter } from './tessie';
+import { polestarCarAdapter } from './polestar';
+import { hyundaiKiaCarAdapter } from './hyundaiKia';
+import { skodaCarAdapter } from './skoda';
 import { heatitSettingsAdapter } from './heatit';
 import { plainDeviceAdapter } from './standardDeviceAdapter';
 import type {
@@ -57,7 +60,7 @@ const adapters: readonly DeviceAdapter[] = [
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
   homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter,
-  nousEnergyMonitorAdapter, tessieCarAdapter,
+  nousEnergyMonitorAdapter, tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,
 ];
 
 export function getDeviceAdapter(device: HomeyDeviceLike): DeviceAdapter {

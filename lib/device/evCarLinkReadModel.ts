@@ -111,7 +111,7 @@ export const collectAssociatedCarLevels = (
             carId: link.carId,
             socPct: car.socPct,
             socAtMs: car.socAtMs,
-            chargeLimitPct: resolveEvCarChargeLimit(snapshot, link.carId),
+            chargeLimitPct: car.configuredLimit?.percent ?? resolveEvCarChargeLimit(snapshot, link.carId),
         });
     }
     return readings;

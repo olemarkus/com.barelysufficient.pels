@@ -9,10 +9,15 @@
  * stored here or handed to the correlation domain, which takes only resolved
  * values (root `AGENTS.md` -> "Validation belongs at the boundary").
  *
- * Official Homey capabilities only: `ev_charging_state` and `measure_battery`.
+ * Car identity uses Homey plug state and battery level. Integration adapters
+ * can also project a configured charge limit.
  */
 import type { EvChargingState } from '../../packages/contracts/src/types';
 import type { HomeyDeviceLike } from '../utils/types';
+import {
+    CAR_CHARGE_LIMIT_CAPABILITY_ID, readCarChargeLimitPercent, readConfiguredCarChargeLimit,
+    type ConfiguredCarChargeLimit,
+} from './carChargeLimit';
 import { isEvCarDeviceClass } from './evCarDeviceClass';
 import { isEvChargingState } from '../../packages/shared-domain/src/evPlugState';
 import { toCapabilityTimestampMs } from './managerControl';
@@ -38,6 +43,7 @@ export type CarObservation = {
     /** ABSENT until the car has reported a valid charge at least once. */
     socPct?: number;
     socAtMs: number;
+    configuredLimit?: ConfiguredCarChargeLimit;
 };
 
 export type CarReading = {
@@ -49,6 +55,7 @@ export type CarReading = {
     /** `undefined` = absent or out of range, NOT "empty battery". */
     socPct: number | undefined;
     socAtMs: number;
+    configuredLimit?: ConfiguredCarChargeLimit;
 };
 
 /**
@@ -128,6 +135,9 @@ export const readCarDevice = (device: HomeyDeviceLike, arrivedAtMs: number): Car
     const stateCapability = device.capabilitiesObj.ev_charging_state;
     const socCapability = device.capabilitiesObj.measure_battery;
     const rawState = stateCapability?.value;
+    const configuredLimit = readConfiguredCarChargeLimit(
+        device.capabilitiesObj[CAR_CHARGE_LIMIT_CAPABILITY_ID], arrivedAtMs,
+    );
     return {
         kind: 'observed',
         reading: {
@@ -136,6 +146,7 @@ export const readCarDevice = (device: HomeyDeviceLike, arrivedAtMs: number): Car
             stateAtMs: resolveObservedAtMs(stateCapability?.lastUpdated, arrivedAtMs),
             socPct: normalizeStateOfChargePercent(socCapability?.value),
             socAtMs: resolveObservedAtMs(socCapability?.lastUpdated, arrivedAtMs),
+            ...(configuredLimit && { configuredLimit }),
         },
     };
 };
@@ -166,12 +177,17 @@ export const mergeCarObservation = (
         nextAtMs: reading.socAtMs,
         isReadable: (value) => value !== undefined,
     });
+    const heldLimit = previous?.configuredLimit;
+    const incomingLimit = reading.configuredLimit;
+    const configuredLimit = incomingLimit && (!heldLimit || incomingLimit.observedAtMs > heldLimit.observedAtMs)
+        ? incomingLimit : heldLimit;
     return {
         name: reading.name,
         state: plug.value,
         stateAtMs: plug.atMs,
         ...(charge.value === undefined ? {} : { socPct: charge.value }),
         socAtMs: charge.atMs,
+        ...(configuredLimit && { configuredLimit }),
     };
 };
 
@@ -221,6 +237,11 @@ export const applyCarCapability = (
         if (!isEvChargingState(value)) return null;
         if (atMs < previous.stateAtMs || value === previous.state) return null;
         return { ...previous, state: value, stateAtMs: atMs };
+    }
+    if (capabilityId === CAR_CHARGE_LIMIT_CAPABILITY_ID) {
+        const percent = readCarChargeLimitPercent(value);
+        if (percent === undefined || atMs < (previous.configuredLimit?.observedAtMs ?? 0)) return null;
+        return { ...previous, configuredLimit: { percent, observedAtMs: atMs } };
     }
     if (capabilityId === 'measure_battery') {
         const socPct = normalizeStateOfChargePercent(value);

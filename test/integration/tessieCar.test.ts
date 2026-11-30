@@ -32,11 +32,12 @@ const charger = (): HomeyDeviceLike => ({ ...HOMEY_DEVICE_FIELDS,
 const tessieCar = (status: string): HomeyDeviceLike => ({ ...HOMEY_DEVICE_FIELDS,
   id: CAR_ID, name: 'Tesla', class: 'car',
   driverId: 'homey:app:com.adamnoren.tessie:car', ownerUri: 'homey:app:com.adamnoren.tessie',
-  capabilities: ['measure_battery', 'charging_status', 'charging_amps'],
+  capabilities: ['measure_battery', 'charging_status', 'charging_amps', 'charge_limit'],
   capabilitiesObj: {
     measure_battery: { value: 64, lastUpdated: READ_AT },
     charging_status: { value: status, lastUpdated: READ_AT },
     charging_amps: { value: 16, setable: true, lastUpdated: READ_AT },
+    charge_limit: { value: 0.8, lastUpdated: READ_AT },
   },
   available: true, ready: true,
 });
@@ -44,7 +45,7 @@ const tessieCar = (status: string): HomeyDeviceLike => ({ ...HOMEY_DEVICE_FIELDS
 const startTransport = async (car: HomeyDeviceLike) => {
   let history: EvCarLinkSnapshot = { ...createEmptyEvCarLinkSnapshot(), sessions: {
     [CHARGER_ID]: { carId: CAR_ID, sinceMs: Date.now() - 60_000 },
-  } };
+  }, cars: { [CAR_ID]: { stopSocPct: [70, 70], lastObservedAtMs: Date.now() } } };
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
     settings: { getEvCarAssociationCarIds: () => [CAR_ID] },
   }, undefined, { evCarLinkSnapshotAccess: {
@@ -72,6 +73,30 @@ describe('a Tesla read through Tessie', () => {
     expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID, socPct: 65 });
   });
 
+
+  it('publishes configured-limit changes without a new SoC reading and keeps the newest accepted limit', async () => {
+    const car = tessieCar('Charging');
+    const transport = await startTransport(car);
+    const readLevel = () => transport.getSnapshotByDeviceId(CHARGER_ID)?.stateOfCharge?.level;
+    expect(readLevel()).toMatchObject({ percent: 64, carChargeLimitPercent: 80 });
+    const observedAtMs = Date.parse(READ_AT);
+    await emitCapability(CAR_ID, 'charge_limit', 1);
+    expect(readLevel()).toMatchObject({ percent: 64, observedAtMs, carChargeLimitPercent: 100 });
+
+    await emitCapability(CAR_ID, 'charge_limit', 80);
+    await seedTransportDevices(transport, [charger(), car]);
+    expect(readLevel()).toMatchObject({ percent: 64, observedAtMs, carChargeLimitPercent: 100 });
+  });
+
+  it('uses inferred stops when the configured limit is undated', async () => {
+    const car = tessieCar('Charging');
+    const transport = await startTransport({
+      ...car, capabilitiesObj: { ...car.capabilitiesObj, charge_limit: { value: 0.8 } },
+    });
+    expect(transport.getSnapshotByDeviceId(CHARGER_ID)?.stateOfCharge?.level)
+      .toMatchObject({ percent: 64, carChargeLimitPercent: 70 });
+  });
+
   it('ends the pairing when Tessie reports the car disconnected', async () => {
     const transport = await startTransport(tessieCar('Charging'));
     expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID });
@@ -83,5 +108,37 @@ describe('a Tesla read through Tessie', () => {
     const transport = await startTransport(tessieCar('Charging'));
     await emitCapability(CAR_ID, 'charging_status', 'NoPower');
     expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID });
+  });
+});
+
+describe('configured charge limit on a linked car', () => {
+  test.each([
+    ['com.Coderax.Polestar:vehicle', 'target_polestarChargeLimit', 80, 100],
+    ['com.hyundai:car', 'charge_target_slow', '80', '100'],
+    ['com.kia:car', 'charge_target_slow', '80', '100'],
+    ['be.functor.skoda:car', 'target_soc', 80, 100],
+  ])('%s reports the configured AC limit', async (driver, capabilityId, initial, next) => {
+    const transport = await startTransport({
+      ...HOMEY_DEVICE_FIELDS,
+      id: CAR_ID,
+      name: 'Car',
+      class: 'vehicle',
+      driverId: `homey:app:${driver}`,
+      capabilities: ['measure_battery', 'ev_charging_state', capabilityId],
+      capabilitiesObj: {
+        measure_battery: { value: 64, lastUpdated: READ_AT },
+        ev_charging_state: { value: 'plugged_in_charging', lastUpdated: READ_AT },
+        [capabilityId]: { value: initial, lastUpdated: READ_AT },
+      },
+      available: true,
+      ready: true,
+    });
+    const readLevel = () => transport.getSnapshotByDeviceId(CHARGER_ID)?.stateOfCharge?.level;
+    expect(readLevel()).toMatchObject({ carChargeLimitPercent: 80 });
+
+    await emitCapability(CAR_ID, 'charge_target_fast', '90');
+    expect(readLevel()).toMatchObject({ carChargeLimitPercent: 80 });
+    await emitCapability(CAR_ID, capabilityId, next);
+    expect(readLevel()).toMatchObject({ carChargeLimitPercent: 100 });
   });
 });

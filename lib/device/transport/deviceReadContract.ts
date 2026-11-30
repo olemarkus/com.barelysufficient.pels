@@ -8,6 +8,7 @@
  * unreadable envelope ignores the whole read; otherwise normal admission may
  * omit a device only when none of its supported features remains usable.
  */
+import { CAR_CHARGE_LIMIT_CAPABILITY_ID, isCarChargeLimitPercent } from '../carChargeLimit';
 import { applyDeviceCompatibilityMetadata } from '../compatibility';
 import { isReportedThermostatMode } from './thermostatModeRealtime';
 import { normalizeStateOfChargePercent } from './stateOfCharge';
@@ -33,6 +34,7 @@ const DEVICE_MODEL_CAPABILITY_TYPES: Readonly<Record<string, ModelValueType>> = 
     onoff: 'boolean',
     evcharger_charging: 'boolean',
     evcharger_charging_state: 'string',
+    [CAR_CHARGE_LIMIT_CAPABILITY_ID]: isCarChargeLimitPercent,
     measure_temperature: 'number',
     target_temperature: 'number',
     measure_power: 'number',
@@ -54,6 +56,7 @@ const DEVICE_MODEL_CAPABILITY_TYPES: Readonly<Record<string, ModelValueType>> = 
  */
 const CAR_MODEL_CAPABILITY_TYPES: Readonly<Record<string, ModelValueType>> = {
     ev_charging_state: 'string',
+    [CAR_CHARGE_LIMIT_CAPABILITY_ID]: isCarChargeLimitPercent,
     measure_battery: (value) => normalizeStateOfChargePercent(value) !== undefined,
 };
 
