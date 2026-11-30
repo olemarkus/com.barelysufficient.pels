@@ -149,6 +149,7 @@ function simulateWallboxTargetPower(charger: MockDevice, initialA: number, phase
   let paused = true;
   let targetW: number | null = null;
   const startCurrents: number[] = [];
+  const appliedCurrents: number[] = [];
   const status = (): string => (paused ? 'Paused' : 'Charging');
   const chargingW = (): number => (paused ? 0 : maxA * 230 * phases);
   const poll = (): void => {
@@ -165,13 +166,17 @@ function simulateWallboxTargetPower(charger: MockDevice, initialA: number, phase
     const value: unknown = body && typeof body === 'object' && 'value' in body ? body.value : undefined;
     if (path === pathFor('target_power') && typeof value === 'number') {
       targetW = value;
-      if (!paused) maxA = Math.round(value / 230);
+      if (!paused) {
+        maxA = Math.round(value / 230);
+        appliedCurrents.push(maxA);
+      }
       setTimeout(poll, 10_000);
     }
     if (path === pathFor('evcharger_charging') && typeof value === 'boolean') {
       if (value) {
         maxA = Math.round((targetW ?? 0) / 230);
         startCurrents.push(maxA);
+        appliedCurrents.push(maxA);
       }
       paused = !value;
       setTimeout(poll, 10_000);
@@ -188,6 +193,7 @@ function simulateWallboxTargetPower(charger: MockDevice, initialA: number, phase
   });
   return {
     startCurrents,
+    appliedCurrents,
     paused: () => paused,
     targetWrites: () => put.mock.calls.filter(([path]) => path === pathFor('target_power'))
       .map(([, body]) => (body as { value: number }).value),
@@ -312,5 +318,46 @@ describe('Wallbox (nl.xseth.wallbox) at the SDK boundary', () => {
     expect(simulation.startCurrents).toHaveLength(1);
     expect(simulation.startCurrents[0]).toBeGreaterThanOrEqual(6);
     expect(simulation.startCurrents[0]! * 230 * 3).toBeLessThanOrEqual(10_000 - 1400);
+  });
+  it('2.x without a phase preset: plans each amp as three-phase watts, so a 3-phase charger stays within the limit', async () => {
+    const charger = await buildPausedWallboxTargetPower(32, 16);
+    const simulation = simulateWallboxTargetPower(charger, 16, 3);
+    configureRuntime(10_000);
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(1_800_000);
+    expect(simulation.switchWrites().filter((value) => value)).toEqual([true]);
+    expect(simulation.paused()).toBe(false);
+    for (const watts of simulation.targetWrites()) {
+      expect(watts % 230).toBe(0);
+      expect(watts / 230).toBeGreaterThanOrEqual(6);
+    }
+    // 10 kW less 1.4 kW of house load leaves 8.6 kW: 12 A on three phases. Read as
+    // one-phase watts, the app's range would let PELS pick up to 32 A (22 kW).
+    expect(simulation.appliedCurrents.length).toBeGreaterThan(0);
+    // Each write reads back on its own rung, so the current is not resent in a loop.
+    expect(simulation.targetWrites().length).toBeLessThan(10);
+    for (const amps of simulation.appliedCurrents) {
+      expect(amps).toBeGreaterThanOrEqual(6);
+      expect(amps * 230 * 3).toBeLessThanOrEqual(10_000 - 1400);
+    }
+  });
+
+  it('2.x with a 1-phase preset on a 1-phase charger: plans 230 W per amp and writes amps times 230 W', async () => {
+    const charger = await buildPausedWallboxTargetPower(32, 16);
+    const simulation = simulateWallboxTargetPower(charger, 16, 1);
+    configureRuntime(10_000);
+    mockHomeyInstance.settings.set(DEVICE_TARGET_POWER_CONFIGS, { [ID]: { enabled: true, preset: 'ev_charger_1_phase' } });
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(1_800_000);
+    expect(simulation.switchWrites().filter((value) => value)).toEqual([true]);
+    expect(simulation.paused()).toBe(false);
+    for (const watts of simulation.targetWrites()) {
+      expect(watts % 230).toBe(0);
+      expect(watts / 230).toBeGreaterThanOrEqual(6);
+      expect(watts / 230).toBeLessThanOrEqual(32);
+    }
+    for (const amps of simulation.appliedCurrents) expect(amps * 230).toBeLessThanOrEqual(10_000 - 1400);
+    // One-phase watts: the headroom fits more than a three-phase reading would allow.
+    expect(Math.max(...simulation.appliedCurrents)).toBeGreaterThan(12);
   });
 });
