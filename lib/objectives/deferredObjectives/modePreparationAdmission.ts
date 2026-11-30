@@ -41,10 +41,12 @@ export function resolveModePreparationAdmission(
   const { diagnostic, evaluation } = report;
   if (!diagnostic.preparation || evaluation.targetControl.kind !== 'temperature'
     || !device?.control.commandAuthority || !device.control.managed || device.externalOffHoldActive) return undefined;
-  const { mode, occurrenceKey } = diagnostic.preparation;
+  const { scheduleId, atMs, mode, occurrenceKey } = diagnostic.preparation;
   const status = resolvedTrajectoryStatus(diagnostic);
   const atRisk = status === 'at_risk' || status === 'cannot_meet';
-  const target: PreparedModeTarget = { targetC: evaluation.targetControl.value, mode, at: occurrenceKey.slice(11) };
+  const target: PreparedModeTarget = {
+    scheduleId, atMs, mode, at: occurrenceKey.slice(11), targetC: evaluation.targetControl.value,
+  };
   const until = claimEnd(evaluation, nowMs);
   if (until !== undefined && until > nowMs) {
     return {

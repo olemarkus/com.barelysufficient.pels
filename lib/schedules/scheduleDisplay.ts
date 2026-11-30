@@ -150,3 +150,12 @@ export const formatModePreparationReadiness = (
   if (total === 1) return ready ? 'The device was ready.' : 'The device was below its target.';
   return `${ready} of ${total} devices were ready.`;
 };
+
+const SUCCESS_RESULTS: Record<Schedule['action']['type'], string> = {
+  mode: 'Mode changed.', task: 'Smart task created.', override: 'Override started.',
+};
+
+export const scheduleSuccessResult = (action: Schedule['action']['type'], readiness: string | undefined): string => {
+  const result = SUCCESS_RESULTS[action];
+  return readiness ? `${result} ${readiness}` : result;
+};

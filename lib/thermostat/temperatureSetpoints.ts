@@ -32,7 +32,7 @@ import type {
 import type { ShedBehavior } from '../../packages/planner-types/src/shedBehavior';
 import type {
   PriceTargetShift,
-  PreparedModeTarget,
+  ModePreparationOccurrence, PreparedModeTarget,
   ResolveManualTemperatureHold,
   ResolveTemperatureSetpoints,
   ResolvedShedBehavior,
@@ -74,6 +74,7 @@ export type TemperatureIntentReads = {
   getTemporaryTemperatureC: (deviceId: string) => number | null;
   beginManualTemperaturePlan: (mode: string) => ResolveManualTemperatureHold;
   getPreparedModeTargets: (devices: readonly PlanInputDevice[]) => ReadonlyMap<string, PreparedModeTarget>;
+  reportActivePreparation?: (occurrences: readonly ModePreparationOccurrence[]) => void;
 };
 
 // The tolerance for "the target is short of what the owner wants" — as before.
@@ -101,15 +102,23 @@ type BuildIntent = {
 export function createTemperatureSetpointResolver(reads: TemperatureIntentReads): ResolveTemperatureSetpoints {
   return (devices) => {
     const temperatureDevices = devices.filter(isTemperatureInputDevice);
-    if (temperatureDevices.length === 0) return new Map();
+    if (temperatureDevices.length === 0) {
+      reads.reportActivePreparation?.([]);
+      return new Map();
+    }
     const intent = resolveBuildIntent(reads, temperatureDevices);
     // Expire holds before mode preparation checks which devices it can take.
     const preferences = temperatureDevices.map((device) => resolveTemperaturePreference(reads, intent, device));
     const preparedTargets = reads.getPreparedModeTargets(temperatureDevices);
-    return new Map(preferences.map((preference) => {
+    const setpoints = new Map(preferences.map((preference) => {
       const { id } = preference.device;
       return [id, resolveDeviceSetpoints(reads, intent, preference, preparedTargets.get(id))];
     }));
+    reads.reportActivePreparation?.(temperatureDevices.flatMap(({ id, modePreparationTemperature }) => {
+      const active = setpoints.get(id)?.modePreparation;
+      return active && modePreparationTemperature?.kind !== 'unclaimed_at_risk' ? [active] : [];
+    }));
+    return setpoints;
   };
 }
 

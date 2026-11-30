@@ -37,6 +37,7 @@ const fixture = () => {
   const values = new Map<string, unknown>();
   const receipts = new Map<string, ScheduleReceipt>();
   const execute = vi.fn(async (_schedule: Schedule, _at: number) => {});
+  const notifyPreparation = vi.fn();
   const port: ScheduleRuntimePort = {
     settings: {
       get: (key) => values.get(key), getKeys: () => [...values.keys()],
@@ -50,10 +51,10 @@ const fixture = () => {
     },
     getNowMs: () => now, listModes: () => ['Home', 'Night'], resolveModeName: (value) => value,
     currentMode: () => mode,
-    listTaskDevices: () => [], execute, previewPreparation: () => [], preparationResult: () => '',
+    listTaskDevices: () => [], execute, previewPreparation: () => [], preparationResult: () => '', notifyPreparation,
   };
   const create = () => { const service = new ScheduleService(port); services.push(service); return service; };
-  return { port, values, receipts, execute, create,
+  return { port, values, receipts, execute, create, notifyPreparation,
     setNow: (value: string) => { now = Date.parse(value); }, setMode: (value: string) => { mode = value; } };
 };
 
@@ -250,6 +251,37 @@ describe('schedule owner', () => {
     expect(service.read().entries[0]?.lastResult).toBe('Mode changed. 1 of 2 devices were ready.');
   });
 
+  it.each([
+    { started: true, succeeds: true, expected: 2 },
+    { started: true, succeeds: false, expected: 1 },
+    { started: false, succeeds: true, expected: 0 },
+  ])('reports mode preparation events for %j', async ({ started, succeeds, expected }) => {
+    const f = fixture();
+    f.port.resolveModeName = (mode) => mode === 'At home' ? 'Home' : mode;
+    f.values.set('schedule.morning', { ...modeSchedule(), action: { type: 'mode', mode: 'Home', prepare: true } });
+    f.port.preparationResult = () => { throw new Error('Readiness unavailable'); };
+    if (!succeeds) f.execute.mockRejectedValue(new Error('Could not change mode'));
+    const service = f.create();
+    service.start();
+    const occurrence = service.readModePreparation();
+    if (!occurrence || occurrence === 'unavailable') throw new Error('Expected a preparation occurrence');
+    expect(service.isPreparingMode('Home')).toBe(false);
+    if (started) {
+      service.reportActivePreparation([occurrence, occurrence]);
+      service.reportActivePreparation([occurrence]);
+      expect(service.isPreparingMode('At home')).toBe(true);
+      expect(service.isPreparingMode('Night')).toBe(false);
+      service.reportActivePreparation([]);
+    }
+    expect(service.isPreparingMode('Home')).toBe(false);
+    f.setNow('2026-10-28T09:00:10Z');
+    await service.tick();
+    await service.tick();
+    expect(f.notifyPreparation).toHaveBeenCalledTimes(expected);
+    if (started) expect(f.notifyPreparation).toHaveBeenNthCalledWith(1, 'started', expect.objectContaining(occurrence));
+    if (expected === 2) expect(f.notifyPreparation).toHaveBeenNthCalledWith(2, 'finished', occurrence);
+  });
+
   it('keeps a consumed preparation occurrence pending until its live action settles', async () => {
     const f = fixture();
     f.values.set('schedule.morning', { ...modeSchedule(), action: { type: 'mode', mode: 'Home', prepare: true } });
@@ -296,7 +328,8 @@ describe('schedule owner', () => {
     expect(service.readModePreparationChain()).toBe('unavailable');
     service.start();
 
-    expect(service.readModePreparationChain()).toEqual([
+    const chain = service.readModePreparationChain();
+    expect(chain).toEqual([
       {
         scheduleId: 'home', mode: 'Home', at: '10:00', atMs: Date.parse('2026-10-28T09:00:00Z'),
         occurrenceKey: '2026-10-28|10:00', prepare: false,
@@ -308,9 +341,15 @@ describe('schedule owner', () => {
     ]);
     expect(service.readModePreparation()).toBeUndefined();
     expect(service.read(true).preparationPlan).toMatchObject({ state: 'waiting' });
+    if (chain === 'unavailable') throw new Error('Expected a preparation chain');
+    service.reportActivePreparation(chain);
+    expect(service.isPreparingMode('Office')).toBe(true);
+    expect(service.isPreparingMode('Home')).toBe(false);
+
     service.write({ type: 'set_mode_schedules_enabled', enabled: false });
     service.read();
     expect(service.readModePreparationChain()).toEqual([]);
+    expect(service.isPreparingMode('Office')).toBe(false);
   });
 
   it('estimates only on request, before the preparation window and behind the same schedule barrier', () => {

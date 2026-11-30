@@ -30,6 +30,7 @@ export const bindTemperatureSetpoints = (
   scope: HomeScope,
   ctx: AppContext,
   getPreparedModeTargets: TemperatureIntentReads['getPreparedModeTargets'],
+  reportActivePreparation?: TemperatureIntentReads['reportActivePreparation'],
 ): ResolveTemperatureSetpoints => (
   createTemperatureSetpointResolver({
     getOperatingMode: scope.getOperatingMode,
@@ -44,6 +45,7 @@ export const bindTemperatureSetpoints = (
       ctx.observedTemperatureModeUpdates.beginManualTemperaturePlan(scope.homeId, mode)
     ),
     getPreparedModeTargets,
+    reportActivePreparation,
   })
 );
 

@@ -51,7 +51,7 @@ const sameOccurrence = (a: ModePreparationOccurrence, b: ModePreparationOccurren
 );
 
 const asPreparationTarget = ({ occurrence, carryC }: PreparationCandidate): PreparedModeTarget => (
-  { targetC: carryC, mode: occurrence.mode, at: occurrence.at }
+  { ...occurrence, targetC: carryC }
 );
 
 export class ModePreparationResolver {

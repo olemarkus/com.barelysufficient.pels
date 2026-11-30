@@ -742,7 +742,7 @@ describe('charger app update warning', () => {
 });
 
 describe('mode preparation reason', () => {
-  const modePreparation = { targetC: 65, mode: 'Home', at: '08:05' };
+  const modePreparation = { scheduleId: 'morning', atMs: 29_100_000, targetC: 65, mode: 'Home', at: '08:05' };
   const preparing = (overrides: Partial<DeviceStatusInput> = {}): DeviceStatusInput => {
     const device = runningPowerHold();
     return {

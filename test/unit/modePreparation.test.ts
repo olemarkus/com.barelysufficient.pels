@@ -149,7 +149,7 @@ describe('scheduled mode preparation', () => {
   });
 
   it('raises only the claimed setpoint, with ordinary price behavior and manual holds outside that claim', () => {
-    const target = { targetC: 21, at: '08:00', mode: 'Home' };
+    const target = { ...occurrence, targetC: 21 };
     const base = heater('slow', 17);
     const claimed: MeteredHeater = { ...base, modePreparationTemperature: { kind: 'claimed', target } };
     const atRisk: MeteredHeater = {
