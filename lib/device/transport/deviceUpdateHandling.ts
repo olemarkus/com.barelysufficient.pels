@@ -170,6 +170,7 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
     // PRE-update snapshot and lag the projection one device-update behind
     // (Codex P2 on PR-4a). Collect now, dispatch once the committed snapshot
     // (incl. binary-settle evidence) is in place.
+    const retainedTarget = ingest.observationBridge.retainedTemperatureTarget(deviceId);
     const deferredObservedStateEvents: ObservedStateChangedEvent[] = [];
     const deferredControlEvents: ObservedControlStateChangedEvent[] = [];
     const result = runRealtimeDeviceUpdate({
@@ -230,6 +231,9 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
     // `latestSnapshotById`, so each enriched observed value projects the
     // post-update state rather than the previous one.
     flushDeferredObservedState(ingest, deviceId, deferredObservedStateEvents, previousSnapshot, currentSnapshot);
+    if (currentSnapshot) ingest.observationBridge.dispatchReadTemperatureReport(
+        previousSnapshot, currentSnapshot, observedDevice, retainedTarget, 'device_update',
+    );
     for (const event of deferredControlEvents) ingest.observationBridge.emitControlStateChanged(event);
     // Car-link devices reach us only here and on the device fetch: the live
     // feed pushes `device.update` for EVERY device, while parse drops unsupported

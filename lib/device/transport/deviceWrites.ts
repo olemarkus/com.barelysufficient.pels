@@ -248,10 +248,9 @@ export class DeviceWriteService {
     // The accepted write publishes no observed value of its own. Publish the
     // unchanged observed state so the observer projection remains an exact
     // shadow while confirmation still has to arrive through snapshot/realtime
-    // telemetry. A local write recorded above (`readBackAsWritten`) does count
-    // on a later read: a pulled value Homey dated before it gives way to PELS's
-    // value (`observationMerge`, `retained_fresher`) until a newer observation
-    // arrives.
+    // telemetry. A local read-back value can carry forward over an older
+    // pull until newer telemetry arrives. Temperature writes keep their
+    // diagnostics but await a reported setpoint before changing the snapshot.
     if (binaryAuthority) {
         this.dispatchObservedStateForDevice(deviceId, capabilityId);
     }

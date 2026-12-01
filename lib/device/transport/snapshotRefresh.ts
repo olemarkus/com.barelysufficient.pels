@@ -188,15 +188,15 @@ function resolveCommittedRefreshSnapshot(
 }
 
 
-/**
- * Publishes a refreshed snapshot after inventory acceptance and session resolution.
- */
+/** Publish the refreshed snapshot after inventory acceptance and session resolution. */
 function commitRefreshedSnapshot(
     refresh: SnapshotRefreshService,
-    snapshot: TargetDeviceSnapshot[],
-    previousSnapshot: readonly TargetDeviceSnapshot[],
+    snapshot: TransportDeviceSnapshot[],
+    previousSnapshot: readonly TransportDeviceSnapshot[],
     rawWasEmpty: boolean,
+    acceptedReads: readonly HomeyDeviceLike[],
 ): void {
+    const previousById = refresh.reader.snapshotStore.getSnapshotIndex();
     refresh.snapshotCommit.commit(snapshot);
     // Warm iff this read returned at least one RAW device, re-judged on every
     // full commit. With no previous snapshot the guard above commits an empty
@@ -207,10 +207,8 @@ function commitRefreshedSnapshot(
     // cold for the same reason. Devices that all filtered out (none managed)
     // still count — the SDK spoke.
     refresh.refreshState.markWarm(!rawWasEmpty);
-    // After the commit so latestSnapshotById is current. The grace-deferred
-    // path returns before this function, so the abandon-grace invariant
-    // — no refresh event on a deferred empty read — holds by construction.
-    refresh.observationBridge.dispatchStateRefresh(snapshot);
+    // The grace-deferred path never commits or publishes a refresh.
+    refresh.observationBridge.dispatchStateRefresh(snapshot, previousById, acceptedReads);
     refresh.temperatureRecovery.completeAfterRefresh();
     // Managed devices PLUS the cars the EV car-link probe tracks. Per-device
     // capability subscriptions (`homey:device:<id>`) are the ONLY realtime source
@@ -620,12 +618,7 @@ export class SnapshotRefreshService {
         failedIds,
         start,
     ).map((device) => this.reader.chargingCurrentControl.projectControl(device));
-    commitRefreshedSnapshot(
-        this,
-        snapshot,
-        previousSnapshot,
-        list.length === 0,
-    );
+    commitRefreshedSnapshot(this, snapshot, previousSnapshot, list.length === 0, effectiveList);
     adoptCommittedDeviceList(
         this,
         acceptedRawDevices,

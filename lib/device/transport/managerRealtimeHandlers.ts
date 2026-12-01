@@ -5,6 +5,7 @@ import {
   reconcileRealtimeDeviceUpdate,
 } from '../managerRuntime';
 import { isStateOfChargeCapabilityId } from './stateOfCharge';
+import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
 import type {
   ObservedCapabilityChange,
   ObservedControlStateChangedEvent,
@@ -105,10 +106,11 @@ export function handleRealtimeDeviceUpdate(params: {
     parseDevice: (nextDevice, nowTs) => parseDevice(nextDevice, nowTs),
   });
   const observedControlStateChanged = result.changes.length > 0;
-  // The receipt-time recorder skips what the reconcile already recorded at
-  // Homey's own timestamps (`sourceDatedCapabilityIds`).
+  // Setpoints are recorded from the dated read at commit. A merged local
+  // write can differ from the old snapshot without being a device report.
   const receiptTimedCapabilityIds = result.observedCapabilityIds.filter(
-    (capabilityId) => !result.sourceDatedCapabilityIds.includes(capabilityId),
+    (capabilityId) => capabilityId !== TARGET_TEMPERATURE_CAPABILITY_ID
+      && !result.sourceDatedCapabilityIds.includes(capabilityId),
   );
   if (receiptTimedCapabilityIds.length > 0) {
     recordObservedCapabilities?.(deviceId, receiptTimedCapabilityIds);

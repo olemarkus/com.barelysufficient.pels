@@ -24,6 +24,7 @@ import {
 } from './nativeSteppedRealtime';
 import type { RealtimeIngestService } from './transportServices';
 import {
+  diffTemperatureTarget,
   hasControlFacetBesideTemperature,
   removeTemperatureObservation,
   TARGET_TEMPERATURE_CAPABILITY_ID,
@@ -182,11 +183,7 @@ function handleTemperatureCapabilityUpdate(
     }
     const result = updateTemperatureTarget(snapshot, value);
     if (!result.changed || result.previousValue === undefined) return true;
-    changes.push({
-        capabilityId: TARGET_TEMPERATURE_CAPABILITY_ID,
-        previousValue: formatTargetValue(result.previousValue, snapshot.temperature.target.unit),
-        nextValue: formatTargetValue(value, snapshot.temperature.target.unit),
-    });
+    changes.push(diffTemperatureTarget(result.previousValue, snapshot.temperature.target));
     return false;
 }
 /* eslint-enable functional/immutable-data */
@@ -223,10 +220,13 @@ function handleReconcileCapabilityUpdate(
     const deviceId = snapshot.id;
     const changes: ObservedControlStateChangedEvent['changes'] = [];
 
-    if (
-        capabilityId === TARGET_TEMPERATURE_CAPABILITY_ID
-        && handleTemperatureCapabilityUpdate(ingest, snapshot, value, changes)
-    ) return;
+    if (capabilityId === TARGET_TEMPERATURE_CAPABILITY_ID
+        && handleTemperatureCapabilityUpdate(ingest, snapshot, value, changes)) {
+        if (!pelsEcho && snapshot.temperature) {
+            ingest.observationBridge.dispatchLiveTemperatureReport(snapshot, Date.now(), false);
+        }
+        return;
+    }
 
     if (handleBinaryCapabilityEvent(ingest, snapshot, capabilityId, value, changes)) return;
 

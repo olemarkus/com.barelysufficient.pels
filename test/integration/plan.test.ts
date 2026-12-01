@@ -804,6 +804,7 @@ describe('Device plan snapshot', () => {
   });
 
   it('does not overwrite a shed device target when applying mode targets', async () => {
+    useOrdinaryCapacityClock();
     const dev1 = new MockDevice('dev-1', 'Heater', ['target_temperature', 'measure_power', 'onoff']);
     await dev1.setCapabilityValue('target_temperature', 21);
     await dev1.setCapabilityValue('measure_power', 4000); // 4 kW
@@ -828,13 +829,16 @@ describe('Device plan snapshot', () => {
 
     await app.refreshTargetDevicesSnapshot();
     await app.planService.rebuildPlanFromCache('unknown');
+    const planBeforeSample = getLatestPlanSnapshotForTests();
 
-    // Rebuild plan to reflect current snapshot.
+    // The refresh reports the setpoint change. Advance past the normal
+    // rebuild cadence while the heater is still in shed cooldown.
     steerCapacityPace(app, 5);
-    await app['powerSamplePipeline'].recordPowerSample(500);
+    await advanceTimeAndRecordPower(app, 31_000, 500);
 
     expect(await dev1.getCapabilityValue('target_temperature')).toBe(16);
     const plan = getLatestPlanSnapshotForTests();
+    expect(plan).not.toBe(planBeforeSample);
     const devPlan = plan.devices.find((d: { id: string }) => d.id === 'dev-1');
     expect(devPlan?.plannedState).toBe('shed');
     expect(devPlan?.plannedTarget).toBe(16);
@@ -3488,6 +3492,11 @@ describe('Dry run mode', () => {
     // Only the clocks are faked: the spec lets minutes pass without running any timer.
     vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     try {
+      // Keep the initial 2 kW draw above the 0.5 kW pace but below the
+      // actual-cap projection, so this tests restore pacing independently of
+      // the shortfall guard's required sustained recovery readings.
+      vi.setSystemTime(new Date('2023-01-01T12:54:00Z'));
+
       // These binary-capable pumps resume demand through a slow setpoint;
       // abundant headroom must not batch their target raises together.
       const dev1 = new MockDevice('dev-1', 'Heater 1', ['target_temperature', 'measure_power', 'onoff']);
@@ -3515,11 +3524,6 @@ describe('Dry run mode', () => {
         'dev-2': { action: 'set_temperature', temperature: 10 },
       });
       mockHomeyInstance.settings.set('capacity_dry_run', false);
-
-      // Keep the initial 2 kW draw above the 0.5 kW pace but below the
-      // actual-cap projection, so this tests restore pacing independently of
-      // the shortfall guard's required sustained recovery readings.
-      vi.setSystemTime(new Date('2023-01-01T12:54:00Z'));
 
       const app = createApp();
       await app.onInit();

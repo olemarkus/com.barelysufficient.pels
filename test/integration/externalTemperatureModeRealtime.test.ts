@@ -8,13 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockHomeyInstance, resetMockHomey, setMockDrivers, MockDevice, MockDriver } from '../mocks/homey';
 import { createApp, cleanupApps } from '../utils/appTestUtils';
 import { connectLiveFeed, emitCapability, emitDeviceUpdate } from '../helpers/liveFeedSocketHarness';
+import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../lib/ports/controlCommandConfirmation';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
 const deviceId = 'heater-1';
 const capabilities = ['onoff', 'measure_power', 'measure_temperature', 'target_temperature'];
 // A realtime `device.update` as Homey sends it: every value dated, here at the
 // moment of the update.
-const update = (temperature: number) => {
+const update = (temperature: number, precision: { step?: number; decimals?: number } = {}) => {
   const lastUpdated = new Date().toISOString();
   return { ...HOMEY_DEVICE_FIELDS,
     id: deviceId, name: 'Heat pump', class: 'heater', capabilities,
@@ -22,7 +23,7 @@ const update = (temperature: number) => {
       onoff: { id: 'onoff', value: true, lastUpdated },
       measure_power: { id: 'measure_power', value: 1000, lastUpdated },
       measure_temperature: { id: 'measure_temperature', value: 20, lastUpdated },
-      target_temperature: { id: 'target_temperature', value: temperature, units: '°C', lastUpdated },
+      target_temperature: { id: 'target_temperature', value: temperature, units: '°C', lastUpdated, ...precision },
     },
   };
 };
@@ -271,6 +272,19 @@ describe('external temperature changes reach the mode through observation', () =
       expect(targetFor(app)?.manualTemperatureHold).toBeUndefined();
     });
 
+    it('holds a manual return to a previously confirmed command', async () => {
+      const app = await startHoldPolicy();
+      await app.deviceManager!.requestTemperatureTarget(deviceId, 18);
+      await emitCapability(deviceId, 'target_temperature', 18);
+      await emitCapability(deviceId, 'target_temperature', 25);
+      await emitCapability(deviceId, 'target_temperature', 18);
+
+      expect(await rebuildWithPower(app, 1000)).toMatchObject({
+        plannedTarget: 18, manualTemperatureHold: { targetC: 18 },
+      });
+      expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 23.5 } });
+    });
+
     it('releases when the operating mode changes', async () => {
       const app = await startHoldPolicy();
       await rebuildWithPower(app, 1000);
@@ -351,7 +365,7 @@ describe('external temperature changes reach the mode through observation', () =
     });
   });
 
-  it('never adopts a delayed echo of its own temperature write', async () => {
+  it('does not adopt the first untagged report matching its own temperature write', async () => {
     const app = await start('update_mode');
     await app.deviceManager!.requestTemperatureTarget(deviceId, 18);
     await vi.advanceTimersByTimeAsync(6000);
@@ -359,5 +373,97 @@ describe('external temperature changes reach the mode through observation', () =
     expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 23.5 } });
     emitDeviceUpdate(update(22));
     expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 22 } });
+    await emitCapability(deviceId, 'target_temperature', 18);
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 18 } });
+  });
+
+  it('saves a half-degree nudge on a half-step device following a PELS write', async () => {
+    const app = await start('update_mode');
+    emitDeviceUpdate(update(23.5, { step: 0.5 }));
+    await app.deviceManager!.requestTemperatureTarget(deviceId, 25);
+
+    await emitCapability(deviceId, 'target_temperature', 24.5);
+
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 24.5 } });
+  });
+
+  it('uses the declared half-degree step when display precision shows whole degrees', async () => {
+    const app = await start('update_mode');
+    emitDeviceUpdate(update(23.5, { step: 0.5, decimals: 0 }));
+    await app.deviceManager!.requestTemperatureTarget(deviceId, 24.5);
+
+    await emitCapability(deviceId, 'target_temperature', 25);
+
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 25 } });
+  });
+
+  it('keeps the saved target when the first answer rounds an off-grid write to whole degrees', async () => {
+    const app = await start('update_mode');
+    emitDeviceUpdate(update(23, { decimals: 0 }));
+    const put = vi.spyOn(mockHomeyInstance.api, 'put');
+    await app.deviceManager!.requestTemperatureTarget(deviceId, 20.5);
+    expect(put).toHaveBeenCalledWith(
+      `manager/devices/device/${deviceId}/capability/target_temperature`, pelsCapabilityWrite(20.5),
+    );
+
+    await emitCapability(deviceId, 'target_temperature', 21);
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 23 } });
+    await emitCapability(deviceId, 'target_temperature', 20);
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 20 } });
+  });
+
+  it('adopts the commanded value after expiry when an earlier poll only saw the old setpoint', async () => {
+    const app = await start('update_mode');
+    const heater = mockHomeyInstance.drivers.getDrivers().driverA!.getDevices()[0]!;
+    await app.deviceManager!.requestTemperatureTarget(deviceId, 18);
+    // Simulate Homey's read cache still holding the previous value at its original source time.
+    vi.setSystemTime(Date.now() - 1000);
+    heater.setApiCapabilityValue('target_temperature', 23.5);
+    vi.setSystemTime(Date.now() + 1000 + CONTROL_COMMAND_CONFIRMATION_MS);
+
+    await app.deviceManager!.refreshSnapshot({ meterDeviceIds: [], targetedRefresh: true });
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 23.5 } });
+    await emitCapability(deviceId, 'target_temperature', 18);
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 18 } });
+  });
+
+  it('accepts a manual pull dated before delivery of an older bundled update', async () => {
+    const app = await start('update_mode');
+    const heater = mockHomeyInstance.drivers.getDrivers().driverA!.getDevices()[0]!;
+    const olderUpdate = update(23.5);
+    vi.setSystemTime(Date.now() + 1);
+    await app.deviceManager!.requestTemperatureTarget(deviceId, 18);
+    vi.setSystemTime(Date.now() + 1);
+    heater.setApiCapabilityValue('target_temperature', 25);
+    vi.setSystemTime(Date.now() + 1);
+    emitDeviceUpdate(olderUpdate);
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 23.5 } });
+
+    await app.deviceManager!.refreshSnapshot({ meterDeviceIds: [], targetedRefresh: true });
+
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 25 } });
+  });
+
+  it.each([false, true])('adopts a refresh-first setpoint exactly once (targeted=%s) and fences the old value', async (targetedRefresh) => {
+    const app = await start('update_mode');
+    const heater = mockHomeyInstance.drivers.getDrivers().driverA!.getDevices()[0]!;
+    const put = vi.spyOn(mockHomeyInstance.api, 'put');
+    const set = vi.spyOn(mockHomeyInstance.settings, 'set');
+    const rebuild = vi.spyOn(app.planService!, 'rebuildPlanFromCache');
+    const olderRead = update(23.5);
+    vi.setSystemTime(Date.now() + 1);
+    heater.setApiCapabilityValue('target_temperature', 25);
+
+    await app.deviceManager!.refreshSnapshot({ targetedRefresh, meterDeviceIds: [] });
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 25 } });
+    await emitCapability(deviceId, 'target_temperature', 25);
+    emitDeviceUpdate(olderRead);
+
+    expect(set.mock.calls.filter(([key]) => key === 'mode_device_targets')).toHaveLength(1);
+    expect(await buildDeviceActuator(app)!.apply({
+      kind: 'target', target: 'temperature', purpose: 'plan', deviceId, value: 23.5,
+    })).toEqual({ requested: false });
+    expect(rebuild).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
   });
 });

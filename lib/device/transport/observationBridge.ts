@@ -1,4 +1,11 @@
-import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
+import type { HomeyDeviceLike } from '../../utils/types';
+import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
+import {
+  diffTemperatureTarget, readTemperatureTargetReport, TARGET_TEMPERATURE_CAPABILITY_ID,
+  type TemperatureTargetReport,
+} from './temperatureObservation';
+import { buildCapabilityObservationKey, type CapabilityObservation } from './observationState';
+import { recordCapabilityObservation } from './observationRecord';
 import { projectObservedState } from '../observedStateProjection';
 import { TransportObservationState } from './transportObservationState';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
@@ -38,7 +45,7 @@ export class ObservationBridge {
 
   /** Admission withdrew the device; no fabricated observation replaces it. */
   dispatchStateRemoved(deviceId: string): void {
-    this.temperatureAdjustments.forgetTimedOutCommand(deviceId);
+    this.temperatureAdjustments.forgetDevice(deviceId);
     this.dispatchStateChanged({
       source: 'device_update', deviceId, removed: true, ...this.nextCursor(deviceId),
     });
@@ -54,7 +61,11 @@ export class ObservationBridge {
     });
   }
 
-  dispatchStateRefresh(snapshot: readonly TargetDeviceSnapshot[]): void {
+  dispatchStateRefresh(
+    snapshot: readonly TransportDeviceSnapshot[],
+    previous: ReadonlyMap<string, TransportDeviceSnapshot>,
+    acceptedReads: readonly HomeyDeviceLike[],
+  ): void {
     this.temperatureAdjustments.retainDevices(new Set(snapshot.map((device) => device.id)));
     const observedAtMs = Date.now();
     const event: ObservedStateRefreshEvent = {
@@ -68,14 +79,63 @@ export class ObservationBridge {
       }),
     };
     this.dispatcher.observedStateRefresh(event);
+    const readsById = new Map(acceptedReads.map((read) => [read.id, read]));
+    for (const device of snapshot) {
+      const before = previous.get(device.id);
+      if (before === device || !device.temperature) continue;
+      const report = this.dispatchReadTemperatureReport(
+        before, device, readsById.get(device.id), this.retainedTemperatureTarget(device.id), 'snapshot_refresh',
+      );
+      if (!before?.temperature || !report?.changed) continue;
+      this.emitControlStateChanged({
+        deviceId: device.id,
+        name: device.name,
+        pelsEcho: false,
+        changes: [diffTemperatureTarget(before.temperature.target.value, report.target)],
+      });
+    }
+  }
+
+  retainedTemperatureTarget(deviceId: string): CapabilityObservation | undefined {
+    return this.state.getObservationState().capabilityObservations.get(
+      buildCapabilityObservationKey(deviceId, TARGET_TEMPERATURE_CAPABILITY_ID),
+    );
+  }
+
+  dispatchReadTemperatureReport(
+    previous: TransportDeviceSnapshot | undefined,
+    current: TransportDeviceSnapshot,
+    read: HomeyDeviceLike | undefined,
+    retained: CapabilityObservation | undefined,
+    source: 'snapshot_refresh' | 'device_update',
+  ): TemperatureTargetReport | undefined {
+    const report = readTemperatureTargetReport(previous, current, read?.capabilitiesObj.target_temperature, retained);
+    if (!report) return undefined;
+    // Preserve the accepted source date so an older whole-device frame cannot
+    // overwrite this setpoint or be adopted on its next delivery.
+    recordCapabilityObservation({
+      state: this.state.getObservationState(), latestSnapshot: [],
+      deviceId: current.id, capabilityId: TARGET_TEMPERATURE_CAPABILITY_ID, value: report.target.value,
+      source, observedAt: report.reportedAtMs, countsTowardDeviceFreshness: false,
+    });
+    this.dispatchTemperatureReport(current.id, report);
+    return report;
+  }
+
+  dispatchLiveTemperatureReport(snapshot: TransportDeviceSnapshot, reportedAtMs: number, changed: boolean): void {
+    const target = snapshot.temperature?.target;
+    if (!target) return;
+    this.dispatchTemperatureReport(snapshot.id, {
+      target, reportedAtMs, changed, grid: snapshot.temperatureReportGrid,
+    });
+  }
+
+  private dispatchTemperatureReport(deviceId: string, report: TemperatureTargetReport): void {
+    const adjustment = this.temperatureAdjustments.observe(deviceId, report, Date.now());
+    if (adjustment) this.dispatcher.externalTemperatureAdjusted(adjustment);
   }
 
   dispatchControlStateChanged(event: ObservedControlStateChangedEvent): void {
-    const adjustment = this.temperatureAdjustments.observeControlChange(
-      this.snapshotStore.getSnapshotByDeviceId(event.deviceId),
-      event,
-    );
-    if (adjustment) this.dispatcher.externalTemperatureAdjusted(adjustment);
     this.dispatcher.observedControlStateChanged(event);
   }
 

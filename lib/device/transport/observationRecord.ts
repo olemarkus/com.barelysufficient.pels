@@ -1,4 +1,5 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
+import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
 import {
     EV_SOC_NATIVE_CAPABILITY_IDS,
     isStateOfChargeCapabilityId,
@@ -43,6 +44,9 @@ export function recordLocalWriteObservation(params: {
         capabilityId,
         value,
     };
+    // A setpoint write is evidence of intent. Only an echo or device report
+    // can change the target baseline used for adoption.
+    if (capabilityId === TARGET_TEMPERATURE_CAPABILITY_ID) return;
     recordCapabilityObservation({
         state,
         latestSnapshot,
