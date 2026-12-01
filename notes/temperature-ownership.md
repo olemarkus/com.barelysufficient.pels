@@ -70,9 +70,10 @@ PELS records normalized commands before sending them, including attempts with
 an uncertain outcome. An exact Homey transaction echo identifies the write.
 Drivers can also publish independently with their own transaction, so an
 unanswered command can match a device report within the control confirmation
-window. The first report or exact transaction echo closes that fallback. A different value can count
-as an answer only when an off-grid command could round to that value on the
-device's declared grid. Display precision is a hint when the capability has no
+window. A matching report or exact transaction echo closes that command's
+fallback. An unrelated report closes the fallbacks it could have answered.
+A different value can count as an answer only when an off-grid command could
+round to that value on the device's declared grid. Display precision is a hint when the capability has no
 explicit step. An untagged report outside the window has no command attribution.
 A driver that repeats a rounded value after an intervening acknowledged
 different value produces a new change without attribution to the earlier write.

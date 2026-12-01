@@ -78,8 +78,7 @@ export class TemperatureAdjustmentObserver {
   observeEcho(deviceId: string, transactionId: string, atMs: number): void {
     const commands = this.commands.get(deviceId);
     if (commands) {
-      const awaiting = commands.latest.write.transactionId === transactionId
-        ? [] : commands.awaiting.filter((command) => command.write.transactionId !== transactionId);
+      const awaiting = commands.awaiting.filter((command) => command.write.transactionId !== transactionId);
       this.commands.set(deviceId, { ...commands, awaiting });
     }
     const attempt = this.recentTimeouts(deviceId, atMs).find(
@@ -119,16 +118,16 @@ export class TemperatureAdjustmentObserver {
       const exact = eligible.find((command) => command.value === value);
       const latest = eligible[0];
       const rounded = latest === commands.latest && isRoundedAnswer(latest.value, report);
-      // An older exact reply consumes only that command. Otherwise the
-      // report ends fallback for every write it could have answered.
-      const olderAnswer = exact !== undefined && exact !== commands.latest;
+      const answer = exact ?? (rounded ? latest : undefined);
+      // An answer settles one write. An unrelated change ends fallback for
+      // the commands it could have answered.
       this.commands.set(deviceId, {
         ...commands,
-        awaiting: awaiting.filter((command) => (
-          olderAnswer ? command !== exact : command.write.sentAtMs > report.reportedAtMs
-        )),
+        awaiting: answer
+          ? awaiting.filter((command) => command !== answer)
+          : awaiting.filter((command) => command.write.sentAtMs > report.reportedAtMs),
       });
-      if (exact || rounded) return undefined;
+      if (answer) return undefined;
     }
     return report.changed ? { deviceId, temperature: report.target.value, observedAtMs } : undefined;
   }
