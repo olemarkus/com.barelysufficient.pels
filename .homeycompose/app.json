@@ -1,6 +1,6 @@
 {
   "id": "com.barelysufficient.pels",
-  "version": "3.53.8",
+  "version": "3.53.9",
   "compatibility": ">=12.4.0",
   "sdk": 3,
   "platforms": [
