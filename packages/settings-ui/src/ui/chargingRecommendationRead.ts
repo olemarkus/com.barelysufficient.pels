@@ -1,16 +1,23 @@
+import type { ChargingAccessStatus, ChargingCurrentRead } from '../../../contracts/src/chargingControl.ts';
 import { chargingRecommendations } from './chargingRecommendations.ts';
 import { isReportBackCardForUnroutedCharger, loadChargingSetup } from './chargingSetupFacts.ts';
 import type { SettingsUiDeviceDetailItem } from './deviceUtils.ts';
+import { resolveRefusedHomeyApiKeyRecommendations } from './homeyApiKeyRecommendation.ts';
 import { resolveAutomaticChargingControlRecommendations, type SetupRecommendation } from './recommendationsModel.ts';
-import { state } from './state.ts';
+import { resolveManagedState, state } from './state.ts';
 
 let currentChargingRecommendations: SetupRecommendation[] = [];
+let currentChargingRead: { devices: ChargingCurrentRead[]; access: ChargingAccessStatus } | null = null;
 let chargingReadGeneration = 0;
 let chargingReadAt = 0;
 let chargingStatus: 'loading' | 'resolved' | 'unavailable' = 'loading';
+// A managed battery on the Homey API key needs the same read for the key's state.
+const keyBatteries = (): SettingsUiDeviceDetailItem[] => state.latestDevices.filter((device) => (
+  device.batteryUsesHomeyApiKey && resolveManagedState(device.id)
+));
 const needsChargingRead = (): boolean => state.latestDevices.some((device) => (
   device.isEvCharger && state.managedMap[device.id] === true
-));
+)) || keyBatteries().length > 0;
 export async function loadChargingRecommendations(onChange: () => void, force = false): Promise<void> {
   if (!needsChargingRead()) return;
   if (!force && Date.now() - chargingReadAt < 30_000) return;
@@ -20,6 +27,7 @@ export async function loadChargingRecommendations(onChange: () => void, force = 
     const { devices, access } = await loadChargingSetup();
     if (generation !== chargingReadGeneration) return;
     chargingStatus = 'resolved';
+    currentChargingRead = { devices, access };
     currentChargingRecommendations = chargingRecommendations(devices, access);
     onChange();
   } catch {
@@ -35,6 +43,16 @@ export const chargingRecommendationStatus = () => needsChargingRead() ? charging
 
 export const currentChargingAdvice = (managed: readonly SettingsUiDeviceDetailItem[]): SetupRecommendation[] => {
   const verified = chargingStatus === 'resolved' ? currentChargingRecommendations : [];
+  const advisedChargerIds = new Set(managed.flatMap((device) => (
+    device.automaticPowerControl?.mode === 'automatic' ? [] : [device.id]
+  )));
+  const keyWarning = chargingStatus === 'resolved' && currentChargingRead !== null
+    ? resolveRefusedHomeyApiKeyRecommendations(
+      currentChargingRead.access,
+      currentChargingRead.devices.filter(({ deviceId }) => advisedChargerIds.has(deviceId)),
+      keyBatteries(),
+    )
+    : [];
   const automaticRecommendations = state.devicePowerControlModesLoaded
     ? resolveAutomaticChargingControlRecommendations(managed, state.devicePowerControlModes)
     : [];
@@ -42,6 +60,7 @@ export const currentChargingAdvice = (managed: readonly SettingsUiDeviceDetailIt
     target.kind === 'device-control-model' ? [target.deviceId] : []
   )));
   return [
+    ...keyWarning,
     ...verified.filter(({ id, target }) => target.kind === 'device'
       && managed.some((device) => device.id === target.deviceId
         && device.automaticPowerControl?.mode !== 'automatic')

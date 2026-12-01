@@ -83,3 +83,13 @@ test('a selected Flow on a capability-only charger needs no setup nudge', () => 
   expect(chargingRecommendations([{ ...device, supportsAppAction: false, flowCheck: 'conflict' }],
     { configured: true, state: 'ready' })).toEqual([]);
 });
+test('a charger on a saved key is not asked to add one', () => {
+  const builtIn: ChargingCurrentRead = { ...device, setup: { method: 'built_in', confirmation: 'single_charger' },
+    currentRoute: 'built_in' };
+  for (const state of ['not_checked', 'permission_denied', 'unavailable'] as const) {
+    expect(chargingRecommendations([builtIn], { configured: true, state })).toEqual([]);
+  }
+  const [unrouted] = chargingRecommendations([device], { configured: true, state: 'ready' });
+  expect(unrouted?.body).toBe('Nothing changes the charging current of this device yet. '
+    + 'Choose built-in control on its device page.');
+});
