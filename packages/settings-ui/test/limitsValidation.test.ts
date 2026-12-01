@@ -5,6 +5,7 @@
 
 import { resolvePowerLimitSettings } from '../../shared-domain/src/settings/powerLimits';
 import type { SettingsUiCapacityPeak } from '../../contracts/src/settingsUi/power.ts';
+import { MARGIN_NOT_BELOW_LIMIT_MESSAGE } from '../src/ui/powerLimitControls.ts';
 
 const LIMITS_FORM_TEMPLATE = [
   '<form id="settings-limits-form">',
@@ -411,7 +412,7 @@ describe('Limits & safety inline validation', () => {
     enabled.selected = true;
     dom.limit.value = '8';
     dom.margin.value = '10';
-    await expect(capacity.saveSettingsLimitsSettings()).rejects.toThrow(capacity.MARGIN_NOT_BELOW_LIMIT_MESSAGE);
+    await expect(capacity.saveSettingsLimitsSettings()).rejects.toThrow(MARGIN_NOT_BELOW_LIMIT_MESSAGE);
     expect(enabled.selected).toBe(false);
     expect(dom.margin.value).toBe('10');
   });
@@ -460,7 +461,7 @@ describe('Limits & safety inline validation', () => {
     capacity.refreshLimitsValidationHints();
 
     expect(dom.alert.hidden).toBe(false);
-    expect(dom.alert.textContent).toBe(capacity.MARGIN_NOT_BELOW_LIMIT_MESSAGE);
+    expect(dom.alert.textContent).toBe(MARGIN_NOT_BELOW_LIMIT_MESSAGE);
   });
 
   it('treats margin equal to the peak demand target as invalid', async () => {
@@ -472,7 +473,7 @@ describe('Limits & safety inline validation', () => {
     capacity.refreshLimitsValidationHints();
 
     expect(dom.alert.hidden).toBe(false);
-    expect(dom.alert.textContent).toBe(capacity.MARGIN_NOT_BELOW_LIMIT_MESSAGE);
+    expect(dom.alert.textContent).toBe(MARGIN_NOT_BELOW_LIMIT_MESSAGE);
   });
 
   it('hides the alert once the margin is below the peak demand target', async () => {
@@ -508,12 +509,12 @@ describe('Limits & safety inline validation', () => {
     dom.margin.value = '10';
 
     await expect(capacity.saveSettingsLimitsSettings()).rejects.toThrow(
-      capacity.MARGIN_NOT_BELOW_LIMIT_MESSAGE,
+      MARGIN_NOT_BELOW_LIMIT_MESSAGE,
     );
 
     expect(setSetting).not.toHaveBeenCalled();
     expect(dom.alert.hidden).toBe(false);
-    expect(dom.alert.textContent).toBe(capacity.MARGIN_NOT_BELOW_LIMIT_MESSAGE);
+    expect(dom.alert.textContent).toBe(MARGIN_NOT_BELOW_LIMIT_MESSAGE);
   });
 
   it('clears the alert after loadCapacitySettings restores persisted values', async () => {
