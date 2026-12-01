@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveEaseeSwitchWrite } from '../../lib/device/easee/switch';
+import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
+import { partialDouble } from '../helpers/partialDouble';
 import { EaseeChargingSession } from '../../lib/device/easee/session';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
@@ -31,6 +34,18 @@ describe('Easee charging-session observations', () => {
     expect(second.controls({ id: 'charger', capabilities: [] })).toBe(false);
     first.retainDevices([], 'complete', Date.now());
     expect(first.controls({ id: 'charger', capabilities: [] })).toBe(false);
+  });
+
+  it.each([undefined, device('Paused', 1)])('refuses a shared resume without a valid member ceiling', (raw) => {
+    const snapshot = partialDouble<TransportDeviceSnapshot>({
+      evChargingState: 'plugged_in_paused',
+      controlAdapter: {
+        kind: 'capability_adapter', activationEnabled: false, activationRequired: false,
+        chargingInstallation: { id: 'circuit', mainId: 'master', memberIds: ['master', 'charger'] },
+      },
+    });
+    expect(() => resolveEaseeSwitchWrite(snapshot, true, raw))
+      .toThrow('Easee charger current limit is unavailable for resuming charging.');
   });
 
   it('rejects inventory started before a newer circuit-role observation', () => {

@@ -54,7 +54,10 @@ export type ChargingCurrentBinding = {
   actionCurrentCeilingA?: number;
   actionId: string;
   additionalFlowWrites?: readonly string[];
-  /** A capability controlled only on a verified shared circuit, with its physical range. */
+  /**
+   * Per-device capability geometry for a shared-circuit route.
+   * The inventory session separately verifies membership and selects the main.
+   */
   sharedCircuit?: { kind: 'unavailable' } | { kind: 'available'; maxA: number; wattsPerAmp: number };
   appUri: string;
   /** What one current command reaches: a car, a whole installation, or this charger alone. */

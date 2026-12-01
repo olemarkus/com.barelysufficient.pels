@@ -100,7 +100,12 @@ const NOTHING: EaseeSwitchWrite = { kind: 'none' };
  * control the charger's current is read from there, since the snapshot carries
  * no native step for a charger PELS does not step itself.
  */
-export function resolveEaseeSwitchWrite(snapshot: TransportDeviceSnapshot, desired: boolean): EaseeSwitchWrite {
+export function resolveEaseeSwitchWrite(
+  snapshot: TransportDeviceSnapshot, desired: boolean, device?: HomeyDeviceLike,
+): EaseeSwitchWrite {
+  if (desired && snapshot.controlAdapter?.chargingInstallation && !needsStart(snapshot)) {
+    return reopenSharedCharger(device);
+  }
   if (isEaseeUnderBuiltInControl(snapshot)) {
     if (!desired) return PAUSE;
     return needsStart(snapshot) ? SWITCH : resume(snapshot);
@@ -111,11 +116,9 @@ export function resolveEaseeSwitchWrite(snapshot: TransportDeviceSnapshot, desir
 export function recoverEaseeSwitchWrite(
   snapshot: TransportDeviceSnapshot, device: HomeyDeviceLike, desired: boolean,
 ): EaseeSwitchWrite {
-  if (snapshot.controlAdapter?.chargingInstallation && desired && !needsStart(snapshot)) {
-    return reopenSharedCharger(device);
-  }
-  if (isEaseeUnderBuiltInControl(snapshot) || !desired || snapshot.evChargingState !== 'plugged_in_paused') {
-    return resolveEaseeSwitchWrite(snapshot, desired);
+  if (snapshot.controlAdapter?.chargingInstallation || isEaseeUnderBuiltInControl(snapshot)
+    || !desired || snapshot.evChargingState !== 'plugged_in_paused') {
+    return resolveEaseeSwitchWrite(snapshot, desired, device);
   }
   const capabilityObj = getCapabilityObj(device);
   if (!isEaseeChargerCurrentCandidate(device, capabilityObj)) return SWITCH;
@@ -123,11 +126,11 @@ export function recoverEaseeSwitchWrite(
   return currentA !== undefined && !holdsChargingCurrent(currentA) ? resume(snapshot) : SWITCH;
 }
 
-function reopenSharedCharger(device: HomeyDeviceLike): EaseeSwitchWrite {
+function reopenSharedCharger(device: HomeyDeviceLike | undefined): EaseeSwitchWrite {
   // The circuit sets the available current. Reopen this charger up to its own
   // hardware limit so a 6 A resume does not cap the car for the whole session.
-  const value = easeeMemberCurrentCeiling(device);
-  if (value === undefined) return NOTHING;
+  const value = device && easeeMemberCurrentCeiling(device);
+  if (value === undefined) throw new Error('Easee charger current limit is unavailable for resuming charging.');
   return { kind: 'current', write: { capabilityId: EASEE_CHARGER_CURRENT_CAPABILITY_ID, value } };
 }
 
