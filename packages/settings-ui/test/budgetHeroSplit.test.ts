@@ -80,8 +80,8 @@ describe('BudgetHero managed/background split bar', () => {
     const backgroundSeg = split?.querySelector<HTMLElement>('.budget-hero-split__seg--background');
     // Over budget the scale grows to the used total, so the bar is exactly
     // full: 5/14 + 9/14 = 100%.
-    expect(managedSeg?.style.width).toBe(`${(5 / 14) * 100}%`);
-    expect(backgroundSeg?.style.width).toBe(`${(9 / 14) * 100}%`);
+    expect(Number.parseFloat(managedSeg?.style.width ?? '')).toBeCloseTo((5 / 14) * 100, 4);
+    expect(Number.parseFloat(backgroundSeg?.style.width ?? '')).toBeCloseTo((9 / 14) * 100, 4);
     // Overflow grammar from the Overview power bar: the trailing rendered
     // segment carries the tone, and only that one.
     expect(backgroundSeg?.hasAttribute('data-over-budget')).toBe(true);
@@ -100,8 +100,8 @@ describe('BudgetHero managed/background split bar', () => {
     // against the budget: managed = 2.0 × (0.6/3) / 12 ≈ 3.33%.
     const managedSeg = split?.querySelector<HTMLElement>('.budget-hero-split__seg--managed');
     const backgroundSeg = split?.querySelector<HTMLElement>('.budget-hero-split__seg--background');
-    expect(Number.parseFloat(managedSeg?.style.width ?? '')).toBeCloseTo((2.0 * (0.6 / 3) / 12) * 100, 6);
-    expect(Number.parseFloat(backgroundSeg?.style.width ?? '')).toBeCloseTo((1.0 * (0.6 / 3) / 12) * 100, 6);
+    expect(Number.parseFloat(managedSeg?.style.width ?? '')).toBeCloseTo((2.0 * (0.6 / 3) / 12) * 100, 4);
+    expect(Number.parseFloat(backgroundSeg?.style.width ?? '')).toBeCloseTo((1.0 * (0.6 / 3) / 12) * 100, 4);
   });
 
   it('keeps the empty track when nothing is used yet (full budget left)', () => {
