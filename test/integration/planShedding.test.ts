@@ -4072,6 +4072,35 @@ describe('buildSheddingPlan', () => {
     expect(capture.findEvents('plan_shed_candidates_skipped')).toEqual([]);
   });
 
+  it('offers no on/off cut for a no-off-step device that refused its stop', async () => {
+    const state = createPlanEngineState();
+    const heater = buildDevice({
+      id: 'heater', name: 'Connected 300', controllable: true, controlModel: 'stepped_load',
+      selectedStepId: 'low', desiredStepId: 'low', currentDrawKw: 1.25,
+      commandableNow: false, commandabilityReason: 'binary_command_refused',
+      steppedLoadProfile: { steps: [{ id: 'low', planningPowerW: 1250 }, { id: 'max', planningPowerW: 3000 }] },
+    });
+    const backup = buildDevice({ id: 'backup', name: 'Backup', controllable: true, currentDrawKw: 1 });
+
+    const result = await buildSheddingPlanForSpec(
+      ...cycleArgs({
+        devices: [heater, backup],
+        total: 5.566, softLimit: 4.727, capacitySoftLimit: 4.727, headroomRaw: -0.839, headroom: -0.839,
+        softLimitSource: 'capacity',
+      }),
+      state,
+      {
+        ...sheddingWiring(state),
+        capacityGuard: capacityGuardSpy(),
+        shortfallThresholdKw: 5.04,
+        powerTracker: { lastTimestamp: 2002, lastPowerW: 5_566 } as PowerTrackerState,
+        getShedBehavior: () => ({ action: 'turn_off' }),
+      },
+    );
+
+    expect([...result.shedSet]).toEqual(['backup']);
+  });
+
   it('sheds a set_step device at a deeper rung when its adjacent rung prices at zero', async () => {
     const state = createPlanEngineState();
 

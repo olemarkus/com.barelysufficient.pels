@@ -23,6 +23,7 @@ import {
   type TemperatureShedCandidate,
 } from './types';
 import { temperatureSetpointsFor } from '../planTemperatureSetpoints';
+import { isWaitingAfterRefusal } from '../admission/binaryCommandReachability';
 import type { TemperatureSetpointsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
 
 export function buildBinaryCandidate(
@@ -47,7 +48,7 @@ export function buildBinaryCandidate(
   // The device refused PELS's last stop. Until its backoff ends it is no lever:
   // offering it again would send another stop it will refuse, and bank relief
   // that keeps the shortfall from opening (`admission/binaryCommandReachability.ts`).
-  if (!device.commandableNow && device.commandabilityReason === 'binary_command_refused') {
+  if (isWaitingAfterRefusal(device)) {
     recorder?.record(device, 'binary_command_refused');
     return null;
   }

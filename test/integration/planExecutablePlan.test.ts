@@ -446,6 +446,20 @@ describe('planExecutablePlan', () => {
       expect(hasExecutableShedDevices(plan, buildExecutablePlan(plan))).toBe(false);
     });
 
+    it('keeps a hold on a device that refused its stop without sending the stop again', () => {
+      // A surplus hold re-adds the device after shedding; while it waits out
+      // its refusal backoff, the hold stands and no OFF reaches the executor.
+      const held = buildPlanDevice({
+        id: 'socket', plannedState: 'shed', surplusOnly: true, currentState: 'on', currentOn: true,
+        reason: { code: PLAN_REASON_CODES.awaitingSolarSurplus },
+      });
+      const refused = { ...held, commandableNow: false, commandabilityReason: 'binary_command_refused' as const };
+      expect(buildExecutablePlan(planWithDevices([held])).devices[0]?.binary).toMatchObject({ desiredOn: false });
+      const plan = planWithDevices([refused]);
+      expect(plan.devices[0]?.plannedState).toBe('shed');
+      expect(buildExecutablePlan(plan).devices[0]).not.toHaveProperty('binary');
+    });
+
     it('does NOT count a "Run on solar surplus" hold as capacity-shed posture', () => {
       // A dump load merely waiting for export is an opt-in posture, not capacity
       // pressure — it must not bound unrelated stepped restores at their lowest step.
