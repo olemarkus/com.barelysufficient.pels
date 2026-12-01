@@ -9,7 +9,7 @@ import {
   syncMonthlyQuarterPeak,
   validatePowerLimitSettings,
 } from './powerLimitControls.ts';
-export { MARGIN_NOT_BELOW_LIMIT_MESSAGE, refreshLimitsValidationHints } from './powerLimitControls.ts';
+export { refreshLimitsValidationHints } from './powerLimitControls.ts';
 export { isGridImportLimitIncomplete, refreshPowerLimitControls } from './powerLimitControls.ts';
 import { syncSettingsHubChips } from './settingsHubChips.ts';
 import { readMainFuseForm, syncMainFuseControls } from './mainFuseControls.ts';
