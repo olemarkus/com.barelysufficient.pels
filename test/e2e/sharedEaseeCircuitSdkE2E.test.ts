@@ -106,7 +106,7 @@ async function boot(flowCard?: string, grid: Grid = 'TN_3_PHASE') {
   if (!flowCard) await saveSharedControl();
   else await expect(saveSharedControl()).rejects.toThrow('Remove the current-setting Flow action');
   return {
-    writes, member,
+    writes, master, member,
     setBackground: (watts: number) => { backgroundW = watts; },
     setPartialInventory: () => { partialInventory = true; },
   };
@@ -172,6 +172,22 @@ describe('shared Easee circuit at the Homey boundary', () => {
       .every((write) => write.id === MASTER && write.amps >= 6 && write.amps <= AMPS)).toBe(true);
     sim.setBackground(1000);
     await until(() => sim.writes.some((write) => write.id === MEMBER && write.capability === CHARGER && write.amps === 32));
+  });
+
+  it('keeps a lone charger off the shared route despite its saved shared setup', async () => {
+    const sim = await boot();
+    const start = sim.writes.length;
+    setMockDrivers({ chargers: new MockDriver('chargers', [sim.master]) });
+    await api.ui_refresh_devices({ homey: homey() });
+    sim.setBackground(19_500);
+    await advance(120);
+
+    const { devices } = await api.ui_devices({ homey: homey() });
+    const master = devices.find((device) => device.id === MASTER);
+    expect(master).toBeDefined();
+    expect(master?.controlAdapter?.chargingInstallation).toBeUndefined();
+    expect(await api.ui_charging_current({ homey: homey() })).toEqual([]);
+    expect(sim.writes.slice(start).some((write) => write.capability === CIRCUIT)).toBe(false);
   });
 
   it('stops writing circuit current when a member loses its standing grant', async () => {
