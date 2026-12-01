@@ -444,6 +444,27 @@ describe('external temperature changes reach the mode through observation', () =
     expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 25 } });
   });
 
+  it.each(['live report', 'transaction echo'] as const)('keeps an unchanged %s over an older conflicting read', async (source) => {
+    const app = await start('update_mode');
+    const heater = mockHomeyInstance.drivers.getDrivers().driverA!.getDevices()[0]!;
+    vi.setSystemTime(Date.now() + 1);
+    heater.setApiCapabilityValue('target_temperature', 18);
+    vi.setSystemTime(Date.now() + 1);
+    if (source === 'transaction echo') {
+      const put = vi.spyOn(mockHomeyInstance.api, 'put').mockResolvedValue(undefined);
+      await app.deviceManager!.requestTemperatureTarget(deviceId, 23.5);
+      const transactionId = ownWriteTransactionId(put, deviceId, 'target_temperature');
+      await emitCapability(deviceId, 'target_temperature', 23.5, transactionId);
+    } else {
+      await emitCapability(deviceId, 'target_temperature', 23.5);
+    }
+
+    await app.deviceManager!.refreshSnapshot({ targetedRefresh: true, meterDeviceIds: [] });
+
+    expect(app.deviceManager!.getSnapshotByDeviceId(deviceId)?.targets[0]?.value).toBe(23.5);
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 23.5 } });
+  });
+
   it.each([false, true])('adopts a refresh-first setpoint exactly once (targeted=%s) and fences the old value', async (targetedRefresh) => {
     const app = await start('update_mode');
     const heater = mockHomeyInstance.drivers.getDrivers().driverA!.getDevices()[0]!;

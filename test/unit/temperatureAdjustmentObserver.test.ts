@@ -72,6 +72,26 @@ describe('external temperature attribution', () => {
     expect(observer.observe(deviceId, report(18, 2_200), 2_200)?.temperature).toBe(18);
   });
 
+  it.each(['echo', 'report'] as const)('leaves an older write pending when the latest is answered by %s', (source) => {
+    const observer = new TemperatureAdjustmentObserver();
+    send(observer, 18, 0, 'earlier');
+    send(observer, 23, 1_000, 'latest');
+    if (source === 'echo') observer.observeEcho(deviceId, 'latest', 2_000);
+    else expect(observer.observe(deviceId, report(23, 2_000), 2_000)).toBeUndefined();
+
+    expect(observer.observe(deviceId, report(18, 2_100), 2_100)).toBeUndefined();
+    expect(observer.observe(deviceId, report(24, 2_200), 2_200)?.temperature).toBe(24);
+    expect(observer.observe(deviceId, report(18, 2_300), 2_300)?.temperature).toBe(18);
+  });
+
+  it('attributes a shared rounded answer to the newest eligible command only', () => {
+    const observer = new TemperatureAdjustmentObserver();
+    send(observer, 20.4, 0);
+    send(observer, 20.6, 1_000);
+    expect(observer.observe(deviceId, report(21, 2_000, 1), 2_000)).toBeUndefined();
+    expect(observer.observe(deviceId, report(20.4, 2_100), 2_100)).toBeUndefined();
+  });
+
   it('consumes an untagged superseded reply while it is still pending', () => {
     const observer = new TemperatureAdjustmentObserver();
     send(observer, 18, 0);

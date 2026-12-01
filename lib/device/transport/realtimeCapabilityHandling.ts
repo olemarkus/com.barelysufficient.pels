@@ -222,8 +222,9 @@ function handleReconcileCapabilityUpdate(
 
     if (capabilityId === TARGET_TEMPERATURE_CAPABILITY_ID
         && handleTemperatureCapabilityUpdate(ingest, snapshot, value, changes)) {
-        if (!pelsEcho && snapshot.temperature) {
-            ingest.observationBridge.dispatchLiveTemperatureReport(snapshot, Date.now(), false);
+        if (snapshot.temperature) {
+            recordRealtimeObservation(ingest, deviceId, capabilityId, snapshot.temperature.target.value, false);
+            if (!pelsEcho) ingest.observationBridge.dispatchLiveTemperatureReport(snapshot, Date.now(), false);
         }
         return;
     }
