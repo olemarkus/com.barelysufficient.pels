@@ -931,5 +931,8 @@
   },
   "3.53.8": {
     "en": "With a Grid import limit on, PELS now turns stepped devices back up in larger steps instead of one step at a time. Wallbox chargers confirm a charging step from their configured current, Alfen Pro-line chargers tell their own automatic pauses apart, a Smappee EV Wall shows its state from the first connector report, and a Zinvolt battery is handed back again after a zero setpoint.\n\nThe battery switch is now called Let PELS control this battery. A room sensor shows when its temperature last changed, and setup shows Dutch homes what PELS can do for them."
+  },
+  "3.53.9": {
+    "en": "Easee chargers that share a circuit now have their current controlled through the master charger, and PELS reports it clearly when a shared charger cannot be resumed because its current limit is unknown. PELS can now read the charge limit configured for an EV in supported Homey car apps.\n\nWhen the Grid import limit causes pressure, PELS now shows which setting caused it."
   }
 }
