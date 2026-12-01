@@ -87,7 +87,11 @@ describe('binary command dispatch', () => {
 
   it('clears pending state and reports failure when transport rejects the semantic command', async () => {
     const failure = new Error('SDK write failed');
+    const failed = vi.fn();
     const { state, transport } = buildTransport(vi.fn(async () => { throw failure; }));
+    transport.pendingBinaryCommandStore = createPendingBinaryCommandStore(
+      state.pendingBinaryCommands, fixedConfirmationWindows, { onDispatchFailed: failed },
+    );
 
     await expect(dispatchBinaryControlDecision({
       decision: {
@@ -97,9 +101,36 @@ describe('binary command dispatch', () => {
     })).resolves.toEqual({ ok: false, reason: 'dispatch_failed' });
 
     expect(state.pendingBinaryCommands['device-1']).toBeUndefined();
+    // The device said no: the reachability owner backs off a refused stop.
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'device-1', desired: false, refused: true,
+    }));
     expect(logs.findEvent('binary_command_failed')).toMatchObject({
       deviceId: 'device-1', desired: false, reasonCode: 'control_request_failed',
     });
+  });
+
+  it('does not call a relay that sent no acknowledgement a refusal', async () => {
+    const failed = vi.fn();
+    const { state, transport } = buildTransport();
+    transport.pendingBinaryCommandStore = createPendingBinaryCommandStore(
+      state.pendingBinaryCommands, fixedConfirmationWindows, { onDispatchFailed: failed },
+    );
+    transport.actuator = {
+      ...transport.actuator,
+      apply: vi.fn(async () => ({
+        requested: true as const, kind: 'binary' as const, acknowledged: false as const, reason: 'zwave_no_ack' as const,
+        err: new Error('TRANSMIT_COMPLETE_NO_ACK'),
+      })),
+    } as unknown as Actuator;
+
+    await expect(dispatchBinaryControlDecision({
+      decision: { deviceId: 'device-1', name: 'Load', desired: false, logContext: 'capacity' },
+      transport,
+    })).resolves.toEqual({ ok: false, reason: 'dispatch_failed' });
+
+    expect(failed).toHaveBeenCalledOnce();
+    expect(failed.mock.calls[0]?.[0]).not.toHaveProperty('refused');
   });
 
   // A timeout is the one rejection that does NOT mean "the command did not

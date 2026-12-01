@@ -42,6 +42,12 @@ export type BinaryCommandLifecycleEvent = {
   binarySwitchGeneration?: number;
   startedAtMs?: number;
   settledAtMs?: number;
+  /**
+   * On a dispatch failure: the transport answered the write with an error, so the
+   * device did not take the command. Absent for a failure the device may not
+   * have seen (a Z-Wave relay that sent no acknowledgement).
+   */
+  refused?: true;
 };
 
 export type BinaryCommandDispatchAcceptedEvent = {

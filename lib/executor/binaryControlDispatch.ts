@@ -148,14 +148,25 @@ export async function dispatchBinaryControlDecision(params: {
     // Everything else is a definite answer from the transport — a rejection, a
     // 4xx/5xx, an actuator that declined. Nothing is in flight, so the entry
     // goes and the next cycle may retry without tripping its own guard.
-    transport.pendingBinaryCommandStore.recordDispatchFailed(decision.deviceId, decision);
-    clearDispatchedCommand(transport.pendingBinaryCommandStore, decision);
-    emitBinaryCommandFailure({
-      decision,
-      err: caughtError,
-    });
-    return { ok: false, reason: 'dispatch_failed' };
+    return recordDispatchFailure(transport, decision, caughtError, 'refused');
   }
+}
+
+/**
+ * A write that did not take. `refused`: the device answered it with an error.
+ * `unacknowledged`: a Z-Wave relay sent no acknowledgement and may still have
+ * switched, so it is not a refusal.
+ */
+function recordDispatchFailure(
+  transport: BinaryControlTransport, decision: IssuedBinaryControlDecision, err: unknown,
+  failure: 'refused' | 'unacknowledged',
+): DispatchBinaryControlResult {
+  transport.pendingBinaryCommandStore.recordDispatchFailed(
+    decision.deviceId, failure === 'refused' ? { ...decision, refused: true } : decision,
+  );
+  clearDispatchedCommand(transport.pendingBinaryCommandStore, decision);
+  emitBinaryCommandFailure({ decision, err });
+  return { ok: false, reason: 'dispatch_failed' };
 }
 
 function handleBinaryOutcome(
@@ -163,7 +174,7 @@ function handleBinaryOutcome(
   outcome: Extract<ActuatorOutcome, { requested: true; kind: 'binary' }>, attempt: RelayShedAttempt | undefined,
 ): DispatchBinaryControlResult {
   if (!outcome.acknowledged && outcome.reason === 'zwave_no_ack') {
-    if (!attempt) throw outcome.err;
+    if (!attempt) return recordDispatchFailure(transport, decision, outcome.err, 'unacknowledged');
     attempt.finish('no_ack', outcome.relayBinding);
     return recordNoAck(transport, decision, outcome.err);
   }

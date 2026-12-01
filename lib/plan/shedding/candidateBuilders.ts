@@ -44,6 +44,13 @@ export function buildBinaryCandidate(
     recorder?.record(device, 'control_not_writable');
     return null;
   }
+  // The device refused PELS's last stop. Until its backoff ends it is no lever:
+  // offering it again would send another stop it will refuse, and bank relief
+  // that keeps the shortfall from opening (`admission/binaryCommandReachability.ts`).
+  if (!device.commandableNow && device.commandabilityReason === 'binary_command_refused') {
+    recorder?.record(device, 'binary_command_refused');
+    return null;
+  }
   const power = device.currentDrawKw;
   if (power <= 0) {
     recorder?.record(device, 'zero_current_draw');

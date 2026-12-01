@@ -32,6 +32,7 @@ export type ShedCandidateSkipReason =
   | 'binary_confirmed_off'
   | 'relay_no_ack_waiting_for_meter'
   | 'control_not_writable'
+  | 'binary_command_refused'
   | 'zero_current_draw'
   | 'already_at_shed_temperature'
   | 'limit_would_add_demand'
