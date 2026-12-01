@@ -61,8 +61,8 @@ export function dispatchRealtimeObservation(
 
 /**
  * Log a realtime control-state change and dispatch it under the report's
- * `cursor`. The log carries `pelsEcho` so a reader can tell PELS's own writes
- * coming back from a change someone else made.
+ * `cursor`. The log's `pelsEcho` records whether Homey returned PELS's exact
+ * transaction id. A driver can publish a command response independently.
  */
 export function dispatchRealtimeDrift(
     ingest: RealtimeIngestService,
@@ -79,6 +79,9 @@ export function dispatchRealtimeDrift(
         changes,
         pelsEcho,
     });
+    if (!pelsEcho && capabilityId === 'target_temperature') {
+        ingest.observationBridge.dispatchLiveTemperatureReport(snapshot, cursor.observedAtMs, true);
+    }
     ingest.observationBridge.dispatchControlStateChanged({
         pelsEcho,
         deviceId: snapshot.id,

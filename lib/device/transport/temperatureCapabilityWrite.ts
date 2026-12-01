@@ -21,7 +21,7 @@ export async function sendWithTemperatureWriteEvidence(
 
   const { transactionId } = write;
   const previousTarget = snapshots.getSnapshotByDeviceId(deviceId)?.temperature?.target.value;
-  const command = temperature.recordCommand(deviceId, requested.value, Date.now());
+  const command = temperature.recordCommand(deviceId, requested.value, write, previousTarget);
   try {
     await runWithContext({ transactionId }, send);
   } catch (error) {
@@ -29,7 +29,7 @@ export async function sendWithTemperatureWriteEvidence(
     if (isHomeyRequestTimeout(error) && typeof targetCommandId === 'string'
       && snapshots.getSnapshotByDeviceId(deviceId) !== undefined) {
       temperature.recordTimeout(
-        deviceId, command, targetCommandId, transactionId, Date.now(), previousTarget !== command.value,
+        deviceId, command, targetCommandId, Date.now(), previousTarget !== command.value,
       );
     }
     throw error;

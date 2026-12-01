@@ -4038,7 +4038,7 @@ describe('DeviceTransport', () => {
             }));
         });
 
-        it('keeps a newer fetched target when it matches a later local write even if an older realtime target exists', async () => {
+        it('keeps a newer report over a stale read that happens to match a subsequent write', async () => {
             vi.useFakeTimers();
             try {
                 vi.setSystemTime(new Date('2026-03-20T06:00:00.000Z'));
@@ -4076,14 +4076,14 @@ describe('DeviceTransport', () => {
                 await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
 
                 expect(deviceManager.getSnapshot()[0]).toEqual(expect.objectContaining({
-                    targets: [expect.objectContaining({ id: 'target_temperature', value: 16 })],
+                    targets: [expect.objectContaining({ id: 'target_temperature', value: 23 })],
                 }));
             } finally {
                 vi.useRealTimers();
             }
         });
 
-        it('preserves a newer target write across a stale snapshot refresh even when snapshot lastUpdated is stale', async () => {
+        it('keeps the observed target when a stale refresh cannot confirm a newer write', async () => {
             vi.useFakeTimers();
             try {
                 vi.setSystemTime(new Date('2026-03-20T06:00:00.000Z'));
@@ -4121,14 +4121,14 @@ describe('DeviceTransport', () => {
 
                 expect(deviceManager.getSnapshot()[0]).toEqual(expect.objectContaining({
                     lastFreshDataMs: new Date('2026-03-20T05:59:30.000Z').getTime(),
-                    targets: [expect.objectContaining({ id: 'target_temperature', value: 16 })],
+                    targets: [expect.objectContaining({ id: 'target_temperature', value: 23 })],
                 }));
             } finally {
                 vi.useRealTimers();
             }
         });
 
-        it('overwrites a stale target observation with a newer local target write during refreshes', async () => {
+        it('accepts a dated device report confirming the newer target write', async () => {
             vi.useFakeTimers();
             try {
                 vi.setSystemTime(new Date('2026-03-20T06:00:00.000Z'));

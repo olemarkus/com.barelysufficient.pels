@@ -31,6 +31,7 @@ import {
   type PeakReadingWindow,
 } from './devicePowerPeak';
 import type { ObservedCapabilityChange } from '../ports/observedStateEvents';
+import { diffTemperatureTarget } from './transport/temperatureObservation';
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
 
@@ -478,12 +479,15 @@ function getControlRelevantRealtimeChanges(
 
   const temperaturePresenceChanged = (previous.temperature === undefined) !== (next.temperature === undefined);
   if (temperaturePresenceChanged) changes.push(resolveTemperaturePresenceChange(previous, next));
+  if (previous.temperature && next.temperature && previous.temperature.target.value !== next.temperature.target.value) {
+    changes.push(diffTemperatureTarget(previous.temperature.target.value, next.temperature.target));
+  }
 
   changes.push(...resolveThermostatModeChanges(previous, next));
 
   const previousTargetsById = new Map(previous.targets.map((target) => [target.id, target]));
   for (const nextTarget of next.targets) {
-    if (temperaturePresenceChanged && nextTarget.id === 'target_temperature') continue;
+    if (nextTarget.id === 'target_temperature') continue;
     const previousTarget = previousTargetsById.get(nextTarget.id);
     if (!previousTarget || previousTarget.value === nextTarget.value) continue;
     changes.push({

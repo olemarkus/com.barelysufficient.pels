@@ -61,20 +61,22 @@ A new `temperature_control_modes` entry overrides the legacy disable boolean for
 that device. Without an entry, the old toggle retains its meaning. The shared key
 owner is `packages/shared-domain/src/settings/temperatureControl.ts`.
 
-Only changed, already-observed, finite target values from the live observation
-path qualify. Initial snapshots and regained temperature facets are not user
-intent. The producer records normalized PELS writes before the SDK call, including
-calls whose outcome fails, since rejection does not prove a device never acted.
-The latest commanded value stays attributable; superseded values remain
-attributable for two minutes after supersession. Matching values are conservatively
-ignored, including a user deliberately choosing that same value. The first other
-value within 15 minutes of PELS's latest write, and less than a degree from it, is
-the device's answer to the write (a heater that only takes whole degrees reports
-21 °C for PELS's 20.5 °C), never the owner's choice. Homey identifies PELS's own
-writes by the transaction id PELS sends with them, but not anyone else's: other
-apps and Flows qualify as external changes too. A superseded echo arriving beyond
-that window cannot be distinguished from a new external adjustment. Command
-attribution is in-memory and starts afresh at boot.
+A changed, already-observed, finite setpoint can be adopted from realtime or
+from an accepted, source-dated device read. Initial snapshots and regained
+temperature facets establish the baseline. A refresh compares against the live
+snapshot at commit so the same value arriving later on realtime is quiet.
+
+PELS records normalized commands before sending them, including attempts with
+an uncertain outcome. An exact Homey transaction echo identifies the write.
+Drivers can also publish independently with their own transaction, so an
+unanswered command can match a device report within the control confirmation
+window. The first report or exact transaction echo closes that fallback. A different value can count
+as an answer only when an off-grid command could round to that value on the
+device's declared grid. Display precision is a hint when the capability has no
+explicit step. An untagged report outside the window has no command attribution.
+A driver that repeats a rounded value after an intervening acknowledged
+different value produces a new change without attribution to the earlier write.
+Other apps and Flows can make external adjustments too.
 
 Ownership/catalog unavailability skips the edit rather than writing another
 home's mode or replacing a partial catalog. Each synchronous edit resolves its

@@ -1,28 +1,21 @@
-import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { ExternalTemperatureAdjustment } from '../../packages/contracts/src/temperatureAdjustment';
-import type { ObservedControlStateChangedEvent } from '../ports/observedStateEvents';
+import type { OwnCapabilityWrite } from './transport/ownCapabilityWrites';
+import type { TemperatureTargetReport } from './transport/temperatureObservation';
 import type { ControlReported } from '../ports/controlContest';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../ports/controlCommandConfirmation';
 import { getLogger } from '../logging/logger';
 
-// Keep superseded commands through the device confirmation window. The latest
-// command remains attributable until another command replaces it, even if its
-// echo arrives much later. An SDK rejection does not prove the write never landed.
-const SUPERSEDED_COMMAND_WINDOW_MS = 120_000;
-// The device's first other setpoint this soon after PELS's latest command, and
-// less than a degree from it, is its answer to the command: a device that only
-// takes whole degrees reports its rounded value on its next poll. As long as
-// PELS's longest target retry wait. A setpoint further off is someone's choice;
-// a device clamping PELS's limit is never adopted anyway, since the owner's
-// mode update skips a device PELS has limited.
-const COMMAND_ANSWER_WINDOW_MS = 15 * 60_000;
-const ROUNDED_ANSWER_MAX_C = 1;
-
-type TemperatureCommand = { value: number; atMs: number; supersededAtMs?: number };
+// A transaction echo identifies the exact write. A driver report may carry its
+// own transaction, so an unanswered command can also match its first setpoint
+// report within the confirmation window. Each match is used once.
+type TemperatureCommand = { value: number; write: OwnCapabilityWrite };
+type TemperatureCommands = {
+  latest: TemperatureCommand;
+  awaiting: readonly TemperatureCommand[];
+};
 type TimedOutCommand = {
   command: TemperatureCommand;
   targetCommandId: string;
-  transactionId: string;
   timedOutAtMs: number;
   awaitingSetpointReport: boolean;
 };
@@ -30,20 +23,20 @@ const logger = getLogger('device/temperature');
 
 /** Observation-side attribution; knows no modes, policy, plans or settings. */
 export class TemperatureAdjustmentObserver {
-  private readonly commands = new Map<string, TemperatureCommand[]>();
-  /** PELS's latest command to each device whose answer has not come yet. */
-  private readonly awaitingAnswer = new Map<string, TemperatureCommand>();
+  private readonly commands = new Map<string, TemperatureCommands>();
   private readonly timedOutCommands = new Map<string, TimedOutCommand[]>();
 
-  recordCommand(deviceId: string, value: number, atMs: number): TemperatureCommand {
-    const commands = this.commands.get(deviceId) ?? [];
-    const recent = commands
-      .map((command) => ({ ...command, supersededAtMs: command.supersededAtMs ?? atMs }))
-      .filter((command) => atMs - command.supersededAtMs < SUPERSEDED_COMMAND_WINDOW_MS);
-    const command = { value, atMs };
-    this.commands.set(deviceId, [...recent, command]);
-    this.awaitingAnswer.set(deviceId, command);
-    this.recentTimeouts(deviceId, atMs);
+  recordCommand(
+    deviceId: string, value: number, write: OwnCapabilityWrite, previousTarget: number | undefined,
+  ): TemperatureCommand {
+    const command = { value, write };
+    const awaiting = (this.commands.get(deviceId)?.awaiting ?? []).filter(
+      (pending) => isWithinConfirmation(pending, write.sentAtMs),
+    );
+    // A write of the current value can still reverse an unanswered command.
+    const needsReport = previousTarget !== value || awaiting.length > 0;
+    this.commands.set(deviceId, { latest: command, awaiting: needsReport ? [command, ...awaiting] : awaiting });
+    this.recentTimeouts(deviceId, write.sentAtMs);
     return command;
   }
 
@@ -51,22 +44,21 @@ export class TemperatureAdjustmentObserver {
     deviceId: string,
     command: TemperatureCommand,
     targetCommandId: string,
-    transactionId: string,
     timedOutAtMs: number,
     awaitingSetpointReport: boolean,
   ): void {
-    if (timedOutAtMs >= command.atMs + CONTROL_COMMAND_CONFIRMATION_MS) return;
+    if (timedOutAtMs >= command.write.sentAtMs + CONTROL_COMMAND_CONFIRMATION_MS) return;
     const attempts = this.recentTimeouts(deviceId, timedOutAtMs);
     this.timedOutCommands.set(deviceId, [
-      ...attempts, { command, targetCommandId, transactionId, timedOutAtMs, awaitingSetpointReport },
+      ...attempts, { command, targetCommandId, timedOutAtMs, awaitingSetpointReport },
     ]);
   }
 
-  /** Only a later non-echo report can show that Homey observed the requested setpoint. */
+  /** Correlate later device telemetry for diagnostics, independently of adoption. */
   observeTimedOutCommand(report: ControlReported): void {
     if (report.setting !== 'temperature') return;
     const { deviceId, reportedAtMs: observedAtMs, value } = report;
-    const latest = this.commands.get(deviceId)?.at(-1);
+    const latest = this.commands.get(deviceId)?.latest;
     const attempt = this.recentTimeouts(deviceId, observedAtMs).find((entry) => entry.command === latest);
     if (!attempt?.awaitingSetpointReport
       || observedAtMs < attempt.timedOutAtMs || value !== attempt.command.value) return;
@@ -74,7 +66,7 @@ export class TemperatureAdjustmentObserver {
     logger.info({
       event: 'target_command_observed_after_timeout',
       targetCommandId: attempt.targetCommandId,
-      transactionId: attempt.transactionId,
+      transactionId: attempt.command.write.transactionId,
       deviceId,
       targetValue: value,
       observedAtMs,
@@ -83,8 +75,16 @@ export class TemperatureAdjustmentObserver {
   }
 
   /** Homey's own-write echo provides acknowledgement, separate from a device report. */
-  observeTimedOutEcho(deviceId: string, transactionId: string, atMs: number): void {
-    const attempt = this.recentTimeouts(deviceId, atMs).find((entry) => entry.transactionId === transactionId);
+  observeEcho(deviceId: string, transactionId: string, atMs: number): void {
+    const commands = this.commands.get(deviceId);
+    if (commands) {
+      const awaiting = commands.latest.write.transactionId === transactionId
+        ? [] : commands.awaiting.filter((command) => command.write.transactionId !== transactionId);
+      this.commands.set(deviceId, { ...commands, awaiting });
+    }
+    const attempt = this.recentTimeouts(deviceId, atMs).find(
+      (entry) => entry.command.write.transactionId === transactionId,
+    );
     if (!attempt || atMs < attempt.timedOutAtMs) return;
     logger.info({
       event: 'target_command_echoed_after_timeout',
@@ -97,55 +97,62 @@ export class TemperatureAdjustmentObserver {
 
   private recentTimeouts(deviceId: string, nowMs: number): TimedOutCommand[] {
     const attempts = this.timedOutCommands.get(deviceId) ?? [];
-    const recent = attempts.filter(({ command }) => nowMs < command.atMs + CONTROL_COMMAND_CONFIRMATION_MS);
+    const recent = attempts.filter(({ command }) => nowMs < command.write.sentAtMs + CONTROL_COMMAND_CONFIRMATION_MS);
     if (recent.length === 0) this.timedOutCommands.delete(deviceId);
     else if (recent.length < attempts.length) this.timedOutCommands.set(deviceId, recent);
     return recent;
   }
 
-  forgetTimedOutCommand(deviceId: string): void {
+  forgetDevice(deviceId: string): void {
+    this.commands.delete(deviceId);
     this.timedOutCommands.delete(deviceId);
   }
 
-  /**
-   * An external adjustment, or undefined for PELS's own value and for the
-   * device's rounded answer to PELS's latest command. A report of PELS's value
-   * does not end the wait for the answer: PELS's own write reads the same way.
-   */
-  observe(deviceId: string, temperature: number, observedAtMs: number): ExternalTemperatureAdjustment | undefined {
-    const commands = this.commands.get(deviceId) ?? [];
-    if (commands.some((command) => command.value === temperature
-      && (command.supersededAtMs === undefined
-        || observedAtMs - command.supersededAtMs < SUPERSEDED_COMMAND_WINDOW_MS))) return undefined;
-    const command = this.awaitingAnswer.get(deviceId);
-    this.awaitingAnswer.delete(deviceId);
-    const isAnswer = command !== undefined
-      && observedAtMs - command.atMs <= COMMAND_ANSWER_WINDOW_MS
-      && Math.abs(temperature - command.value) < ROUNDED_ANSWER_MAX_C;
-    return isAnswer ? undefined : { deviceId, temperature, observedAtMs };
-  }
-
-  observeControlChange(
-    snapshot: TransportDeviceSnapshot | undefined,
-    event: ObservedControlStateChangedEvent,
+  observe(
+    deviceId: string, report: TemperatureTargetReport, observedAtMs: number,
   ): ExternalTemperatureAdjustment | undefined {
-    if (event.pelsEcho) return undefined;
-    const changed = event.changes?.some((change) => change.capabilityId === 'target_temperature'
-      && change.previousValue !== 'unknown' && change.previousValue !== 'absent'
-      && change.previousValue !== change.nextValue);
-    if (!snapshot?.temperature || !changed) return undefined;
-    return this.observe(event.deviceId, snapshot.temperature.target.value, event.observedAtMs ?? Date.now());
+    const commands = this.commands.get(deviceId);
+    if (commands) {
+      const awaiting = commands.awaiting.filter((command) => isWithinConfirmation(command, observedAtMs));
+      const eligible = awaiting.filter((command) => command.write.sentAtMs <= report.reportedAtMs);
+      const { value } = report.target;
+      const exact = eligible.find((command) => command.value === value);
+      const latest = eligible[0];
+      const rounded = latest === commands.latest && isRoundedAnswer(latest.value, report);
+      // An older exact reply consumes only that command. Otherwise the
+      // report ends fallback for every write it could have answered.
+      const olderAnswer = exact !== undefined && exact !== commands.latest;
+      this.commands.set(deviceId, {
+        ...commands,
+        awaiting: awaiting.filter((command) => (
+          olderAnswer ? command !== exact : command.write.sentAtMs > report.reportedAtMs
+        )),
+      });
+      if (exact || rounded) return undefined;
+    }
+    return report.changed ? { deviceId, temperature: report.target.value, observedAtMs } : undefined;
   }
 
   retainDevices(deviceIds: ReadonlySet<string>): void {
     for (const id of this.commands.keys()) {
       if (!deviceIds.has(id)) this.commands.delete(id);
     }
-    for (const id of this.awaitingAnswer.keys()) {
-      if (!deviceIds.has(id)) this.awaitingAnswer.delete(id);
-    }
     for (const id of this.timedOutCommands.keys()) {
       if (!deviceIds.has(id)) this.timedOutCommands.delete(id);
     }
   }
+}
+
+function isWithinConfirmation(command: TemperatureCommand, nowMs: number): boolean {
+  return nowMs < command.write.sentAtMs + CONTROL_COMMAND_CONFIRMATION_MS;
+}
+
+function isRoundedAnswer(value: number, report: TemperatureTargetReport): boolean {
+  const { grid, target } = report;
+  if (!grid) return false;
+  const requested = (value - grid.origin) / grid.step;
+  const observed = (target.value - grid.origin) / grid.step;
+  const isOnGrid = (index: number): boolean => Math.abs(index - Math.round(index)) < 1e-8;
+  return !isOnGrid(requested) && isOnGrid(observed)
+    && (Math.round(observed) === Math.floor(requested) || Math.round(observed) === Math.ceil(requested));
 }

@@ -80,11 +80,15 @@ export type MeteredPowerReading =
  */
 export type MeasuredPowerSource = 'measure_power' | 'meter_power' | 'homey_energy';
 
+/** Homey's declared setpoint grid, used by transport for write attribution. */
+export type TemperatureReportGrid = { step: number; origin: number };
+
 export type TransportDeviceSnapshot =
   Omit<TargetDeviceSnapshot, 'binaryControlObservation'> & {
     /** The selected settings revision before the transport commits an effective binding. */
     binarySwitchSelectionRevision?: number;
     binaryControlObservation?: TransportBinaryControlObservation;
+    temperatureReportGrid?: TemperatureReportGrid;
     nativeRelayMeter?: import('../../packages/contracts/src/types').NativeRelayMeter;
     measuredPowerReading?: MeteredPowerReading;
     /** Written with every `measuredPowerKw`, by the same seams. */

@@ -1,11 +1,66 @@
 import type {
   TargetDeviceSnapshot,
   TemperatureObservation,
+  TemperatureTargetCapabilitySnapshot,
 } from '../../../packages/contracts/src/types';
-import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
+import type { TemperatureReportGrid, TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 
+import type { ObservedCapabilityChange } from '../../ports/observedStateEvents';
+import type { CapabilityValue } from '../../utils/types';
+import { toCapabilityTimestampMs } from '../managerControl';
+import type { CapabilityObservation } from './observationState';
+import { formatTargetValue } from './managerRealtimeSupport';
+
 export const TARGET_TEMPERATURE_CAPABILITY_ID = 'target_temperature';
+
+/** Accepted setpoint evidence. A repeated or newly admitted target cannot be adopted. */
+export type TemperatureTargetReport = {
+  target: TemperatureTargetCapabilitySnapshot;
+  reportedAtMs: number;
+  changed: boolean;
+  grid?: TemperatureReportGrid;
+};
+
+export function resolveTemperatureReportGrid(
+  target: TemperatureTargetCapabilitySnapshot, decimals: unknown,
+): TemperatureReportGrid | undefined {
+  const { step, min } = target;
+  if (step !== undefined && step > 0) return { step, origin: min ?? 0 };
+  // Display precision is a fallback hint only when Homey gives no value step.
+  if (typeof decimals === 'number' && Number.isInteger(decimals) && decimals >= 0 && decimals <= 6) {
+    return { step: 10 ** -decimals, origin: 0 };
+  }
+  return undefined;
+}
+
+/** Use a source-dated device read only when its target survived the merge. */
+export function readTemperatureTargetReport(
+  previous: TransportDeviceSnapshot | undefined,
+  current: TransportDeviceSnapshot,
+  reading: CapabilityValue<number> | undefined,
+  retained: CapabilityObservation | undefined,
+): TemperatureTargetReport | undefined {
+  const target = current.temperature?.target;
+  const reportedAtMs = toCapabilityTimestampMs(reading?.lastUpdated);
+  if (!target || reportedAtMs === undefined || reading?.value !== target.value
+    || (retained !== undefined && retained.observedAt > reportedAtMs)) return undefined;
+  const previousTarget = previous?.temperature?.target;
+  return {
+    target, reportedAtMs, grid: current.temperatureReportGrid,
+    changed: previousTarget !== undefined && previousTarget.value !== target.value,
+  };
+}
+
+export function diffTemperatureTarget(
+  previousValue: number, target: TemperatureTargetCapabilitySnapshot,
+): ObservedCapabilityChange {
+  return {
+    capabilityId: TARGET_TEMPERATURE_CAPABILITY_ID,
+    previousValue: formatTargetValue(previousValue, target.unit),
+    nextValue: formatTargetValue(target.value, target.unit),
+  };
+}
 
 /** Admit the atomic temperature facet, or refuse it. */
 export function resolveTemperatureObservation(

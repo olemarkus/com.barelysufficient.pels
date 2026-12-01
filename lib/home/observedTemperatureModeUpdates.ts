@@ -20,6 +20,8 @@ export type DeviceModeForTemperatureUpdate =
 
 type ModeCatalogReader = { reloadModeCatalog: () => void };
 
+const logger = getLogger('home/temperature-mode');
+
 /**
  * The temperature policy map as this service last read it. `unavailable` until
  * one read resolves — a device's policy is unknown then, and every question
@@ -198,19 +200,26 @@ export class ObservedTemperatureModeUpdates {
     return purpose === 'limit' || value === this.normalizeTarget(deviceId, overrideC ?? hold.targetC);
   }
 
-  private readControlModes(): ControlModesRead {
+  /** Existing policy can survive a transient read failure. Adopting a new target requires fresh authority. */
+  private readControlModes(freshness: 'allow_retained' | 'require_fresh' = 'allow_retained'): ControlModesRead {
+    const fresh = this.readFreshControlModes();
+    if (fresh.state === 'resolved') this.controlModes = fresh;
+    return freshness === 'require_fresh' ? fresh : this.controlModes;
+  }
+
+  private readFreshControlModes(): ControlModesRead {
     try {
       const raw = this.settings.get(TEMPERATURE_CONTROL_MODES);
       const modes = readTemperatureControlModes(raw);
-      if (modes) this.controlModes = { state: 'resolved', modes };
-      else if (raw === null || raw === undefined) {
+      if (modes) return { state: 'resolved', modes };
+      if (raw === null || raw === undefined) {
         const keyList = readSettingsKeyList(this.settings);
         if (keyList.status === 'resolved' && !keyList.keys.includes(TEMPERATURE_CONTROL_MODES)) {
-          this.controlModes = { state: 'resolved', modes: {} };
+          return { state: 'resolved', modes: {} };
         }
       }
-    } catch { /* Retain the last good policy. */ }
-    return this.controlModes;
+    } catch { /* The SDK could not resolve the policy. */ }
+    return { state: 'unavailable' };
   }
 
   /** Consume our own notifications, including deferred/coalesced SDK delivery.
@@ -246,7 +255,7 @@ export class ObservedTemperatureModeUpdates {
     try {
       this.acceptExternalAdjustment(adjustment);
     } catch (error) {
-      getLogger('home/temperature-mode').error({
+      logger.error({
         event: 'observed_temperature_mode_update_failed', deviceId: adjustment.deviceId, err: error,
       });
     }
@@ -254,13 +263,19 @@ export class ObservedTemperatureModeUpdates {
 
   private acceptExternalAdjustment(adjustment: ExternalTemperatureAdjustment): void {
     const { deviceId } = adjustment;
-    // Starting a hold or persisting a target requires a fresh policy read.
-    const mode = readTemperatureControlModes(this.settings.get(TEMPERATURE_CONTROL_MODES))?.[deviceId];
-    if (mode !== 'update_mode' && mode !== 'hold_until_change') return;
     if (!this.isManaged(deviceId)) return;
+    const read = this.readControlModes('require_fresh');
+    if (read.state === 'unavailable') {
+      logger.info({
+        event: 'observed_temperature_adjustment_skipped', reasonCode: 'policy_unavailable', ...adjustment,
+      });
+      return;
+    }
+    const mode = read.modes[deviceId];
+    if (mode !== 'update_mode' && mode !== 'hold_until_change') return;
     const skipped = this.skipReason(deviceId);
     if (skipped !== null) {
-      if (mode === 'update_mode') getLogger('home/temperature-mode').info({ event: skipped, ...adjustment });
+      logger.info({ event: skipped, policy: mode, ...adjustment });
       return;
     }
     if (mode === 'update_mode') this.update(adjustment);
@@ -270,7 +285,19 @@ export class ObservedTemperatureModeUpdates {
   private startManualHold(adjustment: ExternalTemperatureAdjustment): void {
     const { deviceId, temperature } = adjustment;
     const active = this.resolveDeviceMode(deviceId);
-    if (active.state !== 'resolved' || active.mode === null || this.readTaskState(deviceId, active.homeId) !== 'none') {
+    if (active.state !== 'resolved' || active.mode === null) {
+      logger.info({
+        event: 'observed_temperature_adjustment_skipped', policy: 'hold_until_change',
+        reasonCode: 'mode_unresolved', ...adjustment,
+      });
+      return;
+    }
+    const task = this.readTaskState(deviceId, active.homeId);
+    if (task !== 'none') {
+      logger.info({
+        event: 'observed_temperature_adjustment_skipped', policy: 'hold_until_change',
+        reasonCode: task === 'in_progress' ? 'smart_task_in_progress' : 'smart_task_unavailable', ...adjustment,
+      });
       return;
     }
     const previous = this.manualTemperatures.get(deviceId)?.plan;
@@ -281,7 +308,7 @@ export class ObservedTemperatureModeUpdates {
     });
   }
 
-  /** A device can report a clamped or rounded answer to its active limit. */
+  /** Active control takes precedence over adopting a manual change. */
   private skipReason(deviceId: string): string | null {
     if (this.isLimited(deviceId)) return 'observed_temperature_mode_update_skipped_while_limited';
     if (this.readTemporaryTemperatureC(deviceId) !== null) {
@@ -297,13 +324,33 @@ export class ObservedTemperatureModeUpdates {
     // Bind the edit to this resolved mode before touching persistence. This
     // operation is synchronous: a queued mode change cannot retarget the edit.
     const active = this.resolveDeviceMode(adjustment.deviceId);
-    if (active.state !== 'resolved' || active.mode === null) return;
+    if (active.state !== 'resolved' || active.mode === null) {
+      logger.info({
+        event: 'observed_temperature_adjustment_skipped', policy: 'update_mode', reasonCode: 'mode_unresolved',
+        ...adjustment,
+      });
+      return;
+    }
     const key = homeScopedSettingsKey(MODE_DEVICE_TARGETS, active.catalogHomeId);
     const targets = this.settings.get(key);
     // A failed/partial read cannot be a basis for replacing a whole catalog.
-    if (!isWritableModeDeviceTargets(targets) || !Object.hasOwn(targets, active.mode)) return;
-    const modeTargets = targets[active.mode];
-    if (!modeTargets || modeTargets[adjustment.deviceId] === adjustment.temperature) return;
+    if (!isWritableModeDeviceTargets(targets)) {
+      logger.info({
+        event: 'observed_temperature_adjustment_skipped', policy: 'update_mode', reasonCode: 'targets_unwritable',
+        ...adjustment, homeId: active.homeId, mode: active.mode,
+      });
+      return;
+    }
+    const modeTargets = Object.hasOwn(targets, active.mode) ? targets[active.mode] : undefined;
+    if (!modeTargets) {
+      logger.info({
+        event: 'observed_temperature_adjustment_skipped', policy: 'update_mode',
+        reasonCode: 'active_mode_targets_missing',
+        ...adjustment, homeId: active.homeId, mode: active.mode,
+      });
+      return;
+    }
+    if (modeTargets[adjustment.deviceId] === adjustment.temperature) return;
     const next = {
       ...targets,
       [active.mode]: { ...modeTargets, [adjustment.deviceId]: adjustment.temperature },
@@ -319,7 +366,7 @@ export class ObservedTemperatureModeUpdates {
     }
     this.reloadMain();
     for (const catalog of this.getAreaCatalogs()) catalog.reloadModeCatalog();
-    getLogger('home/temperature-mode').info({
+    logger.info({
       event: 'observed_temperature_mode_updated', ...adjustment,
       homeId: active.homeId, mode: active.mode,
     });

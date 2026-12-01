@@ -64,6 +64,7 @@ import { withInverterParseFields } from './solarInverterObservation';
 import { withHomeBatteryParseFields } from './homeBatteryObservation';
 import {
     resolveTargetDeviceType,
+    resolveTemperatureReportGrid,
     resolveTemperatureObservation,
 } from './temperatureObservation';
 
@@ -101,6 +102,13 @@ export function resolveDeviceCapabilityProfile(
  * mode came with a string value: a `null` one was withheld there, and nothing
  * is carried over here. A blank string is no mode at all.
  */
+function readTemperatureReportGrid(
+    temperature: TransportDeviceSnapshot['temperature'], overlay: DeviceCapabilityProfile['overlay'],
+): TransportDeviceSnapshot['temperatureReportGrid'] {
+    if (!temperature) return undefined;
+    return resolveTemperatureReportGrid(temperature.target, overlay.capabilityObj.target_temperature?.decimals);
+}
+
 function readReportedThermostatMode(overlay: DeviceCapabilityProfile['overlay']): string | undefined {
     if (!overlay.capabilities.includes(THERMOSTAT_MODE_CAPABILITY_ID)) return undefined;
     const value = overlay.capabilityObj[THERMOSTAT_MODE_CAPABILITY_ID]?.value;
@@ -330,6 +338,7 @@ export function assembleDeviceSnapshot(params: {
         thermostatMode,
         stateOfCharge,
         temperature,
+        temperatureReportGrid: readTemperatureReportGrid(temperature, overlay),
         nativeRelayMeter: readNativeRelayMeter(effectiveDevice.capabilities, measuredPower, deps.externalPower),
         measuredPowerKw: resolvedMeasuredPower.measuredPowerKw,
         measuredPowerObservedAtMs: resolvedMeasuredPower.observedAtMs,

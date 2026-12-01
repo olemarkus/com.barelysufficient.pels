@@ -199,7 +199,7 @@ export class RealtimeIngestService {
       : { deviceId: homeyDeviceId, capabilityId: reportedCapabilityId, value: reportedValue };
     if (this.discardStaleSwitchEcho(deviceId, capabilityId, echoed)) return;
     if (echoed !== undefined && this.reader.shouldTrackRealtimeDevice(deviceId)) {
-      this.observationProducers.temperature.observeTimedOutEcho(deviceId, echoed.transactionId, Date.now());
+      this.observationProducers.temperature.observeEcho(deviceId, echoed.transactionId, Date.now());
     }
     // Keep accepted source fields current before a later whole-device read can
     // retain them. Follow the step lane's echo policy: native current echoes

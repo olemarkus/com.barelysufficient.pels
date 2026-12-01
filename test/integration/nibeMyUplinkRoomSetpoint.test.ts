@@ -104,13 +104,13 @@ describe('NIBE myUplink room setpoint', () => {
       .toEqual([expect.objectContaining({ id: 'target_temperature', value: 22 })]);
   });
 
-  it('keeps its own setpoint over a read Homey dated before the write, then takes the pump\'s newer one', async () => {
+  it('keeps the reported room setpoint until the pump reports a newer value', async () => {
     const { transport } = await seed(nibe());
     vi.spyOn(mockHomeyInstance.api, 'put').mockResolvedValue(undefined);
     await transport.requestTemperatureTarget('nibe', 18);
     await seedTransportDevices(transport, [nibe()]);
     expect(transport.getSnapshotByDeviceId('nibe')?.targets)
-      .toEqual([expect.objectContaining({ id: 'target_temperature', value: 18 })]);
+      .toEqual([expect.objectContaining({ id: 'target_temperature', value: 21 })]);
     const later = new Date(Date.now() + 60_000).toISOString();
     await seedTransportDevices(transport, [nibe({ capabilitiesObj: {
       ...nibe().capabilitiesObj,

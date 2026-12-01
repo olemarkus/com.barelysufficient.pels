@@ -58,6 +58,7 @@ export type CapabilityValue<T> = {
     min?: number;
     max?: number;
     step?: number;
+    decimals?: unknown;
     excludeMin?: number;
     excludeMax?: number;
     setable?: boolean;

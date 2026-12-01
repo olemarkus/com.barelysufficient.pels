@@ -1,7 +1,7 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { DeviceFetchSource } from './managerFetch';
 
-export type CapabilityObservationSource = 'device_update' | 'realtime_capability' | 'local_write';
+export type CapabilityObservationSource = 'snapshot_refresh' | 'device_update' | 'realtime_capability' | 'local_write';
 
 export type CapabilityObservation = {
     value: unknown;

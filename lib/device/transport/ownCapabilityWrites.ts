@@ -33,9 +33,9 @@ export type OwnCapabilityWrite = {
 /**
  * Owner: transport. PELS's capability writes awaiting Homey's echo. Every write
  * carries a transaction id of PELS's own, and Homey's capability event for the
- * write carries it back, so an echo is recognised exactly; any other event for
- * the capability, whatever its value, is not PELS's. Homey gives writes without
- * an id and the driver's own reports random ids, so no one else's id can match.
+ * write can carry it back, so a matched echo is exact evidence. Drivers publish
+ * separate capability reports under independent ids, including reports caused
+ * by PELS's commands.
  */
 export class OwnCapabilityWrites {
   private readonly byTransactionId = new Map<string, OwnCapabilityWrite>();
