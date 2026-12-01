@@ -29,6 +29,7 @@
  * deficit and over-shoot by whatever earlier picks already covered.
  */
 import type { SteppedLoadProfile, SteppedLoadStep } from '../../../packages/contracts/src/types';
+import { isWaitingAfterRefusal } from '../admission/binaryCommandReachability';
 import type { PlanEngineState } from '../planState';
 import type { MeteredPlanInputDevice, PlanInputDevice, SteppedPlanInputDevice } from '../planTypes';
 import type { MeteredPlanInputKind } from '../../../packages/planner-types/src/planInputDevice';
@@ -431,6 +432,8 @@ function buildSteppedBinaryOffCandidate(
   fromStepId: string,
 ): LoadShedCandidate | null {
   const { priority, recentlyRestored, pendingBinaryCommandStore } = params;
+  // The device refused its last stop; its step reductions stay on offer.
+  if (isWaitingAfterRefusal(device)) return null;
   const effectivePower = device.currentDrawKw;
   if (effectivePower <= 0) return null;
   return {

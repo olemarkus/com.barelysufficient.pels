@@ -1,4 +1,5 @@
 import type { DevicePlan } from './planTypes';
+import { isWaitingAfterRefusal } from './admission/binaryCommandReachability';
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import { isMeteredPlanDevice } from './planMeteredDevice';
 import { isSteppedLoadDevice, isPlanDeviceObservedOff, isPlanDeviceObservedOn } from './planSteppedLoad';
@@ -253,6 +254,8 @@ export const buildPlannedBinaryCommand = (dev: PlanDevice): PlannedBinaryCommand
 const buildExecutableBinaryShedIntent = (dev: PlanDevice): PlannedBinaryCommand | undefined => {
   // A shed whose end state is the setpoint has no binary intent to issue.
   if (dev.plannedShedTargetKind === 'target_value') return undefined;
+  // The device refused its last stop. The hold stands; the stop waits for the backoff.
+  if (isWaitingAfterRefusal(dev)) return undefined;
   return {
     deviceId: dev.id,
     name: dev.name,

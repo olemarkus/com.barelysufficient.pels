@@ -155,7 +155,9 @@ describe('binary command reachability', () => {
     });
 
     reachability.lifecycle.onDispatchFailed?.({ deviceId: 'socket', desired: false, refused: true });
-    expect(requestRebuild).toHaveBeenCalledOnce();
+    // The next whole-home reading picks another lever; asking for a rebuild
+    // here could let a held stop be sent again at once.
+    expect(requestRebuild).not.toHaveBeenCalled();
     expect(scheduleRebuild).toHaveBeenLastCalledWith('socket', 900_000);
     expect(project(true)).toEqual({ commandableNow: false, reason: 'binary_command_refused' });
 

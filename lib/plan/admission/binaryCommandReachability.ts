@@ -31,6 +31,15 @@ export type BinaryCommandabilityProjection = {
   reason: 'none' | 'binary_command_retry' | 'binary_command_refused';
 };
 
+/**
+ * The device refused PELS's last command and is waiting out its backoff. For a
+ * device that is on, that command was a stop: PELS sends it no other stop until
+ * the backoff ends, whatever holds it, and it is no lever for shedding.
+ */
+export const isWaitingAfterRefusal = (
+  device: { commandableNow: boolean; commandabilityReason?: string },
+): boolean => !device.commandableNow && device.commandabilityReason === 'binary_command_refused';
+
 export type BinaryCommandabilityProjectionInput = {
   deviceId: string;
   base: boolean;
@@ -126,8 +135,11 @@ export function createBinaryCommandReachability(
       // a 4xx/5xx, an actuator that declined — delivered on the same call stack
       // as the write PELS itself issued. Asking for a rebuild here reports a
       // command outcome, not a device observation, so it stays.
+      // A refused stop asks for no rebuild: the next whole-home reading
+      // chooses another lever. Asking here could let any path that still
+      // projects that stop dispatch it again at once.
       onDispatchFailed: (event) => {
-        if (recordFailure(event, 'dispatch')) requestRebuild();
+        if (recordFailure(event, 'dispatch') && event.desired) requestRebuild();
       },
       // The SWEEP lane, and the reason the two are no longer the same function.
       // `onTimedOut` fires from `reconcilePendingEntry`, which runs on whichever
