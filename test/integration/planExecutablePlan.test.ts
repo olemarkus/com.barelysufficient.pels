@@ -454,7 +454,7 @@ describe('planExecutablePlan', () => {
         reason: { code: PLAN_REASON_CODES.awaitingSolarSurplus },
       });
       const refused = { ...held, commandableNow: false, commandabilityReason: 'binary_command_refused' as const };
-      expect(buildExecutablePlan(planWithDevices([held])).devices[0]?.binary).toMatchObject({ desiredOn: false });
+      expect(buildExecutablePlan(planWithDevices([held])).devices[0]).toMatchObject({ binary: { desiredOn: false } });
       const plan = planWithDevices([refused]);
       expect(plan.devices[0]?.plannedState).toBe('shed');
       expect(buildExecutablePlan(plan).devices[0]).not.toHaveProperty('binary');
