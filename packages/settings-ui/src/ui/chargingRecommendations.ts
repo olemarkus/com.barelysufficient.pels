@@ -5,6 +5,7 @@ import {
   FINISH_CHARGING_SETUP, hasBuiltInChargingAccess, lacksChargingCurrentRoute,
   needsVehicleChargingConsent, requiresChargingAppUpdate, usesInstallationCurrentWithoutSetup,
 } from './chargingSetupFacts.ts';
+import { chargerRunsOnHomeyApiKey } from './homeyApiKeyRecommendation.ts';
 
 /**
  * A car PELS controls whose app offers a companion device the owner has not
@@ -35,11 +36,21 @@ export function chargingRecommendations(
 }
 
 // A charger no Flow controls is told so: until the key is added, nothing sets its current.
-const keySetupBody = (device: ChargingCurrentRead): string => (
+// With a key already saved, what is left is choosing built-in control.
+const keySetupBody = (device: ChargingCurrentRead, access: ChargingAccessStatus): string => (
   `${lacksChargingCurrentRoute(device)
     ? 'Nothing changes the charging current of this device yet. ' : 'PELS can set the charging current itself. '}`
-  + 'Add a Homey API key with Flow permission on its device page. '
-  + 'One key works for all supported cars and chargers on this Homey.'
+  + (access.configured
+    ? 'Choose built-in control on its device page.'
+    : 'Add a Homey API key with Flow permission on its device page. '
+      + 'One key works for all supported cars and chargers on this Homey.')
+);
+
+// A saved key states its own trouble: its block on the device page, and the
+// shared warning when Homey refuses it (`homeyApiKeyRecommendation.ts`).
+const builtInControlNeedsNoSetup = (device: ChargingCurrentRead, access: ChargingAccessStatus): boolean => (
+  device.setup.method === 'built_in'
+  && (hasBuiltInChargingAccess(device, access) || (chargerRunsOnHomeyApiKey(device) && access.configured))
 );
 
 function setupRecommendations(
@@ -71,14 +82,14 @@ function setupRecommendations(
     } else if (usesExistingFlow) {
       // The Flow route also defaults to 'flow'; only the scan proves a current-setting Flow exists.
       return [];
-    } else if (device.setup.method === 'built_in' && hasBuiltInChargingAccess(device, access)) return [];
+    } else if (builtInControlNeedsNoSetup(device, access)) return [];
     else {
       kind = 'charging-setup';
       title = `Set up charging-current control for ${name}`;
       body = device.capabilityWritable
         ? 'This device exposes writable current control. '
           + 'Review the installation and choose built-in control on its device page.'
-        : keySetupBody(device);
+        : keySetupBody(device, access);
     }
     return [{ id: `${kind}:${encodeURIComponent(device.deviceId)}`, version: 1, category: 'recommendation',
       title, body, actionLabel: kind === 'charging-owner' ? FINISH_CHARGING_SETUP : 'Review device',

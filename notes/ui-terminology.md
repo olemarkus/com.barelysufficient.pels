@@ -2971,6 +2971,26 @@ has closed for most homes that reach this state.
 - Action: `Review device`, opening the device page.
 - Saving a usable key removes the recommendation; dismissing it is retained.
 
+### Replace a Homey API key that Homey refuses
+
+When Homey refuses the saved key (`permission_denied`: it lacks Flow permission
+or was revoked) and a managed charger on built-in control through its app's Flow
+actions, or a managed battery on the key, depends on it, Setup & recommendations
+shows one warning for the shared key
+(`resolveRefusedHomeyApiKeyRecommendations` in
+`packages/settings-ui/src/ui/homeyApiKeyRecommendation.ts`).
+
+- Title: `Replace the Homey API key`.
+- Body: `Homey refuses the saved API key, so PELS cannot control {Garage and
+  Marstek Venus}. In the Homey Web App → Settings → API Keys, create a key with
+  Flow permission, then save it on the device page.`
+- Action: `Replace key`, opening the first such device on its charging control
+  or Homey API key block.
+- A key Homey could not be reached to check (`unavailable`) raises nothing; the
+  runtime checks it again. A charger on a saved key never gets the
+  `Add a Homey API key` setup card; one with no current route reads `Choose
+  built-in control on its device page.` instead.
+
 ### A peak demand target the home keeps running into
 
 When the home is on pace to exceed the peak demand target and PELS has nothing left it
