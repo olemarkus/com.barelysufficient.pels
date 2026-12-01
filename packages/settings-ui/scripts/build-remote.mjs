@@ -30,7 +30,9 @@ const versionDir = path.join(outDir, `v${version}`);
 const HOMEY_SCRIPTS = '<script src="/homey.js" data-origin="settings"></script>\n  <script src="./script.js"></script>';
 const SETTINGS_STYLESHEET = '<link rel="stylesheet" href="./style.css">';
 // A build page belongs to the installed app too, so it names the manifest one
-// level up and stays out of search results like the launcher.
+// level up. Each release adds a near-identical build that shows nothing without
+// a Homey, so builds stay out of search results; the launcher at /app/ is the
+// page to find.
 const BUILD_HEAD = [
   '<meta name="theme-color" content="#0c111b">',
   '<meta name="robots" content="noindex">',
