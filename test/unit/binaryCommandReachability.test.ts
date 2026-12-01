@@ -144,6 +144,60 @@ describe('binary command reachability', () => {
       .toEqual({ commandableNow: true, reason: 'none' });
   });
 
+  it('backs off a stop the device refused, and forgets it once the device is off', () => {
+    // A socket whose own settings forbid switching it off answers every stop
+    // with an error. Retrying on each meter reading cannot succeed.
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, requestRebuild, scheduleRebuild } = buildReachability();
+    const project = (observedOn: boolean) => reachability.project({
+      deviceId: 'socket', base: true, observedOn, available: true,
+    });
+
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'socket', desired: false, refused: true });
+    expect(requestRebuild).toHaveBeenCalledOnce();
+    expect(scheduleRebuild).toHaveBeenLastCalledWith('socket', 900_000);
+    expect(project(true)).toEqual({ commandableNow: false, reason: 'binary_command_refused' });
+
+    vi.setSystemTime(900_000);
+    expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'socket', desired: false, refused: true });
+    expect(scheduleRebuild).toHaveBeenLastCalledWith('socket', 900_000 + 1_800_000);
+
+    expect(project(false)).toEqual({ commandableNow: true, reason: 'none' });
+    expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
+    vi.useRealTimers();
+  });
+
+  it('leaves a stop without a refusal on its own retry path', () => {
+    const { reachability, requestRebuild, scheduleRebuild } = buildReachability();
+
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'relay', desired: false });
+    reachability.lifecycle.onTimedOut?.({ deviceId: 'relay', desired: false, refused: true });
+
+    expect(requestRebuild).not.toHaveBeenCalled();
+    expect(scheduleRebuild).not.toHaveBeenCalled();
+    expect(reachability.project({ deviceId: 'relay', base: true, observedOn: true, available: true }))
+      .toEqual({ commandableNow: true, reason: 'none' });
+  });
+
+  it('counts refused stops and failed starts separately', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, scheduleRebuild } = buildReachability();
+
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'heater', desired: true });
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'heater', desired: false, refused: true });
+    expect(scheduleRebuild).toHaveBeenLastCalledWith('heater', 900_000);
+    reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true });
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: true, available: true }))
+      .toEqual({ commandableNow: false, reason: 'binary_command_refused' });
+    reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: false });
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: true, available: true }))
+      .toEqual({ commandableNow: true, reason: 'none' });
+    vi.useRealTimers();
+  });
+
   it('clears resume backoff from late observed on or unavailable-to-available recovery', () => {
     const { reachability } = buildReachability();
     reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: true });

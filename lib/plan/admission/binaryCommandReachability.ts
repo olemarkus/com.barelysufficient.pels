@@ -9,6 +9,12 @@ const logger = getLogger('plan/binary-command-reachability');
 const RETRY_DELAYS_MS = [15, 30, 60].map((minutes) => minutes * 60 * 1000);
 
 type ReachabilityState = {
+  /**
+   * The direction that failed. A start backs off after any failure; a stop
+   * only after the device refused it (`onDispatchFailed` with `refused`). Either
+   * is forgotten once the device is observed in that state.
+   */
+  desired: boolean;
   failures: number;
   retryAtMs?: number;
   sawUnavailable?: boolean;
@@ -64,12 +70,19 @@ export function createBinaryCommandReachability(
     event: BinaryCommandLifecycleEvent,
     lane: 'dispatch' | 'sweep',
   ): boolean => {
-    if (disposed || !event.desired) return false;
+    if (disposed) return false;
+    // A stop that timed out, or that a Z-Wave relay did not acknowledge, keeps
+    // its own retry path (`notes/state-management/zwave-relay-shed-recovery.md`).
+    // Only a stop the device refused outright backs off: retrying it on every
+    // meter reading cannot succeed, and while it is retried the shed counts as
+    // relief on its way, so the capacity shortfall never opens.
+    if (!event.desired && !(lane === 'dispatch' && event.refused === true)) return false;
     const current = stateByDevice.get(event.deviceId);
-    const failures = Math.min((current?.failures ?? 0) + 1, RETRY_DELAYS_MS.length);
+    const priorFailures = current?.desired === event.desired ? current.failures : 0;
+    const failures = Math.min(priorFailures + 1, RETRY_DELAYS_MS.length);
     const retryDelayMs = RETRY_DELAYS_MS[failures - 1] ?? RETRY_DELAYS_MS.at(-1) ?? 0;
     const retryAtMs = Date.now() + retryDelayMs;
-    stateByDevice.set(event.deviceId, { failures, retryAtMs, refused: lane === 'dispatch' });
+    stateByDevice.set(event.deviceId, { desired: event.desired, failures, retryAtMs, refused: lane === 'dispatch' });
     scheduleRebuild(event.deviceId, retryAtMs);
     // The arming is the fact worth logging, and it is logged HERE rather than at
     // either call site so both lanes report it identically. The sweep lane asks
@@ -84,6 +97,7 @@ export function createBinaryCommandReachability(
       event: 'binary_command_reachability_backoff_armed',
       component: 'plan',
       deviceId: event.deviceId,
+      desired: event.desired,
       lane,
       failures,
       retryAtMs,
@@ -98,10 +112,13 @@ export function createBinaryCommandReachability(
         if (disposed || !event.desired) return;
         const dueAtMs = event.startedAtMs + event.confirmationWindowMs;
         const current = stateByDevice.get(event.deviceId);
+        if (current !== undefined && !current.desired) clear(event.deviceId);
+        const startState = current?.desired === true ? current : undefined;
         stateByDevice.set(event.deviceId, {
-          failures: current?.failures ?? 0,
-          retryAtMs: current?.retryAtMs,
-          refused: current?.refused,
+          desired: true,
+          failures: startState?.failures ?? 0,
+          retryAtMs: startState?.retryAtMs,
+          refused: startState?.refused,
         });
         scheduleRebuild(event.deviceId, dueAtMs);
       },
@@ -170,14 +187,14 @@ export function createBinaryCommandReachability(
         recordFailure(event, 'sweep');
       },
       onConfirmed: (event) => {
-        if (!disposed && event.desired) clear(event.deviceId);
+        if (!disposed && stateByDevice.get(event.deviceId)?.desired === event.desired) clear(event.deviceId);
       },
     },
     project: ({ deviceId, base, observedOn, available }) => {
       if (disposed) return { commandableNow: base, reason: 'none' };
       const current = stateByDevice.get(deviceId);
       if (!current) return { commandableNow: base, reason: 'none' };
-      if (observedOn || (available && current.sawUnavailable)) {
+      if (observedOn === current.desired || (available && current.sawUnavailable)) {
         clear(deviceId);
         return { commandableNow: base, reason: 'none' };
       }
