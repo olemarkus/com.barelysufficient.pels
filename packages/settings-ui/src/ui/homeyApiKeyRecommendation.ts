@@ -3,9 +3,14 @@ import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDevic
 import type { SettingsUiDeviceDetailItem } from './deviceUtils.ts';
 import type { SetupRecommendation } from './recommendationsModel.ts';
 
-/** A charger whose selected built-in current control runs on the saved key's Flow actions. */
+/**
+ * A charger whose built-in current control runs on the saved key's Flow
+ * actions. A Flow holding the current (`currentRoute: 'flow'`) or a shared
+ * installation's coordinating charger keeps control without the key.
+ */
 export const chargerRunsOnHomeyApiKey = (device: ChargingCurrentRead): boolean => (
-  device.setup.method === 'built_in' && device.supportsAppAction && !device.capabilityWritable
+  device.setup.method === 'built_in' && device.currentRoute === 'built_in'
+  && device.supportsAppAction && !device.capabilityWritable
 );
 
 const joinNames = (names: readonly string[]): string => (

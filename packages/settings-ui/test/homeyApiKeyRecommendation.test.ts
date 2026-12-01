@@ -49,5 +49,9 @@ test.each<ChargingAccessStatus>([
 test('no warning when nothing managed runs on the key', () => {
   const flowCharger: ChargingCurrentRead = { ...charger, setup: { method: 'flow', confirmation: 'none' } };
   const writable: ChargingCurrentRead = { ...charger, capabilityWritable: true };
-  expect(resolveRefusedHomeyApiKeyRecommendations(refused, [flowCharger, writable], [battery(false)])).toEqual([]);
+  // Built-in control chosen, but a current-setting Flow holds the current and keeps working.
+  const flowHeld: ChargingCurrentRead = { ...charger, currentRoute: 'flow', flowCheck: 'conflict' };
+  expect(resolveRefusedHomeyApiKeyRecommendations(
+    refused, [flowCharger, writable, flowHeld], [battery(false)],
+  )).toEqual([]);
 });
