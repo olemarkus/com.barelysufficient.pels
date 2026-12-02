@@ -111,7 +111,11 @@ async function setupCharger(
   });
   vi.stubGlobal('fetch', fetch);
   return { actions, startCurrents, currentA: () => currentA, stops: () => stops,
-    setBackground: (watts: number) => { backgroundW = watts; } };
+    setBackground: (watts: number) => { backgroundW = watts; },
+    setExternalCurrent: (amps: number) => {
+      currentA = amps;
+      device.setActualCapabilityValue('measure_power', powerW());
+    } };
 }
 
 it('lowers Victron charging current through the app action even when the standard switch reads off', async () => {
@@ -127,6 +131,20 @@ it('lowers Victron charging current through the app action even when the standar
   const writes = [...charger.actions];
   await vi.advanceTimersByTimeAsync(60_000);
   expect(charger.actions).toEqual(writes);
+});
+
+it('reissues current when a later draw contradicts an accepted action', async () => {
+  const charger = await setupCharger('Manual', false);
+  const app = createApp();
+  await app.onInit();
+  await vi.advanceTimersByTimeAsync(250_000);
+  expect(charger.currentA()).toBeLessThan(32);
+  const writes = charger.actions.length;
+  charger.setExternalCurrent(32);
+  await vi.advanceTimersByTimeAsync(250_000);
+  expect(charger.actions.length).toBeGreaterThan(writes);
+  expect(charger.currentA()).toBeLessThan(32);
+  expect(app.getPlanInputSnapshot().find((device) => device.id === ID)?.reportedStepId).toBeUndefined();
 });
 
 it('sets the current before starting and does not require a measured current while stopped', async () => {

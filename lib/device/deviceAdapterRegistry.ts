@@ -1,3 +1,5 @@
+import type { CurrentActionReceipt } from '../ports/steppedLoadWrite';
+import type { MeasuredPowerObservedProbe } from '../../packages/contracts/src/types';
 import {
   WATT_CONTROL_CAPABILITIES, TargetPowerControlClaims, type TargetPowerControlClaim,
 } from './targetPowerControlClaims';
@@ -180,6 +182,14 @@ export class DeviceAdapterSessions {
   }
   observeAcceptedWrite(deviceId: string, write: CapabilityWrite): boolean {
     return this.sessions.map((session) => session.observeAcceptedWrite(deviceId, write)).includes(true);
+  }
+  recordCurrentAction(deviceId: string, receipt: CurrentActionReceipt): boolean {
+    return this.sessions.some((session) => session.recordCurrentAction(deviceId, receipt));
+  }
+  validateCurrentAction(
+    deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
+  ): boolean {
+    return this.sessions.some((session) => session.validateCurrentAction(deviceId, receipt, power));
   }
   controlEvents(snapshot: TransportDeviceSnapshot, capabilityId: string, value: unknown) {
     return this.sessions.find((session) => session.controls(snapshot))?.controlEvents(snapshot.id, capabilityId, value)

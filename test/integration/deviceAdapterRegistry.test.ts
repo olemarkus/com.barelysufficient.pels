@@ -1,3 +1,4 @@
+import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../lib/ports/controlCommandConfirmation';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
 import type { HubHomeLocation } from '../../lib/device/hubHomeLocation';
@@ -486,4 +487,62 @@ test('Victron uses current-first ordering only for the selected built-in route',
   );
   expect(builtIn.controlAdapter?.activationOrder).toBe('current_before_start');
   expect(sessions.project({ ...source, controlAdapter }, () => setup).controlAdapter?.activationOrder).toBeUndefined();
+});
+
+test('Victron owns accepted current until a contrary reading or control session change', () => {
+  const sessions = new DeviceAdapterSessions(partialDouble<HubHomeLocation>({}));
+  const charger: HomeyDeviceLike = {
+    ...HOMEY_DEVICE_FIELDS, id: 'victron', name: 'Victron EV Charging Station', class: 'evcharger', available: true,
+    driverId: 'homey:app:com.victronenergy:evcharger',
+    capabilities: ['sensor_status.mode', 'sensor_status'],
+    capabilitiesObj: { 'sensor_status.mode': cap('Manual'), sensor_status: cap('Waiting for start') },
+  };
+  const project = () => sessions.project({
+    ...snapshot(charger), controlAdapter: {
+      kind: 'capability_adapter', activationRequired: false, activationEnabled: true, currentControl: 'built_in',
+    },
+  }, () => ({ method: 'built_in', confirmation: 'none' }));
+  sessions.setTrustEpoch('connected:1');
+  sessions.observeDevice(charger, Date.now());
+  const epoch = project().controlAdapter?.currentActionEpoch;
+  if (epoch === undefined) throw new Error('Expected current action authority');
+  const receipt = { epoch, acknowledgedAtMs: Date.now(), planningPowerW: 1380 };
+  const draw = (afterMs: number, measuredPowerKw: number) => ({
+    measuredPowerKw, measuredPowerObservedAtMs: receipt.acknowledgedAtMs + afterMs,
+  });
+  expect(sessions.recordCurrentAction(charger.id, receipt)).toBe(true);
+  expect(project().reportedStepId).toBeUndefined();
+  expect(sessions.validateCurrentAction(charger.id, receipt, draw(-1000, 7.2))).toBe(true);
+  expect(sessions.validateCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS, 7.2))).toBe(true);
+  expect(sessions.validateCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS + 1, 1.4))).toBe(true);
+  expect(sessions.validateCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS + 1, 7.2))).toBe(false);
+  expect(sessions.validateCurrentAction(charger.id, receipt, undefined)).toBe(false);
+
+  const next = { ...receipt, acknowledgedAtMs: Date.now() + 1 };
+  expect(sessions.recordCurrentAction(charger.id, next)).toBe(true);
+  expect(sessions.validateCurrentAction(charger.id, receipt, undefined)).toBe(false);
+  sessions.observeCapability(charger.id, 'sensor_status', 'Charging');
+  expect(sessions.validateCurrentAction(charger.id, next, undefined)).toBe(true);
+  sessions.observeCapability(charger.id, 'sensor_status', 'Disconnected');
+  expect(sessions.validateCurrentAction(charger.id, next, undefined)).toBe(false);
+  expect(sessions.recordCurrentAction(charger.id, next)).toBe(false);
+
+  sessions.observeCapability(charger.id, 'sensor_status', 'Waiting for start');
+  const nextEpoch = project().controlAdapter?.currentActionEpoch;
+  if (nextEpoch === undefined) throw new Error('Expected current action authority');
+  const prepared = { ...receipt, epoch: nextEpoch };
+  expect(sessions.recordCurrentAction(charger.id, prepared)).toBe(true);
+  const { controlAdapter } = project();
+  if (!controlAdapter) throw new Error('Expected adapter');
+  sessions.project({ ...snapshot(charger), controlAdapter: { ...controlAdapter, currentControl: undefined } }, () => setup);
+  expect(sessions.validateCurrentAction(charger.id, prepared, undefined)).toBe(false);
+  expect(sessions.recordCurrentAction(charger.id, prepared)).toBe(false);
+
+  const reselectedEpoch = project().controlAdapter?.currentActionEpoch;
+  if (reselectedEpoch === undefined) throw new Error('Expected current action authority');
+  const reselected = { ...receipt, epoch: reselectedEpoch };
+  expect(sessions.recordCurrentAction(charger.id, reselected)).toBe(true);
+  sessions.setTrustEpoch('connected:2');
+  expect(sessions.validateCurrentAction(charger.id, reselected, undefined)).toBe(false);
+  expect(sessions.recordCurrentAction(charger.id, reselected)).toBe(false);
 });

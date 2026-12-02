@@ -1,7 +1,6 @@
 import type {
   DeviceControlAdapterSnapshot,
   DeviceControlModel,
-  MeasuredPowerObservedProbe,
   ObservedDeviceState,
   ReportedStepObservedProbe,
   SteppedLoadProfile,
@@ -10,7 +9,6 @@ import {
   getSteppedLoadStep,
   resolveSteppedLoadPlanningPowerKw,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
-import { resolveCurrentActionStep } from '../executor/currentActionStep';
 import type { SteppedCommandStore } from '../executor/steppedCommandStore';
 import { resolveCurrentOn, resolveSelectedStepId } from '../observer/observedState';
 import { resolveTemperatureDeniedControlModel } from './temperatureControlDenial';
@@ -26,7 +24,7 @@ import { projectLifecycleFallbackDevice } from './lifecycleFallbackDeviceProject
  * passes without claiming fields it does not carry.
  */
 export type DeviceControlProjectionSource = Pick<ObservedDeviceState, 'id' | 'binaryControl'>
-  & ReportedStepObservedProbe & MeasuredPowerObservedProbe
+  & ReportedStepObservedProbe
   & {
     controlAdapter?: DeviceControlAdapterSnapshot;
     controlModel?: DeviceControlModel;
@@ -58,9 +56,7 @@ function projectSteppedDeviceControl<T extends DeviceControlProjectionSource>(
   device: T, profile: SteppedLoadProfile, store: SteppedCommandStore,
 ): T & DeviceControlDecoration {
   const currentDesired = store.getDesired(device.id);
-  const actionStep = device.binaryControl?.on === true
-    ? resolveCurrentActionStep(currentDesired, device.controlAdapter, profile, device) : undefined;
-  const selectedStepId = resolveSelectedStepId(profile, device.reportedStepId) ?? actionStep;
+  const selectedStepId = resolveSelectedStepId(profile, device.reportedStepId);
   return {
     ...device,
     desiredStepId: getSteppedLoadStep(profile, currentDesired?.stepId)?.id,

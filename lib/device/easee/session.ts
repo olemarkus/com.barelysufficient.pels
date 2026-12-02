@@ -90,6 +90,8 @@ export class EaseeChargingSession implements DeviceAdapterSession {
   assertAllowed(): void {}
   missingCompanion(): 'none' { return 'none'; }
   observeRefusedWrite(): boolean { return false; }
+  recordCurrentAction(): boolean { return false; }
+  validateCurrentAction(): boolean { return false; }
   observeAcceptedWrite(): boolean { return false; }
 
   controlEvents(_deviceId: string, capabilityId: string, value: unknown) {

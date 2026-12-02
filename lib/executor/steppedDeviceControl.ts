@@ -1,7 +1,7 @@
-import { resolveCurrentActionStep } from './currentActionStep';
-import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
+import type { CurrentActionReceipt } from '../ports/steppedLoadWrite';
+import type { MeasuredPowerObservedProbe, SteppedLoadProfile } from '../../packages/contracts/src/types';
 import {
-  getSteppedLoadLowestActiveStep,
+  getSteppedLoadLowestActiveStep, getSteppedLoadStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { getDebugEmitter, type Logger as PinoLogger } from '../logging/logger';
 import type { FlowSteppedLoadAdmission } from '../ports/flowSteppedLoadAdmission';
@@ -22,7 +22,11 @@ export class SteppedDeviceControl {
   constructor(
     private readonly store: SteppedCommandStore,
     private readonly reportedStore: SteppedReportedStepStore,
-    private readonly source: ExecutorDeviceReadDeps,
+    private readonly source: ExecutorDeviceReadDeps & {
+      validateCurrentAction: (
+        deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
+      ) => boolean;
+    },
     private readonly targetPower: TargetPowerCommandLifecycle,
     private readonly admitFlowReport: (
       deviceId: string, stepId: string, powerW: number | undefined,
@@ -40,8 +44,10 @@ export class SteppedDeviceControl {
     const configuration = this.source.getDeviceConfiguration(deviceId);
     const profile = configuration && 'steppedLoadProfile' in configuration
       ? configuration.steppedLoadProfile : undefined;
+    const command = this.store.getDesired(deviceId);
     return {
-      command: this.store.getDesired(deviceId),
+      command: command?.currentActionReceipt && !this.isCurrentActionValid(deviceId, profile, command)
+        ? undefined : command,
       initializationAssumedStepId: this.store.peekInitializationLatch(deviceId,
         profile ? getSteppedLoadLowestActiveStep(profile)?.id : undefined),
       hasPriorStepCommand: this.store.hasPriorStepCommand(deviceId),
@@ -51,6 +57,16 @@ export class SteppedDeviceControl {
       flowStepRetryAtMs: configuration?.manualFlowSteppedLoad ? this.store.getFlowStepRetryAtMs(deviceId) : undefined,
       rejectedFlowStepRetry: this.store.getRejectedFlowStepRetry(deviceId),
     };
+  }
+
+  private isCurrentActionValid(
+    deviceId: string, profile: SteppedLoadProfile | undefined,
+    command: NonNullable<ReturnType<SteppedCommandStore['getDesired']>>,
+  ): boolean {
+    const receipt = command.currentActionReceipt;
+    return receipt !== undefined && command.status === 'success'
+      && profile !== undefined && getSteppedLoadStep(profile, command.stepId)?.planningPowerW === receipt.planningPowerW
+      && this.source.validateCurrentAction(deviceId, receipt, this.source.getObservedState(deviceId));
   }
 
   markSteppedLoadDesiredStepIssued(command: MarkSteppedLoadDesiredStepIssuedParams): void {
@@ -78,9 +94,8 @@ export class SteppedDeviceControl {
       if (!configuration) continue;
       this.store.reconcileConfiguration(configuration);
       const command = this.store.getDesired(device.id);
-      if (command?.currentActionReceipt && 'steppedLoadProfile' in configuration && !resolveCurrentActionStep(
-        command, configuration.controlAdapter, configuration.steppedLoadProfile,
-        this.source.getObservedState(device.id),
+      if (command?.currentActionReceipt && !this.isCurrentActionValid(
+        device.id, 'steppedLoadProfile' in configuration ? configuration.steppedLoadProfile : undefined, command,
       )) this.store.clearCommandSession(device.id);
     }
     this.store.reconcileFlowStepFeedback((deviceId) => this.source.getDeviceConfiguration(deviceId));

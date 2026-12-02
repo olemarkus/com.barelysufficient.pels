@@ -1,10 +1,11 @@
+import type { CurrentActionReceipt } from '../ports/steppedLoadWrite';
 import type { AppActionControlTarget } from '../ports/storageCommand';
 import type { HubHomeLocation } from './hubHomeLocation';
 import type { ChargingCurrentSetup, ChargingMissingCompanion } from '../../packages/contracts/src/chargingControl';
 import type {
   DeviceControlAdapterSnapshot, HomeBatteryClaimCapabilityId, HomeBatteryClaimRejection,
   HomeBatteryMeterModes, HomeBatteryObserveOnlyReason, HomeBatterySetpointRange, SteppedLoadProfile, SteppedLoadStep,
-  TargetPowerSteppedLoadConfig,
+  MeasuredPowerObservedProbe, TargetPowerSteppedLoadConfig,
 } from '../../packages/contracts/src/types';
 import type {
   BatteryCommandPacing, BatteryUnobservedCause, HomeBatteryControlMode, LegacyBatteryTargetRead,
@@ -425,6 +426,12 @@ export type DeviceAdapterSession = {
    * device, so the host projects it again.
    */
   observeRefusedWrite(deviceId: string, write: CapabilityWrite, message: string, atMs: number): boolean;
+  /** Record accepted app-action current in the integration's own control session. */
+  recordCurrentAction(deviceId: string, receipt: CurrentActionReceipt): boolean;
+  /** Validate the accepted action against trusted meter evidence; permanently revoke it on contradiction. */
+  validateCurrentAction(
+    deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
+  ): boolean;
   /** The device's app accepted a write PELS sent. Returns what `observeRefusedWrite` returns. */
   observeAcceptedWrite(deviceId: string, write: CapabilityWrite): boolean;
 };
