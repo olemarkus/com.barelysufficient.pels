@@ -1244,6 +1244,13 @@
   // so far (0 for a run the tracker has not opened), every other task the device.
   const toResolvedActivePlan = (plan) => ({
     ...plan,
+    latest: plan.latest && settings.ev_charging_session_smoothing?.[plan.deviceId] !== true
+      ? { ...plan.latest, hours: plan.latest.hours.map((hour) => {
+        const copy = { ...hour };
+        delete copy.keepCharging;
+        return copy;
+      }) }
+      : plan.latest,
     progressDirection: plan.latest === null
       ? 'unknown'
       : plan.latest.progressDirection ?? 'increasing',

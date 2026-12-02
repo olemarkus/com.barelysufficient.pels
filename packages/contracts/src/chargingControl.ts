@@ -20,6 +20,8 @@ export type ChargingCurrentRead = {
   capabilityWritable: boolean;
   /** Whether built-in current control can use an app action through Homey access. */
   supportsAppAction: boolean;
+  /** The route in effect runs the charger app’s action with the saved Homey API key. */
+  usesHomeyApiKey: boolean;
   scope: 'installation' | 'vehicle' | 'charger';
   /** A shared installation where built-in current is not available through this charger. */
   sharedInstallation: boolean;

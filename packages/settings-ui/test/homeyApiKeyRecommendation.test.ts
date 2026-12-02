@@ -7,7 +7,7 @@ import { resolveRefusedHomeyApiKeyRecommendations } from '../src/ui/homeyApiKeyR
 const refused: ChargingAccessStatus = { configured: true, state: 'permission_denied' };
 const charger: ChargingCurrentRead = { deviceId: 'charger', name: 'Garage', setup: {
   method: 'built_in', confirmation: 'single_charger',
-}, supportsAppAction: true, capabilityWritable: false, scope: 'charger', sharedInstallation: false,
+}, usesHomeyApiKey: true, supportsAppAction: true, capabilityWritable: false, scope: 'charger', sharedInstallation: false,
 flowCheck: 'clear', flowNames: [], currentRoute: 'built_in', missingCompanion: 'none' };
 const battery = (usesKey: boolean) => ({
   ...withDescriptorIdentity<TargetDeviceSnapshot>({
@@ -47,11 +47,7 @@ test.each<ChargingAccessStatus>([
 });
 
 test('no warning when nothing managed runs on the key', () => {
-  const flowCharger: ChargingCurrentRead = { ...charger, setup: { method: 'flow', confirmation: 'none' } };
-  const writable: ChargingCurrentRead = { ...charger, capabilityWritable: true };
-  // Built-in control chosen, but a current-setting Flow holds the current and keeps working.
-  const flowHeld: ChargingCurrentRead = { ...charger, currentRoute: 'flow', flowCheck: 'conflict' };
   expect(resolveRefusedHomeyApiKeyRecommendations(
-    refused, [flowCharger, writable, flowHeld], [battery(false)],
+    refused, [{ ...charger, usesHomeyApiKey: false }], [battery(false)],
   )).toEqual([]);
 });

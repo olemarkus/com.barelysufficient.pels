@@ -25,6 +25,7 @@ export const assembleActivePlansUiView = (
   snapshot: DeferredObjectiveActivePlansV2,
   historyRecorder: DeferredObjectivePlanHistoryRecorder | undefined,
   readDeliveredEnergy: DeliveredEnergyReader,
+  prefersContinuousCharging: (deviceId: string) => boolean,
 ): ResolvedDeferredObjectiveActivePlansV2 => {
   const plansByDeviceId = Object.fromEntries(
     Object.entries(snapshot.plansByDeviceId).map(([deviceId, plan]) => {
@@ -34,7 +35,13 @@ export const assembleActivePlansUiView = (
       // null, so mirror it.
       if (!plan) return [deviceId, plan] as const;
       const trajectory = historyRecorder?.getInProgressTrajectory(deviceId) ?? null;
-      return [deviceId, toResolvedActivePlan(plan, readDeliveredEnergy, trajectory)] as const;
+      // Only the live revision reflects the current preference; historical and
+      // persisted commitments remain intact.
+      const latest = plan.latest && plan.latest.hours.some((hour) => hour.keepCharging)
+        && !prefersContinuousCharging(deviceId)
+        ? { ...plan.latest, hours: plan.latest.hours.map(({ keepCharging: _marker, ...hour }) => hour) }
+        : plan.latest;
+      return [deviceId, toResolvedActivePlan({ ...plan, latest }, readDeliveredEnergy, trajectory)] as const;
     }),
   );
   return { ...snapshot, plansByDeviceId };

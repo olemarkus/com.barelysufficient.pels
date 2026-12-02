@@ -10,7 +10,7 @@ const { setChargingCurrentDevice, requestChargingControlFocus, cancelChargingCon
   = await import('../src/ui/deviceDetail/chargingCurrent.tsx');
 const charger: ChargingCurrentRead = { deviceId: 'charger', name: 'Garage',
   setup: { method: 'flow', confirmation: 'single_charger' }, scope: 'installation',
-  supportsAppAction: true, capabilityWritable: false, sharedInstallation: false, flowCheck: 'clear', flowNames: [], currentRoute: 'flow', missingCompanion: 'none' };
+  usesHomeyApiKey: false, supportsAppAction: true, capabilityWritable: false, sharedInstallation: false, flowCheck: 'clear', flowNames: [], currentRoute: 'flow', missingCompanion: 'none' };
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="device-detail-charging-current"></div>';
@@ -101,7 +101,7 @@ function savedSetup(failEnable = false) {
     if (method === 'PUT' && path === '/ui_charging_current/charger') {
       if (failEnable) throw new Error('Could not enable control');
       const setup = body as ChargingCurrentRead['setup'];
-      device = { ...charger, setup, currentRoute: setup.method };
+      device = { ...charger, setup, currentRoute: setup.method, usesHomeyApiKey: setup.method === 'built_in' };
     }
     return path === '/ui_charging_current' ? [device]
       : { configured, state: configured ? 'ready' : 'not_configured' };
