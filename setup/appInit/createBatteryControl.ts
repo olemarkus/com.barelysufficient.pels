@@ -3,7 +3,6 @@ import type { ObservedDeviceStateRefreshPayload } from '../../packages/contracts
 import type { TeardownRegistry } from '../../lib/utils/teardownRegistry';
 import { HomeBatteryControlOwner } from '../../lib/battery/batteryControlOwner';
 import type { BatteryControlOwner, StorageLaneBinding } from '../../lib/ports/batteryControlOwner';
-import { isBatteryPowerLimitEnabled } from '../../packages/shared-domain/src/settings/batteryPowerLimit';
 import { buildDeviceActuator } from './buildDeviceActuator';
 import { requireBatteryControl, requireDeviceManager } from './contextGuards';
 import { bindMainHomeMembership } from './mainHomeMembership';
@@ -37,7 +36,7 @@ export const createMainBatteryControl = (
     {
       readMembership: bindMainHomeMembership(ctx),
       isPowerLimitEnabled: (deviceId) => (
-        isBatteryPowerLimitEnabled(ctx.deviceControlSettings.controllableDevices, deviceId)
+        ctx.deviceControlSettings.isBatteryPowerLimitEnabled(deviceId)
       ),
       hasRecentMeterEvidence,
     },

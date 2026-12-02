@@ -146,6 +146,7 @@ export class ObservedTemperatureModeUpdates {
    */
   beginManualTemperaturePlan(homeId: string, mode: string): ResolveManualTemperatureHold {
     const read = this.readControlModes();
+    this.pruneManualTemperaturePlans(read);
     return (deviceId, priceLevel, timedOverrideActive) => {
       if (read.state !== 'resolved' || read.modes[deviceId] !== 'hold_until_change') return undefined;
       return this.resolveManualTemperatureHold(deviceId, { homeId, mode, priceLevel }, timedOverrideActive);
@@ -183,17 +184,19 @@ export class ObservedTemperatureModeUpdates {
   }
 
   hasManualTemperatureHold(deviceId: string): boolean {
-    return this.manualTemperatures.get(deviceId)?.kind === 'held';
+    const hold = this.manualTemperatures.get(deviceId);
+    return hold?.kind === 'held' && this.isManualPlanCurrent(deviceId, hold.plan);
+  }
+
+  private isManualPlanCurrent(deviceId: string, plan: ManualTemperaturePlan): boolean {
+    if (!this.isManaged(deviceId)) return false;
+    const active = this.resolveDeviceMode(deviceId);
+    return active.state !== 'resolved' || active.homeId === plan.homeId;
   }
 
   private allowsManualHoldTarget(deviceId: string, value: number, purpose: 'plan' | 'limit'): boolean {
     const hold = this.manualTemperatures.get(deviceId);
-    if (hold?.kind !== 'held') return true;
-    const active = this.resolveDeviceMode(deviceId);
-    if (!this.isManaged(deviceId) || (active.state === 'resolved' && active.homeId !== hold.plan.homeId)) {
-      this.manualTemperatures.delete(deviceId);
-      return true;
-    }
+    if (hold?.kind !== 'held' || !this.isManualPlanCurrent(deviceId, hold.plan)) return true;
     // Only the resolver releases on a mode or price change. Until then an
     // ordinary queued command must still agree with the hold.
     const overrideC = this.readTemporaryTemperatureC(deviceId);
@@ -225,7 +228,7 @@ export class ObservedTemperatureModeUpdates {
   /** Consume our own notifications, including deferred/coalesced SDK delivery.
    * A different persisted value belongs to another editor and takes the ordinary path. */
   consumeSettingChange(key: string): boolean {
-    if (key === TEMPERATURE_CONTROL_MODES) this.pruneManualTemperaturePlans();
+    if (key === TEMPERATURE_CONTROL_MODES) this.pruneManualTemperaturePlans(this.readControlModes());
     const pending = this.pendingSettings.get(key);
     if (!pending) return false;
     try {
@@ -243,11 +246,12 @@ export class ObservedTemperatureModeUpdates {
     return true;
   }
 
-  private pruneManualTemperaturePlans(): void {
-    const read = this.readControlModes();
+  private pruneManualTemperaturePlans(read: ControlModesRead): void {
     if (read.state !== 'resolved') return;
-    for (const deviceId of this.manualTemperatures.keys()) {
-      if (read.modes[deviceId] !== 'hold_until_change') this.manualTemperatures.delete(deviceId);
+    for (const [deviceId, { plan }] of this.manualTemperatures) {
+      if (read.modes[deviceId] !== 'hold_until_change' || !this.isManualPlanCurrent(deviceId, plan)) {
+        this.manualTemperatures.delete(deviceId);
+      }
     }
   }
 

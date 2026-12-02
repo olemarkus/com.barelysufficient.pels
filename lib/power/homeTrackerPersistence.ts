@@ -35,6 +35,7 @@ import { addPerfDuration, incPerfCounter } from '../utils/perfCounters';
 import type { HomeId } from '../utils/settingsKeys';
 import { VOLATILE_WRITE_THROTTLE_MS } from '../utils/timingConstants';
 import type { TrackerStore } from './trackerStore';
+import { hasRecentMeterEvidence } from './meterSilence';
 import { withHeldReadingAfterRestart } from './heldReading';
 import { HOURLY_RETENTION_DAYS } from './tracker';
 import { getDateKeyInTimeZone, getDateKeyStartMs } from '../../packages/shared-domain/src/utils/dateUtils';
@@ -147,6 +148,7 @@ export type TrackerMeterBinding =
 
 export type HomeTrackerPersistence = {
   getState: () => PowerTrackerState;
+  hasRecentMeterEvidence: () => boolean;
   getHistoryForRecovery: () => PowerTrackerState;
   getHistoryRevision: () => number;
   appendMissingHours: (
@@ -209,6 +211,7 @@ export type HomeTrackerPersistenceDeps = {
   getLogger: () => PinoLogger;
   reportError: (message: string, error: Error) => void;
   getTimeZone: () => string;
+  nowMs: () => number;
   /** Teardown fence: a late pipeline continuation must not re-arm persistence. */
   isTornDown: () => boolean;
   /**
@@ -247,6 +250,7 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
   }
 
   getState = (): PowerTrackerState => this.state;
+  hasRecentMeterEvidence = (): boolean => hasRecentMeterEvidence(this.state, this.params.deps.nowMs());
   getHistoryForRecovery = (): PowerTrackerState => {
     if (!this.hydrationAttempted) throw new Error('Usage history is still starting. Try recovery again shortly.');
     this.settleOwedHydration();

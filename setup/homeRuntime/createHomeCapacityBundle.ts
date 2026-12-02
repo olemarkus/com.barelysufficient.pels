@@ -369,6 +369,7 @@ function createAreaTrackerDeps(ctx: AppContext, runtime: SubHomeRuntime): HomeTr
   const { homeId, isTornDown } = runtime;
   return {
     getStore: () => ctx.getTrackerStore(),
+    nowMs: () => Date.now(),
     timers: ctx.timers,
     getLogger: () => ctx.getStructuredLogger('homes'),
     reportError: (message, error) => ctx.error(message, error),

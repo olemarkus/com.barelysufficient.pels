@@ -188,7 +188,7 @@ const createGatedPlanService = async (
     ...planServiceWiring(),
     hasStandingCommandGrant: () => false,
     isCapacityControlEnabled: () => false,
-    getDevicePowerSetupRequirement: () => null,
+    getDevicePowerSetupRequirement: () => ({ kind: 'configured', requirement: null }),
     getDeviceControlAdapter: () => undefined,
     getUnusedBuiltInControl: () => 'none' as const,
     isTargetPowerControlRefused: () => false,

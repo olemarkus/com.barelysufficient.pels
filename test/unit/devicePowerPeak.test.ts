@@ -2,6 +2,7 @@ import {
   PEAK_REANCHOR_INTERVAL_MS,
   PEAK_WINDOW_MS,
   adoptPersistedLearnedPeaks,
+  mergeLegacyLearnedPeaks,
   classifyExpectedPowerOverridesSetting,
   nextLearnedPeak,
   parseExpectedPowerOverrides,
@@ -251,10 +252,19 @@ describe('classifyExpectedPowerOverridesSetting', () => {
 });
 
 describe('adoptPersistedLearnedPeaks', () => {
+  it('retains the configured source rather than adopting a peak for a different source', () => {
+    const persisted = { device: { kw: 2, observedAtMs: NOW } };
+    const held = { device: { kw: 3, observedAtMs: NOW, sourceDeviceId: 'socket' } };
+    expect(adoptPersistedLearnedPeaks(persisted, held, {})).toEqual(persisted);
+    expect(mergeLegacyLearnedPeaks(persisted, held)).toEqual(held);
+  });
+});
+
+describe('mergeLegacyLearnedPeaks', () => {
   it('keeps the higher figure per device, from either side', () => {
     // The late read has to reconcile: the persisted side carries devices this
     // run has not seen draw power, the held side what it just measured.
-    expect(adoptPersistedLearnedPeaks(
+    expect(mergeLegacyLearnedPeaks(
       { onlyStored: withinWindow, both: { kw: 3, observedAtMs: NOW - 1000 } },
       { onlyHeld: { kw: 1, observedAtMs: NOW }, both: { kw: 1, observedAtMs: NOW } },
     )).toEqual({
@@ -268,14 +278,14 @@ describe('adoptPersistedLearnedPeaks', () => {
     // Each side matched the same figure; the merge never moves an anchor backward,
     // and moves it forward only as far as the ingest path itself would have.
     const persisted = { kw: 2, observedAtMs: NOW - 1000 };
-    expect(adoptPersistedLearnedPeaks(
+    expect(mergeLegacyLearnedPeaks(
       { older: persisted, newer: persisted },
       { older: { kw: 2, observedAtMs: NOW - 5000 }, newer: { kw: 2, observedAtMs: NOW } },
     )).toEqual({ older: persisted, newer: persisted });
   });
 
   it('lets a held reading re-anchor a persisted entry whose window has closed', () => {
-    expect(adoptPersistedLearnedPeaks(
+    expect(mergeLegacyLearnedPeaks(
       { aged: expired },
       { aged: { kw: 0.5, observedAtMs: NOW } },
     )).toEqual({ aged: { kw: 0.5, observedAtMs: NOW } });

@@ -26,7 +26,7 @@ import type { UserdataDatabase } from '../store/userdataDatabase';
 import { normalizeError } from '../utils/errorUtils';
 import { DEVICE_POWER_PEAKS } from '../utils/settingsKeys';
 import {
-  adoptPersistedLearnedPeaks,
+  mergeLegacyLearnedPeaks,
   exceedsLearnedPeakCeiling,
   parseLearnedPeakEntry,
   parseLearnedPeaks,
@@ -75,7 +75,7 @@ export const createLearnedPowerPeakRepository = (db: UserdataDatabase): LearnedP
  * `lib/store/legacySettingsImport.ts`. A peak is written from an empty boot, so
  * "the store holds rows" never retires the key: the blob goes under what the
  * store holds instead, each device decided by the standing-peak policy
- * (`adoptPersistedLearnedPeaks`). Only the import's own mark retires it: an
+ * (`mergeLegacyLearnedPeaks`). Only the import's own mark retires it: an
  * import whose unset failed must not merge the blob again, which would bring
  * back a device pruned since. A blob that is not a record, or whose every entry
  * is malformed, holds nothing usable and keeps its key; an empty record is a
@@ -92,7 +92,7 @@ const attemptLegacyImport = (
       if (!isUnknownRecord(raw)) return false;
       const legacy = parseLearnedPeaks(raw);
       if (Object.keys(raw).length > 0 && Object.keys(legacy).length === 0) return false;
-      repository.writeLegacyImport(adoptPersistedLearnedPeaks(legacy, repository.read()));
+      repository.writeLegacyImport(mergeLegacyLearnedPeaks(legacy, repository.read()));
       return true;
     },
   })

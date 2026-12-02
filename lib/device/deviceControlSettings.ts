@@ -247,6 +247,7 @@ export class DeviceControlSettings {
 
   /** The runtime-held Power-limit control map (`controllable_devices`), the one the planner reads. */
   get controllableDevices(): BooleanMap { return this.powerLimitSettings.controllable; }
+  isBatteryPowerLimitEnabled(id: string): boolean { return this.powerLimitSettings.isBatteryPowerLimitEnabled(id); }
   get devicePowerSources(): DevicePowerSources { return this.maps.powerSources; }
   /** The room sensor PELS runs each on/off load on as a thermostat (`device_temperature_sources`). */
   get deviceTemperatureSources(): DeviceTemperatureSources { return this.maps.temperatureSources; }
@@ -256,9 +257,7 @@ export class DeviceControlSettings {
   readConfiguredLastResortDevices(): ConfiguredLastResortDevicesRead {
     return this.binarySwitchSettings.readConfiguredLastResortDevices();
   }
-  isMainFusePhaseMeter(deviceId: string): boolean {
-    return this.settings.get(MAIN_FUSE_PHASE_METER_DEVICE_ID) === deviceId;
-  }
+  isMainFusePhaseMeter(id: string): boolean { return this.settings.get(MAIN_FUSE_PHASE_METER_DEVICE_ID) === id; }
   isPowerSourceDevice(deviceId: string): boolean { return Object.values(this.maps.powerSources).includes(deviceId); }
 
   /** Reserve the socket as soon as its assignment has been persisted. */

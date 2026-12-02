@@ -30,6 +30,24 @@ describe('observation-origin mode edits', () => {
     return { settings, key, service, reloadMain, reloadArea, resolveMode, isLimited, readOverrideC, readPreparedC };
   };
 
+  it('does not discard a hold when a fence query sees a different home', () => {
+    const { settings, service, resolveMode } = start();
+    settings.set('temperature_control_modes', { heater: 'hold_until_change' });
+    service.accept(adjustment);
+    expect(service.allowsTarget('heater', 19, 'plan')).toBe(false);
+    resolveMode.mockReturnValue({ state: 'resolved', mode: 'Home', homeId: 'annex', catalogHomeId: 'annex' });
+    expect(service.allowsTarget('heater', 19, 'plan')).toBe(true);
+    expect(service.hasManualTemperatureHold('heater')).toBe(false);
+    resolveMode.mockReturnValue({ state: 'resolved', mode: 'Home', homeId: 'main', catalogHomeId: 'main' });
+    expect(service.allowsTarget('heater', 19, 'plan')).toBe(false);
+    expect(service.hasManualTemperatureHold('heater')).toBe(true);
+
+    resolveMode.mockReturnValue({ state: 'resolved', mode: 'Home', homeId: 'annex', catalogHomeId: 'annex' });
+    service.beginManualTemperaturePlan('annex', 'Home');
+    resolveMode.mockReturnValue({ state: 'resolved', mode: 'Home', homeId: 'main', catalogHomeId: 'main' });
+    expect(service.hasManualTemperatureHold('heater')).toBe(false);
+  });
+
   it('authorizes the normalized saved target rather than an old adjusted target', () => {
     const { settings, resolveMode } = start();
     const service = new ObservedTemperatureModeUpdates(

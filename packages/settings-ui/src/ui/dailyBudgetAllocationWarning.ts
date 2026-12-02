@@ -2,7 +2,7 @@ import type { DailyBudgetDayPayload } from '../../../contracts/src/dailyBudgetTy
 import {
   DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT,
   formatDailyBudgetAllocationWarningBody,
-} from '../../../shared-domain/src/dailyBudgetWarningStrings.ts';
+} from './dailyBudgetWarningStrings.ts';
 import { formatKWh } from './dailyBudgetFormat.ts';
 
 export type AllocationWarning = {

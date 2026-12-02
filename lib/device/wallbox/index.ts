@@ -57,8 +57,12 @@ function hasTargetPower(
 }
 
 /** An app value or range bound, as PELS reads it. */
-function readTargetW(value: unknown): unknown {
-  return typeof value === 'number' && Number.isFinite(value) ? value * READ_PHASES : value;
+function readTargetW(value: number): number {
+  return value * READ_PHASES;
+}
+
+function readTargetBound(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? readTargetW(value) : undefined;
 }
 
 /** The app's watts as amps, decoded from either the app's or PELS's reading of them. */
@@ -70,16 +74,18 @@ function withThreePhaseTargetPower(values: DeviceCapabilityMap): DeviceCapabilit
   if (!target) return values;
   return { ...values, target_power: { ...target,
     ...readTargetStep(values),
-    ...(target.min === undefined ? {} : { min: readTargetW(target.min) as number }),
-    ...(target.max === undefined ? {} : { max: readTargetW(target.max) as number }),
-    ...(target.step === undefined ? {} : { step: readTargetW(target.step) as number }),
-    ...(target.excludeMin === undefined ? {} : { excludeMin: readTargetW(target.excludeMin) as number }),
-    ...(target.excludeMax === undefined ? {} : { excludeMax: readTargetW(target.excludeMax) as number }),
+    min: readTargetBound(target.min),
+    max: readTargetBound(target.max),
+    step: readTargetBound(target.step),
+    excludeMin: readTargetBound(target.excludeMin),
+    excludeMax: readTargetBound(target.excludeMax),
   } };
 }
 
 /** Both snapshot and live step reports use three-phase watts before a preset is applied. */
-function readTargetStep(values: DeviceCapabilityMap): Pick<DeviceCapabilityMap[string], 'value' | 'lastUpdated'> {
+function readTargetStep(
+  values: HomeyDeviceLike['capabilitiesObj'],
+): Pick<DeviceCapabilityMap[string], 'value' | 'lastUpdated'> {
   const status = values[STATUS_CAPABILITY];
   const targetW = readNonnegativeNumber(values.target_power?.value);
   const charging = status?.value === 'Charging';
@@ -93,7 +99,7 @@ function readTargetStep(values: DeviceCapabilityMap): Pick<DeviceCapabilityMap[s
   return {
     value: watts,
     // A status change can select a different source with an unchanged value.
-    lastUpdated: Math.max(statusAt ?? 0, sourceAt ?? 0) || undefined,
+    lastUpdated: sourceAt === undefined ? undefined : Math.max(statusAt ?? sourceAt, sourceAt),
   };
 }
 
@@ -154,7 +160,7 @@ const normalizeLegacyObservation = whileBuiltInControlEnabled((_snapshot, capabi
 ));
 
 function normalizeTargetPowerObservation(
-  capabilityId: string, value: unknown, values: DeviceCapabilityMap,
+  capabilityId: string, value: unknown, values: HomeyDeviceLike['capabilitiesObj'],
 ): CapabilityUpdate[] {
   // Transport has already accepted the source report into this raw map.
   const charging = values[STATUS_CAPABILITY]?.value === 'Charging';
@@ -195,7 +201,7 @@ export const wallboxAdapter: DeviceAdapter = {
   normalize: (snapshot, capabilityId, value, device) => {
     const nativeTarget = hasTargetPower(device.capabilities, device.capabilitiesObj);
     if (nativeTarget && (capabilityId === 'target_power' || snapshot.controlAdapter?.activationEnabled)) {
-      return normalizeTargetPowerObservation(capabilityId, value, device.capabilitiesObj as DeviceCapabilityMap);
+      return normalizeTargetPowerObservation(capabilityId, value, device.capabilitiesObj);
     }
     return normalizeLegacyObservation(snapshot, capabilityId, value, device);
   },

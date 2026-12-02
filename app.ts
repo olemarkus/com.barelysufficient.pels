@@ -472,6 +472,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
    * authority governs which meter its samples come from.
    */
   public readonly mainTracker = AppPowerTracker.createMainTracker({
+    nowMs: () => Date.now(),
     getStore: () => this.getTrackerStore(),
     timers: this.timers,
     getLogger: () => this.getStructuredLogger('power'),

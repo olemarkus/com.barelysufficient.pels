@@ -1,4 +1,4 @@
-import type { PowerLimitAxis } from '../../contracts/src/capacitySettings';
+import type { PowerLimitAxis } from '../../../contracts/src/capacitySettings';
 
 // Name the limit that sets the day's planning ceiling. Lowering the daily
 // budget lets PELS reserve power earlier on future days.

@@ -1,7 +1,7 @@
 import {
   DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT,
   formatDailyBudgetAllocationWarningBody,
-} from '../../packages/shared-domain/src/dailyBudgetWarningStrings';
+} from '../src/ui/dailyBudgetWarningStrings';
 
 describe('dailyBudgetWarningStrings', () => {
   it('titles the warning around the peak demand target in either period', () => {

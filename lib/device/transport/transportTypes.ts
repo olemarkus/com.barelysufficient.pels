@@ -143,12 +143,12 @@ export type DeviceTransportOptions = {
      * off can lose its power reading for good. Wiring builds it on the userdata
      * database; specs build it on an in-memory one through the harness.
      */
+    retainedPowerStore: RetainedPowerStore;
     /**
      * What PELS holds for each on/off load it runs as a thermostat on an external
      * sensor (`virtualThermostatStore.ts`), kept across a restart.
      */
     virtualThermostatStore: VirtualThermostatStore;
-    retainedPowerStore: RetainedPowerStore;
     /**
      * The Flow writes the charging-current routes last accepted, kept across a
      * restart (`lib/flowApi/acceptedFlowConflictStore.ts`), so a selected route

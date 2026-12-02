@@ -45,7 +45,7 @@ export const overviewReadModelWiring = (): OverviewReadModelWiring => ({
   isTargetPowerControlRefused: () => false,
   hasStandingCommandGrant: () => false,
   isCapacityControlEnabled: () => false,
-  getDevicePowerSetupRequirement: () => null,
+  getDevicePowerSetupRequirement: () => ({ kind: 'configured', requirement: null }),
   readStarvationRescuableDeviceIds: () => [],
 });
 

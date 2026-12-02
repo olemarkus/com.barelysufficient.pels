@@ -1,7 +1,6 @@
 import type Homey from 'homey';
 import { PowerTrackerState } from '../lib/power/tracker';
 import { resolveDailyKwh } from '../lib/power/dailyKwhResolve';
-import { hasRecentMeterEvidence } from '../lib/power/meterSilence';
 import {
   createHomeTrackerPersistence,
   type HomeTrackerPersistence,
@@ -120,7 +119,7 @@ export class AppPowerTracker {
   }
 
   hasRecentMeterEvidence(): boolean {
-    return hasRecentMeterEvidence(this.deps.getTracker().getState(), Date.now());
+    return this.deps.getTracker().hasRecentMeterEvidence();
   }
 
   /** Boot: adopt the stored tracker, if the store holds one. */

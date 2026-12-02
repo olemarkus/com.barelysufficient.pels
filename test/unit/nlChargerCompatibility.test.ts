@@ -125,6 +125,20 @@ describe('Wallbox (nl.xseth.wallbox)', () => {
     },
   );
 
+  it.each(['Charging', 'Paused'])('does not date an undated target source while %s', (status) => {
+    const capabilities = values(status);
+    capabilities.target_power = { value: 3680, min: 0, max: 7360, step: 230, setable: true };
+    capabilities.measure_current = { value: 16 };
+    const charger = device('homey:app:nl.xseth.wallbox:wallbox', capabilities);
+    const overlay = () => getDeviceAdapter(charger).overlay(charger, charger.capabilities, capabilities);
+    expect(overlay().capabilityObj.target_power).toMatchObject({
+      value: 11040, min: 0, max: 22080, step: 690, lastUpdated: undefined,
+    });
+    const source = status === 'Charging' ? 'measure_current' : 'target_power';
+    capabilities[source].lastUpdated = stamp;
+    expect(overlay().capabilityObj.target_power.lastUpdated).toBe(Date.parse(later));
+  });
+
   it('sets the current through its app card, scoped to this charger', () => {
     const charger = device('homey:app:nl.xseth.wallbox:wallbox', values('Charging'));
     const [binding] = getDeviceAdapter(charger).currentBindings(charger);
