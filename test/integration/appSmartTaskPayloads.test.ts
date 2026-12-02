@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
 
 import type {
   DeferredObjectiveActivePlansV2,
@@ -126,6 +127,7 @@ const buildPayloads = (
       everyReadingLive,
     ),
     getDeviceSurfaces: () => devices as never,
+    deviceControlSettings: deviceControlSettingsFixture(),
   };
   return new AppSmartTaskPayloads(ctx);
 };

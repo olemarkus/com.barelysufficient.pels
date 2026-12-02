@@ -8,13 +8,15 @@ export function projectedInstallationRole(installation: ChargingInstallation | u
   return installation.mainId === deviceId ? 'main' : 'secondary';
 }
 
-export function describeCurrentBinding(adapter: ChargingCurrentBinding | undefined): Pick<
-  ChargingCurrentRead, 'scope' | 'capabilityWritable' | 'supportsAppAction'
+export function describeCurrentBinding(adapter: ChargingCurrentBinding | undefined, builtIn: boolean): Pick<
+  ChargingCurrentRead, 'scope' | 'capabilityWritable' | 'supportsAppAction' | 'usesHomeyApiKey'
 > {
+  const capabilityWritable = adapter?.current.kind === 'capability' && adapter.current.writable;
+  const supportsAppAction = adapter?.supportsAppAction === true;
   return {
     scope: adapter?.scope.kind ?? 'installation',
-    capabilityWritable: adapter?.current.kind === 'capability' && adapter.current.writable,
-    supportsAppAction: adapter?.supportsAppAction === true,
+    capabilityWritable, supportsAppAction,
+    usesHomeyApiKey: builtIn && supportsAppAction && !capabilityWritable,
   };
 }
 

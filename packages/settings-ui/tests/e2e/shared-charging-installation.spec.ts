@@ -55,7 +55,7 @@ test.beforeEach(async ({ page }) => {
       },
       apiHandlers: {
         'GET /ui_charging_current': () => chargers.map(({ id, name, role }) => ({
-          deviceId: id, name, setup: { method: 'flow', confirmation: 'none' }, supportsAppAction: false,
+          deviceId: id, name, setup: { method: 'flow', confirmation: 'none' }, usesHomeyApiKey: false, supportsAppAction: false,
           capabilityWritable: false, scope: 'installation', sharedInstallation: false,
           flowCheck: 'clear', flowNames: [], currentRoute: 'built_in', missingCompanion: 'none',
           chargingInstallation: { role, mainName, automaticWatts: role === 'main' },

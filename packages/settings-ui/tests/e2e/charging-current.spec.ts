@@ -14,7 +14,7 @@ for (const width of [320, 480]) {
           let saveAttempts = 0;
           let conflict = true;
           const charger = { deviceId: 'charging-test', name: 'Garage charger', setup,
-            supportsAppAction: true, capabilityWritable: false, scope: 'installation',
+            usesHomeyApiKey: false, supportsAppAction: true, capabilityWritable: false, scope: 'installation',
             sharedInstallation: false, flowCheck: 'conflict', flowNames: ['Current bridge'] };
           (window as unknown as { __PELS_HOMEY_STUB__: unknown }).__PELS_HOMEY_STUB__ = {
             settings: {
@@ -25,7 +25,7 @@ for (const width of [320, 480]) {
               managed_devices: { 'charging-test': true }, controllable_devices: { 'charging-test': true },
             },
             apiHandlers: {
-              'GET /ui_charging_current': () => [{ ...charger, flowCheck: conflict ? 'conflict' : 'clear', currentRoute: setup.method }],
+              'GET /ui_charging_current': () => [{ ...charger, flowCheck: conflict ? 'conflict' : 'clear', currentRoute: setup.method, usesHomeyApiKey: setup.method === 'built_in' }],
               'GET /ui_charging_access': () => ({ configured, state: configured ? 'ready' : 'not_configured' }),
               'PUT /ui_charging_access': () => {
                 if (++saveAttempts === 1) throw new Error('Charging access could not be saved. Try again.');

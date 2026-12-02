@@ -5,7 +5,6 @@ import {
   FINISH_CHARGING_SETUP, hasBuiltInChargingAccess, lacksChargingCurrentRoute,
   needsVehicleChargingConsent, requiresChargingAppUpdate, usesInstallationCurrentWithoutSetup,
 } from './chargingSetupFacts.ts';
-import { chargerRunsOnHomeyApiKey } from './homeyApiKeyRecommendation.ts';
 
 /**
  * A car PELS controls whose app offers a companion device the owner has not
@@ -50,7 +49,7 @@ const keySetupBody = (device: ChargingCurrentRead, access: ChargingAccessStatus)
 // shared warning when Homey refuses it (`homeyApiKeyRecommendation.ts`).
 const builtInControlNeedsNoSetup = (device: ChargingCurrentRead, access: ChargingAccessStatus): boolean => (
   device.setup.method === 'built_in'
-  && (hasBuiltInChargingAccess(device, access) || (chargerRunsOnHomeyApiKey(device) && access.configured))
+  && (hasBuiltInChargingAccess(device, access) || (device.usesHomeyApiKey && access.configured))
 );
 
 function setupRecommendations(

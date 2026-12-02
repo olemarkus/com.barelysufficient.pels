@@ -505,15 +505,16 @@ export class ChargingCurrentControl {
       const names = flows.status === 'ok' ? this.describeFlows(adapter, memberIds, flows.facts.writes) : undefined;
       const { chargingInstallation, sharedInstallationStartPolicyRequiredBy } = this.describeInstallation(device);
       if (!adapter && !chargingInstallation && !sharedInstallationStartPolicyRequiredBy) return [];
+      const builtIn = this.routesBuiltIn(device.id);
       return [{
         deviceId: device.id, name: device.name, setup: this.setup(device.id),
-        ...describeCurrentBinding(adapter),
+        ...describeCurrentBinding(adapter, builtIn),
         sharedInstallation: chargingInstallation?.role === 'secondary'
           || (!chargingInstallation && (memberIds !== undefined
             || (adapter !== undefined && hasSharedChargingInstallation(adapter, devices)))),
         chargingInstallation, sharedInstallationStartPolicyRequiredBy,
         ...describeCurrentFlowCheck(names),
-        currentRoute: this.routesBuiltIn(device.id) ? 'built_in' : 'flow',
+        currentRoute: builtIn ? 'built_in' : 'flow',
         missingCompanion: this.sessions.missingCompanion(device.id),
       }];
     });

@@ -2,7 +2,7 @@ import { chargingRecommendations } from '../src/ui/chargingRecommendations.ts';
 import type { ChargingCurrentRead } from '../../contracts/src/chargingControl.ts';
 const device: ChargingCurrentRead = { deviceId: 'charger', name: 'Garage', setup: {
   method: 'flow', confirmation: 'none',
-}, supportsAppAction: true, capabilityWritable: false, scope: 'installation', sharedInstallation: false,
+}, usesHomeyApiKey: false, supportsAppAction: true, capabilityWritable: false, scope: 'installation', sharedInstallation: false,
 flowCheck: 'clear', flowNames: [], currentRoute: 'flow', missingCompanion: 'none' };
 
 test('recommends a key and offers no Flow to a charger nothing controls', () => {
@@ -43,7 +43,7 @@ test('shared installations retain Flow control without a built-in recommendation
 });
 test('a car PELS controls without its location device gets its own dismissable advice', () => {
   const car: ChargingCurrentRead = { ...device, deviceId: 'tesla', name: 'Model Y', scope: 'vehicle',
-    setup: { method: 'built_in', confirmation: 'vehicle' }, currentRoute: 'built_in', missingCompanion: 'vehicle_location' };
+    setup: { method: 'built_in', confirmation: 'vehicle' }, currentRoute: 'built_in', usesHomeyApiKey: true, missingCompanion: 'vehicle_location' };
   const recommendations = chargingRecommendations([car], { configured: true, state: 'ready' });
   expect(recommendations).toEqual([expect.objectContaining({
     id: 'charging-vehicle-location:tesla', version: 1, category: 'recommendation',
@@ -85,7 +85,7 @@ test('a selected Flow on a capability-only charger needs no setup nudge', () => 
 });
 test('a charger on a saved key is not asked to add one', () => {
   const builtIn: ChargingCurrentRead = { ...device, setup: { method: 'built_in', confirmation: 'single_charger' },
-    currentRoute: 'built_in' };
+    currentRoute: 'built_in', usesHomeyApiKey: true };
   for (const state of ['not_checked', 'permission_denied', 'unavailable'] as const) {
     expect(chargingRecommendations([builtIn], { configured: true, state })).toEqual([]);
   }

@@ -3,16 +3,6 @@ import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDevic
 import type { SettingsUiDeviceDetailItem } from './deviceUtils.ts';
 import type { SetupRecommendation } from './recommendationsModel.ts';
 
-/**
- * A charger whose built-in current control runs on the saved key's Flow
- * actions. A Flow holding the current (`currentRoute: 'flow'`) or a shared
- * installation's coordinating charger keeps control without the key.
- */
-export const chargerRunsOnHomeyApiKey = (device: ChargingCurrentRead): boolean => (
-  device.setup.method === 'built_in' && device.currentRoute === 'built_in'
-  && device.supportsAppAction && !device.capabilityWritable
-);
-
 const joinNames = (names: readonly string[]): string => (
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 );
@@ -31,7 +21,7 @@ export const resolveRefusedHomeyApiKeyRecommendations = (
 ): SetupRecommendation[] => {
   if (!access.configured || access.state !== 'permission_denied') return [];
   const dependents = [
-    ...chargers.filter(chargerRunsOnHomeyApiKey).map((device) => ({
+    ...chargers.filter((device) => device.usesHomeyApiKey).map((device) => ({
       id: device.deviceId, name: device.name, focus: 'charging-control' as const,
     })),
     ...batteries.filter((device) => device.batteryUsesHomeyApiKey).map((device) => ({

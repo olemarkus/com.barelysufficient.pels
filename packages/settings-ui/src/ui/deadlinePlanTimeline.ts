@@ -14,10 +14,6 @@ import {
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { hasPlannedEnergy, scheduledTaskIntervals } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 import {
-  normalizeEvChargingSessionSmoothingSettings,
-} from '../../../shared-domain/src/settings/evChargingSessionSmoothing.ts';
-import { EV_CHARGING_SESSION_SMOOTHING } from '../../../shared-domain/src/settings/settingsKeys.ts';
-import {
   PLANNING_PRICE_REASON_LINE,
   planningPriceDivergesFromImport,
 } from '../../../shared-domain/src/price/planningPrice.ts';
@@ -68,13 +64,7 @@ export const buildTimeline = (
   const fallbackByStartMs = fallback && buildChargeByStartMs(
     { hours: fallback.fallbackWindows }, deviceIdle ? horizon.filter((hour) => hour.endMs <= nowMs) : horizon,
   );
-  // A saved commitment can retain this marker after the charger opts out.
-  const smoothing = normalizeEvChargingSessionSmoothingSettings(
-    input.bootstrap.settings[EV_CHARGING_SESSION_SMOOTHING],
-  );
-  const continuousBookings = smoothing[ctx.deviceId] === true
-    ? latest.hours.filter((booking) => booking.keepCharging && booking.plannedKWh > 0)
-    : [];
+  const continuousBookings = latest.hours.filter((booking) => booking.keepCharging && booking.plannedKWh > 0);
   const hours = horizon.map((hour, index) => {
     const originalKwh = originalChargeByStartMs.get(hour.startsAtMs) ?? 0;
     const currentKwh = currentChargeByStartMs.get(hour.startsAtMs) ?? 0;

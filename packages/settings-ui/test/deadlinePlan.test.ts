@@ -2332,7 +2332,7 @@ describe('deadline plan page payload', () => {
     }
   });
 
-  it.each([true, false])('explains a continuous charging run only while the preference is enabled (%s)', (enabled) => {
+  it.each([true, false])('explains a continuous charging run from the published marker (%s)', (enabled) => {
     const nowMs = Date.UTC(2026, 0, 1, 13);
     const atMinute = (minute: number) => nowMs + minute * 60_000;
     const deadlineAtMs = atMinute(75);
@@ -2349,7 +2349,7 @@ describe('deadline plan page payload', () => {
     const latest: DeferredObjectiveActivePlanRevisionV1 = {
       ...original, revision: 2, revisedAtMs: nowMs + 100, reason: 'prices_revised',
       hours: [
-        { startsAtMs: nowMs, coversFromMs: atMinute(5), endsAtMs: atMinute(45), plannedKWh: 0.8, keepCharging: true },
+        { startsAtMs: nowMs, coversFromMs: atMinute(5), endsAtMs: atMinute(45), plannedKWh: 0.8, ...(enabled ? { keepCharging: true } : {}) },
         { startsAtMs: atMinute(45), endsAtMs: atMinute(60), plannedKWh: 0.3 },
       ],
     };
@@ -2360,7 +2360,6 @@ describe('deadline plan page payload', () => {
       startedAtMs: nowMs, pending: false, objectiveSignature: 'energy-task', original, latest,
       liveCompletion: { kind: 'unmet', status: 'on_track' },
     });
-    bootstrap.settings.ev_charging_session_smoothing = enabled ? { ev: true } : {};
     const payload = expectReady(resolveRenderInput({
       bootstrap, nowMs, deviceId: 'ev', devices: evDevices({}),
       prices: {

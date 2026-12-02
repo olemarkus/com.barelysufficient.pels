@@ -64,7 +64,8 @@ test('a fully managed shared installation is one load whose main has the lowest 
     sharedInstallation: false, chargingInstallation: { role: 'main', mainName: 'Go homey-b', automaticWatts: false },
   });
   expect(listed.find((entry) => entry.deviceId === 'homey-a')).toMatchObject({
-    sharedInstallation: true, chargingInstallation: { role: 'secondary', mainName: 'Go homey-b', automaticWatts: false },
+    sharedInstallation: true, usesHomeyApiKey: false,
+    chargingInstallation: { role: 'secondary', mainName: 'Go homey-b', automaticWatts: false },
   });
 });
 
