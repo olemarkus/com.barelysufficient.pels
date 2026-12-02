@@ -1,0 +1,33 @@
+{
+  "title": {
+    "en": "Report car charge limit for charger"
+  },
+  "titleFormatted": {
+    "en": "Report car charge limit for [[device]] as [[charge_limit_percent]] %"
+  },
+  "hint": {
+    "en": "Report the connected car's charge limit after plugging in, when the limit changes, and after PELS restarts. Leave the charger's car selection empty to use this action. A Smart task keeps its requested target."
+  },
+  "args": [
+    {
+      "name": "device",
+      "type": "autocomplete",
+      "title": {
+        "en": "Charger device"
+      },
+      "placeholder": {
+        "en": "Select EV charger"
+      }
+    },
+    {
+      "name": "charge_limit_percent",
+      "type": "number",
+      "title": {
+        "en": "Car charge limit (%)"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 0.1
+    }
+  ]
+}

@@ -43,9 +43,10 @@ import {
     type DeviceSnapshotControl,
 } from './managerParseSnapshot';
 import {
+    retainFlowCarChargeLimit,
     resolveStateOfChargeSnapshot,
     withRetainedEvSessionState,
-    } from './stateOfCharge';
+} from './stateOfCharge';
 import { resolveDeviceParsedControlState } from './managerParsedControlState';
 import type { ParsedDeviceIdentity } from './managerParseIdentity';
 import {
@@ -298,10 +299,10 @@ export function assembleDeviceSnapshot(params: {
     const evChargingStateObservedAtMs = toCapabilityTimestampMs(
         overlay.capabilityObj.evcharger_charging_state?.lastUpdated,
     );
+    const eligibleCarIds = deps.settings.getEvCarAssociationCarIds(deviceId);
+    const sessionRead = withRetainedEvSessionState(overlay.capabilityObj, previousSnapshot);
     const stateOfCharge = resolveStateOfChargeSnapshot(
-        deviceClassKey, withRetainedEvSessionState(overlay.capabilityObj, previousSnapshot),
-        overlay.reportedCapabilities, previousSnapshot?.stateOfCharge,
-        deps.settings.getEvCarAssociationCarIds(deviceId),
+        deviceClassKey, sessionRead, overlay.reportedCapabilities, previousSnapshot?.stateOfCharge, eligibleCarIds,
     );
     const binaryControlObservation = resolveBinaryControlObservation(overlay, control.binaryCapabilityId);
     const parsed: TransportDeviceSnapshot = {
@@ -367,7 +368,10 @@ export function assembleDeviceSnapshot(params: {
         lastUpdated: lastFreshDataMs,
     };
     return withInverterParseFields(
-        withHomeBatteryParseFields(parsed, effectiveDevice, deviceClassKey, overlay, previousSnapshot),
+        withHomeBatteryParseFields(
+            retainFlowCarChargeLimit(parsed, previousSnapshot, eligibleCarIds, sessionRead),
+            effectiveDevice, deviceClassKey, overlay, previousSnapshot,
+        ),
         effectiveDevice, overlay.capabilityObj, previousSnapshot,
     );
 }
