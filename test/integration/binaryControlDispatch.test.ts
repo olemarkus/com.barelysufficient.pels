@@ -15,6 +15,7 @@ import {
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../lib/ports/controlCommandConfirmation';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
+import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 import { captureLogger, type LoggerCapture } from '../utils/loggerCapture';
 import { noStorageTransport } from '../helpers/storageTransportStub';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
@@ -86,7 +87,7 @@ describe('binary command dispatch', () => {
   });
 
   it('clears pending state and reports failure when transport rejects the semantic command', async () => {
-    const failure = new Error('SDK write failed');
+    const failure = new HomeyHttpStatusError(500, JSON.stringify({ error: 'This device cannot be turned off.' }));
     const failed = vi.fn();
     const { state, transport } = buildTransport(vi.fn(async () => { throw failure; }));
     transport.pendingBinaryCommandStore = createPendingBinaryCommandStore(
@@ -108,6 +109,47 @@ describe('binary command dispatch', () => {
     expect(logs.findEvent('binary_command_failed')).toMatchObject({
       deviceId: 'device-1', desired: false, reasonCode: 'control_request_failed',
     });
+  });
+
+  it.each([
+    ['a PELS-side guard', new Error('Binary control is unavailable for this device.')],
+    ['a Z-Wave relay with no acknowledgement', new HomeyHttpStatusError(500, JSON.stringify({
+      code: 500, error: 'TRANSMIT_COMPLETE_NO_ACK', error_description: 'TRANSMIT_COMPLETE_NO_ACK',
+    }))],
+    ['rate limiting', new HomeyHttpStatusError(429, 'Too Many Requests')],
+    ['an unavailable gateway', new HomeyHttpStatusError(503, 'Service Unavailable')],
+  ])('does not call a failed stop from %s a refusal', async (_label, failure) => {
+    const failed = vi.fn();
+    const { state, transport } = buildTransport(vi.fn(async () => { throw failure; }));
+    transport.pendingBinaryCommandStore = createPendingBinaryCommandStore(
+      state.pendingBinaryCommands, fixedConfirmationWindows, { onDispatchFailed: failed },
+    );
+
+    await expect(dispatchBinaryControlDecision({
+      decision: { deviceId: 'device-1', name: 'Load', desired: false, logContext: 'capacity' },
+      transport,
+    })).resolves.toEqual({ ok: false, reason: 'dispatch_failed' });
+
+    expect(failed).toHaveBeenCalledOnce();
+    expect(failed.mock.calls[0]?.[0]).not.toHaveProperty('refused');
+  });
+
+  it('does not call a device answer a refusal once the lane lost the device', async () => {
+    const failed = vi.fn();
+    const { state, transport } = buildTransport(vi.fn(async () => {
+      throw new HomeyHttpStatusError(500, JSON.stringify({ error: 'Device is locked' }));
+    }));
+    transport.pendingBinaryCommandStore = createPendingBinaryCommandStore(
+      state.pendingBinaryCommands, fixedConfirmationWindows, { onDispatchFailed: failed },
+    );
+    transport.isAuthorityCurrent = () => false;
+
+    await dispatchBinaryControlDecision({
+      decision: { deviceId: 'device-1', name: 'Load', desired: false, logContext: 'capacity' },
+      transport,
+    });
+
+    expect(failed.mock.calls[0]?.[0]).not.toHaveProperty('refused');
   });
 
   it('does not call a relay that sent no acknowledgement a refusal', async () => {

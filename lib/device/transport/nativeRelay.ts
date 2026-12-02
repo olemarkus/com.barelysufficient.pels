@@ -1,5 +1,5 @@
 import type { NativeRelayBinding, NativeRelayOffResult } from '../../ports/nativeRelay';
-import { HomeyHttpStatusError } from '../../utils/homeyHttpStatusError';
+import { HomeyHttpStatusError, reportsZwaveNoAck } from '../../utils/homeyHttpStatusError';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../../utils/types';
 
@@ -21,8 +21,6 @@ export function resolveNativeRelayBinding(
   return { binding: raw.driverId, zwave: raw.flags?.includes('zwave') === true, measuresWatts };
 }
 
-const NO_ACK = 'TRANSMIT_COMPLETE_NO_ACK';
-const reportsNoAck = (message: string): boolean => message === NO_ACK || message.endsWith(`(${NO_ACK})`);
 
 export async function writeNativeRelayOff(
   relay: NativeRelayBinding,
@@ -34,7 +32,7 @@ export async function writeNativeRelayOff(
       acknowledged: true, relayBinding: relay.binding, ...(relay.zwave ? {} : { unflaggedRelay: true as const }),
     };
   } catch (err) {
-    if (!(err instanceof HomeyHttpStatusError) || !err.errorFields.some(reportsNoAck)) throw err;
+    if (!(err instanceof HomeyHttpStatusError) || !reportsZwaveNoAck(err)) throw err;
     return { acknowledged: false, reason: 'zwave_no_ack', relayBinding: relay.binding, err };
   }
 }

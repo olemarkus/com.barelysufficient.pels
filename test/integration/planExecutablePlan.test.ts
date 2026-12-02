@@ -386,6 +386,19 @@ describe('planExecutablePlan', () => {
       expect(hasExecutableShedDevices(plan, buildExecutablePlan(plan))).toBe(true);
     });
 
+    it('moves a refused stepped device to its shed step without sending the stop', () => {
+      const shed = steppedPlanDevice({
+        id: 'heater', plannedState: 'shed', shedAction: 'turn_off', plannedShedTargetKind: 'binary_off',
+        currentState: 'on', selectedStepId: 'low', desiredStepId: 'low', reason: shedReason,
+      });
+      expect(buildExecutablePlan(planWithDevices([shed])).devices[0])
+        .toMatchObject({ steppedLoad: { desiredOn: false } });
+      const refused = { ...shed, commandableNow: false, commandabilityReason: 'binary_command_refused' as const };
+      const device = buildExecutablePlan(planWithDevices([refused])).devices[0];
+      expect(device).toHaveProperty('steppedLoad');
+      expect(device).not.toHaveProperty('steppedLoad.desiredOn');
+    });
+
     it('detects shed posture from stepped shed intent', () => {
       const plan = planWithDevices([
         steppedPlanDevice({
