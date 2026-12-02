@@ -1,5 +1,5 @@
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
-import type { DeyeCloudCredentials } from '../actuator/deyeCloudClient';
+import type { DeyeCloudCredentials } from './deyeCloudClient';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 

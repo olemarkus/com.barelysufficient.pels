@@ -135,7 +135,7 @@ export type AppServiceWiringDeps = {
   teardown: TeardownRegistry;
   /** Main's sample pipeline: its stable revision and the prepared-reconcile fence over it. */
   mainPowerSamplePipeline: PowerSamplePipeline;
-  evDischargeHold?: MainDischargeHold;
+  evDischargeHold: MainDischargeHold;
   homeyApp: Homey.App;
   backgroundTasks: BackgroundTasksController;
   timers: TimerRegistry;
@@ -571,7 +571,7 @@ export class AppServiceWiring {
   initBatteryControl(): void {
     initMainBatteryControl(this.deps.ctx, this.deps.teardown, this.deps.observedStateEmitter,
       () => this.isMainActuationFenced(), () => this.deps.powerTrackerHelpers.hasRecentMeterEvidence());
-    this.deps.evDischargeHold?.start();
+    this.deps.evDischargeHold.start();
   }
 
   /**
@@ -698,7 +698,7 @@ export class AppServiceWiring {
     // flow read, and blocking teardown on that read would stall shutdown.
     // Suppressing its continuation is enough.
     this.deps.shutdown.stop();
-    this.deps.evDischargeHold?.stop();
+    this.deps.evDischargeHold.stop();
     this.mainHomeScope.disposeBinaryCommandReachability();
     // Tear down the per-home bundles BEFORE the global timer sweep so each
     // bundle can flush a pending suffixed tracker persist while its debounce

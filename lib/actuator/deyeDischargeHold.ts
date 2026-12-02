@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DeyeDischargeHoldStatus } from '../../packages/contracts/src/deyeDischargeHold';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
-import type { DeyeCloudClient, DeyeCloudCredentials } from '../actuator/deyeCloudClient';
+import type { DeyeCloudClient, DeyeCloudCredentials } from './deyeCloudClient';
 import { getLogger } from '../logging/logger';
 import type { EvDischargeHoldLane } from '../ports/evDischargeHold';
 import { ApiRequestError } from '../utils/apiRequestError';
@@ -388,23 +388,4 @@ export class DeyeDischargeHold implements EvDischargeHoldLane {
     if (record.enabled) this.persist({ enabled: true, credentials: record.credentials });
     else this.persist(null);
   }
-}
-
-export type MainDischargeHold = EvDischargeHoldLane & { start(): void; stop(): void };
-
-export function bindMainDischargeHold(
-  lane: MainDischargeHold | undefined,
-  isPlanFenced: () => boolean,
-  hasLiveMeter: () => boolean,
-): EvDischargeHoldLane | undefined {
-  if (!lane) return undefined;
-  return {
-    hasWork: (hold) => (!hold || !isPlanFenced()) && lane.hasWork(hold),
-    apply: (hold, canHold) => {
-      if (hold && isPlanFenced()) return;
-      // The accepted intent outlives the reconcile that produced it. Keep its
-      // authorization live between reconciles and through the cloud request.
-      lane.apply(hold, () => canHold() && hasLiveMeter());
-    },
-  };
 }

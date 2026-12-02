@@ -468,7 +468,7 @@ home-battery app actions with it. The settings UI uses their dedicated
 API endpoints and receives resolved setup/access status. The saved key is never
 returned by those endpoints or included in the settings bootstrap or diagnostics.
 
-`deye_discharge_hold` belongs to `lib/executor/deyeDischargeHold.ts`. It holds
+`deye_discharge_hold` belongs to `lib/actuator/deyeDischargeHold.ts`. It holds
 the Deye Cloud credentials (app secret and password hash), the saved original
 discharge limit and the open hold or restore order. The settings UI writes it
 only through `/ui_charging_access?provider=deye` and its `check` action route,

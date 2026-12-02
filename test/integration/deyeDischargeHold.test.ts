@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bindMainDischargeHold, DEYE_DISCHARGE_HOLD_OFFERED_KEY, DeyeDischargeHold } from '../../lib/executor/deyeDischargeHold';
-import { DEYE_DISCHARGE_HOLD_KEY } from '../../lib/executor/deyeDischargeHoldRecord';
+import { bindMainDischargeHold } from '../../lib/executor/mainDischargeHold';
+import { DEYE_DISCHARGE_HOLD_OFFERED_KEY, DeyeDischargeHold } from '../../lib/actuator/deyeDischargeHold';
+import { DEYE_DISCHARGE_HOLD_KEY } from '../../lib/actuator/deyeDischargeHoldRecord';
 
 const SETUP = {
   region: 'eu', appId: 'developer-id', appSecret: 'private-app-secret', email: 'owner@example.com',
@@ -267,7 +268,7 @@ describe('Deye EV discharge hold release', () => {
     const lane = bindMainDischargeHold(owner, () => false, () => liveMeter);
     await owner.save(SETUP);
     owner.start();
-    lane?.apply(true, () => true);
+    lane.apply(true, () => true);
     await settle();
     cloud.readLimit.mockResolvedValue(0);
     await poll();

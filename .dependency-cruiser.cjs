@@ -320,8 +320,9 @@ module.exports = {
     {
       name: 'no-actuator-to-peer',
       comment: 'Actuator is the single write seam: it maps channel-blind DeviceCommands onto '
-        + 'an injected transport write surface (transport stays the sole SDK owner). It is a pure '
-        + 'leaf — it must not import any peer (device/transport included; the write surface is '
+        + 'an injected transport write surface (transport stays the sole SDK owner). It also owns '
+        + 'the Deye cloud discharge-limit adapter and its persisted claim. It is a leaf — '
+        + 'it must not import any peer (device/transport included; the write surface is '
         + 'injected as a local interface, never imported). See '
         + 'notes/state-management/actuator-write-seam.md.',
       severity: 'error',
