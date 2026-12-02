@@ -97,9 +97,14 @@ describe('DeviceConfigurationStore identity resolution', () => {
       powerCapable: false,
     });
     store.set(snapshot);
+    expect(store.readPowerSetupRequirement('unknown')).toEqual({ kind: 'unlisted' });
     expect(store.get(snapshot.id)?.powerSetupRequirement).toEqual({ kind: 'homey_energy' });
+    expect(store.readPowerSetupRequirement(snapshot.id)).toEqual({
+      kind: 'configured', requirement: { kind: 'homey_energy' },
+    });
     store.set({ ...snapshot, powerCapable: true });
     expect(store.get(snapshot.id)?.powerSetupRequirement).toBeNull();
+    expect(store.readPowerSetupRequirement(snapshot.id)).toEqual({ kind: 'configured', requirement: null });
   });
 
   it.each(['Metering socket', undefined])('requires the assigned socket when power is unavailable (%s)', (socketName) => {

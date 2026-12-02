@@ -2,6 +2,7 @@ import {
   isShedBehaviorsSetting, readShedBehaviors, resolveShedBehavior,
   type ConfiguredShedBehavior,
 } from '../../packages/shared-domain/src/settings/shedBehaviors';
+import { isBatteryPowerLimitEnabled } from '../../packages/shared-domain/src/settings/batteryPowerLimit';
 import { getLogger } from '../logging/logger';
 import type { DeviceJournal } from '../ports/deviceJournal';
 import type { SettingsPort } from '../ports/homeyRuntime';
@@ -40,6 +41,11 @@ export class DevicePowerLimitSettings {
   ) {}
 
   get controllable(): Readonly<Record<string, boolean>> { return this.accepted.controllable ?? EMPTY_MAP; }
+
+  /** Battery power-limit control defaults to enabled, unlike a load. */
+  isBatteryPowerLimitEnabled(deviceId: string): boolean {
+    return isBatteryPowerLimitEnabled(this.controllable, deviceId);
+  }
 
   shedBehavior(deviceId: string): ConfiguredShedBehavior {
     return resolveShedBehavior(this.accepted.shedBehaviors ?? EMPTY_MAP, deviceId);

@@ -50,7 +50,7 @@ import type { AllocationWarning } from '../dailyBudgetAllocationWarning.ts';
 import type { PriceLevelChip } from '../../../../shared-domain/src/priceLevelChips.ts';
 import { priceRateLabelToAmountUnit } from '../../../../shared-domain/src/price/priceUnitLabel.ts';
 import { usableCapacityKw } from '../../../../shared-domain/src/capacityAllowance.ts';
-import { formatRecommendedMaxHint } from '../../../../shared-domain/src/dailyBudgetWarningStrings.ts';
+import { formatRecommendedMaxHint } from '../dailyBudgetWarningStrings.ts';
 import type { PowerLimitCeiling } from '../../../../contracts/src/capacitySettings.ts';
 import type { PowerLimitFormView } from '../powerLimitControls.ts';
 import { WEATHER_INSIGHT_TITLE } from '../../../../shared-domain/src/weatherInsightCopy.ts';

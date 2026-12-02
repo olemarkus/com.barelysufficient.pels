@@ -1,3 +1,4 @@
+import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import {
@@ -38,16 +39,17 @@ export type ExportPriceSetupRead =
 
 const EXPORT_PRICE_KEYS = [EXPORT_PRICE_ENABLED, EXPORT_PRICE_SOURCE, EXPORT_SPOT_FACTOR, EXPORT_FIXED] as const;
 
-const finiteOr = (value: unknown, fallback: number): number => (
-  typeof value === 'number' && Number.isFinite(value) ? value : fallback
-);
+const finiteOr = (value: unknown, fallback: number): number => isFiniteNumber(value) ? value : fallback;
 
 const resolveExportPriceSetup = (settings: SettingsPort, scheme: PriceScheme): ExportPriceSetupRead => {
   const keys = readSettingsKeyList(settings);
   if (keys.status !== 'resolved') return { state: 'unavailable' };
   const stored = new Map<string, unknown>(EXPORT_PRICE_KEYS.map((key) => [key, settings.get(key)]));
-  // A listed key that reads back nothing is a missed read, not the owner's choice.
+  // A listed key that reads back nothing or a malformed amount is not a resolved owner's choice.
   if (EXPORT_PRICE_KEYS.some((key) => keys.keys.includes(key) && stored.get(key) == null)) {
+    return { state: 'unavailable' };
+  }
+  if ([EXPORT_SPOT_FACTOR, EXPORT_FIXED].some((key) => keys.keys.includes(key) && !isFiniteNumber(stored.get(key)))) {
     return { state: 'unavailable' };
   }
   if (stored.get(EXPORT_PRICE_ENABLED) !== true) return { state: 'resolved', setup: { enabled: false } };

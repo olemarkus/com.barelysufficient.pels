@@ -28,6 +28,7 @@ const build = (
   const tracker = createHomeTrackerPersistence({
     deps: {
       getStore: () => trackerStore,
+      nowMs: () => Date.now(),
       timers,
       getLogger: () => logger,
       reportError: () => {},
@@ -50,6 +51,20 @@ const build = (
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('HomeTrackerPersistence recent meter evidence', () => {
+  it('judges the tracker evidence with the current injected clock', () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-11-18T16:30:00Z');
+    vi.setSystemTime(now);
+    const { tracker } = build(UNBOUND);
+    expect(tracker.hasRecentMeterEvidence()).toBe(false);
+    tracker.adopt({ lastTimestamp: now, lastPowerW: 1000 });
+    expect(tracker.hasRecentMeterEvidence()).toBe(true);
+    vi.setSystemTime(now + 10 * 60_000);
+    expect(tracker.hasRecentMeterEvidence()).toBe(false);
+  });
 });
 
 describe('HomeTrackerPersistence additive hourly recovery', () => {

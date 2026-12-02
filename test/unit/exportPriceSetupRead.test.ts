@@ -58,6 +58,20 @@ describe('readExportPriceSetup', () => {
     expect(readExportPriceSetup(settings, 'homey')).toEqual({ state: 'unavailable' });
   });
 
+  it.each(['export_spot_factor', 'export_fixed'])('rejects a listed malformed %s', (key) => {
+    for (const value of [NaN, Infinity, -Infinity, '90', {}, false]) {
+      const settings = settingsOf({ export_price_enabled: true, [key]: value });
+      expect(readExportPriceSetup(settings, 'norway')).toEqual({ state: 'unavailable' });
+    }
+  });
+
+  it('defaults truly absent manual amounts', () => {
+    expect(readExportPriceSetup(settingsOf({ export_price_enabled: true }), 'norway')).toEqual({
+      state: 'resolved',
+      setup: { enabled: true, source: 'manual', spotFactorPercent: 0, fixedInclVat: 0 },
+    });
+  });
+
   it('is unavailable when the key list cannot be read', () => {
     const settings: SettingsPort = { ...settingsOf({}), getKeys: () => { throw new Error('unreadable'); } };
     expect(readExportPriceSetup(settings, 'homey')).toEqual({ state: 'unavailable' });

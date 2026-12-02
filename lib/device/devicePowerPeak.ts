@@ -407,10 +407,10 @@ export const classifyExpectedPowerOverridesSetting = (
  * only once the persisted entry's window has closed unmatched.
  */
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export const adoptPersistedLearnedPeaks = (
+const reconcileLearnedPeaks = (
   persisted: LearnedPeaksByDeviceId,
   held: LearnedPeaksByDeviceId,
-  powerSources?: DevicePowerSources,
+  powerSources: DevicePowerSources | null,
 ): LearnedPeaksByDeviceId => {
   const merged: LearnedPeaksByDeviceId = { ...persisted };
   for (const [deviceId, heldPeak] of Object.entries(held)) {
@@ -424,3 +424,16 @@ export const adoptPersistedLearnedPeaks = (
   return merged;
 };
 /* eslint-enable functional/immutable-data */
+
+/** Runtime adoption retains the peak for the current configured power source. */
+export const adoptPersistedLearnedPeaks = (
+  persisted: LearnedPeaksByDeviceId,
+  held: LearnedPeaksByDeviceId,
+  powerSources: DevicePowerSources,
+): LearnedPeaksByDeviceId => reconcileLearnedPeaks(persisted, held, powerSources);
+
+/** Legacy import has no runtime source configuration to prefer. */
+export const mergeLegacyLearnedPeaks = (
+  legacy: LearnedPeaksByDeviceId,
+  stored: LearnedPeaksByDeviceId,
+): LearnedPeaksByDeviceId => reconcileLearnedPeaks(legacy, stored, null);

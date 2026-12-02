@@ -4,7 +4,9 @@
  * It is refreshed from DeviceTransport's accepted snapshot so runtime
  * consumers do not use the inventory API to assemble their inputs.
  */
-import type { DeviceConfigurationRead, DevicePowerSetupRequirement } from '../ports/deviceConfigurationRead';
+import type {
+  DeviceConfigurationRead, DevicePowerSetupRequirement, DevicePowerSetupRequirementRead,
+} from '../ports/deviceConfigurationRead';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import { resolveSetpointShedFloorC } from '../../packages/shared-domain/src/utils/airtreatmentShedTemperature';
 import type { EvChargingCurrentLimitPolicy } from './evChargingCurrentLimitPolicy';
@@ -16,6 +18,7 @@ export type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
 export type DeviceConfiguration = {
   get(deviceId: string): DeviceConfigurationRead | undefined;
   getAll(): DeviceConfigurationRead[];
+  readPowerSetupRequirement(deviceId: string): DevicePowerSetupRequirementRead;
   ids(): string[];
 };
 
@@ -95,6 +98,13 @@ export class DeviceConfigurationStore implements DeviceConfiguration {
     return configuration && this.currentLimitPolicy.projectConfiguration(configuration);
   }
 
+  readPowerSetupRequirement(deviceId: string): DevicePowerSetupRequirementRead {
+    const configuration = this.get(deviceId);
+    return configuration
+      ? { kind: 'configured', requirement: configuration.powerSetupRequirement }
+      : { kind: 'unlisted' };
+  }
+
   getAll(): DeviceConfigurationRead[] {
     return [...this.byId.values()].map((configuration) => this.currentLimitPolicy.projectConfiguration(configuration));
   }
@@ -122,5 +132,6 @@ export const createDeviceConfiguration = (
 ): DeviceConfiguration => ({
   get: (deviceId) => getStore().get(deviceId),
   getAll: () => getStore().getAll(),
+  readPowerSetupRequirement: (deviceId) => getStore().readPowerSetupRequirement(deviceId),
   ids: () => getStore().ids(),
 });

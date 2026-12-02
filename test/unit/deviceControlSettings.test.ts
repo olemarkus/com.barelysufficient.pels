@@ -48,6 +48,14 @@ const temperatureDevice = { deviceType: 'temperature' as const };
 describe('DeviceControlSettings power-limit setting history', () => {
   const eventName = 'device_power_limit_settings_changed';
 
+  it('enables battery power limiting unless the owner explicitly disables it', () => {
+    const { port } = settingsDouble({ controllable_devices: { disabled: false, enabled: true } });
+    const settings = loaded(port);
+    expect(settings.isBatteryPowerLimitEnabled('absent')).toBe(true);
+    expect(settings.isBatteryPowerLimitEnabled('enabled')).toBe(true);
+    expect(settings.isBatteryPowerLimitEnabled('disabled')).toBe(false);
+  });
+
   it('records accepted changes to the toggle and temperature limits in both diagnostic streams', () => {
     const { port, values } = settingsDouble({
       [CONTROLLABLE_DEVICES]: { heater: true },
