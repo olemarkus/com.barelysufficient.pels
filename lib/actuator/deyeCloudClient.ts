@@ -1,24 +1,15 @@
+import type { DeyeCloudCredentials, DeyeDischargeLimitPort, DeyeWriteResult } from '../ports/deyeDischargeLimit';
 import { isPlainObjectRecord } from '../utils/appTypeGuards';
 
 const ORIGINS = {
   eu: 'https://eu1-developer.deyecloud.com',
   am: 'https://us1-developer.deyecloud.com',
   india: 'https://india-developer.deyecloud.com',
-};
+} satisfies Record<DeyeCloudCredentials['region'], string>;
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const TOKEN_MARGIN_MS = 15_000;
 const MAX_ORDER_ID = 9_223_372_036_854_775_807n;
-
-/** Resolved Deye Cloud account and inverter for one battery. */
-export type DeyeCloudCredentials = {
-  region: keyof typeof ORIGINS;
-  appId: string;
-  appSecret: string;
-  email: string;
-  passwordHash: string;
-  deviceSn: string;
-};
 
 type Session = {
   credentials: DeyeCloudCredentials;
@@ -56,10 +47,8 @@ function requireExactOrderIds(): void {
 
 const ACCESS_REJECTED = new Error('Deye Cloud rejected access');
 
-type DeyeWriteResult = { kind: 'submitted'; orderId: string } | { kind: 'authorization_rejected' };
-
 /** The actuator's Deye Cloud transport. Submission returns an order ID and execution requires a separate read. */
-export class DeyeCloudClient {
+export class DeyeCloudClient implements DeyeDischargeLimitPort {
   private session?: Session;
 
   constructor(private readonly fetchImpl: typeof fetch = fetch) {}
