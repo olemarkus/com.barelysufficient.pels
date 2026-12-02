@@ -44,11 +44,6 @@ type DeviceConfigurationFields = {
   carCurrentRangeUnavailable?: true;
 };
 
-/** Distinguishes an unlisted device from a configured device with no setup requirement. */
-export type DevicePowerSetupRequirementRead =
-  | { kind: 'unlisted' }
-  | { kind: 'configured'; requirement: DevicePowerSetupRequirement | null };
-
 /** The device owner resolves the control identity and usable ladder together. */
 export type DeviceConfigurationRead = DeviceConfigurationFields & (
   | {

@@ -224,7 +224,7 @@ const planServiceDeps = (): ReturnType<typeof planServiceWiring> & Pick<PlanServ
   ...planServiceWiring(),
   hasStandingCommandGrant: () => false,
   isCapacityControlEnabled: () => false,
-  getDevicePowerSetupRequirement: () => ({ kind: 'configured', requirement: null }),
+  getDevicePowerSetupRequirement: () => null,
   getDeviceControlAdapter: () => undefined,
   getUnusedBuiltInControl: () => 'none' as const,
   isTargetPowerControlRefused: () => false,

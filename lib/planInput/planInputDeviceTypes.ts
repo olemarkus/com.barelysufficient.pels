@@ -33,9 +33,8 @@ export type PlanInputProjectionSource = {
   getPowerCalibrationSnapshot: () => PowerCalibrationSnapshot;
   /**
    * The owner's device-control settings: target-power, boost and charge-target
-   * configs, start policies, budget exemptions, and the `controllable_devices`
-   * map. A home battery's Power-limit control is read from that map through the
-   * battery's own gate (`isBatteryPowerLimitEnabled`, `storageProjection.ts`),
+   * configs, start policies, budget exemptions, and the battery's own
+   * Power-limit control gate (`isBatteryPowerLimitEnabled`),
    * never through `isCapacityControlEnabled`, which vetoes every battery.
    */
   deviceControl: DeviceControlSettingsRead;

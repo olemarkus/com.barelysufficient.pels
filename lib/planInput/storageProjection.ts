@@ -1,7 +1,6 @@
 import type { BatteryEnergyPlanPeriod } from '../../packages/contracts/src/batteryPlan';
 import type { PlannedContinuousBatteryRead } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { ContinuousStoragePlan } from '../../packages/planner-types/src/planInputDevice';
-import { isBatteryPowerLimitEnabled } from '../../packages/shared-domain/src/settings/batteryPowerLimit';
 import { continuousReserveCeilingW } from '../battery/continuousBatteryReserve';
 import { chargeCeilingAtLevelW } from '../battery/batteryVerification';
 import type {
@@ -101,7 +100,7 @@ export const resolveStorageCluster = (
       observedAtMs: power.observedAtMs,
       claimHeld: control.claimHeld,
       admissible: control.admissible,
-      powerLimitControl: isBatteryPowerLimitEnabled(source.deviceControl.controllableDevices, device.id),
+      powerLimitControl: source.deviceControl.isBatteryPowerLimitEnabled(device.id),
       verdict: control.verdict,
       deliveryCeilingW: Math.min(control.deliveryCeilingW, reserveCeilingW),
       chargeCeilingW: chargeCeilingAtLevelW(control.chargeCeiling, device.batteryLevel),

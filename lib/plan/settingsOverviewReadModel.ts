@@ -270,7 +270,6 @@ function buildLoadOverviewDevice(
   const starvation = deps.getOverviewStarvation(device.id) ?? undefined;
   const idleClassification = deps.getIdleClassification(device.id);
   const stateOfCharge = resolveOverviewStateOfCharge(device.id, deps);
-  const powerSetup = deps.getDevicePowerSetupRequirement(device.id);
   const overviewShape = {
     ...device,
     adapterUnavailableStatus: deps.getDeviceControlAdapter(device.id)?.unavailableStatus,
@@ -280,7 +279,7 @@ function buildLoadOverviewDevice(
     standingCommandGrant: deps.hasStandingCommandGrant(device.id),
     powerLimitControlEnabled: deps.isCapacityControlEnabled(device.id),
     hasPowerReading: isMeteredPlanDevice(device),
-    powerSetupRequirement: powerSetup.kind === 'configured' ? powerSetup.requirement : null,
+    powerSetupRequirement: deps.getDevicePowerSetupRequirement(device.id),
     controllable: device.control.commandAuthority,
     ...temperatureFields,
     steppedLoad,

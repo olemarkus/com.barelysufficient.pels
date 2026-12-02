@@ -619,25 +619,18 @@ describe('settingsOverviewReadModel', () => {
     expect(buildDeviceCard(unmetered, { ...deps, isCapacityControlEnabled: () => false })
       .status.powerLimitingNeedsReading).toBeUndefined();
     expect(buildDeviceCard(unmetered, {
-      ...deps, getDevicePowerSetupRequirement: () => ({ kind: 'configured', requirement: { kind: 'homey_energy' } }),
+      ...deps, getDevicePowerSetupRequirement: () => ({ kind: 'homey_energy' }),
     })
       .status.powerLimitingNeedsReading).toBeUndefined();
     expect(buildDeviceCard({ ...unmetered, available: false }, deps)
       .status.powerLimitingNeedsReading).toBeUndefined();
   });
 
-  it('does not offer power setup for an unlisted device in an older plan', () => {
-    const device = buildPlanDevice({ controllable: false, unmetered: true });
-    expect(buildDeviceCard(device, {
-      ...absentTemperature, getDevicePowerSetupRequirement: () => ({ kind: 'unlisted' }),
-    })).toEqual(buildDeviceCard(device, absentTemperature));
-  });
-
   it('publishes the device owner’s Homey Energy setup requirement without a command grant', () => {
     const device = buildPlanDevice({ controllable: false, unmetered: true });
     const card = buildDeviceCard(device, {
       ...absentTemperature,
-      getDevicePowerSetupRequirement: () => ({ kind: 'configured', requirement: { kind: 'homey_energy' } }),
+      getDevicePowerSetupRequirement: () => ({ kind: 'homey_energy' }),
     });
     expect(card.status).toMatchObject({ kind: 'manual', powerText: null,
       reason: { tone: 'warning', offersHomeyEnergySetup: true } });
@@ -653,7 +646,7 @@ describe('settingsOverviewReadModel', () => {
   ] as const)('guides a Manual card to its assigned socket (%o)', (requirement, text) => {
     const device = buildPlanDevice({ controllable: false, unmetered: true });
     const { status } = buildDeviceCard(device, {
-      ...absentTemperature, getDevicePowerSetupRequirement: () => ({ kind: 'configured', requirement }),
+      ...absentTemperature, getDevicePowerSetupRequirement: () => requirement,
     });
     expect(status).toMatchObject({ kind: 'manual', powerText: null });
     expect(status.reason).toEqual({ text, tone: 'warning' });
