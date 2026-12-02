@@ -18,7 +18,7 @@ export type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
 export type DeviceConfiguration = {
   get(deviceId: string): DeviceConfigurationRead | undefined;
   getAll(): DeviceConfigurationRead[];
-  /** An unlisted device in an older plan has no current setup guidance to offer. */
+  /** No prompt for an unlisted device in an older plan, or a configured device needing no setup. */
   readPowerSetupRequirement(deviceId: string): DevicePowerSetupRequirement | null;
   ids(): string[];
 };

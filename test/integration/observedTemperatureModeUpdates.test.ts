@@ -19,40 +19,54 @@ describe('observation-origin mode edits', () => {
     const resolveMode = vi.fn(() => ({
       state: 'resolved' as const, mode: 'Home', homeId, catalogHomeId: homeId,
     }));
+    const readCommittedHomeId = vi.fn((): string | null => homeId);
     const isLimited = vi.fn(() => false);
     const readOverrideC = vi.fn((): number | null => null);
     const readPreparedC = vi.fn((): number | null => null);
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, reloadMain, () => [{ reloadModeCatalog: reloadArea }], (_id, value) => value,
       isLimited, () => [], readOverrideC, readPreparedC,
-      () => 'none',
+      () => 'none', readCommittedHomeId,
     );
-    return { settings, key, service, reloadMain, reloadArea, resolveMode, isLimited, readOverrideC, readPreparedC };
+    return { settings, key, service, reloadMain, reloadArea, resolveMode, readCommittedHomeId, isLimited, readOverrideC, readPreparedC };
   };
 
   it('does not discard a hold when a fence query sees a different home', () => {
-    const { settings, service, resolveMode } = start();
+    const { settings, service, resolveMode, readCommittedHomeId } = start();
     settings.set('temperature_control_modes', { heater: 'hold_until_change' });
     service.accept(adjustment);
+    resolveMode.mockClear();
     expect(service.allowsTarget('heater', 19, 'plan')).toBe(false);
-    resolveMode.mockReturnValue({ state: 'resolved', mode: 'Home', homeId: 'annex', catalogHomeId: 'annex' });
+    readCommittedHomeId.mockReturnValue('annex');
     expect(service.allowsTarget('heater', 19, 'plan')).toBe(true);
     expect(service.hasManualTemperatureHold('heater')).toBe(false);
-    resolveMode.mockReturnValue({ state: 'resolved', mode: 'Home', homeId: 'main', catalogHomeId: 'main' });
+    readCommittedHomeId.mockReturnValue('main');
     expect(service.allowsTarget('heater', 19, 'plan')).toBe(false);
     expect(service.hasManualTemperatureHold('heater')).toBe(true);
 
-    resolveMode.mockReturnValue({ state: 'resolved', mode: 'Home', homeId: 'annex', catalogHomeId: 'annex' });
+    readCommittedHomeId.mockReturnValue('annex');
     service.beginManualTemperaturePlan('annex', 'Home');
-    resolveMode.mockReturnValue({ state: 'resolved', mode: 'Home', homeId: 'main', catalogHomeId: 'main' });
+    readCommittedHomeId.mockReturnValue('main');
     expect(service.hasManualTemperatureHold('heater')).toBe(false);
+    expect(resolveMode).not.toHaveBeenCalled();
+  });
+
+  it('ignores a held target when the accepted policy no longer holds manual temperatures', () => {
+    const { settings, service } = start();
+    settings.set('temperature_control_modes', { heater: 'hold_until_change' });
+    service.accept(adjustment);
+    expect(service.hasManualTemperatureHold('heater')).toBe(true);
+    settings.set('temperature_control_modes', { heater: 'mode' });
+    expect(service.hasManualTemperatureHold('heater')).toBe(false);
+    settings.set('temperature_control_modes', { heater: 'hold_until_change' });
+    expect(service.hasManualTemperatureHold('heater')).toBe(true);
   });
 
   it('authorizes the normalized saved target rather than an old adjusted target', () => {
     const { settings, resolveMode } = start();
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, vi.fn(), () => [], (_id, value) => Math.round(value), () => false, () => [], () => null, () => null,
-      () => 'none',
+      () => 'none', () => null,
     );
     expect(service.allowsTarget('heater', 24, 'plan')).toBe(true);
     expect(service.allowsTarget('heater', 23.5, 'plan')).toBe(false);
@@ -69,7 +83,7 @@ describe('observation-origin mode edits', () => {
     const readLimits = vi.fn(() => [16.4, 26.2]);
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, vi.fn(), () => [], (_id, value) => Math.round(value), () => false, readLimits, () => null, () => null,
-      () => 'none',
+      () => 'none', () => null,
     );
     expect(service.allowsTarget('heater', 16, 'plan')).toBe(true);
     expect(service.allowsTarget('heater', 26, 'plan')).toBe(true);
@@ -82,7 +96,7 @@ describe('observation-origin mode edits', () => {
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, vi.fn(), () => [], (_id, value) => Math.round(value), () => false, () => [],
       () => 18, () => null,
-      () => 'none',
+      () => 'none', () => null,
     );
     expect(service.allowsTarget('heater', 18, 'plan')).toBe(true);
     expect(service.allowsTarget('heater', 19, 'plan')).toBe(false);
@@ -91,7 +105,7 @@ describe('observation-origin mode edits', () => {
     const offStep = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, vi.fn(), () => [], (_id, value) => Math.round(value), () => false, () => [],
       () => 21.3, () => null,
-      () => 'none',
+      () => 'none', () => null,
     );
     expect(offStep.allowsTarget('heater', 21, 'plan')).toBe(true);
   });
@@ -163,7 +177,7 @@ describe('observation-origin mode edits', () => {
     const service = new ObservedTemperatureModeUpdates(
       mockHomeyInstance.settings, () => ({ state: 'unavailable' }), () => true, vi.fn(), () => [],
       (_id, value) => value, () => false, () => [], () => null, () => null,
-      () => 'none',
+      () => 'none', () => null,
     );
     expect(service.allowsAutomaticAdjustments('heater')).toBe(true);
     expect(service.allowsLimiting('heater')).toBe(true);

@@ -77,6 +77,7 @@ export class ObservedTemperatureModeUpdates {
     private readonly readTemporaryTemperatureC: (deviceId: string) => number | null,
     private readonly readPreparedTemperatureC: (deviceId: string) => number | null,
     private readonly readSmartTaskInProgress: (deviceId: string) => SmartTaskInProgressRead,
+    private readonly readCommittedHomeId: (deviceId: string) => string | null,
   ) {}
 
   /** Policy reads retain the last good value across transient SDK gaps. */
@@ -185,13 +186,16 @@ export class ObservedTemperatureModeUpdates {
 
   hasManualTemperatureHold(deviceId: string): boolean {
     const hold = this.manualTemperatures.get(deviceId);
-    return hold?.kind === 'held' && this.isManualPlanCurrent(deviceId, hold.plan);
+    if (hold?.kind !== 'held') return false;
+    const read = this.readControlModes();
+    return read.state === 'resolved' && read.modes[deviceId] === 'hold_until_change'
+      && this.isManualPlanCurrent(deviceId, hold.plan);
   }
 
   private isManualPlanCurrent(deviceId: string, plan: ManualTemperaturePlan): boolean {
     if (!this.isManaged(deviceId)) return false;
-    const active = this.resolveDeviceMode(deviceId);
-    return active.state !== 'resolved' || active.homeId === plan.homeId;
+    const homeId = this.readCommittedHomeId(deviceId);
+    return homeId === null || homeId === plan.homeId;
   }
 
   private allowsManualHoldTarget(deviceId: string, value: number, purpose: 'plan' | 'limit'): boolean {
@@ -244,6 +248,13 @@ export class ObservedTemperatureModeUpdates {
     if (pending.count === 1) this.pendingSettings.delete(key);
     else this.pendingSettings.set(key, { ...pending, count: pending.count - 1 });
     return true;
+  }
+
+  /** End holds at the accepted Managed settings edge, even when no thermostat remains in a plan. */
+  pruneUnmanagedManualTemperaturePlans(): void {
+    for (const deviceId of this.manualTemperatures.keys()) {
+      if (!this.isManaged(deviceId)) this.manualTemperatures.delete(deviceId);
+    }
   }
 
   private pruneManualTemperaturePlans(read: ControlModesRead): void {

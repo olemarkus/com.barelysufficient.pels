@@ -261,6 +261,23 @@ describe('external temperature changes reach the mode through observation', () =
       expect(mockHomeyInstance.settings.get('mode_device_targets')).toMatchObject({ Home: { [deviceId]: 23.5 } });
     });
 
+    it('does not restore a manual hold after Managed is turned off and back on', async () => {
+      const app = await startHoldPolicy();
+      await rebuildWithPower(app, 1000);
+      emitDeviceUpdate(update(25));
+      expect(app.observedTemperatureModeUpdates.hasManualTemperatureHold(deviceId)).toBe(true);
+
+      mockHomeyInstance.settings.set('managed_devices', { [deviceId]: false });
+      await vi.advanceTimersByTimeAsync(3500);
+      await drainUntil(() => !app.resolveManagedState(deviceId));
+      mockHomeyInstance.settings.set('managed_devices', { [deviceId]: true });
+      await vi.advanceTimersByTimeAsync(3500);
+      await drainUntil(() => app.resolveManagedState(deviceId));
+
+      expect(app.observedTemperatureModeUpdates.hasManualTemperatureHold(deviceId)).toBe(false);
+      expect(await rebuildWithPower(app, 1000)).toMatchObject({ plannedTarget: 23.5 });
+    });
+
     it('does not hold a transaction echo or a reported value matching a PELS write', async () => {
       const app = await startHoldPolicy();
       const put = vi.spyOn(mockHomeyInstance.api, 'put');

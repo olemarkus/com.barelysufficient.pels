@@ -162,6 +162,7 @@ abstract class AppRuntimeApi extends Base {
       this.context.getCapacityScalars(),
     );
     this.context.deviceControlSettings.reload();
+    this.context.observedTemperatureModeUpdates.pruneUnmanagedManualTemperaturePlans();
     this.context.capacitySettings = capacitySettings;
     this.context.capacityDryRun = dryRun;
     this.capacityFollowMonthPeak = followMonthPeak;
