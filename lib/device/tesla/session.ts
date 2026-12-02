@@ -122,7 +122,8 @@ export class TeslaChargingSession implements DeviceAdapterSession {
 
   observeRefusedWrite(): boolean { return false; }
   recordCurrentAction(): boolean { return false; }
-  validateCurrentAction(): boolean { return false; }
+  readCurrentAction(): boolean { return false; }
+  reconcileCurrentAction(): boolean { return false; }
   observeAcceptedWrite(): boolean { return false; }
 
   assertAllowed(device: HomeyDeviceLike, readSetup: () => ChargingCurrentSetup, connected: boolean): void {

@@ -268,6 +268,8 @@ export type ExecutableSteppedLoadCommandSession = {
   /** The executor's tracked command, independent of the plan's historical inputs. */
   command?: Pick<SteppedLoadDesiredRuntimeState,
     'stepId' | 'status' | 'retryCount' | 'nextRetryAtMs' | 'currentActionReceipt'>;
+  /** The device owner still accepts this command's receipt, independently of historical command status. */
+  acceptedCurrentAction?: true;
   initializationAssumedStepId?: string;
   hasPriorStepCommand: boolean;
   reportedStepId?: string;

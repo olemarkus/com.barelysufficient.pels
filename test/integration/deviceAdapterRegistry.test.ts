@@ -512,19 +512,24 @@ test('Victron owns accepted current until a contrary reading or control session 
   });
   expect(sessions.recordCurrentAction(charger.id, receipt)).toBe(true);
   expect(project().reportedStepId).toBeUndefined();
-  expect(sessions.validateCurrentAction(charger.id, receipt, draw(-1000, 7.2))).toBe(true);
-  expect(sessions.validateCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS, 7.2))).toBe(true);
-  expect(sessions.validateCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS + 1, 1.4))).toBe(true);
-  expect(sessions.validateCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS + 1, 7.2))).toBe(false);
-  expect(sessions.validateCurrentAction(charger.id, receipt, undefined)).toBe(false);
+  expect(sessions.readCurrentAction(charger.id, { ...receipt }, draw(-1000, 7.2))).toBe(true);
+  expect(sessions.readCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS, 7.2))).toBe(true);
+  expect(sessions.readCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS + 1, 1.4))).toBe(true);
+  expect(sessions.readCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS + 1, 7.2))).toBe(false);
+  expect(sessions.readCurrentAction(charger.id, receipt, undefined)).toBe(true);
+  expect(sessions.reconcileCurrentAction(charger.id, { ...receipt }, draw(CONTROL_COMMAND_CONFIRMATION_MS + 1, 7.2)))
+    .toBe(false);
+  expect(sessions.readCurrentAction(charger.id, receipt, undefined)).toBe(false);
 
   const next = { ...receipt, acknowledgedAtMs: Date.now() + 1 };
   expect(sessions.recordCurrentAction(charger.id, next)).toBe(true);
-  expect(sessions.validateCurrentAction(charger.id, receipt, undefined)).toBe(false);
+  expect(sessions.reconcileCurrentAction(charger.id, receipt, draw(CONTROL_COMMAND_CONFIRMATION_MS + 1, 7.2)))
+    .toBe(false);
+  expect(sessions.readCurrentAction(charger.id, { ...next }, undefined)).toBe(true);
   sessions.observeCapability(charger.id, 'sensor_status', 'Charging');
-  expect(sessions.validateCurrentAction(charger.id, next, undefined)).toBe(true);
+  expect(sessions.readCurrentAction(charger.id, next, undefined)).toBe(true);
   sessions.observeCapability(charger.id, 'sensor_status', 'Disconnected');
-  expect(sessions.validateCurrentAction(charger.id, next, undefined)).toBe(false);
+  expect(sessions.readCurrentAction(charger.id, next, undefined)).toBe(false);
   expect(sessions.recordCurrentAction(charger.id, next)).toBe(false);
 
   sessions.observeCapability(charger.id, 'sensor_status', 'Waiting for start');
@@ -535,7 +540,7 @@ test('Victron owns accepted current until a contrary reading or control session 
   const { controlAdapter } = project();
   if (!controlAdapter) throw new Error('Expected adapter');
   sessions.project({ ...snapshot(charger), controlAdapter: { ...controlAdapter, currentControl: undefined } }, () => setup);
-  expect(sessions.validateCurrentAction(charger.id, prepared, undefined)).toBe(false);
+  expect(sessions.readCurrentAction(charger.id, prepared, undefined)).toBe(false);
   expect(sessions.recordCurrentAction(charger.id, prepared)).toBe(false);
 
   const reselectedEpoch = project().controlAdapter?.currentActionEpoch;
@@ -543,6 +548,6 @@ test('Victron owns accepted current until a contrary reading or control session 
   const reselected = { ...receipt, epoch: reselectedEpoch };
   expect(sessions.recordCurrentAction(charger.id, reselected)).toBe(true);
   sessions.setTrustEpoch('connected:2');
-  expect(sessions.validateCurrentAction(charger.id, reselected, undefined)).toBe(false);
+  expect(sessions.readCurrentAction(charger.id, reselected, undefined)).toBe(false);
   expect(sessions.recordCurrentAction(charger.id, reselected)).toBe(false);
 });

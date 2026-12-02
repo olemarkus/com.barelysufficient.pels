@@ -428,8 +428,12 @@ export type DeviceAdapterSession = {
   observeRefusedWrite(deviceId: string, write: CapabilityWrite, message: string, atMs: number): boolean;
   /** Record accepted app-action current in the integration's own control session. */
   recordCurrentAction(deviceId: string, receipt: CurrentActionReceipt): boolean;
-  /** Validate the accepted action against trusted meter evidence; permanently revoke it on contradiction. */
-  validateCurrentAction(
+  /** Read whether this accepted action still holds, without changing session state. */
+  readCurrentAction(
+    deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
+  ): boolean;
+  /** Reconcile the same evidence and permanently revoke a contradicted action. */
+  reconcileCurrentAction(
     deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
   ): boolean;
   /** The device's app accepted a write PELS sent. Returns what `observeRefusedWrite` returns. */

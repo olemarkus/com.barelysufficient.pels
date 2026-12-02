@@ -24,8 +24,11 @@ export const createDeviceControlHelpers = (
     getDeviceConfiguration: (deviceId) => ctx.deviceConfiguration.get(deviceId),
     getDeviceConfigurations: () => ctx.deviceConfiguration.getAll(),
     getObservedState: (deviceId) => ctx.observer.getObservedRecord(deviceId),
-    validateCurrentAction: (deviceId, receipt, power) => (
-      requireDeviceManager(ctx).chargingCurrentControl.sessions.validateCurrentAction(deviceId, receipt, power)
+    readCurrentAction: (deviceId, receipt, power) => (
+      requireDeviceManager(ctx).chargingCurrentControl.sessions.readCurrentAction(deviceId, receipt, power)
+    ),
+    reconcileCurrentAction: (deviceId, receipt, power) => (
+      requireDeviceManager(ctx).chargingCurrentControl.sessions.reconcileCurrentAction(deviceId, receipt, power)
     ),
   }, targetPower,
   (deviceId, stepId, powerW) => requireDeviceManager(ctx).reportSteppedLoadActualStep(deviceId, stepId, powerW),

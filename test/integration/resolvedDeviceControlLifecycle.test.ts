@@ -56,6 +56,26 @@ const baseSnapshot = (
 });
 
 describe('resolved device control composition and command lifecycle', () => {
+  it('preserves invalidated app-action command history until reconciliation', () => {
+    const snapshot = baseSnapshot({ binaryControl: { on: true } });
+    const stores = steppedStoresForTest();
+    const helpers = createDeviceControlHelpersForTest(() => [snapshot], stores, () => undefined,
+      () => true, () => {}, () => null, testLogger);
+    stores.store.markDesiredStepIssued({
+      deviceId: snapshot.id, desiredStepId: 'low', issuedAtMs: 1000,
+      currentActionReceipt: { epoch: 1, acknowledgedAtMs: 1100, planningPowerW: 1250 },
+    });
+    const command = stores.store.getDesired(snapshot.id);
+    expect(command).toBeDefined();
+    const session = helpers.getSteppedLoadCommandSession(snapshot.id);
+    expect(session.command).toEqual(command);
+    expect(session.acceptedCurrentAction).toBeUndefined();
+    expect(stores.store.getDesired(snapshot.id)).toEqual(command);
+
+    helpers.reconcileTargetPowerReachability([snapshot], 1500);
+    expect(stores.store.getDesired(snapshot.id)).toBeUndefined();
+  });
+
   it.each(['disabled', 'deleted'] as const)('retires an EV probe when its config is %s and Flow takes over', (change) => {
     let config: TargetPowerConfigWithReachability | undefined = {
       enabled: true, preset: 'ev_charger_1_phase', max: 7360,
