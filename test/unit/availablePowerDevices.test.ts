@@ -5,7 +5,7 @@ import {
 import { buildRestoreHeadroomLedger } from '../../lib/plan/restore/headroomLedger';
 import { buildExecutableDeviceIntent } from '../../lib/plan/planExecutionProjection';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
-import { buildPlanDevice } from '../utils/planTestUtils';
+import { buildPlanMeta, buildPlanDevice } from '../utils/planTestUtils';
 
 const ledgerWithCapacity = (kw: number) => buildRestoreHeadroomLedger({
   capacity: { kind: 'on', kw },
@@ -112,7 +112,7 @@ describe('energized loads using available power', () => {
 
     const limitedRelay = devices.get(relay.id)!;
     expect(limitedRelay.plannedState).toBe('shed');
-    expect(buildExecutableDeviceIntent(limitedRelay)).toMatchObject({ binary: { desiredOn: false } });
+    expect(buildExecutableDeviceIntent(limitedRelay, buildPlanMeta(), false)).toMatchObject({ binary: { desiredOn: false } });
     expect(devices.get(waiting.id)?.plannedState).toBe('shed');
     expect(ledger.availableFor(waiting)).toBe(1);
   });

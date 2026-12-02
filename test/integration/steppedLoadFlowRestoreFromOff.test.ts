@@ -245,12 +245,12 @@ const buildHarness = (
   // pass, which production runs each plan-service cycle off a projection. This
   // helper is that cycle, so the returned device reads post-settle.
   const decorate = (): DecoratedDeviceSnapshot => {
-    const [projection] = helpers.decorateTargetSnapshotList([snapshotHolder.current]);
+    const [projection] = helpers.decorateTargetSnapshotList([snapshotHolder.current], 'runtime_control');
     syncSteppedCommands({
       store: stores.store,
       devices: buildSteppedSettleSnapshot([projection]),
     });
-    const [decorated] = helpers.decorateTargetSnapshotList([snapshotHolder.current]);
+    const [decorated] = helpers.decorateTargetSnapshotList([snapshotHolder.current], 'runtime_control');
     return decorated;
   };
 

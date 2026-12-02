@@ -199,7 +199,7 @@ describe('start policy through a whole plan build', () => {
     expect(device?.reason?.code).not.toBe(PLAN_REASON_CODES.awaitingPelsStart);
     // Through the executor projection, because `plannedState: 'keep'` alone is
     // not a turn-on: the intent is what actually reaches a device write.
-    const intent = buildExecutableDeviceIntent(device!, plan.meta);
+    const intent = buildExecutableDeviceIntent(device!, plan.meta, plan.ordinaryStartsHeld === true);
     expect(hasBinaryCommand(intent) ? intent.binary : undefined)
       .toMatchObject({ deviceId: 'charger', desiredOn: true });
   });
@@ -224,7 +224,7 @@ describe('start policy through a whole plan build', () => {
       expect(planned?.reason?.code).toBe(PLAN_REASON_CODES.deferredObjectiveAvoid);
       expect(planned?.deferredHoldActive).toBe(true);
       expect(planned?.nonCapacityHoldShed).toBe(true);
-      const intent = buildExecutableDeviceIntent(planned!, plan.meta);
+      const intent = buildExecutableDeviceIntent(planned!, plan.meta, plan.ordinaryStartsHeld === true);
       expect(hasBinaryCommand(intent) && intent.binary.desiredOn).not.toBe(true);
     });
   });
@@ -252,7 +252,7 @@ describe('start policy through a whole plan build', () => {
 
     const device = plan.devices[0];
     expect(device).toMatchObject({ plannedState: on ? 'keep' : 'inactive', waitingForTaskPlan: true });
-    const intent = buildExecutableDeviceIntent(device!, plan.meta);
+    const intent = buildExecutableDeviceIntent(device!, plan.meta, plan.ordinaryStartsHeld === true);
     expect(intent).not.toHaveProperty('binary');
     expect(intent).not.toHaveProperty('steppedLoad');
     expect(intent).not.toHaveProperty('release');
@@ -289,7 +289,7 @@ describe('start policy through a whole plan build', () => {
     decision = plannedDecision;
     const resume = await builder.buildDevicePlanSnapshot([device]);
     expect(resume.devices[0]?.reason.code).toBe(PLAN_REASON_CODES.insufficientHeadroom);
-    const intent = buildExecutableDeviceIntent(resume.devices[0]!, resume.meta);
+    const intent = buildExecutableDeviceIntent(resume.devices[0]!, resume.meta, resume.ordinaryStartsHeld === true);
     expect(hasBinaryCommand(intent) && intent.binary.desiredOn).toBe(false);
   });
 
@@ -321,7 +321,7 @@ describe('start policy through a whole plan build', () => {
     const device = plan.devices.find((entry) => entry.id === 'charger');
     expect(device?.plannedState).toBe('shed');
     expect(device?.reason?.code).toBe(PLAN_REASON_CODES.insufficientHeadroom);
-    const intent = buildExecutableDeviceIntent(device!, plan.meta);
+    const intent = buildExecutableDeviceIntent(device!, plan.meta, plan.ordinaryStartsHeld === true);
     expect(hasBinaryCommand(intent) ? intent.binary.desiredOn : false).toBe(false);
   });
 
@@ -352,7 +352,7 @@ describe('start policy through a whole plan build', () => {
       const device = plan.devices.find((entry) => entry.id === 'charger');
       expect(device?.plannedState).toBe('shed');
       expect(device?.reason?.code).toBe(PLAN_REASON_CODES.insufficientHeadroom);
-      const intent = buildExecutableDeviceIntent(device!, plan.meta);
+      const intent = buildExecutableDeviceIntent(device!, plan.meta, plan.ordinaryStartsHeld === true);
       expect(hasBinaryCommand(intent) ? intent.binary.desiredOn : false).toBe(false);
     };
 
@@ -395,7 +395,7 @@ describe('start policy through a whole plan build', () => {
       const plan = await builder.buildDevicePlanSnapshot([charger('pels_only', { on: false })]);
       const device = plan.devices.find((entry) => entry.id === 'charger');
       expect(device?.plannedState).toBe('keep');
-      const intent = buildExecutableDeviceIntent(device!, plan.meta);
+      const intent = buildExecutableDeviceIntent(device!, plan.meta, plan.ordinaryStartsHeld === true);
       expect(hasBinaryCommand(intent) ? intent.binary : undefined)
         .toMatchObject({ deviceId: 'charger', desiredOn: true });
     });
@@ -426,7 +426,7 @@ describe('start policy through a whole plan build', () => {
       const device = plan.devices.find((entry) => entry.id === 'charger');
       expect(device?.plannedState).toBe('keep');
       expect(device?.reason?.code).not.toBe(PLAN_REASON_CODES.awaitingPelsStart);
-      const intent = buildExecutableDeviceIntent(device!, plan.meta);
+      const intent = buildExecutableDeviceIntent(device!, plan.meta, plan.ordinaryStartsHeld === true);
       expect(hasBinaryCommand(intent) ? intent.binary : undefined)
         .toMatchObject({ deviceId: 'charger', desiredOn: true });
     });
@@ -458,7 +458,7 @@ describe('start policy through a whole plan build', () => {
       expect(leaveOffOnRelease).not.toHaveBeenCalled();
       const device = plan.devices.find((entry) => entry.id === 'charger');
       expect(device?.plannedState).toBe('keep');
-      const intent = buildExecutableDeviceIntent(device!, plan.meta);
+      const intent = buildExecutableDeviceIntent(device!, plan.meta, plan.ordinaryStartsHeld === true);
       expect(hasBinaryCommand(intent) ? intent.binary : undefined)
         .toMatchObject({ deviceId: 'charger', desiredOn: true });
     });

@@ -11,7 +11,7 @@ import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission, buildDeferredReleaseIntents } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
-import { buildInitialPlanDevicesForSpec, buildPlanInputDevice, sheddingPlanFixture } from '../utils/planTestUtils';
+import { buildPlanMeta, buildInitialPlanDevicesForSpec, buildPlanInputDevice, sheddingPlanFixture } from '../utils/planTestUtils';
 import { resolveStartPolicyHold } from '../../lib/plan/shedding/startPolicyHold';
 import { isRestoreLiveEligibleDevice, isSwapRestoreCandidate } from '../../lib/plan/restore/devices';
 import { buildExecutableDeviceIntent } from '../../lib/plan/planExecutionProjection';
@@ -756,7 +756,7 @@ describe('device control during a queued replan', () => {
     expect(buildDeferredReleaseIntents(waiting.decisions)['load-2']).toBeUndefined();
     expect(waiting.input.forceShedSet.has('load-2')).toBe(false);
     expect(waiting.lowerPlan.plannedState).toBe('keep');
-    const commands = buildExecutableDeviceIntent(waiting.lowerPlan);
+    const commands = buildExecutableDeviceIntent(waiting.lowerPlan, buildPlanMeta(), false);
     expect(commands).not.toHaveProperty('binary');
     expect(commands).not.toHaveProperty('target');
     expect(home.priceReadCount()).toBe(priceReadsBeforeWait);
@@ -764,7 +764,7 @@ describe('device control during a queued replan', () => {
 
     pending.record('load-2', { desired: false, startedMs: Date.now() });
     const pendingOff = admissionAt(settleAt + 1_000);
-    expect(buildExecutableDeviceIntent(pendingOff.lowerPlan)).not.toHaveProperty('binary');
+    expect(buildExecutableDeviceIntent(pendingOff.lowerPlan, buildPlanMeta(), false)).not.toHaveProperty('binary');
     pending.clear('load-2');
 
     const [first, second] = heaters;
@@ -775,11 +775,11 @@ describe('device control during a queued replan', () => {
     });
     const offWhileWaiting = admissionAt(settleAt + 1_000, [first!, stopped]).lowerPlan;
     expect(isRestoreLiveEligibleDevice(offWhileWaiting)).toBe(false);
-    expect(buildExecutableDeviceIntent(offWhileWaiting)).not.toHaveProperty('binary');
+    expect(buildExecutableDeviceIntent(offWhileWaiting, buildPlanMeta(), false)).not.toHaveProperty('binary');
     expect(buildExecutableDeviceIntent(admissionAt(settleAt + 1_000, [
       { ...first!, reservesStartupPower: true, currentDrawKw: 0 }, second!,
-    ]).lowerPlan)).not.toHaveProperty('binary');
-    expect(buildExecutableDeviceIntent(admissionAt(settleAt + 4 * 60_000).lowerPlan)).not.toHaveProperty('binary');
+    ]).lowerPlan, buildPlanMeta(), false)).not.toHaveProperty('binary');
+    expect(buildExecutableDeviceIntent(admissionAt(settleAt + 4 * 60_000).lowerPlan, buildPlanMeta(), false)).not.toHaveProperty('binary');
 
     const charger = buildPlanInputDevice({
       id: 'load-2', isEvCharger: true, controlModel: 'stepped_load',
@@ -794,10 +794,10 @@ describe('device control during a queued replan', () => {
     expect(waitingCharger.lowerPlan.plannedState).toBe('keep');
     expect(isRestoreLiveEligibleDevice(waitingCharger.lowerPlan)).toBe(false);
     expect(isSwapRestoreCandidate(waitingCharger.lowerPlan)).toBe(true);
-    expect(buildExecutableDeviceIntent(waitingCharger.lowerPlan)).not.toHaveProperty('steppedLoad');
+    expect(buildExecutableDeviceIntent(waitingCharger.lowerPlan, buildPlanMeta(), false)).not.toHaveProperty('steppedLoad');
     const limited = admissionAt(settleAt + 1_000, heaters, true);
     expect(limited.lowerPlan.plannedState).toBe('shed');
-    expect(buildExecutableDeviceIntent(limited.lowerPlan)).toMatchObject({ binary: { desiredOn: false } });
+    expect(buildExecutableDeviceIntent(limited.lowerPlan, buildPlanMeta(), false)).toMatchObject({ binary: { desiredOn: false } });
 
     expect(freshIds(home.tick(settleAt + 30_000))).toEqual(['load-2']);
     const replanned = admissionAt(settleAt + 31_000);

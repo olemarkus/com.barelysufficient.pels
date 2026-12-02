@@ -79,7 +79,7 @@ describe('temperature policy projection', () => {
     expect(runtime.map((device) => device.temperatureAdjustmentsDisabled)).toEqual([undefined, undefined, undefined]);
     expect(allowsAdjustments).not.toHaveBeenCalled();
 
-    const full = projection.decorateTargetSnapshotList(devices);
+    const full = projection.decorateTargetSnapshotList(devices, 'smart_task_eligibility');
     expect(full.map(resolveDefaultSmartTaskKind)).toEqual([null, null, null]);
     expect(allowsAdjustments.mock.calls).toEqual(devices.map(({ id }) => [id]));
   });

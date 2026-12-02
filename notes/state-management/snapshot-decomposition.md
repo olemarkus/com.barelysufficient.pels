@@ -149,7 +149,7 @@ moved to `lib/planInput/deviceControlProjection.ts`) returns a `TargetDeviceSnap
 `stepCommandRetryCount`, `nextStepCommandRetryAtMs`, `stepCommandPending`,
 `stepCommandStatus`, `lastDesiredStepChangeAt` written on it for stepped-load devices.
 `AppHostApi.getPlanInputSnapshot` in `setup/appHostApi.ts` returns the **decorated** list over the
-runtime-configuration ⋈ Observer join (the legacy `latestTargetSnapshot` alias returns the same list); `getPlanDevices` →
+runtime-configuration ⋈ Observer join (the legacy `latestTargetSnapshot` alias uses the smart-task eligibility view); `getPlanDevices` →
 `toPlanDevice`'s explicit stepped-field projection (`lib/planInput/projectPlanInputDevice.ts`) carries those live values
 into `PlanInputDevice` (which independently declares the same fields). And they ARE
 read off the decorated snapshot by `lib/planInput/residualKwForPlanDevice.ts`

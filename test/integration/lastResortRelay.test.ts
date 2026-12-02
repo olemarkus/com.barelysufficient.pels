@@ -12,7 +12,7 @@ import { ModePriorityCatalog } from '../../packages/shared-domain/src/settings/m
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
 import { buildMeasuredPower, buildPlanContextFixture } from '../utils/planContextPowerFixture';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
-import { applyRestorePlanForSpec, buildPlanDevice, buildPlanInputDevice, steppedPlanDevice } from '../utils/planTestUtils';
+import { buildPlanMeta, applyRestorePlanForSpec, buildPlanDevice, buildPlanInputDevice, steppedPlanDevice } from '../utils/planTestUtils';
 import { toPlanDevice } from '../../setup/appInit';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
@@ -468,8 +468,8 @@ describe('last-resort restore priority', () => {
 
   it('projects no ordinary keep-on command that could restart a device after the build', () => {
     const running = { ...smallerLoad, currentOn: true, currentState: 'on' as const };
-    expect(buildExecutableDeviceIntent(running)).toMatchObject({ binary: { desiredOn: true } });
-    expect(buildExecutableDeviceIntent(running, undefined, true)).not.toHaveProperty('binary');
+    expect(buildExecutableDeviceIntent(running, buildPlanMeta(), false)).toMatchObject({ binary: { desiredOn: true } });
+    expect(buildExecutableDeviceIntent(running, buildPlanMeta(), true)).not.toHaveProperty('binary');
   });
 
   it('waits for an ordinary start that was already in flight before the relay became eligible', () => {

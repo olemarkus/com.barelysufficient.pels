@@ -1,5 +1,5 @@
-import type { DevicePlan, DevicePlanDevice } from '../../lib/plan/planTypes';
-import { buildExecutionPlan, buildExecutableDeviceIntent as produceCommands,
+import type { DevicePlanDevice } from '../../lib/plan/planTypes';
+import { buildExecutionPlan, buildExecutableDeviceIntent, buildExecutablePlan,
   hasExecutableShedDevices } from '../../lib/plan/planExecutionProjection';
 import { buildPlannedSteppedCommand, resolveSteppedLoadCurrentFallback } from '../../lib/plan/planSteppedCommand';
 import type { ExecutableSteppedLoadCommandSession } from '../../lib/executor/executablePlan';
@@ -21,17 +21,10 @@ export function commandSessionForFixture(device: Partial<DevicePlanDevice>): Exe
   };
 }
 
-/** Exercise the real decision producer; the executor reads its command session beside it. */
-export function buildExecutableDeviceIntent(device: DevicePlanDevice, meta?: DevicePlan['meta']) {
-  return produceCommands(device, meta);
-}
-export function buildExecutablePlan(plan: DevicePlan) {
-  return { devices: plan.devices.map((device) => buildExecutableDeviceIntent(device, plan.meta)) };
-}
 export function buildExecutableSteppedLoadIntent(device: DevicePlanDevice) {
   return buildPlannedSteppedCommand(device);
 }
-export { hasExecutableShedDevices, resolveSteppedLoadCurrentFallback };
+export { buildExecutableDeviceIntent, buildExecutablePlan, hasExecutableShedDevices, resolveSteppedLoadCurrentFallback };
 
 /** The same owner projection used by production, for a one-device drift assertion. */
 export function executionDeviceForFixture(device: DevicePlanDevice) {

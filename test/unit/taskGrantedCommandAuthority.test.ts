@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isRestoreLiveEligibleDevice } from '../../lib/plan/restore/devices';
 import { buildExecutableDeviceIntent } from '../utils/executionDecisionFixture';
-import { buildPlanDevice } from '../utils/planTestUtils';
+import { buildPlanMeta, buildPlanDevice } from '../utils/planTestUtils';
 
 /**
  * `commandAuthority` is the gate, and a smart task can open it on its own.
@@ -45,14 +45,14 @@ describe('a smart task can grant command authority on its own', () => {
   });
 
   it('drives the binary axis as a controlled restore for a task-rescued device the plan keeps', () => {
-    expect(buildExecutableDeviceIntent(rescuedByTask())).toEqual(expect.objectContaining({
+    expect(buildExecutableDeviceIntent(rescuedByTask(), buildPlanMeta(), false)).toEqual(expect.objectContaining({
       commandAuthority: true,
       binary: expect.objectContaining({ desiredOn: true, source: 'controlled' }),
     }));
   });
 
   it('marks the binary intent uncontrolled when PELS has no authority', () => {
-    expect(buildExecutableDeviceIntent(ignoredByPels())).toEqual(expect.objectContaining({
+    expect(buildExecutableDeviceIntent(ignoredByPels(), buildPlanMeta(), false)).toEqual(expect.objectContaining({
       commandAuthority: false,
       binary: expect.objectContaining({ source: 'uncontrolled' }),
     }));

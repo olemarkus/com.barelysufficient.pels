@@ -84,7 +84,9 @@ export const readCreateSmartTaskCandidateDevices = (
 ): CreateSmartTaskCandidateDevicesRead => {
   const membership = ctx.homeMembership;
   return membership
-    ? readCreateSmartTaskCandidates(membership, ctx.getPlanInputSnapshot(), readModeTargetC, ctx.homey.settings)
+    ? readCreateSmartTaskCandidates(
+      membership, ctx.getPlanInputSnapshot('smart_task_eligibility'), readModeTargetC, ctx.homey.settings,
+    )
     : { state: 'unavailable' };
 };
 

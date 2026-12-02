@@ -12,7 +12,7 @@
 // — the wire path the REST client hits), the whole wired transport + planner +
 // observer projection run for real, and the outcome is observed only through
 // external seams: the committed snapshot (`deviceManager.getSnapshot()`), the
-// decorated plan-device set the planner consumes (`app.latestTargetSnapshot`),
+// decorated runtime device set with smart-task eligibility (`app.latestTargetSnapshot`),
 // the observed-state projection, and the structured log the app emits. No PELS
 // internals are stubbed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
