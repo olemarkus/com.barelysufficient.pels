@@ -144,7 +144,9 @@ it('reissues current when a later draw contradicts an accepted action', async ()
   await vi.advanceTimersByTimeAsync(250_000);
   expect(charger.actions.length).toBeGreaterThan(writes);
   expect(charger.currentA()).toBeLessThan(32);
-  expect(app.getPlanInputSnapshot().find((device) => device.id === ID)?.reportedStepId).toBeUndefined();
+  const chargerState = app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID);
+  expect(chargerState).toBeDefined();
+  expect(chargerState?.reportedStepId).toBeUndefined();
 });
 
 it('sets the current before starting and does not require a measured current while stopped', async () => {
