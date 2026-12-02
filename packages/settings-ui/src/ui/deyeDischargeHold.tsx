@@ -19,16 +19,29 @@ const readStatus = async (response: Promise<unknown>): Promise<DeyeDischargeHold
     || !isDeyeStatusState(raw.state)) {
     throw new Error('Deye status unavailable');
   }
-  return {
-    enabled: raw.enabled,
-    offered: raw.offered,
-    state: raw.state,
-    ...(isDeyeRegion(raw.region) ? { region: raw.region } : {}),
-    ...(typeof raw.deviceSn === 'string' ? { deviceSn: raw.deviceSn } : {}),
-    ...(typeof raw.orderId === 'string' ? { orderId: raw.orderId } : {}),
-    ...(typeof raw.originalLimitA === 'number' && Number.isSafeInteger(raw.originalLimitA) && raw.originalLimitA >= 0
-      ? { originalLimitA: raw.originalLimitA } : {}),
+  if (raw.connection === 'none' && raw.enabled === false
+    && (raw.state === 'disabled' || raw.state === 'unavailable')
+    && raw.region === undefined && raw.deviceSn === undefined
+    && raw.originalLimitA === undefined && raw.orderId === undefined) {
+    return { connection: 'none', enabled: false, offered: raw.offered, state: raw.state };
+  }
+  if (raw.connection !== 'connected' || raw.offered !== true || !isDeyeRegion(raw.region)
+    || typeof raw.deviceSn !== 'string' || raw.deviceSn.trim() === '') {
+    throw new Error('Deye status unavailable');
+  }
+  const connection = {
+    connection: 'connected' as const, enabled: raw.enabled, offered: true as const,
+    region: raw.region, deviceSn: raw.deviceSn,
   };
+  if (raw.state === 'pending' || raw.state === 'held' || raw.state === 'recovery_required') {
+    if (typeof raw.originalLimitA !== 'number' || !Number.isSafeInteger(raw.originalLimitA)
+      || raw.originalLimitA <= 0 || (raw.orderId !== undefined && typeof raw.orderId !== 'string')) {
+      throw new Error('Deye status unavailable');
+    }
+    return { ...connection, state: raw.state, originalLimitA: raw.originalLimitA, orderId: raw.orderId };
+  }
+  if (raw.originalLimitA !== undefined || raw.orderId !== undefined) throw new Error('Deye status unavailable');
+  return { ...connection, state: raw.state };
 };
 
 const fetchStatus = () => readStatus(callApi('GET', DEYE_PATH));

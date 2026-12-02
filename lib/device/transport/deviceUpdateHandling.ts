@@ -250,7 +250,7 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
 /** The facets a whole-device update can change with no capability event of their own. */
 type ObservedFlushFacets = Pick<TransportDeviceSnapshot,
     'available' | 'binaryCapabilityId' | 'reportedStepId' | 'reportedStepObservedAtMs' | 'acknowledgedStep'
-    | 'externalPowerSocketId' | 'measuredPowerKw' | 'measuredPowerObservedAtMs' | 'binarySwitchGeneration'
+    | 'externalPowerSocket' | 'measuredPowerKw' | 'measuredPowerObservedAtMs' | 'binarySwitchGeneration'
     | 'stateOfCharge'>;
 
 // Dispatch the reconcile's deferred observed-state events — and when it emitted
@@ -308,8 +308,8 @@ function observedFlushFacetsUnchanged(
 }
 
 function externalPowerUnchanged(previous: ObservedFlushFacets, current: ObservedFlushFacets): boolean {
-    return previous.externalPowerSocketId === current.externalPowerSocketId
-        && (current.externalPowerSocketId === undefined
+    return previous.externalPowerSocket?.id === current.externalPowerSocket?.id
+        && (current.externalPowerSocket?.id === undefined
             || (previous.measuredPowerKw === current.measuredPowerKw
                 && previous.measuredPowerObservedAtMs === current.measuredPowerObservedAtMs));
 }

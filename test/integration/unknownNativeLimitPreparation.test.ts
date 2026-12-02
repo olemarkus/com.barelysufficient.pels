@@ -72,7 +72,7 @@ describe('preparing an unknown native limit under capacity pressure', () => {
     const action = buildExecutableSteppedLoadDevice(intent,
       buildExecutableObservedDeviceState(initial, steppedProfile), undefined, PRIOR_STEP_COMMAND_SESSION);
     if (!action) throw new Error('Expected executable preparation');
-    const apply = vi.fn().mockResolvedValue({ requested: false });
+    const apply = vi.fn().mockResolvedValue({ requested: false, reason: 'command_unavailable' });
     const context = createTestExecutorCommandContext(createPlanEngineState(), {
       readDevice: () => liveRead(drawKw, on),
       actuator: { canTurnOnDevice: () => true, resolveTemperatureTarget: (_id, desired) => desired, apply },

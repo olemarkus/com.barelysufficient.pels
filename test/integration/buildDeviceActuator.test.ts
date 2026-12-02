@@ -95,7 +95,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
         requestTemperatureTarget: vi.fn(async () => undefined),
         canTurnOnDevice: () => true,
         resolveTemperatureTarget: vi.fn((_deviceId: string, desired: number) => desired),
-        requestSteppedLoadStep: vi.fn(async () => ({ requested: false })),
+        requestSteppedLoadStep: vi.fn(async () => ({ requested: false, reason: 'command_unavailable' })),
       },
       homey: { flow: { getTriggerCard: vi.fn() } },
       flowBacked,
@@ -109,7 +109,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       deviceId: 'missing-thermostat',
       target: 'temperature', purpose: 'plan',
       value: 5,
-    })).resolves.toEqual({ requested: false });
+    })).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
     expect(applyDeviceTargets).not.toHaveBeenCalled();
   });
 });

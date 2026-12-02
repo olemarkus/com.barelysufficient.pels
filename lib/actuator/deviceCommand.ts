@@ -97,9 +97,7 @@ export type ActuatorTransport = {
 export type ActuatorOutcome =
   | { requested: true; kind: 'charging_phase' | 'charging_phase_release' | 'charging_phase_prepare' }
   | { requested: true; kind: 'production_limit' | 'production_release' }
-  | {
-    requested: false;
-  }
+  | { requested: false; reason: 'command_unavailable' }
   | { requested: false; reason: 'flow_trigger_rejected' }
   | {
     requested: false;

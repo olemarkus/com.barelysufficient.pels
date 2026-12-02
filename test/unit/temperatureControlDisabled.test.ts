@@ -253,7 +253,7 @@ describe('disabled temperature control', () => {
 
     await expect(actuator.apply({
       kind: 'target', deviceId: 'thermostat-1', target: 'temperature', purpose: 'plan', value: 18,
-    })).resolves.toEqual({ requested: false });
+    })).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
     await expect(actuator.apply({
       kind: 'step',
       deviceId: 'thermostat-1',

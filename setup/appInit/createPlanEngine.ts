@@ -75,7 +75,8 @@ export const createFencedActuator = (
   canTurnOnDevice: base.canTurnOnDevice.bind(base),
   resolveTemperatureTarget: base.resolveTemperatureTarget.bind(base),
   apply: (command) => (
-    isFenced(command.deviceId) ? Promise.resolve({ requested: false }) : base.apply(command)
+    isFenced(command.deviceId)
+      ? Promise.resolve({ requested: false, reason: 'command_unavailable' }) : base.apply(command)
   ),
 });
 

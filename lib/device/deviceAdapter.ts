@@ -49,9 +49,7 @@ export type ChargingCurrentBinding = {
   /** Whether PELS supports executing the app action for this current binding. */
   supportsAppAction: boolean;
   /** A successful action response is the setting confirmation for this binding. */
-  confirmsCurrentWithAction?: true;
-  /** Independently reported ceiling on this action’s accepted current settings. */
-  actionCurrentCeilingA?: number;
+  actionConfirmation?: { kind: 'waiting' } | { kind: 'available'; ceilingA: number };
   actionId: string;
   additionalFlowWrites?: readonly string[];
   /**

@@ -244,8 +244,8 @@ test('a slow response for a previous battery cannot paint the newly opened one',
 });
 
 test('refuses empty and malformed numeric input rather than saving zeroes', () => {
-  expect(readBatteryPlanDraft({ enabled: true, capacity: '', reserve: '20', efficiency: '90', wear: '0.03', sell: false, exportCeiling: '' }, 'EUR')).toBeNull();
-  expect(readBatteryPlanDraft({ enabled: true, capacity: '10', reserve: '101', efficiency: '90', wear: '0.03', sell: false, exportCeiling: '' }, 'EUR')).toBeNull();
+  expect(readBatteryPlanDraft({ enabled: true, holdDischargeDuringEvCharging: false, capacity: '', reserve: '20', efficiency: '90', wear: '0.03', sell: false, exportCeiling: '' }, 'EUR')).toBeNull();
+  expect(readBatteryPlanDraft({ enabled: true, holdDischargeDuringEvCharging: false, capacity: '10', reserve: '101', efficiency: '90', wear: '0.03', sell: false, exportCeiling: '' }, 'EUR')).toBeNull();
   expect(batteryPlanWindows([period, { ...period, startsAtMs: startsAtMs + 7_200_000 }])).toHaveLength(2);
 });
 
@@ -338,7 +338,7 @@ test('uses local calendar days across DST and a dated label beyond tomorrow', ()
 });
 
 test('reads a selling opt-in only with a valid export limit', () => {
-  const draft = { enabled: true, capacity: '10', reserve: '20', efficiency: '90', wear: '0.03', sell: true, exportCeiling: '3' };
+  const draft = { enabled: true, holdDischargeDuringEvCharging: false, capacity: '10', reserve: '20', efficiency: '90', wear: '0.03', sell: true, exportCeiling: '3' };
   expect(readBatteryPlanDraft(draft, 'EUR')?.exportPolicy).toEqual({ kind: 'price_export', netExportCeilingKW: 3 });
   expect(readBatteryPlanDraft({ ...draft, exportCeiling: '' }, 'EUR')).toBeNull();
   expect(readBatteryPlanDraft({ ...draft, exportCeiling: '0' }, 'EUR')).toBeNull();

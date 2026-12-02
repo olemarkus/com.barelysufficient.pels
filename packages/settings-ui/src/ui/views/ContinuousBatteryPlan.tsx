@@ -33,7 +33,7 @@ export type ContinuousBatteryPlanProps = {
 
 type Draft = {
   enabled: boolean; capacity: string; reserve: string; efficiency: string; wear: string;
-  sell: boolean; exportCeiling: string; holdDischargeDuringEvCharging?: boolean;
+  sell: boolean; exportCeiling: string; holdDischargeDuringEvCharging: boolean;
 };
 const draftFrom = (config: ContinuousBatteryPlanConfig): Draft => ({
   enabled: config.enabled,
@@ -284,7 +284,7 @@ export function ContinuousBatteryPlanView(props: ContinuousBatteryPlanProps) {
     setForm(currentForm);
   }
   const { draft, dirty } = currentForm;
-  const update = (key: keyof Draft, value: string | boolean) => setForm(current => ({
+  const update = <K extends keyof Draft,>(key: K, value: Draft[K]) => setForm(current => ({
     ...current, draft: { ...current.draft, [key]: value }, dirty: true,
   }));
   const unit = props.priceUnit;
@@ -321,7 +321,7 @@ export function ContinuousBatteryPlanView(props: ContinuousBatteryPlanProps) {
         <span class="md-switch-row__label pels-text-settings-label">Pause scheduled discharge for EV charging</span>
         <small class="field__hint">Applies during EV Smart tasks and while a managed charger reports charging power. The battery can still charge and help hold your home’s power limits.</small>
       </span>
-      <MdSwitch aria-label="Pause scheduled discharge for EV charging" selected={draft.holdDischargeDuringEvCharging === true}
+      <MdSwitch aria-label="Pause scheduled discharge for EV charging" selected={draft.holdDischargeDuringEvCharging}
         disabled={props.busy} onChange={(event: Event) => update('holdDischargeDuringEvCharging', readSwitchSelected(event))} />
     </label>}
     {showExportSettings && <BatteryExportFields sell={draft.sell} exportCeiling={draft.exportCeiling}

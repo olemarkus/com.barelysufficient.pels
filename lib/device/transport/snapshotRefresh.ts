@@ -407,7 +407,7 @@ function retainUnreadHomeyEnergyPower(
     const previousById = new Map(previous.map((device) => [device.id, device]));
     for (const device of next) {
         const retained = previousById.get(device.id);
-        if (device.externalPowerSocketId !== undefined || retained?.measuredPowerSource !== 'homey_energy'
+        if (device.externalPowerSocket?.id !== undefined || retained?.measuredPowerSource !== 'homey_energy'
             || device.measuredPowerReading !== undefined || device.measuredPowerObservedAtMs !== undefined) continue;
         Object.assign(device, {
             measuredPowerReading: retained.measuredPowerReading,
@@ -467,7 +467,7 @@ export class SnapshotRefreshService {
 
   requestDependentInventoryRefresh(reason: 'ownership' | 'claim'): void {
     const needsRefresh = this.reader.snapshotStore.getSnapshot().some((device) => (
-      (reason === 'ownership' && device.externalPowerSocketId !== undefined)
+      (reason === 'ownership' && device.externalPowerSocket?.id !== undefined)
       || this.reader.chargingCurrentControl.needsInstallationRefresh(device)
     ));
     if (needsRefresh) this.requestInventoryRefresh();

@@ -155,7 +155,7 @@ const createTestActuator = (
 ): Actuator & { apply: ReturnType<typeof vi.fn> } => {
   const apply = vi.fn(async (command: DeviceCommand) => {
     const result = await implementation(command);
-    if (!result.requested) return { requested: false as const };
+    if (!result.requested) return { requested: false as const, reason: 'command_unavailable' as const };
     if (command.kind === 'binary') {
       return {
         requested: true as const,

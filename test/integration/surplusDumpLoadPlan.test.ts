@@ -735,7 +735,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
       canTurnOnDevice: () => true,
       resolveTemperatureTarget: (_deviceId, desired) => desired,
-      requestSteppedLoadStep: async () => ({ requested: false }),
+      requestSteppedLoadStep: async () => ({ requested: false, reason: 'command_unavailable' }),
       ...noStorageTransport,
       requestBinaryControl: async (_deviceId: string, desired: boolean) => {
         setCapabilityCalls.push({ capabilityId: 'onoff', value: desired });

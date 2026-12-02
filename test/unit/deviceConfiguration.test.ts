@@ -107,8 +107,9 @@ describe('DeviceConfigurationStore identity resolution', () => {
       ...snapshotFor('heater', 'onoff'),
       capabilities: ['onoff'],
       powerCapable: false,
-      externalPowerSocketId: 'socket',
-      externalPowerSocketName: socketName,
+      externalPowerSocket: socketName === undefined
+        ? { kind: 'unavailable' as const, id: 'socket' }
+        : { kind: 'eligible' as const, id: 'socket', name: socketName },
     };
     expect(resolve(snapshot)?.powerSetupRequirement).toEqual(socketName === undefined
       ? { kind: 'metering_socket_unavailable' } : { kind: 'metering_socket', socketName });

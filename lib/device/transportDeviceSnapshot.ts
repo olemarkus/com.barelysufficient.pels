@@ -93,8 +93,7 @@ export type TransportDeviceSnapshot =
     measuredPowerReading?: MeteredPowerReading;
     /** Written with every `measuredPowerKw`, by the same seams. */
     measuredPowerSource?: MeasuredPowerSource;
-    externalPowerSocketId?: string;
-    externalPowerSocketName?: string;
+    externalPowerSocket?: { kind: 'eligible'; id: string; name: string } | { kind: 'unavailable'; id: string };
   } & EvObservedProbe & TemperatureObservedProbe & ThermostatModeObservedProbe
   & StateOfChargeObservedProbe & MeasuredPowerObservedProbe
   & SteppedLoadDescriptorProbe & ReportedStepObservedProbe

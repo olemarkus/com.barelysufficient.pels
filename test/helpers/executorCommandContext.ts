@@ -35,7 +35,7 @@ export const createTestExecutorCommandContext = (
   targetCommands: getTestExecutionState(state),
   actuator: {
     canTurnOnDevice: () => true,
-    apply: async () => ({ requested: false }),
+    apply: async () => ({ requested: false, reason: 'command_unavailable' }),
     resolveTemperatureTarget: (_deviceId, desired) => desired,
   },
   pendingBinaryCommandStore: createPendingBinaryCommandStore(state.pendingBinaryCommands, fixedConfirmationWindows),

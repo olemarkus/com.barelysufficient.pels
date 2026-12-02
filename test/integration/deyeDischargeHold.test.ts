@@ -89,7 +89,7 @@ describe('Deye EV discharge hold recovery', () => {
     cloud.readLimit.mockResolvedValue(60);
     await poll();
     expect(owner.status()).toEqual({
-      enabled: true, offered: true, state: 'ready', deviceSn: SETUP.deviceSn, region: 'eu',
+      connection: 'connected', enabled: true, offered: true, state: 'ready', deviceSn: SETUP.deviceSn, region: 'eu',
     });
     owner.stop();
   });
@@ -110,7 +110,7 @@ describe('Deye EV discharge hold recovery', () => {
     await poll();
     await poll();
     expect(recovered.status()).toEqual({
-      enabled: true, offered: true, state: 'ready', deviceSn: SETUP.deviceSn, region: 'eu',
+      connection: 'connected', enabled: true, offered: true, state: 'ready', deviceSn: SETUP.deviceSn, region: 'eu',
     });
     recovered.stop();
   });
@@ -124,7 +124,7 @@ describe('Deye EV discharge hold recovery', () => {
     await settle();
     await poll();
     expect(owner.status()).toEqual({
-      enabled: true, offered: true, state: 'recovery_required', deviceSn: SETUP.deviceSn, originalLimitA: 60,
+      connection: 'connected', enabled: true, offered: true, state: 'recovery_required', deviceSn: SETUP.deviceSn, originalLimitA: 60,
       region: 'eu',
     });
     expect(cloud.submitLimit).toHaveBeenCalledTimes(1);
@@ -317,13 +317,13 @@ describe('Deye EV discharge hold release', () => {
   it('reports an unreadable record as unavailable, not as a recovery', () => {
     const { owner, settings } = harness();
     vi.spyOn(settings, 'getKeys').mockImplementation(() => { throw new Error('settings unavailable'); });
-    expect(owner.status()).toEqual({ enabled: false, offered: true, state: 'unavailable' });
+    expect(owner.status()).toEqual({ connection: 'none', enabled: false, offered: true, state: 'unavailable' });
   });
 
   it('offers the card only behind the hidden switch until a connection is saved', () => {
     const { owner, stored } = harness();
-    expect(owner.status()).toEqual({ enabled: false, offered: false, state: 'disabled' });
+    expect(owner.status()).toEqual({ connection: 'none', enabled: false, offered: false, state: 'disabled' });
     stored.set(DEYE_DISCHARGE_HOLD_OFFERED_KEY, true);
-    expect(owner.status()).toEqual({ enabled: false, offered: true, state: 'disabled' });
+    expect(owner.status()).toEqual({ connection: 'none', enabled: false, offered: true, state: 'disabled' });
   });
 });

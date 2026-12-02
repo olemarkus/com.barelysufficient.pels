@@ -59,7 +59,7 @@ describe('inverter convergence and durable hand-back', () => {
 
   it('drops a new claim when the actuator fence prevents every device write', async () => {
     const h = setup();
-    h.apply.mockResolvedValue({ requested: false });
+    h.apply.mockResolvedValue({ requested: false, reason: 'command_unavailable' });
     await h.executor.apply([{ kind: 'limit', deviceId: 'pv', limitW: 2050, binding: h.control(), observation: h.observed() }]);
     expect(h.saved.has(`${INVERTER_CLAIM_PREFIX}pv`)).toBe(false);
     expect(h.executor.ownership('pv')).toEqual({ kind: 'free' });

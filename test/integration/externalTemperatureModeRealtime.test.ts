@@ -138,7 +138,7 @@ describe('external temperature changes reach the mode through observation', () =
     emitDeviceUpdate(update(22));
     const actuator = buildDeviceActuator(app)!;
     expect(await actuator.apply({ kind: 'target', target: 'temperature', purpose: 'plan', deviceId, value: 16 }))
-      .toEqual({ requested: false });
+      .toEqual({ requested: false, reason: 'command_unavailable' });
     mockHomeyInstance.settings.set('operating_mode', 'Away');
     await drainPending();
     expect(await actuator.apply({ kind: 'target', target: 'temperature', purpose: 'plan', deviceId, value: 16 }))
@@ -349,7 +349,7 @@ describe('external temperature changes reach the mode through observation', () =
       const actuator = buildDeviceActuator(app)!;
       expect(await actuator.apply({
         kind: 'target', target: 'temperature', deviceId, purpose: 'plan', value: 16,
-      })).toEqual({ requested: false });
+      })).toEqual({ requested: false, reason: 'command_unavailable' });
 
       const put = vi.spyOn(mockHomeyInstance.api, 'put');
       expect(await rebuildWithPower(app, 15_000)).toMatchObject({
@@ -483,7 +483,7 @@ describe('external temperature changes reach the mode through observation', () =
     expect(set.mock.calls.filter(([key]) => key === 'mode_device_targets')).toHaveLength(1);
     expect(await buildDeviceActuator(app)!.apply({
       kind: 'target', target: 'temperature', purpose: 'plan', deviceId, value: 23.5,
-    })).toEqual({ requested: false });
+    })).toEqual({ requested: false, reason: 'command_unavailable' });
     expect(rebuild).not.toHaveBeenCalled();
     expect(put).not.toHaveBeenCalled();
   });

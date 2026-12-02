@@ -110,7 +110,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       requestTemperatureTarget: vi.fn(async (_deviceId: string, desired: number) => desired),
       canTurnOnDevice: () => true,
       resolveTemperatureTarget: vi.fn((_deviceId: string, desired: number) => desired),
-      requestSteppedLoadStep: vi.fn(async () => ({ requested: false })),
+      requestSteppedLoadStep: vi.fn(async () => ({ requested: false, reason: 'command_unavailable' })),
     } as unknown as AppContext['deviceManager'],
     latestTargetSnapshot: [],
     // Route the mock's structured-log seam to the REAL root logger so the

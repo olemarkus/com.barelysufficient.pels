@@ -156,12 +156,14 @@ export class ExternalTemperatureSensors {
         if (!offered) return entry;
         return {
           ...entry,
-          temperatureSourceId: sourceId,
-          temperatureSensors: sensors
-            .filter(({ device: sensor, homeId }) => sensor.id !== entry.id && homeId === entry.homeId)
-            .map(({ device: sensor, temperatureC, temperatureChangedAtMs }) => ({
-              id: sensor.id, name: sensor.name, available: sensor.available, temperatureC, temperatureChangedAtMs,
-            })),
+          temperatureSource: {
+            sourceId,
+            sensors: sensors
+              .filter(({ device: sensor, homeId }) => sensor.id !== entry.id && homeId === entry.homeId)
+              .map(({ device: sensor, temperatureC, temperatureChangedAtMs }) => ({
+                id: sensor.id, name: sensor.name, available: sensor.available, temperatureC, temperatureChangedAtMs,
+              })),
+          },
         };
       }),
     };

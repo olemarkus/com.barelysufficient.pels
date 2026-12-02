@@ -24,7 +24,7 @@ export function resolveDevicePowerState(
   const { capabilities, capabilityObj } = overlay;
   const currentTemperature = getCurrentTemperature(capabilityObj);
   const externalPower = deps.externalPower?.kind === 'external' ? deps.externalPower : undefined;
-  const sourceDeviceId = externalPower?.socketId ?? deviceId;
+  const sourceDeviceId = externalPower?.socket.id ?? deviceId;
   const measuredPower = resolveMeasuredPowerKw({
     deviceId, sourceDeviceId, deviceLabel, capabilities, capabilityObj,
     livePowerWByDeviceId: externalPower ? {} : livePowerWByDeviceId,

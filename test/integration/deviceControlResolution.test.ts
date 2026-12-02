@@ -109,7 +109,7 @@ describe('device owner control resolution', () => {
 
     setup = 'missing_trigger';
     // The Flow scan can revoke the route before transport re-parses its snapshot.
-    await expect(transport.requestSteppedLoadStep(command)).resolves.toEqual({ requested: false });
+    await expect(transport.requestSteppedLoadStep(command)).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
     expect(trigger).toHaveBeenCalledTimes(1);
     const [unwired] = await seedTransportDevices(transport, [device]);
     expect(unwired.steppedLoadProfile).toBeUndefined();

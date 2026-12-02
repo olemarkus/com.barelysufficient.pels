@@ -181,18 +181,21 @@ export const victronEvChargerAdapter: DeviceAdapter = {
   matches,
   matchesCapabilities: (capabilities) => capabilities.includes(STATUS) && capabilities.includes(MODE)
     && capabilities.includes(CURRENT_CEILING) && capabilities.includes(CHARGING),
-  currentBindings: (device) => matches(device) ? [{
-    deviceId: device.id,
-    current: { kind: 'action_only' },
-    appUri: APP,
-    actionId: 'set_evcharger_current',
-    scope: { kind: 'charger' },
-    sharesInstallation: () => false,
-    supportsAppAction: currentCeiling(device) !== undefined,
-    confirmsCurrentWithAction: true,
-    actionCurrentCeilingA: currentCeiling(device),
-    currentArguments: (current) => ({ current }),
-  }] : [],
+  currentBindings: (device) => {
+    if (!matches(device)) return [];
+    const ceilingA = currentCeiling(device);
+    return [{
+      deviceId: device.id,
+      current: { kind: 'action_only' },
+      appUri: APP,
+      actionId: 'set_evcharger_current',
+      scope: { kind: 'charger' },
+      sharesInstallation: () => false,
+      supportsAppAction: ceilingA !== undefined,
+      actionConfirmation: ceilingA === undefined ? { kind: 'waiting' } : { kind: 'available', ceilingA },
+      currentArguments: (current) => ({ current }),
+    }];
+  },
   readRules: () => ({ [MODE]: 'string', [STATUS]: 'string', [CURRENT_CEILING]: 'number' }),
   overlay: (_device, capabilities, values) => {
     const capabilityObj = withObservations(values);

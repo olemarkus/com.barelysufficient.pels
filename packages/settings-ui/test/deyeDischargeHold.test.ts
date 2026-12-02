@@ -6,7 +6,7 @@ const { mountDeyeDischargeHold } = await import('../src/ui/deyeDischargeHold.tsx
 
 test('renders nothing when the Deye hold is not offered', async () => {
   document.body.innerHTML = '<div id="deye-discharge-hold-root"></div>';
-  callApi.mockResolvedValueOnce({ enabled: false, offered: false, state: 'disabled' });
+  callApi.mockResolvedValueOnce({ connection: 'none', enabled: false, offered: false, state: 'disabled' });
   await act(async () => mountDeyeDischargeHold());
   await vi.waitFor(() => expect(callApi).toHaveBeenCalledTimes(1));
   await act(async () => {});
@@ -16,9 +16,9 @@ test('renders nothing when the Deye hold is not offered', async () => {
 test('shows the saved limit and requires confirmation to acknowledge manual Deye recovery', async () => {
   document.body.innerHTML = '<div id="deye-discharge-hold-root"></div>';
   callApi.mockResolvedValueOnce({
-    enabled: true, offered: true, state: 'recovery_required', originalLimitA: 60, orderId: '123',
+    connection: 'connected', region: 'eu', enabled: true, offered: true, state: 'recovery_required', originalLimitA: 60, orderId: '123',
     deviceSn: 'example-inverter',
-  }).mockResolvedValueOnce({ enabled: false, offered: true, state: 'disabled' });
+  }).mockResolvedValueOnce({ connection: 'none', enabled: false, offered: true, state: 'disabled' });
 
   await act(async () => mountDeyeDischargeHold());
   const root = document.getElementById('deye-discharge-hold-root');
@@ -40,4 +40,31 @@ test('shows the saved limit and requires confirmation to acknowledge manual Deye
   expect(callApi).toHaveBeenLastCalledWith('POST', '/ui_charging_access/check?provider=deye', {
     provider: 'deye', action: 'acknowledge', confirmedOrderSettled: true,
   });
+});
+
+test.each([
+  { region: undefined },
+  { deviceSn: undefined },
+  { originalLimitA: undefined },
+  { originalLimitA: 0 },
+  { orderId: 42 },
+  { connection: 'none', enabled: false, state: 'disabled' },
+])('rejects a malformed recovery status (%j)', async (malformed) => {
+  document.body.innerHTML = '<div id="deye-discharge-hold-root"></div>';
+  callApi.mockResolvedValueOnce({
+    connection: 'connected', enabled: true, offered: true, state: 'ready',
+    region: 'eu', deviceSn: 'example-inverter',
+  }).mockResolvedValueOnce({
+    connection: 'connected', enabled: true, offered: true, state: 'recovery_required',
+    region: 'eu', deviceSn: 'example-inverter', originalLimitA: 60, ...malformed,
+  });
+  await act(async () => mountDeyeDischargeHold());
+  const root = document.getElementById('deye-discharge-hold-root');
+  await vi.waitFor(() => expect(root?.textContent).toContain('Connected.'));
+  const refresh = [...(root?.querySelectorAll<HTMLElement>('md-outlined-button') ?? [])]
+    .find(node => node.textContent === 'Refresh status');
+  if (!refresh) throw new Error('Missing refresh button');
+  await act(async () => refresh.click());
+  await vi.waitFor(() => expect(root?.textContent).toContain('Could not load Deye battery status.'));
+  expect(root?.textContent).not.toContain('Verify restored limit');
 });

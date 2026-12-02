@@ -4008,7 +4008,7 @@ describe('periodic snapshot refresh scheduling', () => {
       desired: false,
     });
 
-    expect(outcome).toEqual({ requested: false });
+    expect(outcome).toEqual({ requested: false, reason: 'command_unavailable' });
     expect(setCapability).not.toHaveBeenCalled();
   });
 

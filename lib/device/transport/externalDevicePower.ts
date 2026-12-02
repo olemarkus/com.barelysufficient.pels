@@ -15,8 +15,7 @@ import { availableBinarySwitches, hasAcceptedBinarySwitch, supportsBinarySwitchS
 type PowerSourceRead = { kind: 'device' }
   | {
     kind: 'external';
-    socketId: string;
-    socketName: string | undefined;
+    socket: NonNullable<TransportDeviceSnapshot['externalPowerSocket']>;
     capability?: HomeyDeviceLike['capabilitiesObj']['measure_power'];
   };
 
@@ -165,8 +164,9 @@ export class ExternalDevicePower {
     const eligible = source && this.classifySource(target, source) ? source : undefined;
     return {
       kind: 'external',
-      socketId: sourceId,
-      socketName: eligible?.name,
+      socket: eligible
+        ? { kind: 'eligible', id: sourceId, name: eligible.name }
+        : { kind: 'unavailable', id: sourceId },
       capability: eligible ? readSocketPowerCapability(eligible) : undefined,
     };
   }

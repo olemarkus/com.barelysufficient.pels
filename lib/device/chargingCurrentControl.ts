@@ -597,7 +597,7 @@ export class ChargingCurrentControl {
     // Selection and the charger ceiling can change while Homey is answering the metadata read.
     const assertAuthorized = () => {
       if (!this.routesBuiltIn(device.id)) throw new Error('Charging-current control changed.');
-      if (adapter.confirmsCurrentWithAction) assertCurrentActionCeiling(this.findDevice(device.id), currentA);
+      if (adapter.actionConfirmation) assertCurrentActionCeiling(this.findDevice(device.id), currentA);
       this.assertControlAllowed(device);
       this.assertInstallation(adapter);
     };

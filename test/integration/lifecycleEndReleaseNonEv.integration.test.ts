@@ -78,7 +78,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     await setCapability(deviceId, 'target_temperature', desired);
     return desired;
   },
-  requestSteppedLoadStep: async () => ({ requested: false }),
+  requestSteppedLoadStep: async () => ({ requested: false, reason: 'command_unavailable' }),
   ...noStorageTransport,
 });
 

@@ -50,8 +50,7 @@ describe('external device power', () => {
     inventory.replaceLatestRawDevices([target, zero], [target, zero]);
     expect(external.read(target)).toEqual({
       kind: 'external',
-      socketId: 'socket',
-      socketName: 'Metering socket',
+      socket: { kind: 'eligible', id: 'socket', name: 'Metering socket' },
       capability: { value: 0, lastUpdated: 2000 },
     });
     expect(withExternalPowerCapability(target, external.read(target))).toMatchObject({
@@ -136,7 +135,7 @@ describe('external device power', () => {
     ] as const) {
       const devices = source ? [target, source] : [target];
       inventory.replaceLatestRawDevices(devices, devices);
-      expect(external.read(target)).toEqual({ kind: 'external', socketId: 'socket', socketName, capability: undefined });
+      expect(external.read(target)).toEqual({ kind: 'external', socket: socketName === undefined ? { kind: 'unavailable', id: 'socket' } : { kind: 'eligible', id: 'socket', name: socketName }, capability: undefined });
       expect(withExternalPowerCapability(target, external.read(target))).toEqual(target);
       expect(external.allowsWrite('heater')).toBe(true);
       expect(external.allowsWrite('socket')).toBe(false);
@@ -149,7 +148,7 @@ describe('external device power', () => {
     settings.managedDevices = { socket: true };
     inventory.replaceLatestRawDevices([target, source], [target, source]);
     expect(external.read(target)).toEqual({
-      kind: 'external', socketId: 'socket', socketName: undefined, capability: undefined,
+      kind: 'external', socket: { kind: 'unavailable', id: 'socket' }, capability: undefined,
     });
     expect(external.allowsWrite('socket')).toBe(false);
   });

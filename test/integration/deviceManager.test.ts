@@ -174,8 +174,7 @@ describe('DeviceTransport', () => {
         expect(appliance()).toMatchObject({
             measuredPowerKw: 1.8,
             measuredPowerSource: 'measure_power',
-            externalPowerSocketId: 'socket',
-            externalPowerSocketName: 'Metering socket',
+            externalPowerSocket: { kind: 'eligible', id: 'socket', name: 'Metering socket' },
         });
         const powerSetup = () => deviceManager.deviceConfigurationStore.get('appliance')?.powerSetupRequirement;
         expect(powerSetup()).toBeNull();
@@ -269,7 +268,7 @@ describe('DeviceTransport', () => {
             ),
         });
         await refresh();
-        expect(appliance()).toMatchObject({ measuredPowerKw: 2.874, externalPowerSocketId: 'socket-b' });
+        expect(appliance()).toMatchObject({ measuredPowerKw: 2.874, externalPowerSocket: { id: 'socket-b' } });
         expect(appliance()?.expectedPowerSource).not.toBe('measured-peak');
         await emitCapability('socket-b', 'measure_power', 2875);
         expect(appliance()?.expectedPowerSource).not.toBe('measured-peak');

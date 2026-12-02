@@ -86,7 +86,7 @@ describe.each(['full read', 'device.update'] as const)('Zaptec Automatic setting
     expect(await transport.requestSteppedLoadStep({
       deviceId: ID, profile: oldProfile, desiredStepId: `${change.staleW}w`,
       planningPowerW: change.staleW, planningCurrentA: 0,
-    })).toEqual({ requested: false });
+    })).toEqual({ requested: false, reason: 'command_unavailable' });
     expect(put).not.toHaveBeenCalled();
 
     // The new ladder's step is written under the control PELS already holds:

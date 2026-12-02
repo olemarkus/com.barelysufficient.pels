@@ -212,9 +212,9 @@ function resolveDeviceSnapshotControl(params: {
 
 function resolveExternalPowerSocket(
     power: DeviceTransportParseDeps['externalPower'],
-): Pick<TransportDeviceSnapshot, 'externalPowerSocketId' | 'externalPowerSocketName'> {
+): Pick<TransportDeviceSnapshot, 'externalPowerSocket'> {
     return power?.kind === 'external'
-        ? { externalPowerSocketId: power.socketId, externalPowerSocketName: power.socketName }
+        ? { externalPowerSocket: power.socket }
         : {};
 }
 
@@ -225,12 +225,12 @@ function resolveSameSourceRetainedReading(
 ): RetainedMeasurement | undefined {
     const { externalPower } = deps;
     if (externalPower?.kind === 'external') {
-        if (!externalPower.capability || previousSnapshot?.externalPowerSocketId !== externalPower.socketId) {
+        if (!externalPower.capability || previousSnapshot?.externalPowerSocket?.id !== externalPower.socket.id) {
             return undefined;
         }
         return resolveRetainedReading(previousSnapshot, undefined);
     }
-    if (previousSnapshot?.externalPowerSocketId) return undefined;
+    if (previousSnapshot?.externalPowerSocket?.id) return undefined;
     return resolveRetainedReading(previousSnapshot, deps.getRestoredPowerReading(deviceId));
 }
 

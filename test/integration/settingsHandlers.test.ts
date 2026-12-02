@@ -238,7 +238,7 @@ describe('createSettingsHandler', () => {
     await flushMicrotasks();
     expect(deps.refreshTargetDevicesSnapshot).toHaveBeenCalledTimes(1);
 
-    const apply = vi.fn(async () => ({ requested: false as const }));
+    const apply = vi.fn(async () => ({ requested: false as const, reason: 'command_unavailable' as const }));
     const actuator = createTemperatureControlFencedActuator(
       {
         apply,
@@ -252,7 +252,7 @@ describe('createSettingsHandler', () => {
     expect(deps.onTemperatureControlPolicyObserved).toHaveBeenCalledTimes(1);
     await expect(actuator.apply({
       kind: 'target', deviceId: 'thermostat', target: 'temperature', purpose: 'plan', value: 18,
-    })).resolves.toEqual({ requested: false });
+    })).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
     // Only the setpoint is fenced: the step axis is untouched by this setting
     // and reaches the base actuator.
     await expect(actuator.apply({
@@ -262,7 +262,7 @@ describe('createSettingsHandler', () => {
       desiredStepId: 'off',
       planningPowerW: 0,
       planningCurrentA: 0,
-    })).resolves.toEqual({ requested: false });
+    })).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
     expect(apply).toHaveBeenCalledTimes(1);
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({ kind: 'step' }));
 

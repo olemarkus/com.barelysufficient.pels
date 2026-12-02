@@ -209,15 +209,22 @@ describe('an on/off load on an external temperature sensor', () => {
     await seedTransportDevices(transport, [relay(), sensor(19)]);
     const entry = transport.readDevicePowerSetup()?.devices.find(({ id }) => id === 'relay');
     expect(entry).toMatchObject({
-      temperatureSourceId: null,
-      temperatureSensors: [{
+      temperatureSource: { sourceId: null, sensors: [{
         id: 'sensor', name: 'Kitchen sensor', available: true, temperatureC: 19,
         temperatureChangedAtMs: Date.parse(STAMP),
-      }],
+      }] },
     });
     const bound = (await start([heating(), sensor(19)])).readDevicePowerSetup()?.devices
       .find(({ id }) => id === 'relay');
-    expect(bound).toMatchObject({ temperatureSourceId: 'sensor' });
+    expect(bound).toMatchObject({ temperatureSource: { sourceId: 'sensor' } });
+  });
+
+  it('does not offer a sensor without a finite temperature reading', async () => {
+    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger);
+    await initWithLiveFeed(transport);
+    await seedTransportDevices(transport, [relay(), sensor(NaN)]);
+    const entry = transport.readDevicePowerSetup()?.devices.find(({ id }) => id === 'relay');
+    expect(entry?.temperatureSource).toEqual({ sourceId: null, sensors: [] });
   });
 
   it.each([undefined, 'invalid', new Date(8.64e15).toISOString()])(
@@ -228,7 +235,7 @@ describe('an on/off load on an external temperature sensor', () => {
         capabilitiesObj: { measure_temperature: { value: 19, lastUpdated } },
       })]);
       const entry = transport.readDevicePowerSetup()?.devices.find(({ id }) => id === 'relay');
-      expect(entry?.temperatureSensors).toEqual([
+      expect(entry?.temperatureSource?.sensors).toEqual([
         { id: 'sensor', name: 'Kitchen sensor', available: true, temperatureC: 19 },
       ]);
     },
