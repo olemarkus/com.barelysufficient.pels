@@ -934,5 +934,8 @@
   },
   "3.53.9": {
     "en": "Easee chargers that share a circuit now have their current controlled through the master charger, and PELS reports it clearly when a shared charger cannot be resumed because its current limit is unknown. PELS can now read the charge limit configured for an EV in supported Homey car apps.\n\nWhen the Grid import limit causes pressure, PELS now shows which setting caused it."
+  },
+  "3.53.10": {
+    "en": "When a device refuses to be turned off, such as a socket set to stay on, PELS now waits before asking again and limits other devices in the meantime. If nothing else can be limited, the capacity shortfall alert now fires as it should.\n\nSetup & recommendations now warns when Homey refuses the saved Homey API key, naming the chargers and batteries that depend on it, and a charger with a saved key no longer asks you to add one. A temperature change made on a thermostat or in another app is now recognised more reliably instead of being taken for PELS's own setting."
   }
 }
