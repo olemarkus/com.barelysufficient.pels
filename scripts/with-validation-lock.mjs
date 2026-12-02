@@ -90,23 +90,41 @@ const withRunTmpDir = async (tmpRoot, env, runCommand) => {
   }
 };
 
-// On a desktop host the run gets a systemd user scope: above MemoryHigh the
-// kernel reclaims and throttles the locked run instead of swapping out the
-// browser or editor, MemoryMax OOM-kills the run rather than something else,
-// and the low CPU weight keeps the desktop responsive while it runs. The
-// heaviest lane (Playwright, two browser workers) peaks around 1.7 GB, and
-// `ci:checks` (two tasks at a time) around 1 GB. A run
-// killed at MemoryMax fails like any crash; `journalctl --user` names the OOM.
-const VALIDATION_SCOPE_PROPERTIES = [
+// On a desktop host every locked run, from every lane and worktree, runs in a
+// scope inside one shared systemd user slice, so the limits below cap all of
+// them together: the test and static-check lanes may hold their locks at the
+// same time, and per-run limits would add up. Above MemoryHigh the kernel
+// reclaims and throttles the runs instead of swapping out the browser or
+// editor, MemoryMax OOM-kills a run rather than something else, and the low
+// CPU weight keeps the desktop responsive. The heaviest test lane (a runtime
+// Vitest run or Playwright with two browser workers) peaks around 1.7-1.9 GB,
+// and `ci:checks` (two tasks at a time) around 1 GB. A run killed at MemoryMax
+// fails like any crash; `journalctl --user` names the OOM.
+const VALIDATION_SLICE = 'pels-validation.slice';
+const VALIDATION_SLICE_PROPERTIES = [
   'MemoryHigh=3G',
-  'MemoryMax=5G',
-  'MemorySwapMax=1G',
+  'MemoryMax=4G',
+  'MemorySwapMax=512M',
   'CPUWeight=20',
 ];
-const SYSTEMD_RUN_SCOPE_ARGS = ['--user', '--scope', '--quiet', '--collect', '--expand-environment=no'];
+const SYSTEMD_RUN_SCOPE_ARGS = [
+  '--user',
+  '--scope',
+  '--quiet',
+  '--collect',
+  '--expand-environment=no',
+  `--slice=${VALIDATION_SLICE}`,
+];
 
+// Setting the properties also creates the slice; repeating it is harmless.
 const canRunInUserScope = (env) => {
   if (env.CI || env.PELS_VALIDATION_SCOPE === '0') return false;
+  const slice = spawnSync(
+    'systemctl',
+    ['--user', 'set-property', '--runtime', VALIDATION_SLICE, ...VALIDATION_SLICE_PROPERTIES],
+    { env, stdio: 'ignore' },
+  );
+  if (slice.status !== 0) return false;
   const probe = spawnSync('systemd-run', [...SYSTEMD_RUN_SCOPE_ARGS, '--', 'true'], { env, stdio: 'ignore' });
   return probe.status === 0;
 };
@@ -160,7 +178,6 @@ export const runWithValidationLock = async ({
     const code = canRunInUserScope(runEnv)
       ? await run('systemd-run', [
         ...SYSTEMD_RUN_SCOPE_ARGS,
-        ...VALIDATION_SCOPE_PROPERTIES.flatMap((property) => ['-p', property]),
         '--',
         'flock',
         ...flockArgs,

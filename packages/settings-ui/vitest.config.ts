@@ -37,6 +37,9 @@ export default defineConfig({
     testTimeout: 30_000,
     pool: 'forks',
     maxWorkers: configuredWorkers,
+    // Locally a worker's heap is capped, so a runaway spec fails its own worker
+    // instead of growing until the host swaps; CI runners have the room.
+    execArgv: process.env.CI ? [] : ['--max-old-space-size=1536'],
     silent: true,
   },
 });
