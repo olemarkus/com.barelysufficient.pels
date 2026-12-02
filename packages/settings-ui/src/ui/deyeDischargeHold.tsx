@@ -13,20 +13,31 @@ const isDeyeRegion = (value: unknown): value is DeyeDischargeHoldSetup['region']
   value === 'eu' || value === 'am' || value === 'india'
 );
 
-const readStatus = async (response: Promise<unknown>): Promise<DeyeDischargeHoldStatus> => {
-  const raw = await response;
-  if (!isUnknownRecord(raw) || typeof raw.enabled !== 'boolean' || typeof raw.offered !== 'boolean'
-    || !isDeyeStatusState(raw.state)) {
+const readNoConnection = (raw: Record<string, unknown>): DeyeDischargeHoldStatus => {
+  if (raw.enabled !== false || typeof raw.offered !== 'boolean'
+    || (raw.state !== 'disabled' && raw.state !== 'unavailable')
+    || raw.region !== undefined || raw.deviceSn !== undefined
+    || raw.originalLimitA !== undefined || raw.orderId !== undefined) {
     throw new Error('Deye status unavailable');
   }
-  if (raw.connection === 'none' && raw.enabled === false
-    && (raw.state === 'disabled' || raw.state === 'unavailable')
-    && raw.region === undefined && raw.deviceSn === undefined
-    && raw.originalLimitA === undefined && raw.orderId === undefined) {
-    return { connection: 'none', enabled: false, offered: raw.offered, state: raw.state };
+  return { connection: 'none', enabled: false, offered: raw.offered, state: raw.state };
+};
+
+type ConnectedStatus = Extract<DeyeDischargeHoldStatus, { connection: 'connected' }>;
+type ClaimStatus = Extract<ConnectedStatus, { originalLimitA: number }>;
+
+const readClaimFields = (raw: Record<string, unknown>): Pick<ClaimStatus, 'originalLimitA' | 'orderId'> => {
+  if (typeof raw.originalLimitA !== 'number' || !Number.isSafeInteger(raw.originalLimitA)
+    || raw.originalLimitA <= 0 || (raw.orderId !== undefined && typeof raw.orderId !== 'string')) {
+    throw new Error('Deye status unavailable');
   }
-  if (raw.connection !== 'connected' || raw.offered !== true || !isDeyeRegion(raw.region)
-    || typeof raw.deviceSn !== 'string' || raw.deviceSn.trim() === '') {
+  return { originalLimitA: raw.originalLimitA, orderId: raw.orderId };
+};
+
+const readConnectedStatus = (raw: Record<string, unknown>): ConnectedStatus => {
+  if (raw.connection !== 'connected' || raw.offered !== true || typeof raw.enabled !== 'boolean'
+    || !isDeyeRegion(raw.region) || typeof raw.deviceSn !== 'string' || raw.deviceSn.trim() === ''
+    || !isDeyeStatusState(raw.state)) {
     throw new Error('Deye status unavailable');
   }
   const connection = {
@@ -34,14 +45,16 @@ const readStatus = async (response: Promise<unknown>): Promise<DeyeDischargeHold
     region: raw.region, deviceSn: raw.deviceSn,
   };
   if (raw.state === 'pending' || raw.state === 'held' || raw.state === 'recovery_required') {
-    if (typeof raw.originalLimitA !== 'number' || !Number.isSafeInteger(raw.originalLimitA)
-      || raw.originalLimitA <= 0 || (raw.orderId !== undefined && typeof raw.orderId !== 'string')) {
-      throw new Error('Deye status unavailable');
-    }
-    return { ...connection, state: raw.state, originalLimitA: raw.originalLimitA, orderId: raw.orderId };
+    return { ...connection, state: raw.state, ...readClaimFields(raw) };
   }
   if (raw.originalLimitA !== undefined || raw.orderId !== undefined) throw new Error('Deye status unavailable');
   return { ...connection, state: raw.state };
+};
+
+const readStatus = async (response: Promise<unknown>): Promise<DeyeDischargeHoldStatus> => {
+  const raw = await response;
+  if (!isUnknownRecord(raw)) throw new Error('Deye status unavailable');
+  return raw.connection === 'none' ? readNoConnection(raw) : readConnectedStatus(raw);
 };
 
 const fetchStatus = () => readStatus(callApi('GET', DEYE_PATH));
