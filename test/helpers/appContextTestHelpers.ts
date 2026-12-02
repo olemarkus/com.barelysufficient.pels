@@ -319,7 +319,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     observedTemperatureModeUpdates: new ObservedTemperatureModeUpdates(
       homey.settings, () => ({ state: 'unavailable' }), () => false, vi.fn(), () => [], (_id, value) => value,
       () => false, () => [], () => null, () => null,
-      () => 'none',
+      () => 'none', () => null,
     ),
     startupBootstrap: undefined,
     getHomeyPriceFormulaUiStatus: () => ({ kind: 'none' as const }),

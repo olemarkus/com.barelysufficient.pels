@@ -55,9 +55,8 @@ const resolveContinuousStoragePlan = (
  *
  * The delivery and charge ceilings are the owner's resolved ones, so the
  * planner reads one number for each: the range, or less once an increase
- * plateaued short of it. Power-limit control is the battery's own gate on
- * `controllable_devices` (`isBatteryPowerLimitEnabled`), never a load's
- * command authority.
+ * plateaued short of it. Power-limit control is the device settings owner's
+ * battery gate (`isBatteryPowerLimitEnabled`), never a load's command authority.
  */
 export const resolveStorageCluster = (
   source: PlanInputProjectionSource,
