@@ -48,7 +48,11 @@ export const coverageAlias = [
 // Base test options every runtime lane shares. Each lane sets `include` and may
 // override `testTimeout`. Environment defaults to node; jsdom specs self-declare
 // via a `// @vitest-environment jsdom` pragma. Forks preserve process isolation
-// while the explicit worker cap protects a shared development host.
+// while the explicit worker cap protects a shared development host. Locally a
+// worker's heap is also capped, so a runaway spec fails its own worker with a
+// heap error instead of growing until the host swaps; CI runners have the room.
+const workerHeapArgs = process.env.CI ? [] : ['--max-old-space-size=1536'];
+
 export const sharedTest = {
   globals: true,
   environment: 'node' as const,
@@ -56,6 +60,6 @@ export const sharedTest = {
   clearMocks: true,
   pool: 'forks' as const,
   maxWorkers: configuredWorkers,
-  execArgv: ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON'],
+  execArgv: ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', ...workerHeapArgs],
   silent: true,
 };
