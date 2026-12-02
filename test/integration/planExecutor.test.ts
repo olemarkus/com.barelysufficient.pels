@@ -487,7 +487,7 @@ describe('PlanExecutor EV discharge hold', () => {
 describe('PlanExecutor declined actuator requests', () => {
   it('does not record a fenced binary request as a write or leave pending state', async () => {
     const state = createPlanEngineState();
-    const apply = vi.fn(async () => ({ requested: false as const }));
+    const apply = vi.fn(async () => ({ requested: false as const, reason: 'command_unavailable' as const }));
     const actuator: Actuator = {
       apply,
       canTurnOnDevice: () => true,
@@ -549,7 +549,7 @@ describe('PlanExecutor declined actuator requests', () => {
 
   it('does not record a fenced target request as a write or pending retry', async () => {
     const state = createPlanEngineState();
-    const apply = vi.fn(async () => ({ requested: false as const }));
+    const apply = vi.fn(async () => ({ requested: false as const, reason: 'command_unavailable' as const }));
     const actuator: Actuator = {
       apply,
       canTurnOnDevice: () => true,
@@ -2419,7 +2419,7 @@ describe('PlanExecutor stepped loads', () => {
         binaryControlObservation: onoffObservation(true),
       }),
     );
-    deviceManager.requestSteppedLoadStep.mockResolvedValue({ requested: false });
+    deviceManager.requestSteppedLoadStep.mockResolvedValue({ requested: false, reason: 'command_unavailable' });
 
     const plan = steppedPlan({ reportedStepId: undefined });
     await expect(executor.applyPlanActions(buildExecutionPlan(plan))).resolves.toEqual(expect.objectContaining({
@@ -3851,7 +3851,7 @@ describe('PlanExecutor stepped loads', () => {
       },
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
-    deviceManager.requestSteppedLoadStep.mockResolvedValueOnce({ requested: false });
+    deviceManager.requestSteppedLoadStep.mockResolvedValueOnce({ requested: false, reason: 'command_unavailable' });
 
     await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
       currentState: 'off' as const,

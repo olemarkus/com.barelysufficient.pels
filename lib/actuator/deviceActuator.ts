@@ -36,7 +36,7 @@ const applyBinary = async (
 ): Promise<ActuatorOutcome> => {
   try {
     const relay = await requestBinaryActuation(transport, command);
-    if (relay === false) return { requested: false };
+    if (relay === false) return { requested: false, reason: 'command_unavailable' };
     if (relay) return { requested: true, kind: 'binary', ...relay };
     return { requested: true, kind: 'binary', acknowledged: true };
   } catch (err) {
@@ -97,7 +97,7 @@ const applyCommand = (transport: ActuatorTransport, command: DeviceCommand): Pro
     case 'charging_phase_prepare':
     case 'charging_phase_release':
       return transport.requestChargingPhaseControl(command).then((requested) => (
-        requested ? { requested: true, kind: command.kind } : { requested: false }
+        requested ? { requested: true, kind: command.kind } : { requested: false, reason: 'command_unavailable' }
       ));
     case 'production_limit':
     case 'production_release':
@@ -113,7 +113,7 @@ const applyCommand = (transport: ActuatorTransport, command: DeviceCommand): Pro
         if (result.kind === 'claimed') return { requested: true, kind: command.kind };
         return result.kind === 'refused'
           ? { requested: false, reason: 'target_power_claim_refused', errorMessage: result.errorMessage }
-          : { requested: false };
+          : { requested: false, reason: 'command_unavailable' };
       });
     case 'storage_power':
       return applyStoragePower(transport, command);

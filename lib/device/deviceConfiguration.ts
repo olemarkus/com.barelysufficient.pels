@@ -39,11 +39,11 @@ export const isStarvationSupportedDeviceClass = (deviceClass: string): boolean =
 
 const resolvePowerSetupRequirement = (snapshot: TransportDeviceSnapshot): DevicePowerSetupRequirement | null => {
   if (!needsHomeyEnergySetup(snapshot)) return null;
-  if (snapshot.externalPowerSocketId === undefined) return { kind: 'homey_energy' };
+  if (snapshot.externalPowerSocket === undefined) return { kind: 'homey_energy' };
   // The transport names only an assigned socket that is listed and eligible.
-  return snapshot.externalPowerSocketName === undefined
+  return snapshot.externalPowerSocket.kind === 'unavailable'
     ? { kind: 'metering_socket_unavailable' }
-    : { kind: 'metering_socket', socketName: snapshot.externalPowerSocketName };
+    : { kind: 'metering_socket', socketName: snapshot.externalPowerSocket.name };
 };
 
 const resolveConfiguration = (snapshot: TransportDeviceSnapshot): DeviceConfigurationRead => {

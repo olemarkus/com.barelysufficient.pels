@@ -158,7 +158,7 @@ export class FlowBackedDeviceState {
         expectedPowerKwOverrides: deps.getExpectedPowerKwOverrides(),
         lastKnownPowerKw: deps.getLearnedPowerPeaks(),
       }),
-      (deviceId) => deps.getDeviceManager()?.getSnapshotByDeviceId(deviceId)?.externalPowerSocketId,
+      (deviceId) => deps.getDeviceManager()?.getSnapshotByDeviceId(deviceId)?.externalPowerSocket?.id,
     );
     this.meterResponseTimings = createMeterResponseTimings(() => deps.getUserdataDatabase());
   }
@@ -175,7 +175,7 @@ export class FlowBackedDeviceState {
 
   readPowerHistorySource(deviceId: string): string | undefined {
     const manager = this.deps.getDeviceManager();
-    const assigned = manager?.getSnapshotByDeviceId(deviceId)?.externalPowerSocketId;
+    const assigned = manager?.getSnapshotByDeviceId(deviceId)?.externalPowerSocket?.id;
     if (!assigned || !this.deps.deviceControl.hasSavedPowerSource(deviceId, assigned)) return undefined;
     const setup = manager?.readDevicePowerSetup()?.devices.find((entry) => entry.id === deviceId);
     if (setup?.sourceId !== assigned) return undefined;

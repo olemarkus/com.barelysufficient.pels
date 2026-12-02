@@ -92,7 +92,7 @@ const buildLane = () => {
   const apply = vi.fn(async (command: DeviceCommand): Promise<ActuatorOutcome> => (
     command.kind === 'storage_power'
       ? { requested: true, kind: 'storage_power', requestedSetpointW: command.setpointW }
-      : { requested: false }
+      : { requested: false, reason: 'command_unavailable' }
   ));
   const actuator: Actuator = { canTurnOnDevice: () => true, resolveTemperatureTarget: (_id, desired) => desired, apply };
   let power: HomeBatteryPowerObservation = { signedW: 0, observedAtMs: START_MS - 1_000 };
@@ -275,7 +275,7 @@ describe('battery storage lane', () => {
       await new Promise<void>((resolve) => { finish = resolve; });
       return command.kind === 'storage_power'
         ? { requested: true, kind: 'storage_power', requestedSetpointW: command.setpointW }
-        : { requested: false };
+        : { requested: false, reason: 'command_unavailable' };
     });
     const pending = send(-1500, 0);
     read(-1500, 2500, 1000);

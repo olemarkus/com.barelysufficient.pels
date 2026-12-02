@@ -44,7 +44,7 @@ describe('createFencedActuator (point-of-use actuation fence)', () => {
     fenced = true;
     const outcome = await actuator.apply(command);
     expect(apply).not.toHaveBeenCalled();
-    expect(outcome).toEqual({ requested: false });
+    expect(outcome).toEqual({ requested: false, reason: 'command_unavailable' });
   });
 
   it('passes the command device id to the point-of-use fence', async () => {
@@ -62,7 +62,7 @@ describe('createFencedActuator (point-of-use actuation fence)', () => {
 
     expect(seenDeviceIds).toEqual(['d1', 'moved-device']);
     expect(apply).toHaveBeenCalledExactlyOnceWith(command);
-    expect(outcome).toEqual({ requested: false });
+    expect(outcome).toEqual({ requested: false, reason: 'command_unavailable' });
   });
 });
 
@@ -76,10 +76,10 @@ describe('prepared reconcile fence', () => {
     const actuator = createFencedActuator(testActuator(apply), () => fence.isSuperseded());
 
     sample = { state: 'pending' };
-    await expect(actuator.apply(command)).resolves.toEqual({ requested: false });
+    await expect(actuator.apply(command)).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
     endFirst();
     expect(fence.isActive()).toBe(true);
-    await expect(actuator.apply(command)).resolves.toEqual({ requested: false });
+    await expect(actuator.apply(command)).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
 
     endSecond();
     expect(fence.isActive()).toBe(false);

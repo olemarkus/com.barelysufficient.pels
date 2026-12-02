@@ -462,11 +462,11 @@ const handleUnrequestedStep = (
   result: Extract<ActuatorOutcome, { requested: false }>,
   recordFlowAttempt: ReturnType<ExecutorCommandContext['trackFlowStepAttempt']>,
 ): boolean => {
-  if ('reason' in result && result.reason === 'flow_trigger_rejected') {
+  if (result.reason === 'flow_trigger_rejected') {
     if (ctx.isAuthorityCurrent()) recordFlowAttempt?.('rejected');
     return false;
   }
-  if ('reason' in result && result.reason === 'previous_command_in_flight') {
+  if (result.reason === 'previous_command_in_flight') {
     return logSteppedLoadCommandSkip(
       intent, 'previous_command_in_flight',
       `Capacity: skip stepped-load command for ${intent.name}, its previous command is still running`,

@@ -31,7 +31,7 @@ export const applyTargetPowerClaim = async (
       logger.info({ event: 'target_power_claimed', ...fields });
       return true;
     }
-    if ('reason' in outcome && outcome.reason === 'target_power_claim_refused') {
+    if (outcome.reason === 'target_power_claim_refused') {
       logger.warn({ event: 'target_power_claim_refused', ...fields, errorMessage: outcome.errorMessage });
     } else {
       emitExecutorDebug({ event: 'target_power_claim_skipped', reasonCode: 'not_sent', ...fields });

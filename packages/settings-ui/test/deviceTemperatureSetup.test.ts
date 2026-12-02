@@ -11,11 +11,10 @@ vi.mock('../src/ui/deviceDetail/settingsWrite.ts', () => ({ writeFreshSetting: w
 
 const entry = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetupEntry => ({
   id: 'relay', name: 'Panel heater', homeId: 'main', configured: true, sourceId: null, sourceReady: true,
-  usedBy: null, sources: [], temperatureSourceId: null,
-  temperatureSensors: [
+  usedBy: null, sources: [], temperatureSource: { sourceId: null, sensors: [
     { id: 'aqara', name: 'WC sensor', available: true, temperatureC: 21.5 },
-    { id: 'netatmo', name: 'Living room', available: false },
-  ],
+    { id: 'netatmo', name: 'Living room', available: false, temperatureC: 20 },
+  ] },
   ...overrides,
 });
 
@@ -54,7 +53,7 @@ describe('room temperature sensor field', () => {
   });
 
   it('is hidden for a device that is not offered a sensor', () => {
-    renderDeviceTemperatureSetup('relay', () => entry({ temperatureSensors: undefined }), async () => undefined);
+    renderDeviceTemperatureSetup('relay', () => entry({ temperatureSource: undefined }), async () => undefined);
     expect(control('-field').hidden).toBe(true);
   });
 

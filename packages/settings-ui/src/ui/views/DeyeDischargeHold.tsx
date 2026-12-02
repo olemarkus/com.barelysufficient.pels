@@ -37,7 +37,7 @@ const fieldChecked = (event: Event): boolean => (event.currentTarget as HTMLInpu
 type ConnectDeyeProps = {
   busy: boolean;
   onSave: (input: DeyeDischargeHoldSetup) => Promise<boolean>;
-  target?: DeyeDischargeHoldStatus;
+  target?: Extract<DeyeDischargeHoldStatus, { connection: 'connected' }>;
 };
 
 function ConnectDeye({ busy, onSave, target }: ConnectDeyeProps) {
@@ -94,7 +94,7 @@ function ConnectDeye({ busy, onSave, target }: ConnectDeyeProps) {
 }
 
 type DeyeManualRecoveryProps = {
-  status: DeyeDischargeHoldStatus;
+  status: Extract<DeyeDischargeHoldStatus, { originalLimitA: number }>;
   busy: boolean;
   onAcknowledge: () => void;
 };
@@ -108,24 +108,20 @@ function DeyeManualRecovery({ status, busy, onAcknowledge }: DeyeManualRecoveryP
     <p>Open the inverter’s Remote Control page in Deye Cloud and check the Control Log.
       Verify that the last command from PELS has finished before changing the discharge limit.
       If you cannot find the command, ask Deye support to check for a pending discharge-limit change.</p>
-    {originalLimitA === undefined
-      ? <p>PELS could not read the saved limit. Check the inverter’s configuration and ask Deye support if needed.</p>
-      : <>
-        <p>After the command has finished, restore the previous maximum discharge current of{' '}
-          <strong>{originalLimitA} A</strong> in Deye Cloud.</p>
-        <label>
-          <MdCheckbox checked={confirmed} disabled={busy}
-            aria-label="The last command has finished and I restored the previous limit"
-            onChange={(event: Event) => setConfirmed(fieldChecked(event))} />
-          <span>The last command has finished and I restored the previous limit.</span>
-        </label>
-        <div class="form__actions">
-          <MdFilledButton disabled={busy || !confirmed} onClick={() => {
-            setConfirmed(false);
-            onAcknowledge();
-          }}>Verify restored limit</MdFilledButton>
-        </div>
-      </>}
+    <p>After the command has finished, restore the previous maximum discharge current of{' '}
+      <strong>{originalLimitA} A</strong> in Deye Cloud.</p>
+    <label>
+      <MdCheckbox checked={confirmed} disabled={busy}
+        aria-label="The last command has finished and I restored the previous limit"
+        onChange={(event: Event) => setConfirmed(fieldChecked(event))} />
+      <span>The last command has finished and I restored the previous limit.</span>
+    </label>
+    <div class="form__actions">
+      <MdFilledButton disabled={busy || !confirmed} onClick={() => {
+        setConfirmed(false);
+        onAcknowledge();
+      }}>Verify restored limit</MdFilledButton>
+    </div>
   </div>;
 }
 
@@ -140,7 +136,7 @@ type DeyeDischargeHoldViewProps = {
 };
 
 function DeyeCredentials({ status, busy, onSave }: Pick<DeyeDischargeHoldViewProps, 'status' | 'busy' | 'onSave'>) {
-  if (status?.deviceSn) return <details>
+  if (status?.connection === 'connected') return <details>
     <summary>Replace Deye Cloud credentials</summary>
     <ConnectDeye key={status.deviceSn} busy={busy} onSave={onSave} target={status} />
   </details>;

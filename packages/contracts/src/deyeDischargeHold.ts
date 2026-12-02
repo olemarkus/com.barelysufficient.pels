@@ -9,13 +9,19 @@ export type DeyeDischargeHoldSetup = {
   acknowledgeRisk: true;
 };
 
-export type DeyeDischargeHoldStatus = {
+type DeyeConnectionStatus = {
   enabled: boolean;
-  /** Whether the settings page shows the Deye card: a saved connection, or the hidden offer switch. */
-  offered: boolean;
-  state: 'disabled' | 'ready' | 'pending' | 'held' | 'hold_failed' | 'unavailable' | 'recovery_required';
-  region?: DeyeDischargeHoldSetup['region'];
-  deviceSn?: string;
-  originalLimitA?: number;
-  orderId?: string;
+  offered: true;
+  connection: 'connected';
+  region: DeyeDischargeHoldSetup['region'];
+  deviceSn: string;
 };
+
+export type DeyeDischargeHoldStatus =
+  | { connection: 'none'; enabled: false; offered: boolean; state: 'disabled' | 'unavailable' }
+  | (DeyeConnectionStatus & { state: 'disabled' | 'ready' | 'hold_failed' | 'unavailable' })
+  | (DeyeConnectionStatus & {
+    state: 'pending' | 'held' | 'recovery_required';
+    originalLimitA: number;
+    orderId?: string;
+  });

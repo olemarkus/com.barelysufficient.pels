@@ -324,7 +324,10 @@ function applySyntheticTargetPowerOverlay(
   const actionLadder = resolveActionCurrentLadder(
     device, config, () => sources.chargingCurrent.routesBuiltIn(deviceId),
   );
-  if (actionLadder) return { ...nativeEvOverlay, ...actionLadder };
+  if (actionLadder.kind !== 'not_applicable') {
+    const { kind: _kind, ...ladder } = actionLadder;
+    return { ...nativeEvOverlay, ...ladder };
+  }
   const capabilities = [...new Set([...nativeEvOverlay.capabilities, 'target_power'])];
   // On the native watt path PELS writes the device's own watt target, which
   // its driver turns into a current its own way (a Zaptec on an IT grid, or one

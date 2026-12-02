@@ -211,7 +211,7 @@ describe('MeterResponseCapture', () => {
     capture.commandDispatched(lamp, T0 - 1);
     for (let atMs = T0; atMs <= DISPATCH_AT; atMs += STEP_MS) {
       // The lamp's write settles once the capture already reads devices again.
-      if (atMs === T0 + 330_000) capture.commandSettled(lamp, { requested: false }, atMs);
+      if (atMs === T0 + 330_000) capture.commandSettled(lamp, { requested: false, reason: 'command_unavailable' }, atMs);
       const readAtMs = atMs;
       capture.recordSample({ powerW: (3 + ripple(atMs)) * 1000, streamGeneration: STREAM }, atMs, () => (
         surfaces([{ id: 'heater' }], readAtMs)
@@ -349,7 +349,7 @@ describe('MeterResponseCapture', () => {
       ));
     }
     capture.commandDispatched(heaterOn, DISPATCH_AT + 1);
-    capture.commandSettled(heaterOn, { requested: false }, DISPATCH_AT + 2);
+    capture.commandSettled(heaterOn, { requested: false, reason: 'command_unavailable' }, DISPATCH_AT + 2);
     expect(droppedReason(capture.drainOutcomes())).toBe('command_not_sent');
   });
 });

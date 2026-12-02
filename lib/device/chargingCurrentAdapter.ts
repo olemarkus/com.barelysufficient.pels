@@ -99,24 +99,34 @@ export function installationPresetWattsPerAmp(config: TargetPowerSteppedLoadConf
 }
 
 export function assertCurrentActionCeiling(device: HomeyDeviceLike | undefined, currentA: number): void {
-  const ceiling = device && resolveChargingCurrentAdapter(device)?.actionCurrentCeilingA;
-  if (ceiling === undefined || currentA > ceiling) throw new Error('Charging-current ceiling changed.');
+  const confirmation = device && resolveChargingCurrentAdapter(device)?.actionConfirmation;
+  if (confirmation?.kind !== 'available' || currentA > confirmation.ceilingA) {
+    throw new Error('Charging-current ceiling changed.');
+  }
 }
+
+type ActionCurrentLadder =
+  | { kind: 'not_applicable' }
+  | { kind: 'withdrawn' }
+  | { kind: 'ladder'; steppedLoadProfile: SteppedLoadProfile; targetPowerConfig: TargetPowerSteppedLoadConfig };
 
 /** The available current settings for an action with a device-reported ceiling. */
 export function resolveActionCurrentLadder(
   device: HomeyDeviceLike, config: TargetPowerConfigWithReachability, routesBuiltIn: () => boolean,
-): { steppedLoadProfile?: SteppedLoadProfile; targetPowerConfig?: TargetPowerSteppedLoadConfig } | undefined {
-  const { actionCurrentCeilingA } = resolveChargingCurrentAdapter(device) ?? {};
-  if (actionCurrentCeilingA === undefined || !isEvTargetPowerConfig(config) || !routesBuiltIn()) return undefined;
+): ActionCurrentLadder {
+  const confirmation = resolveChargingCurrentAdapter(device)?.actionConfirmation;
+  if (confirmation?.kind !== 'available' || !isEvTargetPowerConfig(config) || !routesBuiltIn()) {
+    return { kind: 'not_applicable' };
+  }
   const wattsPerAmp = installationPresetWattsPerAmp(config);
-  if (wattsPerAmp === undefined) return {};
-  const ceilingW = actionCurrentCeilingA * wattsPerAmp;
+  if (wattsPerAmp === undefined) return { kind: 'withdrawn' };
+  const ceilingW = confirmation.ceilingA * wattsPerAmp;
   const targetPowerConfig = {
     ...withoutTargetPowerReachability(config), max: Math.min(config.max ?? ceilingW, ceilingW),
   };
   const steppedLoadProfile = buildEvTargetPowerCandidateProfile(targetPowerConfig);
-  return hasUsableSteppedLoadLadder(steppedLoadProfile) ? { steppedLoadProfile, targetPowerConfig } : {};
+  return hasUsableSteppedLoadLadder(steppedLoadProfile)
+    ? { kind: 'ladder', steppedLoadProfile, targetPowerConfig } : { kind: 'withdrawn' };
 }
 
 type SharedCircuit = Extract<ChargingCurrentBinding['sharedCircuit'], { kind: 'available' }>;

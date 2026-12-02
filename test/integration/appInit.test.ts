@@ -99,7 +99,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
         },
         canTurnOnDevice: () => true,
         resolveTemperatureTarget: (_deviceId: string, desired: number) => desired,
-        requestSteppedLoadStep: vi.fn(async () => ({ requested: false })),
+        requestSteppedLoadStep: vi.fn(async () => ({ requested: false, reason: 'command_unavailable' })),
       } as unknown as AppContext['deviceManager'],
       // Membership says the device belongs to ANOTHER home. The actuator no
       // longer asks: which devices are this home's was settled when the plan
@@ -141,7 +141,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     // The one thing that still fences a write mid-apply: this home's own
     // posture (torn down, source epoch replaced, plan generation superseded).
     fenced = true;
-    await expect(actuator.apply(command)).resolves.toEqual({ requested: false });
+    await expect(actuator.apply(command)).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
 
     expect(setCapability).toHaveBeenCalledExactlyOnceWith(
       'heater-1',

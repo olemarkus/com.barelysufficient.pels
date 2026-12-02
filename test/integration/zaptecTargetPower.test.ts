@@ -377,7 +377,7 @@ describe('Zaptec native target power', () => {
 
       await expect(transport.requestSteppedLoadStep({
         deviceId: ZAPTEC_ID, profile, desiredStepId: '6a', planningPowerW: 4140, planningCurrentA: 6,
-      })).resolves.toEqual({ requested: false });
+      })).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
       expect(put).not.toHaveBeenCalled();
     });
 

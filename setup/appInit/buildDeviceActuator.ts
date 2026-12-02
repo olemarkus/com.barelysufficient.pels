@@ -49,7 +49,7 @@ export const createTemperatureControlFencedActuator = (
   resolveTemperatureTarget: base.resolveTemperatureTarget.bind(base),
   apply: (command) => (
     isTemperatureTargetCommand(command) && shouldFence(command)
-      ? Promise.resolve({ requested: false })
+      ? Promise.resolve({ requested: false, reason: 'command_unavailable' })
       : base.apply(command)
   ),
 });

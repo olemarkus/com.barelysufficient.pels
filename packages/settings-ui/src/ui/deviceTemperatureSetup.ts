@@ -20,12 +20,12 @@ const formatTemperature = (value: number): string => `${value.toLocaleString(und
   minimumFractionDigits: 1, maximumFractionDigits: 1,
 })} °C`;
 
-type Sensor = NonNullable<DevicePowerSetupEntry['temperatureSensors']>[number];
+type Sensor = NonNullable<DevicePowerSetupEntry['temperatureSource']>['sensors'][number];
 
 const sensorLabel = (sensor: Sensor): string => {
   const name = formatDisplayDeviceName(sensor.name);
   if (!sensor.available) return `${name} (unavailable)`;
-  return sensor.temperatureC === undefined ? name : `${name} (${formatTemperature(sensor.temperatureC)})`;
+  return `${name} (${formatTemperature(sensor.temperatureC)})`;
 };
 
 /** What the field says under the chosen sensor. */
@@ -34,7 +34,7 @@ export function temperatureSourceHelp(entry: DevicePowerSetupEntry, selected: st
     return 'Choose a sensor to let PELS run this device as a thermostat. It turns the device on below the target '
       + 'temperature and off at it.';
   }
-  const sensor = entry.temperatureSensors?.find(({ id }) => id === selected);
+  const sensor = entry.temperatureSource?.sensors.find(({ id }) => id === selected);
   if (!sensor) return 'The chosen sensor is no longer in Homey. PELS keeps the device off. Choose another sensor.';
   const name = formatDisplayDeviceName(sensor.name);
   if (!sensor.available) return `${name} is unavailable. PELS keeps the device off until it reports again.`;
@@ -95,14 +95,14 @@ class TemperatureSourceForm {
 
   render(): void {
     const entry = this.readEntry(this.deviceId);
-    this.root.hidden = !entry?.temperatureSensors;
-    if (!entry?.temperatureSensors) return;
-    const accepted = entry.temperatureSourceId ?? '';
+    this.root.hidden = !entry?.temperatureSource;
+    if (!entry?.temperatureSource) return;
+    const accepted = entry.temperatureSource.sourceId ?? '';
     const selected = this.draft ?? accepted;
     const options = [
       { value: NONE, label: 'None' },
-      ...entry.temperatureSensors.map((sensor) => ({ value: sensor.id, label: sensorLabel(sensor) })),
-      ...(selected && !entry.temperatureSensors.some(({ id }) => id === selected)
+      ...entry.temperatureSource.sensors.map((sensor) => ({ value: sensor.id, label: sensorLabel(sensor) })),
+      ...(selected && !entry.temperatureSource.sensors.some(({ id }) => id === selected)
         ? [{ value: selected, label: 'Sensor no longer in Homey' }] : []),
     ];
     const signature = JSON.stringify(options);

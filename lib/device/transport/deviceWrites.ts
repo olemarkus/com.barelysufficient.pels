@@ -431,7 +431,7 @@ export class DeviceWriteService {
     this.chargingCurrentControl.assertInstallationStepAllowed(deviceId);
     const snapshot = this.snapshotStore.getSnapshotByDeviceId(deviceId);
     const route = this.resolveStepWriteRoute(snapshot);
-    if (route === 'waiting') return { requested: false };
+    if (route === 'waiting') return { requested: false, reason: 'command_unavailable' };
     if (isSteppedLoadOffStep(profile, desiredStepId)) {
       this.observationProducers.evCarLink.noteStopCommand(deviceId, Date.now());
     }
@@ -440,7 +440,7 @@ export class DeviceWriteService {
     const routesBuiltIn = binding !== undefined && this.chargingCurrentControl.routesBuiltIn(deviceId);
     if (rawDevice && binding && (binding.sharedCircuit === undefined || routesBuiltIn)) {
       if (isSteppedLoadOffStep(profile, desiredStepId)) {
-        if (!snapshot?.binaryCapabilityId) return { requested: false };
+        if (!snapshot?.binaryCapabilityId) return { requested: false, reason: 'command_unavailable' };
         await this.setCapability(deviceId, snapshot.binaryCapabilityId, false);
         return { requested: true, acknowledged: true, transport: 'native_capability' };
       }
@@ -493,7 +493,7 @@ export class DeviceWriteService {
         return this.setCapability(deviceId, capabilityId, value);
       },
     );
-    if (!nativeRequested) return { requested: false };
+    if (!nativeRequested) return { requested: false, reason: 'command_unavailable' };
     return { requested: true, acknowledged: true, transport: 'native_capability' };
   }
 
@@ -574,7 +574,7 @@ export class DeviceWriteService {
   ): Promise<SteppedLoadStepRequestResult> {
     const { deviceId, desiredStepId, planningPowerW, planningCurrentA, previousStepId } = params;
     const triggerCard = this.getFlowTriggerCard('desired_stepped_load_changed');
-    if (!triggerCard?.trigger) return { requested: false };
+    if (!triggerCard?.trigger) return { requested: false, reason: 'command_unavailable' };
 
     try {
       const outcome = await awaitFlowTriggerAcceptance(() => triggerCard.trigger({

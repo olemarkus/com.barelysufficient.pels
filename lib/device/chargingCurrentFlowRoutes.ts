@@ -50,9 +50,9 @@ export function actionControlHoldReason(
   flowInventoryReady: boolean,
   writes: FlowCapabilityWrites,
 ): string | undefined {
-  if (!binding?.confirmsCurrentWithAction || readSetup().method !== 'built_in') return undefined;
+  if (!binding?.actionConfirmation || readSetup().method !== 'built_in') return undefined;
   if (!flowInventoryReady) return 'Checking Homey Flows';
-  if (binding.actionCurrentCeilingA === undefined && currentSettingFlows(binding, writes).size === 0) {
+  if (binding.actionConfirmation.kind === 'waiting' && currentSettingFlows(binding, writes).size === 0) {
     return 'Waiting for the charger to report its current limit';
   }
   return undefined;

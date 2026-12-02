@@ -100,23 +100,31 @@ export class DeyeDischargeHold implements EvDischargeHoldLane {
   status(): DeyeDischargeHoldStatus {
     const record = this.read();
     // An unreadable record may hold a claim, so the card stays visible.
-    if (record === undefined) return { enabled: false, offered: true, state: 'unavailable' };
-    if (!record) return { enabled: false, offered: this.isOffered(), state: 'disabled' };
+    if (record === undefined) return { connection: 'none', enabled: false, offered: true, state: 'unavailable' };
+    if (!record) return { connection: 'none', enabled: false, offered: this.isOffered(), state: 'disabled' };
     const { enabled, claim } = record;
-    const step = claim?.step;
-    return {
-      enabled, offered: true, state: this.holdState(record),
+    const connection = {
+      connection: 'connected' as const, enabled, offered: true as const,
       deviceSn: record.credentials.deviceSn, region: record.credentials.region,
-      ...(claim ? { originalLimitA: claim.originalLimitA } : {}),
-      ...(step?.kind === 'order' || step?.kind === 'readback' ? { orderId: step.orderId } : {}),
     };
+    if (claim) {
+      const { step, originalLimitA } = claim;
+      return {
+        ...connection, state: this.claimState(claim), originalLimitA,
+        ...(step.kind === 'order' || step.kind === 'readback' ? { orderId: step.orderId } : {}),
+      };
+    }
+    return { ...connection, state: this.connectionState(enabled) };
   }
 
-  private holdState({ claim, enabled }: DeyeHoldRecord): DeyeDischargeHoldStatus['state'] {
+  private claimState(claim: DeyeClaim): 'recovery_required' | 'held' | 'pending' {
     if (this.needsManualRecovery(claim)) return 'recovery_required';
     // While a claim is open the limit may be 0 A, so it reads as pending, never as a connection fault.
-    if (claim?.step.kind === 'held' && claim.releaseRequestedAtMs === undefined && !this.unavailable) return 'held';
-    if (claim) return 'pending';
+    if (claim.step.kind === 'held' && claim.releaseRequestedAtMs === undefined && !this.unavailable) return 'held';
+    return 'pending';
+  }
+
+  private connectionState(enabled: boolean): 'hold_failed' | 'unavailable' | 'ready' | 'disabled' {
     if (this.holdFailed) return 'hold_failed';
     if (this.unavailable) return 'unavailable';
     return enabled ? 'ready' : 'disabled';

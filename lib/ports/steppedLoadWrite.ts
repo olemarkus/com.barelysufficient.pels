@@ -44,7 +44,7 @@ export type CurrentActionReceipt = {
 };
 
 export type SteppedLoadStepRequestResult =
-  | { requested: false }
+  | { requested: false; reason: 'command_unavailable' }
   | { requested: false; reason: 'flow_trigger_rejected' }
   | {
     requested: true;

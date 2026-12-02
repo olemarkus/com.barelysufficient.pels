@@ -12,7 +12,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
   requestTemperatureTarget: vi.fn(async (_deviceId: string, desired: number) => desired),
   canTurnOnDevice: () => true,
   resolveTemperatureTarget: vi.fn((_deviceId: string, desired: number) => desired),
-  requestSteppedLoadStep: vi.fn(async () => ({ requested: false as const })),
+  requestSteppedLoadStep: vi.fn(async () => ({ requested: false as const, reason: 'command_unavailable' as const })),
   requestStoragePower: vi.fn(async () => ({ kind: 'written' as const, setpointW: 0 })),
   releaseStorageControl: vi.fn(async () => undefined),
   ...overrides,
@@ -70,7 +70,7 @@ describe('createDeviceActuator — intent → transport mapping', () => {
       kind: 'step', deviceId: 's1', profile: { steps: [{ id: 'low', planningPowerW: 1000 }] },
       desiredStepId: 'low', planningPowerW: 1000, planningCurrentA: 0,
     });
-    expect(outcome).toEqual({ requested: false });
+    expect(outcome).toEqual({ requested: false, reason: 'command_unavailable' });
   });
 
   it('carries an unacknowledged Flow trigger reason across the seam', async () => {
