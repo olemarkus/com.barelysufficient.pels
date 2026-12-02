@@ -5,6 +5,7 @@ import { storageDischargeObservationsFixture } from '../helpers/storageSurplusFi
 // in that order, and without a usable battery the shed is exactly what it is
 // today. Drives the real `PlanBuilder` end to end; only its outward seams are
 // fixtures.
+import type { DeferredDecorationInput } from '../../packages/planner-types/src/deferredDecoration';
 import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
@@ -231,15 +232,17 @@ const buildHarness = (scenario: Scenario) => {
     capacityEnabled: scenario.capacityEnabled ?? true, gridImportLimitKw: scenario.gridImportLimitKw ?? null,
     limitKw: scenario.limitKw ?? 10, marginKw: 0, periodMinutes: 60,
   } as const;
+  const getStorageDischargeObservations = vi.fn(() => storageDischargeObservationsFixture(observedDevices));
+  const decorateDeferredObjectives = vi.fn(({ devices }: DeferredDecorationInput) => ({
+    ...buildIdentityDecorationBundle(devices),
+    // The battery-discharge pause takes a booked charger out of the driving set.
+    drivingDeviceIds: new Set(scenario.evTaskIsDriving?.() && !scenario.evTaskPaused ? ['ev'] : []),
+    ...(scenario.evTaskIsDriving?.() ? { bookedEvTask: true as const } : {}),
+  }));
   const builder = new PlanBuilder({
     ...planBuilderWiring(),
-    decorateDeferredObjectives: ({ devices }) => ({
-      ...buildIdentityDecorationBundle(devices),
-      // The battery-discharge pause takes a booked charger out of the driving set.
-      drivingDeviceIds: new Set(scenario.evTaskIsDriving?.() && !scenario.evTaskPaused ? ['ev'] : []),
-      ...(scenario.evTaskIsDriving?.() ? { bookedEvTask: true as const } : {}),
-    }),
-    getStorageDischargeObservations: () => storageDischargeObservationsFixture(observedDevices),
+    decorateDeferredObjectives,
+    getStorageDischargeObservations,
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
     getCapacitySettings: () => configuredHardCap(capacitySettings),
     resolveTemperatureSetpoints: fixtureTemperatureSetpoints({ getPriceOptimizationSettings: () => SURPLUS_SETTINGS }),
@@ -259,7 +262,7 @@ const buildHarness = (scenario: Scenario) => {
     observedDevices = devices;
     return builder.buildDevicePlanSnapshot(devices);
   };
-  return { build, state, lastShedTermKw };
+  return { build, state, lastShedTermKw, decorateDeferredObjectives, getStorageDischargeObservations };
 };
 
 const plannedState = (plan: DevicePlan, id: string): string | undefined => (
@@ -272,6 +275,15 @@ const storageDecision = (plan: DevicePlan): StorageDecision | undefined => {
 };
 
 describe('storage relief in the plan build', () => {
+  it('shares one whole-home storage discharge read with task decoration', async () => {
+    const { build, decorateDeferredObjectives, getStorageDischargeObservations } = buildHarness({ paceKw: null });
+    await build(1500, [battery({ signedPowerW: -600 })]);
+    expect(getStorageDischargeObservations).toHaveBeenCalledTimes(1);
+    const observations = getStorageDischargeObservations.mock.results[0].value;
+    expect(observations.get('battery')).toEqual({ dischargeW: 600, heldDischarge: 'releasable' });
+    expect(decorateDeferredObjectives.mock.calls[0][0].storageDischargeObservations).toBe(observations);
+  });
+
   it('holds scheduled supply for an opted-in battery and releases it after the EV booking', async () => {
     let evTaskIsDriving = true;
     const { build } = buildHarness({ paceKw: null, limitKw: 10, evTaskIsDriving: () => evTaskIsDriving });

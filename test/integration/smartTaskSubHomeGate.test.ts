@@ -818,6 +818,7 @@ describe('decoration controller: resolveDeviceExclusion dep threading', () => {
       (deviceId: string) => (deviceId === 'heater-sub' ? 'sub_home' as const : null),
     );
     const controller = new DeferredObjectiveDecorationController({
+      evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster: new TaskAllocationRoster(() => new Date()),
@@ -839,7 +840,7 @@ describe('decoration controller: resolveDeviceExclusion dep threading', () => {
       objectivesByDeviceId: { 'heater-sub': heaterEntry },
     }), () => false);
     const bundle = controller.decorate({
-      devices: [buildHeaterDevice()],
+      storageDischargeObservations: new Map(), devices: [buildHeaterDevice()],
       dailyBudgetSnapshot: null,
       nowTs: NOW_MS,
     });

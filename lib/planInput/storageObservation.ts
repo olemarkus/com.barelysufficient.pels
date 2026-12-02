@@ -17,14 +17,3 @@ export function projectStorageDischargeObservations(
       }] as const] : []
   )));
 }
-
-/** `excludedDeviceIds`: batteries whose discharge the plan is about to stop. */
-export const readHomeBatteryDischargeW = (
-  devices: readonly DeviceSurfaces[],
-  excludedDeviceIds: ReadonlySet<string>,
-): number => (
-  devices.reduce((dischargeW, { id, available, batteryPower }) => {
-    if (!available || !batteryPower || excludedDeviceIds.has(id)) return dischargeW;
-    return dischargeW + Math.max(0, -batteryPower.signedW);
-  }, 0)
-);

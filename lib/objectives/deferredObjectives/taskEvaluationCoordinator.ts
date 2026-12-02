@@ -132,7 +132,7 @@ export type TaskEvaluationSnapshot = {
 
 // The readers an evaluation consults, supplied once by the lane that owns them.
 export type TaskEvaluationReaders = {
-  evSmartTaskSettings?: (deviceId: string) => EvSmartTaskSettings | undefined;
+  evSmartTaskSettings: (deviceId: string) => EvSmartTaskSettings | undefined;
   prefersContinuousCharging: (deviceId: string) => boolean;
   // Price-layer source for the allocation horizon (price + grid). The snapshot's
   // daily budget is only the optional budget overlay.
@@ -168,8 +168,6 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   getChargingPhaseEnvelopes: (nowMs: number) => ReadonlyMap<string,
     readonly import('../../../packages/planner-types/src/chargingPhases').ChargingPhaseEnvelope[]>;
   allocationRoster: TaskAllocationRoster;
-  /** Home battery discharge in W, leaving out `excludedDeviceIds`. */
-  getHomeBatteryDischargeW?: (excludedDeviceIds: ReadonlySet<string>) => number;
   getTimeZone: () => string;
   getThermalDirection: (deviceId: string) => ThermalDirection;
   getPowerTracker: () => PowerTrackerState;
@@ -197,7 +195,7 @@ export const buildTaskEvaluationSnapshot = (
   const envelopes = source.getChargingPhaseEnvelopes(nowMs);
   const futureDevices = withPermittedChargingEnvelopes(devices, envelopes);
   const objectiveDevices = resolveObjectiveDeviceInputs(futureDevices, source.getThermalDirection).map((device) => {
-    if (!device.isEvCharger || !source.evSmartTaskSettings) return device;
+    if (!device.isEvCharger) return device;
     const carId = device.associatedCar?.carId;
     const carCapacity = carId === undefined ? undefined : source.evSmartTaskSettings(carId)?.usableBatteryKWh;
     const usableEvBatteryKWh = carCapacity ?? source.evSmartTaskSettings(device.id)?.usableBatteryKWh;

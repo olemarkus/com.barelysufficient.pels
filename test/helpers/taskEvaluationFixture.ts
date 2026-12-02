@@ -12,7 +12,7 @@ import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type Objective
 // with the shared roster owner and a preview candidate as optional knobs. Runtime keeps
 // the snapshot, readers and lane apart; a fixture is easier to read and override in one literal.
 export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot, 'allocationRoster' | 'devices'>
-& Omit<TaskEvaluationReaders, 'prefersContinuousCharging'> & {
+& Omit<TaskEvaluationReaders, 'prefersContinuousCharging' | 'evSmartTaskSettings'> & {
   devices: readonly (ObjectiveDeviceInput
     | (ObjectiveDeviceSource & Pick<ObjectiveDeviceInput, 'currentDrawKw' | 'thermalDirection'>))[];
   prefersContinuousCharging?: TaskEvaluationReaders['prefersContinuousCharging'];
@@ -50,6 +50,7 @@ const splitFixture = (
   return [
     { ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs) },
     {
+      evSmartTaskSettings: () => undefined,
       prefersContinuousCharging,
       buildPriceHorizon,
       getPrioritiesForDevices,

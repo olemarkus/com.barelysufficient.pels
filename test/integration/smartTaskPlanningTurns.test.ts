@@ -69,6 +69,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   let readPrices = (_startMs: number, _endMs: number): PriceHorizonEntry[] => prices();
   let readEnergyIdle: TaskEvaluationReaders['getEnergyIdleState'];
   const readers: TaskEvaluationReaders = {
+    evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
     getPrioritiesForDevices: createFixturePriorityQuery(devices.map(({ id }, index) => ({ id, priority: index + 1 }))),
     resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,

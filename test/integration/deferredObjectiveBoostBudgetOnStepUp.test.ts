@@ -272,6 +272,7 @@ const runCycleAtHour = async (hour: number): Promise<CycleResult> => {
   powerTracker.lastPowerW = STEP_LOW_KW * 1000;
 
   const committedPlanning = createCommittedTaskPlanning({
+    evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
     getChargingPhaseEnvelopes: () => new Map(),
     allocationRoster: new TaskAllocationRoster(() => new Date()),

@@ -141,13 +141,17 @@ export class DeferredObjectiveDecorationController {
    * cycle (`holdScheduledDischargeDuringEvCharging` in the planner), so its
    * current discharge does not pause the charger.
    */
-  private batteryDischargeExceedsDeadband(devices: readonly PlanInputDevice[]): boolean {
-    const held = new Set(devices.filter(holdsScheduledDischargeForEv).map((device) => device.id));
-    return (this.source.getHomeBatteryDischargeW?.(held) ?? 0) > BATTERY_DISCHARGE_DEADBAND_W;
+  private batteryDischargeExceedsDeadband(input: DeferredDecorationInput): boolean {
+    const held = new Set(input.devices.filter(holdsScheduledDischargeForEv).map((device) => device.id));
+    let dischargeW = 0;
+    for (const [id, observation] of input.storageDischargeObservations) {
+      if (observation.heldDischarge === 'releasable' && !held.has(id)) dischargeW += observation.dischargeW;
+    }
+    return dischargeW > BATTERY_DISCHARGE_DEADBAND_W;
   }
 
   private findProtectedCharger(devices: PlanInputDevice[], deviceId: string): PlanInputDevice | undefined {
-    if (!this.source.evSmartTaskSettings?.(deviceId)?.pauseOnBatteryDischarge) return undefined;
+    if (!this.source.evSmartTaskSettings(deviceId)?.pauseOnBatteryDischarge) return undefined;
     return devices.find((device) => device.id === deviceId && isEvDevice(device));
   }
 
@@ -173,7 +177,7 @@ export class DeferredObjectiveDecorationController {
       if (isCurrentClaim(prior, signature, nowTs)) {
         pauses.set(deviceId, prior);
       } else if (canRun) {
-        discharging ??= this.batteryDischargeExceedsDeadband(devices);
+        discharging ??= this.batteryDischargeExceedsDeadband(input);
         if (!discharging) continue;
         pauses.set(deviceId, {
           taskSignature: signature, startsAtMs: nowTs, endsAtMs: getBatteryPauseEnd(evaluation, nowTs),

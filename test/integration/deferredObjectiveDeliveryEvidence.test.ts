@@ -185,6 +185,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
     });
     lifecycle = new DeferredObjectiveLifecycleEmitter({
       source: {
+        evSmartTaskSettings: () => undefined,
         prefersContinuousCharging: () => false,
         getChargingPhaseEnvelopes: () => new Map(),
         allocationRoster: new TaskAllocationRoster(() => new Date(START_MS)),
