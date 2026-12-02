@@ -186,10 +186,15 @@ export class DeviceAdapterSessions {
   recordCurrentAction(deviceId: string, receipt: CurrentActionReceipt): boolean {
     return this.sessions.some((session) => session.recordCurrentAction(deviceId, receipt));
   }
-  validateCurrentAction(
+  readCurrentAction(
     deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
   ): boolean {
-    return this.sessions.some((session) => session.validateCurrentAction(deviceId, receipt, power));
+    return this.sessions.some((session) => session.readCurrentAction(deviceId, receipt, power));
+  }
+  reconcileCurrentAction(
+    deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
+  ): boolean {
+    return this.sessions.some((session) => session.reconcileCurrentAction(deviceId, receipt, power));
   }
   controlEvents(snapshot: TransportDeviceSnapshot, capabilityId: string, value: unknown) {
     return this.sessions.find((session) => session.controls(snapshot))?.controlEvents(snapshot.id, capabilityId, value)

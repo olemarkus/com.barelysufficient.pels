@@ -48,7 +48,7 @@ export function buildExecutableSteppedLoadDevice(
   // a planner-only EV probe rung: an acknowledged probe confirms the rung it
   // commanded, as any rung's command does.
   const { command } = commandSession;
-  const confirmedCommandStepId = resolveConfirmedCommandStep(intent, resolvedObserved, current, command);
+  const confirmedCommandStepId = resolveConfirmedCommandStep(intent, resolvedObserved, current, commandSession);
   const stepActuation = resolveSteppedStepActuationState({
     step: resolveExecutableStepState(intent, resolvedObserved, desired.stepId, confirmedCommandStepId),
   });
@@ -88,15 +88,16 @@ function resolveConfirmedCommandStep(
   intent: ExecutableSteppedLoadIntent,
   observed: ExecutableObservedDeviceState | undefined,
   current: ExecutableSteppedLoadCurrentState,
-  command: ExecutableSteppedLoadCommandSession['command'],
+  commandSession: ExecutableSteppedLoadCommandSession,
 ): string | undefined {
+  const { command } = commandSession;
   if (!observed || command?.status !== 'success') return undefined;
   if (!command.currentActionReceipt) {
     const requiresReceipt = intent.controlAdapter?.currentActionEpoch !== undefined
       || observed.snapshot.controlAdapter?.currentActionEpoch !== undefined;
     return !requiresReceipt && current.on === false ? command.stepId : undefined;
   }
-  if (!observed.commandableNow) return undefined;
+  if (!observed.commandableNow || commandSession.acceptedCurrentAction !== true) return undefined;
   const step = getSteppedLoadStep(intent.steppedLoadProfile, command.stepId);
   return step?.planningPowerW === command.currentActionReceipt.planningPowerW ? step.id : undefined;
 }

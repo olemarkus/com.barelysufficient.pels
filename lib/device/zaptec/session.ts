@@ -98,7 +98,8 @@ export class ZaptecInstallationSession implements DeviceAdapterSession {
   }
 
   recordCurrentAction(): boolean { return false; }
-  validateCurrentAction(): boolean { return false; }
+  readCurrentAction(): boolean { return false; }
+  reconcileCurrentAction(): boolean { return false; }
   observeAcceptedWrite(deviceId: string, write: CapabilityWrite): boolean {
     return this.carStops.noteAccepted(deviceId, write);
   }

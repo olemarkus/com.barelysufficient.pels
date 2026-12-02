@@ -1,6 +1,6 @@
 import type { CurrentActionReceipt } from '../../ports/steppedLoadWrite';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../ports/controlCommandConfirmation';
-import type { EvChargingState } from '../../../packages/contracts/src/types';
+import type { EvChargingState, MeasuredPowerObservedProbe } from '../../../packages/contracts/src/types';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { DeviceAdapter, DeviceAdapterSession } from '../deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
@@ -88,6 +88,25 @@ function changesAuthority(previous: ControlEvidence, next: ControlEvidence): boo
     && !(previous.status?.value === 'Waiting for start' && next.status?.value === 'Charging');
 }
 
+function matchesReceipt(accepted: CurrentActionReceipt | undefined, receipt: CurrentActionReceipt): boolean {
+  return accepted !== undefined && accepted.epoch === receipt.epoch
+    && accepted.acknowledgedAtMs === receipt.acknowledgedAtMs && accepted.planningPowerW === receipt.planningPowerW;
+}
+
+function contradictsCurrentAction(
+  receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
+): boolean {
+  // Draw may lag a lowered current. Compare with the command, never with the clock;
+  // low draw does not prove that the current setting changed.
+  return power?.measuredPowerKw !== undefined && power.measuredPowerObservedAtMs !== undefined
+    && power.measuredPowerObservedAtMs > receipt.acknowledgedAtMs + CONTROL_COMMAND_CONFIRMATION_MS
+    && power.measuredPowerKw * 1000 > receipt.planningPowerW * 1.1;
+}
+
+function hasAcceptedCurrent(evidence: ControlEvidence | undefined, receipt: CurrentActionReceipt): boolean {
+  return evidence?.selected === true && canControl(evidence) && matchesReceipt(evidence.acceptedCurrent, receipt);
+}
+
 function createSession(home: Parameters<DeviceAdapter['createSession']>[0]): DeviceAdapterSession {
   const devices = new Map<string, ControlEvidence>();
   let epoch = 0;
@@ -153,19 +172,14 @@ function createSession(home: Parameters<DeviceAdapter['createSession']>[0]): Dev
       devices.set(id, { ...evidence, acceptedCurrent: receipt });
       return true;
     },
-    validateCurrentAction: (id, receipt, power) => {
+    readCurrentAction: (id, receipt, power) =>
+      hasAcceptedCurrent(devices.get(id), receipt) && !contradictsCurrentAction(receipt, power),
+    reconcileCurrentAction: (id, receipt, power) => {
       const evidence = devices.get(id);
-      // Each action has its own receipt object, shared with its executor command record.
-      if (!evidence?.selected || !canControl(evidence) || evidence.acceptedCurrent !== receipt) return false;
-      // A lowered current may take time to affect draw. Compare the actual sample
-      // with the command, never its age relative to now. Low draw proves nothing.
-      if (power?.measuredPowerKw !== undefined && power.measuredPowerObservedAtMs !== undefined
-        && power.measuredPowerObservedAtMs > receipt.acknowledgedAtMs + CONTROL_COMMAND_CONFIRMATION_MS
-        && power.measuredPowerKw * 1000 > receipt.planningPowerW * 1.1) {
-        devices.set(id, { ...evidence, acceptedCurrent: undefined });
-        return false;
-      }
-      return true;
+      if (!evidence || !hasAcceptedCurrent(evidence, receipt)) return false;
+      if (!contradictsCurrentAction(receipt, power)) return true;
+      devices.set(id, { ...evidence, acceptedCurrent: undefined });
+      return false;
     },
     assertAllowed: (device, _setup, connected) => {
       if (!matches(device)) return;

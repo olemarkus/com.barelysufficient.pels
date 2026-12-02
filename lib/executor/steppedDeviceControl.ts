@@ -17,16 +17,21 @@ import type { TargetPowerCommandLifecycle } from './targetPowerCommandLifecycle'
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
 
+/** Owner reads plus explicit reconciliation of app-action receipts. */
+type SteppedDeviceControlSource = ExecutorDeviceReadDeps & {
+  readCurrentAction: CurrentActionCheck;
+  reconcileCurrentAction: CurrentActionCheck;
+};
+type CurrentActionCheck = (
+  deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
+) => boolean;
+
 /** Stepped-command lifecycle over owner-resolved configuration and admitted observations. */
 export class SteppedDeviceControl {
   constructor(
     private readonly store: SteppedCommandStore,
     private readonly reportedStore: SteppedReportedStepStore,
-    private readonly source: ExecutorDeviceReadDeps & {
-      validateCurrentAction: (
-        deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
-      ) => boolean;
-    },
+    private readonly source: SteppedDeviceControlSource,
     private readonly targetPower: TargetPowerCommandLifecycle,
     private readonly admitFlowReport: (
       deviceId: string, stepId: string, powerW: number | undefined,
@@ -45,9 +50,12 @@ export class SteppedDeviceControl {
     const profile = configuration && 'steppedLoadProfile' in configuration
       ? configuration.steppedLoadProfile : undefined;
     const command = this.store.getDesired(deviceId);
+    const acceptedCurrentAction = command && this.isCurrentActionValid(
+      deviceId, profile, command, this.source.readCurrentAction,
+    );
     return {
-      command: command?.currentActionReceipt && !this.isCurrentActionValid(deviceId, profile, command)
-        ? undefined : command,
+      command,
+      ...(acceptedCurrentAction ? { acceptedCurrentAction: true as const } : {}),
       initializationAssumedStepId: this.store.peekInitializationLatch(deviceId,
         profile ? getSteppedLoadLowestActiveStep(profile)?.id : undefined),
       hasPriorStepCommand: this.store.hasPriorStepCommand(deviceId),
@@ -62,11 +70,12 @@ export class SteppedDeviceControl {
   private isCurrentActionValid(
     deviceId: string, profile: SteppedLoadProfile | undefined,
     command: NonNullable<ReturnType<SteppedCommandStore['getDesired']>>,
+    check: CurrentActionCheck,
   ): boolean {
     const receipt = command.currentActionReceipt;
     return receipt !== undefined && command.status === 'success'
       && profile !== undefined && getSteppedLoadStep(profile, command.stepId)?.planningPowerW === receipt.planningPowerW
-      && this.source.validateCurrentAction(deviceId, receipt, this.source.getObservedState(deviceId));
+      && check(deviceId, receipt, this.source.getObservedState(deviceId));
   }
 
   markSteppedLoadDesiredStepIssued(command: MarkSteppedLoadDesiredStepIssuedParams): void {
@@ -96,6 +105,7 @@ export class SteppedDeviceControl {
       const command = this.store.getDesired(device.id);
       if (command?.currentActionReceipt && !this.isCurrentActionValid(
         device.id, 'steppedLoadProfile' in configuration ? configuration.steppedLoadProfile : undefined, command,
+        this.source.reconcileCurrentAction,
       )) this.store.clearCommandSession(device.id);
     }
     this.store.reconcileFlowStepFeedback((deviceId) => this.source.getDeviceConfiguration(deviceId));
