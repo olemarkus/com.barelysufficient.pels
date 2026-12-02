@@ -52,7 +52,7 @@ would rot. The honest mapping:
 | observer | `lib/observer/**` | Clean. Owned the home-power read scalar (PR2a) until its net half was removed (2026-09-01); now holds PV generation only. The snapshot store stays on transport (PR2b, deferred by decision). |
 | plan | `lib/plan/**` | Clean core, but its **inputs** are separate peers: `power`, `price`, `dailyBudget`, `objectives` feed plan but aren't loop stages — they sit *beside* it as producers (`executor > plan > {power, dailyBudget, price, objectives, observer}`). |
 | executor | `lib/executor/**` | Clean. Loses its write half to the actuator. |
-| **actuator** | `lib/actuator/**` | Also owns the Deye Cloud discharge-limit adapter, including its persisted claim and polling lifecycle. The executor binds only the vendor-neutral EV discharge hold port. |
+| **actuator** | `lib/actuator/**` | **New** — the only dir this train creates. |
 
 Dirs that don't belong to any loop stage:
 

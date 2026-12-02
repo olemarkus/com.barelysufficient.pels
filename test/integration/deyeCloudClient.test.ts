@@ -1,4 +1,5 @@
-import { DeyeCloudClient, type DeyeCloudCredentials } from '../../lib/actuator/deyeCloudClient';
+import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';
+import type { DeyeCloudCredentials } from '../../lib/ports/deyeDischargeLimit';
 
 const credentials: DeyeCloudCredentials = {
   region: 'eu',

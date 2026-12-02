@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DeyeDischargeHoldStatus } from '../../packages/contracts/src/deyeDischargeHold';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
-import type { DeyeCloudClient, DeyeCloudCredentials } from './deyeCloudClient';
+import type { DeyeCloudCredentials, DeyeDischargeLimitPort } from '../ports/deyeDischargeLimit';
 import { getLogger } from '../logging/logger';
 import type { EvDischargeHoldLane } from '../ports/evDischargeHold';
 import { ApiRequestError } from '../utils/apiRequestError';
@@ -38,8 +38,6 @@ function parseSetup(input: unknown): DeyeCloudCredentials {
   return { region, appId, appSecret, email, deviceSn, passwordHash };
 }
 
-type DeyeDischargeActuator = Pick<DeyeCloudClient, 'readLimit' | 'prepareLimitWrite' | 'readOrder'>;
-
 /**
  * Owns the original inverter limit and the single cloud order in flight.
  * A submitting record can survive a lost response. A hold still wanted then needs the owner;
@@ -62,7 +60,7 @@ export class DeyeDischargeHold implements EvDischargeHoldLane {
   private restoreRetryDelayMs = 0;
   private record: DeyeHoldRecord | null | undefined;
 
-  constructor(private readonly settings: DeyeHoldSettings, private readonly cloud: DeyeDischargeActuator) {}
+  constructor(private readonly settings: DeyeHoldSettings, private readonly cloud: DeyeDischargeLimitPort) {}
 
   start(): void {
     if (this.enabled) return;

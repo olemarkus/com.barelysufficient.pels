@@ -1,6 +1,7 @@
 import type { BinaryControlCapabilityId } from '../../packages/contracts/src/types';
 import type { AppContext } from '../../lib/app/appContext';
 import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';
+import type { DeyeDischargeLimitPort } from '../../lib/ports/deyeDischargeLimit';
 import { createDeviceActuator, type Actuator } from '../../lib/actuator/deviceActuator';
 import { createWitnessedActuator } from '../../lib/actuator/commandWitness';
 import type { ActuatorTransport, DeviceCommand } from '../../lib/actuator/deviceCommand';
@@ -106,4 +107,4 @@ export const buildDeviceActuator = (ctx: AppContext): Actuator | null => {
   );
 };
 
-export const buildDeyeDischargeLimitActuator = (): DeyeCloudClient => new DeyeCloudClient();
+export const buildDeyeDischargeLimitActuator = (): DeyeDischargeLimitPort => new DeyeCloudClient();

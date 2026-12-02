@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindMainDischargeHold } from '../../lib/executor/mainDischargeHold';
-import { DEYE_DISCHARGE_HOLD_OFFERED_KEY, DeyeDischargeHold } from '../../lib/actuator/deyeDischargeHold';
-import { DEYE_DISCHARGE_HOLD_KEY } from '../../lib/actuator/deyeDischargeHoldRecord';
+import { DEYE_DISCHARGE_HOLD_OFFERED_KEY, DeyeDischargeHold } from '../../lib/battery/deyeDischargeHold';
+import { DEYE_DISCHARGE_HOLD_KEY } from '../../lib/battery/deyeDischargeHoldRecord';
 
 const SETUP = {
   region: 'eu', appId: 'developer-id', appSecret: 'private-app-secret', email: 'owner@example.com',

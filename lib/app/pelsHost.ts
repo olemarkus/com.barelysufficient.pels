@@ -1,4 +1,4 @@
-import type { DeyeDischargeHold } from '../actuator/deyeDischargeHold';
+import type { DeyeDischargeHold } from '../battery/deyeDischargeHold';
 import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
 import type { NorwayMonthlyCapacityRead } from '../../packages/contracts/src/norwayMonthlyCapacity';
 import type { NorwayCapacityChoice } from '../power/norwayCapacityChoice';
