@@ -1,4 +1,3 @@
-import { resolveCurrentActionStep } from './currentActionStep';
 import {
   getBinaryOn, isBinaryControlled, isBinaryOnOrUnknown,
 } from '../../packages/shared-domain/src/binaryControlState';
@@ -98,9 +97,8 @@ function resolveConfirmedCommandStep(
     return !requiresReceipt && current.on === false ? command.stepId : undefined;
   }
   if (!observed.commandableNow) return undefined;
-  return resolveCurrentActionStep(
-    command, observed.snapshot.controlAdapter, intent.steppedLoadProfile, observed.snapshot,
-  );
+  const step = getSteppedLoadStep(intent.steppedLoadProfile, command.stepId);
+  return step?.planningPowerW === command.currentActionReceipt.planningPowerW ? step.id : undefined;
 }
 
 const withCommandSessionReportedStep = (

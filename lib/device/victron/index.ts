@@ -1,3 +1,5 @@
+import type { CurrentActionReceipt } from '../../ports/steppedLoadWrite';
+import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../ports/controlCommandConfirmation';
 import type { EvChargingState } from '../../../packages/contracts/src/types';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { DeviceAdapter, DeviceAdapterSession } from '../deviceAdapter';
@@ -62,6 +64,7 @@ type ControlEvidence = {
   availability: { value: boolean; receivedAtMs: number };
   epoch: number;
   selected: boolean;
+  acceptedCurrent?: CurrentActionReceipt;
 };
 
 function canControl(evidence: ControlEvidence | undefined): boolean {
@@ -93,7 +96,7 @@ function createSession(home: Parameters<DeviceAdapter['createSession']>[0]): Dev
   function observe(id: string, next: ControlEvidence): void {
     const prior = devices.get(id);
     const changed = prior === undefined || changesAuthority(prior, next);
-    devices.set(id, changed ? { ...next, epoch: ++epoch } : next);
+    devices.set(id, changed ? { ...next, epoch: ++epoch, acceptedCurrent: undefined } : next);
   }
   return {
     ...standardDeviceAdapter.createSession(home),
@@ -106,6 +109,7 @@ function createSession(home: Parameters<DeviceAdapter['createSession']>[0]): Dev
         availability: prior && prior.availability.receivedAtMs > readAtMs
           ? prior.availability : { value: device.available, receivedAtMs: readAtMs },
         selected: prior?.selected ?? false,
+        acceptedCurrent: prior?.acceptedCurrent,
         epoch: prior?.epoch ?? 0,
       });
     },
@@ -137,11 +141,31 @@ function createSession(home: Parameters<DeviceAdapter['createSession']>[0]): Dev
       if (!evidence || !control) return snapshot;
       const selected = control.currentControl === 'built_in';
       if (selected !== evidence.selected) {
-        const changed = { ...evidence, selected, epoch: ++epoch };
+        const changed = { ...evidence, selected, epoch: ++epoch, acceptedCurrent: undefined };
         devices.set(snapshot.id, changed);
         return projectControl(snapshot, changed);
       }
       return projectControl(snapshot, evidence);
+    },
+    recordCurrentAction: (id, receipt) => {
+      const evidence = devices.get(id);
+      if (!evidence?.selected || !canControl(evidence) || evidence.epoch !== receipt.epoch) return false;
+      devices.set(id, { ...evidence, acceptedCurrent: receipt });
+      return true;
+    },
+    validateCurrentAction: (id, receipt, power) => {
+      const evidence = devices.get(id);
+      // Each action has its own receipt object, shared with its executor command record.
+      if (!evidence?.selected || !canControl(evidence) || evidence.acceptedCurrent !== receipt) return false;
+      // A lowered current may take time to affect draw. Compare the actual sample
+      // with the command, never its age relative to now. Low draw proves nothing.
+      if (power?.measuredPowerKw !== undefined && power.measuredPowerObservedAtMs !== undefined
+        && power.measuredPowerObservedAtMs > receipt.acknowledgedAtMs + CONTROL_COMMAND_CONFIRMATION_MS
+        && power.measuredPowerKw * 1000 > receipt.planningPowerW * 1.1) {
+        devices.set(id, { ...evidence, acceptedCurrent: undefined });
+        return false;
+      }
+      return true;
     },
     assertAllowed: (device, _setup, connected) => {
       if (!matches(device)) return;

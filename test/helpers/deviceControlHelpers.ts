@@ -48,6 +48,7 @@ export function createDeviceControlHelpersForTest(
     getDeviceConfiguration: readConfiguration,
     getDeviceConfigurations: () => { refresh(); return configuration.getAll(); },
     getObservedState: readObserved,
+    validateCurrentAction: () => false,
   }, targetPower, (deviceId, stepId, powerW) => {
     refresh();
     return admitFlowSteppedLoadReport(snapshotStore, configuration, () => {}, () => {}, deviceId, stepId, powerW);

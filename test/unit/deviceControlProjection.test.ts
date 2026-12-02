@@ -62,6 +62,21 @@ describe('resolved device control projection', () => {
     expect(decorated.reportedStepId).toBeUndefined();
   });
 
+  it('does not turn accepted current actions into selected or reported steps', () => {
+    const { store } = steppedStoresForTest();
+    store.markDesiredStepIssued({
+      deviceId: 'dev-1', desiredStepId: 'max', issuedAtMs: 1000,
+      currentActionReceipt: { epoch: 3, acknowledgedAtMs: 1100, planningPowerW: 3000 },
+    });
+    const decorated = decorateSnapshotWithDeviceControl({
+      ...snapshot, binaryControl: { on: true }, controlAdapter: {
+        kind: 'capability_adapter', activationRequired: false, activationEnabled: true, currentActionEpoch: 3,
+      },
+    }, store, false, false);
+    expect(decorated).toMatchObject({ selectedStepId: 'low', planningPowerKw: 1.25, binaryControl: { on: true } });
+    expect(decorated.reportedStepId).toBeUndefined();
+  });
+
   it('keeps a device with no resolved ladder on its owner-selected control axis', () => {
     const { store } = steppedStoresForTest();
     const decorated = decorateSnapshotWithDeviceControl({

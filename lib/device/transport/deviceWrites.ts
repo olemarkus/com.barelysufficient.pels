@@ -478,8 +478,10 @@ export class DeviceWriteService {
     if (transport !== 'homey_action' || epoch === undefined || epoch !== liveEpoch) {
       return { requested: true, acknowledged: true, transport };
     }
+    const receipt = { epoch, acknowledgedAtMs: Date.now(), planningPowerW };
     return { requested: true, acknowledged: true, transport,
-      currentActionReceipt: { epoch, acknowledgedAtMs: Date.now(), planningPowerW } };
+      ...(this.chargingCurrentControl.sessions.recordCurrentAction(deviceId, receipt)
+        ? { currentActionReceipt: receipt } : {}) };
   }
 
   private async requestNativeSteppedLoadStep(request: SteppedLoadWrite): Promise<SteppedLoadStepRequestResult> {

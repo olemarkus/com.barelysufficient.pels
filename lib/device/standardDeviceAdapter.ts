@@ -9,6 +9,7 @@ const unrestrictedSession: DeviceAdapterSession = {
   project: (snapshot) => snapshot, assertAllowed() {},
   controlEvents: (_id, capabilityId, value) => [{ capabilityId, value }],
   observeRefusedWrite: () => false, observeAcceptedWrite: () => false,
+  recordCurrentAction: () => false, validateCurrentAction: () => false,
 };
 
 /** Default behavior for standard Homey capabilities and unsupported integration facets. */

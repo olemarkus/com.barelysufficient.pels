@@ -97,6 +97,8 @@ export class ZaptecInstallationSession implements DeviceAdapterSession {
     return this.chargers.has(deviceId) && this.carStops.noteRefused(deviceId, write, message, atMs);
   }
 
+  recordCurrentAction(): boolean { return false; }
+  validateCurrentAction(): boolean { return false; }
   observeAcceptedWrite(deviceId: string, write: CapabilityWrite): boolean {
     return this.carStops.noteAccepted(deviceId, write);
   }
