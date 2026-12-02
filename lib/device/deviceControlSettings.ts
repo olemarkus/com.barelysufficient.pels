@@ -184,7 +184,7 @@ export type DeviceControlSettingsRead = Pick<DeviceControlSettings,
   | 'getEvBoostConfig'
   | 'getEvChargeTargetConfig'
   | 'deviceStartPolicies' | 'lastResortDevices' | 'devicePowerSources'
-  | 'controllableDevices'
+  | 'isBatteryPowerLimitEnabled'
   | 'isBudgetExempt'
   | 'getDevicePhaseConnection'
 >;

@@ -16,7 +16,7 @@ import { partialDouble } from '../helpers/partialDouble';
 const BATTERY = 'battery-1';
 
 const source = partialDouble<PlanInputProjectionSource>({
-  deviceControl: partialDouble<PlanInputProjectionSource['deviceControl']>({ controllableDevices: {} }),
+  deviceControl: partialDouble<PlanInputProjectionSource['deviceControl']>({ isBatteryPowerLimitEnabled: () => true }),
   getNow: () => new Date(1000),
   readContinuousBatteryPlan: () => ({ status: 'disabled', config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
 });
@@ -53,7 +53,7 @@ describe('resolveStorageCluster for a battery PELS can only watch', () => {
 describe('continuous battery reserve projection', () => {
   const nowMs = 12 * 60 * 60 * 1000;
   const planSource = partialDouble<PlanInputProjectionSource>({
-    deviceControl: partialDouble<PlanInputProjectionSource['deviceControl']>({ controllableDevices: {} }),
+    deviceControl: partialDouble<PlanInputProjectionSource['deviceControl']>({ isBatteryPowerLimitEnabled: () => true }),
     getNow: () => new Date(nowMs),
     readContinuousBatteryPlan: () => ({
       status: 'waiting', reason: 'prices_unavailable',
@@ -65,6 +65,17 @@ describe('continuous battery reserve projection', () => {
     deliveryCeilingW: 2500, chargeCeiling: { everyLevelW: 2500, taper: [], planningTaper: [] }, claimHeld: true,
     handBackDeferred: false, claimEngaged: true, keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' }, admissible: true, verdict: 'responding',
   };
+
+  it('projects the battery owner’s disabled power-limit control', () => {
+    const disabledSource = {
+      ...planSource,
+      deviceControl: partialDouble<PlanInputProjectionSource['deviceControl']>({
+        isBatteryPowerLimitEnabled: (id) => id !== BATTERY,
+      }),
+    };
+    expect(resolveStorageCluster(disabledSource, device(), options(control)))
+      .toMatchObject({ storage: { reading: 'observed', powerLimitControl: false } });
+  });
 
   it('keeps an accepted unchanged charge level usable after hours of waiting', () => {
     const cluster = resolveStorageCluster(planSource, device({
@@ -111,7 +122,7 @@ describe('continuous battery selling projection', () => {
   const base = { ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, enabled: true, priceUnit: 'EUR/kWh' };
   const plannedSource = (read: ReturnType<PlanInputProjectionSource['readContinuousBatteryPlan']>) => (
     partialDouble<PlanInputProjectionSource>({
-      deviceControl: partialDouble<PlanInputProjectionSource['deviceControl']>({ controllableDevices: {} }),
+      deviceControl: partialDouble<PlanInputProjectionSource['deviceControl']>({ isBatteryPowerLimitEnabled: () => true }),
       getNow: () => new Date(nowMs),
       readContinuousBatteryPlan: () => read,
     })

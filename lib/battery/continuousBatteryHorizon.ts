@@ -4,7 +4,6 @@ import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces
 import type { TaskReservationSource } from '../ports/taskReservations';
 import type { PriceTimeline, PriceTimelinePeriod, PriceTimelineRead } from '../../packages/contracts/src/priceTimeline';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
-import { isBatteryPowerLimitEnabled } from '../../packages/shared-domain/src/settings/batteryPowerLimit';
 import type { BatteryControlOwner } from '../ports/batteryControlOwner';
 import { resolveBatterySolarScope, type BatterySolarScopeSource } from './batterySolarScope';
 import type {
@@ -21,7 +20,7 @@ export type ContinuousBatteryHorizonSources = {
   /** Main-home members resolved by the membership owner; includes no meter-area devices. */
   getDevices(): readonly DeviceSurfaces[];
   getControl(): BatteryControlOwner;
-  getControllableDevices(): Readonly<Record<string, boolean>>;
+  isBatteryPowerLimitEnabled(deviceId: string): boolean;
   /** The home's planned devices in the owner's order (`HomeModeCatalog.getPrioritiesForDevices`). */
   getPrioritiesForDevices(deviceIds: readonly string[]): { getPriority(deviceId: string): number };
   getPriceTimeline(): PriceTimelineRead;
@@ -124,7 +123,7 @@ function readBattery(
   const control = sources.getControl().readControl(deviceId);
   if (control.kind !== 'setpoint' || !control.admissible
     || control.verdict === 'not_responding' || control.verdict === 'sign_inverted'
-    || !isBatteryPowerLimitEnabled(sources.getControllableDevices(), deviceId)
+    || !sources.isBatteryPowerLimitEnabled(deviceId)
     || !device?.managed) return { kind: 'waiting', reason: 'control_unavailable' };
   const level = device.batteryLevel;
   if (!device.available || level === undefined || device.batteryPower === undefined) {

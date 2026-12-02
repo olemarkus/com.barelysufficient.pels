@@ -50,7 +50,7 @@ describe('createMainBatteryControl', () => {
     const ctx = {
       homey: { settings, flow: { getTriggerCard: vi.fn() } },
       batteryManaged: new BatteryManagedSettings(settings),
-      deviceControlSettings: { controllableDevices: {} },
+      deviceControlSettings: { isBatteryPowerLimitEnabled: () => true },
       deviceManager: { readBatteryControl: () => battery, requestSteppedLoadStep: vi.fn() },
       homeMembership: membership,
       capacityDryRun: false,

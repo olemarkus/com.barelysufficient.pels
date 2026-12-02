@@ -280,7 +280,7 @@ describe('objective-owned battery task reservations', () => {
         chargeCeiling: { everyLevelW: 5000, taper: [], planningTaper: [] }, deliveryCeilingW: 5000,
         claimEngaged: false, claimHeld: false, handBackDeferred: false, verdict: 'responding', keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' },
       }) }),
-      getControllableDevices: () => ({}), getPlanningCeiling: () => ({ changesAtMs: null, at: () => limits.limitKw }),
+      isBatteryPowerLimitEnabled: () => true, getPlanningCeiling: () => ({ changesAtMs: null, at: () => limits.limitKw }),
       getPrioritiesForDevices: () => ({ getPriority: () => 1 }),
       taskReservations: source(), solarScope: { mainDevices: () => [], allDevices: () => [] },
       getBackgroundKWh: () => 0.5, getSolarForecast: () => ({ forecast: () => [] }),

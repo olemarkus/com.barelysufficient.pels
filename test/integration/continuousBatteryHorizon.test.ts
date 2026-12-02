@@ -41,7 +41,7 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
     batteryLevel: { percent: 40, observedAtMs: NOW }, batteryPower: { signedW: 0, observedAtMs: NOW },
   }), partialDouble<DeviceSurfaces>({ id: 'ev', managed: true, isBatteryOrSolar: false })],
   getControl: () => partialDouble<BatteryControlOwner>({ readControl: () => control }),
-  getControllableDevices: () => ({}),
+  isBatteryPowerLimitEnabled: () => true,
   getPrioritiesForDevices: (deviceIds) => ({ getPriority: (deviceId) => deviceIds.indexOf(deviceId) }),
   getPriceTimeline: () => ({
     state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
@@ -96,6 +96,11 @@ const horizonSource = (input: ContinuousBatteryHorizonSources) => {
 };
 
 describe('continuous battery horizon projection', () => {
+  it('cannot plan a battery whose power-limit control is disabled', () => {
+    expect(horizonSource(sources({ isBatteryPowerLimitEnabled: (id) => id !== 'battery' })).readHorizon('battery', config))
+      .toEqual({ kind: 'waiting', reason: 'control_unavailable' });
+  });
+
   it('cannot plan a battery excluded by the main-home membership owner', () => {
     expect(horizonSource(sources({ getDevices: () => [] })).readHorizon('battery', config))
       .toEqual({ kind: 'waiting', reason: 'control_unavailable' });

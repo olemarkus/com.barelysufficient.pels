@@ -21,7 +21,7 @@ import type {
 } from '../../packages/contracts/src/types';
 import type { SnapshotWarmupGate } from './snapshotWarmupGate';
 import type { HomeId } from '../utils/settingsKeys';
-import type { DevicePowerSetupRequirementRead } from '../ports/deviceConfigurationRead';
+import type { DevicePowerSetupRequirement } from '../ports/deviceConfigurationRead';
 
 type PlanServicePlanEngine = Pick<
   PlanEngine,
@@ -98,7 +98,7 @@ export type PlanServiceDeps = {
   /** Whether the owner enabled Power-limit control for this managed device. */
   isCapacityControlEnabled: (deviceId: string) => boolean;
   /** The device owner's power setup requirement, for the Overview only. */
-  getDevicePowerSetupRequirement: (deviceId: string) => DevicePowerSetupRequirementRead;
+  getDevicePowerSetupRequirement: (deviceId: string) => DevicePowerSetupRequirement | null;
   // Minimal observer projection for binary confirmation; never raw transport
   // snapshots or plan devices.
   getSettleDevices: () => PendingBinaryLiveDevice[];

@@ -22,7 +22,7 @@ export function wireContinuousBatteryPlan(
     // retained settings readers are detached, when no devices is intentional.
     getDevices: () => ctx.homeMembership?.filterDevicesForHome(ctx.getDeviceSurfaces(), MAIN_HOME_ID) ?? [],
     getControl: () => requireBatteryControl(ctx),
-    getControllableDevices: () => ctx.deviceControlSettings.controllableDevices,
+    isBatteryPowerLimitEnabled: (deviceId) => ctx.deviceControlSettings.isBatteryPowerLimitEnabled(deviceId),
     getPrioritiesForDevices,
     getPriceTimeline: () => ctx.priceCoordinator.getPriceTimeline(),
     getPlanningCeiling: (nowMs) => readPlanningCeilingSchedule(ctx, nowMs),
