@@ -86,7 +86,7 @@ export type DeviceControlProjectionPurpose = 'runtime_control' | 'smart_task_eli
 export class DeviceControlProjection {
   constructor(
     private readonly store: SteppedCommandStore,
-    private readonly configuration: DeviceConfiguration,
+    private readonly configuration: Pick<DeviceConfiguration, 'get'>,
     private readonly getObservedRecord: (deviceId: string) => ProjectedObservedDeviceState | undefined,
     private readonly isTemperatureControlDisabled: (deviceId: string) => boolean,
     private readonly allowsTemperatureAdjustments: (deviceId: string) => boolean,

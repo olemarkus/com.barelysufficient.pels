@@ -52,11 +52,8 @@ export function createDeviceControlHelpersForTest(
     refresh();
     return admitFlowSteppedLoadReport(snapshotStore, configuration, () => {}, () => {}, deviceId, stepId, powerW);
   }, (deviceId, profile) => resolveLatestPlanDesiredStepId(readPlan(), deviceId, profile), structuredLog);
-  const projection = new DeviceControlProjection(stores.store, {
-    get: readConfiguration,
-    getAll: () => { refresh(); return configuration.getAll(); },
-    ids: () => { refresh(); return configuration.ids(); },
-  }, readObserved, () => false, () => true);
+  const projection = new DeviceControlProjection(stores.store, { get: readConfiguration },
+    readObserved, () => false, () => true);
   return {
     getSteppedLoadProfile: control.getSteppedLoadProfile.bind(control),
     getSteppedLoadCommandSession: control.getSteppedLoadCommandSession.bind(control),
