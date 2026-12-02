@@ -174,7 +174,7 @@ const planFromRawDevices = async (): Promise<{ context: PlanCycle; planDevices: 
   });
   ctx.resolveManagedState = vi.fn(() => true);
   ctx.isCapacityControlEnabled = vi.fn((deviceId: string) => deviceId === THERMOSTAT_ID);
-  const devices = ctx.getPlanInputSnapshot().map((device, index) => ({
+  const devices = ctx.getPlanInputSnapshot('runtime_control').map((device, index) => ({
     ...toPlanDevice(ctx, device),
     priority: index + 1,
   }) as PlanInputDevice);

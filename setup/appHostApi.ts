@@ -1,3 +1,4 @@
+import type { DeviceControlProjectionPurpose } from '../lib/planInput/deviceControlProjection';
 import { PowerHistoryRecoveryOwner } from '../lib/power/powerHistoryRecoveryOwner';
 import { NorwayMonthlyCapacityOwner } from '../lib/power/norwayMonthlyCapacityOwner';
 import { NorwayCapacityChoice } from '../lib/power/norwayCapacityChoice';
@@ -259,6 +260,7 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
         await this.readFlowDeviceDescriptors(),
         (deviceId) => this.context.observer.getObservedRecord(deviceId),
       ),
+      'smart_task_eligibility',
     );
   }
 
@@ -287,16 +289,17 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   public getSettingsUiManagedDevices(): DecoratedDeviceSnapshot[] {
     return this.context.deviceControlHelpers.decorateTargetSnapshotList(
       this.context.getDeviceSurfaces(),
+      'smart_task_eligibility',
     );
   }
 
-  /** Legacy host alias; internal runtime consumers use `getPlanInputSnapshot()`. */
+  /** Legacy host alias; internal runtime consumers use an explicit projection. */
   public get latestTargetSnapshot(): PlanInputSnapshotDevice[] {
-    return this.getPlanInputSnapshot();
+    return this.getPlanInputSnapshot('smart_task_eligibility');
   }
 
   /** Runtime control does not consume the adjustment policy used by smart-task eligibility. */
-  public getPlanInputSnapshot(purpose?: 'runtime_control'): PlanInputSnapshotDevice[] {
+  public getPlanInputSnapshot(purpose: DeviceControlProjectionPurpose): PlanInputSnapshotDevice[] {
     return this.context.deviceControlHelpers.decorateTargetSnapshotList(this.getRuntimeDevices(), purpose);
   }
 
@@ -321,6 +324,7 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   public getUiPickerDevices(): DecoratedDeviceSnapshot[] {
     return this.context.deviceControlHelpers.decorateTargetSnapshotList(
       this.context.settingsUiDeviceReads.getUiPickerDevices(),
+      'smart_task_eligibility',
     );
   }
 

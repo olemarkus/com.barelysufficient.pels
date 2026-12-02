@@ -35,7 +35,7 @@ import { resolveSmartTaskWidgetDetailCopy } from '../../packages/shared-domain/s
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { resolveDeferredPlanHistoryMissAttribution } from '../../packages/shared-domain/src/deferredPlanHistoryAttribution';
 import { type MeteredPlanInputDevice, withBinaryDiscriminant } from '../../lib/plan/planTypes';
-import { buildPlanDevice, fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
+import { buildPlanMeta, buildPlanDevice, fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import { createMemoryEnergyDeliveryStore, inertPlanHistoryDeps, noDeviceExclusion, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
@@ -164,7 +164,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
           targets: [], binaryControl: { on: true },
         } as ExecutorDeviceRead, undefined);
         return resolveTaskDeliveryControl(planDevice, resolveDeviceExecutionState(
-          buildExecutableDeviceIntent(planDevice), observed,
+          buildExecutableDeviceIntent(planDevice, buildPlanMeta(), false), observed,
           { binary: { kind: 'none' }, step: { kind: 'none' }, target: null, unansweredStepCommands: { kind: 'none' as const } }, false,
         ));
       },

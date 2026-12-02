@@ -1,3 +1,4 @@
+import { buildPlanMeta } from '../utils/planTestUtils';
 import { describe, expect, it } from 'vitest';
 import {
   isCarCurrentRangeHeldDevice,
@@ -56,7 +57,7 @@ describe('car current range hold', () => {
       carCurrentRangeHeld: true, nonCapacityHoldShed: true,
       reason: { code: PLAN_REASON_CODES.carCurrentRangeUnavailable },
     });
-    expect(buildExecutableDeviceIntent(held)).toMatchObject({
+    expect(buildExecutableDeviceIntent(held, buildPlanMeta(), false)).toMatchObject({
       steppedLoad: { desired: { plannedStepId: 'off' } },
     });
     expect(isRestoreLiveEligibleDevice(held)).toBe(false);

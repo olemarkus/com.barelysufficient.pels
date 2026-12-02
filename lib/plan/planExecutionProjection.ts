@@ -27,7 +27,7 @@ export function buildExecutablePlan(plan: DevicePlan): PlannedCommandPlan {
 }
 
 export function buildExecutableDeviceIntent(
-  planDevice: PlanDevice, planMeta?: PlanMeta, ordinaryStartsHeld = false,
+  planDevice: PlanDevice, planMeta: PlanMeta, ordinaryStartsHeld: boolean,
 ): PlannedDeviceCommands {
   const target = planDevice.targetCommand;
   const installation = planDevice.controlAdapter?.chargingInstallation;
@@ -81,11 +81,11 @@ function installationStepOnly(
 
 function buildDeviceLimitAttribution(
   device: PlanDevice,
-  planMeta?: PlanMeta,
+  planMeta: PlanMeta,
 ): Pick<PlannedDeviceCommands, 'deviceLimit'> {
   const reason = resolveDeviceLimitReason(device);
   if (!reason) return {};
-  const availablePowerKw = planMeta?.powerIsMeasured ? planMeta.headroomKw : null;
+  const availablePowerKw = planMeta.powerIsMeasured ? planMeta.headroomKw : null;
   return {
     deviceLimit: { reason, ...(availablePowerKw !== null ? { availablePowerKw } : {}) },
   };
@@ -270,7 +270,7 @@ const buildExecutableBinaryShedIntent = (dev: PlanDevice): PlannedBinaryCommand 
 
 const buildPlannedReleaseCommand = (
   dev: PlanDevice,
-  planMeta: PlanMeta | undefined,
+  planMeta: PlanMeta,
   ordinaryStartsHeld: boolean,
 ): PlannedReleaseCommand | undefined => {
   const release = dev.deferredReleaseIntent;
@@ -290,9 +290,8 @@ const buildPlannedReleaseCommand = (
   // Reads the producer-resolved `powerIsMeasured`, not the freshness label: this is
   // the same question `planBuilderDecoration` answers for the same intent, and testing
   // the label here answered it differently (a fresh timestamp with no total counted as
-  // fresh). `undefined` on an older persisted plan means "do not block" — unchanged
-  // from the previous optional-chained read.
-  if (ordinaryStartsHeld || planMeta?.powerIsMeasured === false) return undefined;
+  // fresh).
+  if (ordinaryStartsHeld || planMeta.powerIsMeasured === false) return undefined;
   if (dev.plannedState !== 'keep') return undefined;
   if (isSwapTargetPendingReason(dev.reason)) return undefined;
   if (dev.reason && isDeferredRestoreBlockedReason(dev.reason)) return undefined;

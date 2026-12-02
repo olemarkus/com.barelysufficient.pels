@@ -138,7 +138,7 @@ describe('a smart task’s deferred hour', () => {
 
     const device = plan.devices.find((entry) => entry.id === 'charger');
     expect(device?.plannedState).not.toBe('keep');
-    const intent = buildExecutableDeviceIntent(device!, plan.meta);
+    const intent = buildExecutableDeviceIntent(device!, plan.meta, plan.ordinaryStartsHeld === true);
     expect(hasBinaryCommand(intent) ? intent.binary.desiredOn : false).toBe(false);
   });
 

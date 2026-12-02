@@ -39,7 +39,7 @@ export function createPlanService(ctx: AppContext, scope: HomeScope, planEngine:
     // documented at the closure in `setup/homeRuntime/homeScope.ts`.
     getPlanDevices: () => withRelayShedDelivery(scope.getPlanDevices(), (id) => planEngine.getRelayShedNoAck(id)),
     // The observer's per-device reads, passed as the observer itself. NB: do NOT
-    // read them off `ctx.getPlanInputSnapshot()` instead — that getter rebuilds
+    // read them off `ctx.getPlanInputSnapshot(purpose)` instead — that getter rebuilds
     // and re-decorates the full runtime projection on every access, so a
     // per-device lookup mid-serialization is O(n²) and re-entrant-unsafe (it
     // breaks the SDK-boundary shed e2es). The bootstrap refresh publishes the

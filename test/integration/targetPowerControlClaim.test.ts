@@ -13,7 +13,7 @@ import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { createTestExecutorCommandContext } from '../helpers/executorCommandContext';
 import { buildZaptecTargetPowerDevice } from '../helpers/zaptecDeviceFixture';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
-import { steppedPlanDevice, withDeviceConfiguration } from '../utils/planTestUtils';
+import { buildPlanMeta, steppedPlanDevice, withDeviceConfiguration } from '../utils/planTestUtils';
 
 const charger = {
   available: true, id: 'charger', name: 'Charger', targets: [], deviceClass: 'evcharger', deviceType: 'onoff',
@@ -51,7 +51,7 @@ describe("claiming Homey's control of a managed device's watt target", () => {
   it('does not claim a device PELS only watches', () => {
     expect(hasTargetPowerClaim(buildExecutableDeviceIntent(steppedPlanDevice({
       id: 'charger', targetPowerClaimNeeded: true, control: { managed: true, commandAuthority: false },
-    })))).toBe(false);
+    }), buildPlanMeta(), false))).toBe(false);
   });
 
   it.each([
@@ -60,13 +60,13 @@ describe("claiming Homey's control of a managed device's watt target", () => {
   ])('claims a device the plan has %s, with no watt target', (_case, overrides) => {
     const commands = buildExecutableDeviceIntent(steppedPlanDevice({
       id: 'charger', name: 'Charger', targetPowerClaimNeeded: true, ...overrides,
-    }));
+    }), buildPlanMeta(), false);
     if (!hasTargetPowerClaim(commands)) throw new Error('Expected a planned claim');
     expect(commands.targetPowerClaim).toEqual({ deviceId: 'charger', name: 'Charger' });
   });
 
   it('plans no claim without the need', () => {
-    expect(hasTargetPowerClaim(buildExecutableDeviceIntent(steppedPlanDevice({ id: 'charger' })))).toBe(false);
+    expect(hasTargetPowerClaim(buildExecutableDeviceIntent(steppedPlanDevice({ id: 'charger' }), buildPlanMeta(), false))).toBe(false);
   });
 
   const execute = async (outcome: ActuatorOutcome | Error, dryRun = false) => {

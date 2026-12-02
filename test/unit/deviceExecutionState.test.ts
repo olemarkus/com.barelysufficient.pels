@@ -2,7 +2,7 @@ import { resolveDeviceExecutionState } from '../../lib/executor/deviceExecutionS
 import { buildExecutableDeviceIntent } from '../utils/executionDecisionFixture';
 import { buildExecutableObservedDeviceState } from '../../lib/executor/executablePlanProjection';
 import type { ExecutorDeviceRead } from '../../lib/executor/executorDeviceRead';
-import { steppedPlanDevice, buildPlanDevice } from '../utils/planTestUtils';
+import { buildPlanMeta, steppedPlanDevice, buildPlanDevice } from '../utils/planTestUtils';
 import { isSteppedLoadDevice } from '../../lib/plan/planSteppedLoad';
 
 const noCommands = {
@@ -25,7 +25,7 @@ const observe = (binaryOn: boolean, reportedStepId?: string) => buildExecutableO
 
 describe('resolveDeviceExecutionState', () => {
   it('settles a binary-off decision despite a retained active step and target', () => {
-    const state = resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan), observe(false, 'low'), noCommands, false);
+    const state = resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan, buildPlanMeta(), false), observe(false, 'low'), noCommands, false);
     expect(state).toMatchObject({ physicalState: 'off', observedStepId: 'low', desiredBinary: 'off',
       desiredStepId: null, binaryProgress: 'settled', stepProgress: 'undriven', resumeExpected: false });
   });
@@ -38,7 +38,7 @@ describe('resolveDeviceExecutionState', () => {
       id: plan.id, name: plan.name, isEvCharger: false, available: true, targets: [], reportedStepId: 'off',
       steppedLoadProfile: plan.steppedLoadProfile,
     }, plan.steppedLoadProfile);
-    const intent = buildExecutableDeviceIntent(plan);
+    const intent = buildExecutableDeviceIntent(plan, buildPlanMeta(), false);
     expect(resolveDeviceExecutionState(intent, observed, noCommands, false)).toMatchObject({
       physicalState: 'off', desiredBinary: null, desiredStepId: 'low', resumeExpected: true,
       stepProgress: 'unmet', steppedTransitionPending: false,
@@ -51,25 +51,25 @@ describe('resolveDeviceExecutionState', () => {
   it('reports a pending stepped transition while binary restoration waits at a matching active step', () => {
     const plan = steppedPlanDevice({ currentState: 'off', selectedStepId: 'low',
       reportedStepId: 'low', desiredStepId: 'low', plannedState: 'keep' });
-    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(plan), observe(false, 'low'), {
+    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(plan, buildPlanMeta(), false), observe(false, 'low'), {
       ...noCommands, binary: { kind: 'pending', desired: true },
     }, false)).toMatchObject({ physicalState: 'off', desiredBinary: 'on', resumeExpected: true,
       binaryProgress: 'pending', stepProgress: 'settled', steppedTransitionPending: true });
   });
 
   it('does not mistake a matching pending command for settled state', () => {
-    const state = resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan), observe(true, 'low'), {
+    const state = resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan, buildPlanMeta(), false), observe(true, 'low'), {
       ...noCommands, binary: { kind: 'pending', desired: false },
     }, false);
     expect(state).toMatchObject({ physicalState: 'on', binaryProgress: 'pending' });
-    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan), observe(true, 'low'), noCommands, false)
+    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan, buildPlanMeta(), false), observe(true, 'low'), noCommands, false)
       .binaryProgress).toBe('unmet');
   });
 
   it('leaves missing reported-step evidence unobserved instead of confirming a fallback', () => {
     const plan = steppedPlanDevice({ plannedState: 'shed', plannedShedTargetKind: 'step',
       plannedShedStepId: 'low', desiredStepId: 'low', selectedStepId: 'low', reportedStepId: undefined });
-    const state = resolveDeviceExecutionState(buildExecutableDeviceIntent(plan), observe(true), noCommands, false);
+    const state = resolveDeviceExecutionState(buildExecutableDeviceIntent(plan, buildPlanMeta(), false), observe(true), noCommands, false);
     expect(state).toMatchObject({ physicalState: 'on', observedStepId: null, stepProgress: 'unobserved' });
   });
 
@@ -78,13 +78,13 @@ describe('resolveDeviceExecutionState', () => {
     if (!offStep) throw new Error('fixture needs an off rung');
     const observed = observe(true, offStep.id);
     expect(observed.observedBinaryAxis).toBe('on');
-    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan), observed, noCommands, false)
+    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan, buildPlanMeta(), false), observed, noCommands, false)
       .physicalState).toBe('off');
   });
 
   it('does not demand restoration while an external-off hold is active', () => {
     const keep = steppedPlanDevice({ plannedState: 'keep', desiredStepId: 'max' });
-    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(keep), observe(false, 'low'), noCommands, true))
+    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(keep, buildPlanMeta(), false), observe(false, 'low'), noCommands, true))
       .toMatchObject({ physicalState: 'off', desiredBinary: null, desiredStepId: null,
         binaryProgress: 'undriven', stepProgress: 'undriven', resumeExpected: false });
   });
@@ -94,7 +94,7 @@ describe('resolveDeviceExecutionState', () => {
     if (!offStep) throw new Error('fixture needs an off rung');
     const intent = buildExecutableDeviceIntent(steppedPlanDevice({
       id: offPlan.id, plannedState: 'keep', controllable: false, deferredReleaseIntent: { kind: 'binary_release' },
-    }));
+    }), buildPlanMeta(), false);
     const state = resolveDeviceExecutionState(intent, observe(true, offStep.id), noCommands, false);
     expect(state).toMatchObject({ physicalState: 'off', desiredBinary: 'off', binaryProgress: 'unmet' });
   });
@@ -104,7 +104,7 @@ describe('resolveDeviceExecutionState', () => {
       currentState: 'not_applicable', currentTarget: 18, plannedTarget: 21, currentTemperature: 19 });
     const observed = buildExecutableObservedDeviceState({ id: plan.id, name: plan.name,
       isEvCharger: false, available: true, targets: [{ id: 'target_temperature', value: 18, unit: '°C' }] }, undefined);
-    const intent = buildExecutableDeviceIntent(plan);
+    const intent = buildExecutableDeviceIntent(plan, buildPlanMeta(), false);
     expect(resolveDeviceExecutionState(intent, observed, { ...noCommands, target: { desired: 21 } }, false))
       .toMatchObject({ targetProgress: 'pending', physicalState: 'not_applicable' });
     expect(resolveDeviceExecutionState(intent, observed, noCommands, false).targetProgress).toBe('unmet');
@@ -113,7 +113,7 @@ describe('resolveDeviceExecutionState', () => {
   it('reports a step nothing answers only after two unanswered commands, and never once it is reached', () => {
     const plan = steppedPlanDevice({ currentState: 'on', selectedStepId: 'low', reportedStepId: 'low',
       desiredStepId: 'max', plannedState: 'keep' });
-    const intent = buildExecutableDeviceIntent(plan);
+    const intent = buildExecutableDeviceIntent(plan, buildPlanMeta(), false);
     const unanswered = (count: number, reportedStepId: string, stepId = 'max') => resolveDeviceExecutionState(
       intent, observe(true, reportedStepId), { ...noCommands, unansweredStepCommands: { kind: 'unanswered', stepId, count } }, false,
     ).stepCommandUnanswered;
@@ -129,7 +129,7 @@ describe('resolveDeviceExecutionState', () => {
     // A device that never reported a level has answered none of them.
     const plan = steppedPlanDevice({ currentState: 'on', selectedStepId: 'low', plannedState: 'keep',
       desiredStepId: 'low' });
-    const intent = buildExecutableDeviceIntent(plan);
+    const intent = buildExecutableDeviceIntent(plan, buildPlanMeta(), false);
     const state = (observed: ReturnType<typeof observe>) => resolveDeviceExecutionState(intent, observed,
       { ...noCommands, unansweredStepCommands: { kind: 'unanswered', stepId: 'max', count: 2 } }, false);
     expect(state(observe(true, 'medium')).stepCommandUnanswered).toBe(false);
@@ -137,7 +137,7 @@ describe('resolveDeviceExecutionState', () => {
   });
 
   it('classifies absent observation as unavailable rather than inventing a device state', () => {
-    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan), undefined, noCommands, false))
+    expect(resolveDeviceExecutionState(buildExecutableDeviceIntent(offPlan, buildPlanMeta(), false), undefined, noCommands, false))
       .toMatchObject({ available: false, binaryProgress: 'unobserved' });
   });
 });

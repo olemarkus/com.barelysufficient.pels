@@ -81,6 +81,8 @@ function projectSteppedDeviceControl<T extends DeviceControlProjectionSource>(
   };
 }
 
+export type DeviceControlProjectionPurpose = 'runtime_control' | 'smart_task_eligibility';
+
 export class DeviceControlProjection {
   constructor(
     private readonly store: SteppedCommandStore,
@@ -98,11 +100,11 @@ export class DeviceControlProjection {
   }
 
   decorateTargetSnapshotList<T extends DeviceControlProjectionSource>(
-    devices: T[], purpose?: 'runtime_control',
+    devices: T[], purpose: DeviceControlProjectionPurpose,
   ): (T & DeviceControlDecoration)[] {
     return devices.map((device) => decorateSnapshotWithDeviceControl(
       device, this.store, this.isTemperatureControlDisabled(device.id),
-      purpose !== 'runtime_control' && !this.allowsTemperatureAdjustments(device.id),
+      purpose === 'smart_task_eligibility' && !this.allowsTemperatureAdjustments(device.id),
     ));
   }
 }

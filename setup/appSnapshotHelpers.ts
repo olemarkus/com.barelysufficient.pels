@@ -41,7 +41,7 @@ export class AppSnapshotHelpers implements AppSnapshotControl {
     getDeviceManager: () => DeviceTransportPort | undefined;
     getPlanEngine: () => PlanEngine | undefined;
     getPlanService: () => PlanService | undefined;
-    getPlanInputSnapshot: () => PlanInputSnapshotDevice[];
+    getRuntimeControlSnapshot: () => PlanInputSnapshotDevice[];
     resolveManagedState: (deviceId: string) => boolean;
     isCapacityControlEnabled: (deviceId: string) => boolean;
     getStructuredLogger: (component: string) => PinoLogger;
@@ -161,7 +161,7 @@ export class AppSnapshotHelpers implements AppSnapshotControl {
     );
     this.scheduleTargetPowerProbe();
 
-    const snapshot = this.deps.getPlanInputSnapshot();
+    const snapshot = this.deps.getRuntimeControlSnapshot();
     this.deps.persistFilledModeTargets();
     const enforcedSnapshot = snapshot.map((device) => {
       // Enforced FIRST, then stamped: `withHeadroomCurrentOn` resolves its

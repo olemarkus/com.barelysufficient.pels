@@ -112,7 +112,7 @@ describe('On/off realtime observation across pull gap (SDK-boundary e2e)', () =>
     // Settle the detached meter → plan → executor chain before asserting no SDK write.
     await drainPending();
 
-    expect(app.getPlanInputSnapshot().some(device => device.id === DEVICE_ID)).toBe(false);
+    expect(app.getPlanInputSnapshot('runtime_control').some(device => device.id === DEVICE_ID)).toBe(false);
     expect(putSpy.mock.calls.some(([path]) => path === onoffCap(DEVICE_ID))).toBe(false);
   });
 
@@ -138,13 +138,13 @@ describe('On/off realtime observation across pull gap (SDK-boundary e2e)', () =>
     const pullsBeforeRefresh = countDeviceListPulls(getSpy);
     mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
     await waitForDeviceListPullAfter(getSpy, pullsBeforeRefresh);
-    await drainUntil(() => !app.getPlanInputSnapshot().some(device => device.id === DEVICE_ID));
+    await drainUntil(() => !app.getPlanInputSnapshot('runtime_control').some(device => device.id === DEVICE_ID));
     putSpy.mockClear();
 
     totalW = 10_000;
     await vi.advanceTimersByTimeAsync(20_000);
     await drainPending();
-    expect(app.getPlanInputSnapshot().some(device => device.id === DEVICE_ID)).toBe(false);
+    expect(app.getPlanInputSnapshot('runtime_control').some(device => device.id === DEVICE_ID)).toBe(false);
     expect(putSpy.mock.calls.some(([path]) => path === onoffCap(DEVICE_ID))).toBe(false);
 
     // A real, valid control report re-admits the device. The next meter cycle
@@ -153,7 +153,7 @@ describe('On/off realtime observation across pull gap (SDK-boundary e2e)', () =>
     const pullsBeforeRecovery = countDeviceListPulls(getSpy);
     mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
     await waitForDeviceListPullAfter(getSpy, pullsBeforeRecovery);
-    await drainUntil(() => app.getPlanInputSnapshot().some(device => device.id === DEVICE_ID));
+    await drainUntil(() => app.getPlanInputSnapshot('runtime_control').some(device => device.id === DEVICE_ID));
     // A refresh changes planner input without invalidating the empty plan's
     // unactionable verdict. Steady meter readings recheck it after the 30 s
     // maximum rebuild interval; include the following meter poll as well.

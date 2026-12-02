@@ -233,7 +233,7 @@ export function getLatestTargetSnapshotForTests(): TargetDeviceSnapshot[] {
 }
 
 /**
- * The TRANSPORT's snapshot, not the plan-input view above.
+ * The TRANSPORT's snapshot, not the eligibility-decorated runtime view above.
  *
  * Since stage 6 of the snapshot decomposition `latestTargetSnapshot` is the
  * descriptor joined with the observer's record, so it carries no transport

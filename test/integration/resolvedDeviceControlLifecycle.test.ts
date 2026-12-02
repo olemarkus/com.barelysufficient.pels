@@ -149,7 +149,7 @@ describe('resolved device control composition and command lifecycle', () => {
 
     helpers.reconcileTargetPowerReachability([snapshot], 92_000);
     snapshot.steppedLoadProfile = resolveEvTargetPowerConfirmedProfile(config, config.reachability?.maxReachedPowerW ?? config.max);
-    const [decorated] = helpers.decorateTargetSnapshotList([snapshot]);
+    const [decorated] = helpers.decorateTargetSnapshotList([snapshot], 'runtime_control');
 
     expect(config.reachability).toMatchObject({
       maxReachedPowerW: 5750,
@@ -208,7 +208,7 @@ describe('resolved device control composition and command lifecycle', () => {
 
     helpers.reconcileTargetPowerReachability([snapshot], 1_600);
     snapshot.steppedLoadProfile = resolveEvTargetPowerConfirmedProfile(config, config.reachability?.maxReachedPowerW ?? config.max);
-    const [decorated] = helpers.decorateTargetSnapshotList([snapshot]);
+    const [decorated] = helpers.decorateTargetSnapshotList([snapshot], 'runtime_control');
 
     expect(config.reachability).toMatchObject({
       maxReachedPowerW: 6440,
@@ -260,7 +260,7 @@ describe('resolved device control composition and command lifecycle', () => {
     // The pending window lapses on the settle pass, not on a projection read.
     syncSteppedCommands({
       store: stores.store,
-      devices: buildSteppedSettleSnapshot(helpers.decorateTargetSnapshotList([snapshot])),
+      devices: buildSteppedSettleSnapshot(helpers.decorateTargetSnapshotList([snapshot], 'runtime_control')),
     });
     expect(stores.store.getDesired('dev-1')?.status).toBe('stale');
     expect(helpers.reportSteppedLoadActualStep('dev-1', '25a')).toBe('changed');
@@ -723,7 +723,7 @@ describe('resolved device control composition and command lifecycle', () => {
       status: 'idle',
     });
 
-    const [decorated] = helpers.decorateTargetSnapshotList(snapshots);
+    const [decorated] = helpers.decorateTargetSnapshotList(snapshots, 'runtime_control');
     expect(decorated.reportedStepId).toBe('max');
     expect(decorated.selectedStepId).toBe('max');
     expect(decorated.desiredStepId).toBe('low');
@@ -868,7 +868,7 @@ describe('resolved device control composition and command lifecycle', () => {
       status: 'success',
     });
 
-    const [decorated] = helpers.decorateTargetSnapshotList(snapshots);
+    const [decorated] = helpers.decorateTargetSnapshotList(snapshots, 'runtime_control');
     expect(decorated.reportedStepId).toBe('low');
     expect(decorated.selectedStepId).toBe('low');
     expect(decorated.desiredStepId).toBe('low');
@@ -952,7 +952,7 @@ describe('resolved device control composition and command lifecycle', () => {
       nextRetryAtMs: undefined,
     });
 
-    const [decorated] = helpers.decorateTargetSnapshotList(snapshots);
+    const [decorated] = helpers.decorateTargetSnapshotList(snapshots, 'runtime_control');
     expect(decorated.reportedStepId).toBe('max');
     expect(decorated.selectedStepId).toBe('max');
     // The binary axis still owns the on/off fold — a non-off observed step does
@@ -963,7 +963,7 @@ describe('resolved device control composition and command lifecycle', () => {
 
     // The confirmation survives subsequent off-cycle decorations — only an on→off
     // TRANSITION expires it, not steady off state.
-    const [redecorated] = helpers.decorateTargetSnapshotList(snapshots);
+    const [redecorated] = helpers.decorateTargetSnapshotList(snapshots, 'runtime_control');
     expect(redecorated.stepCommandStatus).toBe('success');
   });
 
@@ -988,7 +988,7 @@ describe('resolved device control composition and command lifecycle', () => {
     });
     // Report while ON is admitted normally and confirms the command.
     expect(helpers.reportSteppedLoadActualStep('dev-1', 'low')).toBe('changed');
-    const [onDecorated] = helpers.decorateTargetSnapshotList([snapshotHolder.current]);
+    const [onDecorated] = helpers.decorateTargetSnapshotList([snapshotHolder.current], 'runtime_control');
     expect(onDecorated.stepCommandStatus).toBe('success');
     // The settle pass runs every cycle in production, so the on-session is
     // observed before it ends — the on→off expiry is a two-sample edge.
@@ -1002,13 +1002,13 @@ describe('resolved device control composition and command lifecycle', () => {
     // PROJECTS, so the downgrade happens on the settle pass and the projection
     // carries it on the next read — the production order.
     snapshotHolder.current = baseSnapshot({ binaryControl: { on: false } });
-    const [offProjection] = helpers.decorateTargetSnapshotList([snapshotHolder.current]);
+    const [offProjection] = helpers.decorateTargetSnapshotList([snapshotHolder.current], 'runtime_control');
     syncSteppedCommands({
       store: stores.store,
       devices: buildSteppedSettleSnapshot([offProjection]),
     });
 
-    const [offDecorated] = helpers.decorateTargetSnapshotList([snapshotHolder.current]);
+    const [offDecorated] = helpers.decorateTargetSnapshotList([snapshotHolder.current], 'runtime_control');
     expect(offDecorated.stepCommandStatus).toBe('idle');
     expect(offDecorated.stepCommandPending).toBe(false);
   });

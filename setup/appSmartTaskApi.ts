@@ -13,7 +13,8 @@ export type AppSmartTaskApi = SmartTaskRequests<PlanInputSnapshotDevice>;
 /** Bind live owner reads; the objectives service owns preview and write decisions. */
 export const createAppSmartTaskApi = (ctx: AppContext, evaluation: TaskEvaluationSource): AppSmartTaskApi => (
   new SmartTaskRequests<PlanInputSnapshotDevice>({
-    findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot().find((entry) => entry.id === deviceId),
+    findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
+      .find((entry) => entry.id === deviceId),
     isRuntimePlanned: isRuntimePlannedDevice,
     isPickerDevice: (deviceId) => ctx.getUiPickerDevices().some((entry) => entry.id === deviceId),
     resolveHomeScope: (deviceId) => resolveSmartTaskHomeScope(ctx, deviceId),

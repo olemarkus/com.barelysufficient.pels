@@ -326,7 +326,7 @@ describe('createDeferredObjective (app)', () => {
       );
       mockHomeyInstance.settings.set(DEVICE_CONTROL_PROFILES, {});
       await app.refreshTargetDevicesSnapshot();
-      expect(app.getPlanInputSnapshot().find((device: { id: string }) => device.id === 'heater-1'))
+      expect(app.getPlanInputSnapshot('runtime_control').find((device: { id: string }) => device.id === 'heater-1'))
         .toMatchObject({ controlModel: 'temperature_target' });
       const result = app.createDeferredObjective(
         'heater-1',
