@@ -30,6 +30,7 @@ import type CapacityGuard from '../power/capacityGuard';
 import { resolvePriceOptimizationConfig } from '../price/priceOptimizer';
 import type { PowerTrackerState } from '../power/tracker';
 import type { PlanBuilderDeps } from './planBuilderDeps';
+import type { DeferredDecorationInput } from '../../packages/planner-types/src/deferredDecoration';
 import { resolvePowerCycleReading, type PowerCycleReading } from '../power/powerCycleReading';
 import type { DevicePlan, DevicePlanDevice, PlanInputDevice } from './planTypes';
 import type { PlanEngineState } from './planState';
@@ -151,20 +152,21 @@ export class PlanBuilder {
 
   // Resolve owner inputs once before decoration; objective evaluation shares the phase owner's
   // permitted envelopes, while the execution hold gate reads the admitted task authority.
-  private prepareDevicePlanningInputs(
-    devices: PlanInputDevice[], dailyBudgetSnapshot: DailyBudgetUiPayload | null, nowTs: number,
-  ): ChargingInstallationPlan {
-    this.state.beginChargingPhaseCycle(this.deps.getChargingPhasePlanningRead(nowTs));
+  private prepareDevicePlanningInputs(input: DeferredDecorationInput): ChargingInstallationPlan {
+    this.state.beginChargingPhaseCycle(this.deps.getChargingPhasePlanningRead(input.nowTs));
     const decoration = trackPlanStage('plan_deferred_objective_observe_ms', () => (
-      this.deps.decorateDeferredObjectives({ devices, dailyBudgetSnapshot, nowTs })
+      this.deps.decorateDeferredObjectives(input)
     ));
     this.state.chargingPhaseCycle.setRequirements(decoration.chargingPhaseRequirements);
     this.state.externalOffHoldLiftedIds = decoration.externalOffHoldLiftedDeviceIds;
     return new ChargingInstallationPlan(decoration);
   }
 
-  private get dailyBudgetSnapshot(): DailyBudgetUiPayload | null {
-    return this.deps.getDailyBudgetSnapshot();
+  private readDecorationInput(devices: PlanInputDevice[], nowTs: number): DeferredDecorationInput {
+    return {
+      devices, nowTs, dailyBudgetSnapshot: this.deps.getDailyBudgetSnapshot(),
+      storageDischargeObservations: this.deps.getStorageDischargeObservations(),
+    };
   }
 
   /**
@@ -329,7 +331,6 @@ export class PlanBuilder {
     // Cap on/off only decides whether the planner cares about the device this cycle; once
     // admitted, the shedding and restore lanes act on the device with their normal logic and
     // produce their normal reasons.
-    const dailyBudgetSnapshot = this.dailyBudgetSnapshot;
     // Hand the device list to the smart-task controller for decoration. The
     // controller evaluates objectives and applies admission / target-overrides /
     // release-intents, returning a smart-task-agnostic bundle. It only READS the
@@ -337,7 +338,8 @@ export class PlanBuilder {
     // lifecycle clock, not on this plan cycle. A home with no smart tasks binds
     // `decorateWithoutDeferredObjectives`, so the identity case arrives through
     // the seam like any other answer.
-    const installations = this.prepareDevicePlanningInputs(devices, dailyBudgetSnapshot, nowTs);
+    const input = this.readDecorationInput(devices, nowTs);
+    const installations = this.prepareDevicePlanningInputs(input);
     const decoration = installations.forCapacity();
 
     // One reading per build, resolved by `lib/power` — pure: the silence
@@ -356,7 +358,8 @@ export class PlanBuilder {
         this.getPacingTracker(),
         // Every stage reads the capacity axis with the timed-run allowance.
         buildPlanLimits(
-          settings, timedRun.limit, this.computeDailySoftLimit(dailyBudgetSnapshot, installations.usageDevices, nowTs),
+          settings, timedRun.limit,
+          this.computeDailySoftLimit(input.dailyBudgetSnapshot, installations.usageDevices, nowTs),
         ),
         // After the decoration, which is what stamps a smart task's deadline floor.
         this.deps.resolveTemperatureSetpoints(decoration.admittedDevices),
@@ -370,7 +373,7 @@ export class PlanBuilder {
     // never constructs a `MeasuredPower` (owner ruling 2026-09-02).
     if (!reading.isMeasured) {
       return { plan: installations.withSwitches(this.silentMeter.build(
-        context, reading, decoration, settings, dailyBudgetSnapshot, nowTs,
+        context, reading, decoration, settings, input.dailyBudgetSnapshot, nowTs,
       )), run };
     }
     // The first measured build inside this hour's drain keeps what the house
@@ -383,7 +386,9 @@ export class PlanBuilder {
     // Smart-task precedence for the standing postures, shared by the
     // allocator and the hold so the two can never disagree.
     const postureExcludeIds = resolvePostureExcludeIds(decoration, decoration.admittedDevices);
-    const surplusOffers = this.allocateSurplus(context, power, postureExcludeIds, nowTs);
+    const surplusOffers = this.allocateSurplus(
+      context, power, postureExcludeIds, nowTs, input.storageDischargeObservations,
+    );
     // Restore and admission never spend the discharge PELS holds, nor a charge
     // increase not measured yet (`admissionPower`): the battery protects what
     // is running, it does not make room for more.
@@ -437,7 +442,7 @@ export class PlanBuilder {
       context: heldContext,
       reading,
       planDevices: decidedDevices,
-      dailyBudgetSnapshot,
+      dailyBudgetSnapshot: input.dailyBudgetSnapshot,
       powerTracker: this.powerTracker,
       capacityGuard: this.capacityGuard,
       capacityLimitKw: settings.limitKw,
@@ -454,11 +459,8 @@ export class PlanBuilder {
 
     const meta = trackPlanStage('plan_meta_ms', () => buildPlanMeta(metaFacts, power));
     this.stages.observeDiagnostics(
-      heldContext,
-      power,
-      decidedDevices,
-      restoreResult,
-      isDailyBudgetBelowPlanningCeiling(dailyBudgetSnapshot, settings),
+      heldContext, power, decidedDevices, restoreResult,
+      isDailyBudgetBelowPlanningCeiling(input.dailyBudgetSnapshot, settings),
       decoration.drivingDeviceIds,
       reasoned.budgetHeldDeviceIds,
     );
@@ -509,15 +511,14 @@ export class PlanBuilder {
     power: MeasuredPower,
     excludeIds: ReadonlySet<string>,
     nowTs: number,
+    storageDischargeObservations: DeferredDecorationInput['storageDischargeObservations'],
   ): ReadonlyMap<string, StorageSurplusOffer> {
     const storage = {
       claimants: resolveStorageSurplusClaimants(
         context.devices, this.state.storageLeverByDevice, power.drawKw * 1000, nowTs,
       ),
       ...(power.headroom.kind === 'on' ? { headroomW: Math.max(0, power.headroom.kw * 1000) } : {}),
-      dischargeW: resolveStorageDischargeW(
-        this.deps.getStorageDischargeObservations(), this.state.storageLeverByDevice,
-      ),
+      dischargeW: resolveStorageDischargeW(storageDischargeObservations, this.state.storageLeverByDevice),
     };
     return trackPlanStage('plan_surplus_eligibility_ms', () => resolveSurplusEligibility(
       selectSurplusCandidates(

@@ -102,6 +102,7 @@ const buildDeps = (overrides: LifecycleFixture = {}): DeferredObjectiveLifecycle
   } = overrides;
   return {
     source: {
+      evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster,

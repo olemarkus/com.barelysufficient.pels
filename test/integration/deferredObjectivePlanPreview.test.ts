@@ -363,7 +363,7 @@ const runPreview = (params: {
   const devices = params.ctx.devices ?? (params.ctx.device ? [params.ctx.device] : []);
   const source: TaskEvaluationSource = {
     prefersContinuousCharging: () => false,
-    evSmartTaskSettings: params.ctx.evSmartTaskSettings,
+    evSmartTaskSettings: params.ctx.evSmartTaskSettings ?? (() => undefined),
     getChargingPhaseEnvelopes: () => new Map(),
     allocationRoster: params.ctx.allocationRoster ?? new TaskAllocationRoster(() => new Date(NOW_MS)),
     hasSolarProduction: () => params.ctx.hasSolarProduction ?? false,

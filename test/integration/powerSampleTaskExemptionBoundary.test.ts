@@ -57,6 +57,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
   };
   const device = buildTaskDevice(controllable);
   const planning = createCommittedTaskPlanning({
+    evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
     getChargingPhaseEnvelopes: () => new Map(),
     allocationRoster: new TaskAllocationRoster(() => new Date()),
@@ -102,7 +103,9 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
         return { actionChanged: false, appliedActions: false, failed: true };
       }
       vi.setSystemTime(Date.now() + decisionDelayMs);
-      controller.decorate({ devices: [device], dailyBudgetSnapshot: null, nowTs: Date.now() });
+      controller.decorate({
+        storageDischargeObservations: new Map(), devices: [device], dailyBudgetSnapshot: null, nowTs: Date.now(),
+      });
       // The budget owner can update tracker state while deciding. Accounting
       // must patch the latest state, not overwrite that update with its old copy.
       tracker = { ...tracker, hourlyBudgets: { [HOUR_KEY]: 9.5 } };

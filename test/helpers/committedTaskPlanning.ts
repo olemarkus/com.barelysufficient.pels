@@ -22,7 +22,9 @@ export const createCommittedTaskPlanning = (original: TaskEvaluationSource) => {
   };
   return {
     source,
-    settle(input: DeferredDecorationInput, settings: DeferredObjectiveRoster): void {
+    settle(
+      input: Omit<DeferredDecorationInput, 'storageDischargeObservations'>, settings: DeferredObjectiveRoster,
+    ): void {
       const lane = { kind: 'scheduled' as const, turns };
       for (let turn = 0; turn < Object.keys(settings.objectivesByDeviceId).length; turn += 1) {
         const snapshot = buildTaskEvaluationSnapshot(source, input.nowTs, input.devices, settings,

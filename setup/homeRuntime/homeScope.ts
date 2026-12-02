@@ -31,7 +31,7 @@
 import {
   requireBatteryControl, requireHomeMembership, requirePlanService, requirePriceCoordinator,
 } from '../appInit/contextGuards';
-import { projectStorageDischargeObservations, readHomeBatteryDischargeW }
+import { projectStorageDischargeObservations }
   from '../../lib/planInput/storageObservation';
 import { mainStorageLane } from '../appInit/createBatteryControl';
 import type { HomeId } from '../../lib/power/capacitySettingsStore';
@@ -287,13 +287,7 @@ export function buildMainHomeScope(
   // source member is a lazy getter, so building it before the price/plan
   // services exist is safe.
   const deferredObjectiveController = new DeferredObjectiveDecorationController(
-    {
-      ...taskEvaluationSource,
-      getHomeBatteryDischargeW: (excludedDeviceIds) => readHomeBatteryDischargeW(
-        requireHomeMembership(ctx).filterDevicesForHome(ctx.getDeviceSurfaces(), homeId),
-        excludedDeviceIds,
-      ),
-    },
+    taskEvaluationSource,
     createTrustedDeferredObjectiveSettingsReader(ctx.homey.settings),
     (deviceId) => bindTemporaryTemperatureRead(ctx)(deviceId) !== null,
   );

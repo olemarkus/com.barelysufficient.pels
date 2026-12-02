@@ -1,5 +1,6 @@
 import type { DailyBudgetUiPayload } from '../../contracts/src/dailyBudgetTypes.js';
 import type { PlanInputDevice } from './planInputDevice.js';
+import type { StorageDischargeObservation } from './storageDischarge.js';
 
 /** The task's real booked operating power and its separately permitted future ceiling. */
 export type ChargingPhaseTaskRequirement = { admissionKw: number; permittedMaxKw: number };
@@ -29,12 +30,15 @@ export type DeferredHoldCause = 'cheaper_hours' | 'task_done' | 'battery_dischar
  * The per-cycle planner context the smart-task controller needs to decorate the
  * device list. `dailyBudgetSnapshot` is passed in (rather than read from a
  * getter) so the controller and the planner's shedding lane see the exact same
- * snapshot within one cycle. The remaining household context (power tracker,
+ * snapshot within one cycle; storage discharge observations are shared with
+ * surplus allocation for the same reason. The remaining household context (power tracker,
  * price-optimization flag, hard cap) is read live by the controller through its
  * own construction-time getters.
  */
 export type DeferredDecorationInput = {
   devices: PlanInputDevice[];
+  /** Whole-home observations, including batteries outside the managed roster. */
+  storageDischargeObservations: ReadonlyMap<string, StorageDischargeObservation>;
   dailyBudgetSnapshot: DailyBudgetUiPayload | null;
   nowTs: number;
 };
