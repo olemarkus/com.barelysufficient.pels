@@ -1,6 +1,7 @@
 import type { DevicePlan, SteppedPlanDevice } from './planTypes';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { isBinaryPlanDevice } from './planBinaryDevice';
+import { isWaitingAfterRefusal } from './admission/binaryCommandReachability';
 import { isMeteredPlanDevice } from './planMeteredDevice';
 import { isPlanDeviceObservedOff, isPlanDeviceObservedOn, isSteppedLoadDevice,
   resolveSteppedKeepDesiredStepId, resolveSteppedLoadTransition, type SteppedLoadTransition } from './planSteppedLoad';
@@ -55,7 +56,8 @@ export function buildPlannedSteppedCommand(
   // A held step-down moves the step only, and only down (`stepDirection`): the
   // hold still blocks the binary axis, so a device read off at dispatch is not
   // turned on.
-  const desiredOn = held ? null : resolveDesiredOn(dev, planningCurrent, plannedTransition, desiredStepId);
+  const desiredOn = held ? null
+    : withholdRefusedStop(dev, resolveDesiredOn(dev, planningCurrent, plannedTransition, desiredStepId));
   if (isUnderspecifiedSetStepShedIntent(dev, desired)) return undefined;
   const transition = plannedTransition && desiredMatchesTransition(desired, desiredOn, plannedTransition)
     ? toPlannedStepTransition(plannedTransition)
@@ -200,6 +202,12 @@ const desiredMatchesTransition = (
   if (desired.stepId !== transition.commandStepId) return false;
   return transition.binaryTarget === null || desiredOn === transition.binaryTarget;
 };
+
+// A device that refused its last stop gets no stop until its backoff ends; its
+// step still moves (`admission/binaryCommandReachability.ts`).
+const withholdRefusedStop = (dev: SteppedPlanDevice, desiredOn: boolean | null): boolean | null => (
+  desiredOn === false && isWaitingAfterRefusal(dev) ? null : desiredOn
+);
 
 const resolveDesiredOn = (
   dev: SteppedPlanDevice,
