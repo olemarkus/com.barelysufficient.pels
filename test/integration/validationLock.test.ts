@@ -343,3 +343,95 @@ describe('machine-wide validation lock', () => {
     })).resolves.toBe(0);
   });
 });
+
+describe('shared validation slice', () => {
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Fake systemctl and systemd-run on PATH record each call. The fake
+  // systemd-run runs whatever follows `--`, so the locked command still runs.
+  const fakeSystemd = (systemctlExit: number) => {
+    const dir = makeTempDir();
+    const bin = path.join(dir, 'bin');
+    const callLog = path.join(dir, 'calls.log');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'systemctl'), [
+      '#!/bin/sh',
+      `echo "systemctl $*" >> ${JSON.stringify(callLog)}`,
+      `exit ${systemctlExit}`,
+    ].join('\n'), { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'systemd-run'), [
+      '#!/bin/sh',
+      `echo "systemd-run $*" >> ${JSON.stringify(callLog)}`,
+      'while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done',
+      'shift',
+      'exec "$@"',
+    ].join('\n'), { mode: 0o755 });
+    const readCalls = (): string[] => (
+      fs.existsSync(callLog) ? fs.readFileSync(callLog, 'utf8').trim().split('\n') : []
+    );
+    return { dir, readCalls, PATH: `${bin}:${process.env.PATH ?? ''}` };
+  };
+
+  it.each(['test', 'checks'] as const)('caps the %s lane inside the shared slice', async (lane) => {
+    const fake = fakeSystemd(0);
+    const code = await runWithValidationLock({
+      label: lane,
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      env: { PATH: fake.PATH },
+      lockPath: path.join(fake.dir, `${lane}.lock`),
+      lane,
+      tmpRoot: path.join(fake.dir, 'tmp-root'),
+    });
+
+    expect(code).toBe(0);
+    const calls = fake.readCalls();
+    expect(calls[0]).toBe(
+      'systemctl --user set-property --runtime pels-validation.slice '
+      + 'MemoryHigh=3G MemoryMax=4G MemorySwapMax=512M CPUWeight=20',
+    );
+    const workload = calls.filter((call) => call.startsWith('systemd-run') && call.includes(' flock '));
+    expect(workload).toHaveLength(1);
+    expect(workload[0]).toContain('--scope');
+    expect(workload[0]).toContain('--slice=pels-validation.slice');
+  });
+
+  it('runs the command without a scope when the slice cannot be set up', async () => {
+    const fake = fakeSystemd(1);
+    const code = await runWithValidationLock({
+      label: 'no-slice',
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      env: { PATH: fake.PATH },
+      lockPath: path.join(fake.dir, 'validation.lock'),
+      tmpRoot: path.join(fake.dir, 'tmp-root'),
+    });
+
+    expect(code).toBe(0);
+    expect(fake.readCalls()).toEqual([
+      expect.stringMatching(/^systemctl --user set-property --runtime pels-validation\.slice /u),
+    ]);
+  });
+
+  it.each([
+    ['CI', { CI: '1' }],
+    ['PELS_VALIDATION_SCOPE=0', { PELS_VALIDATION_SCOPE: '0' }],
+  ])('touches no systemd unit under %s', async (_name, extraEnv) => {
+    const fake = fakeSystemd(0);
+    const code = await runWithValidationLock({
+      label: 'unscoped',
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      env: { PATH: fake.PATH, ...extraEnv },
+      lockPath: path.join(fake.dir, 'validation.lock'),
+      tmpRoot: path.join(fake.dir, 'tmp-root'),
+    });
+
+    expect(code).toBe(0);
+    expect(fake.readCalls()).toEqual([]);
+  });
+});
