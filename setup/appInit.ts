@@ -34,6 +34,5 @@ export { createPriceCoordinator, createPriceFlowTagPublisher } from './appInit/p
 export { registerAppFlowCards } from './appInit/registerAppFlowCards';
 export { toPlanDevice } from './appInit/toPlanDevice';
 
-export {
-  bindMainDischargeHold, createDeyeDischargeHold, type MainDischargeHold,
-} from './appInit/createDeyeDischargeHold';
+export { createDeyeDischargeHold } from './appInit/createDeyeDischargeHold';
+export { bindMainDischargeHold, type MainDischargeHold } from '../lib/executor/mainDischargeHold';
