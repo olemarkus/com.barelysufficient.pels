@@ -2,7 +2,7 @@ import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces
 import type {
   DeferredDecorationBundle, DeferredDecorationInput,
 } from '../../packages/planner-types/src/deferredDecoration';
-import type { ContinuousBatteryEvHold } from '../battery/continuousBatteryEvHold';
+import type { ContinuousBatteryEvHold, EvChargingCycleEvidence } from '../battery/continuousBatteryEvHold';
 import type { DeferredObjectiveDecorationController } from '../objectives/deferredObjectives/decorationController';
 import { isObservedEvCharging } from '../observer/evChargingObservation';
 
@@ -13,10 +13,8 @@ export function bindBatteryEvHoldDecoration(
   readHomeDevices: () => readonly DeviceSurfaces[],
 ): (input: DeferredDecorationInput, meterMeasured: boolean) => DeferredDecorationBundle {
   return (input, meterMeasured) => {
-    const charging = meterMeasured && readHomeDevices().some(isObservedEvCharging);
-    const evidence = meterMeasured ? observedEvidence(charging) : 'unmeasured';
-    return objectives.decorate(input, (devices, booked) => battery.resolve(devices, booked, evidence, input.nowTs));
+    let evidence: EvChargingCycleEvidence = 'unmeasured';
+    if (meterMeasured) evidence = readHomeDevices().some(isObservedEvCharging) ? 'charging' : 'quiet';
+    return objectives.decorate(input, (devices, booking) => battery.resolve(devices, booking, evidence, input.nowTs));
   };
 }
-
-const observedEvidence = (charging: boolean): 'charging' | 'quiet' => charging ? 'charging' : 'quiet';

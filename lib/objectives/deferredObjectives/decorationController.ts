@@ -4,7 +4,10 @@ import type {
   DeferredDecorationInput,
   DeferredHoldCause,
   ChargingPhaseTaskRequirement,
+  EvTaskBooking,
+  ResolveEvBatteryStrategy,
 } from '../../../packages/planner-types/src/deferredDecoration';
+import type { StorageDischargeObservation } from '../../../packages/planner-types/src/storageDischarge';
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import { addPerfDuration } from '../../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../../utils/opRssTracker';
@@ -30,7 +33,6 @@ import { getDebugEmitter } from '../../logging/logger';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import type { ChargingPhaseEnvelope } from '../../../packages/planner-types/src/chargingPhases';
 
-import { hasStorageInput } from '../../ports/storagePlanInput';
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 
 const BATTERY_DISCHARGE_DEADBAND_W = 500;
@@ -42,6 +44,31 @@ type TaskIntervalClaim = {
   taskSignature: string;
   startsAtMs: number;
   endsAtMs: number;
+};
+
+/**
+ * Whether the task lets its charger run this cycle, so battery discharge can pause
+ * it: a booked interval, or a released one where the charger follows solar surplus.
+ */
+const chargerMayRun = (decision: DeferredAdmissionDecision, device: PlanInputDevice): boolean => (
+  decision.kind === 'planned'
+  || (decision.kind === 'idle' && decision.holdCause === 'cheaper_hours' && followsSurplusWhileWaiting(device))
+);
+
+/**
+ * Whether the home's batteries discharge more than the deadband, leaving out
+ * reserved discharge and every battery whose scheduled discharge stops for EV
+ * charging: those stop for the car, so they never pause it.
+ */
+const batteryDischargeExceedsDeadband = (
+  observations: ReadonlyMap<string, StorageDischargeObservation>, dischargeStopsForEv: ReadonlySet<string>,
+): boolean => {
+  let dischargeW = 0;
+  for (const [id, observation] of observations) {
+    if (observation.heldDischarge !== 'releasable' || dischargeStopsForEv.has(id)) continue;
+    dischargeW += observation.dischargeW;
+  }
+  return dischargeW > BATTERY_DISCHARGE_DEADBAND_W;
 };
 
 const isCurrentClaim = (claim: TaskIntervalClaim | undefined, signature: string, nowMs: number):
@@ -93,8 +120,7 @@ export class DeferredObjectiveDecorationController {
 
   public decorate(
     input: DeferredDecorationInput,
-    resolveBatteryStrategy: (devices: PlanInputDevice[], bookedEvTask: boolean) => PlanInputDevice[]
-      = devices => devices,
+    resolveBatteryStrategy: ResolveEvBatteryStrategy,
   ): DeferredDecorationBundle {
     const { devices, dailyBudgetSnapshot, nowTs } = input;
     const settings = this.getDeferredObjectiveSettings();
@@ -106,11 +132,16 @@ export class DeferredObjectiveDecorationController {
     // `resolveCommittedHours`) to decorate the device inputs — reading is free
     // every cycle; only the write rides the clock. See the carve-out note.
     const admitted = this.withoutSuspendedDevices(applyDeferredObjectiveAdmission(evaluations, devices));
-    const bookedEvTask = devices.some(device => isEvDevice(device) && admitted.get(device.id)?.kind === 'planned');
-    const effectiveDevices = resolveBatteryStrategy(devices, bookedEvTask);
-    const effectiveInput = { ...input, devices: effectiveDevices };
-    const decisions = this.applyBatteryDischargePauses(admitted, reports, effectiveInput, settings);
-    const admission = applyDeferredAdmissionToInput(effectiveDevices, decisions);
+    const evTaskBooking: EvTaskBooking = devices
+      .some(device => isEvDevice(device) && admitted.get(device.id)?.kind === 'planned') ? 'booked' : 'not_booked';
+    const battery = resolveBatteryStrategy(devices, evTaskBooking);
+    const homeBatteryDischarging = batteryDischargeExceedsDeadband(
+      input.storageDischargeObservations, battery.dischargeStopsForEv,
+    );
+    const decisions = this.applyBatteryDischargePauses(
+      admitted, reports, battery.devices, homeBatteryDischarging, settings, nowTs,
+    );
+    const admission = applyDeferredAdmissionToInput(battery.devices, decisions);
     this.latestCycles = recordCycles(reports, decisions, nowTs, this.latestCycles);
     this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs);
     return {
@@ -123,22 +154,10 @@ export class DeferredObjectiveDecorationController {
       deferredReleaseIntentByDeviceId: buildDeferredReleaseIntents(decisions),
       admittedDeviceIds: resolveAdmittedDeviceIds(decisions, devices),
       drivingDeviceIds: buildDeferredDemandDeviceIds(decisions),
-      ...(bookedEvTask ? { bookedEvTask: true as const } : {}),
+      evTaskBooking,
       lentAuthorityDeviceIds: admission.lentAuthorityDeviceIds,
       externalOffHoldLiftedDeviceIds: admission.externalOffHoldLiftedDeviceIds,
     };
-  }
-
-  /** Do not pause for discharge the battery strategy is already asking to stop. */
-  private batteryDischargeExceedsDeadband(input: DeferredDecorationInput): boolean {
-    const held = new Set(input.devices.filter(device => hasStorageInput(device)
-      && device.storage.reading === 'observed' && device.storage.continuousPlan?.reason === 'hold_for_ev')
-      .map(({ id }) => id));
-    let dischargeW = 0;
-    for (const [id, observation] of input.storageDischargeObservations) {
-      if (observation.heldDischarge === 'releasable' && !held.has(id)) dischargeW += observation.dischargeW;
-    }
-    return dischargeW > BATTERY_DISCHARGE_DEADBAND_W;
   }
 
   private findProtectedCharger(devices: PlanInputDevice[], deviceId: string): PlanInputDevice | undefined {
@@ -149,33 +168,30 @@ export class DeferredObjectiveDecorationController {
   private applyBatteryDischargePauses(
     decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
     reports: readonly TaskEvaluationReport[],
-    input: DeferredDecorationInput,
+    devices: PlanInputDevice[],
+    homeBatteryDischarging: boolean,
     settings: DeferredObjectiveRoster | undefined,
+    nowTs: number,
   ): ReadonlyMap<string, DeferredAdmissionDecision> {
-    const { devices, nowTs } = input;
     const pauses = new Map<string, TaskIntervalClaim>();
     const result = new Map(decisions);
-    let discharging: boolean | undefined;
     for (const { evaluation } of reports) {
       const { deviceId } = evaluation;
       const device = this.findProtectedCharger(devices, deviceId);
       const task = settings?.objectivesByDeviceId[deviceId];
       const decision = decisions.get(deviceId);
       if (!device || !task || !decision) continue;
-      // A released interval leaves a surplus follower to its own posture.
-      const canRun = decision.kind === 'planned';
+      const mayRun = chargerMayRun(decision, device);
       const signature = buildObjectiveSignatureForEntry(task, 'unknown');
       const prior = this.batteryPauses.get(deviceId);
       if (isCurrentClaim(prior, signature, nowTs)) {
         pauses.set(deviceId, prior);
-      } else if (canRun) {
-        discharging ??= this.batteryDischargeExceedsDeadband(input);
-        if (!discharging) continue;
+      } else if (mayRun && homeBatteryDischarging) {
         pauses.set(deviceId, {
           taskSignature: signature, startsAtMs: nowTs, endsAtMs: getBatteryPauseEnd(evaluation, nowTs),
         });
       }
-      if (canRun && pauses.has(deviceId)) result.set(deviceId, buildBatteryDischargePause(device));
+      if (mayRun && pauses.has(deviceId)) result.set(deviceId, buildBatteryDischargePause(device));
     }
     this.batteryPauses = pauses;
     return result;

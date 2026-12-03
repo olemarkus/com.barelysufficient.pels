@@ -15,7 +15,9 @@ describe('continuous battery EV hold', () => {
       scheduledBattery('grid', { ...supply, reason: 'charge_grid', setpointW: 2000 }),
       scheduledBattery('solar', { reason: 'store_solar', setpointW: 1000, validUntilMs: 120_000 }),
     ];
-    const result = owner.resolve(devices, true, 'quiet', 0);
+    const booked = owner.resolve(devices, 'booked', 'quiet', 0);
+    const result = booked.devices;
+    expect(booked.dischargeStopsForEv).toEqual(new Set(['supply', 'export']));
     expect(result[0]).toMatchObject({
       storage: { signedPowerW: -2000, continuousPlan: { reason: 'hold_for_ev', setpointW: 0, storesSurplus: true } },
     });
@@ -25,29 +27,32 @@ describe('continuous battery EV hold', () => {
     expect(result.slice(2)).toEqual(devices.slice(2));
     expect(devices[0].storage.continuousPlan).toBe(supply);
     expect(devices[1].storage.continuousPlan).toBe(exportEnergy);
-    expect(owner.resolve(devices, false, 'quiet', 1)).toBe(devices);
+    // Without a booking or charging, no hold applies, and the same batteries still stop for EV charging.
+    const unbooked = owner.resolve(devices, 'not_booked', 'quiet', 1);
+    expect(unbooked.devices).toBe(devices);
+    expect(unbooked.dischargeStopsForEv).toEqual(new Set(['supply', 'export']));
   });
 
   it('bridges interruptions for 30 seconds from the first measured quiet cycle', () => {
     const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
     const devices = [scheduledBattery('battery', supply)];
-    expect(owner.resolve(devices, false, 'charging', 0)).not.toBe(devices);
-    expect(owner.resolve(devices, false, 'unmeasured', 1000)).toBe(devices);
-    expect(owner.resolve(devices, true, 'unmeasured', 2000)).not.toBe(devices);
-    expect(owner.resolve(devices, false, 'quiet', 5000)).not.toBe(devices);
-    expect(owner.resolve(devices, false, 'quiet', 34_999)).not.toBe(devices);
-    expect(owner.resolve(devices, false, 'quiet', 35_000)).toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'charging', 0).devices).not.toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'unmeasured', 1000).devices).toBe(devices);
+    expect(owner.resolve(devices, 'booked', 'unmeasured', 2000).devices).not.toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'quiet', 5000).devices).not.toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'quiet', 34_999).devices).not.toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'quiet', 35_000).devices).toBe(devices);
 
-    expect(owner.resolve(devices, false, 'charging', 40_000)).not.toBe(devices);
-    expect(owner.resolve(devices, false, 'quiet', 41_000)).not.toBe(devices);
-    expect(owner.resolve(devices, false, 'charging', 51_000)).not.toBe(devices);
-    expect(owner.resolve(devices, false, 'quiet', 80_000)).not.toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'charging', 40_000).devices).not.toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'quiet', 41_000).devices).not.toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'charging', 51_000).devices).not.toBe(devices);
+    expect(owner.resolve(devices, 'not_booked', 'quiet', 80_000).devices).not.toBe(devices);
   });
 
   it('does not start a grace period without an opted-in battery with a current strategy', () => {
     const owner = new ContinuousBatteryEvHold(id => scheduledBatteryRead(id !== 'opt-out'));
     const devices = [scheduledBattery('opt-in', supply)];
-    owner.resolve([scheduledBattery('opt-out', supply)], false, 'charging', 0);
-    expect(owner.resolve(devices, false, 'quiet', 1000)).toBe(devices);
+    owner.resolve([scheduledBattery('opt-out', supply)], 'not_booked', 'charging', 0);
+    expect(owner.resolve(devices, 'not_booked', 'quiet', 1000).devices).toBe(devices);
   });
 });

@@ -28,6 +28,7 @@ export function buildIdentityDecorationBundle(devices: PlanInputDevice[]): Defer
     deferredReleaseIntentByDeviceId: {},
     admittedDeviceIds: new Set<string>(),
     drivingDeviceIds: new Set<string>(),
+    evTaskBooking: 'not_booked',
     lentAuthorityDeviceIds: new Set<string>(),
     externalOffHoldLiftedDeviceIds: new Set<string>(),
   };

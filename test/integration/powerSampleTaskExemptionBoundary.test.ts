@@ -1,3 +1,4 @@
+import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -105,7 +106,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
       vi.setSystemTime(Date.now() + decisionDelayMs);
       controller.decorate({
         storageDischargeObservations: new Map(), devices: [device], dailyBudgetSnapshot: null, nowTs: Date.now(),
-      });
+      }, noBatteryEvStrategy);
       // The budget owner can update tracker state while deciding. Accounting
       // must patch the latest state, not overwrite that update with its old copy.
       tracker = { ...tracker, hourlyBudgets: { [HOUR_KEY]: 9.5 } };
