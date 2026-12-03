@@ -341,28 +341,73 @@ describe('an on/off load on an external temperature sensor', () => {
 });
 
 describe('a virtual thermostat write whose relay switch got no answer', () => {
-  it('confirms the write with its own transaction id when the switch lands late, never as a switch from elsewhere', async () => {
-    const relayAnswers: Array<() => Promise<void>> = [
-      async () => { throw new HomeyRequestTimeoutError('PUT', 'onoff'); },
-    ];
-    const sentIds: string[] = [];
-    const owner = new ExternalTemperatureSensors(
+  type RelayAnswer = (transactionId: string, owner: ExternalTemperatureSensors) => Promise<void>;
+  const timeout: RelayAnswer = async () => { throw new HomeyRequestTimeoutError('PUT', 'onoff'); };
+  const build = (answers: RelayAnswer[], room = 19) => {
+    const sent: Array<{ on: boolean; transactionId: string }> = [];
+    const forwarded: Array<{ capabilityId: string; value: unknown; transactionId: string | undefined }> = [];
+    const owner: ExternalTemperatureSensors = new ExternalTemperatureSensors(
       { deviceTemperatureSources: { relay: 'sensor' } },
       createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE)),
-      async (_deviceId, _on, transactionId) => { sentIds.push(transactionId); await (relayAnswers.shift() ?? (async () => {}))(); },
+      async (_deviceId, on, transactionId) => {
+        sent.push({ on, transactionId });
+        await (answers.shift() ?? (async () => {}))(transactionId, owner);
+      },
       undefined,
       getLogger('devices'),
     );
-    const forwarded: Array<{ capabilityId: string; value: unknown; transactionId: string | undefined }> = [];
     owner.connect(() => {}, (_deviceId, capabilityId, value, transactionId) => {
-      forwarded.push({ capabilityId, value, transactionId });
+      if (capabilityId === 'onoff' || capabilityId === 'target_temperature') {
+        forwarded.push({ capabilityId, value, transactionId });
+      }
     });
-    owner.readDevices([heating(), sensor(19)]);
+    owner.readDevices([heating(), sensor(room)]);
+    return { owner, sent, forwarded };
+  };
 
+  it('confirms the write with its own transaction id when the switch lands late, never as a switch from elsewhere', async () => {
+    const { owner, sent, forwarded } = build([timeout]);
     await expect(owner.write('relay', 'onoff', false, 'pels-stop')).rejects.toThrow('timed out');
     expect(forwarded).toEqual([]);
-
-    owner.handleCapabilityUpdate('relay', 'onoff', false, sentIds[0]);
+    owner.handleCapabilityUpdate('relay', 'onoff', false, sent[0].transactionId);
     expect(forwarded).toEqual([{ capabilityId: 'onoff', value: false, transactionId: 'pels-stop' }]);
+  });
+
+  it('takes the write when Homey echoes the switch before the request times out', async () => {
+    const built = build([async (transactionId, owner) => {
+      owner.handleCapabilityUpdate('relay', 'onoff', false, transactionId);
+      await timeout(transactionId, owner);
+    }]);
+    await built.owner.write('relay', 'onoff', false, 'pels-stop');
+    expect(built.forwarded).toEqual([{ capabilityId: 'onoff', value: false, transactionId: 'pels-stop' }]);
+    expect(built.sent).toHaveLength(1);
+  });
+
+  it('lands every write that shared the unanswered switch, each with its own echo', async () => {
+    let failSwitch: ((error: Error) => void) | undefined;
+    const { owner, sent, forwarded } = build([() => new Promise<void>((_resolve, reject) => { failSwitch = reject; })]);
+    const setback = owner.write('relay', 'target_temperature', 18, 'pels-setback');
+    const stop = owner.write('relay', 'onoff', false, 'pels-stop');
+    failSwitch?.(new HomeyRequestTimeoutError('PUT', 'onoff'));
+    await expect(setback).rejects.toThrow('timed out');
+    await expect(stop).rejects.toThrow('timed out');
+    expect(sent).toHaveLength(1);
+    owner.handleCapabilityUpdate('relay', 'onoff', false, sent[0].transactionId);
+    expect(forwarded).toEqual([
+      { capabilityId: 'target_temperature', value: 18, transactionId: 'pels-setback' },
+      { capabilityId: 'onoff', value: false, transactionId: 'pels-stop' },
+    ]);
+  });
+
+  it('follows the readings that came while an unanswered switch was waited for', async () => {
+    let failSwitch: ((error: Error) => void) | undefined;
+    const { owner, sent } = build([() => new Promise<void>((_resolve, reject) => { failSwitch = reject; })], 20);
+    const raise = owner.write('relay', 'target_temperature', 18, 'pels-setback');
+    // The room passes the target the thermostat still holds while the setback waits.
+    owner.handleCapabilityUpdate('sensor', 'measure_temperature', 22, undefined);
+    expect(sent).toHaveLength(1);
+    failSwitch?.(new HomeyRequestTimeoutError('PUT', 'onoff'));
+    await expect(raise).rejects.toThrow('timed out');
+    expect(sent.map(({ on }) => on)).toEqual([false, false]);
   });
 });
