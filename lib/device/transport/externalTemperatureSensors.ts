@@ -61,8 +61,8 @@ export class ExternalTemperatureSensors {
   private readonly states: Map<string, VirtualThermostatState>;
   private readonly sensors = new Map<string, SensorRead>();
   private readonly relays = new Map<string, RelayRead>();
-  /** The relay switch this owner sent and has not seen answered, by device. */
-  private readonly relayWrites = new Map<string, { on: boolean; transactionId: string }>();
+  /** The relay switch this owner sent and has not seen answered, by device, with its answer. */
+  private readonly relayWrites = new Map<string, { on: boolean; transactionId: string; answer: Promise<void> }>();
   /**
    * Every relay switch this owner sent that Homey has not echoed yet, by
    * device. Writes can overlap, and an echo can come after the answer; none of
@@ -72,8 +72,8 @@ export class ExternalTemperatureSensors {
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
   /** When this owner last switched each relay. */
   private readonly lastSwitchAtMs = new Map<string, number>();
-  /** Devices whose thermostat write waits for its relay switch; that write evaluates the loop when answered. */
-  private readonly thermostatWrites = new Set<string>();
+  /** Thermostat writes waiting for their relay switch, by device; the last to finish evaluates the loop. */
+  private readonly thermostatWrites = new Map<string, number>();
   private forward: { device: (device: HomeyDeviceLike) => void; capability: CapabilityUpdateCallback } | undefined;
 
   constructor(
@@ -221,19 +221,39 @@ export class ExternalTemperatureSensors {
   async write(deviceId: string, capabilityId: string, value: unknown, transactionId: string): Promise<void> {
     const next = writtenState(this.stateFor(deviceId), capabilityId, value, Date.now());
     const relaySwitch = this.relaySwitchFor(deviceId, next);
-    if (relaySwitch !== undefined) {
-      this.thermostatWrites.add(deviceId);
-      try {
-        await this.switchRelay(deviceId, relaySwitch);
-      } finally {
-        this.thermostatWrites.delete(deviceId);
-      }
-    }
-    this.save(deviceId, next);
+    // A switch already on its way to what this write needs carries the write's answer too.
+    const answer = relaySwitch === undefined
+      ? this.relayWrites.get(deviceId)?.answer : this.switchRelay(deviceId, relaySwitch);
+    if (answer) await this.awaitRelayAnswer(deviceId, answer);
+    // Only what was written changes: a switch from elsewhere during the wait stands.
+    const written = writtenState(this.stateFor(deviceId), capabilityId, value, Date.now());
+    this.save(deviceId, written);
     // Homey echoes a write before it answers it, and the echo is how transport confirms it.
     await Promise.resolve();
-    this.forward?.capability(deviceId, capabilityId, capabilityId === 'onoff' ? next.on : next.targetC, transactionId);
+    this.forward?.capability(deviceId, capabilityId, capabilityId === 'onoff' ? written.on : written.targetC,
+      transactionId);
     this.evaluate(deviceId);
+  }
+
+  /**
+   * Wait for the relay switch a thermostat write depends on. The loop leaves the
+   * relay to the write meanwhile; when the switch fails, the thermostat keeps
+   * what it held and the loop follows the readings that came during the wait.
+   */
+  private async awaitRelayAnswer(deviceId: string, answer: Promise<void>): Promise<void> {
+    this.thermostatWrites.set(deviceId, (this.thermostatWrites.get(deviceId) ?? 0) + 1);
+    let failure: { error: unknown } | undefined;
+    try {
+      await answer;
+    } catch (error) {
+      failure = { error };
+    }
+    const waiting = (this.thermostatWrites.get(deviceId) ?? 1) - 1;
+    if (waiting > 0) this.thermostatWrites.set(deviceId, waiting);
+    else this.thermostatWrites.delete(deviceId);
+    if (!failure) return;
+    this.evaluate(deviceId);
+    throw failure.error;
   }
 
   private handleRelayReport(
@@ -395,15 +415,21 @@ export class ExternalTemperatureSensors {
   }
 
   /** Send one relay switch; it answers with the relay's answer. */
-  private async switchRelay(deviceId: string, desired: boolean): Promise<void> {
+  private switchRelay(deviceId: string, desired: boolean): Promise<void> {
     const transactionId = `pels-${randomUUID()}`;
     const nowMs = Date.now();
     this.lastSwitchAtMs.set(deviceId, nowMs);
-    this.relayWrites.set(deviceId, { on: desired, transactionId });
     this.unechoedWrites.set(deviceId, [
       ...(this.unechoedWrites.get(deviceId) ?? []).filter((write) => nowMs - write.sentAtMs < ECHO_WAIT_MS),
       { transactionId, sentAtMs: nowMs },
     ]);
+    const pending = { on: desired, transactionId, answer: Promise.resolve() };
+    this.relayWrites.set(deviceId, pending);
+    pending.answer = this.sendRelaySwitch(deviceId, desired, transactionId);
+    return pending.answer;
+  }
+
+  private async sendRelaySwitch(deviceId: string, desired: boolean, transactionId: string): Promise<void> {
     try {
       await this.writeRelay(deviceId, desired, transactionId);
     } catch (error) {

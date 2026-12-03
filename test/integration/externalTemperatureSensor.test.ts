@@ -138,6 +138,49 @@ describe('an on/off load on an external temperature sensor', () => {
     expect(relayWrites()).toEqual([]);
   });
 
+  it('answers a stop with the refusal of the loop\'s own switch off that was already on its way', async () => {
+    let refuse: ((error: Error) => void) | undefined;
+    const transport = await start([heating(), sensor(19)]);
+    put.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { refuse = reject; }));
+    await emitCapability('sensor', 'measure_temperature', 21.5);
+    expect(relayWrites()).toEqual([false]);
+    const stop = transport.setCapability('relay', 'onoff', false);
+    refuse?.(new HomeyHttpStatusError(400, 'Switching off is disabled'));
+    await expect(stop).rejects.toThrow('Switching off is disabled');
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
+    // The thermostat is still on and the room is past its target, so the loop's own band switch tries again.
+    expect(relayWrites()).toEqual([false, false]);
+  });
+
+  it('keeps a switch from elsewhere that came while a new target waited for the relay', async () => {
+    let answer: (() => void) | undefined;
+    const transport = await start([heating(), sensor(22)]);
+    expect(relayWrites()).toEqual([false]);
+    put.mockImplementationOnce(() => new Promise<void>((resolve) => { answer = resolve; }));
+    const raise = transport.setCapability('relay', 'target_temperature', 23);
+    await emitCapability('relay', 'onoff', false, 'wall-switch');
+    answer?.();
+    await raise;
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({
+      binaryControl: { on: false }, temperature: { target: { value: 23 } },
+    });
+    expect(relayWrites()).toEqual([false, true, false]);
+  });
+
+  it('follows readings that came while a refused setback waited for the relay', async () => {
+    let refuse: ((error: Error) => void) | undefined;
+    const transport = await start([heating(), sensor(20)]);
+    put.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { refuse = reject; }));
+    const setback = transport.setCapability('relay', 'target_temperature', 18);
+    await emitCapability('sensor', 'measure_temperature', 22);
+    expect(relayWrites()).toEqual([false]);
+    refuse?.(new HomeyHttpStatusError(500, 'Relay unreachable'));
+    await expect(setback).rejects.toThrow('Relay unreachable');
+    // The thermostat keeps 21 °C, and the room is past it: the loop switches off on its own.
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ temperature: { target: { value: 21 } } });
+    expect(relayWrites()).toEqual([false, false]);
+  });
+
   it('turns the thermostat off and on with the relay when it is switched elsewhere', async () => {
     const transport = await start([heating(), sensor(19)]);
     await emitCapability('relay', 'onoff', false);
