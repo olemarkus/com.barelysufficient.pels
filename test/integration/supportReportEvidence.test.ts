@@ -1099,7 +1099,7 @@ describe('device support request evidence', () => {
       expect(JSON.stringify(inventory)).not.toMatch(/private-token|ipAddress|10\.0\.0\.1|192\.0\.2|nested|energy_value_on/);
     });
 
-    it('captures installed app versions and reported battery firmware without unrelated metadata', async () => {
+    it('captures every installed app version and reported battery firmware without unrelated metadata', async () => {
       const sigenergy = {
         ...relay, id: 'battery', ownerUri: 'homey:app:com.sigenergy', driverId: 'homey:app:com.sigenergy:battery',
         capabilities: ['firmware'], capabilitiesObj: { firmware: { value: 'V100R001C00SPC117' } },
@@ -1116,7 +1116,7 @@ describe('device support request evidence', () => {
       const body = {
         'com.sigenergy': { id: 'com.sigenergy', version: '0.9.0', settings: { privateSetting: 'secret' } },
         'com.zinvolt': { id: 'com.zinvolt', version: '1.2.1' },
-        'com.unrelated': { id: 'com.unrelated', version: '1.2.3' },
+        'com.flowtools': { id: 'com.flowtools', version: '1.2.3' },
         'com.knx': { id: 'com.knx', version: 'not a version' },
       };
       const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
@@ -1133,6 +1133,7 @@ describe('device support request evidence', () => {
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(String(fetch.mock.calls[0]?.[0])).toBe('http://127.0.0.1:1234/api/manager/apps/app/');
         expect(values(report, 'Installed Homey app versions')).toEqual({ apps: [
+          { ownerUri: 'homey:app:com.flowtools', version: '1.2.3' },
           { ownerUri: 'homey:app:com.sigenergy', version: '0.9.0' },
           { ownerUri: 'homey:app:com.zinvolt', version: '1.2.1' },
         ] });
@@ -1142,7 +1143,7 @@ describe('device support request evidence', () => {
           { firmwareVersions: { battery: 'V100R001C00SPC115' } },
           { id: relay.id },
         ] });
-        expect(JSON.stringify(report)).not.toMatch(/secret|com\.unrelated|firmware_ems|batteryModules/);
+        expect(JSON.stringify(report)).not.toMatch(/secret|not a version|firmware_ems|batteryModules/);
       } finally {
         fetch.mockRestore();
       }

@@ -590,7 +590,7 @@ export class SupportReportEvidenceSource {
       ...readPriceSections(host, capturedAtMs),
       readHomeyDevicesSection(host, request.subject, inventory, capturedAtMs),
       readSection(INSTALLED_APP_VERSIONS_TITLE, () => (
-        installedVersions ? reportInstalledAppVersions(inventory, installedVersions) : null
+        installedVersions ? reportInstalledAppVersions(installedVersions) : null
       )),
       ...appMemory,
     ];
