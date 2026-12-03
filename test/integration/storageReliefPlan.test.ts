@@ -7,7 +7,7 @@ import { storageDischargeObservationsFixture } from '../helpers/storageSurplusFi
 // in that order, and without a usable battery the shed is exactly what it is
 // today. Drives the real `PlanBuilder` end to end; only its outward seams are
 // fixtures.
-import type { DeferredDecorationInput } from '../../packages/planner-types/src/deferredDecoration';
+import type { DeferredDecorationInput, EvTaskBooking } from '../../packages/planner-types/src/deferredDecoration';
 import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
@@ -236,12 +236,15 @@ const buildHarness = (scenario: Scenario) => {
   } as const;
   const getStorageDischargeObservations = vi.fn(() => storageDischargeObservationsFixture(observedDevices));
   const evHold = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
-  const decorateDeferredObjectives = vi.fn(({ devices, nowTs }: DeferredDecorationInput) => ({
-    ...buildIdentityDecorationBundle(evHold.resolve(devices, scenario.evTaskIsDriving?.() === true, 'quiet', nowTs)),
+  const decorateDeferredObjectives = vi.fn(({ devices, nowTs }: DeferredDecorationInput) => {
+    const booking: EvTaskBooking = scenario.evTaskIsDriving?.() === true ? 'booked' : 'not_booked';
+    return {
+    ...buildIdentityDecorationBundle(evHold.resolve(devices, booking, 'quiet', nowTs).devices),
     // The battery-discharge pause takes a booked charger out of the driving set.
     drivingDeviceIds: new Set(scenario.evTaskIsDriving?.() && !scenario.evTaskPaused ? ['ev'] : []),
-    ...(scenario.evTaskIsDriving?.() ? { bookedEvTask: true as const } : {}),
-  }));
+    evTaskBooking: booking,
+  };
+  });
   const builder = new PlanBuilder({
     ...planBuilderWiring(),
     decorateDeferredObjectives,

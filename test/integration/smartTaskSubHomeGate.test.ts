@@ -1,3 +1,4 @@
+import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -843,7 +844,7 @@ describe('decoration controller: resolveDeviceExclusion dep threading', () => {
       storageDischargeObservations: new Map(), devices: [buildHeaterDevice()],
       dailyBudgetSnapshot: null,
       nowTs: NOW_MS,
-    });
+    }, noBatteryEvStrategy);
     expect(resolveDeviceExclusion).toHaveBeenCalledWith('heater-sub');
     expect(bundle.admittedDeviceIds.has('heater-sub')).toBe(false);
     expect(bundle.forceShedSet.size).toBe(0);

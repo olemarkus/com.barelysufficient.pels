@@ -1,3 +1,4 @@
+import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
@@ -233,7 +234,7 @@ const buildBuilder = (rescue?: DeferredObjectiveRescuePermissions, hoursInDay = 
     getDailyBudgetSnapshot: () => buildDailyBudgetSnapshot(hoursInDay),
     decorateDeferredObjectives: (input) => {
       committedPlanning.settle(input, buildSettings(rescue));
-      return deferredController.decorate(input);
+      return deferredController.decorate(input, noBatteryEvStrategy);
     },
   }, createPlanEngineState());
 };

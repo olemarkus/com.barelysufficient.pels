@@ -1,4 +1,5 @@
 import type { PlannedContinuousBatteryRead } from '../../packages/contracts/src/continuousBatteryPlan';
+import type { ResolveEvBatteryStrategy } from '../../packages/planner-types/src/deferredDecoration';
 import type { ContinuousStoragePlan } from '../../packages/planner-types/src/planInputDevice';
 import { DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
 import { buildPlanInputDevice } from '../utils/planTestUtils';
@@ -26,3 +27,6 @@ export const scheduledBattery = (id: string, continuousPlan: ContinuousStoragePl
     powerLimitControl: true,
   },
 });
+
+/** A home with no battery EV strategy: the plan input passes through and no battery stops for EV charging. */
+export const noBatteryEvStrategy: ResolveEvBatteryStrategy = (devices) => ({ devices, dischargeStopsForEv: new Set() });

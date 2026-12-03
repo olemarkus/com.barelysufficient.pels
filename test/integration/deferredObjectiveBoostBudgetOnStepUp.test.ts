@@ -1,3 +1,4 @@
+import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
@@ -316,7 +317,7 @@ const runCycleAtHour = async (hour: number): Promise<CycleResult> => {
     getPowerTracker: () => powerTracker,
     // Daily budget ON: the per-hour budget slice is the binding soft limit.
     getDailyBudgetSnapshot: () => buildDailyBudgetSnapshot(nowMs),
-    decorateDeferredObjectives: (input) => deferredController.decorate(input),
+    decorateDeferredObjectives: (input) => deferredController.decorate(input, noBatteryEvStrategy),
   }, state);
 
   const snapshot = await builder.buildDevicePlanSnapshot([

@@ -244,10 +244,10 @@ describe('main fuse phase protection in the planner', () => {
       ...planBuilderWiring(),
       getShedBehavior: () => ({ action: 'set_step' }),
       decorateDeferredObjectives: ({ devices, nowTs }, measured) => ({
-        ...buildIdentityDecorationBundle(evHold.resolve(devices, true, measured ? 'quiet' : 'unmeasured', nowTs)),
+        ...buildIdentityDecorationBundle(evHold.resolve(devices, 'booked', measured ? 'quiet' : 'unmeasured', nowTs).devices),
         admittedDeviceIds: new Set(['ev']),
         drivingDeviceIds: new Set(['ev']),
-        bookedEvTask: true,
+        evTaskBooking: 'booked',
       }),
     };
 
@@ -270,8 +270,8 @@ describe('main fuse phase protection in the planner', () => {
     const wiring: ReturnType<typeof planBuilderWiring> = {
       ...planBuilderWiring(),
       decorateDeferredObjectives: ({ devices, nowTs }) => ({
-        ...buildIdentityDecorationBundle(evHold.resolve(devices, true, 'quiet', nowTs)),
-        bookedEvTask: true,
+        ...buildIdentityDecorationBundle(evHold.resolve(devices, 'booked', 'quiet', nowTs).devices),
+        evTaskBooking: 'booked',
       }),
     };
     const selling = sellingBatteryOn(L1, 0);

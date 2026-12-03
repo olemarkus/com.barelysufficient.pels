@@ -18,6 +18,25 @@ export type ChargingPhaseTaskRequirement = { admissionKw: number; permittedMaxKw
  */
 export type DeferredReleaseIntent = 'binary_restore' | 'binary_release' | 'shed_release';
 
+/** Whether an EV Smart task holds a planned interval this cycle, before any battery pause applies. */
+export type EvTaskBooking = 'booked' | 'not_booked';
+
+/**
+ * The battery owner's EV answer for one decoration cycle (`lib/battery/continuousBatteryEvHold.ts`).
+ *
+ * - `devices`: the plan input with the owner's EV hold applied to the batteries it holds now.
+ * - `dischargeStopsForEv`: every battery set to pause its scheduled discharge for EV
+ *   charging that has a discharge planned now. Its discharge stops for the car, so it
+ *   is never a reason to pause an EV task, whether or not the hold applies this cycle.
+ */
+export type EvBatteryStrategy = {
+  devices: PlanInputDevice[];
+  dischargeStopsForEv: ReadonlySet<string>;
+};
+
+/** Asked once per decoration cycle, after objectives establish the EV booking. */
+export type ResolveEvBatteryStrategy = (devices: PlanInputDevice[], booking: EvTaskBooking) => EvBatteryStrategy;
+
 /**
  * Why a smart task holds its device in an hour it released. `cheaper_hours`: the
  * task still has energy to deliver and waits for the hours it booked.
@@ -88,7 +107,7 @@ export type DeferredDecorationBundle = {
   admittedDeviceIds: ReadonlySet<string>;
   drivingDeviceIds: ReadonlySet<string>;
   /** Deye’s booking-only trigger, captured before the charger pause is applied. */
-  bookedEvTask?: true;
+  evTaskBooking: EvTaskBooking;
   lentAuthorityDeviceIds: ReadonlySet<string>;
   externalOffHoldLiftedDeviceIds: ReadonlySet<string>;
 };

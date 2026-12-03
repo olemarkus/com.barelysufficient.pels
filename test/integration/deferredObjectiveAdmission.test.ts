@@ -1,3 +1,4 @@
+import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
@@ -242,7 +243,7 @@ const buildBuilder = (
     getDailyBudgetSnapshot: () => buildDailyBudgetSnapshot(),
     decorateDeferredObjectives: (input) => {
       committedPlanning.settle(input, buildSettings());
-      return deferredController.decorate(input);
+      return deferredController.decorate(input, noBatteryEvStrategy);
     },
   }, createPlanEngineState());
 };
@@ -397,7 +398,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       getDailyBudgetSnapshot: () => buildDailyBudgetSnapshot(),
       decorateDeferredObjectives: (input) => {
         committedPlanning.settle(input, buildSettings());
-        return deferredController.decorate(input);
+        return deferredController.decorate(input, noBatteryEvStrategy);
       },
     }, createPlanEngineState());
 
@@ -656,7 +657,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       resolveTemperatureSetpoints: fixtureTemperatureSetpoints({ getPriceOptimizationEnabled: () => true }),
       getPowerTracker: () => powerTracker,
       getDailyBudgetSnapshot: () => buildDailyBudgetSnapshot(),
-      decorateDeferredObjectives: (input) => deferredController.decorate(input),
+      decorateDeferredObjectives: (input) => deferredController.decorate(input, noBatteryEvStrategy),
     }, createPlanEngineState());
 
     const snapshot = await builder.buildDevicePlanSnapshot([

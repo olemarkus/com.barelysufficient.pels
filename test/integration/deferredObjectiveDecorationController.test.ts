@@ -1,5 +1,5 @@
 import { ContinuousBatteryEvHold } from '../../lib/battery/continuousBatteryEvHold';
-import { scheduledBattery, scheduledBatteryRead } from '../helpers/batteryEvHoldFixture';
+import { scheduledBattery, scheduledBatteryRead, noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { createCommittedTaskPlanning } from '../helpers/committedTaskPlanning';
@@ -74,7 +74,7 @@ describe('DeferredObjectiveDecorationController', () => {
     const bundle = controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: deadlineAtMs + delayMs,
-    });
+    }, noBatteryEvStrategy);
 
     expect(settings.objectivesByDeviceId.dev.enabled).toBe(true);
     expect(bundle.admittedDevices[0]).toBe(device);
@@ -114,7 +114,7 @@ describe('DeferredObjectiveDecorationController', () => {
     controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [buildDevice()], dailyBudgetSnapshot: null, nowTs: Date.now(),
-    });
+    }, noBatteryEvStrategy);
 
     expect(getDeferredObjectiveSettings).toHaveBeenCalledTimes(1);
   });
@@ -159,7 +159,7 @@ describe('DeferredObjectiveDecorationController', () => {
     controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [buildDevice()], dailyBudgetSnapshot: null, nowTs: Date.now(),
-    });
+    }, noBatteryEvStrategy);
 
     expect(getStallClassification).not.toHaveBeenCalled();
   });
@@ -189,7 +189,7 @@ describe('DeferredObjectiveDecorationController', () => {
 
     const bundle = controller.decorate({
       storageDischargeObservations: new Map(), devices, dailyBudgetSnapshot: null, nowTs: Date.now(),
-    });
+    }, noBatteryEvStrategy);
 
     expect(bundle.admittedDevices).toHaveLength(1);
     expect(bundle.forceShedSet.size).toBe(0);
@@ -234,7 +234,7 @@ describe('DeferredObjectiveDecorationController latest cycle', () => {
     controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [device()], dailyBudgetSnapshot: null, nowTs,
-    });
+    }, noBatteryEvStrategy);
 
     expect(controller.readLatestCycle('dev')).toMatchObject({
       atMs: nowTs, decision: 'inactive', reasonCode: 'objective_missing_price_horizon', trajectory: 'unavailable',
@@ -247,13 +247,13 @@ describe('DeferredObjectiveDecorationController latest cycle', () => {
     controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [device()], dailyBudgetSnapshot: null, nowTs: deadlineAtMs - 60_000,
-    });
+    }, noBatteryEvStrategy);
     expect(controller.readLatestCycle('dev')).toBeDefined();
 
     controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [device()], dailyBudgetSnapshot: null, nowTs: deadlineAtMs,
-    });
+    }, noBatteryEvStrategy);
     expect(controller.readLatestCycle('dev')).toBeUndefined();
   });
 });
@@ -327,14 +327,14 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
         ['unavailable-battery', { dischargeW: 2000, heldDischarge: 'reserved' }],
       ]),
       devices: [device], dailyBudgetSnapshot: null, nowTs,
-    });
+    }, noBatteryEvStrategy);
     expect(at(startMs).drivingDeviceIds.has('dev')).toBe(true);
 
     dischargeW = 600;
     const paused = at(startMs + 1);
     expect(paused.admittedDevices[0].deferredHold).toBe('battery_pause');
     expect(paused.drivingDeviceIds.has('dev')).toBe(false);
-    expect(paused.bookedEvTask).toBe(true);
+    expect(paused.evTaskBooking).toBe('booked');
     expect(paused.deferredReleaseIntentByDeviceId.dev).toBe('binary_release');
     expect(paused.deferredHoldCauseByDeviceId.get('dev')).toBe('battery_discharging');
 
@@ -353,7 +353,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       return controller.decorate({
         storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
         devices: [device, storage], dailyBudgetSnapshot: null, nowTs,
-      }, (devices, booked) => owner.resolve(devices, booked, 'quiet', nowTs));
+      }, (devices, booking) => owner.resolve(devices, booking, 'quiet', nowTs));
     };
 
     const held = decorate(true, startMs);
@@ -375,13 +375,61 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const result = controller.decorate({
       storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
       devices: [device, storage], dailyBudgetSnapshot: null, nowTs: startMs,
-    }, (devices, booked) => owner.resolve(devices, booked, 'quiet', startMs));
+    }, (devices, booking) => owner.resolve(devices, booking, 'quiet', startMs));
 
-    expect(result.bookedEvTask).toBeUndefined();
+    expect(result.evTaskBooking).toBe('not_booked');
     expect(result.admittedDevices[1]).toBe(storage);
     expect(result.admittedDevices[0].deferredHold).toBeUndefined();
     expect(result.admittedDeviceIds.has(device.id)).toBe(false);
     expect(result.forceShedSet.has(device.id)).toBe(false);
+  });
+
+  /*
+   * "Pause when the home battery supplies power", across what the task is doing
+   * and what each battery is set to do. A battery set to pause its scheduled
+   * discharge for EV charging, with a discharge planned now, stops for the car
+   * instead, so its discharge never pauses the task, whether the task has booked
+   * the hour or is following surplus in a released one. Every other discharge
+   * over 500 W pauses both.
+   */
+  describe('battery discharge pause', () => {
+    type TaskPosture = 'booked' | 'released_surplus_follower';
+    type BatterySetup = 'pauses_discharge_for_ev' | 'pause_setting_off' | 'pauses_but_nothing_planned';
+    type Outcome = 'paused' | 'not_paused';
+    const plannedDischarge = {
+      reason: 'supply_house' as const, setpointW: -2000, validUntilMs: startMs + quarterMs, storesSurplus: true,
+    };
+    const nothingPlanned = {
+      reason: 'hold_energy' as const, setpointW: 0, validUntilMs: startMs + quarterMs, storesSurplus: false,
+    };
+    const run = (posture: TaskPosture, setup: BatterySetup, dischargeW: number) => {
+      const battery = scheduledBattery('battery', setup === 'pauses_but_nothing_planned' ? nothingPlanned : plannedDischarge);
+      const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(setup !== 'pause_setting_off'));
+      const { controller, device } = buildExemptController(false, true, [battery], posture === 'released_surplus_follower');
+      const result = controller.decorate({
+        storageDischargeObservations: new Map([['battery', { dischargeW, heldDischarge: 'releasable' }]]),
+        devices: [device, battery], dailyBudgetSnapshot: null, nowTs: startMs,
+      }, (devices, booking) => owner.resolve(devices, booking, 'quiet', startMs));
+      const outcome: Outcome = result.admittedDevices[0].deferredHold === 'battery_pause' ? 'paused' : 'not_paused';
+      return outcome;
+    };
+
+    it.each<[TaskPosture, BatterySetup, Outcome]>([
+      ['booked', 'pauses_discharge_for_ev', 'not_paused'],
+      ['booked', 'pause_setting_off', 'paused'],
+      ['booked', 'pauses_but_nothing_planned', 'paused'],
+      ['released_surplus_follower', 'pauses_discharge_for_ev', 'not_paused'],
+      ['released_surplus_follower', 'pause_setting_off', 'paused'],
+      ['released_surplus_follower', 'pauses_but_nothing_planned', 'paused'],
+    ])('a %s task next to a battery that %s, discharging 2 kW: %s', (posture, setup, expected) => {
+      expect(run(posture, setup, 2000)).toBe(expected);
+    });
+
+    it.each<TaskPosture>(['booked', 'released_surplus_follower'])(
+      'a %s task is not paused by discharge within the 500 W deadband', (posture) => {
+        expect(run(posture, 'pause_setting_off', 500)).toBe('not_paused');
+      },
+    );
   });
 
   it('serves a capacity-off task claim without reevaluating or publishing a plan', () => {
@@ -391,7 +439,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const result = controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: startMs,
-    });
+    }, noBatteryEvStrategy);
     expect(result.admittedDevices[0].budgetExempt).toBe(true);
     const evaluations = buildPriceHorizon.mock.calls.length;
     readRoster.mockClear();
@@ -409,7 +457,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       controller.decorate({
         storageDischargeObservations: new Map(),
         devices: [device], dailyBudgetSnapshot: null, nowTs: startMs,
-      });
+      }, noBatteryEvStrategy);
       expect(controller.readBudgetExemptDeviceIds(startMs + 1)).toEqual(new Set(['dev']));
       if (change === 'clear') delete settings.objectivesByDeviceId.dev;
       if (change === 'disable') settings.objectivesByDeviceId.dev.enabled = false;
@@ -426,7 +474,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const result = controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: startMs,
-    });
+    }, noBatteryEvStrategy);
 
     expect(result.admittedDevices[0]).toBe(device);
     expect(result.admittedDeviceIds.size).toBe(0);
@@ -441,7 +489,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     controller.decorate({
       storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: deadlineAtMs - 60_000,
-    });
+    }, noBatteryEvStrategy);
     expect(controller.readBudgetExemptDeviceIds(deadlineAtMs - 1)).toEqual(new Set(['dev']));
     expect(controller.readBudgetExemptDeviceIds(deadlineAtMs)).toEqual(new Set());
   });
