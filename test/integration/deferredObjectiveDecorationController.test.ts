@@ -366,7 +366,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     expect(decorate(false, startMs).admittedDevices[0].deferredHold).toBe('battery_pause');
   });
 
-  it('counts discharge when a surplus-following task has not booked and the battery is not held', () => {
+  it('leaves an unbooked surplus follower alone while an opted-in battery discharges', () => {
     const storage = scheduledBattery('battery', {
       reason: 'supply_house', setpointW: -2000, validUntilMs: startMs + quarterMs, storesSurplus: true,
     });
@@ -379,7 +379,9 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
 
     expect(result.bookedEvTask).toBeUndefined();
     expect(result.admittedDevices[1]).toBe(storage);
-    expect(result.admittedDevices[0].deferredHold).toBe('battery_pause');
+    expect(result.admittedDevices[0].deferredHold).toBeUndefined();
+    expect(result.admittedDeviceIds.has(device.id)).toBe(false);
+    expect(result.forceShedSet.has(device.id)).toBe(false);
   });
 
   it('serves a capacity-off task claim without reevaluating or publishing a plan', () => {
