@@ -37,8 +37,12 @@ The relay switch is how this thermostat carries out a write, so a write that
 changes what the relay must be answers with the relay's answer, as a real
 thermostat's write answers with its device's. The owner sends the switch first
 and saves and echoes the value only once the relay takes it. A relay that refuses
-or fails the switch fails the write with the relay's own error, and the thermostat
-keeps what it held. The actuator therefore sees a refused stop or setback exactly
+the switch (its app answers with an error) fails the write with that error, and the
+thermostat keeps what it held. A switch that gets no answer (a timeout or a lost
+connection) fails the write too, but may still land: its echo stays recognised as
+the owner's own, and if it comes, the write takes effect with its own echo and
+transaction id, as a late Homey echo would. It is never read as a switch from
+elsewhere. The actuator therefore sees a refused stop or setback exactly
 as it sees one from any other device, and its backoff applies unchanged. A write
 that needs no switch (a new target the room already satisfies) answers at once.
 

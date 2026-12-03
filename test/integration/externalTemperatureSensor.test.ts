@@ -7,8 +7,10 @@ import { mockHomeyInstance } from '../mocks/homey';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { createVirtualThermostatStore, type VirtualThermostatStore } from '../../lib/device/virtualThermostatStore';
+import { ExternalTemperatureSensors } from '../../lib/device/transport/externalTemperatureSensors';
 import type { HomeyDeviceLike, Logger } from '../../lib/utils/types';
 import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
+import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
 
 const logger: Logger = { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('devices') };
 const STAMP = '2026-11-29T06:00:00.000Z';
@@ -148,8 +150,29 @@ describe('an on/off load on an external temperature sensor', () => {
     refuse?.(new HomeyHttpStatusError(400, 'Switching off is disabled'));
     await expect(stop).rejects.toThrow('Switching off is disabled');
     expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
-    // The thermostat is still on and the room is past its target, so the loop's own band switch tries again.
-    expect(relayWrites()).toEqual([false, false]);
+    // The loop's own switch keeps its own retry a minute later; the write sends nothing more now.
+    expect(relayWrites()).toEqual([false]);
+  });
+
+  it('applies a stop whose relay switch went unanswered once that switch echoes', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    put.mockImplementationOnce(async () => { throw new HomeyRequestTimeoutError('PUT', 'onoff'); });
+    await expect(transport.setCapability('relay', 'onoff', false)).rejects.toThrow('timed out');
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
+    const [, body] = put.mock.calls.find(([path]) => path === RELAY_ONOFF) ?? [];
+    // The switch landed after all: its echo is the owner's own, and the stop takes effect with it.
+    await emitCapability('relay', 'onoff', false, (body as { transactionId: string }).transactionId);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: false } });
+    expect(relayWrites()).toEqual([false]);
+  });
+
+  it('keeps the thermostat as it was when an unanswered relay switch never lands', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    put.mockImplementationOnce(async () => { throw new HomeyRequestTimeoutError('PUT', 'onoff'); });
+    await expect(transport.setCapability('relay', 'onoff', false)).rejects.toThrow('timed out');
+    await emitCapability('sensor', 'measure_temperature', 19.2);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
+    expect(relayWrites()).toEqual([false]);
   });
 
   it('keeps a switch from elsewhere that came while a new target waited for the relay', async () => {
@@ -315,4 +338,31 @@ describe('an on/off load on an external temperature sensor', () => {
       ]);
     },
   );
+});
+
+describe('a virtual thermostat write whose relay switch got no answer', () => {
+  it('confirms the write with its own transaction id when the switch lands late, never as a switch from elsewhere', async () => {
+    const relayAnswers: Array<() => Promise<void>> = [
+      async () => { throw new HomeyRequestTimeoutError('PUT', 'onoff'); },
+    ];
+    const sentIds: string[] = [];
+    const owner = new ExternalTemperatureSensors(
+      { deviceTemperatureSources: { relay: 'sensor' } },
+      createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE)),
+      async (_deviceId, _on, transactionId) => { sentIds.push(transactionId); await (relayAnswers.shift() ?? (async () => {}))(); },
+      undefined,
+      getLogger('devices'),
+    );
+    const forwarded: Array<{ capabilityId: string; value: unknown; transactionId: string | undefined }> = [];
+    owner.connect(() => {}, (_deviceId, capabilityId, value, transactionId) => {
+      forwarded.push({ capabilityId, value, transactionId });
+    });
+    owner.readDevices([heating(), sensor(19)]);
+
+    await expect(owner.write('relay', 'onoff', false, 'pels-stop')).rejects.toThrow('timed out');
+    expect(forwarded).toEqual([]);
+
+    owner.handleCapabilityUpdate('relay', 'onoff', false, sentIds[0]);
+    expect(forwarded).toEqual([{ capabilityId: 'onoff', value: false, transactionId: 'pels-stop' }]);
+  });
 });
