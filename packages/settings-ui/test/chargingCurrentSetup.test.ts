@@ -352,6 +352,23 @@ test('clears the prerequisite only after saving vehicle consent', async () => {
   await vi.waitFor(() => expect(vehicleChargingConsentMissing('charger')).toBe(false));
 });
 
+test('saves car consent while a Flow sets the current', async () => {
+  const { vehicleChargingConsentMissing } = await import('../src/ui/chargingSetupFacts.ts');
+  let current: ChargingCurrentRead = { ...charger, scope: 'vehicle', setup: { method: 'built_in', confirmation: 'none' },
+    flowCheck: 'conflict', flowNames: ['Current bridge'] };
+  callApi.mockImplementation(async (verb: string, path: string, body: ChargingCurrentRead['setup']) => {
+    if (verb === 'PUT' && path === '/ui_charging_current/charger') current = { ...current, setup: body };
+    return path === '/ui_charging_current' ? [current] : { configured: true, state: 'ready' };
+  });
+  await act(async () => setChargingCurrentDevice('charger', true));
+  await vi.waitFor(() => expect(document.getElementById('device-detail-vehicle-control')).not.toBeNull());
+  const toggle = document.getElementById('device-detail-vehicle-control') as HTMLElement & { selected: boolean };
+  await act(async () => { toggle.selected = true; toggle.dispatchEvent(new Event('change')); });
+  await act(async () => button('Save car control').click());
+  await vi.waitFor(() => expect(vehicleChargingConsentMissing('charger')).toBe(false));
+  expect(current.setup.confirmation).toBe('vehicle');
+});
+
 async function openVehicleControl() {
   callApi.mockImplementation(async (_method: string, path: string) => {
     if (path === '/ui_refresh_flow_conflicts') return { devices: [], evSocReporters: [], ignoredPowerUsageFlows: { state: 'none' } };
