@@ -63,9 +63,10 @@ function UnfinishedSetupHint({ device }: { device: ChargingCurrentRead }) {
 }
 
 function currentControlStatus(device: ChargingCurrentRead): string {
+  // A shared installation's missing start setting comes first: its main charger sets the current for every member.
+  if (device.sharedInstallationStartPolicyRequiredBy?.length) return 'Built-in current control is paused.';
   if (requiresChargingAppUpdate(device)) return 'Built-in current control needs a charger app update.';
   if (device.currentRoute === 'built_in') return 'Built-in current control is selected.';
-  if (device.sharedInstallationStartPolicyRequiredBy?.length) return 'Built-in current control is paused.';
   if (device.flowCheck === 'conflict') return 'Built-in current control is paused.';
   return 'Built-in current control is not set up.';
 }
