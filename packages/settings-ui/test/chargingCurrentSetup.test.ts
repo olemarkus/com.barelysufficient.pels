@@ -265,6 +265,17 @@ test('opens a shared charger’s start-policy setting and refreshes requirements
   expect(action('Driveway')).toBeTruthy();
 });
 
+test('a shared follower without its own writable current names the missing start setting, not an app update', async () => {
+  callApi.mockImplementation(async (_method: string, path: string) => path === '/ui_charging_current'
+    ? [{ ...charger, capabilityWritable: false, supportsAppAction: false, sharedInstallation: true,
+      sharedInstallationStartPolicyRequiredBy: [{ id: 'charger', name: 'Garage' }] }]
+    : { configured: false, state: 'not_configured' });
+  await act(async () => setChargingCurrentDevice('charger', true));
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
+  expect(document.body.textContent).toContain('Built-in current control is paused.');
+  expect(document.body.textContent).not.toContain('needs a charger app update');
+});
+
 test('says a selected built-in route is paused while a Flow sets the same current', async () => {
   callApi.mockImplementation(async (_method: string, path: string) => path === '/ui_charging_current'
     ? [{ ...charger, setup: { method: 'built_in', confirmation: 'single_charger' }, flowCheck: 'conflict', flowNames: ['Night charge'], currentRoute: 'flow' }]
