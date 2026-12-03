@@ -120,7 +120,8 @@ test('every member needs a standing grant and an integration charger id', async 
   const managed = { 'homey-b': true, 'homey-a': true };
   const { control: noPowerLimit, values } = fixture([garage(), driveway()], managed, { 'homey-b': true });
   expect(noPowerLimit.chargingInstallation('homey-b')).toBeUndefined();
-  expect(() => noPowerLimit.assertControlAllowed(driveway(), 'target_power')).not.toThrow();
+  // Built-in is the default route, so a missing grant withholds the shared current rather than splitting it.
+  expect(() => noPowerLimit.assertControlAllowed(driveway(), 'target_power')).toThrow('cannot set the shared current');
   expect(await noPowerLimit.list()).toEqual(expect.arrayContaining([
     expect.objectContaining({
       deviceId: 'homey-b',
@@ -187,8 +188,7 @@ test('an installation is active only while all chargers have one resolved meter 
   const managed = { 'homey-b': true, 'homey-a': true };
   const homes = new Map([['homey-a', 'main'], ['homey-b', 'main']]);
   const { control } = fixture([garage(), driveway()], managed, managed, (id) => homes.get(id));
-  expect(control.chargingInstallation('homey-b')).toBeUndefined();
-  await control.save('homey-b', { ...selected, confirmation: 'none' });
+  // Built-in is the default route: a fully granted installation forms without a saved choice.
   expect(control.chargingInstallation('homey-b')).toMatchObject({ mainId: 'homey-b' });
 
   for (const home of ['other', undefined]) {

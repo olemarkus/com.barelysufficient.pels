@@ -75,12 +75,30 @@ test('prefers a writable current capability without requiring an API key', async
   expect(write).toHaveBeenCalledExactlyOnceWith('available_installation_current', 10);
 });
 
-test('key-only setup preserves the Flow route until explicitly selected', async () => {
+test('built-in control is selected without a saved choice, and a key alone cannot route read-only current', async () => {
   const { control, access } = fixture();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
   await access.save({ key: 'private-key' });
-  expect(control.setup('charger').method).toBe('flow');
+  expect(control.setup('charger').method).toBe('built_in');
+  expect(control.routesBuiltIn('charger')).toBe(false);
+  // A charger that never had built-in control keeps its Flow ladder rather than falling back to its switch.
+  expect(control.withdrawsCurrentLadder(zaptec())).toBe(false);
   expect((await control.list())[0]?.usesHomeyApiKey).toBe(false);
+});
+
+test('a writable single charger routes built-in control once its installation is confirmed', async () => {
+  const { control } = fixture(zaptec(true));
+  expect(control.routesBuiltIn('charger')).toBe(false);
+  expect(control.unusedBuiltInControl('charger', undefined)).toBe('not_set_up');
+  await control.save('charger', selected);
+  expect(control.routesBuiltIn('charger')).toBe(true);
+});
+
+test('a saved Flow choice reads as built-in control', async () => {
+  const { control, values } = fixture(zaptec(true));
+  values.set('charging_current_control', { charger: { method: 'flow', confirmation: 'single_charger' } });
+  expect(control.setup('charger')).toEqual(selected);
+  expect(control.routesBuiltIn('charger')).toBe(true);
 });
 
 test.each([false, true])('native target power supersedes saved current control only with a usable ladder: %s', async (usable) => {
@@ -107,7 +125,8 @@ test('an API key cannot enable built-in control for read-only Zaptec current', a
   await access.save({ key: 'private-key' });
   expect((await control.list())[0]).toMatchObject({ capabilityWritable: false, supportsAppAction: false });
   await expect(control.save('charger', selected)).rejects.toThrow('Update the charger app');
-  expect(control.setup('charger').method).toBe('flow');
+  expect(control.routesBuiltIn('charger')).toBe(false);
+  expect(control.withdrawsCurrentLadder(zaptec())).toBe(false);
 });
 
 test('a saved read-only Zaptec built-in route routes nothing, asks for an app update and can be changed to a Flow', async () => {
@@ -127,7 +146,7 @@ test('a saved read-only Zaptec built-in route routes nothing, asks for an app up
   expect(get).not.toHaveBeenCalledWith('manager/flow/flowcardaction');
   expect(control.setup('charger').method).toBe('built_in');
   await control.save('charger', { ...selected, method: 'flow' });
-  expect(control.setup('charger').method).toBe('flow');
+  expect(control.setup('charger').method).toBe('built_in');
   expect(control.withdrawsCurrentLadder(zaptec())).toBe(false);
 });
 
@@ -152,7 +171,9 @@ test('refuses an installation-wide command when another charger is discovered', 
 
 test('requires explicit single-charger confirmation even with only one device in inventory', async () => {
   const { control } = fixture(zaptec(true));
-  await expect(control.save('charger', { ...selected, confirmation: 'none' })).rejects.toThrow('single-charger');
+  await control.save('charger', { ...selected, confirmation: 'none' });
+  expect(control.routesBuiltIn('charger')).toBe(false);
+  await expect(control.writeCurrent(zaptec(true), 10, vi.fn())).rejects.toThrow('single-charger');
 });
 
 test.each(['ordinary', 'advanced'])('finds a current-setting app action in an enabled %s Flow', async (kind) => {

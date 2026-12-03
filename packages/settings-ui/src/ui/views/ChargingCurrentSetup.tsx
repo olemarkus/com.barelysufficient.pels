@@ -47,7 +47,7 @@ function pausedHint(flowNames: readonly string[]): string {
   return `${subject} the same charging current, and PELS cannot stop a Flow. The two would override each other, `
     + 'so PELS leaves the current to the Flow for now. Remove the current-setting action from the Flow, '
     + 'then select “Check again”. Built-in current control resumes on its own. '
-    + 'To keep the Flow instead, choose “Use a Flow” below.';
+    + 'To keep using the Flow, leave it as it is.';
 }
 
 // A Flow remains available for an existing Flow, a shared installation, or
@@ -55,34 +55,30 @@ function pausedHint(flowNames: readonly string[]): string {
 const keepsFlow = (device: ChargingCurrentRead): boolean => device.flowCheck === 'conflict'
   || device.sharedInstallation || requiresChargingAppUpdate(device);
 
-/** With built-in control not selected: what sets the current meanwhile. */
-function FlowRouteHint({ device }: { device: ChargingCurrentRead }) {
-  if (device.flowCheck === 'conflict') {
-    return <p class="field__hint">Your current-setting Flow remains in use until you switch.</p>;
-  }
+/** Built-in control waits for setup: until then nothing sets the current. */
+function UnfinishedSetupHint({ device }: { device: ChargingCurrentRead }) {
   if (device.flowCheck !== 'clear' || device.sharedInstallation
     || requiresChargingAppUpdate(device)) return null;
-  return <p class="field__hint">Until you enable it below, nothing changes the charging current.</p>;
+  return <p class="field__hint">Until you finish setup below, nothing changes the charging current.</p>;
 }
 
 function currentControlStatus(device: ChargingCurrentRead): string {
-  if (device.setup.method !== 'built_in') {
-    return device.flowCheck === 'conflict' ? 'Flow control is selected.' : 'Built-in current control is not enabled.';
-  }
-  if (device.sharedInstallationStartPolicyRequiredBy?.length) return 'Built-in current control is paused.';
   if (requiresChargingAppUpdate(device)) return 'Built-in current control needs a charger app update.';
-  return device.currentRoute === 'flow' ? 'Built-in current control is paused.' : 'Built-in current control is selected.';
+  if (device.currentRoute === 'built_in') return 'Built-in current control is selected.';
+  if (device.sharedInstallationStartPolicyRequiredBy?.length) return 'Built-in current control is paused.';
+  if (device.flowCheck === 'conflict') return 'Built-in current control is paused.';
+  return 'Built-in current control is not set up.';
 }
 
 function CurrentControlStatus({ device }: { device: ChargingCurrentRead }) {
-  const builtIn = device.setup.method === 'built_in';
-  // A selected route can resume after a competing Flow is removed, but not after capability support disappears.
-  const paused = builtIn && device.currentRoute === 'flow'
+  const routed = device.currentRoute === 'built_in';
+  // Built-in control resumes after a competing Flow is removed, but not after capability support disappears.
+  const paused = !routed && device.flowCheck === 'conflict'
     && !device.sharedInstallationStartPolicyRequiredBy?.length && !requiresChargingAppUpdate(device);
   return <div role="status">
     <p><strong>{currentControlStatus(device)}</strong></p>
     {paused && <p class="field__hint">{pausedHint(device.flowNames.filter(Boolean))}</p>}
-    {!builtIn && <FlowRouteHint device={device} />}
+    {!routed && !paused && <UnfinishedSetupHint device={device} />}
   </div>;
 }
 
@@ -150,16 +146,13 @@ function SelectableChargingCurrentSetup(props: ChargingCurrentSetupProps) {
   const scopeAllowed = device.flowCheck === 'clear' && !device.sharedInstallation && confirmation;
   const requiresAppUpdate = requiresChargingAppUpdate(device);
   const canEnable = scopeAllowed && hasBuiltInChargingAccess(device, access);
-  const builtIn = device.setup.method === 'built_in';
-  const flowNames = device.flowNames.filter(Boolean);
+  const builtIn = device.currentRoute === 'built_in';
+  // A Flow holding built-in control back is cleared in the Flow, not here (see the paused status).
+  const setupPending = !builtIn && device.flowCheck !== 'conflict';
   const needsKey = device.supportsAppAction && !hasBuiltInChargingAccess(device, access);
   const showKeySetup = device.supportsAppAction && !device.capabilityWritable && !device.sharedInstallation;
   const enableWithKey = !builtIn && needsKey && !access.configured;
   const activationGuidance = <div role="status">
-    {!builtIn && !requiresAppUpdate && device.flowCheck === 'conflict' && <p class="field__hint">
-      Remove the current-setting action from your Flow before using built-in control. Then select “Check again”.
-      {flowNames.length > 0 && ` Flows: ${flowNames.join(', ')}.`}
-    </p>}
     {device.flowCheck === 'unavailable' && <p class="field__hint">
       PELS could not check for current-setting Flows. Select “Check again” to retry before enabling built-in control.
     </p>}
@@ -204,13 +197,13 @@ function SelectableChargingCurrentSetup(props: ChargingCurrentSetupProps) {
     </HomeyApiKeySetup>}
     {!enableWithKey && activationGuidance}
     <div class="form__actions">
-      {!builtIn && !device.sharedInstallation && !needsKey && <MdFilledButton disabled={busy || !canEnable} onClick={() => props.onSaveMethod({ method: 'built_in', confirmation: chosenConfirmation })}>Use built-in control</MdFilledButton>}
+      {setupPending && !device.sharedInstallation && !needsKey && <MdFilledButton disabled={busy || !canEnable} onClick={() => props.onSaveMethod({ method: 'built_in', confirmation: chosenConfirmation })}>Use built-in control</MdFilledButton>}
       <MdOutlinedButton disabled={busy} onClick={props.onCheck}>Check again</MdOutlinedButton>
     </div>
     {keepsFlow(device) && <details>
       <summary>{requiresAppUpdate && device.flowCheck !== 'conflict' ? 'Set up a Flow' : 'Keep using a Flow'}</summary>
       <p class="field__hint">Use PELS “Stepped device target changed” for this device. Connect it to the charger’s charging-current action using the EV charger current (A) tag. PELS controls start and stop separately.</p>
-      <MdOutlinedButton disabled={busy} onClick={() => props.onSaveMethod({ method: 'flow', confirmation: chosenConfirmation })}>Use a Flow</MdOutlinedButton>
+      {requiresAppUpdate && <MdOutlinedButton disabled={busy} onClick={() => props.onSaveMethod({ method: 'flow', confirmation: chosenConfirmation })}>Use a Flow</MdOutlinedButton>}
     </details>}
   </section>;
 }

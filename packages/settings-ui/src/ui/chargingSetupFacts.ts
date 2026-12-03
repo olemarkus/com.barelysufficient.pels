@@ -46,11 +46,11 @@ export const usesInstallationCurrentWithoutSetup = (device: ChargingCurrentRead)
 );
 
 /**
- * Nothing sets this device's charging current: built-in control is not selected
+ * Nothing sets this device's charging current: built-in control waits for setup
  * and no Flow sets it. A shared installation is left to its coordinating Flow.
  */
 export const lacksChargingCurrentRoute = (device: ChargingCurrentRead): boolean => (
-  device.setup.method === 'flow' && device.flowCheck === 'clear'
+  device.currentRoute === 'flow' && device.flowCheck === 'clear'
   && !device.sharedInstallation && !usesInstallationCurrentWithoutSetup(device)
 );
 

@@ -7,7 +7,11 @@ export type ChargingAccessStatus = {
 export const CHARGING_ACCESS_PATH = '/ui_charging_access';
 export const CHARGING_ACCESS_CHECK_PATH = '/ui_charging_access/check';
 
-/** Explicit current-control choice; saving an API key never changes it. */
+/**
+ * Built-in control is always selected and reads `built_in`; `flow` remains only
+ * as the route in effect while a Flow sets the same current. Saving a setup
+ * records `confirmation`, the owner's scope consent.
+ */
 export type ChargingCurrentMethod = 'flow' | 'built_in';
 export type ChargingCurrentSetup = {
   method: ChargingCurrentMethod;
@@ -32,8 +36,8 @@ export type ChargingCurrentRead = {
   flowCheck: 'clear' | 'conflict' | 'unavailable';
   flowNames: string[];
   /**
-   * The route in effect: `setup.method`, except that a selected built-in route
-   * is held back to the Flow while a Flow is known to set the same current.
+   * The route in effect: `built_in` while PELS sets the current, otherwise
+   * `flow`: a Flow sets it, or setup (key, scope consent, app update) is unfinished.
    */
   currentRoute: ChargingCurrentMethod;
   /**

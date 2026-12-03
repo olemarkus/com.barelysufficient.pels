@@ -1,7 +1,7 @@
 import { chargingRecommendations } from '../src/ui/chargingRecommendations.ts';
 import type { ChargingCurrentRead } from '../../contracts/src/chargingControl.ts';
 const device: ChargingCurrentRead = { deviceId: 'charger', name: 'Garage', setup: {
-  method: 'flow', confirmation: 'none',
+  method: 'built_in', confirmation: 'none',
 }, usesHomeyApiKey: false, supportsAppAction: true, capabilityWritable: false, scope: 'installation', sharedInstallation: false,
 flowCheck: 'clear', flowNames: [], currentRoute: 'flow', missingCompanion: 'none' };
 
@@ -11,14 +11,14 @@ test('recommends a key and offers no Flow to a charger nothing controls', () => 
   expect(recommendation?.body).toContain('API key');
   expect(recommendation?.body).not.toMatch(/keep a|current-setting Flow/);
 });
-test.each([false, true])('keeps a working Flow after the owner chooses Use a Flow (writable: %s)', (writable) => {
+test.each([false, true])('a working Flow pauses built-in control and may stay (writable: %s)', (writable) => {
   const flow = { ...device, capabilityWritable: writable, flowCheck: 'conflict' as const };
   const access = { configured: !writable, state: writable ? 'not_configured' as const : 'ready' as const };
   const [paused] = chargingRecommendations([{
     ...flow, setup: { method: 'built_in', confirmation: 'single_charger' },
   }], access);
-  expect(paused?.body).toContain('To keep the Flow instead, choose Use a Flow');
-  expect(chargingRecommendations([flow], access)).toEqual([]);
+  expect(paused?.id).toBe('charging-paused:charger');
+  expect(paused?.body).toContain('To keep using the Flow, leave it as it is.');
 });
 test('keeps vehicle consent visible beside an existing current-setting Flow', () => {
   const car: ChargingCurrentRead = { ...device, scope: 'vehicle', flowCheck: 'conflict' };
@@ -31,7 +31,7 @@ test('a selected built-in route held back by a Flow says it is paused without as
   expect(recommendation?.id).toContain('charging-paused');
   expect(recommendation?.title).toBe('Built-in current control is paused for Garage');
   expect(recommendation?.body).toContain('PELS cannot stop a Flow');
-  expect(recommendation?.body).toContain('Use a Flow');
+  expect(recommendation?.body).toContain('To keep using the Flow');
   expect(recommendation?.body).not.toContain('explicitly choose built-in control');
 });
 test('a writable capability does not prompt for a key', () => {
@@ -79,9 +79,11 @@ test('a retired read-only built-in route does not ask to remove its available Fl
   expect(recommendation?.body).not.toContain('Remove');
 });
 
-test('a selected Flow on a capability-only charger needs no setup nudge', () => {
-  expect(chargingRecommendations([{ ...device, supportsAppAction: false, flowCheck: 'conflict' }],
-    { configured: true, state: 'ready' })).toEqual([]);
+test('a Flow on a charger whose app cannot set the current is pointed at the app update', () => {
+  const [recommendation] = chargingRecommendations([{ ...device, supportsAppAction: false, flowCheck: 'conflict' }],
+    { configured: true, state: 'ready' });
+  expect(recommendation?.body).toContain('Update the charger’s app');
+  expect(recommendation?.body).not.toContain('Remove');
 });
 test('a charger on a saved key is not asked to add one', () => {
   const builtIn: ChargingCurrentRead = { ...device, setup: { method: 'built_in', confirmation: 'single_charger' },

@@ -62,7 +62,7 @@ A Flow that only reports the car's battery level to PELS is not a current-contro
 
 ## Several Chargers on One Circuit
 
-Pair every charger on the circuit with Homey, turn on **Managed by PELS** for each, and grant each charger either **Power-limit control** or **Only PELS starts this device**. On the Easee master charger, open **Setup → Charging current** and choose **Use built-in control**. All chargers must report the same circuit fuse and grid type to PELS.
+Pair every charger on the circuit with Homey, turn on **Managed by PELS** for each, and grant each charger either **Power-limit control** or **Only PELS starts this device**. All chargers must report the same circuit fuse and grid type to PELS. PELS then sets the circuit current through the master charger, with no further setup.
 
 PELS sets one dynamic current limit for the circuit through its master. Easee shares it between the cars. The chargers move together in **Modes**, and PELS can still pause and resume each car separately. PELS sizes the shared limit from the detected wiring. On a three-phase circuit, single-phase cars can charge on different phases.
 
