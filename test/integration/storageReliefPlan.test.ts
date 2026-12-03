@@ -1,3 +1,5 @@
+import { ContinuousBatteryEvHold } from '../../lib/battery/continuousBatteryEvHold';
+import { scheduledBatteryRead } from '../helpers/batteryEvHoldFixture';
 import { storageDischargeObservationsFixture } from '../helpers/storageSurplusFixture';
 // Planner-layer cover for the home battery as a ranked limiting candidate
 // (owner ruling, 2026-10-06): its charge is capped and then it discharges at
@@ -233,8 +235,9 @@ const buildHarness = (scenario: Scenario) => {
     limitKw: scenario.limitKw ?? 10, marginKw: 0, periodMinutes: 60,
   } as const;
   const getStorageDischargeObservations = vi.fn(() => storageDischargeObservationsFixture(observedDevices));
-  const decorateDeferredObjectives = vi.fn(({ devices }: DeferredDecorationInput) => ({
-    ...buildIdentityDecorationBundle(devices),
+  const evHold = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
+  const decorateDeferredObjectives = vi.fn(({ devices, nowTs }: DeferredDecorationInput) => ({
+    ...buildIdentityDecorationBundle(evHold.resolve(devices, scenario.evTaskIsDriving?.() === true, 'quiet', nowTs)),
     // The battery-discharge pause takes a booked charger out of the driving set.
     drivingDeviceIds: new Set(scenario.evTaskIsDriving?.() && !scenario.evTaskPaused ? ['ev'] : []),
     ...(scenario.evTaskIsDriving?.() ? { bookedEvTask: true as const } : {}),
@@ -289,14 +292,15 @@ describe('storage relief in the plan build', () => {
     const { build } = buildHarness({ paceKw: null, limitKw: 10, evTaskIsDriving: () => evTaskIsDriving });
     const ev = { ...heater(true, 3, 'ev'), isEvCharger: true };
     const storage = battery({
-      holdDischargeDuringEvCharging: true,
       claimHeld: true,
       signedPowerW: -1500,
       continuousPlan: {
         setpointW: -1500, validUntilMs: START_MS + HOUR_MS, reason: 'supply_house', storesSurplus: false,
       },
     });
-    expect(storageDecision(await build(1500, [ev, storage]))).toMatchObject({ kind: 'setpoint', setpointW: 0 });
+    const held = await build(1500, [ev, storage]);
+    expect(storageDecision(held)).toMatchObject({ kind: 'setpoint', setpointW: 0 });
+    expect(held.devices.find(({ id }) => id === 'battery')?.storageHold).toEqual({ kind: 'plan_hold_for_ev' });
 
     evTaskIsDriving = false;
     const after = { ...storage, storage: { ...storage.storage, signedPowerW: 0 } } as typeof storage;
@@ -308,7 +312,6 @@ describe('storage relief in the plan build', () => {
     const { build } = buildHarness({ paceKw: null, limitKw: 10, evTaskIsDriving: () => true, evTaskPaused: true });
     const ev = { ...heater(false, 3, 'ev'), isEvCharger: true };
     const storage = battery({
-      holdDischargeDuringEvCharging: true,
       claimHeld: true,
       signedPowerW: -1500,
       continuousPlan: {
@@ -323,7 +326,6 @@ describe('storage relief in the plan build', () => {
       evTaskIsDriving: () => true });
     const ev = { ...heater(true, 5, 'ev', 1), isEvCharger: true };
     const storage = battery({
-      holdDischargeDuringEvCharging: true,
       claimHeld: true,
       continuousPlan: {
         setpointW: -1500, validUntilMs: START_MS + HOUR_MS, reason: 'supply_house', storesSurplus: false,
@@ -338,7 +340,6 @@ describe('storage relief in the plan build', () => {
     const { build } = buildHarness({ paceKw: null, capacityEnabled: false, evTaskIsDriving: () => true });
     const ev = { ...heater(false, 3, 'ev'), isEvCharger: true };
     const storage = battery({
-      holdDischargeDuringEvCharging: true,
       claimHeld: true,
       signedPowerW: -1500,
       continuousPlan: {
@@ -348,10 +349,22 @@ describe('storage relief in the plan build', () => {
     expect(storageDecision(await build(-1000, [ev, storage]))).toMatchObject({ kind: 'setpoint', setpointW: 0 });
   });
 
+  it('keeps storing permitted solar during the EV hold', async () => {
+    const { build } = buildHarness({ paceKw: null, capacityEnabled: false, evTaskIsDriving: () => true });
+    const storage = battery({
+      continuousPlan: {
+        reason: 'supply_house', setpointW: -1500, validUntilMs: START_MS + HOUR_MS, storesSurplus: true,
+      },
+    });
+    const plan = await build(-1800, [storage]);
+    expect(storageDecision(plan)).toMatchObject({ kind: 'setpoint', setpointW: 1700 });
+    expect(plan.devices.find(({ id }) => id === 'battery')?.storageHold).toEqual({ kind: 'plan_solar' });
+  });
+
   it('leaves scheduled grid charging available during an EV booking', async () => {
     const { build } = buildHarness({ paceKw: null, capacityEnabled: false, evTaskIsDriving: () => true });
     const ev = { ...heater(true, 3, 'ev'), isEvCharger: true };
-    const storage = battery({ holdDischargeDuringEvCharging: true, continuousPlan: priceGrid(1500) });
+    const storage = battery({ continuousPlan: priceGrid(1500) });
     expect(storageDecision(await build(3000, [ev, storage]))).toMatchObject({ kind: 'setpoint', setpointW: 1500 });
   });
 

@@ -28,7 +28,7 @@ export const startContinuousLever = (
 export const resolveClaimReason = (lever: StorageLeverState): StorageClaimReason => {
   if (lever.purpose === 'limit') return lever.setpointW < 0 ? 'relief' : 'charge_limit';
   if (lever.setpointW < 0) return lever.continuousReason === 'export_energy' ? 'plan_export' : 'plan_supply';
-  if (lever.setpointW === 0) return 'plan_wait';
+  if (lever.setpointW === 0) return lever.continuousReason === 'hold_for_ev' ? 'plan_hold_for_ev' : 'plan_wait';
   return lever.continuousReason === 'charge_grid' ? 'plan_charge' : 'plan_solar';
 };
 

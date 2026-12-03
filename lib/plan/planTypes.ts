@@ -249,7 +249,8 @@ export type StorageHold =
   | { kind: 'plan_solar' }
   | { kind: 'plan_supply' }
   | { kind: 'plan_export' }
-  | { kind: 'plan_wait' };
+  | { kind: 'plan_wait' }
+  | { kind: 'plan_hold_for_ev' };
 
 export type DevicePlanDevice = SteppedPlanDevice | NonSteppedPlanDevice;
 

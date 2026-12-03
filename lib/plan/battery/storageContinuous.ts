@@ -123,7 +123,7 @@ const absorbedExportW = (
   offer: StorageSurplusOffer,
   marginW: number,
 ): number => {
-  if (plan.reason !== 'supply_house' && plan.reason !== 'hold_energy') return 0;
+  if (plan.reason !== 'supply_house' && plan.reason !== 'hold_energy' && plan.reason !== 'hold_for_ev') return 0;
   if (!plan.storesSurplus) return 0;
   const absorbW = Math.min(storage.chargeCeilingW, offeredChargeW(storage, offer, marginW) - offer.belowW);
   return absorbW < deadbandWFor(storage) ? 0 : absorbW;

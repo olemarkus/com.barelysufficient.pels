@@ -81,7 +81,7 @@ export type PlanBuilderDeps = {
   // `decorateWithoutDeferredObjectives` (the identity bundle in the seam's own
   // shape) rather than leaving the member off: "no smart tasks here" is a thing
   // a home says, not a hole the builder papers over with a default of its own.
-  decorateDeferredObjectives: (input: DeferredDecorationInput) => DeferredDecorationBundle;
+  decorateDeferredObjectives: (input: DeferredDecorationInput, meterMeasured: boolean) => DeferredDecorationBundle;
   // What each temperature device's outcomes command, resolved once per build
   // right after the decoration above has stamped any deadline floor. The planner
   // decides outcomes and reads setpoints from this; the mode targets, price

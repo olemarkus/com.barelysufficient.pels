@@ -5,7 +5,7 @@ import type {
   DeferredHoldCause,
   ChargingPhaseTaskRequirement,
 } from '../../../packages/planner-types/src/deferredDecoration';
-import type { PlanInputDevice, StoragePlanInputKind } from '../../../packages/planner-types/src/planInputDevice';
+import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import { addPerfDuration } from '../../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../../utils/opRssTracker';
 import {
@@ -30,19 +30,11 @@ import { getDebugEmitter } from '../../logging/logger';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import type { ChargingPhaseEnvelope } from '../../../packages/planner-types/src/chargingPhases';
 
+import { hasStorageInput } from '../../ports/storagePlanInput';
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 
 const BATTERY_DISCHARGE_DEADBAND_W = 500;
 const RETRY_QUARTER_MS = 15 * 60 * 1000;
-
-const hasStorage = (device: PlanInputDevice): device is PlanInputDevice & StoragePlanInputKind => 'storage' in device;
-
-/** An observed battery whose scheduled discharge the planner holds while an EV task is booked. */
-const holdsScheduledDischargeForEv = (device: PlanInputDevice): boolean => {
-  if (!hasStorage(device) || device.storage.reading !== 'observed') return false;
-  const { holdDischargeDuringEvCharging, continuousPlan } = device.storage;
-  return holdDischargeDuringEvCharging === true && (continuousPlan?.setpointW ?? 0) < 0;
-};
 
 const emitTaskDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
 
@@ -104,7 +96,11 @@ export class DeferredObjectiveDecorationController {
     private readonly isTemporaryTemperatureActive: (deviceId: string) => boolean,
   ) {}
 
-  public decorate(input: DeferredDecorationInput): DeferredDecorationBundle {
+  public decorate(
+    input: DeferredDecorationInput,
+    resolveBatteryStrategy: (devices: PlanInputDevice[], bookedEvTask: boolean) => PlanInputDevice[]
+      = devices => devices,
+  ): DeferredDecorationBundle {
     const { devices, dailyBudgetSnapshot, nowTs } = input;
     const settings = this.getDeferredObjectiveSettings();
     const reports = this.evaluate(devices, dailyBudgetSnapshot, nowTs, settings);
@@ -115,8 +111,11 @@ export class DeferredObjectiveDecorationController {
     // `resolveCommittedHours`) to decorate the device inputs — reading is free
     // every cycle; only the write rides the clock. See the carve-out note.
     const admitted = this.withoutSuspendedDevices(applyDeferredObjectiveAdmission(evaluations, devices));
-    const decisions = this.applyBatteryDischargePauses(admitted, reports, input, settings);
-    const admission = applyDeferredAdmissionToInput(devices, decisions);
+    const bookedEvTask = devices.some(device => isEvDevice(device) && admitted.get(device.id)?.kind === 'planned');
+    const effectiveDevices = resolveBatteryStrategy(devices, bookedEvTask);
+    const effectiveInput = { ...input, devices: effectiveDevices };
+    const decisions = this.applyBatteryDischargePauses(admitted, reports, effectiveInput, settings);
+    const admission = applyDeferredAdmissionToInput(effectiveDevices, decisions);
     this.latestCycles = recordCycles(reports, decisions, nowTs, this.latestCycles);
     this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs);
     return {
@@ -129,20 +128,17 @@ export class DeferredObjectiveDecorationController {
       deferredReleaseIntentByDeviceId: buildDeferredReleaseIntents(decisions),
       admittedDeviceIds: resolveAdmittedDeviceIds(decisions, devices),
       drivingDeviceIds: buildDeferredDemandDeviceIds(decisions),
-      ...(devices.some(device => isEvDevice(device) && admitted.get(device.id)?.kind === 'planned')
-        ? { bookedEvTask: true as const } : {}),
+      ...(bookedEvTask ? { bookedEvTask: true as const } : {}),
       lentAuthorityDeviceIds: admission.lentAuthorityDeviceIds,
       externalOffHoldLiftedDeviceIds: admission.externalOffHoldLiftedDeviceIds,
     };
   }
 
-  /**
-   * A battery that holds its scheduled discharge during EV charging stops this
-   * cycle (`holdScheduledDischargeDuringEvCharging` in the planner), so its
-   * current discharge does not pause the charger.
-   */
+  /** Do not pause for discharge the battery strategy is already asking to stop. */
   private batteryDischargeExceedsDeadband(input: DeferredDecorationInput): boolean {
-    const held = new Set(input.devices.filter(holdsScheduledDischargeForEv).map((device) => device.id));
+    const held = new Set(input.devices.filter(device => hasStorageInput(device)
+      && device.storage.reading === 'observed' && device.storage.continuousPlan?.reason === 'hold_for_ev')
+      .map(({ id }) => id));
     let dischargeW = 0;
     for (const [id, observation] of input.storageDischargeObservations) {
       if (observation.heldDischarge === 'releasable' && !held.has(id)) dischargeW += observation.dischargeW;

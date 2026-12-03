@@ -1210,6 +1210,7 @@ keeps the word for what PELS holds it to do.
 | Reason while the battery plan stores solar | `Storing solar for later household use` |
 | Reason while the battery plan supplies the home | `Using stored energy while power is expensive` |
 | Reason while the battery plan keeps its charge | `Keeping stored energy for later` |
+| Reason while PELS pauses scheduled discharge for EV charging | `Pausing scheduled discharge for EV charging` |
 | Reason while the battery plan sells stored energy | `Selling stored energy while export pays more` |
 | Battery plan window, a sale | `Sell to grid` |
 | Device page, under Plan charging with PELS, while another battery also has the plan on | `PELS plans your batteries together, in priority order: a battery higher in the list goes first, and the next covers what it leaves. No battery charges from another.` (a battery left with nothing to do reads the ordinary `Waiting` / `Keeping stored energy for later`, never a fault) |

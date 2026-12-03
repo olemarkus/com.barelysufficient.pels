@@ -1,3 +1,5 @@
+import { ContinuousBatteryEvHold } from '../../lib/battery/continuousBatteryEvHold';
+import { scheduledBatteryRead } from '../helpers/batteryEvHoldFixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
 import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
@@ -237,11 +239,12 @@ describe('main fuse phase protection in the planner', () => {
       currentDrawKw: 0, expectedPowerKw: 1.38, selectedStepId: 'off', reportedStepId: 'off', targets: [],
       steppedLoadProfile: { steps: [{ id: 'off', planningPowerW: 0 }, { id: 'low', planningPowerW: 1380 }] },
     });
+    const evHold = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
     const bookedEvWiring: ReturnType<typeof planBuilderWiring> = {
       ...planBuilderWiring(),
       getShedBehavior: () => ({ action: 'set_step' }),
-      decorateDeferredObjectives: ({ devices }) => ({
-        ...buildIdentityDecorationBundle(devices),
+      decorateDeferredObjectives: ({ devices, nowTs }, measured) => ({
+        ...buildIdentityDecorationBundle(evHold.resolve(devices, true, measured ? 'quiet' : 'unmeasured', nowTs)),
         admittedDeviceIds: new Set(['ev']),
         drivingDeviceIds: new Set(['ev']),
         bookedEvTask: true,
@@ -260,6 +263,38 @@ describe('main fuse phase protection in the planner', () => {
     const separatePhases = await buildWithChargerOn(L2);
     expect(planned(separatePhases, 'battery')).toMatchObject({ storageDecision: { kind: 'setpoint', setpointW: 2000 } });
     expect(planned(separatePhases, 'ev')).toMatchObject({ plannedState: 'keep', desiredStepId: 'low' });
+  });
+
+  it('uses the ranked battery for phase relief during an economic EV hold, within its reserve ceiling', async () => {
+    const evHold = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
+    const wiring: ReturnType<typeof planBuilderWiring> = {
+      ...planBuilderWiring(),
+      decorateDeferredObjectives: ({ devices, nowTs }) => ({
+        ...buildIdentityDecorationBundle(evHold.resolve(devices, true, 'quiet', nowTs)),
+        bookedEvTask: true,
+      }),
+    };
+    const selling = sellingBatteryOn(L1, 0);
+    const battery = { ...selling, storage: { ...selling.storage, deliveryCeilingW: 1200 } };
+    const ev = { ...load('ev', 3, L1, 1), isEvCharger: true };
+    const build = (l1: number) => buildCycle(
+      createPlanEngineState(), [l1, 0, 0], FUSE, LIMITS, wiring,
+    ).buildDevicePlanSnapshot([ev, battery]);
+
+    const held = await build(4);
+    expect(planned(held, 'battery')).toMatchObject({
+      storageDecision: { kind: 'setpoint', setpointW: 0 }, storageHold: { kind: 'plan_hold_for_ev' },
+    });
+    const pressure = await build(6.2);
+    expect(planned(pressure, 'battery')).toMatchObject({
+      storageDecision: { kind: 'setpoint', setpointW: -1125 }, storageHold: { kind: 'relief' },
+    });
+    expect(planned(pressure, 'ev')?.plannedState).toBe('keep');
+
+    const deeperPressure = await build(6.4);
+    expect(planned(deeperPressure, 'battery')).toMatchObject({
+      storageDecision: { kind: 'setpoint', setpointW: -1200 },
+    });
   });
 
   it('names the phase when nothing managed can relieve it', async () => {

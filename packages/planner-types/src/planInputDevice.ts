@@ -224,16 +224,13 @@ export type ObservedStorageInput = {
    * A limit hold's hand-back is sized on it (`resolveOwnModeChargeW`).
    */
   ownModeGridCharge: { kind: 'observed' } | { kind: 'declared'; chargeW: number };
-  /** Present only while the owner has an executable continuous strategy. Its absence
-   * means the battery's own schedule remains the routine policy. */
+  /** Present only while the owner has an effective continuous strategy. Without
+   * one, the planner uses its baseline solar/idle policy. */
   continuousPlan?: ContinuousStoragePlan;
-  holdDischargeDuringEvCharging?: true;
-  /** This opted-in battery's home has a charger with observed charging draw. */
-  evChargingObserved?: true;
 };
 
 /**
- * The battery owner's current continuous-plan period. Only `export_energy`
+ * The effective strategy for the battery owner's current economic period. Only `export_energy`
  * carries permission to discharge beyond household demand: the owner-entered
  * Main-meter net-export ceiling, W. Every other reason supplies at most what the
  * house draws. A supply or hold period carries the owner's answer to whether
@@ -243,6 +240,7 @@ export type ObservedStorageInput = {
 export type ContinuousStoragePlan =
   | { setpointW: number; validUntilMs: number; reason: 'charge_grid' | 'store_solar' }
   | { setpointW: number; validUntilMs: number; reason: 'supply_house' | 'hold_energy'; storesSurplus: boolean }
+  | { setpointW: 0; validUntilMs: number; reason: 'hold_for_ev'; storesSurplus: boolean }
   | { setpointW: number; validUntilMs: number; reason: 'export_energy'; netExportCeilingW: number };
 
 /**

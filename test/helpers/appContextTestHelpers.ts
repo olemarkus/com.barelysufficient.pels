@@ -538,6 +538,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       getCombinedHourlyPrices: vi.fn(() => []),
     }),
     planService: {
+      readChargingPhaseEnvelopes: () => new Map(),
       readChargingPhaseExecutionGate: () => NO_CHARGING_PHASE_OWNER,
       rebuildPlanFromCache: vi.fn(async () => undefined),
       evaluateHeadroomForDevice: vi.fn<() => HeadroomForDeviceDecision>(),
