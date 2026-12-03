@@ -84,6 +84,7 @@ test.describe('Run on solar surplus (dump-load toggle)', () => {
         priceConfigured: boolean;
         surplusWilling: boolean;
         surplusDelta: number;
+        gridWhenPanelsStop: boolean;
       }> | null>(page, 'price_optimization_settings');
       return settings?.dev_poolpump;
     }).toEqual({
@@ -93,6 +94,7 @@ test.describe('Run on solar surplus (dump-load toggle)', () => {
       priceConfigured: false,
       surplusWilling: true,
       surplusDelta: 0,
+      gridWhenPanelsStop: false,
     });
 
     // Close and reopen (same session): the switch reads the opt-in back.
