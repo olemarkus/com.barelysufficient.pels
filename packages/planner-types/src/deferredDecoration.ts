@@ -87,7 +87,7 @@ export type DeferredDecorationBundle = {
   deferredReleaseIntentByDeviceId: Record<string, DeferredReleaseIntent>;
   admittedDeviceIds: ReadonlySet<string>;
   drivingDeviceIds: ReadonlySet<string>;
-  /** An EV Smart Task booked this interval before the charger pause was applied. */
+  /** Deye’s booking-only trigger, captured before the charger pause is applied. */
   bookedEvTask?: true;
   lentAuthorityDeviceIds: ReadonlySet<string>;
   externalOffHoldLiftedDeviceIds: ReadonlySet<string>;

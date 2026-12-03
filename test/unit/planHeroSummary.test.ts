@@ -13,7 +13,7 @@ import {
   type DecisionSentenceInput,
   type PlanHeroMetaInput,
 } from '../../packages/settings-ui/src/ui/planHeroSummary';
-import { buildSettingsUiPlanHomeBattery, type HomeBatteryCard } from '../../lib/plan/batteryStatusReadModel';
+import { buildHomeBatteryStatus, buildSettingsUiPlanHomeBattery, type HomeBatteryCard } from '../../lib/plan/batteryStatusReadModel';
 import type { DevicePlanDevice } from '../../lib/plan/planTypes';
 
 
@@ -250,6 +250,17 @@ describe('buildDecisionSentence', () => {
 
     it('does not name a battery held for surplus that is discharging', () => {
       expect(named({ kind: 'plan_solar' }, -2400)).toEqual([]);
+    });
+
+    it('explains the EV hold while still showing observed discharge', () => {
+      const hold = { kind: 'plan_hold_for_ev' } as const;
+      expect(buildHomeBatteryStatus(card(-1200), hold, true, false, { exporting: true })).toMatchObject({
+        label: 'Supplying', powerText: '1.2 kW', reason: { text: 'Pausing scheduled discharge for EV charging' },
+      });
+      expect(buildHomeBatteryStatus(card(0), hold, true, false, { exporting: false })).toMatchObject({
+        label: 'Waiting', powerText: null, reason: { text: 'Pausing scheduled discharge for EV charging' },
+      });
+      expect(named(hold, -1200)).toEqual([]);
     });
 
     it('does not name a battery in its own mode that is discharging', () => {

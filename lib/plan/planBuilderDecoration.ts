@@ -4,9 +4,6 @@
  * release-intent attach resolves requested releases into the posture this plan
  * commands. Execution consumes that decision without reading policy.
  */
-import { hasStorageInput } from './battery/storageLadder';
-import type { PowerCycleReading } from '../power/powerCycleReading';
-import type { PlanEngineState } from './planState';
 import type { DevicePlanDevice, PlanInputDevice, ShedBehavior } from './planTypes';
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import { isSteppedLoadDevice } from './planSteppedLoad';
@@ -95,39 +92,3 @@ function resolveShedReleasePosture(device: DevicePlanDevice, behavior: ShedBehav
   });
   return undefined;
 }
-
-const hasObservedEvCharging = (devices: readonly PlanInputDevice[]): boolean => (
-  devices.some((device) => hasStorageInput(device)
-    && device.storage.reading === 'observed' && device.storage.evChargingObserved)
-);
-
-/** Suppress economic discharge before computing surplus and admission. A booked
- * EV keeps its hold even when power limits temporarily stop the charger. */
-export const holdScheduledDischargeDuringEvCharging = (
-  decoration: DeferredDecorationBundle,
-  reading: PowerCycleReading,
-  devices: readonly PlanInputDevice[],
-  state: Pick<PlanEngineState, 'holdDischargeForObservedEvCharging'>,
-  nowTs: number,
-): PlanInputDevice[] => {
-  const observedEvChargingHold = reading.isMeasured
-    && state.holdDischargeForObservedEvCharging(hasObservedEvCharging(devices), nowTs);
-  const { admittedDevices } = decoration;
-  // `bookedEvTask` is read before the charger's battery-discharge pause, so a
-  // paused charger still holds the battery it is protecting.
-  if (!observedEvChargingHold && !decoration.bookedEvTask) return admittedDevices;
-  return admittedDevices.map(device => {
-    if (!hasStorageInput(device) || device.storage.reading !== 'observed') return device;
-    const { storage } = device;
-    const plan = storage.continuousPlan;
-    if (!storage.holdDischargeDuringEvCharging || !plan || plan.setpointW >= 0) return device;
-    const storesSurplus = plan.reason === 'supply_house' && plan.storesSurplus;
-    return {
-      ...device,
-      storage: {
-        ...storage,
-        continuousPlan: { reason: 'hold_energy', setpointW: 0, validUntilMs: plan.validUntilMs, storesSurplus },
-      },
-    };
-  });
-};

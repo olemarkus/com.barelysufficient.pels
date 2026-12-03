@@ -1,6 +1,7 @@
 import type { AppContext } from '../../lib/app/appContext';
 import type { ObservedDeviceStateRefreshPayload } from '../../packages/contracts/src/observedDeviceState';
 import type { TeardownRegistry } from '../../lib/utils/teardownRegistry';
+import { ContinuousBatteryEvHold } from '../../lib/battery/continuousBatteryEvHold';
 import { HomeBatteryControlOwner } from '../../lib/battery/batteryControlOwner';
 import type { BatteryControlOwner, StorageLaneBinding } from '../../lib/ports/batteryControlOwner';
 import { buildDeviceActuator } from './buildDeviceActuator';
@@ -80,4 +81,9 @@ export const initMainBatteryControl = (
  */
 export const mainStorageLane = (ctx: AppContext): StorageLaneBinding => (
   { kind: 'battery_control', owner: requireBatteryControl(ctx) }
+);
+
+/** The Main battery strategy is fed by the same owner read as its economic schedule. */
+export const createMainBatteryEvHold = (ctx: AppContext): ContinuousBatteryEvHold => (
+  new ContinuousBatteryEvHold((deviceId) => ctx.readContinuousBatteryPlan(deviceId))
 );

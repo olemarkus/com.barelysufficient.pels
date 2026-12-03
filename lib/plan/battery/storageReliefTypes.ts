@@ -5,7 +5,7 @@ import type { StorageShedTerm } from '../shedding/types';
 
 /** The capacity, solar or economic reason for the battery's current target. */
 export type StorageClaimReason = 'none' | 'relief' | 'charge_limit'
-  | 'plan_charge' | 'plan_solar' | 'plan_supply' | 'plan_export' | 'plan_wait';
+  | 'plan_charge' | 'plan_solar' | 'plan_supply' | 'plan_export' | 'plan_wait' | 'plan_hold_for_ev';
 
 /** One battery as this cycle left it, for the state log. */
 export type StorageStateSummary = {

@@ -10,10 +10,12 @@
 import type {
   MissingStorageInput,
   ObservedStorageInput,
-  StoragePlanInputKind,
 } from '../../../packages/planner-types/src/planInputDevice';
 import { storageSetpointToleranceW, type StorageReleaseReason } from '../../planContract/storageDecision';
 import type { StorageLeverState } from '../planState';
+import { hasStorageInput } from '../../ports/storagePlanInput';
+
+export { hasStorageInput } from '../../ports/storagePlanInput';
 
 /**
  * How long a battery limit's undelivered relief is credited: a discharge
@@ -24,11 +26,6 @@ export const STORAGE_RELIEF_SETTLE_WINDOW_MS = 30 * 1000;
 
 /** The least headroom, W, that steps a setpoint down (also the headroom left behind). */
 const STORAGE_MIN_DEADBAND_W = 200;
-
-/** Type guard: the plan device carries a storage cluster (`StoragePlanInputKind`). */
-export function hasStorageInput<T extends object>(device: T): device is T & StoragePlanInputKind {
-  return 'storage' in device;
-}
 
 /**
  * Type guard: the plan device carries a storage cluster PELS has a lever on,

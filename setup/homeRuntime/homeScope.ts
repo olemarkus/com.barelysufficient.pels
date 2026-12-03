@@ -33,7 +33,8 @@ import {
 } from '../appInit/contextGuards';
 import { projectStorageDischargeObservations }
   from '../../lib/planInput/storageObservation';
-import { mainStorageLane } from '../appInit/createBatteryControl';
+import { bindBatteryEvHoldDecoration } from '../../lib/planInput/batteryEvHoldDecoration';
+import { createMainBatteryEvHold, mainStorageLane } from '../appInit/createBatteryControl';
 import type { HomeId } from '../../lib/power/capacitySettingsStore';
 import type { MeterSilenceMonitor } from '../../lib/power/meterSilence';
 import type { PendingTargetObservationSource, PlanInputDevice } from '../../lib/plan/planTypes';
@@ -291,6 +292,8 @@ export function buildMainHomeScope(
     createTrustedDeferredObjectiveSettingsReader(ctx.homey.settings),
     (deviceId) => bindTemporaryTemperatureRead(ctx)(deviceId) !== null,
   );
+  const readHomeDevices = () => requireHomeMembership(ctx).filterDevicesForHome(ctx.getDeviceSurfaces(), homeId);
+  const batteryEvHold = createMainBatteryEvHold(ctx);
   const binaryCommandReachability = createHomeCommandReachability(ctx, homeId, (trigger) => {
     void requirePlanService(ctx).rebuildPlanFromCache(trigger);
   });
@@ -353,15 +356,15 @@ export function buildMainHomeScope(
     // the same fail-closed nothing the estimator itself reports when it
     // declines to claim a term.
     getInferredSurplusKw: () => ctx.getCurtailedSurplusKw?.() ?? 0,
-    getStorageDischargeObservations: () => projectStorageDischargeObservations(
-      requireHomeMembership(ctx).filterDevicesForHome(ctx.getDeviceSurfaces(), homeId),
-    ),
+    getStorageDischargeObservations: () => projectStorageDischargeObservations(readHomeDevices()),
     // Policy stragglers — the EXACT ctx reads `createPlanEngine`/`toPlanDevice`
     // hardwired before this lift. Byte-identical for the main home.
     getPriceOptimizationSettings: () => ctx.priceOptimizationSettings,
     getOperatingMode,
     getModeDeviceTargets,
-    decorateDeferredObjectives: (input) => deferredObjectiveController.decorate(input),
+    decorateDeferredObjectives: bindBatteryEvHoldDecoration(
+      deferredObjectiveController, batteryEvHold, readHomeDevices,
+    ),
     readSmartTaskCycle: (deviceId) => deferredObjectiveController.readLatestCycle(deviceId),
     readTaskBudgetExemptDeviceIds: (nowMs) => deferredObjectiveController.readBudgetExemptDeviceIds(nowMs),
     syncLivePlanStateAfterTargetActuation: (source) => ctx.syncLivePlanStateAfterTargetActuation(source),

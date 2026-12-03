@@ -326,6 +326,10 @@ describe('continuous battery plan through the Homey SDK', () => {
     await home.advance(12);
     expect(setpoints(home).at(-1)).toBe(0);
 
+    const scheduled = (await api.ui_devices(context())).continuousBatteryPlans[BATTERY];
+    expect(scheduled.status === 'planned' && scheduled.plan.periods[0]?.reason).toBe('supply_house');
+    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
+
     // A state report can end the session even while the old power value lingers.
     charger.setActualCapabilityValue('evcharger_charging_state', 'plugged_out');
     home.setHouseW(1800);

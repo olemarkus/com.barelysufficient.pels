@@ -1,3 +1,7 @@
+import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
+import type { AppContext } from '../../lib/app/appContext';
+import { partialDouble } from '../helpers/partialDouble';
+import { scheduledBattery, scheduledBatteryRead } from '../helpers/batteryEvHoldFixture';
 // Integration coverage for the R5 membership-complement filter — the single
 // seam (`filterDevicesForHome`) shared by main's plan input
 // (`buildMainHomeScope.getPlanDevices`) and the sample-pipeline snapshot view
@@ -305,6 +309,40 @@ describe('main plan input (buildMainHomeScope.getPlanDevices)', () => {
     const ctx = makeCtx(makeMembershipService(membershipInputs));
     const scope = buildMainHomeScopeForTest(ctx, () => false);
     expect(scope.getPlanDevices().map((device) => device.id)).toEqual(['device-main']);
+  });
+
+  it('uses observed charging only from the battery’s home, including a watch-only charger', () => {
+    createHomesStore(homeyLike.settings).write({ subHomes: [SUB_HOME] });
+    const charger = {
+      ...subDevice,
+      isEvCharger: true,
+      measuredPowerKw: 1.5,
+      measuredPowerSource: 'measure_power' as const,
+    };
+    const battery = scheduledBattery('battery', {
+      reason: 'supply_house', setpointW: -1500, validUntilMs: 60_000, storesSurplus: true,
+    });
+    const decisions = () => {
+      const ctx = createAppContextMock({
+        latestTargetSnapshot: [charger],
+        homeMembership: makeMembershipService(membershipInputs),
+        readContinuousBatteryPlan: () => scheduledBatteryRead(true),
+        deferredObjectiveActivePlanRecorder: partialDouble<NonNullable<AppContext['deferredObjectiveActivePlanRecorder']>>({
+          getActivePlansSnapshot: createEmptyActivePlans,
+        }),
+      });
+      const scope = buildMainHomeScopeForTest(ctx, () => false);
+      expect(scope.getPlanDevices()).toEqual([]);
+      return scope.decorateDeferredObjectives({
+        devices: [battery], storageDischargeObservations: new Map(), dailyBudgetSnapshot: null, nowTs: 1,
+      }, true).admittedDevices;
+    };
+    expect(decisions()).toEqual([battery]);
+
+    createDeviceHomeAssignmentsStore(homeyLike.settings).write({ 'device-sub': 'main' });
+    expect(decisions()[0]).toMatchObject({
+      storage: { continuousPlan: { reason: 'hold_for_ev', setpointW: 0 } },
+    });
   });
 
   it('includes a device pinned to main even inside a sub-home zone', () => {

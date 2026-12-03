@@ -91,7 +91,7 @@ import type { SoftOvershootDecision } from './planOvershoot';
 import { OvershootTracker } from './planBuilderOvershoot';
 import { buildPlanMeta, type PlanMetaCycleFacts } from './planBuilderMeta';
 import {
-  ChargingInstallationPlan, attachDeferredReleaseIntents, holdScheduledDischargeDuringEvCharging,
+  ChargingInstallationPlan, attachDeferredReleaseIntents,
 } from './planBuilderDecoration';
 import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 import type { HeldPowerLimitSettings } from '../power/heldCapacityLimit';
@@ -152,10 +152,10 @@ export class PlanBuilder {
 
   // Resolve owner inputs once before decoration; objective evaluation shares the phase owner's
   // permitted envelopes, while the execution hold gate reads the admitted task authority.
-  private prepareDevicePlanningInputs(input: DeferredDecorationInput): ChargingInstallationPlan {
+  private prepareDevicePlanningInputs(input: DeferredDecorationInput, measured: boolean): ChargingInstallationPlan {
     this.state.beginChargingPhaseCycle(this.deps.getChargingPhasePlanningRead(input.nowTs));
     const decoration = trackPlanStage('plan_deferred_objective_observe_ms', () => (
-      this.deps.decorateDeferredObjectives(input)
+      this.deps.decorateDeferredObjectives(input, measured)
     ));
     this.state.chargingPhaseCycle.setRequirements(decoration.chargingPhaseRequirements);
     this.state.externalOffHoldLiftedIds = decoration.externalOffHoldLiftedDeviceIds;
@@ -324,24 +324,6 @@ export class PlanBuilder {
     // write landing mid-build cannot split the cycle across two postures.
     const settings = this.capacitySettings;
     const capacity = await this.resolveCapacityCycle(settings, nowTs);
-    // Evaluate deferred objectives at the planner boundary and translate active objectives
-    // into a plain managed-device shape: a device PELS has no standing authority over
-    // gains `commandAuthority` for the cycle (so it participates in shed/restore) without
-    // its owner settings being touched, and idle hours seed the shedding shed-set.
-    // Cap on/off only decides whether the planner cares about the device this cycle; once
-    // admitted, the shedding and restore lanes act on the device with their normal logic and
-    // produce their normal reasons.
-    // Hand the device list to the smart-task controller for decoration. The
-    // controller evaluates objectives and applies admission / target-overrides /
-    // release-intents, returning a smart-task-agnostic bundle. It only READS the
-    // committed plan here; the active-plan RECORD (revisions) is written on the
-    // lifecycle clock, not on this plan cycle. A home with no smart tasks binds
-    // `decorateWithoutDeferredObjectives`, so the identity case arrives through
-    // the seam like any other answer.
-    const input = this.readDecorationInput(devices, nowTs);
-    const installations = this.prepareDevicePlanningInputs(input);
-    const decoration = installations.forCapacity();
-
     // One reading per build, resolved by `lib/power` — pure: the silence
     // policy (block + one shed pass) lives in the wiring's composed gate and
     // `lib/power/meterSilence.ts`, never in a planner-held state machine.
@@ -350,10 +332,16 @@ export class PlanBuilder {
       nowMs: nowTs,
       phaseReading: this.capacityGuard.phaseReadings.current(),
     });
+    // The injected decoration resolves the battery strategy and task admission
+    // before capacity planning. It reads committed tasks without allocating them.
+    const input = this.readDecorationInput(devices, nowTs);
+    const installations = this.prepareDevicePlanningInputs(input, reading.isMeasured);
+    const decoration = installations.forCapacity();
+
     const { context, run } = trackPlanStage('plan_context_ms', () => {
       const timedRun = this.resolveCapacityTimedRun(capacity, settings, reading, decoration, nowTs);
       const cycleContext = buildPlanContext(
-        holdScheduledDischargeDuringEvCharging(decoration, reading, devices, this.state, nowTs),
+        decoration.admittedDevices,
         settings,
         this.getPacingTracker(),
         // Every stage reads the capacity axis with the timed-run allowance.
