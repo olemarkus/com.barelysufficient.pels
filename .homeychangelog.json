@@ -937,5 +937,8 @@
   },
   "3.53.10": {
     "en": "When a device refuses to be turned off, such as a socket set to stay on, PELS now waits before asking again and limits other devices in the meantime. If nothing else can be limited, the capacity shortfall alert now fires as it should.\n\nSetup & recommendations now warns when Homey refuses the saved Homey API key, naming the chargers and batteries that depend on it, and a charger with a saved key no longer asks you to add one. A temperature change made on a thermostat or in another app is now recognised more reliably instead of being taken for PELS's own setting."
+  },
+  "3.53.11": {
+    "en": "A heater switched by a relay and run on a room sensor now tells PELS when the relay refuses to switch, so PELS waits before asking again and limits other devices in the meantime, as it does for any device that refuses. A relay switch that answers late is no longer mistaken for someone switching the heater by hand.\n\nA home battery now shows Pausing scheduled discharge for EV charging on its card while it holds its discharge for the car. PELS also notices when a Victron EV charger draws more than the current it was set to, and sets the current again."
   }
 }
