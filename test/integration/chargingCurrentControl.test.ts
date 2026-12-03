@@ -1,3 +1,4 @@
+import { normalizeUserFlowFacts } from '../../lib/flowApi/userFlows';
 import { SteppedLoadTransportError } from '../../lib/ports/steppedLoadWrite';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
 import { ChargingCurrentControl } from '../../lib/device/chargingCurrentControl';
@@ -98,7 +99,35 @@ test('a saved Flow choice reads as built-in control', async () => {
   const { control, values } = fixture(zaptec(true));
   values.set('charging_current_control', { charger: { method: 'flow', confirmation: 'single_charger' } });
   expect(control.setup('charger')).toEqual(selected);
+  // Taking over a charger nobody enabled built-in control for waits for a Flow scan without a competing Flow.
+  expect(control.routesBuiltIn('charger')).toBe(false);
+  control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
   expect(control.routesBuiltIn('charger')).toBe(true);
+});
+
+test('a car without saved consent is not routed through built-in control', async () => {
+  const tesla: HomeyDeviceLike = { ...HOMEY_DEVICE_FIELDS, id: 'tesla', name: 'Tesla', class: 'sensor',
+    driverId: 'homey:app:com.tesla.car:battery',
+    capabilities: ['charging_on', 'charging_state', 'measure_charge_power', 'measure_soc_level'] };
+  const { control, access } = fixture(tesla);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
+  await access.save({ key: 'private-key' });
+  control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
+  expect(control.routesBuiltIn('tesla')).toBe(false);
+  await control.save('tesla', { method: 'built_in', confirmation: 'vehicle' });
+  expect(control.routesBuiltIn('tesla')).toBe(true);
+});
+
+test('a charger PELS set the current of falls back to its switch once its app makes current read-only', async () => {
+  const { control, inventory, values } = fixture(zaptec(true));
+  values.set('charging_current_control', { charger: { method: 'flow', confirmation: 'single_charger' } });
+  control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
+  inventory[0] = zaptec(false);
+  expect(control.unusedBuiltInControl('charger', undefined)).not.toBe('needs_app_update');
+  inventory[0] = zaptec(true);
+  await control.writeCurrent(zaptec(true), 10, vi.fn().mockResolvedValue(undefined));
+  inventory[0] = zaptec(false);
+  expect(control.unusedBuiltInControl('charger', undefined)).toBe('needs_app_update');
 });
 
 test.each([false, true])('native target power supersedes saved current control only with a usable ladder: %s', async (usable) => {
@@ -217,7 +246,10 @@ test.each(['missing key', 'conflicting Flow', 'unreadable Flows'])('Tesla contro
   await control.save('tesla', { method: 'built_in', confirmation: 'none' });
   expect(control.setup('tesla')).toEqual({ method: 'built_in', confirmation: 'none' });
   expect(() => control.assertControlAllowed(tesla)).toThrow('confirmed stationary AC charging session');
-  await expect(control.save('tesla', { method: 'built_in', confirmation: 'vehicle' })).rejects.toThrow();
+  const regrant = control.save('tesla', { method: 'built_in', confirmation: 'vehicle' });
+  // Consent also covers commands while a Flow sets the current, so it saves while that Flow holds built-in back.
+  if (failure === 'conflicting Flow') await expect(regrant).resolves.toBeUndefined();
+  else await expect(regrant).rejects.toThrow();
 });
 
 

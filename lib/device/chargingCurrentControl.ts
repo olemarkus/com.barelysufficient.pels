@@ -5,7 +5,7 @@ import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { ChargingCurrentRead, ChargingCurrentSetup } from '../../packages/contracts/src/chargingControl';
 import type { ChargingInstallation } from '../../packages/contracts/src/types';
 import type { SettingsPort } from '../ports/homeyRuntime';
-import type { HomeyDeviceLike } from '../utils/types';
+import type { HomeyDeviceLike, Logger } from '../utils/types';
 import { readFlowCapabilityWrites, type FlowReadResult } from '../flowApi/readUserFlows';
 import type { FlowCapabilityWrites, UserFlowFacts } from '../flowApi/userFlows';
 import type { AcceptedFlowConflictSlice } from '../flowApi/acceptedFlowConflictStore';
@@ -22,7 +22,7 @@ import {
   actionControlHoldReason, currentSettingCapabilities, currentSettingFlows, hasBuiltInAccess, installationCurrentFlows,
 } from './chargingCurrentFlowRoutes';
 import {
-  describeCurrentBinding, describeCurrentFlowCheck, describeInstallationCurrent,
+  describeCurrentBinding, describeCurrentFlowCheck, describeInstallationCurrent, assertConfirmationScope,
   projectedInstallationRole, withChargingInstallation, assertBuiltInActivationAllowed, SECONDARY_CURRENT_ERROR,
   lazyChargingCurrentSetup, readChargingCurrentSetup, trustEpochOf, withCurrentActionHold, withCurrentRoute,
 } from './chargingCurrentProjection';
@@ -32,7 +32,6 @@ import {
 import type { HomeyActionAccess } from './transport/homeyActionAccess';
 import type { PowerSourceHome } from './transport/externalDevicePower';
 import type { FlowActionCardInventory } from './flowActionCardInventory';
-import type { Logger } from '../utils/types';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import { getRawFromHomeyApi } from './transport/managerHomeyApi';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
@@ -291,7 +290,11 @@ export class ChargingCurrentControl {
       return false;
     }
     if (!hasBuiltInAccess(adapter, this.keyConfigured())) return false;
+    // Taking over a charger nobody enabled built-in control for waits for a Flow scan that found no competing Flow.
+    if (!this.flowInventoryReady && this.savedSetup(device.id).method !== 'built_in') return false;
     const setup = readSetup ? readSetup() : this.setup(device.id);
+    // A car is commanded only with the owner's consent.
+    if (adapter.scope.kind === 'vehicle' && setup.confirmation !== 'vehicle') return false;
     return actionControlHoldReason(adapter, this.keyConfigured, this.flowInventoryReady, this.flowWrites) === undefined
       && this.permitsInstallationCurrent(adapter, setup, access);
   }
@@ -324,10 +327,7 @@ export class ChargingCurrentControl {
     const installation = device && this.installations.project(device);
     // The route and session may both need the same setup within this projection.
     let setup: ChargingCurrentSetup | undefined;
-    const readSetup = () => {
-      setup ??= this.setup(source.id);
-      return setup;
-    };
+    const readSetup = () => (setup ??= this.setup(source.id));
     const builtIn = this.routesBuiltInFor(device, installation?.access, readSetup);
     const projected = this.sessions.project(withCurrentRoute(source, builtIn), readSetup);
     const adapter = device && resolveChargingCurrentAdapter(device);
@@ -552,20 +552,26 @@ export class ChargingCurrentControl {
     if (!setup) throw new Error('Choose a charging-current control method.');
     const device = (await this.list()).find((entry) => entry.deviceId === deviceId);
     if (!device) throw new Error('This device has no supported charging-current control.');
-    if ((device.scope === 'vehicle' && setup.confirmation === 'single_charger')
-      || (device.scope === 'installation' && setup.confirmation === 'vehicle')
-      || (device.scope === 'charger' && setup.confirmation !== 'none')) {
-      throw new Error('Confirm the control scope shown for this device.');
-    }
+    assertConfirmationScope(device, setup);
     // Granting car consent or the single-charger confirmation finishes setup, so it must be able to take effect.
-    if (setup.method === 'built_in' && setup.confirmation !== 'none') {
+    // Car consent also covers commands while a Flow sets the current, so it saves while that Flow holds built-in back.
+    const consentUnderFlow = setup.confirmation === 'vehicle' && device.flowCheck === 'conflict';
+    if (setup.method === 'built_in' && setup.confirmation !== 'none' && !consentUnderFlow) {
       const keyReady = device.capabilityWritable || this.access.status().state === 'ready';
       assertBuiltInActivationAllowed(device, setup, keyReady);
     }
     // A saved `flow` only declines the switch fallback of `hasLostBuiltInCurrentRoute`.
-    const next = new Map(this.setups);
-    next.set(deviceId, setup);
-    this.settings.set(SETTINGS_KEY, Object.fromEntries(next));
+    this.persistSetup(deviceId, setup);
+  }
+
+  /** A charger PELS has set the current of keeps the switch fallback if its app later loses that control. */
+  private recordBuiltInControl(deviceId: string): void {
+    const saved = this.savedSetup(deviceId);
+    if (saved.method !== 'built_in') this.persistSetup(deviceId, { ...saved, method: 'built_in' });
+  }
+
+  private persistSetup(deviceId: string, setup: ChargingCurrentSetup): void {
+    this.settings.set(SETTINGS_KEY, Object.fromEntries(new Map(this.setups).set(deviceId, setup)));
     this.setups.set(deviceId, setup);
   }
 
@@ -587,6 +593,7 @@ export class ChargingCurrentControl {
     }
     if (adapter.current.kind === 'capability' && adapter.current.writable) {
       await setCapability(adapter.current.capabilityId, currentA);
+      this.recordBuiltInControl(device.id);
       return 'native_capability';
     }
     if (!adapter.supportsAppAction) {
@@ -614,6 +621,7 @@ export class ChargingCurrentControl {
       this.cardInventory.retrySoon();
       throw new SteppedLoadTransportError('homey_action', error);
     });
+    this.recordBuiltInControl(device.id);
     return 'homey_action';
   }
 

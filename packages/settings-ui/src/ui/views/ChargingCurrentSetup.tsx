@@ -175,9 +175,10 @@ function SelectableChargingCurrentSetup(props: ChargingCurrentSetupProps) {
         <MdSwitch id="device-detail-vehicle-control" aria-label="Control charging through this car" selected={vehicleControl} disabled={busy}
           onChange={(event: Event) => setVehicleControl(readSwitchSelected(event))} />
       </label>
+      {/* Consent also covers a Flow that sets the current, so it saves on its own while that Flow holds built-in back. */}
       {!builtIn && <p class="field__hint">This switch allows control through the car. To adjust current without a Flow, finish setup with “Use built-in control” or “Save key and enable”.</p>}
       <p class="field__hint">Manage either the car or its physical charger in PELS. Turn off Power-limit control for the other device.</p>
-      {vehicleControl !== (device.setup.confirmation === 'vehicle') && (builtIn || !vehicleControl)
+      {vehicleControl !== (device.setup.confirmation === 'vehicle') && (builtIn || !vehicleControl || device.flowCheck === 'conflict')
         && <MdOutlinedButton disabled={busy}
           onClick={() => props.onSaveMethod({ ...device.setup, confirmation: vehicleControl ? 'vehicle' : 'none' })}>Save car control</MdOutlinedButton>}
     </div>}

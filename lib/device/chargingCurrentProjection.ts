@@ -124,3 +124,12 @@ export function assertBuiltInActivationAllowed(
     throw new Error('Check the Homey API key before enabling built-in control.');
   }
 }
+
+/** The confirmation a save carries must be the one the device's control scope asks for. */
+export function assertConfirmationScope(device: ChargingCurrentRead, setup: ChargingCurrentSetup): void {
+  if ((device.scope === 'vehicle' && setup.confirmation === 'single_charger')
+    || (device.scope === 'installation' && setup.confirmation === 'vehicle')
+    || (device.scope === 'charger' && setup.confirmation !== 'none')) {
+    throw new Error('Confirm the control scope shown for this device.');
+  }
+}
