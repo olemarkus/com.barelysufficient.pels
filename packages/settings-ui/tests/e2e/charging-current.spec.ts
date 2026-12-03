@@ -9,7 +9,8 @@ for (const width of [320, 480]) {
 
       test('explains a blocked activation and enables built-in control after resolving it', async ({ page }, testInfo) => {
         await page.addInitScript(() => {
-          const setup = { method: 'flow', confirmation: 'single_charger' };
+          const setup = { method: 'built_in', confirmation: 'single_charger' };
+          let enabled = false;
           let configured = false;
           let saveAttempts = 0;
           let conflict = true;
@@ -25,7 +26,7 @@ for (const width of [320, 480]) {
               managed_devices: { 'charging-test': true }, controllable_devices: { 'charging-test': true },
             },
             apiHandlers: {
-              'GET /ui_charging_current': () => [{ ...charger, flowCheck: conflict ? 'conflict' : 'clear', currentRoute: setup.method, usesHomeyApiKey: setup.method === 'built_in' }],
+              'GET /ui_charging_current': () => [{ ...charger, flowCheck: conflict ? 'conflict' : 'clear', currentRoute: enabled && !conflict ? 'built_in' : 'flow', usesHomeyApiKey: enabled && !conflict }],
               'GET /ui_charging_access': () => ({ configured, state: configured ? 'ready' : 'not_configured' }),
               'PUT /ui_charging_access': () => {
                 if (++saveAttempts === 1) throw new Error('Charging access could not be saved. Try again.');
@@ -33,7 +34,7 @@ for (const width of [320, 480]) {
               },
               'POST /ui_charging_access/check': () => { conflict = false; return { configured, state: 'ready' }; },
               'POST /ui_refresh_flow_conflicts': () => ({ devices: [], evSocReporters: [], ignoredPowerUsageFlows: { state: 'none' } }),
-              'PUT /ui_charging_current/charging-test': () => { setup.method = 'built_in'; },
+              'PUT /ui_charging_current/charging-test': () => { enabled = configured; },
               'DELETE /ui_charging_access': () => { configured = false; return { configured, state: 'not_configured' }; },
             },
           };
@@ -45,7 +46,7 @@ for (const width of [320, 480]) {
         const disclosure = page.locator('#device-detail-setup-disclosure');
         await disclosure.locator('summary').first().click();
         const section = page.locator('#device-detail-charging-current');
-        await expect(section).toContainText('Flow control is selected');
+        await expect(section).toContainText('Built-in current control is paused.');
         await section.screenshot({ path: testInfo.outputPath('charging-current-before-key.png') });
         await setMdValue(page, '#device-detail-charging-current md-filled-text-field', 'test-private-key');
         await expect(section.getByRole('button', { name: 'Save key and enable', exact: true })).toBeDisabled();
