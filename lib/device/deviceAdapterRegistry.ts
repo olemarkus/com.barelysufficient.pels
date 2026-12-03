@@ -27,6 +27,7 @@ import { osoAdapter } from './oso';
 import { adaxAdapter } from './adax';
 import { hoiaxAdapter } from './hoiax';
 import { knxAdapter } from './knx';
+import { sensiboAdapter } from './sensibo';
 import { nibeMyUplinkAdapter } from './nibe';
 import { stiebelHeatPumpAdapter } from './stiebel';
 import { sessyAdapter } from './sessy';
@@ -58,7 +59,8 @@ const adapters: readonly DeviceAdapter[] = [
   teslaAdapter, easeeAdapter, enuaAdapter, alfenAdapter, alfenProlineAdapter, peblarAdapter, zappiAdapter,
   wallboxAdapter, warpAdapter, victronEvChargerAdapter, zaptecAdapter, futurehomeAdapter, aminaAdapter, goeAdapter,
   kebaAdapter,
-  smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, nibeMyUplinkAdapter,
+  smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, sensiboAdapter,
+  nibeMyUplinkAdapter,
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
   homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter,
