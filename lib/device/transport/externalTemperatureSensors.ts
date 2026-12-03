@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { Logger as PinoLogger } from '../../logging/logger';
 import { normalizeError } from '../../utils/errorUtils';
+import { resolveHomeyHttpStatusCode } from '../../utils/homeyHttpStatusError';
 import type { DeviceControlSettings } from '../deviceControlSettings';
 import type { VirtualThermostatState, VirtualThermostatStore } from '../virtualThermostatStore';
 import type { CapabilityUpdateCallback } from '../liveFeed';
@@ -35,6 +36,21 @@ type RelayRead = { device: HomeyDeviceLike; on: boolean | undefined };
 
 export type ExternalTemperatureSettings = Pick<DeviceControlSettings, 'deviceTemperatureSources'>;
 
+/**
+ * How Homey answered one relay switch. `refused`: the relay's app answered with
+ * an error, so the switch did not happen. `unanswered`: no answer came (a
+ * timeout or a lost connection), so the switch may still land and echo.
+ */
+type RelaySwitchAnswer =
+  | { kind: 'taken' }
+  | { kind: 'refused'; error: unknown }
+  | { kind: 'unanswered'; error: unknown };
+
+type RelaySwitch = { on: boolean; transactionId: string; answer: Promise<RelaySwitchAnswer> };
+
+/** A thermostat write whose relay switch went unanswered: it takes effect if that switch echoes. */
+type LandingWrite = { deviceId: string; capabilityId: string; value: unknown; transactionId: string };
+
 /** How the relay is switched: a plain Homey write carrying PELS's transaction id. */
 export type RelayWrite = (deviceId: string, on: boolean, transactionId: string) => Promise<void>;
 
@@ -62,7 +78,7 @@ export class ExternalTemperatureSensors {
   private readonly sensors = new Map<string, SensorRead>();
   private readonly relays = new Map<string, RelayRead>();
   /** The relay switch this owner sent and has not seen answered, by device, with its answer. */
-  private readonly relayWrites = new Map<string, { on: boolean; transactionId: string; answer: Promise<void> }>();
+  private readonly relayWrites = new Map<string, RelaySwitch>();
   /**
    * Every relay switch this owner sent that Homey has not echoed yet, by
    * device. Writes can overlap, and an echo can come after the answer; none of
@@ -72,6 +88,8 @@ export class ExternalTemperatureSensors {
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
   /** When this owner last switched each relay. */
   private readonly lastSwitchAtMs = new Map<string, number>();
+  /** Thermostat writes whose unanswered relay switch may still land, by that switch's transaction id. */
+  private readonly landingWrites = new Map<string, LandingWrite>();
   /** Thermostat writes waiting for their relay switch, by device; the last to finish evaluates the loop. */
   private readonly thermostatWrites = new Map<string, number>();
   private forward: { device: (device: HomeyDeviceLike) => void; capability: CapabilityUpdateCallback } | undefined;
@@ -215,45 +233,51 @@ export class ExternalTemperatureSensors {
    * A write to a thermostat's `onoff` or `target_temperature`, echoed with its
    * transaction id once taken. A write that changes what the relay must be
    * answers with the relay's answer, as a real thermostat's write answers with
-   * its device's: when the relay refuses or fails the switch, the write fails
-   * and the thermostat keeps what it held, so the caller sees the refusal.
+   * its device's. A refused switch fails the write and the thermostat keeps what
+   * it held. An unanswered switch fails the write too, and the write takes effect
+   * with its own echo if that switch lands later, as a late Homey echo would.
    */
   async write(deviceId: string, capabilityId: string, value: unknown, transactionId: string): Promise<void> {
     const next = writtenState(this.stateFor(deviceId), capabilityId, value, Date.now());
     const relaySwitch = this.relaySwitchFor(deviceId, next);
     // A switch already on its way to what this write needs carries the write's answer too.
-    const answer = relaySwitch === undefined
-      ? this.relayWrites.get(deviceId)?.answer : this.switchRelay(deviceId, relaySwitch);
-    if (answer) await this.awaitRelayAnswer(deviceId, answer);
-    // Only what was written changes: a switch from elsewhere during the wait stands.
-    const written = writtenState(this.stateFor(deviceId), capabilityId, value, Date.now());
-    this.save(deviceId, written);
+    const carrier = relaySwitch === undefined
+      ? this.relayWrites.get(deviceId) : this.switchRelay(deviceId, relaySwitch);
+    if (carrier) {
+      const answer = await this.awaitRelayAnswer(deviceId, carrier.answer);
+      if (answer.kind === 'unanswered') {
+        this.landingWrites.set(carrier.transactionId, { deviceId, capabilityId, value, transactionId });
+        throw answer.error;
+      }
+      if (answer.kind === 'refused') {
+        // A switch this write started: the loop follows the readings that came during the wait.
+        // A switch the loop started already has its own retry.
+        if (relaySwitch !== undefined) this.evaluate(deviceId);
+        throw answer.error;
+      }
+    }
     // Homey echoes a write before it answers it, and the echo is how transport confirms it.
     await Promise.resolve();
-    this.forward?.capability(deviceId, capabilityId, capabilityId === 'onoff' ? written.on : written.targetC,
-      transactionId);
+    this.applyWrite(deviceId, capabilityId, value, transactionId);
     this.evaluate(deviceId);
   }
 
-  /**
-   * Wait for the relay switch a thermostat write depends on. The loop leaves the
-   * relay to the write meanwhile; when the switch fails, the thermostat keeps
-   * what it held and the loop follows the readings that came during the wait.
-   */
-  private async awaitRelayAnswer(deviceId: string, answer: Promise<void>): Promise<void> {
+  /** Only what was written changes: a switch from elsewhere while the relay answered stands. */
+  private applyWrite(deviceId: string, capabilityId: string, value: unknown, transactionId: string): void {
+    const written = writtenState(this.stateFor(deviceId), capabilityId, value, Date.now());
+    this.save(deviceId, written);
+    this.forward?.capability(deviceId, capabilityId, capabilityId === 'onoff' ? written.on : written.targetC,
+      transactionId);
+  }
+
+  /** Wait for the relay switch a thermostat write depends on; the loop leaves the relay to the write meanwhile. */
+  private async awaitRelayAnswer(deviceId: string, answer: Promise<RelaySwitchAnswer>): Promise<RelaySwitchAnswer> {
     this.thermostatWrites.set(deviceId, (this.thermostatWrites.get(deviceId) ?? 0) + 1);
-    let failure: { error: unknown } | undefined;
-    try {
-      await answer;
-    } catch (error) {
-      failure = { error };
-    }
+    const answered = await answer;
     const waiting = (this.thermostatWrites.get(deviceId) ?? 1) - 1;
     if (waiting > 0) this.thermostatWrites.set(deviceId, waiting);
     else this.thermostatWrites.delete(deviceId);
-    if (!failure) return;
-    this.evaluate(deviceId);
-    throw failure.error;
+    return answered;
   }
 
   private handleRelayReport(
@@ -270,7 +294,10 @@ export class ExternalTemperatureSensors {
     const relay = this.relays.get(deviceId);
     const expected = this.relayWrites.get(deviceId)?.on ?? relay?.on;
     if (relay) this.relays.set(deviceId, { ...relay, on: value });
-    if (this.takeEcho(deviceId, transactionId)) return;
+    if (transactionId !== undefined && this.takeEcho(deviceId, transactionId)) {
+      this.landLateWrite(transactionId);
+      return;
+    }
     // A relay that reports the state it already has, or the one this owner just
     // switched it to (many devices report again after a command, without PELS's
     // transaction id), was not switched elsewhere.
@@ -278,10 +305,19 @@ export class ExternalTemperatureSensors {
     this.followOutsideSwitch(deviceId, value, transactionId);
   }
 
+  /** A thermostat write whose unanswered relay switch has now landed takes effect, with its own echo. */
+  private landLateWrite(relayTransactionId: string): void {
+    const landing = this.landingWrites.get(relayTransactionId);
+    if (landing === undefined) return;
+    this.landingWrites.delete(relayTransactionId);
+    this.applyWrite(landing.deviceId, landing.capabilityId, landing.value, landing.transactionId);
+    this.evaluate(landing.deviceId);
+  }
+
   /** Whether this report is Homey's echo of one of this owner's relay switches, consumed. */
-  private takeEcho(deviceId: string, transactionId: string | undefined): boolean {
+  private takeEcho(deviceId: string, transactionId: string): boolean {
     const unechoed = this.unechoedWrites.get(deviceId) ?? [];
-    if (transactionId === undefined || !unechoed.some((write) => write.transactionId === transactionId)) return false;
+    if (!unechoed.some((write) => write.transactionId === transactionId)) return false;
     this.unechoedWrites.set(deviceId, unechoed.filter((write) => write.transactionId !== transactionId));
     if (this.relayWrites.get(deviceId)?.transactionId === transactionId) this.relayWrites.delete(deviceId);
     return true;
@@ -305,6 +341,7 @@ export class ExternalTemperatureSensors {
       this.relays.delete(deviceId);
       this.relayWrites.delete(deviceId);
       this.unechoedWrites.delete(deviceId);
+      this.dropLandingWrites(deviceId, new Set());
       this.lastSwitchAtMs.delete(deviceId);
       clearTimeout(this.retries.get(deviceId));
       this.retries.delete(deviceId);
@@ -404,47 +441,66 @@ export class ExternalTemperatureSensors {
 
   /**
    * Switch the relay to what the thermostat and the room reading ask for. A
-   * switch of the loop's own that fails is tried again later. While a write to
-   * the thermostat waits for its relay switch, that write evaluates afterwards.
+   * switch of the loop's own that is not taken is tried again later. While a
+   * write to the thermostat waits for its relay switch, that write evaluates afterwards.
    */
   private evaluate(deviceId: string): void {
     if (this.thermostatWrites.has(deviceId)) return;
     const desired = this.relaySwitchFor(deviceId, this.stateFor(deviceId));
     if (desired === undefined) return;
-    this.switchRelay(deviceId, desired).catch(() => this.scheduleRetry(deviceId));
+    void this.switchRelay(deviceId, desired).answer.then((answer) => {
+      if (answer.kind !== 'taken') this.scheduleRetry(deviceId);
+    });
   }
 
-  /** Send one relay switch; it answers with the relay's answer. */
-  private switchRelay(deviceId: string, desired: boolean): Promise<void> {
+  /** Send one relay switch; its answer never rejects. */
+  private switchRelay(deviceId: string, desired: boolean): RelaySwitch {
     const transactionId = `pels-${randomUUID()}`;
     const nowMs = Date.now();
     this.lastSwitchAtMs.set(deviceId, nowMs);
-    this.unechoedWrites.set(deviceId, [
+    const unechoed = [
       ...(this.unechoedWrites.get(deviceId) ?? []).filter((write) => nowMs - write.sentAtMs < ECHO_WAIT_MS),
       { transactionId, sentAtMs: nowMs },
-    ]);
-    const pending = { on: desired, transactionId, answer: Promise.resolve() };
+    ];
+    this.unechoedWrites.set(deviceId, unechoed);
+    this.dropLandingWrites(deviceId, new Set(unechoed.map((write) => write.transactionId)));
+    const pending: RelaySwitch = { on: desired, transactionId, answer: Promise.resolve({ kind: 'taken' }) };
     this.relayWrites.set(deviceId, pending);
     pending.answer = this.sendRelaySwitch(deviceId, desired, transactionId);
-    return pending.answer;
+    return pending;
   }
 
-  private async sendRelaySwitch(deviceId: string, desired: boolean, transactionId: string): Promise<void> {
+  /** Forget the device's landing writes whose relay switch can no longer echo. */
+  private dropLandingWrites(deviceId: string, stillUnechoed: ReadonlySet<string>): void {
+    for (const [relayTransactionId, landing] of this.landingWrites) {
+      if (landing.deviceId === deviceId && !stillUnechoed.has(relayTransactionId)) {
+        this.landingWrites.delete(relayTransactionId);
+      }
+    }
+  }
+
+  private async sendRelaySwitch(deviceId: string, desired: boolean, transactionId: string): Promise<RelaySwitchAnswer> {
     try {
       await this.writeRelay(deviceId, desired, transactionId);
     } catch (error) {
+      const kind = resolveHomeyHttpStatusCode(error) === undefined ? 'unanswered' : 'refused';
       if (this.relayWrites.get(deviceId)?.transactionId === transactionId) this.relayWrites.delete(deviceId);
-      this.unechoedWrites.set(deviceId, (this.unechoedWrites.get(deviceId) ?? [])
-        .filter((write) => write.transactionId !== transactionId));
+      // An unanswered switch may still land: its echo stays recognised as this owner's own.
+      if (kind === 'refused') {
+        this.unechoedWrites.set(deviceId, (this.unechoedWrites.get(deviceId) ?? [])
+          .filter((write) => write.transactionId !== transactionId));
+      }
       this.logger.warn({
-        event: 'virtual_thermostat_relay_write_failed', deviceId, on: desired, err: normalizeError(error),
+        event: 'virtual_thermostat_relay_write_failed', deviceId, on: desired, answer: kind, err: normalizeError(error),
       });
-      throw error;
+      return { kind, error };
     }
-    if (this.relayWrites.get(deviceId)?.transactionId !== transactionId) return;
-    this.relayWrites.delete(deviceId);
-    const answered = this.relays.get(deviceId);
-    if (answered) this.relays.set(deviceId, { ...answered, on: desired });
+    if (this.relayWrites.get(deviceId)?.transactionId === transactionId) {
+      this.relayWrites.delete(deviceId);
+      const answered = this.relays.get(deviceId);
+      if (answered) this.relays.set(deviceId, { ...answered, on: desired });
+    }
+    return { kind: 'taken' };
   }
 
   /** A failed switch is tried again after a while, even if nothing else changes. */
