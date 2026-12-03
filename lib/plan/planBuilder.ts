@@ -578,9 +578,8 @@ export class PlanBuilder {
     );
     this.applySheddingOutcome(sheddingPlan);
     // The restore lane reads these holds next and admits managed idle in priority order.
-    const storageRelief = deferGridChargeIncreases(
-      applyStorageLimits(heldStorage, sheddingPlan.storageSetpoints, nowTs), context.devices,
-    );
+    const limited = applyStorageLimits(heldStorage, sheddingPlan.storageSetpoints, nowTs);
+    const storageRelief = deferGridChargeIncreases(limited, context.devices);
 
     return {
       sheddingPlan,
