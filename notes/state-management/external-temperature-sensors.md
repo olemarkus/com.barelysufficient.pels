@@ -33,14 +33,23 @@ owner (`takesWrite`). The owner saves the value and sends Homey's echo itself,
 with the write's transaction id, before the write answers, as Homey does. The
 existing echo and confirmation path therefore settles it.
 
+The relay switch is how this thermostat carries out a write, so a write that
+changes what the relay must be answers with the relay's answer, as a real
+thermostat's write answers with its device's. The owner sends the switch first
+and saves and echoes the value only once the relay takes it. A relay that refuses
+or fails the switch fails the write with the relay's own error, and the thermostat
+keeps what it held. The actuator therefore sees a refused stop or setback exactly
+as it sees one from any other device, and its backoff applies unchanged. A write
+that needs no switch (a new target the room already satisfies) answers at once.
+
 ## The relay loop
 
 The owner switches the real relay with a plain Homey write carrying its own
 transaction id. The relay is on below the target by 0.5 °C, off at the target,
 and as it was in between (`resolveRelaySwitch`). It is off while the thermostat
 is off or the sensor reports no reading. The loop runs on every sensor reading,
-thermostat write, relay report and full read. A failed relay write is retried on
-the next of these.
+thermostat write, relay report and full read. While a thermostat write waits for
+its relay switch, the loop leaves the relay to that write.
 
 The relay's echoes of the owner's own switches are recognised by their
 transaction ids, all of them while several are on their way, and also when one
@@ -52,8 +61,8 @@ with it, so external-off handling works as for any thermostat. A switch the live
 feed missed shows on the next full read, which the owner follows the same way,
 except within two minutes of its own switch, when the read may predate it.
 
-A failed relay switch is tried again on the next event, or after a minute if
-none comes. A device whose on/off goes through another switch it chose
+A failed switch of the loop's own, made because the room crossed the band, is
+tried again on the next event, or after a minute if none comes. A device whose on/off goes through another switch it chose
 (`device_binary_switches`) is not offered a sensor, because the loop switches
 `onoff`. Removing a device's sensor deletes its held state; the relay stays as
 it was and the device is read as Homey lists it again.
