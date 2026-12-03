@@ -100,22 +100,14 @@ async function boot(flowCard?: string, grid: Grid = 'TN_3_PHASE') {
   });
   await createApp().onInit();
   await advance();
-  const beforeOptIn = await api.ui_devices({ homey: homey() });
-  expect(beforeOptIn.devices.every((device) => device.controlAdapter?.chargingInstallation === undefined)).toBe(true);
-  await api.ui_charging_current({ homey: homey() });
-  if (!flowCard) await saveSharedControl();
-  else await expect(saveSharedControl()).rejects.toThrow('Remove the current-setting Flow action');
+  // Built-in control is the default: the circuit needs no setup step, and a Flow keeps it.
+  const reads = await api.ui_charging_current({ homey: homey() });
+  if (flowCard) expect(reads.find((read) => read.deviceId === MASTER)?.flowCheck).toBe('conflict');
   return {
     writes, master, member,
     setBackground: (watts: number) => { backgroundW = watts; },
     setPartialInventory: () => { partialInventory = true; },
   };
-}
-
-function saveSharedControl() {
-  return api.ui_charging_current_save({
-    homey: homey(), params: { deviceId: MASTER }, body: { method: 'built_in', confirmation: 'none' },
-  });
 }
 
 async function advance(seconds = 30) {

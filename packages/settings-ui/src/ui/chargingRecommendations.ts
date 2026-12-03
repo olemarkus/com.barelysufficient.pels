@@ -48,8 +48,7 @@ const keySetupBody = (device: ChargingCurrentRead, access: ChargingAccessStatus)
 // A saved key states its own trouble: its block on the device page, and the
 // shared warning when Homey refuses it (`homeyApiKeyRecommendation.ts`).
 const builtInControlNeedsNoSetup = (device: ChargingCurrentRead, access: ChargingAccessStatus): boolean => (
-  device.setup.method === 'built_in'
-  && (hasBuiltInChargingAccess(device, access) || (device.usesHomeyApiKey && access.configured))
+  device.currentRoute === 'built_in' || (!hasBuiltInChargingAccess(device, access) && access.configured)
 );
 
 function setupRecommendations(
@@ -62,25 +61,21 @@ function setupRecommendations(
     let title: string;
     let body: string;
     const name = formatDisplayDeviceName(device.name);
-    const usesExistingFlow = device.setup.method === 'flow' && device.flowCheck === 'conflict';
-    if (requiresChargingAppUpdate(device) && !usesExistingFlow) {
+    if (requiresChargingAppUpdate(device)) {
       kind = 'charging-setup';
       title = `Set up charging-current control for ${name}`;
       body = 'Update the charger’s app in Homey to use built-in current control, or use a Flow.';
-    } else if (device.setup.method === 'built_in' && device.currentRoute === 'flow') {
-      kind = 'charging-paused';
-      title = `Built-in current control is paused for ${name}`;
-      body = 'A Flow sets the same charging current, and PELS cannot stop a Flow, so PELS leaves the current '
-        + 'to the Flow for now. Remove the current-setting action from the Flow, then select Check again. '
-        + 'To keep the Flow instead, choose Use a Flow on the device page.';
     } else if (needsVehicleChargingConsent(device)) {
       kind = 'charging-owner';
       title = `Choose how PELS controls ${name}`;
       body = 'Control either the car or its physical charger. '
         + 'Confirm your choice on the device page before enabling car control.';
-    } else if (usesExistingFlow) {
-      // The Flow route also defaults to 'flow'; only the scan proves a current-setting Flow exists.
-      return [];
+    } else if (device.flowCheck === 'conflict' && device.currentRoute === 'flow') {
+      kind = 'charging-paused';
+      title = `Built-in current control is paused for ${name}`;
+      body = 'A Flow sets the same charging current, and PELS cannot stop a Flow, so PELS leaves the current '
+        + 'to the Flow for now. Remove the current-setting action from the Flow, then select Check again. '
+        + 'To keep using the Flow, leave it as it is.';
     } else if (builtInControlNeedsNoSetup(device, access)) return [];
     else {
       kind = 'charging-setup';

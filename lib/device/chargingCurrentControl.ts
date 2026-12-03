@@ -19,7 +19,7 @@ import {
 } from './chargingCurrentAdapter';
 import type { CapabilityWrite, ChargingCurrentBinding, InstallationCurrentAccess } from './deviceAdapter';
 import {
-  actionControlHoldReason, currentSettingCapabilities, currentSettingFlows, installationCurrentFlows,
+  actionControlHoldReason, currentSettingCapabilities, currentSettingFlows, hasBuiltInAccess, installationCurrentFlows,
 } from './chargingCurrentFlowRoutes';
 import {
   describeCurrentBinding, describeCurrentFlowCheck, describeInstallationCurrent,
@@ -44,7 +44,7 @@ import { resolveDeviceCompatibilityTargetPowerConfig } from './compatibility';
 const SETTINGS_KEY = 'charging_current_control';
 const MIN_CURRENT_A = 6;
 const SHARED_CURRENT_UNAVAILABLE = 'PELS cannot set the shared current for this installation.';
-const DEFAULT_SETUP: ChargingCurrentSetup = { method: 'flow', confirmation: 'none' };
+const NO_SAVED_SETUP: ChargingCurrentSetup = { method: 'flow', confirmation: 'none' };
 
 /** What a device parse reads from the current-route owner. */
 export type ChargingCurrentParseRead = Pick<
@@ -67,6 +67,7 @@ export class ChargingCurrentControl {
   // empty for the first refresh after a boot and lacks a device new in this read.
   private readonly observedDevices = new Map<string, HomeyDeviceLike>();
   private readonly installations: ChargingInstallationControl;
+  private readonly keyConfigured = (): boolean => this.access.status().configured;
 
   /**
    * @param access The owner's Homey API key and the one runner of every app
@@ -168,7 +169,7 @@ export class ChargingCurrentControl {
     const adapter = resolveChargingCurrentAdapter(device);
     const readSetup = lazyChargingCurrentSetup(() => this.setup(device.id));
     const hold = stopsCharging ? undefined
-      : actionControlHoldReason(adapter, readSetup, this.flowInventoryReady, this.flowWrites);
+      : actionControlHoldReason(adapter, this.keyConfigured, this.flowInventoryReady, this.flowWrites);
     if (hold !== undefined) throw new Error(hold);
     this.sessions.assertAllowed(device, readSetup, connected);
   }
@@ -196,11 +197,10 @@ export class ChargingCurrentControl {
   }
 
   /**
-   * Whether PELS sets this device's current itself: the owner selected built-in
-   * control, the installed app offers a way to set it (`canSetChargingCurrent`)
-   * and no Flow is known to set the same current.
-   * Otherwise the current goes through the owner's Flow, as with Flow control
-   * selected.
+   * Whether PELS sets this device's current itself: the installed app offers a
+   * way to set it (`canSetChargingCurrent`, with the Homey API key for an app
+   * action), the owner gave any scope consent it needs, and no Flow is known to
+   * set the same current. Otherwise the current goes through the owner's Flow.
    */
   routesBuiltIn(deviceId: string): boolean {
     const device = this.findDevice(deviceId);
@@ -234,8 +234,8 @@ export class ChargingCurrentControl {
 
   /**
    * Whether nothing sets this device's current: built-in control is not in
-   * effect (not selected, or selected while the installed app offers no way to
-   * set the current) and no Flow is known to set it either. Its level changes
+   * effect (setup unfinished, or the installed app offers no way to set the
+   * current) and no Flow is known to set it either. Its level changes
    * then reach no one until the owner finishes Charging current setup. A shared
    * installation is left to its coordinating Flow.
    */
@@ -290,9 +290,9 @@ export class ChargingCurrentControl {
     if (this.routesAutomaticWatts(device, access) || currentSettingFlows(adapter, this.flowWrites).size > 0) {
       return false;
     }
+    if (!hasBuiltInAccess(adapter, this.keyConfigured())) return false;
     const setup = readSetup ? readSetup() : this.setup(device.id);
-    return setup.method === 'built_in'
-      && actionControlHoldReason(adapter, () => setup, this.flowInventoryReady, this.flowWrites) === undefined
+    return actionControlHoldReason(adapter, this.keyConfigured, this.flowInventoryReady, this.flowWrites) === undefined
       && this.permitsInstallationCurrent(adapter, setup, access);
   }
 
@@ -331,7 +331,7 @@ export class ChargingCurrentControl {
     const builtIn = this.routesBuiltInFor(device, installation?.access, readSetup);
     const projected = this.sessions.project(withCurrentRoute(source, builtIn), readSetup);
     const adapter = device && resolveChargingCurrentAdapter(device);
-    const reason = actionControlHoldReason(adapter, readSetup, this.flowInventoryReady, this.flowWrites);
+    const reason = actionControlHoldReason(adapter, this.keyConfigured, this.flowInventoryReady, this.flowWrites);
     return withChargingInstallation(withCurrentActionHold(projected, reason), installation?.installation);
   }
 
@@ -345,10 +345,7 @@ export class ChargingCurrentControl {
     if (this.findInstallationFlows(memberIds, this.flowWrites).size > 0) return 'flow';
     const automatic = main !== undefined && this.automaticWattsOwnRoute(main);
     if (automatic && this.sessions.targetPowerClaims.resolve(main, Date.now()) === 'refused') return 'refused';
-    if (main && (automatic || (this.setup(main.id).method === 'built_in' && this.hasManualInstallationLadder(main)))) {
-      return 'shared';
-    }
-    return 'per_charger';
+    return main && (automatic || this.hasManualInstallationLadder(main)) ? 'shared' : 'per_charger';
   }
 
   private findInstallationFlows(memberIds: readonly string[], writes: FlowCapabilityWrites): Map<string, string> {
@@ -446,9 +443,18 @@ export class ChargingCurrentControl {
     return access !== projectedInstallationRole(snapshot.controlAdapter?.chargingInstallation, snapshot.id);
   }
 
+  /**
+   * Built-in control is always selected: a Flow that sets the same current holds it
+   * back (`routesBuiltInFor`), and a saved `flow` choice reads as built-in.
+   */
   setup(deviceId: string): ChargingCurrentSetup {
+    return { ...this.savedSetup(deviceId), method: 'built_in' };
+  }
+
+  /** The row as saved; `built_in` there records that the owner chose built-in control themselves. */
+  private savedSetup(deviceId: string): ChargingCurrentSetup {
     this.sync();
-    return this.setups.get(deviceId) ?? DEFAULT_SETUP;
+    return this.setups.get(deviceId) ?? NO_SAVED_SETUP;
   }
 
   /** An unread legacy route cannot authorize a new automatic takeover. */
@@ -477,8 +483,9 @@ export class ChargingCurrentControl {
 
   private hasLostBuiltInCurrentRoute(device: HomeyDeviceLike): boolean {
     const adapter = resolveChargingCurrentAdapter(device);
+    // A charger that never had built-in keeps its Flow ladder, which an unrecognized Flow may still carry.
     return adapter !== undefined && !canSetChargingCurrent(adapter)
-      && this.setup(device.id).method === 'built_in'
+      && this.savedSetup(device.id).method === 'built_in'
       && currentSettingFlows(adapter, this.flowWrites).size === 0;
   }
 
@@ -550,15 +557,15 @@ export class ChargingCurrentControl {
       || (device.scope === 'charger' && setup.confirmation !== 'none')) {
       throw new Error('Confirm the control scope shown for this device.');
     }
-    const revokingVehicleControl = device.scope === 'vehicle' && setup.confirmation === 'none';
-    if (setup.method === 'built_in' && !revokingVehicleControl) {
+    // Granting car consent or the single-charger confirmation finishes setup, so it must be able to take effect.
+    if (setup.method === 'built_in' && setup.confirmation !== 'none') {
       const keyReady = device.capabilityWritable || this.access.status().state === 'ready';
       assertBuiltInActivationAllowed(device, setup, keyReady);
     }
+    // A saved `flow` only declines the switch fallback of `hasLostBuiltInCurrentRoute`.
     const next = new Map(this.setups);
     next.set(deviceId, setup);
-    const saved = Object.fromEntries(next);
-    this.settings.set(SETTINGS_KEY, saved);
+    this.settings.set(SETTINGS_KEY, Object.fromEntries(next));
     this.setups.set(deviceId, setup);
   }
 
@@ -570,7 +577,7 @@ export class ChargingCurrentControl {
   ): Promise<'native_capability' | 'homey_action'> {
     this.assertControlAllowed(device);
     const adapter = resolveChargingCurrentAdapter(device);
-    if (adapter && this.setup(device.id).method === 'built_in') this.assertInstallation(adapter);
+    if (adapter) this.assertInstallation(adapter);
     if (!adapter || !this.routesBuiltIn(device.id)) {
       throw new Error('Built-in current control is not enabled.');
     }

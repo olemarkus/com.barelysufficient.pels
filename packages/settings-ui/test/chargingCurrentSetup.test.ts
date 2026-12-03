@@ -42,7 +42,7 @@ test('shows failed initial reads and retries from the same device page', async (
   await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded'));
   await act(async () => button('Try again').click());
   await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
-  expect(document.body.textContent).toContain('Built-in current control is not enabled');
+  expect(document.body.textContent).toContain('Built-in current control is not set up');
   expect(document.querySelector('[role="alert"]')).toBeNull();
 });
 
@@ -89,7 +89,7 @@ test('ignores a stale failed read after selecting another device', async () => {
   await act(async () => setChargingCurrentDevice('charger', true));
   await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
   await act(async () => rejectRead(new Error('Old read failed')));
-  expect(document.body.textContent).toContain('Built-in current control is not enabled');
+  expect(document.body.textContent).toContain('Built-in current control is not set up');
   expect(document.querySelector('[role="alert"]')).toBeNull();
 });
 
@@ -133,7 +133,7 @@ test('a failed activation shows the saved key and offers activation again withou
   await enterKeyAndEnable();
   await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('Could not enable control'));
   expect(document.body.textContent).toContain('Your key is ready.');
-  expect(document.body.textContent).toContain('Built-in current control is not enabled.');
+  expect(document.body.textContent).toContain('Built-in current control is not set up.');
   expect(button('Use built-in control')).toBeTruthy();
   expect(changed).toHaveBeenCalledOnce();
 });
@@ -170,16 +170,28 @@ test('allows replacing an existing key without enabling control when a Flow conf
 });
 
 
-test.each(['conflict', 'unavailable'] as const)('explains blocked activation beside the action even with a verified key: %s', async (flowCheck) => {
+test('a Flow that sets the current is cleared in the Flow, with no activation to press', async () => {
   callApi.mockImplementation(async (_method: string, path: string) => path === '/ui_charging_current'
-    ? [{ ...charger, scope: 'vehicle', setup: { method: 'flow', confirmation: 'vehicle' }, flowCheck, flowNames: ['Current bridge'] }]
+    ? [{ ...charger, scope: 'vehicle', setup: { method: 'built_in', confirmation: 'vehicle' }, flowCheck: 'conflict', flowNames: ['Current bridge'] }]
+    : { configured: true, state: 'ready' });
+  await act(async () => setChargingCurrentDevice('charger', true));
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
+  expect(() => button('Use built-in control')).toThrow('Missing button');
+  expect(document.body.textContent).toContain('Built-in current control is paused.');
+  expect(document.body.textContent).toContain('The Flow Current bridge sets the same charging current');
+  expect(button('Check again')).toBeTruthy();
+});
+
+test.each(['unavailable'] as const)('explains blocked activation beside the action even with a verified key: %s', async (flowCheck) => {
+  callApi.mockImplementation(async (_method: string, path: string) => path === '/ui_charging_current'
+    ? [{ ...charger, scope: 'vehicle', setup: { method: 'built_in', confirmation: 'vehicle' }, flowCheck, flowNames: ['Current bridge'] }]
     : { configured: true, state: 'ready' });
   await act(async () => setChargingCurrentDevice('charger', true));
   await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
   const action = button('Use built-in control');
   expect(action.hasAttribute('disabled')).toBe(true);
   const guidance = action.parentElement?.previousElementSibling;
-  expect(guidance?.textContent).toContain(flowCheck === 'conflict' ? 'Current bridge' : 'could not check');
+  expect(guidance?.textContent).toContain('could not check');
   expect(guidance?.textContent).toContain('Check again');
   expect(document.body.textContent).not.toContain('Your key is ready. Select');
   expect(document.body.textContent).toContain('This switch allows control through the car.');
@@ -204,7 +216,7 @@ test('a charger-scoped device enables built-in control without a scope confirmat
 test('a charger nothing controls is offered built-in control and no Flow', async () => {
   await act(async () => setChargingCurrentDevice('charger', true));
   await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
-  expect(document.body.textContent).toContain('Until you enable it below, nothing changes the charging current.');
+  expect(document.body.textContent).toContain('Until you finish setup below, nothing changes the charging current.');
   expect(document.body.textContent).not.toContain('Use a Flow');
   expect(document.body.textContent).not.toContain('Stepped device target changed');
 });
@@ -212,12 +224,14 @@ test('a charger nothing controls is offered built-in control and no Flow', async
 test.each([
   { flowCheck: 'conflict', sharedInstallation: false },
   { flowCheck: 'clear', sharedInstallation: true },
-] as const)('keeps the Flow choice for an owner who has a Flow or a shared installation: %o', async (facts) => {
+] as const)('explains the Flow to an owner who has a Flow or a shared installation: %o', async (facts) => {
   callApi.mockImplementation(async (_method: string, path: string) => path === '/ui_charging_current'
     ? [{ ...charger, ...facts }] : { configured: false, state: 'not_configured' });
   await act(async () => setChargingCurrentDevice('charger', true));
   await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
-  expect(button('Use a Flow')).toBeDefined();
+  expect(document.body.textContent).toContain('Stepped device target changed');
+  // Built-in control is always selected; a working Flow needs no choice to keep it.
+  expect(() => button('Use a Flow')).toThrow('Missing button');
   expect(document.body.textContent).not.toContain('nothing changes the charging current');
 });
 
@@ -259,7 +273,7 @@ test('says a selected built-in route is paused while a Flow sets the same curren
   await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
   expect(document.body.textContent).toContain('Built-in current control is paused.');
   expect(document.body.textContent).toContain('The Flow Night charge sets the same charging current, and PELS cannot stop a Flow.');
-  expect(document.body.textContent).toContain('choose “Use a Flow” below');
+  expect(document.body.textContent).toContain('To keep using the Flow, leave it as it is.');
   expect(document.body.textContent).toContain('resumes on its own');
   expect(document.body.textContent).not.toContain('Remove the current-setting action from your Flow before using built-in control');
 });
@@ -310,11 +324,9 @@ test('does not steal focus when a pending charging destination was closed', asyn
   expect(scroll).not.toHaveBeenCalled();
 });
 
-test.each(['built_in', 'flow'] as const)('clears the prerequisite only after saving vehicle consent through %s', async (method) => {
+test('clears the prerequisite only after saving vehicle consent', async () => {
   const { vehicleChargingConsentMissing } = await import('../src/ui/chargingSetupFacts.ts');
-  // A Flow is offered only to an owner whose Flow already sets the current.
-  let current: ChargingCurrentRead = { ...charger, scope: 'vehicle', setup: { method, confirmation: 'none' },
-    flowCheck: method === 'flow' ? 'conflict' : 'clear' };
+  let current: ChargingCurrentRead = { ...charger, scope: 'vehicle', setup: { method: 'built_in', confirmation: 'none' } };
   callApi.mockImplementation(async (verb: string, path: string, body: ChargingCurrentRead['setup']) => {
     if (verb === 'PUT' && path === '/ui_charging_current/charger') current = { ...current, setup: body };
     return path === '/ui_charging_current' ? [current] : { configured: true, state: 'ready' };
@@ -325,7 +337,7 @@ test.each(['built_in', 'flow'] as const)('clears the prerequisite only after sav
   const toggle = document.getElementById('device-detail-vehicle-control') as HTMLElement & { selected: boolean };
   await act(async () => { toggle.selected = true; toggle.dispatchEvent(new Event('change')); });
   expect(vehicleChargingConsentMissing('charger')).toBe(true);
-  await act(async () => button(method === 'built_in' ? 'Save car control' : 'Use a Flow').click());
+  await act(async () => button('Use built-in control').click());
   await vi.waitFor(() => expect(vehicleChargingConsentMissing('charger')).toBe(false));
 });
 

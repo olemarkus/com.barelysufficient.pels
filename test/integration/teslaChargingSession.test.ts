@@ -18,6 +18,7 @@ import { createChargingFlowWritesStore } from '../../lib/flowApi/acceptedFlowCon
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { HOMEY_FLOW_API_KEY } from '../../lib/device/transport/homeyActionAccess';
 
 const now = Date.parse('2026-10-13T10:00:00Z');
 const cap = <T>(value: T, time = Date.now()) => ({ value, lastUpdated: new Date(time).toISOString() });
@@ -734,6 +735,7 @@ test.each([
 ] as const)('the first refresh after a boot projects a selected built-in route with %s', async (_label, conflicted) => {
   vi.useRealTimers();
   mockHomeyInstance.settings.set('charging_current_control', { battery: { method: 'built_in', confirmation: 'vehicle' } });
+  mockHomeyInstance.settings.set(HOMEY_FLOW_API_KEY, 'test-key');
   const acceptedFlowWrites = createChargingFlowWritesStore(openUserdataDatabase(IN_MEMORY_DATABASE));
   if (conflicted) {
     acceptedFlowWrites.write(new Map([['battery', new Map([['charge_current', new Map([['f1', 'Night charge']])]])]]));
@@ -746,7 +748,10 @@ test.each([
     await initWithLiveFeed(transport);
     const [battery] = await seedTransportDevices(transport, devices());
     expect(battery?.controlAdapter?.currentControl).toBe(conflicted ? undefined : 'built_in');
-  } finally { mockHomeyInstance.settings.unset('charging_current_control'); }
+  } finally {
+    mockHomeyInstance.settings.unset('charging_current_control');
+    mockHomeyInstance.settings.unset(HOMEY_FLOW_API_KEY);
+  }
 });
 
 test('a Flow setting the current holds the built-in route back for step requests and Flow reports until it is gone', async () => {

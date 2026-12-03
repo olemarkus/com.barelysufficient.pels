@@ -24,7 +24,12 @@ export function resolveChargingCurrentAdapter(device: HomeyDeviceLike): Charging
  * without either sets nothing.
  */
 export function canSetChargingCurrent(adapter: ChargingCurrentBinding): boolean {
-  return (adapter.current.kind === 'capability' && adapter.current.writable) || adapter.supportsAppAction;
+  return isWritableCapability(adapter) || adapter.supportsAppAction;
+}
+
+/** The current is a capability PELS writes directly, with no app action or key. */
+export function isWritableCapability(adapter: ChargingCurrentBinding): boolean {
+  return adapter.current.kind === 'capability' && adapter.current.writable;
 }
 
 /**

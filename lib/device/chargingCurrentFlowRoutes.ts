@@ -1,7 +1,6 @@
-import type { ChargingCurrentSetup } from '../../packages/contracts/src/chargingControl';
 import type { FlowCapabilityWrites } from '../flowApi/userFlows';
 import type { HomeyDeviceLike } from '../utils/types';
-import { resolveChargingCurrentAdapter } from './chargingCurrentAdapter';
+import { isWritableCapability, resolveChargingCurrentAdapter } from './chargingCurrentAdapter';
 import type { ChargingCurrentBinding } from './deviceAdapter';
 import { WATT_CONTROL_CAPABILITIES } from './targetPowerControlClaims';
 
@@ -43,17 +42,25 @@ function collectFlowNames(
   }
 }
 
-/** Built-in current actions must have a verified exclusive route and an accepted ceiling. */
+/**
+ * Built-in current actions must have a verified exclusive route and an accepted ceiling.
+ * `keyConfigured`: an app action has no built-in route without the owner's Homey API key.
+ */
 export function actionControlHoldReason(
   binding: ChargingCurrentBinding | undefined,
-  readSetup: () => ChargingCurrentSetup,
+  keyConfigured: () => boolean,
   flowInventoryReady: boolean,
   writes: FlowCapabilityWrites,
 ): string | undefined {
-  if (!binding?.actionConfirmation || readSetup().method !== 'built_in') return undefined;
+  if (!binding?.actionConfirmation || !hasBuiltInAccess(binding, keyConfigured())) return undefined;
   if (!flowInventoryReady) return 'Checking Homey Flows';
   if (binding.actionConfirmation.kind === 'waiting' && currentSettingFlows(binding, writes).size === 0) {
     return 'Waiting for the charger to report its current limit';
   }
   return undefined;
+}
+
+/** Whether built-in control can reach the charger: a writable capability, or an app action with a key. */
+export function hasBuiltInAccess(binding: ChargingCurrentBinding, keyConfigured: boolean): boolean {
+  return isWritableCapability(binding) || keyConfigured;
 }

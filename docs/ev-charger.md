@@ -31,7 +31,7 @@ For most supported chargers PELS controls charging through the charger's Homey a
 | Another charger whose Homey app lets Homey set its charging power and publishes a power range for it | Directly through that power setting, no key or Flow. The device page offers **Automatic** with that range. |
 | Any other charger | Ask for direct control from PELS, or use a current-control Flow. See [A charger PELS does not list](#a-charger-pels-does-not-list). |
 
-A Homey API key with **Flow** permission is created with [Homey's API-key guide](https://support.homey.app/hc/en-us/articles/8178797067292-Create-and-use-API-Keys-on-Homey-Pro). Enter it under **Setup → Charging current** and choose **Save key and enable**; if a key is already verified, choose **Use built-in control**. One key works for all supported chargers and cars on this Homey.
+A Homey API key with **Flow** permission is created with [Homey's API-key guide](https://support.homey.app/hc/en-us/articles/8178797067292-Create-and-use-API-Keys-on-Homey-Pro). Enter it under **Setup → Charging current** and choose **Save key and enable**. With a key already saved, a charger uses built-in control without another step; a car still needs **Control charging through this car**. One key works for all supported chargers and cars on this Homey.
 
 If one of your Flows already sets the charger's current, PELS keeps that Flow working and leaves built-in control off or paused, because PELS cannot stop a Flow and the two would override each other. To switch, remove the Flow's current-setting action and choose **Check again**. Keep unrelated Flows, such as battery reporting.
 
@@ -158,7 +158,7 @@ Start with **Simulation mode** if you are still tuning the rest of PELS. Then ve
 
 1. The charger is visible as a managed device in PELS.
 2. For a charger with adjustable current, check **Automatic** where offered or the manual model that matches your installation.
-3. Check the control method in the [charger table](#charging-current-setup). A charger controlled through writable charging power, including a Zaptec using its automatic power range, needs no current-control switch. If the charger offers **Use built-in device control**, check that it is on. If you enabled built-in control under **Setup → Charging current**, check that it shows **Built-in current control is selected**.
+3. Check the control method in the [charger table](#charging-current-setup). A charger controlled through writable charging power, including a Zaptec using its automatic power range, needs no current-control switch. If the charger offers **Use built-in device control**, check that it is on. Under **Setup → Charging current**, check that it shows **Built-in current control is selected**.
 4. Once simulation is off, check in the charger app that it follows the requested current or power level. For a start/stop charger, check that charging pauses and resumes.
 5. If you configured battery reporting, the charger's **Car** section or charging readout shows the battery percentage from your chosen source.
 
