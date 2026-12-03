@@ -2,7 +2,6 @@ import type { SupportReportSection } from '../../packages/contracts/src/supportR
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import type { AppMemorySnapshot } from './appMemoryFootprint';
 import { requestHomeyAppsList, type HomeyAppManagerRuntime } from './homeyAppManagerRequest';
-import type { HomeyDeviceInventoryRead } from './homeyDeviceSupportSection';
 
 export const INSTALLED_APP_VERSIONS_TITLE = 'Installed Homey app versions';
 
@@ -28,15 +27,14 @@ export const readInstalledAppVersions = async (homey: HomeyAppManagerRuntime): P
   return versions;
 };
 
-export const reportInstalledAppVersions = (
-  inventory: HomeyDeviceInventoryRead, versions: InstalledAppVersions,
-): SupportReportSection | null => {
-  if (inventory.state === 'unavailable') return null;
-  const owners = new Set(inventory.roster.map((device) => device.ownerUri));
-  const apps = [...owners].flatMap((ownerUri) => {
-    const version = versions.get(ownerUri);
-    return version === undefined ? [] : [{ ownerUri, version }];
-  });
+/**
+ * Every installed app with its version, whether or not it has devices: an app
+ * with none can still act on the home, through Flows or its own schedules.
+ */
+export const reportInstalledAppVersions = (versions: InstalledAppVersions): SupportReportSection => {
+  const apps = [...versions]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([ownerUri, version]) => ({ ownerUri, version }));
   return { title: INSTALLED_APP_VERSIONS_TITLE, values: { apps } };
 };
 

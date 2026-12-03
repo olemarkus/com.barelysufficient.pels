@@ -123,8 +123,8 @@ The inventory also carries the advertised target temperature range, the current 
 value, and its last-updated time when reported. In incident and device reports these
 can be compared with the temperature command and its outcome in the kept log. The
 settings describe the capture time.
-`Installed Homey app versions` records the installed version of each app behind a
-listed device when Homey exposes it. Supported integrations also include the firmware
+`Installed Homey app versions` records the installed version of every app on the
+Homey when Homey exposes it, including apps without devices. Supported integrations also include the firmware
 versions their devices publish in Homey. These readings describe the time of capture.
 Every report also states the app's memory (`App memory`): Homey's own reading from the
 app's `/usage` route (RSS, PSS, shared pages, swap), read fresh at capture or the last
