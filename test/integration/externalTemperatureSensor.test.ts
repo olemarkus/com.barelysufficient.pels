@@ -8,6 +8,7 @@ import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { createVirtualThermostatStore, type VirtualThermostatStore } from '../../lib/device/virtualThermostatStore';
 import type { HomeyDeviceLike, Logger } from '../../lib/utils/types';
+import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 
 const logger: Logger = { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('devices') };
 const STAMP = '2026-11-29T06:00:00.000Z';
@@ -104,6 +105,37 @@ describe('an on/off load on an external temperature sensor', () => {
     expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: false } });
     expect(relayWrites()).toEqual([false, true, false]);
     expect(put.mock.calls.some(([path]) => String(path).endsWith('/target_temperature'))).toBe(false);
+  });
+
+  it('fails a stop the relay refuses and stays on, as a real thermostat answers', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    const refusal = new HomeyHttpStatusError(400, 'Switching off is disabled in the device settings');
+    put.mockImplementation(async (path: string) => { if (path === RELAY_ONOFF) throw refusal; });
+    await expect(transport.setCapability('relay', 'onoff', false)).rejects.toBe(refusal);
+    expect(relayWrites()).toEqual([false]);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ binaryControl: { on: true } });
+    // The loop does not retry a stop the caller was told failed: the thermostat is still on.
+    await emitCapability('sensor', 'measure_temperature', 19.5);
+    expect(relayWrites()).toEqual([false]);
+  });
+
+  it('fails a setback the relay refuses and keeps the previous target', async () => {
+    const transport = await start([heating(), sensor(20)]);
+    put.mockImplementation(async (path: string) => {
+      if (path === RELAY_ONOFF) throw new HomeyHttpStatusError(500, 'Relay unreachable');
+    });
+    await expect(transport.setCapability('relay', 'target_temperature', 18)).rejects.toThrow('Relay unreachable');
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({
+      binaryControl: { on: true }, temperature: { target: { value: 21 } },
+    });
+  });
+
+  it('answers a write that needs no relay switch without writing the relay', async () => {
+    const transport = await start([heating(), sensor(19)]);
+    put.mockRejectedValue(new HomeyHttpStatusError(500, 'Relay unreachable'));
+    await transport.setCapability('relay', 'target_temperature', 22);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({ temperature: { target: { value: 22 } } });
+    expect(relayWrites()).toEqual([]);
   });
 
   it('turns the thermostat off and on with the relay when it is switched elsewhere', async () => {

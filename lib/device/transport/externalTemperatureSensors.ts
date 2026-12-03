@@ -72,6 +72,8 @@ export class ExternalTemperatureSensors {
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
   /** When this owner last switched each relay. */
   private readonly lastSwitchAtMs = new Map<string, number>();
+  /** Devices whose thermostat write waits for its relay switch; that write evaluates the loop when answered. */
+  private readonly thermostatWrites = new Set<string>();
   private forward: { device: (device: HomeyDeviceLike) => void; capability: CapabilityUpdateCallback } | undefined;
 
   constructor(
@@ -209,22 +211,28 @@ export class ExternalTemperatureSensors {
       && (capabilityId === 'onoff' || capabilityId === 'target_temperature');
   }
 
-  /** A write to a thermostat's `onoff` or `target_temperature`, echoed with its transaction id once taken. */
+  /**
+   * A write to a thermostat's `onoff` or `target_temperature`, echoed with its
+   * transaction id once taken. A write that changes what the relay must be
+   * answers with the relay's answer, as a real thermostat's write answers with
+   * its device's: when the relay refuses or fails the switch, the write fails
+   * and the thermostat keeps what it held, so the caller sees the refusal.
+   */
   async write(deviceId: string, capabilityId: string, value: unknown, transactionId: string): Promise<void> {
-    const state = this.stateFor(deviceId);
-    const nowMs = Date.now();
-    if (capabilityId === 'onoff' && typeof value === 'boolean') {
-      this.save(deviceId, { ...state, on: value, onAtMs: nowMs });
-    } else if (capabilityId === 'target_temperature' && typeof value === 'number' && Number.isFinite(value)) {
-      const targetC = Math.min(TARGET_RANGE.max, Math.max(TARGET_RANGE.min, value));
-      this.save(deviceId, { ...state, targetC, targetAtMs: nowMs });
-    } else {
-      throw new Error(`The thermostat on an external sensor has no ${capabilityId} to write.`);
+    const next = writtenState(this.stateFor(deviceId), capabilityId, value, Date.now());
+    const relaySwitch = this.relaySwitchFor(deviceId, next);
+    if (relaySwitch !== undefined) {
+      this.thermostatWrites.add(deviceId);
+      try {
+        await this.switchRelay(deviceId, relaySwitch);
+      } finally {
+        this.thermostatWrites.delete(deviceId);
+      }
     }
+    this.save(deviceId, next);
     // Homey echoes a write before it answers it, and the echo is how transport confirms it.
     await Promise.resolve();
-    this.forward?.capability(deviceId, capabilityId, capabilityId === 'onoff' ? value : this.stateFor(deviceId).targetC,
-      transactionId);
+    this.forward?.capability(deviceId, capabilityId, capabilityId === 'onoff' ? next.on : next.targetC, transactionId);
     this.evaluate(deviceId);
   }
 
@@ -359,18 +367,35 @@ export class ExternalTemperatureSensors {
     };
   }
 
-  /** Switch the relay to what the thermostat and the room reading ask for. */
-  private evaluate(deviceId: string): void {
+  /**
+   * The switch the relay needs for `state` and the room reading, or `undefined`
+   * when it already is (or is being switched) as it should be, or cannot be switched.
+   */
+  private relaySwitchFor(deviceId: string, state: VirtualThermostatState): boolean | undefined {
     const relay = this.relays.get(deviceId);
-    if (!relay || !relay.device.available) return;
+    if (!relay || !relay.device.available) return undefined;
     const sensorId = this.sensorFor(deviceId);
     const sensor = sensorId === undefined ? undefined : this.sensors.get(sensorId);
-    const state = this.stateFor(deviceId);
     const temperature = sensor?.available ? sensor.reading?.value : undefined;
-    const pending = this.relayWrites.get(deviceId);
-    const current = pending?.on ?? relay.on;
+    const current = this.relayWrites.get(deviceId)?.on ?? relay.on;
     const desired = resolveRelaySwitch(state, temperature, current);
-    if (desired === current) return;
+    return desired === current ? undefined : desired;
+  }
+
+  /**
+   * Switch the relay to what the thermostat and the room reading ask for. A
+   * switch of the loop's own that fails is tried again later. While a write to
+   * the thermostat waits for its relay switch, that write evaluates afterwards.
+   */
+  private evaluate(deviceId: string): void {
+    if (this.thermostatWrites.has(deviceId)) return;
+    const desired = this.relaySwitchFor(deviceId, this.stateFor(deviceId));
+    if (desired === undefined) return;
+    this.switchRelay(deviceId, desired).catch(() => this.scheduleRetry(deviceId));
+  }
+
+  /** Send one relay switch; it answers with the relay's answer. */
+  private async switchRelay(deviceId: string, desired: boolean): Promise<void> {
     const transactionId = `pels-${randomUUID()}`;
     const nowMs = Date.now();
     this.lastSwitchAtMs.set(deviceId, nowMs);
@@ -379,20 +404,21 @@ export class ExternalTemperatureSensors {
       ...(this.unechoedWrites.get(deviceId) ?? []).filter((write) => nowMs - write.sentAtMs < ECHO_WAIT_MS),
       { transactionId, sentAtMs: nowMs },
     ]);
-    this.writeRelay(deviceId, desired, transactionId).then(() => {
-      if (this.relayWrites.get(deviceId)?.transactionId !== transactionId) return;
-      this.relayWrites.delete(deviceId);
-      const answered = this.relays.get(deviceId);
-      if (answered) this.relays.set(deviceId, { ...answered, on: desired });
-    }, (error: unknown) => {
+    try {
+      await this.writeRelay(deviceId, desired, transactionId);
+    } catch (error) {
       if (this.relayWrites.get(deviceId)?.transactionId === transactionId) this.relayWrites.delete(deviceId);
       this.unechoedWrites.set(deviceId, (this.unechoedWrites.get(deviceId) ?? [])
         .filter((write) => write.transactionId !== transactionId));
       this.logger.warn({
         event: 'virtual_thermostat_relay_write_failed', deviceId, on: desired, err: normalizeError(error),
       });
-      this.scheduleRetry(deviceId);
-    });
+      throw error;
+    }
+    if (this.relayWrites.get(deviceId)?.transactionId !== transactionId) return;
+    this.relayWrites.delete(deviceId);
+    const answered = this.relays.get(deviceId);
+    if (answered) this.relays.set(deviceId, { ...answered, on: desired });
   }
 
   /** A failed switch is tried again after a while, even if nothing else changes. */
@@ -436,6 +462,18 @@ export function resolveRelaySwitch(
   if (temperature < state.targetC - VIRTUAL_THERMOSTAT_BAND_C) return true;
   if (temperature >= state.targetC) return false;
   return current === true;
+}
+
+/** The thermostat's state after a write to its `onoff` or `target_temperature`. */
+function writtenState(
+  state: VirtualThermostatState, capabilityId: string, value: unknown, nowMs: number,
+): VirtualThermostatState {
+  if (capabilityId === 'onoff' && typeof value === 'boolean') return { ...state, on: value, onAtMs: nowMs };
+  if (capabilityId === 'target_temperature' && typeof value === 'number' && Number.isFinite(value)) {
+    const targetC = Math.min(TARGET_RANGE.max, Math.max(TARGET_RANGE.min, value));
+    return { ...state, targetC, targetAtMs: nowMs };
+  }
+  throw new Error(`The thermostat on an external sensor has no ${capabilityId} to write.`);
 }
 
 /** A new thermostat starts in the relay's state, at the default target. */
