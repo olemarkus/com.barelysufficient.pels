@@ -44,11 +44,6 @@ type TaskIntervalClaim = {
   endsAtMs: number;
 };
 
-const canPauseCharging = (decision: DeferredAdmissionDecision, device: PlanInputDevice): boolean => (
-  decision.kind === 'planned'
-  || (decision.kind === 'idle' && decision.holdCause === 'cheaper_hours' && followsSurplusWhileWaiting(device))
-);
-
 const isCurrentClaim = (claim: TaskIntervalClaim | undefined, signature: string, nowMs: number):
 claim is TaskIntervalClaim => (
   claim?.taskSignature === signature && nowMs >= claim.startsAtMs && nowMs < claim.endsAtMs
@@ -167,7 +162,8 @@ export class DeferredObjectiveDecorationController {
       const task = settings?.objectivesByDeviceId[deviceId];
       const decision = decisions.get(deviceId);
       if (!device || !task || !decision) continue;
-      const canRun = canPauseCharging(decision, device);
+      // A released interval leaves a surplus follower to its own posture.
+      const canRun = decision.kind === 'planned';
       const signature = buildObjectiveSignatureForEntry(task, 'unknown');
       const prior = this.batteryPauses.get(deviceId);
       if (isCurrentClaim(prior, signature, nowTs)) {
