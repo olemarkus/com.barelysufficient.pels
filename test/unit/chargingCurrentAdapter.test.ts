@@ -22,7 +22,7 @@ test('waiting for a ceiling is not the absence of action confirmation', () => {
   const device = charger();
   const binding = resolveChargingCurrentAdapter(device);
   expect(binding).toMatchObject({ supportsAppAction: false, actionConfirmation: { kind: 'waiting' } });
-  expect(actionControlHoldReason(binding, () => ({ method: 'built_in', confirmation: 'none' }), true, new Map()))
+  expect(actionControlHoldReason(binding, () => true, true, new Map()))
     .toBe('Waiting for the charger to report its current limit');
   expect(resolveActionCurrentLadder(device, config, builtIn)).toEqual({ kind: 'not_applicable' });
   expect(() => assertCurrentActionCeiling(device, 6)).toThrow('ceiling changed');
