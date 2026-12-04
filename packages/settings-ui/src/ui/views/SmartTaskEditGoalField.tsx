@@ -9,11 +9,13 @@ import { MdDecimalField } from './materialWebJSX.tsx';
 
 // The editor's goal, with its range and, above the car's own reported limit,
 // where the task will stop.
-export const SmartTaskEditGoalField = ({ snapshot: s, disabled, onInput }: {
+export type SmartTaskEditGoalFieldProps = {
   snapshot: SmartTaskEditSnapshot;
   disabled: boolean;
   onInput: (value: string) => void;
-}) => {
+};
+
+export const SmartTaskEditGoalField = ({ snapshot: s, disabled, onInput }: SmartTaskEditGoalFieldProps) => {
   const carLimitNote = formatSmartTaskCarLimitGoalNote(s.context, parseSmartTaskGoal(s.draft.target));
   return (
     <label class="field">
