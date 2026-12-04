@@ -1570,8 +1570,9 @@ shows the `Satisfied` chip, with the list card's car line as its headline in pla
 the first state-of-charge reading` and the car-limit line as its body; only the progress content is
 left out. A car unplugged before it reached its limit is just unplugged on every surface, the Flow
 status cards included (`resolveReportedCarChargeLimit`).
-The hero offers no settings button. Progress on the detail page counts to the owner's target
-(`now 70% of 80% target`). A run that ends at the limit is met, archived with `metReason:
+The hero offers no settings button. Progress on the detail page counts to the car's limit
+(`now 55% of the car’s 70% limit`), as the Needs figure does, and the line is left out once
+nothing remains. A run that ends at the limit is met, archived with `metReason:
 'observed_limit'` and the past-task sentence above. Runs archived between 2026-10-04 and this
 rule ended missed with the car's limit as their cause, and keep that outcome. The words come from
 `smartTaskCopy/shortfallCauses.ts` / `deferredPlanHistoryPostmortem.ts`.
