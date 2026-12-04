@@ -142,17 +142,17 @@ export const requiresNativeWiringForActivation = (device?: SettingsUiDeviceListI
 );
 
 /**
- * The owner's built-in device control choice: an explicit entry, the
- * auto-enable decision the snapshot reports as active, or built-in
- * charging-current control in effect. The runtime holds an explicit choice
- * back while a Flow writes the same setting, so the snapshot alone would read
- * that choice as off.
+ * The owner's built-in device control choice: an explicit entry or the
+ * auto-enable decision the snapshot reports as active. The runtime holds an
+ * explicit choice back while a Flow writes the same setting, so the snapshot
+ * alone would read that choice as off. It drives the device page's switch, so
+ * it never counts built-in charging-current control, which that switch does
+ * not set.
  */
 export const isBuiltInControlChosen = (
   device: SettingsUiDeviceListItem,
   ownerChoices: Readonly<Record<string, boolean>>,
-): boolean => ownerChoices[device.id] === true || device.controlAdapter?.activationEnabled === true
-  || device.controlAdapter?.currentControl === 'built_in';
+): boolean => ownerChoices[device.id] === true || device.controlAdapter?.activationEnabled === true;
 
 /**
  * A type predicate, not a plain boolean: the body already proves the device is

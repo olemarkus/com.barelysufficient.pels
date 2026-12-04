@@ -1,5 +1,5 @@
 import type { SettingsUiDeviceListItem } from '../src/ui/deviceUtils.ts';
-import { isGrayStateDevice, requiresNativeWiringForActivation } from '../src/ui/deviceUtils.ts';
+import { isBuiltInControlChosen, isGrayStateDevice, requiresNativeWiringForActivation } from '../src/ui/deviceUtils.ts';
 
 describe('isGrayStateDevice', () => {
   it('flags unavailable and unknown-state devices as gray', () => {
@@ -35,5 +35,16 @@ describe('requiresNativeWiringForActivation', () => {
       binaryControllable: true,
       isEvCharger: true,
     } as SettingsUiDeviceListItem)).toBe(false);
+  });
+});
+
+describe('isBuiltInControlChosen', () => {
+  it('reads the device page switch only, never built-in charging-current control', () => {
+    const charger = {
+      id: 'charger',
+      controlAdapter: { kind: 'capability_adapter', activationEnabled: false, currentControl: 'built_in' },
+    } as unknown as SettingsUiDeviceListItem;
+    expect(isBuiltInControlChosen(charger, {})).toBe(false);
+    expect(isBuiltInControlChosen(charger, { charger: true })).toBe(true);
   });
 });
