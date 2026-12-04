@@ -2,13 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { buildEmptyCapacityStateSummary } from '../../lib/power/capacityStateSummary';
 import { OvershootIncident } from '../../lib/plan/overshootIncident';
 import { resolvePlanRebuildPosture } from '../../lib/plan/planRebuildPosture';
+import type { StorageLeverState } from '../../lib/plan/planState';
 
 /** A state with nothing pending and no overshoot. */
 const idleState = () => ({
   actuation: { hasInFlight: () => false },
   pendingTargetCommands: {},
   pendingBinaryCommands: {},
+  storageLeverByDevice: {},
   overshoot: new OvershootIncident(),
+});
+
+/** A battery hold: the continuous policy on a battery read this cycle unless overridden. */
+const lever = (overrides: Partial<StorageLeverState> = {}): StorageLeverState => ({
+  setpointW: -1000, purpose: 'continuous', baseline: true, continuousReason: 'supply_house',
+  increaseDecidedAtMs: 0, creditBaseW: 0, lastDecreaseAtMs: 0, chargeRaisedAtMs: 0, lastNeedAtMs: 0,
+  limitedChargeW: 0, stepW: 5, reading: { kind: 'read' },
+  ...overrides,
 });
 
 /** A state whose overshoot incident is open. */
@@ -64,10 +74,27 @@ describe('resolvePlanRebuildPosture', () => {
     // the throttle's anti-storm gates on a plan that cannot change anything.
     const posture = resolvePlanRebuildPosture(
       summaryWith({ remainingActionableControlledLoad: false, remainingReducibleControlledLoad: false }),
-      { actuation: { hasInFlight: () => false }, pendingTargetCommands: {}, pendingBinaryCommands: {}, overshoot: activeIncident() },
+      { ...idleState(), overshoot: activeIncident() },
       false,
     );
     expect(posture.unactionable).toBe(true);
     expect(posture.planConvergenceActive).toBe(false);
+  });
+
+  it('counts a held battery that follows the meter as converging, so each meter change reaches it', () => {
+    const holding = (held: StorageLeverState) => resolvePlanRebuildPosture(
+      null, { ...idleState(), storageLeverByDevice: { battery: held } }, false,
+    ).planConvergenceActive;
+    expect(holding(lever())).toBe(true);
+    expect(holding(lever({ setpointW: 800, continuousReason: 'store_solar' }))).toBe(true);
+    // A capacity limit hold is a limit's own work; an unread battery cannot follow anything.
+    expect(holding(lever({ purpose: 'limit', baseline: undefined }))).toBe(false);
+    expect(holding(lever({ reading: { kind: 'unread', sinceMs: 0 } }))).toBe(false);
+    expect(resolvePlanRebuildPosture(null, idleState(), false).planConvergenceActive).toBe(false);
+    // Nothing left to act on: the held battery does not defeat the anti-storm guards.
+    expect(resolvePlanRebuildPosture(
+      summaryWith({ remainingActionableControlledLoad: false, remainingReducibleControlledLoad: false }),
+      { ...idleState(), storageLeverByDevice: { battery: lever() } }, false,
+    ).planConvergenceActive).toBe(false);
   });
 });
