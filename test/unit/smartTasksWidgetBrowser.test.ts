@@ -3,6 +3,7 @@ import { installWidget } from '../../widgets/smart_tasks/src/public/widgetApp';
 import type { WidgetHomey, WidgetWindow } from '../../widgets/smart_tasks/src/public/widgetApp';
 import { PREVIEW_SMART_TASKS_PAYLOAD } from '../../widgets/smart_tasks/src/public/previewPayloads';
 import { renderTrajectoryChart } from '../../widgets/_shared/smartTaskDetail/trajectoryChart';
+import { renderEndedDetail, resolveDetailTargets } from '../../widgets/_shared/smartTaskDetail/detailRender';
 import type { DeferredPlanHistoryChartData } from '../../packages/shared-domain/src/deferredPlanHistoryChartData';
 import type { SmartTasksWidgetPayload } from '../../widgets/smart_tasks/src/smartTasksWidgetTypes';
 import {
@@ -310,6 +311,19 @@ describe('smart tasks widget detail view', () => {
     expect(why.textContent).toContain('Daily budget');
     expect(recourse.hidden).toBe(false);
     expect(recourse.textContent).toContain('Budget settings');
+  });
+
+  test('a run met at the car\'s own limit names the limit, then when it was done', () => {
+    const targets = resolveDetailTargets(document)!;
+    const sentence = "Your car's own charge limit is below this smart task's 80 % target."
+      + ' PELS counted the run as done at 70 %.';
+    renderEndedDetail(targets, {
+      ...PREVIEW_SMART_TASKS_PAYLOAD.endedRows[0]!,
+      outcomeLabel: 'Succeeded', reachedAtLabel: 'done at 06:10', whyLabel: sentence, recourseHint: null, chart: null,
+    });
+    expect(targets.detailWhyEl.textContent).toBe(sentence);
+    expect(targets.detailMetaEl.hidden).toBe(false);
+    expect(targets.detailMetaEl.textContent).toBe('done at 06:10');
   });
 });
 

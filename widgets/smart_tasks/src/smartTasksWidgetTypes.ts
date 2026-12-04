@@ -35,7 +35,8 @@ export type SmartTasksWidgetRow = {
   // null when the task is settled / on_track / cannot_meet.
   confidenceLabel: string | null;
   // One-line "why now" sentence, composed by shared-domain. Null on `on_track`
-  // and `satisfied` (chip is the answer).
+  // and `satisfied` (chip is the answer), unless the car's own reported limit
+  // caps the task ("Car stops at 70%").
   whyLabel: string | null;
   // Closing-sentence recourse hint shown under whyLabel on cannot_meet and
   // EV-unplugged cases. Null when the widget can't honestly offer recourse.
@@ -76,7 +77,7 @@ export type SmartTasksWidgetEndedRow = {
   // "reached at HH:MM" — non-null only for a Succeeded run. The success receipt.
   reachedAtLabel: string | null;
   // Blameless "why" sentence for a Missed run (e.g. "Daily budget filled before
-  // the deadline."); null for every other outcome.
+  // the deadline."), or the car's limit for a run met there; null otherwise.
   whyLabel: string | null;
   // Recourse hint for a Missed run — the budget-bound vs device-bound copy the
   // active cannot-finish path uses; null otherwise. Never names the hard cap.

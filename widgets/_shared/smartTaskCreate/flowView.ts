@@ -79,6 +79,8 @@ export type FlowTargets = {
   goalValueEl: HTMLInputElement;
   goalUnitEl: HTMLElement;
   goalContextEl: HTMLElement;
+  // The car's own reported charge limit, while the goal sits above it.
+  goalCarLimitEl: HTMLElement;
   goalDecBtn: HTMLButtonElement;
   goalIncBtn: HTMLButtonElement;
   readyByLabel: HTMLElement;
@@ -141,6 +143,7 @@ const FLOW_ELEMENTS = {
   goalLabel: '[data-goal-label]',
   goalUnitEl: '[data-goal-unit]',
   goalContextEl: '[data-goal-context]',
+  goalCarLimitEl: '[data-goal-car-limit]',
   readyByLabel: '[data-ready-by-label]',
   readyByEchoEl: '[data-ready-by-echo]',
   composeErrorEl: '[data-compose-error]',

@@ -707,9 +707,9 @@
     setLine(detailDeadlineEl, row.finishedLabel);
     detailTargetEl.textContent = row.progressLabel ?? formatTargetSentence(row.targetActionVerb, row.targetValue, row.unitSymbol);
     detailTargetEl.hidden = false;
-    setLine(detailWhyEl, row.reachedAtLabel ?? row.whyLabel);
+    setLine(detailWhyEl, row.whyLabel ?? row.reachedAtLabel);
     setLine(detailRecourseEl, row.recourseHint);
-    setLine(detailMetaEl, null);
+    setLine(detailMetaEl, row.whyLabel === null ? null : row.reachedAtLabel);
     setLine(detailConfidenceEl, null);
     renderChart(detailChartEl, row.chart);
   };

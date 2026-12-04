@@ -1,4 +1,5 @@
 import { Chip } from './components/Chip.tsx';
+import { SmartTaskEditGoalField } from './SmartTaskEditGoalField.tsx';
 import { chipToneForOutcome } from './components/chipTone.ts';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -9,7 +10,6 @@ import type {
 } from '../../../../shared-domain/src/activePlanRevisionLog.ts';
 import {
   CREATE_SMART_TASK_WIDGET_COPY,
-  formatSmartTaskGoalRangeHint,
   SMART_TASK_AFTER_TASK_COPY,
   SMART_TASK_EDIT_COPY,
 } from '../../../../shared-domain/src/smartTaskCopy/createEditCopy.ts';
@@ -62,7 +62,6 @@ import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../../../cont
 import { DeadlinePlanHistoryDetail, PlanRevisionRow } from './DeadlinePlanHistoryDetail.tsx';
 import { DeadlinesHistoryListRoot } from './DeadlinesHistoryList.tsx';
 import {
-  MdDecimalField,
   MdDialog,
   MdFilledButton,
   MdFilledTonalButton,
@@ -1444,23 +1443,7 @@ const SmartTaskEditSection = ({ edit, inputs }: {
           onToggle={edit.onPermissionToggle}
         />
       </>}
-      <label class="field">
-        <span class="field__label pels-text-settings-label">{CREATE_SMART_TASK_WIDGET_COPY.goalLabel}</span>
-        <MdDecimalField
-          value={s.draft.target === null ? '' : String(s.draft.target)}
-          min={String(s.context.min)}
-          max={String(s.context.max)}
-          step={String(s.context.step)}
-          suffixText={s.context.unit}
-          {...(busySaving || busyClearing ? { disabled: true } : {})}
-          onInput={(event: Event) => {
-            edit.onTargetInput((event.target as HTMLInputElement).value);
-          }}
-        />
-        <small class="field__hint">
-          {formatSmartTaskGoalRangeHint(s.context.min, s.context.max, s.context.unit)}
-        </small>
-      </label>
+      <SmartTaskEditGoalField snapshot={s} disabled={busySaving || busyClearing} onInput={edit.onTargetInput} />
       <label class="field">
         <span class="field__label pels-text-settings-label">{CREATE_SMART_TASK_WIDGET_COPY.readyByLabel}</span>
         <input

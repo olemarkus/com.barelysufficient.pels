@@ -11,6 +11,7 @@ import {
   resolveSmartTaskListStatus,
 } from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import {
+  formatSmartTaskCarLimitGoalNote,
   formatSmartTaskCarLimitListLine,
   formatSmartTaskCarLimitReason,
   resolveSmartTaskCarChargeLimit,
@@ -259,5 +260,21 @@ describe('the car limit every surface reports for an unplugged car', () => {
       ...plan(false, 'objective_invalid_session'), pending: false,
       latest: { planStatus: 'on_track', hours: [] }, liveCompletion: { kind: 'unavailable' },
     }, 0)).toBe('paused_unplugged');
+  });
+});
+
+describe('the goal field\'s car-limit note', () => {
+  const ev = { kind: 'ev_soc' as const, carChargeLimitPercent: 70 };
+
+  it('says the task plans to the car\'s limit while the goal sits above it', () => {
+    expect(formatSmartTaskCarLimitGoalNote(ev, 80))
+      .toBe('Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.');
+  });
+
+  it('says nothing at or below the limit, for another goal, or without a reported limit', () => {
+    expect(formatSmartTaskCarLimitGoalNote(ev, 70)).toBeNull();
+    expect(formatSmartTaskCarLimitGoalNote(ev, null)).toBeNull();
+    expect(formatSmartTaskCarLimitGoalNote({ ...ev, kind: 'energy' }, 80)).toBeNull();
+    expect(formatSmartTaskCarLimitGoalNote({ kind: 'ev_soc' }, 80)).toBeNull();
   });
 });

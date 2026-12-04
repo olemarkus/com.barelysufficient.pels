@@ -265,6 +265,19 @@ describe('DeadlinePlan pending branch', () => {
     expect(onPermissionToggle).toHaveBeenCalledWith('pauseLowerPriorityDevices', true);
   });
 
+  it('says the task stops at the car’s own limit while the edited goal sits above it', () => {
+    const ev = {
+      kind: 'ev_soc' as const, unit: '%', min: 1, max: 100, step: 1, baselineTarget: 80, carChargeLimitPercent: 70,
+    };
+    const withGoal = (target: string): SmartTaskEditSnapshot => {
+      const snapshot = buildEditSnapshot({}, ev);
+      return { ...snapshot, draft: { ...snapshot.draft, target } };
+    };
+    expect(renderEditor(withGoal('80')).querySelector('[data-car-limit-note]')?.textContent)
+      .toBe('Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.');
+    expect(renderEditor(withGoal('70')).querySelector('[data-car-limit-note]')).toBeNull();
+  });
+
   it('opens the disclosure when the task already holds a permission', () => {
     const closed = renderEditor(buildEditSnapshot());
     expect(closed.querySelector<HTMLDetailsElement>('.smart-task-edit__permissions')?.open).toBe(false);

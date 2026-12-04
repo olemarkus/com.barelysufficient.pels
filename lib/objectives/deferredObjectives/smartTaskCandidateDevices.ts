@@ -5,6 +5,7 @@ import type {
   SmartTaskCandidateDevice, SmartTaskCandidateGoal, SettingsUiSmartTaskDevicesResponse,
 } from '../../../packages/contracts/src/smartTaskEdit';
 import {
+  resolveSmartTaskCarChargeLimitPercent,
   resolveSmartTaskCurrentValue,
   resolveSmartTaskDefaultGoal,
   resolveSmartTaskCreationKind,
@@ -42,6 +43,7 @@ const buildCandidateDevice = (
   const bounds = resolveSmartTaskGoalBounds(device, kind);
   const currentValue = resolveSmartTaskCurrentValue(device, kind);
   const quickTargets = resolveSmartTaskQuickTargets(device, kind);
+  const carChargeLimitPercent = resolveSmartTaskCarChargeLimitPercent(device);
   const name = device.name?.trim();
   return {
     deviceId: device.id,
@@ -56,6 +58,7 @@ const buildCandidateDevice = (
     defaultGoal: (kind === 'temperature' ? quickTargets[0] : undefined)
       ?? resolveSmartTaskDefaultGoal({ kind, bounds, currentValue }),
     currentValue,
+    ...(carChargeLimitPercent === undefined ? {} : { carChargeLimitPercent }),
     offersQuickTargets: quickTargets.length > 0,
     // Gate-on-effect: the limit-lower-priority permission is inert on a binary
     // device (no higher step to promote to), so the compose toggle is offered

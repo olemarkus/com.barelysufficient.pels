@@ -6,11 +6,13 @@ import {
   SMART_TASK_CREATE_PAGE_COPY,
 } from '../../../../shared-domain/src/smartTaskCopy/createEditCopy.ts';
 import { deadlineLabels } from '../../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
+import { formatSmartTaskCarLimitGoalNote } from '../../../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
 import {
   SMART_TASK_EXTRA_PERMISSION_HINTS,
   SMART_TASK_EXTRA_PERMISSION_LABELS,
   SMART_TASK_EXTRA_PERMISSIONS_TITLE,
 } from '../../../../shared-domain/src/smartTaskCopy/permissionsCopy.ts';
+import { parseSmartTaskGoal } from '../smartTaskDraft.ts';
 import {
   resolveSmartTaskCreateBack,
   type SmartTaskCreateSnapshot,
@@ -88,6 +90,7 @@ const ComposeFields = ({ step, view }: {
   const { device, draft } = step;
   const { actions } = view;
   const disabled = view.snapshot.busy !== 'idle';
+  const carLimitNote = formatSmartTaskCarLimitGoalNote(device, parseSmartTaskGoal(draft.goal));
   return (
     <>
       {view.simulationNote && <p class="pels-notice-warning" data-simulation-note>{view.simulationNote}</p>}
@@ -108,6 +111,7 @@ const ComposeFields = ({ step, view }: {
         <small class="field__hint">
           {formatSmartTaskGoalRangeHint(device.goalMin, device.goalMax, device.unitSymbol)}
         </small>
+        {carLimitNote && <small class="field__hint" data-car-limit-note>{carLimitNote}</small>}
       </label>
       <label class="field">
         <span class="field__label pels-text-settings-label">{CREATE_SMART_TASK_WIDGET_COPY.readyByLabel}</span>

@@ -1540,13 +1540,18 @@ there (owner decision 2026-12-04). The car's limit is information about the plan
 holding the task back, so it never downgrades the status: before the car gets there the plan's own
 verdict stands, and once it has stopped there the task is **`Satisfied`**. The surfaces show the
 limit wherever the task has a plan (`resolveReportedCarChargeLimit`: `limitValue < targetValue`),
-so a task done at 70 % under an 80 % target does not read as a mistake:
+so a task done at 70 % under an 80 % target does not read as a mistake. Only a limit the car's
+own Homey app reports reaches these surfaces; a limit inferred from the car's own stops is never
+planned from (it explains a miss only, below):
 
 | Surface | Copy |
 |---|---|
 | Detail hero reason line, before the car gets there | `Your car stops at its own charge limit of 70%, below this smart task’s 80% target. PELS charges it to 70%.` |
 | Detail hero reason line, once the car stopped there | `Your car stopped at its own charge limit of 70%, below this smart task’s 80% target. The task is done.` |
-| Smart-task list card, beside `Target 80%` | `Car stops at 70%` / `Car stopped at its limit of 70%` |
+| Smart-task list card beside `Target 80%`, and the Smart tasks widget's why line | `Car stops at 70%` / `Car stopped at its limit of 70%` (`resolveSmartTaskCarLimitLine`) |
+| Detail hero "Delivered so far" line, before the car gets there | `Delivered 5.0 kWh · 40% → 55% of the car’s 70% limit` |
+| Goal field (New smart task page and widget, task editor), goal above the limit | `Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.` |
+| Smart tasks widget, a finished run met there | the past-task sentence below, then `done at 06:10` |
 | Past-task sentence (`met-at-car-limit`) | `Your car's own charge limit is below this smart task's 80 % target. PELS counted the run as done at 70 %.` (the run's final level, which is above the limit for a car that arrived above it) |
 
 The health verdict comes from `resolveEffectivePlanStatus`; the list, widget and detail also

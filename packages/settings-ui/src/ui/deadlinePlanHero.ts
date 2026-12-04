@@ -408,14 +408,18 @@ const resolveDeliveredSoFarLine = (
   deliveredKWh: number,
 ): string | null => {
   const { progress, energy } = input;
+  // Nothing still needed (target or car limit reached, no allocation yet, or a
+  // revision that predates the field): the line has nothing to count toward.
+  const stillNeededKWh = energy?.energyNeededKWh ?? 0;
+  if (!Number.isFinite(stillNeededKWh) || stillNeededKWh <= 0) return null;
   return formatDeadlineDeliveredSoFarLine(
     planStatus === 'cannot_meet' ? 'cannot_meet' : 'on_track_or_queued',
     deliveredKWh,
-    energy?.energyNeededKWh ?? 0,
     progress.currentValue,
     input.ctx.activePlan.startProgressValue ?? null,
     progress.targetValue,
     progress.unit,
+    resolveReportedCarChargeLimit(input.ctx.activePlan),
   );
 };
 

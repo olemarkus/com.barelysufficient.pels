@@ -954,6 +954,27 @@ describe('create smart task widget quick targets', () => {
     await flushPromises();
     expect((document.querySelector('[data-create-btn]') as HTMLButtonElement).disabled).toBe(false);
   });
+
+  test('says where the car stops while the goal sits above the limit its app reports', async () => {
+    document.body.innerHTML = WIDGET_MARKUP;
+    const homey: WidgetHomey = {
+      api: async (method) => (method === 'GET'
+        ? { state: 'ready', devices: [{ ...EV_DEVICE, offersQuickTargets: false, carChargeLimitPercent: 70 }] }
+        : OK_PREVIEW),
+    };
+    install();
+    (window as WidgetWindow).onHomeyReady?.(homey as never);
+    await flushPromises();
+    click('[data-device-button]');
+    const note = document.querySelector('[data-goal-car-limit]') as HTMLElement;
+    expect(note.hidden).toBe(false);
+    expect(note.textContent)
+      .toBe('Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.');
+    const goal = document.querySelector('[data-goal-value]') as HTMLInputElement;
+    goal.value = '70';
+    goal.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(note.hidden).toBe(true);
+  });
 });
 
 // The renderer switches steps (.picker-view/.compose-view/.preview-view/

@@ -1509,7 +1509,7 @@ describe('deadline plan page payload', () => {
       "Your car stops at its own charge limit of 70%, below this smart task’s 80% target."
         + ' PELS charges it to 70%.',
     );
-    expect(payload.hero.deliveredSoFarLine).toContain('now 40% of 80% target');
+    expect(payload.hero.deliveredSoFarLine).toContain('now 40% of the car’s 70% limit');
     // Owner decision 2026-12-04: the task plans to the car's limit, so its plan
     // decides the status, not the limit.
     expect(payload.hero.chips.map((chip) => chip.text)).not.toContain('At risk');
@@ -1650,6 +1650,8 @@ describe('deadline plan page payload', () => {
     const payload = expectReady(resolveRenderInput(carCapPlanInput({ limitValue: 70, reached: true }, 70)));
     expect(payload.hero.metaLine).toBe("Your car stopped at its own charge limit of 70%, below this smart task’s 80% target."
       + ' The task is done.');
+    // Done at the limit: nothing left to count toward, so no "of 80% target" line.
+    expect(payload.hero.deliveredSoFarLine).toBeNull();
     expect(payload.hero.chips.map((chip) => chip.text)).not.toContain('At risk');
     expect(payload.hero.recourse).toBeNull();
   });
@@ -4301,11 +4303,11 @@ describe('shared-domain hero-line formatters', () => {
     const out = formatDeadlineDeliveredSoFarLine(
       'on_track_or_queued',
       1.8,
-      4.2,
       42,
       35,
       65,
       '°C',
+      null,
     );
     expect(out).toBe('Delivered 1.8 kWh · 35.0 °C → 42.0 °C of 65.0 °C target');
   });
@@ -4315,11 +4317,11 @@ describe('shared-domain hero-line formatters', () => {
     const out = formatDeadlineDeliveredSoFarLine(
       'on_track_or_queued',
       3.2,
-      6.6,
       3,
       null,
       6,
       'kWh',
+      null,
     );
     expect(out).toBe('Delivered 3.0 of 6.0 kWh');
   });
@@ -4350,11 +4352,11 @@ describe('shared-domain hero-line formatters', () => {
     const out = formatDeadlineDeliveredSoFarLine(
       'on_track_or_queued',
       0,
-      4.2,
       42,
       null,
       65,
       '°C',
+      null,
     );
     expect(out).toBe('Delivered 0.0 kWh · now 42.0 °C of 65.0 °C target');
   });
@@ -4370,11 +4372,11 @@ describe('shared-domain hero-line formatters', () => {
     const out = formatDeadlineDeliveredSoFarLine(
       'on_track_or_queued',
       0.4,
-      4.2,
       45.4,
       45.1,
       80,
       '%',
+      null,
     );
     expect(out).toBe('Delivered 0.4 kWh · now 45% of 80% target');
     expect(out).not.toMatch(/45%\s*→\s*45%/);
@@ -4390,26 +4392,26 @@ describe('shared-domain hero-line formatters', () => {
     const out = formatDeadlineDeliveredSoFarLine(
       'cannot_meet',
       1.8,
-      4.2,
       35,
       null,
       65,
       '°C',
+      null,
     );
     expect(out).toBe('Delivered 1.8 kWh · still 35.0 °C of 65.0 °C target');
     expect(out).not.toMatch(/won.t reach/i);
   });
 
-  it('formatDeadlineDeliveredSoFarLine returns null when nothing is still needed', async () => {
+  it('formatDeadlineDeliveredSoFarLine returns null without a progress reading', async () => {
     const { formatDeadlineDeliveredSoFarLine } = await import('../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts');
     expect(formatDeadlineDeliveredSoFarLine(
       'on_track_or_queued',
       0,
-      0,
-      18,
+      Number.NaN,
       null,
       22,
       '°C',
+      null,
     )).toBeNull();
   });
 
@@ -4418,13 +4420,22 @@ describe('shared-domain hero-line formatters', () => {
     const out = formatDeadlineDeliveredSoFarLine(
       'on_track_or_queued',
       5,
-      20,
       45.6,
       30,
       80,
       '%',
+      null,
     );
     expect(out).toBe('Delivered 5.0 kWh · 30% → 46% of 80% target');
+  });
+
+  it('formatDeadlineDeliveredSoFarLine counts to the car’s own limit while it caps the task', async () => {
+    const { formatDeadlineDeliveredSoFarLine } = await import('../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts');
+    const cap = { limitValue: 70, targetValue: 80, reached: false };
+    expect(formatDeadlineDeliveredSoFarLine('on_track_or_queued', 5, 55, 40, 80, '%', cap))
+      .toBe('Delivered 5.0 kWh · 40% → 55% of the car’s 70% limit');
+    expect(formatDeadlineDeliveredSoFarLine('cannot_meet', 5, 55, null, 80, '%', cap))
+      .toBe('Delivered 5.0 kWh · still 55% of the car’s 70% limit');
   });
 });
 

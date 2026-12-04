@@ -234,7 +234,7 @@ The Smart tasks view shows current tasks and past tasks. Flow cards can also rea
 | **Tentatively met** | A metered on/off device stopped taking power while PELS allowed it to run. The task keeps tracking the kWh delivered and can book time again if the device starts drawing. |
 | **Satisfied** | The observed target is already met. For a heating or charging task, if a later reading drops below the target before the ready-by time, PELS returns to tracking it; delivered energy only ever goes up. |
 
-When the car's own charge limit is below an EV task's target, PELS plans the task to the car's limit and counts it as met when the car stops there. For example, an 80% task on a car limited to 70% books energy for 70%, and the task shows "Car stops at 70%". Raise the limit in the car and the task plans to the higher level, up to your target. A car unplugged before it reaches its limit shows **Paused — unplugged**.
+When the car's own charge limit is below an EV task's target, PELS plans the task to the car's limit and counts it as met when the car stops there. For example, an 80% task on a car limited to 70% books energy for 70%, and the task shows "Car stops at 70%". The goal field says so while you set the target, and the task's progress counts to the car's limit. PELS uses only the limit the car's own Homey app reports; a limit it only guesses from where the car stopped before never changes the plan. Raise the limit in the car and the task plans to the higher level, up to your target. A car unplugged before it reaches its limit shows **Paused — unplugged**.
 
 If no active task is stored for a device, that device simply has no Smart task status.
 
