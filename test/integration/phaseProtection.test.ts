@@ -418,6 +418,17 @@ describe('main fuse phase protection in the planner', () => {
     expect(state.storageLeverByDevice.battery?.setpointW).toBeLessThan(2000);
   });
 
+  it('lets a battery on an unknown phase hold the whole-home limit before a device is limited', async () => {
+    const state = createPlanEngineState();
+    const capped = { ...LIMITS, capacityEnabled: true, limitKw: 8 };
+    const plan = await buildCycle(state, [0.2, 4.5, 4.5], FUSE, capped).buildDevicePlanSnapshot([
+      batteryOn('battery', UNKNOWN, 0) as never,
+      load('heater', 2, L2, 1),
+    ]);
+    expect(state.storageLeverByDevice.battery?.setpointW).toBeLessThan(0);
+    expect(planned(plan, 'heater')?.plannedState).toBe('keep');
+  });
+
   it('credits the discharge a battery is asked for, so the next device is left alone', async () => {
     const plan = await buildCycle(createPlanEngineState(), [6.2, 1, 1]).buildDevicePlanSnapshot([
       batteryOn('battery', L1, 0) as never,
