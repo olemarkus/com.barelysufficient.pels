@@ -16,7 +16,7 @@ const idleState = () => ({
 /** A battery hold: the continuous policy on a battery read this cycle unless overridden. */
 const lever = (overrides: Partial<StorageLeverState> = {}): StorageLeverState => ({
   setpointW: -1000, purpose: 'continuous', baseline: true, continuousReason: 'supply_house',
-  increaseDecidedAtMs: 0, creditBaseW: 0, lastDecreaseAtMs: 0, chargeRaisedAtMs: 0, lastNeedAtMs: 0,
+  increaseDecidedAtMs: 0, creditBaseW: 0, lastDecreaseAtMs: 0, chargeRaisedAtMs: 0, dischargeRaisedAtMs: 0, lastNeedAtMs: 0,
   limitedChargeW: 0, stepW: 5, reading: { kind: 'read' },
   ...overrides,
 });
