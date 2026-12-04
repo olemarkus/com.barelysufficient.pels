@@ -7,7 +7,7 @@ type ActuationPendingRead = Pick<ActuationHistoryRead, 'hasInFlight'>;
 export type PlanConvergenceState = {
   overshoot: OvershootIncidentRead;
   actuation: ActuationPendingRead;
-} & Pick<PlanEngineState, 'pendingTargetCommands' | 'pendingBinaryCommands'>;
+} & Pick<PlanEngineState, 'pendingTargetCommands' | 'pendingBinaryCommands' | 'storageLeverByDevice'>;
 
 export type PlanConvergenceOptions = {
   /**
@@ -26,10 +26,23 @@ const hasPendingPlanWork = (planState: PlanConvergenceState): boolean => (
 );
 
 /**
+ * A battery PELS holds on its continuous policy sets its power from the meter
+ * (it covers the house, stores spare solar, or sells within the export
+ * ceiling), so it follows the meter only as often as the plan rebuilds. Each
+ * meaningful meter change is work for it, as an in-flight command is.
+ */
+const hasMeterFollowingBattery = (planState: PlanConvergenceState): boolean => (
+  Object.values(planState.storageLeverByDevice).some((lever) => (
+    lever.purpose === 'continuous' && lever.reading.kind === 'read'
+  ))
+);
+
+/**
  * "Actively converging" lets the rebuild scheduler bypass its anti-storm guards
  * (unrecoverable-shortfall skip, unactionable throttle, tight-unactionable floor),
  * so it must only be true while a rebuild can still change something. Pending
- * in-flight commands always qualify. An active overshoot qualifies only while the
+ * in-flight commands always qualify. A held battery that follows the meter
+ * (`hasMeterFollowingBattery`) and an active overshoot qualify only while the
  * last plan proved something is still actionable: an unwinnable overshoot (all
  * managed devices shed, remaining draw unmanaged) otherwise keeps this flag true
  * for the whole clamp window, defeats every guard, and rebuilds ~1.6s of plan on
@@ -40,5 +53,6 @@ export function isPlanActivelyConverging(
   options: PlanConvergenceOptions,
 ): boolean {
   if (hasPendingPlanWork(planState)) return true;
-  return planState.overshoot.isActive() && !options.unactionable;
+  if (options.unactionable) return false;
+  return hasMeterFollowingBattery(planState) || planState.overshoot.isActive();
 }
