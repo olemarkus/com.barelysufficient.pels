@@ -91,10 +91,12 @@ describe('resolvePlanRebuildPosture', () => {
     expect(holding(lever({ purpose: 'limit', baseline: undefined }))).toBe(false);
     expect(holding(lever({ reading: { kind: 'unread', sinceMs: 0 } }))).toBe(false);
     expect(resolvePlanRebuildPosture(null, idleState(), false).planConvergenceActive).toBe(false);
-    // Nothing left to act on: the held battery does not defeat the anti-storm guards.
-    expect(resolvePlanRebuildPosture(
-      summaryWith({ remainingActionableControlledLoad: false, remainingReducibleControlledLoad: false }),
-      { ...idleState(), storageLeverByDevice: { battery: lever() } }, false,
-    ).planConvergenceActive).toBe(false);
+    // No managed load left to shed: the battery still follows an unmanaged load.
+    const nothingToShed = summaryWith({ remainingActionableControlledLoad: false, remainingReducibleControlledLoad: false });
+    const withBattery = { ...idleState(), storageLeverByDevice: { battery: lever() } };
+    expect(resolvePlanRebuildPosture(nothingToShed, withBattery, false).planConvergenceActive).toBe(true);
+    // An unwinnable overshoot keeps its anti-storm guards, battery or not.
+    expect(resolvePlanRebuildPosture(nothingToShed, { ...withBattery, overshoot: activeIncident() }, false)
+      .planConvergenceActive).toBe(false);
   });
 });

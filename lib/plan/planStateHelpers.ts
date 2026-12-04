@@ -41,18 +41,22 @@ const hasMeterFollowingBattery = (planState: PlanConvergenceState): boolean => (
  * "Actively converging" lets the rebuild scheduler bypass its anti-storm guards
  * (unrecoverable-shortfall skip, unactionable throttle, tight-unactionable floor),
  * so it must only be true while a rebuild can still change something. Pending
- * in-flight commands always qualify. A held battery that follows the meter
- * (`hasMeterFollowingBattery`) and an active overshoot qualify only while the
- * last plan proved something is still actionable: an unwinnable overshoot (all
- * managed devices shed, remaining draw unmanaged) otherwise keeps this flag true
- * for the whole clamp window, defeats every guard, and rebuilds ~1.6s of plan on
- * every power sample until Homey's cpuwarn watchdog kills the app.
+ * in-flight commands always qualify. An active overshoot qualifies only while
+ * the last plan proved something is still actionable: an unwinnable overshoot
+ * (all managed devices shed, remaining draw unmanaged) otherwise keeps this
+ * flag true for the whole clamp window, defeats every guard, and rebuilds ~1.6s
+ * of plan on every power sample until Homey's cpuwarn watchdog kills the app.
+ * A held battery that follows the meter (`hasMeterFollowingBattery`) qualifies
+ * outside such an overshoot even when no managed load is left to shed: the
+ * summary counts sheddable load, not a battery's discharge, and an unmanaged
+ * load starting is exactly what the battery has to follow.
  */
 export function isPlanActivelyConverging(
   planState: PlanConvergenceState,
   options: PlanConvergenceOptions,
 ): boolean {
   if (hasPendingPlanWork(planState)) return true;
-  if (options.unactionable) return false;
-  return hasMeterFollowingBattery(planState) || planState.overshoot.isActive();
+  const overshootActive = planState.overshoot.isActive();
+  if (options.unactionable) return !overshootActive && hasMeterFollowingBattery(planState);
+  return overshootActive || hasMeterFollowingBattery(planState);
 }
