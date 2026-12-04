@@ -248,8 +248,7 @@ export class ChargingCurrentControl {
     if (!adapter || adapter.sharedCircuit !== undefined || this.routesAutomaticWatts(device, access)
       || access === 'secondary') return false;
     if (access !== 'main' && hasSharedChargingInstallation(adapter, this.knownDevices())) return false;
-    return !this.routesBuiltInFor(device, access)
-      && currentSettingFlows(adapter, this.flowWrites).size === 0;
+    return !this.routesBuiltInFor(device, access) && currentSettingFlows(adapter, this.flowWrites).size === 0;
   }
 
   /**
@@ -293,8 +292,8 @@ export class ChargingCurrentControl {
     // Taking over a charger nobody enabled built-in control for waits for a Flow scan that found no competing Flow.
     if (!this.flowInventoryReady && this.savedSetup(device.id).method !== 'built_in') return false;
     const setup = readSetup ? readSetup() : this.setup(device.id);
-    // A car is commanded only with the owner's consent.
-    if (adapter.scope.kind === 'vehicle' && setup.confirmation !== 'vehicle') return false;
+    // A saved Flow choice is the owner's decline, and a car is commanded only with the owner's consent.
+    if (setup.method === 'flow' || (adapter.scope.kind === 'vehicle' && setup.confirmation !== 'vehicle')) return false;
     return actionControlHoldReason(adapter, this.keyConfigured, this.flowInventoryReady, this.flowWrites) === undefined
       && this.permitsInstallationCurrent(adapter, setup, access);
   }
@@ -444,11 +443,14 @@ export class ChargingCurrentControl {
   }
 
   /**
-   * Built-in control is always selected: a Flow that sets the same current holds it
-   * back (`routesBuiltInFor`), and a saved `flow` choice reads as built-in.
+   * Built-in control is selected unless the owner saved a Flow choice: a charger with no
+   * saved row takes built-in control, held back by a Flow that sets the same current
+   * (`routesBuiltInFor`). A saved `flow` row is the owner's own decline and stays one,
+   * since the Flow scan recognises only some of the ways a Flow can set the current.
    */
   setup(deviceId: string): ChargingCurrentSetup {
-    return { ...this.savedSetup(deviceId), method: 'built_in' };
+    const saved = this.savedSetup(deviceId);
+    return saved !== NO_SAVED_SETUP && saved.method === 'flow' ? saved : { ...saved, method: 'built_in' };
   }
 
   /** The row as saved; `built_in` there records that the owner chose built-in control themselves. */
