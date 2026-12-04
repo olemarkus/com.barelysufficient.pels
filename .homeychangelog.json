@@ -943,5 +943,8 @@
   },
   "3.54.0": {
     "en": "EV chargers can now charge from the grid once your solar panels stop producing: turn on Charge from the grid when the panels stop under Charge on solar surplus, and a car plugged in after sunset charges as usual while it still waits for surplus during the day. Chargers whose app can set the charging current now use built-in control without a setup step, and shared Easee circuits and Zaptec installations set their current through the main charger. A charger you set up with a Flow keeps its Flow. An EV smart task now plans up to the charge limit set in your car's app when that limit is lower than the task's target.\n\nWhen your home needs help holding its power limit, PELS now uses the home battery's available power before limiting devices, wherever the battery sits in your priority list. Sensibo air conditioners can now be turned on and off."
+  },
+  "3.54.1": {
+    "en": "A home battery PELS controls now covers your home's use from the grid when no battery plan is running, instead of keeping its energy, and several batteries share the load in priority order. A battery also paired through Bluetooth or the cloud no longer makes the plan hold every battery while the house draws from the grid. The Minimum reserve can now be set with planning off.\n\nWhen your car's app stops charging below an EV smart task's target, the task, its progress and the Smart tasks widget now show the car's limit. A Tesla that pauses or finishes by itself no longer counts as turned off elsewhere, and a Tesla that has started charging no longer shows as asleep. After a restart, PELS waits for a live meter reading before its first plan."
   }
 }
