@@ -163,25 +163,24 @@ describe('home battery relief (SDK-boundary e2e)', () => {
     expect(home.events.some((event) => event.event === 'battery_storage_setpoint_confirmed')).toBe(true);
   });
 
-  it('reports a battery that does not follow as not responding, sheds the heater and hands the battery back', async () => {
+  it('sheds the heater for a battery that does not follow, and keeps the battery held without a verdict', async () => {
     const home = await startHome({ houseW: 4500, following: false });
     await home.advance(2);
     // The setpoint went out, and while it is credited nothing is shed.
     expect(writesTo(home.put, BATTERY).some(([capability]) => capability === 'target_power')).toBe(true);
     expect(heaterTurnedOff(home.put)).toBe(false);
 
-    // Past the credit window the heater is shed; the battery, which has
-    // reported nothing since the setpoint, gets the longest wait before it is judged.
+    // Past the credit window the heater is shed.
     await home.advance(3);
     expect(heaterTurnedOff(home.put)).toBe(true);
-    expect(home.events.some((event) => event.event === 'battery_control_not_responding')).toBe(false);
 
+    // The battery reports nothing after the setpoint, so nothing tells PELS
+    // what it did: no verdict, and it stays held.
     await home.advance(28);
-
-    expect(home.events.find((event) => event.event === 'battery_control_not_responding'))
+    expect(home.events.find((event) => event.event === 'battery_storage_setpoint_no_answer'))
       .toMatchObject({ deviceId: BATTERY });
-    expect(writesTo(home.put, BATTERY).slice(-2)).toEqual([['target_power', 0], ['target_power_mode', 'anti_feed']]);
-    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('anti_feed');
+    expect(home.events.some((event) => event.event === 'battery_control_not_responding')).toBe(false);
+    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
   });
 
   it('hands the battery back when the meter goes silent', async () => {
