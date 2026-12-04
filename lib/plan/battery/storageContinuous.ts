@@ -69,14 +69,21 @@ export function resolveEconomicResumeIncreaseW(
 /**
  * What the battery's offer leaves for its charge, W: what the consumers ranked
  * above it left, less what the pool already counted of its own charge, plus
- * that charge, less the draw margin.
+ * that charge (`ownChargeW`), less the draw margin. A battery PELS holds
+ * counts its charge from its power basis (`heldChargeW`), not a report that
+ * may predate its last setpoint.
  */
 export const offeredChargeW = (
-  storage: ObservedStorageInput,
+  ownChargeW: number,
   offer: Pick<StorageSurplusOffer, 'availableW' | 'addedBackW'>,
   marginW: number,
 ): number => (
-  Math.max(0, offer.availableW - offer.addedBackW + ownChargeWOf(storage) - marginW)
+  Math.max(0, offer.availableW - offer.addedBackW + ownChargeW - marginW)
+);
+
+/** The charge a battery PELS holds is taking, W, from its power basis (`storagePowerBasisW`). */
+const heldChargeW = (storage: ObservedStorageInput): number => (
+  Math.max(0, storagePowerBasisW(storage))
 );
 
 /**
@@ -98,7 +105,8 @@ const absorbedExportW = (
 ): number => {
   if (plan.reason !== 'supply_house' && plan.reason !== 'hold_energy' && plan.reason !== 'hold_for_ev') return 0;
   if (!plan.storesSurplus) return 0;
-  const absorbW = Math.min(storage.chargeCeilingW, offeredChargeW(storage, offer, marginW) - offer.belowW);
+  const offeredW = offeredChargeW(heldChargeW(storage), offer, marginW);
+  const absorbW = Math.min(storage.chargeCeilingW, offeredW - offer.belowW);
   return absorbW < deadbandWFor(storage) ? 0 : absorbW;
 };
 
@@ -124,9 +132,9 @@ export const continuousLever = (
   // it is not measured room for a new charging load.
   const roomCeilingW = balance.headroomW === null
     ? desiredW
-    : Math.max(0, storage.signedPowerW + balance.headroomW - marginW);
+    : Math.max(0, storagePowerBasisW(storage) + balance.headroomW - marginW);
   const solarCeilingW = plan.reason === 'store_solar' || offer.demandAbove === 'waiting'
-    ? offeredChargeW(storage, offer, marginW)
+    ? offeredChargeW(heldChargeW(storage), offer, marginW)
     : storage.chargeCeilingW;
   const boundedW = desiredW > 0
     ? Math.min(desiredW, roomCeilingW, solarCeilingW)
@@ -145,7 +153,7 @@ export function deferGridChargeIncrease(
   storage: ObservedStorageInput, lever: StorageLeverState, offer: StorageSurplusOffer,
 ): StorageLeverState {
   if (lever.purpose !== 'continuous' || lever.continuousReason !== 'charge_grid') return lever;
-  const solarW = offeredChargeW(storage, offer, drawMarginWFor(storage));
+  const solarW = offeredChargeW(ownChargeWOf(storage), offer, drawMarginWFor(storage));
   const capW = Math.max(0, storage.signedPowerW, solarW);
   if (lever.setpointW <= capW) return lever;
   // On a meter-following surface the maximum is the fixed grid-charge mode.
@@ -164,10 +172,10 @@ export function baselineSolarChargeW(
   nowTs: number,
 ): number {
   const marginW = drawMarginWFor(storage);
-  const offeredW = offeredChargeW(storage, offer, marginW);
+  const offeredW = offeredChargeW(heldChargeW(storage), offer, marginW);
   const roomW = headroomW === null
     ? storage.chargeCeilingW
-    : Math.max(0, storage.signedPowerW + headroomW - marginW);
+    : Math.max(0, storagePowerBasisW(storage) + headroomW - marginW);
   const fundedW = Math.min(storage.chargeCeilingW, offeredW, roomW);
   const targetW = fundedW < deadbandWFor(storage) ? 0 : floorStorageSetpointW(fundedW, storage.range);
   if (previous?.baseline !== true || targetW === 0) return targetW;

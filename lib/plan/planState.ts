@@ -206,6 +206,12 @@ export type StorageLeverState = {
   setpointW: number;
   /** When the discharge was last raised, ms: the next raise waits for the meter to show it (`coverDischargeW`). */
   dischargeRaisedAtMs: number;
+  /**
+   * When the charge was last increased, ms: the next charge increase waits for the meter to show it
+   * (`paceChargeRaiseW`). Separate from `chargeRaisedAtMs`, which paces routine solar charge like other
+   * surplus claims.
+   */
+  chargeIncreasedAtMs: number;
   /** Capacity restriction or the routine/economic policy. */
   purpose: 'limit' | 'continuous';
   /** Present on the continuous strategy's own holds. */

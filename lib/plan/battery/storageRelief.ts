@@ -101,7 +101,7 @@ import {
   baselineCoverW, baselineLever, baselineSolarChargeW, continuousLever,
   deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
 } from './storageContinuous';
-import { stampDischargeRaise, storagePowerBasisW } from './storagePowerBasis';
+import { paceChargeRaiseW, stampRaises, storagePowerBasisW } from './storagePowerBasis';
 export type { StorageRelief, StorageStateSummary } from './storageReliefTypes';
 export { summarizeHold } from './storageHold';
 
@@ -144,11 +144,11 @@ export const isSettling = (lever: StorageLeverState, nowTs: number): boolean => 
 );
 
 /**
- * A held battery's charge PELS can free, W: its observed charge, up to what
- * PELS asked (past that it is not following).
+ * A held battery's charge PELS can free, W: its charge by its power basis
+ * (`storagePowerBasisW`), up to what PELS asked (past that it is not following).
  */
 const heldChargeAddBackW = (storage: ObservedStorageInput, lever: StorageLeverState): number => (
-  Math.min(ownChargeWOf(storage), Math.max(0, lever.setpointW))
+  Math.min(Math.max(0, storagePowerBasisW(storage)), Math.max(0, lever.setpointW))
 );
 
 /**
@@ -411,15 +411,16 @@ class StorageReliefCycle {
   ): StorageLeverState {
     const plannedW = lever.setpointW;
     const candidateW = lever.baseline === true && this.balance.headroomW !== null && plannedW > 0
-      ? Math.min(plannedW, Math.max(0, storage.signedPowerW + this.balance.headroomW - drawMarginWFor(storage)))
+      ? Math.min(plannedW, Math.max(0, storagePowerBasisW(storage) + this.balance.headroomW
+        - drawMarginWFor(storage)))
       : plannedW;
     const ceilingW = candidateW < 0 ? storage.deliveryCeilingW : storage.chargeCeilingW;
     const ceiledW = Math.sign(candidateW) * Math.min(Math.abs(candidateW), ceilingW);
-    const cappedW = floorStorageSetpointW(ceiledW, storage.range);
+    const cappedW = floorStorageSetpointW(paceChargeRaiseW(previous, ceiledW, this.balance.sampledAtMs), storage.range);
     const withinPhases = chargeWithinPhaseRoom(this.phaseRoom, storage, footprint, cappedW);
     this.phaseRoom = withinPhases.axis;
     const { setpointW } = withinPhases;
-    return { ...lever, setpointW, ...stampDischargeRaise(previous, setpointW, this.nowTs) };
+    return { ...lever, setpointW, ...stampRaises(previous, setpointW, this.nowTs) };
   }
 
   private recordObservedHold(
@@ -427,7 +428,7 @@ class StorageReliefCycle {
   ): StorageStateSummary {
     this.levers[deviceId] = next;
     const nextDischargeW = -next.setpointW;
-    const headroomDebitW = Math.max(0, next.setpointW - storage.signedPowerW);
+    const headroomDebitW = Math.max(0, next.setpointW - storagePowerBasisW(storage));
     const creditW = resolveCreditW(storage, next, this.nowTs);
     this.balance = {
       ...this.balance,

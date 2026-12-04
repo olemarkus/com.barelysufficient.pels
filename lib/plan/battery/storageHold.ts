@@ -5,7 +5,7 @@ import type { StorageClaimReason, StorageStateSummary } from './storageReliefTyp
 import {
   STORAGE_RELIEF_SETTLE_WINDOW_MS, ownChargeWOf, ownDischargeWOf, resolveChargeAboveLimitW,
 } from './storageLadder';
-import { stampDischargeRaise } from './storagePowerBasis';
+import { stampRaises } from './storagePowerBasis';
 
 /** Shared state for a routine or economic hold. */
 export const startContinuousLever = (
@@ -15,7 +15,7 @@ export const startContinuousLever = (
   nowTs: number,
 ): StorageLeverState => ({
   setpointW,
-  ...stampDischargeRaise(previous, setpointW, nowTs),
+  ...stampRaises(previous, setpointW, nowTs),
   purpose: 'continuous',
   increaseDecidedAtMs: nowTs - STORAGE_RELIEF_SETTLE_WINDOW_MS,
   creditBaseW: 0,

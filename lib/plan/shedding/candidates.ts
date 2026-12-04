@@ -33,7 +33,7 @@ import {
 } from './storageCandidate';
 import type { StorageRelief } from '../battery/storageRelief';
 import { resolveShedNeedKw, resolveShedPressure, type ShedPressure } from './pressure';
-import { drawMarginWFor, physicalDischargePreference } from '../battery/storageLadder';
+import { drawMarginWFor, ownChargeWOf, physicalDischargePreference } from '../battery/storageLadder';
 import { offeredChargeW } from '../battery/storageContinuous';
 
 /** One build's shed candidate walk, as selection and the shortfall verdict both ask it. */
@@ -383,7 +383,7 @@ function protectedSolarChargeW(
   if (offer === undefined) return positiveW;
   const lever = storage.levers[candidate.id];
   if (lever?.purpose === 'limit' || (lever?.baseline === true && candidate.storage.claimHeld)) return positiveW;
-  return Math.min(positiveW, offeredChargeW(candidate.storage, offer, drawMarginWFor(candidate.storage)));
+  return Math.min(positiveW, offeredChargeW(ownChargeWOf(candidate.storage), offer, drawMarginWFor(candidate.storage)));
 }
 
 /** Apply load rules between the battery charge turns that retain their Modes position. */
