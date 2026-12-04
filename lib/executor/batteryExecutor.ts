@@ -44,11 +44,16 @@
  *   simulation dispatches nothing, and the planner decides nothing for a
  *   battery then; the owner hands a held one back itself.
  * - **Verification** (`syncStorageCommands`, once per plan reading, modelled on
- *   `targetPowerCommandLifecycle.ts`). A setpoint is judged only on the
- *   battery's own power reported after it went out; a battery that reports
- *   nothing new gets up to `VERIFICATION_MAX_WAIT_MS`. It is confirmed within
- *   the setpoint tolerance (`storageSetpointToleranceW`), charge and discharge
- *   alike. Past the window, an INCREASE in discharge that moved but stopped
+ *   `targetPowerCommandLifecycle.ts`). Homey dates a battery's report only when
+ *   its value changes, and batteries report anywhere from every few seconds to
+ *   every few minutes, so a report's age is no evidence. A setpoint is
+ *   confirmed by any report within the setpoint tolerance
+ *   (`storageSetpointToleranceW`), charge and discharge alike, including the
+ *   one it went out against when the battery already showed it. Any other
+ *   verdict needs the battery's answer: a report dated at least
+ *   `VERIFICATION_RESPONSE_WAIT_MS` after the setpoint went out. A setpoint
+ *   with no answer by `VERIFICATION_MAX_WAIT_MS` gets no verdict: the battery
+ *   stays held and nothing is learned. Past the window, an INCREASE in discharge that moved but stopped
  *   short teaches the delivery ceiling, as does one that starts at the last
  *   plateau and gets no further; an increase in charge that stops short, moved
  *   or not, teaches the charge ceiling (a full battery stops charging, which is
@@ -95,8 +100,18 @@ import { normalizeError } from '../utils/errorUtils';
 const logger = getLogger('executor/battery');
 const emitBatteryDebug = getDebugEmitter('executor/battery', 'plan');
 
-/** How long a setpoint waits for a battery reading newer than it before it is judged anyway. */
+/**
+ * How long a setpoint waits for the battery to answer, ms: past it, a setpoint
+ * with no report dated after `VERIFICATION_RESPONSE_WAIT_MS` gets no verdict.
+ */
 export const VERIFICATION_MAX_WAIT_MS = 5 * 60 * 1000;
+/**
+ * A report dated at least this long after a setpoint went out is the battery's
+ * answer to it, ms. An earlier one may predate the battery's response, so it
+ * can confirm a setpoint it already shows but never teach a ceiling or judge
+ * the battery not responding.
+ */
+export const VERIFICATION_RESPONSE_WAIT_MS = 30 * 1000;
 /** Below this, a setpoint may sit under a minimum power the battery does not declare: no verdict. */
 const NO_VERDICT_BELOW_W = 500;
 /** A followed step that moved the battery at least this much, W, is big enough to check the sign against the meter. */
@@ -591,15 +606,18 @@ export class BatteryExecutor {
     nowMs: number,
   ): StorageCommandRecord | 'unanswered' {
     const toleranceW = storageSetpointToleranceW(record.setpointW, record.stepW);
-    const fresh = power.observedAtMs > record.issuedAtMs;
+    const answered = power.observedAtMs >= record.issuedAtMs + VERIFICATION_RESPONSE_WAIT_MS;
     const elapsedMs = nowMs - record.issuedAtMs;
-    const reached = fresh && Math.abs(power.signedW - record.setpointW) <= toleranceW;
+    const reached = Math.abs(power.signedW - record.setpointW) <= toleranceW;
     const unansweredOver = nowMs - record.unansweredSinceMs >= VERIFICATION_MAX_WAIT_MS;
-    const windowOver = (fresh && elapsedMs >= CONTROL_COMMAND_CONFIRMATION_MS)
-      || (unansweredOver && !hasSetpointProgress(record, power));
-    if (!reached && !windowOver) return record;
+    const windowOver = answered
+      && (elapsedMs >= CONTROL_COMMAND_CONFIRMATION_MS || (unansweredOver && !hasSetpointProgress(record, power)));
+    const noAnswer = unansweredOver && !answered;
+    if (!reached && !windowOver && !noAnswer) return record;
     const tooSmall = Math.abs(record.setpointW) < Math.max(toleranceW, NO_VERDICT_BELOW_W);
-    const verdict = tooSmall ? 'inconclusive' : this.judge(deviceId, record, power, reached, nowMs);
+    const verdict = tooSmall || (noAnswer && !reached)
+      ? this.noVerdict(deviceId, record, power, tooSmall)
+      : this.judge(deviceId, record, power, reached, nowMs);
     if (verdict === 'unanswered') {
       this.commands.delete(deviceId);
       return verdict;
@@ -610,6 +628,22 @@ export class BatteryExecutor {
     };
     this.commands.set(deviceId, settled);
     return settled;
+  }
+
+  /** A setpoint too small to judge, or one the battery never answered: nothing is learned. */
+  private noVerdict(
+    deviceId: string,
+    record: StorageCommandRecord,
+    power: HomeBatteryPowerObservation,
+    tooSmall: boolean,
+  ): 'inconclusive' {
+    if (!tooSmall) {
+      logger.info({
+        event: 'battery_storage_setpoint_no_answer', deviceId, setpointW: record.setpointW,
+        startPowerW: record.startSignedW, observedPowerW: power.signedW, observedAtMs: power.observedAtMs,
+      });
+    }
+    return 'inconclusive';
   }
 
   /** Record what the setpoint showed with the battery's owner. */
