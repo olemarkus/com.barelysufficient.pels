@@ -97,7 +97,7 @@ abstract class AppRuntimeApi extends Base {
   public refreshFlowConflictsForUi(): Promise<FlowConflictRefreshResult> {
     return this.builtInControlFlowConflicts.refreshForUi();
   }
-  public readChargingCurrentForUi(): Promise<ChargingCurrentRead[]> {
+  public async readChargingCurrentForUi(): Promise<ChargingCurrentRead[]> {
     return this.builtInControlFlowConflicts.readChargingCurrent();
   }
   public async onUninit(): Promise<void> { await this.stopSchedules(); await this.serviceWiring.runUninit(); }

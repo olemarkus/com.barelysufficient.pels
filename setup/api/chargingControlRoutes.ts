@@ -29,8 +29,7 @@ function deyeDischargeHold(homey: ApiContext['homey']) {
 export const chargingControlRoutes = defineRoutes({
   ui_charging_current: ({ homey }: ApiContext) => {
     const host = readPelsHost(homey);
-    // A read can apply a route change, which rebuilds the plan.
-    if (!host?.deviceManager || !host.planService) throw new Error(API_STARTING_MESSAGE);
+    if (!host?.deviceManager) throw new Error(API_STARTING_MESSAGE);
     return host.readChargingCurrentForUi();
   },
   ui_charging_current_save: async (
