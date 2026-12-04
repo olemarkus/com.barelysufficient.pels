@@ -24,24 +24,8 @@
  * not. So the stored value is a constant `true` placeholder — Homey settings
  * need something — and no code reads it.
  *
- * Two consequences worth stating, because both used to cost a lot of code:
- *
- *  - **There is no value to validate.** An absent payload cannot be malformed,
- *    truncated, `NaN`, or tampered into an extra field. The only untrusted read
- *    left is the key LIST, classified once by `readSettingsKeyList`
- *    (`lib/utils/settingsKeyList.ts`).
- *  - **There is no shared document to clobber.** The previous shape kept every
- *    hold in one `external_off_holds` blob whose write full-replaced it, so a
- *    blob PELS could not read made *any* write a potential wipe of every other
- *    device's hold. Defending that took an abandon-grace window, a
- *    written-before marker, a tombstone set for releases recorded against an
- *    unread blob, an abandoned-blob flag, and a read-before-save ordering rule
- *    inside a re-entrant settle pass — seven pieces of interacting state. A
- *    per-key write cannot reach another device, so none of it is needed and
- *    this module now holds no state at all between calls.
- *
- * Same move as `lib/objectives/deferredObjectives/objectiveStore.ts`, whose
- * migration order `migrateExternalOffHoldsToPerKey` below mirrors.
+ * The policy classifies the key list through `readSettingsKeyList`. Each write
+ * affects only one device's hold.
  *
  * Invariants callers may rely on:
  *  - **Unreadable is not "no hold".** An untrustworthy key list must not answer
@@ -56,20 +40,12 @@
  *    grace in the codebase today, and a stale key for a removed device is inert
  *    and bounded by device count.
  */
-import {
-  EXTERNAL_OFF_HOLDS,
-  EXTERNAL_OFF_HOLDS_INITIALIZED,
-  EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED,
-  PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX,
-} from '../utils/settingsKeys';
+import { PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX } from '../utils/settingsKeys';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
-import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
 /**
- * The minimal settings surface this store needs. Structurally matches the
- * `homey.settings` manager (and the test `MockSettings`), so the adapter passes
- * `homey.settings` straight through. `get` is here for the migration only —
- * reading a hold is a key-list question, never a value read.
+ * The settings surface for the policy and its settings adapter. The adapter
+ * reads opt-ins and last-resort settings. The policy reads only the key list.
  */
 export type ExternalOffHoldSettingsStore = {
   get: (key: string) => unknown;
@@ -190,20 +166,6 @@ export const createExternalOffHoldPolicy = (
 ): ExternalOffHoldPolicy => {
   const { store } = deps;
 
-  /**
-   * The store must be migrated before it can be read, so every entry point
-   * asserts it rather than trusting a caller to have sequenced it. This is not
-   * belt-and-braces: `migrateExternalOffHoldsToPerKey` returns silently when the
-   * marker, the key list, the blob read, or a copy write fails, and a policy
-   * built after such a deferral reads only per-device keys — so an upgrading
-   * owner's still-in-the-blob holds would answer "not held" for the rest of the
-   * boot, and the next meter-driven plan would resume devices they left off.
-   * Asserting it here means the SDK recovering mid-boot heals the migration on
-   * the next read instead of on the next restart. It costs one `get` of an
-   * already-set marker once migrated, which is the steady state forever after.
-   */
-  const ensureMigrated = (): boolean => migrateExternalOffHoldsToPerKey(store);
-
   const isEnabledForDevice = (deviceId: string): boolean => {
     const read = deps.readOptIn();
     return read.status === 'resolved' && read.optIn[deviceId] === true;
@@ -233,10 +195,7 @@ export const createExternalOffHoldPolicy = (
       .filter((deviceId) => deviceId.length > 0);
   };
 
-  const heldDeviceIds = (): string[] => {
-    ensureMigrated();
-    return readHeldDeviceIds() ?? [];
-  };
+  const heldDeviceIds = (): string[] => readHeldDeviceIds() ?? [];
 
   const unsetHold = (deviceId: string): boolean => {
     try {
@@ -248,7 +207,6 @@ export const createExternalOffHoldPolicy = (
   };
 
   const clearHold = (deviceId: string): boolean => {
-    ensureMigrated();
     const keyList = readSettingsKeyList(store);
     const wasHeld = keyList.status === 'resolved'
       && keyList.keys.includes(perDeviceKey(deviceId));
@@ -285,7 +243,6 @@ export const createExternalOffHoldPolicy = (
     },
     isEnabledForDevice,
     isHeld: (deviceId) => {
-      ensureMigrated();
       const keyList = readSettingsKeyList(store);
       if (keyList.status === 'resolved') return keyList.keys.includes(perDeviceKey(deviceId));
       // The key list could not be read: an opted-in device may have a hold we
@@ -298,7 +255,6 @@ export const createExternalOffHoldPolicy = (
       return mayBeHeldWhenUnreadable(deviceId);
     },
     startHold: (deviceId) => {
-      ensureMigrated();
       const keyList = readSettingsKeyList(store);
       if (keyList.status === 'resolved' && keyList.keys.includes(perDeviceKey(deviceId))) {
         return false;
@@ -327,10 +283,9 @@ export const createExternalOffHoldPolicy = (
       return heldDeviceIds();
     },
     releaseObservedOnHolds: (selectObservedOn) => {
-      const held = ensureMigrated() ? readHeldDeviceIds() : null;
+      const held = readHeldDeviceIds();
       if (held === null) {
-        // Preserve migration retries and blind clears when settings cannot
-        // establish a complete held set for this sweep.
+        // Keep blind clears available when the held set cannot be read.
         return selectObservedOn(policy.heldDeviceIds()).filter(clearHold);
       }
       if (held.length === 0) {
@@ -357,109 +312,4 @@ export const createExternalOffHoldPolicy = (
     releaseDeOptedHolds: dropDeOptedHolds,
   };
   return policy;
-};
-
-/**
- * One-shot migration of the legacy `external_off_holds` blob into per-device
- * keys. The decision order is load-bearing for data safety:
- *
- *  1. Marker truthy → return (already migrated).
- *  2. `getKeys()` throws or answers malformed → return WITHOUT the marker; retry
- *     next boot rather than record a false "migrated" against an unreadable store.
- *  3. Blob key ABSENT → nothing to migrate: a fresh install, or the blob was
- *     consumed by a completed migration whose marker-set flaked. Set the marker
- *     and return — there is no source to copy or resurrect from, so a device the
- *     user released after migrating can never reappear.
- *  4. Blob present but its value does not read back as the V1 shape → an
- *     unreadable or malformed value. Return WITHOUT consuming or marking; retry
- *     next boot, rather than erase the only legacy copy before any per-key is
- *     written.
- *  5. ABSENT-ONLY copy each held device whose per-device key does not yet exist
- *     (so a partial prior copy resumes without clobbering), then UNSET the blob
- *     and its now-dead written-before marker, then set the migrated marker.
- */
-export const migrateExternalOffHoldsToPerKey = (
-  store: ExternalOffHoldSettingsStore,
-): boolean => {
-  let marker: unknown;
-  try {
-    marker = store.get(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED);
-  } catch {
-    return false;
-  }
-  if (marker === true) return true;
-
-  const keyList = readSettingsKeyList(store);
-  if (keyList.status !== 'resolved') return false;
-
-  if (!keyList.keys.includes(EXTERNAL_OFF_HOLDS)) {
-    try {
-      store.set(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED, true);
-    } catch {
-      // Retry next boot. Step 3 is reached again and stays correct: the blob is
-      // still absent, so nothing is resurrected.
-      return false;
-    }
-    return true;
-  }
-
-  let rawBlob: unknown;
-  try {
-    rawBlob = store.get(EXTERNAL_OFF_HOLDS);
-  } catch {
-    return false;
-  }
-  const heldDeviceIds = readLegacyBlobDeviceIds(rawBlob);
-  if (!heldDeviceIds) return false;
-
-  const present = new Set(keyList.keys);
-  try {
-    for (const deviceId of heldDeviceIds) {
-      // Decided by key PRESENCE, so a resumed partial migration finishes the
-      // remaining devices without rewriting the ones already copied.
-      if (present.has(perDeviceKey(deviceId))) continue;
-      store.set(perDeviceKey(deviceId), HOLD_PLACEHOLDER);
-    }
-    store.unset(EXTERNAL_OFF_HOLDS);
-    // Dead with the blob: it existed only to tell a fresh install from a
-    // transient miss of a blob that no longer exists.
-    store.unset(EXTERNAL_OFF_HOLDS_INITIALIZED);
-    store.set(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED, true);
-  } catch {
-    // A throw part-way leaves the blob in place and the marker unset, so the
-    // next boot re-runs and the absent-only copy finishes what is left.
-    return false;
-  }
-  return true;
-};
-
-/**
- * The device ids the legacy blob recorded a hold for, or `null` when the value
- * is not a structurally valid V1. A listed key whose value reads back
- * `undefined` or malformed is not a blob the migration can trust — consuming on
- * that would erase the only legacy copy. A valid blob with zero entries is a
- * real answer (the user cleared their holds pre-upgrade) and migrates fine.
- *
- * Only the ids are taken: the blob's per-entry `sinceMs` had no reader then and
- * has no destination now. It is still REQUIRED to be a finite positive number
- * for the entry to count, because that is exactly what the v1 loader demanded —
- * a migration has to reproduce what the old code would have loaded, no more. A
- * per-entry failure skips that entry and the rest still migrate, matching the
- * v1 loader again; refusing the whole blob instead would stall the migration
- * forever and re-run it on every boot.
- */
-const readLegacyBlobDeviceIds = (raw: unknown): string[] | null => {
-  if (!isUnknownRecord(raw)) return null;
-  const candidate = raw as { version?: unknown; entriesByDeviceId?: unknown };
-  if (candidate.version !== 1) return null;
-  const map = candidate.entriesByDeviceId;
-  if (!isUnknownRecord(map)) return null;
-  const heldSinceIsValid = (entry: unknown): boolean => {
-    if (!isUnknownRecord(entry)) return false;
-    const { sinceMs } = entry as { sinceMs?: unknown };
-    return typeof sinceMs === 'number' && Number.isFinite(sinceMs) && sinceMs > 0;
-  };
-  return Object.entries(map)
-    .filter(([deviceId, entry]) => deviceId.length > 0 && heldSinceIsValid(entry))
-    .map(([deviceId]) => deviceId);
 };

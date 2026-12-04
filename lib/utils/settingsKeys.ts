@@ -160,23 +160,9 @@ export const parseHomeScopedSettingsKey = (key: string): { baseKey: string; home
 // it still hold it as `true`; do not reuse the name for a new marker.
 // Other retired names are listed, and unset at boot, in
 // lib/store/retiredSettingsKeys.ts; do not reuse those either.
-// Runtime state for RESPECT_EXTERNAL_OFF_DEVICES (the opt-in config, shared with
-// the settings UI) — which devices PELS is currently leaving off
-// because they were turned off outside PELS. Deliberately a separate key from
-// the config: clearing the opt-in must not lose the config, and vice versa.
-// Shape validated by `lib/observer/externalOffHold.ts`.
-// LEGACY. Read only by `migrateExternalOffHoldsToPerKey`, which consumes it.
-export const EXTERNAL_OFF_HOLDS = 'external_off_holds';
-// LEGACY written-before marker for the blob above; unset by the same migration.
-// It existed only to tell a fresh install from a transient miss of a blob that
-// no longer exists.
-export const EXTERNAL_OFF_HOLDS_INITIALIZED = 'external_off_holds_initialized';
-// One key per held device, value an unread placeholder — the key's PRESENCE is
-// the hold. Singular + dot, deliberately DISTINCT from the plural blob key
-// above so a prefix scan never matches it (`external_off_holds` has no dot).
+// One key per external-off hold, separate from the opt-in setting. The policy
+// reads key presence. The prefix excludes the retired `external_off_holds` key.
 export const PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX = 'external_off_hold.';
-// Set once the blob above has been copied into per-device keys and consumed.
-export const EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED = 'external_off_holds_perkey_migrated';
 // Compatibility migration for existing last-resort relay settings.
 export const LAST_RESORT_EXTERNAL_OFF_MIGRATED = 'last_resort_external_off_migrated';
 // Runtime state PELS owes a battery: one key per battery PELS has claimed,

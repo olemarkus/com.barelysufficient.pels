@@ -5,9 +5,9 @@ import {
   CAPACITY_DRY_RUN, CAPACITY_ENABLED, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW,
   CAPACITY_PRIORITIES, CONTROLLABLE_DEVICES, DAILY_BUDGET_ENABLED, DAILY_BUDGET_KWH, DEVICE_POWER_CONTROL_MODES,
   DEVICE_START_POLICIES, DEVICE_TARGET_POWER_CONFIGS, EV_CAR_ASSOCIATIONS, EV_CAR_CURRENT_LIMITS, EV_CHARGER_CURRENT_LIMITS,
-  EXTERNAL_OFF_HOLDS, GRID_IMPORT_ENABLED, GRID_IMPORT_LIMIT_KW,
+  GRID_IMPORT_ENABLED, GRID_IMPORT_LIMIT_KW,
   MANAGED_DEVICES, NATIVE_EV_WIRING_DEVICES, OPERATING_MODE_SETTING, OVERSHOOT_BEHAVIORS,
-  RESPECT_EXTERNAL_OFF_DEVICES, homeScopedSettingsKey,
+  PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX, RESPECT_EXTERNAL_OFF_DEVICES, homeScopedSettingsKey,
 } from '../../lib/utils/settingsKeys';
 import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
 import { seedHourlyFlowPricesForTests } from '../helpers/smartTaskPriceSourceFixture';
@@ -260,12 +260,7 @@ async function boot(setup: Setup = {}) {
   const held = MEMBERS.filter((id) => (id === PRIMARY ? setup.primary : setup.secondary) === 'held');
   if (held.length > 0) {
     settings.set(RESPECT_EXTERNAL_OFF_DEVICES, Object.fromEntries(held.map((id) => [id, true])));
-    settings.set(EXTERNAL_OFF_HOLDS, {
-      version: 1,
-      entriesByDeviceId: Object.fromEntries(held.map((id) => [id, {
-        sinceMs: NOW_MS - 60_000, observedAtMs: NOW_MS - 60_000, capabilityId: 'evcharger_charging',
-      }])),
-    });
+    for (const id of held) settings.set(`${PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX}${id}`, true);
   }
   await createApp().onInit();
   return sim;

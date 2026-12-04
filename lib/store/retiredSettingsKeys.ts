@@ -40,6 +40,10 @@ const RETIRED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   // no install ran a version that wrote the blob (2.7.0 to 2.10.x).
   'deferred_objectives',
   'deferred_objectives_perkey_migrated',
+  // PELS 3.0.0 replaced the external-off hold blob with per-device keys.
+  'external_off_holds',
+  'external_off_holds_initialized',
+  'external_off_holds_perkey_migrated',
   // A pre-release switch for meter areas (2.17.1 to 2.18.x) and the marker of
   // the cleanup that unset the EV support switch EV-by-default replaced. Both
   // were deleted once no install ran a version that needed them.
