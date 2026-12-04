@@ -342,6 +342,25 @@ test('current actions reuse one card inventory read, and a missing card reads it
   }
 });
 
+test('ordinary charging setup reads report only accepted Flow evidence, without reading the API', async () => {
+  const { control, get } = fixture(futurehome());
+  get.mockImplementation(async (path) => path === 'manager/flow/flow/'
+    ? { limit: { name: 'Charger limit', actions: [{ id: 'homey:device:futurehome:currentLimit' }] } } : {});
+  const initialReads = get.mock.calls.length;
+  expect(control.describeAccepted()[0]).toMatchObject({ flowCheck: 'unavailable' });
+  expect(get).toHaveBeenCalledTimes(initialReads);
+  const read = await control.readFlows();
+  expect(read.status).toBe('ok');
+  if (read.status !== 'ok') throw new Error('Expected readable Flows');
+  const previous = control.acceptedFlowWrites;
+  control.acceptFlowFacts(read.facts);
+  const afterScan = get.mock.calls.length;
+  expect(control.describeAccepted()[0]).toMatchObject({ flowCheck: 'conflict', flowNames: ['Charger limit'] });
+  control.restoreFlowWrites(previous);
+  expect(control.describeAccepted()[0]).toMatchObject({ flowCheck: 'unavailable' });
+  expect(get).toHaveBeenCalledTimes(afterScan);
+});
+
 test('a Futurehome current-limit action in a Flow blocks built-in control', async () => {
   const { control, get } = fixture(futurehome());
   get.mockImplementation(async (path) => path === 'manager/flow/flow/'
@@ -391,7 +410,7 @@ test('the setup read reports a Flow it finds and the route last accepted, and ac
   const flows = await control.readFlows();
   expect(control.describe(flows)[0]).toMatchObject({ flowCheck: 'conflict', currentRoute: 'built_in' });
   expect(control.routesBuiltIn('charger')).toBe(true);
-  // `BuiltInControlFlowConflicts.readChargingCurrent` accepts it before describing.
+  // A successful conflict scan accepts the list before the ordinary setup read.
   if (flows.status === 'ok') control.acceptFlowFacts(flows.facts);
   expect(control.describe(flows)[0]).toMatchObject({ flowCheck: 'conflict', currentRoute: 'flow', setup: { method: 'built_in' } });
 });
@@ -407,7 +426,7 @@ test('an accepted current-setting Flow clears the published key dependency', asy
   const flows = await control.readFlows();
   expect(control.describe(flows)[0]).toMatchObject({ flowCheck: 'conflict', currentRoute: 'built_in', usesHomeyApiKey: true });
   expect(control.routesBuiltIn('futurehome')).toBe(true);
-  // `BuiltInControlFlowConflicts.readChargingCurrent` accepts it before describing.
+  // A successful conflict scan accepts the list before the ordinary setup read.
   if (flows.status === 'ok') control.acceptFlowFacts(flows.facts);
   expect(control.describe(flows)[0]).toMatchObject({ flowCheck: 'conflict', currentRoute: 'flow', setup: { method: 'built_in' }, usesHomeyApiKey: false });
 });

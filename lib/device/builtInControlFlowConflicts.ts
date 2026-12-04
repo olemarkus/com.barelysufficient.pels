@@ -13,9 +13,9 @@
  * and retries.
  *
  * Every scan runs through one `FlowConflictRefreshCoordinator`: background
- * scans are dropped while one is pending, and an explicit check or the
- * settings page's charging-current read queues behind it, so no two applies
- * overlap and a rollback restores what was in effect before its own scan.
+ * scans are dropped while one is pending, and an explicit check queues behind
+ * it, so no two applies overlap and a rollback restores what was in effect
+ * before its own scan. Ordinary charging-current reads use accepted facts.
  *
  * The auto-enable decisions are in memory only, recomputed by the first scan
  * after a boot; an owner's explicit entry in `native_ev_wiring_devices`
@@ -32,7 +32,6 @@ import {
   FlowConflictRefreshCoordinator,
   type FlowConflictRefreshResult,
 } from '../flowApi/flowConflictRefreshCoordinator';
-import type { FlowReadResult } from '../flowApi/readUserFlows';
 import type { SteppedLoadFlowCards, UserFlowFacts } from '../flowApi/userFlows';
 import { getLogger } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
@@ -173,29 +172,9 @@ export class BuiltInControlFlowConflicts {
     return this.coordinator.requestExplicit(() => this.scanAndApply());
   }
 
-  /**
-   * The settings page's charging-current read. Its Flow list is read and
-   * applied as one queued operation, after any scan before it, so it is the
-   * freshest PELS has and an older list never lands over a newer scan's. The
-   * page then reports the route in effect; a failed apply has been rolled
-   * back, and the page reports that route instead.
-   */
-  async readChargingCurrent(): Promise<ChargingCurrentRead[]> {
-    const charging = this.getChargingCurrentControl();
-    let flows: FlowReadResult = { status: 'unknown', reason: 'not read' };
-    try {
-      await this.coordinator.requestExplicit(async () => {
-        flows = await charging.readFlows();
-        if (this.shutdown.isStopped() || flows.status !== 'ok') return { state: 'unavailable' };
-        await this.apply(this.autoDecisions, this.conflicts.all, flows.facts);
-        return { state: 'resolved', flowFacts: flows.facts };
-      });
-    } catch (error) {
-      if (!this.shutdown.isStopped()) {
-        logger.warn({ event: 'charging_flow_list_apply_failed', err: normalizeError(error) });
-      }
-    }
-    return charging.describe(flows);
+  /** Ordinary UI reads report the accepted route; only a scan refreshes Flow evidence. */
+  readChargingCurrent(): ChargingCurrentRead[] {
+    return this.getChargingCurrentControl().describeAccepted();
   }
 
   delayMs(ms: number): Promise<void> {

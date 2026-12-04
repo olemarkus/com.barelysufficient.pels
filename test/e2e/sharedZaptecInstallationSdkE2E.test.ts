@@ -642,6 +642,7 @@ describe('shared Zaptec load through the Homey SDK', () => {
       expect(initial.devices.find(({ id }) => id === PRIMARY)?.controlAdapter?.chargingInstallation?.mainId).toBe(PRIMARY);
 
       sim.setCurrentFlowAction(`homey:device:${SECONDARY}:${capability}`);
+      await api.ui_refresh_flow_conflicts({ homey: homey() });
       const routes = await api.ui_charging_current({ homey: homey() });
       for (const id of MEMBERS) {
         expect(routes.find((entry) => entry.deviceId === id)).toMatchObject({
@@ -658,6 +659,7 @@ describe('shared Zaptec load through the Homey SDK', () => {
       expect(sim.currentWrites()).toHaveLength(writesBeforePressure);
 
       sim.setCurrentFlowAction(undefined);
+      await api.ui_refresh_flow_conflicts({ homey: homey() });
       const restored = await api.ui_charging_current({ homey: homey() });
       expect(restored.find((entry) => entry.deviceId === PRIMARY)?.chargingInstallation?.automaticWatts).toBe(true);
     },

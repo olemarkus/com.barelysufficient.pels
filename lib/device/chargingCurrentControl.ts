@@ -492,26 +492,25 @@ export class ChargingCurrentControl {
   }
 
   /** The Flows that set a current now, read fresh; nothing is accepted here. */
-  readFlows(): Promise<FlowReadResult> {
-    return readFlowCapabilityWrites({ get: getRawFromHomeyApi });
-  }
+  readFlows(): Promise<FlowReadResult> { return readFlowCapabilityWrites({ get: getRawFromHomeyApi }); }
 
-  async list(): Promise<ChargingCurrentRead[]> {
-    return this.describe(await this.readFlows());
-  }
+  async list(): Promise<ChargingCurrentRead[]> { return this.describe(await this.readFlows()); }
 
-  /**
-   * The setup read for a Flow read. `currentRoute` is the route in effect,
-   * from the Flow list last accepted (`BuiltInControlFlowConflicts`
-   * applies a readable one before the settings page reads this).
-   */
+  /** The ordinary UI read uses only runtime-accepted Flow evidence. */
+  describeAccepted() { return this.describeWrites(this.flowInventoryReady ? this.flowWrites : undefined); }
+
+  /** A fresh Flow read, for validation before saving a control choice. */
   describe(flows: FlowReadResult): ChargingCurrentRead[] {
+    return this.describeWrites(flows.status === 'ok' ? flows.facts.writes : undefined);
+  }
+
+  private describeWrites(writes: FlowCapabilityWrites | undefined): ChargingCurrentRead[] {
     const devices = this.getDevices();
     return devices.flatMap((device) => {
       const adapter = resolveChargingCurrentAdapter(device);
       const memberIds = this.sessions.sharedChargingMemberIds(device);
       if (adapter?.sharedCircuit !== undefined && memberIds === undefined) return [];
-      const names = flows.status === 'ok' ? this.describeFlows(adapter, memberIds, flows.facts.writes) : undefined;
+      const names = writes === undefined ? undefined : this.describeFlows(adapter, memberIds, writes);
       const { chargingInstallation, sharedInstallationStartPolicyRequiredBy } = this.describeInstallation(device);
       if (!adapter && !chargingInstallation && !sharedInstallationStartPolicyRequiredBy) return [];
       const builtIn = this.routesBuiltIn(device.id);

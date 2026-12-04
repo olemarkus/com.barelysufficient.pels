@@ -498,11 +498,11 @@ free of any cross-peer dependency on the device transport. Wiring supplies a
    control over a conflict (`assertBuiltInActivationAllowed`) and holds a
    selected route back by the same rule (`ChargingCurrentControl.routesBuiltIn`),
    fed the same accepted Flow list (`acceptFlowFacts`). Its setup read
-   (`BuiltInControlFlowConflicts.readChargingCurrent`) reads and applies its
-   Flow list as one operation in the scan queue, so an older list never lands
-   over a newer scan's, and then reports the route in effect (`currentRoute`), so the page says **Built-in current control
-   is paused** exactly when PELS has handed the current to the Flow. Its
-   **Check again** runs the same scan, so a cleared Flow resumes the route at once. While held
+   (`BuiltInControlFlowConflicts.readChargingCurrent`) reports the accepted Flow
+   facts and route in effect (`currentRoute`) without another scan, so the page
+   says **Built-in current control is paused** exactly when PELS has handed the
+   current to the Flow. A save still reads Flows fresh. **Check again** runs the
+   same scan, so a cleared Flow resumes the route at once. While held
    back, the device behaves exactly as with built-in control off: PELS fires its
    stepped-load trigger and reads the step the Flow reports. The saved choice is
    kept, so clearing the Flow (the 30-minute re-query or **Check again**) re-parses

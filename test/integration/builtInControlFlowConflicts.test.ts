@@ -2,7 +2,7 @@ import type MyApp from '../../app.ts';
 import { partialDouble } from '../helpers/partialDouble';
 import { createApp, cleanupApps } from '../utils/appTestUtils';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
-import { ADVANCED_FLOW_API_PATH, type FlowReadResult } from '../../lib/flowApi/readUserFlows';
+import { ADVANCED_FLOW_API_PATH } from '../../lib/flowApi/readUserFlows';
 import { mockHomeyInstance } from '../mocks/homey';
 import { DEVICE_CONTROL_PROFILES, NATIVE_EV_WIRING_DEVICES } from '../../lib/utils/settingsKeys';
 import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
@@ -240,72 +240,37 @@ describe('BuiltInControlFlowConflicts', () => {
     expect(refreshTargetDevicesSnapshot).toHaveBeenCalledTimes(2);
   });
 
-  const chargingDouble = (
-    order: string[],
-    readFlows: () => Promise<FlowReadResult>,
-    routesMove: () => boolean,
-  ) => partialDouble<MyApp['deviceManager']['chargingCurrentControl']>({
-    acceptFlowFacts: () => { order.push('accept'); return routesMove(); },
-    acceptedFlowWrites: new Map(),
-    restoreFlowWrites: () => { order.push('restore'); },
-    readFlows: async () => { order.push('read'); return readFlows(); },
-    describe: (flows) => { order.push(`describe:${flows.status}`); return []; },
-  });
-  const clearFacts = { writes: new Map<string, never>(), evSocReporters: [] as [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} };
-
-  it('reads and applies the charging page Flow list after a running scan, so it never lands over a newer one', async () => {
+  it('reads the charging page without reading Flows, even with a background scan in flight', async () => {
     let releaseScan: () => void = () => {};
     const scanGate = new Promise<void>((resolve) => { releaseScan = resolve; });
-    let getCalls = 0;
-    setRestClient({ get: async () => { getCalls += 1; if (getCalls <= 2) await scanGate; return {}; }, put: vi.fn() });
-    const { app, refreshTargetDevicesSnapshot } = stubApp([hoiaxCandidate('hoiax-1')]);
-    const order: string[] = [];
+    const get = vi.fn(async () => { await scanGate; return {}; });
+    setRestClient({ get, put: vi.fn() });
+    const { app, refreshTargetDevicesSnapshot, rebuildPlanFromCache } = stubApp([hoiaxCandidate('hoiax-1')]);
+    const describeAccepted = vi.fn(() => []);
+    const acceptFlowFacts = vi.fn(() => false);
     app.deviceManager = partialDouble<MyApp['deviceManager']>({
       getSnapshot: () => [hoiaxCandidate('hoiax-1')],
-      chargingCurrentControl: chargingDouble(order, async () => ({ status: 'ok', facts: clearFacts }),
-        () => order.filter((step) => step === 'accept').length === 2),
+      chargingCurrentControl: partialDouble<MyApp['deviceManager']['chargingCurrentControl']>({
+        describeAccepted, acceptFlowFacts, acceptedFlowWrites: new Map(), restoreFlowWrites: () => {},
+      }),
     });
 
-    const scan = app['builtInControlFlowConflicts'].applyBackgroundScan();
-    await vi.waitFor(() => { expect(getCalls).toBe(2); });
-    const read = app['builtInControlFlowConflicts'].readChargingCurrent();
-    await new Promise((resolve) => { setTimeout(resolve, 0); });
-    // Queued behind the scan: the page has not even read its Flow list yet.
-    expect(order).toEqual([]);
-
-    releaseScan();
-    await scan;
-    await expect(read).resolves.toEqual([]);
-    // The scan accepts first; the page reads after it, and its route move re-projects before it reports.
-    expect(order).toEqual(['accept', 'read', 'accept', 'describe:ok']);
-    expect(refreshTargetDevicesSnapshot).toHaveBeenCalledTimes(2);
-  });
-
-  it('reports the route last accepted, and applies nothing, when the page cannot read the Flows', async () => {
-    const { app, refreshTargetDevicesSnapshot } = stubApp([hoiaxCandidate('hoiax-1')]);
-    const order: string[] = [];
-    app.deviceManager = partialDouble<MyApp['deviceManager']>({
-      getSnapshot: () => [hoiaxCandidate('hoiax-1')],
-      chargingCurrentControl: chargingDouble(order, async () => ({ status: 'unknown', reason: '403' }), () => true),
-    });
-
-    await expect(app['builtInControlFlowConflicts'].readChargingCurrent()).resolves.toEqual([]);
-    expect(order).toEqual(['read', 'describe:unknown']);
-    expect(refreshTargetDevicesSnapshot).not.toHaveBeenCalled();
-  });
-
-  it('reports the rolled-back route when applying the page read fails', async () => {
-    const { app, refreshTargetDevicesSnapshot } = stubApp([hoiaxCandidate('hoiax-1')]);
-    refreshTargetDevicesSnapshot.mockRejectedValueOnce(new Error('refresh failed'));
-    const order: string[] = [];
-    app.deviceManager = partialDouble<MyApp['deviceManager']>({
-      getSnapshot: () => [hoiaxCandidate('hoiax-1')],
-      chargingCurrentControl: chargingDouble(order, async () => ({ status: 'ok', facts: clearFacts }), () => true),
-    });
-
-    // The page still loads; the failed list was put back before it describes the route.
-    await expect(app['builtInControlFlowConflicts'].readChargingCurrent()).resolves.toEqual([]);
-    expect(order).toEqual(['read', 'accept', 'restore', 'describe:ok']);
+    const scan = app.builtInControlFlowConflicts.applyBackgroundScan();
+    try {
+      await vi.waitFor(() => { expect(get).toHaveBeenCalledTimes(2); });
+      for (let i = 0; i < 15; i += 1) {
+        expect(app.builtInControlFlowConflicts.readChargingCurrent()).toEqual([]);
+      }
+      expect(describeAccepted).toHaveBeenCalledTimes(15);
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(acceptFlowFacts).not.toHaveBeenCalled();
+      expect(refreshTargetDevicesSnapshot).not.toHaveBeenCalled();
+      expect(rebuildPlanFromCache).not.toHaveBeenCalled();
+    } finally {
+      releaseScan();
+      await scan;
+    }
+    expect(acceptFlowFacts).toHaveBeenCalledTimes(1);
   });
 
   it('rolls back when the plan rebuild reports failure', async () => {
