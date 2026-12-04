@@ -53,32 +53,37 @@ describe('resolveReachableTargetValue', () => {
 });
 
 describe('resolveObjectiveProgress under a car limit', () => {
-  it('keeps the requested charge obligation despite a lower car limit', () => {
+  it('plans to the car\'s lower limit and names it', () => {
     const progress = resolveObjectiveProgress(evTask, charger({ kind: 'known', percent: 53, carId: 'car', carChargeLimitPercent: 70 }), () => 0);
-    expect(progress).toMatchObject({ remainingUnits: 27, currentValue: 53, reasonCode: null });
+    expect(progress).toMatchObject({ remainingUnits: 17, currentValue: 53, carLimitPercent: 70, reasonCode: null });
   });
 
-  it('sizes the full 80% requested obligation even when the reported car limit is 70%', () => {
-    const progress = resolveObjectiveProgress(
-      evTask, charger({ kind: 'known', percent: 0, carId: 'car', carChargeLimitPercent: 70 }), () => 0,
-    );
+  it('sizes energy to the 70% car limit, not the 80% requested target', () => {
+    const device = charger({ kind: 'known', percent: 0, carId: 'car', carChargeLimitPercent: 70 });
+    const progress = resolveObjectiveProgress(evTask, device, () => 0);
     expect(progress.reasonCode).toBeNull();
     if (progress.reasonCode !== null) throw new Error('Expected trusted EV progress');
     const energy = resolveProgressEnergy(
       partialDouble<PowerTrackerState>({ objectiveProfiles: {} }),
-      { ...charger({ kind: 'known', percent: 0, carId: 'car', carChargeLimitPercent: 70 }), id: 'ev' },
+      { ...device, id: 'ev' },
       evTask,
       progress.remainingUnits,
       progress,
     );
-    expect(progress.remainingUnits).toBe(80);
-    expect(energy.energyNeededKWh).toBe(80);
-    expect(energy.energyExpectedKWh).toBe(80);
+    expect(progress.remainingUnits).toBe(70);
+    expect(energy.energyNeededKWh).toBe(70);
+    expect(energy.energyExpectedKWh).toBe(70);
   });
 
-  it('remains unmet once the car sits at its lower limit', () => {
+  it('has nothing left once the car sits at its lower limit', () => {
     const progress = resolveObjectiveProgress(evTask, charger({ kind: 'known', percent: 70, carId: 'car', carChargeLimitPercent: 70 }), () => 0);
-    expect(progress).toMatchObject({ remainingUnits: 10, reasonCode: null });
+    expect(progress).toMatchObject({ remainingUnits: 0, carLimitPercent: 70, reasonCode: null });
+  });
+
+  it('names no limit at or above the target', () => {
+    const progress = resolveObjectiveProgress(evTask, charger({ kind: 'known', percent: 53, carId: 'car', carChargeLimitPercent: 90 }), () => 0);
+    expect(progress).toMatchObject({ remainingUnits: 27, reasonCode: null });
+    expect(progress).not.toHaveProperty('carLimitPercent');
   });
 });
 

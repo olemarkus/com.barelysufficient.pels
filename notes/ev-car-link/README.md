@@ -4,9 +4,10 @@
 car identity. The device owner uses that identity for battery adoption and the
 matched car’s saved charging-current range; the probe itself issues no commands. What the probe resolves is now *used*: for a charger the user
 opted in, the associated car's `measure_battery` becomes that charger's `stateOfCharge`, which
-does reach anything that reads a charger's charge (EV boost, smart-task progress), and the car's
-qualified charge limit rides with it (`carChargeLimitPercent`) as reporting evidence for that charger's EV smart
-task (`notes/deferred-load-objectives/README.md` § "The car's own charge limit"). What the
+does reach anything that reads a charger's charge (EV boost, smart-task progress), and the charge
+limit the car's Homey app reports rides with it (`carChargeLimitPercent`): that charger's EV smart
+task plans to it when it is below the target (`notes/deferred-load-objectives/README.md` § "The
+car's own charge limit"). What the
 probe resolves is also shown: when the user ticks a car for a charger, the association is
 served to the settings UI (see "Association and eligibility"). It began as a pure probe
 answering one question before any behaviour depended on the answer: *can PELS work out
@@ -57,11 +58,13 @@ cloud-update behavior.
 
 Two consequences follow, and both are deliberate:
 
-- **The car's configured charge limit takes precedence.** Tessie, Polestar, Hyundai,
-  Kia and Škoda provide a limit through their adapters. Hyundai and Kia supply their
-  AC limit. Full reads need a source timestamp, and invalid or older reads leave
-  the accepted limit in place. Without a configured value, PELS uses the limit
-  inferred from repeated self-stops.
+- **Only the car's configured charge limit reaches a smart task.** Tessie, Polestar,
+  Hyundai, Kia and Škoda provide a limit through their adapters. Hyundai and Kia supply
+  their AC limit. Full reads need a source timestamp, and invalid or older reads leave
+  the accepted limit in place. The limit inferred from repeated self-stops only explains
+  a stop (`device_limit`). It never caps a task: a task met at its limit holds the
+  charger off until the deadline, so an inferred limit could never be disproved once
+  the owner raised it in the car.
 - **Battery adoption requires both capabilities.** A car with readable standard plug
   state can contribute correlation evidence and affinity history without a battery
   reading, but it is not offered in the battery picker unless it declares both
@@ -554,8 +557,8 @@ Check these events in the structured PELS log:
 
 ## Out of scope for this slice
 
-- Completing a smart task on `ev_car_self_stopped` itself. The requested target remains the
-  obligation; the qualified car limit explains non-delivery rather than reducing requested work.
+- Completing a smart task on `ev_car_self_stopped` itself. Only a configured car limit
+  caps a task; a stop at an inferred limit explains non-delivery.
 - Directly changing smart-task accounting from the self-stop producer. It lives in
   `lib/device` and publishes device evidence through its port. The task owner combines
   that with generic claimed delivery, applied control and draw observations; confirmed

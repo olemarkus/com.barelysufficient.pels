@@ -3,10 +3,9 @@ import type { EvCarLinkProducerDeps } from './evCarLinkProducer';
 import type { EvCarSelfStopWatcher } from './evCarLinkSelfStop';
 import { hasSessionPowerEvidence, type EvCarLinkChargerView } from './evCarLinkChargerView';
 import { isChargingElsewhere } from './evCarLink';
-import { resolveEvCarChargeLimit } from './evCarLinkSnapshot';
 
 /** A car's charge reading held until its charger link resolves. */
-export type PendingSocShadow = { socPct: number; socAtMs: number };
+export type PendingSocShadow = { socPct: number; socAtMs: number; configuredChargeLimitPct: number | null };
 
 /** The lowest charge a car read during one idle period of the charger it is linked to. */
 type IdleChargeLow = { chargerId: string; idleSinceMs: number; socPct: number };
@@ -122,7 +121,7 @@ export class EvCarLinkSocShadowReporter {
             carId,
             socPct,
             socAtMs: reading.socAtMs,
-            chargeLimitPct: resolveEvCarChargeLimit(this.deps.getSnapshot(), carId),
+            configuredChargeLimitPct: reading.configuredChargeLimitPct,
         });
     }
 

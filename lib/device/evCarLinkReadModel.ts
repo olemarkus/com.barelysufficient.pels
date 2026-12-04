@@ -1,8 +1,6 @@
 import type { AssociatedCarSnapshot } from '../../packages/contracts/src/types';
-import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 import type { CarObservation } from './evCarLinkObservation';
 import { isEvPlugStateConnected } from '../../packages/shared-domain/src/evPlugState';
-import { resolveEvCarChargeLimit } from './evCarLinkSnapshot';
 
 /**
  * Resolves the car-link probe's in-memory session state into the flat,
@@ -77,15 +75,18 @@ export const resolveAssociatedCarSnapshot = (params: {
 };
 
 /**
- * The battery level an associated car lends its charger, with the charge the car
- * stops at on its own once its stops qualify one (`null` until then).
+ * The battery level an associated car lends its charger, with the charge limit
+ * the car's Homey app reports (`null` when it reports none). A limit inferred
+ * from the car's own stops is not lent: a smart task plans to the limit it is
+ * given, and only a reported limit follows the owner raising it in the car. The
+ * inferred one still explains a stop (`evCarLinkSelfStop.ts`).
  */
 export type AssociatedCarLevel = {
     chargerId: string;
     carId: string;
     socPct: number;
     socAtMs: number;
-    chargeLimitPct: number | null;
+    configuredChargeLimitPct: number | null;
 };
 
 /**
@@ -100,7 +101,6 @@ export type AssociatedCarLevel = {
 export const collectAssociatedCarLevels = (
     cars: ReadonlyMap<string, CarObservation>,
     links: ReadonlyMap<string, ActiveLinkView>,
-    snapshot: EvCarLinkSnapshot,
 ): AssociatedCarLevel[] => {
     const readings: AssociatedCarLevel[] = [];
     for (const [chargerId, link] of links) {
@@ -111,7 +111,7 @@ export const collectAssociatedCarLevels = (
             carId: link.carId,
             socPct: car.socPct,
             socAtMs: car.socAtMs,
-            chargeLimitPct: car.configuredLimit?.percent ?? resolveEvCarChargeLimit(snapshot, link.carId),
+            configuredChargeLimitPct: car.configuredLimit?.percent ?? null,
         });
     }
     return readings;

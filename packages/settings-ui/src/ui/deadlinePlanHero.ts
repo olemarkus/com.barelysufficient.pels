@@ -453,18 +453,17 @@ export const buildHero = (
   // (`sole` — lifting the per-bucket cap closes the gap), have a hand in it
   // without closing it (`contributing`), or be uninvolved. The middle one used
   // to be invisible, so a plan whose every hour was budget-shaped read as purely
-  // physical. It is resolved before the live cause, which an unreached car
-  // limit only supplies when the budget is uninvolved.
+  // physical.
   const budgetRole = resolveSmartTaskBudgetRole(activePlan.latest);
-  // The car's own charge limit, when it sits below an EV task's target.
-  // Explains, before the car gets there, why delivery will stop short.
+  // The car's own charge limit, when it sits below an EV task's target: the
+  // task plans to that limit, and the reason line says so.
   const carChargeLimit = resolveReportedCarChargeLimit(activePlan);
   // The same live cause the Smart tasks widget explains, from the same resolver
-  // (a confirmed device-side stop, the car stopped at its own charge limit).
+  // (a confirmed device-side stop, the car stopped at a limit PELS does not know).
   // Drives the reason sentence and suppresses the recourse, so an at-risk hero
   // reached through the overlay never explains itself with the target, the
   // deadline, or the budget.
-  const liveCause = resolveSmartTaskLiveCause(activePlan.diagnosticReasonCode, carChargeLimit, budgetRole);
+  const liveCause = resolveSmartTaskLiveCause(activePlan.diagnosticReasonCode);
   const cannotMeet = isCannotMeetStatus(planStatus);
   const tone = resolveDeadlineHeroTone(planStatus);
   const costAndDelivery = resolveLiveCostAndDelivery(input, currentChargeByStartMs);
@@ -499,9 +498,9 @@ export const buildHero = (
   // time for this target. …" / "Today's daily budget is fully booked. …") —
   // the "how bad is this?" context ("needs 17 kWh") lives in the stat pairs
   // above, so a running task no longer stacks a reason paragraph. Null on
-  // healthy / queued heroes, except one whose car's own charge limit sits below
-  // the target, which says why delivery will stop short. A car that has stopped
-  // there makes the task at risk, and the live cause explains it.
+  // healthy / queued / done heroes, except one whose car's own charge limit
+  // sits below the target, which says the task charges to that limit, or that
+  // it is done there once the car stopped.
   const metaLine = cannotMeet
     ? resolveCannotMeetMeta(labels, planStatus, budgetRole, liveCause, activePlan.latest.floorShortfallCause)
     : resolveCarLimitMeta(carChargeLimit);

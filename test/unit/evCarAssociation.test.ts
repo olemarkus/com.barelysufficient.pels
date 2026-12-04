@@ -87,7 +87,7 @@ describe('applyAssociatedCarStateOfCharge', () => {
     return store;
   };
 
-  const reading = { chargerId: 'charger-1', carId: 'car-1', socPct: 63, socAtMs: 1_500, chargeLimitPct: null };
+  const reading = { chargerId: 'charger-1', carId: 'car-1', socPct: 63, socAtMs: 1_500, configuredChargeLimitPct: null };
 
   it('writes the level while the car reports a connected state', () => {
     const snapshot = charger();
@@ -112,7 +112,7 @@ describe('applyAssociatedCarStateOfCharge', () => {
     const snapshot = charger();
     const store = storeSnapshot(snapshot);
     expect(applyAssociatedCarStateOfCharge(
-      eligibleCarIds, matched, store, { ...reading, chargeLimitPct: 70 },
+      eligibleCarIds, matched, store, { ...reading, configuredChargeLimitPct: 70 },
     )).toBe(true);
     expect(snapshot.stateOfCharge?.level).toMatchObject({ kind: 'known', percent: 63, carChargeLimitPercent: 70 });
 

@@ -107,8 +107,8 @@ Choose one of these battery-reporting paths for boost mode and Smart tasks:
 - **Flow reporting:** leave the car selection empty and report a battery-percentage tag from the car or charger app using the Flow below.
 
 For a matched car from Tessie, Polestar, Hyundai, Kia or Škoda, PELS reads the car's
-configured charge limit when its Homey app supplies one. A Smart task uses that information
-to explain when the car stops below the requested target. The task keeps the target you set.
+configured charge limit when its Homey app supplies one. When that limit is below a Smart
+task's target, the task plans to the car's limit and is met there.
 
 You can select both cars if they share a charger. If each car always charges on its own charger, select it only there: two cars plugged in at the same time are then matched to their own chargers straight away. If your cars use either charger, select both cars on both chargers. PELS compares their plug-in reports
 with the charger's report and uses the battery level only after it finds a match.

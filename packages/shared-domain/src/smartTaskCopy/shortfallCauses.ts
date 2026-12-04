@@ -39,9 +39,9 @@ export const RECOURSE_BUDGET_PARTIAL = 'Edit the task and open Extra permissions
 /**
  * An EV smart task whose car's own charge limit sits below its target: the
  * car's limit, the owner's target above it, and whether the car has reached the
- * limit. The target stays the task's target; the limit only explains why
- * delivery stops short, and the copy suggests raising it in the car. Only an EV
- * task carries one, so both values are percentages.
+ * limit. The task plans to the limit and is met there, so this is information
+ * about the plan, not a cause holding the task back. Only an EV task carries
+ * one, so both values are percentages.
  */
 export type SmartTaskCarChargeLimit = { limitValue: number; targetValue: number; reached: boolean };
 
@@ -58,7 +58,7 @@ export const resolveSmartTaskCarChargeLimit = (
 const formatCarLimitPercent = (value: number): string => formatSmartTaskGoalValue(value, '%');
 
 /**
- * The detail page's line for a task held below its target by its car's limit:
+ * The detail page's line for a task capped below its target by its car's limit:
  * while it charges toward the limit, and once the car has stopped there.
  */
 export const formatSmartTaskCarLimitReason = (cap: SmartTaskCarChargeLimit): string => {
@@ -66,18 +66,9 @@ export const formatSmartTaskCarLimitReason = (cap: SmartTaskCarChargeLimit): str
   const target = formatCarLimitPercent(cap.targetValue);
   return cap.reached
     ? `Your car stopped at its own charge limit of ${limit}, below this smart task’s ${target} target.`
-      + ' Raise the car’s charge limit to let it continue.'
+      + ' The task is done.'
     : `Your car stops at its own charge limit of ${limit}, below this smart task’s ${target} target.`
-      + ' Raise the car’s charge limit to allow this task to reach its target.';
-};
-
-/** The widget's shorter why-line for the same task. */
-export const formatSmartTaskCarLimitWhy = (cap: SmartTaskCarChargeLimit): string => {
-  const limit = formatCarLimitPercent(cap.limitValue);
-  const target = formatCarLimitPercent(cap.targetValue);
-  return cap.reached
-    ? `Your car stopped at its own charge limit of ${limit}, below the ${target} target.`
-    : `Your car stops at its own charge limit of ${limit}, below the ${target} target.`;
+      + ` PELS charges it to ${limit}.`;
 };
 
 /** The smart-task list card's one-line note, beside "Target 80%". */
@@ -91,7 +82,8 @@ export const RECOURSE_RAISE_CAR_LIMIT = 'Raise the car’s charge limit to reach
 
 /**
  * A live cause outside the plan that explains why a task is at risk or cannot
- * finish: a confirmed device-side stop or the car's own charge limit. `why`
+ * finish: a confirmed device-side stop, or the car stopping at a limit PELS
+ * does not know. `why`
  * and `recourseHint` are the Smart tasks widget's short lines; `listLine` is
  * the Smart tasks list card's line beside the target; `reason` is the detail
  * hero's reason line. None of them comes with a
@@ -141,42 +133,23 @@ const LIVE_CAUSE_CAR_SCHEDULE: SmartTaskLiveCause = {
     + 'Turn that off in the car so PELS can charge it before the deadline.',
 };
 
-const carLimitLiveCause = (cap: SmartTaskCarChargeLimit): SmartTaskLiveCause => ({
-  why: formatSmartTaskCarLimitWhy(cap),
-  recourseHint: RECOURSE_RAISE_CAR_LIMIT,
-  listLine: formatSmartTaskCarLimitListLine(cap),
-  reason: formatSmartTaskCarLimitReason(cap),
-});
-
 /**
  * The one resolver for a task's live cause, shared by the detail hero, the
  * Smart tasks list card and widget, so they can never explain the same task
- * differently. Its causes are exactly the ones that downgrade a healthy status
- * in `resolveEffectivePlanStatus`, in precedence order: the car stopped at its
- * known limit (which explains a device limit or a stop with numbers); then the
- * confirmed device-side causes; last, a known car limit below the target that
- * the car has not reached yet, which a more specific stop outranks. `carChargeLimit` is the reported cap
- * (`resolveReportedCarChargeLimit`), so it is only present below the target
- * and only while it explains the status.
- *
- * An unreached limit also yields to a daily-budget cause (`budgetRole`): the
- * car is still charging toward its limit, so today's budget is what holds the
- * task back now, and raising the car's limit would not finish it. A car that
- * has stopped at its limit is the cause whatever the budget says.
+ * differently. Its causes are exactly the confirmed device-side causes that
+ * downgrade a healthy status in `resolveEffectivePlanStatus`, in precedence
+ * order. A known car charge limit below the target is not one: the task plans
+ * to that limit and is met there (`formatSmartTaskCarLimitReason`).
  *
  * Null when no live cause applies; the caller then explains the committed
  * verdict (budget, time) itself.
  */
 export const resolveSmartTaskLiveCause = (
   diagnosticReasonCode: DeferredObjectiveActivePlanDiagnosticReason | undefined,
-  carChargeLimit: SmartTaskCarChargeLimit | null,
-  budgetRole: DeadlineBudgetRole,
 ): SmartTaskLiveCause | null => {
-  if (carChargeLimit?.reached === true) return carLimitLiveCause(carChargeLimit);
   if (diagnosticReasonCode === 'objective_device_limit') return LIVE_CAUSE_CAR_LIMIT_UNKNOWN;
   if (diagnosticReasonCode === 'objective_device_schedule') return LIVE_CAUSE_CAR_SCHEDULE;
   if (diagnosticReasonCode === 'objective_not_accepting_energy') return LIVE_CAUSE_NOT_ACCEPTING;
-  if (carChargeLimit !== null && budgetRole === 'none') return carLimitLiveCause(carChargeLimit);
   return null;
 };
 

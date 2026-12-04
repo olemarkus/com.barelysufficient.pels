@@ -516,28 +516,29 @@ describe('task delivery evidence at the device boundary', () => {
     expect(archived && resolveDeferredPlanHistoryMissAttribution(archived)?.cause).toBe('device_not_accepting');
   });
 
-  it('keeps the requested 80% unmet at the car’s 70% limit and clears the limit blocker when charging resumes', () => {
+  it('meets the 80% task at the car’s 70% limit, and reopens it when the car’s limit is raised', () => {
     const scenario = createScenario(evSettings());
     scenario.tick(START_MS, [charger(60, 70, 2, START_MS)]);
     const stoppedAt = START_MS + 30 * MIN_MS;
     const stopped = task(scenario.tick(stoppedAt, [charger(70, 70, 0, stoppedAt)]), HIGH_ID);
     expect(stopped.targetValue).toBe(80);
     expect(stopped.reachableTargetValue).toBe(70);
-    expect(stopped.trajectory).not.toEqual({ kind: 'resolved', status: 'satisfied' });
-    expect(stopped.reasonCode).toBe('objective_device_limit');
-    expect(scenario.evidence().explanation).toMatchObject({
-      kind: 'recorded', primary: { kind: 'blocked', cause: 'device_limit' },
-    });
+    expect(stopped.trajectory).toEqual({ kind: 'resolved', status: 'satisfied' });
+    expect(stopped.reasonCode).not.toBe('objective_device_limit');
+    expect(JSON.stringify(scenario.evidence().explanation)).not.toContain('device_limit');
     const resumedAt = stoppedAt + 20 * MIN_MS;
-    scenario.tick(resumedAt, [charger(71, 80, 2, resumedAt)]);
-    expect(scenario.evidence().explanation).toMatchObject({ kind: 'recorded', primary: { kind: 'clear' } });
+    const resumed = task(scenario.tick(resumedAt, [charger(71, 80, 2, resumedAt)]), HIGH_ID);
+    expect(resumed.trajectory).not.toEqual({ kind: 'resolved', status: 'satisfied' });
     const doneAt = START_MS + 2 * HOUR_MS;
     const done = task(scenario.tick(doneAt, [charger(80, 80, 0, doneAt)]), HIGH_ID);
     expect(done.trajectory).toEqual({ kind: 'resolved', status: 'satisfied' });
     scenario.tick(DEADLINE_MS, [charger(80, 80, 0, DEADLINE_MS)]);
-    expect(scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID)?.outcome).toBe('met');
+    const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
+    expect(archived).toMatchObject({ outcome: 'met', targetValue: 80, finalProgressValue: 80 });
+    expect(archived?.metReason ?? null).toBeNull();
   });
-  it('archives the lower car limit as the cause when the requested EV target remains unmet', () => {
+
+  it('archives a run met at the car’s lower limit, keeping the requested target', () => {
     const scenario = createScenario(evSettings());
     scenario.tick(START_MS, [charger(60, 70, 2, START_MS)]);
     for (let atMs = START_MS + 30 * MIN_MS; atMs < DEADLINE_MS; atMs += 5 * MIN_MS) {
@@ -545,12 +546,10 @@ describe('task delivery evidence at the device boundary', () => {
     }
     scenario.tick(DEADLINE_MS, [charger(70, 70, 0, DEADLINE_MS)]);
     const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
-    expect(archived).toMatchObject({ outcome: 'missed', targetValue: 80, finalProgressValue: 70 });
-    expect(archived?.deliveryExplanation).toMatchObject({
-      kind: 'recorded', primary: { kind: 'blocked', cause: 'device_limit' },
+    expect(archived).toMatchObject({
+      outcome: 'met', metReason: 'observed_limit', targetValue: 80, finalProgressValue: 70,
     });
-    expect(JSON.stringify(archived?.deliveryExplanation)).not.toContain('capacity_limited');
-    expect(archived && resolveDeferredPlanHistoryMissAttribution(archived).cause).toBe('device_limit');
+    expect(JSON.stringify(archived?.deliveryExplanation ?? null)).not.toContain('capacity_limited');
   });
 
 });

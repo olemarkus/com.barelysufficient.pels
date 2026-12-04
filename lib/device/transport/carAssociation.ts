@@ -78,6 +78,6 @@ export const applyAssociatedCarStateOfCharge = (
   const snapshot = snapshotStore.getSnapshotByDeviceId(reading.chargerId);
   if (!snapshot) return false;
   return updateStateOfChargeFromCarObservation(
-    snapshot, reading.socPct, reading.socAtMs, reading.carId, reading.chargeLimitPct,
+    snapshot, reading.socPct, reading.socAtMs, reading.carId, reading.configuredChargeLimitPct,
   );
 };

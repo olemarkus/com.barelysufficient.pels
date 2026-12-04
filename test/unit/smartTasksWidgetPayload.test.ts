@@ -555,27 +555,28 @@ describe('buildSmartTasksWidgetPayload', () => {
     expect(payload.rows[0].recourseHint).toBe(recourse);
   });
 
-  test('keeps the car-limit why-line once the car stopped there, with the status the hero reports', () => {
+  test('counts a task done once the car stopped at its known limit below the target', () => {
     const payload = buildSmartTasksWidgetPayload(buildInput({
-      at_risk: buildPlan({
-        deviceId: 'at_risk', objectiveKind: 'ev_soc', targetValue: 80,
+      done: buildPlan({
+        deviceId: 'done', objectiveKind: 'ev_soc', targetValue: 80,
         carChargeLimit: { limitValue: 70, reached: true },
       }),
-      cannot_meet: buildPlan({
-        deviceId: 'cannot_meet', objectiveKind: 'ev_soc', targetValue: 80,
-        carChargeLimit: { limitValue: 70, reached: true },
+    }));
+    expect(payload.state).toBe('empty');
+  });
+
+  test('keeps the plan\'s verdict, with no car-limit cause, before the car gets to its limit', () => {
+    const payload = buildSmartTasksWidgetPayload(buildInput({
+      charging: buildPlan({
+        deviceId: 'charging', objectiveKind: 'ev_soc', targetValue: 80,
+        carChargeLimit: { limitValue: 70, reached: false },
         latest: { ...buildPlan({}).latest!, planStatus: 'cannot_meet' },
       }),
     }));
     expect(payload.state).toBe('ready');
     if (payload.state !== 'ready') return;
-    const byId = Object.fromEntries(payload.rows.map((r) => [r.deviceId, r]));
-    expect(byId.at_risk.statusLabel).toBe('At risk');
-    expect(byId.cannot_meet.statusLabel).toBe('Cannot finish');
-    for (const row of [byId.at_risk, byId.cannot_meet]) {
-      expect(row.whyLabel).toBe('Your car stopped at its own charge limit of 70%, below the 80% target.');
-      expect(row.recourseHint).toBe('Raise the car’s charge limit to reach the target.');
-    }
+    expect(payload.rows[0].statusLabel).toBe('Cannot finish');
+    expect(payload.rows[0].whyLabel ?? '').not.toContain('charge limit');
   });
 
   test('suppresses plan-meta on a cannot_meet row so recourse stays above the fold', () => {

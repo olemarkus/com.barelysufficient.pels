@@ -302,10 +302,8 @@ export class EvCarLinkProducer {
         // against a charger the car has left.
         if (edgeKind === 'disconnect') this.clearSessionsForCar(deviceId);
         if (merged.socPct !== undefined && previous?.socPct !== merged.socPct) {
-            this.socShadows.hold(deviceId, {
-                socPct: merged.socPct,
-                socAtMs: merged.socAtMs,
-            });
+            this.socShadows.hold(deviceId, { socPct: merged.socPct, socAtMs: merged.socAtMs,
+                configuredChargeLimitPct: merged.configuredLimit?.percent ?? null });
         }
     }
 
@@ -802,7 +800,7 @@ export class EvCarLinkProducer {
     private publishAssociatedCarLevels(): void {
         const publish = this.deps.onAssociatedCarStateOfCharge;
         if (!publish) return;
-        const readings = collectAssociatedCarLevels(this.cars.observed, this.activeLinks, this.deps.getSnapshot());
+        const readings = collectAssociatedCarLevels(this.cars.observed, this.activeLinks);
         for (const reading of readings) publish(reading);
     }
     /** Forget per-session state when the car unplugs; affinity votes survive. Returns the link it ended. */

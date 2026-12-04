@@ -238,10 +238,11 @@ type SmartTaskLiveStatusFacts = Pick<
   DeferredObjectiveActivePlanV1, 'diagnosticReasonCode' | 'liveCompletion' | 'carChargeLimit' | 'targetValue'
 >;
 
-// A known car limit below the target, reached or not (owner decision): the
-// requested target stays the target and the car will stop short of it, so the
-// task is not on track. "On track" promises the target. A verdict that already
-// says it cannot finish, or a target already met, keeps its word.
+// A car that stopped below the target at a limit PELS does not know: the task
+// still plans to its target and the car will not take it there, so it is not
+// on track. A verdict that already says it cannot finish, or a target already
+// met, keeps its word. A KNOWN limit below the target is different: the task
+// plans to that limit and is met there, so its own verdict stands.
 const resolveCarLimitStatus = (
   currentStatus: DeferredObjectiveReportedStatus,
 ): 'at_risk' | 'cannot_meet' | 'satisfied' => (
@@ -261,8 +262,10 @@ const resolveReportedStatus = (
   liveCompletion: DeferredObjectiveLiveCompletion,
   carChargeLimit: SmartTaskCarChargeLimit | null,
 ): DeferredObjectiveReportedStatus => {
+  // A car that stopped at its known limit met the task there, also once the
+  // charger reads unplugged and the live completion is unavailable.
+  if (carChargeLimit?.reached === true) return 'satisfied';
   const currentStatus = resolveCurrentStatus(planStatus, liveCompletion);
-  if (carChargeLimit !== null) return resolveCarLimitStatus(currentStatus);
   if (currentStatus === 'device_idle' && (diagnosticReasonCode === 'objective_device_limit'
     || diagnosticReasonCode === 'objective_device_schedule')) return resolveCarLimitStatus(planStatus);
   return diagnosticReasonCode !== undefined && LIVE_RISK_REASON_CODES.has(diagnosticReasonCode)
@@ -282,10 +285,12 @@ const resolveReportedStatus = (
  * immediately without rewriting the frozen schedule. Legacy/unavailable completion
  * preserves the settled verdict; live causes still downgrade health:
  *  - a reason code in `LIVE_RISK_REASON_CODES` turns `on_track` into `at_risk`;
- *  - a known car charge limit below the target (`resolveReportedCarChargeLimit`,
- *    the same rule that gates its copy), reached or not, reads `at_risk`
- *    (or keeps `cannot_meet` / `satisfied`), except a limit the car had not
- *    reached when it was unplugged: that car is just unplugged.
+ *  - a car that stopped below the target at a limit PELS does not know
+ *    (`objective_device_limit`) reads `at_risk` (or keeps `cannot_meet`);
+ *  - a car that reached its KNOWN charge limit below the target
+ *    (`resolveReportedCarChargeLimit`) reads `satisfied`: the task plans to
+ *    that limit and is met there. Before the car gets there the plan's own
+ *    verdict stands.
  *
  * EVERY surface that reports a task's status must resolve through here. The full
  * set, so a new one can be checked against it:
@@ -316,11 +321,11 @@ export const resolveEffectivePlanStatus = (
  *    the task is paused.
  *  - A car unplugged before it reached its limit is just unplugged. The
  *    recorder keeps the last limit while the charger reports no level, but
- *    telling that owner to raise the limit instead of plugging in is wrong.
+ *    telling that owner the car stops at its limit instead of plugging in is wrong.
  *  - A REACHED limit outranks "unplugged": a charger that ends the session at
  *    the car's limit reads unplugged with the car still in.
  * The list chip, the widget, the detail page and both status Flow cards read
- * the limit through here, so none of them can announce a risk the others hide.
+ * the limit through here, so none of them can report a status the others hide.
  */
 export const resolveReportedCarChargeLimit = (
   plan: Pick<DeferredObjectiveActivePlanV1, 'diagnosticReasonCode' | 'carChargeLimit' | 'targetValue'>,
@@ -363,17 +368,14 @@ const resolveCurrentCauseListStatus = (plan: SmartTaskListStatusPlan): SmartTask
   // A car limit from the preceding connection says nothing about this car.
   if (diagnosticReasonCode === 'objective_waiting_for_car'
     || diagnosticReasonCode === 'objective_waiting_for_plan') return 'building_plan';
-  // A known car limit below the target on a COMMITTED plan. A pending plan has
-  // no status to overlay and falls through to the pending ladder, as the detail
-  // page's pending hero and the Flow's pending status do. The reported limit
-  // (`resolveReportedCarChargeLimit`) already leaves out a limit the car had not
-  // reached when it was unplugged, so that car falls through to "unplugged"
-  // below, while a REACHED limit outranks it: the charger that ends the session
-  // at the car's limit reads unplugged with the car still in, and telling that
-  // owner to plug in would be wrong.
-  const carChargeLimit = resolveReportedCarChargeLimit(plan);
-  if (!plan.pending && plan.latest !== null && carChargeLimit !== null) {
-    return resolveCarLimitStatus(resolveCurrentStatus(plan.latest.planStatus, plan.liveCompletion));
+  // A car that stopped at its known limit below the target met the task there.
+  // A REACHED limit outranks "unplugged": the charger that ends the session at
+  // the car's limit reads unplugged with the car still in, and telling that
+  // owner to plug in would be wrong. A limit the car has not reached yet is the
+  // task's ordinary plan toward it, and falls through. A pending plan has no
+  // status to overlay and falls through to the pending ladder.
+  if (!plan.pending && plan.latest !== null && resolveReportedCarChargeLimit(plan)?.reached === true) {
+    return 'satisfied';
   }
   // Unplugged-mid-plan: the recorder refreshes `diagnosticReasonCode` even on
   // non-pending plans so this branch fires regardless of whether `latest` is

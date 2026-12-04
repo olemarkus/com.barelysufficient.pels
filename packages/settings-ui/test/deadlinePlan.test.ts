@@ -1502,17 +1502,17 @@ describe('deadline plan page payload', () => {
     return { bootstrap, deviceId: 'ev', devices, prices, nowMs: now.getTime() };
   };
 
-  it('explains the car\'s own charge limit and counts progress to the requested target', () => {
+  it('says the task charges to the car\'s own lower limit, and keeps the plan\'s verdict', () => {
     const payload = expectReady(resolveRenderInput(carCapPlanInput({ limitValue: 70, reached: false }, 40)));
 
     expect(payload.hero.metaLine).toBe(
       "Your car stops at its own charge limit of 70%, below this smart task’s 80% target."
-        + ' Raise the car’s charge limit to allow this task to reach its target.',
+        + ' PELS charges it to 70%.',
     );
     expect(payload.hero.deliveredSoFarLine).toContain('now 40% of 80% target');
-    // Owner decision: a known lower car limit means the car will stop short, so
-    // the task is at risk before it gets there, with no settings button.
-    expect(payload.hero.chips).toContainEqual({ text: 'At risk', tone: 'warn' });
+    // Owner decision 2026-12-04: the task plans to the car's limit, so its plan
+    // decides the status, not the limit.
+    expect(payload.hero.chips.map((chip) => chip.text)).not.toContain('At risk');
     expect(payload.hero.recourse).toBeNull();
   });
 
@@ -1557,14 +1557,14 @@ describe('deadline plan page payload', () => {
     expect(renderInput.pending.hero.chips.map((chip) => chip.text)).toEqual(['EV', 'Paused — unplugged']);
   });
 
-  it('keeps the requested target unmet when a stopped car has no reading', () => {
+  it('reads done when a car stopped at its limit has no reading', () => {
     // The charger ends the session at the limit and takes the car's level with it.
     const renderInput = resolveRenderInput(carCapPlanInput({ limitValue: 70, reached: true }, null, {
       diagnosticReasonCode: 'objective_invalid_session',
     }));
 
     // The status does not depend on the reading: the card reports the same
-    // At risk the list and the widget do, and leaves out only the progress.
+    // done the list and the widget do, and leaves out only the progress.
     // The headline names that cause too: "Waiting for the first state-of-charge
     // reading" would contradict a car that has reported, and stopped.
     expect(renderInput).toMatchObject({
@@ -1572,9 +1572,9 @@ describe('deadline plan page payload', () => {
       reason: 'no_current_reading',
       headline: 'Car stopped at its limit of 70%',
       body: "Your car stopped at its own charge limit of 70%, below this smart task’s 80% target."
-        + ' Raise the car’s charge limit to let it continue.',
-      statusChip: { text: 'At risk', tone: 'warn' },
+        + ' The task is done.',
     });
+    expect(JSON.stringify(renderInput)).not.toContain('At risk');
   });
 
   it('explains a budget-bound cannot-finish task by the budget while the car is still below its limit', () => {
@@ -1646,13 +1646,11 @@ describe('deadline plan page payload', () => {
     expect(payload.hero.recourse).toBeNull();
   });
 
-  it('does not report completion at a lower car limit while the reading is available', () => {
+  it('reports completion at a lower car limit while the reading is available', () => {
     const payload = expectReady(resolveRenderInput(carCapPlanInput({ limitValue: 70, reached: true }, 70)));
-    expect(payload.hero.deliveredSoFarLine).toContain('now 70% of 80% target');
     expect(payload.hero.metaLine).toBe("Your car stopped at its own charge limit of 70%, below this smart task’s 80% target."
-      + ' Raise the car’s charge limit to let it continue.');
-    expect(payload.hero.chips).toContainEqual({ text: 'At risk', tone: 'warn' });
-    // The fix is in the car, never a PELS setting: no device button.
+      + ' The task is done.');
+    expect(payload.hero.chips.map((chip) => chip.text)).not.toContain('At risk');
     expect(payload.hero.recourse).toBeNull();
   });
 
@@ -3300,7 +3298,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour,
       queuedHour.startsAtMs + 60_000,
       'warn',
-      resolveSmartTaskLiveCause('objective_not_accepting_energy', null, 'none'),
+      resolveSmartTaskLiveCause('objective_not_accepting_energy'),
       true,
     )).toBeNull();
   });
@@ -3312,7 +3310,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour,
       queuedHour.startsAtMs + 60_000,
       'good',
-      resolveSmartTaskLiveCause('objective_not_accepting_energy', null, 'none'),
+      resolveSmartTaskLiveCause('objective_not_accepting_energy'),
       true,
     )).toBe('Heating now');
   });
@@ -3417,7 +3415,7 @@ describe('resolveQueuedHeadlineReason', () => {
 // view never branches on raw cause codes.
 describe('resolveCannotMeetRecourse', () => {
   const labels = deadlineLabels('temperature');
-  const stoppedTakingPower = resolveSmartTaskLiveCause('objective_not_accepting_energy', null, 'none');
+  const stoppedTakingPower = resolveSmartTaskLiveCause('objective_not_accepting_energy');
 
   it('returns null when the hero is not cannot-meet', async () => {
     const { resolveCannotMeetRecourse } = await import('../src/ui/deadlinePlanHero.ts');
@@ -3521,7 +3519,7 @@ describe('resolveCannotMeetRecourse', () => {
     ['objective_device_schedule', 'Your car is delaying charging'],
   ] as const)('explains a confirmed %s with its own reason and no settings button', async (code, reason) => {
     const { resolveCannotMeetRecourse, resolveCannotMeetMeta } = await import('../src/ui/deadlinePlanHero.ts');
-    const liveCause = resolveSmartTaskLiveCause(code, null, 'none');
+    const liveCause = resolveSmartTaskLiveCause(code);
     expect(resolveCannotMeetMeta(labels, 'cannot_meet' as const, 'sole' as const, liveCause, 'budget')).toContain(reason);
     expect(resolveCannotMeetRecourse(
       labels,

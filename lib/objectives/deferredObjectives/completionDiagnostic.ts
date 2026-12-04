@@ -77,7 +77,7 @@ export const reportTaskCompletionDiagnostic = (
     return { ...diagnostic, trajectory: { kind: 'resolved', status: 'satisfied' },
       reasonCode: 'objective_stalled_near_target' };
   }
-  if (completion.kind === 'target_reached') {
+  if (completion.kind === 'target_reached' || completion.kind === 'car_limit_reached') {
     return { ...diagnostic, trajectory: { kind: 'resolved', status: 'satisfied' } };
   }
   return diagnostic;
