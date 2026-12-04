@@ -18,6 +18,8 @@ import {
 
 const BATTERY = 'home-battery';
 const CLAIM_KEY = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}${BATTERY}`;
+/** Past the boot adoption deadline, s: a restored claim the plan never adopts is handed back then. */
+const ADOPTION_DEADLINE_S = 11 * 60;
 
 type LoggedEvent = { event?: string; deviceId?: string; reason?: string; failure?: string };
 
@@ -84,13 +86,17 @@ describe('home battery hand-back (SDK-boundary e2e)', () => {
     vi.useRealTimers();
   });
 
-  it('hands back a claim left by a crashed run when the meter has no reading', async () => {
+  it('holds a claim left by a crashed run for adoption, and hands it back once the meter stays silent past the deadline', async () => {
     const battery = buildSetpointBatteryDevice({ id: BATTERY, claimValue: 'homey', targetPowerW: -2000 });
     setMockDrivers({ batteries: new MockDriver('batteries', [battery]) });
     seedSettings();
 
     const { put, events } = await startApp();
-    await advanceUntil(() => mockHomeyInstance.settings.get(CLAIM_KEY) === null);
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(batteryWrites(put)).toEqual([]);
+    expect(mockHomeyInstance.settings.get(CLAIM_KEY)).not.toBeNull();
+
+    await advanceUntil(() => mockHomeyInstance.settings.get(CLAIM_KEY) === null, ADOPTION_DEADLINE_S);
 
     expect(batteryWrites(put)).toEqual([['target_power', 0], ['target_power_mode', 'anti_feed']]);
     expect(battery.getActualCapabilityValue('target_power_mode')).toBe('anti_feed');
@@ -106,7 +112,7 @@ describe('home battery hand-back (SDK-boundary e2e)', () => {
     seedSettings();
 
     const { put, events } = await startApp();
-    await advanceUntil(() => events.some((event) => event.event === 'battery_control_release_failed'));
+    await advanceUntil(() => events.some((event) => event.event === 'battery_control_release_failed'), ADOPTION_DEADLINE_S);
     expect(mockHomeyInstance.settings.get(CLAIM_KEY)).not.toBeNull();
 
     // The battery answers again, and the owner turns PELS's control of it off.

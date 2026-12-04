@@ -64,7 +64,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     managed,
     actuator,
     transport,
-    { readMembership: () => 'main', isPowerLimitEnabled: () => true, hasRecentMeterEvidence: () => false },
+    { readMembership: () => 'main', isPowerLimitEnabled: () => true },
     () => false,
     () => false,
   );

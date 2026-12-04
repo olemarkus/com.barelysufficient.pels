@@ -24,7 +24,6 @@ import { bindMainHomeMembership } from './mainHomeMembership';
 export const createMainBatteryControl = (
   ctx: AppContext,
   isActuationFenced: () => boolean,
-  hasRecentMeterEvidence: () => boolean,
 ): BatteryControlOwner => {
   const deviceManager = requireDeviceManager(ctx);
   const actuator = buildDeviceActuator(ctx);
@@ -39,7 +38,6 @@ export const createMainBatteryControl = (
       isPowerLimitEnabled: (deviceId) => (
         ctx.deviceControlSettings.isBatteryPowerLimitEnabled(deviceId)
       ),
-      hasRecentMeterEvidence,
     },
     isActuationFenced,
     () => ctx.capacityDryRun,
@@ -65,9 +63,8 @@ export const initMainBatteryControl = (
   teardown: TeardownRegistry,
   observedState: ObservedStateRefreshFeed,
   isActuationFenced: () => boolean,
-  hasRecentMeterEvidence: () => boolean,
 ): void => {
-  const owner = createMainBatteryControl(ctx, isActuationFenced, hasRecentMeterEvidence);
+  const owner = createMainBatteryControl(ctx, isActuationFenced);
   // eslint-disable-next-line functional/immutable-data, no-param-reassign -- shared AppContext write
   ctx.batteryControl = owner;
   teardown.register(BATTERY_CONTROL_TEARDOWN_KEY, observedState.onObservedStateRefresh(
