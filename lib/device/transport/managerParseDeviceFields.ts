@@ -152,7 +152,10 @@ function resolveRetainedMeasuredPower(
 ): ReturnType<typeof resolveMeasuredPowerKw> {
     if (measuredPower.measuredPowerKw !== undefined) return measuredPower;
     if (!capsStatus.hasPower && !hasPotentialHomeyEnergyEstimate(device)) return measuredPower;
-    if (retained === undefined) return measuredPower;
+    if (retained === undefined
+        || (retained.source !== undefined && device.withheldCapabilityIds?.includes(retained.source))) {
+        return measuredPower;
+    }
     return {
         measuredPowerKw: retained.measuredPowerKw,
         observedAtMs: retained.observedAtMs,
@@ -245,6 +248,14 @@ function resolveSelectedBinaryCapability(
     return field?.setable === true && typeof field.value === 'boolean' ? id : undefined;
 }
 
+function resolveAdmittedTemperature(
+    device: HomeyDeviceLike, currentTemperature: number | undefined, targets: TransportDeviceSnapshot['targets'],
+): TransportDeviceSnapshot['temperature'] {
+    // A device with an unreadable declared mode cannot use the heating default.
+    if (device.withheldCapabilityIds?.includes(THERMOSTAT_MODE_CAPABILITY_ID)) return undefined;
+    return resolveTemperatureObservation(currentTemperature, targets);
+}
+
 export function assembleDeviceSnapshot(params: {
     identity: ParsedDeviceIdentity;
     deps: DeviceTransportParseDeps;
@@ -282,7 +293,7 @@ export function assembleDeviceSnapshot(params: {
     const candidateTargets = buildTargets({
         targetCaps: capsStatus.targetCaps, capabilityObj: overlay.capabilityObj, deviceId, deviceLabel,
     });
-    const temperature = resolveTemperatureObservation(currentTemperature, candidateTargets);
+    const temperature = resolveAdmittedTemperature(effectiveDevice, currentTemperature, candidateTargets);
     const thermostatMode = readReportedThermostatMode(overlay);
     const control = resolveDeviceSnapshotControl({
         identity, deps, overlay, capsStatus, binaryCapabilityId,

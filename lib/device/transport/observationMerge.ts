@@ -41,6 +41,20 @@ export type DeviceUpdateTemperatureMerge =
         sourceDatedCapabilityIds: readonly (typeof TEMPERATURE_PAIR_CAPABILITY_IDS)[number][];
     };
 
+export function forgetWithheldDeviceUpdateValues(
+    state: DeviceTransportObservationState,
+    device: HomeyDeviceLike,
+): void {
+    if (!device.withheldCapabilityIds) return;
+    for (const capabilityId of device.withheldCapabilityIds) {
+        const key = buildCapabilityObservationKey(device.id, capabilityId);
+        const observation = state.capabilityObservations.get(key);
+        if (observation?.source === 'device_update' && !isRejectedTemperatureObservation(capabilityId, observation)) {
+            state.capabilityObservations.delete(key);
+        }
+    }
+}
+
 export function mergeFresherCapabilityObservations(params: {
     state: DeviceTransportObservationState;
     previousSnapshot: TransportDeviceSnapshot[];
@@ -59,6 +73,7 @@ export function mergeFresherCapabilityObservations(params: {
         const deviceId = getDeviceId(device);
         if (!deviceId) continue;
         devicesById.set(deviceId, device);
+        forgetWithheldDeviceUpdateValues(state, device);
     }
 
     // `lastFreshDataMs` on each snapshot is already set by `parseDevice` from the
@@ -107,8 +122,7 @@ export function mergeDeviceUpdateObservations(
  * rejection retires it, and an older one has the rejection reapplied, which
  * strips the read's temperature facet.
  *
- * The read contract resolves malformed fields against accepted readings or
- * withholds them (`deviceReadContract.ts`). Otherwise a read
+ * The read contract withholds malformed fields (`deviceReadContract.ts`). A read
  * carrying a pair older than the rejection is a race: a delayed or reordered frame. Without this, such a frame
  * would re-admit a device the rejection evicted, on the very pair it
  * superseded, and the next refresh would evict it again.
@@ -226,7 +240,7 @@ function mergeSnapshotObservationsForDevice(
         previous,
         snapshot,
     });
-    preserveNewerReportedStepObservation(previous, snapshot);
+    preserveNewerReportedStepObservation(previous, snapshot, sourceDevice);
     preserveNewerAcknowledgedStep(previous, snapshot);
     preserveNewerMeteredPowerReading(previous, snapshot);
     preserveNewerHomeBatteryReadings(previous, snapshot);
@@ -340,7 +354,7 @@ function mergeCapabilityObservation(
 ): void {
     const observationKey = buildCapabilityObservationKey(snapshot.id, capabilityId);
     const observation = state.capabilityObservations.get(observationKey);
-    if (!observation) return;
+    if (!observation || sourceDevice.withheldCapabilityIds?.includes(capabilityId)) return;
     if (
         capabilityId === 'evcharger_charging_state'
         && observation.source === 'device_update'

@@ -47,7 +47,7 @@ describe('Peblar phase binding', () => {
     expect(binding.read(raw)).toBeUndefined();
   });
 
-  it('keeps accepted phase voltage through bad fetches and accepts a valid realtime report', () => {
+  it('withholds invalid phase voltage and accepts a valid realtime report', () => {
     const raw = device();
     raw.capabilities.push('peblar_voltage_l1');
     raw.capabilitiesObj.peblar_voltage_l1 = cap(240);
@@ -55,7 +55,7 @@ describe('Peblar phase binding', () => {
     const reportAt = stamp + 1000;
     for (const voltage of [Number.NaN, -1, 400]) {
       const bad = { ...raw, capabilitiesObj: { ...raw.capabilitiesObj, peblar_voltage_l1: cap(voltage, reportAt) } };
-      expect(binding.read(withholdInvalidModelCapabilities(bad, raw).device)?.phaseVoltagesV).toEqual([240, null, null]);
+      expect(binding.read(withholdInvalidModelCapabilities(bad).device)?.phaseVoltagesV).toEqual([null, null, null]);
       expect(withAcceptedCapabilityReport(raw, 'peblar_voltage_l1', voltage, reportAt)).toBe(raw);
     }
     const live = withAcceptedCapabilityReport(raw, 'peblar_voltage_l1', 0, reportAt);

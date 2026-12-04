@@ -1,6 +1,10 @@
 import { isBuiltInSteppedLoadControlEnabled } from '../deviceActionProjection';
 import { isEvTargetPowerConfig, resolveEvTargetPowerExactStep } from '../targetPowerReachability';
 import { resolveTargetPowerObservationProfile } from '../targetPowerObservationProfile';
+import { getDeviceAdapter } from '../deviceAdapterRegistry';
+import { AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID } from '../nativeSteppedLoadWiring';
+import type { HomeyDeviceLike } from '../../utils/types';
+import { WATT_CONTROL_CAPABILITIES } from '../targetPowerControlClaims';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { SteppedLoadProfile, TargetPowerSteppedLoadConfig } from '../../../packages/contracts/src/types';
 
@@ -9,9 +13,10 @@ import type { SteppedLoadProfile, TargetPowerSteppedLoadConfig } from '../../../
 export function preserveNewerReportedStepObservation(
     previous: TransportDeviceSnapshot,
     snapshot: TransportDeviceSnapshot,
+    sourceDevice: HomeyDeviceLike,
 ): void {
     const next = snapshot;
-    if (isBuiltInSteppedLoadControlEnabled(previous) !== isBuiltInSteppedLoadControlEnabled(next)) return;
+    if (!canPreserveReportedStep(previous, next, sourceDevice)) return;
     if (!next.steppedLoadProfile) return;
     const previousObservedAtMs = previous.reportedStepObservedAtMs;
     const nextObservedAtMs = next.reportedStepObservedAtMs;
@@ -39,6 +44,27 @@ export function preserveNewerReportedStepObservation(
     }
 }
 /* eslint-enable functional/immutable-data */
+
+function canPreserveReportedStep(
+    previous: TransportDeviceSnapshot,
+    next: TransportDeviceSnapshot,
+    sourceDevice: HomeyDeviceLike,
+): boolean {
+    if (isBuiltInSteppedLoadControlEnabled(previous) !== isBuiltInSteppedLoadControlEnabled(next)) return false;
+    const withheld = sourceDevice.withheldCapabilityIds;
+    if (withheld === undefined || withheld.length === 0) return true;
+    if (WATT_CONTROL_CAPABILITIES.some((id) => withheld.includes(id))) return false;
+    return !next.isEvCharger || !hasWithheldChargerCurrent(sourceDevice, withheld);
+}
+
+function hasWithheldChargerCurrent(device: HomeyDeviceLike, withheld: readonly string[]): boolean {
+    if (withheld.includes(AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID)) return true;
+    const adapter = getDeviceAdapter(device);
+    return adapter.nativeCurrentControls.some(({ capabilityId }) => withheld.includes(capabilityId))
+        || adapter.currentBindings(device).some(({ current }) => (
+            current.kind === 'capability' && withheld.includes(current.capabilityId)
+        ));
+}
 
 /**
  * The ladder an EV report is carried forward on, or `undefined` when the

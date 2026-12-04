@@ -889,14 +889,6 @@ describe('DeviceTransport', () => {
             expect(deviceManager.isDeviceConfirmedRemoved('dev1')).toBe(true);
         });
 
-        /**
-         * The reported mode across `device.update`.
-         *
-         * An update that declares `thermostat_mode` but leaves it out of
-         * `capabilitiesObj` keeps its last accepted mode while valid siblings
-         * update, so the omitted mode is never read as "no mode":
-         * that would send a cooling unit's price shift the wrong way.
-         */
         describe('reported thermostat mode across device.update', () => {
             const HEAT_PUMP_CAPABILITIES = ['onoff', 'measure_temperature', 'target_temperature', 'thermostat_mode'];
             const heatPump = (
@@ -926,18 +918,21 @@ describe('DeviceTransport', () => {
                 expect(observedMode()).toBe('cooling');
             };
 
-            it('keeps an omitted mode while accepting a newer temperature', async () => {
+            it('suspends the temperature facet when the declared mode is invalid', async () => {
                 await seedCooling();
 
                 emitDeviceUpdate(heatPump({
-                    measure_temperature: { value: 26, id: 'measure_temperature', units: '°C', lastUpdated: stampedNow(1_000) },
+                    ...fullRead('cooling').capabilitiesObj,
+                    thermostat_mode: { value: null, id: 'thermostat_mode', lastUpdated: stampedNow(1_000) },
                 }));
 
-                expect(observedMode()).toBe('cooling');
+                expect(observedMode()).toBeUndefined();
                 const current = deviceManager.getSnapshot()[0] as TransportDeviceSnapshot;
-                expect(hasObservedTemperature(current)).toBe(true);
-                if (!hasObservedTemperature(current)) throw new Error('expected temperature');
-                expect(current.temperature.currentTemperature).toBe(26);
+                expect(hasObservedTemperature(current)).toBe(false);
+
+                emitDeviceUpdate(fullRead('cooling'));
+                expect(observedMode()).toBe('cooling');
+                expect(hasObservedTemperature(deviceManager.getSnapshotByDeviceId('dev1')!)).toBe(true);
             });
 
             it('still lets an update that DOES carry the mode replace it', async () => {
@@ -949,14 +944,13 @@ describe('DeviceTransport', () => {
                 expect(observedMode()).toBe('heat');
             });
 
-            // Binary rejection removes its facet while thermostat-mode observations retain independently.
-            it('withholds null binary control while retaining an accepted thermostat mode', async () => {
+            it('withholds null binary control while retaining a valid thermostat mode', async () => {
                 await deviceManager.init();
                 const unreported = heatPump({
                     onoff: { value: null, id: 'onoff', lastUpdated: stampedNow() },
                     measure_temperature: { value: 25, id: 'measure_temperature', units: '°C', lastUpdated: stampedNow() },
                     target_temperature: { value: 22, id: 'target_temperature', units: '°C', lastUpdated: stampedNow() },
-                    thermostat_mode: { value: null, id: 'thermostat_mode', lastUpdated: stampedNow() },
+                    thermostat_mode: { value: 'heat', id: 'thermostat_mode', lastUpdated: stampedNow() },
                 });
                 mockApiGet.mockResolvedValue({ dev1: unreported });
                 await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
@@ -964,15 +958,17 @@ describe('DeviceTransport', () => {
                 expect(deviceManager.getSnapshot()[0]?.binaryControl).toBeUndefined();
                 expect(deviceManager.getSnapshot()[0]?.binaryControlObservation).toBeUndefined();
                 expect(deviceManager.canTurnOnDevice('dev1')).toBe(false);
-                expect(observedMode()).toBeUndefined();
+                expect(observedMode()).toBe('heat');
 
                 emitDeviceUpdate(fullRead('cooling'));
                 expect(deviceManager.getSnapshot()[0]?.capabilities).toContain('onoff');
                 expect(observedMode()).toBe('cooling');
 
-                mockApiGet.mockResolvedValue({ dev1: unreported });
+                mockApiGet.mockResolvedValue({ dev1: heatPump({
+                    ...fullRead('cooling').capabilitiesObj,
+                    onoff: unreported.capabilitiesObj.onoff,
+                }) });
                 await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
-                // A rejected binary facet does not erase the accepted thermostat mode.
                 expect(deviceManager.getSnapshot()[0]?.capabilities).not.toContain('onoff');
                 expect(deviceManager.getSnapshot()[0]?.binaryControl).toBeUndefined();
                 expect(observedMode()).toBe('cooling');
@@ -2271,7 +2267,7 @@ describe('DeviceTransport', () => {
             expect(reconcileListener).toHaveBeenCalled();
         });
 
-        it('keeps healthy temperature and power through binary-rejecting partial device.update payloads', async () => {
+        it('keeps healthy temperature when a partial device.update rejects binary control and power', async () => {
             await deviceManager.init();
             const baselineStamp = stampedNow(BASELINE_OFFSET_MS);
             await seedTransportDevices(deviceManager, [homeyDevice(
@@ -2303,8 +2299,8 @@ describe('DeviceTransport', () => {
             const afterTarget = findSnapshotDevice(deviceManager.getSnapshot(), 'dev1');
             expect(afterTarget).toMatchObject({
                 binaryCapabilityId: undefined, binaryControl: undefined,
-                temperature: { currentTemperature: 20, target: { value: 19 } }, measuredPowerKw: 0.5,
-                measuredPowerObservedAtMs: Date.parse(baselineStamp), lastFreshDataMs: Date.parse(targetStamp),
+                temperature: { currentTemperature: 20, target: { value: 19 } }, measuredPowerKw: undefined,
+                measuredPowerObservedAtMs: undefined, lastFreshDataMs: Date.parse(targetStamp),
             });
             expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
             expect(afterTarget?.capabilities).not.toContain('onoff');
@@ -2453,7 +2449,7 @@ describe('DeviceTransport', () => {
             expect(loggerMock.structuredLog.info).toHaveBeenCalledWith(expect.objectContaining({
                 event: 'device_capabilities_withheld', deviceId: 'dev1', source: 'device_fetch',
                 violations: [{ reason: 'missing_stamp', capabilityId: 'onoff' }],
-                retainedCapabilityIds: [], withheldCapabilityIds: ['onoff'],
+                withheldCapabilityIds: ['onoff'],
             }));
             expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')).toBeUndefined();
             expect(deviceManager.canTurnOnDevice('dev1')).toBe(false);
@@ -6622,7 +6618,7 @@ describe('DeviceTransport', () => {
                 }
             });
 
-            it('retains a malformed target while newer telemetry advances and a later valid refresh reads normally', async () => {
+            it.each(['device_update', 'device_fetch'])('withholds a malformed target from %s until the next valid read', async (source) => {
                 vi.useFakeTimers();
                 try {
                     await deviceManager.init();
@@ -6632,10 +6628,9 @@ describe('DeviceTransport', () => {
 
                     expect(deviceManager.getSnapshot()[0].targets.find((t) => t.id === 'target_temperature')?.value).toBe(20);
 
-                    // The malformed target retains its old observation; independent
-                    // valid capability readings still advance at 12:01.
+                    // The target is withheld while healthy power telemetry advances.
                     vi.setSystemTime(new Date('2026-04-01T12:01:00.000Z'));
-                    emitDeviceUpdate(homeyDevice(
+                    const malformed = homeyDevice(
                         { id: 'dev1', name: 'Thermostat', class: 'thermostat' },
                         {
                             onoff: { value: true, lastUpdated: '2026-04-01T12:01:00.000Z' },
@@ -6643,9 +6638,15 @@ describe('DeviceTransport', () => {
                             measure_temperature: { value: 19, units: '°C', lastUpdated: '2026-04-01T12:01:00.000Z' },
                             measure_power: { value: 360, lastUpdated: '2026-04-01T12:01:00.000Z' },
                         },
-                    ));
+                    );
+                    if (source === 'device_update') {
+                        emitDeviceUpdate(malformed);
+                    } else {
+                        mockApiGet.mockResolvedValue({ dev1: malformed });
+                        await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+                    }
 
-                    expect(deviceManager.getSnapshot()[0].targets.find((t) => t.id === 'target_temperature')?.value).toBe(20);
+                    expect(deviceManager.getSnapshot()[0].targets).toEqual([]);
                     expect(deviceManager.getSnapshot()[0].lastFreshDataMs).toBe(Date.parse('2026-04-01T12:01:00.000Z'));
                     expect(deviceManager.getSnapshot()[0]).toMatchObject({ measuredPowerKw: 0.36 });
 

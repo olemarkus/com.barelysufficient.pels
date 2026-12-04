@@ -6,7 +6,7 @@ import {
   onObservedState,
   seedTransportDevices,
 } from '../helpers/deviceTransportHarness';
-import { emitCapability } from '../helpers/liveFeedSocketHarness';
+import { emitCapability, emitDeviceUpdate } from '../helpers/liveFeedSocketHarness';
 import { captureLogger, type LoggerCapture } from '../utils/loggerCapture';
 import {
   resolveNativeSteppedLoadCommand,
@@ -170,6 +170,29 @@ describe('Easee integration-derived Automatic profile', () => {
       ]]);
       await emitCapability(device.id, 'target_charger_current', 12);
       expect(transport.getSnapshotByDeviceId(device.id)?.reportedStepId).toBe('12a');
+    } finally {
+      transport.destroy();
+    }
+  });
+
+  it.each(['device_fetch', 'device_update'])('withholds the current step when %s rejects the current', async (source) => {
+    const transport = createEaseeTransport(true);
+    const valid = buildEaseeCharger();
+    try {
+      await initWithLiveFeed(transport);
+      await seedTransportDevices(transport, [valid]);
+      expect(transport.getSnapshotByDeviceId(valid.id)?.reportedStepId).toBe('16a');
+
+      const invalid = buildEaseeCharger({
+        target_charger_current: { ...valid.capabilitiesObj.target_charger_current, value: null },
+      });
+      if (source === 'device_update') emitDeviceUpdate(invalid);
+      else await seedTransportDevices(transport, [invalid]);
+
+      const snapshot = transport.getSnapshotByDeviceId(valid.id);
+      expect(snapshot?.steppedLoadProfile).toBeDefined();
+      expect(snapshot?.reportedStepId).toBeUndefined();
+      expect(snapshot?.reportedStepObservedAtMs).toBeUndefined();
     } finally {
       transport.destroy();
     }

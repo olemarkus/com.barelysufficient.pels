@@ -17,8 +17,8 @@ type RebuildFromAcceptedRead = (deviceId: string) => void;
  * Owns recovery from an invalid temperature observation.
  *
  * The temperature facet is admitted only as a complete pair, so an invalid half
- * removes it. Each half's last accepted value stays in the accepted read with
- * its own date, and every capability report updates that read first
+ * removes it. A rejected half of a whole-device read stays withheld until it
+ * reports again, and capability reports update the accepted read first
  * (`transportServices.ts`). When a valid half returns, the facet is rebuilt from
  * the accepted read through the whole-device update path, which retires the
  * rejection and re-admits the pair at its source dates. Nothing is fetched.

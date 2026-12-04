@@ -347,7 +347,7 @@ describe('independent capability resolution', () => {
       expect(said.warn).not.toHaveBeenCalled();
       expect(said.info).toHaveBeenCalledWith(expect.objectContaining({
         event: 'device_capabilities_withheld', capabilityIds: [capabilityId],
-        withheldCapabilityIds: [capabilityId], retainedCapabilityIds: [],
+        withheldCapabilityIds: [capabilityId],
       }));
     },
   );
@@ -366,16 +366,15 @@ describe('independent capability resolution', () => {
 
   it.each([
     entry(null), entry('1200'), entry(NaN), { value: 1200 }, undefined,
-  ])('keeps the rejected field at its last accepted date while valid siblings advance', (invalid) => {
+  ])('drops a rejected field from a device read while valid siblings advance', (invalid) => {
     const read = heater({ capabilitiesObj: {
       ...HEATER_VALUES, measure_power: invalid,
       onoff: { value: false, lastUpdated: '2026-09-23T10:10:00.000Z' },
     } });
-    const resolved = withholdInvalidModelCapabilities(read, heater());
-    expect(resolved.device.capabilitiesObj?.measure_power).toEqual(entry(1200));
+    const resolved = withholdInvalidModelCapabilities(read);
+    expect(resolved.device.capabilitiesObj).not.toHaveProperty('measure_power');
     expect(resolved.device.capabilitiesObj?.onoff).toEqual({ value: false, lastUpdated: '2026-09-23T10:10:00.000Z' });
-    expect(resolved.retainedCapabilityIds).toEqual(['measure_power']);
-    expect(resolved.withheldCapabilityIds).toEqual([]);
+    expect(resolved.withheldCapabilityIds).toEqual(['measure_power']);
   });
 
   it.each([
@@ -394,31 +393,13 @@ describe('independent capability resolution', () => {
     expect(valid.capabilitiesObj?.[capabilityId]).toEqual({ value: previous, lastUpdated: Date.parse(STAMP) + 60_000 });
   });
 
-  it('retains accepted setpoint-heater observations while the device app is unavailable', () => {
-    // Homey retains the device and capability list during app restart and
-    // reinstall, but returns an empty capabilitiesObj while the app is down.
+  it('withholds missing readings while the device app is unavailable', () => {
     const capabilities = ['target_temperature', 'measure_temperature', 'measure_power', 'meter_power'];
-    const values = {
-      target_temperature: entry(65), measure_temperature: entry(60),
-      measure_power: entry(2000), meter_power: entry(1),
-    };
-    const previous = heater({ capabilities, capabilitiesObj: values, available: true });
     const unavailable = heater({ capabilities, capabilitiesObj: {}, available: false });
-    const resolved = withholdInvalidModelCapabilities(unavailable, previous);
-    expect(resolved.device.available).toBe(false);
-    expect(resolved.device.capabilitiesObj).toEqual(values);
-    expect(resolved.retainedCapabilityIds).toEqual(expect.arrayContaining(capabilities));
-    expect(resolved.withheldCapabilityIds).toEqual([]);
-    // A first-ever unavailable read has no observations to invent.
-    expect(withholdInvalidModelCapabilities(unavailable).device.capabilitiesObj).toEqual({});
-  });
-
-  it('does not retain an earlier invalid field or mutate either input', () => {
-    const previous = heater({ capabilitiesObj: { ...HEATER_VALUES, measure_power: entry('1200') } });
-    const read = heater({ capabilitiesObj: { ...HEATER_VALUES, measure_power: entry(null) } });
-    expect(withholdInvalidModelCapabilities(read, previous).device.capabilitiesObj).not.toHaveProperty('measure_power');
-    expect(previous.capabilitiesObj?.measure_power?.value).toBe('1200');
-    expect(read.capabilitiesObj?.measure_power?.value).toBeNull();
+    const resolved = resolveDeviceRead({}, unavailable, 'device_fetch', emitter(), heater());
+    expect(resolved.available).toBe(false);
+    expect(resolved.capabilitiesObj).toEqual({});
+    expect(resolved.withheldCapabilityIds).toEqual(capabilities);
   });
 
   it('withholds multiple malformed fields without hiding valid siblings', () => {
@@ -438,7 +419,7 @@ describe('independent capability resolution', () => {
     beforeEach(() => { vi.useFakeTimers({ toFake: ['performance'] }); });
     afterEach(() => { vi.useRealTimers(); });
 
-    it('times each recovery independently and deduplicates repeated retained readings', () => {
+    it('times each recovery independently and deduplicates repeated rejected readings', () => {
       const owner = {};
       const said = emitter();
       const bad = heater({ capabilitiesObj: { ...HEATER_VALUES, measure_power: entry(null), onoff: entry(null) } });
@@ -447,14 +428,14 @@ describe('independent capability resolution', () => {
       resolveDeviceRead(owner, bad, 'device_update', said, heater());
       expect(said.info).toHaveBeenCalledTimes(1);
       expect(said.info).toHaveBeenCalledWith(expect.objectContaining({
-        event: 'device_capabilities_withheld', retainedCapabilityIds: ['measure_power'],
+        event: 'device_capabilities_withheld', withheldCapabilityIds: ['onoff', 'measure_power'],
       }));
 
       vi.advanceTimersByTime(90_000);
       const switchStillBad = heater({ capabilitiesObj: { ...HEATER_VALUES, onoff: entry(null) } });
       resolveDeviceRead(owner, switchStillBad, 'device_update', said, heater());
       expect(said.info).toHaveBeenCalledWith(expect.objectContaining({
-        event: 'device_capability_read_recovered', capabilityId: 'measure_power', startedWith: 'retained',
+        event: 'device_capability_read_recovered', capabilityId: 'measure_power', startedWith: 'withheld',
         startedFrom: 'device_fetch', source: 'device_update', observedGapMs: 120_000,
       }));
       expect(said.info).not.toHaveBeenCalledWith(expect.objectContaining({
@@ -536,11 +517,10 @@ describe('independent capability resolution', () => {
   it.each([null, 'true', undefined])('does not restore rejected onoff=%s from a previous read', value => {
     const previous = heater();
     const read = heater({ capabilitiesObj: { ...HEATER_VALUES, onoff: entry(value) } });
-    const resolved = withholdInvalidModelCapabilities(read, previous);
-    expect(resolved.device.capabilities).not.toContain('onoff');
-    expect(resolved.device.capabilitiesObj).not.toHaveProperty('onoff');
-    expect(resolved.retainedCapabilityIds).not.toContain('onoff');
-    expect(resolved.device.capabilitiesObj?.measure_power).toEqual(HEATER_VALUES.measure_power);
+    const resolved = resolveDeviceRead({}, read, 'device_fetch', emitter(), previous);
+    expect(resolved.capabilities).not.toContain('onoff');
+    expect(resolved.capabilitiesObj).not.toHaveProperty('onoff');
+    expect(resolved.capabilitiesObj?.measure_power).toEqual(HEATER_VALUES.measure_power);
   });
 
   it('does not grant native watt control when its mode is malformed, while keeping telemetry', () => {

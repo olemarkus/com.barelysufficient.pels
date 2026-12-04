@@ -136,7 +136,7 @@ describe('a declared native-current control without its descriptor', () => {
 });
 
 describe('partial device reads after newer realtime observations', () => {
-  it('retains target, measurement and thermal mode while accepting independent power', async () => {
+  it('withholds rejected temperature fields while accepting independent power', async () => {
     const initial = homeyDevice({ id: 'heat-pump', name: 'Heat pump', class: 'heatpump' }, {
       onoff: setable(true), target_temperature: celsius(21), measure_temperature: celsius(20),
       thermostat_mode: 'heat', measure_power: 500,
@@ -161,13 +161,11 @@ describe('partial device reads after newer realtime observations', () => {
     } });
     expect(transport.getSnapshot()).toHaveLength(1);
     expect(transport.getSnapshotByDeviceId(initial.id)).toMatchObject({
-      temperature: { currentTemperature: 22, target: { value: 24 } }, thermostatMode: 'cool',
+      temperature: undefined, thermostatMode: undefined,
       measuredPowerKw: 0.9, measuredPowerObservedAtMs: at(2),
     });
 
-    // These source readings are newer than the accepted realtime reports but
-    // older than the malformed frame's delivery. They must still win: rejecting
-    // a field cannot re-stamp its retained value at the delivery time.
+    // The next valid read restores the fields with their source timestamps.
     vi.setSystemTime(at(3));
     await seedTransportDevices(transport, [{ ...initial, capabilitiesObj: {
       ...initial.capabilitiesObj,
@@ -201,11 +199,11 @@ describe('partial device reads after newer realtime observations', () => {
       measure_power: { value: 600, lastUpdated: stamp(2) },
     } });
     expect(transport.getSnapshotByDeviceId(initial.id)).toMatchObject({
-      thermostatMode: 'cool', measuredPowerKw: 0.6,
+      temperature: undefined, thermostatMode: undefined, measuredPowerKw: 0.6,
     });
   });
 
-  it('keeps the charger battery level at its accepted source time through a malformed sibling read', async () => {
+  it('withholds a rejected charger battery level while accepting valid charging and power', async () => {
     const initial = homeyDevice({ id: 'charger', name: 'Charger', class: 'evcharger' }, {
       evcharger_charging: setable(true), evcharger_charging_state: 'plugged_in_charging',
       measure_battery: 40, measure_power: 7000,
@@ -226,7 +224,7 @@ describe('partial device reads after newer realtime observations', () => {
     expect(transport.getSnapshot()).toHaveLength(1);
     expect(transport.getSnapshotByDeviceId(initial.id)).toMatchObject({
       evChargingState: 'plugged_in_charging', measuredPowerKw: 7.1, measuredPowerObservedAtMs: at(2),
-      stateOfCharge: { report: { percent: 45, observedAtMs: at(1) } },
+      stateOfCharge: undefined,
     });
 
     vi.setSystemTime(at(3));
@@ -241,7 +239,7 @@ describe('partial device reads after newer realtime observations', () => {
     });
   });
 
-  it('retains a realtime native watt mode through a malformed mode update and the following pull', async () => {
+  it('can retry a native watt control claim after rejecting its last reported mode', async () => {
     const base = buildZaptecTargetPowerDevice();
     const initial = buildZaptecTargetPowerDevice({ capabilitiesObj: {
       target_power: { ...base.capabilitiesObj?.target_power, value: 2760 },
@@ -249,8 +247,7 @@ describe('partial device reads after newer realtime observations', () => {
     } });
     await seedTransportDevices(transport, [initial]);
 
-    vi.setSystemTime(at(1));
-    await emitCapability(initial.id, 'target_power_mode', 'device');
+    expect(transport.getSnapshotByDeviceId(initial.id)?.reportedStepId).toBe('2760w');
 
     const unreadableMode = { ...initial, capabilitiesObj: {
       ...initial.capabilitiesObj,
@@ -261,13 +258,14 @@ describe('partial device reads after newer realtime observations', () => {
     emitDeviceUpdate(unreadableMode);
     expect(transport.getSnapshotByDeviceId(initial.id)).toMatchObject({
       measuredPowerKw: 7.2, measuredPowerObservedAtMs: at(2),
+      reportedStepId: undefined,
     });
 
     vi.setSystemTime(at(3));
     await seedTransportDevices(transport, [unreadableMode]);
     expect(transport.getSnapshotByDeviceId(initial.id)?.steppedLoadProfile).toBeDefined();
-    // The last accepted mode was device, so Homey's control is still to claim.
-    // Keeping the stale initial homey field instead would silently omit this.
+    expect(transport.getSnapshotByDeviceId(initial.id)?.reportedStepId).toBeUndefined();
+    // An unreadable mode leaves the write surface available for a claim retry.
     expect(transport.getTargetPowerControlClaim(initial.id)).toBe('needed');
   });
 });

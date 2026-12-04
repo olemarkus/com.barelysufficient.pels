@@ -219,10 +219,10 @@ export function reconcileRealtimeDeviceUpdate(params: {
   }
 
   if (previous) {
-    preserveNewerReportedStepObservation(previous, parsed);
+    preserveNewerReportedStepObservation(previous, parsed, device);
     preserveNewerAcknowledgedStep(previous, parsed);
   }
-  // The read boundary has already retained or withheld rejected fields. A
+  // The read boundary has already withheld rejected fields. A
   // usable temperature pair carries its accepted source dates into this merge.
   if (snapshotIndex >= 0) {
     latestSnapshot[snapshotIndex] = parsed;
