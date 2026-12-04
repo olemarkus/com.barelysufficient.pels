@@ -41,10 +41,11 @@ export const createBatteryEfficiencyStoreForApp = (
  */
 export const createBatteryMeterLearningForApp = (
   ctx: Pick<AppContext, 'getTimeZone' | 'batterySolarScope' | 'hasEnabledContinuousBatteryPlan'
-    | 'getUserdataDatabase'>,
+    | 'getUserdataDatabase' | 'batteryControl'>,
   getMainDevices: () => DeviceSurfaces[],
 ): BatteryMeterLearning => new BatteryMeterLearning(
   new BatteryDemandForecaster(getMainDevices, () => ctx.getTimeZone(), ctx.batterySolarScope,
-    () => ctx.hasEnabledContinuousBatteryPlan()),
+    () => ctx.hasEnabledContinuousBatteryPlan(),
+    (deviceId) => ctx.batteryControl?.readControlCapability(deviceId) ?? 'not_battery'),
   new BatteryEfficiencyLearner(createBatteryEfficiencyStoreForApp(ctx), getMainDevices),
 );
