@@ -96,6 +96,7 @@ import {
   type StorageReleaseIntent,
 } from '../planContract/storageDecision';
 import { normalizeError } from '../utils/errorUtils';
+import { afterFailedSend, NO_FAILED_SEND, type FailedSendRetry } from './batteryCommandRetry';
 
 const logger = getLogger('executor/battery');
 const emitBatteryDebug = getDebugEmitter('executor/battery', 'plan');
@@ -154,7 +155,7 @@ type SignCheckPhase = Extract<CommandPhase, { kind: 'sign_check' }>;
 const DONE: CommandPhase = { kind: 'done' };
 
 /** One setpoint the lane sent and what it has shown so far. */
-type StorageCommandRecord = {
+type StorageCommandRecord = FailedSendRetry & {
   setpointW: number;
   stepW: number;
   issuedAtMs: number;
@@ -221,12 +222,16 @@ const isBlockedVerdict = (control: SetpointLever): boolean => (
   control.verdict === 'not_responding' || control.verdict === 'sign_inverted'
 );
 
-/** How soon a keep-alive re-send that failed is tried again, at most the battery's own re-send interval. */
+/**
+ * How soon a write that failed is tried again: a keep-alive at most its own
+ * re-send interval, any other setpoint first, then doubling (`afterFailedSend`).
+ */
 export const KEEP_ALIVE_RETRY_MS = 20_000;
 
-/** Whether the setpoint in force is due to be sent again before the battery's app lets it run out. */
-const isKeepAliveDue = (record: StorageCommandRecord, control: SetpointLever, nowMs: number): boolean => (
-  control.keepAliveFor(record.setpointW).kind === 'resend' && nowMs >= record.keepAliveDueAtMs
+/** Whether the setpoint in force is due to be sent again: its keep-alive, or a retry after a failed write. */
+const isResendDue = (record: StorageCommandRecord, control: SetpointLever, nowMs: number): boolean => (
+  nowMs >= record.retryAtMs
+  || (control.keepAliveFor(record.setpointW).kind === 'resend' && nowMs >= record.keepAliveDueAtMs)
 );
 
 /**
@@ -391,7 +396,7 @@ export class BatteryExecutor {
     device: StorageDecidedDevice, record: StorageCommandRecord, setpointW: number, control: SetpointLever,
   ): boolean {
     const nowMs = Date.now();
-    if (record.setpointW === setpointW) return control.claimHeld && isKeepAliveDue(record, control, nowMs);
+    if (record.setpointW === setpointW) return control.claimHeld && isResendDue(record, control, nowMs);
     if (!isHeldByPacing(record, setpointW, control, nowMs)) return true;
     this.notePacingHold(device, record, setpointW, control);
     return false;
@@ -441,7 +446,7 @@ export class BatteryExecutor {
         }
         if (!sent.requested || sent.kind !== 'storage_power') return 'skipped';
         const record = this.commands.get(device.id);
-        if (record !== undefined) this.commands.set(device.id, { ...record, setpointW: sent.requestedSetpointW });
+        if (record) this.commands.set(device.id, { ...record, setpointW: sent.requestedSetpointW, ...NO_FAILED_SEND });
         return sent.requestedSetpointW;
       });
       if (outcome.status === 'refused') {
@@ -470,11 +475,7 @@ export class BatteryExecutor {
       // Keep a rejected send's baseline: verification bounds retries rather
       // than issuing the same rejected write on every meter reading. A failed
       // keep-alive is tried again soon: the app's countdown keeps running.
-      if (keepAlive) {
-        this.recordKeepAlive(
-          device.id, nextKeepAliveAtMs(control.keepAliveFor(decision.setpointW), Date.now(), KEEP_ALIVE_RETRY_MS),
-        );
-      }
+      this.recordFailedSend(device.id, Date.now(), keepAlive ? control.keepAliveFor(decision.setpointW) : undefined);
       logger.warn({
         event: 'battery_storage_setpoint_failed', deviceId: device.id, deviceName: device.name,
         setpointW: decision.setpointW, err: normalizeError(error),
@@ -510,6 +511,14 @@ export class BatteryExecutor {
    * at the next rebuild, and brought forward when it failed. Its verification
    * stays.
    */
+  /** A write that failed: send the same setpoint again soon, whatever the battery reports. */
+  private recordFailedSend(deviceId: string, nowMs: number, keepAlive?: BatteryCommandKeepAlive): void {
+    const record = this.commands.get(deviceId);
+    if (!record) return;
+    const due = keepAlive ? nextKeepAliveAtMs(keepAlive, nowMs, KEEP_ALIVE_RETRY_MS) : record.keepAliveDueAtMs;
+    this.commands.set(deviceId, { ...record, keepAliveDueAtMs: due, ...afterFailedSend(record, nowMs) });
+  }
+
   private recordKeepAlive(deviceId: string, dueAtMs: number): void {
     const record = this.commands.get(deviceId);
     if (record !== undefined) this.commands.set(deviceId, { ...record, keepAliveDueAtMs: dueAtMs });
@@ -540,6 +549,7 @@ export class BatteryExecutor {
       keepAliveDueAtMs: nextKeepAliveAtMs(keepAlive, nowMs),
       unansweredSinceMs: unanswered?.phase.kind === 'pending' && !hasSetpointProgress(unanswered, power)
         ? unanswered.unansweredSinceMs : nowMs,
+      ...NO_FAILED_SEND,
       startSignedW: power.signedW,
       heldSetpointW: null,
       phase: {

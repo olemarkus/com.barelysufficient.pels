@@ -425,11 +425,25 @@ describe('battery storage lane', () => {
     apply.mockRejectedValueOnce(new Error('Homey refused the claim'));
 
     expect(await send(-1500, 0)).toBe(false);
-    expect(await send(-1500, 30_000)).toBe(false);
+    expect(await send(-1500, KEEP_ALIVE_RETRY_MS - 1)).toBe(false);
     expect(apply).toHaveBeenCalledTimes(1);
 
     read(0, 4000, CONTROL_COMMAND_CONFIRMATION_MS);
     expect(verdict()).toBe('not_responding');
+  });
+
+  it('sends a failed setpoint again after a growing delay, without waiting for the battery to report', async () => {
+    const { send, apply } = buildLane();
+    apply.mockRejectedValueOnce(new Error('battery app busy')).mockRejectedValueOnce(new Error('battery app busy'));
+
+    expect(await send(-1500, 0)).toBe(false);
+    expect(await send(-1500, KEEP_ALIVE_RETRY_MS - 1)).toBe(false);
+    expect(await send(-1500, KEEP_ALIVE_RETRY_MS)).toBe(false);
+    // The second failure waits twice as long; the write that lands is not repeated.
+    expect(await send(-1500, 3 * KEEP_ALIVE_RETRY_MS - 1)).toBe(false);
+    expect(await send(-1500, 3 * KEEP_ALIVE_RETRY_MS)).toBe(true);
+    expect(await send(-1500, 60 * 60_000)).toBe(false);
+    expect(apply).toHaveBeenCalledTimes(3);
   });
 
   it('gives no verdict on a setpoint too small to tell from a minimum the battery may have', async () => {
