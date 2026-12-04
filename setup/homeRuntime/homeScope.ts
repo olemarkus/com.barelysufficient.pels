@@ -356,7 +356,9 @@ export function buildMainHomeScope(
     // the same fail-closed nothing the estimator itself reports when it
     // declines to claim a term.
     getInferredSurplusKw: () => ctx.getCurtailedSurplusKw?.() ?? 0,
-    getStorageDischargeObservations: () => projectStorageDischargeObservations(readHomeDevices()),
+    getStorageDischargeObservations: () => projectStorageDischargeObservations(
+      readHomeDevices(), (deviceId) => requireBatteryControl(ctx).readControlCapability(deviceId),
+    ),
     // Policy stragglers — the EXACT ctx reads `createPlanEngine`/`toPlanDevice`
     // hardwired before this lift. Byte-identical for the main home.
     getPriceOptimizationSettings: () => ctx.priceOptimizationSettings,
