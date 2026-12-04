@@ -54,6 +54,10 @@ const heater = (on = true, kw = 2, id = 'heater', priority = 1): PlanInputDevice
 /** Last in the priority order by default: it is limited first. */
 const BATTERY_LAST = 10;
 
+const KEEP_ENERGY = {
+  setpointW: 0, validUntilMs: Number.POSITIVE_INFINITY, reason: 'hold_energy', storesSurplus: true,
+} as const;
+
 const battery = (
   overrides: Partial<ObservedStorageInput> = {},
   placement: { priority?: number; managed?: boolean } = {},
@@ -83,6 +87,9 @@ const battery = (
     chargeCeilingW: 2500,
     ownModeGridCharge: { kind: 'observed' },
     powerLimitControl: true,
+    // A plan period that keeps the battery's energy: the limit alone asks it to
+    // discharge. Without a plan it covers the house (the specs that say so).
+    continuousPlan: KEEP_ENERGY,
     ...overrides,
   },
 });
@@ -476,6 +483,15 @@ describe('storage relief in the plan build', () => {
     expect(plan.devices.find((device) => device.id === 'battery')?.plannedState).not.toBe('shed');
   });
 
+  it('without a plan, covers the house under the limit and holds no stored energy back', async () => {
+    const { build } = buildHarness({ paceKw: 3 });
+    const plan = await build(1500, [heater(), battery({ claimHeld: true, continuousPlan: undefined })]);
+    // The house's 1.5 kW, less the 100 W response margin.
+    expect(storageDecision(plan)).toEqual({ kind: 'setpoint', setpointW: -1400, stepW: 5 });
+    expect(plannedState(plan, 'heater')).toBe('keep');
+    expect(plan.devices.find((device) => device.id === 'battery')?.storageHold).toEqual({ kind: 'cover_house' });
+  });
+
   it('discharges before lower-ranked devices and limits them only for its residual', async () => {
     const { build } = buildHarness({ paceKw: 3 });
     // Its 2.5 kW ceiling leaves 0.5 kW for the heater to cover.
@@ -501,10 +517,10 @@ describe('storage relief in the plan build', () => {
 
   it('cuts a lower-ranked load before an allocated solar charge', async () => {
     const { build } = buildHarness({ paceKw: 1 });
-    const first = await build(-1200, [heater(false, 2, 'heater', 5), battery({}, { priority: 1 })]);
+    const first = await build(-1200, [heater(false, 2, 'heater', 5), battery({ continuousPlan: undefined }, { priority: 1 })]);
     expect(storageDecision(first)).toMatchObject({ setpointW: 1100 });
     const plan = await build(1300, [
-      heater(true, 2, 'heater', 5), battery({ signedPowerW: 1100, claimHeld: true }, { priority: 1 }),
+      heater(true, 2, 'heater', 5), battery({ signedPowerW: 1100, claimHeld: true, continuousPlan: undefined }, { priority: 1 }),
     ], 10_000);
     expect(storageDecision(plan)).toMatchObject({ setpointW: expect.any(Number) });
     expect((storageDecision(plan) as { setpointW: number }).setpointW).toBeGreaterThanOrEqual(0);
@@ -547,11 +563,12 @@ describe('storage relief in the plan build', () => {
 
   it('does not count stopping routine solar charging as measured capacity relief', async () => {
     const { build } = buildHarness({ paceKw: 3 });
-    const sunny = await build(-1100, [heater(), battery()]);
+    const sunny = await build(-1100, [heater(), battery({ continuousPlan: undefined })]);
     expect(storageDecision(sunny)).toMatchObject({ kind: 'setpoint', setpointW: 1000 });
 
-    const cloudy = await build(5200, [heater(), battery({ signedPowerW: 1000, claimHeld: true })], 10_000);
-    expect(storageDecision(cloudy)).toMatchObject({ kind: 'setpoint', setpointW: -2300 });
+    // Without a plan it covers the house's 4.2 kW, up to its 2.5 kW ceiling.
+    const cloudy = await build(5200, [heater(), battery({ signedPowerW: 1000, claimHeld: true, continuousPlan: undefined })], 10_000);
+    expect(storageDecision(cloudy)).toMatchObject({ kind: 'setpoint', setpointW: -2500 });
     expect(plannedState(cloudy, 'heater')).toBe('keep');
   });
 
@@ -854,7 +871,7 @@ describe('storage relief in the plan build', () => {
     expect(changes).toBeLessThanOrEqual(3);
   });
 
-  it('steps a held discharge down on headroom, then leaves the battery in managed idle', async () => {
+  it('steps a held discharge down on headroom, then leaves the battery keeping its energy', async () => {
     const { build, state } = buildHarness({ paceKw: 3 });
     await build(4200, [heater(), battery()]);
     // The battery delivered; the heater then stops on its own and the house
@@ -874,7 +891,7 @@ describe('storage relief in the plan build', () => {
     // The restore clocks wait for the executor to report the hand-back made.
     const released = await build(0, [idle], 9 * 60_000);
     expect(storageDecision(released)).toMatchObject({ kind: 'setpoint', setpointW: 0 });
-    expect(state.storageLeverByDevice.battery).toMatchObject({ baseline: true });
+    expect(state.storageLeverByDevice.battery).toMatchObject({ purpose: 'continuous', continuousReason: 'hold_energy' });
     expect(state.actuation.lastDeviceRestoreMs.battery).toBeUndefined();
   });
 
@@ -1247,7 +1264,7 @@ describe('storage charge from surplus in the plan build', () => {
       // 2 kW of solar, all of it stored by the battery's own mode: the meter reads 0.
       for (let reading = 0; reading < 30; reading += 1) {
         const plan = await build(0, [
-          ranked(pump(false, 1.5), 5), battery({ signedPowerW: 2000 }, { priority: 1 }),
+          ranked(pump(false, 1.5), 5), battery({ signedPowerW: 2000, continuousPlan: undefined }, { priority: 1 }),
         ], reading * 10_000);
         expect(storageDecision(plan)).toMatchObject({ kind: 'setpoint', setpointW: 1900 });
         expect(plannedState(plan, 'pump')).toBe('shed');
@@ -1364,7 +1381,7 @@ describe('storage charge from surplus in the plan build', () => {
       const { build, state } = buildHarness({ paceKw: 0.3 });
       state.storageLeverByDevice = { battery: hold({}) };
       const devices = [
-        ranked(pump(false), 5), battery({ signedPowerW: 0, claimHeld: true }, { priority: 1 }),
+        ranked(pump(false), 5), battery({ signedPowerW: 0, claimHeld: true, continuousPlan: undefined }, { priority: 1 }),
       ];
       const restored = await build(-2000, devices);
       expect(storageDecision(restored)).toMatchObject({ kind: 'setpoint', setpointW: 0, restored: true });

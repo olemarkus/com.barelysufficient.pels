@@ -292,8 +292,11 @@ describe('an unconfirmed battery PELS already holds', () => {
 });
 
 describe('the limit hold and its credit', () => {
-  const held = (device: PlanInputDevice, levers: Record<string, StorageLeverState> = {}): StorageRelief => (
-    decideStorageRelief([device], buildMeasuredPower({ drawKw: 6, headroomKw: -2 }), levers, NO_OFFERS, NOW, 0)
+  // A plan period that keeps its energy, so the limit alone asks for discharge.
+  const held = (device: PlanInputDevice & { storage: ObservedStorageInput },
+    levers: Record<string, StorageLeverState> = {}): StorageRelief => decideStorageRelief(
+    [{ ...device, storage: { ...device.storage, continuousPlan: { setpointW: 0, validUntilMs: NOW + 3_600_000, reason: 'hold_energy', storesSurplus: false } } }],
+    buildMeasuredPower({ drawKw: 6, headroomKw: -2 }), levers, NO_OFFERS, NOW, 0,
   );
 
   it('turns the chosen setpoint into a limit hold with bounded relief', () => {
@@ -375,6 +378,6 @@ describe('the restore hand-back', () => {
 
     expect(decisionsOf(handedBack).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: 0, restored: true });
     expect(handedBack.levers.battery).toMatchObject({ baseline: true });
-    expect(handedBack.batteries[0]).toMatchObject({ claim: 'plan_wait', setpointW: 0 });
+    expect(handedBack.batteries[0]).toMatchObject({ claim: 'cover_house', setpointW: 0 });
   });
 });

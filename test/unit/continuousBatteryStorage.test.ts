@@ -45,7 +45,7 @@ describe('continuous battery execution decisions', () => {
     expect(followed.shed).toEqual({ netCreditKw: 0, relieving: true, drawMarginKw: 0.1 });
   });
 
-  it('restores a limit to managed idle, and keeps control after the price period ends', () => {
+  it('restores a limit to managed idle, and covers the house after the price period ends', () => {
     const native = battery();
     const power = buildMeasuredPower({ drawKw: 3, headroomKw: 3 });
     const original = decideStorageRelief([native], power, {}, offers(), NOW, 0);
@@ -58,8 +58,8 @@ describe('continuous battery execution decisions', () => {
     expect(resumed.batteries[0].decision).toMatchObject({ kind: 'setpoint', setpointW: 0, restored: true });
     const released = decideStorageRelief([battery({ signedPowerW: -1000, continuousPlan: undefined })],
       power, resumed.levers, offers(), NOW + 2000, 0);
-    expect(released.batteries[0].decision).toMatchObject({ kind: 'setpoint', setpointW: 0 });
-    expect(released.shed.netCreditKw).toBe(-1);
+    // 3 kW from the grid with the battery supplying 1 kW: up to its 2.5 kW ceiling.
+    expect(released.batteries[0]).toMatchObject({ claim: 'cover_house', decision: { kind: 'setpoint', setpointW: -2500 } });
   });
 
   it('opens a fresh discharge credit after a long zero hold without extending an unanswered window', () => {
@@ -289,11 +289,11 @@ describe('continuous battery execution decisions', () => {
     expect(resolveStorageSpend(candidate, 1)?.setpointW).toBe(-1100);
   });
 
-  it('keeps managed idle after a price period, then releases on explicit opt-out', () => {
+  it('covers the house after a price period, then releases on explicit opt-out', () => {
     const previous: Record<string, StorageLeverState> = decideStorageRelief([battery()], buildMeasuredPower(), {}, offers(), NOW, 0).levers;
     const expired = battery({ continuousPlan: { setpointW: 0, validUntilMs: NOW, reason: 'hold_energy', storesSurplus: true } });
-    expect(decideStorageRelief([expired], buildMeasuredPower(), previous, offers(), NOW, 0).batteries[0].decision)
-      .toMatchObject({ kind: 'setpoint', setpointW: 0 });
+    expect(decideStorageRelief([expired], buildMeasuredPower(), previous, offers(), NOW, 0).batteries[0])
+      .toMatchObject({ claim: 'cover_house', decision: { kind: 'setpoint', setpointW: -2500 } });
     expect(decideStorageRelief([battery({ powerLimitControl: false })], buildMeasuredPower(), previous, offers(), NOW, 0).batteries[0].decision)
       .toEqual({ kind: 'release', reason: 'limit_off' });
   });

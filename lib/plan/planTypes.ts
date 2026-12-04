@@ -250,7 +250,8 @@ export type StorageHold =
   | { kind: 'plan_supply' }
   | { kind: 'plan_export' }
   | { kind: 'plan_wait' }
-  | { kind: 'plan_hold_for_ev' };
+  | { kind: 'plan_hold_for_ev' }
+  | { kind: 'cover_house' };
 
 export type DevicePlanDevice = SteppedPlanDevice | NonSteppedPlanDevice;
 

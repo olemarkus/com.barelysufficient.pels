@@ -98,7 +98,8 @@ import {
   resolveClaimReason, summarizeHold, toSetpointDecision,
 } from './storageHold';
 import {
-  baselineLever, baselineSolarChargeW, continuousLever, deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
+  baselineCoverW, baselineLever, baselineSolarChargeW, continuousLever,
+  deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
 } from './storageContinuous';
 export type { StorageRelief, StorageStateSummary } from './storageReliefTypes';
 export { summarizeHold } from './storageHold';
@@ -524,8 +525,9 @@ class StorageReliefCycle {
   }
 
   /**
-   * A holdable battery keeps its limit, follows a live economic period or
-   * uses the routine solar/idle policy. Only an ownership block releases it.
+   * A holdable battery keeps its limit, follows a live economic period or,
+   * without one, stores spare solar and otherwise covers the house. Only an
+   * ownership block releases it.
    */
   private resolveObservedStep(
     deviceId: string,
@@ -544,8 +546,9 @@ class StorageReliefCycle {
       const lever = continuousLever(storage, previous, this.balance, offer, this.nowTs);
       return { kind: 'hold', lever: this.hadDischarge ? deferGridChargeIncrease(storage, lever, offer) : lever };
     }
-    const setpointW = offer.baselineChargeW
+    const chargeW = offer.baselineChargeW
       ?? baselineSolarChargeW(storage, previous, offer, this.balance.headroomW, this.nowTs);
+    const setpointW = chargeW > 0 ? chargeW : baselineCoverW(storage, previous, this.balance);
     return { kind: 'hold', lever: baselineLever(storage, previous, setpointW, this.nowTs) };
   }
 }

@@ -211,6 +211,17 @@ test('keeps a successful save clean when reloading its preview fails', async () 
   expect(document.body.textContent).toContain('Reserve line: 35%');
 });
 
+test('keeps the minimum reserve editable with planning off, and saves it as the battery\'s floor', async () => {
+  callApi.mockResolvedValue({ status: 'disabled', config: { ...config, enabled: false } });
+  await openBattery();
+  expect(document.querySelector('#device-detail-battery-plan-capacity')).toBeNull();
+  await act(async () => { field('Minimum reserve (%)').value = '30'; field('Minimum reserve (%)').dispatchEvent(new Event('input')); });
+  await act(async () => button('Save battery plan').click());
+  await vi.waitFor(() => expect(setSetting).toHaveBeenCalledWith('continuous_battery_plan', {
+    battery: { ...config, enabled: false, minimumReservePercent: 30 },
+  }));
+});
+
 test.each(['EUR', 'price units'])('disabling preserves accepted economics when the current unit is %s', async (currentUnit) => {
   priceUnit = currentUnit;
   const saved = { ...config, priceUnit: 'øre', wearCostPerKWh: 3 };

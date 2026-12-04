@@ -135,11 +135,26 @@ const lever = (overrides: Partial<StorageLeverState> = {}): StorageLeverState =>
 
 describe('the storage stage before shedding', () => {
   it('leaves the choice of new battery relief to shedding', () => {
-    const relief = cycle(battery({ signedPowerW: 800 }), -1.2);
+    const relief = cycle(battery({ signedPowerW: 800, continuousPlan: { setpointW: 0, validUntilMs: NOW + 3_600_000, reason: 'hold_energy', storesSurplus: false } }), -1.2);
 
     expect(decisionsOf(relief).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: 0 });
-    expect(relief.levers.battery?.baseline).toBe(true);
+    expect(relief.levers.battery).toMatchObject({ purpose: 'continuous', continuousReason: 'hold_energy' });
     expect(relief.shed).toEqual({ netCreditKw: 0, relieving: false, drawMarginKw: 0 });
+  });
+
+  it('covers the house with a battery it holds without a plan, within its delivery ceiling', () => {
+    // 2.8 kW from the grid, 0.8 kW of it the battery's charge: the house's 2 kW, less the 100 W margin.
+    const covering = cycle(battery({ signedPowerW: 800, claimHeld: true }), 1, {}, NOW, 2.8);
+    expect(decisionsOf(covering).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: -1900 });
+    expect(covering.levers.battery).toMatchObject({ baseline: true, purpose: 'continuous' });
+    expect(covering.batteries[0]).toMatchObject({ claim: 'cover_house' });
+
+    const ceiled = cycle(battery({ claimHeld: true, deliveryCeilingW: 600 }), 1, {}, NOW, 3);
+    expect(decisionsOf(ceiled).get('battery')).toMatchObject({ setpointW: -600 });
+
+    const atReserve = cycle(battery({ claimHeld: true, deliveryCeilingW: 0 }), 1, {}, NOW, 3);
+    expect(decisionsOf(atReserve).get('battery')).toMatchObject({ setpointW: 0 });
+    expect(atReserve.batteries[0]).toMatchObject({ claim: 'cover_house' });
   });
 
   it('keeps a limit hold where shedding put it on a deficit, and raises nothing', () => {
@@ -205,8 +220,10 @@ describe('how the overview names a battery PELS does not hold', () => {
       .toEqual({ kind: 'power_limit_off' });
   });
 
-  it('names an idle managed hold', () => {
-    expect(holdOf(cycle(battery({ claimHeld: true }), 1))).toEqual({ kind: 'plan_wait' });
+  it('names a hold without a plan by the house it covers, and a plan period that keeps its energy', () => {
+    expect(holdOf(cycle(battery({ claimHeld: true }), 1))).toEqual({ kind: 'cover_house' });
+    expect(holdOf(cycle(battery({ claimHeld: true }), 1, {}, NOW, 0))).toEqual({ kind: 'cover_house' });
+    expect(holdOf(cycle(battery({ claimHeld: true, continuousPlan: { setpointW: 0, validUntilMs: NOW + 3_600_000, reason: 'hold_energy', storesSurplus: false } }), 1))).toEqual({ kind: 'plan_wait' });
   });
 });
 
@@ -285,7 +302,11 @@ describe('storage relief hysteresis', () => {
     { change: 'scheduled withdrawal', purpose: 'continuous', powerLimitControl: true, decision: 'setpoint' },
   ] as const)('reserves $change before easing a held discharge', ({ purpose, powerLimitControl, decision }) => {
     const held = battery({ signedPowerW: -1500, claimHeld: true });
-    const withdrawing = { ...battery({ signedPowerW: -600, claimHeld: true, powerLimitControl }), id: 'withdrawing' };
+    // A plan period that ends its supply: the discharge it withdraws is reserved first.
+    const withdrawing = {
+      ...battery({ signedPowerW: -600, claimHeld: true, powerLimitControl, continuousPlan: { setpointW: 0, validUntilMs: NOW + 3_600_000, reason: 'hold_energy', storesSurplus: false } }),
+      id: 'withdrawing',
+    };
     const offers = new Map([
       ['battery', { availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const],
       ['withdrawing', { availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const],
@@ -368,7 +389,7 @@ describe('storage relief release', () => {
 
   it('decides nothing for a battery it neither drives nor holds', () => {
     expect(decisionsOf(cycle(battery({ verdict: 'not_responding' }), -2)).size).toBe(0);
-    expect(decisionsOf(cycle(battery(), 1)).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: 0 });
+    expect(decisionsOf(cycle(battery(), 1, {}, NOW, 0)).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: 0 });
   });
 
   it('hands back every held battery on meter silence', () => {
@@ -438,15 +459,14 @@ describe('routine managed solar charging', () => {
       .toMatchObject({ kind: 'setpoint', setpointW: 900 });
   });
 
-  it('settles at managed idle once the sun drops or the battery stops taking charge', () => {
+  it('covers the house once the sun drops, and idles once the battery stops taking charge', () => {
     const charging = exporting(battery(), 1500, {}, NOW, 'none');
-    for (const next of [
-      cycle(battery({ claimHeld: true, signedPowerW: 1400 }), 2, charging.levers, NOW + 1000),
-      exporting(battery({ claimHeld: true, chargeCeilingW: 0 }), 1500, charging.levers, NOW + 1000, 'none'),
-    ]) {
-      expect(decisionsOf(next).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: 0 });
-      expect(next.levers.battery).toMatchObject({ baseline: true });
-    }
+    const sunDown = cycle(battery({ claimHeld: true, signedPowerW: 1400 }), 2, charging.levers, NOW + 1000);
+    expect(decisionsOf(sunDown).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: -2500 });
+    expect(sunDown.levers.battery).toMatchObject({ baseline: true, continuousReason: 'supply_house' });
+    const full = exporting(battery({ claimHeld: true, chargeCeilingW: 0 }), 1500, charging.levers, NOW + 1000, 'none');
+    expect(decisionsOf(full).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: 0 });
+    expect(full.levers.battery).toMatchObject({ baseline: true });
   });
 
   it('paces a charge increase and promptly reduces a lost solar share', () => {

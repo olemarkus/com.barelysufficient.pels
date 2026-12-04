@@ -72,6 +72,10 @@ const batteryOn = (id: string, footprint: PhaseFootprint, signedPowerW: number) 
     deliveryCeilingW: 2500, canSetDischargePower: true,
     chargeCeilingW: 2500,
     ownModeGridCharge: { kind: 'observed' as const },
+    // A plan period that keeps its energy: only the phase limits ask it to discharge.
+    continuousPlan: {
+      setpointW: 0, validUntilMs: Number.POSITIVE_INFINITY, reason: 'hold_energy' as const, storesSurplus: true,
+    },
   },
 });
 

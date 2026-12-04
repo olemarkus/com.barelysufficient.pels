@@ -186,7 +186,7 @@ export function deferGridChargeIncrease(
   return { ...lever, setpointW };
 }
 
-/** The routine policy stores only spare solar, and otherwise keeps the claim at 0 W. */
+/** The solar a hold without a plan stores, W; 0 when there is none to spare (`baselineCoverW` then decides). */
 export function baselineSolarChargeW(
   storage: ObservedStorageInput,
   previous: StorageLeverState | undefined,
@@ -209,6 +209,28 @@ export function baselineSolarChargeW(
   return nowTs - previous.chargeRaisedAtMs < SURPLUS_TRACK_STEP_MIN_INTERVAL_MS ? heldW : targetW;
 }
 
+/**
+ * The discharge a battery PELS holds without a plan delivers, W (0 or less):
+ * the house's draw from the grid, as the meter shows it without this battery,
+ * less the draw margin, within its delivery ceiling (which carries its minimum
+ * reserve). Covering the house is PELS's job once it holds the battery, as the
+ * battery's own self-consumption mode did. A lagging battery reading may hold a
+ * discharge but not raise it (`laggingDischargeCeilingW`).
+ */
+export function baselineCoverW(
+  storage: ObservedStorageInput,
+  previous: StorageLeverState | undefined,
+  balance: StorageBalance,
+): number {
+  const needW = Math.min(
+    Math.max(0, balance.netImportW - storage.signedPowerW - drawMarginWFor(storage)),
+    laggingDischargeCeilingW(storage, previous, balance),
+    storage.deliveryCeilingW,
+  );
+  return needW < deadbandWFor(storage) ? 0 : floorStorageSetpointW(-needW, storage.range);
+}
+
+/** A hold without a plan: it stores spare solar (`setpointW` > 0) or covers the house (`setpointW` <= 0). */
 export function baselineLever(
   storage: ObservedStorageInput,
   previous: StorageLeverState | undefined,
@@ -222,6 +244,7 @@ export function baselineLever(
     chargeRaisedAtMs: previous?.baseline === true && setpointW <= previous.setpointW
       ? previous.chargeRaisedAtMs
       : nowTs,
-    continuousReason: 'store_solar',
+    continuousReason: setpointW < 0 ? 'supply_house' : 'store_solar',
+    ...dischargeCredit(storage, previous, setpointW, nowTs),
   };
 }
