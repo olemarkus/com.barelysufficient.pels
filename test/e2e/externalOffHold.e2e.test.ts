@@ -20,7 +20,6 @@ import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
-  EXTERNAL_OFF_HOLDS,
   PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX,
   OPERATING_MODE_SETTING,
   RESPECT_EXTERNAL_OFF_DEVICES,
@@ -33,7 +32,6 @@ const cap = (deviceId: string, capability: string) =>
 
 const DEVICE = 'water-heater';
 const LOAD_W = 2000;
-const HOLD_AT_MS = Date.UTC(2026, 6, 25, 11, 0, 0);
 const NOW_MS = Date.UTC(2026, 6, 25, 12, 0, 0);
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -70,18 +68,7 @@ const seedSettings = (params: { optedIn: boolean; held: boolean; controllable?: 
   mockHomeyInstance.settings.set('managed_devices', { [DEVICE]: true });
   if (params.optedIn) mockHomeyInstance.settings.set(RESPECT_EXTERNAL_OFF_DEVICES, { [DEVICE]: true });
   if (params.held) {
-    // Deliberately seeded in the LEGACY blob shape rather than as a per-device
-    // key. Holds now live one-key-per-device, and the blob→per-key migration
-    // runs at boot — so seeding the old shape makes every case below double as
-    // end-to-end migration coverage: an upgrading owner's hold has to survive
-    // the first boot on the new build, driven through the real SDK boundary
-    // rather than by calling the migration directly.
-    mockHomeyInstance.settings.set(EXTERNAL_OFF_HOLDS, {
-      version: 1,
-      entriesByDeviceId: {
-        [DEVICE]: { sinceMs: HOLD_AT_MS, observedAtMs: HOLD_AT_MS, capabilityId: 'onoff' },
-      },
-    });
+    mockHomeyInstance.settings.set(`${PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX}${DEVICE}`, true);
   }
 };
 
@@ -158,10 +145,8 @@ describe('Leave off until turned on again (SDK-boundary e2e)', () => {
     await drainUntilCalledWith(putSpy, cap(DEVICE, 'onoff'), pelsCapabilityWrite(true));
 
     expect(onoffPuts(putSpy)).toContain(true);
-    // The hold key is gone, and the migration consumed the legacy blob on boot.
     expect(mockHomeyInstance.settings.getKeys())
       .not.toContain(`${PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX}${DEVICE}`);
-    expect(mockHomeyInstance.settings.getKeys()).not.toContain(EXTERNAL_OFF_HOLDS);
   });
 
   it('does not force a held device on when Power-limit control is turned off', async () => {

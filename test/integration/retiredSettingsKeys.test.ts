@@ -20,11 +20,15 @@ describe('unsetRetiredSettingsKeys', () => {
     mockHomeyInstance.settings.set('learned_thermostat_deadband_c', { heater: 0.5 });
     mockHomeyInstance.settings.set('overview_redesign_enabled', true);
     mockHomeyInstance.settings.set('daily_budget_breakdown_enabled', true);
+    mockHomeyInstance.settings.set('external_off_holds', { version: 1, entriesByDeviceId: {} });
+    mockHomeyInstance.settings.set('external_off_holds_initialized', true);
+    mockHomeyInstance.settings.set('external_off_holds_perkey_migrated', true);
+    mockHomeyInstance.settings.set('external_off_hold.heater', true);
     mockHomeyInstance.settings.set('managed_devices', { heater: true });
 
     unsetRetiredSettingsKeys(mockHomeyInstance.settings);
 
-    expect(mockHomeyInstance.settings.getKeys()).toEqual(['managed_devices']);
+    expect(mockHomeyInstance.settings.getKeys()).toEqual(['external_off_hold.heater', 'managed_devices']);
   });
 
   it('writes nothing once the retired keys are gone', () => {

@@ -2,7 +2,6 @@ import { ignoredDeviceJournal } from '../helpers/deviceJournalStub';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createExternalOffHoldPolicy,
-  migrateExternalOffHoldsToPerKey,
   type ExternalOffHoldOptInRead,
   type ExternalOffHoldSettingsStore,
 } from '../../lib/observer/externalOffHold';
@@ -15,9 +14,6 @@ import {
 import { DeviceControlSettings } from '../../lib/device/deviceControlSettings';
 
 import {
-  EXTERNAL_OFF_HOLDS,
-  EXTERNAL_OFF_HOLDS_INITIALIZED,
-  EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED,
   LAST_RESORT_DEVICES,
   LAST_RESORT_EXTERNAL_OFF_MIGRATED,
   PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX,
@@ -178,7 +174,6 @@ describe('external-off hold policy — a hold is a key', () => {
 
   it('reads an EMPTY key list as an empty store', () => {
     // Homey answers a never-written key by leaving it out of `getKeys()`.
-    // Bare, so the migration marker write cannot fill the list.
     const bare: ExternalOffHoldSettingsStore = {
       get: () => null,
       set: () => {},
@@ -194,14 +189,14 @@ describe('external-off hold policy — a hold is a key', () => {
     expect(build(store).heldDeviceIds()).toEqual([]);
   });
 
-  it('enumerates held devices without matching the legacy blob key', () => {
-    // `external_off_holds` must not be mistaken for a per-device key: the prefix
-    // ends in a dot and the blob key does not carry one.
+  it('uses only per-device holds when a legacy blob is still present', () => {
     const store = fakeStore({
-      [EXTERNAL_OFF_HOLDS]: { version: 1, entriesByDeviceId: {} },
+      external_off_holds: { version: 1, entriesByDeviceId: { b: { sinceMs: 500 } } },
       [holdKey('a')]: true,
     });
-    expect(build(store).heldDeviceIds()).toEqual(['a']);
+    const policy = build(store);
+    expect(policy.heldDeviceIds()).toEqual(['a']);
+    expect(policy.isHeld('b')).toBe(false);
   });
 });
 
@@ -293,160 +288,6 @@ describe('external-off hold policy — opt-in reconciliation', () => {
     expect(policy.isEnabledForDevice('a')).toBe(false);
     read = optedIn({ a: true });
     expect(policy.isEnabledForDevice('a')).toBe(true);
-  });
-});
-
-describe('external-off hold — blob to per-key migration', () => {
-  const blob = (deviceIds: string[]): unknown => ({
-    version: 1,
-    entriesByDeviceId: Object.fromEntries(deviceIds.map((id) => [id, { sinceMs: 500 }])),
-  });
-
-  it('copies each held device to its own key, then consumes the blob', () => {
-    const store = fakeStore({
-      [EXTERNAL_OFF_HOLDS]: blob(['a', 'b']),
-      [EXTERNAL_OFF_HOLDS_INITIALIZED]: true,
-    });
-    migrateExternalOffHoldsToPerKey(store);
-    expect(store.backing.get(holdKey('a'))).toBe(true);
-    expect(store.backing.get(holdKey('b'))).toBe(true);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(false);
-    // Dead with the blob it described.
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS_INITIALIZED)).toBe(false);
-    expect(store.backing.get(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED)).toBe(true);
-  });
-
-  it('is a no-op once the marker is set', () => {
-    const store = fakeStore({
-      [EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED]: true,
-      [EXTERNAL_OFF_HOLDS]: blob(['a']),
-    });
-    migrateExternalOffHoldsToPerKey(store);
-    // The blob is left exactly as found — a second pass must not re-consume it.
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(true);
-    expect(store.backing.has(holdKey('a'))).toBe(false);
-  });
-
-  it('refuses to mark migrated against an unreadable key list', () => {
-    const store = fakeStore({ [EXTERNAL_OFF_HOLDS]: blob(['a']) });
-    store.failKeys.current = true;
-    migrateExternalOffHoldsToPerKey(store);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED)).toBe(false);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(true);
-  });
-
-  it('refuses to consume a blob whose value reads back malformed', () => {
-    // A listed key whose value reads back undefined is not an empty blob.
-    // Consuming here would erase the only copy of the user's holds.
-    const store = fakeStore({ [EXTERNAL_OFF_HOLDS]: undefined });
-    migrateExternalOffHoldsToPerKey(store);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(true);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED)).toBe(false);
-  });
-
-  it('marks migrated with no blob present, and never resurrects a cleared hold', () => {
-    // A completed migration whose marker-set flaked lands here on the next boot.
-    // The blob is gone, so there is no source to copy from — the device the user
-    // released after migrating must not reappear.
-    const store = fakeStore();
-    migrateExternalOffHoldsToPerKey(store);
-    expect(store.backing.get(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED)).toBe(true);
-    expect(store.backing.has(holdKey('a'))).toBe(false);
-  });
-
-  it('resumes a partial copy without clobbering an already-copied key', () => {
-    // A prior boot crashed mid-copy: 'a' landed, the blob was not consumed.
-    const store = fakeStore({
-      [EXTERNAL_OFF_HOLDS]: blob(['a', 'b']),
-      [holdKey('a')]: true,
-    });
-    const set = vi.spyOn(store, 'set');
-    migrateExternalOffHoldsToPerKey(store);
-    expect(set).not.toHaveBeenCalledWith(holdKey('a'), expect.anything());
-    expect(store.backing.get(holdKey('b'))).toBe(true);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(false);
-  });
-
-  it('skips a blob entry the v1 loader would have skipped, and migrates the rest', () => {
-    // The old loader required a finite positive `sinceMs` per entry and dropped
-    // the ones that failed. A migration reproduces what the old code would have
-    // loaded — no more (do not invent a hold from a corrupt entry) and no less
-    // (do not refuse the whole blob, which would stall the migration forever
-    // and re-run it every boot).
-    const store = fakeStore({
-      [EXTERNAL_OFF_HOLDS]: {
-        version: 1,
-        entriesByDeviceId: {
-          good: { sinceMs: 500 },
-          missing: {},
-          nan: { sinceMs: Number.NaN },
-          negative: { sinceMs: -1 },
-          notAnObject: 'nope',
-        },
-      },
-    });
-    migrateExternalOffHoldsToPerKey(store);
-    expect(store.backing.get(holdKey('good'))).toBe(true);
-    for (const id of ['missing', 'nan', 'negative', 'notAnObject']) {
-      expect(store.backing.has(holdKey(id))).toBe(false);
-    }
-    // Consumed, so the migration completes rather than retrying every boot.
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(false);
-    expect(store.backing.get(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED)).toBe(true);
-  });
-
-  it('migrates a genuinely empty blob rather than stalling forever', () => {
-    const store = fakeStore({ [EXTERNAL_OFF_HOLDS]: blob([]) });
-    migrateExternalOffHoldsToPerKey(store);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(false);
-    expect(store.backing.get(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED)).toBe(true);
-  });
-
-  it('leaves the blob for the next boot when a copy write throws', () => {
-    const store = fakeStore({ [EXTERNAL_OFF_HOLDS]: blob(['a']) });
-    const throwing: ExternalOffHoldSettingsStore = {
-      ...store,
-      set: (key) => { if (key === holdKey('a')) throw new Error('nope'); },
-    };
-    migrateExternalOffHoldsToPerKey(throwing);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(true);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED)).toBe(false);
-  });
-
-  it('hands a migrated hold to the policy', () => {
-    const store = fakeStore({ [EXTERNAL_OFF_HOLDS]: blob(['a']) });
-    migrateExternalOffHoldsToPerKey(store);
-    expect(build(store).isHeld('a')).toBe(true);
-  });
-});
-
-describe('external-off hold — the store must be migrated before it can be read', () => {
-  it('answers a legacy hold even when the boot migration deferred', () => {
-    // The migration returns silently when the marker read fails. A policy that
-    // then read only per-device keys would report an upgrading owner's hold as
-    // absent for the rest of the boot, and the next plan would resume the
-    // device they left off.
-    const store = fakeStore({
-      [EXTERNAL_OFF_HOLDS]: { version: 1, entriesByDeviceId: { a: { sinceMs: 500 } } },
-    });
-    const failingMarker = { current: true };
-    const flaky: ExternalOffHoldSettingsStore = {
-      ...store,
-      get: (key) => {
-        if (failingMarker.current && key === EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED) {
-          throw new Error('settings unavailable');
-        }
-        return store.get(key);
-      },
-    };
-    const policy = build(flaky);
-    // Boot-time migration deferred, so nothing was copied yet.
-    expect(store.backing.has(holdKey('a'))).toBe(false);
-    // The SDK recovers mid-boot: the next read heals it rather than waiting for
-    // a restart.
-    failingMarker.current = false;
-    expect(policy.isHeld('a')).toBe(true);
-    expect(store.backing.has(EXTERNAL_OFF_HOLDS)).toBe(false);
   });
 });
 
@@ -583,7 +424,6 @@ describe('external-off hold policy — only a stored hold keeps a released devic
 describe('observed-on hold sweep', () => {
   it('lists holds once and clears only the affirmative held device', () => {
     const store = fakeStore({
-      [EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED]: true,
       [holdKey('a')]: true,
       [holdKey('b')]: true,
     });
@@ -595,14 +435,14 @@ describe('observed-on hold sweep', () => {
 
     expect(policy.releaseObservedOnHolds(select)).toEqual(['a']);
     expect(select).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
-    expect(get).toHaveBeenCalledExactlyOnceWith(EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED);
+    expect(get).not.toHaveBeenCalled();
     expect(getKeys).toHaveBeenCalledTimes(1);
     expect(unset).toHaveBeenCalledExactlyOnceWith(holdKey('a'));
     expect(store.backing.has(holdKey('b'))).toBe(true);
   });
 
   it('tries again for an observed-on hold whose de-opt unset failed', () => {
-    const store = fakeStore({ [EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED]: true, [holdKey('a')]: true });
+    const store = fakeStore({ [holdKey('a')]: true });
     const readOptIn = vi.fn(() => optedIn({ a: true }));
     const policy = build(store, readOptIn);
     readOptIn.mockReturnValue(optedIn({}));
@@ -616,7 +456,7 @@ describe('observed-on hold sweep', () => {
   });
 
   it('runs its selector once and releases known on devices during an unreadable list', () => {
-    const store = fakeStore({ [EXTERNAL_OFF_HOLDS_PERKEY_MIGRATED]: true, [holdKey('a')]: true });
+    const store = fakeStore({ [holdKey('a')]: true });
     const policy = build(store);
     store.failKeys.current = true;
     const select = vi.fn(() => ['a']);
