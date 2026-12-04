@@ -2,7 +2,9 @@
 // no re-send while one is in flight, the verification lifecycle that keeps a
 // battery that does not follow (or follows backwards) from earning credit, and
 // the hand-back. The verdicts land in the real `BatteryVerificationLedger`.
-import { BatteryExecutor, KEEP_ALIVE_RETRY_MS, VERIFICATION_MAX_WAIT_MS } from '../../lib/executor/batteryExecutor';
+import {
+  BatteryExecutor, KEEP_ALIVE_RETRY_MS, VERIFICATION_MAX_WAIT_MS, VERIFICATION_RESPONSE_WAIT_MS,
+} from '../../lib/executor/batteryExecutor';
 import type { StorageDecidedDevice } from '../../lib/planContract/storageDecision';
 import { BatteryVerificationLedger, DELIVERY_CEILING_TTL_MS } from '../../lib/battery/batteryVerification';
 import type {
@@ -305,12 +307,13 @@ describe('battery storage lane', () => {
   });
 
   it('bounds an unresponsive battery even when replacement decisions keep arriving', async () => {
-    const { send, tick, owner } = buildLane();
-    await send(-1500, 0);
-    await send(-2000, 120_000);
-    await send(-2500, 240_000);
-    tick(4000, VERIFICATION_MAX_WAIT_MS);
-    expect(owner.readControl(BATTERY)).toMatchObject({ verdict: 'not_responding' });
+    const { send, read, verdict } = buildLane();
+    for (const afterMs of [0, 60_000, 120_000, 180_000, 240_000]) await send(-1500 - afterMs / 240, afterMs);
+    // Its answer to the last one, dated after the answer wait, shows it never moved.
+    read(0, 4000, 240_000 + VERIFICATION_RESPONSE_WAIT_MS);
+    expect(verdict()).toBe('unverified');
+    read(0, 4000, VERIFICATION_MAX_WAIT_MS + 10_000);
+    expect(verdict()).toBe('not_responding');
   });
 
   it('does not expire a new settling window after earlier replacements made progress', async () => {
@@ -383,14 +386,38 @@ describe('battery storage lane', () => {
     expect(ledger.read(BATTERY, RANGE, Date.now() + 15 * 60_000).verdict).toBe('reprobing');
   });
 
-  it('calls a battery that never reports again not responding only after the longest wait', async () => {
-    const { send, tick, verdict } = buildLane();
+  it('gives no verdict to a battery that reports nothing new, however long it waits', async () => {
+    // Homey dates a report only when its value changes, and a battery may report every few minutes.
+    const { send, tick, verdict, apply } = buildLane();
     await send(-1500, 0);
 
-    tick(4000, VERIFICATION_MAX_WAIT_MS - 10_000);
-    expect(verdict()).toBe('unverified');
     tick(4000, VERIFICATION_MAX_WAIT_MS);
-    expect(verdict()).toBe('not_responding');
+    tick(4000, 2 * VERIFICATION_MAX_WAIT_MS);
+    expect(verdict()).toBe('unverified');
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirms a setpoint the battery already shows without a newer report', async () => {
+    const { send, read, tick, verdict } = buildLane();
+    read(-1500, 2500, -30_000);
+    await send(-1500, 0);
+    tick(2500, 5_000);
+    expect(verdict()).toBe('responding');
+  });
+
+  it('judges a setpoint only on a report dated after the answer wait', async () => {
+    const { send, read, tick, verdict, ledger } = buildLane();
+    const before = ledger.read(BATTERY, RANGE, Date.now());
+    await send(-2500, 0);
+    // A report seconds after the write may predate the battery's response.
+    read(-800, 3200, 5_000);
+    tick(3200, CONTROL_COMMAND_CONFIRMATION_MS + 10_000);
+    expect(verdict()).toBe('unverified');
+    expect(ledger.read(BATTERY, RANGE, Date.now()).deliveryCeilingW).toBe(before.deliveryCeilingW);
+    // Its answer stops short: that is where it plateaus.
+    read(-1600, 2400, CONTROL_COMMAND_CONFIRMATION_MS + 20_000);
+    expect(verdict()).toBe('responding');
+    expect(ledger.read(BATTERY, RANGE, Date.now()).deliveryCeilingW).toBe(1600);
   });
 
   it('judges a refused write like an unanswered setpoint instead of resending it every rebuild', async () => {
