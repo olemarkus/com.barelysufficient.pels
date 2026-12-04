@@ -1288,20 +1288,21 @@ describe('state-of-charge shadow', () => {
     // The consumer writes only when it actually moves.
     // No stops banked yet, so no charge limit rides with the level.
     expect(h.adopted).toContainEqual(
-      { chargerId: 'charger-1', carId: 'car-1', socPct: 74, socAtMs: readingAt, chargeLimitPct: null },
+      { chargerId: 'charger-1', carId: 'car-1', socPct: 74, socAtMs: readingAt, configuredChargeLimitPct: null },
     );
   });
 
-  it('offers the car\'s qualified charge limit with its level', () => {
-    // Two agreeing stops qualify the limit; from then on it rides with every
-    // reading this car lends its charger, which is how a smart task learns it.
+  it('never lends a charge limit inferred from the car\'s own stops', () => {
+    // Two agreeing stops qualify a limit for explaining a stop, but a smart task
+    // plans to the limit it is lent, and only a limit the car app reports follows
+    // the owner raising it in the car.
     h.snapshot = {
       ...h.snapshot,
       cars: { 'car-1': { stopSocPct: [70, 70], lastObservedAtMs: 1 } },
     };
     seedDisconnected(h, 0);
     plugIn(h, 10_000, 55);
-    expect(h.adopted.at(-1)).toMatchObject({ carId: 'car-1', socPct: 55, chargeLimitPct: 70 });
+    expect(h.adopted.at(-1)).toMatchObject({ carId: 'car-1', socPct: 55, configuredChargeLimitPct: null });
   });
 
   it('offers nothing for a car with no session', () => {

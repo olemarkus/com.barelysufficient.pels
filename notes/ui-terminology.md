@@ -1533,25 +1533,21 @@ charger cannot deliver within the published prices. Unplugged, or once a level a
 surfaces offer the battery target again. The picker still lists and draws it as an EV charger. The
 Flow cards name their own goal and are unaffected.
 
-### A smart task held below its target by the car's own charge limit
+### A smart task capped below its target by the car's own charge limit
 
-An EV task whose car's own charge limit sits below the task's target keeps the owner's target: the
-car's limit only explains why delivery stops short, and the surfaces suggest raising it. As soon as
-PELS knows the limit is below the target (`resolveReportedCarChargeLimit`: `limitValue <
-targetValue`, the same rule for status and copy) the task reads **`At risk`**, or keeps **`Cannot
-finish`** (owner decision): "On track" promises the target, and the car will stop short of it.
-Every surface names the **car's own limit** as the cause, since the setting that would change it
-lives in the car, never PELS or the charger, unless the daily budget is the cause and the car has
-not reached its limit yet (see the precedence under "Live causes"):
+An EV task whose car's own charge limit sits below the task's target plans to that limit and is met
+there (owner decision 2026-12-04). The car's limit is information about the plan, not a cause
+holding the task back, so it never downgrades the status: before the car gets there the plan's own
+verdict stands, and once it has stopped there the task is **`Satisfied`**. The surfaces show the
+limit wherever the task has a plan (`resolveReportedCarChargeLimit`: `limitValue < targetValue`),
+so a task done at 70 % under an 80 % target does not read as a mistake:
 
 | Surface | Copy |
 |---|---|
-| Detail hero reason line, before the car gets there | `Your car stops at its own charge limit of 70%, below this smart task’s 80% target. Raise the car’s charge limit to allow this task to reach its target.` |
-| Detail hero reason line, once the car stopped there | `Your car stopped at its own charge limit of 70%, below this smart task’s 80% target. Raise the car’s charge limit to let it continue.` |
-| Widget why-line | `Your car stops at its own charge limit of 70%, below the 80% target.` (`stopped` once the car stopped there) |
-| Widget recourse | `Raise the car’s charge limit to reach the target.` |
+| Detail hero reason line, before the car gets there | `Your car stops at its own charge limit of 70%, below this smart task’s 80% target. PELS charges it to 70%.` |
+| Detail hero reason line, once the car stopped there | `Your car stopped at its own charge limit of 70%, below this smart task’s 80% target. The task is done.` |
 | Smart-task list card, beside `Target 80%` | `Car stops at 70%` / `Car stopped at its limit of 70%` |
-| Past-task sentence (`met-at-car-limit`, legacy rows only) | `Your car stopped at its own charge limit of 70 %, below this smart task's 80 % target. PELS counted the run as done.` |
+| Past-task sentence (`met-at-car-limit`) | `Your car stopped at its own charge limit of 70 %, below this smart task's 80 % target. PELS counted the run as done.` |
 
 The health verdict comes from `resolveEffectivePlanStatus`; the list, widget and detail also
 apply the session-pause presentation. Once the car has REACHED its limit it applies ahead of `Paused —
@@ -1560,21 +1556,20 @@ in, and telling that owner to plug in would be wrong. A car unplugged on its way
 reads `Paused — unplugged` on the list, widget and detail page, including after a schedule was
 committed. The detail uses the unplugged hero instead of a retained car-limit reason; the
 committed schedule and car-limit observation stay retained for reconnection. The Flow status
-condition and trigger follow the same rule: for that car they report the plan's own status, not
-`At risk`.
+condition and trigger follow the same rule.
 Durable exclusions (`Paused — not managed`, a separate meter) and a pending plan outrank it. The
-list card's car line shows only beside `At risk` / `Cannot finish`, never beside a pending, paused,
-unavailable or satisfied chip. With no current reading after a reached car limit the detail page
-still shows the `At risk` chip, with the list card's car line as its headline in place of `Waiting for
+list card's car line shows beside `On track`, `At risk`, `Cannot finish` and `Satisfied`, never
+beside a pending, paused or unavailable chip; a confirmed device-side cause takes the line on an
+at-risk or cannot-finish card. With no current reading after a reached car limit the detail page
+shows the `Satisfied` chip, with the list card's car line as its headline in place of `Waiting for
 the first state-of-charge reading` and the car-limit line as its body; only the progress content is
 left out. A car unplugged before it reached its limit is just unplugged on every surface, the Flow
-status cards included: the limit the recorder keeps while the charger reports no level does not
-make it `At risk` (`resolveReportedCarChargeLimit`).
-The hero offers no settings button: the fix is in the car. Progress
-on the detail page counts to the owner's target (`now 70% of 80% target`). A run that ends there is
-missed, with the car's limit as its cause and no recourse button; `met-at-car-limit` survives only
-for runs archived before this rule. The words come from `smartTaskCopy/shortfallCauses.ts` /
-`deferredPlanHistoryPostmortem.ts`.
+status cards included (`resolveReportedCarChargeLimit`).
+The hero offers no settings button. Progress on the detail page counts to the owner's target
+(`now 70% of 80% target`). A run that ends at the limit is met, archived with `metReason:
+'observed_limit'` and the past-task sentence above. Runs archived between 2026-10-04 and this
+rule ended missed with the car's limit as their cause, and keep that outcome. The words come from
+`smartTaskCopy/shortfallCauses.ts` / `deferredPlanHistoryPostmortem.ts`.
 
 ### Tentatively met energy tasks
 
@@ -1605,16 +1600,13 @@ the device or in the car.
 
 | Cause (reason code) | Widget why-line | List card line | Hero reason line | Widget recourse |
 |---|---|---|---|---|
-| Car's known charge limit below the target | see the section above | see above | see above | `Raise the car’s charge limit to reach the target.` |
 | Car stopped at its own limit, value unknown (`objective_device_limit`) | `Your car stopped at its own charge limit.` | `Car stopped at its own limit` | `Your car stopped at its own charge limit, below this smart task’s target. Raise the car’s charge limit to let it continue.` | `Raise the car’s charge limit to reach the target.` |
 | Car delaying charging (`objective_device_schedule`) | `Your car is delaying charging on its own schedule.` | `Car is delaying charging` | `Your car is delaying charging, for example on its own charging schedule or smart charging. Turn that off in the car so PELS can charge it before the deadline.` | `Turn off the car’s own charging schedule or smart charging.` |
 | Device took no power through 15 minutes of permitted delivery (`objective_not_accepting_energy`) | `Device stopped taking power.` | `Device stopped taking power` | `The device stopped taking power while PELS allowed it to run. Check the device. For example, a water heater stops heating when it reaches its set temperature.` | none |
 
-Precedence: the off action first, then the car stopped at its limit, then the confirmed device-side
-stops, then a car limit the car has not reached yet. That last one yields to a daily-budget cause:
-while the car is still charging toward its limit, today's budget is what holds the task back, so the
-surfaces explain the budget (with `Open Budget` where it applies) rather than ask for a higher car
-limit that would not finish the task. List card lines carry no final period, like the other short
+Precedence: the off action first, then the car stopped at an unknown limit, then the confirmed
+device-side stops. A car's known charge limit is not a live cause: the task plans to it (see the
+section above). List card lines carry no final period, like the other short
 lines beside the target; with no current reading the same line is the detail card's headline. The car rows come only from the EV car link,
 whatever the task's kind; the not-accepting row is device-neutral and never says *charge*. PELS's
 own decisions never downgrade a status: limiting for the peak demand target, the daily budget or a

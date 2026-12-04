@@ -8,7 +8,6 @@ import type { ObservedDeviceState } from '../../../contracts/src/types.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { deadlineLabels } from '../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
 import {
-  resolveReportedCarChargeLimit,
   resolveSmartTaskListStatus,
   SMART_TASK_LIST_STATUS_LABELS,
 } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
@@ -136,9 +135,7 @@ const resolveTaskStatus = (
   if ((status === 'at_risk' || status === 'cannot_meet') && plan.latest !== null) {
     const labels = deadlineLabels(objective.kind, plan.progressDirection ?? 'unknown');
     const budgetRole = resolveSmartTaskBudgetRole(plan.latest);
-    const liveCause = resolveSmartTaskLiveCause(
-      plan.diagnosticReasonCode, resolveReportedCarChargeLimit(plan), budgetRole,
-    );
+    const liveCause = resolveSmartTaskLiveCause(plan.diagnosticReasonCode);
     const forecastState = status === 'at_risk' ? 'at_risk' : 'not_met';
     const body = resolveCannotMeetMeta(labels, status, budgetRole, liveCause, plan.latest.floorShortfallCause);
     return {

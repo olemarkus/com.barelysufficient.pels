@@ -100,9 +100,14 @@ describe('task completion evidence', () => {
     expect(mergeRecord(accepted, unavailable, 120_000, undefined).satisfied).toBe(true);
   });
 
-  it('never accepts a lower reachable EV limit as requested-target completion', () => {
-    const limited = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 70, trajectory: { kind: 'resolved', status: 'satisfied' } });
-    expect(startRecord(limited, 0, undefined)!.satisfied).toBe(false);
+  it('records a run met at the car\'s lower charge limit, keeping the requested target', () => {
+    const atLimit = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 70,
+      completion: { kind: 'car_limit_reached' } });
+    const started = startRecord(atLimit, 0, undefined)!;
+    expect(started).toMatchObject({ satisfied: true, metReason: 'observed_limit', targetValue: 80 });
+    const charging = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 60 });
+    const merged = mergeRecord(startRecord(charging, 0, undefined)!, atLimit, 60_000, undefined);
+    expect(merged).toMatchObject({ satisfied: true, metAtMs: 60_000, metReason: 'observed_limit', finalProgressValue: 70 });
   });
 });
 
@@ -114,6 +119,27 @@ describe('operational task completion', () => {
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
     expect(resolveTaskCompletion({ currentValue: 20, requestedTarget: 22,
       direction: 'decreasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
+  });
+
+  it('meets an EV task at its car\'s lower charge limit, and reaching the target still counts as reached', () => {
+    expect(resolveTaskCompletion({ currentValue: 69, requestedTarget: 80, carLimitPercent: 70,
+      direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'unmet' });
+    expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80, carLimitPercent: 70,
+      direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'car_limit_reached' });
+    expect(resolveTaskCompletion({ currentValue: 85, requestedTarget: 80, carLimitPercent: 70,
+      direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
+  });
+
+  it('settles the evaluation and live completion as met at the car\'s limit', () => {
+    const objective = { enabled: true, kind: 'ev_soc' as const, enforcement: 'soft' as const,
+      targetPercent: 80, deadlineAtMs: 3_600_000 };
+    const evaluation = buildUnallocatedTaskEvaluation('ev', objective, {
+      reasonCode: null, remainingUnits: 0, currentValue: 70, carLimitPercent: 70, progressDirection: 'increasing',
+    });
+    expect(evaluation).toMatchObject({ requestedTarget: 80, completion: { kind: 'car_limit_reached' } });
+    const report = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, evaluation });
+    expect(resolveLiveCompletion(report)).toEqual({ kind: 'satisfied' });
+    expect(reportTaskCompletionDiagnostic(report).trajectory).toEqual({ kind: 'resolved', status: 'satisfied' });
   });
 
   it('accepts only eligible observer evidence covering the requested target', () => {

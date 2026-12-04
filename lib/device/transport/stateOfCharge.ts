@@ -182,7 +182,7 @@ export function updateStateOfChargeFromCarObservation(
   percent: number,
   observedAtMs: number,
   carId: string,
-  chargeLimitPct: number | null,
+  configuredChargeLimitPct: number | null,
 ): boolean {
   if (snapshot.deviceClass !== 'evcharger') return false;
   const normalized = normalizeStateOfChargePercent(percent);
@@ -193,7 +193,7 @@ export function updateStateOfChargeFromCarObservation(
     percent: normalized,
     observedAtMs,
     capabilityId: EV_SOC_CAPABILITY_ID,
-    source: { kind: 'car', carId, chargeLimitPercent: chargeLimitPct },
+    source: { kind: 'car', carId, chargeLimitPercent: configuredChargeLimitPct },
   });
   return hasCarStateOfChargeChanged(previous, stored, carId);
 }

@@ -52,10 +52,13 @@ import type { DeliveredEnergyReader } from './energyDelivery';
 // places it in its kind's column. A resolved read always has one; an
 // unresolved read has one only when the axis still knows it (an energy task
 // paused on its session still knows what it has delivered).
+// `carLimitPercent` is set only on an EV task whose car's own charge limit sits
+// below the requested target: the task plans to that limit and is met there.
 export type DeferredObjectiveProgressResolution = {
   remainingUnits: number;
   progressDirection: ObjectiveProgressDirection;
   currentValue: number;
+  carLimitPercent?: number;
   reasonCode: null;
 } | {
   remainingUnits: 0;
@@ -127,9 +130,12 @@ const hasUsableTemperatureProgress = (params: {
 };
 
 /**
- * Reporting-only car ceiling in the task's unit. Scheduling, energy sizing and
- * completion always use the requested target; this value explains a lower
- * device-owned charge limit without changing the task's obligation.
+ * The target this task can reach, in the task's own unit: the requested target,
+ * capped by the car's own charge limit when an EV task's car stops below it. A
+ * car that stops at 70 % cannot be charged to 80 % by any plan, so energy is
+ * sized to 70 % and the task is met there. The limit is the one the device
+ * layer resolved for the car (its configured limit, else its repeated stops)
+ * and lends with the car's level (`carChargeLimitPercent`).
  */
 export const resolveReachableTargetValue = (
   objective: DeferredObjectiveSettingsEntry,
@@ -194,7 +200,8 @@ export const resolveObjectiveProgress = (
         reasonCode: progress.reasonCode,
       };
     }
-    const remainingUnits = Math.max(0, objective.targetPercent - progress.currentPercent);
+    const reachableTarget = resolveReachableTargetValue(objective, device);
+    const remainingUnits = Math.max(0, reachableTarget - progress.currentPercent);
     // A bare-connected charger (`plugged_in`) no longer blocks the objective. The
     // block rested on "PELS cannot drive the charger toward the target", and that
     // is false: `plugged_in` is commandable, and on prod 2026-07-26 PELS started a
@@ -217,6 +224,7 @@ export const resolveObjectiveProgress = (
       remainingUnits,
       progressDirection,
       currentValue: progress.currentPercent,
+      ...(reachableTarget < objective.targetPercent ? { carLimitPercent: reachableTarget } : {}),
       reasonCode: null,
     };
   }

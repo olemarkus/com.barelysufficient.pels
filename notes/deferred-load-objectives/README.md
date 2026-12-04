@@ -1044,17 +1044,22 @@ What happens after the deadline depends on the per-device Power-limit control se
 
 ### The car's own charge limit
 
-The requested target remains the completion obligation. A car with a confirmed limit of
-70 % leaves an 80 % task unmet, even when PELS permits settled charging and there is headroom.
-The device owner qualifies observed limits and publishes them with the car's known level;
-`resolveReachableTargetValue` carries that reporting constraint separately from the requested
-target; allocation still covers the full requested target. No new run completes with `observed_limit`; historical results retain their original
-outcome when migrated.
+An EV task whose car's configured charge limit sits below its target plans to that limit
+and is met there (owner decision 2026-12-04). A car limited to 70 % sizes an 80 % task
+for 70 % (`resolveReachableTargetValue`, `diagnosticProgress.ts`), and the task completes
+as `car_limit_reached` (`taskCompletion.ts`), archived as met with `metReason:
+'observed_limit'` and the requested target kept as its target. The limit comes from the
+car's Homey app, through the car link or a car that is its own charger. A limit inferred
+from the car's own stops never reaches the task: once met, a task holds the charger off
+until the deadline, so a stale inferred limit could never be disproved. A stop at an
+inferred limit still explains a miss (`device_limit`).
+
+The planner re-sizes the task from the current limit every cycle and keeps committed hours,
+so raising the limit in the car reopens a met task and books the extra energy. Runs archived
+between 2026-10-04 and this rule ended missed at the car's limit and keep that outcome.
 
 Delivery evidence names the device limit or confirmed non-delivery, rather than inferring
-capacity pressure from missing energy. A changed limit updates reporting on
-the next lifecycle tick without replacing committed hours or milestones. The car remains able to resume
-charging when its limit is raised; it is never paused merely because a lower limit was reached.
+capacity pressure from missing energy.
 See [delivery evidence and attribution](../smart-task-miss-attribution.md).
 
 ## Energy Calculation
@@ -1066,7 +1071,7 @@ energyNeededKwh = Math.max(0, kWhPerUnit.mean * remainingUnits);
 ```
 
 where `remainingUnits` is the temperature gap in the device's progress direction for thermal or
-`(targetPercent - currentPercent)` for EV. The `kWhPerUnit` value comes from the learned
+`(min(targetPercent, configured car limit) - currentPercent)` for EV. The `kWhPerUnit` value comes from the learned
 profile (for EV, the car's own where PELS knows the car, see "EV rate per car"), or for EV from
 the conservative bootstrap (`BOOTSTRAP_EV_SOC_KWH_PER_PERCENT = 1.0`) until learning matures. Source: `lib/objectives/deferredObjectives/profileEnergyResolution.ts`.
 

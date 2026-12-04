@@ -23,7 +23,8 @@ import {
   type DeadlinePlanUnavailableReason,
 } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import {
-  resolveSmartTaskBudgetRole,
+  formatSmartTaskCarLimitListLine,
+  formatSmartTaskCarLimitReason,
   resolveSmartTaskLiveCause,
 } from '../../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
 import { buildPlanInputs } from './deadlinePlanInputs.ts';
@@ -188,15 +189,26 @@ const resolveDirectionUnavailable = (
 // No current reading (a charger that ended the session at the car's limit takes
 // the car's level with it): progress-dependent content, the trajectory and the
 // delivered-so-far line, has nothing to stand on. The task's status does not
-// depend on it, so the shared effective status and live cause still apply.
+// depend on it, so the shared effective status and live cause still apply. With
+// no live cause, a car that stopped at its known limit heads the card: the task
+// is done there, and "waiting for a reading" would contradict it.
+const resolveNoReadingExplanation = (
+  activePlan: ResolvedDeferredObjectiveActivePlanV1,
+): { headline: string; body: string } | null => {
+  const liveCause = resolveSmartTaskLiveCause(activePlan.diagnosticReasonCode);
+  if (liveCause !== null) return { headline: liveCause.listLine, body: liveCause.reason };
+  const carChargeLimit = resolveReportedCarChargeLimit(activePlan);
+  return carChargeLimit?.reached === true
+    ? { headline: formatSmartTaskCarLimitListLine(carChargeLimit), body: formatSmartTaskCarLimitReason(carChargeLimit) }
+    : null;
+};
+
 const resolveNoReadingResult = (
   objectiveKind: DeferredObjectiveSettingsEntry['kind'],
   activePlan: ResolvedDeferredObjectiveActivePlanV1,
   latest: NonNullable<ResolvedDeferredObjectiveActivePlanV1['latest']>,
 ): ObjectivePayloadResult => {
-  const liveCause = resolveSmartTaskLiveCause(
-    activePlan.diagnosticReasonCode, resolveReportedCarChargeLimit(activePlan), resolveSmartTaskBudgetRole(latest),
-  );
+  const explanation = resolveNoReadingExplanation(activePlan);
   const statusChip = resolveHeroStatusChip({
     labels: deadlineLabels(objectiveKind, activePlan.progressDirection),
     planStatus: resolveEffectivePlanStatus(latest.planStatus, activePlan),
@@ -204,8 +216,7 @@ const resolveNoReadingResult = (
   return {
     kind: 'unavailable',
     reason: 'no_current_reading',
-    // The live cause's short line heads the card and its reason line explains it.
-    ...(liveCause === null ? {} : { headline: liveCause.listLine, body: liveCause.reason }),
+    ...(explanation ?? {}),
     ...(statusChip === null ? {} : { statusChip }),
   };
 };

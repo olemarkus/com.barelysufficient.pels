@@ -88,6 +88,6 @@ describe('external-off hold — the retired objective_device_left_off code', () 
     expect(resolveEffectivePlanStatus('on_track', {
       liveCompletion: { kind: 'unavailable' }, targetValue: 55, diagnosticReasonCode: retired,
     })).toBe('on_track');
-    expect(resolveSmartTaskLiveCause(retired, null, 'none')).toBeNull();
+    expect(resolveSmartTaskLiveCause(retired)).toBeNull();
   });
 });

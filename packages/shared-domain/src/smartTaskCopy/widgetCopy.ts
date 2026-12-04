@@ -27,7 +27,6 @@ import {
   WHY_CANNOT_MEET_BUDGET_PARTIAL,
   WHY_CANNOT_MEET_DEVICE,
   type DeadlineBudgetRole,
-  type SmartTaskCarChargeLimit,
 } from './shortfallCauses';
 import { formatSmartTaskGoalValue } from './valueFormat';
 
@@ -119,18 +118,13 @@ export type SmartTaskWidgetDetailInput = {
   // `queued` "Cheaper hours start at HH:MM" line. Locale formatting lives in the
   // caller so shared-domain stays free of Intl.
   firstPlannedTimeLabel?: string | null;
-  // The plan's `carChargeLimit` and owner's target, when the car's own
-  // charge limit caps an EV task below its target.
-  carChargeLimit?: SmartTaskCarChargeLimit;
 };
 
-// A live cause (a confirmed device-side stop, the car's own limit) is its own
+// A live cause (a confirmed device-side stop by the device or the car) is its own
 // cause — neither the budget nor the clock — on an at-risk and a cannot-finish
 // row alike, matching the detail hero.
 const resolveLiveCauseCopy = (input: SmartTaskWidgetDetailInput): SmartTaskWidgetDetailCopy | null => {
-  const cause = resolveSmartTaskLiveCause(
-    input.diagnosticReasonCode, input.carChargeLimit ?? null, resolveSmartTaskBudgetRole(input),
-  );
+  const cause = resolveSmartTaskLiveCause(input.diagnosticReasonCode);
   return cause === null ? null : { whyLabel: cause.why, recourseHint: cause.recourseHint };
 };
 

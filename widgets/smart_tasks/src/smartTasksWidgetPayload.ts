@@ -67,7 +67,6 @@ import {
 import {
   RECOURSE_CANNOT_MEET_BUDGET,
   RECOURSE_CANNOT_MEET_DEVICE,
-  type SmartTaskCarChargeLimit,
 } from '../../../packages/shared-domain/src/smartTaskCopy/shortfallCauses';
 import {
   resolveSmartTaskWidgetDetailCopy,
@@ -267,10 +266,6 @@ type RowCopy = {
   recourseHint: string | null;
 };
 
-const withCarChargeLimit = (
-  cap: SmartTaskCarChargeLimit | null,
-): { carChargeLimit?: SmartTaskCarChargeLimit } => (cap === null ? {} : { carChargeLimit: cap });
-
 const resolveRowCopy = (
   plan: ResolvedDeferredObjectiveActivePlanV1,
   facts: SmartTaskRowFacts,
@@ -288,7 +283,6 @@ const resolveRowCopy = (
       ? { budgetContributedToShortfall: true as const }
       : {}),
     firstPlannedTimeLabel,
-    ...withCarChargeLimit(facts.carChargeLimit),
   });
   // Suppress the receipt-flavoured plan-meta line on a failing task: the
   // diagnosis ("why" + recourse) is what the distressed visitor came for, and

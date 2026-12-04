@@ -445,7 +445,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const original = recorder.getActivePlan('ev')!;
     expect(original.latest!.planStatus).toBe('on_track');
     expect(original.carChargeLimit).toEqual({ limitValue: 85, reached: true });
-    expect(effectivePlanStatusOf(original)).toBe('at_risk');
+    expect(effectivePlanStatusOf(original)).toBe('satisfied');
     onRevisionWritten.mockClear();
 
     recorder.observe([makeDiag({
@@ -459,7 +459,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const recovered = recorder.getActivePlan('ev')!;
     expect(recovered.latest).toBe(original.latest);
     expect(recovered.diagnosticReasonCode).toBeUndefined();
-    expect(effectivePlanStatusOf(recovered)).toBe('at_risk');
+    expect(effectivePlanStatusOf(recovered)).toBe('satisfied');
     expect(onRevisionWritten).not.toHaveBeenCalled();
   });
 
@@ -515,15 +515,14 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(clearedLimit.latest!.revision).toBe(1);
   });
 
-  // A target edit across the car's own limit (85 %) changes the reported status.
-  // The settle event must publish the status of the plan it just wrote, which
-  // carries the new target: the list, the hero and the Flow condition read that
-  // plan, and the next cycle's "previous" status comes from it too.
+  // A target edit across the car's own limit (85 %) moves the car-limit overlay
+  // with the written plan's target. The task plans to the limit, so the status
+  // stays the plan's own and no status change is published.
   it.each([
-    [80, 90, 'at_risk'],
-    [90, 80, 'on_track'],
-  ] as const)('publishes the reported status after a target edit from %s %% to %s %% across a car limit', (
-    fromTarget, toTarget, expected,
+    [80, 90, { limitValue: 85, reached: false }],
+    [90, 80, undefined],
+  ] as const)('carries the car limit with a target edit from %s %% to %s %%', (
+    fromTarget, toTarget, expectedLimit,
   ) => {
     const persist = buildPersistDeps();
     const events: DeferredObjectivePlanRevisionEvent[] = [];
@@ -539,27 +538,28 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     });
     recorder.observe([evDiagnostic(fromTarget)], HOUR_MS);
     const before = recorder.getActivePlansSnapshot().plansByDeviceId.ev!;
-    expect(effectivePlanStatusOf(before)).toBe(expected === 'at_risk' ? 'on_track' : 'at_risk');
+    expect(effectivePlanStatusOf(before)).toBe('on_track');
     events.length = 0;
 
     recorder.observe([evDiagnostic(toTarget)], HOUR_MS + 10 * 60_000);
     const after = recorder.getActivePlansSnapshot().plansByDeviceId.ev!;
     expect(after.targetValue).toBe(toTarget);
-    expect(effectivePlanStatusOf(after)).toBe(expected);
-    const statusEvents = events.filter((event) => event.eventType === 'revision_written');
-    expect(statusEvents.at(-1)?.effectivePlanStatus).toBe(expected);
+    expect(after.carChargeLimit).toEqual(expectedLimit);
+    expect(effectivePlanStatusOf(after)).toBe('on_track');
+    expect(events.filter((event) => event.eventType === 'revision_written'
+      && event.effectivePlanStatus !== 'on_track')).toEqual([]);
   });
 
   // Production routes an unplugged session through a horizon-less diagnostic,
   // so the recorder refreshes the committed plan on its no-revision path. A car
-  // unplugged before its own (lower) limit stops reporting that limit, and the
-  // "Smart task status changed" Flow must hear the change back; a car that
-  // reached its limit keeps it, and fires nothing.
+  // unplugged before its own (lower) limit stops reporting that limit and keeps
+  // the plan's status; a car that reached its limit keeps it, and stays done.
+  // Neither changes status, so the "Smart task status changed" Flow hears nothing.
   it.each([
-    [70, 'on_track', ['on_track']],
-    [85, 'at_risk', []],
-  ] as const)('announces the status change when a car at %s %% is unplugged below its 85 %% limit', (
-    percentAtUnplug, expected, published,
+    [70, 'on_track'],
+    [85, 'satisfied'],
+  ] as const)('keeps the status when a car at %s %% is unplugged below its 85 %% limit', (
+    percentAtUnplug, expected,
   ) => {
     const persist = buildPersistDeps();
     const events: DeferredObjectivePlanRevisionEvent[] = [];
@@ -575,7 +575,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       ...ev, currentPercent: percentAtUnplug, currentValue: percentAtUnplug,
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5, { plannedAdmissionPowerKw: 3 })]),
     })], HOUR_MS);
-    expect(effectivePlanStatusOf(recorder.getActivePlansSnapshot().plansByDeviceId.ev!)).toBe('at_risk');
+    expect(effectivePlanStatusOf(recorder.getActivePlansSnapshot().plansByDeviceId.ev!)).toBe(expected);
     events.length = 0;
 
     // The charger reports no level once unplugged.
@@ -586,7 +586,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(unplugged.diagnosticReasonCode).toBe('objective_invalid_session');
     expect(effectivePlanStatusOf(unplugged)).toBe(expected);
     expect(events.filter((event) => event.eventType === 'revision_written')
-      .map((event) => event.effectivePlanStatus)).toEqual(published);
+      .map((event) => event.effectivePlanStatus)).toEqual([]);
   });
 
   it('persists a contributing budget verdict and restores it on the frozen horizon', () => {

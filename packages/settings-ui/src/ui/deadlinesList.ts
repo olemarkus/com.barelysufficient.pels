@@ -55,7 +55,7 @@ import {
 } from '../../../shared-domain/src/smartTaskCopy/permissionsCopy.ts';
 import {
   DEVICE_IDLE_LIST_LINE,
-  resolveSmartTaskBudgetRole,
+  formatSmartTaskCarLimitListLine,
   resolveSmartTaskLiveCause,
   type SmartTaskCarChargeLimit,
 } from '../../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
@@ -73,20 +73,27 @@ import {
 import { renderModePreparationPanel } from './views/ModePreparationPanel.tsx';
 import { mountDeyeDischargeHold } from './deyeDischargeHold.tsx';
 
-// The card's line beside the target: the same live cause the widget and the
-// detail hero name (stopped taking power, the car's own limit
-// or schedule), in its short form. Only on a card whose status that cause
-// explains, at risk or cannot finish: beside "Building plan…", a pause, an
-// unavailable or a satisfied chip, "Car stops at 70%" would contradict the chip.
+// The card's line beside the target. A live cause the widget and the detail
+// hero name (stopped taking power, the car stopped at an unknown limit or
+// delays charging), in its short form, only on a card whose status that cause
+// explains: at risk or cannot finish. Otherwise the car's known charge limit
+// below the target, which the task plans to, on a card with a plan to cap:
+// beside "Building plan…", a pause or an unavailable chip it would say nothing.
+const CAR_LIMIT_LINE_STATUSES: ReadonlySet<SmartTaskListStatusId> = new Set([
+  'queued', 'on_track', 'at_risk', 'cannot_meet', 'satisfied',
+]);
+
 const resolveListCauseLine = (
   statusId: SmartTaskListStatusId,
   plan: ResolvedDeferredObjectiveActivePlanV1,
   carChargeLimit: SmartTaskCarChargeLimit | null,
 ): string | null => {
   if (statusId === 'device_idle') return DEVICE_IDLE_LIST_LINE;
-  if (statusId !== 'at_risk' && statusId !== 'cannot_meet') return null;
-  const budgetRole = plan.latest === null ? 'none' : resolveSmartTaskBudgetRole(plan.latest);
-  return resolveSmartTaskLiveCause(plan.diagnosticReasonCode, carChargeLimit, budgetRole)?.listLine ?? null;
+  const liveCause = statusId === 'at_risk' || statusId === 'cannot_meet'
+    ? resolveSmartTaskLiveCause(plan.diagnosticReasonCode) : null;
+  if (liveCause !== null) return liveCause.listLine;
+  return carChargeLimit !== null && CAR_LIMIT_LINE_STATUSES.has(statusId)
+    ? formatSmartTaskCarLimitListLine(carChargeLimit) : null;
 };
 
 const buildCard = (

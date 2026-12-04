@@ -1,13 +1,14 @@
 // SDK-boundary e2e for an EV smart task capped at its car's own charge limit.
 //
-// WHAT THIS PROBES: an 80% task retains its requested target when the car's
-// own charger limit is 70%. The lower limit is a device constraint and cannot
-// turn an unmet requested target into a completed task.
+// WHAT THIS PROBES: an 80% task whose car's own charge limit is 70% plans to
+// 70% and is met there, keeping the requested 80% as its recorded target.
 //
 // HOW IT IS SIMULATED: through real Homey signals only. The car's limit is the
-// evidence the probe persists (`ev_car_link_state`: two stops at 70 %); the car
-// is ticked for the charger, links on a coincident plug-in, and lends its
-// battery level. Nothing inside PELS is mocked: the cap has to travel from the
+// one its Homey app reports (the Polestar app's charge-limit capability, 70 %);
+// two earlier stops at 75 % in the persisted probe state must not override it,
+// since a limit inferred from stops never reaches a smart task. The car is
+// ticked for the charger, links on a coincident plug-in, and lends its battery
+// level with the reported limit. Nothing inside PELS is mocked: the cap has to travel from the
 // probe through the transport, the observer and the plan device to the smart
 // task, and the outcome is read back through the settings-UI history endpoint.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +31,6 @@ import type { DeviceStateOfChargeSnapshot } from '../../packages/contracts/src/t
 
 const CAR_ID = 'polestar';
 const CHARGER_ID = 'elbillader';
-const CHARGING_PATH = `manager/devices/device/${CHARGER_ID}/capability/evcharger_charging`;
 const BOOT_MS = Date.UTC(2026, 8, 26, 0, 15, 0);
 const DEADLINE_MS = BOOT_MS + 3 * 60 * 60 * 1000;
 
@@ -70,8 +70,14 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     vi.useRealTimers();
   });
 
-  it('retains the requested target and records a miss when the car stops at its lower limit', async () => {
-    const car = new MockDevice(CAR_ID, 'Polestar 3', ['ev_charging_state', 'measure_battery'], 'car');
+  it('plans to the car\'s lower limit and records the run met there', async () => {
+    const car = new MockDevice(
+      CAR_ID, 'Polestar 3', ['ev_charging_state', 'measure_battery', 'target_polestarChargeLimit'], 'car',
+    );
+    car.setDriverIdentity({
+      ownerUri: 'homey:app:com.Coderax.Polestar', driverId: 'homey:app:com.Coderax.Polestar:vehicle',
+    });
+    await car.setCapabilityValue('target_polestarChargeLimit', 70);
     await car.setCapabilityValue('ev_charging_state', 'plugged_out');
     await car.setCapabilityValue('measure_battery', 53);
     const charger = new MockDevice(
@@ -96,12 +102,12 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     settings.set(CONTROLLABLE_DEVICES, { [CHARGER_ID]: true });
     settings.set('capacity_priorities', { Home: { [CHARGER_ID]: 1 } });
     settings.set(EV_CAR_ASSOCIATIONS, { [CHARGER_ID]: { carIds: [CAR_ID] } });
-    // Two earlier sessions where the car stopped on its own at 70 %, in the
+    // Two earlier sessions where the car stopped on its own at 75 %, in the
     // settings blob an upgrading install carries: boot imports it into the store.
     settings.set(EV_CAR_LINK_STATE, {
       version: 2,
       pairs: {},
-      cars: { [CAR_ID]: { stopSocPct: [70, 70], lastObservedAtMs: BOOT_MS - 60_000 } },
+      cars: { [CAR_ID]: { stopSocPct: [75, 75], lastObservedAtMs: BOOT_MS - 60_000 } },
       sessions: {},
     });
     settings.set(`deferred_objective.${CHARGER_ID}`, {
@@ -113,7 +119,6 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
         ? { items: [{ type: 'cumulative', id: 'meter-main', values: { W: 3_000 } }] }
         : originalGet(path)
     ));
-    const putSpy = vi.spyOn(mockHomeyInstance.api, 'put');
 
     const app = createApp();
     await app.onInit();
@@ -144,15 +149,12 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
       createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID],
     ).toMatchObject({ carChargeLimit: { limitValue: 70, reached: false } });
 
-    // The car reaches its limit. The requested 80% remains unmet, and PELS
-    // leaves charging available for the car to decide when it stops.
-    const writesBefore = putSpy.mock.calls.filter(([path]) => path === CHARGING_PATH).length;
+    // The car reaches its limit: the task is met there.
     await car.setCapabilityValue('measure_battery', 70);
     await pumpMinutes(10);
-    const pauses = putSpy.mock.calls
-      .slice(writesBefore)
-      .filter(([path, body]) => path === CHARGING_PATH && (body as { value?: unknown }).value === false);
-    expect(pauses).toEqual([]);
+    expect(
+      createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID],
+    ).toMatchObject({ carChargeLimit: { limitValue: 70, reached: true }, liveCompletion: { kind: 'satisfied' } });
 
     // The car stops, the charger ends the session; the deadline passes.
     await car.setCapabilityValue('ev_charging_state', 'plugged_in');
@@ -163,7 +165,7 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
 
     const history = await api.ui_deferred_objective_history({ homey: mockHomeyInstance as never });
     expect(history.entriesByDeviceId[CHARGER_ID]).toEqual([
-      expect.objectContaining({ outcome: 'missed', targetValue: 80, finalProgressValue: 70 }),
+      expect.objectContaining({ outcome: 'met', metReason: 'observed_limit', targetValue: 80, finalProgressValue: 70 }),
     ]);
     expect(JSON.stringify(history.entriesByDeviceId[CHARGER_ID][0].deliveryExplanation)).not.toContain('capacity_limited');
   });

@@ -347,7 +347,12 @@ export type DeviceStateOfChargeSnapshot = {
              * (`lib/objectives/profileLadder.ts`).
              */
             carId: string | null;
-            /** The connected car's configured or inferred charge limit. */
+            /**
+             * The connected car's charge limit as its Homey app reports it (a car
+             * linked to the charger, or a car that is its own charger). A smart task
+             * plans to it when it is below the target. A limit inferred from the
+             * car's own stops is never here.
+             */
             carChargeLimitPercent?: number;
         }
         | { kind: 'unavailable'; reasonCode: EvSocUnavailableReason };
@@ -414,8 +419,8 @@ export type DeviceStateOfChargeSnapshot = {
         | { kind: 'charger'; nativeChargeLimit?: { percent: number; observedAtMs: number } }
         // `chargeLimitPercent` rides with the car's id because it is the car's:
         // kept here, every rebuild of `level` from `report` re-derives it, so the
-        // ceiling cannot drop out between two car readings. `null` while the
-        // car's stops qualify no limit.
+        // ceiling cannot drop out between two car readings. The limit the car's
+        // Homey app reports; `null` when it reports none.
         | { kind: 'car'; carId: string; chargeLimitPercent: number | null };
 };
 

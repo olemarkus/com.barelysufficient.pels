@@ -109,13 +109,10 @@ describe('Overview current smart-task status', () => {
     },
   );
 
-  it('preserves the reached-car-limit explanation instead of saying to plug in', () => {
-    const [row] = resolve(plan({
+  it('drops a task done at its car\'s limit instead of saying to plug in', () => {
+    expect(resolve(plan({
       diagnosticReasonCode: 'objective_invalid_session', carChargeLimit: { limitValue: 70, reached: true },
-    }));
-    expect(row.tone).toBe('warn');
-    expect(row.body).toContain('charge limit');
-    expect(row.body).not.toContain('Plug');
+    }))).toEqual([]);
   });
 
   it('explains an unplugged car and missing device data through the existing task copy', () => {

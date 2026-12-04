@@ -295,7 +295,8 @@ export const startRecord = (
   plan: DeferredObjectiveActivePlanV1 | undefined,
 ): InProgressRecord | null => {
   if (diag.deadlineAtMs === null) return null;
-  const currentlySatisfied = diag.evaluation.completion.kind === 'target_reached';
+  const metAtCarLimit = diag.evaluation.completion.kind === 'car_limit_reached';
+  const currentlySatisfied = metAtCarLimit || diag.evaluation.completion.kind === 'target_reached';
   const originalRevision = pickRevisionForOriginal(plan);
   const finalRevision = pickRevisionForFinal(plan);
   const originalSnapshot = originalRevision ? captureRevisionSnapshot(originalRevision, plan) : null;
@@ -321,7 +322,7 @@ export const startRecord = (
     usedDeadlineReserve: usesDeadlineReserve(diag),
     observedIntervals: [{ fromMs: nowMs, toMs: nowMs }],
     satisfied: currentlySatisfied,
-    metReason: null,
+    metReason: metAtCarLimit ? 'observed_limit' : null,
     // Seed `originalPlan` with the richer of `plan.original` / `plan.latest`
     // so a recorder picking up mid-run after the planner has already expanded
     // the schedule does not anchor on a stale first revision. Subsequent
@@ -504,6 +505,16 @@ const hasMovedSinceResumedStart = (
 };
 
 
+const resolveMetReason = (
+  acceptedNearTarget: boolean,
+  metAtCarLimit: boolean,
+  preserved: DeferredObjectivePlanMetReason | null,
+): DeferredObjectivePlanMetReason | null => {
+  if (acceptedNearTarget) return 'stalled';
+  if (metAtCarLimit) return 'observed_limit';
+  return preserved;
+};
+
 // The live completion owner retains near-target acceptance while the observer's
 // hysteresis evidence holds. A trusted exit reopens the run; unavailable progress
 // preserves the last accepted result until the owner can decide again.
@@ -520,7 +531,8 @@ const computeMergedMetState = (
 } => {
   const acceptedNearTarget = evaluation.completion.kind === 'accepted_near_target';
   const preserveAccepted = record.satisfied && evaluation.completion.kind === 'inactive';
-  const currentlySatisfied = acceptedNearTarget || preserveAccepted
+  const metAtCarLimit = evaluation.completion.kind === 'car_limit_reached';
+  const currentlySatisfied = acceptedNearTarget || preserveAccepted || metAtCarLimit
     || evaluation.completion.kind === 'target_reached';
   const preservedMetReason = preserveAccepted ? record.metReason : null;
   const preservePlateau = acceptedNearTarget && record.satisfied;
@@ -530,7 +542,7 @@ const computeMergedMetState = (
   return {
     satisfied: currentlySatisfied,
     metAtMs: currentlySatisfied ? (record.metAtMs ?? nowMs) : null,
-    metReason: acceptedNearTarget ? 'stalled' : preservedMetReason,
+    metReason: resolveMetReason(acceptedNearTarget, metAtCarLimit, preservedMetReason),
     finalProgressValue: preservePlateau ? record.finalProgressValue : currentValue,
     finalProgressDirection: preservePlateau ? record.finalProgressDirection : currentDirection,
   };

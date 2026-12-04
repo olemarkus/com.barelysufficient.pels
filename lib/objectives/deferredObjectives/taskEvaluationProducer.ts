@@ -34,6 +34,7 @@ export const buildUnallocatedTaskEvaluation = (
     ...inactive,
     progress: { kind: 'known', value: progress.currentValue, direction: progress.progressDirection },
     completion: resolveTaskCompletion({ currentValue: progress.currentValue, requestedTarget,
+      carLimitPercent: progress.carLimitPercent,
       direction: progress.progressDirection, thermalEvidence: { kind: 'none' } }),
   };
 };
