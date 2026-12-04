@@ -6,7 +6,11 @@ const WARN_AFTER_MS = 60_000;
 // Driven through the real tracker state, not a stub: the gate's whole job is to
 // report whether that latch holds a reading, and a hand-written double would be
 // free to drift from it.
-const buildGate = (tracker: PowerTrackerState, nowMs: () => number) => {
+const buildGate = (
+  tracker: PowerTrackerState,
+  nowMs: () => number,
+  source: 'homey_energy' | 'flow' = 'homey_energy',
+) => {
   const info = vi.fn();
   const warn = vi.fn();
   const gate = new PowerMeasurementGate({
@@ -15,7 +19,7 @@ const buildGate = (tracker: PowerTrackerState, nowMs: () => number) => {
     logger: () => ({ info, warn }) as never,
     warnAfterMs: WARN_AFTER_MS,
     nowMs,
-    getPowerSource: () => ({ state: 'resolved', value: 'homey_energy' }),
+    getPowerSource: () => ({ state: 'resolved', value: source }),
   });
   return { gate, info, warn };
 };
@@ -54,7 +58,7 @@ describe('PowerMeasurementGate', () => {
     const tracker: PowerTrackerState = { lastPowerW: 2400, lastTimestamp: 500 };
     let nowMs = 1000;
     let restored = true;
-    const { gate, info, warn } = buildGate(tracker, () => nowMs);
+    const { gate, info, warn } = buildGate(tracker, () => nowMs, 'flow');
     const silence = { isBlocked: () => false, shedPassOwedFor: () => null };
 
     expect(gate.isOpenForPlan(silence, () => restored)).toBe(false);
@@ -63,6 +67,7 @@ describe('PowerMeasurementGate', () => {
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({
       event: 'home_bundle_gated_no_power_sample',
       gatedForMs: WARN_AFTER_MS,
+      detail: expect.stringContaining('has not reported since startup'),
     }));
     expect(info).not.toHaveBeenCalled();
 

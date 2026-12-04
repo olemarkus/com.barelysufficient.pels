@@ -48,10 +48,10 @@ export type PowerMeasurementGateOptions = {
   nowMs: () => number;
   /**
    * The configured power source, so the warning names the right cause. Under
-   * `flow` a silent home means the flow never fired; under `homey_energy` it
-   * means the selected meter is not reporting. Asserting the flow cause for
-   * both is wrong for most homes, and this line is the only diagnostic an
-   * operator gets.
+   * `flow` a silent home means the flow has not reported since startup. Under
+   * `homey_energy` it means the selected meter is not reporting. Asserting the
+   * flow cause for both is wrong for most homes, and this line is the only
+   * diagnostic an operator gets.
    *
    * It is the CLASSIFIED read, not a raw settings value: an unset key is the
    * historical `flow` default, so a raw `settings.get(...) ?? null` would send
@@ -75,7 +75,7 @@ const resolveGatedCause = (read: ConfiguredPowerSourceRead): string => {
     return 'and the configured power source could not be read, so the cause is unclassified';
   }
   if (read.value === 'flow') {
-    return 'the flow that reports power usage to PELS has never fired';
+    return 'the flow that reports power usage to PELS has not reported since startup';
   }
   return 'the selected whole-home meter is not reporting';
 };
