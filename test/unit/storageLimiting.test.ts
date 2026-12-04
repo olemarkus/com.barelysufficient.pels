@@ -293,11 +293,19 @@ describe('an unconfirmed battery PELS already holds', () => {
 
 describe('the limit hold and its credit', () => {
   // A plan period that keeps its energy, so the limit alone asks for discharge.
-  const held = (device: PlanInputDevice & { storage: ObservedStorageInput },
-    levers: Record<string, StorageLeverState> = {}): StorageRelief => decideStorageRelief(
-    [{ ...device, storage: { ...device.storage, continuousPlan: { setpointW: 0, validUntilMs: NOW + 3_600_000, reason: 'hold_energy', storesSurplus: false } } }],
-    buildMeasuredPower({ drawKw: 6, headroomKw: -2 }), levers, NO_OFFERS, NOW, 0,
-  );
+  const held = (
+    device: PlanInputDevice & { storage: ObservedStorageInput },
+    levers: Record<string, StorageLeverState> = {},
+  ): StorageRelief => {
+    const keeping: PlanInputDevice & { storage: ObservedStorageInput } = {
+      ...device,
+      storage: {
+        ...device.storage,
+        continuousPlan: { setpointW: 0, validUntilMs: NOW + 3_600_000, reason: 'hold_energy', storesSurplus: false },
+      },
+    };
+    return decideStorageRelief([keeping], buildMeasuredPower({ drawKw: 6, headroomKw: -2 }), levers, NO_OFFERS, NOW, 0);
+  };
 
   it('turns the chosen setpoint into a limit hold with bounded relief', () => {
     const device = battery({ signedPowerW: 1000 });
