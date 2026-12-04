@@ -14,6 +14,7 @@ import type {
 import { storageSetpointToleranceW, type StorageReleaseReason } from '../../planContract/storageDecision';
 import type { StorageLeverState } from '../planState';
 import { hasStorageInput } from '../../ports/storagePlanInput';
+import { compareDeviceIdAsc } from '../planSort';
 
 export { hasStorageInput } from '../../ports/storagePlanInput';
 
@@ -43,6 +44,15 @@ export function hasStorageLeverInput<T extends object>(
 export const ownDischargeWOf = (storage: Pick<ObservedStorageInput, 'signedPowerW'>): number => (
   Math.max(0, -storage.signedPowerW)
 );
+
+/**
+ * The order ordinary holds take the house's draw in: by priority, then device
+ * ID, so each battery covers what the ones ranked above it leave, whatever
+ * order the batteries arrive in.
+ */
+export const compareHousePriority = (
+  left: { id: string; priority: number }, right: { id: string; priority: number },
+): number => left.priority - right.priority || compareDeviceIdAsc(left, right);
 
 /** A meter-following surface can use its discharge mode only within the full reported bound. */
 export function supportedDischargeCeilingW(storage: ObservedStorageInput): number {
