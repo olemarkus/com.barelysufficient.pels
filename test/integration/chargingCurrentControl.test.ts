@@ -95,13 +95,25 @@ test('a writable single charger routes built-in control once its installation is
   expect(control.routesBuiltIn('charger')).toBe(true);
 });
 
-test('a saved Flow choice reads as built-in control', async () => {
-  const { control, values } = fixture(zaptec(true));
-  values.set('charging_current_control', { charger: { method: 'flow', confirmation: 'single_charger' } });
-  expect(control.setup('charger')).toEqual(selected);
+test('a charger with no saved choice takes built-in control once a Flow scan finds no competing Flow', async () => {
+  const { control, access } = fixture(futurehome());
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
+  await access.save({ key: 'private-key' });
+  expect(control.setup('futurehome').method).toBe('built_in');
   // Taking over a charger nobody enabled built-in control for waits for a Flow scan without a competing Flow.
-  expect(control.routesBuiltIn('charger')).toBe(false);
+  expect(control.routesBuiltIn('futurehome')).toBe(false);
   control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
+  expect(control.routesBuiltIn('futurehome')).toBe(true);
+});
+
+test('a saved Flow choice stays a decline even when the Flow scan finds no current-setting Flow', async () => {
+  const { control, values } = fixture(zaptec(true));
+  const declined = { method: 'flow', confirmation: 'single_charger' } as const;
+  values.set('charging_current_control', { charger: declined });
+  control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
+  expect(control.setup('charger')).toEqual(declined);
+  expect(control.routesBuiltIn('charger')).toBe(false);
+  await control.save('charger', selected);
   expect(control.routesBuiltIn('charger')).toBe(true);
 });
 
@@ -116,18 +128,6 @@ test('a car without saved consent is not routed through built-in control', async
   expect(control.routesBuiltIn('tesla')).toBe(false);
   await control.save('tesla', { method: 'built_in', confirmation: 'vehicle' });
   expect(control.routesBuiltIn('tesla')).toBe(true);
-});
-
-test('a charger PELS set the current of falls back to its switch once its app makes current read-only', async () => {
-  const { control, inventory, values } = fixture(zaptec(true));
-  values.set('charging_current_control', { charger: { method: 'flow', confirmation: 'single_charger' } });
-  control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
-  inventory[0] = zaptec(false);
-  expect(control.unusedBuiltInControl('charger', undefined)).not.toBe('needs_app_update');
-  inventory[0] = zaptec(true);
-  await control.writeCurrent(zaptec(true), 10, vi.fn().mockResolvedValue(undefined));
-  inventory[0] = zaptec(false);
-  expect(control.unusedBuiltInControl('charger', undefined)).toBe('needs_app_update');
 });
 
 test.each([false, true])('native target power supersedes saved current control only with a usable ladder: %s', async (usable) => {
@@ -175,7 +175,7 @@ test('a saved read-only Zaptec built-in route routes nothing, asks for an app up
   expect(get).not.toHaveBeenCalledWith('manager/flow/flowcardaction');
   expect(control.setup('charger').method).toBe('built_in');
   await control.save('charger', { ...selected, method: 'flow' });
-  expect(control.setup('charger').method).toBe('built_in');
+  expect(control.setup('charger').method).toBe('flow');
   expect(control.withdrawsCurrentLadder(zaptec())).toBe(false);
 });
 
