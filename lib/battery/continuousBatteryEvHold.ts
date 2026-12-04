@@ -21,10 +21,11 @@ export class ContinuousBatteryEvHold {
   resolve(
     devices: PlanInputDevice[], booking: EvTaskBooking, evidence: EvChargingCycleEvidence, nowMs: number,
   ): EvBatteryStrategy {
-    const optedIn = this.optedInBatteries(devices);
+    const optedIn = this.optedInBatteries(devices, nowMs);
     const dischargeStopsForEv = new Map<string, ContinuousStoragePlan>();
     for (const [deviceId, plan] of optedIn) {
-      if (plan.setpointW < 0 && plan.validUntilMs > nowMs) dischargeStopsForEv.set(deviceId, plan);
+      if (plan === 'unplanned') dischargeStopsForEv.set(deviceId, unplannedHold(nowMs));
+      else if (plan.setpointW < 0 && plan.validUntilMs > nowMs) dischargeStopsForEv.set(deviceId, holdForEv(plan));
     }
     const stoppingIds: ReadonlySet<string> = new Set(dischargeStopsForEv.keys());
     if (!this.holdsNow(booking, evidence, optedIn.size > 0, nowMs)) {
@@ -32,25 +33,31 @@ export class ContinuousBatteryEvHold {
     }
     return {
       devices: devices.map((device) => {
-        const plan = dischargeStopsForEv.get(device.id);
-        if (plan === undefined || !hasStorageInput(device)) return device;
-        return { ...device, storage: { ...device.storage, continuousPlan: holdForEv(plan) } };
+        const hold = dischargeStopsForEv.get(device.id);
+        if (hold === undefined || !hasStorageInput(device)) return device;
+        return { ...device, storage: { ...device.storage, continuousPlan: hold } };
       }),
       dischargeStopsForEv: stoppingIds,
     };
   }
 
-  /** Observed batteries with a current plan whose owner turned on "Pause scheduled discharge for EV charging". */
-  private optedInBatteries(devices: readonly PlanInputDevice[]): ReadonlyMap<string, ContinuousStoragePlan> {
-    const optedIn = new Map<string, ContinuousStoragePlan>();
+  /**
+   * Observed batteries whose owner turned on "Pause scheduled discharge for EV
+   * charging", with their current plan. The switch belongs to battery
+   * planning, so it counts only while planning is on; a battery with planning
+   * on but no current plan (`'unplanned'`: prices or forecast unavailable)
+   * covers the house without one, and that cover pauses too.
+   */
+  private optedInBatteries(
+    devices: readonly PlanInputDevice[], nowMs: number,
+  ): ReadonlyMap<string, ContinuousStoragePlan | 'unplanned'> {
+    const optedIn = new Map<string, ContinuousStoragePlan | 'unplanned'>();
     for (const device of devices) {
       if (!hasStorageInput(device) || device.storage.reading !== 'observed') continue;
+      const { config } = this.readSchedule(device.id);
+      if (!config.enabled || config.holdDischargeDuringEvCharging !== true) continue;
       const plan = device.storage.continuousPlan;
-      if (plan === undefined) continue;
-      const schedule = this.readSchedule(device.id);
-      if (schedule.status === 'planned' && schedule.config.holdDischargeDuringEvCharging === true) {
-        optedIn.set(device.id, plan);
-      }
+      optedIn.set(device.id, plan !== undefined && plan.validUntilMs > nowMs ? plan : 'unplanned');
     }
     return optedIn;
   }
@@ -77,6 +84,15 @@ export class ContinuousBatteryEvHold {
     this.observedHold = 'idle';
     return false;
   }
+}
+
+/**
+ * The pause for a battery with no current plan. It is resolved again on every
+ * planning cycle, so it lasts only until the next; it stores spare solar as
+ * the battery does without a plan.
+ */
+function unplannedHold(nowMs: number): ContinuousStoragePlan {
+  return { reason: 'hold_for_ev', setpointW: 0, validUntilMs: nowMs + RELEASE_GRACE_MS, storesSurplus: true };
 }
 
 function holdForEv(plan: ContinuousStoragePlan): ContinuousStoragePlan {

@@ -168,7 +168,9 @@ Your devices and home battery get spare solar in your priority order. When your 
 Turn on **Plan charging with PELS** on the battery's device page to let PELS plan charging and household supply continuously. Enter usable capacity and minimum reserve; under **Losses and battery wear**, set efficiency and a wear allowance in your electricity price unit. PELS measures the battery's round-trip efficiency from its own full charge cycles and shows the result beside the efficiency field, with **Use** to fill it in; the plan keeps using the value you saved. PELS uses published import and export prices, expected household demand, solar forecasts and smart-task commitments to choose how much energy to store. The page shows expected charge levels and charging periods. In a period where the battery supplies the house, it covers what the house actually draws, also when that is more than expected, down to your reserve. PELS retains control between periods, including at zero power, and replans as inputs change. Your reserve and power limits still apply. Your priority order sets who gets spare solar first. Turning planning off returns to storing spare solar and covering your home's use. Continuous planning covers the batteries in the Main home.
 
 Turn on **Pause scheduled discharge for EV charging** to pause scheduled household
-supply and sales while an EV charges or has a Smart task ready to charge. If
+supply and sales while an EV charges or has a Smart task ready to charge. While
+the plan waits for prices or a forecast, the battery's supply to the house pauses
+the same way. With planning off, an EV is part of your home's use. If
 Tibber, your car app, or a schedule runs the charger, turn on **Managed by PELS**
 so PELS can read its power. Leave **Power-limit control** and **Only PELS starts
 this device** off so your existing scheduler keeps control. The battery resumes
