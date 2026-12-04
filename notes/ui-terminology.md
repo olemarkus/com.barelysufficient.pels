@@ -1417,7 +1417,7 @@ The switch is offered for a device PELS can switch on and off while
 limiting off PELS does not resume the device, so there is nothing to decide
 (owner ruling 2026-10-10). An opted-in device keeps the row whatever the state,
 so the opt-out stays reachable. It is disabled while **Managed by PELS** is off. The gate is not about detection, which is
-plan-independent (`setup/externalOffHoldDetection.ts`), and it does not make
+plan-independent (`lib/observer/externalOffHoldDetection.ts`), and it does not make
 the hold safe to pair with Flows: a Flow that turns the device off arms the hold,
 and a later Flow that only turns Power-limit control on does not start the
 device again. Do not write copy that recommends the hold for Flow-booked hours;

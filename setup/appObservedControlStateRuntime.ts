@@ -2,7 +2,7 @@ import {
   syncExternalOffHoldForDevice,
   toExternalOffHoldObservedDevice,
   type ExternalOffHoldSyncDeps,
-} from './externalOffHoldDetection';
+} from '../lib/observer/externalOffHoldDetection';
 import type { AppContext } from '../lib/app/appContext';
 import type {
   ObservedControlStateChangedEvent,

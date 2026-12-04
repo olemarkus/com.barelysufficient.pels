@@ -17,7 +17,7 @@ import { isUnknownRecord } from '../../../../shared-domain/src/recordGuards.ts';
  * control both honor this hold. An existing opt-in can always be removed.
  *
  * THE GATE IS NOT ABOUT DETECTION, and it does not make the hold safe with Flows.
- * Detection is plan-independent (`setup/externalOffHoldDetection.ts`), so an
+ * Detection is plan-independent (`lib/observer/externalOffHoldDetection.ts`), so an
  * outside OFF is recorded whatever the control state — including one a Flow
  * sends. That is why the gate was once removed to let a Flow-booked device (the
  * cheap-hour recipe keeps Power-limit control off by default) opt in while
@@ -33,9 +33,17 @@ import { isUnknownRecord } from '../../../../shared-domain/src/recordGuards.ts';
  * device gets a second hint saying so, because an owner who tests the hold
  * assumes PELS has taken its hands off the device entirely — one did, and
  * reported the setpoint "being restored" as a bug.
+ *
+ * NOT FOR A CHARGING-ACTIVITY AXIS. A charger whose binary axis reports whether
+ * the car charges now (`controlAdapter.binaryAxis`) turns it off when the car
+ * pauses by itself too, so the runtime never starts a hold there from an
+ * outside stop (`lib/observer/externalOffHoldDetection.ts`). The switch is not
+ * offered for it; an existing opt-in stays visible, with a hint, so it can be
+ * removed. Such an opt-in still holds the charger off when PELS releases its
+ * own solar-surplus posture, so the hint names only the stop it cannot see.
  */
 
-// Queried here rather than in `dom.ts` because these four elements have exactly
+// Queried here rather than in `dom.ts` because these elements have exactly
 // one consumer (this module) and `dom.ts` sits at its 500-line ceiling — the
 // same reason `capacity.ts` and `power.ts` hold their own refs.
 const q = <T extends Element>(id: string): T | null => document.querySelector<T>(id);
@@ -46,6 +54,7 @@ const toggleEl = q<HTMLElement & { selected: boolean; disabled: boolean }>(
 const powerLimitHintEl = q<HTMLElement>('#device-detail-respect-external-off-power-limit-hint');
 const smartTaskHintEl = q<HTMLElement>('#device-detail-respect-external-off-smart-task-hint');
 const temperatureHintEl = q<HTMLElement>('#device-detail-respect-external-off-temperature-hint');
+const chargingActivityHintEl = q<HTMLElement>('#device-detail-respect-external-off-charging-activity-hint');
 
 const runSerializedRespectExternalOffWrite = createSerializedAsyncRunner();
 
@@ -100,8 +109,12 @@ const applyRespectExternalOffDisabledState = (
  * preference. The row stays visible after opt-in so the owner can clear it
  * if the device stops qualifying.
  */
+const reportsChargingActivity = (device: SettingsUiDeviceDetailItem | null): boolean => (
+  device?.controlAdapter?.binaryAxis === 'charging_activity'
+);
+
 const hasSwitchingPermission = (device: SettingsUiDeviceDetailItem | null, lastResort: boolean): boolean => {
-  if (device?.binaryControllable !== true) return false;
+  if (device?.binaryControllable !== true || reportsChargingActivity(device)) return false;
   return lastResort
     ? readLastResortSetup(device.id)?.maximumW !== undefined
     : state.controllableMap[device.id] === true;
@@ -121,14 +134,8 @@ export const syncRespectExternalOffRow = (
   if (!showRow || deviceId === null) {
     toggleEl.selected = false;
     toggleEl.disabled = true;
-    if (powerLimitHintEl) {
-      powerLimitHintEl.hidden = true;
-    }
-    if (smartTaskHintEl) {
-      smartTaskHintEl.hidden = true;
-    }
-    if (temperatureHintEl) {
-      temperatureHintEl.hidden = true;
+    for (const hint of [powerLimitHintEl, smartTaskHintEl, temperatureHintEl, chargingActivityHintEl]) {
+      if (hint) hint.hidden = true;
     }
     return;
   }
@@ -139,7 +146,11 @@ export const syncRespectExternalOffRow = (
     // that this switch does not stop PELS setting the temperature.
     temperatureHintEl.hidden = !supportsTemperatureDevice(device);
   }
+  const chargingActivity = reportsChargingActivity(device);
+  if (chargingActivityHintEl) chargingActivityHintEl.hidden = !chargingActivity;
   applyRespectExternalOffDisabledState(deviceId, controlState.isManaged, optedIn, canSwitch, lastResort);
+  // The power-limit hint names a blocker the owner can clear; this one has none.
+  if (chargingActivity && powerLimitHintEl) powerLimitHintEl.hidden = true;
 };
 
 type RespectExternalOffHandlerDeps = {

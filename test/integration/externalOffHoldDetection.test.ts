@@ -16,11 +16,11 @@ import {
   releaseExternalOffHoldsForObservedOn,
   syncExternalOffHoldForDevice,
   toExternalOffHoldObservedDevice,
-} from '../../setup/externalOffHoldDetection';
+} from '../../lib/observer/externalOffHoldDetection';
 import { createExternalOffHoldPolicy as createSettingsExternalOffHoldPolicy } from '../../lib/observer/externalOffHoldSettings';
 import { configuredLastResortFrom } from '../utils/configuredLastResortFixture';
 import type { ExternalOffHoldSettingsStore } from '../../lib/observer/externalOffHold';
-import type { ExternalOffHoldSyncDeps } from '../../setup/externalOffHoldDetection';
+import type { ExternalOffHoldSyncDeps } from '../../lib/observer/externalOffHoldDetection';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
 import {
@@ -28,7 +28,7 @@ import {
   RESPECT_EXTERNAL_OFF_DEVICES,
 } from '../../lib/utils/settingsKeys';
 import type { AppContext } from '../../lib/app/appContext';
-import type { ExternalOffHoldObservedDevice } from '../../setup/externalOffHoldDetection';
+import type { ExternalOffHoldObservedDevice } from '../../lib/observer/externalOffHoldDetection';
 import type {
   EvObservedProbe,
   ReportedStepObservedProbe,
@@ -44,6 +44,8 @@ import type { HomeyDeviceLike, Logger } from '../../lib/utils/types';
 import { syncExternalOffHoldForObservation } from '../../setup/appObservedControlStateRuntime';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
+import { applyNativeEvWiringOverlay } from '../../lib/device/nativeEvWiring';
+import type { DeviceCapabilityMap } from '../../lib/device/managerControl';
 
 const createExternalOffHoldPolicy = (store: ExternalOffHoldSettingsStore) => (
   createSettingsExternalOffHoldPolicy(store, configuredLastResortFrom(store))
@@ -321,6 +323,85 @@ describe('syncExternalOffHoldForDevice — EV plug states', () => {
       h,
       observedDeviceFor(h.ctx, {
         ...evSnapshot('plugged_out'),
+        evCharging: false,
+      }),
+      EV_OFF_TRANSITION,
+    )).toBe('started');
+  });
+
+  // An axis that reports charging activity (the Tesla app's `charging_on`
+  // follows the car's charging state) falls when the car pauses or finishes by
+  // itself, and the device says nothing that tells a stop from elsewhere apart.
+  const activityAxis = {
+    controlAdapter: {
+      kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+      binaryAxis: 'charging_activity',
+    },
+  } as const;
+
+  it.each([
+    ['pauses', 'plugged_in_paused'],
+    ['finishes', 'plugged_in_finished'],
+    ['is unplugged', 'plugged_out'],
+  ] as const)('starts no hold on a charging-activity axis when the car %s', (_label, state) => {
+    const h = buildCtx({ optedIn: true });
+    expect(sync(
+      h,
+      observedDeviceFor(h.ctx, { ...evSnapshot(state), ...activityAxis, evCharging: false }),
+      EV_OFF_TRANSITION,
+    )).toBe('none');
+    expect(h.ctx.externalOffHold?.isHeld(DEVICE_ID)).toBe(false);
+  });
+
+  it('releases a hold stored earlier once a charging-activity axis reads on', () => {
+    const h = buildCtx({ optedIn: true, heldBefore: [DEVICE_ID] });
+    const charging = observedDeviceFor(h.ctx, {
+      ...evSnapshot('plugged_in_charging'),
+      ...activityAxis,
+      evCharging: true,
+      binaryControl: { on: true },
+      binaryControlObservation: {
+        valid: true,
+        capabilityId: 'evcharger_charging',
+        observedValue: true,
+        observedCapabilityIds: ['evcharger_charging'],
+        observedAtMs: NOW,
+        source: 'realtime_capability',
+      },
+    });
+    expect(sync(h, charging, [{
+      capabilityId: 'evcharger_charging', observedCapabilityId: 'evcharger_charging',
+      previousValue: 'off', nextValue: 'on',
+    }])).toBe('cleared');
+    expect(h.ctx.externalOffHold?.isHeld(DEVICE_ID)).toBe(false);
+  });
+
+  // The Wallbox switch is read from the status, where a car that stops drawing
+  // reads `Waiting` (on) and only a pause sent to the charger reads `Paused`:
+  // that axis is a switch, so a pause from elsewhere still starts a hold.
+  it('starts a hold when a Wallbox is paused from elsewhere', () => {
+    const at = new Date(NOW).toISOString();
+    const wallbox = {
+      ...HOMEY_DEVICE_FIELDS, id: DEVICE_ID, name: 'Wallbox', class: 'evcharger',
+      driverId: 'homey:app:nl.xseth.wallbox:wallbox',
+      capabilities: ['evcharger_charging', 'evcharger_charging_state', 'status'],
+      capabilitiesObj: {
+        evcharger_charging: { value: false, lastUpdated: at, setable: true },
+        evcharger_charging_state: { value: 'plugged_in', lastUpdated: at },
+        status: { value: 'Paused', lastUpdated: at },
+      },
+    } as unknown as HomeyDeviceLike;
+    const overlay = applyNativeEvWiringOverlay(
+      wallbox, wallbox.capabilities, wallbox.capabilitiesObj as DeviceCapabilityMap,
+    );
+    expect(overlay.capabilityObj.evcharger_charging?.value).toBe(false);
+    expect(overlay.controlAdapter?.binaryAxis).toBeUndefined();
+    const h = buildCtx({ optedIn: true });
+    expect(sync(
+      h,
+      observedDeviceFor(h.ctx, {
+        ...evSnapshot('plugged_in_paused'),
+        controlAdapter: overlay.controlAdapter,
         evCharging: false,
       }),
       EV_OFF_TRANSITION,

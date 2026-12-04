@@ -10,9 +10,10 @@
  *    `lib/executor`, and `setup` may all depend on it.
  *  - **`lib/observer/externalOffHoldSettings.ts`** resolves the opt-in read over
  *    the settings store port; setup passes that port from Homey.
- *  - **`setup/externalOffHoldDetection.ts`** owns the provenance question ("was
+ *  - **`externalOffHoldDetection.ts`** owns the provenance question ("was
  *    this OFF ours?") — the actually hard part of this feature, since PELS turns
  *    devices off all the time. This module never asks why a device is off.
+ *    Setup only routes each observation to its owning home's pending commands.
  *  - **`lib/planInput/`** resolves the stored hold against the current device
  *    surface into the flat `externalOffHoldActive` plan-input bit.
  *

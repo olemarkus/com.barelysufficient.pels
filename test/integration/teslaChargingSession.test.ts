@@ -58,6 +58,8 @@ test.each(identityShapes)('normalizes the %s charging sensor into EV capabilitie
   expect(resolveDeviceClassKey(battery)).toBe('evcharger');
   const result = applyNativeEvWiringOverlay(battery, battery.capabilities!, battery.capabilitiesObj as import('../../lib/device/managerControl').DeviceCapabilityMap);
   expect(result.binaryWriteCapabilityId).toBe('charging_on');
+  // `charging_on` follows the car's charging state, so it is no switch.
+  expect(result.controlAdapter?.binaryAxis).toBe('charging_activity');
   expect(result.capabilityObj.measure_power?.value).toBe(4000);
   expect(result.capabilityObj.evcharger_charging_state?.value).toBe('plugged_in_charging');
 });
@@ -982,6 +984,38 @@ describe('a car Homey reports that PELS cannot place at home', () => {
     expect(owner.project(snapshot(), () => vehicle).controlAdapter?.unavailableStatus).toEqual({
       kind: 'manual', factText: 'Charging', reasonText: 'The car is asleep or offline',
     });
+  });
+
+  // Field report (3.53.11): the car slept through a pause and then started
+  // charging again. The battery reported Charging at once, but the Car device
+  // kept its asleep state until the app's next poll, and the card read
+  // "Charging" beside "The car is asleep or offline".
+  it('admits a car whose Charging report is newer than its asleep state', () => {
+    const initial = devices();
+    initial[2]!.capabilitiesObj!.car_state = cap('asleep', now - 20 * 60_000);
+    initial[0]!.capabilitiesObj!.charging_state = cap('Charging', now);
+    const owner = session(); owner.observeDevices(initial);
+    expect(owner.isAllowed('battery')).toBe(true);
+    expect(owner.project(snapshot(), () => vehicle).controlAdapter?.unavailableStatus).toBeUndefined();
+  });
+
+  it('admits the car once a live Charging report follows its asleep state', () => {
+    const initial = devices();
+    initial[2]!.capabilitiesObj!.car_state = cap('asleep', now);
+    initial[0]!.capabilitiesObj!.charging_state = cap('Stopped', now);
+    const owner = session(); owner.observeDevices(initial);
+    expect(owner.isAllowed('battery')).toBe(false);
+    vi.advanceTimersByTime(60_000);
+    owner.observeCapability('battery', 'charging_state', 'Charging');
+    expect(owner.isAllowed('battery')).toBe(true);
+  });
+
+  it('keeps a car not online whose asleep state is newer than its Charging report', () => {
+    const initial = devices();
+    initial[0]!.capabilitiesObj!.charging_state = cap('Charging', now - 20 * 60_000);
+    initial[2]!.capabilitiesObj!.car_state = cap('offline', now);
+    const owner = session(); owner.observeDevices(initial);
+    expect(owner.isAllowed('battery')).toBe(false);
   });
 
   it('says a car away from home is not at home', () => {

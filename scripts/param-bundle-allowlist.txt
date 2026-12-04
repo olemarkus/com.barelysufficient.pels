@@ -13,7 +13,7 @@
 # Regenerate with `node scripts/check-param-bundles.mjs --seed` — never by hand,
 # and never with a second script.
 #
-# Seeded 2026-11-05: 152 files, 286 bundles.
+# Seeded 2026-12-04: 149 files, 278 bundles.
 lib/dailyBudget/dailyBudgetBreakdown.ts 1
 lib/dailyBudget/dailyBudgetConfidence.ts 4
 lib/dailyBudget/dailyBudgetHistory.ts 1
@@ -57,6 +57,7 @@ lib/diagnostics/deviceDiagnosticsModel.ts 1
 lib/diagnostics/periodicStatus.ts 1
 lib/logging/deviationGate.ts 1
 lib/logging/logDedupe.ts 1
+lib/observer/externalOffHoldDetection.ts 3
 lib/observer/generationFreshness.ts 1
 lib/observer/steppedReportedStep.ts 2
 lib/planInput/calibrationViews.ts 1
@@ -152,7 +153,6 @@ packages/shared-domain/src/weatherInsightCopy.ts 7
 setup/appDebugHelpers.ts 2
 setup/appLifecycleHelpers.ts 1
 setup/appSnapshotHelpers.ts 1
-setup/externalOffHoldDetection.ts 3
 setup/homeRuntime/homeModeOwnershipStore.ts 1
 setup/homeRuntime/homeTrackerConfigSafety.ts 4
 setup/steppedProfileRepair.ts 1

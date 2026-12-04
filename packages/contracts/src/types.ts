@@ -295,6 +295,13 @@ export type ChargingInstallation = {
 
 export type DeviceControlAdapterSnapshot = {
     activationOrder?: 'current_before_start';
+    /**
+     * Set by an integration whose binary axis reports whether the car charges
+     * now, not a switch someone set: it falls when the car pauses or finishes
+     * by itself as well as when charging is stopped elsewhere, and nothing on
+     * the device tells the two apart. Absent: the axis is the device's switch.
+     */
+    binaryAxis?: 'charging_activity';
     currentControl?: 'built_in';
     /** Current-setting actions may confirm commands during this control session. */
     currentActionEpoch?: number;

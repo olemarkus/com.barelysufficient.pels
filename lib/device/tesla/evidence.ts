@@ -47,13 +47,29 @@ function failed(check: TeslaHomeCheck): TeslaHomeEvidence {
  * shift state therefore does not block home evidence, while a reported R, N
  * or D does.
  */
-function stationaryOnlineCarFailure(car: HomeyDeviceLike): TeslaHomeCheck | undefined {
+function stationaryOnlineCarFailure(car: HomeyDeviceLike, battery: HomeyDeviceLike): TeslaHomeCheck | undefined {
   if (car.available === false) return 'car_unavailable';
   const caps = car.capabilitiesObj;
-  if (caps?.car_state?.value !== 'online') return 'car_not_online';
+  if (caps?.car_state?.value !== 'online' && !chargesSinceCarState(battery, car)) return 'car_not_online';
   if (caps.measure_car_drive_speed?.value !== 0) return 'car_moving';
   const shift = caps.car_shift_state?.value;
   return shift === 'P' || shift === '' || shift == null ? undefined : 'car_in_gear';
+}
+
+/**
+ * The car state comes from the app's own poll of the car, which slows down
+ * while the car sleeps, and the battery's charging state arrives apart from it.
+ * A car that woke and started charging can therefore still read asleep or
+ * offline for minutes. A `Charging` report newer than that state is the
+ * contrary observation: the car is awake. An older one proves nothing, because
+ * it may be the last report from before the car went quiet.
+ */
+function chargesSinceCarState(battery: HomeyDeviceLike, car: HomeyDeviceLike): boolean {
+  const chargingState = battery.capabilitiesObj?.charging_state;
+  if (chargingState?.value !== 'Charging') return false;
+  const chargingAt = toCapabilityTimestampMs(chargingState.lastUpdated);
+  const carStateAt = toCapabilityTimestampMs(car.capabilitiesObj?.car_state?.lastUpdated);
+  return chargingAt !== undefined && carStateAt !== undefined && chargingAt > carStateAt;
 }
 
 function connectedAcBatteryFailure(battery: HomeyDeviceLike): TeslaHomeCheck | undefined {
@@ -121,7 +137,7 @@ export function resolveTeslaHomeEvidence(
   const car = soleCompanion(siblings, 'car');
   if (car === 'none') return failed('no_car_device');
   if (car === 'multiple') return failed('multiple_car_devices');
-  const carFailure = stationaryOnlineCarFailure(car);
+  const carFailure = stationaryOnlineCarFailure(car, battery);
   if (carFailure) return failed(carFailure);
   return location === 'none' ? { kind: 'home_without_location' } : locationEvidence(location, home);
 }
