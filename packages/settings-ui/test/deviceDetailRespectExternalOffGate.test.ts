@@ -55,6 +55,7 @@ const buildDom = () => {
           <md-switch id="device-detail-respect-external-off"></md-switch>
           <small class="field__hint" id="device-detail-respect-external-off-temperature-hint" hidden>This covers on and off only. PELS still sets this device’s temperature as usual, unless Keep the new temperature is selected above.</small>
           <small class="field__hint" id="device-detail-respect-external-off-power-limit-hint" hidden>Turn on Power-limit control above first — this setting applies when PELS controls whether the device runs.</small>
+          <small class="field__hint" id="device-detail-respect-external-off-charging-activity-hint" hidden></small>
           <small class="field__hint" id="device-detail-respect-external-off-smart-task-hint" hidden>This device has an active smart task. In its booked hours, PELS can turn the device on when there is available power, even after it was turned off elsewhere.</small>
         </div>
         <md-switch id="device-detail-price-opt"></md-switch>
@@ -231,6 +232,9 @@ const row = () => document.querySelector('#device-detail-respect-external-off-ro
 const toggle = () => document.querySelector('#device-detail-respect-external-off') as MdSwitchLike | null;
 const powerLimitHint = () => document.querySelector('#device-detail-respect-external-off-power-limit-hint') as HTMLElement | null;
 const smartTaskHint = () => document.querySelector('#device-detail-respect-external-off-smart-task-hint') as HTMLElement | null;
+const chargingActivityHint = () => document.querySelector(
+  '#device-detail-respect-external-off-charging-activity-hint',
+) as HTMLElement | null;
 const temperatureHint = () => document.querySelector('#device-detail-respect-external-off-temperature-hint') as HTMLElement | null;
 const temperatureControlRow = () => document.querySelector(
   '#device-detail-temperature-control-disabled-row',
@@ -257,6 +261,41 @@ describe('device detail "Leave off until turned on again" gating', () => {
     vi.resetModules();
     buildDom();
     mockSiblings();
+  });
+
+  // A charger whose switch reports whether the car charges now (the Tesla app)
+  // turns off when the car pauses by itself too, so the runtime starts no hold
+  // there from an outside stop.
+  const buildActivityCharger = () => buildBinaryDevice({
+    id: 'charger-1',
+    name: 'Car battery',
+    deviceClass: 'evcharger',
+    isEvCharger: true,
+    capabilities: ['evcharger_charging', 'evcharger_charging_state'],
+    controlAdapter: {
+      kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+      binaryAxis: 'charging_activity',
+    },
+  });
+
+  it('does not offer the switch for a charger that reports charging activity', async () => {
+    await openPanel({ device: buildActivityCharger() });
+    expect(row()?.hidden).toBe(true);
+  });
+
+  it('keeps an existing opt-in removable on such a charger and says what it cannot detect', async () => {
+    await openPanel({ device: buildActivityCharger(), optedIn: true });
+    expect(row()?.hidden).toBe(false);
+    expect(toggle()?.selected).toBe(true);
+    expect(toggle()?.disabled).toBe(false);
+    expect(chargingActivityHint()?.hidden).toBe(false);
+    expect(powerLimitHint()?.hidden).toBe(true);
+  });
+
+  it('hides the charging-activity hint for an ordinary switch', async () => {
+    await openPanel({ device: buildBinaryDevice() });
+    expect(row()?.hidden).toBe(false);
+    expect(chargingActivityHint()?.hidden).toBe(true);
   });
 
   afterEach(() => {

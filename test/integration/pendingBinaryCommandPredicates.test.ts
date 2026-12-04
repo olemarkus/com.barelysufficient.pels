@@ -66,7 +66,7 @@ describe('PendingBinaryCommandStore in-flight predicates', () => {
  * The provenance question is asked on the OBSERVATION path — every
  * `observedControlStateChanged` event reaches
  * `isBinaryChangeAttributableToPels` through
- * `setup/externalOffHoldDetection.ts`. It is a query, so it must not command:
+ * `lib/observer/externalOffHoldDetection.ts`. It is a query, so it must not command:
  * evicting there mutates the shared backing record and fires `onTimedOut`,
  * which `createBinaryCommandReachability` turns into a reachability failure, a
  * retry backoff and a `requestRebuild()`. Expiring a command belongs to `get`

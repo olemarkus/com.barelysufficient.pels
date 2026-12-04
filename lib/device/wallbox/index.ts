@@ -135,7 +135,10 @@ function wallboxOverlay(device: HomeyDeviceLike, capabilities: string[], values:
   const observed = withWallboxObservation(values);
   return {
     kind: 'adapted', capabilities, capabilityObj: targetPower ? withThreePhaseTargetPower(observed) : observed,
-    // Prepare the target before starting so the app does not attempt 0 A.
+    // Prepare the target before starting so the app does not attempt 0 A. The
+    // switch read from the status is a switch, not charging activity: a car
+    // that stops drawing reads `Waiting`, which is on, and only a pause sent to
+    // the charger reads `Paused`.
     controlAdapter: targetPower
       ? { kind: 'capability_adapter', activationRequired: false, activationAvailable: false,
         activationEnabled: true, activationOrder: 'current_before_start' }

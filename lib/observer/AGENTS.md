@@ -10,4 +10,4 @@ EV state of charge has a separate physical-session validity rule in `lib/device/
 
 ## External-off hold
 
-`externalOffHold.ts` stores the persisted hold posture, but it does not decide whether a hold applies. Provenance detection and the cross-domain projection stay with their owning integration seams (`setup/externalOffHoldDetection.ts` and `lib/planInput/externalOffHoldProjection.ts`). The observer's state remains an input, not a planner decision.
+`externalOffHold.ts` stores the persisted hold posture; `externalOffHoldDetection.ts` decides from an observed transition whether a hold starts or ends. Setup only routes an observation to its owning home's pending-command store. A hold starts only on a switch: a binary axis that reports charging activity (`controlAdapter.binaryAxis`) also falls when the car pauses by itself, so it starts none. The cross-domain projection stays in `lib/planInput/externalOffHoldProjection.ts`. The observer's state remains an input, not a planner decision.

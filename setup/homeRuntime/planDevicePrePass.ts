@@ -15,11 +15,7 @@ import { createPlanInputProjectionSource } from '../appInit/planInputDeviceProje
 import { projectPlanInputDevice } from '../../lib/planInput/projectPlanInputDevice';
 import { foldChargingInstallations } from '../../lib/planInput/chargingInstallationFold';
 import { pruneMissingLearnedPowerPeaks } from '../appInit/devicePowerPeakPrePass';
-import {
-  isAffirmativelyOn,
-  releaseExternalOffHoldsForObservedOn,
-  toExternalOffHoldObservedDevice,
-} from '../externalOffHoldDetection';
+import { releaseExternalOffHoldsForPlanInput } from '../../lib/planInput/externalOffHoldProjection';
 import { isRuntimePlannedPlanDevice } from '../appDeviceSupport';
 import type { AppContext } from '../../lib/app/appContext';
 import { MAIN_HOME_ID, type HomeId } from '../../lib/utils/settingsKeys';
@@ -38,16 +34,9 @@ type BuildHomePlanDevicesOptions = ToPlanDeviceOptions & {
 };
 
 /**
- * Release any external-off hold whose device is observed back ON, and evict
- * cache entries for devices that are gone.
- *
- * The release sweep is here rather than at the push seam because detection is
- * push-driven, which is the safe direction for STARTING a hold but the wrong one
- * for ending it: a device whose ON arrived while the live feed was down, or whose
- * realtime event carried no change because a pull had already written
- * `on: true`, would stay held and be stranded by the next capacity shed under a
- * reason line that reads like the feature working. O(active holds) — zero for
- * everyone who has not opted a device in.
+ * Release any external-off hold whose device is observed back ON
+ * (`releaseExternalOffHoldsForPlanInput`), and evict cache entries for devices
+ * that are gone.
  *
  * Eviction deliberately sees all configured device IDs: a sub-home member is
  * excluded from the main home's plan input, but it is still present on Homey,
@@ -58,26 +47,9 @@ const runSnapshotPrePass = (
   options: BuildHomePlanDevicesOptions,
 ): ReturnType<AppContext['getPlanInputSnapshot']> => {
   const snapshot = ctx.getPlanInputSnapshot('runtime_control');
-  releaseExternalOffHoldsForObservedOn({
-    policy: ctx.externalOffHold,
-    deviceIds: snapshot.map((device) => device.id),
-    // Affirmative evidence only — see `isAffirmativelyOn`. Release is the one
-    // direction where silence must not count as consent.
-    isObservedOn: (deviceId) => isAffirmativelyOn(ctx.observer.getObservedRecord(deviceId)),
-    onObservedOn: (deviceId) => {
-      const device = snapshot.find((entry) => entry.id === deviceId);
-      // Planner input carries both the observation and the resolved identity.
-      const observation = toExternalOffHoldObservedDevice(device, device);
-      if (
-        observation?.binaryAxisOn !== true
-        || observation.binaryAxisObservedAtMs === undefined
-      ) return;
-      options.clearRecentBinaryOffCommand(
-        deviceId,
-        observation.binaryAxisObservedAtMs,
-      );
-    },
-  });
+  releaseExternalOffHoldsForPlanInput(
+    ctx.externalOffHold, snapshot, ctx.observer, options.clearRecentBinaryOffCommand,
+  );
   // Pruned against Homey's own device list, so a device PELS cannot read or
   // control for a while keeps what was learned about it.
   ctx.deviceReads.pruneToHomeyDevices((homeyDeviceIds) => {

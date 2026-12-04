@@ -280,7 +280,7 @@ export class PendingBinaryCommandStore {
 
   /**
    * The provenance question — "was this binary change PELS's own?" — asked on
-   * the OBSERVATION path: `setup/externalOffHoldDetection.ts` routes every
+   * the OBSERVATION path: `lib/observer/externalOffHoldDetection.ts` routes every
    * `observedControlStateChanged` event through
    * `composedPlanEngine.hasAttributablePendingBinaryCommand` to here, to decide
    * whether an OFF may start an external-off hold.

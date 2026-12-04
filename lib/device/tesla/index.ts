@@ -65,8 +65,10 @@ function chargingOverlay(
     kind: 'adapted',
     capabilities: [...new Set([...capabilities, ...derived])],
     capabilityObj: values,
+    // `charging_on` follows the car's charging state on every report, so the car
+    // pausing or finishing turns it off just as a stop from the Tesla app does.
     controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
-      activationOrder: 'current_before_start' },
+      activationOrder: 'current_before_start', binaryAxis: 'charging_activity' },
     binaryTarget: { kind: 'capability', writeCapabilityId: 'charging_on',
       observationCapabilityId: 'evcharger_charging' },
   };

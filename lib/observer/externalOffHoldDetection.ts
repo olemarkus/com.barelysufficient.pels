@@ -1,14 +1,14 @@
 /**
- * Detection seam for "Leave off until turned on again": decides whether an
- * observed binary change was an outside-off action PELS must respect, or its
- * release.
+ * Detection for "Leave off until turned on again": decides whether an observed
+ * binary change was an outside-off action PELS must respect, or its release.
+ * The hold itself is stored by `externalOffHold.ts`; setup only routes each
+ * observation to its owning home's pending-command store.
  *
- * WHY HERE. This runs at the realtime-reconcile gate, immediately before PELS
- * would otherwise queue a reconcile from the stale plan. That is the
- * one point where every required fact is available at once — the observed state,
- * the observed transition, and the owning home's pending commands — and it
- * covers both push ingest routes (`realtime_capability` and
- * `device_update` each dispatch through `observed_control_state_changed`).
+ * It runs on the observed control-state change, the one point where every
+ * required fact is available at once: the observed state, the observed
+ * transition, and the owning home's pending commands. Both push ingest routes
+ * (`realtime_capability` and `device_update`) dispatch through
+ * `observed_control_state_changed`.
  *
  * A HOLD NEEDS A TRANSITION, NOT A LEVEL. The single most dangerous mistake here
  * is reading "device is off while the plan says keep" as a user action: that is
@@ -18,6 +18,12 @@
  * the first shed/restore cycle and strands the device. `startHold` therefore
  * requires an observed ON→OFF transition on the control capability, which PELS's
  * unconfirmed ON can never produce.
+ *
+ * A TRANSITION NEEDS A SWITCH. Some chargers report on their binary axis
+ * whether the car charges now (`controlAdapter.binaryAxis`), so the axis falls
+ * whenever the car pauses or finishes by itself. On such an axis an ON→OFF
+ * says nothing about anyone's action, and nothing else on the device tells a
+ * stop from elsewhere apart from the car's own, so no hold starts there.
  *
  * PROVENANCE. A transaction-matched PELS OFF never starts a hold. For reads
  * and Flow reports without that attribution, the observer-owned store answers "was this OFF
@@ -29,9 +35,9 @@
  *
  * PLAN-INDEPENDENT. A genuine outside OFF starts the hold regardless of whether
  * the current plan says keep, shed, or inactive, and regardless of availability,
- * control mode, or simulation. The only domain carve-out is an EV session
- * becoming unplugged/discharging: that can fold the observed control to OFF but
- * is not an explicit outside OFF action.
+ * control mode, or simulation. Beside the activity axis above, the one domain
+ * carve-out is an EV session becoming unplugged/discharging: that can fold the
+ * observed control to OFF but is not an explicit outside OFF action.
  *
  * RELEASE IS THE SAFE DIRECTION and is deliberately looser than detection: it
  * needs no transition, no opt-in, and no provenance. `releaseExternalOffHoldsForObservedOn`
@@ -39,17 +45,18 @@
  * observably running just because its ON arrived while the live feed was down.
  */
 
-import type { ExternalOffHoldPolicy } from '../lib/observer/externalOffHold';
-import { getDebugEmitter } from '../lib/logging/logger';
-import { isEvDevice, isEvSessionInactive, type EvDeviceIdentity } from '../packages/shared-domain/src/evPlugState';
+import type { ExternalOffHoldPolicy } from './externalOffHold';
+import { getDebugEmitter } from '../logging/logger';
+import { isEvDevice, isEvSessionInactive } from '../../packages/shared-domain/src/evPlugState';
 import {
   isBinaryObservedOn,
   type BinaryControlObserved,
-} from '../packages/shared-domain/src/binaryControlState';
+} from '../../packages/shared-domain/src/binaryControlState';
 import type {
+  DeviceDescriptor,
   EvObservedProbe,
   ObservedDeviceState,
-} from '../packages/contracts/src/types';
+} from '../../packages/contracts/src/types';
 
 const emitReconcileDebug = getDebugEmitter('reconcile', 'devices');
 
@@ -84,7 +91,12 @@ export type ExternalOffHoldObservedDevice = {
   binarySwitchGeneration?: number;
   binaryAxisObservedAtMs?: number;
   evSessionInactive: boolean;
+  /** The axis reports charging activity, not a switch (`controlAdapter.binaryAxis`). */
+  binaryAxisReportsActivity: boolean;
 };
+
+/** The resolved device configuration facts detection reads. */
+export type ExternalOffHoldDeviceIdentity = Pick<DeviceDescriptor, 'isEvCharger' | 'controlAdapter'>;
 
 export function toExternalOffHoldObservedDevice(
   device: (ObservedDeviceState & EvObservedProbe) | undefined,
@@ -92,7 +104,7 @@ export function toExternalOffHoldObservedDevice(
   // below applies only to a charger, and the Observer record carries no
   // identity: read alone, every charger was "not a charger" and unplugging one
   // started a hold.
-  identity: EvDeviceIdentity | undefined,
+  identity: ExternalOffHoldDeviceIdentity | undefined,
 ): ExternalOffHoldObservedDevice | undefined {
   if (!device || !identity) return undefined;
   const { evChargingState } = device;
@@ -108,6 +120,7 @@ export function toExternalOffHoldObservedDevice(
     evSessionInactive: isEvDevice(identity)
       && evChargingState !== undefined
       && isEvSessionInactive(evChargingState),
+    binaryAxisReportsActivity: identity.controlAdapter?.binaryAxis === 'charging_activity',
   };
 }
 
@@ -180,6 +193,9 @@ function shouldStartHold(params: {
     deps, device, deviceId, capabilityId, changes,
   } = params;
   if (!sawOnToOffTransition(changes, capabilityId)) return false;
+  // The car pausing or finishing turns an activity axis off as well; that is
+  // not a stop from elsewhere, and the device cannot say which one it was.
+  if (device.binaryAxisReportsActivity) return false;
   if (deps.policy?.isEnabledForDevice(deviceId) !== true) return false;
   // A charger becoming unplugged or entering discharge also folds its binary
   // control to OFF, but that is a session-state transition rather than an
