@@ -150,6 +150,31 @@ describe('HomeTrackerPersistence boot hydration', () => {
     expect(stored()).toEqual({ lastPowerW: 1_200, lastTimestamp: 2_000 });
   });
 
+  it('stops treating a restored reading as restored when the meter reports at the same timestamp', () => {
+    const { tracker, store } = build(UNBOUND);
+    store.save('main', { lastPowerW: 900, lastTimestamp: 1_000 });
+    tracker.hydrate();
+    expect(tracker.hasRestoredMeterReading()).toBe(true);
+
+    tracker.adopt({ ...tracker.getState(), buckets: { hour: 2 } });
+    expect(tracker.hasRestoredMeterReading()).toBe(true);
+    tracker.adoptAdmittedSample({ ...tracker.getState(), lastPowerW: 800 });
+    expect(tracker.hasRestoredMeterReading()).toBe(false);
+  });
+
+  it('recognizes a restored reading from a late store read before the first sample', () => {
+    const { tracker, store } = build(UNBOUND);
+    store.save('main', { lastPowerW: 900, lastTimestamp: 1_000 });
+    vi.spyOn(store, 'load').mockImplementationOnce(() => { throw new Error('disk busy'); });
+    tracker.hydrate();
+
+    expect(tracker.hasRestoredMeterReading()).toBe(false);
+    expect(tracker.getHistoryForRecovery().lastPowerW).toBe(900);
+    expect(tracker.hasRestoredMeterReading()).toBe(true);
+    tracker.resetFreshness();
+    expect(tracker.hasRestoredMeterReading()).toBe(false);
+  });
+
   it('hands the export latch the hydrated history, so a later reset cannot take its evidence', () => {
     // An upgrading home's export already sits in the stored tracker. The
     // latch must see it at boot, before the owner can reset it away.

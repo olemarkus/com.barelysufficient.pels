@@ -26,7 +26,9 @@ const NO_POWER_SAMPLE_WARN_MS = process.env.NODE_ENV === 'test' ? 500 : 5 * 60 *
 // home used to omit it and fall through to `ctx.planEngine` — which worked only
 // because main's engine is the one that happens to be ambient on the context,
 // and made the default silently wrong for anyone else who omitted it.
-export function createPlanService(ctx: AppContext, scope: HomeScope, planEngine: PlanEngine): PlanService {
+export function createPlanService(
+  ctx: AppContext, scope: HomeScope, planEngine: PlanEngine, hasRestoredMeterReading?: () => boolean,
+): PlanService {
   const deviceManager = requireDeviceManager(ctx);
   const planInputSource = createPlanInputProjectionSource(ctx);
   return new PlanService({
@@ -122,6 +124,7 @@ export function createPlanService(ctx: AppContext, scope: HomeScope, planEngine:
         getPowerSource: () => readConfiguredPowerSource(ctx.homey.settings),
       }),
       scope.getMeterSilenceMonitor(),
+      hasRestoredMeterReading,
     ),
   });
 }
@@ -130,6 +133,7 @@ export function createPlanService(ctx: AppContext, scope: HomeScope, planEngine:
 function composePlanBuildGate(
   measurementGate: PowerMeasurementGate,
   meterSilence: ReturnType<HomeScope['getMeterSilenceMonitor']>,
+  hasRestoredMeterReading?: () => boolean,
 ): { isOpen: () => boolean } {
-  return { isOpen: () => measurementGate.isOpen() && !meterSilence.isBlocked() };
+  return { isOpen: () => measurementGate.isOpenForPlan(meterSilence, hasRestoredMeterReading) };
 }

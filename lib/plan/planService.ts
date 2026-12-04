@@ -519,6 +519,11 @@ export class PlanService {
           incPerfCounter('plan_rebuild_aborted_stale_total');
           return createPlanRebuildOutcome(this.deps.getCapacityDryRun());
         }
+        // A queued request can outlive a meter change or a completed silence pass.
+        if (!this.deps.planBuildGate.isOpen()) {
+          incPerfCounter('plan_rebuild_gated_total');
+          return { ...createPlanRebuildOutcome(this.deps.getCapacityDryRun()), gated: true };
+        }
         return performPlanRebuild(this.rebuildHost, trigger, detail, waitMs, queueDepth, sampleGridImportCeiling);
       },
       'Failed to rebuild plan',

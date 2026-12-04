@@ -36,6 +36,7 @@ import type { HomeId } from '../utils/settingsKeys';
 import { VOLATILE_WRITE_THROTTLE_MS } from '../utils/timingConstants';
 import type { TrackerStore } from './trackerStore';
 import { hasRecentMeterEvidence } from './meterSilence';
+import { hasPowerMeasurement } from './lastTotalPower';
 import { withHeldReadingAfterRestart } from './heldReading';
 import { HOURLY_RETENTION_DAYS } from './tracker';
 import { getDateKeyInTimeZone, getDateKeyStartMs } from '../../packages/shared-domain/src/utils/dateUtils';
@@ -149,6 +150,7 @@ export type TrackerMeterBinding =
 export type HomeTrackerPersistence = {
   getState: () => PowerTrackerState;
   hasRecentMeterEvidence: () => boolean;
+  hasRestoredMeterReading: () => boolean;
   getHistoryForRecovery: () => PowerTrackerState;
   getHistoryRevision: () => number;
   appendMissingHours: (
@@ -161,6 +163,8 @@ export type HomeTrackerPersistence = {
    * this way after every sample it has just been saved for.
    */
   adopt: (next: PowerTrackerState) => void;
+  /** Adopt a sample accepted by this run's meter pipeline. */
+  adoptAdmittedSample: (next: PowerTrackerState) => void;
   /** Pipeline save path: `adopt` + `commit` against the state before it. */
   save: (next: PowerTrackerState) => void;
   /**
@@ -242,6 +246,7 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
   private state: PowerTrackerState;
   /** A boot read the store failed to answer; persistence stays closed until it does. */
   private hydrationOwed = false;
+  private restoredSampleAtMs: number | undefined;
   private hydrationAttempted = false;
   private historyRevision = 0;
 
@@ -251,6 +256,9 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
 
   getState = (): PowerTrackerState => this.state;
   hasRecentMeterEvidence = (): boolean => hasRecentMeterEvidence(this.state, this.params.deps.nowMs());
+  // State adoption can replace the tracker without admitting a sample.
+  hasRestoredMeterReading = (): boolean => hasPowerMeasurement(this.state)
+    && this.state.lastTimestamp === this.restoredSampleAtMs;
   getHistoryForRecovery = (): PowerTrackerState => {
     if (!this.hydrationAttempted) throw new Error('Usage history is still starting. Try recovery again shortly.');
     this.settleOwedHydration();
@@ -303,10 +311,15 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     this.params.deps.observeExportEvidence(this.state);
   };
 
+  adoptAdmittedSample = (next: PowerTrackerState): void => {
+    this.restoredSampleAtMs = undefined;
+    this.adopt(next);
+  };
+
   save = (next: PowerTrackerState): void => {
     if (this.params.deps.isTornDown()) return;
     const previous = this.state;
-    this.adopt(next);
+    this.adoptAdmittedSample(next);
     this.commit(previous);
   };
 
@@ -356,12 +369,16 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
       });
       return;
     }
-    if (stored !== null) this.state = this.stamp(withHeldReadingAfterRestart(stored));
+    if (stored !== null) {
+      this.state = this.stamp(withHeldReadingAfterRestart(stored));
+      this.restoredSampleAtMs = this.state.lastTimestamp;
+    }
     deps.observeExportEvidence(this.state);
   };
 
   resetFreshness = (): boolean => {
     this.historyRevision += 1;
+    this.restoredSampleAtMs = undefined;
     this.state = {
       ...this.state,
       lastTimestamp: undefined,
@@ -437,7 +454,9 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     const stored = deps.getStore().load(homeId);
     this.hydrationOwed = false;
     if (stored !== null) {
+      const hadMeasurement = hasPowerMeasurement(this.state);
       this.state = this.stamp(withLateHydratedEvidence(this.state, withHeldReadingAfterRestart(stored)));
+      if (!hadMeasurement) this.restoredSampleAtMs = this.state.lastTimestamp;
     }
     deps.observeExportEvidence(this.state);
     deps.getLogger().info({ event: 'home_power_tracker_hydrated_late', homeId, stored: stored !== null });

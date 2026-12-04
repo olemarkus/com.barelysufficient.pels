@@ -341,11 +341,8 @@ const latchEvidence = (measured: boolean): PowerMeasurementEvidence => (
 /**
  * The whole-home classification asks the LIVE tracker, never the persisted
  * rows. The live latch is itself restored across an ordinary restart
- * (`hydratePowerTracker`) — that is the planner's own restored-sample policy,
- * and the open gate then publishes a status promptly.
- * What this classification closes is the truly gated home: first-ever boot,
- * post-meter-swap, or a corrupt tracker restore, where no status of this run
- * exists to serve.
+ * (`hydratePowerTracker`). The tracker may have a reading before this run has
+ * published a plan. The status read still needs a status from this run.
  */
 const classifyMainPowerStatus = (host: PelsHost): SettingsUiPowerStatusRead => classifyPowerStatusRead(
   latchEvidence(hasPowerMeasurement(host.powerTracker)),

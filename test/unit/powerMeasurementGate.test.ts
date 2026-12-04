@@ -50,6 +50,31 @@ describe('PowerMeasurementGate', () => {
     expect(gate.isOpen()).toBe(true);
   });
 
+  it('reports the wait for live power when a reading was restored', () => {
+    const tracker: PowerTrackerState = { lastPowerW: 2400, lastTimestamp: 500 };
+    let nowMs = 1000;
+    let restored = true;
+    const { gate, info, warn } = buildGate(tracker, () => nowMs);
+    const silence = { isBlocked: () => false, shedPassOwedFor: () => null };
+
+    expect(gate.isOpenForPlan(silence, () => restored)).toBe(false);
+    nowMs += WARN_AFTER_MS;
+    expect(gate.isOpenForPlan(silence, () => restored)).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'home_bundle_gated_no_power_sample',
+      gatedForMs: WARN_AFTER_MS,
+    }));
+    expect(info).not.toHaveBeenCalled();
+
+    restored = false;
+    tracker.lastTimestamp = nowMs;
+    expect(gate.isOpenForPlan(silence, () => restored)).toBe(true);
+    expect(info).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'home_power_measurement_first_sample',
+      waitedMs: WARN_AFTER_MS,
+    }));
+  });
+
   // A junk latch is not a measurement. The resolver gates finiteness at the
   // read, so the gate never opens on a value nothing downstream could use.
   it('stays shut on a non-finite reading', () => {

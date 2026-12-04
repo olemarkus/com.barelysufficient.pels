@@ -163,6 +163,10 @@ export async function startAppServices(ctx: InitializedAppContext): Promise<void
         appContext.snapshotWarmupGate.release('timeout');
       }
     }
+    // The meter's queued rebuild already sees an on-time snapshot. If the
+    // gate timed out first, rebuild against the now-populated inventory.
+    // The synchronous test boot starts with the gate released as a timeout.
+    if (appContext.snapshotWarmupGate.getReleaseReason() !== 'timeout') return;
     incPerfCounters([
       'plan_rebuild_requested_total',
       'plan_rebuild_requested.startup_total',

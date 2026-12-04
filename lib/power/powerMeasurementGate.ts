@@ -1,4 +1,5 @@
 import { hasPowerMeasurement } from './lastTotalPower';
+import type { MeterSilenceMonitor } from './meterSilence';
 import type { PowerTrackerState } from './tracker';
 import type { HomeId } from '../utils/settingsKeys';
 import type { Logger as PinoLogger } from '../logging/logger';
@@ -87,6 +88,18 @@ export class PowerMeasurementGate {
   private warned = false;
 
   constructor(private readonly options: PowerMeasurementGateOptions) {}
+
+  /** Main waits for live power on restart, except when the meter owes a silence pass. */
+  isOpenForPlan(
+    meterSilence: Pick<MeterSilenceMonitor, 'isBlocked' | 'shedPassOwedFor'>,
+    hasRestoredMeterReading?: () => boolean,
+  ): boolean {
+    if (hasRestoredMeterReading?.()) {
+      this.noteShut();
+      return !meterSilence.isBlocked() && meterSilence.shedPassOwedFor() !== null;
+    }
+    return this.isOpen() && !meterSilence.isBlocked();
+  }
 
   isOpen(): boolean {
     const open = hasPowerMeasurement(this.options.getPowerTracker());

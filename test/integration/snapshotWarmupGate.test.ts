@@ -136,7 +136,21 @@ describe('bootstrapSnapshotAndPlan warmup gate integration', () => {
 
     expect(warmupGate.isReleased()).toBe(true);
     expect(warmupGate.getReleaseReason()).toBe('snapshot_ready');
-    expect(ctx.planService!.rebuildPlanFromCache).toHaveBeenCalledWith('startup_snapshot_bootstrap');
+    expect(ctx.planService!.rebuildPlanFromCache).not.toHaveBeenCalled();
+  });
+
+  it('requests a rebuild when the first snapshot lands after the gate timed out', async () => {
+    const { ctx, warmupGate } = buildBootstrapContext();
+    const refreshGate = createDeferred<void>();
+    vi.mocked(ctx.refreshTargetDevicesSnapshot).mockImplementation(() => refreshGate.promise);
+    vi.mocked(ctx.planService!.rebuildPlanFromCache).mockImplementation(async () => undefined as never);
+
+    await startAppServices(ctx);
+    warmupGate.release('timeout');
+    refreshGate.resolve(undefined);
+    await flushMicrotasks();
+
+    expect(ctx.planService!.rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('startup_snapshot_bootstrap');
   });
 
   it('releases with timeout reason when the first refreshSnapshot rejects so startup completes', async () => {
@@ -153,9 +167,7 @@ describe('bootstrapSnapshotAndPlan warmup gate integration', () => {
 
     expect(warmupGate.isReleased()).toBe(true);
     expect(warmupGate.getReleaseReason()).toBe('timeout');
-    // The rebuild call is still attempted (with empty snapshot, which is fine
-    // — the next snapshot refresh will re-build with a populated snapshot).
-    // The important assertion is the gate released and startup did not hang.
+    expect(ctx.planService!.rebuildPlanFromCache).not.toHaveBeenCalled();
   });
 
   it('does not block rebuildPlanFromCache once the gate has released', async () => {
