@@ -1547,7 +1547,7 @@ so a task done at 70 % under an 80 % target does not read as a mistake:
 | Detail hero reason line, before the car gets there | `Your car stops at its own charge limit of 70%, below this smart task’s 80% target. PELS charges it to 70%.` |
 | Detail hero reason line, once the car stopped there | `Your car stopped at its own charge limit of 70%, below this smart task’s 80% target. The task is done.` |
 | Smart-task list card, beside `Target 80%` | `Car stops at 70%` / `Car stopped at its limit of 70%` |
-| Past-task sentence (`met-at-car-limit`) | `Your car stopped at its own charge limit of 70 %, below this smart task's 80 % target. PELS counted the run as done.` |
+| Past-task sentence (`met-at-car-limit`) | `Your car's own charge limit is below this smart task's 80 % target. PELS counted the run as done at 70 %.` (the run's final level, which is above the limit for a car that arrived above it) |
 
 The health verdict comes from `resolveEffectivePlanStatus`; the list, widget and detail also
 apply the session-pause presentation. Once the car has REACHED its limit it applies ahead of `Paused —

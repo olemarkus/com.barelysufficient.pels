@@ -241,8 +241,8 @@ describe('formatPlanHistoryPostmortem', () => {
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-at-car-limit');
       expect(result.sentence).toBe(
-        "Your car stopped at its own charge limit of 70 %, below this smart task's 80 % target."
-        + ' PELS counted the run as done.',
+        "Your car's own charge limit is below this smart task's 80 % target."
+        + ' PELS counted the run as done at 70 %.',
       );
     });
 

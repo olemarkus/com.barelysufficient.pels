@@ -225,11 +225,12 @@ const resolveCarLimitMetPostmortem = (
 ): DeferredPlanHistoryPostmortem => {
   const finalLabel = formatFinalProgressValue(entry.objectiveKind, entry.finalProgressValue);
   const targetLabel = formatTargetValue(entry.objectiveKind, entry.targetValue);
+  // The final level, not the limit: a car that arrived above its limit ends there.
   if (finalLabel !== null && targetLabel !== null) {
     return {
       variant: 'met-at-car-limit',
-      sentence: `Your car stopped at its own charge limit of ${finalLabel},`
-        + ` below this smart task's ${targetLabel} target. PELS counted the run as done.`,
+      sentence: `Your car's own charge limit is below this smart task's ${targetLabel} target.`
+        + ` PELS counted the run as done at ${finalLabel}.`,
     };
   }
   return {

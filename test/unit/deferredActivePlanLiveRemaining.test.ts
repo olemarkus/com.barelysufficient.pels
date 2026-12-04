@@ -51,6 +51,17 @@ describe('resolveLiveRemainingEnergy', () => {
     expect(live?.neededKWh).toBeCloseTo(2.2, 6);
   });
 
+  test('an EV task counts to its car\'s lower charge limit, as the planner books', () => {
+    const ev = (carChargeLimit?: DeferredObjectiveActivePlanV1['carChargeLimit']) => resolveActivePlanFixture(plan({
+      objectiveKind: 'ev_soc', targetValue: 80,
+      latest: { ...plan({}).latest!, rateMean: 1, energyNeededKWh: 17, energyExpectedKWh: 17 },
+      ...(carChargeLimit ? { carChargeLimit } : {}),
+    }));
+    expect(resolveLiveRemainingEnergy(ev({ limitValue: 70, reached: false }), 53)?.expectedKWh).toBeCloseTo(17, 6);
+    expect(resolveLiveRemainingEnergy(ev({ limitValue: 70, reached: true }), 70)).toEqual({ neededKWh: 0, expectedKWh: 0 });
+    expect(resolveLiveRemainingEnergy(ev(), 53)?.expectedKWh).toBeCloseTo(27, 6);
+  });
+
   test('a cooling task counts units left downwards', () => {
     const cooling = resolveActivePlanFixture(plan({
       targetValue: 18,

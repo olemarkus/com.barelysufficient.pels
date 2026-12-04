@@ -31,6 +31,7 @@ import type { DeviceStateOfChargeSnapshot } from '../../packages/contracts/src/t
 
 const CAR_ID = 'polestar';
 const CHARGER_ID = 'elbillader';
+const CHARGING_PATH = `manager/devices/device/${CHARGER_ID}/capability/evcharger_charging`;
 const BOOT_MS = Date.UTC(2026, 8, 26, 0, 15, 0);
 const DEADLINE_MS = BOOT_MS + 3 * 60 * 60 * 1000;
 
@@ -70,7 +71,9 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     vi.useRealTimers();
   });
 
-  it('plans to the car\'s lower limit and records the run met there', async () => {
+  // Links the car on plug-in and charges it to its reported 70 % limit, where
+  // the 80 % task is met.
+  const chargeToLimit = async () => {
     const car = new MockDevice(
       CAR_ID, 'Polestar 3', ['ev_charging_state', 'measure_battery', 'target_polestarChargeLimit'], 'car',
     );
@@ -155,6 +158,11 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     expect(
       createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID],
     ).toMatchObject({ carChargeLimit: { limitValue: 70, reached: true }, liveCompletion: { kind: 'satisfied' } });
+    return { app, car, charger };
+  };
+
+  it('plans to the car\'s lower limit and records the run met there', async () => {
+    const { car, charger } = await chargeToLimit();
 
     // The car stops, the charger ends the session; the deadline passes.
     await car.setCapabilityValue('ev_charging_state', 'plugged_in');
@@ -169,4 +177,28 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     ]);
     expect(JSON.stringify(history.entriesByDeviceId[CHARGER_ID][0].deliveryExplanation)).not.toContain('capacity_limited');
   });
+
+  it('reopens a task met at the car\'s limit and charges again when only the limit is raised', async () => {
+    const { app, car, charger } = await chargeToLimit();
+    // The task is met at 70 %: PELS holds the charger off.
+    await car.setCapabilityValue('ev_charging_state', 'plugged_in');
+    await charger.setCapabilityValue('evcharger_charging', false);
+    await charger.setCapabilityValue('evcharger_charging_state', 'plugged_in_paused');
+    await charger.setCapabilityValue('measure_power', 0);
+    await pumpMinutes(5);
+    expect(app.planService.getTaskDeliveryControl(CHARGER_ID)).not.toEqual({ kind: 'permitted' });
+
+    // The owner raises the limit in the car; the battery level does not move.
+    const putSpy = vi.spyOn(mockHomeyInstance.api, 'put');
+    await car.setCapabilityValue('target_polestarChargeLimit', 90);
+    await pumpMinutes(6);
+    expect(chargerLevel()).toMatchObject({ carChargeLimitPercent: 90 });
+    expect(
+      createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID]?.liveCompletion,
+    ).not.toEqual({ kind: 'satisfied' });
+    expect(app.planService.getTaskDeliveryControl(CHARGER_ID)).toEqual({ kind: 'permitted' });
+    expect(putSpy.mock.calls.some(([path, body]) => path === CHARGING_PATH
+      && (body as { value?: unknown }).value === true)).toBe(true);
+  });
+
 });
