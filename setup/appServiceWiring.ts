@@ -483,7 +483,7 @@ export class AppServiceWiring {
         const route = this.deps.handles.homeRuntimeRegistry?.getOwningHomeRouteForDevice(deviceId);
         return route ? { homeId: route.homeId, pendingCommands: route.hooks.pendingBinaryCommandStore } : undefined;
       },
-    });
+    }, this.deps.powerTrackerHelpers.hasRestoredMeterReading);
     ctx.planEngine = planEngine;
     ctx.planService = planService;
     ctx.lifecycleFallback = lifecycleFallbackPort;

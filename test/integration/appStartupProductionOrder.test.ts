@@ -14,7 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type MyApp from '../../app.ts';
 import { mockHomeyInstance, resetMockHomey, setMockDrivers, MockDevice, MockDriver } from '../mocks/homey';
-import { createApp, cleanupApps } from '../utils/appTestUtils';
+import { createApp, cleanupApps, seedStoredPowerTrackerForTests } from '../utils/appTestUtils';
 import { drainPending, drainUntil, drainUntilCalledWith } from '../utils/asyncDrain';
 import { getDateKeyInTimeZone, getDateKeyStartMs } from '../../packages/shared-domain/src/utils/dateUtils';
 import type { HomeyEnergyPriceInterval } from '../../lib/utils/homeyEnergy';
@@ -23,7 +23,10 @@ import {
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
   PRICE_SCHEME,
+  MAIN_HOME_ID,
 } from '../../lib/utils/settingsKeys';
+import { freshnessEscalationIntervalMs } from '../../lib/power/meterSilenceEscalation';
+import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../packages/shared-domain/src/powerFreshness';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 
 // `snapshotPlanBootstrapDelayMs` in `setup/appServiceWiring.ts`.
@@ -127,16 +130,23 @@ describe('app boot in production order (PELS_ASYNC_STARTUP=1)', () => {
   // Serve the whole-home meter through the SDK route the Homey Energy poll reads.
   // The poll fires as soon as `startAppServices` starts it, so a reading is in
   // hand ~1.2 s before the deferred bootstrap fetches a single device.
-  const reportHomePower = (): MockInstance => {
+  const reportHomePower = (whenReady?: Promise<void>): MockInstance => {
     const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
     const getSpy = vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
       if (path === 'manager/energy/live') {
+        await whenReady;
         return { items: [{ type: 'cumulative', id: 'meter-main', values: { W: HOME_POWER_W } }] };
       }
       return originalGet(path);
     });
     spies.push(getSpy);
     return getSpy;
+  };
+
+  const holdHomePower = (): (() => void) => {
+    let release = () => {};
+    reportHomePower(new Promise<void>((resolve) => { release = resolve; }));
+    return release;
   };
 
   const spyOnDeviceWrites = (): MockInstance => {
@@ -179,8 +189,7 @@ describe('app boot in production order (PELS_ASYNC_STARTUP=1)', () => {
 
     await app.onInit();
     await vi.advanceTimersByTimeAsync(DEFERRED_BOOTSTRAP_DELAY_MS);
-    // The held meter rebuild and the bootstrap's own rebuild both decide from
-    // the committed snapshot, so the over-limit device is shed.
+    // The held meter rebuild decides from the committed snapshot.
     await drainUntilCalledWith(putSpy, ONOFF_CAPABILITY_PATH, pelsCapabilityWrite(false));
     await drainPending();
 
@@ -192,12 +201,60 @@ describe('app boot in production order (PELS_ASYNC_STARTUP=1)', () => {
       'warmup_gate_released:snapshot_ready',
     ]);
     // The meter's own rebuild was held, not dropped: it ran after the gate opened.
-    expect(timeline).toEqual(expect.arrayContaining([
-      'plan_built:initial',
-      'plan_built:startup_snapshot_bootstrap',
-    ]));
+    expect(timeline.filter((entry) => entry.startsWith('plan_built:'))).toEqual(['plan_built:initial']);
     expect(latestPlanDeviceIds(app)).toEqual([DEVICE_ID]);
     expect(putSpy).toHaveBeenCalledWith(ONOFF_CAPABILITY_PATH, pelsCapabilityWrite(false));
+  });
+
+  it('waits for live power when the snapshot finishes before the first live reading', async () => {
+    await configureOverLimitHome();
+    seedStoredPowerTrackerForTests({ lastPowerW: 100, lastTimestamp: Date.now() - 1000 });
+    const releaseHomePower = holdHomePower();
+    const putSpy = spyOnDeviceWrites();
+    const app = createApp({ withoutPowerMeasurement: true });
+    const timeline = recordBootTimeline(app);
+
+    await app.onInit();
+    await vi.advanceTimersByTimeAsync(DEFERRED_BOOTSTRAP_DELAY_MS);
+    await drainUntil(() => app.snapshotWarmupGate?.getReleaseReason() === 'snapshot_ready');
+    // Other normal triggers must also wait for the first live reading.
+    const outcome = await app.planService.rebuildPlanFromCache('settings');
+    expect(outcome.gated).toBe(true);
+    expect(app.powerTracker.lastPowerW).toBe(100);
+    expect(app.planService.getLatestPlanSnapshot()).toBeNull();
+    expect(putSpy).not.toHaveBeenCalledWith(ONOFF_CAPABILITY_PATH, expect.anything());
+
+    releaseHomePower();
+    await drainUntilCalledWith(putSpy, ONOFF_CAPABILITY_PATH, pelsCapabilityWrite(false));
+    await drainPending();
+
+    expect(app.powerTracker.lastPowerW).toBe(HOME_POWER_W);
+    expect(timeline.filter((event) => event.startsWith('plan_built:'))).toEqual(['plan_built:initial']);
+  });
+
+  it('lets the silence clock act if the restored meter reading is already stale', async () => {
+    await configureOverLimitHome();
+    seedStoredPowerTrackerForTests({
+      lastPowerW: 100,
+      lastTimestamp: Date.now() - POWER_SAMPLE_STALE_SHED_TIMEOUT_MS,
+    });
+    holdHomePower();
+    const putSpy = spyOnDeviceWrites();
+    const app = createApp({ withoutPowerMeasurement: true });
+    const timeline = recordBootTimeline(app);
+
+    await app.onInit();
+    await vi.advanceTimersByTimeAsync(DEFERRED_BOOTSTRAP_DELAY_MS);
+    await drainUntil(() => app.snapshotWarmupGate?.getReleaseReason() === 'snapshot_ready');
+    expect(app.planService.getLatestPlanSnapshot()).toBeNull();
+
+    const silenceTick = freshnessEscalationIntervalMs(MAIN_HOME_ID);
+    await vi.advanceTimersByTimeAsync(silenceTick - DEFERRED_BOOTSTRAP_DELAY_MS);
+    await drainUntilCalledWith(putSpy, ONOFF_CAPABILITY_PATH, pelsCapabilityWrite(false));
+    await drainPending();
+
+    expect(timeline.filter((event) => event.startsWith('plan_built:'))).toEqual(['plan_built:freshness_heartbeat']);
+    expect(app.meterSilenceMonitor.isBlocked()).toBe(true);
   });
 
   it('fetches prices in the background: neither onInit nor the first plan waits for them', async () => {

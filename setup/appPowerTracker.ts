@@ -122,6 +122,8 @@ export class AppPowerTracker {
     return this.deps.getTracker().hasRecentMeterEvidence();
   }
 
+  hasRestoredMeterReading = (): boolean => this.deps.getTracker().hasRestoredMeterReading();
+
   /** Boot: adopt the stored tracker, if the store holds one. */
   hydratePowerTracker(): void {
     this.deps.getTracker().hydrate();
@@ -156,7 +158,7 @@ export class AppPowerTracker {
     const tracker = this.deps.getTracker();
     const stateStart = Date.now();
     const previous = tracker.getState();
-    tracker.adopt(nextState);
+    tracker.adoptAdmittedSample(nextState);
     addPerfDuration('power_sample_state_ms', Date.now() - stateStart);
 
     // The cap recorder rewrites the tracker it was just handed; the persist

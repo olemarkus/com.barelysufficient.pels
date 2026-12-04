@@ -43,12 +43,11 @@ export type SampledMeterIdentityDeps = {
  *
  * Expiry is DERIVED, not tuned: the anchor is the tracker's stamp for the
  * sample, and `POWER_SAMPLE_STALE_SHED_TIMEOUT_MS` is when the silence policy
- * (`lib/power/meterSilence.ts`) blocks planning outright. Until that moment a
- * price, settings, or realtime rebuild plans Main against those carried-forward
- * watts AS MEASURED (the 60 s hold synthesis is gone — owner ruling
- * 2026-08-31), so an ownership fence built on their provenance must hold for
- * that whole window; past it, no build can spend them. The `Math.max(0, …)`
- * keeps a backwards clock jump on the fence's side of the boundary.
+ * (`lib/power/meterSilence.ts`) switches to fail-closed policy. After the first
+ * live sample, a rebuild can still use carried-forward watts until that boundary,
+ * so the ownership fence must hold for the full window. Before that first sample,
+ * restored watts can still affect source and ownership decisions. The
+ * `Math.max(0, …)` keeps a backwards clock jump on the fence's side of the boundary.
  */
 const isWithinSampleLifetime = (nowMs: number, sampleAtMs: number): boolean => (
   Math.max(0, nowMs - sampleAtMs) < POWER_SAMPLE_STALE_SHED_TIMEOUT_MS

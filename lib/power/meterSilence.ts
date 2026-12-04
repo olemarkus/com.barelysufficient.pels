@@ -117,21 +117,12 @@ export const hasRecentMeterEvidence = (tracker: PowerTrackerState, nowMs: number
  * it measured how long PELS had been watching rather than how long the meter
  * had been silent.
  *
- * What a restart does change is WHEN the first fail-closed shed lands: with
- * the block not engaged, any boot-time trigger (`startup_snapshot_bootstrap`,
- * a membership edge) builds fail-closed seconds after boot. That build sheds
- * but does not latch — only the escalation clock's own pass does, at its next
- * tick, and only once a full device read has committed and the write seam is
- * open — so the block follows the tick, never the boot trigger. This only
- * happens when the stamp was already past the timeout at boot, i.e. the meter
- * was silent for the full window BEFORE the platform went down — a Homey
- * firmware reboot of two or three minutes lands inside the window, and the
- * meter app has the rest of it to report before the silence completes. A sub-home's escalation clock refuses to age a
- * stamp whose meter source is not authorised at all
- * (`setup/homeRuntime/createHomeCapacityBundle.ts`); main's clock has no
- * such guard, so a main home whose meter stopped for good sheds once per
- * boot and then blocks — a dead meter is an outage, and the no-readings
- * banner is the owner's cue.
+ * At startup, Main waits for a live sample for normal planning. A stored
+ * reading past the timeout still owes a fail-closed pass. The escalation clock
+ * can take the pass once the device snapshot commits and the write seam opens.
+ * A sub-home's clock refuses to age a stamp whose meter source is unauthorized
+ * (`setup/homeRuntime/createHomeCapacityBundle.ts`); Main's clock has no such
+ * guard. The no-readings banner tells the owner when the meter is silent.
  *
  * "One shed pass" is one ESCALATION pass, and one that could shed: the
  * escalation clock refuses to spend it while no full device read has

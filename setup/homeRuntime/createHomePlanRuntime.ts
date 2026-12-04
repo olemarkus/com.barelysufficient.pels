@@ -49,11 +49,14 @@ export const createHomePlanRuntime = (
   ctx: AppContext,
   scope: HomeScope,
   options: CreatePlanEngineOptions,
+  hasRestoredMeterReading?: () => boolean,
 ): HomePlanRuntime => {
   const { planEngine, lifecycleFallbackPort, actuationHydration } = createPlanEngineComposition(ctx, scope, options);
   ctx.getLastControlledStore().hydrate(scope.homeId, actuationHydration);
   // Hold restores until this home's meter proves live; the first fresh sample
   // clears the window through the pipeline.
   planEngine.beginStartupRestoreStabilization(Date.now());
-  return { planEngine, planService: createPlanService(ctx, scope, planEngine), lifecycleFallbackPort };
+  return {
+    planEngine, planService: createPlanService(ctx, scope, planEngine, hasRestoredMeterReading), lifecycleFallbackPort,
+  };
 };
