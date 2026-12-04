@@ -306,6 +306,28 @@ describe('home battery control surface at parse', () => {
     expect(observed.at(-1)?.batteryLevel?.percent).toBe(61);
   });
 
+  it('withdraws a rejected whole-device battery level from the observer', async () => {
+    const transport = createTestDeviceTransport(homeyMock, loggerMock, adversarialProviders);
+    await initWithLiveFeed(transport);
+    const initial = signedTargetPowerBattery({ measurePowerW: 900 });
+    await seedTransportDevices(transport, [initial]);
+    const observed: ProjectedObservedDeviceState[] = [];
+    onObservedState(transport, (event) => {
+      if (event.observed) observed.push(event.observed as ProjectedObservedDeviceState);
+    });
+
+    emitDeviceUpdate({ ...initial, capabilitiesObj: {
+      ...initial.capabilitiesObj,
+      measure_battery: { ...initial.capabilitiesObj.measure_battery, value: null },
+    } });
+    expect(transport.getSnapshotByDeviceId(initial.id)?.batteryLevel).toBeUndefined();
+    expect(observed.at(-1)?.batteryLevel).toBeUndefined();
+    expect(observed.at(-1)?.batteryPower?.signedW).toBe(900);
+
+    await emitCapability(initial.id, 'measure_battery', 61);
+    expect(observed.at(-1)?.batteryLevel?.percent).toBe(61);
+  });
+
   it.each([Number.NaN, null])('rejects a %s battery reading without dispatching it', async (junk) => {
     const transport = createTestDeviceTransport(homeyMock, loggerMock, adversarialProviders);
     await initWithLiveFeed(transport);

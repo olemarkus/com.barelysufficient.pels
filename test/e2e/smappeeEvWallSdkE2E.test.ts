@@ -233,7 +233,9 @@ describe('Smappee EV Wall (com.smappee) at the SDK boundary', () => {
     await drainPending();
     expect(await readCharger()).toMatchObject({ binaryControl: { on: true }, evChargingState: 'plugged_in' });
     await api.ui_refresh_devices({ homey: mockHomeyInstance as never });
-    expect(await readCharger()).toMatchObject({ binaryControl: { on: true }, evChargingState: 'plugged_in' });
+    const withheld = await readCharger();
+    expect(withheld.binaryControl).toEqual({ on: true });
+    expect('evChargingState' in withheld ? withheld.evChargingState : undefined).toBeUndefined();
 
     charger.setActualCapabilityValue('evcharger_charging', true, { emitDeviceUpdate: false });
     charger.setActualCapabilityValue('measure_power', 16 * 230, { emitDeviceUpdate: false });

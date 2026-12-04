@@ -1,6 +1,7 @@
 import { CAR_CHARGE_LIMIT_CAPABILITY_ID, isCarChargeLimitPercent } from '../carChargeLimit';
 import { isIgnoredOwnStepEcho } from './nativeSteppedRealtime';
 import { withAcceptedCapabilityReport } from './deviceReadContract';
+import { THERMOSTAT_MODE_CAPABILITY_ID } from './thermostatModeRealtime';
 import type { OwnCapabilityWrite } from './ownCapabilityWrites';
 import { isEvObserved } from '../../../packages/shared-domain/src/evObservedState';
 import { isEvPlugStateConnected } from '../../../packages/shared-domain/src/evPlugState';
@@ -136,12 +137,13 @@ export class RealtimeIngestService {
     if (device.selectedBinarySwitch?.id === capabilityId) {
       return this.handleSelectedSwitchReport(device, capabilityId, value);
     }
-    if (!isIgnoredOwnStepEcho(capabilityId, echo)) {
-      this.reader.snapshotStore.updateAcceptedRawDevice(
-        withAcceptedCapabilityReport(device, capabilityId, value, Date.now()),
-      );
-    }
-    return false;
+    if (isIgnoredOwnStepEcho(capabilityId, echo)) return false;
+    const accepted = withAcceptedCapabilityReport(device, capabilityId, value, Date.now());
+    this.reader.snapshotStore.updateAcceptedRawDevice(accepted);
+    if (accepted === device || capabilityId !== THERMOSTAT_MODE_CAPABILITY_ID
+      || !device.withheldCapabilityIds?.includes(capabilityId)) return false;
+    this.rebuildFromAcceptedRead(device.id);
+    return true;
   }
 
   private handleSelectedSwitchReport(raw: HomeyDeviceLike, capabilityId: string, value: unknown): boolean {

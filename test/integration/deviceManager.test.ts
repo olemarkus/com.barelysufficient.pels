@@ -184,6 +184,11 @@ describe('DeviceTransport', () => {
         await emitCapability('socket', 'measure_power', -100);
         expect(appliance()).toMatchObject({ measuredPowerKw: 1.8, measuredPowerObservedAtMs: originalPowerTimestamp });
 
+        emitDeviceUpdate({ ...rawDevices.appliance, capabilitiesObj: {
+            ...rawDevices.appliance.capabilitiesObj, measure_power: { value: null },
+        } });
+        expect(appliance()).toMatchObject({ measuredPowerKw: 1.8, measuredPowerObservedAtMs: originalPowerTimestamp });
+
         await emitCapability('socket', 'onoff', false);
         expect(appliance()).toMatchObject({ measuredPowerKw: 1.8, measuredPowerObservedAtMs: originalPowerTimestamp });
 
@@ -918,7 +923,7 @@ describe('DeviceTransport', () => {
                 expect(observedMode()).toBe('cooling');
             };
 
-            it('suspends the temperature facet when the declared mode is invalid', async () => {
+            it.each(['device_update', 'capability event'])('recovers temperature control through a valid %s', async (source) => {
                 await seedCooling();
 
                 emitDeviceUpdate(heatPump({
@@ -930,7 +935,8 @@ describe('DeviceTransport', () => {
                 const current = deviceManager.getSnapshot()[0] as TransportDeviceSnapshot;
                 expect(hasObservedTemperature(current)).toBe(false);
 
-                emitDeviceUpdate(fullRead('cooling'));
+                if (source === 'device_update') emitDeviceUpdate(fullRead('cooling'));
+                else await emitCapability('dev1', 'thermostat_mode', 'cooling');
                 expect(observedMode()).toBe('cooling');
                 expect(hasObservedTemperature(deviceManager.getSnapshotByDeviceId('dev1')!)).toBe(true);
             });
