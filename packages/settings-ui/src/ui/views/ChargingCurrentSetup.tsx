@@ -67,14 +67,15 @@ function currentControlStatus(device: ChargingCurrentRead): string {
   if (device.sharedInstallationStartPolicyRequiredBy?.length) return 'Built-in current control is paused.';
   if (requiresChargingAppUpdate(device)) return 'Built-in current control needs a charger app update.';
   if (device.currentRoute === 'built_in') return 'Built-in current control is selected.';
-  if (device.flowCheck === 'conflict') return 'Built-in current control is paused.';
+  // A saved Flow choice is the owner's decline, not a pause: removing the Flow does not resume anything.
+  if (device.flowCheck === 'conflict' && device.setup.method !== 'flow') return 'Built-in current control is paused.';
   return 'Built-in current control is not set up.';
 }
 
 function CurrentControlStatus({ device }: { device: ChargingCurrentRead }) {
   const routed = device.currentRoute === 'built_in';
   // Built-in control resumes after a competing Flow is removed, but not after capability support disappears.
-  const paused = !routed && device.flowCheck === 'conflict'
+  const paused = !routed && device.flowCheck === 'conflict' && device.setup.method !== 'flow'
     && !device.sharedInstallationStartPolicyRequiredBy?.length && !requiresChargingAppUpdate(device);
   return <div role="status">
     <p><strong>{currentControlStatus(device)}</strong></p>

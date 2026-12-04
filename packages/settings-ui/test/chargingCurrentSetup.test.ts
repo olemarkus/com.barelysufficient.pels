@@ -170,6 +170,17 @@ test('allows replacing an existing key without enabling control when a Flow conf
 });
 
 
+test('a saved Flow choice with its Flow in place reads as not set up, never as paused', async () => {
+  callApi.mockImplementation(async (_method: string, path: string) => path === '/ui_charging_current'
+    ? [{ ...charger, setup: { method: 'flow', confirmation: 'none' }, flowCheck: 'conflict', flowNames: ['Current bridge'] }]
+    : { configured: true, state: 'ready' });
+  await act(async () => setChargingCurrentDevice('charger', true));
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain('Loading charging setup…'));
+  expect(document.body.textContent).toContain('Built-in current control is not set up.');
+  expect(document.body.textContent).not.toContain('resumes on its own');
+  expect(document.body.textContent).toContain('Keep using a Flow');
+});
+
 test('a Flow that sets the current is cleared in the Flow, with no activation to press', async () => {
   callApi.mockImplementation(async (_method: string, path: string) => path === '/ui_charging_current'
     ? [{ ...charger, scope: 'vehicle', setup: { method: 'built_in', confirmation: 'vehicle' }, flowCheck: 'conflict', flowNames: ['Current bridge'] }]

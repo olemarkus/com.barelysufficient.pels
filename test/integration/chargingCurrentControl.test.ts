@@ -106,6 +106,23 @@ test('a charger with no saved choice takes built-in control once a Flow scan fin
   expect(control.routesBuiltIn('futurehome')).toBe(true);
 });
 
+test('a Flow choice saved while a built-in write is in flight is not overwritten by that write', async () => {
+  const { control, access, get } = fixture(futurehome());
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
+  await access.save({ key: 'private-key' });
+  control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
+  expect(control.routesBuiltIn('futurehome')).toBe(true);
+  get.mockResolvedValue([{ id: 'homey:device:futurehome:currentLimit' }]);
+  const declined = { method: 'flow', confirmation: 'none' } as const;
+  vi.spyOn(access, 'runAction').mockImplementation(async () => {
+    await control.save('futurehome', declined);
+    return undefined as never;
+  });
+  await control.writeCurrent(futurehome(), 10, vi.fn());
+  expect(control.setup('futurehome')).toEqual(declined);
+  expect(control.routesBuiltIn('futurehome')).toBe(false);
+});
+
 test('a saved Flow choice stays a decline even when the Flow scan finds no current-setting Flow', async () => {
   const { control, values } = fixture(zaptec(true));
   const declined = { method: 'flow', confirmation: 'single_charger' } as const;
