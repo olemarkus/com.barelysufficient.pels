@@ -25,7 +25,8 @@ export type LiveRemainingEnergy = {
  *   no buffer);
  * - a temperature or SoC task needs the units left now times the rate the plan
  *   was built with (`latest.rateMean`), and the buffered figure keeps the
- *   revision's own needed-to-expected ratio.
+ *   revision's own needed-to-expected ratio. An SoC task counts to its car's
+ *   charge limit when that sits below the target, as the planner does.
  *
  * A temperature or SoC figure moves only when the reading does, in its steps
  * (0.5 °C, 1 % of charge), while delivered energy rises continuously. Adding
@@ -37,6 +38,11 @@ export type LiveRemainingEnergy = {
  * direction of travel, or no recorded rate. The caller then reads the
  * revision's figures as they are.
  */
+// The level the planner sizes the task to: the target, or the car's lower charge limit.
+const resolvePlannedTarget = (plan: ResolvedDeferredObjectiveActivePlanV1): number => (
+  plan.carChargeLimit !== undefined ? Math.min(plan.targetValue, plan.carChargeLimit.limitValue) : plan.targetValue
+);
+
 export const resolveLiveRemainingEnergy = (
   plan: ResolvedDeferredObjectiveActivePlanV1,
   currentValue: number | null,
@@ -51,7 +57,7 @@ export const resolveLiveRemainingEnergy = (
   const rate = latest.rateMean;
   if (!isFiniteNumber(rate) || rate <= 0) return null;
   const unitsLeft = plan.progressDirection === 'increasing'
-    ? plan.targetValue - currentValue
+    ? resolvePlannedTarget(plan) - currentValue
     : currentValue - plan.targetValue;
   if (unitsLeft <= 0) return { neededKWh: 0, expectedKWh: 0 };
   const revisionExpected = resolveRemainingEnergyKWh(latest);
