@@ -89,6 +89,7 @@ const buildPipeline = (
         actuation: { hasInFlight: () => false },
         pendingTargetCommands: {},
         pendingBinaryCommands: {},
+        storageLeverByDevice: {},
         overshoot: new OvershootIncident(),
       },
       clearStartupRestoreStabilization: vi.fn(),

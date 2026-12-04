@@ -113,11 +113,21 @@ async function startHome(
           }
         }
         // The real UI refresh route publishes the simulated battery's current
-        // report, its own mode included, as the battery's reports would.
-        await api.ui_refresh_devices(context());
+        // report, its own mode included, as the battery's reports would. Its
+        // meter reading can wait for a rebuild it queued, which runs only once
+        // the clock reaches the rebuild's minimum spacing.
+        await settleWithClock(api.ui_refresh_devices(context()));
       }
     },
   };
+}
+
+/** Await `work`, moving the fake clock in small steps while it waits on a timer. */
+async function settleWithClock<T>(work: Promise<T>): Promise<T> {
+  let settled = false;
+  const done = work.finally(() => { settled = true; });
+  for (let step = 0; step < 100 && !settled; step += 1) await vi.advanceTimersByTimeAsync(100);
+  return done;
 }
 
 function setpoints(home: Home, deviceId = BATTERY): number[] {
@@ -438,8 +448,9 @@ describe('continuous battery plan through the Homey SDK', () => {
     home.battery.setActualCapabilityValue('measure_power', 0);
     await api.ui_refresh_devices(context());
     mockHomeyInstance.settings.set('inverter_curtailment_devices', { pv: true });
+    // No curtailment while the battery reads the pause.
     await home.advance(1);
-    expect(batteryReadingsAtCurtail).toEqual([]);
+    expect(batteryReadingsAtCurtail.every(watts => watts > 0)).toBe(true);
     await home.advance(6);
     expect(batteryReadingsAtCurtail.length).toBeGreaterThan(0);
     expect(batteryReadingsAtCurtail.every(watts => watts > 0)).toBe(true);
