@@ -946,5 +946,8 @@
   },
   "3.54.1": {
     "en": "A home battery PELS controls now covers your home's use from the grid when no battery plan is running, instead of keeping its energy, and several batteries share the load in priority order. A battery also paired through Bluetooth or the cloud no longer makes the plan hold every battery while the house draws from the grid. The Minimum reserve can now be set with planning off.\n\nWhen your car's app stops charging below an EV smart task's target, the task, its progress and the Smart tasks widget now show the car's limit. A Tesla that pauses or finishes by itself no longer counts as turned off elsewhere, and a Tesla that has started charging no longer shows as asleep. After a restart, PELS waits for a live meter reading before its first plan."
+  },
+  "3.54.2": {
+    "en": "A home battery PELS controls now covers your home's use from the power meter and the power PELS last asked of it, so a battery that reports its own power only now and then no longer holds back while it waits for its next report.\n\nA reading a device sends in a broken or unreadable form is now left out until the device sends a valid one, instead of PELS keeping its previous value."
   }
 }
