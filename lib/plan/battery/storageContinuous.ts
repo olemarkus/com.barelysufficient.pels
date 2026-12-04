@@ -5,10 +5,11 @@ import { floorStorageSetpointW } from '../../utils/storageSetpoint';
 import { storageSetpointToleranceW } from '../../planContract/storageDecision';
 import { startContinuousLever } from './storageHold';
 import {
-  STORAGE_RELIEF_SETTLE_WINDOW_MS, deadbandWFor, drawMarginWFor, isRaiseVisible, ownChargeWOf, ownDischargeWOf,
+  STORAGE_RELIEF_SETTLE_WINDOW_MS, deadbandWFor, drawMarginWFor, isRaiseVisible, ownChargeWOf,
   supportedDischargeCeilingW,
 } from './storageLadder';
 import type { StorageBalance } from './storageReliefTypes';
+import { coverDischargeW, storagePowerBasisW } from './storagePowerBasis';
 import { SURPLUS_TRACK_STEP_MIN_INTERVAL_MS } from '../admission';
 
 function dischargeCredit(
@@ -17,7 +18,7 @@ function dischargeCredit(
   setpointW: number,
   nowTs: number,
 ): Pick<StorageLeverState, 'increaseDecidedAtMs' | 'creditBaseW'> {
-  const observedW = ownDischargeWOf(storage);
+  const observedW = Math.max(0, -storagePowerBasisW(storage, previous));
   if (setpointW >= 0) return { increaseDecidedAtMs: nowTs - STORAGE_RELIEF_SETTLE_WINDOW_MS, creditBaseW: 0 };
   if (previous === undefined) return { increaseDecidedAtMs: nowTs, creditBaseW: observedW };
   const requestedW = Math.max(0, -previous.setpointW);
@@ -66,35 +67,6 @@ export function resolveEconomicResumeIncreaseW(
 }
 
 /**
- * A battery reading older than the meter sample by more than this, ms, lags it.
- * The house's draw without the battery is the meter less the battery's own
- * power; with a lagging battery reading that difference mixes two moments, and
- * a battery that has since cut its discharge would read as house demand.
- * Batteries report less often than meters, so a strict "older than" would
- * freeze discharge between battery reports.
- */
-export const STORAGE_READING_LAG_TOLERANCE_MS = 15_000;
-
-/**
- * The most discharge a plan may ask for this cycle, W. A lagging reading may
- * hold a discharge but never raise it: no more than the battery is observed
- * delivering. A battery that already sits at the setpoint PELS holds it to is
- * the exception: Homey stamps a reading only when it changes, so a battery
- * steady at its setpoint reads old while being exactly where it was put, and
- * bounding it would freeze its discharge for good.
- */
-const laggingDischargeCeilingW = (
-  storage: ObservedStorageInput,
-  previous: StorageLeverState | undefined,
-  balance: StorageBalance,
-): number => {
-  if (balance.sampledAtMs - storage.observedAtMs <= STORAGE_READING_LAG_TOLERANCE_MS) return Number.POSITIVE_INFINITY;
-  const atHeldSetpoint = previous !== undefined && Math.abs(storage.signedPowerW - previous.setpointW)
-    <= storageSetpointToleranceW(previous.setpointW, previous.stepW);
-  return atHeldSetpoint ? Number.POSITIVE_INFINITY : ownDischargeWOf(storage);
-};
-
-/**
  * What the battery's offer leaves for its charge, W: what the consumers ranked
  * above it left, less what the pool already counted of its own charge, plus
  * that charge, less the draw margin.
@@ -140,11 +112,7 @@ export const continuousLever = (
   const plan = storage.continuousPlan;
   if (plan === undefined) throw new Error('A continuous hold requires a battery plan');
   const marginW = drawMarginWFor(storage);
-  const importWithoutBatteryW = balance.netImportW - storage.signedPowerW;
-  const dischargeRoomW = Math.min(
-    Math.max(0, importWithoutBatteryW + exportAllowanceW(plan) - marginW),
-    laggingDischargeCeilingW(storage, previous, balance),
-  );
+  const dischargeRoomW = coverDischargeW(storage, previous, balance, exportAllowanceW(plan), nowTs);
   const plannedW = plan.setpointW < 0
     ? -Math.min(plannedDischargeW(plan), storage.deliveryCeilingW, dischargeRoomW)
     : Math.min(plan.setpointW, storage.chargeCeilingW);
@@ -164,7 +132,7 @@ export const continuousLever = (
     ? Math.min(desiredW, roomCeilingW, solarCeilingW)
     : desiredW;
   const setpointW = floorStorageSetpointW(Math.max(-storage.deliveryCeilingW, boundedW), storage.range);
-  const hold = startContinuousLever(storage, setpointW, nowTs);
+  const hold = startContinuousLever(storage, previous, setpointW, nowTs);
   return {
     ...hold,
     continuousReason: plan.reason,
@@ -213,22 +181,21 @@ export function baselineSolarChargeW(
 /**
  * The discharge a battery PELS holds without a plan delivers, W (0 or less):
  * the house's draw from the grid, as the meter shows it without this battery,
- * less the draw margin, within its delivery ceiling (which carries its minimum
- * reserve). A meter-following battery sets no wattage, only its discharge
- * mode: it covers the house only when the mode's full output fits within that
- * ceiling (`supportedDischargeCeilingW`), and then its target is that output.
- * Covering the house is PELS's job once it holds the battery, as the battery's
- * own self-consumption mode did. A lagging battery reading may hold a
- * discharge but not raise it (`laggingDischargeCeilingW`).
+ * less the draw margin (`coverDischargeW`), within its delivery ceiling (which
+ * carries its minimum reserve). A meter-following battery sets no wattage,
+ * only its discharge mode: it covers the house only when the mode's full
+ * output fits within that ceiling (`supportedDischargeCeilingW`), and then its
+ * target is that output. Covering the house is PELS's job once it holds the
+ * battery, as the battery's own self-consumption mode did.
  */
 export function baselineCoverW(
   storage: ObservedStorageInput,
   previous: StorageLeverState | undefined,
   balance: StorageBalance,
+  nowTs: number,
 ): number {
   const needW = Math.min(
-    Math.max(0, balance.netImportW - storage.signedPowerW - drawMarginWFor(storage)),
-    laggingDischargeCeilingW(storage, previous, balance),
+    coverDischargeW(storage, previous, balance, 0, nowTs),
     supportedDischargeCeilingW(storage),
   );
   return needW < deadbandWFor(storage) ? 0 : floorStorageSetpointW(-needW, storage.range);
@@ -241,7 +208,7 @@ export function baselineLever(
   setpointW: number,
   nowTs: number,
 ): StorageLeverState {
-  const hold = startContinuousLever(storage, setpointW, nowTs);
+  const hold = startContinuousLever(storage, previous, setpointW, nowTs);
   return {
     ...hold,
     baseline: true,

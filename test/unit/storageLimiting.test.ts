@@ -65,6 +65,7 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}): PlanInputDevice
 
 const lever = (overrides: Partial<StorageLeverState> = {}): StorageLeverState => ({
   setpointW: 0,
+  setpointSinceMs: 0, dischargeRaisedAtMs: 0,
   purpose: 'limit',
   increaseDecidedAtMs: NOW - 10 * 60_000,
   creditBaseW: 0,

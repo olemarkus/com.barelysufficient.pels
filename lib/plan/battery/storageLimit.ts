@@ -11,6 +11,7 @@ import {
   STORAGE_RELIEF_SETTLE_WINDOW_MS, hasStorageLeverInput, isStorageDrivable, ownDischargeWOf,
 } from './storageLadder';
 import { baselineLever, deferGridChargeIncrease, resolveEconomicResumeIncreaseW } from './storageContinuous';
+import { stampSetpoint } from './storagePowerBasis';
 import {
   isSettling,
   sumWithheldKw,
@@ -41,6 +42,7 @@ const toLimitLever = (
   const { setpointW, banked, storage } = chosen;
   return {
     setpointW,
+    ...stampSetpoint(previous, setpointW, nowTs),
     purpose: 'limit',
     ...resolveCreditWindow(previous, chosen, nowTs),
     lastDecreaseAtMs: previous?.lastDecreaseAtMs ?? nowTs,
