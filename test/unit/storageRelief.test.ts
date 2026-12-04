@@ -121,6 +121,7 @@ const exporting = (
 
 const lever = (overrides: Partial<StorageLeverState> = {}): StorageLeverState => ({
   setpointW: -1500,
+  setpointSinceMs: 0, dischargeRaisedAtMs: 0,
   purpose: 'limit',
   increaseDecidedAtMs: NOW - 10 * 60_000,
   creditBaseW: 0,

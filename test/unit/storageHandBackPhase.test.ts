@@ -12,6 +12,7 @@ import type { StorageLeverState } from '../../lib/plan/planState';
 
 const lever = (overrides: Partial<StorageLeverState>): StorageLeverState => ({
   setpointW: -500,
+  setpointSinceMs: 0, dischargeRaisedAtMs: 0,
   purpose: 'limit',
   increaseDecidedAtMs: 0,
   creditBaseW: 0,

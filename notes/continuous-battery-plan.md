@@ -179,8 +179,8 @@ battery's level, from which the plan is made again.
 
 With several batteries, a battery that delivers less than its plan asks
 hands its share over through the plan, not through a second live rule. Live
-control holds it to what it shows it can deliver (the lagging-reading bound
-and the verification's learned delivery ceiling, `batteryVerification.ts`);
+control holds it to what it shows it can deliver (the verification's learned
+delivery ceiling, `batteryVerification.ts`);
 that ceiling is the horizon's `maxDischargeKW`, so the next plan gives the
 rest of the house to the batteries after it, typically within a few minutes
 of the plateau. A battery verification judges `not_responding` or
