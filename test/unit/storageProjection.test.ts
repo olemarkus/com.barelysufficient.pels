@@ -122,6 +122,29 @@ describe('continuous battery reserve projection', () => {
     }), options(control));
     expect(cluster).toMatchObject({ storage: { reading: 'observed', deliveryCeilingW: 0 } });
   });
+
+  describe('with planning off', () => {
+    const offSource = { ...planSource, readContinuousBatteryPlan: () => ({
+      status: 'disabled' as const, config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG,
+    }) };
+    const large: BatteryLeverRead = { ...control, deliveryCeilingW: 5000 };
+    const at = (batteryLevel?: { percent: number; observedAtMs: number }) => resolveStorageCluster(offSource, device({
+      batteryPower: { signedW: 0, observedAtMs: nowMs },
+      ...(batteryLevel === undefined ? {} : { batteryLevel }),
+    }), options(large));
+
+    it('keeps the full delivery ceiling of a battery larger than the default capacity above the reserve', () => {
+      expect(at({ percent: 30, observedAtMs: nowMs })).toMatchObject({ storage: { deliveryCeilingW: 5000 } });
+    });
+
+    it('delivers nothing at the reserve', () => {
+      expect(at({ percent: 20, observedAtMs: nowMs })).toMatchObject({ storage: { deliveryCeilingW: 0 } });
+    });
+
+    it('keeps the delivery ceiling without a battery level', () => {
+      expect(at()).toMatchObject({ storage: { deliveryCeilingW: 5000 } });
+    });
+  });
 });
 
 describe('continuous battery selling projection', () => {
