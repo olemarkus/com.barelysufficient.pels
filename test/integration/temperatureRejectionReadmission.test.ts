@@ -324,9 +324,7 @@ describe('a null temperature member across a device.update', () => {
         vi.useRealTimers();
     });
 
-    // A null member supplies no new observation. The accepted realtime reading
-    // stands at its original date while other fields in the payload are read.
-    it('retains the accepted temperature while a member is null, and takes a newer value', async () => {
+    it.each(['device_update', 'capability event'])('restores a rejected temperature through a valid %s', async (source) => {
         const transport = createTestDeviceTransport(
             mockHomeyInstance as unknown as Homey.App,
             buildTransportLogger() as unknown as Logger,
@@ -350,10 +348,14 @@ describe('a null temperature member across a device.update', () => {
                 },
             },
         });
-        expect(observedTemperature(transport)).toEqual({ measured: 22, target: 20 });
+        expect(observedTemperature(transport)).toBeNull();
 
         vi.setSystemTime(new Date('2026-04-01T12:03:00.000Z'));
-        emitDeviceUpdate(binaryThermostat(pairAt(23, 20, '2026-04-01T12:03:00.000Z')));
+        if (source === 'device_update') {
+            emitDeviceUpdate(binaryThermostat(pairAt(23, 20, '2026-04-01T12:03:00.000Z')));
+        } else {
+            await emitCapability(DEVICE_ID, 'measure_temperature', 23);
+        }
         expect(observedTemperature(transport)).toEqual({ measured: 23, target: 20 });
     });
 });

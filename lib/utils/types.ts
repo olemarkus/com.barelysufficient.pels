@@ -68,6 +68,8 @@ export type CapabilityValue<T> = {
 };
 
 export type HomeyDeviceLike = {
+    /** Fields withheld by transport validation of this read. */
+    withheldCapabilityIds?: readonly string[];
     /** Device-layer opt-in, populated after the SDK boundary. */
     genericSetupEnabled?: boolean;
   /** Operator-selected Homey switch, resolved by transport after the SDK boundary. */

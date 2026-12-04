@@ -1,8 +1,8 @@
 /**
  * Validate Homey fields independently, then let each feature's admission gate
  * consume the resolved values. Rejected binary readings supply no binary
- * facet, including after an earlier accepted read. Other observation owners
- * may retain accepted readings at their original source dates.
+ * facet, including after an earlier accepted read. Rejected readings stay
+ * withheld until a valid report arrives.
  *
  * Native control metadata is independent of its rejected scalar reading. An
  * unreadable envelope ignores the whole read; otherwise normal admission may
@@ -183,6 +183,7 @@ export function withAcceptedCapabilityReport(
         && metadata?.setable !== false && metadata?.getable !== false) {
         return {
             ...device,
+            withheldCapabilityIds: clearWithheldReport(device, capabilityId),
             capabilities: [...new Set([...device.capabilities, capabilityId])],
             capabilitiesObj: {
                 ...device.capabilitiesObj,
@@ -195,11 +196,23 @@ export function withAcceptedCapabilityReport(
     if (type === undefined || !isModelValue(capabilityId, value, type)) return device;
     return {
         ...device,
+        withheldCapabilityIds: clearWithheldReport(device, capabilityId),
+        capabilities: restoreReportedModeDeclaration(device, capabilityId),
         capabilitiesObj: {
             ...device.capabilitiesObj,
             [capabilityId]: { ...device.capabilitiesObj[capabilityId], value, lastUpdated: observedAtMs },
         },
     };
+}
+
+function clearWithheldReport(device: HomeyDeviceLike, capabilityId: string): readonly string[] | undefined {
+    const withheld = device.withheldCapabilityIds;
+    return withheld?.includes(capabilityId) ? withheld.filter((id) => id !== capabilityId) : withheld;
+}
+
+function restoreReportedModeDeclaration(device: HomeyDeviceLike, capabilityId: string): string[] {
+    return capabilityId === 'thermostat_mode' && device.withheldCapabilityIds?.includes(capabilityId)
+        ? [...device.capabilities, capabilityId] : device.capabilities;
 }
 
 /** The raw source fields this device's model and adapter actually read. */
@@ -218,7 +231,6 @@ function resolveRawReadTypes(device: HomeyDeviceLike): ReadonlyMap<string, Model
 export type DeviceCapabilityResolution = {
     device: HomeyDeviceLike;
     violations: readonly CapabilityViolation[];
-    retainedCapabilityIds: readonly string[];
     withheldCapabilityIds: readonly string[];
 };
 
@@ -244,44 +256,28 @@ function resolveReadDescriptorIds(device: HomeyDeviceLike): Set<string> {
 }
 
 /**
- * Reject fields independently, without refreshing retained observations. A
+ * Reject fields independently. A
  * rejected control prerequisite cannot enable an alternative control path.
  */
 export function withholdInvalidModelCapabilities(
     device: HomeyDeviceLike,
-    previousRead?: HomeyDeviceLike,
 ): DeviceCapabilityResolution {
-    return resolveModelCapabilities(device, resolveRawReadTypes(device), previousRead);
+    return resolveModelCapabilities(device, resolveRawReadTypes(device));
 }
 
 function resolveModelCapabilities(
     device: HomeyDeviceLike,
     readTypes: ReadonlyMap<string, ModelValueType>,
-    previousRead?: HomeyDeviceLike,
 ): DeviceCapabilityResolution {
     const violations = [...readTypes].flatMap(([id, type]) => {
         const violation = findEntryViolation(id, device.capabilitiesObj[id], type);
         return violation ? [violation] : [];
     });
-    const types = {
-        ...resolveModelCapabilityTypes(device, device.capabilities),
-        ...getDeviceAdapter(device).readRules(device),
-    };
+    if (violations.length === 0) {
+        return { device, violations, withheldCapabilityIds: [] };
+    }
     const descriptorIds = resolveReadDescriptorIds(device);
-    const retained = violations.flatMap(({ capabilityId }) => {
-        // Binary admission requires the current read's accepted boolean. Native
-        // limits retain their own readings/metadata independently of this axis.
-        if (capabilityId === 'onoff' || capabilityId === 'evcharger_charging'
-            || capabilityId === device.selectedBinarySwitch?.id
-            || (types[capabilityId] === 'boolean' && descriptorIds.has(capabilityId))) return [];
-        const entry = previousRead?.capabilitiesObj[capabilityId];
-        const type = types[capabilityId];
-        return entry && type !== undefined && findEntryViolation(capabilityId, entry, type) === null
-            ? [[capabilityId, entry] as const] : [];
-    });
-    const retainedCapabilityIds = retained.map(([id]) => id);
-    const rejected = new Set(violations.map(({ capabilityId }) => capabilityId));
-    const withheld = new Set([...rejected].filter((id) => !retainedCapabilityIds.includes(id)));
+    const withheld = new Set(violations.map(({ capabilityId }) => capabilityId));
     // A charger's onoff can disable the entire charger rather than pause it.
     if (withheld.has('evcharger_charging') && resolveDeviceClassKey(device) === 'evcharger') withheld.add('onoff');
     // A rejected native control READING does not erase its declared surface or
@@ -293,23 +289,20 @@ function resolveModelCapabilities(
         const { value: _value, lastUpdated: _lastUpdated, ...descriptor } = entry;
         return [[id, descriptor] as const];
     });
-    if (violations.length === 0) {
-        return { device, violations, retainedCapabilityIds: [], withheldCapabilityIds: [] };
-    }
+    const withheldCapabilityIds = [...withheld];
     return {
         device: {
             ...device,
+            withheldCapabilityIds,
             capabilities: device.capabilities.filter((id) => !withheld.has(id) || descriptorIds.has(id)),
             capabilitiesObj: Object.fromEntries([
                 ...Object.entries(device.capabilitiesObj)
-                    .filter(([id]) => !rejected.has(id) && !withheld.has(id)),
-                ...retained,
+                    .filter(([id]) => !withheld.has(id)),
                 ...descriptors,
             ]),
         },
         violations,
-        retainedCapabilityIds,
-        withheldCapabilityIds: [...withheld],
+        withheldCapabilityIds,
     };
 }
 
@@ -367,7 +360,7 @@ export type DeviceReadContractEmitter = {
 type CapabilityReadGap = {
     startedAt: number;
     startedFrom: DeviceReadSource;
-    startedWith: 'withheld' | 'retained' | 'removed';
+    startedWith: 'withheld' | 'removed';
 };
 
 type DeviceReadLog = {
@@ -398,8 +391,8 @@ export function retainDeviceReadLogs(owner: object, devices: readonly HomeyDevic
 
 /**
  * Resolve one Homey device read into the views PELS reads from it
- * (`DeviceAdapter.projectRead`), each validated against its own previous
- * accepted read, before producers, parsing or tracking can consume any values.
+ * (`DeviceAdapter.projectRead`), each validated before producers, parsing or
+ * tracking can consume any values.
  */
 export function resolveDeviceViews(
     owner: object,
@@ -424,14 +417,14 @@ export function resolveDeviceRead(
     previousRead?: HomeyDeviceLike,
 ): HomeyDeviceLike {
     const readTypes = resolveRawReadTypes(device);
-    const resolution = resolveModelCapabilities(device, readTypes, previousRead);
+    const resolution = resolveModelCapabilities(device, readTypes);
     const logs = deviceReadLogs(owner);
     const existing = logs.get(device.id);
     const removed = findRemovedControls(device, existing, previousRead);
     if (!existing && resolution.violations.length === 0 && removed.length === 0) return resolution.device;
 
     const log = existing ?? { signature: undefined, gaps: new Map<string, CapabilityReadGap>() };
-    const { violations, retainedCapabilityIds, withheldCapabilityIds } = resolution;
+    const { violations, withheldCapabilityIds } = resolution;
     const rejectedIds = new Set(violations.map(({ capabilityId }) => capabilityId));
     const now = performance.now();
     const { id: deviceId, name: deviceName } = device;
@@ -442,8 +435,7 @@ export function resolveDeviceRead(
     }
     for (const capabilityId of rejectedIds) {
         if (log.gaps.has(capabilityId)) continue;
-        const startedWith = retainedCapabilityIds.includes(capabilityId) ? 'retained' : 'withheld';
-        log.gaps.set(capabilityId, { startedAt: now, startedFrom: source, startedWith });
+        log.gaps.set(capabilityId, { startedAt: now, startedFrom: source, startedWith: 'withheld' });
     }
     for (const [capabilityId, gap] of takeRecoveredGaps(device, readTypes, rejectedIds, log.gaps)) {
         emitter.info({
@@ -454,12 +446,12 @@ export function resolveDeviceRead(
     }
 
     const signature = violations.length > 0 ? JSON.stringify({
-        violations, retainedCapabilityIds, withheldCapabilityIds,
+        violations, withheldCapabilityIds,
     }) : undefined;
     if (signature !== undefined && signature !== log.signature) {
         emitter.info({
             event: 'device_capabilities_withheld', deviceId, deviceName, source, capabilityIds: [...rejectedIds],
-            violations, retainedCapabilityIds, withheldCapabilityIds,
+            violations, withheldCapabilityIds,
         });
     }
     if (log.gaps.size > 0) logs.set(device.id, { ...log, signature });

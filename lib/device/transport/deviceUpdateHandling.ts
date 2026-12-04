@@ -8,6 +8,7 @@
  * NOT in the Homey-SDK-leaf allowlist — must stay homey-free.
  */
 import { stateOfChargeLevelsDiffer } from './stateOfChargeLevel';
+import { forgetWithheldDeviceUpdateValues } from './observationMerge';
 import { resolveDeviceViews } from './deviceReadContract';
 import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
@@ -104,9 +105,8 @@ function notifyDeviceZoneChangeContained(
 }
 
 export function handleRealtimeDeviceUpdateEvent(ingest: RealtimeIngestService, device: HomeyDeviceLike): void {
-    // Resolve each view's fields against its accepted read before producers see
-    // them. Rejected fields keep their original source dates; valid siblings
-    // advance. Each view is then its own device update.
+    // Withhold invalid fields before producers see each view. Valid siblings
+    // continue through the device update path.
     const views = resolveDeviceViews(
         ingest.reader.snapshotStore,
         ingest.reader.applyDeviceDriverOverride(device),
@@ -138,10 +138,15 @@ function requestRemovalOfDroppedViews(
     ingest.notifications.notifyInventoryChanged();
 }
 
+function acceptRealtimeView(ingest: RealtimeIngestService, device: HomeyDeviceLike): void {
+    ingest.reader.snapshotStore.updateAcceptedRawDevice(device);
+    forgetWithheldDeviceUpdateValues(ingest.observationBridge.state.getObservationState(), device);
+}
+
 /** One view's whole-device update; temperature recovery also re-admits an accepted read through it. */
 export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiveDevice: HomeyDeviceLike): void {
     const deviceId = getDeviceId(effectiveDevice);
-    ingest.reader.snapshotStore.updateAcceptedRawDevice(effectiveDevice);
+    acceptRealtimeView(ingest, effectiveDevice);
     ingest.observeChargingDevice(effectiveDevice);
     if (deviceId && !ingest.reader.shouldTrackRealtimeDeviceRead(deviceId, effectiveDevice)) {
         ingest.binaryEvidence.clearBinarySettleEvidence(deviceId);
