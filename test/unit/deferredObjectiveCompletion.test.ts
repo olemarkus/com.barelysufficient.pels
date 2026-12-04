@@ -10,6 +10,7 @@ import { completionFromEvaluation, reportTaskCompletionDiagnostic } from '../../
 import type { StallEvidence } from '../../packages/contracts/src/idleClassification';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { mergeRecord, startRecord } from '../../lib/objectives/deferredObjectives/planHistoryInProgressState';
+import { applySatisfiedTaskControl } from '../../lib/objectives/deferredObjectives/diagnosticFields';
 import { partialDouble } from '../helpers/partialDouble';
 import { CAPACITY_ONLY_HORIZON_LIMIT } from '../helpers/powerLimitSettings';
 
@@ -128,6 +129,19 @@ describe('operational task completion', () => {
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'car_limit_reached' });
     expect(resolveTaskCompletion({ currentValue: 85, requestedTarget: 80, carLimitPercent: 70,
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
+  });
+
+  it('holds a task met at the car\'s limit at that limit, not at the requested target', () => {
+    const objective = { enabled: true, kind: 'ev_soc' as const, enforcement: 'soft' as const,
+      targetPercent: 80, deadlineAtMs: 3_600_000 };
+    const atLimit = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 70 });
+    expect(applySatisfiedTaskControl(atLimit, objective, true, 0).evaluation.targetControl).toEqual({
+      kind: 'battery_hold', hold: { kind: 'target_reached', targetPercent: 70 },
+    });
+    const atTarget = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 80, currentValue: 80 });
+    expect(applySatisfiedTaskControl(atTarget, objective, true, 0).evaluation.targetControl).toEqual({
+      kind: 'battery_hold', hold: { kind: 'target_reached', targetPercent: 80 },
+    });
   });
 
   it('settles the evaluation and live completion as met at the car\'s limit', () => {

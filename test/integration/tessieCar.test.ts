@@ -88,13 +88,14 @@ describe('a Tesla read through Tessie', () => {
     expect(readLevel()).toMatchObject({ percent: 64, observedAtMs, carChargeLimitPercent: 100 });
   });
 
-  it('uses inferred stops when the configured limit is undated', async () => {
+  it('lends no limit when the configured one is undated, never the inferred stops', async () => {
     const car = tessieCar('Charging');
     const transport = await startTransport({
       ...car, capabilitiesObj: { ...car.capabilitiesObj, charge_limit: { value: 0.8 } },
     });
-    expect(transport.getSnapshotByDeviceId(CHARGER_ID)?.stateOfCharge?.level)
-      .toMatchObject({ percent: 64, carChargeLimitPercent: 70 });
+    const level = transport.getSnapshotByDeviceId(CHARGER_ID)?.stateOfCharge?.level;
+    expect(level).toMatchObject({ percent: 64 });
+    expect(level).not.toHaveProperty('carChargeLimitPercent');
   });
 
   it('ends the pairing when Tessie reports the car disconnected', async () => {
@@ -140,5 +141,26 @@ describe('configured charge limit on a linked car', () => {
     expect(readLevel()).toMatchObject({ carChargeLimitPercent: 80 });
     await emitCapability(CAR_ID, capabilityId, next);
     expect(readLevel()).toMatchObject({ carChargeLimitPercent: 100 });
+  });
+
+  test.each([0, 0.8, 40])('keeps the accepted limit when the app reports an implausible %s', async (value) => {
+    const transport = await startTransport({
+      ...HOMEY_DEVICE_FIELDS,
+      id: CAR_ID,
+      name: 'Car',
+      class: 'vehicle',
+      driverId: 'homey:app:com.Coderax.Polestar:vehicle',
+      capabilities: ['measure_battery', 'ev_charging_state', 'target_polestarChargeLimit'],
+      capabilitiesObj: {
+        measure_battery: { value: 64, lastUpdated: READ_AT },
+        ev_charging_state: { value: 'plugged_in_charging', lastUpdated: READ_AT },
+        target_polestarChargeLimit: { value: 80, lastUpdated: READ_AT },
+      },
+      available: true,
+      ready: true,
+    });
+    const readLevel = () => transport.getSnapshotByDeviceId(CHARGER_ID)?.stateOfCharge?.level;
+    await emitCapability(CAR_ID, 'target_polestarChargeLimit', value);
+    expect(readLevel()).toMatchObject({ carChargeLimitPercent: 80 });
   });
 });
