@@ -43,8 +43,11 @@ export class StorageDischargeBudget {
     const reservedW = drains.reduce((sum, item) => sum + item.chargeW + item.undeliveredDischargeW, 0);
     const ownCreditW = own.undeliveredDischargeW - ownUndeliveredW;
     const roomW = this.power.drawKw * 1000 - reservedW + ownCreditW - marginW;
-    if (this.power.phase.kind === 'off') return Math.max(0, roomW);
-    if (own.footprint.kind !== 'single' && own.footprint.kind !== 'all_three') return 0;
+    // A battery on no known phase is bounded by the whole home's import, as it is with phase readings off;
+    // relief for one phase's own limit is the phase pass's call (`resolveBatteryBound`).
+    if (this.power.phase.kind === 'off' || (own.footprint.kind !== 'single' && own.footprint.kind !== 'all_three')) {
+      return Math.max(0, roomW);
+    }
     const phaseRoomW = this.power.phase.phases.flatMap((phase) => {
       const share = phaseShare(own.footprint, phase.phase);
       if (share <= 0) return [];
