@@ -2,6 +2,7 @@
 // charts, and the hero's cost and delivered-so-far lines.
 import type { DeferredObjectiveUnit } from '../../../contracts/src/deferredObjectiveSettings';
 import { APPROX_GLYPH, formatProgressValueForUnit } from './valueFormat';
+import type { SmartTaskCarChargeLimit } from './shortfallCauses';
 
 // ─── Energy estimate range (variance buffer) ─────────────────────────────────
 
@@ -396,9 +397,14 @@ export const SMART_TASK_HERO_STAT_LABELS = {
 // "still {curr} of {target}" stem (vs the on-track "now …") still tonally
 // pairs with the alert chip without re-asserting the failure.
 //
-// Returns `null` when the energy still needed is non-finite / zero (target
-// reached, no allocation yet, or revision predates the field) or when progress
-// data is absent: the line has nothing concrete to say, so the view suppresses it.
+// While the car's own reported charge limit caps an EV task below its target
+// (`carChargeLimit`), the line counts to that limit ("of the car’s 70% limit"):
+// the plan and the Needs stat are sized to it, and counting to the owner's 80%
+// beside them read as two answers.
+//
+// Returns `null` when progress data is absent: the line has nothing concrete to
+// say, so the view suppresses it. The caller states the line only while energy
+// is still needed (`resolveDeliveredSoFarLine`).
 export type DeadlineDeliveredSoFarStatus =
   | 'cannot_meet'
   | 'on_track_or_queued';
@@ -410,13 +416,12 @@ export const formatDeliveredEnergyOfTarget = (deliveredKWh: number, targetKWh: n
 export const formatDeadlineDeliveredSoFarLine = (
   status: DeadlineDeliveredSoFarStatus,
   deliveredKWh: number,
-  stillNeededKWh: number,
   currentProgress: number,
   startProgress: number | null,
   targetValue: number,
   targetUnit: DeferredObjectiveUnit,
+  carChargeLimit: SmartTaskCarChargeLimit | null,
 ): string | null => {
-  if (!Number.isFinite(stillNeededKWh) || stillNeededKWh <= 0) return null;
   if (!Number.isFinite(currentProgress) || !Number.isFinite(targetValue)) return null;
   // An energy task's progress IS the energy delivered, counted by the task
   // itself: one figure, stated once, against the task's own target.
@@ -427,9 +432,11 @@ export const formatDeadlineDeliveredSoFarLine = (
     ? deliveredKWh : 0;
   const energyPart = `Delivered ${deliveredKWhSafe.toFixed(1)} kWh`;
   const currentLabel = formatProgressValueForUnit(currentProgress, targetUnit);
-  const targetLabel = formatProgressValueForUnit(targetValue, targetUnit);
+  const goalLabel = carChargeLimit === null
+    ? `${formatProgressValueForUnit(targetValue, targetUnit)} target`
+    : `the car’s ${formatProgressValueForUnit(carChargeLimit.limitValue, targetUnit)} limit`;
   if (status === 'cannot_meet') {
-    return `${energyPart} · still ${currentLabel} of ${targetLabel} target`;
+    return `${energyPart} · still ${currentLabel} of ${goalLabel}`;
   }
   // Compare formatted labels rather than raw numeric deltas: for percent
   // values (`Math.round`) two readings 0.4 percentage points apart still
@@ -440,7 +447,7 @@ export const formatDeadlineDeliveredSoFarLine = (
     ? formatProgressValueForUnit(startProgress, targetUnit)
     : null;
   if (startLabel !== null && startLabel !== currentLabel) {
-    return `${energyPart} · ${startLabel} → ${currentLabel} of ${targetLabel} target`;
+    return `${energyPart} · ${startLabel} → ${currentLabel} of ${goalLabel}`;
   }
-  return `${energyPart} · now ${currentLabel} of ${targetLabel} target`;
+  return `${energyPart} · now ${currentLabel} of ${goalLabel}`;
 };

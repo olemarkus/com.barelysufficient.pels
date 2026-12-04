@@ -19,7 +19,10 @@ import {
   type DeadlinePlanHistoryView,
 } from './deadlinePlanHistoryFetch.ts';
 import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
-import { resolveSmartTaskGoalBounds } from '../../../shared-domain/src/smartTaskDeviceKind.ts';
+import {
+  resolveSmartTaskCarChargeLimitPercent,
+  resolveSmartTaskGoalBounds,
+} from '../../../shared-domain/src/smartTaskDeviceKind.ts';
 import { formatLocalHHMM } from '../../../shared-domain/src/smartTaskDeadlineFormat.ts';
 import { isSteppedLoadSnapshot } from '../../../shared-domain/src/steppedLoadObservedState.ts';
 import { getHomeyTimezone } from './homey.ts';
@@ -299,6 +302,7 @@ const buildSmartTaskEditContext = (m: ActiveMount): SmartTaskEditContext | undef
   if (!device) return undefined;
   const bounds = resolveSmartTaskGoalBounds(device, entry.kind);
   const baselineTarget = resolveObjectiveTargetValue(entry);
+  const carChargeLimitPercent = resolveSmartTaskCarChargeLimitPercent(device);
   // Prefill renders the task's absolute deadline back to the same Homey-local
   // HH:mm the write path will resolve it from, so an untouched ready-by field
   // round-trips to the same moment (browser-timezone math never enters).
@@ -328,6 +332,7 @@ const buildSmartTaskEditContext = (m: ActiveMount): SmartTaskEditContext | undef
     // Boost has no meaning on a binary device — no higher step to promote to —
     // so the permission would be dropped as inert.
     supportsLimitLowerPriority: device.controlModel === 'stepped_load' && isSteppedLoadSnapshot(device),
+    ...(carChargeLimitPercent === undefined ? {} : { carChargeLimitPercent }),
   };
 };
 

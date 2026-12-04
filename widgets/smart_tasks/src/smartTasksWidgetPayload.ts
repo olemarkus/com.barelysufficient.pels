@@ -30,6 +30,7 @@ import {
   formatPlanHistoryReachedAtLine,
   getPlanHistoryOutcomeLabel,
   getPlanHistoryOutcomeTone,
+  formatPlanHistoryPostmortem,
 } from '../../../packages/shared-domain/src/deferredPlanHistory';
 import {
   type DeferredPlanHistoryChartData,
@@ -53,6 +54,7 @@ import {
 } from '../../../packages/shared-domain/src/smartTaskCopy/listCopy';
 import {
   SMART_TASK_WIDGET_STATUS_LABELS,
+  resolveSmartTaskCarLimitLine,
   type SmartTaskListStatusId,
 } from '../../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import {
@@ -340,7 +342,9 @@ const buildRow = (
     deadlineLongLabel: formatSmartTaskDeadlineLong(plan.deadlineAtMs, nowMs, timeZone),
     planMetaLabel: copy.planMetaLabel,
     confidenceLabel: copy.confidenceLabel,
-    whyLabel: copy.whyLabel,
+    // A row the detail copy has no "why" for still says where the car's own
+    // reported limit stops the task ("Car stops at 70%"), as the list card does.
+    whyLabel: copy.whyLabel ?? resolveSmartTaskCarLimitLine(statusId, facts.carChargeLimit),
     recourseHint: copy.recourseHint,
     // A committed plan may still carry a cached trajectory after the device left
     // the planned set. Suppress it: those hours no longer govern.
@@ -387,6 +391,16 @@ const resolveEndedRecourse = (entry: ResolvedDeferredObjectivePlanHistoryEntry):
   return recourse.targetTab === 'budget' ? RECOURSE_CANNOT_MEET_BUDGET : RECOURSE_CANNOT_MEET_DEVICE;
 };
 
+// A run met at the car's own reported limit below its target names that limit,
+// so "Met" under an 80% target that ended at 70% does not read as a mistake.
+const resolveCarLimitMetReason = (
+  entry: ResolvedDeferredObjectivePlanHistoryEntry,
+  timeZone: string | null,
+): string | null => (
+  entry.outcome === 'met' && entry.metReason === 'observed_limit'
+    ? formatPlanHistoryPostmortem(entry, timeZone ?? 'UTC').sentence : null
+);
+
 const buildEndedRow = (
   entry: ResolvedDeferredObjectivePlanHistoryEntry,
   devicesById: Map<string, TargetDeviceSnapshot>,
@@ -411,7 +425,7 @@ const buildEndedRow = (
     // use, so wording stays single-sourced.
     progressLabel: formatPlanHistoryProgressLine(entry),
     reachedAtLabel: formatPlanHistoryReachedAtLine(entry, timeZone ?? 'UTC'),
-    whyLabel: formatPlanHistoryDeliveryReason(entry),
+    whyLabel: formatPlanHistoryDeliveryReason(entry) ?? resolveCarLimitMetReason(entry, timeZone),
     recourseHint: resolveEndedRecourse(entry),
     chart: toWidgetChart(resolveHistoryDetailChartData(entry)),
   };

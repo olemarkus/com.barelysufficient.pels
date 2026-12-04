@@ -373,10 +373,10 @@ export type DeferredObjectiveActivePlanV1 = {
   // then cleared on recovery. UI and current-status consumers must not read
   // this historical value.
   pricePausePreviousStatus?: DeferredObjectiveReportedStatus | null;
-  // Present only while the car's own charge limit sits below an EV task's
-  // target: the car's limit, and whether the car has reached it. The requested
-  // target stays the task's target; the limit only explains why delivery stops
-  // short of it, and the surfaces suggest raising the car's limit. Refreshed
+  // Present only while the charge limit the car's own Homey app reports sits
+  // below an EV task's target: the car's limit, and whether the car has reached
+  // it. The requested target stays the task's target; the task plans to the
+  // limit and is met there, and the surfaces count progress to it. Refreshed
   // every cycle the device reports a level, held while it reports none (a
   // charger that ended the session at the limit reads unplugged), so a task
   // whose car stopped at its limit is not mistaken for an unplugged one.

@@ -10,7 +10,11 @@ import type {
 } from '../../../contracts/src/deferredObjectiveActivePlans';
 import { resolveFirstPlannedHourMs } from '../deferredPlanBookedHours';
 import { resolveCurrentSmartTaskPendingReason, resolveExclusionPendingReason } from './pendingReasons';
-import { resolveSmartTaskCarChargeLimit, type SmartTaskCarChargeLimit } from './shortfallCauses';
+import {
+  formatSmartTaskCarLimitListLine,
+  resolveSmartTaskCarChargeLimit,
+  type SmartTaskCarChargeLimit,
+} from './shortfallCauses';
 
 // Hero/list "live" status variants. Sits next to the kind chip and identifies
 // the current operational state in plain language. `building_plan` /
@@ -460,3 +464,22 @@ export type SmartTaskStatusNotificationId =
   | 'unachievable'
   | 'device_idle'
   | 'satisfied';
+
+// The statuses whose task has a plan for the car's limit to cap. Beside
+// "Building plan…", a pause or an unavailable chip the line would say nothing.
+const CAR_LIMIT_LINE_STATUSES: ReadonlySet<SmartTaskListStatusId> = new Set([
+  'queued', 'on_track', 'at_risk', 'cannot_meet', 'satisfied',
+]);
+
+/**
+ * The short line beside a task's target while the car's own reported limit
+ * caps it ("Car stops at 70%"), as the list card and the Smart tasks widget
+ * show it; null on a status it would not explain, or with no cap.
+ */
+export const resolveSmartTaskCarLimitLine = (
+  statusId: SmartTaskListStatusId,
+  carChargeLimit: SmartTaskCarChargeLimit | null,
+): string | null => (
+  carChargeLimit !== null && CAR_LIMIT_LINE_STATUSES.has(statusId)
+    ? formatSmartTaskCarLimitListLine(carChargeLimit) : null
+);

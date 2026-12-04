@@ -167,6 +167,15 @@ export const resolveSmartTaskCurrentValue = (
   return level?.kind === 'known' ? level.percent : null;
 };
 
+// The charge limit the connected car's own Homey app reports, read off the same
+// level the goal stepper seeds from; undefined when the car reports none or no
+// car level is known. A limit inferred from where the car stopped charging is
+// never on the level, so a smart task is never planned from a guess.
+export const resolveSmartTaskCarChargeLimitPercent = (device: SmartTaskDeviceLike): number | undefined => {
+  const level = device.stateOfCharge?.level;
+  return level?.kind === 'known' ? level.carChargeLimitPercent : undefined;
+};
+
 // Sensible "common case" goals to seed the stepper with — an EV charges to 80%
 // (the typical battery-health daily target) and a thermal device heats to a
 // comfortable 60 °C (water-heater scald-safe). These are starting points the

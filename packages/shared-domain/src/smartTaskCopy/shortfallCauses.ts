@@ -6,6 +6,7 @@ import type {
   DeferredObjectiveActivePlanDiagnosticReason,
   DeferredObjectiveActivePlanFloorShortfallCause,
 } from '../../../contracts/src/deferredObjectiveActivePlans';
+import type { DeferredObjectiveSettingsKind } from '../../../contracts/src/deferredObjectiveSettings';
 import { formatSmartTaskGoalValue } from './valueFormat';
 
 export const WHY_CANNOT_MEET_BUDGET = 'Today’s daily budget runs out before the deadline.';
@@ -77,6 +78,21 @@ export const formatSmartTaskCarLimitListLine = (cap: SmartTaskCarChargeLimit): s
     ? `Car stopped at its limit of ${formatCarLimitPercent(cap.limitValue)}`
     : `Car stops at ${formatCarLimitPercent(cap.limitValue)}`
 );
+
+/**
+ * The goal field's note while a battery-level goal sits above the limit the
+ * car's own app reports: the task will be planned to that limit and done there.
+ * Null for any other goal, or when the car reports no limit.
+ */
+export const formatSmartTaskCarLimitGoalNote = (
+  goal: { kind: DeferredObjectiveSettingsKind; carChargeLimitPercent?: number },
+  value: number | null,
+): string | null => {
+  const limitValue = goal.carChargeLimitPercent;
+  if (goal.kind !== 'ev_soc' || limitValue === undefined || value === null || value <= limitValue) return null;
+  const limit = formatCarLimitPercent(limitValue);
+  return `Your car is set to stop at ${limit}. PELS charges it to ${limit} and counts the task as done there.`;
+};
 
 export const RECOURSE_RAISE_CAR_LIMIT = 'Raise the car’s charge limit to reach the target.';
 

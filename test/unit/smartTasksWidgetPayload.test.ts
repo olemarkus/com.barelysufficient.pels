@@ -579,6 +579,19 @@ describe('buildSmartTasksWidgetPayload', () => {
     expect(payload.rows[0].whyLabel ?? '').not.toContain('charge limit');
   });
 
+  test('says where the car stops on an on-track task its known limit caps', () => {
+    const payload = buildSmartTasksWidgetPayload(buildInput({
+      charging: buildPlan({
+        deviceId: 'charging', objectiveKind: 'ev_soc', targetValue: 80,
+        carChargeLimit: { limitValue: 70, reached: false },
+      }),
+    }));
+    expect(payload.state).toBe('ready');
+    if (payload.state !== 'ready') return;
+    expect(payload.rows[0].statusLabel).toBe('On track');
+    expect(payload.rows[0].whyLabel).toBe('Car stops at 70%');
+  });
+
   test('suppresses plan-meta on a cannot_meet row so recourse stays above the fold', () => {
     const payload = buildSmartTasksWidgetPayload(buildInput({
       dev: buildPlan({
@@ -943,6 +956,25 @@ describe('buildSmartTasksWidgetPayload — recently ended section', () => {
     expect(row.reachedAtLabel).toMatch(/^reached at /);
     expect(row.whyLabel).toBeNull();
     expect(row.recourseHint).toBeNull();
+  });
+
+  test('names the car\'s limit on a run met there below its target', () => {
+    const payload = buildSmartTasksWidgetPayload({
+      activePlans: null,
+      history: historyPayload({ dev: [buildHistoryEntry({
+        deviceId: 'dev', objectiveKind: 'ev_soc', targetTemperatureC: null, targetPercent: 80,
+        startProgressC: null, startProgressPercent: 40, finalProgressC: null, finalProgressPercent: 70,
+        metReason: 'observed_limit',
+      })] }),
+      devices: [],
+      nowMs: NOW,
+      timeZone: 'UTC',
+    });
+    expect(payload.state).toBe('ready');
+    if (payload.state !== 'ready') return;
+    expect(payload.endedRows[0].whyLabel).toBe(
+      "Your car's own charge limit is below this smart task's 80 % target. PELS counted the run as done at 70 %.",
+    );
   });
 
   test('does not infer a legacy missed cause or recourse from budget-shaped telemetry', () => {

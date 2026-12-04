@@ -75,6 +75,13 @@
   var WHY_AT_RISK_HIGHER_PRIORITY_LOAD = "Other devices use the power your limit allows before the deadline.";
   var WHY_CANNOT_MEET_BUDGET_PARTIAL = "Today\u2019s daily budget is holding part of this back, but there is not enough time either.";
   var WHY_AT_RISK_BUDGET_PARTIAL = "Today\u2019s daily budget may be holding part of this back, and time is short too.";
+  var formatCarLimitPercent = (value) => formatSmartTaskGoalValue(value, "%");
+  var formatSmartTaskCarLimitGoalNote = (goal, value) => {
+    const limitValue = goal.carChargeLimitPercent;
+    if (goal.kind !== "ev_soc" || limitValue === void 0 || value === null || value <= limitValue) return null;
+    const limit = formatCarLimitPercent(limitValue);
+    return `Your car is set to stop at ${limit}. PELS charges it to ${limit} and counts the task as done there.`;
+  };
   var DEVICE_IDLE_HISTORY_REASON = "The device stopped taking power while PELS allowed it to run.";
   var DEVICE_IDLE_LIVE_REASON = DEVICE_IDLE_HISTORY_REASON + " For example, a water heater stops heating when it reaches its set temperature. It can draw again when power is available.";
 
@@ -1287,7 +1294,7 @@
     const { device, goal, readyByLocalTime } = view;
     const { composeTitle, goalLabel, goalValueEl, goalContextEl, goalDecBtn, goalIncBtn } = targets;
     const { readyByLabel, readyByEchoEl, previewBtn } = targets;
-    const { goalUnitEl, readyByInput, composeErrorEl } = targets;
+    const { goalUnitEl, goalCarLimitEl, readyByInput, composeErrorEl } = targets;
     goalLabel.textContent = C.goalLabel;
     readyByLabel.textContent = C.readyByLabel;
     previewBtn.textContent = C.previewButton;
@@ -1305,6 +1312,7 @@
       device.currentValue,
       device.unitSymbol
     ));
+    setLine(goalCarLimitEl, formatSmartTaskCarLimitGoalNote(device, goal));
     goalDecBtn.disabled = goal === null || goal <= device.goalMin;
     goalIncBtn.disabled = goal === null || goal >= device.goalMax;
     setLine(readyByEchoEl, resolveReadyByEcho(readyByLocalTime));
@@ -1769,6 +1777,7 @@
     goalLabel: "[data-goal-label]",
     goalUnitEl: "[data-goal-unit]",
     goalContextEl: "[data-goal-context]",
+    goalCarLimitEl: "[data-goal-car-limit]",
     readyByLabel: "[data-ready-by-label]",
     readyByEchoEl: "[data-ready-by-echo]",
     composeErrorEl: "[data-compose-error]",

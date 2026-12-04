@@ -7,6 +7,7 @@ import {
   SMART_TASK_EXTRA_PERMISSION_HINTS,
   SMART_TASK_EXTRA_PERMISSION_LABELS,
 } from '../../../packages/shared-domain/src/smartTaskCopy/permissionsCopy';
+import { formatSmartTaskCarLimitGoalNote } from '../../../packages/shared-domain/src/smartTaskCopy/shortfallCauses';
 import {
   formatSmartTaskGoalValue,
   formatSmartTaskGoalContextLine,
@@ -95,7 +96,7 @@ const renderCompose = (
   const { device, goal, readyByLocalTime } = view;
   const { composeTitle, goalLabel, goalValueEl, goalContextEl, goalDecBtn, goalIncBtn } = targets;
   const { readyByLabel, readyByEchoEl, previewBtn } = targets;
-  const { goalUnitEl, readyByInput, composeErrorEl } = targets;
+  const { goalUnitEl, goalCarLimitEl, readyByInput, composeErrorEl } = targets;
   // Static field labels + the action button sourced from the copy table so a
   // copy edit reaches the UI (the HTML literals are just SSR-less placeholders).
   goalLabel.textContent = C.goalLabel;
@@ -121,6 +122,7 @@ const renderCompose = (
     device.currentValue,
     device.unitSymbol,
   ));
+  setLine(goalCarLimitEl, formatSmartTaskCarLimitGoalNote(device, goal));
   goalDecBtn.disabled = goal === null || goal <= device.goalMin;
   goalIncBtn.disabled = goal === null || goal >= device.goalMax;
   setLine(readyByEchoEl, resolveReadyByEcho(readyByLocalTime));

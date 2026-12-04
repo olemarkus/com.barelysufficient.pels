@@ -39,4 +39,18 @@ describe('smart task candidate goals', () => {
       }]);
     }
   });
+
+  it('carries the limit the car\'s own app reports, and none when it reports none', () => {
+    const level = (carChargeLimitPercent?: number) => {
+      const stateOfCharge = stateOfChargeFixture({ percent: 40, carId: 'car' });
+      return {
+        ...charger,
+        stateOfCharge: carChargeLimitPercent === undefined || stateOfCharge.level.kind !== 'known'
+          ? stateOfCharge
+          : { ...stateOfCharge, level: { ...stateOfCharge.level, carChargeLimitPercent } },
+      };
+    };
+    expect(buildSmartTaskCandidateDevices([level(70)])[0].carChargeLimitPercent).toBe(70);
+    expect(buildSmartTaskCandidateDevices([level()])[0]).not.toHaveProperty('carChargeLimitPercent');
+  });
 });

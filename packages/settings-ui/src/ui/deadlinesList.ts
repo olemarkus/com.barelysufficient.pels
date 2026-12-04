@@ -49,13 +49,15 @@ import {
   resolveSmartTaskLearning,
 } from '../../../shared-domain/src/smartTaskCopy/estimateConfidence.ts';
 import { SMART_TASK_LIST_LOAD_ERROR_COPY } from '../../../shared-domain/src/smartTaskCopy/listCopy.ts';
-import type { SmartTaskListStatusId } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
+import {
+  resolveSmartTaskCarLimitLine,
+  type SmartTaskListStatusId,
+} from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import {
   formatSmartTaskExtraPermissionsValue,
 } from '../../../shared-domain/src/smartTaskCopy/permissionsCopy.ts';
 import {
   DEVICE_IDLE_LIST_LINE,
-  formatSmartTaskCarLimitListLine,
   resolveSmartTaskLiveCause,
   type SmartTaskCarChargeLimit,
 } from '../../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
@@ -77,12 +79,7 @@ import { mountDeyeDischargeHold } from './deyeDischargeHold.tsx';
 // hero name (stopped taking power, the car stopped at an unknown limit or
 // delays charging), in its short form, only on a card whose status that cause
 // explains: at risk or cannot finish. Otherwise the car's known charge limit
-// below the target, which the task plans to, on a card with a plan to cap:
-// beside "Building plan…", a pause or an unavailable chip it would say nothing.
-const CAR_LIMIT_LINE_STATUSES: ReadonlySet<SmartTaskListStatusId> = new Set([
-  'queued', 'on_track', 'at_risk', 'cannot_meet', 'satisfied',
-]);
-
+// below the target, which the task plans to (`resolveSmartTaskCarLimitLine`).
 const resolveListCauseLine = (
   statusId: SmartTaskListStatusId,
   plan: ResolvedDeferredObjectiveActivePlanV1,
@@ -92,8 +89,7 @@ const resolveListCauseLine = (
   const liveCause = statusId === 'at_risk' || statusId === 'cannot_meet'
     ? resolveSmartTaskLiveCause(plan.diagnosticReasonCode) : null;
   if (liveCause !== null) return liveCause.listLine;
-  return carChargeLimit !== null && CAR_LIMIT_LINE_STATUSES.has(statusId)
-    ? formatSmartTaskCarLimitListLine(carChargeLimit) : null;
+  return resolveSmartTaskCarLimitLine(statusId, carChargeLimit);
 };
 
 const buildCard = (

@@ -108,10 +108,11 @@ export const renderEndedDetail = (targets: DetailTargets, row: SmartTasksWidgetE
     ?? formatTargetSentence(row.targetActionVerb, row.targetValue, row.unitSymbol);
   detailTargetEl.hidden = false;
   // Succeeded → "reached at HH:MM"; Missed → the blameless why sentence + the
-  // budget/device recourse hint. Abandoned carries neither.
-  setLine(detailWhyEl, row.reachedAtLabel ?? row.whyLabel);
+  // budget/device recourse hint. Abandoned carries neither. A run met at the
+  // car's own limit has both: the sentence naming the limit, then when.
+  setLine(detailWhyEl, row.whyLabel ?? row.reachedAtLabel);
   setLine(detailRecourseEl, row.recourseHint);
-  setLine(detailMetaEl, null);
+  setLine(detailMetaEl, row.whyLabel === null ? null : row.reachedAtLabel);
   setLine(detailConfidenceEl, null);
   // Last: the chart fills the room the text lines leave.
   renderChart(detailChartEl, row.chart);

@@ -79,6 +79,9 @@ export type SmartTaskEditContext = {
   // server's `deviceSupportsLimitLowerPriority`). Off → the toggle is not shown,
   // because the grant would be dropped as inert on a device with no higher step.
   supportsLimitLowerPriority: boolean;
+  // The connected car's charge limit as its Homey app reports it, read when the
+  // editor opens; absent when it reports none (`resolveSmartTaskCarChargeLimitPercent`).
+  carChargeLimitPercent?: number;
 };
 
 // "If you save: runs 02:00–04:00 · Ready by Tomorrow 07:00": explicitly
