@@ -84,7 +84,7 @@ export const resolveStorageCluster = (
   const nowMs = source.getNow().getTime();
   // An unread level cannot authorize stored-energy use. The conservative one-hour
   // energy bound also limits capacity discharge, not just the economic target.
-  const reserveCeilingW = continuousReserveCeilingW(continuous, device.batteryLevel, control.deliveryCeilingW);
+  const reserveCeilingW = continuousReserveCeilingW(continuous, device.batteryLevel);
   const currentPeriod = continuous.status === 'planned'
     ? continuous.plan.periods.find(period => (
       period.startsAtMs <= nowMs && nowMs < period.startsAtMs + period.durationMs

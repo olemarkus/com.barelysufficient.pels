@@ -663,6 +663,10 @@ describe('surplus beside a full battery', () => {
       chargeCeilingW: 0,
       ownModeGridCharge: { kind: 'observed' },
       powerLimitControl: true,
+      // Its plan keeps the energy through the cloud: without one it would cover the house.
+      continuousPlan: {
+        setpointW: 0, validUntilMs: Number.POSITIVE_INFINITY, reason: 'hold_energy', storesSurplus: true,
+      },
     },
   });
 

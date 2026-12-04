@@ -109,6 +109,7 @@ export const BATTERY_REASON_LINES = {
   plan_export: 'Selling stored energy while export pays more',
   plan_wait: 'Keeping stored energy for later',
   plan_hold_for_ev: 'Pausing scheduled discharge for EV charging',
+  cover_house: "Covering your home's use",
 } as const satisfies Record<StorageHoldKind, string>;
 
 /**
@@ -125,6 +126,7 @@ export const BATTERY_SIMULATED_REASON_LINES = {
   plan_export: 'Would sell stored energy while export pays more',
   plan_wait: 'Would keep stored energy for later',
   plan_hold_for_ev: 'Would pause scheduled discharge for EV charging',
+  cover_house: "Would cover your home's use",
 } as const satisfies Record<Exclude<StorageHoldKind, OwnModeHoldKind>, string>;
 
 const SIMULATION_TAG = ' (simulation)';
@@ -158,6 +160,7 @@ const INTENDED_DIRECTION = {
   plan_export: 'supplying',
   plan_wait: 'waiting',
   plan_hold_for_ev: 'waiting',
+  cover_house: 'waiting',
 } as const satisfies Record<Exclude<StorageHoldKind, OwnModeHoldKind>, Direction>;
 
 /** What the battery itself reports doing, or `null` when it reports too little to name. */

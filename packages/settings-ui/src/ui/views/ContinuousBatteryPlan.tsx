@@ -69,6 +69,19 @@ export const readBatteryPlanDraft = (
 };
 
 /**
+ * The saved plan with planning off. The minimum reserve is the battery's one
+ * floor, used also while PELS covers the house without a plan, so it is saved
+ * from the draft; every other field keeps its saved value.
+ */
+const readDisabledBatteryPlanDraft = (
+  draft: Draft,
+  saved: ContinuousBatteryPlanConfig,
+): ContinuousBatteryPlanConfig | null => (
+  draft.reserve.trim() === '' ? null
+    : parseContinuousBatteryPlanConfig({ ...saved, enabled: false, minimumReservePercent: Number(draft.reserve) })
+);
+
+/**
  * The wear field's label in the unit the prices are in. Prices without a
  * currency (Flow) read as per kWh in the owner's own price unit.
  */
@@ -291,7 +304,7 @@ export function ContinuousBatteryPlanView(props: ContinuousBatteryPlanProps) {
   const showExportSettings = draft.enabled && props.read.exportUnsupported !== true;
   const savedExportPolicy = props.read.exportUnsupported ? props.config.exportPolicy : undefined;
   const config = draft.enabled ? (unit === null ? null : readBatteryPlanDraft(draft, unit, savedExportPolicy))
-    : { ...props.config, enabled: false };
+    : readDisabledBatteryPlanDraft(draft, props.config);
   const changedUnit = draft.enabled && unit !== null && isBatteryPlanUnitSettled(props.config)
     && props.config.priceUnit.trim().toLowerCase() !== unit.trim().toLowerCase();
   const enableBlocked = props.blockedReason !== '' || unit === null;
@@ -303,17 +316,17 @@ export function ContinuousBatteryPlanView(props: ContinuousBatteryPlanProps) {
       <MdSwitch aria-label="Plan charging with PELS" selected={draft.enabled} disabled={props.busy || (enableBlocked && !draft.enabled)}
         onChange={(event: Event) => update('enabled', readSwitchSelected(event))} />
     </label>
-    <p class="field__hint">PELS uses prices to plan charging and household supply. With planning off, PELS stores spare solar and uses the battery to hold your limit. Changes apply when you save.</p>
+    <p class="field__hint">PELS uses prices to plan charging and household supply. With planning off, PELS stores spare solar and otherwise uses the battery for your home, down to the minimum reserve. Changes apply when you save.</p>
     {props.blockedReason && <p class="field__hint" role="status">{props.blockedReason}</p>}
     {unit === null && <p class="field__hint" role="status">Waiting for the electricity price unit.</p>}
     {changedUnit && <p class="field__hint" role="status">The electricity price unit changed from {props.config.priceUnit} to {unit}. Review the wear allowance and save the battery plan.</p>}
     {props.error && <p class="field__hint field__hint--alert" role="alert">{props.error}</p>}
-    {draft.enabled && <div class="form-grid battery-plan-fields">
-      <MdDecimalField id="device-detail-battery-plan-capacity" label="Usable capacity (kWh)" min="0.1" max="500" step="0.1" value={draft.capacity} disabled={props.busy}
-        onInput={(event: Event) => update('capacity', (event.currentTarget as HTMLInputElement).value)} />
+    <div class="form-grid battery-plan-fields">
+      {draft.enabled && <MdDecimalField id="device-detail-battery-plan-capacity" label="Usable capacity (kWh)" min="0.1" max="500" step="0.1" value={draft.capacity} disabled={props.busy}
+        onInput={(event: Event) => update('capacity', (event.currentTarget as HTMLInputElement).value)} />}
       <MdFilledTextField id="device-detail-battery-plan-reserve" label="Minimum reserve (%)" type="number" min="0" max="95" step="1" value={draft.reserve} disabled={props.busy}
         onInput={(event: Event) => update('reserve', (event.currentTarget as HTMLInputElement).value)} />
-    </div>}
+    </div>
     {draft.enabled && <p class="field__hint">Check usable capacity against your battery’s specification before saving. PELS also respects the battery’s own limits.</p>}
     {draft.enabled && props.otherEnabledPlans > 0 && <p class="field__hint">{BATTERY_PLAN_ORDER_LINE}</p>}
     {draft.enabled && <label class="md-switch-row">
