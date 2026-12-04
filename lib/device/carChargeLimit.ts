@@ -18,8 +18,13 @@ export function readConfiguredCarChargeLimit(
   return { percent, observedAtMs };
 }
 
+// No car app offers a charge limit below 50 %. A lower reading, such as 0 or a
+// 0..1 fraction, is a malformed value; accepted, it would meet a smart task on
+// its first cycle and hold the charger off until the deadline.
+const MIN_CAR_CHARGE_LIMIT_PERCENT = 50;
+
 export function isCarChargeLimitPercent(value: unknown): value is number {
-  return typeof value === 'number' && value >= 0 && value <= 100;
+  return typeof value === 'number' && value >= MIN_CAR_CHARGE_LIMIT_PERCENT && value <= 100;
 }
 
 export function bindCarChargeLimit(
