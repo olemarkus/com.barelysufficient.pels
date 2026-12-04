@@ -97,6 +97,7 @@ export const resolveStorageCluster = (
       handBackDeferred: control.handBackDeferred,
       signedPowerW: power.signedW,
       observedAtMs: power.observedAtMs,
+      sent: control.sent,
       claimHeld: control.claimHeld,
       admissible: control.admissible,
       powerLimitControl: source.deviceControl.isBatteryPowerLimitEnabled(device.id),

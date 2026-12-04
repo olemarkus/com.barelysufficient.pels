@@ -204,9 +204,7 @@ export type StorageLeverState = {
   economicResumeIncreaseW?: number;
   /** Signed control target, W. Negative discharges and positive charges. */
   setpointW: number;
-  /** When the battery was first asked for `setpointW`, ms (`resolveSetpointSinceMs`). */
-  setpointSinceMs: number;
-  /** When the discharge was last raised, ms: the next raise waits for the battery to answer (`coverDischargeW`). */
+  /** When the discharge was last raised, ms: the next raise waits for the meter to show it (`coverDischargeW`). */
   dischargeRaisedAtMs: number;
   /** Capacity restriction or the routine/economic policy. */
   purpose: 'limit' | 'continuous';

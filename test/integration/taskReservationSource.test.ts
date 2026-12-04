@@ -278,7 +278,7 @@ describe('objective-owned battery task reservations', () => {
       getControl: () => partialDouble<BatteryControlOwner>({ readControl: () => ({
         kind: 'setpoint', admissible: true, range: { minW: -5000, maxW: 5000, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
         chargeCeiling: { everyLevelW: 5000, taper: [], planningTaper: [] }, deliveryCeilingW: 5000,
-        claimEngaged: false, claimHeld: false, handBackDeferred: false, verdict: 'responding', keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' },
+        claimEngaged: false, claimHeld: false, handBackDeferred: false, verdict: 'responding', sent: { kind: 'none' as const }, keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' },
       }) }),
       isBatteryPowerLimitEnabled: () => true, getPlanningCeiling: () => ({ changesAtMs: null, at: () => limits.limitKw }),
       getPrioritiesForDevices: () => ({ getPriority: () => 1 }),

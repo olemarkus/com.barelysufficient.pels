@@ -118,19 +118,13 @@ import { SetpointAfterClaimError, type StorageActuation, type StorageControlBind
 import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../packages/shared-domain/src/powerFreshness';
 import { normalizeError } from '../utils/errorUtils';
 import { BatteryClaimStore, type BatteryClaimRecord, type LoadedBatteryClaims } from './batteryClaimStore';
+import { SentSetpoints } from './sentSetpoints';
 import { BatteryWriteQueue } from './batteryWriteQueue';
 import {
-  ClaimWriteLog,
-  describeBatteryControl,
-  describeHandBack,
+  ClaimWriteLog, describeBatteryControl, describeHandBack,
   isClaimEngaged, toGridChargeFacts, toLeverResponse,
-  isDrivableBattery, resolveTerminalFailure,
-  isRecordOfBinding,
-  runsOnHomeyApiKey,
-  isTerminalFailureLifted,
-  resolveValueToRecord,
-  toControlBinding,
-  toReleaseCommand,
+  isDrivableBattery, resolveTerminalFailure, isRecordOfBinding, runsOnHomeyApiKey,
+  isTerminalFailureLifted, resolveValueToRecord, toControlBinding, toReleaseCommand,
   type ClaimToRecord,
   type DrivableBatteryRead,
   type ReleaseVerdict,
@@ -191,6 +185,8 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
   private readonly watchOnly = new BatteryWatchOnlyLedger();
   /** One write at a time per battery: setpoints and hand-backs alike. */
   private readonly writes = new BatteryWriteQueue();
+  /** What each held battery was last sent. */
+  private readonly sent = new SentSetpoints();
   /** PELS's own claim writes, which a battery's claim standing is read against. */
   private readonly claimWrites = new ClaimWriteLog();
   /** Key removals waiting for their hand-backs (`handBackBeforeHomeyApiKeyRemoval`): no app-actions claim meanwhile. */
@@ -280,6 +276,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
             && claims.records.has(deviceId) && this.forget(claims, deviceId);
         });
       }
+      if (written !== 'skipped') this.sent.note(deviceId, written, Date.now());
       return { status: 'dispatched', setpointW: written };
     });
   }
@@ -423,6 +420,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       // the battery's next report or with the confirmation window.
       admissible: typeof this.checkClaim(deviceId, 'holds_ignored') !== 'string',
       verdict: verification.verdict,
+      sent: this.sent.read(deviceId),
     };
   }
 
@@ -649,6 +647,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
   private clearClaimState(claims: LoadedBatteryClaims, deviceId: string): void {
     claims.records.delete(deviceId);
     this.claimWrites.forget(deviceId);
+    this.sent.forget(deviceId);
     this.pending.delete(deviceId);
     this.absent.forget(deviceId);
   }

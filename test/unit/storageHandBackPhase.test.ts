@@ -12,7 +12,7 @@ import type { StorageLeverState } from '../../lib/plan/planState';
 
 const lever = (overrides: Partial<StorageLeverState>): StorageLeverState => ({
   setpointW: -500,
-  setpointSinceMs: 0, dischargeRaisedAtMs: 0,
+  dischargeRaisedAtMs: 0,
   purpose: 'limit',
   increaseDecidedAtMs: 0,
   creditBaseW: 0,
@@ -38,7 +38,7 @@ function restoresToIdle(held: StorageLeverState, phaseRoomKw = 2, continuousPlan
   } });
   const storage: ObservedStorageInput = {
     reading: 'observed', claimHeld: true, signedPowerW: held.setpointW, observedAtMs: 10_000,
-    powerLimitControl: true, admissible: true, handBackDeferred: false, verdict: 'responding',
+    powerLimitControl: true, admissible: true, sent: { kind: 'none' as const }, handBackDeferred: false, verdict: 'responding',
     range: { minW: -2500, maxW: 2500, stepW: 5, excludeMinW: 0, excludeMaxW: 0 },
     deliveryCeilingW: 2500, canSetDischargePower: true, chargeCeilingW: 2500, ownModeGridCharge: { kind: 'observed' },
     continuousPlan,

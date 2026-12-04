@@ -68,7 +68,7 @@ const buildLane = () => {
       pacing: owned.pacing,
       response: owned.response,
       gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' },
-      admissible: true,
+      admissible: true, sent: { kind: 'none' as const },
       ...ledger.read(BATTERY, RANGE, Date.now()),
     })),
     releaseClaim: vi.fn(async () => {

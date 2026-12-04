@@ -15,7 +15,8 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}, id = 'battery'):
   storage: {
     reading: 'observed', range: { minW: -2500, maxW: 2500, stepW: 5, excludeMinW: 0, excludeMaxW: 0 },
     handBackDeferred: false, signedPowerW: 0, observedAtMs: 0, claimHeld: true, admissible: true,
-    verdict: 'responding', deliveryCeilingW: 2500, canSetDischargePower: true, chargeCeilingW: 2500, powerLimitControl: true,
+    verdict: 'responding', sent: { kind: 'none' }, deliveryCeilingW: 2500, canSetDischargePower: true,
+    chargeCeilingW: 2500, powerLimitControl: true,
     ownModeGridCharge: { kind: 'observed' },
     continuousPlan: { setpointW: 0, validUntilMs: NOW + 60_000, reason: 'hold_energy', storesSurplus: true },
     ...overrides,
@@ -24,6 +25,9 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}, id = 'battery'):
 const offers = (ids = ['battery']) => new Map(ids.map(id => [id, {
   availableW: 0, addedBackW: 0, belowW: 0, demandAbove: 'none' as const,
 }]));
+
+/** The setpoint the lane sent the battery, and when. */
+const sentAt = (setpointW: number, sentAtMs: number) => ({ kind: 'sent' as const, setpointW, sentAtMs });
 
 describe('continuous battery execution decisions', () => {
   it('counts a meter-following discharge only after its own power reports supply', () => {
@@ -258,9 +262,34 @@ describe('continuous battery execution decisions', () => {
     const covering = decideStorageRelief([silent], buildMeasuredPower({ drawKw: 1.1 }), {}, offers(), NOW, 0);
     expect(covering.batteries[0].setpointW).toBe(-1000);
     // It answered: the meter shows 0.1 kW. A 2 kW washing machine starts a minute later.
-    const washing = decideStorageRelief([silent], buildMeasuredPower({ drawKw: 2.1 }), covering.levers,
+    const sent = battery({ signedPowerW: 0, observedAtMs: NOW - 60_000, continuousPlan: supply, sent: sentAt(-1000, NOW) });
+    const washing = decideStorageRelief([sent], buildMeasuredPower({ drawKw: 2.1 }), covering.levers,
       offers(), NOW + 60_000, 0);
     expect(washing.batteries[0].setpointW).toBe(-2500);
+  });
+
+  it('counts only the setpoint the lane sent, not one it has not sent yet', () => {
+    const supply = { setpointW: -2500, validUntilMs: NOW + 600_000, reason: 'supply_house' as const, storesSurplus: true };
+    // The lane sent 2 kW; the plan then cut to 500 W, which a paced battery has not been sent.
+    const held = battery({ signedPowerW: 0, observedAtMs: NOW - 60_000, continuousPlan: supply, sent: sentAt(-2000, NOW) });
+    const cut = decideStorageRelief([held], buildMeasuredPower({ drawKw: 0.6 }), {}, offers(), NOW, 0);
+    const decided = { battery: { ...cut.levers.battery, setpointW: -500 } };
+    // The battery still delivers 2 kW, so the meter exports 1 kW: the cover is the 1 kW it needs.
+    const exporting = decideStorageRelief([held], buildMeasuredPower({ drawKw: -1 }), decided,
+      offers(), NOW + 30_000, 0);
+    expect(exporting.batteries[0].setpointW).toBe(-900);
+  });
+
+  it('raises again only on a meter sample dated after the response wait', () => {
+    const supply = { setpointW: -2500, validUntilMs: NOW + 600_000, reason: 'supply_house' as const, storesSurplus: true };
+    const silent = battery({ signedPowerW: 0, observedAtMs: NOW - 60_000, continuousPlan: supply });
+    const sample = buildMeasuredPower({ drawKw: 1.1, sampledAtMs: NOW });
+    const raised = decideStorageRelief([silent], sample, {}, offers(), NOW, 0);
+    expect(raised.batteries[0].setpointW).toBe(-1000);
+    // A settings rebuild 20 s later reuses the same sample: it shows nothing of the raise yet.
+    const sent = battery({ signedPowerW: 0, observedAtMs: NOW - 60_000, continuousPlan: supply, sent: sentAt(-1000, NOW) });
+    const rebuilt = decideStorageRelief([sent], sample, raised.levers, offers(), NOW + 20_000, 0);
+    expect(rebuilt.batteries[0].setpointW).toBe(-1000);
   });
 
   it('waits for a raise to land before raising again, and cuts at once', () => {
@@ -268,16 +297,17 @@ describe('continuous battery execution decisions', () => {
     const silent = battery({ signedPowerW: 0, observedAtMs: NOW - 60_000, continuousPlan: supply });
     const raised = decideStorageRelief([silent], buildMeasuredPower({ drawKw: 1.1 }), {}, offers(), NOW, 0);
     expect(raised.batteries[0].setpointW).toBe(-1000);
+    const sent = battery({ signedPowerW: 0, observedAtMs: NOW - 60_000, continuousPlan: supply, sent: sentAt(-1000, NOW) });
     // Not answered yet: the meter still shows the import. Asking again would stack the same watts.
-    const ramping = decideStorageRelief([silent], buildMeasuredPower({ drawKw: 1.1 }), raised.levers,
+    const ramping = decideStorageRelief([sent], buildMeasuredPower({ drawKw: 1.1 }), raised.levers,
       offers(), NOW + 3_000, 0);
     expect(ramping.batteries[0].setpointW).toBe(-1000);
     // Export is corrected at once: the house dropped by 600 W.
-    const exporting = decideStorageRelief([silent], buildMeasuredPower({ drawKw: -0.5 }), raised.levers,
+    const exporting = decideStorageRelief([sent], buildMeasuredPower({ drawKw: -0.5 }), raised.levers,
       offers(), NOW + 4_000, 0);
     expect(exporting.batteries[0].setpointW).toBe(-400);
     // After the wait, the import the meter still shows is covered.
-    const settled = decideStorageRelief([silent], buildMeasuredPower({ drawKw: 0.6 }), raised.levers,
+    const settled = decideStorageRelief([sent], buildMeasuredPower({ drawKw: 0.6 }), raised.levers,
       offers(), NOW + 10_000, 0);
     expect(settled.batteries[0].setpointW).toBe(-1500);
   });
@@ -288,12 +318,12 @@ describe('continuous battery execution decisions', () => {
     const raised = decideStorageRelief([silent], buildMeasuredPower({ drawKw: 1.6 }), {}, offers(), NOW, 0);
     expect(raised.batteries[0].setpointW).toBe(-1500);
     // It delivers only 800 W: the meter shows the 700 W it misses, and its own report says so.
-    const short = battery({ signedPowerW: -800, observedAtMs: NOW + 15_000, continuousPlan: supply });
+    const short = battery({ signedPowerW: -800, observedAtMs: NOW + 15_000, continuousPlan: supply, sent: sentAt(-1500, NOW) });
     const read = decideStorageRelief([short], buildMeasuredPower({ drawKw: 0.7 }), raised.levers,
       offers(), NOW + 20_000, 0);
     expect(read.batteries[0].setpointW).toBe(-1400);
     // A report dated before the wait may predate its response, so the setpoint stands.
-    const early = battery({ signedPowerW: -800, observedAtMs: NOW + 5_000, continuousPlan: supply });
+    const early = battery({ signedPowerW: -800, observedAtMs: NOW + 5_000, continuousPlan: supply, sent: sentAt(-1500, NOW) });
     const unread = decideStorageRelief([early], buildMeasuredPower({ drawKw: 0.1 }), raised.levers,
       offers(), NOW + 20_000, 0);
     expect(unread.batteries[0].setpointW).toBe(-1500);

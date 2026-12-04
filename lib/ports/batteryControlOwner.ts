@@ -7,7 +7,7 @@ import type {
 } from '../../packages/contracts/src/types';
 import type { ObservedDeviceStateRefreshPayload } from '../../packages/contracts/src/observedDeviceState';
 import type { BatteryRecovery, BatteryRecoveryCandidate } from '../../packages/contracts/src/batteryRecovery';
-import type { StorageVerdict } from '../../packages/planner-types/src/planInputDevice';
+import type { StorageSentSetpoint, StorageVerdict } from '../../packages/planner-types/src/planInputDevice';
 import type { StorageReleaseReason } from '../planContract/storageDecision';
 import type { AppActionControlTarget, StorageControlBinding, StorageClaimRejected } from './storageCommand';
 
@@ -273,6 +273,8 @@ export type BatteryLeverRead =
      */
     admissible: boolean;
     verdict: StorageVerdict;
+    /** The setpoint PELS's last dispatched write carried (`SentSetpoints`). */
+    sent: StorageSentSetpoint;
   };
 
 /**

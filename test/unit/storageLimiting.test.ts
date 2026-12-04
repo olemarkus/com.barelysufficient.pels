@@ -55,7 +55,7 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}): PlanInputDevice
     claimHeld: false,
     admissible: true,
     powerLimitControl: true,
-    verdict: 'unverified',
+    verdict: 'unverified', sent: { kind: 'none' as const },
     deliveryCeilingW: 2500, canSetDischargePower: true,
     chargeCeilingW: 2500,
     ownModeGridCharge: { kind: 'observed' },
@@ -65,7 +65,7 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}): PlanInputDevice
 
 const lever = (overrides: Partial<StorageLeverState> = {}): StorageLeverState => ({
   setpointW: 0,
-  setpointSinceMs: 0, dischargeRaisedAtMs: 0,
+  dischargeRaisedAtMs: 0,
   purpose: 'limit',
   increaseDecidedAtMs: NOW - 10 * 60_000,
   creditBaseW: 0,

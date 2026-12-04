@@ -701,6 +701,7 @@ describe('HomeBatteryControlOwner lever read and plan hand-back', () => {
       ownModeGridCharge: { kind: 'observed' },
       admissible: true,
       verdict: 'unverified',
+      sent: { kind: 'none' },
     });
     expect(settings.get(CLAIM_KEY)).toBeNull();
   });
@@ -901,6 +902,21 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
       { kind: 'storage_release', deviceId: BATTERY, handBack: 'app_actions', target: TARGET },
     ]);
     expect(settings.get(CLAIM_KEY)).toMatchObject({ target: TARGET });
+  });
+
+  it('reads the setpoint it last sent, keeping its time through a re-send, until the hand-back', async () => {
+    const { owner } = buildOwner({ batteries: { [BATTERY]: appActions() } });
+    await owner.dispatchSetpoint(BATTERY, async () => -800);
+    expect(owner.readControl(BATTERY)).toMatchObject({ sent: { kind: 'sent', setpointW: -800, sentAtMs: T0 } });
+    vi.setSystemTime(T0 + 150_000);
+    await owner.dispatchSetpoint(BATTERY, async () => -800);
+    await owner.dispatchSetpoint(BATTERY, async () => 'skipped');
+    expect(owner.readControl(BATTERY)).toMatchObject({ sent: { kind: 'sent', setpointW: -800, sentAtMs: T0 } });
+    await owner.dispatchSetpoint(BATTERY, async () => -1200);
+    expect(owner.readControl(BATTERY)).toMatchObject({ sent: { setpointW: -1200, sentAtMs: T0 + 150_000 } });
+
+    await owner.releaseClaim(BATTERY, 'idle');
+    expect(owner.readControl(BATTERY)).toMatchObject({ sent: { kind: 'none' } });
   });
 
   it('hands back through its app\'s hand-back actions and drops the record', async () => {
