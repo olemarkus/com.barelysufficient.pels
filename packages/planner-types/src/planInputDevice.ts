@@ -184,6 +184,14 @@ export type MeteredPlanInputKind = {
  */
 export type StorageVerdict = 'unverified' | 'responding' | 'not_responding' | 'reprobing' | 'sign_inverted';
 
+/**
+ * The last setpoint PELS's write reached the battery with, and when it was
+ * first sent (a re-send of the same setpoint keeps its time), or `none` while
+ * PELS has sent nothing since it took the battery. Owned by the battery
+ * control owner, which records every dispatched setpoint.
+ */
+export type StorageSentSetpoint = { kind: 'none' } | { kind: 'sent'; setpointW: number; sentAtMs: number };
+
 /** A battery PELS can read this cycle: its own signed power is observed. */
 export type ObservedStorageInput = {
   reading: 'observed';
@@ -194,6 +202,8 @@ export type ObservedStorageInput = {
   signedPowerW: number;
   /** When the observer accepted `signedPowerW`, ms. */
   observedAtMs: number;
+  /** The setpoint PELS last sent the battery (`storagePowerBasisW`). */
+  sent: StorageSentSetpoint;
   /** PELS holds a recorded claim on the battery (it owes a hand-back). */
   claimHeld: boolean;
   /** PELS may hold the battery: control on, Main home, claim recordable (in simulation too: it plans the hold and sends nothing). */

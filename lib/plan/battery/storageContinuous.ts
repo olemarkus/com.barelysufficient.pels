@@ -18,7 +18,7 @@ function dischargeCredit(
   setpointW: number,
   nowTs: number,
 ): Pick<StorageLeverState, 'increaseDecidedAtMs' | 'creditBaseW'> {
-  const observedW = Math.max(0, -storagePowerBasisW(storage, previous));
+  const observedW = Math.max(0, -storagePowerBasisW(storage));
   if (setpointW >= 0) return { increaseDecidedAtMs: nowTs - STORAGE_RELIEF_SETTLE_WINDOW_MS, creditBaseW: 0 };
   if (previous === undefined) return { increaseDecidedAtMs: nowTs, creditBaseW: observedW };
   const requestedW = Math.max(0, -previous.setpointW);
@@ -112,7 +112,7 @@ export const continuousLever = (
   const plan = storage.continuousPlan;
   if (plan === undefined) throw new Error('A continuous hold requires a battery plan');
   const marginW = drawMarginWFor(storage);
-  const dischargeRoomW = coverDischargeW(storage, previous, balance, exportAllowanceW(plan), nowTs);
+  const dischargeRoomW = coverDischargeW(storage, previous, balance, exportAllowanceW(plan));
   const plannedW = plan.setpointW < 0
     ? -Math.min(plannedDischargeW(plan), storage.deliveryCeilingW, dischargeRoomW)
     : Math.min(plan.setpointW, storage.chargeCeilingW);
@@ -192,10 +192,9 @@ export function baselineCoverW(
   storage: ObservedStorageInput,
   previous: StorageLeverState | undefined,
   balance: StorageBalance,
-  nowTs: number,
 ): number {
   const needW = Math.min(
-    coverDischargeW(storage, previous, balance, 0, nowTs),
+    coverDischargeW(storage, previous, balance, 0),
     supportedDischargeCeilingW(storage),
   );
   return needW < deadbandWFor(storage) ? 0 : floorStorageSetpointW(-needW, storage.range);

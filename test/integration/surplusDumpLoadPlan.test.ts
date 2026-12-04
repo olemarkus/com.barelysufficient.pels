@@ -658,7 +658,7 @@ describe('surplus beside a full battery', () => {
       observedAtMs: Number.POSITIVE_INFINITY,
       claimHeld: false,
       admissible: true,
-      verdict: 'unverified',
+      verdict: 'unverified', sent: { kind: 'none' as const },
       deliveryCeilingW: 2500, canSetDischargePower: true,
       chargeCeilingW: 0,
       ownModeGridCharge: { kind: 'observed' },

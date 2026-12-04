@@ -101,7 +101,7 @@ import {
   baselineCoverW, baselineLever, baselineSolarChargeW, continuousLever,
   deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
 } from './storageContinuous';
-import { stampSetpoint, storagePowerBasisW } from './storagePowerBasis';
+import { stampDischargeRaise, storagePowerBasisW } from './storagePowerBasis';
 export type { StorageRelief, StorageStateSummary } from './storageReliefTypes';
 export { summarizeHold } from './storageHold';
 
@@ -401,7 +401,7 @@ class StorageReliefCycle {
     // The charge bound already debited the positive charging share on its phases.
     const newChargeKw = Math.max(0, next.setpointW - ownChargeWOf(storage)) / 1000;
     this.physicalRoom = spendLimitHeadroom(this.physicalRoom, newChargeKw);
-    return this.recordObservedHold(deviceId, storage, previous, next, withdrawalKw);
+    return this.recordObservedHold(deviceId, storage, next, withdrawalKw);
   }
 
   /** The hold as the battery's ceilings and phase room bound it, stamped against the previous one. */
@@ -419,12 +419,11 @@ class StorageReliefCycle {
     const withinPhases = chargeWithinPhaseRoom(this.phaseRoom, storage, footprint, cappedW);
     this.phaseRoom = withinPhases.axis;
     const { setpointW } = withinPhases;
-    return { ...lever, setpointW, ...stampSetpoint(previous, setpointW, this.nowTs) };
+    return { ...lever, setpointW, ...stampDischargeRaise(previous, setpointW, this.nowTs) };
   }
 
   private recordObservedHold(
-    deviceId: string, storage: ObservedStorageInput, previous: StorageLeverState | undefined,
-    next: StorageLeverState, withdrawalKw: number,
+    deviceId: string, storage: ObservedStorageInput, next: StorageLeverState, withdrawalKw: number,
   ): StorageStateSummary {
     this.levers[deviceId] = next;
     const nextDischargeW = -next.setpointW;
@@ -432,7 +431,7 @@ class StorageReliefCycle {
     const creditW = resolveCreditW(storage, next, this.nowTs);
     this.balance = {
       ...this.balance,
-      netImportW: this.balance.netImportW + next.setpointW - storagePowerBasisW(storage, previous),
+      netImportW: this.balance.netImportW + next.setpointW - storagePowerBasisW(storage),
       headroomW: this.balance.headroomW === null
         ? null
         : Math.max(0, this.balance.headroomW - headroomDebitW),
@@ -548,7 +547,7 @@ class StorageReliefCycle {
     }
     const chargeW = offer.baselineChargeW
       ?? baselineSolarChargeW(storage, previous, offer, this.balance.headroomW, this.nowTs);
-    const setpointW = chargeW > 0 ? chargeW : baselineCoverW(storage, previous, this.balance, this.nowTs);
+    const setpointW = chargeW > 0 ? chargeW : baselineCoverW(storage, previous, this.balance);
     return { kind: 'hold', lever: baselineLever(storage, previous, setpointW, this.nowTs) };
   }
 }
@@ -564,7 +563,7 @@ const keepUnreadLever = (previous: StorageLeverState, sinceMs: number): StorageL
   if (previous.purpose !== 'continuous' || previous.continuousReason !== 'export_energy') {
     return { ...previous, reading };
   }
-  return { ...previous, setpointW: 0, setpointSinceMs: sinceMs, continuousReason: 'hold_energy', reading };
+  return { ...previous, setpointW: 0, continuousReason: 'hold_energy', reading };
 };
 
 /** How the state log names a battery this cycle could not read. */

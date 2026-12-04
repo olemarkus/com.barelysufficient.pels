@@ -81,7 +81,7 @@ const battery = (
     observedAtMs: Number.POSITIVE_INFINITY,
     claimHeld: false,
     admissible: true,
-    verdict: 'unverified',
+    verdict: 'unverified', sent: { kind: 'none' as const },
     deliveryCeilingW: 2500,
     canSetDischargePower: true,
     chargeCeilingW: 2500,
@@ -437,7 +437,7 @@ describe('storage relief in the plan build', () => {
   it('restores a limit-held battery to managed idle when both physical constraints are off', async () => {
     const { build, state } = buildHarness({ paceKw: null, capacityEnabled: false });
     state.storageLeverByDevice = { battery: {
-      setpointW: -1500, setpointSinceMs: 0, dischargeRaisedAtMs: 0, purpose: 'limit', increaseDecidedAtMs: START_MS - 600_000,
+      setpointW: -1500, dischargeRaisedAtMs: 0, purpose: 'limit', increaseDecidedAtMs: START_MS - 600_000,
       creditBaseW: 0, lastDecreaseAtMs: START_MS - 600_000, chargeRaisedAtMs: START_MS - 600_000,
       lastNeedAtMs: START_MS - 600_000, limitedChargeW: 2500, stepW: 5,
       reading: { kind: 'read' },
@@ -678,7 +678,7 @@ describe('storage relief in the plan build', () => {
   it('uses the finite exhausted-period target with the battery already at its ceiling', async () => {
     const { build, state } = buildHarness({ paceKw: null, limitKw: 5, hourUsedKWh: 6 });
     const atCeiling: StorageLeverState = {
-      setpointW: -1000, setpointSinceMs: 0, dischargeRaisedAtMs: 0, purpose: 'limit', increaseDecidedAtMs: START_MS - 60_000, creditBaseW: 0,
+      setpointW: -1000, dischargeRaisedAtMs: 0, purpose: 'limit', increaseDecidedAtMs: START_MS - 60_000, creditBaseW: 0,
       lastDecreaseAtMs: START_MS - 60_000, chargeRaisedAtMs: START_MS - 60_000, lastNeedAtMs: START_MS - 60_000,
       limitedChargeW: 2500, stepW: 5, reading: { kind: 'read' },
     };
@@ -1366,7 +1366,7 @@ describe('storage charge from surplus in the plan build', () => {
 
     /** A battery's hold, as the state carries it. */
     const hold = (overrides: Partial<StorageLeverState>): StorageLeverState => ({
-      setpointW: 0, setpointSinceMs: 0, dischargeRaisedAtMs: 0, purpose: 'limit', increaseDecidedAtMs: START_MS - 10 * 60_000, creditBaseW: 0,
+      setpointW: 0, dischargeRaisedAtMs: 0, purpose: 'limit', increaseDecidedAtMs: START_MS - 10 * 60_000, creditBaseW: 0,
       lastDecreaseAtMs: START_MS - 10 * 60_000, chargeRaisedAtMs: START_MS - 10 * 60_000,
       lastNeedAtMs: START_MS, limitedChargeW: 2500, stepW: 5, reading: { kind: 'read' },
       ...overrides,
