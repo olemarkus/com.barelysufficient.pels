@@ -529,7 +529,9 @@ export const resolveLevelReportRecommendations = (
       target: { kind: 'flow-conflict-check', deviceId: device.id },
     }];
   }
-  const builtIn = isBuiltInControlChosen(device, nativeWiringEnabledByDeviceId);
+  // PELS also sets the level itself through built-in charging-current control.
+  const builtIn = isBuiltInControlChosen(device, nativeWiringEnabledByDeviceId)
+    || device.controlAdapter?.currentControl === 'built_in';
   const body = builtIn
     ? 'PELS sets its level directly, but the device has not reported a new level. '
       + 'Check that the device is online and accepts level changes.'
