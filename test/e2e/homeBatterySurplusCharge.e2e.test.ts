@@ -223,7 +223,7 @@ describe('home battery charging from surplus (SDK-boundary e2e)', () => {
     expect(writesTo(home.put, BATTERY)).toEqual([]);
   });
 
-  it('gives the pump its share before charging the battery and keeps control when solar fades', async () => {
+  it('gives the pump its share before charging the battery, and covers the house when solar fades', async () => {
     // 2.6 kW of solar on a 300 W base load leaves 2.3 kW to share.
     const home = await startHome(2600);
     await home.advance(44);
@@ -238,16 +238,20 @@ describe('home battery charging from surplus (SDK-boundary e2e)', () => {
     expect(home.netW()).toBeLessThanOrEqual(0);
     expect(home.netW()).toBeGreaterThanOrEqual(-400);
     expect(home.events.some((event) => event.event === 'battery_storage_setpoint_confirmed')).toBe(true);
-    // When a cloud takes the solar, PELS stops charging and keeps control.
+    // When a cloud takes the solar, PELS keeps control and the battery covers
+    // the house: the 300 W base and the 1 kW pump, less the 100 W margin.
     const before = setpointsSent(home.put).length;
     home.setSolarW(0);
     await home.advance(2);
-    expect(setpointsSent(home.put).slice(before)).toContain(0);
+    expect(setpointsSent(home.put).slice(before)).toEqual([-1200]);
 
+    // Stored energy is no surplus, so the pump stops, and the battery steps
+    // down to the base load.
     await home.advance(14);
     expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
-    expect(readW(home.battery)).toBe(0);
     expect(home.pump.getActualCapabilityValue('onoff')).toBe(false);
+    expect(readW(home.battery)).toBe(-200);
+    expect(home.netW()).toBe(100);
     expect(writesTo(home.put, BATTERY).filter(([capability]) => capability === 'target_power_mode'))
       .toEqual([['target_power_mode', 'homey']]);
   });

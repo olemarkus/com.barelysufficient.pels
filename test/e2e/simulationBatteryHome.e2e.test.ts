@@ -174,7 +174,8 @@ describe('a battery home in Simulation mode', () => {
     vi.setSystemTime(Date.UTC(2026, 9, 5, 12, 5, 0));
     const simulated = await run(true, polls);
 
-    expect(live.timeline.every((state) => state === 'heater:keep battery:relief')).toBe(true);
+    // Covering the house with no plan keeps the import under the limit, so the heater keeps running.
+    expect(live.timeline.every((state) => state === 'heater:keep battery:cover_house')).toBe(true);
     expect(simulated.timeline).toEqual(live.timeline);
     expect(writesTo(simulated.home.put, BATTERY)).toEqual([]);
     expect(writesTo(simulated.home.put, HEATER)).toEqual([]);

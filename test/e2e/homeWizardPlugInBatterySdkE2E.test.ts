@@ -346,7 +346,7 @@ describe('HomeWizard Plug-In Batteries at the SDK boundary', () => {
     expect(mockHomeyInstance.settings.get(`battery_control_claim.${GROUP}`)).toBeNull();
   });
 
-  it('(b, load drops) keeps the group claimed in standby once the hold is no longer needed', async () => {
+  it('(b, load drops) keeps the group claimed, covering the house, once the limit no longer needs it', async () => {
     const home = await startHome({
       country: 'BE', batteries: 3, houseW: 3500, mode: 'standby', groupLimitW: 2400,
       settings: meterSettings({ [CAPACITY_LIMIT_KW]: 3, [CAPACITY_MARGIN_KW]: 0, [CAPACITY_PERIOD_MINUTES]: 15 }),
@@ -355,11 +355,12 @@ describe('HomeWizard Plug-In Batteries at the SDK boundary', () => {
     expect(home.modeWrites()).toContain('zero_discharge_only');
     const before = home.modeWrites().length;
     home.setHouseW(1200);
+    // No plan: the group keeps following the meter and covers the house's 1.2 kW.
     await home.advance(72);
-    expect(home.modeWrites().slice(before)).toEqual(['standby']);
-    expect(home.p1.getActualCapabilityValue('measure_power.battery_group_power_w')).toBe(0);
+    expect(home.modeWrites().slice(before)).toEqual([]);
+    expect(home.p1.getActualCapabilityValue('measure_power.battery_group_power_w')).toBe(-1200);
     await home.advance(36);
-    expect(home.modeWrites().slice(before)).toEqual(['standby']);
+    expect(home.modeWrites().slice(before)).toEqual([]);
     expect(mockHomeyInstance.settings.get(`battery_control_claim.${GROUP}`)).toMatchObject({ previousValue: 'standby' });
   });
 });
