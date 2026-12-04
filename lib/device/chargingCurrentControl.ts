@@ -568,8 +568,9 @@ export class ChargingCurrentControl {
 
   /** A charger PELS has set the current of keeps the switch fallback if its app later loses that control. */
   private recordBuiltInControl(deviceId: string): void {
-    const saved = this.savedSetup(deviceId);
-    if (saved.method !== 'built_in') this.persistSetup(deviceId, { ...saved, method: 'built_in' });
+    // Only a charger with no saved row: a Flow choice saved while the write was in flight stays the owner's decline.
+    if (this.savedSetup(deviceId) !== NO_SAVED_SETUP) return;
+    this.persistSetup(deviceId, { method: 'built_in', confirmation: 'none' });
   }
 
   private persistSetup(deviceId: string, setup: ChargingCurrentSetup): void {
