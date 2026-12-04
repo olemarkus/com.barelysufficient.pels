@@ -1,4 +1,5 @@
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
+import type { HomeBatteryControlCapability } from '../../packages/contracts/src/types';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
 import { resolveBatterySolarScope, type BatterySolarScopeSource } from './batterySolarScope';
@@ -23,6 +24,13 @@ type BackgroundObservation = { atMs: number; powerKW: number };
  * supplying cannot hide household demand. Known managed draw is forecast by the
  * commitment owner separately; unmetered loads remain in this background.
  *
+ * A watch-only device whose app drives batteries only through their local
+ * device (`controlled_through_local_device`: a Bluetooth or cloud copy) is left
+ * out. Owners may pair a battery both ways; that copy is the same flow again,
+ * often reported late, and PELS never drives it. A battery without a reading this sample
+ * counts as idle rather than discarding the sample: learning only sharpens the
+ * estimate and never leaves the plan without one.
+ *
  * The prototype learns a bounded local-hour profile while running. Unobserved
  * hours use the recently measured background, rather than fabricated zeroes.
  * No observation means no forecast. Day length is never assumed to be 24 hours.
@@ -36,19 +44,23 @@ export class BatteryDemandForecaster {
     private readonly getTimeZone: () => string,
     private readonly solarScope: BatterySolarScopeSource,
     private readonly isPlanningEnabled: () => boolean,
+    /** The battery owner's control capability for a device (`BatteryControlOwner.readControlCapability`). */
+    private readonly readControlCapability: (deviceId: string) => HomeBatteryControlCapability | 'not_battery',
   ) {}
 
-  /** Main meter tap. A missing battery or solar read skips learning, retaining accepted history. */
+  /** Main meter tap. A missing solar read skips learning, retaining accepted history. */
   recordNetSample(netPowerW: number, generationW: number | undefined, atMs: number): void {
     if (!this.isPlanningEnabled()) return;
     const devices = this.getDevices();
-    const batteries = devices.filter((device) => device.deviceClass === 'battery');
+    const batteries = devices.filter((device) => (
+      device.deviceClass === 'battery' && this.readControlCapability(device.id) !== 'controlled_through_local_device'
+    ));
     if (batteries.length === 0) return;
     const solarScope = resolveBatterySolarScope(this.solarScope);
     if (solarScope === 'shared' || (solarScope === 'main' && generationW === undefined)) return;
     let batteryPowerKW = 0;
     for (const battery of batteries) {
-      if (!battery.available || battery.batteryPower === undefined) return;
+      if (!battery.available || battery.batteryPower === undefined) continue;
       batteryPowerKW += battery.batteryPower.signedW / 1000;
     }
     const managedPowerKW = devices.reduce((total, device) => (

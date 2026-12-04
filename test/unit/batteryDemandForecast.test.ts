@@ -5,8 +5,9 @@ import { partialDouble } from '../helpers/partialDouble';
 
 const NOW = Date.UTC(2026, 9, 27, 10);
 const HOUR_MS = 3_600_000;
+const drivable = (): 'drivable' => 'drivable';
 const forecaster = (): BatteryDemandForecaster => new BatteryDemandForecaster(
-  () => [], () => 'Europe/Oslo', { mainDevices: () => [], allDevices: () => [] }, () => true,
+  () => [], () => 'Europe/Oslo', { mainDevices: () => [], allDevices: () => [] }, () => true, drivable,
 );
 
 describe('battery-neutral household demand forecast', () => {
@@ -14,7 +15,7 @@ describe('battery-neutral household demand forecast', () => {
     const getDevices = vi.fn(() => []);
     const getTimeZone = vi.fn(() => 'Europe/Oslo');
     const solarScope = { mainDevices: vi.fn(() => []), allDevices: vi.fn(() => []) };
-    const model = new BatteryDemandForecaster(getDevices, getTimeZone, solarScope, () => false);
+    const model = new BatteryDemandForecaster(getDevices, getTimeZone, solarScope, () => false, drivable);
     model.recordNetSample(1000, undefined, NOW);
     expect(getDevices).not.toHaveBeenCalled();
     expect(getTimeZone).not.toHaveBeenCalled();
@@ -31,7 +32,7 @@ describe('battery-neutral household demand forecast', () => {
     const getDevices = vi.fn(() => [battery]);
     const getTimeZone = vi.fn(() => 'Europe/Oslo');
     const model = new BatteryDemandForecaster(getDevices, getTimeZone,
-      { mainDevices: () => [], allDevices: () => [] }, () => enabled);
+      { mainDevices: () => [], allDevices: () => [] }, () => enabled, drivable);
     model.recordNetSample(9000, undefined, NOW - HOUR_MS);
     expect(getDevices).not.toHaveBeenCalled();
     enabled = true;
@@ -59,7 +60,7 @@ describe('battery-neutral household demand forecast', () => {
     let mainDevices: { id: string; deviceClass: string }[] = [];
     const model = new BatteryDemandForecaster(() => [battery], () => 'Europe/Oslo', {
       mainDevices: () => mainDevices, allDevices: () => [foreign, ...mainDevices],
-    }, () => true);
+    }, () => true, drivable);
     model.recordNetSample(1000, 5000, NOW);
     expect(model.forecast(NOW)).toBe(1);
     mainDevices = [main];
@@ -100,5 +101,36 @@ describe('battery-neutral household demand forecast', () => {
     model.observe({ atMs: NOW, netImportKW: 1, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0 });
     model.recordNetSample(12_000, undefined, NOW + HOUR_MS);
     expect(model.forecast(NOW + HOUR_MS)).toBe(1);
+  });
+
+  it('leaves out a Bluetooth or cloud copy of a battery its app drives through the local device', () => {
+    // A network battery PELS holds at 0 W, and its Bluetooth copy still reporting the earlier discharge.
+    const local = partialDouble<DeviceSurfaces>({
+      id: 'local', deviceClass: 'battery', available: true, isBatteryOrSolar: true,
+      batteryPower: { signedW: 0, observedAtMs: NOW },
+    });
+    const copy = partialDouble<DeviceSurfaces>({
+      id: 'copy', deviceClass: 'battery', available: true, isBatteryOrSolar: true,
+      batteryPower: { signedW: -3400, observedAtMs: NOW - 60_000 },
+    });
+    const model = new BatteryDemandForecaster(() => [local, copy], () => 'Europe/Oslo',
+      { mainDevices: () => [], allDevices: () => [] }, () => true,
+      (deviceId) => (deviceId === 'copy' ? 'controlled_through_local_device' : 'drivable'));
+    model.recordNetSample(3600, undefined, NOW);
+    expect(model.forecast(NOW)).toBeCloseTo(3.6);
+  });
+
+  it('keeps learning while one battery is unavailable or unread', () => {
+    const supplying = partialDouble<DeviceSurfaces>({
+      id: 'supplying', deviceClass: 'battery', available: true, isBatteryOrSolar: true,
+      batteryPower: { signedW: -500, observedAtMs: NOW },
+    });
+    const unavailable = partialDouble<DeviceSurfaces>({
+      id: 'unavailable', deviceClass: 'battery', available: false, isBatteryOrSolar: true,
+    });
+    const model = new BatteryDemandForecaster(() => [supplying, unavailable], () => 'Europe/Oslo',
+      { mainDevices: () => [], allDevices: () => [] }, () => true, drivable);
+    model.recordNetSample(100, undefined, NOW);
+    expect(model.forecast(NOW)).toBeCloseTo(0.6);
   });
 });
