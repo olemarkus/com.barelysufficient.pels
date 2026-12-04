@@ -3,6 +3,7 @@ import type { HomeBatteryControlCapability } from '../../packages/contracts/src/
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
 import { resolveBatterySolarScope, type BatterySolarScopeSource } from './batterySolarScope';
+import { countedBatteries } from './batteryCopies';
 
 const SMOOTHING_MS = 30 * 60 * 1000;
 const MAX_SAMPLE_WEIGHT_MS = 5 * 60 * 1000;
@@ -24,10 +25,9 @@ type BackgroundObservation = { atMs: number; powerKW: number };
  * supplying cannot hide household demand. Known managed draw is forecast by the
  * commitment owner separately; unmetered loads remain in this background.
  *
- * A watch-only device whose app drives batteries only through their local
- * device (`controlled_through_local_device`: a Bluetooth or cloud copy) is left
- * out. Owners may pair a battery both ways; that copy is the same flow again,
- * often reported late, and PELS never drives it. A battery without a reading this sample
+ * Only the batteries whose power counts are summed (`countedBatteries`: a
+ * Bluetooth or cloud copy is left out while a local device reports the same
+ * flow). A battery without a reading this sample
  * counts as idle rather than discarding the sample: learning only sharpens the
  * estimate and never leaves the plan without one.
  *
@@ -52,9 +52,9 @@ export class BatteryDemandForecaster {
   recordNetSample(netPowerW: number, generationW: number | undefined, atMs: number): void {
     if (!this.isPlanningEnabled()) return;
     const devices = this.getDevices();
-    const batteries = devices.filter((device) => (
-      device.deviceClass === 'battery' && this.readControlCapability(device.id) !== 'controlled_through_local_device'
-    ));
+    const batteries = countedBatteries(
+      devices.filter((device) => device.deviceClass === 'battery'), this.readControlCapability,
+    );
     if (batteries.length === 0) return;
     const solarScope = resolveBatterySolarScope(this.solarScope);
     if (solarScope === 'shared' || (solarScope === 'main' && generationW === undefined)) return;
