@@ -50,4 +50,13 @@ describe('whole-home storage discharge observation', () => {
     ));
     expect(resolveStorageDischargeW(observations, {}, [], 0)).toBe(150);
   });
+
+  it('keeps a Bluetooth or cloud device when no local device reports the battery', () => {
+    const ble = { ...battery(-800), id: 'ble' };
+    const notReporting = { ...battery(0), id: 'local', batteryPower: undefined };
+    const observations = projectStorageDischargeObservations([notReporting, ble], (deviceId) => (
+      deviceId === 'ble' ? 'controlled_through_local_device' : 'not_reporting'
+    ));
+    expect(resolveStorageDischargeW(observations, {})).toBe(800);
+  });
 });

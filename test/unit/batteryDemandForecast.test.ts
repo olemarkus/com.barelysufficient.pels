@@ -120,6 +120,17 @@ describe('battery-neutral household demand forecast', () => {
     expect(model.forecast(NOW)).toBeCloseTo(3.6);
   });
 
+  it('counts a battery paired only through Bluetooth or the cloud', () => {
+    const ble = partialDouble<DeviceSurfaces>({
+      id: 'ble', deviceClass: 'battery', available: true, isBatteryOrSolar: true,
+      batteryPower: { signedW: -800, observedAtMs: NOW },
+    });
+    const model = new BatteryDemandForecaster(() => [ble], () => 'Europe/Oslo',
+      { mainDevices: () => [], allDevices: () => [] }, () => true, () => 'controlled_through_local_device');
+    model.recordNetSample(200, undefined, NOW);
+    expect(model.forecast(NOW)).toBeCloseTo(1);
+  });
+
   it('keeps learning while one battery is unavailable or unread', () => {
     const supplying = partialDouble<DeviceSurfaces>({
       id: 'supplying', deviceClass: 'battery', available: true, isBatteryOrSolar: true,
