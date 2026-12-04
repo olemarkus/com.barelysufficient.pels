@@ -15,8 +15,10 @@
  *   (`batteryClaimStore.ts`).
  * - **Hand-back.** When the plan releases the battery for a safety or control
  *   loss reason, on opt-out, and in capacity simulation. A compatible,
- *   enabled claim from an earlier run can be adopted by measured planning
- *   during the boot adoption window while Main still has recent meter evidence. A hand-back already started
+ *   enabled claim from an earlier run is held for measured planning to adopt
+ *   during the boot adoption window, however long the app was down: a meter
+ *   sample from before the restart says nothing either way, and the first new
+ *   one lets the plan adopt it. A hand-back already started
  *   before restart, or a claim that cannot safely be retained, is recovered:
  *   there is none at app stop, because Homey ends the app some 15-20 ms after
  *   "Stopping...", before a capability write could complete. Hand-back is
@@ -161,11 +163,10 @@ type RecordableClaim = {
 type CurrentClaimRecord = Exclude<BatteryClaimRecord, { kind: 'legacy_app_actions' }>;
 type ClaimCheck = { kind: 'recorded'; record: CurrentClaimRecord } | RecordableClaim;
 
-/** Main-home authority and evidence used to decide if a restored claim can wait for a plan. */
+/** Main-home authority used to decide if a restored claim can wait for a plan. */
 export type BatteryOwnershipScope = {
   readMembership(deviceId: string): 'main' | 'other' | 'unsettled';
   isPowerLimitEnabled(deviceId: string): boolean;
-  hasRecentMeterEvidence(): boolean;
 };
 
 export class HomeBatteryControlOwner implements BatteryControlOwner {
@@ -199,7 +200,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
    * @param managed The owner's Managed map; `isManaged` and admission answer from it.
    * @param actuation The write seam. The owner dispatches only hand-backs through it.
    * @param devices Battery control and legacy hand-back as the transport resolves them.
-   * @param scope The settled membership, power-limit control, and meter evidence ports.
+   * @param scope The settled membership and power-limit control ports.
    * @param isActuationFenced Main's write fence: a home torn down, ownership
    *   unsettled, or a superseded apply.
    * @param isCapacityDryRun Capacity simulation (dry run): nothing may be written.
@@ -472,7 +473,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       || this.isCapacityDryRun() || !this.scope.isPowerLimitEnabled(deviceId)) return true;
     const managed = this.managed.read();
     if (managed.status === 'resolved' && !isBatteryControlEnabled(managed.devices, deviceId)) return true;
-    if (this.scope.readMembership(deviceId) === 'other' || !this.scope.hasRecentMeterEvidence()) return true;
+    if (this.scope.readMembership(deviceId) === 'other') return true;
     const battery = this.devices.readBatteryControl(deviceId);
     return battery.kind !== 'unobserved' && (!isDrivableBattery(battery)
       || !isRecordOfBinding(record, battery) || resolveTerminalFailure(record, battery) !== undefined);

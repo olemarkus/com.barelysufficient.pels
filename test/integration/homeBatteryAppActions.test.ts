@@ -110,7 +110,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
   const owner = new HomeBatteryControlOwner(
     settings, new BatteryManagedSettings(settings), actuator,
     transport,
-    { readMembership: () => 'main', isPowerLimitEnabled: () => true, hasRecentMeterEvidence: () => false },
+    { readMembership: () => 'main', isPowerLimitEnabled: () => true },
     () => false, () => false,
   );
   return { owner, actuator };

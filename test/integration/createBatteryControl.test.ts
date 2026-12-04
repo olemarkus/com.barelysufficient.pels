@@ -57,7 +57,7 @@ describe('createMainBatteryControl', () => {
       // No write is sent here; the meter response witness only has to be there.
       flowBacked: { meterResponseTimings: {} },
     } as unknown as AppContext;
-    const owner = createMainBatteryControl(ctx, () => false, () => true);
+    const owner = createMainBatteryControl(ctx, () => false);
 
     expect(owner.admitClaim(BATTERY)).toEqual({ status: 'refused', reason: 'not_main_home' });
     pendingOwnership = false;
