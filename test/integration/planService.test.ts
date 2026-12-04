@@ -2010,6 +2010,34 @@ describe('PlanService', () => {
     expect(syncPendingTargetCommands).toHaveBeenCalledWith(expect.any(Array), 'snapshot_refresh');
   });
 
+  it('skips a queued rebuild when the build gate closes before it runs', async () => {
+    let finishFirstBuild: (() => void) | undefined;
+    const buildDevicePlanSnapshot = vi.fn().mockResolvedValue(buildPlan(20, 'keep'))
+      .mockImplementationOnce(() => new Promise<DevicePlan>((resolve) => {
+        finishFirstBuild = () => resolve(buildPlan(20, 'keep'));
+      }));
+    const applyPlanActions = vi.fn().mockResolvedValue(actuation({ deviceWriteCount: 0 }));
+    let open = true;
+    const { service } = createPlanService({
+      planBuildGate: { isOpen: () => open },
+      planEngine: partialDouble<PlanServiceDeps['planEngine']>({
+        ...createMockPlanEngine(), buildDevicePlanSnapshot, applyPlanActions,
+      }),
+    });
+
+    const first = service.rebuildPlanFromCache('power_delta');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(buildDevicePlanSnapshot).toHaveBeenCalledTimes(1);
+
+    const queued = service.rebuildPlanFromCache('power_delta');
+    open = false;
+    finishFirstBuild?.();
+    await first;
+    await expect(queued).resolves.toMatchObject({ gated: true, appliedActions: false });
+    expect(buildDevicePlanSnapshot).toHaveBeenCalledTimes(1);
+  });
+
   it('captures live devices once per rebuild before syncing and building the plan', async () => {
     const firstLiveDevices = [{
       id: 'dev-1',
