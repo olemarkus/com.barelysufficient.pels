@@ -11,14 +11,38 @@ import { drawMarginWFor } from './storageLadder';
  */
 export const STORAGE_RESPONSE_WAIT_MS = 10_000;
 
-/** When the discharge was last raised: now, if `setpointW` raises it. */
-export const stampDischargeRaise = (
+const dischargeOf = (setpointW: number): number => Math.max(0, -setpointW);
+const chargeOf = (setpointW: number): number => Math.max(0, setpointW);
+
+/** When the discharge and the charge were last raised: now, for the one `setpointW` raises. */
+export const stampRaises = (
   previous: StorageLeverState | undefined,
   setpointW: number,
   nowTs: number,
-): Pick<StorageLeverState, 'dischargeRaisedAtMs'> => {
-  const raised = Math.max(0, -setpointW) > Math.max(0, -(previous?.setpointW ?? 0));
-  return { dischargeRaisedAtMs: raised ? nowTs : previous?.dischargeRaisedAtMs ?? 0 };
+): Pick<StorageLeverState, 'dischargeRaisedAtMs' | 'chargeIncreasedAtMs'> => {
+  const previousW = previous?.setpointW ?? 0;
+  return {
+    dischargeRaisedAtMs: dischargeOf(setpointW) > dischargeOf(previousW) ? nowTs : previous?.dischargeRaisedAtMs ?? 0,
+    chargeIncreasedAtMs: chargeOf(setpointW) > chargeOf(previousW) ? nowTs : previous?.chargeIncreasedAtMs ?? 0,
+  };
+};
+
+/**
+ * `setpointW` with a charge raise held to the previous charge until a meter
+ * sample dated `STORAGE_RESPONSE_WAIT_MS` after the last charge increase, W.
+ * Until the battery answers, its power basis is the charge PELS sent, which
+ * the meter may not show yet: raising again would ask for the same watts
+ * twice. A cut, and any discharge, pass unchanged (`coverDischargeW` paces a
+ * discharge raise).
+ */
+export const paceChargeRaiseW = (
+  previous: StorageLeverState | undefined,
+  setpointW: number,
+  sampledAtMs: number,
+): number => {
+  if (previous === undefined || setpointW <= 0) return setpointW;
+  if (sampledAtMs >= previous.chargeIncreasedAtMs + STORAGE_RESPONSE_WAIT_MS) return setpointW;
+  return Math.min(setpointW, chargeOf(previous.setpointW));
 };
 
 /**

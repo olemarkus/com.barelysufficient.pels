@@ -121,7 +121,7 @@ const exporting = (
 
 const lever = (overrides: Partial<StorageLeverState> = {}): StorageLeverState => ({
   setpointW: -1500,
-  dischargeRaisedAtMs: 0,
+  dischargeRaisedAtMs: 0, chargeIncreasedAtMs: 0,
   purpose: 'limit',
   increaseDecidedAtMs: NOW - 10 * 60_000,
   creditBaseW: 0,
@@ -500,6 +500,36 @@ describe('routine managed solar charging', () => {
     const reduced = exporting(battery({ claimHeld: true, signedPowerW: 1300 }), 400, later.levers,
       NOW + SURPLUS_TRACK_STEP_MIN_INTERVAL_MS + 1000);
     expect(reduced.batteries[0].setpointW).toBe(300);
+  });
+});
+
+describe('solar charging with a battery that reports rarely', () => {
+  it('keeps a charge the meter already shows while the battery\'s report predates it', () => {
+    const later = NOW + SURPLUS_TRACK_STEP_MIN_INTERVAL_MS;
+    const charging = { battery: lever({
+      setpointW: 1300, purpose: 'continuous', baseline: true, continuousReason: 'store_solar',
+      chargeIncreasedAtMs: NOW, chargeRaisedAtMs: NOW,
+    }) };
+    const sent = { kind: 'sent' as const, setpointW: 1300, sentAtMs: NOW };
+    // The meter shows the 1300 W charge, leaving 100 W of export; the battery last reported 500 W before it.
+    // The pool offers the export plus the charge PELS can free.
+    const stale = battery({ claimHeld: true, signedPowerW: 500, observedAtMs: NOW - 60_000, sent });
+    expect(exporting(stale, 100 + 1300, charging, later).batteries[0].setpointW).toBe(1300);
+    // A report dated after the response wait is the battery's power again: it takes only 500 W.
+    const answered = battery({ claimHeld: true, signedPowerW: 500, observedAtMs: NOW + 15_000, sent });
+    expect(exporting(answered, 100 + 500, charging, later).batteries[0].setpointW).toBe(500);
+  });
+
+  it('raises a grid charge only on a meter sample dated after the response wait', () => {
+    const plan = { setpointW: 2000, validUntilMs: NOW + 600_000, reason: 'charge_grid' as const };
+    const first = cycle(battery({ continuousPlan: plan }), 1, {}, NOW, 3);
+    expect(first.batteries[0].setpointW).toBe(900);
+    const sent = { kind: 'sent' as const, setpointW: 900, sentAtMs: NOW };
+    // The same sample reused by a rebuild shows nothing of the raise: it stays.
+    const held = battery({ continuousPlan: plan, sent });
+    const reused = decideStorageReliefFixture([held], buildMeasuredPower({ drawKw: 3, headroomKw: 1, sampledAtMs: NOW }),
+      first.levers, withAddedBack(held, first.levers, 3, NO_OFFERS), NOW + 20_000, 0);
+    expect(reused.batteries[0].setpointW).toBe(900);
   });
 });
 
