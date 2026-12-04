@@ -88,7 +88,7 @@ import {
   ownDischargeWOf,
   physicalDischargePreference,
   resolveStorageHoldBlock,
-  supportedDischargeCeilingW, toSetpointW,
+  compareHousePriority, supportedDischargeCeilingW, toSetpointW,
 } from './storageLadder';
 
 import type {
@@ -608,7 +608,7 @@ export function decideStorageRelief(
       return leftRank - rightRank || compareDeviceIdAsc(right, left);
     });
   const recoveringIds = new Set(recovering.map(({ id }) => id));
-  const orderedBatteries = batteries.filter(({ id }) => !recoveringIds.has(id)).concat(recovering);
+  const ordered = batteries.filter(({ id }) => !recoveringIds.has(id)).sort(compareHousePriority).concat(recovering);
   const seen = new Set(batteries.map(({ id }) => id));
   for (const [deviceId, previous] of Object.entries(levers)) {
     if (seen.has(deviceId)) continue;
@@ -616,7 +616,7 @@ export function decideStorageRelief(
     const carrier = device === undefined ? 'absent' : 'no_input';
     cycle.record(cycle.decideUnread(deviceId, carrier, previous, device?.phaseFootprint ?? { kind: 'unknown' }));
   }
-  for (const device of orderedBatteries) {
+  for (const device of ordered) {
     const { storage } = device;
     const previous = levers[device.id];
     cycle.record(storage.reading === 'observed'

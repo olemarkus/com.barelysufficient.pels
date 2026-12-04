@@ -6,6 +6,7 @@ import { storageSetpointToleranceW } from '../../planContract/storageDecision';
 import { startContinuousLever } from './storageHold';
 import {
   STORAGE_RELIEF_SETTLE_WINDOW_MS, deadbandWFor, drawMarginWFor, isRaiseVisible, ownChargeWOf, ownDischargeWOf,
+  supportedDischargeCeilingW,
 } from './storageLadder';
 import type { StorageBalance } from './storageReliefTypes';
 import { SURPLUS_TRACK_STEP_MIN_INTERVAL_MS } from '../admission';
@@ -213,8 +214,11 @@ export function baselineSolarChargeW(
  * The discharge a battery PELS holds without a plan delivers, W (0 or less):
  * the house's draw from the grid, as the meter shows it without this battery,
  * less the draw margin, within its delivery ceiling (which carries its minimum
- * reserve). Covering the house is PELS's job once it holds the battery, as the
- * battery's own self-consumption mode did. A lagging battery reading may hold a
+ * reserve). A meter-following battery sets no wattage, only its discharge
+ * mode: it covers the house only when the mode's full output fits within that
+ * ceiling (`supportedDischargeCeilingW`), and then its target is that output.
+ * Covering the house is PELS's job once it holds the battery, as the battery's
+ * own self-consumption mode did. A lagging battery reading may hold a
  * discharge but not raise it (`laggingDischargeCeilingW`).
  */
 export function baselineCoverW(
@@ -225,7 +229,7 @@ export function baselineCoverW(
   const needW = Math.min(
     Math.max(0, balance.netImportW - storage.signedPowerW - drawMarginWFor(storage)),
     laggingDischargeCeilingW(storage, previous, balance),
-    storage.deliveryCeilingW,
+    supportedDischargeCeilingW(storage),
   );
   return needW < deadbandWFor(storage) ? 0 : floorStorageSetpointW(-needW, storage.range);
 }

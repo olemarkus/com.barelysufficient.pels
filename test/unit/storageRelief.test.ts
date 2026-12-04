@@ -220,6 +220,26 @@ describe('how the overview names a battery PELS does not hold', () => {
       .toEqual({ kind: 'power_limit_off' });
   });
 
+  it('covers the house with a meter-following mode only where its full output fits the reserve', () => {
+    const meterMode = { canSetDischargePower: false, claimHeld: true };
+    const fits = cycle(battery({ ...meterMode, range: { minW: -800, maxW: 800, stepW: 800, excludeMinW: 0, excludeMaxW: 0 } }), 1, {}, NOW, 2);
+    expect(decisionsOf(fits).get('battery')).toMatchObject({ setpointW: -800 });
+    const tooBig = cycle(battery({ ...meterMode, deliveryCeilingW: 600 }), 1, {}, NOW, 2);
+    expect(decisionsOf(tooBig).get('battery')).toMatchObject({ setpointW: 0 });
+  });
+
+  it('shares the house between batteries in priority order, whatever order they arrive in', () => {
+    const ranked = (id: string, priority: number): PlanInputDevice & StoragePlanInputKind => ({
+      ...battery({ claimHeld: true }), id, priority,
+    });
+    // 1.6 kW of house draw: the first-ranked battery covers it, less the margin, and the other is left nothing.
+    const none = { availableW: -5000, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const;
+    const relief = decideStorageReliefFixture([ranked('second', 2), ranked('first', 1)],
+      buildMeasuredPower({ drawKw: 1.6, headroomKw: 1 }), {}, new Map([['first', none], ['second', none]]), NOW, 0);
+    expect(decisionsOf(relief).get('first')).toMatchObject({ setpointW: -1500 });
+    expect(decisionsOf(relief).get('second')).toMatchObject({ setpointW: 0 });
+  });
+
   it('names a hold without a plan by the house it covers, and a plan period that keeps its energy', () => {
     expect(holdOf(cycle(battery({ claimHeld: true }), 1))).toEqual({ kind: 'cover_house' });
     expect(holdOf(cycle(battery({ claimHeld: true }), 1, {}, NOW, 0))).toEqual({ kind: 'cover_house' });
