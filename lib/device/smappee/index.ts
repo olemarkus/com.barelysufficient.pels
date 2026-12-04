@@ -52,8 +52,8 @@ function readBoolean(values: CapabilityReadings, capabilityId: string): Capabili
 
 /**
  * Read the app's connector separately from PELS's mode-derived switch, even
- * when the connector is unset after migration. Live reports use the same ID
- * so an accepted value survives a later read that still has no connector value.
+ * when the connector is unset after migration. Use the same ID for connector
+ * values in device reads and realtime reports.
  */
 function projectConnectorRead(device: HomeyDeviceLike): HomeyDeviceLike {
   if (!device.capabilities.includes(SWITCH_CAPABILITY)) return device;

@@ -149,13 +149,13 @@ function resolveRetainedMeasuredPower(
     capsStatus: DeviceCapabilityProfile['capsStatus'],
     measuredPower: ReturnType<typeof resolveMeasuredPowerKw>,
     retained: RetainedMeasurement | undefined,
+    externalPower: DeviceTransportParseDeps['externalPower'],
 ): ReturnType<typeof resolveMeasuredPowerKw> {
     if (measuredPower.measuredPowerKw !== undefined) return measuredPower;
     if (!capsStatus.hasPower && !hasPotentialHomeyEnergyEstimate(device)) return measuredPower;
-    if (retained === undefined
-        || (retained.source !== undefined && device.withheldCapabilityIds?.includes(retained.source))) {
-        return measuredPower;
-    }
+    if (retained === undefined) return measuredPower;
+    if (externalPower?.kind !== 'external' && retained.source !== undefined
+        && device.withheldCapabilityIds?.includes(retained.source)) return measuredPower;
     return {
         measuredPowerKw: retained.measuredPowerKw,
         observedAtMs: retained.observedAtMs,
@@ -288,7 +288,7 @@ export function assembleDeviceSnapshot(params: {
     // In particular, re-reading one `meter_power` sample must not drop admission.
     const retainedReading = resolveSameSourceRetainedReading(deviceId, deps, previousSnapshot);
     const resolvedMeasuredPower = resolveRetainedMeasuredPower(
-        effectiveDevice, capsStatus, measuredPower, retainedReading,
+        effectiveDevice, capsStatus, measuredPower, retainedReading, deps.externalPower,
     );
     const candidateTargets = buildTargets({
         targetCaps: capsStatus.targetCaps, capabilityObj: overlay.capabilityObj, deviceId, deviceLabel,

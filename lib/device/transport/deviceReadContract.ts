@@ -197,7 +197,7 @@ export function withAcceptedCapabilityReport(
     return {
         ...device,
         withheldCapabilityIds: clearWithheldReport(device, capabilityId),
-        capabilities: restoreReportedModeDeclaration(device, capabilityId),
+        capabilities: restoreReportedCapabilityDeclaration(device, capabilityId),
         capabilitiesObj: {
             ...device.capabilitiesObj,
             [capabilityId]: { ...device.capabilitiesObj[capabilityId], value, lastUpdated: observedAtMs },
@@ -210,8 +210,12 @@ function clearWithheldReport(device: HomeyDeviceLike, capabilityId: string): rea
     return withheld?.includes(capabilityId) ? withheld.filter((id) => id !== capabilityId) : withheld;
 }
 
-function restoreReportedModeDeclaration(device: HomeyDeviceLike, capabilityId: string): string[] {
-    return capabilityId === 'thermostat_mode' && device.withheldCapabilityIds?.includes(capabilityId)
+const RESTORABLE_OBSERVATION_CAPABILITIES = new Set([
+    'thermostat_mode', 'measure_power', 'meter_power', 'measure_battery',
+]);
+
+function restoreReportedCapabilityDeclaration(device: HomeyDeviceLike, capabilityId: string): string[] {
+    return device.withheldCapabilityIds?.includes(capabilityId) && RESTORABLE_OBSERVATION_CAPABILITIES.has(capabilityId)
         ? [...device.capabilities, capabilityId] : device.capabilities;
 }
 

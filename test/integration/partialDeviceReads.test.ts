@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeviceTransport } from '../../lib/device/deviceTransport';
 import { getLogger } from '../../lib/logging/logger';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
-import { createTestDeviceTransport, initWithLiveFeed, seedTransportDevices } from '../helpers/deviceTransportHarness';
+import { createTestDeviceTransport, initWithLiveFeed, onObservedState, seedTransportDevices } from '../helpers/deviceTransportHarness';
 import { emitCapability, emitDeviceUpdate } from '../helpers/liveFeedSocketHarness';
 import { celsius, homeyDevice, setable } from '../helpers/homeyDevicePayload';
 import { buildZaptecTargetPowerDevice } from '../helpers/zaptecDeviceFixture';
@@ -136,6 +136,33 @@ describe('a declared native-current control without its descriptor', () => {
 });
 
 describe('partial device reads after newer realtime observations', () => {
+  it('publishes rejected power and keeps a later valid report through a temperature rebuild', async () => {
+    const initial = homeyDevice({ id: 'thermostat', name: 'Thermostat', class: 'thermostat' }, {
+      onoff: setable(true), target_temperature: celsius(21), measure_temperature: celsius(20), measure_power: 500,
+    }, stamp(0));
+    await seedTransportDevices(transport, [initial]);
+    const observed = vi.fn();
+    onObservedState(transport, observed);
+
+    vi.setSystemTime(at(1));
+    emitDeviceUpdate({ ...initial, capabilitiesObj: {
+      ...initial.capabilitiesObj, measure_power: { value: null, lastUpdated: stamp(1) },
+    } });
+    expect(observed).toHaveBeenLastCalledWith(expect.objectContaining({
+      observed: expect.objectContaining({ id: initial.id }),
+    }));
+    expect(observed.mock.lastCall?.[0].observed?.measuredPowerKw).toBeUndefined();
+
+    vi.setSystemTime(at(2));
+    await emitCapability(initial.id, 'measure_power', 600);
+    await emitCapability(initial.id, 'measure_temperature', Number.NaN);
+    vi.setSystemTime(at(3));
+    await emitCapability(initial.id, 'measure_temperature', 22);
+    expect(transport.getSnapshotByDeviceId(initial.id)).toMatchObject({
+      temperature: { currentTemperature: 22 }, measuredPowerKw: 0.6, measuredPowerObservedAtMs: at(2),
+    });
+  });
+
   it('withholds rejected temperature fields while accepting independent power', async () => {
     const initial = homeyDevice({ id: 'heat-pump', name: 'Heat pump', class: 'heatpump' }, {
       onoff: setable(true), target_temperature: celsius(21), measure_temperature: celsius(20),
@@ -200,6 +227,21 @@ describe('partial device reads after newer realtime observations', () => {
     } });
     expect(transport.getSnapshotByDeviceId(initial.id)).toMatchObject({
       temperature: undefined, thermostatMode: undefined, measuredPowerKw: 0.6,
+    });
+  });
+
+  it('keeps a charger controllable while withholding its invalid power measurement', async () => {
+    const initial = homeyDevice({ id: 'charger', name: 'Charger', class: 'evcharger' }, {
+      evcharger_charging: setable(true), evcharger_charging_state: 'plugged_in_charging', measure_power: 7000,
+    }, stamp(0));
+    await seedTransportDevices(transport, [initial]);
+
+    vi.setSystemTime(at(1));
+    emitDeviceUpdate({ ...initial, capabilitiesObj: {
+      ...initial.capabilitiesObj, measure_power: { value: null, lastUpdated: stamp(1) },
+    } });
+    expect(transport.getSnapshotByDeviceId(initial.id)).toMatchObject({
+      binaryControl: { on: true }, evChargingState: 'plugged_in_charging', measuredPowerKw: undefined,
     });
   });
 

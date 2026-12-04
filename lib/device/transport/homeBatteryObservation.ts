@@ -209,7 +209,8 @@ export function withHomeBatteryParseFields(
         ? { signedW, observedAtMs: powerObservedAtMs }
         : undefined;
     const batteryClaim = resolveParsedClaim(controlSurface, capabilityObj, previousSnapshot);
-    const batteryLevel = resolveParsedLevel(capabilities, capabilityObj, previousSnapshot);
+    const batteryLevel = device.withheldCapabilityIds?.includes(MEASURE_BATTERY_CAPABILITY_ID)
+        ? undefined : resolveParsedLevel(capabilities, capabilityObj, previousSnapshot);
     return {
         ...snapshot,
         homeBattery: { controlSurface },

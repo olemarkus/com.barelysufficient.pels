@@ -256,7 +256,7 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
 type ObservedFlushFacets = Pick<TransportDeviceSnapshot,
     'available' | 'binaryCapabilityId' | 'reportedStepId' | 'reportedStepObservedAtMs' | 'acknowledgedStep'
     | 'externalPowerSocket' | 'measuredPowerKw' | 'measuredPowerObservedAtMs' | 'binarySwitchGeneration'
-    | 'stateOfCharge'>;
+    | 'stateOfCharge' | 'batteryLevel'>;
 
 // Dispatch the reconcile's deferred observed-state events — and when it emitted
 // none, still dispatch for an availability flip or a reported-step change. Availability is not a
@@ -303,7 +303,8 @@ function observedFlushFacetsUnchanged(
     current: ObservedFlushFacets,
 ): boolean {
     if (!previous) return false;
-    return externalPowerUnchanged(previous, current) && previous.available === current.available
+    return powerUnchanged(previous, current) && batteryLevelUnchanged(previous, current)
+        && previous.available === current.available
         && previous.binaryCapabilityId === current.binaryCapabilityId
         && previous.binarySwitchGeneration === current.binarySwitchGeneration
         && previous.reportedStepId === current.reportedStepId
@@ -312,9 +313,15 @@ function observedFlushFacetsUnchanged(
         && previous.acknowledgedStep?.observedAtMs === current.acknowledgedStep?.observedAtMs;
 }
 
-function externalPowerUnchanged(previous: ObservedFlushFacets, current: ObservedFlushFacets): boolean {
+function powerUnchanged(previous: ObservedFlushFacets, current: ObservedFlushFacets): boolean {
+    if ((previous.measuredPowerKw === undefined) !== (current.measuredPowerKw === undefined)) return false;
     return previous.externalPowerSocket?.id === current.externalPowerSocket?.id
         && (current.externalPowerSocket?.id === undefined
             || (previous.measuredPowerKw === current.measuredPowerKw
                 && previous.measuredPowerObservedAtMs === current.measuredPowerObservedAtMs));
+}
+
+function batteryLevelUnchanged(previous: ObservedFlushFacets, current: ObservedFlushFacets): boolean {
+    return previous.batteryLevel?.percent === current.batteryLevel?.percent
+        && previous.batteryLevel?.observedAtMs === current.batteryLevel?.observedAtMs;
 }
