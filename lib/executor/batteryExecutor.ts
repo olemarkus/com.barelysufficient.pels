@@ -90,7 +90,7 @@ import { resolveLatchedMeterReading, type LatchedMeterReading } from '../power/l
 import type { PowerTrackerState } from '../power/tracker';
 import type { ExecutorDeviceReadDeps } from './executorDeviceRead';
 import {
-  storageSetpointToleranceW,
+  STORAGE_SETPOINT_ANSWER_WAIT_MS, storageSetpointToleranceW,
   type StorageDecidedDevice,
   type StorageDecision,
   type StorageReleaseIntent,
@@ -108,11 +108,11 @@ const emitBatteryDebug = getDebugEmitter('executor/battery', 'plan');
 export const VERIFICATION_MAX_WAIT_MS = 5 * 60 * 1000;
 /**
  * A report dated at least this long after a setpoint went out is the battery's
- * answer to it, ms. An earlier one may predate the battery's response, so it
- * can confirm a setpoint it already shows but never teach a ceiling or judge
- * the battery not responding.
+ * answer to it, ms (`STORAGE_SETPOINT_ANSWER_WAIT_MS`). An earlier one may
+ * predate the battery's response, so it can confirm a setpoint it already
+ * shows but never teach a ceiling or judge the battery not responding.
  */
-export const VERIFICATION_RESPONSE_WAIT_MS = 30 * 1000;
+export const VERIFICATION_RESPONSE_WAIT_MS = STORAGE_SETPOINT_ANSWER_WAIT_MS;
 /** Below this, a setpoint may sit under a minimum power the battery does not declare: no verdict. */
 const NO_VERDICT_BELOW_W = 500;
 /** A followed step that moved the battery at least this much, W, is big enough to check the sign against the meter. */

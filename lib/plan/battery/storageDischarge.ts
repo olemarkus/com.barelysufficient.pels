@@ -2,11 +2,11 @@ import type { StorageDischargeObservation } from '../../../packages/planner-type
 import { hasStorageInput } from '../../ports/storagePlanInput';
 import type { StorageLeverState } from '../planState';
 import type { PlanInputDevice } from '../planTypes';
-import { meterStoragePowerW } from './storagePowerBasis';
+import { storageDischargeOnMeterW } from './storagePowerBasis';
 
 /**
- * Stored energy never becomes solar surplus, including an unread held discharge. A battery's discharge is what
- * the meter sample counts of it (`meterStoragePowerW`): its report can lag a discharge the meter already exports.
+ * Stored energy never becomes solar surplus, including an unread held discharge. A battery's discharge is what the
+ * meter may already show of it (`storageDischargeOnMeterW`): its report can lag a discharge the meter exports.
  */
 export function resolveStorageDischargeW(
   observations: ReadonlyMap<string, StorageDischargeObservation>,
@@ -19,7 +19,7 @@ export function resolveStorageDischargeW(
   let dischargeW = 0;
   for (const [deviceId, observation] of observations) {
     const storage = observed.get(deviceId);
-    const observedW = storage ? Math.max(0, -meterStoragePowerW(storage, sampledAtMs)) : observation.dischargeW;
+    const observedW = storage ? storageDischargeOnMeterW(storage, sampledAtMs) : observation.dischargeW;
     const heldW = observation.heldDischarge === 'reserved' ? -(levers[deviceId]?.setpointW ?? 0) : 0;
     dischargeW += Math.max(observedW, heldW);
   }

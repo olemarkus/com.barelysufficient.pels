@@ -308,9 +308,9 @@ describe('battery storage lane', () => {
 
   it('bounds an unresponsive battery even when replacement decisions keep arriving', async () => {
     const { send, read, verdict } = buildLane();
-    for (const afterMs of [0, 60_000, 120_000, 180_000, 240_000]) await send(-1500 - afterMs / 240, afterMs);
+    for (const afterMs of [0, 50_000, 100_000, 150_000, 200_000]) await send(-1500 - afterMs / 200, afterMs);
     // Its answer to the last one, dated after the answer wait, shows it never moved.
-    read(0, 4000, 240_000 + VERIFICATION_RESPONSE_WAIT_MS);
+    read(0, 4000, 200_000 + VERIFICATION_RESPONSE_WAIT_MS);
     expect(verdict()).toBe('unverified');
     read(0, 4000, VERIFICATION_MAX_WAIT_MS + 10_000);
     expect(verdict()).toBe('not_responding');

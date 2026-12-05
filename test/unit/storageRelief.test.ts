@@ -777,8 +777,13 @@ describe('storage discharge kept out of the surplus pool', () => {
     expect(resolveStorageDischargeW(observations, {}, [discharging], NOW)).toBe(2500);
   });
 
-  it('counts the battery report once it is dated after the response wait', () => {
-    const reported = battery({ ...sentDischarge, signedPowerW: -800, observedAtMs: NOW - 5_000 });
-    expect(resolveStorageDischargeW(observations, {}, [reported], NOW)).toBe(800);
+  it('counts a report short of the discharge only once dated after the answer window', () => {
+    const early = battery({ ...sentDischarge, signedPowerW: -800, observedAtMs: NOW - 5_000 });
+    // 25 s after the setpoint the battery may still be on its way to 2500 W.
+    expect(resolveStorageDischargeW(observations, {}, [early], NOW)).toBe(2500);
+    const answered = battery({
+      ...sentDischarge, signedPowerW: -800, observedAtMs: NOW - 5_000, sent: { ...sentDischarge.sent, sentAtMs: NOW - 90_000 },
+    });
+    expect(resolveStorageDischargeW(observations, {}, [answered], NOW)).toBe(800);
   });
 });
