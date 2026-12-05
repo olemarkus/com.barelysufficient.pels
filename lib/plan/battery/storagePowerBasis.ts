@@ -97,6 +97,22 @@ export const meterStoragePowerW = (storage: ObservedStorageInput, sampledAtMs: n
 );
 
 /**
+ * The power a battery is expected at once `setpointW` takes effect, as what
+ * anything else may spend counts it, W (signed). A battery whose answer showed
+ * it did not take the setpoint PELS sent stays at its reading while PELS asks
+ * the same again: nothing else waits on a request it is not taking. Any other
+ * setpoint is a new request, and is expected to land.
+ */
+export const expectedStoragePowerW = (storage: ObservedStorageInput, setpointW: number, sampledAtMs: number): number => {
+  const { sent } = storage;
+  if (sent.kind === 'none' || !isStorageSetpointAnswered(storage, sampledAtMs)) return setpointW;
+  const notTaken = Math.abs(storage.signedPowerW - sent.setpointW)
+    > storageSetpointToleranceW(sent.setpointW, storage.range.stepW);
+  const sameRequest = Math.abs(setpointW - sent.setpointW) <= storageSetpointToleranceW(sent.setpointW, 0);
+  return notTaken && sameRequest ? storage.signedPowerW : setpointW;
+};
+
+/**
  * The battery's discharge the meter may already show, W (0 or more): stored
  * energy, never solar. Until the battery answered, a discharge PELS sent may
  * already be on the meter while its report still shows the power before it.

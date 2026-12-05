@@ -100,7 +100,9 @@ import {
   baselineCoverW, baselineLever, baselineSolarChargeW, continuousLever,
   deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
 } from './storageContinuous';
-import { meterStoragePowerW, paceChargeRaiseW, stampRaises, storagePowerBasisW } from './storagePowerBasis';
+import {
+  expectedStoragePowerW, meterStoragePowerW, paceChargeRaiseW, stampRaises, storagePowerBasisW,
+} from './storagePowerBasis';
 export type { StorageRelief, StorageStateSummary } from './storageReliefTypes';
 export { summarizeHold } from './storageHold';
 
@@ -409,13 +411,15 @@ class StorageReliefCycle {
   ): StorageStateSummary {
     this.levers[deviceId] = next;
     const nextDischargeW = -next.setpointW;
-    // The meter sample may not show a charge PELS sent yet: count it once against shared room.
-    const meterW = meterStoragePowerW(storage, this.balance.sampledAtMs);
-    const headroomDebitW = Math.max(0, next.setpointW - meterW);
+    // Room and import move by what the battery is expected to do, from what the meter shows of it.
+    const { sampledAtMs } = this.balance;
+    const expectedW = expectedStoragePowerW(storage, next.setpointW, sampledAtMs);
+    const changeW = expectedW - meterStoragePowerW(storage, sampledAtMs);
+    const headroomDebitW = Math.max(0, changeW);
     const creditW = resolveCreditW(storage, next, this.nowTs);
     this.balance = {
       ...this.balance,
-      netImportW: this.balance.netImportW + next.setpointW - meterW,
+      netImportW: this.balance.netImportW + changeW,
       headroomW: this.balance.headroomW === null
         ? null
         : Math.max(0, this.balance.headroomW - headroomDebitW),
