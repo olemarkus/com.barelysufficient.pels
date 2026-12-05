@@ -385,6 +385,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       areFlowBackedCardsAvailable: vi.fn(() => false),
       setExpectedOverride: vi.fn(() => false),
       reloadExpectedPowerOverrides: vi.fn(),
+      convertTypedPowerFigures: vi.fn(),
       getFlowReportedCapabilitiesForDevice: vi.fn(() => ({})),
       getFlowReportedDeviceIds: vi.fn(() => []),
       reportFlowBackedCapability: vi.fn(() => defaultFlowBackedCapabilityReportOutcome),

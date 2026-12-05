@@ -2,7 +2,7 @@ import {
   DeviceBinarySwitchSettings, pruneDeviceSetupForMissingDevices, readDevicePowerSources, readTemperatureSourcesSetting,
   type ConfiguredLastResortDevicesRead, type DevicePowerSources, type DeviceTemperatureSources, type LastResortDevices,
 } from './deviceSetupSettings';
-import type { SettingsPort } from '../ports/homeyRuntime';
+import type { SetupSettingsPort } from './deviceSetupSettings';
 import { normalizeEvChargingSessionSmoothingSettings, type EvChargingSessionSmoothingSettings }
   from '../../packages/shared-domain/src/settings/evChargingSessionSmoothing';
 import type { EvSmartTaskSettings } from '../../packages/shared-domain/src/settings/evSmartTaskSettings';
@@ -231,13 +231,15 @@ export class DeviceControlSettings {
   private readonly binarySwitchSettings: DeviceBinarySwitchSettings;
   private readonly powerLimitSettings: DevicePowerLimitSettings;
 
-  constructor(private readonly settings: Pick<SettingsPort, 'get' | 'getKeys'>, journal: DeviceJournal) {
+  constructor(private readonly settings: SetupSettingsPort, journal: DeviceJournal) {
     this.binarySwitchSettings = new DeviceBinarySwitchSettings(settings);
     this.powerLimitSettings = new DevicePowerLimitSettings(settings, journal);
   }
 
   /** Release the setup choices of devices Homey no longer lists. */
   pruneSetupForMissingDevices(ids: ReadonlySet<string>): void { pruneDeviceSetupForMissingDevices(this.settings, ids); }
+
+  grantLastResortDevices(grants: LastResortDevices): boolean { return this.binarySwitchSettings.grant(grants); }
 
   getBinarySwitchSelection(deviceId: string): string | undefined {
     return this.binarySwitchSettings.selection(deviceId);

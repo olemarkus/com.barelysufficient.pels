@@ -6,6 +6,7 @@ import type { DeviceControlSettings } from '../deviceControlSettings';
 import { readMeasurePowerCapability } from '../measuredPowerReader';
 import { toCapabilityTimestampMs } from '../managerControl';
 import { isHomeBatteryDevice, isSolarPanelDevice, readHomeyEnergyDeviceWatts } from '../managerEnergy';
+import { getHomeyEnergyEstimateWatts } from '../devicePowerEstimate';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import { resolveZoneId } from './managerHelpers';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
@@ -73,11 +74,14 @@ function hasUsableDevicePower(
   return watts !== null && normalizeMeasuredPowerKw(watts / 1000) !== null;
 }
 
-/** The device's own reading, before any socket replaces it. */
-function ownPowerReading(device: HomeyDeviceLike): Pick<DevicePowerSetupEntry, 'ownPowerW'> {
+/** The device's own reading, before any socket replaces it, or else what Homey Energy says it draws. */
+function ownPowerReading(device: HomeyDeviceLike): Pick<DevicePowerSetupEntry, 'ownPowerW' | 'homeyEnergyW'> {
   const reading = readMeasurePowerCapability(device.capabilities, device.capabilitiesObj);
-  if (reading === undefined || normalizeMeasuredPowerKw(reading.watts / 1000) === null) return {};
-  return { ownPowerW: Math.round(reading.watts) };
+  if (reading !== undefined && normalizeMeasuredPowerKw(reading.watts / 1000) !== null) {
+    return { ownPowerW: Math.round(reading.watts) };
+  }
+  const homeyEnergyW = getHomeyEnergyEstimateWatts(device);
+  return homeyEnergyW === null ? {} : { homeyEnergyW: Math.round(homeyEnergyW) };
 }
 
 const METER_SOCKET_CAPABILITIES = ['measure_power', 'onoff'] as const;

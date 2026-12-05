@@ -91,7 +91,7 @@ describe('Issue #18 Reproduction: Expected Power Overlap', () => {
 
         // 2. Flow action: Set expected power to 3.0 kW
         const overrideTs = Date.now() - 10;
-        expectedPowerKwOverrides[deviceId] = { kw: 3.0, ts: overrideTs, origin: 'settings' };
+        expectedPowerKwOverrides[deviceId] = { kw: 3.0, ts: overrideTs, origin: 'flow' };
 
         apiGetSpy.mockResolvedValue(heaterRead(deviceId, 1670)); // Still 1.67 kW
 
@@ -112,7 +112,7 @@ describe('Issue #18 Reproduction: Expected Power Overlap', () => {
 
         // Set expected power to 3.0 kW
         const overrideTs = Date.now();
-        expectedPowerKwOverrides[deviceId] = { kw: 3.0, ts: overrideTs, origin: 'settings' };
+        expectedPowerKwOverrides[deviceId] = { kw: 3.0, ts: overrideTs, origin: 'flow' };
 
         // Measured power jumps to 3.5 kW
         apiGetSpy.mockResolvedValue(heaterRead(deviceId, 3500)); // 3.5 kW
@@ -139,7 +139,7 @@ describe('Issue #18 Reproduction: Expected Power Overlap', () => {
         expect(snapshot[0].expectedPowerKw).toBe(3.0);
 
         // User sets expected power to 2.0 kW while measured is still 3.0 kW.
-        expectedPowerKwOverrides[deviceId] = { kw: 2.0, ts: Date.now(), origin: 'settings' };
+        expectedPowerKwOverrides[deviceId] = { kw: 2.0, ts: Date.now(), origin: 'flow' };
         await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
         snapshot = deviceManager.getSnapshot();
         expect(snapshot[0].expectedPowerKw).toBe(2.0);

@@ -32,44 +32,45 @@ export const resolvePowerFigureRecommendations = (
     category: 'recommendation',
     title: `Check the power for ${name}`,
   } as const;
-  const useMeasured = {
-    actionLabel: `Use ${measured}`,
-    target: { kind: 'expected-power', deviceId: device.id, kw: measuredKw },
+  const openPower = {
+    actionLabel: 'Open device',
+    target: { kind: 'device', deviceId: device.id, focus: 'power' },
   } as const;
   const seen = `PELS sees about ${measured} leave your home each time it turns ${name} off`;
   const dismiss = `If ${figure} is right, dismiss this.`;
   switch (check.figure) {
-    case 'typed':
-      return [{ ...base, ...useMeasured, body: `${seen}, but plans with your figure, ${figure}. ${dismiss}` }];
     case 'flow':
       return [{
         ...base,
+        ...openPower,
         body: `${seen}, but a Flow sets its figure to ${figure}. Change the figure in that Flow. ${dismiss}`,
-        actionLabel: 'Open device',
-        target: { kind: 'device', deviceId: device.id, focus: 'expected-power' },
       }];
     case 'load_setting':
       return [{
         ...base,
-        ...useMeasured,
-        body: `${seen}, but its own settings in Homey say ${figure}. `
-          + `Correct that setting in Homey, or use ${measured} in PELS. ${dismiss}`,
+        ...openPower,
+        body: `${seen}, but its own settings in Homey say ${figure}. Correct that setting in Homey. ${dismiss}`,
       }];
     case 'homey_energy':
       return [{
-        ...base, ...useMeasured, body: `${seen}, but Homey’s energy information for it says ${figure}. ${dismiss}`,
+        ...base,
+        ...openPower,
+        body: `${seen}, but Homey Energy says ${figure}. Change “Energy used when on” for it in Homey. ${dismiss}`,
       }];
     case 'device_reading':
       return [{
         ...base,
-        ...useMeasured,
+        ...openPower,
         body: `${name} reports ${figure} while it runs, but your home drops about ${measured} each time PELS `
           + 'turns it off. Its reading may be low, for example from how it is wired, or come from a power setting '
           + `in its app. ${dismiss}`,
       }];
     case 'default':
       return [{
-        ...base, ...useMeasured, body: `${seen}, but PELS had no figure for it and assumed ${figure}. ${dismiss}`,
+        ...base,
+        ...openPower,
+        body: `${seen}, but it has no power reading and PELS assumed ${figure}. Give it a power reading in Homey, `
+          + `or turn it off as a last resort. ${dismiss}`,
       }];
     case 'highest_level':
       return [{

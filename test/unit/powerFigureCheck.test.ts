@@ -68,10 +68,8 @@ describe('resolvePowerFigureCheck', () => {
     }
   });
 
-  it('tells a typed figure from one a Flow set', () => {
-    const typed = powerState({ expectedPowerKwOverrides: { heater: { kw: 2.6, ts: 1, origin: 'settings' } } });
+  it('names a manual figure as the Flow\'s, the only writer of one', () => {
     const byFlow = powerState({ expectedPowerKwOverrides: { heater: { kw: 2.6, ts: 1, origin: 'flow' } } });
-    expect(resolvePowerFigureCheck(onOff(2.6, 'manual'), HEATER_FALLS, typed, NOW)?.figure).toBe('typed');
     expect(resolvePowerFigureCheck(onOff(2.6, 'manual'), HEATER_FALLS, byFlow, NOW)?.figure).toBe('flow');
   });
 

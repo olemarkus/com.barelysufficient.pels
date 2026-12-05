@@ -29,7 +29,8 @@ export type LastResortDevicesRead =
   | { status: 'resolved'; devices: LastResortDevices }
   | { status: 'unavailable' };
 
-type SetupSettingsPort = Pick<SettingsPort, 'get' | 'getKeys'>;
+/** Settings reads, and the write only the last-resort grant needs (`grant`). */
+export type SetupSettingsPort = Pick<SettingsPort, 'get' | 'getKeys'> & Partial<Pick<SettingsPort, 'set'>>;
 const selectionFor = (switches: DeviceBinarySwitches, deviceId: string): string | undefined => (
   Object.hasOwn(switches, deviceId) ? switches[deviceId] : undefined
 );
@@ -57,6 +58,22 @@ export class DeviceBinarySwitchSettings {
   }
 
   get lastResortDevices(): LastResortDevices { return this.lastResort; }
+
+  /**
+   * Add last-resort grants next to the saved ones. Answers whether the write
+   * landed: a map that cannot be read is never written over, so the caller
+   * leaves its source data for the next boot.
+   */
+  grant(grants: LastResortDevices): boolean {
+    const read = this.readLastResortDevices();
+    if (!this.settings.set || read.status === 'unavailable') return false;
+    try {
+      this.settings.set(LAST_RESORT_DEVICES, { ...read.devices, ...grants });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   readConfiguredLastResortDevices(): ConfiguredLastResortDevicesRead {
     if (!this.lastResortResolved) {

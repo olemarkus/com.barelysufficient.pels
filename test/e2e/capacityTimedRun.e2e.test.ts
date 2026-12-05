@@ -87,9 +87,9 @@ async function simulateLabHour(backgroundW: (poll: number) => number): Promise<{
   mockHomeyInstance.settings.set('capacity_priorities', {
     Home: Object.fromEntries(HEATERS.map(({ id, priority }) => [id, priority])),
   });
-  // The lab's heaters have their draw entered on the device page.
+  // Each heater's draw is set by a Flow (the only figure PELS takes besides a reading).
   mockHomeyInstance.settings.set('device_expected_power_overrides', Object.fromEntries(
-    HEATERS.map(({ id, watts }) => [id, { kw: watts / 1000, ts: nowMs }]),
+    HEATERS.map(({ id, watts }) => [id, { kw: watts / 1000, ts: nowMs, origin: 'flow' }]),
   ));
   mockHomeyInstance.settings.set(OVERSHOOT_BEHAVIORS, Object.fromEntries(HEATERS.map(({ id }) => [id, { action: 'turn_off' }])));
 
@@ -215,7 +215,7 @@ describe('Capacity timed run of an on/off heater (SDK-boundary e2e)', () => {
     settings.set('controllable_devices', flags);
     settings.set('capacity_priorities', { Home: { ramp: 1, timed: 2 } });
     settings.set('device_expected_power_overrides', {
-      ramp: { kw: 3, ts: Date.now() }, timed: { kw: 0.8, ts: Date.now() },
+      ramp: { kw: 3, ts: Date.now(), origin: 'flow' }, timed: { kw: 0.8, ts: Date.now(), origin: 'flow' },
     });
     settings.set(OVERSHOOT_BEHAVIORS, { ramp: { action: 'turn_off' }, timed: { action: 'turn_off' } });
     let meterW = 9000;
