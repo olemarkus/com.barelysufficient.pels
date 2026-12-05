@@ -34,9 +34,10 @@ export const SetupMessageDialog = ({ message, maxLength, onEdit, onSend, onSkip 
         <p class="pels-card-supporting">
           Tell the developer in a line or two. It helps make PELS work for homes like yours.
         </p>
+        {/* No maxlength: its counter would sit inside the field's border. The length is capped here. */}
         <MdFilledTextField type="textarea" rows="3" label="Your message" value={message.text}
-          maxlength={maxLength} disabled={busy} data-setup-message-field="text"
-          onInput={(event: Event) => onEdit(fieldValue(event))} />
+          disabled={busy} data-setup-message-field="text"
+          onInput={(event: Event) => onEdit(fieldValue(event).slice(0, maxLength))} />
         {message.error && <p role="alert" class="pels-notice-warning">{message.error}</p>}
         <p class="pels-text-supporting muted">Sent through Homey with a diagnostics report of this home.</p>
       </form>

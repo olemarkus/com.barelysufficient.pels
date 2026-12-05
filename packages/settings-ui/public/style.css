@@ -317,6 +317,14 @@ md-filled-select {
   --md-menu-item-trailing-space: var(--spacing-4);
 }
 
+/* The field sits on the dialog's own surface, which matches its fill on some
+   canvases: give it the Homey-style hairline it has on the light desktop canvas. */
+.setup-message-dialog md-filled-text-field {
+  border: 1px solid var(--pels-field-outline);
+  border-radius: var(--radius-md);
+  --md-filled-text-field-active-indicator-color: transparent;
+}
+
 md-select-option {
   --md-menu-item-container-color: var(--pels-surface-container-highest);
   --md-menu-item-label-text-color: var(--text);

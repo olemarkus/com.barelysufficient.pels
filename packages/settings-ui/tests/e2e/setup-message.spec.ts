@@ -51,7 +51,9 @@ test('a new install outside Norway answers the message before anything else, and
   await expect(dialog.getByText('What do you want PELS to do?')).toBeVisible();
   // The capture waits out the dialog's opening animation.
   await dialog.evaluate((el) => Promise.all(
-    (el.getAnimations({ subtree: true })).map((animation) => animation.finished),
+    [...(el.shadowRoot?.querySelectorAll('*') ?? [])]
+      .flatMap((node) => node.getAnimations())
+      .map((animation) => animation.finished),
   ));
   await page.screenshot({ path: test.info().outputPath('setup-message-320.png') });
 
