@@ -474,6 +474,32 @@ describe('post-refresh recompute through the transport seam', () => {
     expect(filterDevicesForHome(service, planned, 'h_a')).toEqual(planned);
   });
 
+  it('refetches the zone tree when a route refresh discovers a move into a new zone', async () => {
+    const device = await addZonedHeater('z3');
+    createHomesStore(homeyLike.settings).write({ subHomes: [SUB_HOME_A] });
+    const { transport, service } = buildTransportChain();
+    await initWithLiveFeed(transport);
+    await transport.refreshSnapshot({ meterDeviceIds: [] });
+    await settleDetachedZoneFetch();
+    expect(service.getHomeIdForDevice('dev1')).toBe('main');
+
+    const read = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
+    let releaseZones!: (zones: ZoneTree) => void;
+    const zonesRead = new Promise<ZoneTree>((resolve) => { releaseZones = resolve; });
+    const readSpy = vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation((path) => (
+      path === 'manager/zones/zone' ? zonesRead : read(path)
+    ));
+    device.setZone('z2b');
+    await transport.refreshRouteViews(new Set(['dev1']));
+
+    expect(service.isDeviceZoneUnknown('dev1')).toBe(true);
+    expect(readSpy).toHaveBeenCalledWith('manager/zones/zone');
+    releaseZones({ ...ZONES, z2b: { id: 'z2b', name: 'New room', parent: 'z2' } });
+    await settleDetachedZoneFetch();
+    expect(service.isDeviceZoneUnknown('dev1')).toBe(false);
+    expect(service.getHomeIdForDevice('dev1')).toBe('h_a');
+  });
+
   it('teardown detaches all three triggers: refresh dispatch, tree commit, and realtime zone move', async () => {
     const device = await addZonedHeater('z2');
     createHomesStore(homeyLike.settings).write({
