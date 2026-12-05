@@ -97,7 +97,7 @@ import {
   type StorageReleaseIntent,
 } from '../planContract/storageDecision';
 import { normalizeError } from '../utils/errorUtils';
-import { afterFailedSend, NO_FAILED_SEND, type FailedSendRetry } from './batteryCommandRetry';
+import { afterFailedSend, afterLandedSend, NO_FAILED_SEND, type FailedSendRetry } from './batteryCommandRetry';
 
 const logger = getLogger('executor/battery');
 const emitBatteryDebug = getDebugEmitter('executor/battery', 'plan');
@@ -446,8 +446,8 @@ export class BatteryExecutor {
           return { kind: sent.reason, errorMessage: sent.errorMessage };
         }
         if (!sent.requested || sent.kind !== 'storage_power') return 'skipped';
-        const record = this.commands.get(device.id);
-        if (record) this.commands.set(device.id, { ...record, setpointW: sent.requestedSetpointW, ...NO_FAILED_SEND });
+        const prior = this.commands.get(device.id);
+        if (prior) this.commands.set(device.id, afterLandedSend(prior, sent.requestedSetpointW, sentAtMs, baseline));
         return sent.requestedSetpointW;
       });
       if (outcome.status === 'refused') {
@@ -506,12 +506,6 @@ export class BatteryExecutor {
     });
   }
 
-  /**
-   * A keep-alive re-send of the setpoint in force: only when it is next due
-   * moves, set before the write so a re-send still running is not sent again
-   * at the next rebuild, and brought forward when it failed. Its verification
-   * stays.
-   */
   /** A write that failed: send the same setpoint again soon, whatever the battery reports. */
   private recordFailedSend(deviceId: string, nowMs: number, keepAlive?: BatteryCommandKeepAlive): void {
     const record = this.commands.get(deviceId);
@@ -520,6 +514,12 @@ export class BatteryExecutor {
     this.commands.set(deviceId, { ...record, keepAliveDueAtMs: due, ...afterFailedSend(record, nowMs) });
   }
 
+  /**
+   * A keep-alive re-send of the setpoint in force: only when it is next due
+   * moves, set before the write so a re-send still running is not sent again
+   * at the next rebuild, and brought forward when it failed. Its verification
+   * stays.
+   */
   private recordKeepAlive(deviceId: string, dueAtMs: number): void {
     const record = this.commands.get(deviceId);
     if (record !== undefined) this.commands.set(deviceId, { ...record, keepAliveDueAtMs: dueAtMs });

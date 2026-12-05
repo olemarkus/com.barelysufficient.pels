@@ -446,6 +446,21 @@ describe('battery storage lane', () => {
     expect(apply).toHaveBeenCalledTimes(3);
   });
 
+  it('times the answer wait from the retry that went out, not the write that failed', async () => {
+    const { send, read, verdict, apply } = buildLane();
+    apply.mockRejectedValueOnce(new Error('battery app busy')).mockRejectedValueOnce(new Error('battery app busy'));
+    await send(-1500, 0);
+    await send(-1500, KEEP_ALIVE_RETRY_MS);
+    const landedAtMs = 3 * KEEP_ALIVE_RETRY_MS;
+    expect(await send(-1500, landedAtMs)).toBe(true);
+
+    // Past the window from the first failed write, but seconds after the write that landed.
+    read(0, 4000, CONTROL_COMMAND_CONFIRMATION_MS + 5_000);
+    expect(verdict()).toBe('unverified');
+    read(-1500, 2500, landedAtMs + 40_000);
+    expect(verdict()).toBe('responding');
+  });
+
   it('gives no verdict on a setpoint too small to tell from a minimum the battery may have', async () => {
     const { send, read, verdict } = buildLane();
     await send(-300, 0);
