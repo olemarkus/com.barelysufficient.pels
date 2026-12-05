@@ -61,7 +61,7 @@ import { wireHomeMembership } from './appInit/wireHomeMembership';
 import { buildAppHomeMembershipOptions } from './appInit/appHomeMembershipOptions';
 import { registerSettingsHandler } from './appInit/registerSettingsHandler';
 import {
-  startPostStartupBackgroundTasks, startCapacityMarketDefault, startExportPriceMarketDefault,
+  startPostStartupBackgroundTasks, startCapacityMarketDefault, startExportPriceMarketDefault, markSetupMessagePending,
 } from './appInit/startPostStartupBackgroundTasks';
 import { classifyInstallAtBoot, type InstallAtBoot } from '../lib/utils/settingsKeyList';
 import type { BackgroundTasksController } from './backgroundTasksController';
@@ -242,6 +242,7 @@ export class AppServiceWiring {
       () => runStartupSettingsMigrations(ctx.homey),
       logStartupStepFailure,
     );
+    await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));
     await runStartupStep('loadCapacitySettings', () => ctx.loadCapacitySettings(), logStartupStepFailure);
     await runStartupStep('initDailyBudgetService', () => this.initDailyBudgetService(), logStartupStepFailure);
     await runStartupStep(

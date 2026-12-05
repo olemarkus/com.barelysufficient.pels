@@ -13,6 +13,7 @@ import { wireCurtailmentSurplus } from './wireCurtailmentSurplus';
 import { startSoleMeterAdoption } from '../soleMeterAdoption';
 export { startCapacityMarketDefault } from '../capacityMarketDefault';
 export { startExportPriceMarketDefault } from '../exportPriceMarketDefault';
+export { markSetupMessagePending } from '../../lib/diagnostics/setupMessagePrompt';
 
 const NATIVE_WIRING_REQUERY_INTERVAL_MS = 30 * 60 * 1000;
 

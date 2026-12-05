@@ -138,6 +138,7 @@ import { initTooltips } from './tooltips.ts';
 import { initWebAppAddressCopy, saveCloudHost } from './webAppLink.ts';
 import { initExternalLinks } from './externalLinks.ts';
 import { initSupportReportNavigation } from './supportReport.ts';
+import { initSetupMessage } from './setupMessage.ts';
 import { initDeviceSupportPicker } from './deviceSupportPicker.ts';
 import { initDebouncedSaveFlush } from './utils.ts';
 import { handleResetStats } from './resetStats.ts';
@@ -498,6 +499,7 @@ const initializeBootHandlers = () => {
   initSmartTaskCreateController(showTab, keepPriceSourceForSetupTask);
   initSchedulesNavigation(showTab, closeDeviceDetail);
   initSetupJourney();
+  initSetupMessage();
   renderPanel('overview');
   initTabHandlers();
   // Before the Smart task router: Back from its page is left to it.
