@@ -80,6 +80,8 @@ export type BinaryControlDecision = {
   lifecycleRelease?: boolean;
   binarySwitchGeneration?: number;
   capacityShed?: PlannedBinaryCommand;
+  /** A spent `RelayShedRecovery` release repeat: one ON while Homey already shows ON. */
+  relayReleaseRepeat?: true;
   lastResortMaximumW?: number;
   deviceLimitChange?: DeviceLimitChange;
 };
@@ -196,7 +198,8 @@ function shouldSkipAlreadyMatched(
   // observation already matches the new intent: the older command may still
   // materialize after this decision.
   if (
-    forceAgainstReleasedOpposing
+    decision.relayReleaseRepeat
+    || forceAgainstReleasedOpposing
     || hasOppositePendingBinaryCommand(deps.pendingBinaryCommandStore, decision)
   ) {
     return false;

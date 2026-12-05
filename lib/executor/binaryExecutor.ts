@@ -57,13 +57,30 @@ export const applyBinaryRestore = async (
   if (!intent || !intent.desiredOn || intent.source !== 'controlled') return false;
   const live = ctx.readDevice(intent.deviceId);
   const snapshot = live ?? observed?.snapshot;
-  if (snapshot && isBinaryOnOrUnknown(snapshot)) return false;
+  if (snapshot && isBinaryOnOrUnknown(snapshot)) return applyRelayReleaseRepeat(ctx, intent, snapshot);
   if (!canApplyRestoreSnapshot(ctx, snapshot, intent.deviceId, intent.name, 'capacity') || !snapshot) return false;
   if (intent.lastResortMaximumW !== undefined && !canRestoreLastResortRelay(ctx, intent, live)) return false;
   return applyBinaryRestoreWithSnapshot(
     ctx, intent.deviceId, intent.name, snapshot, intent.binarySwitchGeneration, intent.lastResortMaximumW,
   );
 };
+
+/** See `RelayShedRecovery.allowsReleaseRepeat`: the relay may be off although Homey shows it on. */
+async function applyRelayReleaseRepeat(
+  ctx: ExecutorCommandContext, intent: ExecutableBinaryIntent, snapshot: ExecutorDeviceSnapshot,
+): Promise<boolean> {
+  if (ctx.getCapacityDryRun() || !ctx.relayShed?.beginReleaseRepeat(intent)) return false;
+  try {
+    const outcome = await runBinaryControl(ctx, {
+      deviceId: intent.deviceId, name: intent.name, desired: true, logContext: 'capacity', relayReleaseRepeat: true,
+      binarySwitchGeneration: intent.binarySwitchGeneration,
+    }, snapshot);
+    return outcome.applied;
+  } catch (error) {
+    logger.error({ event: 'executor_binary_error', msg: `Failed to reassert ${intent.name} on`, err: error });
+    return false;
+  }
+}
 
 export const applyUncontrolledBinaryRestore = async (
   ctx: ExecutorCommandContext,

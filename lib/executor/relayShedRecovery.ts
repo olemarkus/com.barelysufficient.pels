@@ -3,6 +3,9 @@ import type { LatchedMeterReading } from '../power/lastTotalPower';
 import type { PlannedBinaryCommand, ExecutionPlan } from '../planContract/executionPlan';
 import { hasBinaryCommand, hasReleaseCommand } from './executablePlan';
 import { RelayShedEpisode, type RelayShedOutcome, type RelayShedStatus } from './relayShedEpisode';
+import { getLogger } from '../logging/logger';
+
+const logger = getLogger('executor/relay-shed');
 
 type RelayShedDeps = {
   /** null for a resolved loss of control, undefined while the native handle is unavailable. */
@@ -20,9 +23,25 @@ export type RelayShedAttempt = {
   finish: (outcome: RelayShedOutcome, binding?: string, unflaggedRelay?: boolean) => void;
 };
 
+/**
+ * A released hold whose last OFF went unacknowledged while Homey still shows the
+ * relay ON. A lost acknowledgement does not mean the relay ignored the OFF:
+ * when it switched anyway, Homey keeps showing ON and the plan's ON is already
+ * "matched", so nothing would turn the load back on. One same-value ON settles
+ * it either way; a relay that never switched stays on.
+ */
+type ReleaseRepeat = { intent: PlannedBinaryCommand; retryAtMs: number };
+type PlanCommands = ExecutionPlan['devices'][number]['commands'];
+
+function controlledOnCommand(commands: PlanCommands): PlannedBinaryCommand | undefined {
+  if (!commands.commandAuthority || hasReleaseCommand(commands) || !hasBinaryCommand(commands)) return undefined;
+  return commands.binary.desiredOn && commands.binary.source === 'controlled' ? commands.binary : undefined;
+}
+
 export class RelayShedRecovery {
   private readonly episodes = new Map<string, RelayShedEpisode>();
   private authorized = new Map<string, PlannedBinaryCommand>();
+  private releaseRepeats = new Map<string, ReleaseRepeat>();
   private revisionAtBuild?: number;
 
   constructor(private readonly deps: RelayShedDeps) {}
@@ -30,9 +49,13 @@ export class RelayShedRecovery {
   retain(plan: ExecutionPlan, revision?: number): void {
     this.revisionAtBuild = revision;
     this.authorized = new Map();
+    const previousReleaseRepeats = this.releaseRepeats;
+    this.releaseRepeats = new Map();
     const absent = new Set(this.episodes.keys());
     for (const { commands, nonCapacityHoldShed } of plan.devices) {
       absent.delete(commands.id);
+      const controlledOn = controlledOnCommand(commands);
+      if (controlledOn) this.carryReleaseRepeat(controlledOn, previousReleaseRepeats.get(commands.id));
       if (!commands.commandAuthority || hasReleaseCommand(commands)
         || (hasBinaryCommand(commands) && commands.binary.desiredOn)) {
         this.close(commands.id, 'released');
@@ -43,6 +66,31 @@ export class RelayShedRecovery {
     // The execution plan includes every planned member of this home, including omitted candidates.
     for (const id of absent) this.close(id, 'left_home_plan');
     for (const id of this.episodes.keys()) this.observe(id);
+  }
+
+  /** Arm on the release of an unacknowledged OFF; keep an armed repeat while the plan still wants ON. */
+  private carryReleaseRepeat(intent: PlannedBinaryCommand, previous: ReleaseRepeat | undefined): void {
+    const episode = this.episode(intent.deviceId, true);
+    const retryAtMs = episode && !episode.invalidated && episode.ack === 'no_ack' && episode.noAck
+      ? episode.noAck.retryAtMs : previous?.retryAtMs;
+    if (retryAtMs === undefined || this.deps.observation(intent.deviceId)?.on === false) return;
+    this.releaseRepeats.set(intent.deviceId, { intent, retryAtMs });
+  }
+
+  /** One same-value ON for a released relay whose OFF went unacknowledged (`ReleaseRepeat`). */
+  allowsReleaseRepeat(intent: PlannedBinaryCommand): boolean {
+    const armed = this.releaseRepeats.get(intent.deviceId);
+    if (armed?.intent !== intent || this.revisionAtBuild !== this.deps.revision()) return false;
+    if (this.deps.pending(intent.deviceId) || this.deps.binding(intent.deviceId) === null) return false;
+    return this.deps.observation(intent.deviceId)?.on === true && Date.now() >= armed.retryAtMs;
+  }
+
+  /** Spend the release repeat before dispatch; it is never rearmed by its own echo or a later failure. */
+  beginReleaseRepeat(intent: PlannedBinaryCommand): boolean {
+    if (!this.allowsReleaseRepeat(intent)) return false;
+    this.releaseRepeats.delete(intent.deviceId);
+    logger.info({ event: 'relay_release_repeat', deviceId: intent.deviceId, deviceName: intent.name });
+    return true;
   }
 
   private close(id: string, reason: string): void {

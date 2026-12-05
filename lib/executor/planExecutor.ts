@@ -274,8 +274,8 @@ export class PlanExecutor {
       reasonCode: resolveConfirmedBinaryCommandReasonCode(pending),
     });
 
-    // Already OFF before the repeat. Its logical echo cannot establish another
-    // capacity actuation; the episode's meter evidence tracks the electrical result.
+    // Already showing the repeated value. Its logical echo cannot establish another
+    // capacity actuation; the meter tracks the electrical result.
     if (pending.relayRepeat) return;
     if (pending.deviceLimitChange) {
       this.recordDeviceLimitChange(deviceId, liveDevice.name, now, pending.deviceLimitChange);
@@ -490,7 +490,8 @@ export class PlanExecutor {
       || this.deps.evDischargeHold?.hasWork(plan.activeEvTask === true) === true
       || this.deps.inverterLane.hasWork(plan.inverterDecisions)
       || plan.chargingPhaseDecisions.length > 0
-      || plan.devices.some(({ commands }) => hasBinaryCommand(commands) && this.relayShed.allowsRepeat(commands.binary))
+      || plan.devices.some(({ commands }) => hasBinaryCommand(commands)
+        && (this.relayShed.allowsRepeat(commands.binary) || this.relayShed.allowsReleaseRepeat(commands.binary)))
       || hasPlanExecutionDriftAgainstIntent(plan, this.driftObservationDeps());
   }
 

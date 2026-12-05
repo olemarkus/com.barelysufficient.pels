@@ -88,7 +88,8 @@ function resolveBinaryLimitChange(
   ctx: ExecutorCommandContext,
   command: BinaryControlDecision,
 ): DeviceLimitChange | undefined {
-  if (ctx.owner !== 'ordinary' || command.lifecycleRelease || command.logContext === 'capacity_control_off') {
+  if (ctx.owner !== 'ordinary' || command.lifecycleRelease || command.relayReleaseRepeat
+    || command.logContext === 'capacity_control_off') {
     return undefined;
   }
   if (ctx.deviceLimit) {
