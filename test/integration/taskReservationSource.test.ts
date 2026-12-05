@@ -203,7 +203,7 @@ describe('objective-owned battery task reservations', () => {
 
   it('books nothing for a task whose car is unplugged, so battery planning does not wait for it', () => {
     const unplugged = {
-      ...plan(), pending: true, commitment: undefined, latest: undefined,
+      ...plan(), pending: true, commitment: undefined, latest: null,
       diagnosticReasonCode: 'objective_invalid_session' as const,
     };
     expect(source(active(unplugged)).read(NOW, ids))
