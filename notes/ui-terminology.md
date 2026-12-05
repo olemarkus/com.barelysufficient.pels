@@ -2717,7 +2717,10 @@ settings. No tour-completed flag is persisted.
 
 - An optional first question asks `What did you install PELS for?`. Its answer
   orders the existing choices and names the owner's goal in Review. It never
-  assigns a job or saves a limit. `Choose your setup goal` in Setup &
+  assigns a job or saves a limit. `Heat in the cheapest hours` lists devices
+  with a temperature target first under Devices and puts Price-based control
+  first on `Choose what PELS does`; it comes first everywhere except Belgium,
+  where `Limit quarter-hour peaks` leads. `Choose your setup goal` in Setup &
   recommendations opens the same question during or after setup.
 - Journey: **Connect the meter → choose one suitable device → confirm relevant
   settings → preview and activate**. Reuse the settings pages with progress,

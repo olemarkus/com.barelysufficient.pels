@@ -4,8 +4,15 @@ import { DeviceSetupCandidates } from '../src/ui/views/DeviceSetupCandidates.tsx
 import type { SettingsUiDeviceListItem } from '../src/ui/deviceUtils.ts';
 import type { CapacityScalarSettings } from '../../contracts/src/capacitySettings.ts';
 
+let setupIntent: string | null = null;
+
 const load = async () => {
   vi.resetModules();
+  setupIntent = null;
+  vi.doMock('../src/ui/setupIntent.ts', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../src/ui/setupIntent.ts')>(),
+    readSetupIntent: () => setupIntent,
+  }));
   vi.doMock('../src/ui/homeScope.ts', () => ({
     readHomeMembership: () => ({ state: 'resolved', membershipByDeviceId: {} }),
     subscribeToHomeScope: () => undefined,
@@ -77,6 +84,25 @@ describe('Setup device choices', () => {
     expect(before.devices.map(({ id }) => id)).toEqual(['a', 'm']);
     expect(after.devices.map(({ id }) => id)).toEqual(['a', 'm']);
     expect(after.devices[1]?.managed).toBe(true);
+  });
+
+  it('lists devices with a temperature target first for the heating goal and keeps every device', async () => {
+    const { readSetupDeviceChoices } = await load();
+    const devices = [
+      device('plug', 'Alpha plug', { deviceClass: 'socket' }),
+      device('floor', 'Bathroom floor', { deviceType: 'temperature' }),
+      device('panel', 'Living room panel', { deviceType: 'temperature' }),
+    ];
+    const order = (): string[] => {
+      const choices = readSetupDeviceChoices(devices);
+      if (choices.state !== 'ready') throw new Error('Choices unavailable');
+      return choices.devices.map(({ id }) => id);
+    };
+    expect(order()).toEqual(['plug', 'floor', 'panel']);
+    setupIntent = 'heating';
+    expect(order()).toEqual(['floor', 'panel', 'plug']);
+    setupIntent = 'solar';
+    expect(order()).toEqual(['plug', 'floor', 'panel']);
   });
 
   it('says what PELS does for a charger when no limit is in force', async () => {

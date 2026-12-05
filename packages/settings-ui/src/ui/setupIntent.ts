@@ -4,10 +4,11 @@ import type { SetupGoalChoice, SetupGoalChoices } from './setupGoals.ts';
 
 const SETUP_INTENT_KEY = 'setup_intent';
 export const SETUP_INTENT_CHANGED = 'pels:setup-intent-changed';
-const INTENTS = ['solar', 'battery', 'quarter-hour', 'general'] as const;
+const INTENTS = ['heating', 'solar', 'battery', 'quarter-hour', 'general'] as const;
 export type SetupIntent = typeof INTENTS[number];
 
 export const SETUP_INTENT_LABELS: Record<SetupIntent, string> = {
+  heating: 'Heat in the cheapest hours',
   solar: 'Use spare solar',
   battery: 'Coordinate my home battery',
   'quarter-hour': 'Limit quarter-hour peaks',
@@ -16,7 +17,7 @@ export const SETUP_INTENT_LABELS: Record<SetupIntent, string> = {
 
 export const setupIntentOptions = (market: SettingsUiHubMarketRead): readonly SetupIntent[] => (
   market.state === 'resolved' && market.country === 'BE'
-    ? ['quarter-hour', 'solar', 'battery', 'general'] : INTENTS
+    ? ['quarter-hour', 'heating', 'solar', 'battery', 'general'] : INTENTS
 );
 
 let choice: SetupIntent | null | undefined;
@@ -59,11 +60,15 @@ export const saveSetupIntent = async (intent: SetupIntent): Promise<void> => {
   if (pendingRead !== null) void refreshSetupIntent();
 };
 
+const GOAL_MATCHES: Partial<Record<SetupIntent, (device: SetupGoalChoice) => boolean>> = {
+  heating: (device) => device.price !== null,
+  solar: (device) => device.solar !== null,
+  battery: (device) => device.battery !== null,
+};
+
 export const prioritizeSetupGoalChoices = (choices: SetupGoalChoices, intent: SetupIntent | null): SetupGoalChoices => {
-  if (choices.state !== 'ready' || (intent !== 'solar' && intent !== 'battery')) return choices;
-  const matches = (device: SetupGoalChoice): boolean => (
-    intent === 'solar' ? device.solar !== null : device.battery !== null
-  );
+  const matches = intent === null ? undefined : GOAL_MATCHES[intent];
+  if (choices.state !== 'ready' || !matches) return choices;
   return {
     ...choices,
     devices: [...choices.devices].sort((left, right) => Number(matches(right)) - Number(matches(left))),

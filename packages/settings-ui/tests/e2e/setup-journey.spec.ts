@@ -79,8 +79,9 @@ for (const market of ['NL', 'BE'] as const) {
     const solar = 'Use spare solar';
     const battery = 'Coordinate my home battery';
     const quarterHour = 'Limit quarter-hour peaks';
+    const heating = 'Heat in the cheapest hours';
     await expect(question.locator('md-outlined-button')).toHaveText([
-      ...(market === 'NL' ? [solar, battery, quarterHour] : [quarterHour, solar, battery]),
+      ...(market === 'NL' ? [heating, solar, battery, quarterHour] : [quarterHour, heating, solar, battery]),
       'Continue with general setup',
     ]);
     await expect(question).toContainText('Your Flow must send net import, negative when exporting.');

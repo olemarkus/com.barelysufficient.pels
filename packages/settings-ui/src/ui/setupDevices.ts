@@ -24,6 +24,7 @@ import { isSurplusTrackingDeviceShape } from './deviceDetail/solarSurplusTrackin
 import { isDumpLoadDeviceShape } from './deviceDetail/solarSurplus.ts';
 import { hasActiveDeadlineObjective, resolveHomeHasSolar, resolveManagedState, state } from './state.ts';
 import { readSetupLimitsInForce } from './setupPathFacts.ts';
+import { readSetupIntent } from './setupIntent.ts';
 import { sleep } from './homey.ts';
 import { captureManagedControlIntent } from './managedControlIntent.ts';
 import { SURPLUS_TRACKING_LABELS } from '../../../shared-domain/src/solarSurplusTrackingCopy.ts';
@@ -267,9 +268,15 @@ export const readSetupDeviceChoices = (devices: SettingsUiDeviceListItem[]): Set
   if (state.devicesReadState === 'unavailable') return { state: 'unavailable' };
   if (!state.devicesLoaded || membership.state === 'loading') return { state: 'loading' };
   if (membership.state === 'unavailable') return { state: 'unavailable' };
+  // The heating goal lists devices with a temperature target first; every
+  // device stays on offer.
+  const heatersFirst = readSetupIntent() === 'heating';
+  const heaterRank = (device: SettingsUiDeviceListItem): number => (
+    heatersFirst && supportsTemperatureDevice(device) ? 0 : 1
+  );
   return { state: 'ready', devices: devices
     .filter((device) => (membership.membershipByDeviceId[device.id] ?? 'main') === 'main')
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .sort((a, b) => heaterRank(a) - heaterRank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     .flatMap((device) => {
       const manageability = resolveDeviceManageability(device);
       if (!manageability.supportsManage) return [];
