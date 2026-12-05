@@ -81,19 +81,20 @@ export const offeredChargeW = (
 );
 
 /**
- * The charge a battery PELS holds is taking that counts as stored surplus, W:
- * what the pool added back for it (`StorageSurplusOffer.addedBackW`), which is
- * its power basis (`storagePowerBasisW`) up to the charge PELS asked for. A
- * battery that charges past its setpoint on its own (its own schedule taking
- * over after a lost command) draws that charge from the grid, not from surplus.
- * A meter-following battery is set to a mode, not a wattage, so its own
- * reading stays its charge.
+ * The charge a battery PELS holds is taking that counts as stored surplus, W.
+ * Once PELS sent it a setpoint, what the pool added back for it
+ * (`StorageSurplusOffer.addedBackW`): its power basis (`storagePowerBasisW`)
+ * up to the charge PELS asked for. A battery that charges past a sent
+ * setpoint on its own (its own schedule taking over after a lost command)
+ * draws that from the grid, not from surplus. Before any setpoint, and for a
+ * meter-following battery (set to a mode, not a wattage), its own charge.
  */
 const heldChargeW = (
   storage: ObservedStorageInput,
   offer: Pick<StorageSurplusOffer, 'addedBackW'>,
 ): number => (
-  storage.canSetDischargePower ? offer.addedBackW : Math.max(0, storagePowerBasisW(storage))
+  storage.canSetDischargePower && storage.sent.kind === 'sent'
+    ? offer.addedBackW : Math.max(0, storagePowerBasisW(storage))
 );
 
 /**
