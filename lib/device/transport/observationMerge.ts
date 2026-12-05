@@ -486,3 +486,27 @@ function getCapabilityLastUpdatedMs(
 ): number | undefined {
     return toCapabilityTimestampMs(device.capabilitiesObj[capabilityId]?.lastUpdated);
 }
+
+/* eslint-disable functional/immutable-data -- Preserve the accepted reading on a fast read. */
+/** Skipping the live report is not evidence that its accepted reading disappeared. */
+export function retainUnreadHomeyEnergyPower(
+    previous: readonly TransportDeviceSnapshot[],
+    next: TransportDeviceSnapshot[],
+    includeLivePower: boolean,
+): void {
+    if (includeLivePower) return;
+    const previousById = new Map(previous.map((device) => [device.id, device]));
+    for (const device of next) {
+        const retained = previousById.get(device.id);
+        if (device.externalPowerSocket?.id !== undefined || retained?.measuredPowerSource !== 'homey_energy'
+            || device.measuredPowerReading !== undefined || device.measuredPowerObservedAtMs !== undefined) continue;
+        Object.assign(device, {
+            measuredPowerReading: retained.measuredPowerReading,
+            measuredPowerKw: retained.measuredPowerKw,
+            measuredPowerObservedAtMs: retained.measuredPowerObservedAtMs,
+            measuredPowerSource: retained.measuredPowerSource,
+        });
+    }
+}
+
+/* eslint-enable functional/immutable-data */

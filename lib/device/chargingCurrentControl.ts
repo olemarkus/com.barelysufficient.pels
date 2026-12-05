@@ -19,7 +19,8 @@ import {
 } from './chargingCurrentAdapter';
 import type { CapabilityWrite, ChargingCurrentBinding, InstallationCurrentAccess } from './deviceAdapter';
 import {
-  actionControlHoldReason, currentSettingCapabilities, currentSettingFlows, hasBuiltInAccess, installationCurrentFlows,
+  actionControlHoldReason, changedCurrentRoutes, currentSettingWrites, currentSettingFlows,
+  hasBuiltInAccess, installationCurrentFlows,
 } from './chargingCurrentFlowRoutes';
 import {
   describeCurrentBinding, describeCurrentFlowCheck, describeInstallationCurrent, assertSaveScopeAndFlowInventory,
@@ -107,27 +108,12 @@ export class ChargingCurrentControl {
   // with a charging-current binding; the store writes only the rows that
   // changed. Best-effort: a failed save costs only the restart window it
   // covers, and is retried by the next accept.
-  private saveFlowWrites(): void {
+  private saveFlowWrites(devices: readonly HomeyDeviceLike[]): void {
     try {
-      this.flowWritesStore.write(this.currentSettingWrites());
+      this.flowWritesStore.write(currentSettingWrites(devices, this.flowWrites));
     } catch (error) {
       this.logger.structuredLog.error({ event: 'charging_flow_writes_save_failed', err: normalizeError(error) });
     }
-  }
-
-  private currentSettingWrites(): FlowCapabilityWrites {
-    const relevant: FlowCapabilityWrites = new Map();
-    for (const device of this.knownDevices()) {
-      const adapter = resolveChargingCurrentAdapter(device);
-      if (!adapter) continue;
-      const capabilities = new Map<string, Map<string, string>>();
-      for (const capability of currentSettingCapabilities(adapter)) {
-        const flows = this.flowWrites.get(device.id)?.get(capability);
-        if (flows && flows.size > 0) capabilities.set(capability, flows);
-      }
-      if (capabilities.size > 0) relevant.set(device.id, capabilities);
-    }
-    return relevant;
   }
 
   private knownDevices(): HomeyDeviceLike[] {
@@ -173,26 +159,22 @@ export class ChargingCurrentControl {
     this.sessions.assertAllowed(device, readSetup, connected);
   }
 
-  /**
-   * Accepts a readable Flow list. Answers whether it changed which devices PELS
-   * sets the current of itself, so the caller can re-project the snapshot.
-   */
-  acceptFlowFacts(facts: UserFlowFacts): boolean {
-    const before = this.currentRouteKey();
-    this.flowWrites = facts.writes;
-    this.flowInventoryReady = true;
-    this.saveFlowWrites();
-    return this.currentRouteKey() !== before;
-  }
+  /** Accepts a readable Flow list, returning the device IDs whose current route changed. */
+  acceptFlowFacts(facts: UserFlowFacts): Set<string> { return this.replaceFlowWrites(facts.writes, true); }
 
   /** The Flow list last accepted, for a caller that may have to restore it. */
   get acceptedFlowWrites(): FlowCapabilityWrites { return this.flowWrites; }
 
-  /** Puts back an earlier accepted list, when applying a later one failed. */
-  restoreFlowWrites(writes: FlowCapabilityWrites): void {
+  /** Puts back an earlier accepted list, reporting any affected current routes. */
+  restoreFlowWrites(writes: FlowCapabilityWrites): Set<string> { return this.replaceFlowWrites(writes, false); }
+
+  private replaceFlowWrites(writes: FlowCapabilityWrites, ready: boolean): Set<string> {
+    const devices = this.knownDevices();
+    const before = this.flowRouteKeys(devices);
     this.flowWrites = writes;
-    this.flowInventoryReady = false;
-    this.saveFlowWrites();
+    this.flowInventoryReady = ready;
+    this.saveFlowWrites(devices);
+    return changedCurrentRoutes(before, this.flowRouteKeys(devices));
   }
 
   /**
@@ -302,11 +284,16 @@ export class ChargingCurrentControl {
     return (access === undefined || access === 'main') && this.automaticWattsOwnRoute(device);
   }
 
-  private currentRouteKey(): string {
-    return JSON.stringify(this.knownDevices().map((device) => {
+  private flowRouteKeys(devices: readonly HomeyDeviceLike[]): Map<string, string> {
+    const keys = new Map<string, string>();
+    for (const device of devices) {
       const access = this.installations.accessOf(device);
-      return [device.id, access, this.routesBuiltInFor(device, access)];
-    }));
+      const adapter = resolveChargingCurrentAdapter(device);
+      if (!adapter && access === undefined) continue;
+      const hold = actionControlHoldReason(adapter, this.keyConfigured, this.flowInventoryReady, this.flowWrites);
+      keys.set(device.id, JSON.stringify([access, this.routesBuiltInFor(device, access), hold]));
+    }
+    return keys;
   }
 
   /**

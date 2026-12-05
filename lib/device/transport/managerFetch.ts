@@ -176,7 +176,7 @@ export function readRawDeviceForComparison(deviceId: string): Promise<HomeyDevic
 export async function fetchDevicesByIds(
   deviceIds: string[],
   logger: Logger,
-  readFull: () => Promise<DeviceFetchResult> = () => fetchDevicesWithFallback({ logger }),
+  readFull: (() => Promise<DeviceFetchResult>) | null = () => fetchDevicesWithFallback({ logger }),
 ): Promise<DeviceFetchResult> {
   if (deviceIds.length === 0) {
     return { devices: [], fetchSource: 'targeted_by_id', failedIds: [], rejectedPayloads: 0 };
@@ -226,7 +226,7 @@ export async function fetchDevicesByIds(
   // capacity controller relies on. We fall back to the full fetch ONLY when
   // EVERY requested id failed (`devices` is empty) — there is nothing to commit,
   // so a genuine recovery path is warranted.
-  if (devices.length === 0 && failedIds.length > 0) {
+  if (devices.length === 0 && failedIds.length > 0 && readFull !== null) {
     emitDeviceDebug({
       event: 'targeted_fetch_fallback_to_full',
       failures: failedIds.length,

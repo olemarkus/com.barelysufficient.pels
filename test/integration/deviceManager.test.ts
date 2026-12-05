@@ -10,6 +10,7 @@ import {
 } from '../helpers/deviceTransportHarness';
 import { connectLiveFeed, emitCapability, emitDeviceUpdate } from '../helpers/liveFeedSocketHarness';
 import { DeviceTransport } from '../../lib/device/deviceTransport';
+import { RouteViewReadFailedError } from '../../lib/device/transport/snapshotRouteRefresh';
 import { hasObservedTemperature } from '../../packages/shared-domain/src/temperatureObservedState';
 import {
     createObservationState,
@@ -3150,6 +3151,256 @@ describe('DeviceTransport', () => {
             expect(allReads.sort()).toEqual([
                 'manager/devices/device/dev1', 'manager/devices/device/dev2', 'manager/devices/device/dev3',
             ]);
+        });
+
+        it('route refresh skips a cold snapshot instead of fetching an inventory', async () => {
+            await deviceManager.init();
+            mockApiGet.mockClear();
+            await deviceManager.refreshRouteViews(new Set(['dev1']));
+            expect(mockApiGet).not.toHaveBeenCalled();
+            expect(deviceManager.getSnapshot()).toEqual([]);
+        });
+
+        it('route refresh keeps an unrelated realtime admission made while fetching', async () => {
+            const dev1 = homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
+                measure_power: 1000, onoff: false,
+            }, stampedNow(BASELINE_OFFSET_MS));
+            const dev2 = homeyDevice({ id: 'dev2', name: 'Heater 2', class: 'heater' }, {
+                measure_power: 800, onoff: true,
+            }, stampedNow(BASELINE_OFFSET_MS));
+            mockApiGet.mockResolvedValue({ dev1 });
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            let releaseRead: () => void = () => undefined;
+            const gate = new Promise<void>((resolve) => { releaseRead = resolve; });
+            mockApiGet.mockImplementation(async () => { await gate; return dev1; });
+            mockApiGet.mockClear();
+            const refresh = deviceManager.refreshRouteViews(new Set(['dev1']));
+            await vi.waitFor(() => expect(mockApiGet).toHaveBeenCalledWith('manager/devices/device/dev1'));
+            emitDeviceUpdate(dev2);
+            const admitted = deviceManager.getSnapshotByDeviceId('dev2');
+            expect(admitted).toBeDefined();
+            releaseRead();
+            await refresh;
+            expect(deviceManager.getSnapshotByDeviceId('dev2')).toBe(admitted);
+        });
+
+        it('route refresh reads only affected devices and leaves other observations and confirmations untouched', async () => {
+            const devices = {
+                dev1: homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
+                    measure_power: 1000, onoff: false,
+                }, stampedNow(BASELINE_OFFSET_MS)),
+                dev2: homeyDevice({ id: 'dev2', name: 'Heater 2', class: 'heater' }, {
+                    measure_power: 800, onoff: false,
+                }, stampedNow(BASELINE_OFFSET_MS)),
+            };
+            mockApiGet.mockImplementation(async (path: string) => {
+                const id = path.match(/^manager\/devices\/device\/(dev\d)$/)?.[1];
+                return id ? devices[id as keyof typeof devices] : devices;
+            });
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            await deviceManager.setCapability('dev2', 'onoff', true);
+            const previous = deviceManager.getSnapshotByDeviceId('dev2');
+            const previousDebug = deviceManager.getDebugObservedSources('dev2');
+            const changed = vi.fn();
+            const refreshed = vi.fn();
+            onObservedState(deviceManager, changed);
+            onObservedStateRefresh(deviceManager, refreshed);
+            mockApiGet.mockClear();
+            mockGetLiveReport.mockClear();
+            await deviceManager.refreshRouteViews(new Set(['dev1']));
+            expect(mockApiGet.mock.calls.map(([path]) => path)).toEqual(['manager/devices/device/dev1']);
+            expect(mockGetLiveReport).not.toHaveBeenCalled();
+            expect(deviceManager.getSnapshotByDeviceId('dev2')).toBe(previous);
+            expect(deviceManager.getDebugObservedSources('dev2')).toEqual(previousDebug);
+            expect(changed).toHaveBeenCalledTimes(1);
+            expect(changed).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'dev1' }));
+            expect(refreshed).not.toHaveBeenCalled();
+            expect(deviceManager.hasCommandAwaitingRead()).toBe(true);
+        });
+
+        it('route refresh admits and removes a read view without reviving other cached devices', async () => {
+            const stable = homeyDevice({ id: 'dev2', name: 'Heater 2', class: 'heater' }, {
+                measure_power: 800, onoff: false,
+            }, stampedNow(BASELINE_OFFSET_MS));
+            const raw = homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
+                measure_power: 1000,
+            }, stampedNow(BASELINE_OFFSET_MS));
+            let affected = raw;
+            mockApiGet.mockImplementation(async (path: string) => {
+                if (path === 'manager/devices/device/dev1') return affected;
+                if (path === 'manager/devices/device/dev2') return stable;
+                return { dev1: affected, dev2: stable };
+            });
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            expect(deviceManager.getSnapshotByDeviceId('dev1')).toBeUndefined();
+            affected = homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
+                measure_power: 1000, onoff: true,
+            }, stampedNow());
+            const changed = vi.fn();
+            onObservedState(deviceManager, changed);
+            await deviceManager.refreshRouteViews(new Set(['dev1']));
+            expect(deviceManager.getSnapshotByDeviceId('dev1')?.binaryControl?.on).toBe(true);
+            affected = raw;
+            await deviceManager.refreshRouteViews(new Set(['dev1']));
+            expect(deviceManager.getSnapshotByDeviceId('dev1')).toBeUndefined();
+            expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ deviceId: 'dev1', removed: true }));
+            expect(deviceManager.getSnapshotByDeviceId('dev2')).toBeDefined();
+        });
+
+        it('route refresh leaves a grace-expired unrelated device out of the snapshot', async () => {
+            vi.useFakeTimers();
+            try {
+                const devices = {
+                    dev1: homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
+                        measure_power: 1000, onoff: false,
+                    }, stampedNow(BASELINE_OFFSET_MS)),
+                    dev2: homeyDevice({ id: 'dev2', name: 'Unreachable', class: 'heater' }, {
+                        measure_power: 800, onoff: false,
+                    }, stampedNow(BASELINE_OFFSET_MS)),
+                };
+                mockApiGet.mockResolvedValue(devices);
+                await deviceManager.init();
+                await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+                expect(deviceManager.getSnapshotByDeviceId('dev2')).toBeDefined();
+                mockApiGet.mockImplementation(async (path: string) => {
+                    if (path === 'manager/devices/device/dev2') throw new Error('unreachable');
+                    return path === 'manager/devices/device/dev1' ? devices.dev1 : devices;
+                });
+                for (let pass = 0; pass < 3; pass++) {
+                    vi.setSystemTime(new Date(Date.now() + 5 * 60_000));
+                    await deviceManager.refreshSnapshot({ targetedRefresh: true, meterDeviceIds: [] });
+                }
+                expect(deviceManager.getSnapshotByDeviceId('dev2')).toBeUndefined();
+                mockApiGet.mockClear();
+                await deviceManager.refreshRouteViews(new Set(['dev1']));
+                expect(mockApiGet.mock.calls.map(([path]) => path)).toEqual(['manager/devices/device/dev1']);
+                expect(deviceManager.getSnapshotByDeviceId('dev2')).toBeUndefined();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('route refresh dispatches all removals even if a subscriber throws after commit', async () => {
+            const devices = {
+                dev1: homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
+                    measure_power: 1000, onoff: false,
+                }, stampedNow(BASELINE_OFFSET_MS)),
+                dev2: homeyDevice({ id: 'dev2', name: 'Heater 2', class: 'heater' }, {
+                    measure_power: 800, onoff: false,
+                }, stampedNow(BASELINE_OFFSET_MS)),
+            };
+            mockApiGet.mockResolvedValue(devices);
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            const observed = vi.fn();
+            onObservedState(deviceManager, observed);
+            onObservedState(deviceManager, (event) => {
+                if (event.deviceId === 'dev1') throw new Error('subscriber failed');
+            });
+            mockApiGet.mockImplementation(async (path: string) => {
+                const id = path.endsWith('dev1') ? 'dev1' : 'dev2';
+                return homeyDevice({ id, name: id, class: 'heater' }, { measure_power: 1000 }, stampedNow());
+            });
+            await expect(deviceManager.refreshRouteViews(new Set(['dev1', 'dev2']))).rejects.toThrow('subscriber failed');
+            expect(deviceManager.getSnapshot()).toEqual([]);
+            expect(observed).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'dev1', removed: true }));
+            expect(observed).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'dev2', removed: true }));
+        });
+
+        it('route refresh read failure requires rollback if a pending full read already committed', async () => {
+            const dev1 = homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
+                measure_power: 1000, onoff: false,
+            }, stampedNow(BASELINE_OFFSET_MS));
+            mockApiGet.mockResolvedValue({ dev1 });
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            let releaseRead: () => void = () => undefined;
+            const readGate = new Promise<void>((resolve) => { releaseRead = resolve; });
+            mockApiGet.mockImplementation(async (path: string) => {
+                if (path === 'manager/devices/device/dev1') throw new Error('by-id failed');
+                await readGate;
+                return { dev1 };
+            });
+            mockApiGet.mockClear();
+            const pending = deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            await vi.waitFor(() => expect(mockApiGet).toHaveBeenCalledWith('manager/devices/device'));
+            const route = deviceManager.refreshRouteViews(new Set(['dev1']));
+            const failure = route.catch((error: unknown) => error);
+            releaseRead();
+            await pending;
+            const error = await failure;
+            expect(error).toBeInstanceOf(Error);
+            expect(error).not.toBeInstanceOf(RouteViewReadFailedError);
+        });
+
+        it('route refresh reads the assigned power socket and does not re-stamp a cached reading on failure', async () => {
+            deviceManager = createTestDeviceTransport(homeyMock, loggerMock, {
+                settings: { isManaged: (id) => id === 'heater', isControllable: (id) => id === 'heater' },
+            }, undefined, {
+                externalPower: {
+                    settings: {
+                        devicePowerSources: { heater: 'socket' }, managedDevices: { heater: true },
+                        isMeteringSocketReserved: () => false, isMainFusePhaseMeter: () => false,
+                    },
+                    resolveHome: () => 'main',
+                },
+            });
+            const heater = homeyDevice({ id: 'heater', name: 'Heater', class: 'other' }, {
+                onoff: setable(true), measure_power: 5,
+            }, stampedNow(BASELINE_OFFSET_MS));
+            const socket = homeyDevice({ id: 'socket', name: 'Socket', class: 'socket' }, {
+                onoff: setable(true), measure_power: 1800,
+            }, stampedNow(BASELINE_OFFSET_MS));
+            mockApiGet.mockResolvedValue({ heater, socket });
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            const before = deviceManager.getSnapshotByDeviceId('heater');
+            expect(before?.measuredPowerKw).toBe(1.8);
+            mockApiGet.mockClear();
+            mockApiGet.mockImplementation(async (path: string) => {
+                if (path.endsWith('/heater')) return heater;
+                throw new Error('socket unreachable');
+            });
+            await expect(deviceManager.refreshRouteViews(new Set(['heater'])))
+                .rejects.toMatchObject({ needsInventoryRefresh: true });
+            expect(mockApiGet.mock.calls.map(([path]) => path).sort()).toEqual([
+                'manager/devices/device/heater', 'manager/devices/device/socket',
+            ]);
+            expect(deviceManager.getSnapshotByDeviceId('heater')).toBe(before);
+
+            // A full membership refresh has now established that the socket
+            // was removed. The retained setting must not veto this route.
+            mockApiGet.mockResolvedValue({ heater });
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            mockApiGet.mockClear();
+            mockApiGet.mockImplementation(async (path: string) => {
+                if (path.endsWith('/heater')) return heater;
+                throw new Error('socket no longer exists');
+            });
+            await deviceManager.refreshRouteViews(new Set(['heater']));
+            expect(mockApiGet.mock.calls.map(([path]) => path)).toEqual(['manager/devices/device/heater']);
+            expect(deviceManager.getSnapshotByDeviceId('heater')?.externalPowerSocket).toMatchObject({ kind: 'unavailable' });
+        });
+
+        it('route refresh throws without fetching the full inventory when all affected reads fail', async () => {
+            const dev1 = homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
+                measure_power: 1000, onoff: false,
+            }, stampedNow(BASELINE_OFFSET_MS));
+            mockApiGet.mockResolvedValue({ dev1 });
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            const previous = deviceManager.getSnapshot();
+            const changed = vi.fn();
+            onObservedState(deviceManager, changed);
+            mockApiGet.mockClear();
+            mockApiGet.mockRejectedValue(new Error('by-id read failed'));
+            await expect(deviceManager.refreshRouteViews(new Set(['dev1']))).rejects.toThrow('Device read failed');
+            expect(mockApiGet.mock.calls.map(([path]) => path)).toEqual(['manager/devices/device/dev1']);
+            expect(deviceManager.getSnapshot()).toBe(previous);
+            expect(changed).not.toHaveBeenCalled();
         });
 
         it('a written-devices refresh reads a written device again when its read failed', async () => {

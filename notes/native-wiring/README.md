@@ -512,12 +512,16 @@ free of any cross-peer dependency on the device transport. Wiring supplies a
    One owner applies every scan: `BuiltInControlFlowConflicts`
    (`lib/device/builtInControlFlowConflicts.ts`) holds the auto-decisions and
    the native conflicts, hands the Flow list to `ChargingCurrentControl`, and on
-   a change re-parses the snapshot and rebuilds the plan. The apply is atomic: a
-   failed refresh or a rebuild that reports failure puts back all three, so the
-   next scan is not short-circuited as "no change", and a rebuild that failed
-   after the snapshot took the new routes re-projects the restored ones. Every
-   apply runs through one `FlowConflictRefreshCoordinator`, so a rollback
-   restores what was in effect before its own scan.
+   a change re-reads and re-parses only the affected device views and rebuilds the
+   plan. This read does not poll the whole-home meter or ask Flow-backed devices
+   for a report. A failed read or rebuild puts back the previous decisions and
+   Flow-write list so the next scan retries. Restoring the list marks its
+   readiness unknown; affected current routes are refreshed, along with any
+   other views the failed apply may already have committed. If that recovery
+   read also fails or an assigned power source may have disappeared, PELS
+   requests an inventory refresh. Every apply runs
+   through one `FlowConflictRefreshCoordinator`, so a rollback restores the
+   decisions that were in effect before its own scan.
 
    The device-detail switch cannot be turned on while a conflict is known; an
    owner who turned it on can still turn it off. The notice says built-in

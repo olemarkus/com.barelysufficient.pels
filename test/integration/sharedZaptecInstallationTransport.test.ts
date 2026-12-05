@@ -55,7 +55,7 @@ test('shared current stays fenced until the first readable Flow inventory', asyn
   await expect(transport.setCapability(MAIN, 'target_power_mode', 'homey'))
     .rejects.toThrow('PELS cannot set the shared current');
 
-  expect(transport.chargingCurrentControl.acceptFlowFacts(normalizeUserFlowFacts({}, {}))).toBe(true);
+  expect(transport.chargingCurrentControl.acceptFlowFacts(normalizeUserFlowFacts({}, {}))).toEqual(new Set([MAIN, SECONDARY]));
   await seedTransportDevices(transport, devices);
   expect(transport.getSnapshotByDeviceId(MAIN)?.controlAdapter?.chargingInstallation?.mainId).toBe(MAIN);
 });

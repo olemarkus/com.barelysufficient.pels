@@ -141,10 +141,12 @@ export class DeviceHomeySdk {
     }
   }
 
-  async fetchDevicesByIds(deviceIds: string[]): Promise<DeviceFetchResult> {
+  async fetchDevicesByIds(deviceIds: string[], allowFullFallback = true): Promise<DeviceFetchResult> {
     const start = Date.now();
     try {
-      const read = await fetchDevicesByIdsFromSdk(deviceIds, this.logger, () => this.readFull());
+      const read = await fetchDevicesByIdsFromSdk(
+        deviceIds, this.logger, allowFullFallback ? () => this.readFull() : null,
+      );
       return read.fetchSource === 'targeted_by_id' ? this.withThermostats(read) : read;
     } finally {
       const durationMs = Date.now() - start;

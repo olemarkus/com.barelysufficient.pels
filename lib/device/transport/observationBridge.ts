@@ -1,3 +1,4 @@
+import { normalizeError } from '../../utils/errorUtils';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import {
@@ -79,8 +80,16 @@ export class ObservationBridge {
       }),
     };
     this.dispatcher.observedStateRefresh(event);
-    const readsById = new Map(acceptedReads.map((read) => [read.id, read]));
-    for (const device of snapshot) {
+    this.dispatchReadTemperatureReports(snapshot, previous, acceptedReads);
+  }
+
+  private dispatchReadTemperatureReports(
+    read: readonly TransportDeviceSnapshot[],
+    previous: ReadonlyMap<string, TransportDeviceSnapshot>,
+    acceptedReads: readonly HomeyDeviceLike[],
+  ): void {
+    const readsById = new Map(acceptedReads.map((entry) => [entry.id, entry]));
+    for (const device of read) {
       const before = previous.get(device.id);
       if (before === device || !device.temperature) continue;
       const report = this.dispatchReadTemperatureReport(
@@ -94,6 +103,34 @@ export class ObservationBridge {
         changes: [diffTemperatureTarget(before.temperature.target.value, report.target)],
       });
     }
+  }
+
+  /** Publish only the views this route read actually acquired. */
+  dispatchViewsRead(
+    read: readonly TransportDeviceSnapshot[],
+    removed: readonly TransportDeviceSnapshot[],
+    previous: ReadonlyMap<string, TransportDeviceSnapshot>,
+    acceptedReads: readonly HomeyDeviceLike[],
+  ): void {
+    const observedAtMs = Date.now();
+    let failure: Error | undefined;
+    // The projection has already committed. Do not strand another observer
+    // removal because a subscriber threw while handling an earlier view.
+    for (const device of removed) {
+      try { this.dispatchStateRemoved(device.id); }
+      catch (error) { failure ??= normalizeError(error); }
+    }
+    for (const device of read) {
+      const cursor = this.nextCursor(device.id, observedAtMs);
+      try {
+        this.dispatchStateChanged({
+          source: 'device_update', deviceId: device.id,
+          observationSeq: cursor.observationSeq, observedAtMs: cursor.observedAtMs,
+        });
+      } catch (error) { failure ??= normalizeError(error); }
+    }
+    this.dispatchReadTemperatureReports(read, previous, acceptedReads);
+    if (failure) throw failure;
   }
 
   retainedTemperatureTarget(deviceId: string): CapabilityObservation | undefined {

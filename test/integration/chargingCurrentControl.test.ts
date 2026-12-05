@@ -55,7 +55,7 @@ test('a relay and a missing device skip charging settings even with stale built-
 
   expect(control.acceptFlowFacts({
     writes: new Map(), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {},
-  })).toBe(false);
+  })).toEqual(new Set());
   expect(() => control.assertControlAllowed(relay, 'onoff')).not.toThrow();
   for (const id of ['relay', 'missing']) {
     expect(control.routesBuiltIn(id)).toBe(false);
@@ -442,7 +442,7 @@ test('a Flow found setting the current after built-in control was selected holds
   const snapshot = { id: 'charger', controlAdapter: { kind: 'capability_adapter' as const, activationRequired: false, activationEnabled: false } };
 
   expect(control.routesBuiltIn('charger')).toBe(true);
-  expect(control.acceptFlowFacts(writing)).toBe(true);
+  expect(control.acceptFlowFacts(writing)).toEqual(new Set(['charger']));
   // The owner's selection is kept; the current goes through the Flow.
   expect(control.setup('charger').method).toBe('built_in');
   expect(control.routesBuiltIn('charger')).toBe(false);
@@ -453,15 +453,15 @@ test('a Flow found setting the current after built-in control was selected holds
   const write = vi.fn();
   await expect(control.writeCurrent(zaptec(true), 10, write)).rejects.toThrow('not enabled');
   expect(write).not.toHaveBeenCalled();
-  expect(control.acceptFlowFacts(writing)).toBe(false);
+  expect(control.acceptFlowFacts(writing)).toEqual(new Set());
 
   // A failed re-projection restores the previous list.
   const held = control.acceptedFlowWrites;
-  expect(control.acceptFlowFacts(clear)).toBe(true);
-  control.restoreFlowWrites(held);
+  expect(control.acceptFlowFacts(clear)).toEqual(new Set(['charger']));
+  expect(control.restoreFlowWrites(held)).toEqual(new Set(['charger']));
   expect(control.routesBuiltIn('charger')).toBe(false);
 
-  expect(control.acceptFlowFacts(clear)).toBe(true);
+  expect(control.acceptFlowFacts(clear)).toEqual(new Set(['charger']));
   expect(control.routesBuiltIn('charger')).toBe(true);
   await control.writeCurrent(zaptec(true), 10, write);
   expect(write).toHaveBeenCalledExactlyOnceWith('available_installation_current', 10);
