@@ -2,6 +2,8 @@
  * The observation producers a snapshot refresh feeds: the battery and solar
  * role producers before the parse, and the EV car-link probe after the commit.
  */
+import type { SnapshotRefreshService } from './snapshotRefresh';
+import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { BatteryStateProducer } from '../batteryStateProducer';
@@ -63,4 +65,16 @@ export function observeBatteryStateFromList(
     // pass against the PREVIOUS charger state, which can emit and persist a false
     // self-stop on the very refresh where the dwell expires.
     return devices;
+}
+
+export function updateSnapshotSubscriptions(
+    refresh: SnapshotRefreshService, snapshot: readonly TransportDeviceSnapshot[],
+): void {
+    refresh.deviceSdk.updateTrackedDevices([
+        ...new Set(snapshot.map((d) => refresh.reader.snapshotStore.sourceDeviceId(d.id))),
+        ...refresh.reader.chargingCurrentControl.sessions.observedIds(),
+        ...refresh.observationProducers.evCarLink.getObservedCarDeviceIds(),
+        ...(refresh.reader.externalPower?.sourcesForTargets(snapshot.map(({ id }) => id)) ?? []),
+        ...refresh.reader.selectedSwitchDeviceIds(),
+    ]);
 }

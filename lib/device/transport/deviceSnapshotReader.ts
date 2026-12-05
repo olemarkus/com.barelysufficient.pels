@@ -1,3 +1,4 @@
+import { resolveDeviceViews } from './deviceReadContract';
 import { hasGenericSetupControls } from './externalDevicePower';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import type { ChargingCurrentControl, ChargingCurrentParseRead } from '../chargingCurrentControl';
@@ -160,6 +161,16 @@ export class DeviceSnapshotReader {
     return rawDevices.length === 0
       ? []
       : this.parseDeviceList(rawDevices, {}, 'ui_picker');
+  }
+
+  resolveAcceptedReads(devices: readonly HomeyDeviceLike[], start: number): HomeyDeviceLike[] {
+    return devices.flatMap((device) => resolveDeviceViews(
+        this.snapshotStore,
+        this.applyDeviceDriverOverride(device),
+        'device_fetch',
+        this.logger.structuredLog,
+        this.snapshotStore.getLastAcceptedRawDevice,
+    ).map((source) => this.mergeRefreshedBindingReads(source, start)));
   }
 
   mergeRefreshedBindingReads(device: HomeyDeviceLike, startedAtMs: number): HomeyDeviceLike {

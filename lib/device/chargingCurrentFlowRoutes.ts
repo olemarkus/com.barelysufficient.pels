@@ -33,6 +33,26 @@ export function currentSettingCapabilities(binding?: ChargingCurrentBinding): re
   return binding.current.kind === 'capability' ? [binding.current.capabilityId, ...actionIds] : actionIds;
 }
 
+/** Keep only the accepted writes that the current-route owner reads. */
+export function currentSettingWrites(
+  devices: readonly HomeyDeviceLike[], writes: FlowCapabilityWrites,
+): FlowCapabilityWrites {
+  const relevant: FlowCapabilityWrites = new Map();
+  for (const device of devices) {
+    const deviceWrites = writes.get(device.id);
+    if (!deviceWrites?.size) continue;
+    const adapter = resolveChargingCurrentAdapter(device);
+    if (!adapter) continue;
+    const capabilities = new Map<string, Map<string, string>>();
+    for (const capability of currentSettingCapabilities(adapter)) {
+      const flows = deviceWrites.get(capability);
+      if (flows && flows.size > 0) capabilities.set(capability, flows);
+    }
+    if (capabilities.size > 0) relevant.set(device.id, capabilities);
+  }
+  return relevant;
+}
+
 function collectFlowNames(
   names: Map<string, string>, writes: ReadonlyMap<string, ReadonlyMap<string, string>> | undefined,
   actions: readonly string[],
@@ -63,4 +83,14 @@ export function actionControlHoldReason(
 /** Whether built-in control can reach the charger: a writable capability, or an app action with a key. */
 export function hasBuiltInAccess(binding: ChargingCurrentBinding, keyConfigured: boolean): boolean {
   return isWritableCapability(binding) || keyConfigured;
+}
+
+/** IDs whose accepted permission or installation route changed. */
+export function changedCurrentRoutes(
+  before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>,
+): Set<string> {
+  const changed = new Set<string>();
+  for (const [id, route] of before) if (after.get(id) !== route) changed.add(id);
+  for (const [id, route] of after) if (before.get(id) !== route) changed.add(id);
+  return changed;
 }

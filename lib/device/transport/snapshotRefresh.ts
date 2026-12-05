@@ -13,8 +13,11 @@ export { readMeterPhases } from './meterPhasesRead';
  *
  * NOT in the Homey-SDK-leaf allowlist — must stay homey-free.
  */
-import { observeBatteryStateFromList, observeEvCarLinkAndResubscribe } from './refreshProducers';
-import { resolveDeviceViews, retainDeviceReadLogs } from './deviceReadContract';
+import {
+  observeBatteryStateFromList, observeEvCarLinkAndResubscribe, updateSnapshotSubscriptions,
+} from './refreshProducers';
+import { retainDeviceReadLogs } from './deviceReadContract';
+import { refreshRouteViews, RouteViewReadFailedError } from './snapshotRouteRefresh';
 import type {
   TargetDeviceSnapshot,
 } from '../../../packages/contracts/src/types';
@@ -55,6 +58,7 @@ import { getDebugEmitter, getLogger } from '../../logging/logger';
 import { normalizeError } from '../../utils/errorUtils';
 import {
   mergeFresherCapabilityObservations,
+  retainUnreadHomeyEnergyPower,
   recordSnapshotRefreshObservations,
 } from './managerObservation';
 import {
@@ -216,12 +220,7 @@ function commitRefreshedSnapshot(
     // not carry them. A class `car` device never survives parse, so without this
     // union the probe would never see a plug transition in realtime and would be
     // limited to the device poll, which loses the timing of individual reports.
-    refresh.deviceSdk.updateTrackedDevices([
-        ...new Set(snapshot.map((d) => refresh.reader.snapshotStore.sourceDeviceId(d.id))),
-        ...refresh.reader.chargingCurrentControl.sessions.observedIds(),
-        ...refresh.observationProducers.evCarLink.getObservedCarDeviceIds(),
-        ...(refresh.reader.externalPower?.sourcesForTargets(snapshot.map(({ id }) => id)) ?? []),
-    ]);
+    updateSnapshotSubscriptions(refresh, snapshot);
     fireSnapshotMutatedForRefresh(refresh, snapshot, previousSnapshot);
 }
 
@@ -396,30 +395,6 @@ async function resolveLivePowerForRefresh(
     };
 }
 
-/* eslint-disable functional/immutable-data -- Restore the accepted source record on the new snapshot. */
-/** Skipping the live report is not evidence that its accepted reading disappeared. */
-function retainUnreadHomeyEnergyPower(
-    previous: readonly TransportDeviceSnapshot[],
-    next: TransportDeviceSnapshot[],
-    includeLivePower: boolean,
-): void {
-    if (includeLivePower) return;
-    const previousById = new Map(previous.map((device) => [device.id, device]));
-    for (const device of next) {
-        const retained = previousById.get(device.id);
-        if (device.externalPowerSocket?.id !== undefined || retained?.measuredPowerSource !== 'homey_energy'
-            || device.measuredPowerReading !== undefined || device.measuredPowerObservedAtMs !== undefined) continue;
-        Object.assign(device, {
-            measuredPowerReading: retained.measuredPowerReading,
-            measuredPowerKw: retained.measuredPowerKw,
-            measuredPowerObservedAtMs: retained.measuredPowerObservedAtMs,
-            measuredPowerSource: retained.measuredPowerSource,
-        });
-    }
-}
-
-/* eslint-enable functional/immutable-data */
-
 /** Owns device snapshot acquisition, parsing, refresh lifecycle and commit. */
 export class SnapshotRefreshService {
   private refreshTail: Promise<unknown> = Promise.resolve();
@@ -454,6 +429,24 @@ export class SnapshotRefreshService {
     // Inventory events and scheduled reads must commit in acquisition order.
     const refresh = this.refreshTail.then(() => (this.stopped
       ? null : this.runRefresh(options, this.inventoryRefreshPending)));
+    this.refreshTail = refresh.catch(() => undefined);
+    return refresh;
+  }
+
+  /** A route change reads only the affected devices; it never confirms unrelated writes. */
+  refreshRouteViews(viewIds: ReadonlySet<string>): Promise<void> {
+    const store = this.reader.snapshotStore;
+    const previous = [...viewIds].map((id) => store.getSnapshotByDeviceId(id));
+    const refresh = this.refreshTail.then(() => refreshRouteViews(this, viewIds, () => this.stopped))
+      .catch((error: unknown) => {
+        // A read already in flight, or a realtime update, can have projected
+        // the accepted routes while this queued read waited. A failed by-id
+        // read is then no proof the previous routes remain in the snapshot.
+        if (error instanceof RouteViewReadFailedError && [...viewIds].some((id, index) => (
+          store.getSnapshotByDeviceId(id) !== previous[index]
+        ))) throw new Error(error.message, { cause: error });
+        throw error;
+      });
     this.refreshTail = refresh.catch(() => undefined);
     return refresh;
   }
@@ -579,13 +572,7 @@ export class SnapshotRefreshService {
     // empty full read must leave both accepted observations and sessions intact.
     if (!this.commitsRead(readScope, previousSnapshot, fetchResult, start)) return meterReadings;
     // Reject individual fields before conversion or observation.
-    const acceptedRawDevices = list.flatMap((device) => resolveDeviceViews(
-        this.reader.snapshotStore,
-        this.reader.applyDeviceDriverOverride(device),
-        'device_fetch',
-        this.reader.logger.structuredLog,
-        this.reader.snapshotStore.getLastAcceptedRawDevice,
-    ).map((source) => this.reader.mergeRefreshedBindingReads(source, start)));
+    const acceptedRawDevices = this.reader.resolveAcceptedReads(list, start);
     this.acceptRawDevices(acceptedRawDevices, fetchResult, inventoryTrustEpoch, start);
     const effectiveList = observeBatteryStateFromList(
         this.observationProducers.battery,

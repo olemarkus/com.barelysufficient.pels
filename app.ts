@@ -563,7 +563,8 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     () => this.deviceManager.chargingCurrentControl,
     {
       awaitSnapshotWarmup: async () => { await this.snapshotWarmupGate?.wait(); },
-      refreshSnapshot: () => this.refreshTargetDevicesSnapshot(),
+      reprojectRouteViews: (ids) => this.snapshotHelpers.reprojectRouteViews(ids),
+      requestInventoryRefresh: () => this.deviceManager.requestInventoryRefresh(),
       rebuildPlan: () => this.planService.rebuildPlanFromCache('native_wiring_auto_decision'),
     },
     whileDatabaseOpen(() => this.acceptedFlowStores?.steppedLoadCards),

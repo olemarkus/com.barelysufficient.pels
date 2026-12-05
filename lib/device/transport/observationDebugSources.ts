@@ -35,12 +35,15 @@ export function getDebugObservedSources(
 export function recordSnapshotRefreshObservations(params: {
     state: DeviceTransportObservationState;
     snapshot: TransportDeviceSnapshot[];
+    /** When this read covered only some of the committed snapshot. */
+    readSnapshot?: TransportDeviceSnapshot[];
     fetchSource: DeviceFetchSource;
 }): void {
     const {
         state,
         snapshot,
         fetchSource,
+        readSnapshot = snapshot,
     } = params;
     const observedAt = Date.now();
     const activeDeviceIds = new Set(snapshot.map((device) => device.id));
@@ -49,7 +52,7 @@ export function recordSnapshotRefreshObservations(params: {
             state.debugObservedSourcesByDeviceId.delete(deviceId);
         }
     }
-    for (const device of snapshot) {
+    for (const device of readSnapshot) {
         const sources = getOrCreateDebugObservedSources(state, device.id);
         sources.snapshotRefresh = {
             observedAt,

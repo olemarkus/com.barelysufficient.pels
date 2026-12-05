@@ -596,13 +596,15 @@ export class DeviceTransport {
         await this.chargingAccess.check();
     }
 
-    async refreshSnapshot(
-        options: SnapshotRefreshOptions,
-    ): Promise<LiveMeterReadings | null> {
+    async refreshSnapshot(options: SnapshotRefreshOptions): Promise<LiveMeterReadings | null> {
         const result = await this.refreshService.refresh(options);
         this.carAssociationControl.observe(Date.now());
         return result;
     }
+
+    refreshRouteViews(ids: ReadonlySet<string>): Promise<void> { return this.refreshService.refreshRouteViews(ids); }
+
+    requestInventoryRefresh(): void { this.refreshService.requestInventoryRefresh(); }
 
     getPeriodicStatusMetrics(): ({ devicesTotal: number } & SnapshotRefreshMetrics) | null {
         return computePeriodicStatusMetrics(this.snapshotStore);

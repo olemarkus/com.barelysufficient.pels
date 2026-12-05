@@ -8,7 +8,7 @@
  * charging-current routes (Tesla, Zaptec, Futurehome) are held back by
  * (`ChargingCurrentControl.acceptFlowFacts`). The same scan finds the Flow
  * cards that admit saved manual stepped-load profiles. An accepted change
- * re-projects the device snapshot and rebuilds the plan. A failure restores
+ * re-reads the affected device views and rebuilds the plan. A failure restores
  * the previous decisions, so the next scan is not taken as "no change"
  * and retries.
  *
@@ -43,6 +43,7 @@ import type { DeviceControlSettings } from './deviceControlSettings';
 import { NativeFlowConflictState } from './nativeFlowConflictState';
 import { detectNativeWiringConflicts, type NativeWiringConflictDetection } from './nativeWiringConflictProbe';
 import { getRawFromHomeyApi } from './transport/managerHomeyApi';
+import { RouteViewReadFailedError } from './transport/snapshotRouteRefresh';
 
 const DETECTION_MAX_ATTEMPTS = 3;
 const DETECTION_RETRY_DELAY_MS = 2000;
@@ -52,26 +53,14 @@ const logger = getLogger('flow_conflict');
 /** How an accepted change takes effect: the snapshot is re-projected, then the plan rebuilt. */
 export type FlowConflictPlanRuntime = {
   awaitSnapshotWarmup(): Promise<void>;
-  refreshSnapshot(): Promise<unknown>;
+  reprojectRouteViews(ids: ReadonlySet<string>): Promise<void>;
+  requestInventoryRefresh(): void;
   rebuildPlan(): Promise<Pick<PlanRebuildOutcome, 'failed'>>;
 };
 
-// Stable canonical strings, so an apply can tell "no change" regardless of key order.
-function decisionKey(decisions: Readonly<Record<string, boolean>>): string {
-  return Object.keys(decisions).filter((id) => decisions[id] === true).sort().join('|');
-}
-
-function conflictKey(conflicts: NativeFlowConflicts): string {
-  return Object.keys(conflicts)
-    .sort()
-    .map((id) => {
-      const conflict = conflicts[id];
-      const caps = [...(conflict?.conflictingCapabilities ?? [])].sort().join(',');
-      // Include the named Flow so renaming the conflicting Flow re-renders the
-      // banner even when the conflicting capability set is unchanged.
-      return `${id}:${caps}:${conflict?.flowName ?? ''}`;
-    })
-    .join('|');
+function conflictKey(conflict: NativeFlowConflicts[string] | undefined): string | undefined {
+  if (!conflict) return undefined;
+  return JSON.stringify([[...(conflict.conflictingCapabilities ?? [])].sort(), conflict.flowName]);
 }
 
 export class BuiltInControlFlowConflicts {
@@ -79,7 +68,7 @@ export class BuiltInControlFlowConflicts {
   private readonly coordinator = new FlowConflictRefreshCoordinator();
   private autoDecisions: Readonly<Record<string, boolean>> = {};
   private steppedLoadCards: SteppedLoadFlowCards | undefined;
-  private steppedSetupProjectionPending = false;
+  private readonly steppedSetupProjectionPending = new Set<string>();
   private steppedUpdateScanQueued = false;
 
   constructor(
@@ -259,52 +248,66 @@ export class BuiltInControlFlowConflicts {
   ): Promise<void> {
     const charging = this.getChargingCurrentControl();
     const previousFlowWrites = charging.acceptedFlowWrites;
-    const chargingRoutesChanged = charging.acceptFlowFacts(flowFacts);
-    const nextSteppedLoadCards = flowFacts.steppedLoadCards;
-    const previousSteppedLoadCards = this.steppedLoadCards;
-    const steppedSetupChanged = this.getDeviceDescriptors().some(({ id }) => (
-      this.ownerChoices.getDeviceControlProfile(id) !== undefined
-      && (previousSteppedLoadCards === undefined || previousSteppedLoadCards[id] !== nextSteppedLoadCards[id])
-    ));
-    this.steppedLoadCards = nextSteppedLoadCards;
-    // A readable inventory can revoke authority before the snapshot or plan
-    // catches up. Save it independently of the reversible native-route apply.
-    this.saveSteppedLoadCards(nextSteppedLoadCards);
-    this.steppedSetupProjectionPending ||= steppedSetupChanged;
-    if (
-      !this.steppedSetupProjectionPending
-      && !chargingRoutesChanged
-      && decisionKey(this.autoDecisions) === decisionKey(decisions)
-      && conflictKey(this.conflicts.all) === conflictKey(conflicts)
-    ) {
-      // Saved even unchanged: the store writes nothing for it, and a save that
-      // failed earlier is healed.
-      this.conflicts.accept(conflicts);
-      return;
-    }
-
+    const affected = charging.acceptFlowFacts(flowFacts);
+    this.acceptSteppedLoadCards(flowFacts.steppedLoadCards);
+    for (const id of this.steppedSetupProjectionPending) affected.add(id);
     const previousDecisions = this.autoDecisions;
     const previousConflicts = this.conflicts.all;
+    this.addNativeRouteChanges(affected, decisions, conflicts);
     this.autoDecisions = decisions;
     this.conflicts.accept(conflicts);
-    let projected = false;
+    if (affected.size === 0) return;
     try {
-      await this.planRuntime.refreshSnapshot();
-      projected = true;
-      // A rebuild reports its failure instead of throwing; roll back on it too.
+      await this.planRuntime.reprojectRouteViews(affected);
       const rebuild = await this.planRuntime.rebuildPlan();
       if (rebuild.failed) throw new Error('Plan rebuild failed after a Flow-conflict change');
-      this.steppedSetupProjectionPending = false;
+      this.steppedSetupProjectionPending.clear();
     } catch (error) {
       this.autoDecisions = previousDecisions;
       this.conflicts.accept(previousConflicts);
-      charging.restoreFlowWrites(previousFlowWrites);
-      // A rebuild that failed after the snapshot took the new routes leaves it
-      // projecting them; project the restored ones, or the planner and the
-      // commands would disagree about who sets the device until the next refresh.
-      if (projected && !this.shutdown.isStopped()) await this.reprojectAfterRollback();
+      const restored = charging.restoreFlowWrites(previousFlowWrites);
+      // A failed read committed nothing. Restoring the Flow list still marks
+      // its readiness unknown, so any moved charging routes must converge.
+      // A later failure may also have left the original projection committed.
+      if (!(error instanceof RouteViewReadFailedError)) {
+        for (const id of affected) restored.add(id);
+      }
+      if (!this.shutdown.isStopped()) {
+        await this.reprojectAfterRollback(
+          restored, error instanceof RouteViewReadFailedError && error.needsInventoryRefresh,
+        );
+      }
       throw error;
     }
+  }
+
+  private addNativeRouteChanges(
+    affected: Set<string>, decisions: Readonly<Record<string, boolean>>, conflicts: NativeFlowConflicts,
+  ): void {
+    const ids = new Set([
+      ...Object.keys(this.autoDecisions), ...Object.keys(decisions),
+      ...Object.keys(this.conflicts.all), ...Object.keys(conflicts),
+    ]);
+    for (const id of ids) {
+      if ((this.autoDecisions[id] === true) !== (decisions[id] === true)
+          || conflictKey(this.conflicts.get(id)) !== conflictKey(conflicts[id])) affected.add(id);
+    }
+  }
+
+  private acceptSteppedLoadCards(cards: SteppedLoadFlowCards): void {
+    const previous = this.steppedLoadCards;
+    // A previously withdrawn profiled device may no longer have a descriptor.
+    // Card IDs still name it if its Flow was added or removed.
+    const ids = new Set([
+      ...this.getDeviceDescriptors().map(({ id }) => id),
+      ...Object.keys(previous ?? {}), ...Object.keys(cards),
+    ]);
+    for (const id of ids) {
+      if (this.ownerChoices.getDeviceControlProfile(id) !== undefined
+          && (previous === undefined || previous[id] !== cards[id])) this.steppedSetupProjectionPending.add(id);
+    }
+    this.steppedLoadCards = cards;
+    this.saveSteppedLoadCards(cards);
   }
 
   private saveSteppedLoadCards(cards: SteppedLoadFlowCards): void {
@@ -315,12 +318,15 @@ export class BuiltInControlFlowConflicts {
     }
   }
 
-  private async reprojectAfterRollback(): Promise<void> {
+  private async reprojectAfterRollback(affected: ReadonlySet<string>, inventoryRefreshNeeded: boolean): Promise<void> {
+    let recoverInventory = inventoryRefreshNeeded;
     try {
-      await this.planRuntime.refreshSnapshot();
+      if (affected.size > 0) await this.planRuntime.reprojectRouteViews(affected);
     } catch (error) {
       if (this.shutdown.isStopped()) return;
       logger.error({ event: 'flow_conflict_rollback_refresh_failed', err: normalizeError(error) });
+      recoverInventory = true;
     }
+    if (recoverInventory && !this.shutdown.isStopped()) this.planRuntime.requestInventoryRefresh();
   }
 }

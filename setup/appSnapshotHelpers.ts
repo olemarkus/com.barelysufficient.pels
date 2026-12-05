@@ -1,3 +1,4 @@
+import { normalizeError } from '../lib/utils/errorUtils';
 import type { AppSnapshotControl } from '../lib/ports/applicationRuntime';
 import type { PowerSource } from '../lib/power/powerSource';
 import type { PowerSampleAdmission } from '../lib/app/appContext';
@@ -118,6 +119,15 @@ export class AppSnapshotHelpers implements AppSnapshotControl {
     options: SnapshotRefreshOptions = {},
   ): Promise<void> {
     await this.refreshScheduler.refresh(options);
+  }
+
+  async reprojectRouteViews(ids: ReadonlySet<string>): Promise<void> {
+    await this.deps.getDeviceManager()?.refreshRouteViews(ids);
+    try {
+      this.deps.emitSettingsUiDevicesUpdated();
+    } catch (error) {
+      this.deps.getStructuredLogger('snapshot').warn({ event: 'route_ui_notify_failed', err: normalizeError(error) });
+    }
   }
 
   schedulePostActuationRefresh(): void {

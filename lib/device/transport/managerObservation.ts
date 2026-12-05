@@ -17,6 +17,7 @@ export {
 
 export {
     mergeFresherCapabilityObservations,
+    retainUnreadHomeyEnergyPower,
     mergeTemperatureRejectionsIntoDeviceUpdate,
 } from './observationMerge';
 
