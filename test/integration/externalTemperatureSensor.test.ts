@@ -58,7 +58,9 @@ const start = async (devices: HomeyDeviceLike[], store?: VirtualThermostatStore)
 };
 
 const on = { value: true, setable: true, getable: true, lastUpdated: STAMP };
-const heating = () => relay({ capabilitiesObj: { ...relay().capabilitiesObj, onoff: on } });
+const heating = (overrides: Partial<HomeyDeviceLike> = {}) => relay({
+  capabilitiesObj: { ...relay().capabilitiesObj, onoff: on }, ...overrides,
+});
 
 describe('an on/off load on an external temperature sensor', () => {
   beforeEach(() => {
@@ -74,6 +76,14 @@ describe('an on/off load on an external temperature sensor', () => {
       capabilities: ['measure_power', 'meter_power', 'onoff', 'target_temperature', 'measure_temperature'],
     });
     expect(relayWrites()).toEqual([]);
+  });
+
+  it('keeps a socket relay\'s own class', async () => {
+    const transport = await start([heating({ class: 'socket' }), sensor(19)]);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({
+      deviceClass: 'socket', deviceType: 'temperature', binaryControl: { on: true },
+      temperature: { currentTemperature: 19, target: { value: 21 } },
+    });
   });
 
   it('starts off when the relay is off, and leaves the relay off', async () => {

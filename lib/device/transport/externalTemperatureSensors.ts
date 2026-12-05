@@ -7,7 +7,7 @@ import type { DeviceControlSettings } from '../deviceControlSettings';
 import type { VirtualThermostatState, VirtualThermostatStore } from '../virtualThermostatStore';
 import type { CapabilityUpdateCallback } from '../liveFeed';
 import type { PowerSourceHome } from './externalDevicePower';
-import { resolveZoneId } from './managerHelpers';
+import { isControllableDeviceClass, resolveZoneId } from './managerHelpers';
 import { toCapabilityTimestampMs } from '../managerControl';
 import { setRawCapabilityValue } from './managerHomeyApi';
 import type { DeviceTransportOptions } from './transportTypes';
@@ -59,6 +59,8 @@ export type RelayWrite = (deviceId: string, on: boolean, transactionId: string) 
  * sensor (`device_temperature_sources`) is read by the rest of PELS as an
  * ordinary thermostat, and this class is that thermostat:
  *
+ * - it keeps the relay's own Homey class when PELS controls that class (a
+ *   socket stays a socket), and is class `thermostat` otherwise (a `light` relay);
  * - its `measure_temperature` is the sensor's reading, with the sensor's date;
  * - its `onoff` and `target_temperature` are values PELS holds
  *   (`virtualThermostatStore.ts`). A write to them lands here, and Homey's echo
@@ -400,8 +402,7 @@ export class ExternalTemperatureSensors {
     const sensorAvailable = sensor?.available === true;
     return {
       ...relay,
-      class: 'thermostat',
-      virtualClass: null,
+      ...(isControllableDeviceClass(relay.class) ? {} : { class: 'thermostat', virtualClass: null }),
       available: relay.available && sensorAvailable,
       unavailableMessage: relay.available && !sensorAvailable ? SENSOR_UNAVAILABLE_MESSAGE : relay.unavailableMessage,
       capabilities: [...kept, ...VIRTUAL_CAPABILITIES.filter((id) => id !== 'measure_temperature' || reading)],

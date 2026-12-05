@@ -130,6 +130,7 @@ describe('DeviceConfigurationStore identity resolution', () => {
     ['evcharger', 'charger_switch', { isEvCharger: true, isBatteryOrSolar: false, starvationSupported: false }],
     ['evcharger', 'charger_target_power', { isEvCharger: true, isBatteryOrSolar: false, starvationSupported: false }],
     ['socket', 'onoff', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: false }],
+    ['socket', 'temperature_onoff', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
   ] as const)('resolves a %s (%s) to its identity facts', (deviceClass, shape, expected) => {
     expect(resolve(snapshotFor(deviceClass, shape))).toMatchObject(expected);
   });
