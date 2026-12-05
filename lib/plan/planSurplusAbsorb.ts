@@ -41,7 +41,7 @@ import type { StorageLeverState } from './planState';
 import { baselineSolarChargeW } from './battery/storageContinuous';
 import { chargeWithinPhaseRoom } from './battery/storagePhaseCharge';
 import { meterStoragePowerW, storagePowerBasisW } from './battery/storagePowerBasis';
-import { chargeOfferW } from './battery/storageDischarge';
+import { chargeOffer } from './battery/storageDischarge';
 import { IDLE_MEASURED_POWER_THRESHOLD_KW } from '../observer/idleDetector';
 
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
@@ -364,9 +364,11 @@ export type StorageSurplusOffer = {
    * battery above it reserved. A running device's measured draw is already
    * out of the export; a reservation for a device that draws nothing is never
    * taken from a battery. Negative when the waiting devices outrun it. At
-   * most 0 while another battery discharges (`chargeOfferW`).
+   * most 0 while another battery discharges (`chargeOffer`).
    */
   availableW: number;
+  /** Another battery discharges: this one is funded no charge at all (`chargeOffer`). */
+  chargeBlocked?: true;
   /** Routine charge funded at the battery's turn, W. */
   baselineChargeW?: number;
   demandAbove: SurplusDemand;
@@ -801,7 +803,7 @@ class RankedSurplusAllocation {
   /** `storageDischargeW`: every battery's discharge (`StorageSurplus.dischargeW`), W. */
   reserveStorage(claimant: StorageSurplusClaimant, storageDischargeW: number, nowTs: number): void {
     const offer = {
-      availableW: chargeOfferW(this.storageKw * 1000, storageDischargeW - claimant.dischargeW),
+      ...chargeOffer(this.storageKw * 1000, storageDischargeW - claimant.dischargeW),
       demandAbove: this.demandAbove,
       addedBackW: claimant.chargeW,
     };
