@@ -53,14 +53,15 @@
  *   verdict needs the battery's answer: a report dated at least
  *   `VERIFICATION_RESPONSE_WAIT_MS` after the setpoint went out. A setpoint
  *   with no answer by `VERIFICATION_MAX_WAIT_MS` gets no verdict: the battery
- *   stays held and nothing is learned. Past the window, an INCREASE in discharge that moved but stopped
- *   short teaches the delivery ceiling, as does one that starts at the last
- *   plateau and gets no further; an increase in charge that stops short, moved
+ *   stays held and nothing is learned. Past the window, an INCREASE in
+ *   discharge that moved but stopped short teaches the delivery ceiling, as
+ *   does one that starts at the last plateau or at a discharge it already
+ *   delivers and gets no further; an increase in charge that stops short, moved
  *   or not, teaches the charge ceiling (a full battery stops charging, which is
  *   its own limit and no verdict); a step toward 0 W that stops short teaches
- *   nothing. A discharge with no movement is `not_responding`, and the plan
- *   hands the battery back. A setpoint too small
- *   to tell from noise, or from a minimum the battery may have and does not
+ *   nothing. A discharge with no movement from rest is `not_responding`, and the plan
+ *   hands the battery back. A setpoint too small to tell from noise, or from
+ *   a minimum the battery may have and does not
  *   declare, gives no verdict at all. A battery whose claim no longer reads
  *   Homey's after the window was taken by someone else: it is judged not
  *   responding rather than claimed back. A battery the owner handed back (opt
