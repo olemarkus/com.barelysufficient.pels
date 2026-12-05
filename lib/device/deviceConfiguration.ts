@@ -23,33 +23,6 @@ export type DeviceConfiguration = {
   ids(): string[];
 };
 
-/**
- * Thermostat-family classes whose "held below target" PELS reports as
- * starvation. Resolved here, at the class's owner, into `starvationSupported`,
- * so the planner reads the flag and never the class set.
- */
-const STARVATION_SUPPORTED_DEVICE_CLASSES: ReadonlySet<string> = new Set([
-  'thermostat',
-  'heater',
-  'heatpump',
-  'airconditioning',
-  'airtreatment',
-]);
-
-/** Whether a device class is one PELS reports starvation for. Case-insensitive. */
-export const isStarvationSupportedDeviceClass = (deviceClass: string): boolean => (
-  STARVATION_SUPPORTED_DEVICE_CLASSES.has(deviceClass.trim().toLowerCase())
-);
-
-/**
- * A socket that holds a setpoint heats a room: a plug thermostat, or a relay run
- * on a room sensor (`externalTemperatureSensors.ts`).
- */
-const isStarvationSupportedDevice = (snapshot: Pick<TransportDeviceSnapshot, 'deviceClass' | 'deviceType'>) => (
-  isStarvationSupportedDeviceClass(snapshot.deviceClass)
-  || (snapshot.deviceType === 'temperature' && snapshot.deviceClass.trim().toLowerCase() === 'socket')
-);
-
 const resolvePowerSetupRequirement = (snapshot: TransportDeviceSnapshot): DevicePowerSetupRequirement | null => {
   if (!needsHomeyEnergySetup(snapshot)) return null;
   if (snapshot.externalPowerSocket === undefined) return { kind: 'homey_energy' };
@@ -68,7 +41,6 @@ const resolveConfiguration = (snapshot: TransportDeviceSnapshot): DeviceConfigur
     binaryControllable: snapshot.binaryControllable,
     isBatteryOrSolar: snapshot.isBatteryOrSolar,
     isEvCharger: snapshot.isEvCharger,
-    starvationSupported: isStarvationSupportedDevice(snapshot),
     powerSetupRequirement: resolvePowerSetupRequirement(snapshot),
     setpointShedFloorC: resolveSetpointShedFloorC(snapshot),
     capabilities: snapshot.capabilities,

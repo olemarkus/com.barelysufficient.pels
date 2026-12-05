@@ -173,8 +173,9 @@ Starvation applies only to devices that are formally eligible in the PELS device
 A device is eligible only when all are true:
 
 - supported by PELS
-- `deviceType === 'temperature'`
-- `deviceClass` is one of `thermostat`, `heater`, `heatpump`, `airconditioning`, `airtreatment` (resolved once by device configuration into `starvationSupported`; the planner reads that flag, never the class)
+- `deviceType === 'temperature'`, whatever its Homey class: a socket that holds
+  a setpoint (a plug thermostat, or a relay on a room sensor) is tracked like a
+  thermostat
 - device is managed
 - device is capacity-controlled
 - device is available

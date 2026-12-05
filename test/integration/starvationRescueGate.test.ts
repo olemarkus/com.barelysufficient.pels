@@ -163,7 +163,6 @@ const buildDevice = (nowMs: number): PlanInputDevice => withTemperatureDiscrimin
   confirmedNotDrawing: false,
   isEvCharger: false,
   isBatteryOrSolar: false,
-  starvationSupported: false,
   control: fixtureControlPosture({ controllable: true }), // capacity-based control is ON — the budget-starvation scenario
   controlModel: 'stepped_load',
   binaryCapabilityId: 'onoff',

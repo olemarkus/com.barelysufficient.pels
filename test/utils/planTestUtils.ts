@@ -527,7 +527,6 @@ export const withDeviceConfiguration = <T extends {
     binaryControllable: configuration.binaryControllable,
     isBatteryOrSolar: configuration.isBatteryOrSolar,
     isEvCharger: configuration.isEvCharger,
-    starvationSupported: configuration.starvationSupported,
     powerSetupRequirement: configuration.powerSetupRequirement,
     managed: configuration.managed,
     expectedPowerKw: configuration.expectedPowerKw,
@@ -1210,7 +1209,6 @@ export function buildPlanInputDevice(overrides: PlanInputDeviceFixtureOverrides 
     // of them says so.
     isEvCharger: overrides.isEvCharger ?? false,
     isBatteryOrSolar: overrides.isBatteryOrSolar ?? false,
-    starvationSupported: overrides.starvationSupported ?? false,
     phaseFootprint: overrides.phaseFootprint ?? { kind: 'unknown' },
     chargingDrawPhases: overrides.chargingDrawPhases ?? { kind: 'ladder' },
     // The two producer-resolved boost bits, materialized from the fixture's own

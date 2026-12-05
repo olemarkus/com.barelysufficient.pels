@@ -77,7 +77,6 @@ const buildHeaterDevice = (id: string): UnmanagedPauseDevice => withTemperatureD
     confirmedNotDrawing: false,
     isEvCharger: false,
     isBatteryOrSolar: false,
-    starvationSupported: false,
     targets: [{ id: 'target_temperature', value: 55, unit: 'C', min: 0, max: 95, step: 0.5 }],
     binaryControl: { on: false },
     deviceType: 'temperature' as const,

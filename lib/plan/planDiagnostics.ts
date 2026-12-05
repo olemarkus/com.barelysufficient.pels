@@ -259,7 +259,7 @@ const resolveStarvationTargetEligibility = (
   hasStandingDemand: boolean,
 ): StarvationEligibility => {
   if (isTemperatureInputDevice(inputDevice)) {
-    return hasStandingDemand && inputDevice.starvationSupported ? ELIGIBLE : unmeasured('no_target');
+    return hasStandingDemand ? ELIGIBLE : unmeasured('no_target');
   }
   switch (inputDevice.chargeTargetHold.kind) {
     case 'below_target':

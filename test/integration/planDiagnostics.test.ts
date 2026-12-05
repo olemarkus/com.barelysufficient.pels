@@ -590,7 +590,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -631,7 +630,6 @@ describe('plan diagnostics observations', () => {
     const inputDevice: PlanInputDevice = buildPlanInputDevice({
       id: 'heater-1',
       name: 'Hall Heater',
-      starvationSupported: true,
       deviceType: 'temperature',
       managed: true,
       controllable: true,
@@ -670,7 +668,6 @@ describe('plan diagnostics observations', () => {
     const inputDevice: PlanInputDevice = buildPlanInputDevice({
       id: 'heater-1',
       name: 'Hall Heater',
-      starvationSupported: true,
       deviceType: 'temperature',
       managed: true,
       controllable: true,
@@ -727,7 +724,6 @@ describe('plan diagnostics observations', () => {
     const inputDevice: PlanInputDevice = buildPlanInputDevice({
       id: 'heater-1',
       name: 'Hall Heater',
-      starvationSupported: true,
       deviceType: 'temperature',
       managed: true,
       controllable: true,
@@ -784,7 +780,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -835,7 +830,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'ac-1',
         name: 'Living Room AC',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -881,7 +875,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -915,7 +908,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -954,7 +946,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -990,7 +981,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1017,7 +1007,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1056,7 +1045,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1098,7 +1086,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Termostat Synne',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1146,7 +1133,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Termostat Synne',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1194,7 +1180,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Termostat Synne',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1230,7 +1215,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1264,7 +1248,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1305,7 +1288,6 @@ describe('plan diagnostics observations', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1352,7 +1334,6 @@ describe('daily-bound headroom starvation flows through to the overview budget b
     inputDevice: {
       id: 'heater-1',
       name: 'Termostat Synne',
-      starvationSupported: true,
       deviceType: 'temperature',
       managed: true,
       controllable: true,
@@ -1429,7 +1410,6 @@ describe('daily-bound headroom starvation flows through to the overview budget b
     inputDevice: {
       id: 'heater-1',
       name: 'Termostat Synne',
-      starvationSupported: true,
       deviceType: 'temperature',
       managed: true,
       controllable: true,
@@ -1517,7 +1497,6 @@ describe('a device held under a restore cooldown accumulates held-back time', ()
     inputDevice: {
       id: 'heater-1',
       name: 'Hall Heater',
-      starvationSupported: true,
       deviceType: 'temperature',
       managed: true,
       controllable: true,
@@ -1612,7 +1591,6 @@ describe('turn_off shed reaches the persisted demand counters', () => {
       inputDevice: {
         id: 'heater-1',
         name: 'Hall Heater',
-        starvationSupported: true,
         deviceType: 'temperature',
         managed: true,
         controllable: true,
@@ -1661,7 +1639,7 @@ describe('budget feedback cause and physical recovery', () => {
     plannedTarget = 18,
     reason = r(source === 'daily' ? 'shed due to daily budget' : 'shed due to capacity')) => buildObservation({
     inputDevice: { id: 'heater-1', name: 'Hall Heater', deviceType: 'temperature',
-      starvationSupported: true, managed: true, controllable: true, available: true,
+      managed: true, controllable: true, available: true,
       currentTemperature,
       targets: [{ id: 'target_temperature', value: plannedTarget, unit: 'C', step: 0.5 }] },
     planDevice: { id: 'heater-1', name: 'Hall Heater', deviceType: 'temperature',

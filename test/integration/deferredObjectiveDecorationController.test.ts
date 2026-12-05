@@ -26,7 +26,6 @@ const buildDevice = (): PlanInputDevice => withBinaryDiscriminant(withFixtureRes
   confirmedNotDrawing: false,
   isEvCharger: false,
   isBatteryOrSolar: false,
-  starvationSupported: false,
   deviceType: 'onoff',
   targets: [],
   binaryCapabilityId: 'onoff',

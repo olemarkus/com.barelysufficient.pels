@@ -31,7 +31,6 @@ const buildShedDevice = (id: string): PlanInputDevice => withBinaryDiscriminant(
   isEvCharger: false,
   isBatteryOrSolar: false,
   storageHold: { kind: 'none' as const },
-  starvationSupported: false,
   deviceType: 'onoff',
   targets: [],
   control: fixtureControlPosture({ controllable: true }),
