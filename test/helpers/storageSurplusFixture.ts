@@ -2,7 +2,8 @@ import type { StorageDischargeObservation } from '../../packages/planner-types/s
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import type { StorageLeverState } from '../../lib/plan/planState';
 import { hasStorageInput } from '../../lib/plan/battery/storageLadder';
-import { resolveStorageSurplusClaimants, resolveStorageDischargeW } from '../../lib/plan/battery/storageRelief';
+import { resolveStorageSurplusClaimants } from '../../lib/plan/battery/storageRelief';
+import { resolveStorageDischargeW } from '../../lib/plan/battery/storageDischarge';
 
 /** Planner fixtures provide storage readings through the independent whole-home port. */
 export const storageDischargeObservationsFixture = (devices: readonly PlanInputDevice[]): ReadonlyMap<string, StorageDischargeObservation> => new Map(
@@ -15,5 +16,5 @@ export const storageSurplusFixture = (
 ) => ({
   claimants: resolveStorageSurplusClaimants(devices, levers, signedNetW, 0),
   sampledAtMs: 0,
-  dischargeW: resolveStorageDischargeW(storageDischargeObservationsFixture(devices), levers),
+  dischargeW: resolveStorageDischargeW(storageDischargeObservationsFixture(devices), levers, devices, 0),
 });

@@ -26,6 +26,10 @@ import type {
 } from '../../packages/planner-types/src/planInputDevice';
 import { STORAGE_RELIEF_SETTLE_WINDOW_MS } from '../../lib/plan/battery/storageLadder';
 import { buildMeasuredPower } from '../utils/planContextPowerFixture';
+import { resolveStorageDischargeW } from '../../lib/plan/battery/storageDischarge';
+import { projectStorageDischargeObservations } from '../../lib/planInput/storageObservation';
+import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
+import { partialDouble } from '../helpers/partialDouble';
 import { buildPlanDevice, buildPlanInputDevice, resolveSurplusEligibilityForSpec } from '../utils/planTestUtils';
 
 const NOW = 10_000_000;
@@ -754,5 +758,26 @@ describe('storage discharge as restore sees it', () => {
     const undeliveredW = 1500;
     expect(withoutStorageWithheld(power, relief, [], undeliveredW).headroom)
       .toEqual({ kind: 'on', kw: 1 + 1.5 - relief.batteries[0]!.withheldW / 1000 });
+  });
+});
+
+// A battery reporting once a minute still reads 0 W after PELS sent it a
+// 2500 W discharge, while the meter already exports what it gave. That
+// export is the battery's stored energy, never solar for it to charge from.
+describe('storage discharge kept out of the surplus pool', () => {
+  const observations = projectStorageDischargeObservations([partialDouble<DeviceSurfaces>({
+    id: 'battery', available: true, managed: true, batteryPower: { signedW: 0, observedAtMs: NOW - 60_000 },
+  })]);
+  const discharging = battery({
+    claimHeld: true, observedAtMs: NOW - 60_000, sent: { kind: 'sent', setpointW: -2500, sentAtMs: NOW - 30_000 },
+  });
+
+  it('counts the discharge PELS sent while the battery has not reported it', () => {
+    expect(resolveStorageDischargeW(observations, {}, [discharging], NOW)).toBe(2500);
+  });
+
+  it('counts the battery report once it is dated after the response wait', () => {
+    const reported = battery({ ...discharging.storage, signedPowerW: -800, observedAtMs: NOW - 5_000 });
+    expect(resolveStorageDischargeW(observations, {}, [reported], NOW)).toBe(800);
   });
 });
