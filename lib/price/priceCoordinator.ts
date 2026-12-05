@@ -52,7 +52,9 @@ import type {
   PriceOptimizationDeviceSettings,
   PriceOptimizationSettingsStore,
 } from './priceOptimizationSettingsStore';
-import type { PriceOptimizationSetupRead } from '../../packages/contracts/src/priceOptimizationSettings';
+import type {
+  PriceOptimizationConfigMapRead, PriceOptimizationSetupRead,
+} from '../../packages/contracts/src/priceOptimizationSettings';
 import type { PriceDataStore } from './priceDataStore';
 import { createCombinedPricesReader, type CombinedPricesReader } from './combinedPricesReader';
 import {
@@ -192,6 +194,10 @@ export class PriceCoordinator {
 
   getPriceOptimizationSettings(): PriceOptimizationDeviceSettings {
     return this.priceOptimizationSettings;
+  }
+
+  readPriceOptimizationSettings(): PriceOptimizationConfigMapRead {
+    return this.deps.priceOptimizationSettingsStore.readDeviceSettings();
   }
 
   readPriceOptimizationSetup(): PriceOptimizationSetupRead {

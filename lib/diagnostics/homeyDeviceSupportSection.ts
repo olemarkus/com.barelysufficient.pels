@@ -1,3 +1,4 @@
+import { SupportReportInputError } from './supportReportInput';
 import type { BatteryPlanReport } from './batteryPlanReport';
 import type {
   SupportReportSection, SupportReportSubject, SupportReportValue,
@@ -107,6 +108,20 @@ export const readHomeyDeviceInventory = async (
   } catch {
     return { state: 'unavailable' };
   }
+};
+
+/**
+ * A device support request is about a device PELS may not list, so it reads
+ * the device from Homey instead of PELS's snapshot. Without that read there is
+ * nothing to request support for: a failed read asks for another try, and a
+ * device Homey no longer has is an invalid subject.
+ */
+export const resolveDeviceSupportSubject = (
+  inventory: HomeyDeviceInventoryRead,
+): DeviceSupportSubject => {
+  if (inventory.state === 'unavailable') throw new SupportReportInputError('capture_failed');
+  if (!inventory.supportSubject) throw new SupportReportInputError('invalid_subject');
+  return inventory.supportSubject;
 };
 
 /** Only the identifying fields needed to associate a configured meter with its integration. */

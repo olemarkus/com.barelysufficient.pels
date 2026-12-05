@@ -38,6 +38,14 @@ export const reportInstalledAppVersions = (versions: InstalledAppVersions): Supp
   return { title: INSTALLED_APP_VERSIONS_TITLE, values: { apps } };
 };
 
+export const readInstalledAppVersionsSection = async (read: () => Promise<InstalledAppVersions>) => {
+  try {
+    return { state: 'available' as const, section: reportInstalledAppVersions(await read()) };
+  } catch {
+    return { state: 'unavailable' as const, reason: `${INSTALLED_APP_VERSIONS_TITLE} is unavailable.` };
+  }
+};
+
 export const APP_MEMORY_REPORT_TITLE = 'App memory';
 
 /**

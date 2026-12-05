@@ -437,6 +437,7 @@ describe('appDebugHelpers', () => {
         hasPendingOwnershipGeneration: () => ownership === 'unknown',
         getHomeIdForDevice: () => 'cabin',
       },
+      readPriceOptimizationSettings: () => ({ state: 'resolved', settings: {} }),
       readDeviceDiagnosticConfiguration: () => configuration,
       planService: { getLatestPlanSnapshot: vi.fn(() => ({ devices: [{ id: 'dev-1' }] })) },
       getPowerCalibrationSnapshot: () => null,
@@ -464,6 +465,7 @@ describe('appDebugHelpers', () => {
       homeMembership: {
         isOwnershipReady: () => true, hasPendingOwnershipGeneration: () => false, getHomeIdForDevice: () => 'main',
       },
+      readPriceOptimizationSettings: () => ({ state: 'resolved', settings: {} }),
       readDeviceDiagnosticConfiguration: () => {
         if (failedRead === 'configuration') throw new Error('private error');
         return configuration;
@@ -572,6 +574,7 @@ describe('appDebugHelpers', () => {
     });
     const app = {
       deviceManager,
+      readPriceOptimizationSettings: () => ({ state: 'resolved', settings: {} }),
       readDeviceDiagnosticConfiguration: vi.fn(deviceDiagnosticConfigurationFixture),
       planService: {
         getLatestPlanSnapshot: vi.fn().mockReturnValue({
@@ -622,7 +625,10 @@ describe('appDebugHelpers', () => {
     const dumpPayload = parseDumpPayload(capture);
     expect(dumpPayload.pels).toEqual(expect.objectContaining({
       present: true,
-      configuration: { state: 'available', configuration: deviceDiagnosticConfigurationFixture() },
+      configuration: {
+        state: 'available',
+        configuration: { ...deviceDiagnosticConfigurationFixture(), priceOptimization: { state: 'absent' } },
+      },
       planGeneratedAtMs: 1_000,
       targetSnapshot: expect.objectContaining({
         id: 'dev-1',

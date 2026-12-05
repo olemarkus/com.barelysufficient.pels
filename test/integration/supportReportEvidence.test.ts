@@ -58,6 +58,9 @@ const membership = (homeId = 'main') => partialDouble<NonNullable<PelsHost['home
 });
 const currentHost = (homeId = 'main') => pelsHostDouble({
   readDeviceDiagnosticConfiguration: vi.fn(deviceDiagnosticConfigurationFixture),
+  readPriceOptimizationSettings: vi.fn<PelsHost['readPriceOptimizationSettings']>(() => ({
+    state: 'resolved', settings: {},
+  })),
   homeMembership: membership(homeId),
   deviceManager: partialDouble<NonNullable<PelsHost['deviceManager']>>({
     getSnapshotByDeviceId: vi.fn((id: string) => id === 'heater' ? deviceSnapshot() : undefined),
@@ -302,7 +305,8 @@ describe('support report evidence capture', () => {
       plannedShedTargetKind: 'target_value', planGeneratedAtMs: now,
     });
     expect(values(report, 'Current PELS device configuration')).toEqual({
-      state: 'available', configuration: deviceDiagnosticConfigurationFixture(),
+      state: 'available',
+      configuration: { ...deviceDiagnosticConfigurationFixture(), priceOptimization: { state: 'absent' } },
     });
     expect(values(report, 'Current limits settings')).toMatchObject({ hardCapKw: 10, gridImportLimitKw: 8 });
     expect(host.refreshTargetDevicesSnapshot).not.toHaveBeenCalled();
@@ -351,9 +355,26 @@ describe('support report evidence capture', () => {
     configuration.modes = { state: 'resolved', homeId: 'cabin', catalogHomeId: 'main', activeMode: 'Night', modes: [] };
     host.readDeviceDiagnosticConfiguration.mockReturnValue(configuration);
     const report = await source(host).capture({ ...request, subject: { kind: 'device', homeId: 'cabin', deviceId: 'heater' } }, now);
-    expect(values(report, 'Current PELS device configuration')).toEqual({ state: 'available', configuration });
+    expect(values(report, 'Current PELS device configuration')).toEqual({
+      state: 'available', configuration: { ...configuration, priceOptimization: { state: 'absent' } },
+    });
     expect(values(report, 'Current device plan')).toBeUndefined();
     expect(report.omissions).toContain('Current device plan is available for Main only.');
+  });
+
+  it('keeps the device report intact when the price settings read throws', async () => {
+    const host = currentHost();
+    host.readPriceOptimizationSettings.mockImplementation(() => { throw new Error('private price error'); });
+    const report = await source(host).capture(request, now);
+
+    expect(values(report, 'Current PELS device configuration')).toEqual({
+      state: 'available',
+      configuration: { ...deviceDiagnosticConfigurationFixture(), priceOptimization: { state: 'unavailable' } },
+    });
+    expect(values(report, 'Current device observation and configuration')).toMatchObject({ id: 'heater' });
+    expect(report.omissions).not.toContain('Current PELS device configuration is unavailable.');
+    expect(JSON.stringify(report)).not.toContain('private price error');
+    expect(host.readPriceOptimizationSettings).toHaveBeenCalledOnce();
   });
 
   it('records a failed device configuration as an omission without leaking the error', async () => {
@@ -1185,9 +1206,17 @@ describe('device support request evidence', () => {
         if (id === 'device-3') throw new Error('private settings error');
         return deviceDiagnosticConfigurationFixture();
       });
+      const priceConfig = {
+        enabled: false, cheapDelta: 0, expensiveDelta: 0, priceConfigured: false,
+        surplusWilling: true, surplusDelta: 2, gridWhenPanelsStop: true,
+      };
+      const readPriceSettings = vi.fn<PelsHost['readPriceOptimizationSettings']>(() => ({
+        state: 'resolved', settings: { 'device-0': priceConfig },
+      }));
       const host = pelsHostDouble({
         homeMembership: { ...membership(), getHomeIdForDevice: (id: string) => id === 'device-1' ? 'cabin' : 'main' },
         readDeviceDiagnosticConfiguration: readConfiguration,
+        readPriceOptimizationSettings: readPriceSettings,
         deviceManager: partialDouble<NonNullable<PelsHost['deviceManager']>>({
           getSnapshotByDeviceId: (id) => ({ ...deviceSnapshot(), id, managed: id !== 'device-2' }),
           readDeviceInventory: fixtureInventory(async () => devices),
@@ -1195,7 +1224,16 @@ describe('device support request evidence', () => {
       });
       const report = await source(host).capture(appReport, now, 'daily');
       const list = values(report, 'Current Homey devices') as { devices: Array<{ configuration?: unknown }>; leftOut: number };
-      expect(list.devices[0].configuration).toEqual({ state: 'available', configuration: deviceDiagnosticConfigurationFixture() });
+      expect(list.devices[0].configuration).toEqual({
+        state: 'available',
+        configuration: {
+          ...deviceDiagnosticConfigurationFixture(), priceOptimization: { state: 'resolved', config: priceConfig },
+        },
+      });
+      expect(list.devices[4].configuration).toMatchObject({
+        state: 'available', configuration: { priceOptimization: { state: 'absent' } },
+      });
+      expect(readPriceSettings).toHaveBeenCalledOnce();
       expect(list.devices[1].configuration).toBeUndefined();
       expect(list.devices[2].configuration).toBeUndefined();
       expect(list.devices[3].configuration).toEqual({ state: 'unavailable' });

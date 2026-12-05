@@ -90,7 +90,9 @@ import {
 } from '../lib/device/deviceRoleReads';
 import type { HomeBatteryDevicesRead } from '../lib/ports/homeBatteryDevices';
 import type { CapacityScalarSettings } from '../packages/contracts/src/capacitySettings';
-import type { PriceOptimizationSetupRead } from '../packages/contracts/src/priceOptimizationSettings';
+import type {
+  PriceOptimizationConfigMapRead, PriceOptimizationSetupRead,
+} from '../packages/contracts/src/priceOptimizationSettings';
 
 /**
  * Stable Homey/widget/settings-API façade. Bodies either resolve a value from
@@ -159,6 +161,11 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
     };
     if (purpose === 'live') return this.norwayCapacityChoice.applyTo(scalars, Date.now());
     return purpose === 'planning' ? this.norwayCapacityChoice.forPlanning(scalars, Date.now()) : scalars;
+  };
+
+  public readPriceOptimizationSettings = (): PriceOptimizationConfigMapRead => {
+    const coordinator = this.context.priceCoordinator;
+    return coordinator ? coordinator.readPriceOptimizationSettings() : { state: 'unavailable' };
   };
 
   public readPriceOptimizationSetup = (): PriceOptimizationSetupRead => {

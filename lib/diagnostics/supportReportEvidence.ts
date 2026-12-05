@@ -7,6 +7,7 @@ import type { MeterResponseTimingSummary } from '../device/meterResponseTimings'
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import type { DailyBudgetUiRead } from '../../packages/contracts/src/dailyBudgetTypes';
 import type { MainMeterSelection } from '../../packages/contracts/src/mainMeterSelection';
+import type { PriceOptimizationConfigMapRead } from '../../packages/contracts/src/priceOptimizationSettings';
 import type { PriceTimelineRead } from '../../packages/contracts/src/priceTimeline';
 import type {
   SettingsUiDeviceActivityEntry,
@@ -23,15 +24,15 @@ import type { CarLinkDiagnostics } from '../ports/carLinkDiagnostics';
 import type { EvChargingCurrentDiagnostics } from '../ports/evChargingCurrentDiagnostics';
 import type { DeviceObjectiveProfile } from '../../packages/contracts/src/objectiveProfileTypes';
 import {
-  readHomeyDeviceInventory, reportHomeyDevices, type CollectHomeyDeviceInventory, type DeviceSupportSubject,
-  type HomeyDeviceInventoryRead,
+  readHomeyDeviceInventory, reportHomeyDevices, resolveDeviceSupportSubject,
+  type CollectHomeyDeviceInventory, type DeviceSupportSubject, type HomeyDeviceInventoryRead,
 } from './homeyDeviceSupportSection';
 import {
-  INSTALLED_APP_VERSIONS_TITLE, readAppMemorySection, reportInstalledAppVersions, type InstalledAppVersions,
+  readAppMemorySection, readInstalledAppVersionsSection, type InstalledAppVersions,
 } from './supportReportHomeyApps';
 import { DEVICE_EVENT_MAX_ENTRIES_PER_DEVICE, DEVICE_EVENT_RETENTION_DAYS } from './deviceEventStore';
 import {
-  captureDeviceDiagnosticConfiguration,
+  captureDeviceDiagnosticConfiguration, captureDevicePriceSettings,
   type DeviceDiagnosticConfiguration, type DeviceDiagnosticConfigurationRead,
 } from './deviceDiagnosticConfiguration';
 import type { LogTailRead } from './logTailStore';
@@ -69,6 +70,7 @@ export type SupportReportHomey = {
  */
 export type SupportReportReads = {
   readDeviceDiagnosticConfiguration(deviceId: string): DeviceDiagnosticConfiguration;
+  readPriceOptimizationSettings(): PriceOptimizationConfigMapRead;
   /** `undefined` when device transport does not hold the device. */
   getDeviceSnapshot(deviceId: string): SupportReportDeviceSnapshot | undefined;
   /** No section for devices without current-based EV control; throws when the owner cannot be read. */
@@ -139,22 +141,9 @@ const readSection = (title: string, read: () => SupportReportSection | null): Se
   return section ? { state: 'available', section } : { state: 'unavailable', reason: `${title} is unavailable.` };
 };
 
-/**
- * A device support request is about a device PELS may not list, so it reads
- * the device from Homey instead of PELS's snapshot. Without that read there is
- * nothing to request support for: a failed read asks for another try, and a
- * device Homey no longer has is an invalid subject.
- */
-const resolveDeviceSupportSubject = (
-  inventory: HomeyDeviceInventoryRead,
-): DeviceSupportSubject => {
-  if (inventory.state === 'unavailable') throw new SupportReportInputError('capture_failed');
-  if (!inventory.supportSubject) throw new SupportReportInputError('invalid_subject');
-  return inventory.supportSubject;
-};
-
 const readInventoryConfiguration = (
   host: SupportReportReads, subject: SupportReportSubject, deviceId: string,
+  priceSettings: PriceOptimizationConfigMapRead,
 ): DeviceDiagnosticConfigurationRead | undefined => {
   if (subject.kind !== 'app'
     || readOptional(() => host.getDeviceSnapshot(deviceId)?.managed) !== true) return undefined;
@@ -162,7 +151,7 @@ const readInventoryConfiguration = (
     const membership = host.getHomeMembership();
     if (!membership.isOwnershipReady() || membership.hasPendingOwnershipGeneration()) return { state: 'unavailable' };
     if (membership.getHomeIdForDevice(deviceId) !== subject.homeId) return undefined;
-    return captureDeviceDiagnosticConfiguration(host.readDeviceDiagnosticConfiguration, deviceId);
+    return captureDeviceDiagnosticConfiguration(host.readDeviceDiagnosticConfiguration, deviceId, priceSettings);
   } catch {
     return { state: 'unavailable' };
   }
@@ -170,10 +159,11 @@ const readInventoryConfiguration = (
 
 const readHomeyDevicesSection = (
   host: SupportReportReads, subject: SupportReportSubject, inventory: HomeyDeviceInventoryRead, capturedAtMs: number,
+  priceSettings: PriceOptimizationConfigMapRead,
 ): SectionRead => readSection('Current Homey devices', () => (
   inventory.state === 'available' ? reportHomeyDevices(
     inventory, (deviceId) => readOptional(() => host.getDeviceSnapshot(deviceId)?.managed),
-    (deviceId) => readInventoryConfiguration(host, subject, deviceId),
+    (deviceId) => readInventoryConfiguration(host, subject, deviceId, priceSettings),
     (deviceId) => readOptional(() => reportBatteryPlan(host.readContinuousBatteryPlan(deviceId), capturedAtMs)),
   ) : null
 ));
@@ -320,12 +310,15 @@ const readDeviceSections = (
   device: SupportReportDeviceSnapshot | null,
   plan: SettingsUiPlanSnapshot | null | undefined,
   capturedAtMs: number,
+  priceSettings: PriceOptimizationConfigMapRead,
 ): SectionRead[] => {
   if (!device || subject.kind !== 'device') return [];
   return [
     readSection('Current device observation and configuration', () => reportDeviceSnapshot(device)),
     readSection('Current PELS device configuration', () => {
-      const read = captureDeviceDiagnosticConfiguration(host.readDeviceDiagnosticConfiguration, device.id);
+      const read = captureDeviceDiagnosticConfiguration(
+        host.readDeviceDiagnosticConfiguration, device.id, priceSettings,
+      );
       return read.state === 'available' ? { title: 'Current PELS device configuration', values: read } : null;
     }),
     ...(device.isEvCharger ? readCurrentEvRangeSections(host, device.id, capturedAtMs) : []),
@@ -542,10 +535,6 @@ const readAppDevicesSection = (
   ? [readSection(title, () => ({ title, values: { devices: [...readDevices()] } }))]
   : []);
 
-const readInstalledVersions = async (host: SupportReportReads): Promise<InstalledAppVersions | undefined> => {
-  try { return await host.readInstalledAppVersions(); } catch { return undefined; }
-};
-
 /** Captures Homey and existing owner readouts without changing runtime state. */
 export class SupportReportEvidenceSource {
   constructor(private readonly host: SupportReportReads, private readonly homey: SupportReportHomey) {}
@@ -568,15 +557,18 @@ export class SupportReportEvidenceSource {
       ? readCarLink(host, request.subject) : { state: 'read', link: undefined };
     // Read before the log, which gives up the room these take.
     const heating = readHeatingShadowSection(host, request, capturedAtMs, trigger);
-    const [inventory, installedVersions, appMemory] = await Promise.all([
+    const [inventory, installedApps, appMemory] = await Promise.all([
       inventoryRead,
-      readInstalledVersions(host),
+      readInstalledAppVersionsSection(() => host.readInstalledAppVersions()),
       readAppMemorySection(() => host.readAppMemory()),
     ]);
+    const priceSettings: PriceOptimizationConfigMapRead = request.subject.kind === 'device_support'
+      ? { state: 'unavailable' }
+      : captureDevicePriceSettings(host.readPriceOptimizationSettings);
     const at = capturedAtMs;
     const sectionReads: SectionRead[] = [
       ...(supportSubject ? [{ state: 'available' as const, section: supportSubject.section }] : []),
-      ...readDeviceSections(host, request.subject, subject.currentDevice, plan, capturedAtMs),
+      ...readDeviceSections(host, request.subject, subject.currentDevice, plan, capturedAtMs, priceSettings),
       ...readAppSmartTaskSections(host, request, deviceNames(host, history, capturedAtMs), capturedAtMs),
       ...readCarLinkSection(carLink),
       ...heating,
@@ -588,10 +580,8 @@ export class SupportReportEvidenceSource {
         ? reportMainPowerSource(host.readPowerSourceChoice(), host.readMainMeterSelection, inventory)
         : reportAreaPowerSource(area, inventory)),
       ...readPriceSections(host, capturedAtMs),
-      readHomeyDevicesSection(host, request.subject, inventory, capturedAtMs),
-      readSection(INSTALLED_APP_VERSIONS_TITLE, () => (
-        installedVersions ? reportInstalledAppVersions(installedVersions) : null
-      )),
+      readHomeyDevicesSection(host, request.subject, inventory, capturedAtMs, priceSettings),
+      installedApps,
       ...appMemory,
     ];
     return {

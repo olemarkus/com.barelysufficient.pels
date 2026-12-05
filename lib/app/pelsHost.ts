@@ -21,7 +21,9 @@ import type {
 } from '../../packages/contracts/src/dailyBudgetTypes';
 import type { DeferredObjectivePlanPreviewCandidate } from '../../packages/contracts/src/deferredObjectivePlanPreview';
 import type { SettingsUiDeviceDiagnosticsPayload } from '../../packages/contracts/src/deviceDiagnosticsTypes';
-import type { PriceOptimizationSetupRead } from '../../packages/contracts/src/priceOptimizationSettings';
+import type {
+  PriceOptimizationConfigMapRead, PriceOptimizationSetupRead,
+} from '../../packages/contracts/src/priceOptimizationSettings';
 import type { SettingsUiDeviceLogPayload } from '../../packages/contracts/src/settingsUi/devices';
 import type { SettingsUiHardCapConfigurationRead } from '../../packages/contracts/src/settingsUi/power';
 import type {
@@ -101,6 +103,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   readNorwayMonthlyCapacity(): NorwayMonthlyCapacityRead;
   readPowerHistoryRecovery(): import('../../packages/contracts/src/powerHistoryRecovery').PowerHistoryRecoveryRead;
   readonly norwayCapacityChoice: NorwayCapacityChoice;
+  readPriceOptimizationSettings(): PriceOptimizationConfigMapRead;
   readPriceOptimizationSetup(): PriceOptimizationSetupRead;
   readPriceSetup(): PriceSetupRead;
   /** The export price in force, for diagnostics (`lib/price/exportPriceSetupRead.ts`). */
