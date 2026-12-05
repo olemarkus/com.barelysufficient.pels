@@ -328,7 +328,7 @@ async function maybeApplyPlanChanges(
   } catch (error) {
     host.deps.structuredLog.error({
       event: 'plan_actions_apply_failed',
-      error: normalizeError(error),
+      err: normalizeError(error),
     });
   }
   Object.assign(outcome, { applyMs: Date.now() - applyStart });

@@ -1399,7 +1399,7 @@ describe('PlanService', () => {
 
     expect(structuredLog.error).toHaveBeenCalledWith(expect.objectContaining({
       event: 'plan_updated_emit_failed',
-      error: expect.objectContaining({ message: 'boom' }),
+      err: expect.objectContaining({ message: 'boom' }),
     }));
   });
 
@@ -2564,7 +2564,7 @@ describe('PlanService', () => {
     expect(structuredLog.error).toHaveBeenCalledWith(expect.objectContaining({
       event: 'plan_operation_failed',
       message: 'Failed to rebuild plan',
-      error: expect.objectContaining({ message: 'plan exploded' }),
+      err: expect.objectContaining({ message: 'plan exploded' }),
     }));
 
     const trace = getRecentPlanRebuildTraces(1)[0];

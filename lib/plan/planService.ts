@@ -434,7 +434,7 @@ export class PlanService {
     try {
       if (!this.publishPendingTargetChanges(current) && refreshStatus) this.refreshDeviceStatus(current);
     } catch (error) {
-      this.deps.structuredLog.error({ event: 'plan_post_actuation_status_failed', error: normalizeError(error) });
+      this.deps.structuredLog.error({ event: 'plan_post_actuation_status_failed', err: normalizeError(error) });
     }
   }
 
@@ -550,7 +550,7 @@ export class PlanService {
           this.deps.structuredLog.error({
             event: 'plan_operation_failed',
             message: errorMessage,
-            error: normalizeError(error),
+            err: normalizeError(error),
           });
         });
       })
@@ -634,7 +634,7 @@ export class PlanService {
         .catch((err: unknown) => this.deps.structuredLog.error({
           event: 'plan_updated_emit_failed',
           realtimeEvent: event,
-          error: normalizeError(err),
+          err: normalizeError(err),
         }));
     }
   }
