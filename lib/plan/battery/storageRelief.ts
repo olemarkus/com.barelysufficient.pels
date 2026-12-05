@@ -60,7 +60,6 @@ import type { PhaseFootprint } from '../../../packages/planner-types/src/phaseFo
  * In capacity simulation a held battery is read as if it followed its last
  * setpoint (`simulateFollowedHolds`); its owner refuses every claim, and hands a held one back.
  */
-import type { StorageDischargeObservation } from '../../../packages/planner-types/src/storageDischarge';
 import type { MissingStorageInput, ObservedStorageInput } from '../../../packages/planner-types/src/planInputDevice';
 import {
   type StorageDecision, type StoragePlanKind, type StorageReleaseReason, type StorageReleaseIntent,
@@ -209,24 +208,6 @@ export function resolveStorageSurplusClaimants(
         } : {}),
       };
     });
-}
-
-/** Stored energy never becomes solar surplus, including an unread held discharge. */
-export function resolveStorageDischargeW(
-  observations: ReadonlyMap<string, StorageDischargeObservation>,
-  levers: Readonly<Record<string, StorageLeverState>>,
-): number {
-  let dischargeW = 0;
-  for (const [deviceId, observation] of observations) {
-    const heldW = observation.heldDischarge === 'reserved' ? -(levers[deviceId]?.setpointW ?? 0) : 0;
-    dischargeW += Math.max(observation.dischargeW, heldW);
-  }
-  // A missing reading does not prove that a held discharge (including a sale)
-  // stopped. Reserve it until observed again or its hold is released.
-  for (const [deviceId, lever] of Object.entries(levers)) {
-    if (!observations.has(deviceId)) dischargeW += Math.max(0, -lever.setpointW);
-  }
-  return dischargeW;
 }
 
 /**

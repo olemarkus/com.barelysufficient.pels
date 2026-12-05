@@ -62,8 +62,6 @@ import {
   attachStorageDecisions,
   collectAbsentStorageReleases,
   decideStorageRelief,
-  resolveStorageSurplusClaimants,
-  resolveStorageDischargeW,
   type StorageRelief,
 } from './battery/storageRelief';
 import {
@@ -77,6 +75,7 @@ import {
   runStandingPostureHolds,
   withHeldOffOnRelease,
   type PriceOptDeviceConfig,
+  resolveStorageSurplus,
 } from './planBuilderSurplus';
 import { resolveSurplusEligibility, selectSurplusCandidates, type StorageSurplusOffer } from './planSurplusAbsorb';
 import { sumBudgetExemptProjectedUsageKw, toMeteredUsageDevices } from './planUsage';
@@ -502,13 +501,9 @@ export class PlanBuilder {
     nowTs: number,
     storageDischargeObservations: DeferredDecorationInput['storageDischargeObservations'],
   ): ReadonlyMap<string, StorageSurplusOffer> {
-    const levers = this.state.storageLeverByDevice;
-    const storage = {
-      claimants: resolveStorageSurplusClaimants(context.devices, levers, power.drawKw * 1000, nowTs),
-      ...(power.headroom.kind === 'on' ? { headroomW: Math.max(0, power.headroom.kw * 1000) } : {}),
-      sampledAtMs: power.sampledAtMs,
-      dischargeW: resolveStorageDischargeW(storageDischargeObservations, levers),
-    };
+    const storage = resolveStorageSurplus(
+      context.devices, this.state.storageLeverByDevice, power, storageDischargeObservations, nowTs,
+    );
     return trackPlanStage('plan_surplus_eligibility_ms', () => resolveSurplusEligibility(
       selectSurplusCandidates(
         context.devices, this.state,

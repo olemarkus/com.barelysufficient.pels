@@ -1,6 +1,9 @@
 import type { InverterDecision } from '../planContract/inverterDecision';
 import { storageSetpointToleranceW } from '../planContract/storageDecision';
-import type { StorageRelief } from './battery/storageRelief';
+import { resolveStorageSurplusClaimants, type StorageRelief } from './battery/storageRelief';
+import { resolveStorageDischargeW } from './battery/storageDischarge';
+import type { StorageDischargeObservation } from '../../packages/planner-types/src/storageDischarge';
+import type { StorageLeverState } from './planState';
 import type { DevicePlanDevice } from './planTypes';
 /**
  * Standing-posture pass for the plan builder (PR-7): one call that (1)
@@ -30,7 +33,8 @@ import type { ReleaseHoldOutcome } from '../observer/externalOffHold';
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import type { DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import type { DeferredDecorationBundle } from '../../packages/planner-types/src/deferredDecoration';
-import { withdrawSurplusEligibility, type PriceOptDeviceConfig } from './planSurplusAbsorb';
+import { withdrawSurplusEligibility, type PriceOptDeviceConfig, type StorageSurplus } from './planSurplusAbsorb';
+import type { MeasuredPower } from './planContext';
 import { resolveSurplusHold } from './shedding/surplusHold';
 import { resolveStartPolicyHold } from './shedding/startPolicyHold';
 import { isChargeTargetHeldDevice, resolveChargeTargetHold } from './shedding/chargeTargetHold';
@@ -428,3 +432,21 @@ export function retainSolarWhileDemandSettles(
   return decisions.filter((decision) => decision.kind === 'release'
     || decision.limitW >= decision.observation.limit.value);
 }
+
+/**
+ * The home batteries as the surplus allocator reads them: each claimant's
+ * charge, the battery headroom, and their discharge, all from the one meter
+ * sample the allocator spends.
+ */
+export const resolveStorageSurplus = (
+  devices: readonly PlanInputDevice[],
+  levers: Readonly<Record<string, StorageLeverState>>,
+  power: MeasuredPower,
+  observations: ReadonlyMap<string, StorageDischargeObservation>,
+  nowTs: number,
+): StorageSurplus => ({
+  claimants: resolveStorageSurplusClaimants(devices, levers, power.drawKw * 1000, nowTs),
+  ...(power.headroom.kind === 'on' ? { headroomW: Math.max(0, power.headroom.kw * 1000) } : {}),
+  sampledAtMs: power.sampledAtMs,
+  dischargeW: resolveStorageDischargeW(observations, levers, devices, power.sampledAtMs),
+});
