@@ -21,6 +21,7 @@ import type { DeviceTransport } from '../../lib/device/deviceTransport';
 import type { HomeyFlowAction } from '../../lib/device/transport/homeyActionAccess';
 import { HOMEY_FLOW_API_KEY } from '../../lib/device/transport/homeyActionAccess';
 import { CARD_INVENTORY_RETRY_MS } from '../../lib/device/flowActionCardInventory';
+import { TransportSnapshotStore } from '../../lib/device/transport/transportSnapshotStore';
 import type { HomeyDeviceLike, Logger } from '../../lib/utils/types';
 import type { BatteryCommandKeepAlive } from '../../lib/ports/batteryControlOwner';
 
@@ -274,6 +275,18 @@ describe('home battery app actions', () => {
     const { transport, runs } = await setup([buildMarstekConnectorBatteryDevice({ id: 'venus' })], [], {
       logger, rawRead: (device) => ({ ...device, capabilitiesObj: {} }),
     });
+
+    expect(transport.readBatteryControl('venus')).toEqual({ kind: 'unobserved', cause: 'unknown' });
+    expect(unavailableWarnings()).toEqual([]);
+    expect(runs()).toEqual([]);
+  });
+
+  // At boot a battery's snapshot can stand before its first read arrives. A
+  // battery PELS has not read is not one it cannot drive: boot recovery waits.
+  it('reads a battery whose first read has not arrived as not observed, without a warning', async () => {
+    const { logger, unavailableWarnings } = warnLogger();
+    const { transport, runs } = await setup([buildMarstekConnectorBatteryDevice({ id: 'venus' })], MARSTEK_CARDS, { logger });
+    vi.spyOn(TransportSnapshotStore.prototype, 'getTrackedRawDevice').mockReturnValue(undefined);
 
     expect(transport.readBatteryControl('venus')).toEqual({ kind: 'unobserved', cause: 'unknown' });
     expect(unavailableWarnings()).toEqual([]);

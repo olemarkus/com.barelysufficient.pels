@@ -347,7 +347,9 @@ export class HomeBatteryAppActions {
 
   private resolve(deviceId: string): Resolution {
     const device = this.getBattery(deviceId);
-    if (device === undefined) return { kind: 'unavailable', reasonCode: 'battery_unread' };
+    // Its snapshot can be restored at boot before its first read: nothing
+    // about it is known yet, and it is no battery PELS cannot drive.
+    if (device === undefined) return { kind: 'unobserved', cause: 'unknown' };
     const binding = this.bindingOf(device);
     if (binding === undefined) return { kind: 'unavailable', reasonCode: 'not_app_actions' };
     // Its app is still starting (every device after a Homey restart), it is
