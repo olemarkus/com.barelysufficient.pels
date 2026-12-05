@@ -318,6 +318,8 @@ describe('support report evidence capture', () => {
       measuredPowerKw: 1.84, measuredPowerObservedAtMs: now - 5_000, lastUpdated: now - 5_000,
       // A one-phase car on a charger PELS plans on three phases.
       chargerPhaseCurrentsA: [8, 0, 0],
+      controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true },
+      binaryControl: { on: true }, evChargingState: 'plugged_in_charging',
       steppedLoadProfile: { steps: [
         { id: 'off', planningPowerW: 0, planningCurrentA: 0 },
         { id: '6a', planningPowerW: 4_140, planningCurrentA: 6 },
@@ -334,7 +336,8 @@ describe('support report evidence capture', () => {
     const report = await source(host).capture({ ...request, subject: { kind: 'app', homeId: 'main' } }, now);
     expect(values(report, 'Current EV chargers')).toEqual({ chargers: [{
       id: 'charger', name: 'Laadpaal', chargeOnSolarSurplus: true, reportedStepId: '8a',
-      plannedWattsPerAmp: 690, measuredPowerKw: 1.84, phaseCurrentsA: [8, 0, 0],
+      plannedWattsPerAmp: 690, builtInControl: true, switchOn: true, evChargingState: 'plugged_in_charging',
+      measuredPowerKw: 1.84, phaseCurrentsA: [8, 0, 0],
     }] });
   });
 
