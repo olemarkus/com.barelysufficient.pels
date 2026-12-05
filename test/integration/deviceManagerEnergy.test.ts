@@ -676,9 +676,8 @@ describe('hasWarmSnapshot — proof that the SDK listed devices', () => {
     // but not once the owner set the settings to 0: that relay has no reading.
     rawDevices.mockResolvedValue([relay(0, 0)]);
     await transport.refreshSnapshot({ includeLivePower: false, meterDeviceIds: [] });
-    const unmetered = transport.getSnapshot()[0];
-    expect(unmetered?.measuredPowerKw).toBeUndefined();
-    expect(unmetered?.powerCapable).toBe(false);
+    const [unmetered] = transport.getSnapshot();
+    expect(unmetered).toMatchObject({ measuredPowerKw: undefined, powerCapable: false });
   });
 
   it('goes cold again once an empty-read streak commits []', async () => {
