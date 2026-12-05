@@ -97,7 +97,7 @@ import {
   type StorageReleaseIntent,
 } from '../planContract/storageDecision';
 import { normalizeError } from '../utils/errorUtils';
-import { afterFailedSend, afterLandedSend, NO_FAILED_SEND, type FailedSendRetry } from './batteryCommandRetry';
+import { afterFailedSend, isKeepAlive, NO_FAILED_SEND, sendRetry, type FailedSendRetry } from './batteryCommandRetry';
 
 const logger = getLogger('executor/battery');
 const emitBatteryDebug = getDebugEmitter('executor/battery', 'plan');
@@ -430,7 +430,7 @@ export class BatteryExecutor {
   ): Promise<boolean> {
     const power = this.readBatteryPower(device.id);
     if (power === undefined) return false;
-    const keepAlive = this.commands.get(device.id)?.setpointW === decision.setpointW;
+    const keepAlive = isKeepAlive(this.commands.get(device.id), decision.setpointW);
     try {
       const outcome = await this.owner.dispatchSetpoint(device.id, async (controlBinding) => {
         const baseline = this.readBatteryPower(device.id);
@@ -446,8 +446,8 @@ export class BatteryExecutor {
           return { kind: sent.reason, errorMessage: sent.errorMessage };
         }
         if (!sent.requested || sent.kind !== 'storage_power') return 'skipped';
-        const prior = this.commands.get(device.id);
-        if (prior) this.commands.set(device.id, afterLandedSend(prior, sent.requestedSetpointW, sentAtMs, baseline));
+        const record = this.commands.get(device.id);
+        if (record) this.commands.set(device.id, { ...record, setpointW: sent.requestedSetpointW, ...NO_FAILED_SEND });
         return sent.requestedSetpointW;
       });
       if (outcome.status === 'refused') {
@@ -550,7 +550,7 @@ export class BatteryExecutor {
       keepAliveDueAtMs: nextKeepAliveAtMs(keepAlive, nowMs),
       unansweredSinceMs: unanswered?.phase.kind === 'pending' && !hasSetpointProgress(unanswered, power)
         ? unanswered.unansweredSinceMs : nowMs,
-      ...NO_FAILED_SEND,
+      ...sendRetry(unanswered, decision.setpointW),
       startSignedW: power.signedW,
       heldSetpointW: null,
       phase: {
