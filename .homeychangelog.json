@@ -949,5 +949,8 @@
   },
   "3.54.2": {
     "en": "A home battery PELS controls now covers your home's use from the power meter and the power PELS last asked of it, so a battery that reports its own power only now and then no longer holds back while it waits for its next report.\n\nA reading a device sends in a broken or unreadable form is now left out until the device sends a valid one, instead of PELS keeping its previous value."
+  },
+  "3.54.3": {
+    "en": "Home batteries that take a while to answer now get the time they need: another battery no longer covers the same import while one is still responding, a battery no longer charges from the grid at night because its own charge looked like solar, and a battery app that times out gets the command again. Several batteries follow the meter faster, a battery stays held through a restart, and one that delivers less than asked keeps running at what it delivers. An EV smart task waiting for its car to be plugged in no longer pauses the battery plan.\n\nA heater on a smart task whose thermostat has cut out is no longer switched on and off again within the hour. The charging setup page opens without rescanning your Flows, and turning on built-in control now waits until PELS can read them."
   }
 }
