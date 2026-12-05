@@ -278,11 +278,10 @@ Cards, device detail, and activity logs consume the same presentation:
 | **Manual** | The device is managed but PELS has neither power-limit control nor a driven temperature target for it right now. A mode-only thermostat keeps its factual Running/Idle/Off state. A native on/off device awaiting Homey Energy setup first shows `Set “Energy used when on” in this device’s Advanced settings in Homey`. Otherwise, without the owner's grant (Power-limit control, or "Only PELS starts this device") the reason line is `Power-limit control is off`: it names the owner's setting and asks for nothing, because a device left unlimited on purpose (a fridge, a PC) is fine as it is. With the grant but no power reading it reads `No power reading from this device`. Any other Manual card has no reason line, rather than name a setting the owner has turned on. |
 | **Unavailable** | PELS does not currently trust the device state enough to plan with it. A device Homey reports unavailable reads `Homey reports this device unavailable`; an integration that explains its own (a Tesla) keeps its line. |
 
-A vehicle adapter's confirmed unplugged or completed charging session is an
-exception: the card reads **Idle** with `Unplugged` or `Not charging`, even if
-the vehicle's charging switch is off. PELS still refuses control of that
-session. The card shows no old hold reason, level rail, or expected charging
-power. Physical device unavailability takes precedence in the adapter and
+A confirmed unplugged or completed Tesla charging session reads **Idle** with
+`The car is unplugged` or `The car finished charging` as the reason. The reason
+stays visible after PELS rebuilds the plan without control of that session.
+The card omits the previous hold reason, level rail, and expected charging power. Physical device unavailability takes precedence in the adapter and
 does not qualify for this exception. A confirmed no-power session reads
 **Idle** with `The charger is not supplying power`. A Tesla Homey still reports
 but PELS cannot place in a home session reads **Idle** (not charging, such as

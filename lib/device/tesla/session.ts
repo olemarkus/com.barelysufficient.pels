@@ -182,8 +182,7 @@ export class TeslaChargingSession implements DeviceAdapterSession {
     }
     const state = battery.capabilitiesObj.charging_state?.value;
     switch (state) {
-      case 'Disconnected':
-        return { kind: 'idle', factText: resolveEvChargingStateLabel('plugged_out'), reasonText: null };
+      case 'Disconnected': return idle(null, 'The car is unplugged');
       case 'Complete': return idle(resolveEvChargingStateLabel('plugged_in'), 'The car finished charging');
       case 'NoPower': return idle(null, 'The charger is not supplying power');
       default: break;

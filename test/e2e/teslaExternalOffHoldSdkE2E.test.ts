@@ -138,6 +138,22 @@ describe('Tesla charging at the Homey boundary', () => {
     },
   );
 
+  it.each([
+    ['Complete', 'The car finished charging'],
+    ['Disconnected', 'The car is unplugged'],
+  ])('keeps the reason visible after the plan rebuilds for %s', async (state, reason) => {
+    const { battery, readBattery, setHomePower } = await startApp();
+    reportStop(battery, state);
+    setHomePower(500);
+    await vi.advanceTimersByTimeAsync(90_000);
+
+    expect(await readBattery()).toMatchObject({
+      available: false,
+      controllable: false,
+      status: { kind: 'idle', reason: { text: reason } },
+    });
+  });
+
   it('does not use a Stopped report from before the latest charging ON', async () => {
     const { battery } = await startApp();
     battery.setActualCapabilityValue('charging_state', 'Stopped', { emitCapabilityEvent: true });
