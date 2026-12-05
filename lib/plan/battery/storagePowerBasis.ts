@@ -103,7 +103,11 @@ export const meterStoragePowerW = (storage: ObservedStorageInput, sampledAtMs: n
  * the same again: nothing else waits on a request it is not taking. Any other
  * setpoint is a new request, and is expected to land.
  */
-export const expectedStoragePowerW = (storage: ObservedStorageInput, setpointW: number, sampledAtMs: number): number => {
+export const expectedStoragePowerW = (
+  storage: ObservedStorageInput,
+  setpointW: number,
+  sampledAtMs: number,
+): number => {
   const { sent } = storage;
   if (sent.kind === 'none' || !isStorageSetpointAnswered(storage, sampledAtMs)) return setpointW;
   const notTaken = Math.abs(storage.signedPowerW - sent.setpointW)
