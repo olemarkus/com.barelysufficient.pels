@@ -9,7 +9,7 @@ Use a virtual device when a device's Homey app offers custom on/off commands, bu
 
 The physical socket stays powered. PELS manages the virtual device, and your Flows send the real device's commands.
 
-If the device has a normal Homey on/off switch and a metering socket measures it, you do not need a virtual device: choose the socket as its **Power source** under **External sensors** on its device page ([Measure a device with a metering socket](/configuration#metering-socket)).
+If the device has a normal Homey on/off switch and a metering socket measures it, you do not need a virtual device: choose the socket as its **Power source** under **Power** on its device page ([Measure a device with a metering socket](/configuration#metering-socket)).
 
 ## What You Need
 
@@ -48,7 +48,7 @@ Keep command Flows in one direction: virtual switch to real device. Do not copy 
 1. Set the virtual switch to its intended starting state. Turning it on also sends your On command.
 2. In PELS, open **Devices**, select **Refresh devices**, and enable **Managed by PELS** for the virtual device.
 3. Enable **Power-limit control**, with **Turn off** as the limiting action.
-4. Under **Setup**, set **Power when running** to the device's rated running draw in watts. For a device rated up to **2200 W**, enter **2200**.
+4. Run the appliance once. PELS learns its running draw from the watts the virtual device reports; until then, its **Power** section says **PELS is learning this device's running power**.
 
 Leave the real device and its metering socket **unmanaged**. None of these Flows should switch the physical socket. The virtual device is not PELS's whole-home meter; keep your existing household meter selection.
 

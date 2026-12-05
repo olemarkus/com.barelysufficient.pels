@@ -89,7 +89,7 @@ A charger whose **Automatic** model uses power levels in watts from its own sett
 
 If you have solar and PELS can see your export, you can have the charger follow the sun instead of running to your peak demand target. In the charger's device page, turn on **Charge on solar surplus**.
 
-PELS then picks the charging current your export covers and adjusts it as the sun changes. The default minimum is **6 A** — about 1.4 kW on one phase, 4.1 kW on three. If the active car or charger range has a higher minimum, surplus must cover that level. When it cannot, PELS falls back to the same **Power limiting** choice it uses for your peak demand target: charging is turned off, or lowered to the step you picked and topped up from the grid.
+PELS then picks the charging current your export covers and adjusts it as the sun changes. The default minimum is **6 A** — about 1.4 kW on one phase, 4.1 kW on three. If the active car or charger range has a higher minimum, surplus must cover that level. When it cannot, PELS falls back to the same **Power** choice it uses for your peak demand target: charging is turned off, or lowered to the step you picked and topped up from the grid.
 
 Turn on **Charge from the grid when the panels stop**, under **Charge on solar surplus**, to charge a car that is plugged in after the sun has gone. While your panels produce, the charger follows the surplus as above. Once they stop producing, PELS charges as it does any managed charger, within your power limits, priorities and smart tasks. When production returns, the charger goes back to following the surplus. PELS waits about ten minutes of near-zero production before it counts the panels as stopped, so a passing cloud at dusk does not switch charging on and off. PELS reads the production from your solar panels or inverter in Homey; a home that shows solar only through its meter's export keeps waiting for surplus.
 
@@ -177,7 +177,7 @@ With the community **Peblar EV Charger** integration, open the charger's
 Before enabling it, select the house phase used for single-phase charging and
 confirm that the installation has a 400 V three-phase supply with neutral and
 that the charger and car support phase switching. This uses the same electrical
-connection setting shown under **Power limiting**.
+connection setting shown under **Power**.
 
 PELS lowers charging current before changing phases and keeps room for the
 transition. It waits for independent power readings rather than treating the
