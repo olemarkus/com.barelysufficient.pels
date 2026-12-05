@@ -167,9 +167,13 @@ function resolveStart(hour: TimedRunHour): CapacityTimedRun {
   const projectedBaseKw = input.drawKw + outstandingRestoreKw;
   // The house must still fit once the timed device is switched off again.
   if (projectedBaseKw > input.paceKw) return { kind: 'none' };
-  // Only the device restore would start first, so the room goes to it.
+  // Only the device restore would start first, so the room goes to it. A relay
+  // a smart task runs on available power is not one: restore starts it after
+  // every ordinary candidate, and only on room for its full draw, because it
+  // stays on only while that draw fits. A run ends once its device is not
+  // drawing, so such a relay would be started and switched off again.
   const heldOff = input.devices.filter((device) => (
-    isCommandable(device) && !device.waitingForTaskPlan
+    isCommandable(device) && !device.waitingForTaskPlan && device.usesAvailablePower !== true
       && input.heldOffIds.has(device.id) && !input.forceShedIds.has(device.id)
   ));
   const device = pickHighestPriority(heldOff);
