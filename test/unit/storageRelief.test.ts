@@ -768,16 +768,17 @@ describe('storage discharge kept out of the surplus pool', () => {
   const observations = projectStorageDischargeObservations([partialDouble<DeviceSurfaces>({
     id: 'battery', available: true, managed: true, batteryPower: { signedW: 0, observedAtMs: NOW - 60_000 },
   })]);
-  const discharging = battery({
-    claimHeld: true, observedAtMs: NOW - 60_000, sent: { kind: 'sent', setpointW: -2500, sentAtMs: NOW - 30_000 },
-  });
+  const sentDischarge = {
+    claimHeld: true, observedAtMs: NOW - 60_000, sent: { kind: 'sent' as const, setpointW: -2500, sentAtMs: NOW - 30_000 },
+  };
+  const discharging = battery(sentDischarge);
 
   it('counts the discharge PELS sent while the battery has not reported it', () => {
     expect(resolveStorageDischargeW(observations, {}, [discharging], NOW)).toBe(2500);
   });
 
   it('counts the battery report once it is dated after the response wait', () => {
-    const reported = battery({ ...discharging.storage, signedPowerW: -800, observedAtMs: NOW - 5_000 });
+    const reported = battery({ ...sentDischarge, signedPowerW: -800, observedAtMs: NOW - 5_000 });
     expect(resolveStorageDischargeW(observations, {}, [reported], NOW)).toBe(800);
   });
 });
