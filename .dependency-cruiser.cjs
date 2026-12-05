@@ -356,10 +356,11 @@ module.exports = {
       comment: 'lib/battery owns home-battery control policy: the per-battery opt-out, the durable claim '
         + 'record and the hand-back. It is a leaf domain: the write seam (the injected actuator), the '
         + 'observer record and the settings store all arrive as ports from setup wiring, so it imports '
-        + 'only lib/ports, lib/utils, lib/logging and the shared packages.',
+        + 'only lib/ports, lib/utils, lib/logging, the shared packages and the neutral storage-setpoint '
+        + 'contract (lib/planContract/storageDecision: when a setpoint is reached, the same request).',
       severity: 'error',
       from: { path: '^lib/battery/' },
-      to: { path: '^lib/', pathNot: '^lib/(battery|ports|utils|logging)/' },
+      to: { path: '^lib/', pathNot: '^lib/((battery|ports|utils|logging)/|planContract/storageDecision\\.ts$)' },
     },
     {
       name: 'no-plan-to-battery',
