@@ -110,10 +110,11 @@ const plannedWattsPerAmp = (device: SupportReportDeviceSnapshot): number | undef
  * fewer phases than PELS plans for shows here as planned watts well above the
  * draw. The activity rows hold the same draw at each change in the day.
  *
- * Each charger also states whether built-in control is on and the switch and
- * plug state PELS reads. Under built-in control a current-switch charger's
- * switch is read from its charging current, otherwise from the app's own
- * switch, which some apps clear whenever the car itself pauses.
+ * Each charger also states its control facts as the adapter holds them and the
+ * switch and plug state PELS reads. No single flag says who owns the switch or
+ * the current across integrations, so the report gives the facts the gates
+ * read: whether activation is offered and on, and whether the charging current
+ * goes through the built-in route.
  */
 export const reportEvChargers = (
   plan: DevicePlan,
@@ -133,7 +134,11 @@ export const reportEvChargers = (
           ...present('reportedStepId', device.reportedStepId),
           ...(snapshot ? {
             ...present('plannedWattsPerAmp', plannedWattsPerAmp(snapshot)),
-            ...(snapshot.controlAdapter ? { builtInControl: snapshot.controlAdapter.activationEnabled } : {}),
+            ...(snapshot.controlAdapter ? { control: {
+              activationEnabled: snapshot.controlAdapter.activationEnabled,
+              ...present('activationAvailable', snapshot.controlAdapter.activationAvailable),
+              ...present('currentControl', snapshot.controlAdapter.currentControl),
+            } } : {}),
             ...(snapshot.binaryControl ? { switchOn: snapshot.binaryControl.on } : {}),
             ...(isEvObserved(snapshot) ? { evChargingState: snapshot.evChargingState } : {}),
             ...(hasObservedMeasuredPower(snapshot) ? { measuredPowerKw: snapshot.measuredPowerKw } : {}),
