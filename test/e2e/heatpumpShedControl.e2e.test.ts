@@ -115,20 +115,25 @@ describe('Heatpump capacity control (SDK-boundary e2e)', () => {
     expect(turnedOff).toBe(false);
   });
 
-  it.each(['a saved schedule', 'a Flow'])(
-    'prepares a mode from %s on meter readings and keeps its target through the handoff', async (source) => {
+  it.each([
+    { source: 'a saved schedule', destination: 'Home' },
+    { source: 'a Flow', destination: 'Comfort' },
+  ])(
+    'prepares a mode from $source and hands off with the mode tag', async ({ source, destination }) => {
     vi.setSystemTime(Date.UTC(2026, 0, 15, 9, 59));
     const device = await buildHeatpumpDevice(17, 500);
     setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
     enableCapacity(10);
     mockHomeyInstance.settings.set('operating_mode', 'Night');
     mockHomeyInstance.settings.set('temperature_control_modes', { 'heatpump-a': 'update_mode' });
-    mockHomeyInstance.settings.set('mode_device_targets', { Night: { 'heatpump-a': 17 }, Home: { 'heatpump-a': 22 } });
+    mockHomeyInstance.settings.set('mode_device_targets', {
+      Night: { 'heatpump-a': 17 }, [destination]: { 'heatpump-a': 22 },
+    });
     if (source === 'a saved schedule') {
       mockHomeyInstance.settings.set('schedule.morning', {
         id: 'morning', name: 'Morning', enabled: true, at: '13:00',
         repeat: { type: 'once', date: '2026-01-15' }, condition: { type: 'include', modes: ['Night'] },
-        action: { type: 'mode', mode: 'Home', prepare: true },
+        action: { type: 'mode', mode: destination, prepare: true },
       });
     }
     reportHomePower(500);
@@ -137,11 +142,18 @@ describe('Heatpump capacity control (SDK-boundary e2e)', () => {
 
     const app = createApp();
     await app.onInit();
+    const { flow } = mockHomeyInstance;
+    const isPreparing = flow._conditionCardListeners.is_preparing_operating_mode;
+    const started = () => flow._triggerCardTriggers.mode_preparation_started ?? [];
+    const finished = () => flow._triggerCardTriggers.mode_preparation_finished ?? [];
     if (source === 'a Flow') {
       const prepareMode = mockHomeyInstance.flow._actionCardListeners.prepare_operating_mode;
-      await expect(prepareMode({ mode: { id: 'Home', name: 'Home' }, ready_by: '13:00' })).resolves.toBe(true);
+      await expect(prepareMode({ mode: { id: destination, name: destination }, ready_by: '13:00' }))
+        .resolves.toBe(true);
     }
     await vi.advanceTimersByTimeAsync(30_000);
+    await expect(isPreparing({ mode: destination })).resolves.toBe(false);
+    expect(started()).toEqual([]);
     expect(putSpy).not.toHaveBeenCalledWith(targetPath, pelsCapabilityWrite(22));
     const unscoped = await api.ui_devices({ homey: app.homey });
     expect(unscoped.schedules).not.toHaveProperty('data.preparationPlan');
@@ -152,7 +164,7 @@ describe('Heatpump capacity control (SDK-boundary e2e)', () => {
     expect(Object.keys(initialPreview)).toEqual(['schedules']);
     expect(initialPreview.schedules).toMatchObject({
       ok: true, data: { preparationPlan: {
-        state: 'ready', currentMode: 'Night', destinationMode: 'Home',
+        state: 'ready', currentMode: 'Night', destinationMode: destination,
         devices: [{ deviceId: 'heatpump-a', fromC: 17, targetC: 22, state: 'estimated' }],
       } },
     });
@@ -160,22 +172,29 @@ describe('Heatpump capacity control (SDK-boundary e2e)', () => {
     await vi.advanceTimersByTimeAsync(90_000);
     await drainUntilCalledWith(putSpy, targetPath, pelsCapabilityWrite(22));
     expect(putSpy).toHaveBeenCalledWith(targetPath, pelsCapabilityWrite(22));
+    await expect(isPreparing({ mode: { id: destination.toLowerCase() } })).resolves.toBe(true);
+    await expect(isPreparing({ mode: 'Night' })).resolves.toBe(false);
+    expect(started()).toEqual([{ tokens: { mode: destination }, state: {} }]);
+    expect(finished()).toEqual([]);
     expect(mockHomeyInstance.settings.get('operating_mode')).toBe('Night');
     expect((await preview()).schedules).toMatchObject({
       ok: true, data: { preparationPlan: { devices: [{ deviceId: 'heatpump-a', state: 'preparing' }] } },
     });
     const reason = () => app.planService?.getLatestPlanSnapshotForUi()?.devices
       ?.find((candidate) => candidate.id === 'heatpump-a')?.status.reason?.text;
-    expect(reason()).toBe('Getting ready for Home at 13:00');
+    expect(reason()).toBe(`Getting ready for ${destination} at 13:00`);
     expect(mockHomeyInstance.settings.get('mode_device_targets')).toEqual({
-      Night: { 'heatpump-a': 17 }, Home: { 'heatpump-a': 22 },
+      Night: { 'heatpump-a': 17 }, [destination]: { 'heatpump-a': 22 },
     });
     putSpy.mockClear();
 
     vi.setSystemTime(Date.UTC(2026, 0, 15, 11, 59, 55));
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(mockHomeyInstance.settings.get('operating_mode')).toBe('Home');
-    expect(reason()).not.toBe('Getting ready for Home at 13:00');
+    expect(mockHomeyInstance.settings.get('operating_mode')).toBe(destination);
+    await expect(isPreparing({ mode: destination })).resolves.toBe(false);
+    expect(started()).toHaveLength(1);
+    expect(finished()).toEqual([{ tokens: { mode: destination }, state: {} }]);
+    expect(reason()).not.toBe(`Getting ready for ${destination} at 13:00`);
     expect(putSpy).not.toHaveBeenCalledWith(targetPath, pelsCapabilityWrite(17));
     expect(app.readSchedules()).toMatchObject({
       ok: true, data: { entries: [{ lastResult: 'Mode changed. The device was below its target.' }] },

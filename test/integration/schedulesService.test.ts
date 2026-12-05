@@ -37,6 +37,7 @@ const fixture = () => {
   const values = new Map<string, unknown>();
   const receipts = new Map<string, ScheduleReceipt>();
   const execute = vi.fn(async (_schedule: Schedule, _at: number) => {});
+  const preparationFinished = vi.fn();
   const port: ScheduleRuntimePort = {
     settings: {
       get: (key) => values.get(key), getKeys: () => [...values.keys()],
@@ -50,10 +51,11 @@ const fixture = () => {
     },
     getNowMs: () => now, listModes: () => ['Home', 'Night'], resolveModeName: (value) => value,
     currentMode: () => mode,
-    listTaskDevices: () => [], execute, previewPreparation: () => [], preparationResult: () => '',
+    listTaskDevices: () => [], execute, previewPreparation: () => [],
+    isPreparationStarted: () => false, preparationResult: () => '', preparationFinished,
   };
   const create = () => { const service = new ScheduleService(port); services.push(service); return service; };
-  return { port, values, receipts, execute, create,
+  return { port, values, receipts, execute, create, preparationFinished,
     setNow: (value: string) => { now = Date.parse(value); }, setMode: (value: string) => { mode = value; } };
 };
 
@@ -217,6 +219,7 @@ describe('schedule owner', () => {
   it('keeps preparation through a late tick and records readiness with the scheduled change', async () => {
     const f = fixture();
     f.values.set('schedule.morning', { ...modeSchedule(), action: { type: 'mode', mode: 'Home', prepare: true } });
+    f.port.isPreparationStarted = () => true;
     f.port.preparationResult = (occurrence) => {
       expect(occurrence).toEqual(service.readModePreparation());
       expect(f.port.currentMode()).toBe('Night');
@@ -231,6 +234,31 @@ describe('schedule owner', () => {
     await service.tick();
     expect(service.readModePreparation()).toBeUndefined();
     expect(service.read().entries[0]?.lastResult).toBe('Mode changed. 1 of 2 devices were ready.');
+  });
+
+  it.each([
+    { started: true, succeeds: true, readinessFails: false, expected: 1 },
+    { started: true, succeeds: true, readinessFails: true, expected: 1 },
+    { started: false, succeeds: true, readinessFails: false, expected: 0 },
+    { started: true, succeeds: false, readinessFails: false, expected: 0 },
+  ])('publishes $expected finish events for %j', async (scenario) => {
+    const f = fixture();
+    f.values.set('schedule.morning', { ...modeSchedule(), action: { type: 'mode', mode: 'Home', prepare: true } });
+    f.port.isPreparationStarted = () => scenario.started;
+    if (scenario.readinessFails) {
+      f.port.preparationResult = () => { throw new Error('Readiness unavailable'); };
+    }
+    if (!scenario.succeeds) f.execute.mockRejectedValue(new Error('Could not change mode'));
+    const service = f.create();
+    service.start();
+    f.setNow('2026-10-28T09:00:10Z');
+    await service.tick();
+    await service.tick();
+
+    expect(f.preparationFinished).toHaveBeenCalledTimes(scenario.expected);
+    if (scenario.expected) {
+      expect(f.preparationFinished).toHaveBeenCalledWith(expect.objectContaining({ scheduleId: 'morning', mode: 'Home' }));
+    }
   });
 
   it('estimates only on request, before the preparation window and behind the same schedule barrier', () => {

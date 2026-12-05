@@ -9,7 +9,8 @@ import {
 import { setpointAddsDemand } from './setpointDemand';
 
 import {
-  MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationOccurrence, type ModePreparationRead,
+  MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationOccurrence,
+  type ModePreparationRead, type NotifyModePreparation,
 } from '../ports/modePreparation';
 
 const isTemperatureDevice = (device: PlanInputDevice): device is PlanInputDevice & TemperaturePlanInputKind => (
@@ -43,7 +44,10 @@ type PreparationWindow = {
 
 export class ModePreparationResolver {
   private window: PreparationWindow | undefined;
-  constructor(private readonly reads: ModePreparationReads) {}
+  constructor(
+    private readonly reads: ModePreparationReads,
+    private readonly onStarted: NotifyModePreparation,
+  ) {}
 
   getPreparedModeTargets = (devices: readonly PlanInputDevice[]): ReadonlyMap<string, PreparedModeTarget> => {
     const occurrence = this.reads.occurrence();
@@ -60,26 +64,48 @@ export class ModePreparationResolver {
     const window = this.activeWindow(occurrence, currentMode)
       ?? { occurrence, currentMode, started: new Map<string, 'open' | 'none'>() };
     const prepared = this.resolve(devices, window);
+    const starting = window.started.size === 0 && prepared.size > 0;
     for (const deviceId of prepared.keys()) window.started.set(deviceId, 'none');
     this.window = window;
+    // This tracks planned preparation, including in Simulation mode. A new
+    // window can start after the occurrence or current mode changes, or after a reset.
+    if (starting) this.onStarted(occurrence);
     return prepared;
   };
 
   readPreparedTemperatureC = (deviceId: string): number | null => {
-    const window = this.window;
-    if (!window?.started.has(deviceId)) return null;
+    if (!this.window?.started.has(deviceId)) return null;
+    const window = this.readLiveWindow();
+    return window ? this.readStartedDeviceTarget(deviceId, window, this.reads.modeTargets()) : null;
+  };
+
+  /** Check the started heaters against current eligibility, refreshing accepted Smart task states. */
+  isPreparingMode = (mode: string): boolean => {
+    const window = this.readLiveWindow();
+    if (!window || window.occurrence.mode.toLowerCase() !== mode.toLowerCase()) return false;
+    const targets = this.reads.modeTargets();
+    for (const deviceId of window.started.keys()) {
+      if (this.readStartedDeviceTarget(deviceId, window, targets) !== null) return true;
+    }
+    return false;
+  };
+
+  private readLiveWindow(): PreparationWindow | undefined {
+    if (!this.window?.started.size) return undefined;
     const read = this.reads.occurrence();
     const occurrence = read === 'unavailable' ? this.lastUsableWindow()?.occurrence : read;
-    const current = this.reads.currentMode();
-    if (!occurrence || !this.activeWindow(occurrence, current)) return null;
+    return occurrence && this.activeWindow(occurrence, this.reads.currentMode());
+  }
+
+  private readStartedDeviceTarget(
+    deviceId: string, window: PreparationWindow, targets: ReturnType<ModePreparationReads['modeTargets']>,
+  ): number | null {
     const device = this.reads.readDevice(deviceId);
     if (!device) return null;
-    const targets = this.reads.modeTargets();
     return this.eligibleTemperatures(
-      device, targets[current]?.[deviceId], targets[occurrence.mode]?.[deviceId], window.started,
-    )
-      ?.targetC ?? null;
-  };
+      device, targets[window.currentMode]?.[deviceId], targets[window.occurrence.mode]?.[deviceId], window.started,
+    )?.targetC ?? null;
+  }
 
   /** Estimate the next occurrence without marking a device as having started. */
   preview = (occurrence: ModePreparationOccurrence): ModePreparationPlanDevice[] => {
@@ -168,6 +194,10 @@ export class ModePreparationResolver {
     if (task !== 'unavailable' && started?.has(deviceId)) started.set(deviceId, task);
     return state === 'open' ? 'smart_task' : state;
   }
+
+  startedFor = (occurrence: ModePreparationOccurrence): boolean => (
+    (this.activeWindow(occurrence, this.reads.currentMode())?.started.size ?? 0) > 0
+  );
 
   result(devices: readonly PlanInputDevice[], occurrence: ModePreparationOccurrence): string {
     const window = this.activeWindow(occurrence, this.reads.currentMode());

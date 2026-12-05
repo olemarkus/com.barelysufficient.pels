@@ -1,0 +1,20 @@
+{
+  "title": {
+    "en": "Mode preparation started"
+  },
+  "hint": {
+    "en": "Runs when PELS first plans to use the destination mode's temperature early for a heater in Main."
+  },
+  "tokens": [
+    {
+      "name": "mode",
+      "type": "string",
+      "title": {
+        "en": "Operating mode"
+      },
+      "example": {
+        "en": "Home"
+      }
+    }
+  ]
+}

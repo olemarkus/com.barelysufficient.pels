@@ -15,12 +15,13 @@ import type { SettingsPort } from '../ports/homeyRuntime';
 import { getLogger } from '../logging/logger';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import type { TimerRegistry } from '../utils/timerRegistry';
-import { currentResultWording, formatScheduleTime, occurrenceLabel } from './scheduleDisplay';
+import { currentResultWording, formatScheduleTime, occurrenceLabel, scheduleSuccessResult } from './scheduleDisplay';
 import { ScheduleSkip } from './scheduleSkip';
 import type { ScheduleReceipt, ScheduleReceiptStore } from './scheduleReceipts';
 import { dueScheduleOccurrence, nextScheduleOccurrence, scheduleInstant } from './scheduleTime';
 import {
-  MAX_MODE_PREPARATION_LEAD_MS, type ModePreparationOccurrence, type ModePreparationRead,
+  MAX_MODE_PREPARATION_LEAD_MS, type ModePreparationOccurrence,
+  type ModePreparationRead, type NotifyModePreparation,
 } from '../ports/modePreparation';
 
 export const SCHEDULE_PREFIX = 'schedule.';
@@ -42,10 +43,6 @@ const PAUSED_REASONS: Record<Schedule['action']['type'], string> = {
   task: 'Scheduled Smart tasks for this device are off',
   override: 'Scheduled overrides for this device are off',
 };
-const SUCCESS_RESULTS: Record<Schedule['action']['type'], string> = {
-  mode: 'Mode changed.', task: 'Smart task created.', override: 'Override started.',
-};
-
 /** One catalog generation for a complete settings projection. */
 type ScheduleCatalog = { modes: string[]; taskDevices: SettingsUiSmartTaskDevicesResponse };
 
@@ -62,7 +59,9 @@ export type ScheduleRuntimePort = {
   listTaskDevices(): SmartTaskCandidateDevice[];
   execute(schedule: Schedule, scheduledAtMs: number): Promise<void>;
   previewPreparation(occurrence: ModePreparationOccurrence): ModePreparationPlanDevice[];
+  isPreparationStarted(occurrence: ModePreparationOccurrence): boolean;
   preparationResult(occurrence: ModePreparationOccurrence): string;
+  preparationFinished: NotifyModePreparation;
 };
 
 type ModeSchedule = Schedule & { action: Extract<Schedule['action'], { type: 'mode' }> };
@@ -476,7 +475,7 @@ export class ScheduleService {
     );
     if (!occurrence) return;
     const lastResult = this.skipResult(schedule, occurrence.key.slice(0, 10));
-    const preparation = lastResult ? '' : this.preparationResult(schedule, occurrence.atMs);
+    const preparation = lastResult ? undefined : this.capturePreparation(schedule, occurrence.atMs);
     const consumed = {
       localOccurrence: occurrence.key, consumedAtMs: now, lastResult: lastResult || 'Trigger recorded.',
     };
@@ -484,8 +483,15 @@ export class ScheduleService {
     this.port.receipts.write(schedule.id, consumed);
     this.preparationReceipts.delete(schedule.id);
     if (lastResult) return;
-    const result = await this.execute(schedule, occurrence.atMs, preparation);
-    this.finalize(schedule, consumed, result);
+    try {
+      await this.port.execute(schedule, occurrence.atMs);
+    } catch (error) {
+      this.finalize(schedule, consumed, this.failureResult(schedule, error));
+      return;
+    }
+    logger.info({ event: 'schedule_triggered', scheduleId: schedule.id, scheduledAtMs: occurrence.atMs });
+    this.finalize(schedule, consumed, scheduleSuccessResult(schedule.action.type, preparation?.readiness ?? ''));
+    if (preparation) this.port.preparationFinished(preparation.occurrence);
   }
 
   private finalize(schedule: Schedule, consumed: ScheduleReceipt, result: string): void {
@@ -525,24 +531,19 @@ export class ScheduleService {
     return matches ? '' : 'Skipped because the current mode did not match the schedule condition.';
   }
 
-  private preparationResult(schedule: Schedule, atMs: number): string {
-    if (!isModeSchedule(schedule) || !schedule.action.prepare) return '';
+  private capturePreparation(
+    schedule: Schedule, atMs: number,
+  ): { occurrence: ModePreparationOccurrence; readiness: string } | undefined {
+    if (!isModeSchedule(schedule) || !schedule.action.prepare) return undefined;
+    let started: ModePreparationOccurrence | undefined;
     try {
-      return this.port.preparationResult(this.preparationOccurrence(schedule, atMs));
+      const occurrence = this.preparationOccurrence(schedule, atMs);
+      if (!this.port.isPreparationStarted(occurrence)) return undefined;
+      started = occurrence;
+      return { occurrence, readiness: this.port.preparationResult(occurrence) };
     } catch (error) {
       logger.error({ event: 'schedule_preparation_result_unavailable', scheduleId: schedule.id, err: error });
-      return '';
-    }
-  }
-
-  private async execute(schedule: Schedule, atMs: number, preparation: string): Promise<string> {
-    try {
-      await this.port.execute(schedule, atMs);
-      logger.info({ event: 'schedule_triggered', scheduleId: schedule.id, scheduledAtMs: atMs });
-      const result = SUCCESS_RESULTS[schedule.action.type];
-      return preparation ? `${result} ${preparation}` : result;
-    } catch (error) {
-      return this.failureResult(schedule, error);
+      return started && { occurrence: started, readiness: '' };
     }
   }
 

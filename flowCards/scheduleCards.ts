@@ -1,5 +1,7 @@
 import type { ScheduleService } from '../lib/schedules/scheduleService';
-import type { FlowAutocompleteResult, FlowHomeyLike } from '../lib/utils/types';
+import { getLogger } from '../lib/logging/logger';
+import type { ModePreparationOccurrence } from '../lib/ports/modePreparation';
+import type { FlowAutocompleteResult, FlowHomeyLike, FlowManagerLike } from '../lib/utils/types';
 import type { Schedule } from '../packages/contracts/src/schedules';
 import type {
   SettingsUiSmartTaskDevicesResponse, SmartTaskCandidateDevice,
@@ -11,6 +13,23 @@ import { deadlineLabels } from '../packages/shared-domain/src/smartTaskCopy/dead
 
 type ScheduleCardsOwner = Pick<ScheduleService, 'definitions' | 'lookup' | 'write' | 'listModes' | 'prepareModeBy'>;
 type ScheduleOption = FlowAutocompleteResult & { description: string };
+
+const PREPARATION_TRIGGER_IDS = {
+  started: 'mode_preparation_started',
+  finished: 'mode_preparation_finished',
+} as const;
+
+export function emitModePreparationFlow(
+  flow: FlowManagerLike, transition: keyof typeof PREPARATION_TRIGGER_IDS, occurrence: ModePreparationOccurrence,
+): void {
+  const publish = async () => {
+    const card = flow.getTriggerCard(PREPARATION_TRIGGER_IDS[transition]);
+    await card.trigger?.({ mode: occurrence.mode });
+  };
+  void publish().catch((err: unknown) => getLogger('flow/mode-preparation').warn({
+    event: 'mode_preparation_flow_trigger_failed', transition, mode: occurrence.mode, err,
+  }));
+}
 
 function selectedSchedule(owner: ScheduleCardsOwner, args: unknown): Schedule {
   const id = readFlowStringArg(args, 'schedule');
@@ -35,6 +54,8 @@ export function registerScheduleFlowCards(
   homey: FlowHomeyLike,
   schedules: ScheduleCardsOwner,
   getTaskDevices: () => readonly SmartTaskCandidateDevice[],
+  resolveModeName: (mode: string) => string,
+  isPreparingMode: (mode: string) => boolean,
 ): void {
   const taskDeviceLabels = (): SettingsUiSmartTaskDevicesResponse => {
     try { return { state: 'ready', devices: [...getTaskDevices()] }; } catch { return { state: 'unavailable' }; }
@@ -93,15 +114,25 @@ export function registerScheduleFlowCards(
     });
   }
 
-  const prepareMode = homey.flow.getActionCard('prepare_operating_mode');
-  prepareMode.registerArgumentAutocompleteListener('mode', async (query: string) => (
+  const modeOptions = async (query: string): Promise<FlowAutocompleteResult[]> => (
     getModeOptions(schedules.listModes(), query)
-  ));
+  );
+
+  const prepareMode = homey.flow.getActionCard('prepare_operating_mode');
+  prepareMode.registerArgumentAutocompleteListener('mode', modeOptions);
   prepareMode.registerRunListener(async (args: unknown) => {
     const mode = readFlowStringArg(args, 'mode');
     if (!mode) throw new Error('Select a mode.');
     schedules.prepareModeBy(mode, validateReadyBy(readFlowRawArg(args, 'ready_by')));
     return true;
+  });
+
+  const preparingMode = homey.flow.getConditionCard('is_preparing_operating_mode');
+  preparingMode.registerArgumentAutocompleteListener('mode', modeOptions);
+  preparingMode.registerRunListener(async (args: unknown) => {
+    const mode = readFlowStringArg(args, 'mode');
+    if (!mode) throw new Error('Select a mode.');
+    return isPreparingMode(resolveModeName(mode));
   });
 
   const condition = homey.flow.getConditionCard('schedule_is_enabled');

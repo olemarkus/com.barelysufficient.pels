@@ -1,3 +1,4 @@
+import type { Schedule } from '../../packages/contracts/src/schedules';
 import { scheduleInstant } from './scheduleTime';
 
 // Results stored by earlier versions read "Skipped: …" and "Could not run: …", and the
@@ -15,6 +16,15 @@ export const currentResultWording = (result: string): string => {
   if (legacy) return legacy;
   const prefix = LEGACY_RESULT_PREFIXES.find(([old]) => result.startsWith(old));
   return prefix ? `${prefix[1]}${result.slice(prefix[0].length)}` : result;
+};
+
+const SUCCESS_RESULTS: Record<Schedule['action']['type'], string> = {
+  mode: 'Mode changed.', task: 'Smart task created.', override: 'Override started.',
+};
+
+export const scheduleSuccessResult = (action: Schedule['action']['type'], readiness: string): string => {
+  const result = SUCCESS_RESULTS[action];
+  return readiness ? `${result} ${readiness}` : result;
 };
 
 export const formatScheduleTime = (atMs: number, timeZone: string): string => new Intl.DateTimeFormat('en-GB', {

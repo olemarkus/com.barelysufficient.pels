@@ -1,3 +1,4 @@
+import { emitModePreparationFlow } from '../../flowCards/scheduleCards';
 import { ModePreparationResolver, type ModePreparationReads } from '../../lib/thermostat/modePreparation';
 import {
   createTemperatureSetpointResolver, type TemperatureIntentReads,
@@ -70,4 +71,4 @@ export const bindModePreparationResolver = (
   canSetTemperature: (deviceId) => ctx.observedTemperatureModeUpdates.allowsLimiting(deviceId),
   temporaryTemperatureC: bindTemporaryTemperatureRead(ctx),
   hasManualTemperatureHold: (deviceId) => ctx.observedTemperatureModeUpdates.hasManualTemperatureHold(deviceId),
-});
+}, (started) => emitModePreparationFlow(ctx.homey.flow, 'started', started));

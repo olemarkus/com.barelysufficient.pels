@@ -1,0 +1,20 @@
+{
+  "title": {
+    "en": "Mode preparation finished"
+  },
+  "hint": {
+    "en": "Runs when the scheduled switch to the destination mode succeeds after preparation started."
+  },
+  "tokens": [
+    {
+      "name": "mode",
+      "type": "string",
+      "title": {
+        "en": "Operating mode"
+      },
+      "example": {
+        "en": "Home"
+      }
+    }
+  ]
+}

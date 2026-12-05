@@ -654,7 +654,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private readonly scheduleSettingsChanged = (key: string): void => { this.scheduleService?.onSettingsChanged(key); };
 
   protected startSchedules(): void {
-    const schedules = createAppSchedules(this, this.homeModeCatalog, this.modePreparation.preview,
+    const schedules = createAppSchedules(this, this.homeModeCatalog, this.modePreparation,
       (occurrence) => this.modePreparation.result(this.planService.getPlanDevices(), occurrence));
     this.scheduleService = schedules;
     for (const owner of [this.norwayMonthlyCapacity, this.powerHistoryRecovery]) owner.attach(this.homey.settings);
