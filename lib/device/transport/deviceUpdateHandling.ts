@@ -10,7 +10,7 @@
 import { stateOfChargeLevelsDiffer } from './stateOfChargeLevel';
 import { forgetWithheldDeviceUpdateValues } from './observationMerge';
 import { resolveDeviceViews } from './deviceReadContract';
-import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
+import type { DeviceControlAdapterSnapshot, TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { getDeviceId } from './managerHelpers';
@@ -138,16 +138,18 @@ function requestRemovalOfDroppedViews(
     ingest.notifications.notifyInventoryChanged();
 }
 
-function acceptRealtimeView(ingest: RealtimeIngestService, device: HomeyDeviceLike): void {
+function acceptRealtimeView(ingest: RealtimeIngestService, device: HomeyDeviceLike) {
+    const previousAdapter = ingest.reader.snapshotStore.getSnapshotByDeviceId(device.id)?.controlAdapter;
     ingest.reader.snapshotStore.updateAcceptedRawDevice(device);
     forgetWithheldDeviceUpdateValues(ingest.observationBridge.state.getObservationState(), device);
+    ingest.observeChargingDevice(device);
+    return previousAdapter;
 }
 
 /** One view's whole-device update; temperature recovery also re-admits an accepted read through it. */
 export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiveDevice: HomeyDeviceLike): void {
     const deviceId = getDeviceId(effectiveDevice);
-    acceptRealtimeView(ingest, effectiveDevice);
-    ingest.observeChargingDevice(effectiveDevice);
+    const previousAdapter = acceptRealtimeView(ingest, effectiveDevice);
     if (deviceId && !ingest.reader.shouldTrackRealtimeDeviceRead(deviceId, effectiveDevice)) {
         ingest.binaryEvidence.clearBinarySettleEvidence(deviceId);
         ingest.reader.snapshotStore.untrackRawDevice(deviceId);
@@ -239,7 +241,7 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
     if (currentSnapshot) ingest.observationBridge.dispatchReadTemperatureReport(
         previousSnapshot, currentSnapshot, observedDevice, retainedTarget, 'device_update',
     );
-    for (const event of deferredControlEvents) ingest.observationBridge.emitControlStateChanged(event);
+    flushDeferredControlChanges(ingest, deferredControlEvents, previousAdapter, currentSnapshot);
     // Car-link devices reach us only here and on the device fetch: the live
     // feed pushes `device.update` for EVERY device, while parse drops unsupported
     // classes. Passed every update, not just cars — a charger's own update is what
@@ -250,6 +252,18 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
     // the committed snapshot, so running it earlier would diff against the
     // PRE-update state and lag every charger edge by one device update.
     ingest.observationProducers.evCarLink.noteDeviceUpdate(effectiveDevice, Date.now());
+}
+
+function flushDeferredControlChanges(
+    ingest: RealtimeIngestService,
+    events: readonly ObservedControlStateChangedEvent[],
+    previous: DeviceControlAdapterSnapshot | undefined,
+    current: TransportDeviceSnapshot | null,
+): void {
+    for (const event of events) ingest.observationBridge.emitControlStateChanged(event);
+    if (current && previous?.activityOffEvidence !== current.controlAdapter?.activityOffEvidence) {
+        ingest.observationBridge.emitControlStateChanged({ deviceId: current.id, pelsEcho: false });
+    }
 }
 
 /** The facets a whole-device update can change with no capability event of their own. */

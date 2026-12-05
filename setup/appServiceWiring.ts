@@ -4,7 +4,6 @@ import type { ControlContestRecording } from '../lib/ports/controlContest';
 import type { TeardownRegistry } from '../lib/utils/teardownRegistry';
 import type Homey from 'homey';
 import type { ObservedStateEmitter } from '../lib/observer/observedStateEvents';
-import type { ObservedControlStateChangedEvent } from '../lib/ports/observedStateEvents';
 import type { ObservedHomePower } from '../lib/observer/observedHomePower';
 import type { ObservedDeviceStateProjection } from '../lib/observer/observedDeviceStateProjection';
 import { SnapshotWarmupGate } from '../lib/plan/snapshotWarmupGate';
@@ -74,7 +73,8 @@ import type { SupportReportApp } from './appInit/createSupportReports';
 import type { HeatingShadowCollector } from '../lib/diagnostics/heatingShadowCollector';
 import { installMainFreshnessEscalation, installMainMeterSilenceNotice } from './appMainFreshnessEscalation';
 import {
-  invalidateOwningHomeRebuildSuppression, syncOwningHomeLivePlanState, syncExternalOffHoldForObservation,
+  ExternalOffHoldDetection, invalidateOwningHomeRebuildSuppression, syncOwningHomeLivePlanState,
+  syncExternalOffHoldForObservation,
   observeOwningHomeDeviceEvidence,
 } from './appObservedControlStateRuntime';
 export { createHomeRuntimeRegistryForApp };
@@ -172,6 +172,7 @@ export class AppServiceWiring {
   // capacity-settings store port inside it is constructed a single time at
   // this wiring site) and shared by `initPlanRuntime`.
   private readonly mainHomeScope: MainHomeScope;
+  private readonly externalOffHoldDetection = new ExternalOffHoldDetection();
 
   constructor(private readonly deps: AppServiceWiringDeps) {
     const { ctx } = deps;
@@ -608,7 +609,9 @@ export class AppServiceWiring {
       ctx,
       observedStateEmitter,
       getHomeRuntimeRegistry: () => handles.homeRuntimeRegistry,
-      syncExternalOffHold: (event) => this.syncExternalOffHold(event),
+      syncExternalOffHold: (event) => syncExternalOffHoldForObservation(
+        ctx, event, handles.homeRuntimeRegistry, this.externalOffHoldDetection,
+      ),
       syncLivePlanState: (event) => syncOwningHomeLivePlanState(ctx, event, handles.homeRuntimeRegistry),
       observeDeviceEvidence: (deviceId) => observeOwningHomeDeviceEvidence(ctx, deviceId, handles.homeRuntimeRegistry),
       invalidateRebuildSuppression: (deviceId) => this.invalidateRebuildSuppression(deviceId),
@@ -645,15 +648,6 @@ export class AppServiceWiring {
         void forecast.refresh();
       },
     ));
-  }
-
-  // Body in `setup/appObservedControlStateRuntime.ts`; kept as a method so the
-  // emitter subscription and test seams keep their call site.
-  syncExternalOffHold(event: ObservedControlStateChangedEvent): void {
-    // Route a sub-home device through its own bundle (R7b P1#1); read per event
-    // from the app's registry handle, so it is undefined (main answers) before
-    // `initHomeRuntimeRegistry` and with no sub-homes.
-    syncExternalOffHoldForObservation(this.deps.ctx, event, this.deps.handles.homeRuntimeRegistry);
   }
 
   /**

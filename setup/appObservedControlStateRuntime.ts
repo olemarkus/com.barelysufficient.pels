@@ -2,6 +2,7 @@ import {
   syncExternalOffHoldForDevice,
   toExternalOffHoldObservedDevice,
   type ExternalOffHoldSyncDeps,
+  type ExternalOffHoldDetection,
 } from '../lib/observer/externalOffHoldDetection';
 import type { AppContext } from '../lib/app/appContext';
 import type {
@@ -52,10 +53,11 @@ export function syncExternalOffHoldForObservation(
   // command" for PELS's own write and fabricates a hold. Undefined before the
   // registry is built, and with no sub-homes: main answers.
   router: OwningHomeRouter | undefined,
+  detection?: ExternalOffHoldDetection,
 ): void {
   if (!ctx.externalOffHold) return;
   const subHomeHooks = router?.getOwningHomeRouteForDevice(event.deviceId)?.hooks;
-  syncExternalOffHoldForDevice({
+  const observation = {
     pelsEcho: event.pelsEcho,
     deps: {
       policy: ctx.externalOffHold,
@@ -67,7 +69,9 @@ export function syncExternalOffHoldForObservation(
       ctx.deviceConfiguration.get(event.deviceId),
     ),
     changes: event.changes,
-  });
+  };
+  if (detection) detection.sync(observation);
+  else syncExternalOffHoldForDevice(observation);
 }
 
 /** Bind the external-off seams to the device's owning home (main when unrouted). */
@@ -144,3 +148,5 @@ export function observeOwningHomeDeviceEvidence(
   const owner = router?.getOwningHomeRouteForDevice(deviceId)?.hooks ?? requirePlanService(ctx);
   owner.observeDeviceEvidence(deviceId);
 }
+
+export { ExternalOffHoldDetection } from '../lib/observer/externalOffHoldDetection';

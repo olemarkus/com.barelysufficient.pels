@@ -83,7 +83,7 @@ export function buildDeviceTransport(
   ctx.externalOffHold = createExternalOffHoldPolicy(ctx.homey.settings, {
     isConfigured: (id) => ctx.deviceControlSettings.isLastResortConfigured(id),
     read: () => ctx.deviceControlSettings.readConfiguredLastResortDevices(),
-  });
+  }, (id) => ctx.deviceConfiguration.get(id)?.controlAdapter);
   const observeCalibrationSnapshotMutation = createCalibrationSnapshotMutationHook(ctx.getPowerCalibrationStore());
   return new DeviceTransport(homeyApp, {
     log: ctx.log.bind(ctx),

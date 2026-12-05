@@ -1,3 +1,5 @@
+import type { DeviceControlAdapterSnapshot } from '../../contracts/src/types';
+
 /**
  * Canonical readings of a device's observed binary on/off state, so the
  * planner and executor never re-decide what an absent `binaryControl` means.
@@ -92,3 +94,8 @@ export function resolveBinaryCommandCurrentOn(
 ): boolean {
   return snapshot.binaryControl.on;
 }
+
+/** The adapter can distinguish a stop from other changes in charging activity. */
+export const supportsExternalOffHold = (adapter: DeviceControlAdapterSnapshot | undefined): boolean => (
+  adapter?.binaryAxis !== 'charging_activity' || adapter.activityOffEvidence !== undefined
+);

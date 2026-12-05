@@ -263,9 +263,6 @@ describe('device detail "Leave off until turned on again" gating', () => {
     mockSiblings();
   });
 
-  // A charger whose switch reports whether the car charges now (the Tesla app)
-  // turns off when the car pauses by itself too, so the runtime starts no hold
-  // there from an outside stop.
   const buildActivityCharger = () => buildBinaryDevice({
     id: 'charger-1',
     name: 'Car battery',
@@ -278,18 +275,24 @@ describe('device detail "Leave off until turned on again" gating', () => {
     },
   });
 
-  it('does not offer the switch for a charger that reports charging activity', async () => {
-    await openPanel({ device: buildActivityCharger() });
-    expect(row()?.hidden).toBe(true);
-  });
-
-  it('keeps an existing opt-in removable on such a charger and says what it cannot detect', async () => {
-    await openPanel({ device: buildActivityCharger(), optedIn: true });
+  it.each([false, true])('shows an unsupported charger switch disabled and off (stored opt-in %s)', async (optedIn) => {
+    await openPanel({ device: buildActivityCharger(), optedIn });
     expect(row()?.hidden).toBe(false);
-    expect(toggle()?.selected).toBe(true);
-    expect(toggle()?.disabled).toBe(false);
+    expect(toggle()?.selected).toBe(false);
+    expect(toggle()?.disabled).toBe(true);
     expect(chargingActivityHint()?.hidden).toBe(false);
     expect(powerLimitHint()?.hidden).toBe(true);
+  });
+
+  it('offers the switch when the activity adapter can distinguish a stop', async () => {
+    const device = buildActivityCharger();
+    await openPanel({ device: {
+      ...device,
+      controlAdapter: { ...device.controlAdapter!, activityOffEvidence: 'other' },
+    } });
+    expect(row()?.hidden).toBe(false);
+    expect(toggle()?.disabled).toBe(false);
+    expect(chargingActivityHint()?.hidden).toBe(true);
   });
 
   it('hides the charging-activity hint for an ordinary switch', async () => {

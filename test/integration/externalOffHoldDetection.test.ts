@@ -12,6 +12,7 @@ import { withDeviceConfiguration } from '../utils/planTestUtils';
 import { describe, expect, it } from 'vitest';
 import { toPlanDevice } from '../../setup/appInit';
 import {
+  ExternalOffHoldDetection,
   isAffirmativelyOn,
   releaseExternalOffHoldsForObservedOn,
   syncExternalOffHoldForDevice,
@@ -329,9 +330,7 @@ describe('syncExternalOffHoldForDevice — EV plug states', () => {
     )).toBe('started');
   });
 
-  // An axis that reports charging activity (the Tesla app's `charging_on`
-  // follows the car's charging state) falls when the car pauses or finishes by
-  // itself, and the device says nothing that tells a stop from elsewhere apart.
+  // An activity-only axis falls whenever the car stops drawing.
   const activityAxis = {
     controlAdapter: {
       kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
@@ -351,6 +350,36 @@ describe('syncExternalOffHoldForDevice — EV plug states', () => {
       EV_OFF_TRANSITION,
     )).toBe('none');
     expect(h.ctx.externalOffHold?.isHeld(DEVICE_ID)).toBe(false);
+  });
+
+  it('accepts a raw off with an adapter-confirmed stop', () => {
+    const h = buildCtx({ optedIn: true });
+    const device = observedDeviceFor(h.ctx, {
+      ...evSnapshot('plugged_in_paused'),
+      evCharging: false,
+      controlAdapter: { ...activityAxis.controlAdapter, activityOffEvidence: NOW },
+    });
+    expect(sync(h, device, EV_STATE_OFF_TRANSITION)).toBe('none');
+    expect(sync(h, device, EV_OFF_TRANSITION)).toBe('started');
+  });
+
+  it.each([
+    ['before the off edge', NOW - 100, 'started'],
+    ['at the same time as the off edge', NOW, 'none'],
+    ['after the off edge', NOW + 100, 'none'],
+  ] as const)('matches repeated activity OFF readings when the latest ON was %s', (_when, onAtMs, result) => {
+    const h = buildCtx({ optedIn: true });
+    const detector = new ExternalOffHoldDetection();
+    const off = observedDeviceFor(h.ctx, {
+      ...evSnapshot('plugged_in_paused'),
+      evCharging: false, evChargingObservedAtMs: NOW,
+      controlAdapter: { ...activityAxis.controlAdapter, activityOffEvidence: 'awaiting_state' },
+    });
+    const observation = { pelsEcho: false, deps: h.deps, deviceId: DEVICE_ID };
+    expect(detector.sync({ ...observation, observedDevice: off, changes: EV_OFF_TRANSITION })).toBe('none');
+    expect(detector.sync({
+      ...observation, observedDevice: { ...off, offEvidence: onAtMs, binaryAxisObservedAtMs: NOW + 200 },
+    })).toBe(result);
   });
 
   it('releases a hold stored earlier once a charging-activity axis reads on', () => {

@@ -57,7 +57,7 @@ lib/diagnostics/deviceDiagnosticsModel.ts 1
 lib/diagnostics/periodicStatus.ts 1
 lib/logging/deviationGate.ts 1
 lib/logging/logDedupe.ts 1
-lib/observer/externalOffHoldDetection.ts 3
+lib/observer/externalOffHoldDetection.ts 1
 lib/observer/generationFreshness.ts 1
 lib/observer/steppedReportedStep.ts 2
 lib/planInput/calibrationViews.ts 1
