@@ -118,8 +118,9 @@ describe('capacity timed run and a relay on available power (SDK-boundary e2e)',
     await pollUntil(3);
     thermostatCalls = false;
     await pollUntil(20);
-    const active = app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[DEVICE_ID];
-    expect(active?.diagnosticReasonCode).toBe('objective_not_accepting_energy');
+    const { deferredObjectiveActivePlans } = await api.ui_bootstrap({ homey: mockHomeyInstance as never });
+    expect(deferredObjectiveActivePlans?.plansByDeviceId[DEVICE_ID]?.diagnosticReasonCode)
+      .toBe('objective_not_accepting_energy');
     expect(await isOn()).toBe(true);
     expect(switches).toEqual([]);
 
