@@ -1770,8 +1770,9 @@ closed adjective set to label how a finished run ended. Source: `OUTCOME_LABELS`
 | `replaced` | `Replaced` | muted |
 | `unknown` | `Unknown` | muted |
 
-`Device idle` describes an ended energy task whose recorded permitted idle accounts
-for the delivery gap. Show the measured energy and target with `The device stopped
+`Device idle` describes an ended energy task whose device stopped taking power while
+permitted and had not resumed by the deadline. A thermostat cut-out means the tank is
+full, so earlier holds and the size of the gap do not make it a miss. Show the measured energy and target with `The device stopped
 taking power while PELS allowed it to run.` The weekly archive and 7-day strip
 count these as `N ended with the device idle`. The success rate uses only succeeded
 and missed runs. Settings detail offers `Review device`. The widget uses

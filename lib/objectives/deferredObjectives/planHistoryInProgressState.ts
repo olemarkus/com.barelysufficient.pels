@@ -35,7 +35,7 @@ import {
 import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/energyQuantities';
 import { randomUUID } from 'node:crypto';
 import { isTaskSatisfied } from './taskCompletion';
-import { isDeviceIdleOutcome, type DeviceIdleEvidence } from './deviceIdleOutcome';
+import { isDeviceIdleOutcome } from './deviceIdleOutcome';
 
 type ObservedInterval = DeferredObjectivePlanHistoryObservedInterval;
 
@@ -89,7 +89,6 @@ export type InProgressRecord = Omit<
   objectiveKind: DeferredObjectiveSettingsKind;
   targetValue: number;
   deliveryEvidence: TaskDeliveryEvidence;
-  deviceIdleEvidence?: DeviceIdleEvidence;
   commitment: InProgressCommitment;
   // Direction paired with `finalProgressValue`; persisted as the finalized
   // row's `progressDirection`.
