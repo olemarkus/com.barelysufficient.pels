@@ -41,6 +41,15 @@ export const isStarvationSupportedDeviceClass = (deviceClass: string): boolean =
   STARVATION_SUPPORTED_DEVICE_CLASSES.has(deviceClass.trim().toLowerCase())
 );
 
+/**
+ * A socket that holds a setpoint heats a room: a plug thermostat, or a relay run
+ * on a room sensor (`externalTemperatureSensors.ts`).
+ */
+const isStarvationSupportedDevice = (snapshot: Pick<TransportDeviceSnapshot, 'deviceClass' | 'deviceType'>) => (
+  isStarvationSupportedDeviceClass(snapshot.deviceClass)
+  || (snapshot.deviceType === 'temperature' && snapshot.deviceClass.trim().toLowerCase() === 'socket')
+);
+
 const resolvePowerSetupRequirement = (snapshot: TransportDeviceSnapshot): DevicePowerSetupRequirement | null => {
   if (!needsHomeyEnergySetup(snapshot)) return null;
   if (snapshot.externalPowerSocket === undefined) return { kind: 'homey_energy' };
@@ -59,7 +68,7 @@ const resolveConfiguration = (snapshot: TransportDeviceSnapshot): DeviceConfigur
     binaryControllable: snapshot.binaryControllable,
     isBatteryOrSolar: snapshot.isBatteryOrSolar,
     isEvCharger: snapshot.isEvCharger,
-    starvationSupported: isStarvationSupportedDeviceClass(snapshot.deviceClass),
+    starvationSupported: isStarvationSupportedDevice(snapshot),
     powerSetupRequirement: resolvePowerSetupRequirement(snapshot),
     setpointShedFloorC: resolveSetpointShedFloorC(snapshot),
     capabilities: snapshot.capabilities,

@@ -16,7 +16,11 @@ and learning all treat it as they treat any thermostat.
 
 The owner presents the bound load with:
 
-- class `thermostat`;
+- the load's own Homey class when PELS controls that class, so the device list
+  names it as Homey does (a socket stays a socket), and class `thermostat`
+  otherwise (a `light` relay). Device configuration counts a socket with a
+  setpoint as a room heater (`starvationSupported`), so held-below-target
+  tracking covers it as it covers any thermostat;
 - `measure_temperature` from the sensor, with the sensor's own timestamp. A
   realtime sensor report is forwarded as a report on the load;
 - `onoff` and `target_temperature` held by PELS, each dated when it was last
