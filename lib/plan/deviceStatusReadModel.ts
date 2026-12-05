@@ -73,10 +73,8 @@ function hasDeviceControl(device: DeviceStatusInput): boolean {
   return device.controllable || (device.temperature !== undefined && device.execution.targetProgress !== 'undriven');
 }
 
-// Only a real reading makes a running last-resort relay a metered device: an
-// unmetered one has no draw to name, so it keeps its grant without a reason.
 function resolveRunningLastResortReadingKw(device: DeviceStatusInput): number | undefined {
-  if (device.lastResort?.metered && device.execution.available && device.execution.physicalState === 'on'
+  if (device.lastResort && device.execution.available && device.execution.physicalState === 'on'
     && device.execution.binaryProgress !== 'pending') return device.currentDrawKw;
   return undefined;
 }
