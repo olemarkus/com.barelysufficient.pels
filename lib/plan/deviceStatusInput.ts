@@ -4,7 +4,9 @@ import type { SettingsUiPlanDeviceStarvation } from '../../packages/contracts/sr
 import type { IdleClassification } from '../../packages/contracts/src/idleClassification';
 import type { DeviceOverviewSnapshot } from '../../packages/contracts/src/deviceOverview';
 import type { PreparedModeTarget, PriceTargetShift } from '../../packages/planner-types/src/temperatureSetpoints';
-import type { AdapterUnavailableStatus, DeviceControlAdapterSnapshot } from '../../packages/contracts/src/types';
+import type {
+  AdapterUnavailableStatus, DeviceControlAdapterSnapshot, ExpectedPowerSource,
+} from '../../packages/contracts/src/types';
 import type { UnusedBuiltInControl } from '../device/builtInControlFlowGate';
 import type { DevicePlanDevice } from './planTypes';
 import type { DevicePowerSetupRequirement } from '../ports/deviceConfigurationRead';
@@ -30,6 +32,8 @@ export type DeviceStatusInput = DeviceOverviewSnapshot & {
    */
   standingCommandGrant: boolean;
   powerLimitControlEnabled: boolean;
+  /** Where `expectedPowerKw` came from; a card names no figure PELS only assumed (`default`). */
+  expectedPowerSource: ExpectedPowerSource;
   /** The plan had a power reading for the device (`isMeteredPlanDevice`), which authority also takes. */
   hasPowerReading: boolean;
   /** The observer's last live device power reading when it predates switch-off. */

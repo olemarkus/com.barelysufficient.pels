@@ -276,7 +276,7 @@ function resolveNotControlledReason(
 function resolveManualReason(device: DeviceStatusInput): DeviceStatus['reason'] {
   if (device.lastResort) {
     if (resolveRunningLastResortReadingKw(device) !== undefined) {
-      return { text: 'Has its own power reading. Turn off last-resort control under Power limiting.' };
+      return { text: 'Now measured. Switch Power-limit control to On under Power.' };
     }
     return { text: device.currentState === 'off' && device.controllable && device.execution.available
       ? 'Turn on the device manually to resume control'
@@ -288,7 +288,7 @@ function resolveManualReason(device: DeviceStatusInput): DeviceStatus['reason'] 
     const lastResortOffered = device.binaryControllable && !device.isEvCharger && !device.temperature
       && !device.steppedLoad;
     const text = lastResortOffered
-      ? `${HOMEY_ENERGY_SETUP_REASON} or set up last-resort control under Power limiting`
+      ? `${HOMEY_ENERGY_SETUP_REASON}, or turn it off as a last resort under Power`
       : HOMEY_ENERGY_SETUP_REASON;
     return { text, tone: 'warning', offersHomeyEnergySetup: true };
   }
@@ -394,7 +394,7 @@ function resolveStandardPower(
   if (device.execution.physicalState === 'on' && draw !== undefined && draw > 0.05) {
     return { powerText: `${draw.toFixed(1)} kW`, powerVariant: 'live' };
   }
-  return { powerText: device.expectedPowerKw > 0.05
+  return { powerText: device.expectedPowerKw > 0.05 && device.expectedPowerSource !== 'default'
     ? `≈ ${device.expectedPowerKw.toFixed(1)} kW when active` : null, powerVariant: 'expected' };
 }
 

@@ -8,7 +8,11 @@ import {
 import { setHomeyClient } from '../src/ui/homey.ts';
 import { createHomeyMock } from './helpers/homeyApiMock.ts';
 import { HOMEY_ENERGY_SETUP_DOCS_URL } from '../../shared-domain/src/homeyEnergySetup.ts';
-import { DEVICE_BINARY_SWITCHES, DEVICE_POWER_SOURCES } from '../../shared-domain/src/settings/settingsKeys.ts';
+import {
+  CONTROLLABLE_DEVICES, DEVICE_BINARY_SWITCHES, DEVICE_POWER_SOURCES, LAST_RESORT_DEVICES,
+} from '../../shared-domain/src/settings/settingsKeys.ts';
+import { state } from '../src/ui/state.ts';
+import type { SettingsUiDeviceView } from '../src/ui/state.ts';
 import {
   acceptDevicePowerSetup, openGuidedDeviceSetup, readLastResortSetup,
   renderDeviceDetailPowerSetup, renderDevicePowerSetup,
@@ -18,6 +22,7 @@ const write = vi.hoisted(() => vi.fn());
 vi.mock('../src/ui/deviceDetail/settingsWrite.ts', () => ({
   createSerializedAsyncRunner: () => ((operation: () => Promise<unknown>) => operation()),
   writeFreshSetting: write,
+  readRecordSettingStrict: (value: unknown) => value,
 }));
 
 const device = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetupEntry => ({
@@ -60,7 +65,7 @@ const setup = () => {
       <div data-setup-host></div><p data-setup-review></p><p data-setup-simulation></p><p data-setup-status></p>
       <button data-setup-dismiss></button><button data-setup="save"></button>
     </md-dialog>
-    <section id="device-detail-power-setup" hidden><div data-setup-host></div></section>
+    <div id="device-detail-power-meter" hidden></div>
     <div id="device-detail-binary-switch" hidden></div>
     <div id="device-detail-last-resort" hidden></div>`;
   const dialog = document.getElementById(prefix) as MdDialog;
@@ -243,7 +248,7 @@ describe('Guided device setup', () => {
     renderDevicePowerSetup(actions);
     expect(query('help').textContent).toContain('Choose a metering socket');
     expect(homeyEnergy.hidden).toBe(false);
-    expect(homeyEnergy.textContent).toContain('only if the draw stays steady');
+    expect(homeyEnergy.textContent).toContain("Only if the draw stays steady");
     expect(homeyEnergy.querySelector('a')?.href).toBe(HOMEY_ENERGY_SETUP_DOCS_URL);
     expect(lastResort.hidden).toBe(false);
     expect(toggle.selected).toBe(false);
@@ -326,7 +331,7 @@ describe('Device detail setup', () => {
 
   it('shows each part in its own section and hides parts for a reserved socket', () => {
     setup();
-    const parts = ['device-detail-power-setup', 'device-detail-binary-switch', 'device-detail-last-resort'];
+    const parts = ['device-detail-power-meter', 'device-detail-binary-switch', 'device-detail-last-resort'];
     renderDeviceDetailPowerSetup('spa');
     expect(parts.map((id) => document.getElementById(id)?.hidden)).toEqual([false, false, false]);
     accept({ ...configured, sourceReady: true, binarySwitchId: null, binarySwitches: [] });
@@ -337,14 +342,56 @@ describe('Device detail setup', () => {
     expect(parts.map((id) => document.getElementById(id)?.hidden)).toEqual([true, true, true]);
   });
 
+  type WriteRequest = { key: string; mutate: (current: Record<string, unknown>) => Record<string, unknown> };
+  const writes = (): WriteRequest[] => write.mock.calls.map(([request]) => request as WriteRequest);
+  const relay: Partial<DevicePowerSetupEntry> = { configured: true, binarySwitchId: 'onoff.heater', sources: [] };
+  const lastResort = <T extends HTMLElement>(suffix: string) => query<T>(suffix, 'device-detail-last-resort');
+
+  it('saves Power-limit control as it changes, offering a typed figure as the maximum', async () => {
+    write.mockReset().mockResolvedValue({});
+    accept(relay);
+    state.deviceExpectedPowerOverrides = { spa: { kw: 2.5, ts: 1, origin: 'settings' } };
+    setup();
+    renderDeviceDetailPowerSetup('spa');
+    expect(lastResort('last-resort-label').textContent).toBe('Power-limit control');
+    expect(lastResort('save').hidden).toBe(true);
+
+    const toggle = lastResort<HTMLElement & { selected: boolean }>('last-resort-toggle');
+    toggle.selected = true;
+    toggle.dispatchEvent(new Event('change'));
+
+    expect(lastResort<HTMLInputElement>('maximum').value).toBe('2500');
+    await vi.waitFor(() => expect(writes().map(({ key }) => key)).toEqual([LAST_RESORT_DEVICES]));
+    expect(writes()[0]?.mutate({ other: 900 })).toEqual({ other: 900, spa: 2500 });
+    state.deviceExpectedPowerOverrides = {};
+  });
+
+  it('hands a last-resort relay that is now measured to Power-limit control', async () => {
+    write.mockReset().mockResolvedValue({});
+    accept({ ...relay, lastResortMaximumW: 3000, lastResortAvailable: false, ownPowerW: 1200 });
+    state.latestDevices = [{ id: 'spa', name: 'Tuins Spa', powerCapable: true } as SettingsUiDeviceView];
+    state.controllableMap = {};
+    const { refresh } = setup();
+    renderDeviceDetailPowerSetup('spa');
+    expect(lastResort('now-measured').hidden).toBe(false);
+
+    lastResort('now-measured-action').click();
+
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(writes().map(({ key }) => key)).toEqual([LAST_RESORT_DEVICES, CONTROLLABLE_DEVICES]);
+    expect(writes()[0]?.mutate({ spa: 3000, other: 900 })).toEqual({ other: 900 });
+    expect(writes()[1]?.mutate({})).toEqual({ spa: true });
+    state.latestDevices = [];
+  });
+
   it('keeps the external meter ahead of a stale last-resort maximum', () => {
     accept({ ...configured, lastResortMaximumW: 4500 });
     expect(readLastResortSetup('spa')).toBeUndefined();
   });
 });
 
-describe('External sensor meter history', () => {
-  const detailId = 'device-detail-power-setup';
+describe('Metering socket meter history', () => {
+  const detailId = 'device-detail-power-meter';
   const control = <T extends HTMLElement>(suffix: string): T => query<T>(suffix, detailId);
   const openImport = () => control('history-import').click();
   const confirm = () => control('history-confirm').click();

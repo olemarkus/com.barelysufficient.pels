@@ -1,9 +1,8 @@
 import { HOMEY_ENERGY_SETUP_DOCS_URL } from '../../../shared-domain/src/homeyEnergySetup.ts';
 
 // Device setup forms. A device's page shows each part in the section it
-// belongs to (power source in External sensors, the on/off switch in Setup,
-// last resort in Power limiting); guided setup combines the parts for the
-// chosen device. Controls are found by `data-setup`; ids
+// belongs to (the metering socket and last resort in Power, the on/off switch
+// in Setup); guided setup combines the parts for the chosen device. Controls are found by `data-setup`; ids
 // are prefixed per form so labels and hints stay linked.
 
 export type SetupPart = 'source' | 'switch' | 'powerChoices' | 'lastResort';
@@ -23,12 +22,12 @@ const PART_MARKUP: Record<SetupPart, string> = {
   </div>`,
   powerChoices: `
   <p class="field__label pels-text-settings-label" data-setup="power-choices" hidden>
-    Choose how to set up power limiting
+    No power reading. Choose a metering socket, set “Energy used when on” in Homey,
+    or turn it off as a last resort.
   </p>
   <div class="md-field-row" data-setup="homey-energy" hidden>
-    <span class="field__label pels-text-settings-label">Homey Energy</span>
-    <small class="field__hint">Use “Energy used when on” only if the draw stays steady
-      while the Homey switch is on.</small>
+    <span class="field__label pels-text-settings-label">Set “Energy used when on” in Homey</span>
+    <small class="field__hint">Only if the draw stays steady while the Homey switch is on.</small>
     <small class="field__hint">
       <a href="${HOMEY_ENERGY_SETUP_DOCS_URL}" target="_blank" rel="noopener noreferrer">
         Homey Energy setup guide
@@ -42,14 +41,21 @@ const PART_MARKUP: Record<SetupPart, string> = {
       <md-switch data-setup="last-resort-toggle" aria-label="Turn off as a last resort"
         data-describedby="last-resort-help"></md-switch>
       <span class="md-switch-row__content">
-        <span class="md-switch-row__label pels-text-settings-label">Turn off as a last resort</span>
+        <span class="md-switch-row__label pels-text-settings-label" data-setup="last-resort-label">
+          Turn off as a last resort</span>
         <small class="field__hint" data-setup="last-resort-help" aria-live="polite"></small>
       </span>
     </label>
     <div class="md-field-row">
       <md-filled-text-field data-setup="maximum" type="number" min="1" step="1" inputmode="numeric"
-        label="Maximum power draw" suffix-text="W" data-describedby="maximum-help"></md-filled-text-field>
+        label="Maximum power" suffix-text="W" data-describedby="maximum-help"></md-filled-text-field>
       <small class="field__hint" data-setup="maximum-help" aria-live="polite"></small>
+    </div>
+    <div class="md-field-row" data-setup="now-measured" hidden>
+      <small class="field__hint">Now measured. Switch Power-limit control to On.</small>
+      <div class="device-setup-form__actions">
+        <md-filled-tonal-button type="button" data-setup="now-measured-action">Switch to On</md-filled-tonal-button>
+      </div>
     </div>
   </div>`,
 };
@@ -137,6 +143,9 @@ export function readSetupFields(root: HTMLElement) {
   const lastResort = setupControl(root, 'last-resort');
   const lastResortToggle = setupControl<Toggle>(root, 'last-resort-toggle');
   const lastResortHelp = setupControl(root, 'last-resort-help');
+  const lastResortLabel = setupControl(root, 'last-resort-label');
+  const nowMeasured = setupControl(root, 'now-measured');
+  const nowMeasuredAction = setupControl<HTMLElement & { disabled: boolean }>(root, 'now-measured-action');
   const maximum = setupControl<NumberField>(root, 'maximum');
   const maximumHelp = setupControl(root, 'maximum-help');
   return {
@@ -146,8 +155,12 @@ export function readSetupFields(root: HTMLElement) {
     source: readSourceFields(root),
     binary: control && switchField && switchHelp
       ? { select: control, field: switchField, help: switchHelp } : undefined,
-    lastResort: lastResort && lastResortToggle && lastResortHelp && maximum && maximumHelp
-      ? { section: lastResort, toggle: lastResortToggle, help: lastResortHelp, maximum, maximumHelp }
+    lastResort: lastResort && lastResortToggle && lastResortHelp && lastResortLabel && maximum && maximumHelp
+      && nowMeasured && nowMeasuredAction
+      ? {
+        section: lastResort, toggle: lastResortToggle, label: lastResortLabel, help: lastResortHelp, maximum,
+        maximumHelp, nowMeasured, nowMeasuredAction,
+      }
       : undefined,
   };
 }

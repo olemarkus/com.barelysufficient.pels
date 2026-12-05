@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { DevicePowerSetupEntry } from '../../contracts/src/settingsUi/devices.ts';
+import { acceptDevicePowerSetup } from '../src/ui/devicePowerSetup.ts';
+import { resolvePowerSourceText } from '../src/ui/deviceDetail/powerSource.ts';
+import type { SettingsUiDeviceView } from '../src/ui/state.ts';
+
+const entry = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetupEntry => ({
+  id: 'heater', name: 'Heater', homeId: 'main', configured: true, sourceId: null, sourceReady: false,
+  usedBy: null, sources: [], lastResortAvailable: true, defaultBinarySwitchAvailable: true, ...overrides,
+});
+
+const device = (overrides: Partial<SettingsUiDeviceView> = {}): SettingsUiDeviceView => ({
+  id: 'heater', name: 'Heater', powerCapable: false, binaryControllable: true, capabilities: ['onoff'],
+  expectedPowerKw: 1, expectedPowerSource: 'default', ...overrides,
+} as SettingsUiDeviceView);
+
+const text = (deviceOverrides: Partial<SettingsUiDeviceView>, setup: DevicePowerSetupEntry | undefined) => {
+  if (setup) acceptDevicePowerSetup({ devices: [setup] });
+  return resolvePowerSourceText(device(deviceOverrides), setup);
+};
+
+describe('device power source', () => {
+  it('names the meter and its reading, and says when PELS is still learning the running power', () => {
+    expect(text({ powerCapable: true }, entry({ ownPowerW: 1500, lastResortAvailable: false }))).toEqual({
+      line: `Measured by this device, now ${(1500).toLocaleString()} W`,
+      hint: 'PELS is learning this device’s running power.',
+      homeyLink: null,
+    });
+    const socket = { id: 'plug', name: 'Plug', state: 'assigned' as const, measuredPowerW: 900 };
+    expect(text({ expectedPowerSource: 'measured-peak' }, entry({ sourceId: 'plug', sourceReady: true, sources: [socket] })))
+      .toEqual({ line: 'Measured by Plug, now 900 W', hint: null, homeyLink: null });
+  });
+
+  it('names Homey Energy and a Flow figure as theirs', () => {
+    expect(text({ expectedPowerSource: 'homey-energy' }, entry({ homeyEnergyW: 2000 }))).toEqual({
+      line: `From Homey Energy: ${(2000).toLocaleString()} W when on`, hint: null, homeyLink: 'Change in Homey',
+    });
+    expect(text({ expectedPowerSource: 'manual', expectedPowerKw: 2 }, entry())).toEqual({
+      line: `Set by a Flow: ${(2000).toLocaleString()} W`, hint: null, homeyLink: null,
+    });
+  });
+
+  it('offers the ways to a power reading for an unmetered relay, and none once it is a last-resort relay', () => {
+    const socket = { id: 'plug', name: 'Plug', state: 'selectable' as const };
+    expect(text({}, entry({ sources: [socket] }))).toEqual({
+      line: 'No power reading',
+      hint: 'Choose a metering socket, set “Energy used when on” in Homey, or turn it off as a last resort.',
+      homeyLink: 'Set up power use in Homey',
+    });
+    expect(text({}, entry({ lastResortMaximumW: 2000 })))
+      .toEqual({ line: 'No power reading', hint: null, homeyLink: null });
+  });
+});

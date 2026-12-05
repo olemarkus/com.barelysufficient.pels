@@ -7,7 +7,7 @@ import { evLowersChargingLevelFirst, resolveDeviceDetailKind } from '../deviceKi
 
 /**
  * The one-line summaries in the headers of the device page's Price response and
- * Power limiting cards. Both cards are closed when the page opens, so the page
+ * Power cards. Both cards are closed when the page opens, so the page
  * reads as a summary of what PELS does with the device, and each opens to
  * change it. A card the owner opens stays open until the page closes.
  */
@@ -44,7 +44,7 @@ export const resolvePowerLimitingSummary = (device: SettingsUiDeviceDetailItem):
     if (readLastResortSetup(device.id)?.maximumW === undefined) return 'Last resort · check setup';
     return managed ? 'On · last resort' : 'Last resort · requires management';
   }
-  if (usesLastResortControls(device)) return 'Off · no device power reading';
+  if (usesLastResortControls(device)) return 'Off · no power reading';
   return managed && supportsPowerLimiting(device) && state.controllableMap[device.id] === true
     ? `On · ${limitingAction(device)} when limiting`
     : 'Off';

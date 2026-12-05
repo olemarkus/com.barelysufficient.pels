@@ -131,7 +131,7 @@ describe('devices render — redesign shell', () => {
     expect(document.querySelector('#device-setup-candidates [aria-label="Set up Relay"]')).not.toBeNull();
     expect(document.querySelector('[data-device-id="relay"]')).toBeNull();
     expect(document.querySelector('[data-device-id="heater"]')?.textContent)
-      .toContain('Metering socket unavailable. Choose another power source under External sensors.');
+      .toContain('Metering socket unavailable. Choose another power source under Power.');
   });
 
   it('renders one surface card per device class with managed count chip', async () => {

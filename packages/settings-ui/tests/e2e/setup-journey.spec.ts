@@ -916,7 +916,7 @@ test('a last-resort relay closes setup after a delayed managed readback', async 
   const dialog = page.locator('#device-power-setup');
   await expect(dialog.getByRole('heading', { name: 'Set up Water heater relay' })).toBeVisible();
   await dialog.getByRole('switch', { name: 'Turn off as a last resort' }).click();
-  await dialog.getByRole('spinbutton', { name: 'Maximum power draw' }).fill('2000');
+  await dialog.getByRole('spinbutton', { name: 'Maximum power' }).fill('2000');
   await dialog.getByRole('button', { name: 'Review setup' }).click();
   await dialog.getByRole('button', { name: 'Add to PELS' }).click();
 

@@ -44,8 +44,11 @@ const buildDom = () => {
         <md-switch id="device-detail-native-wiring"></md-switch>
         <md-switch id="device-detail-managed"></md-switch>
         <small id="device-detail-managed-hint"></small>
-        <a id="device-detail-homey-energy-setup" hidden></a>
-        <div id="device-detail-power-setup" hidden><div data-setup-host></div></div>
+        <div id="device-detail-power-source">
+          <span id="device-detail-power-source-line"></span><small id="device-detail-power-source-hint"></small>
+          <a id="device-detail-homey-energy-setup" hidden></a>
+        </div>
+        <div id="device-detail-power-meter" hidden></div>
         <div id="device-detail-binary-switch" hidden></div>
         <div id="device-detail-last-resort" hidden></div>
         <label id="device-detail-controllable-row"><md-switch id="device-detail-controllable"></md-switch></label>
@@ -171,6 +174,7 @@ describe('device detail managed state saves', () => {
     expect(hint?.dataset.tone).toBe('warning');
     expect(link?.hidden).toBe(false);
     expect(link?.href).toBe(HOMEY_ENERGY_SETUP_DOCS_URL);
+    expect(document.getElementById('device-detail-power-source-line')?.textContent).toBe('No power reading');
 
     openDeviceDetail('metered');
     await flushPromises();
@@ -205,7 +209,7 @@ describe('device detail managed state saves', () => {
       { ...configuration, id: 'active' },
       { ...configuration, id: 'dormant', binarySwitchId: 'onoff.unavailable' },
       { ...configuration, id: 'unconfigured', lastResortMaximumW: undefined },
-      { ...configuration, id: 'metered', lastResortAvailable: false },
+      { ...configuration, id: 'metered', lastResortAvailable: false, ownPowerW: 0 },
     ] });
 
     initDeviceDetailHandlers();
@@ -229,6 +233,10 @@ describe('device detail managed state saves', () => {
     expect(form?.hidden).toBe(false);
     expect(toggle?.selected).toBe(true);
     expect(maximum?.value).toBe('4500');
+    expect(document.getElementById('device-detail-last-resort-last-resort-label')?.textContent)
+      .toBe('Power-limit control');
+    expect(document.getElementById('device-detail-last-resort-save')?.hidden).toBe(true);
+    expect(document.getElementById('device-detail-last-resort-now-measured')?.hidden).toBe(true);
     expect(energyLink?.hidden).toBe(true);
     expect(summary?.textContent).toBe('On · last resort');
     expect(ordinaryRow?.hidden).toBe(true);
@@ -251,12 +259,17 @@ describe('device detail managed state saves', () => {
     await flushPromises();
     expect(summary?.textContent).toBe('Last resort · check setup');
     expect(ordinaryRow?.hidden).toBe(true);
+    expect(document.getElementById('device-detail-last-resort-now-measured')?.hidden).toBe(false);
+    expect(document.getElementById('device-detail-power-source-line')?.textContent)
+      .toBe('Measured by this device, now 0 W');
 
     openDeviceDetail('unconfigured');
     await flushPromises();
-    expect(summary?.textContent).toBe('Off · no device power reading');
-    expect(hint?.textContent).toContain('If its draw varies while it’s on and you can’t meter it');
-    expect(hint?.textContent).toContain('If its draw stays steady whenever it’s on');
+    expect(summary?.textContent).toBe('Off · no power reading');
+    expect(hint?.textContent)
+      .toBe('No power reading. Set “Energy used when on” in Homey, or turn it off as a last resort.');
+    expect(document.getElementById('device-detail-power-source-hint')?.textContent)
+      .toBe('Set “Energy used when on” in Homey, or turn it off as a last resort.');
     expect(ordinaryRow?.hidden).toBe(true);
     expect(document.getElementById('device-detail-respect-external-off-row')?.hidden).toBe(true);
   });

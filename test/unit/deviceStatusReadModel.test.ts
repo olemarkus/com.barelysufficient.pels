@@ -10,6 +10,7 @@ const runningPowerHold = (overrides: Partial<DeviceStatusInput> = {}): DeviceSta
   reason: { code: PLAN_REASON_CODES.capacity, shortfallKw: 2.3 },
   priceTargetShift: { kind: 'none' }, adapterUnavailableStatus: undefined, chargingInstallation: undefined, unusedBuiltInControl: 'none', targetPowerControlRefused: false,
   standingCommandGrant: true, powerLimitControlEnabled: true, hasPowerReading: true, powerSetupRequirement: null,
+  expectedPowerSource: 'measured-peak',
   powerBeforeSwitchOffKw: undefined,
   carIdentificationState: 'not_waiting',
   hasSelectedCars: false,
@@ -34,7 +35,7 @@ describe('last-resort relay reporting its own power', () => {
       expect(buildDeviceStatus(relay(draw, controllable), false, 0)).toMatchObject({
         label: 'Manual', canEaseOff: false, controlOffDrawing: draw > 0,
         powerText: draw === 0 ? '0.0 kW' : '0.4 kW',
-        reason: { text: 'Has its own power reading. Turn off last-resort control under Power limiting.' },
+        reason: { text: 'Now measured. Switch Power-limit control to On under Power.' },
       });
     }
   });
@@ -70,8 +71,8 @@ describe('last-resort relay whose maximum can never fit', () => {
     ['grid', 'your grid import limit, which PELS keeps at 4.8 kW'],
   ] as const)('warns on the card and names the %s limit', (limit, named) => {
     expect(buildDeviceStatus(offRelay(limit), false, 0).reason).toEqual({
-      text: `Maximum power draw 6.0 kW plus room for its start does not fit under ${named}, so PELS turns it on `
-        + 'only while solar or a battery makes room. Lower it under Power limiting.',
+      text: `Maximum power 6.0 kW plus room for its start does not fit under ${named}, so PELS turns it on `
+        + 'only while solar or a battery makes room. Lower it under Power.',
       tone: 'warning',
     });
   });
@@ -485,7 +486,7 @@ describe('Manual cards', () => {
     expect(status.kind).toBe('manual');
     expect(status.reason).toMatchObject({ tone: 'warning', offersHomeyEnergySetup: true });
     expect(status.reason?.text).toContain('Advanced settings in Homey');
-    expect(status.reason?.text).toContain('under Power limiting');
+    expect(status.reason?.text).toContain('or turn it off as a last resort under Power');
     expect(status.powerText).toBeNull();
   });
 

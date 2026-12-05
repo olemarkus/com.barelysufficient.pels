@@ -154,27 +154,16 @@ const fullPanelScreenshot = async (page: Page, name: string) => {
   //   their cards asynchronously (a capture once cut the 1/7/21 diagnostics
   //   cards).
   //
-  // Power when running is asserted rather than waited for: both halves render
-  // synchronously, so an empty one means the fixture is wrong, not early. The
-  // heat-pump capture shipped without the provenance sentence because the
-  // fixture omitted `expectedPowerSource` (REQUIRED on `DeviceDescriptor`, so
-  // `expectedPowerSourceLine` fell through its `never` guard to ''), which is
-  // a state production cannot emit. Failing the capture beats shipping a doc
-  // image that contradicts the prose it illustrates.
+  // The Power section's source line is asserted rather than waited for: it
+  // renders synchronously, so an empty one means the fixture is wrong, not
+  // early. Failing the capture beats shipping a doc image that contradicts the
+  // prose it illustrates.
   await page.waitForFunction(() => {
     const select = document.querySelector('#device-detail-control-model') as
       | { displayText?: string }
       | null;
     if (select && (select.displayText ?? '') === '') return false;
-    const expectedPowerRow = document.querySelector('#device-detail-expected-power-row') as
-      | HTMLElement
-      | null;
-    if (!expectedPowerRow || expectedPowerRow.hidden) return false;
-    const field = document.querySelector('#device-detail-expected-power') as
-      | HTMLInputElement
-      | null;
-    if ((field?.value ?? '') === '') return false;
-    const source = document.querySelector('#device-detail-expected-power-source');
+    const source = document.querySelector('#device-detail-power-source-line');
     if ((source?.textContent ?? '') === '') return false;
     const logBody = document.querySelector('#device-detail-activity-log-body');
     if (logBody?.textContent?.includes('Loading activity')) return false;

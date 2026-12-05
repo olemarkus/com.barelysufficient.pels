@@ -101,7 +101,7 @@ export function resolveDevicePowerSetupPresentation(device: SettingsUiDeviceList
 
 export const createPowerSetupWarning = (deviceId: string, deviceName: string): HTMLElement => {
   const reason = isLastResortOffered(deviceId)
-    ? `${HOMEY_ENERGY_SETUP_REASON}, or turn on last-resort control under Power limiting`
+    ? `${HOMEY_ENERGY_SETUP_REASON}, or turn it off as a last resort under Power`
     : HOMEY_ENERGY_SETUP_REASON;
   const button = document.createElement('md-icon-button');
   button.className = 'pels-device-card__power-warning';

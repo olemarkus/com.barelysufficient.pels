@@ -653,7 +653,7 @@ describe('settingsOverviewReadModel', () => {
     [{ kind: 'metering_socket', socketName: ' ' },
       'Waiting for a power reading from the assigned metering socket. Check the socket in Homey.'],
     [{ kind: 'metering_socket_unavailable' },
-      'Metering socket unavailable. Choose another power source under External sensors.'],
+      'Metering socket unavailable. Choose another power source under Power.'],
   ] as const)('guides a Manual card to its assigned socket (%o)', (requirement, text) => {
     const device = buildPlanDevice({ controllable: false, unmetered: true });
     const { status } = buildDeviceCard(device, {
