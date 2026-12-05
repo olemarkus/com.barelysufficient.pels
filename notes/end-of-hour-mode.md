@@ -155,6 +155,10 @@ It never applies:
 - to a device the last plan limited (only `start` reopens it);
 - to stepped devices, chargers and batteries;
 - to a device a smart task holds off;
+- to a relay a smart task runs on available power: restore starts it after the
+  ordinary candidates, on room for its full draw. Started by a run, it would be
+  switched off again at the next build, because the run ends while the device
+  is not drawing;
 - past a lower-ranked device that is not on/off.
 
 ### Why not the old exponential ceiling
