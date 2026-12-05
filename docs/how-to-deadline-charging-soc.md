@@ -70,7 +70,7 @@ Keep **Managed by PELS** on. Choose how the charger should behave between tasks:
 
 - To charge whenever there is room, leave **Power-limit control** on.
 - To leave plug-in starts to the charger, turn **Power-limit control** off.
-- To keep the charger off between tasks, turn **Power-limit control** off and create your first task. Once the charger has had a task, its **Power limiting** section offers **Only PELS starts this device**. Turn that on.
+- To keep the charger off between tasks, turn **Power-limit control** off and create your first task. Once the charger has had a task, its **Power** section offers **Only PELS starts this device**. Turn that on.
 
 During a task, PELS holds charging off in deferred periods. A period the task keeps without planned energy can still be used if power becomes available.
 
