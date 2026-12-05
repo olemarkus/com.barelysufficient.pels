@@ -61,12 +61,12 @@ describe('Prices adjustment writes', () => {
     let rejectFirst!: (error: Error) => void;
     mocks.write.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectFirst = reject; }));
     const first = change('heater', 'expensive_hour_reduction', 2);
-    await change('heater', overlap === 'same field' ? 'expensive_hour_reduction' : 'cheap_hour_boost', 3);
+    await change('heater', overlap === 'same field' ? 'expensive_hour_reduction' : 'cheap_hour_boost', 4);
     rejectFirst(new Error('failed'));
     await first;
     expect(state.priceOptimizationSettings.heater).toMatchObject({
-      cheapDelta: overlap === 'other field' ? 3 : 5,
-      expensiveDelta: overlap === 'same field' ? -3 : -5,
+      cheapDelta: overlap === 'other field' ? 4 : 3,
+      expensiveDelta: overlap === 'same field' ? -4 : -1,
       priceConfigured: true,
     });
   });
@@ -75,7 +75,7 @@ describe('Prices adjustment writes', () => {
 describe('detail adjustment input boundary', () => {
   it.each([
     ['-3', 3, -3], ['0', 0, 0], ['0.5', 0.5, -0.5], ['20', 20, -20],
-    ['21', 5, -5], ['-21', 5, -5], ['', 5, -5], ['invalid', 5, -5],
+    ['21', 3, -1], ['-21', 3, -1], ['', 3, -1], ['invalid', 3, -1],
   ])('encodes input %s using magnitudes and the existing invalid-input fallback', async (input, cheap, expensive) => {
     document.body.innerHTML = '<input id="device-detail-cheap-delta"><input id="device-detail-expensive-delta">';
     const cheapInput = document.querySelector<HTMLInputElement>('#device-detail-cheap-delta')!;
