@@ -1,3 +1,4 @@
+import { saveChargingCurrent } from '../helpers/saveChargingCurrent';
 import { ChargingCurrentControl } from '../../lib/device/chargingCurrentControl';
 import { HomeyActionAccess } from '../../lib/device/transport/homeyActionAccess';
 import { createChargingFlowWritesStore } from '../../lib/flowApi/acceptedFlowConflictStore';
@@ -1146,7 +1147,7 @@ describe('native stepped-load wiring', () => {
     }));
     try {
       await control.access.save({ key: 'private-key' });
-      await control.save('charger', { method: 'built_in', confirmation: 'none' });
+      await saveChargingCurrent(control, 'charger', { method: 'built_in', confirmation: 'none' });
       const timeout = new HomeyRequestTimeoutError('GET', '/api/manager/flow/flowcardaction');
       get.mockRejectedValue(timeout);
       const actionWrite = vi.spyOn(control.access, 'runAction');
@@ -1295,7 +1296,7 @@ describe('native stepped-load wiring', () => {
     }));
     try {
       await control.access.save({ key: 'private-key' });
-      await control.save('charger', { method: 'built_in', confirmation: 'none' });
+      await saveChargingCurrent(control, 'charger', { method: 'built_in', confirmation: 'none' });
       vi.spyOn(control.access, 'isActionInFlight').mockReturnValue(true);
       const failure = await control.writeCurrent(device, 10, vi.fn()).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(SteppedLoadTransportError);

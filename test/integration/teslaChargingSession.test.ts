@@ -1,3 +1,4 @@
+import { saveChargingCurrent } from '../helpers/saveChargingCurrent';
 import { PassThrough } from 'node:stream';
 import type Homey from 'homey';
 import { getDeviceAdapter } from '../../lib/device/deviceAdapterRegistry';
@@ -381,7 +382,7 @@ test('live built-in current selection rejects old Flow feedback before its snaps
       headers: { get: () => 'mock-homey-id' }, json: async () => ({ intersectedScopes: ['homey.flow'] }) }));
     await transport.chargingAccess.save({ key: 'test-private-key' });
     setRestClient({ get: vi.fn().mockResolvedValue({}), put: vi.fn() });
-    await transport.chargingCurrentControl.save('battery', { method: 'built_in', confirmation: 'vehicle' });
+    await saveChargingCurrent(transport.chargingCurrentControl, 'battery', { method: 'built_in', confirmation: 'vehicle' });
     // No successful device refresh has projected the committed method yet.
     expect(transport.getSnapshot()[0]?.controlAdapter?.currentControl).toBeUndefined();
     expect(transport.reportSteppedLoadActualStep('battery', '16a', 11040)).toEqual({ kind: 'native_control' });

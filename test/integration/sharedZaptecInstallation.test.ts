@@ -1,3 +1,4 @@
+import { saveChargingCurrent } from '../helpers/saveChargingCurrent';
 import { ChargingCurrentControl } from '../../lib/device/chargingCurrentControl';
 import { HomeyActionAccess } from '../../lib/device/transport/homeyActionAccess';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
@@ -53,13 +54,13 @@ function fixture(
 test('a fully managed shared installation is one load whose main has the lowest Zaptec charger id', async () => {
   const inventory = [garage(), driveway(), charger('homey-c', 'zaptec-0', 'elsewhere')];
   const { control } = fixture(inventory, { 'homey-a': true, 'homey-b': true });
-  await control.save('homey-b', { ...selected, confirmation: 'none' });
+  await saveChargingCurrent(control, 'homey-b', { ...selected, confirmation: 'none' });
   expect(control.chargingInstallation('homey-b')).toEqual({
     id: 'installation', mainId: 'homey-b', memberIds: ['homey-b', 'homey-a'],
   });
   expect(control.chargingInstallation('homey-a')).toMatchObject({ mainId: 'homey-b' });
   expect(control.chargingInstallation('homey-c')).toBeUndefined();
-  const listed = await control.list();
+  const listed = control.describe(await control.readFlows());
   expect(listed.find((entry) => entry.deviceId === 'homey-b')).toMatchObject({
     sharedInstallation: false, chargingInstallation: { role: 'main', mainName: 'Go homey-b', automaticWatts: false },
   });
@@ -75,14 +76,14 @@ test('a shared installation with a charger PELS does not manage stays charger by
   expect(control.routesBuiltIn('homey-b')).toBe(false);
   expect(control.chargingInstallation('homey-b')).toBeUndefined();
   expect(control.chargingInstallation('homey-a')).toBeUndefined();
-  await expect(control.save('homey-b', selected)).rejects.toThrow('single-charger');
+  await expect(saveChargingCurrent(control, 'homey-b', selected)).rejects.toThrow('single-charger');
   expect(() => control.assertControlAllowed(garage(), 'target_power')).not.toThrow();
 });
 
 test('only the main sets the installation current; a secondary never gets an amp or watt write', async () => {
   const { control, values } = fixture([garage(), driveway()], { 'homey-a': true, 'homey-b': true });
-  await control.save('homey-b', { ...selected, confirmation: 'none' });
-  await expect(control.save('homey-a', selected)).rejects.toThrow('another charger');
+  await saveChargingCurrent(control, 'homey-b', { ...selected, confirmation: 'none' });
+  await expect(saveChargingCurrent(control, 'homey-a', selected)).rejects.toThrow('another charger');
 
   const write = vi.fn();
   await control.writeCurrent(driveway(), 10, write);
@@ -112,7 +113,7 @@ test.each([[16, 11040], [4, 0]])('reads %i A on the built-in current ladder as %
       available_installation_current: { ...main.capabilitiesObj.available_installation_current, value: amps },
     },
   }], { 'homey-a': true, 'homey-b': true });
-  await control.save(main.id, { ...selected, confirmation: 'none' });
+  await saveChargingCurrent(control, main.id, { ...selected, confirmation: 'none' });
   expect(control.installationLevelW(main.id)).toBe(watts);
 });
 
@@ -122,7 +123,7 @@ test('every member needs a standing grant and an integration charger id', async 
   expect(noPowerLimit.chargingInstallation('homey-b')).toBeUndefined();
   // Built-in is the default route, so a missing grant withholds the shared current rather than splitting it.
   expect(() => noPowerLimit.assertControlAllowed(driveway(), 'target_power')).toThrow('cannot set the shared current');
-  expect(await noPowerLimit.list()).toEqual(expect.arrayContaining([
+  expect(noPowerLimit.describe(await noPowerLimit.readFlows())).toEqual(expect.arrayContaining([
     expect.objectContaining({
       deviceId: 'homey-b',
       sharedInstallationStartPolicyRequiredBy: [{ id: 'homey-a', name: 'Go homey-a' }],
@@ -145,7 +146,7 @@ test('does not ask a charger to opt in when the installation has no writable cur
   const managed = { 'homey-b': true, 'homey-a': true };
   const { control } = fixture([garage(), main], managed, { 'homey-b': true });
 
-  const listed = await control.list();
+  const listed = control.describe(await control.readFlows());
   expect(listed).toHaveLength(2);
   expect(listed.every((device) => device.sharedInstallationStartPolicyRequiredBy === undefined)).toBe(true);
 });
@@ -156,9 +157,9 @@ test.each([true, false])('task-only members share current with primary Power-lim
   const { control } = fixture(inventory, managed, { 'homey-b': primaryLimits }, () => 'main', {
     'homey-a': 'pels_only', 'homey-b': 'pels_only',
   });
-  await control.save('homey-b', { ...selected, confirmation: 'none' });
+  await saveChargingCurrent(control, 'homey-b', { ...selected, confirmation: 'none' });
   expect(control.chargingInstallation('homey-a')).toMatchObject({ mainId: 'homey-b' });
-  expect(await control.list()).toEqual(expect.arrayContaining([
+  expect(control.describe(await control.readFlows())).toEqual(expect.arrayContaining([
     expect.objectContaining({ deviceId: 'homey-a', chargingInstallation: { role: 'secondary',
       mainName: 'Go homey-b', automaticWatts: false } }),
   ]));
@@ -179,7 +180,7 @@ test('known physical sharing across meter areas blocks current even if a charger
 test('a partial read cannot elect a new main', async () => {
   const inventory = [garage(), driveway()];
   const { control } = fixture(inventory, { 'homey-b': true, 'homey-a': true });
-  await control.save('homey-b', { ...selected, confirmation: 'none' });
+  await saveChargingCurrent(control, 'homey-b', { ...selected, confirmation: 'none' });
   control.retainDevices([garage()], control.trustEpoch(), 1, Date.now());
   expect(control.chargingInstallation('homey-a')).toMatchObject({ mainId: 'homey-b' });
 });
