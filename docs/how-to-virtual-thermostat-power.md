@@ -9,7 +9,7 @@ Use this pattern when PELS should limit a device by lowering its temperature, bu
 
 PELS limits a device only when it has a power reading for that device. Here the reading and the temperature setting sit on two different Homey devices. A virtual thermostat brings them together: PELS manages the virtual thermostat, and three Flows connect it to the real device and the meter.
 
-If the meter is a smart plug, you do not need this how-to: open the device in PELS, expand **External sensors**, and choose the plug as its **Power source** ([Measure a device with a metering socket](/configuration#metering-socket)). PELS then reads the plug's power for the device and never switches the plug. Use the virtual thermostat below when the meter is a sub-meter that is not a plug, or when PELS does not offer the device under **External sensors**.
+If the meter is a smart plug, you do not need this how-to: open the device in PELS, expand **Power**, and choose the plug as its **Power source** ([Measure a device with a metering socket](/configuration#metering-socket)). PELS then reads the plug's power for the device and never switches the plug. Use the virtual thermostat below when the meter is a sub-meter that is not a plug, or when PELS does not offer the device under **Power**.
 
 Don't let PELS manage the smart plug itself. PELS would limit it by switching it off, which stops the whole unit, fans included.
 
@@ -66,7 +66,7 @@ The smart plug and the virtual thermostat now report the same power, so Homey En
 
 1. Open PELS's **Devices** page and select **Refresh devices**, then open the virtual thermostat and turn on **Managed by PELS**. Leave the real device and the smart plug unmanaged.
 2. Set its temperatures under **Temperature per mode**. PELS sends them through the third Flow.
-3. Under **Power limiting**, set **Limited temperature** to a temperature at which the heater stays off.
+3. Under **Power**, set **Limited temperature** to a temperature at which the heater stays off.
 
 PELS now sees the unit's real power. When it needs room under your limit, it lowers the target to the limited temperature, the heater switches off, and the plug's reading drops. When power allows, PELS sets the mode's temperature again.
 

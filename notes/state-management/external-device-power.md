@@ -1,6 +1,6 @@
 # External device power
 
-On a device's page, open **External sensors** and select either
+On a device's page, open **Power** and select either
 **This device** (its own reading; **None** when it has none) or an unmanaged
 metering socket. A device that is not in the
 device list yet is set up from **Add a device** in Devices.

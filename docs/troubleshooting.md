@@ -39,7 +39,7 @@ lowered, paused, or turned off, three things must all be true:
    and it can be simulating while Simulation mode is off.
 
 A device with **Power-limit control** turned off stays under PELS's planning but
-is never limited to protect the peak demand target. To limit a device for power, PELS needs a live reading from that device, from Homey Energy for it, or from a metering socket chosen under **External sensors** on its device page. Check whether its power changes in Homey when it runs. A value entered under **Power when running** changes the estimated load. A temperature device can still follow mode targets and prices while waiting for its first power reading. See [Configuration → Devices](/configuration#settings-devices).
+is never limited to protect the peak demand target. To limit a device for power, PELS needs a live reading from that device, from Homey Energy for it, or from a metering socket chosen under **Power** on its device page. Check whether its power changes in Homey when it runs. The device page's **Power** section says where PELS gets its power, or that it has none. An on/off relay without a reading can be limited as a last resort. A temperature device can still follow mode targets and prices while waiting for its first power reading. See [Configuration → Devices](/configuration#settings-devices).
 
 ## Manual action needed
 
@@ -97,7 +97,7 @@ buttons that tell you what to investigate:
   not enough available power was left, a higher-priority device took the room, or
   the plan did not leave enough time. The cause sentence on the entry names it.
   The button deep-links to the device settings; check stepped-load planning power,
-  target temperature, priority, **Power limiting** (*What PELS does when limiting
+  target temperature, priority, **Power** (*What PELS does when limiting
   this device*), and the Flow that
   reports state back to PELS. A device that stopped taking power may also have
   switched itself off, which no PELS setting changes.
@@ -133,7 +133,7 @@ planning failure.
   device's Overview card says *Turned off elsewhere — turn it on to resume*,
   PELS is honouring an off action that did not come from it. Turn the device on in Homey or on the
   device to hand it back, or turn off **Leave off until turned on again** in the
-  device's **Power limiting** section. Note PELS only sees an off action your device's
+  device's **Power** section. Note PELS only sees an off action your device's
   Homey integration reports — a physical switch that stays silent is invisible.
 
 See [Plan States](/plan-states) for what each Overview state word (Limited,
@@ -346,8 +346,9 @@ icon until it happens again.
 - The device must expose a supported capability and device class (a temperature
   target, an on/off, or a recognised EV charger). Check
   [Configuration → Devices](/configuration#settings-devices).
-- If expected usage looks wrong, verify **Device → Advanced Settings → Energy**
-  in Homey so PELS has an accurate power estimate.
+- If expected usage looks wrong, open the device's **Power** section in PELS to
+  see where the figure comes from, and correct it at that source, such as
+  **Energy used when on** under **Device → Advanced Settings → Energy** in Homey.
 - If the device is still missing, choose **Request support** on the
   **Missing a device?** card at the end of **Settings → Devices** and send a
   device support request for it. Support usually comes in an app update within
@@ -356,9 +357,12 @@ icon until it happens again.
 
 ## A managed device asks for Homey Energy setup
 
-Open the device's settings in the Homey app and configure **Energy used when
-on** under **Advanced settings → Energy**. Then refresh Devices in PELS and
-turn on **Limit**. See [On/off devices without power metering](/configuration#device-energy-settings)
+The device has **Power-limit control** on but no power reading. Its **Power** section
+in PELS offers the ways to give it one: choose a metering socket, or set **Energy used
+when on** under **Advanced settings → Energy** in the Homey app. An on/off device that
+can be limited as a last resort asks for a **Maximum power** instead (see
+[Last-resort control](/configuration#last-resort)).
+After changing Homey's settings, refresh Devices in PELS. See [On/off devices without power metering](/configuration#device-energy-settings)
 for the steps. Managed can be on while this is being set up; PELS leaves the
 device alone until it has a power value and Power-limit control is enabled.
 

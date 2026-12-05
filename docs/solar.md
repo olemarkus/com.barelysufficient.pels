@@ -21,7 +21,7 @@ To use more of your own solar with PELS:
 
 1. **Confirm PELS can see your export** — on the Power meter source, that your solar device's production shows up in Homey Energy; on the Flow source, that the reading you send goes negative while exporting. Capacity protection then works automatically — there is nothing else to turn on.
 2. **Optionally turn on "Use solar surplus"** on a managed heating device (a water tank, floor heating, or a room heater) so surplus warms your home instead of going to the grid.
-3. **Keep an EV charger managed with current control.** While the sun is up, a charging car naturally uses the freed-up power, so much of that charge comes from your own solar. To match charging current to export, turn on **Charge on solar surplus** on the charger. Choose **Turn off** under **Power limiting** if it should stop when surplus is too low.
+3. **Keep an EV charger managed with current control.** While the sun is up, a charging car naturally uses the freed-up power, so much of that charge comes from your own solar. To match charging current to export, turn on **Charge on solar surplus** on the charger. Choose **Turn off** under **Power** if it should stop when surplus is too low.
 
 How much this helps depends on your home and the weather.
 
@@ -77,7 +77,7 @@ The device shows **"Waiting for solar surplus"** on its card while PELS keeps it
 
 On a managed device with **levels** (an EV charger with an **Automatic** or EV control model, or any device you configured as a stepped load) you can turn on **"Charge on solar surplus"** (a charger) or **"Match solar surplus"** (anything else). PELS then picks the level your export covers and moves it up and down as the sun changes, instead of running the device as hard as your peak demand target allows.
 
-The surplus must cover the lowest usable charging current. The default minimum of **6 A** takes about **1.4 kW** on one phase or **4.1 kW** on three phases with a 400 V supply. A higher minimum for the charger or connected car needs more surplus. Under **Power limiting**, choose **Turn off** if charging should stop when surplus falls below that minimum. With **Set to step**, the charger can keep running at the selected step and draw the difference from the grid.
+The surplus must cover the lowest usable charging current. The default minimum of **6 A** takes about **1.4 kW** on one phase or **4.1 kW** on three phases with a 400 V supply. A higher minimum for the charger or connected car needs more surplus. Under **Power**, choose **Turn off** if charging should stop when surplus falls below that minimum. With **Set to step**, the charger can keep running at the selected step and draw the difference from the grid.
 
 Some things to know:
 

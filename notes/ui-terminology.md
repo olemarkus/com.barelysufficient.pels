@@ -275,7 +275,7 @@ Cards, device detail, and activity logs consume the same presentation:
 | **Off** | Homey explicitly reports the device off—through its binary control or a stepped-load off step—and no higher-priority PELS state below applies. Never infer this from `0.0 kW`, temperature, or target alone. |
 | **Limited** | PELS is lowering, pausing, turning off, or making the device wait for power — including a device the planner left inactive because there is no room ("waiting to resume"). Never pair `Idle` with a waiting/hold reason. |
 | **Resuming** | PELS has decided to bring the device back and is turning it on, raising its level, or counting down a short restart wait. A device still waiting for power reads **Limited**. |
-| **Manual** | The device is managed but PELS has neither power-limit control nor a driven temperature target for it right now. A mode-only thermostat keeps its factual Running/Idle/Off state. A native on/off device awaiting Homey Energy setup first shows `Set “Energy used when on” in this device’s Advanced settings in Homey`. Otherwise, without the owner's grant (Power-limit control, or "Only PELS starts this device") the reason line is `Power-limit control is off`: it names the owner's setting and asks for nothing, because a device left unlimited on purpose (a fridge, a PC) is fine as it is. With the grant but no power reading it reads `No power reading from this device`. Any other Manual card has no reason line, rather than name a setting the owner has turned on. |
+| **Manual** | The device is managed but PELS has neither power-limit control nor a driven temperature target for it right now. A mode-only thermostat keeps its factual Running/Idle/Off state. A missing or silent metering socket is named first. Without the owner's grant (Power-limit control, or "Only PELS starts this device"), and for a device with no power reading while Power-limit control is off, the reason line is `Power-limit control is off`: it names the owner's setting and asks for nothing, because a device left unlimited on purpose (a fridge, a PC) is fine as it is. With Power-limit control on and no reading, an on/off device whose setup offers last resort (the same `lastResortAvailable` its setup entry carries, thermostats included) reads `No power reading. Set a Maximum power under Power to limit it as a last resort.` in amber; any other native on/off device reads `Set “Energy used when on” in this device’s Advanced settings in Homey` in amber, with the Homey Energy guide link. With the grant but no power reading otherwise it reads `No power reading from this device`. Any other Manual card has no reason line, rather than name a setting the owner has turned on. |
 | **Unavailable** | PELS does not currently trust the device state enough to plan with it. A device Homey reports unavailable reads `Homey reports this device unavailable`; an integration that explains its own (a Tesla) keeps its line. |
 
 A confirmed unplugged or completed Tesla charging session reads **Idle** with
@@ -790,7 +790,7 @@ reintroduce it. Canonical sentences (source:
 | Temperature control disabled, no power-level ladder | `Temperature control is off for this device. When limiting it, PELS turns it off and turns it back on when power allows.` |
 | Forced temperature-only | `When limiting this device, PELS lowers its temperature instead of turning it off.` |
 | Forced step-only | `When limiting this device, PELS steps it down and back up as power allows.` |
-| Power-limit control off | `Power-limit control is off — PELS will not limit this charger/device.` |
+| Power-limit control off | `Power-limit control is off. PELS does not limit this charger/device.` |
 | No power reading | `PELS does not limit this charger/device.` |
 
 The temperature-control-disabled row is qualified because the setting denies ONE
@@ -837,7 +837,8 @@ maximum before saving; cancelling or dismissing never changes control.
 current. On a charger using its own watt levels, a car's limits editor adds
 `This charger uses the power levels from its own settings, so these limits apply
 only on other chargers.`
-The **Power limiting** card gathers `Power-limit control`, `Only PELS starts this
+The **Power** card opens with where PELS gets the device's power (see "Device
+power sources" below), then gathers `Power-limit control`, `Only PELS starts this
 device`, what limiting does, and `Leave off until turned on again` on every device
 page, so the switch and what it governs read together. An unmanaged charger's page shows neither card: there is nothing to
 charge toward or limit, and the Managed switch's hint names what turning it on
@@ -864,10 +865,11 @@ car charges to its own limit. Now 100%.`, and the lever lines name `hold a car
 until its level is known` instead of a percent).
 
 Device-page length: the page reads as a summary first. **Price response** and
-**Power limiting** are closed when the page opens and close again for the next
+**Power** are closed when the page opens and close again for the next
 page; each header's hint line is its summary (`deviceDetail/sectionSummaries.ts`):
 `Off`, `On`, `On · +2.5° cheap, −2° expensive`; `Off`, `On · turns off when
-limiting`, `On · lowers to 16° when limiting`, `On · steps down when limiting`.
+limiting`, `On · lowers to 16° when limiting`, `On · steps down when limiting`,
+`On · last resort`, `Off · no power reading`.
 Temperature per mode is one line per mode: name, `Active` chip and priority on
 the left, the temperature on the right. The heating-or-cooling note in Price
 response shows only for a device that reports a mode. `Report a problem` is the
@@ -875,7 +877,7 @@ last thing on the page.
 
 Device-page switches: **each switch heads the card it governs** (Price-based
 control in Price response, the solar switches in Solar surplus, Power-limit
-control in Power limiting); Setup keeps what is set once. A switch the owner
+control in Power); Setup keeps what is set once. A switch the owner
 could turn on is never hidden: while a prerequisite is missing it renders
 greyed with a hint naming that prerequisite (`Turn on Managed by PELS in Setup
 to use price response.`). Only kind- or home-inapplicable switches and sections
@@ -1036,85 +1038,104 @@ from this device to limit it.` and offers **Open device**. The temperature
 status stays visible. The warning clears when a plan has a power reading or
 the owner turns Power-limit control off.
 
-### Device-page "Power when running" — one line about the present source
+### Device power sources — one line about where the power comes from
 
-The device's Setup section carries **Power when running** (watts, `suffix-text="W"`)
-— the manual expected-power figure, the same record the **Set expected power for
-device** Flow card writes. The field is prefilled with the figure PELS is using
-RIGHT NOW, whichever rung of the expected-power ladder produced it
-(`lib/device/devicePowerEstimate.ts`), so typing over it is an edit of a visible
-number rather than a blind entry. Emptying it returns the device to automatic.
-Stepped loads use configured power per step. Saved last-resort setups use
-**Maximum power draw**. Both hide this field.
+PELS asks for no device power figure (`notes/device-power-sources.md`). The
+**Power** card opens with one line naming the source answering now, never a
+history (`resolvePowerSourceText`, `deviceDetail/powerSource.ts`):
 
-Under it sits **one sentence naming the source answering now** — never a history.
-No timestamps, no "changed from X to Y", no confidence wording: what makes the
-override decision informed is which source is answering, not how it got there.
-Source of truth: `expectedPowerSourceLine` in
-`packages/shared-domain/src/expectedPowerCopy.ts`.
+| Source | Line | Below it |
+|---|---|---|
+| The device's own meter | `Measured by this device, now 1,500 W` | |
+| A metering socket | `Measured by Plug, now 1,500 W` | |
+| Homey Energy | `From Homey Energy: 2,000 W when on` | link `Change in Homey` |
+| The legacy Flow card, no reading | `No power reading` | `A Flow sets its expected power to 2,000 W.` |
+| None | `No power reading` | the ways forward; link `Set up power use in Homey` only where the card asks for Homey Energy |
 
-| `expectedPowerSource` | Sentence |
-|---|---|
-| `manual` | `This is your figure.` |
-| `load-setting` | `From this device's own settings in Homey.` |
-| `measured-peak` | `PELS measured this while the device was running.` |
-| `homey-energy` | `From Homey's energy information for this device.` |
-| `default` | `PELS is using a rough estimate of the running draw.` |
+A metered device without a learned peak adds `PELS is learning this device’s
+running power.`; a metered device with a Flow figure adds the Flow line. A
+last-resort relay reads `No power reading` with nothing below: it has chosen its
+way, and so has one with Power-limit control on that awaits its Maximum power
+(the switch below asks for it). The ways forward are one sentence, the same in
+the Power card, the Managed hint (prefixed `No power reading.`), guided setup
+and Needs setup: `Choose a metering socket, set “Energy used when on” in Homey,
+or limit it as a last resort with a Maximum power.` A socket appears only when
+one is free, last resort only for an on/off switch.
 
-The default source line describes the estimate. The field hint invites the
-owner to enter watts only when the draw stays steady while on and to use the
-automatic estimate when it varies. Use
-`expectedPowerSource` only to say where the number came from.
+**No warning while Power-limit control is off.** A device without a reading
+whose Power-limit control is off gets no amber card, no Devices-list triangle,
+no warning Setup hint and no Homey guide link: PELS leaves it alone, and its card
+says `Power-limit control is off`. With Power-limit control on and last resort
+offered, nothing asks for Homey Energy: the card asks for a Maximum power and
+the dismissible recommendation below replaces the list triangle.
+
+A device card shows `≈ 1.0 kW when active` only for a figure from a source,
+never for PELS's own default.
 
 ### Device setup on the device page and in Needs setup
 
-Each device setup choice sits in the device-page section it belongs to, with its
-own **Save**, which stays off until something changes:
+Each device setup choice sits in the device-page section it belongs to. A
+select has its own **Save**, which stays off until something changes; a switch
+saves as it changes:
 
-- **External sensors**, a collapsed section above Activity log because few
-  devices need it: **Power source**, which reads `This device` when the device
-  has its own reading (shown in the help line), `None` when it has none, or a
-  metering socket. Below it, for an on/off device with no temperature target of
-  its own, **Room temperature sensor**: `None` or a sensor, each labelled with
+- **Power**, under the source line: **Power source**, which reads `This device`
+  when the device has its own reading, `None` when it has none, or a metering
+  socket. It shows only when a socket exists or one is chosen.
+- **Room sensor**, a collapsed section above Activity log because few devices
+  need it, shown only for an on/off device with no temperature target of its
+  own: **Room temperature sensor**: `None` or a sensor, each labelled with
   its reading (`WC sensor (21.5 °C)`) or `(unavailable)`. Its help line reads
   `Choose a sensor to let PELS run this device as a thermostat. It turns the
   device on below the target temperature and off at it.` with none chosen,
   `PELS turns the device on below the target temperature and off at it, using
   WC sensor.` with one, and `WC sensor is unavailable. PELS keeps the device off
   until it reports again.` while it is unavailable. The section hint reads `A
-  metering socket or room sensor for this device`.
+  temperature sensor PELS runs this device by`.
 - **Setup**, after Control model: **On/off control** (`Default` or the device's
   other switch), only for a device that has another switch.
-- **Power limiting**: **Turn off as a last resort** for an on/off device without
-  a power reading. **Maximum power draw** sets the highest total draw behind
-  the switch and is used to make room before resuming. The card shows the
-  last-resort status. Ordinary controls hide for saved last-resort setups and
-  eligible relays that still need a power reading for ordinary limiting.
+- **Power**: one Power-limit control, the same name on the device page and in
+  guided setup. For an on/off device without a power reading it is the
+  last-resort switch, with **Maximum power**, the highest total draw behind the
+  switch, used to make room before resuming. Its help is the shared sentence
+  `Last resort: PELS turns it off only when limiting other devices isn’t enough
+  or the household meter stops reporting, and turns it back on when there is
+  room.`, used on every surface that describes last resort. A device with
+  Power-limit control on and no Maximum power shows the switch On with an empty
+  Maximum power, the summary `On · needs Maximum power` and the help `Enter
+  Maximum power so PELS can limit it as a last resort.`; turning the switch off
+  turns Power-limit control off. Turning it on fills Maximum power from a
+  figure typed in the retired Power when running field. The ordinary switch
+  hides for saved last-resort setups and eligible relays without a reading:
+  never both. A last-resort relay that gains a reading shows `Now measured. Use
+  the reading to limit it like other devices.` with **Use the reading**, which
+  removes the grant and turns ordinary limiting on.
 
 Every select names its default choice; none renders empty. Hints name the
 section, for example `Metering socket unavailable. Choose another power source
-under External sensors.` or `Review last-resort control under Power limiting.`
+under Power.` or `Check Power-limit control under Power.`
 When a running last-resort relay gains a power reading, its Overview card shows
-the measured power and says `Has its own power reading. Turn off last-resort
-control under Power limiting.`
+the measured power and says `Now measured. Use the reading under Power.`
 When a relay's maximum plus its start room is above the highest rate admission
 can offer from the grid (the grid import target, or the peak demand target minus the
 safety margin in 15-minute periods), it fits only while solar export or a
 battery makes room. It then gets no priority turn and holds no other device.
-Its card shows a warning that names the limit, for example `Maximum power draw
+Its card shows a warning that names the limit, for example `Maximum power
 6.0 kW plus room for its start does not fit under your peak demand target (4.8 kW after
 the safety margin), so PELS turns it on only while solar or a battery makes
-room. Lower it under Power limiting.`, or `… under your grid import limit,
+room. Lower it under Power.`, or `… under your grid import limit,
 which PELS keeps at 4.8 kW, …` (`lastResortAboveLimit`). An hourly capacity
 period sets no such ceiling: its pace rises in an under-used hour.
-For an on/off device without power information, the Managed hint points to a
-metering socket when available. It recommends last-resort setup for variable
-draw without a meter, or Homey Energy for a steady draw while the device is on.
+For an on/off device without power information, the Managed hint gives the ways
+forward above.
 
 In **Devices** and during first-run setup, **Needs setup** suggests devices
 with setup choices. Use **Find another device** to search by name, then select
-**Set up**. For unmetered relays, offer **Homey Energy** for a steady draw
-and **Turn off as a last resort** for a variable draw without a meter. After
+**Set up**. For unmetered relays, the row reads `No power reading. Choose how
+PELS can limit it.` and the dialog opens with the ways forward (`No power
+reading. Choose a metering socket, set “Energy used when on” in Homey, or limit
+it as a last resort with a Maximum power.`), then offers each: the socket, `Set
+“Energy used when on” in Homey` (`Only if the draw stays steady while the Homey
+switch is on.`), and **Power-limit control** with **Maximum power**. After
 choosing the power source and on/off control, select
 **Review setup**, then **Add to PELS**. If the socket is already managed,
 **Use only as a meter** turns off its management so it can measure the device.
@@ -1132,10 +1153,14 @@ list, `lib/device/powerFigureCheck.ts`). Source of truth for the copy:
 
 - The title is `Check the power for <Device>`. The body opens with what PELS saw,
   `PELS sees about 4.5 kW leave your home each time it turns <Device> off`, then
-  names where the figure came from: `your figure`, a Flow, `its own settings in
-  Homey`, `Homey’s energy information`, or `PELS had no figure for it and
-  assumed`. It ends `If 2.6 kW is right, dismiss this.`: dismissing is the owner
+  names where the figure came from and where to correct it: a Flow (`Change the
+  figure in that Flow.`), `its own settings in Homey` (`Correct that setting in
+  Homey.`), `Homey Energy says 2.0 kW` (`Change “Energy used when on” for it in
+  Homey.`). Each ends `If 2.6 kW is right, dismiss this.`: dismissing is the owner
   confirming the figure, so it stays dismissed until that figure changes.
+- A device with no reading, where PELS only assumed a figure, reads `PELS has
+  no power reading for it. Limit it as a last resort with a Maximum power.`. It
+  stays dismissible and prefills nothing.
 - A figure from the device's own reading reads `<Device> reports 2.6 kW while it
   runs, but your home drops about 4.5 kW…`, and says the reading may be low, for
   example from how it is wired, or come from a power setting in its app.
@@ -1143,10 +1168,20 @@ list, `lib/device/powerFigureCheck.ts`). Source of truth for the copy:
   200 W, so PELS sets too little aside each time it turns it back on.`, plus
   `Without levels, PELS controls it by its temperature.` for a temperature
   device.
-- The action is `Use 4.5 kW`, which saves the figure as Power when running, the
-  same write as the field. A Flow-set figure gets `Open device` instead (the Flow
-  would overwrite a saved figure), and levels get `Review levels`.
+- The action is `Open device`, landing on the Power card, where the source line
+  says where the figure comes from; PELS saves no figure itself. Levels get
+  `Review levels`.
 - Figures read in W below 1 kW and in kW with one decimal above.
+
+### "Set a Maximum power for <Device>" — the last-resort recommendation
+
+A dismissible recommendation, counted on Overview, for a managed device with
+Power-limit control on, no power reading, no Maximum power, and a setup that
+offers last resort (`resolveLastResortMaximumRecommendations`). It replaces the
+Devices-list warning triangle for that device. The title is `Set a Maximum power
+for <Device>`, the body `PELS has no power reading for it. Enter a Maximum power
+under Power so PELS can limit it as a last resort.`, and the action `Open device`
+lands on the Power card. With Power-limit control off it is not raised.
 
 ### "Held back" — the Held-back devices widget
 
@@ -1335,28 +1370,26 @@ needs the policy for built-in current control. **Charging current** names the
 chargers that need it and links to their **Only PELS starts this device** row.
 
 **The start rule.** One sentence states who starts a managed device PELS can
-switch, from its settings (`packages/settings-ui/src/ui/deviceStartRule.ts`). The
-device page shows it under Power-limit control with the subject `it`; a Smart
-task shows it in its `When the task is done` card with the device's name. The
-half of Power-limit control owners do not expect is that PELS also turns the
-device on, and the sentence exists to say so. Every sentence opens with `PELS`.
+switch, from its settings (`packages/settings-ui/src/ui/deviceStartRule.ts`). A
+Smart task shows it in its `When the task is done` card with the device's name
+(shown with `it` below). The device page does not repeat it under Power-limit
+control: that section keeps one help line. Every sentence opens with `PELS`.
 
 | Settings | Sentence |
 |---|---|
 | Power-limit control on | `PELS turns it on whenever power allows, even after it was turned off elsewhere.` |
 | ... with `Leave off until turned on again` | `PELS turns it on whenever power allows, unless it was turned off elsewhere.` |
 | ... with a solar-surplus setting the runtime applies (the surplus pool is reachable, the device is in the Main home) | `PELS runs it on your solar surplus.` |
-| Power-limit control off, `Only PELS starts this device` | `PELS keeps it off until a smart task needs it. If it is started elsewhere, PELS turns it off again.` (Smart task card only; on the device page the policy's own row says it) |
+| Power-limit control off, `Only PELS starts this device` | `PELS keeps it off until a smart task needs it. If it is started elsewhere, PELS turns it off again.` |
 | Power-limit control off | `PELS does not start it. If it is started elsewhere, PELS leaves it running.` |
 
 The `When the task is done` card says more for the last row, because a task's end
-at the ready-by time applies the device's Power limiting action. Until then the
-task decides, also once its goal is reached (owner ruling 2026-10-17):
-`At the ready-by time, PELS does what Power limiting is set to for {device},
-such as turning it off. After that, PELS does not start it, and leaves it running
-if it is started elsewhere.` While a task is in progress the device page prefixes
-its sentence with `When no smart task is running, `, because the task decides then.
-Nothing is stated until the settings the rule reads have loaded.
+at the ready-by time applies the device's limiting action under Power. Until then
+the task decides, also once its goal is reached (owner ruling 2026-10-17):
+`At the ready-by time, PELS limits {device} as set under Power, such as turning
+it off. After that, PELS does not start it, and leaves it running if it is
+started elsewhere.` Nothing is stated until the settings the rule reads have
+loaded.
 
 The toggle's hint says what happens: *"If this device is started in Homey, on the
 device, or by another Flow, PELS turns it off again. It runs when a smart task
@@ -3205,24 +3238,22 @@ information is configured. Limit remains unavailable while power support is
 absent. Managed devices stay visible as Manual on Overview, without an invented
 power figure or executable binary command.
 
-On Devices, show a warning triangle beside its name instead of the long Limit
-reason. Hover, keyboard focus or tap reveals the Homey setup instruction and
-the `Set up power use in Homey` documentation link. The link uses Homey's
-external-link bridge when hosted in its settings view.
+Nothing asks for Homey Energy while Power-limit control is off: the card says
+`Power-limit control is off`, and PELS leaves the device alone. With
+Power-limit control on and a setup that offers last resort, the device is asked
+for a Maximum power instead (the last-resort recommendation above).
 
-When the device owner reports that Homey Energy setup is required, its reason
-line is `Set “Energy used when on” in this device’s Advanced settings in Homey`.
-This takes precedence over `Power-limit control is off`: configuration is the
-next step even when the owner has not enabled Limit. Keep the ordinary
-`No power reading from this device` reason for devices whose power support is
-already configured.
-
-The device's Setup hint says `PELS is not limiting this device. Open the device
-in Homey, go to Advanced settings → Energy, and set “Energy used when on” to the
-watts it draws when on.` Both the device page and Overview link to
-`configuration#device-energy-settings` with `Set up power use in Homey`.
-The documentation names Homey's device settings, Refresh devices, and enabling
-Limit as separate steps. Source: `packages/shared-domain/src/homeyEnergySetup.ts`.
+Otherwise, with Power-limit control on, Devices shows a warning triangle beside
+its name instead of the long Limit reason. Hover, keyboard focus or tap reveals
+the Homey setup instruction and the `Set up power use in Homey` documentation
+link. The link uses Homey's external-link bridge when hosted in its settings
+view. The card's reason line is `Set “Energy used when on” in this device’s
+Advanced settings in Homey`, and the device page's Setup hint gives the ways
+forward in amber. Both the device page and Overview link to
+`configuration#device-energy-settings` with `Set up power use in Homey`. Keep
+the ordinary `No power reading from this device` reason for devices whose power
+support is already configured. Source:
+`packages/shared-domain/src/homeyEnergySetup.ts`.
 
 ## Report a problem: after sending
 
