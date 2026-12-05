@@ -54,6 +54,11 @@ function readTaskReservations(
   const allocationContext = task.planningContextSignature;
   const plan = activePlans.plansByDeviceId[deviceId];
   if (plan === undefined) return { kind: 'waiting' };
+  // A charger with no car plugged in draws nothing until one is, and its task
+  // has nothing to plan until then: it books nothing for battery planning.
+  if (plan.diagnosticReasonCode === 'objective_invalid_session') {
+    return { kind: 'ready', taskDeviceIds: new Set([deviceId]), energy: [], admission: [] };
+  }
   const committed = resolveActiveCommittedPlan(deviceId, objective, resolveObjectiveProgressDirectionRead({
     objectiveKind: objective.kind, thermalDirection: device?.thermalDirection ?? 'unknown',
   }), activePlans);

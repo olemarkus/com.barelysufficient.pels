@@ -201,6 +201,15 @@ describe('objective-owned battery task reservations', () => {
     expect(source(active(queued)).read(NOW, ids)).toEqual({ kind: 'waiting' });
   });
 
+  it('books nothing for a task whose car is unplugged, so battery planning does not wait for it', () => {
+    const unplugged = {
+      ...plan(), pending: true, commitment: undefined, latest: undefined,
+      diagnosticReasonCode: 'objective_invalid_session' as const,
+    };
+    expect(source(active(unplugged)).read(NOW, ids))
+      .toEqual({ kind: 'ready', taskDeviceIds: ids, energy: [], admission: [] });
+  });
+
   it('detects an incompatible higher revision before the waiting overlay is recorded', () => {
     const lowerDevice = { ...device, id: 'lower', name: 'Lower' };
     const settings = { objectivesByDeviceId: { heater: objective, lower: objective } };
