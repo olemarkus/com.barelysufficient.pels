@@ -30,7 +30,14 @@ export type RelayShedAttempt = {
  * "matched", so nothing would turn the load back on. One same-value ON settles
  * it either way; a relay that never switched stays on.
  */
-type ReleaseRepeat = { intent: PlannedBinaryCommand; retryAtMs: number };
+type ReleaseRepeat = {
+  intent: PlannedBinaryCommand;
+  retryAtMs: number;
+  /** The native binding the unacknowledged OFF used. */
+  binding: string;
+  /** Any OFF-to-ON report after arming means Homey's ON is a fresh report, not a leftover. */
+  opposingOnAtMs?: number;
+};
 type PlanCommands = ExecutionPlan['devices'][number]['commands'];
 
 function controlledOnCommand(commands: PlanCommands): PlannedBinaryCommand | undefined {
@@ -70,19 +77,33 @@ export class RelayShedRecovery {
 
   /** Arm on the release of an unacknowledged OFF; keep an armed repeat while the plan still wants ON. */
   private carryReleaseRepeat(intent: PlannedBinaryCommand, previous: ReleaseRepeat | undefined): void {
-    const episode = this.episode(intent.deviceId, true);
-    const retryAtMs = episode && !episode.invalidated && episode.ack === 'no_ack' && episode.noAck
-      ? episode.noAck.retryAtMs : previous?.retryAtMs;
-    if (retryAtMs === undefined || this.deps.observation(intent.deviceId)?.on === false) return;
-    this.releaseRepeats.set(intent.deviceId, { intent, retryAtMs });
+    const id = intent.deviceId;
+    const episode = this.episode(id, true);
+    const armed = episode && !episode.invalidated && episode.ack === 'no_ack' && episode.noAck
+      ? { retryAtMs: episode.noAck.retryAtMs, binding: episode.binding,
+        opposingOnAtMs: this.deps.observation(id)?.lastOpposingOnAtMs }
+      : previous;
+    if (!armed || !this.stillArmed(id, armed)) return;
+    this.releaseRepeats.set(id, { ...armed, intent });
+  }
+
+  /** A resolved binding change, an observed OFF or a fresh OFF-to-ON report disarms for good. */
+  private stillArmed(id: string, armed: Omit<ReleaseRepeat, 'intent'>): boolean {
+    const binding = this.deps.binding(id);
+    if (binding === null || (binding && binding.binding !== armed.binding)) return false;
+    const observed = this.deps.observation(id);
+    return observed?.on !== false && observed?.lastOpposingOnAtMs === armed.opposingOnAtMs;
   }
 
   /** One same-value ON for a released relay whose OFF went unacknowledged (`ReleaseRepeat`). */
   allowsReleaseRepeat(intent: PlannedBinaryCommand): boolean {
     const armed = this.releaseRepeats.get(intent.deviceId);
+    const id = intent.deviceId;
     if (armed?.intent !== intent || this.revisionAtBuild !== this.deps.revision()) return false;
-    if (this.deps.pending(intent.deviceId) || this.deps.binding(intent.deviceId) === null) return false;
-    return this.deps.observation(intent.deviceId)?.on === true && Date.now() >= armed.retryAtMs;
+    if (this.deps.pending(id) || !this.stillArmed(id, armed) || this.deps.binding(id)?.binding !== armed.binding) {
+      return false;
+    }
+    return this.deps.observation(id)?.on === true && Date.now() >= armed.retryAtMs;
   }
 
   /** Spend the release repeat before dispatch; it is never rearmed by its own echo or a later failure. */
@@ -119,6 +140,8 @@ export class RelayShedRecovery {
 
   observe(id: string): void {
     this.episode(id, true)?.observe(this.deps.observation(id));
+    const armed = this.releaseRepeats.get(id);
+    if (armed && !this.stillArmed(id, armed)) this.releaseRepeats.delete(id);
   }
 
   private current(intent: PlannedBinaryCommand): boolean {

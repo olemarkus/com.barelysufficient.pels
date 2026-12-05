@@ -1030,6 +1030,58 @@ describe('native relay shed delivery and electrical evidence', () => {
     expect(reshed.recovery.allowsReleaseRepeat(resumed)).toBe(false);
   });
 
+  it('disarms the release repeat for good on an observed OFF, an OFF-then-ON report or a changed binding', async () => {
+    const armedHarness = async () => {
+      const h = harness();
+      h.apply.mockResolvedValueOnce(noAck);
+      const shed = makeIntent({ shedDecisionAtMs: start });
+      h.retain(shed);
+      await h.send(shed);
+      h.retain(makeOn());
+      vi.setSystemTime(settle);
+      return h;
+    };
+    const offThenOn = await armedHarness();
+    offThenOn.observed.on = false;
+    offThenOn.observed.binaryAtMs = settle - 10;
+    offThenOn.recovery.observe(id);
+    offThenOn.observed.on = true;
+    offThenOn.observed.binaryAtMs = settle - 5;
+    offThenOn.observed.lastOpposingOnAtMs = settle - 5;
+    offThenOn.recovery.observe(id);
+    const afterReport = makeOn();
+    offThenOn.retain(afterReport);
+    expect(offThenOn.recovery.allowsReleaseRepeat(afterReport)).toBe(false);
+    vi.useRealTimers();
+
+    const missedOff = await armedHarness();
+    missedOff.observed.lastOpposingOnAtMs = settle - 5;
+    const unseen = makeOn();
+    missedOff.retain(unseen);
+    expect(missedOff.recovery.allowsReleaseRepeat(unseen)).toBe(false);
+    missedOff.observed.lastOpposingOnAtMs = undefined;
+    const reverted = makeOn();
+    missedOff.retain(reverted);
+    expect(missedOff.recovery.allowsReleaseRepeat(reverted)).toBe(false);
+    vi.useRealTimers();
+
+    const rebound = await armedHarness();
+    rebound.bindingRead.mockReturnValue(undefined);
+    const unavailable = makeOn();
+    rebound.retain(unavailable);
+    expect(rebound.recovery.allowsReleaseRepeat(unavailable)).toBe(false);
+    rebound.bindingRead.mockReturnValue(rebound.binding);
+    expect(rebound.recovery.allowsReleaseRepeat(unavailable)).toBe(true);
+    rebound.bindingRead.mockReturnValue({ ...rebound.binding, binding: 'replacement' });
+    const replaced = makeOn();
+    rebound.retain(replaced);
+    expect(rebound.recovery.allowsReleaseRepeat(replaced)).toBe(false);
+    rebound.bindingRead.mockReturnValue(rebound.binding);
+    const restored = makeOn();
+    rebound.retain(restored);
+    expect(rebound.recovery.allowsReleaseRepeat(restored)).toBe(false);
+  });
+
   it('withdraws the repeat on a zero, an opposing pending command, replacement binding or missing pressure', async () => {
     const h = harness();
     const first = makeIntent({ shedDecisionAtMs: start });
