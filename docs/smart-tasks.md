@@ -88,7 +88,7 @@ While a task is active, a period outside its plotted plan can mean two different
 | Device setup | The task defers this period | The task keeps this period without planned energy | The task planned this period |
 | --- | --- | --- | --- |
 | **Power-limit control on** | PELS holds the device off, even if power is available. | The device runs when power turns out to be available, within enabled house power limits. | PELS gives the task an opportunity to run within enabled house power limits and normal admission rules. |
-| **Power-limit control off** | PELS does what **Power limiting** is set to (for example, turns it off), unless another automation controls it. | The task makes the device available; it runs when power turns out to be available. | PELS makes the device available for the planned task period. |
+| **Power-limit control off** | PELS limits it as set under **Power** (for example, turns it off), unless another automation controls it. | The task makes the device available; it runs when power turns out to be available. | PELS makes the device available for the planned task period. |
 
 In a period kept without planned energy the task does not limit or pause lower-priority devices to make room. It uses only power that is actually free.
 
@@ -108,7 +108,7 @@ After the ready-by time, the device's own settings decide again: the task page's
 | **Power-limit control** on, with **Leave off until turned on again** | PELS turns the device on whenever power allows, unless it was turned off elsewhere. |
 | **Power-limit control** on, with a solar-surplus setting such as **Run on solar surplus** | PELS runs the device on your solar surplus. |
 | **Power-limit control** off, with **Only PELS starts this device** | PELS keeps the device off until a smart task needs it. If it is started elsewhere, PELS turns it off again. |
-| **Power-limit control** off | At the ready-by time, PELS does what **Power limiting** is set to, such as turning the device off. After that, PELS does not start it, and leaves it running if it is started elsewhere. |
+| **Power-limit control** off | At the ready-by time, PELS limits the device as set under **Power**, such as turning it off. After that, PELS does not start it, and leaves it running if it is started elsewhere. |
 
 The device page states the same rule under **Power-limit control**, beginning with *When no smart task is running* while a task is in progress. **Change** on the card opens the device page at **Power-limit control**. **Only PELS starts this device** appears there while **Power-limit control** is off if the device has had a Smart task or needs the setting for shared Zaptec current control.
 

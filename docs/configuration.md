@@ -126,7 +126,7 @@ Top-level controls:
 | **Limit** | PELS may lower, pause or turn off this device: to stay under your grid import limit or peak demand target, to keep to your daily budget, or to follow your solar surplus. |
 | **Price** | PELS adjusts the temperature target around electricity prices. |
 
-Device detail sections. Each switch sits in the section it governs: **Price-based control** heads Price response, the solar switches head Solar surplus, and **Power-limit control** heads Power limiting. **Price response** and **Power limiting** are closed when the page opens, and each header shows what is set, for example `On · +2.5° cheap, −2° expensive` and `On · turns off when limiting`; open one to change it. The page composes per device kind — an EV charger, a thermostat, a stepped load (such as a water heater), and a plain on/off device each lead with the sections that matter for that device, and sections that do not apply are not shown. The top of every managed device's page is a live status header: state, current draw, one fact line (temperature and target, or charging state, battery, and level), the reason the device is limited when it is, and a Smart task link when one is scheduled. A device PELS does not manage has no live status to report, so its page shows no header, and its Setup section starts expanded.
+Device detail sections. Each switch sits in the section it governs: **Price-based control** heads Price response, the solar switches head Solar surplus, and **Power-limit control** heads Power. **Price response** and **Power** are closed when the page opens, and each header shows what is set, for example `On · +2.5° cheap, −2° expensive` and `On · turns off when limiting`; open one to change it. The page composes per device kind — an EV charger, a thermostat, a stepped load (such as a water heater), and a plain on/off device each lead with the sections that matter for that device, and sections that do not apply are not shown. The top of every managed device's page is a live status header: state, current draw, one fact line (temperature and target, or charging state, battery, and level), the reason the device is limited when it is, and a Smart task link when one is scheduled. A device PELS does not manage has no live status to report, so its page shows no header, and its Setup section starts expanded.
 
 | Section | Shown for | What it contains |
 | --- | --- | --- |
@@ -137,9 +137,10 @@ Device detail sections. Each switch sits in the section it governs: **Price-base
 | **Price response** | Temperature devices | **Price-based control**, then the cheap-hour boost and expensive-hour reduction. |
 | **Solar surplus** (prosumer) | Devices that can use solar, in homes with solar | **Use solar surplus** and the **Solar-surplus boost** on a temperature device (how far the target rises while your panels are exporting), **Run on solar surplus** on an on/off device, or **Match solar surplus** on a stepped device. An EV charger has **Charge on solar surplus** in Charging instead. See [Solar and Self-Consumption](/solar). |
 | **Stepped load profile** | Stepped loads | Step names, planning power values, target-power range, and temperature boost. Hidden for EV chargers using an EV preset, because the preset owns the steps. On any other EV charger it follows Setup, collapsed, with the number of steps and the highest power in its header. |
-| **Power limiting** | All devices PELS can limit | **Power-limit control**, **Only PELS starts this device** and **Leave off until turned on again**; on an EV charger it is hidden while the charger is not managed. How far PELS may go when limiting this device — off, a limited temperature, or a lowest step — when there is a real choice; a device with only one possible limit gets a statement of what PELS does instead of a one-button choice. PELS goes only as deep as it needs. A device that reports whether it is heating or cooling gets a second limit, **Limited temperature when cooling**; see [Limited temperature for a heating and cooling device](/technical#limited-temperature-for-a-heating-and-cooling-device). |
+| **Power** | All devices except home batteries | Where PELS gets the device's power, the metering socket that measures it, then **Power-limit control**, **Only PELS starts this device** and **Leave off until turned on again**; on an EV charger it is hidden while the charger is not managed. How far PELS may go when limiting this device — off, a limited temperature, or a lowest step — when there is a real choice; a device with only one possible limit gets a statement of what PELS does instead of a one-button choice. PELS goes only as deep as it needs. A device that reports whether it is heating or cooling gets a second limit, **Limited temperature when cooling**; see [Limited temperature for a heating and cooling device](/technical#limited-temperature-for-a-heating-and-cooling-device). |
 | **Battery** | Home batteries | Managed by PELS, power-limit control, and the battery's place in the priority order (**Reorder**). |
-| **Setup** | All devices except home batteries | Managed by PELS, budget exemption, built-in device control, control model, and **Power when running**. Opens automatically for devices that are not managed yet. |
+| **Setup** | All devices except home batteries | Managed by PELS, budget exemption, built-in device control and control model. Opens automatically for devices that are not managed yet. |
+| **Room sensor** | On/off devices without a temperature target | The room temperature sensor PELS runs the device by (see [Run an on/off heater on a room sensor](#room-sensor)). |
 | **Activity log** | All devices | Recent state changes PELS recorded for this device. |
 | **Advanced diagnostics** | All devices | Read-only history of waiting time, failed restarts, and restart backoff. |
 
@@ -160,18 +161,23 @@ battery level because the retained car data cannot be trusted. The charger remai
 normally. If the car becomes available again while both it and the charger still report a
 connection, PELS resumes the association automatically; no physical replug is needed.
 
-![PELS device detail page for a heat pump showing the live status header, Temperature per mode, Price response, Solar surplus, Power limiting, and the Setup section with Managed by PELS, Budget exempt, Control model, and Power when running](/screenshots/device-detail/mw-thermostat-heatpump-full.png)
+![PELS device detail page for a heat pump showing the live status header, Temperature per mode, Price response, Solar surplus, Power, and the Setup section with Managed by PELS, Budget exempt and Control model](/screenshots/device-detail/mw-thermostat-heatpump-full.png)
 
 Notes:
 
-- Power-limit control needs a power reading for the device: its own power meter, or the live value Homey Energy shows for it. A value that comes only from **Energy used when on** set to 0 in Homey is not a reading. Until the first reading arrives, PELS does not limit the device. When a metering socket measures the device, choose it under **External sensors** (see [Measure a device with a metering socket](#metering-socket)). When a temperature device's app reports no power and a sub-meter that is not a socket measures it, see [Limit a Temperature Device Through a Virtual Thermostat](/how-to-virtual-thermostat-power). For a device with custom on/off or pause/resume commands and a separate meter, see [Combine Custom Device Control With an External Power Meter](/how-to-virtual-dishwasher-power).
-- For a device PELS can switch on and off, the line under **Power-limit control** says who starts it with your settings. With **Power-limit control** on, PELS limits the device when it must and also turns it on whenever power allows, even after it was turned off elsewhere; turn on **Leave off until turned on again** to keep it off after it is turned off elsewhere. With **Power-limit control** off, PELS does not start the device, and leaves it running when it is started elsewhere. While a smart task is in progress the task decides, and the line begins *When no smart task is running*.
+- Power-limit control needs a power reading for the device: its own power meter, or the live value Homey Energy shows for it. A value that comes only from **Energy used when on** set to 0 in Homey is not a reading. Until the first reading arrives, PELS does not limit the device. When a metering socket measures the device, choose it under **Power** (see [Measure a device with a metering socket](#metering-socket)). When a temperature device's app reports no power and a sub-meter that is not a socket measures it, see [Limit a Temperature Device Through a Virtual Thermostat](/how-to-virtual-thermostat-power). For a device with custom on/off or pause/resume commands and a separate meter, see [Combine Custom Device Control With an External Power Meter](/how-to-virtual-dishwasher-power).
+- With **Power-limit control** on, PELS limits a device it can switch on and off when it must, and also turns it on whenever power allows, even after it was turned off elsewhere; turn on **Leave off until turned on again** to keep it off after it is turned off elsewhere. With **Power-limit control** off, PELS does not start the device, and leaves it running when it is started elsewhere. While a smart task is in progress the task decides.
 - Temperature devices can still be managed for mode and price behavior even when power-limit control is unavailable.
 - A NIBE heat pump paired with the NIBE myUplink app (**Nibe heatpumps**) is a temperature device in PELS once the app shows a room temperature: from the BT50 room sensor on F-series pumps, or the controlling myUplink zone on S-series pumps. PELS sets the room setpoint the app shows as **Target temperature**. An F-series pump follows that setpoint through its room sensor.
 - A Stiebel Eltron heat pump paired with the Stiebel Eltron Heat Pumps app appears in PELS as two devices: the heat pump itself, for room heating, and a second device with the same name followed by **hot water**, for the hot-water tank. Each has its own target temperature, so PELS can heat hot water in cheap hours, or lower it to stay under your limit, without touching the room temperature. Make the community registers visible on your ISG, then turn on **ISG supports community registers** in the heat pump's device settings, as the Stiebel app describes, so each device gets its own power reading. Without it neither device has a power reading, and PELS manages them for mode and price only.
 - **Built-in device control** lets PELS adjust a supported device, including compatible water heaters and supported EV chargers, without a current-control Flow. When an existing Flow already writes the same setting, PELS keeps that working setup and leaves built-in control off: PELS cannot stop a Flow, and the two would override each other. The switch cannot be turned on while that Flow exists, and if it was on, PELS pauses built-in control until the Flow is gone. **Setup & recommendations** offers an optional migration: disable only the Flow action that controls the device, select **Check again**, then turn on **Use built-in device control**. A Flow that only reads the device, turns it on and off, reports battery level, or adjusts an unrelated setting is not a built-in-control conflict. Battery reporting should remain only when no car is selected for that charger; otherwise PELS flags the ignored action separately.
 - Only managed devices appear in **Settings > Modes**. Only managed temperature devices with **Price** enabled appear in **Settings > Price-aware devices**.
-- **Power when running** is how much PELS assumes the device draws while it runs, and it decides how much power PELS frees up before resuming it. The field shows the figure PELS is using now and says where it came from — measured by PELS, read from the device, from Homey, or a rough estimate until PELS knows the running draw. Enter watts only if the draw stays steady while the device is on. Leave the estimate automatic if the draw varies. Stepped loads use their configured power per step. Last-resort relays use their configured maximum power draw. If the figure looks wrong and you would rather fix it at the source, check **Device -> Advanced Settings -> Energy** in Homey and verify the configured power usage values.
+- PELS does not ask for a device's power. Under **Power**, the device page says where PELS gets it:
+  - **Measured by this device** or **Measured by** a metering socket, with the reading now.
+  - **From Homey Energy**, the draw set in **Energy used when on** in Homey, with **Change in Homey**.
+  - **No power reading**, with the ways to give the device one: choose a metering socket, set **Energy used when on** in Homey, or limit it as a last resort with a **Maximum power**. With **Power-limit control** off, nothing asks for setup: PELS leaves the device alone.
+  - A figure from the **Set expected power usage** Flow card is not a reading. The page says **A Flow sets its expected power to**, with the figure. Change it in that Flow.
+- For a metered device, PELS learns the running draw from the reading. Until it has, the page says **PELS is learning this device's running power**. Stepped loads use their configured power per step. Last-resort relays use their **Maximum power**.
 - For EV current-control setup, see [Configure an EV Charger](/ev-charger).
 
 ### When the temperature changes outside PELS
@@ -280,13 +286,17 @@ at **Power-limit control**.
 ### On/off devices without power metering {#device-energy-settings}
 
 A supported device with on/off control can appear on **Devices** and be made **Managed**
-before it has power information. PELS shows a setup warning on its device page
-and Overview, and does not limit its power use until Homey supplies a power value.
+before it has power information. PELS does not limit its power use until Homey
+supplies a power value or the device has a **Maximum power** for last resort.
+With **Power-limit control** off, nothing asks for setup: PELS leaves the device alone.
 Modes can still adjust a device's temperature target.
 
-If the draw varies while the device is on, use a [metering socket](#metering-socket)
-when available. Without one, choose [last-resort control](#last-resort) if you
-know the maximum draw and it’s safe for PELS to switch off the device.
+The device page's **Power** section offers three ways to give it a power reading:
+choose a [metering socket](#metering-socket), set **Energy used when on** in
+Homey (below), or limit it as a [last resort](#last-resort) with a **Maximum power**. If the draw
+varies while the device is on, use a metering socket when available. Without
+one, choose last resort if you know the maximum draw and it’s safe for PELS to
+switch off the device.
 
 If the draw stays steady whenever the device is on, configure it in **Homey’s device settings**:
 
@@ -308,7 +318,7 @@ uses that reading instead.
 
 ### Measure a device with a metering socket {#metering-socket}
 
-When a device has no power reading of its own, a metering socket it is plugged into can measure it for PELS. Open the device in **Devices**, expand **External sensors**, and choose the socket under **Power source**. Press **Save**, then turn on **Managed by PELS**.
+When a device has no power reading of its own, a metering socket it is plugged into can measure it for PELS. Open the device in **Devices**, expand **Power**, and choose the socket under **Power source**. Press **Save**, then turn on **Managed by PELS**.
 
 **Power source** reads **None** for a device without a reading and **This device** when the device reports power itself, with its current reading below the field. Choosing a socket for a device that has its own reading replaces that reading.
 
@@ -318,7 +328,7 @@ If the socket stops reporting, PELS stops limiting the device until the socket r
 
 ### Run an on/off heater on a room sensor {#room-sensor}
 
-A heater behind a plain relay, such as a panel heater on a relay module or waterborne heating on a Shelly, has an on/off switch but no thermostat. PELS can run it as a thermostat on a temperature sensor in the room. Open the device in **Devices**, expand **External sensors**, and choose the sensor under **Room temperature sensor**. Press **Save**. If the device is not in **Devices** yet, add it first through **Needs setup** (see [Set up a device that needs a meter or switch](#add-a-device)).
+A heater behind a plain relay, such as a panel heater on a relay module or waterborne heating on a Shelly, has an on/off switch but no thermostat. PELS can run it as a thermostat on a temperature sensor in the room. Open the device in **Devices**, expand **Room sensor**, and choose the sensor under **Room temperature sensor**. Press **Save**. If the device is not in **Devices** yet, add it first through **Needs setup** (see [Set up a device that needs a meter or switch](#add-a-device)).
 
 The field is offered for a device with an on/off switch and no temperature target of its own. Any other device in the same home that reports a temperature can be its sensor, and one sensor can serve several heaters.
 
@@ -326,7 +336,7 @@ For closer temperature control, choose a sensor that reports every few minutes. 
 
 From then on the device is a thermostat in PELS: it gets **Temperature per mode**, price response, boost and Smart tasks like any thermostat. PELS turns the relay on when the room is more than 0.5 °C below the target and off when it reaches the target. When PELS limits the device, it lowers the target or turns the thermostat off, as for any thermostat. Turning the relay on or off in Homey, from a Flow or on the device turns the thermostat on or off with it.
 
-A relay without a power reading, such as a Shelly 1, can also be limited as a last resort: set up **Turn off as a last resort** under **Power limiting** (see [Last-resort control for an unmetered relay](#last-resort)). PELS keeps setting its temperature, and turns the thermostat off only once ordinary limiting is exhausted.
+A relay without a power reading, such as a Shelly 1, can also be limited as a last resort: turn on its **Power-limit control** under **Power** (see [Last-resort control for an unmetered relay](#last-resort)). PELS keeps setting its temperature, and turns the thermostat off only once ordinary limiting is exhausted.
 
 While the sensor is unavailable, PELS keeps the relay off and the device's card shows it as unavailable. Switching happens inside PELS, so while PELS is not running, during an app update for example, the relay stays as it was. Choose **None** to stop: the relay stays as it is, and the device is an on/off device again.
 
@@ -336,21 +346,23 @@ Some devices have more than one on/off switch, such as a spa with a main switch 
 
 ### Set up a device that needs a meter or switch {#add-a-device}
 
-In **Devices** and during first-run setup, look for your appliance under **Needs setup**. Use **Find another device** to search by name when it is not shown. Choose **Set up** next to the appliance. For example, select your spa, choose the socket that measures its power, then choose its heating switch under **On/off control**. For an unmetered relay, setup offers **Homey Energy** for a steady draw or **Turn off as a last resort** when draw varies while the Homey switch stays on. After setting up **Homey Energy** in Homey, close the setup dialog and choose **Refresh devices**. Select **Review setup**, then **Add to PELS**. If the meter has not reported yet, choose **Check meter** after it reports.
+In **Devices** and during first-run setup, look for your appliance under **Needs setup**. Use **Find another device** to search by name when it is not shown. Choose **Set up** next to the appliance. For example, select your spa, choose the socket that measures its power, then choose its heating switch under **On/off control**. For an unmetered relay, setup offers the same three ways as the device page: a metering socket, **Energy used when on** in Homey for a steady draw, or **Power-limit control** with a **Maximum power**, last resort, when draw varies while the Homey switch stays on. After setting up **Homey Energy** in Homey, close the setup dialog and choose **Refresh devices**. Select **Review setup**, then **Add to PELS**. If the meter has not reported yet, choose **Check meter** after it reports.
 
 If PELS already manages the socket, **Use only as a meter** turns off PELS management for the socket. The socket can then measure the appliance while PELS limits it through the selected switch. Devices that are ready to manage still have a **Managed by PELS** toggle.
 
 ### Last-resort control for an unmetered relay {#last-resort}
 
-If a relay or a thermostat has no device power reading, choose **Turn off as a last resort** during setup and enter the highest total draw of everything the switch powers in **Maximum power draw**. For an already listed relay, you can also open its **Power limiting** settings to make this change. The maximum, plus a little room for the start, must fit under the level PELS keeps import at for your grid import limit, and with a 15-minute capacity period under your peak demand target minus the safety margin. Otherwise PELS turns the relay back on only while solar or a battery makes room for it: its card says so, and other devices resume without waiting for it.
+If a relay or a thermostat has no device power reading, turn on **Power-limit control** during setup and enter the highest total draw of everything the switch powers in **Maximum power**. For an already listed relay, turn on its **Power-limit control** under **Power** and enter **Maximum power**: for a device without a power reading, that switch is last-resort control. Both save as you change them. With **Power-limit control** on and no **Maximum power** yet, the section header says `On · needs Maximum power`, the device's card says **No power reading. Set a Maximum power under Power to limit it as a last resort.**, and **Setup & recommendations** suggests **Set a Maximum power** for it. Turn **Power-limit control** off if PELS should leave the device alone. The maximum, plus a little room for the start, must fit under the level PELS keeps import at for your grid import limit, and with a 15-minute capacity period under your peak demand target minus the safety margin. Otherwise PELS turns the relay back on only while solar or a battery makes room for it: its card says so, and other devices resume without waiting for it.
 
-PELS uses the household meter for the load's contribution. It turns off the relay only after ordinary limiting is exhausted, or when the household meter stops reporting. Before PELS turns the relay on, it needs room for the full configured maximum plus extra room for the start. Last-resort devices stay at the top of **Modes**. Order them there to choose which resumes first. While the next relay waits for available power, PELS holds other devices that would otherwise resume or increase their draw.
+Last resort: PELS turns it off only when limiting other devices isn’t enough or the household meter stops reporting, and turns it back on when there is room. PELS uses the household meter for the load's contribution. Before PELS turns the relay on, it needs room for the full configured maximum plus extra room for the start. Last-resort devices stay at the top of **Modes**. Order them there to choose which resumes first. While the next relay waits for available power, PELS holds other devices that would otherwise resume or increase their draw.
 
 **Leave off until turned on again** works here as it does for other switches. With it off, PELS can start the relay when power allows. With it on, a shutoff from Homey, the device itself, or a Flow keeps the relay off until it is turned on again. A relay turned off by PELS still resumes on its own. Existing last-resort setups get the toggle switched on during the update to this version. A relay that is off when PELS first starts after that update stays off until it is turned on again, including one PELS switched off just before the update. After that, a relay PELS turns off resumes on its own.
 
-If you turn off last-resort control while PELS is holding the relay off, turn the relay back on in Homey when there is enough power.
+If you turn off **Power-limit control** while PELS is holding the relay off, turn the relay back on in Homey when there is enough power.
 
-If the relay starts reporting its own power, PELS still turns back on a relay it switched off, then stops last-resort control for it. Turn off **Turn off as a last resort** to let PELS limit it like any other metered device.
+If the relay starts reporting its own power, PELS still turns back on a relay it switched off, then stops last-resort control for it. Its card says **Now measured. Use the reading under Power.** and its page says **Now measured. Use the reading to limit it like other devices.** Choose **Use the reading** to let PELS limit it like any other metered device.
+
+A figure entered in the **Power when running** field of earlier versions becomes the relay's **Maximum power** when PELS starts, if the relay has no power reading and **Power-limit control** is on. With **Power-limit control** off, the figure fills in **Maximum power** when you turn it on.
 
 When you remove a device from Homey, PELS clears its setup.
 
