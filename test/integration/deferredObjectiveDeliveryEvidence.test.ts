@@ -148,6 +148,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
     });
     history = new DeferredObjectivePlanHistoryRecorder({
       ...inertPlanHistoryDeps(),
+      getLiveDrawAt: (deviceId) => devices.find((entry) => entry.id === deviceId)?.currentDrawKw ?? null,
       // The simulated relay/charger remains on at PELS' requested setting.
       // Whole-home control is not imposing any lower setting in this case.
       getDeliveryControl: (deviceId) => {
@@ -484,6 +485,20 @@ describe('task delivery evidence at the device boundary', () => {
     scenario.tick(restoredAt, observed(restoredAt, 0));
     expect(scenario.evidence().nonDelivery.kind).toBe('rechecking');
     expect(scenario.activePlan().diagnosticReasonCode).toBe('objective_not_accepting_energy');
+  });
+
+  it.each([
+    ['observed up to the deadline', 'device_idle', DEADLINE_MS],
+    ['last observed an hour before the deadline', 'missed', DEADLINE_MS - HOUR_MS],
+  ] as const)('archives a relay that stopped taking power and was %s as %s', (_label, outcome, lastTickBeforeMs) => {
+    const scenario = createScenario(energySettings(), true);
+    const sample = (atMs: number, drawKw: number) => scenario.tick(atMs, [relay(HIGH_ID, drawKw, atMs)]);
+    for (let minute = 0; START_MS + minute * MIN_MS < lastTickBeforeMs; minute += 1) {
+      sample(START_MS + minute * MIN_MS, minute < 10 ? 2 : 0);
+    }
+    expect(scenario.evidence().energyIdle).toEqual({ kind: 'accepted' });
+    sample(DEADLINE_MS, 0);
+    expect(scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID)?.outcome).toBe(outcome);
   });
 
   it('persists a relay cutoff cause across restart and misses without inventing capacity pressure', () => {

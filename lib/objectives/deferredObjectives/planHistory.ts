@@ -507,7 +507,7 @@ export class DeferredObjectivePlanHistoryRecorder {
     reason: 'deadline_passed' | 'replaced' | 'abandoned',
   ): void {
     const finalRecord = reason === 'deadline_passed'
-      ? reconcileIdleAtDeadline(record, this.deps.getLiveDrawAt)
+      ? reconcileIdleAtDeadline(record, lastObservedAtMs(record), this.deps.getLiveDrawAt)
       : record;
     this.pushObservedEntry(finalizeRecord(finalRecord, nowMs, reason));
     this.inProgress.delete(key);

@@ -1,16 +1,22 @@
 import type { InProgressRecord } from './planHistoryInProgressState';
-import { isUsefulTaskDraw } from './taskDeliveryState';
+import { isUsefulTaskDraw, MAX_CONTIGUOUS_DELIVERY_TICK_MS } from './taskDeliveryState';
 
-/** A device drawing again at the deadline has not shown it stopped for good. */
+/**
+ * The stop must still hold at the deadline. A run last observed before the
+ * deadline, a device with no live reading then, or one drawing again has not
+ * shown that.
+ */
 export const reconcileIdleAtDeadline = (
   record: InProgressRecord,
+  lastObservedAtMs: number,
   drawAt: (deviceId: string, atMs: number) => number | null,
 ): InProgressRecord => {
   if (record.deliveryEvidence.energyIdle?.kind !== 'accepted') return record;
+  const observedToDeadline = record.deadlineAtMs - lastObservedAtMs <= MAX_CONTIGUOUS_DELIVERY_TICK_MS;
   const draw = drawAt(record.deviceId, record.deadlineAtMs);
-  return draw !== null && isUsefulTaskDraw(draw)
-    ? { ...record, deliveryEvidence: { ...record.deliveryEvidence, energyIdle: { kind: 'uncertain' } } }
-    : record;
+  return observedToDeadline && draw !== null && !isUsefulTaskDraw(draw)
+    ? record
+    : { ...record, deliveryEvidence: { ...record.deliveryEvidence, energyIdle: { kind: 'uncertain' } } };
 };
 
 /**

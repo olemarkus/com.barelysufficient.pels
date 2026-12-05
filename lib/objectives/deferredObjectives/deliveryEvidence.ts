@@ -208,10 +208,14 @@ export const observeTaskDelivery = (
   nowMs: number,
   elapsedMs: number,
 ): TaskDeliveryEvidence => {
-  // Expiry freezes the last live blocker; it is an outcome, not a cause.
-  if (facts.obligation === 'expired') return previous;
   // Require a new uninterrupted watch after a missed lifecycle observation.
   const hasGap = elapsedMs > MAX_CONTIGUOUS_DELIVERY_TICK_MS;
+  // Expiry freezes the last live blocker; it is an outcome, not a cause. A gap
+  // before it still leaves an accepted stop unconfirmed at the deadline.
+  if (facts.obligation === 'expired') {
+    if (!hasGap || previous.energyIdle === undefined) return previous;
+    return { ...previous, energyIdle: restoreEnergyTaskIdle(previous.energyIdle) };
+  }
   const priorNonDelivery = hasGap ? restoreTaskNonDelivery(previous.nonDelivery) : previous.nonDelivery;
   const priorEnergyIdle = hasGap ? restoreEnergyTaskIdle(previous.energyIdle) : previous.energyIdle;
   const nonDelivery = observeTaskNonDelivery(priorNonDelivery, {
