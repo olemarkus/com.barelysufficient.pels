@@ -57,6 +57,6 @@ describe('whole-home storage discharge observation', () => {
     const observations = projectStorageDischargeObservations([notReporting, ble], (deviceId) => (
       deviceId === 'ble' ? 'controlled_through_local_device' : 'not_reporting'
     ));
-    expect(resolveStorageDischargeW(observations, {})).toBe(800);
+    expect(resolveStorageDischargeW(observations, {}, [], 0)).toBe(800);
   });
 });

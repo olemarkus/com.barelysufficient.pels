@@ -767,7 +767,7 @@ describe('storage discharge as restore sees it', () => {
 describe('storage discharge kept out of the surplus pool', () => {
   const observations = projectStorageDischargeObservations([partialDouble<DeviceSurfaces>({
     id: 'battery', available: true, managed: true, batteryPower: { signedW: 0, observedAtMs: NOW - 60_000 },
-  })]);
+  })], () => 'drivable');
   const sentDischarge = {
     claimHeld: true, observedAtMs: NOW - 60_000, sent: { kind: 'sent' as const, setpointW: -2500, sentAtMs: NOW - 30_000 },
   };
