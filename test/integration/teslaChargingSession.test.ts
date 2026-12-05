@@ -638,14 +638,14 @@ test.each(['capability', 'device_update', 'device_fetch'] as const)(
       // A full read projects twice, including when there is no intervening event.
       await seedTransportDevices(transport, initial);
       expect(transport.deviceConfigurationStore.get('battery')?.controlAdapter?.unavailableStatus)
-        .toEqual({ kind: 'idle', factText: 'Unplugged', reasonText: null });
+        .toEqual({ kind: 'idle', factText: null, reasonText: 'The car is unplugged' });
 
       for (const [state, status] of [
         ['Complete', { kind: 'idle', factText: 'Not charging', reasonText: 'The car finished charging' }],
         ['NoPower', { kind: 'idle', factText: null, reasonText: 'The charger is not supplying power' }],
         ['Unknown', { kind: 'idle', factText: null, reasonText: 'The car has not reported its charging state' }],
         ['Calibrating', { kind: 'idle', factText: null, reasonText: 'The car is preparing to charge' }],
-        ['Disconnected', { kind: 'idle', factText: 'Unplugged', reasonText: null }],
+        ['Disconnected', { kind: 'idle', factText: null, reasonText: 'The car is unplugged' }],
         ['Charging', undefined],
       ] as const) {
         changes.mockClear();
@@ -934,7 +934,7 @@ describe('a car whose charging control is turned off', () => {
     initial[0]!.capabilitiesObj.charging_state = cap('Disconnected');
     const owner = session(); owner.observeDevices(initial);
     expect(owner.project(snapshot(), () => off).controlAdapter?.unavailableStatus)
-      .toEqual({ kind: 'idle', factText: 'Unplugged', reasonText: null });
+      .toEqual({ kind: 'idle', factText: null, reasonText: 'The car is unplugged' });
   });
 
   it('still reads Unavailable when Homey reports the device unavailable', () => {

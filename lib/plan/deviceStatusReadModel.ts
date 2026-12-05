@@ -537,7 +537,7 @@ function resolveTargetDetail(presented: DeviceStatusInput, dryRun: boolean): str
 /** An adapter may explain a control refusal without changing any command gate. */
 function buildUnavailableAdapterStatus(device: DeviceStatusInput): DeviceStatus | null {
   const status = device.adapterUnavailableStatus;
-  if (!device.controllable || device.execution.available || !status) return null;
+  if ((!device.controllable && !device.standingCommandGrant) || device.execution.available || !status) return null;
   const reading = resolveReading(device);
   const battery = reading?.kind === 'battery' ? `${Math.round(reading.percent)} %` : null;
   return {

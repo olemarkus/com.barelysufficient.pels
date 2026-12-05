@@ -126,8 +126,8 @@ over signal 2 for what PELS wants.**
 
 The vehicle adapter resolves session status independently of its control
 permission. A physically available Tesla reporting `Disconnected` or
-`Complete` reads **Idle** with `Unplugged` or `Not charging`. This terminal
-presentation overrides a retained off state, hold, or starvation reason;
+`Complete` reads **Idle** with `The car is unplugged` or `The car finished charging`
+as the reason. This presentation overrides a retained off state, hold, or starvation reason;
 simulation uses the same factual state. It does not grant charging permission.
 The known battery level may accompany the fact, without a retained level rail
 or expected charging power.
@@ -140,7 +140,7 @@ reading since a trust gap (`Waiting for Homey to report this device`), reads
 
 | Session | State | Reason line |
 |---|---|---|
-| `Disconnected` | **Idle** · `Unplugged` | none: the fact says it |
+| `Disconnected` | **Idle** | `The car is unplugged` |
 | `Complete` | **Idle** · `Not charging` | `The car finished charging` |
 | `NoPower` | **Idle** | `The charger is not supplying power` |
 | Control charging through this car is off | **Manual** | `Turn on “Control charging through this car” to let PELS control charging` |

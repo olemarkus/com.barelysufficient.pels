@@ -138,11 +138,12 @@ describe('settingsOverviewReadModel', () => {
     for (const stepped of [false, true]) {
       for (const dryRun of [false, true]) {
         const createDevice = stepped ? steppedPlanDevice : buildPlanDevice;
-        const device = createDevice({ id: 'ev-1', isEvCharger: true, available: false,
+        const device = createDevice({ id: 'ev-1', isEvCharger: true, available: false, controllable: false,
           currentState: 'off', plannedState: 'inactive',
           reason: { code: PLAN_REASON_CODES.inactive, detail: 'device unavailable' } });
         const card = buildOverviewDeviceCard(device, { ...overviewReadModelWiring(), ...absentTemperature,
           dryRun, nowMs: 0, getDeviceExecutionState: () => executionStateFixture(device),
+          hasStandingCommandGrant: () => true,
           getDeviceControlAdapter: () => adapterWithStatus({ kind: 'idle', factText: fact, reasonText: null }),
         });
         expect(card.available).toBe(false);
@@ -154,6 +155,16 @@ describe('settingsOverviewReadModel', () => {
         });
       }
     }
+  });
+
+  it('explains the owner’s control setting when there is no authority or standing grant', () => {
+    const device = buildPlanDevice({ isEvCharger: true, available: false, controllable: false, currentState: 'off' });
+    const card = buildDeviceCard(device, { ...absentTemperature,
+      hasStandingCommandGrant: () => false,
+      getDeviceControlAdapter: () => adapterWithStatus({ kind: 'idle', factText: null,
+        reasonText: 'The car is unplugged' }),
+    });
+    expect(card.status).toMatchObject({ kind: 'manual', reason: { text: 'Power-limit control is off' } });
   });
 
   it('does not turn a session that ended into a hold through a latched starvation or plan reason', () => {
