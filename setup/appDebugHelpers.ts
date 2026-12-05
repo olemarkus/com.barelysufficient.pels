@@ -2,7 +2,9 @@
 import { nextDeviceDumpId } from '../lib/diagnostics/deviceDumpId';
 import type { AppContext } from '../lib/app/appContext';
 import type { PelsHost } from '../lib/app/pelsHost';
-import { captureDeviceDiagnosticConfiguration } from '../lib/diagnostics/deviceDiagnosticConfiguration';
+import {
+  captureDeviceDiagnosticConfiguration, captureDevicePriceSettings,
+} from '../lib/diagnostics/deviceDiagnosticConfiguration';
 import { captureDeviceDebugPlan } from '../lib/diagnostics/deviceDebugPlan';
 import type { DeviceTransportPort } from '../lib/device/deviceTransport';
 import { readHomeyEnergyMeters } from '../lib/device/homeyEnergyMeters';
@@ -191,7 +193,7 @@ export async function logHomeyDeviceForDebug(params: {
 
 export async function logHomeyDeviceForDebugFromApp(
   app: Pick<AppContext, 'deviceManager' | 'planService' | 'homeMembership' | 'getPowerCalibrationSnapshot' | 'error'>
-    & Pick<PelsHost, 'readDeviceDiagnosticConfiguration'>,
+    & Pick<PelsHost, 'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings'>,
   deviceId: string,
 ): Promise<boolean> {
   const { deviceManager } = app;
@@ -200,7 +202,10 @@ export async function logHomeyDeviceForDebugFromApp(
     deviceId,
     deviceManager,
     getPelsDeviceState: (targetDeviceId) => {
-      const configuration = captureDeviceDiagnosticConfiguration(app.readDeviceDiagnosticConfiguration, targetDeviceId);
+      const priceSettings = captureDevicePriceSettings(app.readPriceOptimizationSettings);
+      const configuration = captureDeviceDiagnosticConfiguration(
+        app.readDeviceDiagnosticConfiguration, targetDeviceId, priceSettings,
+      );
       const targetSnapshot = compactPelsTargetSnapshot(
         deviceManager.getSnapshotByDeviceId?.(targetDeviceId) ?? null,
       );

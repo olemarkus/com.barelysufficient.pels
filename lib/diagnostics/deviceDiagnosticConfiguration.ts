@@ -3,6 +3,9 @@ import type { DeviceModeConfigurationRead } from '../home/homeModeDeviceRead';
 import type { DeviceControlSettings } from '../device/deviceControlSettings';
 import type { ExternalOffDeviceOptInRead, ExternalOffHoldPolicy } from '../observer/externalOffHold';
 import { resolveDeviceStartPolicy } from '../../packages/shared-domain/src/settings/deviceStartPolicy';
+import type {
+  PriceOptimizationConfig, PriceOptimizationConfigMapRead,
+} from '../../packages/contracts/src/priceOptimizationSettings';
 import type { DeviceStartPolicy } from '../../packages/contracts/src/types';
 import type { ConfiguredShedBehavior } from '../../packages/shared-domain/src/settings/shedBehaviors';
 
@@ -16,8 +19,17 @@ export type DeviceDiagnosticConfiguration = {
   externalOffOptIn: ExternalOffDeviceOptInRead;
 };
 
+type DevicePriceOptimizationRead =
+  | { state: 'resolved'; config: PriceOptimizationConfig }
+  | { state: 'absent' }
+  | { state: 'unavailable' };
+
+/** The price read can fail independently of the base configuration. */
 export type DeviceDiagnosticConfigurationRead =
-  | { state: 'available'; configuration: DeviceDiagnosticConfiguration }
+  | {
+    state: 'available';
+    configuration: DeviceDiagnosticConfiguration & { priceOptimization: DevicePriceOptimizationRead };
+  }
   | { state: 'unavailable' };
 
 /** Reads existing owners only: no device refresh, plan evaluation or hold migration. */
@@ -38,13 +50,34 @@ export function readDeviceDiagnosticConfiguration(
   };
 }
 
+export function captureDevicePriceSettings(read: () => PriceOptimizationConfigMapRead): PriceOptimizationConfigMapRead {
+  try {
+    return read();
+  } catch {
+    return { state: 'unavailable' };
+  }
+}
+
+function reportDevicePriceOptimization(
+  read: PriceOptimizationConfigMapRead,
+  deviceId: string,
+): DevicePriceOptimizationRead {
+  if (read.state === 'unavailable') return read;
+  const config = Object.hasOwn(read.settings, deviceId) ? read.settings[deviceId] : undefined;
+  return config === undefined ? { state: 'absent' } : { state: 'resolved', config };
+}
+
 /** A diagnostic read failure must not erase the rest of a dump or report. */
 export function captureDeviceDiagnosticConfiguration(
   read: (deviceId: string) => DeviceDiagnosticConfiguration,
   deviceId: string,
+  priceSettings: PriceOptimizationConfigMapRead,
 ): DeviceDiagnosticConfigurationRead {
   try {
-    return { state: 'available', configuration: read(deviceId) };
+    return {
+      state: 'available',
+      configuration: { ...read(deviceId), priceOptimization: reportDevicePriceOptimization(priceSettings, deviceId) },
+    };
   } catch {
     return { state: 'unavailable' };
   }

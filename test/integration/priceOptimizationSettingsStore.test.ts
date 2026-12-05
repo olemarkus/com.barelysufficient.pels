@@ -9,6 +9,23 @@ import { MockSettings } from '../mocks/homey';
 import { DEFAULT_SURPLUS_LIFT_C } from '../../packages/shared-domain/src/settings/priceOptimization';
 
 describe('createPriceOptimizationSettingsStore setup read', () => {
+  it('resolves a never-written device settings key to an empty map', () => {
+    const store = createPriceOptimizationSettingsStore(new MockSettings());
+    expect(store.readDeviceSettings()).toEqual({ state: 'resolved', settings: {} });
+  });
+
+  it('reports unavailable for a listed device settings key that reads null', () => {
+    const settings = new MockSettings();
+    settings.set(PRICE_OPTIMIZATION_SETTINGS, null);
+    expect(createPriceOptimizationSettingsStore(settings).readDeviceSettings()).toEqual({ state: 'unavailable' });
+  });
+
+  it('reports unavailable when it cannot confirm the device settings key is absent', () => {
+    const settings = new MockSettings();
+    settings.getKeys = () => { throw new Error('SDK unavailable'); };
+    expect(createPriceOptimizationSettingsStore(settings).readDeviceSettings()).toEqual({ state: 'unavailable' });
+  });
+
   it('names a malformed operational device-settings read as unavailable', () => {
     const settings = new MockSettings();
     settings.set(PRICE_OPTIMIZATION_SETTINGS, { heater: { enabled: false } });

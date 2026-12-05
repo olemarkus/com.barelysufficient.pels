@@ -68,7 +68,14 @@ export const createPriceOptimizationSettingsStore = (
   },
   readDeviceSettings(): PriceOptimizationConfigMapRead {
     try {
-      return classifyPriceOptimizationConfigMap(settings.get(PRICE_OPTIMIZATION_SETTINGS));
+      const raw = settings.get(PRICE_OPTIMIZATION_SETTINGS);
+      if (raw === null || raw === undefined) {
+        const keys = settings.getKeys();
+        if (!Array.isArray(keys) || !keys.every((key) => typeof key === 'string')
+          || keys.includes(PRICE_OPTIMIZATION_SETTINGS)) return { state: 'unavailable' };
+        return { state: 'resolved', settings: {} };
+      }
+      return classifyPriceOptimizationConfigMap(raw);
     } catch {
       return { state: 'unavailable' };
     }
