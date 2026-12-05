@@ -25,7 +25,7 @@ export type PendingBinaryCommand = {
    * decision, not capacity pressure.
    */
   lifecycleRelease?: boolean;
-  /** Reasserting an already-OFF relay settles without counting a further shed. */
+  /** Reasserting a relay's shown state (OFF repeat, or ON after an unacknowledged OFF) counts no new actuation. */
   relayRepeat?: true;
   /** Event attributed to this exact pending command if its observation confirms. */
   deviceLimitChange?: DeviceLimitChange;

@@ -229,6 +229,50 @@ describe('Hard-cap alert while electrical relief is pending (SDK-boundary e2e)',
     expect(offCount()).toBe(2);
   });
 
+  it('turns a relay back on once when its unacknowledged OFF landed but Homey still shows it ON', async () => {
+    const id = 'silent-relay';
+    const relay = new MockDevice(id, 'Water heater relay', ['onoff', 'measure_power'], 'socket');
+    const toDevice = relay.toHomeyApiDevice.bind(relay);
+    vi.spyOn(relay, 'toHomeyApiDevice').mockImplementation(() => ({ ...toDevice(), flags: ['zwave'] }));
+    await relay.setCapabilityValue('onoff', true);
+    await relay.setCapabilityValue('measure_power', 2000);
+    setMockDrivers({ switches: new MockDriver('switches', [relay]) });
+    configureHome(id);
+    homePowerW = 3500;
+    reportHomePowerThroughHomeyEnergy();
+    const writes: { value: boolean; atMs: number }[] = [];
+    const put = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
+    vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation(async (path, body) => {
+      if (path !== `manager/devices/device/${id}/capability/onoff`) return put(path, body);
+      const { value } = body as { value: boolean };
+      writes.push({ value, atMs: Date.now() });
+      if (value === false && writes.length === 1) {
+        // The relay switched off, but its acknowledgement was lost: Homey keeps showing ON.
+        await relay.setCapabilityValue('measure_power', 0);
+        throw new HomeyHttpStatusError(500, JSON.stringify({ error: 'Radio error (TRANSMIT_COMPLETE_NO_ACK)' }));
+      }
+      return put(path, body);
+    });
+
+    const records = await bootApp();
+    await pollUntil(() => records.some((record) => record.event === 'plan_rebuild_completed'
+      && record.controlledDevices === 1), 6);
+    homePowerW = 4600;
+    await pollUntil(() => writes.length === 1, 12);
+    expect(await relay.getCapabilityValue('onoff')).toBe(true);
+
+    // Other load drops away; PELS no longer needs the relay off.
+    homePowerW = 2600;
+    await pollUntil(() => writes.length === 2, 30);
+    expect(writes[1]).toMatchObject({ value: true });
+    expect(writes[1]!.atMs - writes[0]!.atMs).toBeGreaterThanOrEqual(90_000);
+    expect(records).toContainEqual(expect.objectContaining({ event: 'relay_release_repeat', deviceId: id }));
+
+    await vi.advanceTimersByTimeAsync(10 * POLL_MS);
+    await drainPending();
+    expect(writes).toHaveLength(2);
+  });
+
   it('fires the hard-cap alert when the only load left is on a device PELS cannot switch', async () => {
     // Managed and drawing, but its on/off is read-only: no shed can relieve it.
     const socket = new MockDevice('socket', 'Socket', ['onoff', 'measure_power', 'meter_power'], 'socket');

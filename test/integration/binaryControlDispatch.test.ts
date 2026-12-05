@@ -728,7 +728,7 @@ describe('native relay shed delivery and electrical evidence', () => {
       transport.pendingBinaryCommandStore.clear(id);
       recovery.observe(id);
     };
-    return { apply, recovery, binding, bindingRead, observed, revision, retain, send, sample, off, store: transport.pendingBinaryCommandStore };
+    return { apply, recovery, binding, bindingRead, observed, revision, retain, send, sample, off, transport, store: transport.pendingBinaryCommandStore };
   }
 
   afterEach(() => { vi.useRealTimers(); });
@@ -962,6 +962,72 @@ describe('native relay shed delivery and electrical evidence', () => {
     expect(h.recovery.status(id)).toBeUndefined();
     h.retain(repeat);
     expect(h.recovery.allowsRepeat(repeat)).toBe(false);
+  });
+
+  const noAck = { requested: true, kind: 'binary', acknowledged: false, reason: 'zwave_no_ack',
+    relayBinding: 'switch-driver', err: new Error('TRANSMIT_COMPLETE_NO_ACK') } as const;
+  const makeOn = (): PlannedBinaryCommand => ({ ...makeIntent({}), desiredOn: true });
+
+  it('reasserts ON once, paced, when a hold whose OFF went unacknowledged ends while Homey still shows ON', async () => {
+    const h = harness();
+    h.apply.mockResolvedValueOnce(noAck);
+    const first = makeIntent({ shedDecisionAtMs: start });
+    h.retain(first);
+    await h.send(first);
+    vi.setSystemTime(start + 5_000);
+    const on = makeOn();
+    h.retain(on);
+    expect(h.recovery.allowsReleaseRepeat(on)).toBe(false);
+    vi.setSystemTime(settle);
+    const later = makeOn();
+    h.retain(later);
+    expect(h.recovery.allowsReleaseRepeat(on)).toBe(false);
+    expect(h.recovery.allowsReleaseRepeat(later)).toBe(true);
+    expect(h.recovery.beginReleaseRepeat(later)).toBe(true);
+    expect(await decideAndDispatchBinaryControl(h.transport, {
+      desired: true, deviceId: id, name: 'Metered switch', logContext: 'capacity', relayReleaseRepeat: true,
+    }, { targets: [], binaryControl: { on: true }, canSetControl: true })).toEqual({ applied: true });
+    expect(h.apply).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'binary', deviceId: id, desired: true }));
+    expect(h.store.get(id)).toMatchObject({ desired: true, relayRepeat: true });
+    expect(logs.findEvent('relay_release_repeat')).toMatchObject({ deviceId: id });
+    h.store.clear(id);
+    const again = makeOn();
+    h.retain(again);
+    expect(h.recovery.beginReleaseRepeat(again)).toBe(false);
+  });
+
+  it('arms no release repeat after an acknowledged OFF, a relay shown OFF, or a renewed shed', async () => {
+    const acked = harness();
+    const shed = makeIntent({ shedDecisionAtMs: start });
+    acked.retain(shed);
+    await acked.send(shed);
+    vi.setSystemTime(settle);
+    const ackedOn = makeOn();
+    acked.retain(ackedOn);
+    expect(acked.recovery.allowsReleaseRepeat(ackedOn)).toBe(false);
+    vi.useRealTimers();
+
+    const shownOff = harness();
+    shownOff.apply.mockResolvedValueOnce(noAck);
+    shownOff.retain(shed);
+    await shownOff.send(shed);
+    shownOff.observed.on = false;
+    vi.setSystemTime(settle);
+    const offOn = makeOn();
+    shownOff.retain(offOn);
+    expect(shownOff.recovery.allowsReleaseRepeat(offOn)).toBe(false);
+    vi.useRealTimers();
+
+    const reshed = harness();
+    reshed.apply.mockResolvedValueOnce(noAck);
+    reshed.retain(shed);
+    await reshed.send(shed);
+    reshed.retain(makeOn());
+    reshed.retain(makeIntent({ shedDecisionAtMs: start + 10_000 }));
+    vi.setSystemTime(settle);
+    const resumed = makeOn();
+    reshed.retain(resumed);
+    expect(reshed.recovery.allowsReleaseRepeat(resumed)).toBe(false);
   });
 
   it('withdraws the repeat on a zero, an opposing pending command, replacement binding or missing pressure', async () => {

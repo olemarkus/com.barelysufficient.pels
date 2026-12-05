@@ -221,7 +221,7 @@ function recordPendingForDispatch(
       ? { binarySwitchGeneration: decision.binarySwitchGeneration } : {}),
     logContext: decision.logContext,
     ...(decision.lastResortMaximumW === undefined ? {} : { lastResortMaximumW: decision.lastResortMaximumW }),
-    ...(sameValueOff ? { relayRepeat: true } : {}),
+    ...(sameValueOff || decision.relayReleaseRepeat ? { relayRepeat: true } : {}),
     ...(decision.lifecycleRelease ? { lifecycleRelease: true } : {}),
     ...(decision.deviceLimitChange ? { deviceLimitChange: decision.deviceLimitChange } : {}),
   });
