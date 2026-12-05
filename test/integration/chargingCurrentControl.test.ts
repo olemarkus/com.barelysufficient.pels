@@ -370,13 +370,16 @@ describe('charging setup save through the Homey API', () => {
   function setupSave() {
     const app = createApp();
     const { control, access, get, values } = fixture(futurehome());
-    app.deviceManager = partialDouble<typeof app.deviceManager>({ chargingCurrentControl: control, getSnapshot: () => [] });
+    const refreshRouteViews = vi.fn().mockResolvedValue(undefined);
+    app.deviceManager = partialDouble<typeof app.deviceManager>({
+      chargingCurrentControl: control, getSnapshot: () => [], refreshRouteViews,
+    });
     const rebuildPlanFromCache = vi.fn().mockResolvedValue({ failed: false });
     app.planService = partialDouble<typeof app.planService>({ rebuildPlanFromCache });
     vi.spyOn(app, 'refreshTargetDevicesSnapshot').mockResolvedValue(undefined);
     const context = { homey: app.homey, params: { deviceId: 'futurehome' },
       body: { method: 'built_in', confirmation: 'none' } };
-    return { control, access, get, values, context, rebuildPlanFromCache };
+    return { control, access, get, values, context, rebuildPlanFromCache, refreshRouteViews };
   }
 
   const addCurrentFlow = (get: ReturnType<typeof setupSave>['get']) => {
@@ -385,7 +388,7 @@ describe('charging setup save through the Homey API', () => {
   };
 
   test('a save accepts a new conflict even though ordinary reads keep the accepted route', async () => {
-    const { control, access, get, context } = setupSave();
+    const { control, access, get, context, refreshRouteViews } = setupSave();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
     await access.save({ key: 'private-key' });
     control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
@@ -397,6 +400,7 @@ describe('charging setup save through the Homey API', () => {
 
     await api.ui_charging_current_save(context);
     expect(get).toHaveBeenCalledTimes(2);
+    expect(refreshRouteViews).toHaveBeenCalledExactlyOnceWith(new Set(['futurehome']));
     expect((await api.ui_charging_current(context))[0]).toMatchObject({ flowCheck: 'conflict', currentRoute: 'flow' });
     const write = vi.fn();
     await expect(control.writeCurrent(futurehome(), 10, write)).rejects.toThrow();
