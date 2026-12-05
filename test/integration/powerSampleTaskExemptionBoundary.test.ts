@@ -37,7 +37,7 @@ const buildTaskDevice = (controllable: boolean): PlanInputDevice => withBinaryDi
   commandableNow: true, objectiveSessionInactive: false, waitingForCarAssociation: false,
   boostSupported: false, boostRequested: false, hasStandingDemand: true,
   surplusTracking: false, confirmedNotDrawing: false, isEvCharger: false,
-  isBatteryOrSolar: false, starvationSupported: false,
+  isBatteryOrSolar: false,
   deviceType: 'onoff', controlModel: 'binary_power', targets: [],
   binaryCapabilityId: 'onoff', binaryControl: { on: true },
   control: fixtureControlPosture({ controllable }),

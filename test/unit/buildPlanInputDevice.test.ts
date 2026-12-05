@@ -86,7 +86,6 @@ describe('buildPlanInputDevice', () => {
       deviceType: 'onoff',
       isEvCharger: false,
       isBatteryOrSolar: false,
-      starvationSupported: false,
       phaseFootprint: { kind: 'unknown' },
       chargingDrawPhases: { kind: 'ladder' },
     });

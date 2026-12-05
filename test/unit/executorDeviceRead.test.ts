@@ -19,7 +19,6 @@ const configuration = (id: string): DeviceConfigurationRead => ({
   managed: true,
   isBatteryOrSolar: false,
   isEvCharger: false,
-  starvationSupported: false,
   powerSetupRequirement: null,
   setpointShedFloorC: 10,
   expectedPowerKw: 2,

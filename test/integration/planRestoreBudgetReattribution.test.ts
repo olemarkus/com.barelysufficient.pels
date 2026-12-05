@@ -46,7 +46,6 @@ const buildDevice = (on: boolean): PlanInputDevice => withBinaryDiscriminant(wit
   confirmedNotDrawing: false,
   isEvCharger: false,
   isBatteryOrSolar: false,
-  starvationSupported: false,
   deviceType: 'onoff',
   control: fixtureControlPosture({ controllable: true }),
   binaryCapabilityId: 'onoff',

@@ -359,12 +359,6 @@ export type PlanInputDeviceBase = {
    * class to re-read.
    */
   isBatteryOrSolar: boolean;
-  /**
-   * Resolved by device configuration from the inventory class: a
-   * thermostat-family device whose "held below target" PELS reports as
-   * starvation. The planner has no class to re-read.
-   */
-  starvationSupported: boolean;
   // No device-observation freshness field: the plan trusts the producer-resolved
   // `currentOn`/`currentState`. Nothing anywhere ages a device observation out —
   // a Homey driver only republishes a capability on value CHANGE, so silence
@@ -965,7 +959,7 @@ export type DeviceControlPosture = {
  */
 export type PlanDeviceCarriedKey =
   'associatedCar' | 'available' | 'binaryControllable' | 'binarySwitchGeneration' | 'budgetExempt'
-  | 'isEvCharger' | 'isBatteryOrSolar' | 'starvationSupported'
+  | 'isEvCharger' | 'isBatteryOrSolar'
   | 'canSetControl' | 'capabilities' | 'chargingInstallationLoad' | 'controlAdapter' | 'controlModel'
   | 'controllable' | 'desiredStepId'
   | 'evCharging' | 'evChargingObservedAtMs' | 'evChargingStateObservedAtMs'

@@ -20,8 +20,6 @@ type DeviceConfigurationFields = {
   // be able to stand in for "no".
   isBatteryOrSolar: boolean;
   isEvCharger: DeviceDescriptorRead['isEvCharger'];
-  /** A thermostat-family class whose "held below target" PELS reports as starvation. */
-  starvationSupported: boolean;
   /** Power information is required before this native on/off device can be limited. */
   powerSetupRequirement: DevicePowerSetupRequirement | null;
   /**

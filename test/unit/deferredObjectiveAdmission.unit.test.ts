@@ -25,7 +25,6 @@ const buildEvDevice = (
   targets: [],
   isEvCharger: true,
   isBatteryOrSolar: false,
-  starvationSupported: false,
   deviceType: 'onoff',
   binaryCapabilityId: 'evcharger_charging',
   binaryControl: { on: true },
@@ -224,7 +223,6 @@ describe('applyDeferredObjectiveAdmission', () => {
       confirmedNotDrawing: false,
       isEvCharger: false,
       isBatteryOrSolar: false,
-      starvationSupported: false,
       deviceType: 'onoff',
     });
     const idleHorizon = {

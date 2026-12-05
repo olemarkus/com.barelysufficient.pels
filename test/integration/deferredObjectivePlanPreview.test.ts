@@ -80,7 +80,6 @@ const buildEvDevice = (
   binaryControl: { on: false },
   isEvCharger: true,
   isBatteryOrSolar: false,
-  starvationSupported: false,
   deviceType: 'onoff' as const,
   binaryCapabilityId: 'evcharger_charging',
   evChargingState: 'plugged_in_paused',

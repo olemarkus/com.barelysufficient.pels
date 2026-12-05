@@ -155,7 +155,6 @@ const buildDevice = (params: {
   confirmedNotDrawing: false,
   isEvCharger: false,
   isBatteryOrSolar: false,
-  starvationSupported: false,
   // capacity-based control toggle is OFF for this scenario
   control: fixtureControlPosture({ controllable: false }),
   controlModel: 'stepped_load',
@@ -273,7 +272,6 @@ const buildContender = (params: {
   confirmedNotDrawing: false,
   isEvCharger: false,
   isBatteryOrSolar: false,
-  starvationSupported: false,
   deviceType: 'onoff',
   control: fixtureControlPosture(params),
   binaryCapabilityId: 'onoff',

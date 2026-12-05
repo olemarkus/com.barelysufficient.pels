@@ -289,7 +289,6 @@ describe('appSnapshotHelpers', () => {
       isEvCharger: false,
       managed: true,
       isBatteryOrSolar: false,
-      starvationSupported: false,
       powerSetupRequirement: null,
       controllable: true,
       countsAsManagedUsage: true,
@@ -422,7 +421,6 @@ describe('appSnapshotHelpers', () => {
       isEvCharger: false,
       managed: true,
       isBatteryOrSolar: false,
-      starvationSupported: false,
       powerSetupRequirement: null,
       controllable: true,
       // Missing power evidence does not alter the saved owner preference.

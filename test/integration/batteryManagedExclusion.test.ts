@@ -69,7 +69,6 @@ const heaterInputDevice = (): MeteredPlanInputDevice =>
     id: HEATER_ID,
     name: 'Heater',
     // Resolved from class 'heater' by device configuration.
-    starvationSupported: true,
     deviceType: 'temperature',
     managed: true,
     controllable: true,

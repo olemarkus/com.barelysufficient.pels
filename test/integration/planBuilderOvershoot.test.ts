@@ -39,7 +39,6 @@ const buildDevice = (
     deviceType: 'onoff' as const,
     isEvCharger: false,
     isBatteryOrSolar: false,
-    starvationSupported: false,
     // Required: no charge target is the producer's answer for these loads.
     chargeTargetHold: { kind: 'none' } as const,
     ...overrides,
@@ -802,7 +801,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           binaryControl: { on: true },
           currentDrawKw: 0,
         }),
@@ -814,7 +812,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           binaryControl: { on: true },
           currentDrawKw: 0.2,
         }),
@@ -826,7 +823,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           binaryControl: { on: true },
           currentDrawKw: 0.2,
         }),
@@ -840,7 +836,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           binaryControl: { on: true },
           currentDrawKw: 0.8,
         }),
@@ -888,7 +883,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           currentState: 'on',
           binaryControl: { on: true },
           currentDrawKw: 0,
@@ -901,7 +895,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           currentState: 'on',
           binaryControl: { on: true },
           currentDrawKw: 0.2,
@@ -914,7 +907,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           currentState: 'on',
           binaryControl: { on: true },
           currentDrawKw: 0.25,
@@ -933,7 +925,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           currentState: 'on',
           binaryControl: { on: true },
           currentDrawKw: 0.8,
@@ -979,7 +970,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           currentState: 'on',
           binaryControl: { on: true },
           currentDrawKw: 0,
@@ -993,7 +983,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           currentState: 'on',
           binaryControl: { on: true },
           currentDrawKw: 0.2,
@@ -1007,7 +996,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           currentState: 'on',
           binaryControl: { on: true },
           currentDrawKw: 0.2,
@@ -1027,7 +1015,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           currentState: 'on',
           binaryControl: { on: true },
           currentDrawKw: 0.8,
@@ -1069,7 +1056,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           binaryControl: { on: true },
           currentDrawKw: 0,
         }),
@@ -1081,7 +1067,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           binaryControl: { on: true },
           currentDrawKw: 0.2,
         }),
@@ -1095,7 +1080,6 @@ describe('PlanBuilder overshoot diagnostics', () => {
         buildDevice({
           id: 'restored-thermostat',
           name: 'Restored Thermostat',
-          starvationSupported: true,
           binaryControl: { on: true },
           currentDrawKw: 0.8,
         }),

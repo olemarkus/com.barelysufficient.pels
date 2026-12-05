@@ -2,7 +2,7 @@
  * Unit coverage for the device-configuration resolver (`DeviceConfigurationStore`
  * in `lib/device/deviceConfiguration.ts`): the one place the inventory class
  * becomes the planner's identity facts. Downstream code reads `isEvCharger`,
- * `isBatteryOrSolar` and `starvationSupported` and never the class, so a wrong mapping
+ * `isBatteryOrSolar` and never the class, so a wrong mapping
  * here is invisible everywhere else.
  *
  * The snapshots carry the identity the parse producer resolves from the class
@@ -14,7 +14,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   DeviceConfigurationStore,
-  isStarvationSupportedDeviceClass,
 } from '../../lib/device/deviceConfiguration';
 import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
 import { transportSnapshotFixture } from '../utils/deviceSnapshotFixture';
@@ -120,17 +119,16 @@ describe('DeviceConfigurationStore identity resolution', () => {
   });
 
   it.each([
-    ['thermostat', 'temperature_only', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['heater', 'onoff', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['heatpump', 'temperature_onoff', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['airconditioning', 'temperature_onoff', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['airtreatment', 'onoff', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['battery', 'observe_only', { isEvCharger: false, isBatteryOrSolar: true, starvationSupported: false }],
-    ['solarpanel', 'observe_only', { isEvCharger: false, isBatteryOrSolar: true, starvationSupported: false }],
-    ['evcharger', 'charger_switch', { isEvCharger: true, isBatteryOrSolar: false, starvationSupported: false }],
-    ['evcharger', 'charger_target_power', { isEvCharger: true, isBatteryOrSolar: false, starvationSupported: false }],
-    ['socket', 'onoff', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: false }],
-    ['socket', 'temperature_onoff', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
+    ['thermostat', 'temperature_only', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['heater', 'onoff', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['heatpump', 'temperature_onoff', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['airconditioning', 'temperature_onoff', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['airtreatment', 'onoff', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['battery', 'observe_only', { isEvCharger: false, isBatteryOrSolar: true }],
+    ['solarpanel', 'observe_only', { isEvCharger: false, isBatteryOrSolar: true }],
+    ['evcharger', 'charger_switch', { isEvCharger: true, isBatteryOrSolar: false }],
+    ['evcharger', 'charger_target_power', { isEvCharger: true, isBatteryOrSolar: false }],
+    ['socket', 'onoff', { isEvCharger: false, isBatteryOrSolar: false }],
   ] as const)('resolves a %s (%s) to its identity facts', (deviceClass, shape, expected) => {
     expect(resolve(snapshotFor(deviceClass, shape))).toMatchObject(expected);
   });
@@ -149,33 +147,12 @@ describe('DeviceConfigurationStore identity resolution', () => {
       snapshotFor('heatpump', 'temperature_onoff', 'heatpump-1'),
     ]);
 
-    expect(store.get('ev-1')).toMatchObject({ isEvCharger: true, isBatteryOrSolar: false, starvationSupported: false });
-    expect(store.get('battery-1')).toMatchObject({ isEvCharger: false, isBatteryOrSolar: true, starvationSupported: false });
+    expect(store.get('ev-1')).toMatchObject({ isEvCharger: true, isBatteryOrSolar: false });
+    expect(store.get('battery-1')).toMatchObject({ isEvCharger: false, isBatteryOrSolar: true });
     expect(store.get('heatpump-1')).toMatchObject({
-      isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true,
+      isEvCharger: false, isBatteryOrSolar: false,
     });
   });
 
-  it('resolves starvation support from the class case-insensitively and ignoring surrounding whitespace', () => {
-    for (const deviceClass of ['thermostat', 'heater', 'heatpump', 'airconditioning', 'airtreatment']) {
-      expect(resolve(snapshotFor(deviceClass.toUpperCase(), 'onoff'))?.starvationSupported).toBe(true);
-      expect(resolve(snapshotFor(`  ${deviceClass}  `, 'onoff'))?.starvationSupported).toBe(true);
-    }
-  });
 });
 
-describe('isStarvationSupportedDeviceClass', () => {
-  it('matches the thermostat-family classes, case-insensitively', () => {
-    for (const cls of ['thermostat', 'heater', 'heatpump', 'airconditioning', 'airtreatment']) {
-      expect(isStarvationSupportedDeviceClass(cls)).toBe(true);
-      expect(isStarvationSupportedDeviceClass(cls.toUpperCase())).toBe(true);
-      expect(isStarvationSupportedDeviceClass(`  ${cls}  `)).toBe(true);
-    }
-  });
-
-  it('rejects non-thermostat classes and the empty class', () => {
-    for (const cls of ['evcharger', 'socket', 'light', 'battery', 'solarpanel', '']) {
-      expect(isStarvationSupportedDeviceClass(cls)).toBe(false);
-    }
-  });
-});

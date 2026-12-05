@@ -3,8 +3,7 @@
  *
  * The device layer resolves the inventory class ONCE: the parse producer
  * (`managerParseDeviceFields`) stamps `isEvCharger` and `isBatteryOrSolar`, and device
- * configuration (`DeviceConfigurationStore`) copies them and resolves
- * `starvationSupported`. Everything downstream reads those flags and never the
+ * configuration (`DeviceConfigurationStore`) copies them. Everything downstream reads those flags and never the
  * class, so a fixture that hands the planner a pre-set flag proves nothing about
  * whether a real device ever gets one. Here nothing is hand-set: each device
  * goes through the real refresh (`seedTransportDevices`), the real
@@ -106,15 +105,15 @@ const parse = (devices: HomeyDeviceLike[]): Promise<TransportDeviceSnapshot[]> =
 
 describe('identity resolved from the class at parse and in device configuration', () => {
   it.each([
-    ['thermostat', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['heater', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['heatpump', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['airconditioning', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['airtreatment', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: true }],
-    ['battery', { isEvCharger: false, isBatteryOrSolar: true, starvationSupported: false }],
-    ['solarpanel', { isEvCharger: false, isBatteryOrSolar: true, starvationSupported: false }],
-    ['evcharger', { isEvCharger: true, isBatteryOrSolar: false, starvationSupported: false }],
-    ['socket', { isEvCharger: false, isBatteryOrSolar: false, starvationSupported: false }],
+    ['thermostat', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['heater', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['heatpump', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['airconditioning', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['airtreatment', { isEvCharger: false, isBatteryOrSolar: false }],
+    ['battery', { isEvCharger: false, isBatteryOrSolar: true }],
+    ['solarpanel', { isEvCharger: false, isBatteryOrSolar: true }],
+    ['evcharger', { isEvCharger: true, isBatteryOrSolar: false }],
+    ['socket', { isEvCharger: false, isBatteryOrSolar: false }],
   ] as const)('a raw %s device parses and configures to its identity facts', async (deviceClass, expected) => {
     const raw = RAW_DEVICES[deviceClass]!;
     const [parsed] = await parse([raw]);
@@ -182,7 +181,6 @@ const planFromRawDevices = async (): Promise<{ context: PlanCycle; planDevices: 
   expect(devices.find((device) => device.id === BATTERY_ID)).toMatchObject({ isBatteryOrSolar: true });
   expect(devices.find((device) => device.id === THERMOSTAT_ID)).toMatchObject({
     isBatteryOrSolar: false,
-    starvationSupported: true,
   });
   const context = buildPlanCycleObject({
     gridImportLimitKw: null,

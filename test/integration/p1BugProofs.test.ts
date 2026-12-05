@@ -189,7 +189,6 @@ describe('P1 bug proofs', () => {
           deviceType: 'onoff',
           isEvCharger: false,
           isBatteryOrSolar: false,
-          starvationSupported: false,
         })) as PlanInputDevice,
         withBinaryDiscriminant(withFixtureResidualKw({
           available: true,
@@ -212,7 +211,6 @@ describe('P1 bug proofs', () => {
           deviceType: 'onoff',
           isEvCharger: false,
           isBatteryOrSolar: false,
-          starvationSupported: false,
         })) as PlanInputDevice,
       ],
       softLimitSource: 'capacity',

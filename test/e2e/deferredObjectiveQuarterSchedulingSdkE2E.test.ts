@@ -54,7 +54,7 @@ const buildDevice = (
     id: DEVICE_ID,
     name: 'Quarter-hour device',
     available: true,
-    isBatteryOrSolar: false, starvationSupported: true, surplusTracking: false,
+    isBatteryOrSolar: false, surplusTracking: false,
     currentDrawKw: 0,
     expectedPowerKw: 2,
     expectedPowerSource: 'measured-peak',
