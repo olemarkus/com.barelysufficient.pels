@@ -484,6 +484,20 @@ describe('battery storage lane', () => {
       });
   });
 
+  it('learns a plateau from a raise that starts at a discharge the battery already delivers', async () => {
+    const { send, read, ledger } = buildLane();
+    // Asked for 1.7 kW it gives 0.5 kW; the plan steps back to that before the window ends.
+    await send(-1700, 0);
+    read(-500, 4000, 15_000);
+    await send(-500, 20_000);
+    read(-500, 4000, 20_000 + CONTROL_COMMAND_CONFIRMATION_MS);
+    // Asked again, it holds 0.5 kW: what it delivers now, not a battery ignoring PELS.
+    const raisedAtMs = 20_000 + CONTROL_COMMAND_CONFIRMATION_MS + 10_000;
+    await send(-1700, raisedAtMs);
+    read(-500, 4000, raisedAtMs + CONTROL_COMMAND_CONFIRMATION_MS);
+    expect(ledger.read(BATTERY, RANGE, Date.now())).toMatchObject({ verdict: 'responding', deliveryCeilingW: 500 });
+  });
+
   it('confirms a charge setpoint and checks its sign the other way round', async () => {
     const { send, read, verdict, ledger } = buildLane();
     await send(1500, 0);

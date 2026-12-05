@@ -19,7 +19,8 @@
  *   delivery above it by more than the setpoint tolerance. The discharge
  *   plateau itself is remembered after it expires, so a re-probe that starts
  *   there and gets no further re-learns it instead of reading as not responding
- *   (`startsAtPlateau`).
+ *   (`startsAtPlateau`). So does an increase from any discharge the battery
+ *   already delivers.
  * - A charge that stops short teaches the charge ceiling, whether it moved or
  *   not, and changes no verdict: a battery that is full stops charging, and
  *   that is its own limit, not a failure to follow. Whether it follows is
@@ -307,7 +308,13 @@ export class BatteryVerificationLedger {
     return { kind: 'not_following', controlMode: battery.kind === 'app_actions' ? battery.controlMode : UNREPORTED };
   }
 
+  /**
+   * Whether a discharge increase starts at a plateau: the last one learned, or
+   * a discharge the battery already delivers, which it then gets no further
+   * from (even when the request it first stopped at was replaced unjudged).
+   */
   startsAtPlateau(deviceId: string, dischargeW: number, toleranceW: number): boolean {
+    if (dischargeW >= toleranceW) return true;
     const { plateau } = this.entryOf(deviceId);
     return plateau.kind === 'learned' && Math.abs(dischargeW - plateau.powerW) <= toleranceW;
   }

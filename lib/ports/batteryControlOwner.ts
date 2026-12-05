@@ -344,9 +344,10 @@ export type BatteryVerificationRecorder = {
    */
   recordChargeCeiling(deviceId: string, delivery: BatteryDelivery, nowMs: number): void;
   /**
-   * Whether this discharge, W, is within the tolerance of the last plateau the
-   * battery showed this run, held or expired: a re-probe that starts there and
-   * gets no further plateaued again rather than ignored the setpoint.
+   * Whether this discharge, W, is a plateau an increase starts from: one the
+   * battery already delivers, or within the tolerance of the last plateau it
+   * showed this run, held or expired. An increase that starts there and gets
+   * no further plateaued again rather than ignored the setpoint.
    */
   startsAtPlateau(deviceId: string, dischargeW: number, toleranceW: number): boolean;
   /** The battery's own power did not move within the confirmation window. */
