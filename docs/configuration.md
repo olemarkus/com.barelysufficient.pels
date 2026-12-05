@@ -223,10 +223,11 @@ not start it either; turn the device on once, and PELS runs it on surplus again.
 On the Overview the device reads **Off** with *Turned off elsewhere — turn it
 on to resume*.
 
-It is not offered for a car or charger that reports only whether the car is
-charging right now, such as a Tesla through the Tesla app. The car pausing or
-finishing looks the same there as charging stopped from the app, so the car's
-own pauses never count as turning it off elsewhere.
+For a Tesla controlled through the Tesla app’s battery device, turning charging
+off while the car is charging keeps it off when the car reports a stop. Finishing
+a charge, unplugging, or losing charger power leaves this setting inactive. If
+PELS cannot tell an outside stop from another change in charging activity on a
+charger, the switch is disabled and shows why.
 
 It covers on and off only. While the thermostat is off, PELS follows the separate
 [**When the temperature changes outside PELS**](#when-the-temperature-changes-outside-pels)

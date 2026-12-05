@@ -1,3 +1,4 @@
+import { supportsExternalOffHold } from '../../../../shared-domain/src/binaryControlState.ts';
 import { state, hasActiveDeadlineObjective } from '../state.ts';
 import { RESPECT_EXTERNAL_OFF_DEVICES } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import { createSerializedAsyncRunner, writeFreshSetting } from './settingsWrite.ts';
@@ -34,13 +35,7 @@ import { isUnknownRecord } from '../../../../shared-domain/src/recordGuards.ts';
  * assumes PELS has taken its hands off the device entirely — one did, and
  * reported the setpoint "being restored" as a bug.
  *
- * NOT FOR A CHARGING-ACTIVITY AXIS. A charger whose binary axis reports whether
- * the car charges now (`controlAdapter.binaryAxis`) turns it off when the car
- * pauses by itself too, so the runtime never starts a hold there from an
- * outside stop (`lib/observer/externalOffHoldDetection.ts`). The switch is not
- * offered for it; an existing opt-in stays visible, with a hint, so it can be
- * removed. Such an opt-in still holds the charger off when PELS releases its
- * own solar-surplus posture, so the hint names only the stop it cannot see.
+ * An activity-only charger still shows this setting, disabled with the reason.
  */
 
 // Queried here rather than in `dom.ts` because these elements have exactly
@@ -51,6 +46,7 @@ const rowEl = q<HTMLElement>('#device-detail-respect-external-off-row');
 const toggleEl = q<HTMLElement & { selected: boolean; disabled: boolean }>(
   '#device-detail-respect-external-off',
 );
+const mainHintEl = q<HTMLElement>('#device-detail-respect-external-off-hint');
 const powerLimitHintEl = q<HTMLElement>('#device-detail-respect-external-off-power-limit-hint');
 const smartTaskHintEl = q<HTMLElement>('#device-detail-respect-external-off-smart-task-hint');
 const temperatureHintEl = q<HTMLElement>('#device-detail-respect-external-off-temperature-hint');
@@ -109,15 +105,16 @@ const applyRespectExternalOffDisabledState = (
  * preference. The row stays visible after opt-in so the owner can clear it
  * if the device stops qualifying.
  */
-const reportsChargingActivity = (device: SettingsUiDeviceDetailItem | null): boolean => (
-  device?.controlAdapter?.binaryAxis === 'charging_activity'
-);
-
 const hasSwitchingPermission = (device: SettingsUiDeviceDetailItem | null, lastResort: boolean): boolean => {
-  if (device?.binaryControllable !== true || reportsChargingActivity(device)) return false;
+  if (device?.binaryControllable !== true) return false;
   return lastResort
     ? readLastResortSetup(device.id)?.maximumW !== undefined
     : state.controllableMap[device.id] === true;
+};
+
+const showHint = (hint: HTMLElement | null, visible: boolean): void => {
+  const element = hint;
+  if (element) element.hidden = !visible;
 };
 
 export const syncRespectExternalOffRow = (
@@ -129,28 +126,22 @@ export const syncRespectExternalOffRow = (
   const optedIn = deviceId !== null && state.respectExternalOffMap[deviceId] === true;
   const lastResort = usesLastResortControls(device);
   const canSwitch = hasSwitchingPermission(device, lastResort);
-  const showRow = deviceId !== null && (canSwitch || optedIn);
+  const unsupported = !supportsExternalOffHold(device?.controlAdapter);
+  const showRow = deviceId !== null && (canSwitch || optedIn || unsupported);
+  showHint(mainHintEl, !unsupported);
+  showHint(chargingActivityHintEl, showRow && unsupported);
   rowEl.hidden = !showRow;
-  if (!showRow || deviceId === null) {
+  if (!showRow || deviceId === null || unsupported) {
     toggleEl.selected = false;
     toggleEl.disabled = true;
-    for (const hint of [powerLimitHintEl, smartTaskHintEl, temperatureHintEl, chargingActivityHintEl]) {
-      if (hint) hint.hidden = true;
+    for (const hint of [powerLimitHintEl, smartTaskHintEl, temperatureHintEl]) {
+      showHint(hint, false);
     }
     return;
   }
   toggleEl.selected = optedIn;
-  if (temperatureHintEl) {
-    // A static capability fact, not a blocker: the row is the same for a plain
-    // switch and a thermostat, and only the thermostat's owner needs telling
-    // that this switch does not stop PELS setting the temperature.
-    temperatureHintEl.hidden = !supportsTemperatureDevice(device);
-  }
-  const chargingActivity = reportsChargingActivity(device);
-  if (chargingActivityHintEl) chargingActivityHintEl.hidden = !chargingActivity;
+  showHint(temperatureHintEl, supportsTemperatureDevice(device));
   applyRespectExternalOffDisabledState(deviceId, controlState.isManaged, optedIn, canSwitch, lastResort);
-  // The power-limit hint names a blocker the owner can clear; this one has none.
-  if (chargingActivity && powerLimitHintEl) powerLimitHintEl.hidden = true;
 };
 
 type RespectExternalOffHandlerDeps = {
@@ -166,7 +157,7 @@ export const initRespectExternalOffHandler = ({
 }: RespectExternalOffHandlerDeps): void => {
   toggleEl?.addEventListener('change', () => {
     const deviceId = getCurrentDetailDeviceId();
-    if (!deviceId || !toggleEl) return;
+    if (!deviceId || !toggleEl || toggleEl.disabled) return;
 
     const nextChecked = toggleEl.selected;
     // Serialized like the other multi-edit detail settings: two quick toggles on

@@ -1417,7 +1417,10 @@ The switch is offered for a device PELS can switch on and off while
 **Power-limit control** is on: it is that switch's sub-option, and with power
 limiting off PELS does not resume the device, so there is nothing to decide
 (owner ruling 2026-10-10). An opted-in device keeps the row whatever the state,
-so the opt-out stays reachable. It is disabled while **Managed by PELS** is off. The gate is not about detection, which is
+so the opt-out stays reachable. It is disabled while **Managed by PELS** is off.
+A charger that cannot distinguish an outside stop shows the switch disabled and
+off, even with a stored opt-in. The Tesla app’s battery device supports outside
+stops while the vehicle reports a stop from charging. Detection is
 plan-independent (`lib/observer/externalOffHoldDetection.ts`), and it does not make
 the hold safe to pair with Flows: a Flow that turns the device off arms the hold,
 and a later Flow that only turns Power-limit control on does not start the
@@ -1426,6 +1429,7 @@ device again. Do not write copy that recommends the hold for Flow-booked hours;
 
 | When | Hint |
 |---|---|
+| The charger cannot distinguish an outside stop | `PELS cannot tell when charging is stopped from outside PELS on this charger.` |
 | Power-limit control is off, device opted in | `Turn on Power-limit control above first — this setting applies when PELS controls whether the device runs.` |
 | The device has a temperature target (information only) | `This covers on and off only. PELS still sets this device’s temperature as usual, unless Keep the new temperature is selected above.` |
 | The device has an active smart task (information only) | `This device has an active smart task. In its booked hours, PELS can turn the device on when there is available power, even after it was turned off elsewhere.` |

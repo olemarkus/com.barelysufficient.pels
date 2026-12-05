@@ -19,11 +19,9 @@
  * requires an observed ON→OFF transition on the control capability, which PELS's
  * unconfirmed ON can never produce.
  *
- * A TRANSITION NEEDS A SWITCH. Some chargers report on their binary axis
- * whether the car charges now (`controlAdapter.binaryAxis`), so the axis falls
- * whenever the car pauses or finishes by itself. On such an axis an ON→OFF
- * says nothing about anyone's action, and nothing else on the device tells a
- * stop from elsewhere apart from the car's own, so no hold starts there.
+ * A charging-activity axis needs a raw ON→OFF and adapter evidence that the
+ * session reports a stop. The two reports may arrive in either order. Remember
+ * the provenance at the OFF edge and pair it only with the same observation.
  *
  * PROVENANCE. A transaction-matched PELS OFF never starts a hold. For reads
  * and Flow reports without that attribution, the observer-owned store answers "was this OFF
@@ -53,6 +51,7 @@ import {
   type BinaryControlObserved,
 } from '../../packages/shared-domain/src/binaryControlState';
 import type {
+  DeviceControlAdapterSnapshot,
   DeviceDescriptor,
   EvObservedProbe,
   ObservedDeviceState,
@@ -91,8 +90,8 @@ export type ExternalOffHoldObservedDevice = {
   binarySwitchGeneration?: number;
   binaryAxisObservedAtMs?: number;
   evSessionInactive: boolean;
-  /** The axis reports charging activity, not a switch (`controlAdapter.binaryAxis`). */
-  binaryAxisReportsActivity: boolean;
+  offEvidence: 'switch' | 'unsupported_activity'
+    | NonNullable<DeviceControlAdapterSnapshot['activityOffEvidence']>;
 };
 
 /** The resolved device configuration facts detection reads. */
@@ -108,19 +107,22 @@ export function toExternalOffHoldObservedDevice(
 ): ExternalOffHoldObservedDevice | undefined {
   if (!device || !identity) return undefined;
   const { evChargingState } = device;
+  const adapter = identity.controlAdapter;
+  const activityAxis = adapter?.binaryAxis === 'charging_activity';
   return {
     id: device.id,
     binaryObservationCapabilityId: device.binaryControlObservation?.capabilityId,
     binaryAxisOn: isBinaryObservedOn(device),
     ...(device.binarySwitchGeneration === undefined ? {} : { binarySwitchGeneration: device.binarySwitchGeneration }),
-    binaryAxisObservedAtMs: device.binaryControlObservation?.observedAtMs,
+    binaryAxisObservedAtMs: activityAxis
+      ? device.evChargingObservedAtMs : device.binaryControlObservation?.observedAtMs,
     // The device's own session question, asked directly of the decided
     // plug-state — this seam wants only that bit, not a whole commandability
     // resolution it would then throw away.
     evSessionInactive: isEvDevice(identity)
       && evChargingState !== undefined
       && isEvSessionInactive(evChargingState),
-    binaryAxisReportsActivity: identity.controlAdapter?.binaryAxis === 'charging_activity',
+    offEvidence: activityAxis ? adapter.activityOffEvidence ?? 'unsupported_activity' : 'switch',
   };
 }
 
@@ -182,29 +184,9 @@ function sawRawControlOffToOnTransition(
  * the release path stays visibly unconditional above it — release must never
  * acquire a gate, or a missed release strands the device.
  */
-function shouldStartHold(params: {
-  deps: ExternalOffHoldSyncDeps;
-  device: ExternalOffHoldObservedDevice;
-  deviceId: string;
-  capabilityId: string;
-  changes: readonly ObservedBinaryChange[] | undefined;
-}): boolean {
-  const {
-    deps, device, deviceId, capabilityId, changes,
-  } = params;
-  if (!sawOnToOffTransition(changes, capabilityId)) return false;
-  // The car pausing or finishing turns an activity axis off as well; that is
-  // not a stop from elsewhere, and the device cannot say which one it was.
-  if (device.binaryAxisReportsActivity) return false;
+function canAttributeOutsideOff(deps: ExternalOffHoldSyncDeps, device: ExternalOffHoldObservedDevice): boolean {
+  const deviceId = device.id;
   if (deps.policy?.isEnabledForDevice(deviceId) !== true) return false;
-  // A charger becoming unplugged or entering discharge also folds its binary
-  // control to OFF, but that is a session-state transition rather than an
-  // external request to leave the charger off after reconnect. All other device
-  // availability, planning, and control postures are deliberately irrelevant.
-  if (
-    device.evSessionInactive === true
-    && !sawRawControlOnToOffTransition(changes, capabilityId)
-  ) return false;
   return device.binarySwitchGeneration === undefined ? !deps.hasPendingBinaryCommand(deviceId)
     : !deps.hasPendingBinaryCommand(deviceId, device.binarySwitchGeneration);
 }
@@ -217,26 +199,84 @@ function shouldStartHold(params: {
  * switched off, the device went unavailable, or Power-limit control was disabled
  * while the hold was active.
  */
-export function syncExternalOffHoldForDevice(params: {
+type ExternalOffObservation = {
   pelsEcho: boolean;
   deps: ExternalOffHoldSyncDeps;
   deviceId: string;
   observedDevice: ExternalOffHoldObservedDevice | undefined;
   changes?: readonly ObservedBinaryChange[];
-}): ExternalOffHoldSyncOutcome {
+};
+
+type OffObservation = Pick<ExternalOffHoldObservedDevice,
+  'binaryAxisObservedAtMs' | 'binarySwitchGeneration' | 'binaryObservationCapabilityId'>;
+
+/** Correlates split adapter reports for this app's observer. */
+export class ExternalOffHoldDetection {
+  private readonly pendingActivityOff = new Map<string, OffObservation>();
+
+  sync(observation: ExternalOffObservation): ExternalOffHoldSyncOutcome {
+    return syncExternalOffHoldForDevice(observation, this.pendingActivityOff);
+  }
+}
+
+function matchesOffObservation(
+  pending: OffObservation | undefined, device: ExternalOffHoldObservedDevice, lastOnAtMs: number,
+): boolean {
+  if (!pending) return false;
+  const { binaryAxisObservedAtMs } = device;
+  const edgeAtMs = pending.binaryAxisObservedAtMs;
+  // Repeated OFF readings advance the raw timestamp within the same interval.
+  return edgeAtMs !== undefined && binaryAxisObservedAtMs !== undefined
+    && edgeAtMs > lastOnAtMs && edgeAtMs <= binaryAxisObservedAtMs
+    && pending.binarySwitchGeneration === device.binarySwitchGeneration
+    && pending.binaryObservationCapabilityId === device.binaryObservationCapabilityId;
+}
+
+function sawOutsideOff(
+  params: ExternalOffObservation,
+  device: ExternalOffHoldObservedDevice,
+  capabilityId: string,
+  pendingActivityOff: Map<string, OffObservation> | undefined,
+): boolean {
+  const { deps, changes } = params;
+  const { offEvidence, id, binaryAxisObservedAtMs, binarySwitchGeneration } = device;
+  const rawOff = sawRawControlOnToOffTransition(changes, capabilityId);
+  const pending = pendingActivityOff?.get(id);
+  if (offEvidence !== 'awaiting_state' || rawOff) pendingActivityOff?.delete(id);
+  if (offEvidence === 'switch') {
+    return (device.evSessionInactive ? rawOff : sawOnToOffTransition(changes, capabilityId))
+      && canAttributeOutsideOff(deps, device);
+  }
+  if (typeof offEvidence === 'number') {
+    return (rawOff || matchesOffObservation(pending, device, offEvidence)) && canAttributeOutsideOff(deps, device);
+  }
+  if (offEvidence === 'awaiting_state' && rawOff && canAttributeOutsideOff(deps, device)) {
+    pendingActivityOff?.set(id, { binaryAxisObservedAtMs, binarySwitchGeneration,
+      binaryObservationCapabilityId: capabilityId });
+  }
+  return false;
+}
+
+export function syncExternalOffHoldForDevice(
+  params: ExternalOffObservation,
+  pendingActivityOff?: Map<string, OffObservation>,
+): ExternalOffHoldSyncOutcome {
   const {
     deps, deviceId, observedDevice: device, changes,
   } = params;
   const { policy } = deps;
   if (!policy) return 'none';
 
-  if (!device || device.id !== deviceId) return 'none';
+  if (!device || device.id !== deviceId || device.binaryObservationCapabilityId === undefined) {
+    pendingActivityOff?.delete(deviceId);
+    return 'none';
+  }
   // v1 is binary-capability only. A step-only stepped load has no affirmative
   // binary-axis evidence, so a step change must not read as an outside OFF.
   const { binaryObservationCapabilityId: capabilityId } = device;
-  if (capabilityId === undefined) return 'none';
 
   if (device.binaryAxisOn) {
+    pendingActivityOff?.delete(deviceId);
     // An affirmative outside ON ends both the hold and the older PELS-OFF
     // attribution. The level alone may be the stale pre-OFF observation, so
     // provenance clears only on an explicit raw-axis OFF→ON action; the pull
@@ -252,8 +292,10 @@ export function syncExternalOffHoldForDevice(params: {
     return 'cleared';
   }
 
-  // A matched PELS OFF is never an outside action, even after pending expiry.
-  if (params.pelsEcho) return 'none';
+  if (params.pelsEcho) {
+    pendingActivityOff?.delete(deviceId);
+    return 'none';
+  }
 
   // Note the ordering: the device is off, and we go straight to the start gates
   // WITHOUT first asking `isHeld`. While the persisted state is unavailable
@@ -263,9 +305,7 @@ export function syncExternalOffHoldForDevice(params: {
   // gates make the short-circuit unnecessary anyway: a duplicate off observation
   // carries no ON→OFF transition, and `startHold` is itself idempotent, so an
   // already-recorded hold reports `none` and triggers no write and no rebuild.
-  if (!shouldStartHold({
-    deps, device, deviceId, capabilityId, changes,
-  })) return 'none';
+  if (!sawOutsideOff(params, device, capabilityId, pendingActivityOff)) return 'none';
   if (!policy.startHold(deviceId)) return 'none';
 
   emitReconcileDebug({ event: 'external_off_hold_started', deviceId, capabilityId });

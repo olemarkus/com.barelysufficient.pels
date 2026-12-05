@@ -1,3 +1,4 @@
+import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { CAR_CHARGE_LIMIT_CAPABILITY_ID, isCarChargeLimitPercent } from '../carChargeLimit';
 import { isIgnoredOwnStepEcho } from './nativeSteppedRealtime';
 import { withAcceptedCapabilityReport } from './deviceReadContract';
@@ -75,39 +76,42 @@ export class RealtimeIngestService {
     const current = this.reader.chargingCurrentControl;
     current.synchronizeTrust();
     current.sessions.observeDevice(device, Date.now());
-    this.synchronizeAdapterState();
+    this.synchronizeAdapterState(device.id);
   }
 
-  private synchronizeAdapterState(): void {
+  private synchronizeAdapterState(wholeUpdateDeviceId?: string): void {
     const current = this.reader.chargingCurrentControl;
     for (const snapshot of this.reader.snapshotStore.getSnapshot()) {
-      if (!current.sessions.controls(snapshot)) continue;
-      // Home authorization can recover from companion capability events. The
-      // accepted device read still owns Homey's independent availability: the
-      // last one, which for a device PELS does not track live (an unmanaged
-      // charger) is its row in the last full device list.
-      const raw = this.reader.snapshotStore.getLastAcceptedRawDevice(snapshot.id);
-      const previousAvailability = snapshot.available;
-      const previousStatus = snapshot.controlAdapter?.unavailableStatus;
-      snapshot.available = raw !== undefined && getIsAvailable(raw);
-      const resolved = current.projectControl(snapshot);
-      const available = resolved.available;
-      const availabilityChanged = previousAvailability !== available;
-      snapshot.available = available;
-      snapshot.controlAdapter = resolved.controlAdapter;
-      // A session that reads the session state itself (a charger whose refusal
-      // said the car stopped) changes it here too, on the report that ends it.
-      const sessionStateChanged = snapshot.evChargingState !== resolved.evChargingState;
-      snapshot.evChargingState = resolved.evChargingState;
-      const statusChanged = adapterStatusChanged(previousStatus, snapshot.controlAdapter?.unavailableStatus);
-      const powerKw = resolved.measuredPowerKw;
-      if (powerKw !== undefined && powerKw !== snapshot.measuredPowerKw) {
-        handleRealtimeCapabilityUpdateWithProbe(this, snapshot.id, 'measure_power', powerKw * 1000, false);
-      }
-      this.deviceConfiguration.set(snapshot);
-      if (availabilityChanged || statusChanged || sessionStateChanged) {
-        this.observationBridge.dispatchStateForDevice(snapshot.id);
-      }
+      if (current.sessions.controls(snapshot)) this.publishAdapterState(snapshot, wholeUpdateDeviceId);
+    }
+  }
+
+  private publishAdapterState(accepted: TransportDeviceSnapshot, wholeUpdateDeviceId: string | undefined): void {
+    const snapshot = accepted;
+    // Home authorization can recover from companion capability events. The
+    // accepted device read still owns Homey's independent availability.
+    const raw = this.reader.snapshotStore.getLastAcceptedRawDevice(snapshot.id);
+    const previousAvailability = snapshot.available;
+    const previousAdapter = snapshot.controlAdapter;
+    snapshot.available = raw !== undefined && getIsAvailable(raw);
+    const resolved = this.reader.chargingCurrentControl.projectControl(snapshot);
+    snapshot.available = resolved.available;
+    snapshot.controlAdapter = resolved.controlAdapter;
+    const sessionStateChanged = snapshot.evChargingState !== resolved.evChargingState;
+    snapshot.evChargingState = resolved.evChargingState;
+    const powerKw = resolved.measuredPowerKw;
+    if (powerKw !== undefined && powerKw !== snapshot.measuredPowerKw) {
+      handleRealtimeCapabilityUpdateWithProbe(this, snapshot.id, 'measure_power', powerKw * 1000, false);
+    }
+    this.deviceConfiguration.set(snapshot);
+    const offEvidenceChanged = previousAdapter?.activityOffEvidence !== snapshot.controlAdapter?.activityOffEvidence;
+    if (previousAvailability !== snapshot.available || sessionStateChanged || offEvidenceChanged
+        || adapterStatusChanged(previousAdapter?.unavailableStatus, snapshot.controlAdapter?.unavailableStatus)) {
+      this.observationBridge.dispatchStateForDevice(snapshot.id);
+    }
+    // Pair whole-device evidence only after its binary observation is committed.
+    if (offEvidenceChanged && snapshot.id !== wholeUpdateDeviceId) {
+      this.observationBridge.emitControlStateChanged({ deviceId: snapshot.id, pelsEcho: false });
     }
   }
 

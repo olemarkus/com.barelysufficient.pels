@@ -1,5 +1,5 @@
 import type { ChargingCurrentSetup } from '../../../packages/contracts/src/chargingControl';
-import type { AdapterUnavailableStatus } from '../../../packages/contracts/src/types';
+import type { AdapterUnavailableStatus, DeviceControlAdapterSnapshot } from '../../../packages/contracts/src/types';
 import { resolveEvChargingStateLabel } from '../../../packages/shared-domain/src/evChargingStateLabel';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { DeviceAdapterSession, AdapterControlTarget, InventoryCompleteness } from '../deviceAdapter';
@@ -109,6 +109,8 @@ function isObservationValue(id: string, value: unknown): boolean {
 export class TeslaChargingSession implements DeviceAdapterSession {
   private readonly devices = new Map<string, HomeyDeviceLike>();
   private trustEpoch = '';
+  private readonly lastChargingOnAt = new Map<string, number>();
+  private readonly withheldStopEvidence = new Set<string>();
   private readonly lastEvidence = new Map<string, string>();
   /** A complete device list was read since the last trust gap, so a companion it lacks is not paired. */
   private inventoryRead = false;
@@ -139,11 +141,23 @@ export class TeslaChargingSession implements DeviceAdapterSession {
     const evidence = this.homeEvidence(snapshot.id);
     const allowed = setup.confirmation === 'vehicle' && evidence !== undefined && isHomeEvidence(evidence);
     const controlAdapter = snapshot.controlAdapter && { ...snapshot.controlAdapter,
+      activityOffEvidence: this.activityOffEvidence(snapshot.id),
       unavailableStatus: allowed ? undefined : this.unavailableStatus(snapshot.id, setup, evidence),
     };
     if (allowed) return { ...snapshot, controlAdapter };
     // A connected vehicle outside the accepted home session contributes no home charging power.
     return { ...snapshot, controlAdapter, available: false, measuredPowerKw: 0 };
+  }
+
+  private activityOffEvidence(deviceId: string): NonNullable<DeviceControlAdapterSnapshot['activityOffEvidence']> {
+    if (this.withheldStopEvidence.has(deviceId)) return 'other';
+    const state = this.devices.get(deviceId)?.capabilitiesObj.charging_state;
+    if (state?.value === 'Charging') return 'awaiting_state';
+    const stoppedAt = toCapabilityTimestampMs(state?.lastUpdated);
+    const chargingOnAt = this.lastChargingOnAt.get(deviceId);
+    if (state?.value !== 'Stopped' || stoppedAt === undefined || chargingOnAt === undefined) return 'other';
+    // A Stopped report from before the latest ON belongs to the previous stop.
+    return stoppedAt >= chargingOnAt ? chargingOnAt : 'awaiting_state';
   }
 
   /**
@@ -203,24 +217,50 @@ export class TeslaChargingSession implements DeviceAdapterSession {
     return events;
   }
 
-  observeDevices(devices: readonly HomeyDeviceLike[]): void {
-    for (const device of devices) this.observeDevice(device);
+  observeDevices(devices: readonly HomeyDeviceLike[], readAtMs = Date.now()): void {
+    for (const device of devices) this.observeDevice(device, readAtMs);
   }
 
   retainDevices(devices: readonly HomeyDeviceLike[], inventory: InventoryCompleteness): void {
     this.inventoryRead = inventory === 'complete';
     const ids = new Set(devices.map((device) => device.id));
     for (const id of this.devices.keys()) if (!ids.has(id)) this.devices.delete(id);
+    for (const id of this.lastChargingOnAt.keys()) if (!ids.has(id)) this.lastChargingOnAt.delete(id);
+    for (const id of this.withheldStopEvidence) if (!ids.has(id)) this.withheldStopEvidence.delete(id);
     for (const id of this.lastEvidence.keys()) if (!ids.has(id)) this.lastEvidence.delete(id);
   }
 
   chargingInstallationOf(): undefined { return undefined; }
 
-  observeDevice(device: HomeyDeviceLike): void {
+  observeDevice(device: HomeyDeviceLike, readAtMs = Date.now()): void {
     if (teslaDriver(device) === undefined) return;
     const previous = this.devices.get(device.id);
     const capabilities = mergeCapabilities(previous, device);
+    this.updateStopEvidence(device, readAtMs, capabilities, previous);
     this.devices.set(device.id, { ...device, capabilitiesObj: capabilities });
+    const chargingOnAt = toCapabilityTimestampMs(capabilities.charging_on?.lastUpdated);
+    if (capabilities.charging_on?.value === true && chargingOnAt !== undefined) {
+      this.lastChargingOnAt.set(device.id, chargingOnAt);
+    }
+  }
+
+  private updateStopEvidence(
+    device: HomeyDeviceLike, readAtMs: number, accepted: HomeyDeviceLike['capabilitiesObj'],
+    previous: HomeyDeviceLike | undefined,
+  ): void {
+    const state = device.capabilitiesObj.charging_state;
+    if (state !== undefined && accepted.charging_state === state) {
+      this.withheldStopEvidence.delete(device.id);
+      return;
+    }
+    // The session can retain stable facts for home authorization. An explicitly
+    // rejected charging state cannot corroborate a new stop, unless the retained
+    // state arrived while this read was in flight.
+    const previousStateAt = toCapabilityTimestampMs(previous?.capabilitiesObj.charging_state?.lastUpdated);
+    if (device.withheldCapabilityIds?.includes('charging_state')
+        && (previousStateAt === undefined || previousStateAt <= readAtMs)) {
+      this.withheldStopEvidence.add(device.id);
+    }
   }
 
   observeCapability(deviceId: string, capabilityId: string, value: unknown): void {
@@ -228,9 +268,10 @@ export class TeslaChargingSession implements DeviceAdapterSession {
     if (!device) return;
     const previous = device.capabilitiesObj[capabilityId];
     if (!isObservationValue(capabilityId, value)) return;
-    this.observeDevice({ ...device, capabilitiesObj: {
-      ...device.capabilitiesObj, [capabilityId]: { ...previous, value, lastUpdated: new Date().toISOString() },
-    } });
+    const now = Date.now();
+    this.observeDevice({ ...device, withheldCapabilityIds: undefined, capabilitiesObj: {
+      [capabilityId]: { ...previous, value, lastUpdated: new Date(now).toISOString() },
+    } }, now);
   }
 
   confirmedCurrent(deviceId: string): number | undefined {
@@ -256,6 +297,8 @@ export class TeslaChargingSession implements DeviceAdapterSession {
     if (epoch === this.trustEpoch) return;
     this.trustEpoch = epoch;
     this.devices.clear();
+    this.lastChargingOnAt.clear();
+    this.withheldStopEvidence.clear();
     this.inventoryRead = false;
   }
 

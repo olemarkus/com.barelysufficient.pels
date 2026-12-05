@@ -60,7 +60,7 @@ test.each(identityShapes)('normalizes the %s charging sensor into EV capabilitie
   const result = applyNativeEvWiringOverlay(battery, battery.capabilities!, battery.capabilitiesObj as import('../../lib/device/managerControl').DeviceCapabilityMap);
   expect(result.binaryWriteCapabilityId).toBe('charging_on');
   // `charging_on` follows the car's charging state, so it is no switch.
-  expect(result.controlAdapter?.binaryAxis).toBe('charging_activity');
+  expect(result.controlAdapter).toMatchObject({ binaryAxis: 'charging_activity', activityOffEvidence: 'other' });
   expect(result.capabilityObj.measure_power?.value).toBe(4000);
   expect(result.capabilityObj.evcharger_charging_state?.value).toBe('plugged_in_charging');
 });

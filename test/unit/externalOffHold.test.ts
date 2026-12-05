@@ -1,3 +1,4 @@
+import type { DeviceControlAdapterSnapshot } from '../../packages/contracts/src/types';
 import { ignoredDeviceJournal } from '../helpers/deviceJournalStub';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -96,6 +97,25 @@ describe('external-off hold projection', () => {
     expect(isExternalOffHeldForObservedDevice(readStoredHold, undefined)).toBe(true);
     expect(readStoredHold).toHaveBeenCalledTimes(3);
   });
+});
+
+it('ignores a stored hold and opt-in on an unsupported activity axis', () => {
+  const store = fakeStore({ [RESPECT_EXTERNAL_OFF_DEVICES]: { charger: true }, [holdKey('charger')]: true });
+  const readControlAdapter = vi.fn((): DeviceControlAdapterSnapshot | undefined => undefined);
+  const policy = createSettingsPolicy(store, configuredLastResortFrom(store), readControlAdapter);
+  expect(policy.isHeld('charger')).toBe(true);
+
+  readControlAdapter.mockReturnValue({
+    kind: 'capability_adapter', activationEnabled: true, activationRequired: false, binaryAxis: 'charging_activity',
+  });
+  expect(policy.isEnabledForDevice('charger')).toBe(false);
+  expect(policy.isHeld('charger')).toBe(false);
+  expect(policy.holdOnRelease('charger')).toBe('released');
+
+  expect(store.get(holdKey('charger'))).toBe(true);
+  expect(policy.clearHold('charger')).toBe(true);
+  expect(policy.holdOnRelease('charger')).toBe('released');
+  expect(store.get(holdKey('charger'))).toBeNull();
 });
 
 describe('external-off hold policy — a hold is a key', () => {

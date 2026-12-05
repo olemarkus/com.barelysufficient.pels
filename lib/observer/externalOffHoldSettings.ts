@@ -1,3 +1,5 @@
+import type { DeviceControlAdapterSnapshot } from '../../packages/contracts/src/types';
+import { supportsExternalOffHold } from '../../packages/shared-domain/src/binaryControlState';
 import {
   createExternalOffHoldPolicy as createPolicy,
   type ExternalOffHoldOptInRead,
@@ -87,9 +89,12 @@ function preserveLastResortHolds(
 export function createExternalOffHoldPolicy(
   store: ExternalOffHoldSettingsStore,
   lastResort: ConfiguredLastResortDevices,
+  readControlAdapter: (deviceId: string) => DeviceControlAdapterSnapshot | undefined = () => undefined,
 ): ExternalOffHoldPolicy {
   // `null` until a read succeeds — an unresolved map must not masquerade as empty.
   let lastGoodOptIn: Record<string, boolean> | null = null;
+  // A missing adapter carries no evidence of an unsupported activity axis.
+  const supportsHold = (id: string): boolean => supportsExternalOffHold(readControlAdapter(id));
   const observedOnDuringMigration = new Set<string>();
   let migrated = migrateLastResortExternalOff(store, lastResort, observedOnDuringMigration);
   const policy = createPolicy({
@@ -115,7 +120,11 @@ export function createExternalOffHoldPolicy(
 
   return {
     ...policy,
-    isHeld: (id) => (!migrated && lastResort.isConfigured(id)) || policy.isHeld(id),
+    readOptInForDevice: (id) => supportsHold(id)
+      ? policy.readOptInForDevice(id) : { status: 'resolved', enabled: false },
+    isEnabledForDevice: (id) => supportsHold(id) && policy.isEnabledForDevice(id),
+    isHeld: (id) => supportsHold(id) && ((!migrated && lastResort.isConfigured(id)) || policy.isHeld(id)),
+    holdOnRelease: (id) => supportsHold(id) ? policy.holdOnRelease(id) : 'released',
     clearHold: (id) => {
       rememberObservedOn(id);
       return policy.clearHold(id);
