@@ -92,6 +92,16 @@ describe('external device power', () => {
     const { inventory, external } = setup();
     const devices = [
       { ...target, id: 'homey-energy-zero', energyObj: { W: 0 } },
+      // Homey cannot clear "Energy used when on/off" once set: 0/0 is how an
+      // owner says the relay has no known draw, so Homey's 0 W is no reading.
+      {
+        ...target, id: 'homey-energy-settings-zero', energyObj: { W: 0 },
+        settings: { energy_value_on: 0, energy_value_off: 0 },
+      },
+      {
+        ...target, id: 'homey-energy-settings-draw', energyObj: { W: 2000 },
+        settings: { energy_value_on: 2000, energy_value_off: 0 },
+      },
       { ...target, id: 'unmetered' },
       { ...target, energyObj: { W: 0 } },
     ];
@@ -100,6 +110,8 @@ describe('external device power', () => {
       [id, lastResortAvailable]
     )))).toEqual({
       'homey-energy-zero': false,
+      'homey-energy-settings-zero': true,
+      'homey-energy-settings-draw': false,
       unmetered: true,
       heater: true, // An external meter is assigned, so Homey's reading is ignored.
     });

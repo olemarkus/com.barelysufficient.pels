@@ -1,5 +1,7 @@
 import { readDeviceMeasuredPowerObservation } from '../../lib/device/measuredPowerReader';
-import { readHomeyEnergyDeviceWatts } from '../../lib/device/managerEnergy';
+import {
+  hasHomeyEnergySettingsWithoutDraw, hasPotentialHomeyEnergyEstimate, readHomeyEnergyDeviceWatts,
+} from '../../lib/device/managerEnergy';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
 type CapabilityObj = Parameters<typeof readDeviceMeasuredPowerObservation>[0]['capabilityObj'];
@@ -83,6 +85,24 @@ describe('readHomeyEnergyDeviceWatts', () => {
   it('reads the device figure, including 0 W', () => {
     expect(readHomeyEnergyDeviceWatts({ ...HOMEY_DEVICE_FIELDS, id: 'a', name: 'A', energyObj: { W: 3000 } })).toBe(3000);
     expect(readHomeyEnergyDeviceWatts({ ...HOMEY_DEVICE_FIELDS, id: 'a', name: 'A', energyObj: { W: 0 } })).toBe(0);
+  });
+
+  it('has no figure when it comes from Energy settings that describe no draw', () => {
+    // Homey cannot clear "Energy used when on/off" once set, so 0 is the owner's "no known draw".
+    const relay = (energy_value_on: number, energy_value_off: number, W: number) => ({
+      ...HOMEY_DEVICE_FIELDS, id: 'relay', name: 'Relay', class: 'socket', capabilities: ['onoff'],
+      energyObj: { W }, settings: { energy_value_on, energy_value_off },
+    });
+    expect(readHomeyEnergyDeviceWatts(relay(0, 0, 0))).toBeNull();
+    expect(hasHomeyEnergySettingsWithoutDraw(relay(0, 0, 0))).toBe(true);
+    expect(hasPotentialHomeyEnergyEstimate(relay(0, 0, 0))).toBe(false);
+    expect(readHomeyEnergyDeviceWatts(relay(2000, 0, 2000))).toBe(2000);
+    expect(hasHomeyEnergySettingsWithoutDraw(relay(2000, 0, 2000))).toBe(false);
+    expect(hasPotentialHomeyEnergyEstimate(relay(2000, 0, 2000))).toBe(true);
+    // A device with its own meter keeps Homey's figure whatever its settings say.
+    expect(hasHomeyEnergySettingsWithoutDraw({
+      ...relay(0, 0, 150), capabilities: ['onoff', 'measure_power'],
+    })).toBe(false);
   });
 
   it('has no figure when Homey has none', () => {
