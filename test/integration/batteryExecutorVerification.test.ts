@@ -461,6 +461,17 @@ describe('battery storage lane', () => {
     expect(verdict()).toBe('responding');
   });
 
+  it('keeps a landed setpoint\'s answer wait through a failed keep-alive and its retry', async () => {
+    const { send, read, verdict, apply } = buildLane();
+    expect(await send(-1500, 0)).toBe(true);
+    apply.mockRejectedValueOnce(new Error('battery app busy'));
+    // A keep-alive of the setpoint that went out fails, and its retry lands.
+    await send(-1500, 60_000);
+    await send(-1500, 60_000 + KEEP_ALIVE_RETRY_MS);
+    read(0, 4000, CONTROL_COMMAND_CONFIRMATION_MS + 1_000);
+    expect(verdict()).toBe('not_responding');
+  });
+
   it('gives no verdict on a setpoint too small to tell from a minimum the battery may have', async () => {
     const { send, read, verdict } = buildLane();
     await send(-300, 0);
