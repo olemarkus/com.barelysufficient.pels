@@ -83,6 +83,7 @@ const BOOTSTRAP_KEYS: Record<SettingsUiBootstrapKey, true> = {
   ev_charger_current_limits: true,
   setup_recommendation_dismissals: true,
   weather_advisor_first_estimate_seen: true,
+  setup_message_pending: true,
 };
 
 export const SETTINGS_UI_BOOTSTRAP_KEYS = Object.keys(BOOTSTRAP_KEYS) as SettingsUiBootstrapKey[];

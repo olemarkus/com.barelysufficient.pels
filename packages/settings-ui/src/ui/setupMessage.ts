@@ -4,7 +4,7 @@ import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/
 import { MAIN_HOME_ID, SETUP_MESSAGE_PENDING } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { readSetupMessagePending } from '../../../shared-domain/src/settings/setupMessagePending.ts';
 import { SUPPORT_REPORT_PROBLEM_MAX_LENGTH } from '../../../shared-domain/src/supportReport.ts';
-import { callApi, getSetting, setSetting } from './homey.ts';
+import { callApi, getSetting, getSettingFresh, setSetting } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { onSetupPathChange, readSetupMarket } from './setupPathFacts.ts';
 import { showToast } from './toast.ts';
@@ -17,7 +17,9 @@ import { SetupMessageDialog, type SetupMessageState } from './views/SetupMessage
  * Report a problem page sends, so the developer sees the home it is about.
  *
  * The runtime marks a new install (`setup_message_pending`); Send or Skip
- * clears the mark, so the question is asked once.
+ * clears the mark, so the question is asked once. Send clears it before the
+ * report goes out and restores it only when Homey refuses the report, so a
+ * message Homey may have delivered is never offered again.
  */
 
 /** `unconfirmed`: Homey took the message but did not confirm it, so it is not offered again. */
@@ -37,7 +39,6 @@ const ERRORS: Partial<Record<string, string>> = {
 };
 
 let pending = false;
-let answered = false;
 let message: SetupMessageState = { text: '', busy: 'idle', error: null };
 let mount: HTMLElement | null = null;
 
@@ -88,7 +89,8 @@ export const sendSetupMessageReport = async (text: string): Promise<SetupMessage
 };
 
 const paint = (): void => {
-  const open = pending && !answered && asksSetupMessage(readSetupMarket());
+  // A send in flight keeps the dialog open: its own cleared mark lands first.
+  const open = (pending || message.busy === 'sending') && asksSetupMessage(readSetupMarket());
   if (!open) {
     if (mount) render(null, mount);
     return;
@@ -111,14 +113,13 @@ const update = (next: Partial<SetupMessageState>): void => {
   paint();
 };
 
-/** Answered for this page whatever the write does; a failed write asks again on the next visit. */
-const close = async (): Promise<void> => {
-  answered = true;
-  paint();
+const writePending = async (value: boolean): Promise<boolean> => {
   try {
-    await setSetting(SETUP_MESSAGE_PENDING, false);
+    await setSetting(SETUP_MESSAGE_PENDING, value);
+    return true;
   } catch (error) {
     void logSettingsError('Failed to save the setup message answer', error, 'setup');
+    return false;
   }
 };
 
@@ -130,12 +131,22 @@ const send = async (): Promise<void> => {
     return;
   }
   update({ busy: 'sending', error: null });
+  // Answered before anything goes out: a mark left set after a delivered
+  // report would offer a second copy on the next visit.
+  if (!await writePending(false)) {
+    update({ busy: 'idle', error: SEND_FAILED });
+    return;
+  }
+  pending = false;
   const outcome = await sendSetupMessageReport(text);
   if (typeof outcome === 'object') {
+    // Refused before dispatch, so nothing arrived: ask again, here and on the next visit.
+    pending = true;
+    await writePending(true);
     update({ busy: 'idle', error: outcome.error });
     return;
   }
-  await close();
+  update({ busy: 'idle' });
   void showToast(
     outcome === 'sent'
       ? 'Thanks, your message was sent to the PELS developer.'
@@ -144,10 +155,28 @@ const send = async (): Promise<void> => {
   );
 };
 
+/** Skipped for this page whatever the write does; a failed write asks again on the next visit. */
 const skip = async (): Promise<void> => {
   if (message.busy !== 'idle') return;
   update({ busy: 'skipping' });
-  await close();
+  pending = false;
+  paint();
+  await writePending(false);
+  update({ busy: 'idle' });
+};
+
+const refresh = (): void => {
+  getSettingFresh(SETUP_MESSAGE_PENDING).then((raw) => {
+    pending = readSetupMessagePending(raw);
+    paint();
+  }, (error: unknown) => {
+    void logSettingsError('Failed to read the setup message mark', error, 'setup');
+  });
+};
+
+/** Another settings page answered, or the runtime marked a new install: follow the stored mark. */
+export const reloadSetupMessageIfChanged = (key: string): void => {
+  if (key === SETUP_MESSAGE_PENDING) refresh();
 };
 
 export const initSetupMessage = (): void => {

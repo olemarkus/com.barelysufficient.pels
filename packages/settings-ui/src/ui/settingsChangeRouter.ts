@@ -115,6 +115,7 @@ import {
 } from './recommendations.ts';
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import { reloadSetupIntentIfChanged } from './setupIntent.ts';
+import { reloadSetupMessageIfChanged } from './setupMessage.ts';
 import { refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
 import { loadDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
 import { applyDeferredObjectiveActivePlansPush } from './deferredObjectiveActivePlans.ts';
@@ -529,6 +530,7 @@ export const createSettingsUnsetHandler = () => (key: string) => {
   // of an already-open WebView (Homey may deliver clears as an unset event).
   invalidateSettingCache(key);
   reloadSetupIntentIfChanged(key);
+  reloadSetupMessageIfChanged(key);
   notifyInverterCurtailmentSettingChanged(key);
   notifySchedulesSettingChanged(key);
   // Main capacity settings retain the runtime's last-good values when absent.
@@ -633,6 +635,7 @@ const reloadDeviceSettingIfKey = (key: string): void => {
 export const createSettingsSetHandler = () => (key: string) => {
   invalidateSettingCache(key);
   reloadSetupIntentIfChanged(key);
+  reloadSetupMessageIfChanged(key);
   notifyInverterCurtailmentSettingChanged(key);
   notifySchedulesSettingChanged(key);
   notifyDeviceOverrideSettingChanged(key);

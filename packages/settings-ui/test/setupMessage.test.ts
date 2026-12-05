@@ -7,6 +7,7 @@ vi.mock('../src/ui/homey.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/ui/homey.ts')>()),
   callApi: (...args: unknown[]) => callApi(...args),
   getSetting: (...args: unknown[]) => getSetting(...args),
+  getSettingFresh: (...args: unknown[]) => getSetting(...args),
   setSetting: (...args: unknown[]) => setSetting(...args),
 }));
 vi.mock('../src/ui/toast.ts', () => ({
@@ -120,8 +121,31 @@ describe('first-run message to the developer', () => {
     await flush();
 
     expect(callApi).toHaveBeenCalledTimes(1);
-    expect(setSetting).not.toHaveBeenCalled();
+    // Cleared before the report went out, restored once Homey refused it.
+    expect(setSetting.mock.calls).toEqual([['setup_message_pending', false], ['setup_message_pending', true]]);
     expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('App Store');
+  });
+
+  it('sends nothing until the answer is saved', async () => {
+    setSetting.mockRejectedValueOnce(new Error('offline'));
+    await open('NL');
+    await type('Use my solar for the car');
+    action('send').click();
+    await flush();
+
+    expect(callApi).not.toHaveBeenCalled();
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('Could not send');
+  });
+
+  it('closes when another settings page answers', async () => {
+    const message = await import('../src/ui/setupMessage.ts');
+    await open('NL');
+    expect(dialog()).not.toBeNull();
+
+    getSetting.mockResolvedValue(false);
+    message.reloadSetupMessageIfChanged('setup_message_pending');
+    await flush();
+    expect(dialog()).toBeNull();
   });
 
   it('does not offer a second copy of a report Homey may have delivered', async () => {
