@@ -323,6 +323,16 @@ describe('continuous battery execution decisions', () => {
     expect(relief.batteries.find((decision) => decision.deviceId === 'second')?.setpointW).toBeLessThan(-2000);
   });
 
+  it('does not hold room for a request a battery already showed it is not taking', () => {
+    const supply = { setpointW: -2500, validUntilMs: NOW + 600_000, reason: 'supply_house' as const, storesSurplus: true };
+    // Sent 0 W a minute ago, the first battery still charges 2.5 kW from the grid; PELS asks it for 0 W again.
+    const charging = battery({ signedPowerW: 2500, observedAtMs: NOW - 50_000, sent: sentAt(0, NOW - 61_000) }, 'first');
+    const idle = battery({ continuousPlan: supply }, 'second');
+    const relief = decideStorageRelief([charging, idle], buildMeasuredPower({ drawKw: 2.75 }), {},
+      offers(['first', 'second']), NOW, 0);
+    expect(relief.batteries.find((decision) => decision.deviceId === 'second')?.setpointW).toBeLessThan(-2000);
+  });
+
   it('waits for a raise to land before raising again, and cuts at once', () => {
     const supply = { setpointW: -2500, validUntilMs: NOW + 600_000, reason: 'supply_house' as const, storesSurplus: true };
     const silent = battery({ signedPowerW: 0, observedAtMs: NOW - 60_000, continuousPlan: supply });
