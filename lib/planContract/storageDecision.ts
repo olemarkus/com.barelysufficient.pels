@@ -53,6 +53,17 @@ const MIN_SETPOINT_TOLERANCE_W = 150;
 const SETPOINT_TOLERANCE_RATIO = 0.1;
 
 /**
+ * How long a battery may take to answer a setpoint, ms. Batteries apply a
+ * command after seconds or more than half a minute, through apps that retry a
+ * command the battery did not acknowledge, and report on their own schedule.
+ * A report that reaches the setpoint answers it at once; one that does not is
+ * the battery's answer only once dated this long after the setpoint went out.
+ * The planner keeps a setpoint pending until then, and the executor judges it
+ * on the same answer.
+ */
+export const STORAGE_SETPOINT_ANSWER_WAIT_MS = 60_000;
+
+/**
  * How close a battery's own power must come to a setpoint to have reached it,
  * W: `max(step, 150 W, 10 %)`. The executor confirms setpoints within it, and
  * the planner raises a setpoint only by at least this much, so a raise is

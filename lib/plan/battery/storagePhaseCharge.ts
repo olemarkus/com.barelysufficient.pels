@@ -9,8 +9,7 @@ import { phaseRoomFor, spendPhaseRoom, type PhaseRoomAxis } from '../phase/phase
  * known phase rises only into what its phases have left this cycle, and spends
  * it, so batteries sharing a phase do not each take the same room. Its
  * present charge is what the meter sample counts (`meterStoragePowerW`), the
- * phase room's own basis. A battery
- * on an unknown phase is not bounded: bounding it by the lowest phase would
+ * phase room's own basis. A battery on an unknown phase is not bounded: bounding it by the lowest phase would
  * stop it storing solar. A discharge, or any setpoint while phases are not
  * protected, passes unchanged.
  */

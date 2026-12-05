@@ -292,6 +292,37 @@ describe('continuous battery execution decisions', () => {
     expect(rebuilt.batteries[0].setpointW).toBe(-1000);
   });
 
+  it('leaves the import a discharge still on its way was sent for to that battery, not a second one', () => {
+    const supply = { setpointW: -2500, validUntilMs: NOW + 600_000, reason: 'supply_house' as const, storesSurplus: true };
+    // The first battery started charging 2.5 kW on its own and was sent a 2.5 kW
+    // discharge 20 s ago; it applies it late and has not reported since. The
+    // meter still imports its charge and the 250 W house.
+    const late = battery({
+      signedPowerW: 2500, observedAtMs: NOW - 30_000, continuousPlan: supply, sent: sentAt(-2500, NOW - 20_000),
+    }, 'first');
+    const idle = battery({ continuousPlan: supply }, 'second');
+    const levers = { first: { ...decideStorageRelief([late], buildMeasuredPower({ drawKw: 2.75 }), {},
+      offers(['first']), NOW - 20_000, 0).levers.first, setpointW: -2500, dischargeRaisedAtMs: NOW - 20_000 } };
+    const relief = decideStorageRelief([late, idle], buildMeasuredPower({ drawKw: 2.75 }), levers,
+      offers(['first', 'second']), NOW, 0);
+    const second = relief.batteries.find((decision) => decision.deviceId === 'second');
+    expect(second?.setpointW ?? 0).toBeGreaterThan(-500);
+  });
+
+  it('lets another battery cover once a discharge has gone a minute unanswered', () => {
+    const supply = { setpointW: -2500, validUntilMs: NOW + 600_000, reason: 'supply_house' as const, storesSurplus: true };
+    // Sent a minute ago, and its reading never changed: the battery did not take it.
+    const ignoring = battery({
+      signedPowerW: 2500, observedAtMs: NOW - 70_000, continuousPlan: supply, sent: sentAt(-2500, NOW - 61_000),
+    }, 'first');
+    const idle = battery({ continuousPlan: supply }, 'second');
+    const levers = { first: { ...decideStorageRelief([ignoring], buildMeasuredPower({ drawKw: 2.75 }), {},
+      offers(['first']), NOW - 61_000, 0).levers.first, setpointW: -2500, dischargeRaisedAtMs: NOW - 61_000 } };
+    const relief = decideStorageRelief([ignoring, idle], buildMeasuredPower({ drawKw: 2.75 }), levers,
+      offers(['first', 'second']), NOW, 0);
+    expect(relief.batteries.find((decision) => decision.deviceId === 'second')?.setpointW).toBeLessThan(-2000);
+  });
+
   it('waits for a raise to land before raising again, and cuts at once', () => {
     const supply = { setpointW: -2500, validUntilMs: NOW + 600_000, reason: 'supply_house' as const, storesSurplus: true };
     const silent = battery({ signedPowerW: 0, observedAtMs: NOW - 60_000, continuousPlan: supply });
