@@ -68,8 +68,21 @@ describe('energy task device-idle outcome', () => {
   it('uses the device reading at the deadline to invalidate a retained idle verdict', () => {
     const record = run();
     const drawAtDeadline = vi.fn(() => 2);
-    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, drawAtDeadline))).toBe(false);
+    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, record.deadlineAtMs, drawAtDeadline))).toBe(false);
     expect(drawAtDeadline).toHaveBeenCalledWith('relay', record.deadlineAtMs);
-    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, () => 0))).toBe(true);
+    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, record.deadlineAtMs, () => 0))).toBe(true);
+  });
+
+  it('needs a live reading at the deadline', () => {
+    const record = run();
+    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, record.deadlineAtMs, () => null))).toBe(false);
+  });
+
+  it('needs the run observed up to the deadline, not only before a lifecycle gap', () => {
+    const record = run();
+    const lastTickBeforeDeadline = record.deadlineAtMs - 30_000;
+    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, lastTickBeforeDeadline, () => 0))).toBe(true);
+    const lastSeenAnHourBefore = record.deadlineAtMs - HOUR_MS;
+    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, lastSeenAnHourBefore, () => 0))).toBe(false);
   });
 });
