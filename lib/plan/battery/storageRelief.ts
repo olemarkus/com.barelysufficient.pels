@@ -101,7 +101,7 @@ import {
   baselineCoverW, baselineLever, baselineSolarChargeW, continuousLever,
   deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
 } from './storageContinuous';
-import { paceChargeRaiseW, stampRaises, storagePowerBasisW } from './storagePowerBasis';
+import { meterStoragePowerW, paceChargeRaiseW, stampRaises, storagePowerBasisW } from './storagePowerBasis';
 export type { StorageRelief, StorageStateSummary } from './storageReliefTypes';
 export { summarizeHold } from './storageHold';
 
@@ -411,13 +411,13 @@ class StorageReliefCycle {
   ): StorageLeverState {
     const plannedW = lever.setpointW;
     const candidateW = lever.baseline === true && this.balance.headroomW !== null && plannedW > 0
-      ? Math.min(plannedW, Math.max(0, storagePowerBasisW(storage) + this.balance.headroomW
-        - drawMarginWFor(storage)))
+      ? Math.min(plannedW, Math.max(0, meterStoragePowerW(storage, this.balance.sampledAtMs)
+        + this.balance.headroomW - drawMarginWFor(storage)))
       : plannedW;
     const ceilingW = candidateW < 0 ? storage.deliveryCeilingW : storage.chargeCeilingW;
     const ceiledW = Math.sign(candidateW) * Math.min(Math.abs(candidateW), ceilingW);
     const cappedW = floorStorageSetpointW(paceChargeRaiseW(previous, ceiledW, this.balance.sampledAtMs), storage.range);
-    const withinPhases = chargeWithinPhaseRoom(this.phaseRoom, storage, footprint, cappedW);
+    const withinPhases = chargeWithinPhaseRoom(this.phaseRoom, storage, footprint, cappedW, this.balance.sampledAtMs);
     this.phaseRoom = withinPhases.axis;
     const { setpointW } = withinPhases;
     return { ...lever, setpointW, ...stampRaises(previous, setpointW, this.nowTs) };
@@ -428,11 +428,13 @@ class StorageReliefCycle {
   ): StorageStateSummary {
     this.levers[deviceId] = next;
     const nextDischargeW = -next.setpointW;
-    const headroomDebitW = Math.max(0, next.setpointW - storagePowerBasisW(storage));
+    // The meter sample may not show a charge PELS sent yet: count it once against shared room.
+    const meterW = meterStoragePowerW(storage, this.balance.sampledAtMs);
+    const headroomDebitW = Math.max(0, next.setpointW - meterW);
     const creditW = resolveCreditW(storage, next, this.nowTs);
     this.balance = {
       ...this.balance,
-      netImportW: this.balance.netImportW + next.setpointW - storagePowerBasisW(storage),
+      netImportW: this.balance.netImportW + next.setpointW - meterW,
       headroomW: this.balance.headroomW === null
         ? null
         : Math.max(0, this.balance.headroomW - headroomDebitW),
@@ -547,7 +549,7 @@ class StorageReliefCycle {
       return { kind: 'hold', lever: this.hadDischarge ? deferGridChargeIncrease(storage, lever, offer) : lever };
     }
     const chargeW = offer.baselineChargeW
-      ?? baselineSolarChargeW(storage, previous, offer, this.balance.headroomW, this.nowTs);
+      ?? baselineSolarChargeW(storage, previous, offer, this.balance.headroomW, this.balance.sampledAtMs, this.nowTs);
     const setpointW = chargeW > 0 ? chargeW : baselineCoverW(storage, previous, this.balance);
     return { kind: 'hold', lever: baselineLever(storage, previous, setpointW, this.nowTs) };
   }

@@ -9,7 +9,7 @@ import {
   supportedDischargeCeilingW,
 } from './storageLadder';
 import type { StorageBalance } from './storageReliefTypes';
-import { coverDischargeW, storagePowerBasisW } from './storagePowerBasis';
+import { coverDischargeW, meterStoragePowerW, storagePowerBasisW } from './storagePowerBasis';
 import { SURPLUS_TRACK_STEP_MIN_INTERVAL_MS } from '../admission';
 
 function dischargeCredit(
@@ -70,8 +70,7 @@ export function resolveEconomicResumeIncreaseW(
  * What the battery's offer leaves for its charge, W: what the consumers ranked
  * above it left, less what the pool already counted of its own charge, plus
  * that charge (`ownChargeW`), less the draw margin. A battery PELS holds
- * counts its charge from its power basis (`heldChargeW`), not a report that
- * may predate its last setpoint.
+ * counts its charge as the pool did (`heldChargeW`).
  */
 export const offeredChargeW = (
   ownChargeW: number,
@@ -81,9 +80,20 @@ export const offeredChargeW = (
   Math.max(0, offer.availableW - offer.addedBackW + ownChargeW - marginW)
 );
 
-/** The charge a battery PELS holds is taking, W, from its power basis (`storagePowerBasisW`). */
-const heldChargeW = (storage: ObservedStorageInput): number => (
-  Math.max(0, storagePowerBasisW(storage))
+/**
+ * The charge a battery PELS holds is taking that counts as stored surplus, W:
+ * what the pool added back for it (`StorageSurplusOffer.addedBackW`), which is
+ * its power basis (`storagePowerBasisW`) up to the charge PELS asked for. A
+ * battery that charges past its setpoint on its own (its own schedule taking
+ * over after a lost command) draws that charge from the grid, not from surplus.
+ * A meter-following battery is set to a mode, not a wattage, so its own
+ * reading stays its charge.
+ */
+const heldChargeW = (
+  storage: ObservedStorageInput,
+  offer: Pick<StorageSurplusOffer, 'addedBackW'>,
+): number => (
+  storage.canSetDischargePower ? offer.addedBackW : Math.max(0, storagePowerBasisW(storage))
 );
 
 /**
@@ -105,7 +115,7 @@ const absorbedExportW = (
 ): number => {
   if (plan.reason !== 'supply_house' && plan.reason !== 'hold_energy' && plan.reason !== 'hold_for_ev') return 0;
   if (!plan.storesSurplus) return 0;
-  const offeredW = offeredChargeW(heldChargeW(storage), offer, marginW);
+  const offeredW = offeredChargeW(heldChargeW(storage, offer), offer, marginW);
   const absorbW = Math.min(storage.chargeCeilingW, offeredW - offer.belowW);
   return absorbW < deadbandWFor(storage) ? 0 : absorbW;
 };
@@ -132,9 +142,9 @@ export const continuousLever = (
   // it is not measured room for a new charging load.
   const roomCeilingW = balance.headroomW === null
     ? desiredW
-    : Math.max(0, storagePowerBasisW(storage) + balance.headroomW - marginW);
+    : Math.max(0, meterStoragePowerW(storage, balance.sampledAtMs) + balance.headroomW - marginW);
   const solarCeilingW = plan.reason === 'store_solar' || offer.demandAbove === 'waiting'
-    ? offeredChargeW(heldChargeW(storage), offer, marginW)
+    ? offeredChargeW(heldChargeW(storage, offer), offer, marginW)
     : storage.chargeCeilingW;
   const boundedW = desiredW > 0
     ? Math.min(desiredW, roomCeilingW, solarCeilingW)
@@ -169,13 +179,15 @@ export function baselineSolarChargeW(
   previous: StorageLeverState | undefined,
   offer: Pick<StorageSurplusOffer, 'availableW' | 'addedBackW'>,
   headroomW: number | null,
+  /** When the meter sample `headroomW` comes from was taken, ms. */
+  sampledAtMs: number,
   nowTs: number,
 ): number {
   const marginW = drawMarginWFor(storage);
-  const offeredW = offeredChargeW(heldChargeW(storage), offer, marginW);
+  const offeredW = offeredChargeW(heldChargeW(storage, offer), offer, marginW);
   const roomW = headroomW === null
     ? storage.chargeCeilingW
-    : Math.max(0, storagePowerBasisW(storage) + headroomW - marginW);
+    : Math.max(0, meterStoragePowerW(storage, sampledAtMs) + headroomW - marginW);
   const fundedW = Math.min(storage.chargeCeilingW, offeredW, roomW);
   const targetW = fundedW < deadbandWFor(storage) ? 0 : floorStorageSetpointW(fundedW, storage.range);
   if (previous?.baseline !== true || targetW === 0) return targetW;

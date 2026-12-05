@@ -40,6 +40,7 @@ import type { PhaseFootprint } from '../../packages/planner-types/src/phaseFootp
 import type { StorageLeverState } from './planState';
 import { baselineSolarChargeW } from './battery/storageContinuous';
 import { chargeWithinPhaseRoom } from './battery/storagePhaseCharge';
+import { meterStoragePowerW, storagePowerBasisW } from './battery/storagePowerBasis';
 import { IDLE_MEASURED_POWER_THRESHOLD_KW } from '../observer/idleDetector';
 
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
@@ -336,6 +337,8 @@ export type StorageSurplusClaimant = {
 export type StorageSurplus = {
   /** Whole-home import room available to new charging, W. Omitted when unconstrained. */
   headroomW?: number;
+  /** When the meter sample the pool and `headroomW` come from was taken, ms. */
+  sampledAtMs: number;
   claimants: readonly StorageSurplusClaimant[];
   /**
    * Every battery's own discharge, W: stored energy, never surplus. Out of the
@@ -750,7 +753,9 @@ export function resolveSurplusEligibility(
   const hardOff = isHardOffCondition(signedNetKw, storage.dischargeW / 1000);
 
   const pool = composeSurplusPool(willing, state, signedNetKw, storage, inferredSurplusKw);
-  const allocation = new RankedSurplusAllocation(reserveChargingPhasePool(state, pool, phasePower), storage.headroomW);
+  const allocation = new RankedSurplusAllocation(
+    reserveChargingPhasePool(state, pool, phasePower), storage.headroomW, storage.sampledAtMs,
+  );
   const ranked: RankedSurplusConsumer[] = [
     ...willing.map((dev) => ({ kind: 'device' as const, priority: dev.priority, dev })),
     ...storage.claimants.map((claimant) => ({ kind: 'storage' as const, priority: claimant.priority, claimant })),
@@ -781,7 +786,9 @@ class RankedSurplusAllocation {
   private takenKw = 0;
   private readonly turns = new Map<string, StorageTurn>();
 
-  constructor(initial: SurplusBalance, private batteryHeadroomW: number | undefined) {
+  constructor(
+    initial: SurplusBalance, private batteryHeadroomW: number | undefined, private readonly sampledAtMs: number,
+  ) {
     this.poolKw = initial.poolKw;
     this.storageKw = initial.storageKw;
     this.phaseBudget = initial.phaseBudget;
@@ -795,10 +802,10 @@ class RankedSurplusAllocation {
     };
     const baseline = claimant.baseline;
     const baselineChargeW = baseline === undefined ? undefined : this.routineCharge(baseline, offer, nowTs);
-    // Existing charge outside the pool is already part of measured demand.
+    // Existing charge outside the pool is already measured demand, on the add-back's basis.
     const requestedReserveW = baselineChargeW === undefined || baseline === undefined
       ? claimant.reservedW
-      : Math.max(0, baselineChargeW - Math.max(0, baseline.storage.signedPowerW) + claimant.chargeW);
+      : Math.max(0, baselineChargeW - Math.max(0, storagePowerBasisW(baseline.storage)) + claimant.chargeW);
     const reservedKw = Math.min(Math.max(0, this.storageKw), requestedReserveW / 1000);
     this.poolKw -= reservedKw;
     this.storageKw -= reservedKw;
@@ -816,9 +823,14 @@ class RankedSurplusAllocation {
     nowTs: number,
   ): number {
     const { storage, previous, footprint } = baseline;
-    const requestedW = baselineSolarChargeW(storage, previous, offer, this.batteryHeadroomW ?? null, nowTs);
-    const { setpointW } = chargeWithinPhaseRoom(this.phaseBudget.room, storage, footprint, requestedW);
-    const addedW = Math.max(0, setpointW - storage.signedPowerW);
+    const requestedW = baselineSolarChargeW(
+      storage, previous, offer, this.batteryHeadroomW ?? null, this.sampledAtMs, nowTs,
+    );
+    const { setpointW } = chargeWithinPhaseRoom(
+      this.phaseBudget.room, storage, footprint, requestedW, this.sampledAtMs,
+    );
+    // The meter sample may not show a charge PELS sent yet: count it once against shared room.
+    const addedW = Math.max(0, setpointW - Math.max(0, meterStoragePowerW(storage, this.sampledAtMs)));
     if (this.batteryHeadroomW !== undefined) {
       this.batteryHeadroomW = Math.max(0, this.batteryHeadroomW - addedW);
     }

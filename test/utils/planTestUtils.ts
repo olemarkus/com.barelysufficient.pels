@@ -102,7 +102,7 @@ import { noDrawEvidence } from '../helpers/observedDeviceReadsDouble';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
 /** A home without a battery, as the surplus allocator sees it: no claimant, no discharge. */
-export const NO_STORAGE_SURPLUS: StorageSurplus = { claimants: [], dischargeW: 0 };
+export const NO_STORAGE_SURPLUS: StorageSurplus = { claimants: [], sampledAtMs: 0, dischargeW: 0 };
 
 /**
  * Mirror the production producer: a binary fixture's `currentOn` is the resolved

@@ -170,7 +170,7 @@ describe('resolveSurplusEligibility — a home battery at its place in the prior
 
   /** A battery PELS may claim, storing this much solar, W, at this priority. */
   const storing = (chargeW: number, priority = BATTERY_LAST, dischargeW = 0): StorageSurplus => ({
-    claimants: [{ deviceId: BATTERY, priority, chargeW, reservedW: chargeW }], dischargeW,
+    claimants: [{ deviceId: BATTERY, priority, chargeW, reservedW: chargeW }], sampledAtMs: 0, dischargeW,
   });
 
   const offerOf = (offers: ReadonlyMap<string, StorageSurplusOffer>): StorageSurplusOffer | undefined => (
@@ -358,6 +358,7 @@ describe('resolveSurplusEligibility — a home battery at its place in the prior
             { deviceId: 'first', priority: 5, chargeW: 1000, reservedW: 1000 },
             { deviceId: 'second', priority: 6, chargeW: 1000, reservedW: 1000 },
           ],
+          sampledAtMs: 0,
           dischargeW: 0,
         },
       });
@@ -388,6 +389,7 @@ describe('resolveSurplusEligibility — a home battery at its place in the prior
       // Netted, that is 0.2 kW of discharge, under the 0.35 kW hard-off bar; counted gross it is 0.5 kW.
       const storage: StorageSurplus = {
         claimants: [{ deviceId: 'charging', priority: BATTERY_LAST, chargeW: 300, reservedW: 300 }],
+        sampledAtMs: 0,
         dischargeW: 500,
       };
       const releaseAt = SURPLUS_ABSORB_SETTLE_MS + 10_000;
