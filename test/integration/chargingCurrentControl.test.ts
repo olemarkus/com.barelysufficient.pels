@@ -1,3 +1,6 @@
+import api from '../../api';
+import { cleanupApps, createApp } from '../utils/appTestUtils';
+import { saveChargingCurrent } from '../helpers/saveChargingCurrent';
 import { normalizeUserFlowFacts } from '../../lib/flowApi/userFlows';
 import { SteppedLoadTransportError } from '../../lib/ports/steppedLoadWrite';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
@@ -69,9 +72,9 @@ test('a relay and a missing device skip charging settings even with stale built-
 
 test('prefers a writable current capability without requiring an API key', async () => {
   const { control } = fixture(zaptec(true));
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   const write = vi.fn();
-  expect((await control.list())[0]?.usesHomeyApiKey).toBe(false);
+  expect((control.describe(await control.readFlows()))[0]?.usesHomeyApiKey).toBe(false);
   await control.writeCurrent(zaptec(true), 10, write);
   expect(write).toHaveBeenCalledExactlyOnceWith('available_installation_current', 10);
 });
@@ -84,14 +87,14 @@ test('built-in control is selected without a saved choice, and a key alone canno
   expect(control.routesBuiltIn('charger')).toBe(false);
   // A charger that never had built-in control keeps its Flow ladder rather than falling back to its switch.
   expect(control.withdrawsCurrentLadder(zaptec())).toBe(false);
-  expect((await control.list())[0]?.usesHomeyApiKey).toBe(false);
+  expect((control.describe(await control.readFlows()))[0]?.usesHomeyApiKey).toBe(false);
 });
 
 test('a writable single charger routes built-in control once its installation is confirmed', async () => {
   const { control } = fixture(zaptec(true));
   expect(control.routesBuiltIn('charger')).toBe(false);
   expect(control.unusedBuiltInControl('charger', undefined)).toBe('not_set_up');
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   expect(control.routesBuiltIn('charger')).toBe(true);
 });
 
@@ -115,7 +118,7 @@ test('a Flow choice saved while a built-in write is in flight is not overwritten
   get.mockResolvedValue([{ id: 'homey:device:futurehome:currentLimit' }]);
   const declined = { method: 'flow', confirmation: 'none' } as const;
   vi.spyOn(access, 'runAction').mockImplementation(async () => {
-    await control.save('futurehome', declined);
+    await saveChargingCurrent(control, 'futurehome', declined);
     return undefined as never;
   });
   await control.writeCurrent(futurehome(), 10, vi.fn());
@@ -130,7 +133,7 @@ test('a saved Flow choice stays a decline even when the Flow scan finds no curre
   control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
   expect(control.setup('charger')).toEqual(declined);
   expect(control.routesBuiltIn('charger')).toBe(false);
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   expect(control.routesBuiltIn('charger')).toBe(true);
 });
 
@@ -143,13 +146,13 @@ test('a car without saved consent is not routed through built-in control', async
   await access.save({ key: 'private-key' });
   control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
   expect(control.routesBuiltIn('tesla')).toBe(false);
-  await control.save('tesla', { method: 'built_in', confirmation: 'vehicle' });
+  await saveChargingCurrent(control, 'tesla', { method: 'built_in', confirmation: 'vehicle' });
   expect(control.routesBuiltIn('tesla')).toBe(true);
 });
 
 test.each([false, true])('native target power supersedes saved current control only with a usable ladder: %s', async (usable) => {
   const { control, inventory } = fixture(zaptec(true));
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   expect(control.routesBuiltIn('charger')).toBe(true);
   inventory[0] = {
     ...zaptec(true),
@@ -162,15 +165,15 @@ test.each([false, true])('native target power supersedes saved current control o
   };
   expect(control.routesBuiltIn('charger')).toBe(!usable);
   expect(control.setup('charger')).toEqual(selected);
-  expect((await control.list())[0]?.currentRoute).toBe(usable ? 'flow' : 'built_in');
+  expect((control.describe(await control.readFlows()))[0]?.currentRoute).toBe(usable ? 'flow' : 'built_in');
 });
 
 test('an API key cannot enable built-in control for read-only Zaptec current', async () => {
   const { control, access } = fixture();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
   await access.save({ key: 'private-key' });
-  expect((await control.list())[0]).toMatchObject({ capabilityWritable: false, supportsAppAction: false });
-  await expect(control.save('charger', selected)).rejects.toThrow('Update the charger app');
+  expect((control.describe(await control.readFlows()))[0]).toMatchObject({ capabilityWritable: false, supportsAppAction: false });
+  await expect(saveChargingCurrent(control, 'charger', selected)).rejects.toThrow('Update the charger app');
   expect(control.routesBuiltIn('charger')).toBe(false);
   expect(control.withdrawsCurrentLadder(zaptec())).toBe(false);
 });
@@ -183,7 +186,7 @@ test('a saved read-only Zaptec built-in route routes nothing, asks for an app up
   expect(control.routesBuiltIn('charger')).toBe(false);
   expect(control.withdrawsCurrentLadder(zaptec())).toBe(true);
   expect(control.unusedBuiltInControl('charger', undefined)).toBe('needs_app_update');
-  expect((await control.list())[0]?.currentRoute).toBe('flow');
+  expect((control.describe(await control.readFlows()))[0]?.currentRoute).toBe('flow');
   const action = vi.spyOn(access, 'runAction');
   const write = vi.fn();
   await expect(control.writeCurrent(zaptec(), 10, write)).rejects.toThrow('not enabled');
@@ -191,7 +194,7 @@ test('a saved read-only Zaptec built-in route routes nothing, asks for an app up
   expect(write).not.toHaveBeenCalled();
   expect(get).not.toHaveBeenCalledWith('manager/flow/flowcardaction');
   expect(control.setup('charger').method).toBe('built_in');
-  await control.save('charger', { ...selected, method: 'flow' });
+  await saveChargingCurrent(control, 'charger', { ...selected, method: 'flow' });
   expect(control.setup('charger').method).toBe('flow');
   expect(control.withdrawsCurrentLadder(zaptec())).toBe(false);
 });
@@ -208,7 +211,7 @@ test('a saved read-only Zaptec built-in route resumes on its own once the app ma
 
 test('refuses an installation-wide command when another charger is discovered', async () => {
   const { control, inventory } = fixture(zaptec(true));
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   inventory.push({ ...zaptec(true), id: 'second-charger' });
   const write = vi.fn();
   await expect(control.writeCurrent(zaptec(true), 10, write)).rejects.toThrow('single-charger');
@@ -217,7 +220,7 @@ test('refuses an installation-wide command when another charger is discovered', 
 
 test('requires explicit single-charger confirmation even with only one device in inventory', async () => {
   const { control } = fixture(zaptec(true));
-  await control.save('charger', { ...selected, confirmation: 'none' });
+  await saveChargingCurrent(control, 'charger', { ...selected, confirmation: 'none' });
   expect(control.routesBuiltIn('charger')).toBe(false);
   await expect(control.writeCurrent(zaptec(true), 10, vi.fn())).rejects.toThrow('single-charger');
 });
@@ -230,13 +233,13 @@ test.each(['ordinary', 'advanced'])('finds a current-setting app action in an en
     if (kind === 'advanced' && path === 'manager/flow/advancedflow/') return { bridge: { name: 'Current bridge', cards: { action: { ...card, type: 'action' } } } };
     return {};
   });
-  expect((await control.list())[0]).toMatchObject({ flowCheck: 'conflict', flowNames: ['Current bridge'] });
-  await expect(control.save('charger', selected)).rejects.toThrow('Remove');
+  expect((control.describe(await control.readFlows()))[0]).toMatchObject({ flowCheck: 'conflict', flowNames: ['Current bridge'] });
+  await expect(saveChargingCurrent(control, 'charger', selected)).rejects.toThrow('Remove');
 });
 
 test('unreadable Flow inventory cannot enable built-in control', async () => {
   const { control, get } = fixture(zaptec(true)); get.mockRejectedValue(new Error('unavailable'));
-  await expect(control.save('charger', selected)).rejects.toThrow('check again');
+  await expect(saveChargingCurrent(control, 'charger', selected)).rejects.toThrow('check again');
 });
 
 test('a battery-level reporting Flow does not block current control', async () => {
@@ -244,7 +247,7 @@ test('a battery-level reporting Flow does not block current control', async () =
   get.mockImplementation(async (path) => path === 'manager/flow/flow/' ? {
     soc: { actions: [{ id: 'homey:app:com.barelysufficient.pels:report_evcharger_battery_level', args: { device: { id: 'charger' } } }] },
   } : {});
-  await expect(control.save('charger', selected)).resolves.toBeUndefined();
+  await expect(saveChargingCurrent(control, 'charger', selected)).resolves.toBeUndefined();
 });
 
 test.each(['missing key', 'conflicting Flow', 'unreadable Flows'])('Tesla control can be revoked with %s', async (failure) => {
@@ -254,16 +257,16 @@ test.each(['missing key', 'conflicting Flow', 'unreadable Flows'])('Tesla contro
   const { control, access, get } = fixture(tesla);
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
   await access.save({ key: 'private-key' });
-  await control.save('tesla', { method: 'built_in', confirmation: 'vehicle' });
+  await saveChargingCurrent(control, 'tesla', { method: 'built_in', confirmation: 'vehicle' });
   if (failure === 'missing key') access.remove();
   else if (failure === 'unreadable Flows') get.mockRejectedValue(new Error('Unavailable'));
   else get.mockImplementation(async (path) => path === 'manager/flow/flow/' ? {
     bridge: { actions: [{ id: 'homey:device:tesla:charge_current' }] },
   } : {});
-  await control.save('tesla', { method: 'built_in', confirmation: 'none' });
+  await saveChargingCurrent(control, 'tesla', { method: 'built_in', confirmation: 'none' });
   expect(control.setup('tesla')).toEqual({ method: 'built_in', confirmation: 'none' });
   expect(() => control.assertControlAllowed(tesla)).toThrow('confirmed stationary AC charging session');
-  const regrant = control.save('tesla', { method: 'built_in', confirmation: 'vehicle' });
+  const regrant = saveChargingCurrent(control, 'tesla', { method: 'built_in', confirmation: 'vehicle' });
   // Consent also covers commands while a Flow sets the current, so it saves while that Flow holds built-in back.
   if (failure === 'conflicting Flow') await expect(regrant).resolves.toBeUndefined();
   else await expect(regrant).rejects.toThrow();
@@ -272,7 +275,7 @@ test.each(['missing key', 'conflicting Flow', 'unreadable Flows'])('Tesla contro
 
 test('a writable current capability timeout preserves its transport error', async () => {
   const { control } = fixture(zaptec(true));
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   const timeout = new HomeyRequestTimeoutError('PUT', '/api/manager/devices/device/charger/capability/available_installation_current');
   const command = control.writeCurrent(zaptec(true), 10, vi.fn().mockRejectedValue(timeout));
   await expect(command).rejects.toBe(timeout);
@@ -282,7 +285,7 @@ test('an app-action current timeout preserves its transport error', async () => 
   const { control, access, get } = fixture(futurehome());
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
   await access.save({ key: 'private-key' });
-  await control.save('futurehome', { method: 'built_in', confirmation: 'none' });
+  await saveChargingCurrent(control, 'futurehome', { method: 'built_in', confirmation: 'none' });
   get.mockResolvedValue([{ id: 'homey:device:futurehome:currentLimit' }]);
   const timeout = new HomeyRequestTimeoutError('POST', '/api/manager/flow/flowcardaction/current/run');
   vi.spyOn(access, 'runAction').mockRejectedValue(timeout);
@@ -298,12 +301,12 @@ test('a Futurehome charger runs its own current-limit action with no capability 
   const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockResolvedValueOnce(response({ error: null }));
   vi.stubGlobal('fetch', fetchMock);
-  expect((await control.list())[0]).toMatchObject({ scope: 'charger', capabilityWritable: false, supportsAppAction: true, flowCheck: 'clear', usesHomeyApiKey: false });
+  expect((control.describe(await control.readFlows()))[0]).toMatchObject({ scope: 'charger', capabilityWritable: false, supportsAppAction: true, flowCheck: 'clear', usesHomeyApiKey: false });
   await access.save({ key: 'private-key' });
-  await expect(control.save('futurehome', { method: 'built_in', confirmation: 'single_charger' }))
+  await expect(saveChargingCurrent(control, 'futurehome', { method: 'built_in', confirmation: 'single_charger' }))
     .rejects.toThrow('Confirm the control scope');
-  await control.save('futurehome', { method: 'built_in', confirmation: 'none' });
-  expect((await control.list())[0]?.usesHomeyApiKey).toBe(true);
+  await saveChargingCurrent(control, 'futurehome', { method: 'built_in', confirmation: 'none' });
+  expect((control.describe(await control.readFlows()))[0]?.usesHomeyApiKey).toBe(true);
   get.mockResolvedValue([{ id: 'homey:device:futurehome:currentLimit' }]);
   const capabilityWrite = vi.fn();
   await expect(control.writeCurrent(futurehome(), 10, capabilityWrite)).resolves.toBe('homey_action');
@@ -319,7 +322,7 @@ test('current actions reuse one card inventory read, and a missing card reads it
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
       .mockResolvedValue(response({ error: null })));
     await access.save({ key: 'private-key' });
-    await control.save('futurehome', { method: 'built_in', confirmation: 'none' });
+    await saveChargingCurrent(control, 'futurehome', { method: 'built_in', confirmation: 'none' });
     const cardReads = () => get.mock.calls.filter(([path]) => path === 'manager/flow/flowcardaction').length;
     // The app is still starting and has not registered its card yet.
     get.mockResolvedValue([]);
@@ -361,16 +364,79 @@ test('ordinary charging setup reads report only accepted Flow evidence, without 
   expect(get).toHaveBeenCalledTimes(afterScan);
 });
 
+describe('charging setup save through the Homey API', () => {
+  afterEach(async () => cleanupApps());
+
+  function setupSave() {
+    const app = createApp();
+    const { control, access, get, values } = fixture(futurehome());
+    app.deviceManager = partialDouble<typeof app.deviceManager>({ chargingCurrentControl: control, getSnapshot: () => [] });
+    const rebuildPlanFromCache = vi.fn().mockResolvedValue({ failed: false });
+    app.planService = partialDouble<typeof app.planService>({ rebuildPlanFromCache });
+    vi.spyOn(app, 'refreshTargetDevicesSnapshot').mockResolvedValue(undefined);
+    const context = { homey: app.homey, params: { deviceId: 'futurehome' },
+      body: { method: 'built_in', confirmation: 'none' } };
+    return { control, access, get, values, context, rebuildPlanFromCache };
+  }
+
+  const addCurrentFlow = (get: ReturnType<typeof setupSave>['get']) => {
+    get.mockImplementation(async (path) => path === 'manager/flow/flow/'
+      ? { limit: { name: 'Charger limit', actions: [{ id: 'homey:device:futurehome:currentLimit' }] } } : {});
+  };
+
+  test('a save accepts a new conflict even though ordinary reads keep the accepted route', async () => {
+    const { control, access, get, context } = setupSave();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
+    await access.save({ key: 'private-key' });
+    control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
+    addCurrentFlow(get);
+    get.mockClear();
+
+    expect((await api.ui_charging_current(context))[0]).toMatchObject({ flowCheck: 'clear', currentRoute: 'built_in' });
+    expect(get).not.toHaveBeenCalled();
+
+    await api.ui_charging_current_save(context);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect((await api.ui_charging_current(context))[0]).toMatchObject({ flowCheck: 'conflict', currentRoute: 'flow' });
+    const write = vi.fn();
+    await expect(control.writeCurrent(futurehome(), 10, write)).rejects.toThrow();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  test('an unreadable inventory blocks activation and still allows selecting Flow', async () => {
+    const { get, context, values } = setupSave();
+    get.mockRejectedValue(new Error('Unavailable'));
+    await expect(api.ui_charging_current_save(context)).rejects.toThrow('could not read Homey Flows');
+    expect(values.has('charging_current_control')).toBe(false);
+    await api.ui_charging_current_save({ ...context, body: { method: 'flow', confirmation: 'none' } });
+    expect(values.get('charging_current_control')).toMatchObject({ futurehome: { method: 'flow' } });
+  });
+
+  test('a failed Flow apply rolls back and blocks saving a new built-in choice', async () => {
+    const { control, access, get, context, values, rebuildPlanFromCache } = setupSave();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
+    await access.save({ key: 'private-key' });
+    control.acceptFlowFacts(normalizeUserFlowFacts({}, {}));
+    addCurrentFlow(get);
+    rebuildPlanFromCache.mockResolvedValueOnce({ failed: true });
+
+    await expect(api.ui_charging_current_save(context)).rejects.toThrow('could not read Homey Flows');
+    expect(rebuildPlanFromCache).toHaveBeenCalledTimes(1);
+    expect(control.acceptedFlowWrites.size).toBe(0);
+    expect(values.has('charging_current_control')).toBe(false);
+  });
+});
+
 test('a Futurehome current-limit action in a Flow blocks built-in control', async () => {
   const { control, get } = fixture(futurehome());
   get.mockImplementation(async (path) => path === 'manager/flow/flow/'
     ? { limit: { name: 'Charger limit', actions: [{ id: 'homey:device:futurehome:currentLimit' }] } } : {});
-  expect((await control.list())[0]).toMatchObject({ flowCheck: 'conflict', flowNames: ['Charger limit'] });
+  expect((control.describe(await control.readFlows()))[0]).toMatchObject({ flowCheck: 'conflict', flowNames: ['Charger limit'] });
 });
 
 test('a Flow found setting the current after built-in control was selected holds it back until the Flow is gone', async () => {
   const { control } = fixture(zaptec(true));
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   const writing = { writes: new Map([['charger', new Map([['available_installation_current', new Map([['f1', 'Night charge']])]])]]), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} };
   const clear = { writes: new Map(), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} };
   const snapshot = { id: 'charger', controlAdapter: { kind: 'capability_adapter' as const, activationRequired: false, activationEnabled: false } };
@@ -403,7 +469,7 @@ test('a Flow found setting the current after built-in control was selected holds
 
 test('the setup read reports a Flow it finds and the route last accepted, and accepts nothing itself', async () => {
   const { control, get } = fixture(zaptec(true));
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   const card = { id: 'homey:device:charger:available_installation_current' };
   get.mockImplementation(async (path) => (path.includes('advancedflow')
     ? { a: { name: 'Night charge', enabled: true, cards: { c: { ...card, type: 'action' } } } } : {}));
@@ -419,7 +485,7 @@ test('an accepted current-setting Flow clears the published key dependency', asy
   const { control, get, access } = fixture(futurehome());
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] })));
   await access.save({ key: 'private-key' });
-  await control.save('futurehome', { method: 'built_in', confirmation: 'none' });
+  await saveChargingCurrent(control, 'futurehome', { method: 'built_in', confirmation: 'none' });
   const card = { id: 'homey:device:futurehome:currentLimit' };
   get.mockImplementation(async (path) => (path.includes('advancedflow')
     ? { a: { name: 'Night charge', enabled: true, cards: { c: { ...card, type: 'action' } } } } : {}));
@@ -433,7 +499,7 @@ test('an accepted current-setting Flow clears the published key dependency', asy
 
 test('a held-back route stays held back across a restart on the same store', async () => {
   const first = fixture(zaptec(true));
-  await first.control.save('charger', selected);
+  await saveChargingCurrent(first.control, 'charger', selected);
   first.control.acceptFlowFacts({
     writes: new Map([['charger', new Map([['available_installation_current', new Map([['f1', 'Night charge']])]])]]),
     evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {},
@@ -466,9 +532,9 @@ test('a charger with neither built-in control nor a current-setting Flow has no 
   expect(control.lacksCurrentRoute('charger')).toBe(false);
   control.acceptFlowFacts(clear);
   // Built-in control sets it.
-  await control.save('charger', selected);
+  await saveChargingCurrent(control, 'charger', selected);
   expect(control.lacksCurrentRoute('charger')).toBe(false);
-  await control.save('charger', { method: 'flow', confirmation: 'none' });
+  await saveChargingCurrent(control, 'charger', { method: 'flow', confirmation: 'none' });
   expect(control.lacksCurrentRoute('charger')).toBe(true);
   // A shared installation is left to the Flow that coordinates it.
   inventory.push({ ...zaptec(true), id: 'second', data: { id: 'second-id', installationId: 'installation' } });

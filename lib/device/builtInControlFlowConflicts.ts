@@ -32,6 +32,7 @@ import {
   FlowConflictRefreshCoordinator,
   type FlowConflictRefreshResult,
 } from '../flowApi/flowConflictRefreshCoordinator';
+import type { FlowReadResult } from '../flowApi/readUserFlows';
 import type { SteppedLoadFlowCards, UserFlowFacts } from '../flowApi/userFlows';
 import { getLogger } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
@@ -175,6 +176,29 @@ export class BuiltInControlFlowConflicts {
   /** Ordinary UI reads report the accepted route; only a scan refreshes Flow evidence. */
   readChargingCurrent(): ChargingCurrentRead[] {
     return this.getChargingCurrentControl().describeAccepted();
+  }
+
+  /** The save waits for earlier scans and uses one inventory read for both routing and validation. */
+  async saveChargingCurrent(deviceId: string, body: unknown): Promise<void> {
+    await this.coordinator.requestExplicit(async () => {
+      if (this.shutdown.isStopped()) throw new Error('PELS is stopping. Try again.');
+      const charging = this.getChargingCurrentControl();
+      let flows: FlowReadResult = await charging.readFlows();
+      if (this.shutdown.isStopped()) throw new Error('PELS is stopping. Try again.');
+      if (flows.status === 'ok') {
+        try {
+          await this.apply(this.autoDecisions, this.conflicts.all, flows.facts);
+        } catch (error) {
+          if (!this.shutdown.isStopped()) {
+            logger.warn({ event: 'charging_flow_list_apply_failed', err: normalizeError(error) });
+          }
+          flows = { status: 'unknown', reason: 'Flow route apply failed' };
+        }
+      }
+      if (this.shutdown.isStopped()) throw new Error('PELS is stopping. Try again.');
+      charging.save(deviceId, body, flows);
+      return flows.status === 'ok' ? { state: 'resolved', flowFacts: flows.facts } : { state: 'unavailable' };
+    });
   }
 
   delayMs(ms: number): Promise<void> {

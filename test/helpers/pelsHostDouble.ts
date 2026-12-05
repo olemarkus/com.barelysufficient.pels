@@ -98,6 +98,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     getSettingsUiManagedDevices: () => [],
     refreshFlowConflictsForUi: notWired('refreshFlowConflictsForUi'),
     readChargingCurrentForUi: notWired('readChargingCurrentForUi'),
+    saveChargingCurrentForUi: notWired('saveChargingCurrentForUi'),
     replacePowerTrackerForUi: notWired('replacePowerTrackerForUi'),
     readHardCapConfiguration: () => ({ state: 'unavailable' }),
     readPriceOptimizationSetup: () => ({ state: 'unavailable' }),

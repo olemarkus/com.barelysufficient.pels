@@ -1,20 +1,19 @@
 import type Homey from 'homey';
 import api from '../../api';
 import type { DeviceTransportPort } from '../../lib/device/deviceTransport';
-import type { ChargingCurrentControl } from '../../lib/device/chargingCurrentControl';
+import type { PelsHost } from '../../lib/app/pelsHost';
 import type { Logger } from '../../lib/logging/logger';
 import { partialDouble } from '../helpers/partialDouble';
 import { pelsHostDouble } from '../helpers/pelsHostDouble';
 
 function fixture() {
-  const save = vi.fn<ChargingCurrentControl['save']>().mockResolvedValue(undefined);
+  const save = vi.fn<PelsHost['saveChargingCurrentForUi']>().mockResolvedValue(undefined);
   const refresh = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
   const warn = vi.fn();
   const error = vi.fn();
   const host = pelsHostDouble({
-    deviceManager: partialDouble<DeviceTransportPort>({
-      chargingCurrentControl: partialDouble<ChargingCurrentControl>({ save }),
-    }),
+    deviceManager: partialDouble<DeviceTransportPort>({}),
+    saveChargingCurrentForUi: save,
     refreshTargetDevicesSnapshot: refresh,
     getApiStructuredLogger: () => partialDouble<Logger>({ warn, error }),
   });

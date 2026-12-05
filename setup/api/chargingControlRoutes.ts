@@ -36,9 +36,8 @@ export const chargingControlRoutes = defineRoutes({
     { homey, params, body }: ApiContext & { params: { deviceId: string }; body?: unknown },
   ) => {
     const host = readPelsHost(homey);
-    const transport = host?.deviceManager;
-    if (!host || !transport) throw new Error(API_STARTING_MESSAGE);
-    await transport.chargingCurrentControl.save(params.deviceId, body);
+    if (!host?.deviceManager) throw new Error(API_STARTING_MESSAGE);
+    await host.saveChargingCurrentForUi(params.deviceId, body);
     try {
       await host.refreshTargetDevicesSnapshot();
     } catch (error) {

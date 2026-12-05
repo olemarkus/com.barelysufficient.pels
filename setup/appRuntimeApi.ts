@@ -100,6 +100,9 @@ abstract class AppRuntimeApi extends Base {
   public async readChargingCurrentForUi(): Promise<ChargingCurrentRead[]> {
     return this.builtInControlFlowConflicts.readChargingCurrent();
   }
+  public saveChargingCurrentForUi(deviceId: string, body: unknown): Promise<void> {
+    return this.builtInControlFlowConflicts.saveChargingCurrent(deviceId, body);
+  }
   public async onUninit(): Promise<void> { await this.stopSchedules(); await this.serviceWiring.runUninit(); }
   public getStructuredLogger(component: string): PinoLogger { return getComponentLogger(component); }
   public getApiStructuredLogger(): PinoLogger { return this.getStructuredLogger('api'); }

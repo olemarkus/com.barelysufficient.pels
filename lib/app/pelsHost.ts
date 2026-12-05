@@ -95,6 +95,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   getSettingsUiManagedDevices(): DecoratedDeviceSnapshot[];
   refreshFlowConflictsForUi(): Promise<FlowConflictRefreshResult>;
   readChargingCurrentForUi(): Promise<ChargingCurrentRead[]>;
+  saveChargingCurrentForUi(deviceId: string, body: unknown): Promise<void>;
   replacePowerTrackerForUi(nextState: AppContext['powerTracker']): void;
   readHardCapConfiguration(): SettingsUiHardCapConfigurationRead;
   readNorwayMonthlyCapacity(): NorwayMonthlyCapacityRead;

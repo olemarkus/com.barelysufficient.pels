@@ -126,10 +126,16 @@ export function assertBuiltInActivationAllowed(
 }
 
 /** The confirmation a save carries must be the one the device's control scope asks for. */
-export function assertConfirmationScope(device: ChargingCurrentRead, setup: ChargingCurrentSetup): void {
+export function assertSaveScopeAndFlowInventory(device: ChargingCurrentRead, setup: ChargingCurrentSetup): void {
   if ((device.scope === 'vehicle' && setup.confirmation === 'single_charger')
     || (device.scope === 'installation' && setup.confirmation === 'vehicle')
     || (device.scope === 'charger' && setup.confirmation !== 'none')) {
     throw new Error('Confirm the control scope shown for this device.');
+  }
+  // With neither confirmation, charger-scoped routes and shared primaries can
+  // still enable current writes. Other scopes can use this save to revoke consent.
+  if (device.flowCheck === 'unavailable' && setup.method === 'built_in' && setup.confirmation === 'none'
+    && (device.scope === 'charger' || device.chargingInstallation?.role === 'main')) {
+    throw new Error('PELS could not read Homey Flows. Try again before enabling built-in control.');
   }
 }

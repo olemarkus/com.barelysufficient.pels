@@ -22,7 +22,7 @@ import {
   actionControlHoldReason, currentSettingCapabilities, currentSettingFlows, hasBuiltInAccess, installationCurrentFlows,
 } from './chargingCurrentFlowRoutes';
 import {
-  describeCurrentBinding, describeCurrentFlowCheck, describeInstallationCurrent, assertConfirmationScope,
+  describeCurrentBinding, describeCurrentFlowCheck, describeInstallationCurrent, assertSaveScopeAndFlowInventory,
   projectedInstallationRole, withChargingInstallation, assertBuiltInActivationAllowed, SECONDARY_CURRENT_ERROR,
   lazyChargingCurrentSetup, readChargingCurrentSetup, trustEpochOf, withCurrentActionHold, withCurrentRoute,
 } from './chargingCurrentProjection';
@@ -494,8 +494,6 @@ export class ChargingCurrentControl {
   /** The Flows that set a current now, read fresh; nothing is accepted here. */
   readFlows(): Promise<FlowReadResult> { return readFlowCapabilityWrites({ get: getRawFromHomeyApi }); }
 
-  async list(): Promise<ChargingCurrentRead[]> { return this.describe(await this.readFlows()); }
-
   /** The ordinary UI read uses only runtime-accepted Flow evidence. */
   describeAccepted() { return this.describeWrites(this.flowInventoryReady ? this.flowWrites : undefined); }
 
@@ -548,12 +546,12 @@ export class ChargingCurrentControl {
     return { chargingInstallation: describeInstallationCurrent(main, device.id, automatic) };
   }
 
-  async save(deviceId: string, body: unknown): Promise<void> {
+  save(deviceId: string, body: unknown, flows: FlowReadResult): void {
     const setup = readChargingCurrentSetup(body);
     if (!setup) throw new Error('Choose a charging-current control method.');
-    const device = (await this.list()).find((entry) => entry.deviceId === deviceId);
+    const device = this.describe(flows).find((entry) => entry.deviceId === deviceId);
     if (!device) throw new Error('This device has no supported charging-current control.');
-    assertConfirmationScope(device, setup);
+    assertSaveScopeAndFlowInventory(device, setup);
     // Granting car consent or the single-charger confirmation finishes setup, so it must be able to take effect.
     // Car consent also covers commands while a Flow sets the current, so it saves while that Flow holds built-in back.
     const consentUnderFlow = setup.confirmation === 'vehicle' && device.flowCheck === 'conflict';
