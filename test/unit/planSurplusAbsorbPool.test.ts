@@ -17,6 +17,7 @@ import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { buildPlanInputDevice, NO_STORAGE_SURPLUS, resolveSurplusEligibilityForSpec } from '../utils/planTestUtils';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import type { StorageSurplus, StorageSurplusOffer } from '../../lib/plan/planSurplusAbsorb';
+import { STORAGE_DISCHARGE_STOPS_SURPLUS_CHARGE_W } from '../../lib/plan/battery/storageDischarge';
 
 const DEVICE_ID = 'tank';
 const MODE_C = 20;
@@ -170,7 +171,7 @@ describe('resolveSurplusEligibility — a home battery at its place in the prior
 
   /** A battery PELS may claim, storing this much solar, W, at this priority. */
   const storing = (chargeW: number, priority = BATTERY_LAST, dischargeW = 0): StorageSurplus => ({
-    claimants: [{ deviceId: BATTERY, priority, chargeW, reservedW: chargeW }], sampledAtMs: 0, dischargeW,
+    claimants: [{ deviceId: BATTERY, priority, chargeW, reservedW: chargeW, dischargeW }], sampledAtMs: 0, dischargeW,
   });
 
   const offerOf = (offers: ReadonlyMap<string, StorageSurplusOffer>): StorageSurplusOffer | undefined => (
@@ -355,8 +356,8 @@ describe('resolveSurplusEligibility — a home battery at its place in the prior
         state, signedNetKw: -1, inferredSurplusKw: 0, nowTs: 0, devices: [tank(0, 1.5)],
         storage: {
           claimants: [
-            { deviceId: 'first', priority: 5, chargeW: 1000, reservedW: 1000 },
-            { deviceId: 'second', priority: 6, chargeW: 1000, reservedW: 1000 },
+            { deviceId: 'first', priority: 5, chargeW: 1000, reservedW: 1000, dischargeW: 0 },
+            { deviceId: 'second', priority: 6, chargeW: 1000, reservedW: 1000, dischargeW: 0 },
           ],
           sampledAtMs: 0,
           dischargeW: 0,
@@ -382,13 +383,39 @@ describe('resolveSurplusEligibility — a home battery at its place in the prior
       }
     });
 
+    it('offers no battery a charge while another battery discharges', () => {
+      // The night case: one battery is still delivering 2 kW it was told to drop, so
+      // the meter exports 1.5 kW. A second battery stored 0.8 kW of that a cycle ago.
+      const storage: StorageSurplus = {
+        claimants: [{ deviceId: 'charging', priority: BATTERY_LAST, chargeW: 800, reservedW: 800, dischargeW: 0 }],
+        sampledAtMs: 0,
+        dischargeW: 2000,
+      };
+      const offers = resolve({
+        state: createPlanEngineState(), signedNetKw: -1.5, inferredSurplusKw: 0, nowTs: 0, devices: [], storage,
+      });
+      expect(offers.get('charging')).toEqual({ availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 800 });
+    });
+
+    it('offers export again once the discharge is down to idle noise', () => {
+      const storage: StorageSurplus = {
+        claimants: [{ deviceId: 'charging', priority: BATTERY_LAST, chargeW: 0, reservedW: 0, dischargeW: 0 }],
+        sampledAtMs: 0,
+        dischargeW: STORAGE_DISCHARGE_STOPS_SURPLUS_CHARGE_W - 1,
+      };
+      const offers = resolve({
+        state: createPlanEngineState(), signedNetKw: -1.5, inferredSurplusKw: 0, nowTs: 0, devices: [], storage,
+      });
+      expect(offers.get('charging')?.availableW).toBe(1500 - (STORAGE_DISCHARGE_STOPS_SURPLUS_CHARGE_W - 1));
+    });
+
     it('counts every battery\'s discharge as import, never netted against another battery\'s charge', () => {
       const state = engaged();
       const devices = [tank(1)];
       // The meter reads 0 W: one battery discharges 0.5 kW to cover the tank while another stores 0.3 kW.
       // Netted, that is 0.2 kW of discharge, under the 0.35 kW hard-off bar; counted gross it is 0.5 kW.
       const storage: StorageSurplus = {
-        claimants: [{ deviceId: 'charging', priority: BATTERY_LAST, chargeW: 300, reservedW: 300 }],
+        claimants: [{ deviceId: 'charging', priority: BATTERY_LAST, chargeW: 300, reservedW: 300, dischargeW: 0 }],
         sampledAtMs: 0,
         dischargeW: 500,
       };

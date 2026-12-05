@@ -584,7 +584,7 @@ describe('the batteries in the surplus pool', () => {
   it('ranks a claimable battery at its own priority', () => {
     const ranked = { ...battery({ signedPowerW: 2000 }), priority: 3 };
     expect(resolveStorageSurplus([ranked], {}, 0)).toMatchObject({
-      claimants: [{ deviceId: 'battery', priority: 3, chargeW: 2000, reservedW: 2000 }], dischargeW: 0,
+      claimants: [{ deviceId: 'battery', priority: 3, chargeW: 2000, reservedW: 2000, dischargeW: 0 }], dischargeW: 0,
     });
   });
 
@@ -624,11 +624,11 @@ describe('the batteries in the surplus pool', () => {
 
   it('never offers a battery\'s own discharge: it is taken out of the export', () => {
     expect(claimed(battery({ signedPowerW: -5000 }), {}, -5000)).toMatchObject({
-      claimants: [{ deviceId: 'battery', priority: 1, chargeW: 0, reservedW: 0 }], dischargeW: 5000,
+      claimants: [{ deviceId: 'battery', priority: 1, chargeW: 0, reservedW: 0, dischargeW: 5000 }], dischargeW: 5000,
     });
     // A held discharge stepping down offers the devices none of it either.
     expect(claimed(battery({ signedPowerW: -800 }), { battery: lever() }, -800)).toEqual({
-      claimants: [{ deviceId: 'battery', priority: 1, chargeW: 0, reservedW: 0 }], sampledAtMs: 0, dischargeW: 800,
+      claimants: [{ deviceId: 'battery', priority: 1, chargeW: 0, reservedW: 0, dischargeW: 800 }], sampledAtMs: 0, dischargeW: 800,
     });
     expect(claimed(battery({ signedPowerW: -800, admissible: false }), {}, -800)).toEqual({
       claimants: [], sampledAtMs: 0, dischargeW: 800,
@@ -726,6 +726,29 @@ describe('battery charge ranked against the consumers below it', () => {
       ranked('lower', 6, { signedPowerW: 1000 }),
     ];
     expect(decide(devices, {}, -500)).toEqual({ upper: 1200, lower: 1200 });
+  });
+
+  it('charges no battery while another battery discharges', () => {
+    // 'upper' still delivers 1 kW it covered the house with; the meter now exports
+    // 2.5 kW while 'lower' stores 0.8 kW. 'upper' may turn straight to storing the
+    // solar, but 'lower' stores nothing until 'upper' stops discharging: charging it
+    // from 'upper' only moves stored energy through the grid.
+    const levers = {
+      upper: lever({ setpointW: -1000, purpose: 'continuous', baseline: true }),
+      lower: lever({ setpointW: 800, purpose: 'continuous', baseline: true }),
+    };
+    const higherDischarging = [
+      ranked('upper', 5, { signedPowerW: -1000, claimHeld: true }),
+      ranked('lower', 6, { signedPowerW: 800, claimHeld: true }),
+    ];
+    expect(decide(higherDischarging, levers, -2500)).toEqual({ upper: 2200, lower: 0 });
+    // The same with the discharging battery ranked below the charging one.
+    const lowerDischarging = [
+      ranked('upper', 5, { signedPowerW: 800, claimHeld: true }),
+      ranked('lower', 6, { signedPowerW: -1000, claimHeld: true }),
+    ];
+    expect(decide(lowerDischarging, { upper: levers.lower, lower: levers.upper }, -2500))
+      .toEqual({ upper: 0, lower: 2200 });
   });
 });
 

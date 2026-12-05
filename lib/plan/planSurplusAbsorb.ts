@@ -41,6 +41,7 @@ import type { StorageLeverState } from './planState';
 import { baselineSolarChargeW } from './battery/storageContinuous';
 import { chargeWithinPhaseRoom } from './battery/storagePhaseCharge';
 import { meterStoragePowerW, storagePowerBasisW } from './battery/storagePowerBasis';
+import { chargeOfferW } from './battery/storageDischarge';
 import { IDLE_MEASURED_POWER_THRESHOLD_KW } from '../observer/idleDetector';
 
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
@@ -329,6 +330,8 @@ export type StorageSurplusClaimant = {
    * The routine solar policy computes its reservation on its turn.
    */
   reservedW: number;
+  /** Its own discharge as `StorageSurplus.dischargeW` counts it, W (0 or more). */
+  dischargeW: number;
   /** Facts for the routine solar policy, which selects a charge at its ranked turn. */
   baseline?: { storage: ObservedStorageInput; previous: StorageLeverState | undefined; footprint: PhaseFootprint };
 };
@@ -360,7 +363,8 @@ export type StorageSurplusOffer = {
    * smallest runnable step of every `waiting` device above it and what each
    * battery above it reserved. A running device's measured draw is already
    * out of the export; a reservation for a device that draws nothing is never
-   * taken from a battery. Negative when the waiting devices outrun it.
+   * taken from a battery. Negative when the waiting devices outrun it. At
+   * most 0 while another battery discharges (`chargeOfferW`).
    */
   availableW: number;
   /** Routine charge funded at the battery's turn, W. */
@@ -762,7 +766,7 @@ export function resolveSurplusEligibility(
   ].sort(compareConsumers);
   for (const consumer of ranked) {
     if (consumer.kind === 'storage') {
-      allocation.reserveStorage(consumer.claimant, nowTs);
+      allocation.reserveStorage(consumer.claimant, storage.dischargeW, nowTs);
       continue;
     }
     const { dev } = consumer;
@@ -794,9 +798,10 @@ class RankedSurplusAllocation {
     this.phaseBudget = initial.phaseBudget;
   }
 
-  reserveStorage(claimant: StorageSurplusClaimant, nowTs: number): void {
+  /** `storageDischargeW`: every battery's discharge (`StorageSurplus.dischargeW`), W. */
+  reserveStorage(claimant: StorageSurplusClaimant, storageDischargeW: number, nowTs: number): void {
     const offer = {
-      availableW: this.storageKw * 1000,
+      availableW: chargeOfferW(this.storageKw * 1000, storageDischargeW - claimant.dischargeW),
       demandAbove: this.demandAbove,
       addedBackW: claimant.chargeW,
     };
@@ -810,11 +815,8 @@ class RankedSurplusAllocation {
     this.poolKw -= reservedKw;
     this.storageKw -= reservedKw;
     this.takenKw += baselineChargeW === undefined ? Math.max(claimant.chargeW / 1000, reservedKw) : reservedKw;
-    this.turns.set(claimant.deviceId, {
-      ...offer,
-      ...(baselineChargeW === undefined ? {} : { baselineChargeW }),
-      takenAtTurnKw: this.takenKw,
-    });
+    const turn = baselineChargeW === undefined ? offer : { ...offer, baselineChargeW };
+    this.turns.set(claimant.deviceId, { ...turn, takenAtTurnKw: this.takenKw });
   }
 
   private routineCharge(
