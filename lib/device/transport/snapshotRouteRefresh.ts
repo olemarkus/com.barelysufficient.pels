@@ -91,9 +91,15 @@ function commitRouteViews(
     } catch (error) {
         getLogger('device/transport').warn({ event: 'route_refresh_notify_failed', err: normalizeError(error) });
     }
-    if (removed.length > 0 || fresh.some((device) => (
-        !previousById.has(device.id) || previousById.get(device.id)?.zoneId !== device.zoneId
-    ))) {
+    const destinationZones = new Set<string>();
+    let membershipChanged = removed.length > 0;
+    for (const device of fresh) {
+        const old = previousById.get(device.id);
+        if (old && old.zoneId === device.zoneId) continue;
+        membershipChanged = true;
+        if (device.zoneId != null) destinationZones.add(device.zoneId);
+    }
+    if (membershipChanged) {
         try { refresh.notifications.notifyDeviceZoneChanged(null); }
         catch (error) {
             getLogger('device/transport').warn({
@@ -101,4 +107,5 @@ function commitRouteViews(
             });
         }
     }
+    for (const zoneId of destinationZones) refresh.refreshZoneTreeIfUnknown(zoneId);
 }
