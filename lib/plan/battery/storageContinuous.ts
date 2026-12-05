@@ -70,14 +70,15 @@ export function resolveEconomicResumeIncreaseW(
  * What the battery's offer leaves for its charge, W: what the consumers ranked
  * above it left, less what the pool already counted of its own charge, plus
  * that charge (`ownChargeW`), less the draw margin. A battery PELS holds
- * counts its charge as the pool did (`heldChargeW`).
+ * counts its charge as the pool did (`heldChargeW`). None while another battery
+ * discharges (`StorageSurplusOffer.chargeBlocked`).
  */
 export const offeredChargeW = (
   ownChargeW: number,
-  offer: Pick<StorageSurplusOffer, 'availableW' | 'addedBackW'>,
+  offer: Pick<StorageSurplusOffer, 'availableW' | 'addedBackW' | 'chargeBlocked'>,
   marginW: number,
 ): number => (
-  Math.max(0, offer.availableW - offer.addedBackW + ownChargeW - marginW)
+  offer.chargeBlocked === true ? 0 : Math.max(0, offer.availableW - offer.addedBackW + ownChargeW - marginW)
 );
 
 /**
@@ -178,7 +179,7 @@ export function deferGridChargeIncrease(
 export function baselineSolarChargeW(
   storage: ObservedStorageInput,
   previous: StorageLeverState | undefined,
-  offer: Pick<StorageSurplusOffer, 'availableW' | 'addedBackW'>,
+  offer: Pick<StorageSurplusOffer, 'availableW' | 'addedBackW' | 'chargeBlocked'>,
   headroomW: number | null,
   /** When the meter sample `headroomW` comes from was taken, ms. */
   sampledAtMs: number,

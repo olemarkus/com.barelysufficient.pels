@@ -394,7 +394,7 @@ describe('resolveSurplusEligibility — a home battery at its place in the prior
       const offers = resolve({
         state: createPlanEngineState(), signedNetKw: -1.5, inferredSurplusKw: 0, nowTs: 0, devices: [], storage,
       });
-      expect(offers.get('charging')).toEqual({ availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 800 });
+      expect(offers.get('charging')).toEqual({ availableW: 0, chargeBlocked: true, demandAbove: 'none', belowW: 0, addedBackW: 800 });
     });
 
     it('offers export again once the discharge is down to idle noise', () => {

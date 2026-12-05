@@ -750,6 +750,20 @@ describe('battery charge ranked against the consumers below it', () => {
     expect(decide(lowerDischarging, { upper: levers.lower, lower: levers.upper }, -2500))
       .toEqual({ upper: 0, lower: 2200 });
   });
+
+  it('stops a meter-following battery charging past its target while another battery discharges', () => {
+    // 'lower' only switches modes: held at an 800 W surplus mode, it charges 2.5 kW.
+    const meterFollowing = { canSetDischargePower: false, range: { minW: -800, maxW: 2500, stepW: 800, excludeMinW: 0, excludeMaxW: 0 } };
+    const devices = [
+      ranked('upper', 5, { signedPowerW: -1000, claimHeld: true }),
+      ranked('lower', 6, { ...meterFollowing, signedPowerW: 2500, claimHeld: true }),
+    ];
+    const levers = {
+      upper: lever({ setpointW: -1000, purpose: 'continuous', baseline: true }),
+      lower: lever({ setpointW: 800, purpose: 'continuous', baseline: true }),
+    };
+    expect(decide(devices, levers, -500).lower).toBeLessThanOrEqual(0);
+  });
 });
 
 describe('the surplus offer contract', () => {
