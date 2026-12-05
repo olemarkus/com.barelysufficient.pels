@@ -520,6 +520,16 @@ describe('solar charging with a battery that reports rarely', () => {
     expect(exporting(answered, 100 + 500, charging, later).batteries[0].setpointW).toBe(500);
   });
 
+  it('stops a charge the battery started on its own instead of keeping it as solar', () => {
+    // PELS holds the battery at 0 W to cover the house; after a lost command it charges 2491 W from the grid on its own.
+    const covering = { battery: lever({ setpointW: 0, purpose: 'continuous', baseline: true }) };
+    const sent = { kind: 'sent' as const, setpointW: 0, sentAtMs: NOW - 60_000 };
+    const selfCharging = battery({ claimHeld: true, signedPowerW: 2491, observedAtMs: NOW - 5_000, sent });
+    // The meter imports 1.9 kW; the consumers above the battery leave it nothing.
+    const relief = cycle(selfCharging, 7, covering, NOW, 1.878, offer(-1073, 'none'));
+    expect(relief.batteries[0].setpointW).toBe(0);
+  });
+
   it('raises a grid charge only on a meter sample dated after the response wait', () => {
     const plan = { setpointW: 2000, validUntilMs: NOW + 600_000, reason: 'charge_grid' as const };
     const first = cycle(battery({ continuousPlan: plan }), 1, {}, NOW, 3);
@@ -530,6 +540,32 @@ describe('solar charging with a battery that reports rarely', () => {
     const reused = decideStorageReliefFixture([held], buildMeasuredPower({ drawKw: 3, headroomKw: 1, sampledAtMs: NOW }),
       first.levers, withAddedBack(held, first.levers, 3, NO_OFFERS), NOW + 20_000, 0);
     expect(reused.batteries[0].setpointW).toBe(900);
+  });
+
+  it('counts a grid charge sent before the meter sample shows it once against room two batteries share', () => {
+    const plan = { setpointW: 2000, validUntilMs: NOW + 600_000, reason: 'charge_grid' as const };
+    const gridBattery = (id: string, overrides: Partial<ObservedStorageInput> = {}): PlanInputDevice => ({
+      ...battery({ continuousPlan: plan, ...overrides }), id, name: id,
+    });
+    const offers = new Map(['first', 'second'].map((id) => [id, {
+      availableW: -5000, demandAbove: 'none' as const, belowW: 0, addedBackW: 0,
+    }]));
+    const power = buildMeasuredPower({ drawKw: 3, headroomKw: 1, sampledAtMs: NOW });
+    const first = decideStorageReliefFixture([gridBattery('first'), gridBattery('second')], power, {}, offers, NOW, 0);
+    const chargeOf = (relief: StorageRelief): number => relief.batteries.reduce(
+      (sumW, decision) => sumW + Math.max(0, decision.setpointW), 0,
+    );
+    expect(chargeOf(first)).toBe(900);
+    // A rebuild on the same sample: the first battery's 900 W is sent but not yet on the meter.
+    const sentTo = (id: string) => {
+      const setpointW = first.levers[id]?.setpointW ?? 0;
+      return setpointW > 0 ? { sent: { kind: 'sent' as const, setpointW, sentAtMs: NOW } } : {};
+    };
+    const reused = decideStorageReliefFixture(
+      [gridBattery('first', sentTo('first')), gridBattery('second', sentTo('second'))],
+      power, first.levers, offers, NOW + 1000, 0,
+    );
+    expect(chargeOf(reused)).toBe(900);
   });
 });
 
@@ -568,18 +604,18 @@ describe('the batteries in the surplus pool', () => {
     ['not responding', { verdict: 'not_responding' as const }],
     ['sign-inverted', { verdict: 'sign_inverted' as const }],
   ])('makes no claim for a battery that is %s: its charge is household load', (_label, overrides) => {
-    expect(claimed(battery({ signedPowerW: 2000, ...overrides }), {}, 0)).toEqual({ claimants: [], dischargeW: 0 });
+    expect(claimed(battery({ signedPowerW: 2000, ...overrides }), {}, 0)).toEqual({ claimants: [], sampledAtMs: 0, dischargeW: 0 });
     expect(claimed(battery({ signedPowerW: 2000, claimHeld: true, ...overrides }), {
       battery: lever({ setpointW: 1500, purpose: 'continuous' }),
-    }, 0)).toEqual({ claimants: [], dischargeW: 0 });
+    }, 0)).toEqual({ claimants: [], sampledAtMs: 0, dischargeW: 0 });
   });
 
   it('makes no claim for a battery whose Power-limit control is off, and still keeps its discharge out', () => {
     // Owner ruling, 2026-10-06: PELS never takes it over, so its charge is household load.
     expect(claimed(battery({ signedPowerW: 2000, powerLimitControl: false }), {}, 0))
-      .toEqual({ claimants: [], dischargeW: 0 });
+      .toEqual({ claimants: [], sampledAtMs: 0, dischargeW: 0 });
     expect(claimed(battery({ signedPowerW: -1200, powerLimitControl: false }), {}, -1200))
-      .toEqual({ claimants: [], dischargeW: 1200 });
+      .toEqual({ claimants: [], sampledAtMs: 0, dischargeW: 1200 });
   });
 
   it('never offers a battery\'s own discharge: it is taken out of the export', () => {
@@ -588,16 +624,16 @@ describe('the batteries in the surplus pool', () => {
     });
     // A held discharge stepping down offers the devices none of it either.
     expect(claimed(battery({ signedPowerW: -800 }), { battery: lever() }, -800)).toEqual({
-      claimants: [{ deviceId: 'battery', priority: 1, chargeW: 0, reservedW: 0 }], dischargeW: 800,
+      claimants: [{ deviceId: 'battery', priority: 1, chargeW: 0, reservedW: 0 }], sampledAtMs: 0, dischargeW: 800,
     });
     expect(claimed(battery({ signedPowerW: -800, admissible: false }), {}, -800)).toEqual({
-      claimants: [], dischargeW: 800,
+      claimants: [], sampledAtMs: 0, dischargeW: 800,
     });
   });
 
   it('offers nothing of a battery it cannot read, and counts what PELS last held it to discharge', () => {
     expect(claimed(unreadBattery(), { battery: lever() }, 0)).toEqual({
-      claimants: [], dischargeW: Math.max(0, -lever().setpointW),
+      claimants: [], sampledAtMs: 0, dischargeW: Math.max(0, -lever().setpointW),
     });
   });
 });
@@ -665,6 +701,19 @@ describe('battery charge ranked against the consumers below it', () => {
     expect(charges.upper).toBe(1400);
     expect(charges.lower).toBe(0);
     expect(charges.upper + charges.lower + 1500).toBeLessThanOrEqual(3000);
+  });
+
+  it('reserves a cut charge on the basis the pool added back, while its report predates the cut', () => {
+    // 'upper' was cut from 2000 W to 1000 W long ago; it last reported 2000 W before the cut. 500 W exported.
+    const devices = [
+      ranked('upper', 5, {
+        signedPowerW: 2000, observedAtMs: NOW - 120_000, claimHeld: true,
+        sent: { kind: 'sent', setpointW: 1000, sentAtMs: NOW - 60_000 },
+      }),
+      ranked('lower', 6, { signedPowerW: 0 }),
+    ];
+    const charges = decide(devices, { upper: lever({ setpointW: 1000, purpose: 'continuous', baseline: true }) }, -500);
+    expect(charges).toEqual({ upper: 1400, lower: 0 });
   });
 
   it('offers the lower-ranked battery the solar the higher-ranked battery cannot store', () => {

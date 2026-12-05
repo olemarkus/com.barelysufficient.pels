@@ -502,12 +502,12 @@ export class PlanBuilder {
     nowTs: number,
     storageDischargeObservations: DeferredDecorationInput['storageDischargeObservations'],
   ): ReadonlyMap<string, StorageSurplusOffer> {
+    const levers = this.state.storageLeverByDevice;
     const storage = {
-      claimants: resolveStorageSurplusClaimants(
-        context.devices, this.state.storageLeverByDevice, power.drawKw * 1000, nowTs,
-      ),
+      claimants: resolveStorageSurplusClaimants(context.devices, levers, power.drawKw * 1000, nowTs),
       ...(power.headroom.kind === 'on' ? { headroomW: Math.max(0, power.headroom.kw * 1000) } : {}),
-      dischargeW: resolveStorageDischargeW(storageDischargeObservations, this.state.storageLeverByDevice),
+      sampledAtMs: power.sampledAtMs,
+      dischargeW: resolveStorageDischargeW(storageDischargeObservations, levers),
     };
     return trackPlanStage('plan_surplus_eligibility_ms', () => resolveSurplusEligibility(
       selectSurplusCandidates(

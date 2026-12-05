@@ -64,6 +64,21 @@ export const storagePowerBasisW = (storage: ObservedStorageInput): number => {
 };
 
 /**
+ * The battery's power a meter sample dated `sampledAtMs` already counts, W
+ * (signed). From `STORAGE_RESPONSE_WAIT_MS` after PELS sent its setpoint, that
+ * is the power basis. On an earlier sample the meter may still show the power
+ * before that setpoint, so the lower of the basis and the battery's reading
+ * counts: a pending charge is not taken as already measured, and room or
+ * import shared with other consumers is not counted twice.
+ */
+export const meterStoragePowerW = (storage: ObservedStorageInput, sampledAtMs: number): number => {
+  const basisW = storagePowerBasisW(storage);
+  const { sent } = storage;
+  if (sent.kind === 'none' || sampledAtMs >= sent.sentAtMs + STORAGE_RESPONSE_WAIT_MS) return basisW;
+  return Math.min(basisW, storage.signedPowerW);
+};
+
+/**
  * The discharge that covers the house's measured import, W (0 or more), before
  * any ceiling: the battery's power basis plus what the meter still imports
  * beyond the draw margin and `allowanceW` (a sale's export ceiling). A raise
