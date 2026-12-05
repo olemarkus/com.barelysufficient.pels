@@ -22,7 +22,8 @@ import {
 
 const readPriceAdjustment = (kind: PriceAdjustmentKind, value: string | undefined): number => (
   encodePriceAdjustment(kind, Math.abs(Number.parseFloat(value || '')))?.value
-    ?? (kind === 'cheap_hour_boost' ? 5 : -5)
+    ?? (kind === 'cheap_hour_boost'
+      ? defaultPriceOptimizationConfig.cheapDelta : defaultPriceOptimizationConfig.expensiveDelta)
 );
 
 const readPriceOptInputs = (): { enabled: boolean; cheapDelta: number; expensiveDelta: number } => ({
@@ -38,10 +39,12 @@ export const setDeviceDetailDeltaValues = (deviceId: string) => {
   // planner applies each delta by its magnitude, so that is the number that
   // takes effect.
   if (deviceDetailCheapDelta) {
-    deviceDetailCheapDelta.value = Math.abs(priceConfig?.cheapDelta ?? 5).toString();
+    const cheap = priceConfig?.cheapDelta ?? defaultPriceOptimizationConfig.cheapDelta;
+    deviceDetailCheapDelta.value = Math.abs(cheap).toString();
   }
   if (deviceDetailExpensiveDelta) {
-    deviceDetailExpensiveDelta.value = Math.abs(priceConfig?.expensiveDelta ?? -5).toString();
+    const expensive = priceConfig?.expensiveDelta ?? defaultPriceOptimizationConfig.expensiveDelta;
+    deviceDetailExpensiveDelta.value = Math.abs(expensive).toString();
   }
 };
 
