@@ -952,5 +952,8 @@
   },
   "3.54.3": {
     "en": "Home batteries that take a while to answer now get the time they need: another battery no longer covers the same import while one is still responding, a battery no longer charges from the grid at night because its own charge looked like solar, and a battery app that times out gets the command again. Several batteries follow the meter faster, a battery stays held through a restart, and one that delivers less than asked keeps running at what it delivers. An EV smart task waiting for its car to be plugged in no longer pauses the battery plan.\n\nA heater on a smart task whose thermostat has cut out is no longer switched on and off again within the hour. The charging setup page opens without rescanning your Flows, and turning on built-in control now waits until PELS can read them."
+  },
+  "3.54.4": {
+    "en": "A home battery no longer charges while another battery discharges, so stored energy is no longer moved from one battery to another through the grid at night. A battery still switches straight from covering your home to storing solar.\n\nA socket or switch heating a room from a room sensor keeps its own type, and a device held below its target temperature is now shown as held back whatever its type. An energy smart task for a water heater whose thermostat cut out now ends as device idle even after a short hold earlier in the run, as long as the heater was still off at the deadline."
   }
 }
