@@ -1,7 +1,7 @@
 # External temperature sensors
 
 An on/off load with no setpoint of its own, such as a heater behind a relay,
-can be given a room sensor under **External sensors** (`device_temperature_sources`).
+can be given a room sensor under **Room sensor** (`device_temperature_sources`).
 PELS then runs the load as a thermostat on the sensor's reading.
 
 ## One owner, at the Homey edge
