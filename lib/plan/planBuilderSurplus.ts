@@ -445,7 +445,7 @@ export const resolveStorageSurplus = (
   observations: ReadonlyMap<string, StorageDischargeObservation>,
   nowTs: number,
 ): StorageSurplus => ({
-  claimants: resolveStorageSurplusClaimants(devices, levers, power.drawKw * 1000, nowTs),
+  claimants: resolveStorageSurplusClaimants(devices, levers, power.drawKw * 1000, nowTs, power.sampledAtMs),
   ...(power.headroom.kind === 'on' ? { headroomW: Math.max(0, power.headroom.kw * 1000) } : {}),
   sampledAtMs: power.sampledAtMs,
   dischargeW: resolveStorageDischargeW(observations, levers, devices, power.sampledAtMs),

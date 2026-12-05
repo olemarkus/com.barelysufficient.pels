@@ -311,7 +311,7 @@ describe('surplus-absorb setpoint raise (planner prep integration)', () => {
       return JSON.stringify({ plans, state });
     };
     const idle = (priority: number): StorageSurplus => ({
-      claimants: [{ deviceId: 'battery', priority, chargeW: 0, reservedW: 0 }], sampledAtMs: 0, dischargeW: 0,
+      claimants: [{ deviceId: 'battery', priority, chargeW: 0, reservedW: 0, dischargeW: 0 }], sampledAtMs: 0, dischargeW: 0,
     });
     const without = run(NO_STORAGE_SURPLUS);
     expect(without).toContain(String(MODE_C + SURPLUS_DELTA_C));

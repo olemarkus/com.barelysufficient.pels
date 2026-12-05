@@ -102,6 +102,7 @@ import {
 } from './storageContinuous';
 import {
   expectedStoragePowerW, meterStoragePowerW, paceChargeRaiseW, stampRaises, storagePowerBasisW,
+  storageDischargeOnMeterW,
 } from './storagePowerBasis';
 export type { StorageRelief, StorageStateSummary } from './storageReliefTypes';
 export { summarizeHold } from './storageHold';
@@ -189,6 +190,8 @@ export function resolveStorageSurplusClaimants(
   levers: Readonly<Record<string, StorageLeverState>>,
   signedNetW: number,
   nowTs: number,
+  /** When the meter sample the pool comes from was taken, ms. */
+  sampledAtMs: number,
 ): StorageSurplusClaimant[] {
   const observed = devices.flatMap((device) => (
     hasStorageInput(device) && device.storage.reading === 'observed' ? [{ device, storage: device.storage }] : []
@@ -205,6 +208,7 @@ export function resolveStorageSurplusClaimants(
         priority: device.priority,
         chargeW,
         reservedW: Math.max(chargeW, lever?.setpointW ?? 0),
+        dischargeW: storageDischargeOnMeterW(storage, sampledAtMs),
         ...(!economic && lever?.purpose !== 'limit' ? {
           baseline: { storage, previous: lever, footprint: device.phaseFootprint },
         } : {}),
