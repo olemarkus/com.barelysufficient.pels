@@ -25,8 +25,12 @@ const runningPowerHold = (overrides: Partial<DeviceStatusInput> = {}): DeviceSta
 describe('last-resort relay reporting its own power', () => {
   const relay = (currentDrawKw?: number, controllable = true): DeviceStatusInput => runningPowerHold({
     plannedState: 'keep', reason: { code: PLAN_REASON_CODES.keep, detail: null },
-    lastResort: { maximumW: 2_000 }, currentDrawKw, controllable,
-    expectedPowerKw: 2, hasPowerReading: false,
+    lastResort: { maximumW: 2_000, ...(currentDrawKw === undefined ? {} : { metered: true as const }) },
+    currentDrawKw, controllable, expectedPowerKw: 2, hasPowerReading: false,
+  });
+
+  it('keeps an unmetered relay under its grant without claiming a reading', () => {
+    expect(buildDeviceStatus({ ...relay(), currentDrawKw: 0 }, false, 0)).toMatchObject({ label: 'On', reason: null });
   });
 
   it.each([true, false])('shows the measured power and withdraws Ease off with plan authority=%s', (controllable) => {
@@ -508,6 +512,18 @@ describe('Manual cards', () => {
 
   it('names no setting the owner has turned on when no fact explains it', () => {
     expect(manual({ standingCommandGrant: true, hasPowerReading: true }).reason).toBeNull();
+  });
+
+  it('reads a satisfied thermostat PELS does not limit as Idle, not Running', () => {
+    const thermostat = runningPowerHold({
+      controllable: false, plannedState: 'keep', reason: { code: PLAN_REASON_CODES.capacityControlOff },
+      currentDrawKw: 0, binaryControllable: true,
+      temperature: {
+        currentTemperature: 21.5, currentTarget: 21, plannedTarget: 21, thermalDirection: 'heating',
+      },
+      execution: { ...runningPowerHold().execution, desiredBinary: 'on', binaryProgress: 'settled', targetProgress: 'settled' },
+    } as Partial<DeviceStatusInput>);
+    expect(buildDeviceStatus(thermostat, false, 0).label).toBe('Idle');
   });
 });
 

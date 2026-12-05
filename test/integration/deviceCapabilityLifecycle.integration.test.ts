@@ -149,6 +149,34 @@ describe('Device capability lifecycle across SDK pulls', () => {
     expect(controllableSetting[DEVICE_ID]).toBe(true);
   });
 
+  it('reads Homey Energy settings that describe no draw as no power reading, dropping the earlier one', async () => {
+    const app = createApp();
+    await app.onInit();
+    const relay = (energyValueOn: number, watts: number): ApiDevice => ({ ...HOMEY_DEVICE_FIELDS,
+      id: DEVICE_ID,
+      name: 'Relay',
+      class: 'socket',
+      virtualClass: null,
+      capabilities: ['onoff'],
+      capabilitiesObj: { onoff: stamped('onoff', true) },
+      settings: { energy_value_on: energyValueOn, energy_value_off: 0 },
+      energyObj: { W: watts },
+    });
+
+    // "Energy used when on" describes a draw: Homey's figure is the device's reading.
+    deviceList = { [DEVICE_ID]: relay(2000, 2000) };
+    await pull(app);
+    expect(findEntry(DEVICE_ID)).toMatchObject({ powerCapable: true, measuredPowerKw: 2 });
+
+    // Homey cannot clear the field, so 0 is the owner's "no known draw". Homey
+    // still reports 0 W, which is no reading, and the earlier one is not kept.
+    deviceList = { [DEVICE_ID]: relay(0, 0) };
+    await pull(app);
+    const unmetered = findEntry(DEVICE_ID);
+    expect(unmetered?.powerCapable).toBe(false);
+    expect(unmetered?.measuredPowerKw).toBeUndefined();
+  });
+
   it('controls a device without a stepped-load profile as a plain binary load', async () => {
     const app = createApp();
     await app.onInit();

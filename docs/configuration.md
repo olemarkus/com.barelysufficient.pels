@@ -164,7 +164,7 @@ connection, PELS resumes the association automatically; no physical replug is ne
 
 Notes:
 
-- Power-limit control needs a power reading for the device: its own power meter, or the live value Homey Energy shows for it. Until the first reading arrives, PELS does not limit the device. When a metering socket measures the device, choose it under **External sensors** (see [Measure a device with a metering socket](#metering-socket)). When a temperature device's app reports no power and a sub-meter that is not a socket measures it, see [Limit a Temperature Device Through a Virtual Thermostat](/how-to-virtual-thermostat-power). For a device with custom on/off or pause/resume commands and a separate meter, see [Combine Custom Device Control With an External Power Meter](/how-to-virtual-dishwasher-power).
+- Power-limit control needs a power reading for the device: its own power meter, or the live value Homey Energy shows for it. A value that comes only from **Energy used when on** set to 0 in Homey is not a reading. Until the first reading arrives, PELS does not limit the device. When a metering socket measures the device, choose it under **External sensors** (see [Measure a device with a metering socket](#metering-socket)). When a temperature device's app reports no power and a sub-meter that is not a socket measures it, see [Limit a Temperature Device Through a Virtual Thermostat](/how-to-virtual-thermostat-power). For a device with custom on/off or pause/resume commands and a separate meter, see [Combine Custom Device Control With an External Power Meter](/how-to-virtual-dishwasher-power).
 - For a device PELS can switch on and off, the line under **Power-limit control** says who starts it with your settings. With **Power-limit control** on, PELS limits the device when it must and also turns it on whenever power allows, even after it was turned off elsewhere; turn on **Leave off until turned on again** to keep it off after it is turned off elsewhere. With **Power-limit control** off, PELS does not start the device, and leaves it running when it is started elsewhere. While a smart task is in progress the task decides, and the line begins *When no smart task is running*.
 - Temperature devices can still be managed for mode and price behavior even when power-limit control is unavailable.
 - A NIBE heat pump paired with the NIBE myUplink app (**Nibe heatpumps**) is a temperature device in PELS once the app shows a room temperature: from the BT50 room sensor on F-series pumps, or the controlling myUplink zone on S-series pumps. PELS sets the room setpoint the app shows as **Target temperature**. An F-series pump follows that setpoint through its room sensor.
@@ -297,6 +297,10 @@ If the draw stays steady whenever the device is on, configure it in **Homey’s 
 4. Return to **Devices** in PELS and choose **Refresh devices**.
 5. Turn on **Limit**, or **Power-limit control** on the device page, to let PELS
    limit the device.
+
+Homey keeps these fields once they are set. Setting **Energy used when on** back
+to 0 tells PELS the device has no known draw: Homey's 0 W for it is then not a
+power reading, and the device can use [last-resort control](#last-resort) again.
 
 PELS uses the power value Homey supplies for the device. The setup warning
 clears when Homey has its power information. A device with its own power meter

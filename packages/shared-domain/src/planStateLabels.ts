@@ -281,10 +281,12 @@ export const reportsSatisfiedTemperature = (device: DeviceOverviewSnapshot): boo
 // Only a device the plan simply keeps reads Idle in live mode: a hold or wait
 // reason (a refused step-up, a restore countdown) is the plan's own word for the
 // card, and turning the device "idle" here would let the card grammar promote it
-// to Limited or Resuming on the temperature alone. A stepped device
-// mid-transition is moving on purpose, not idle.
+// to Limited or Resuming on the temperature alone. A device PELS does not limit
+// (`capacityControlOff`) is left as it is, which is kept too: its thermostat
+// still reaches the target and stops. A stepped device mid-transition is moving
+// on purpose, not idle.
 const isPlainlyKept = (device: DeviceOverviewSnapshot): boolean => (
-  device.reason.code === PLAN_REASON_CODES.keep
+  (device.reason.code === PLAN_REASON_CODES.keep || device.reason.code === PLAN_REASON_CODES.capacityControlOff)
   && (device.steppedLoad === undefined || device.steppedLoad.targetStepId === null
     || device.steppedLoad.selectedStepId === device.steppedLoad.targetStepId)
 );

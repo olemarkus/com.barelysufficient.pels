@@ -26,6 +26,7 @@ import {
     resolveDeviceCapabilities,
 } from './managerParse';
 import {
+    hasHomeyEnergySettingsWithoutDraw,
     hasPotentialHomeyEnergyEstimate,
     isHomeBatteryDevice,
     isSolarPanelDevice,
@@ -142,6 +143,18 @@ function resolveRetainedReading(
         ...(previousSnapshot.measuredPowerSource !== undefined
             ? { source: previousSnapshot.measuredPowerSource } : {}),
     };
+}
+
+// A figure from Homey Energy settings that describe no draw was never a
+// reading, so none retained from before is carried over either.
+function resolveDeviceRetainedReading(
+    device: HomeyDeviceLike,
+    deviceId: string,
+    deps: DeviceTransportParseDeps,
+    previousSnapshot: TransportDeviceSnapshot | undefined,
+): RetainedMeasurement | undefined {
+    return hasHomeyEnergySettingsWithoutDraw(device)
+        ? undefined : resolveSameSourceRetainedReading(deviceId, deps, previousSnapshot);
 }
 
 function resolveRetainedMeasuredPower(
@@ -286,7 +299,7 @@ export function assembleDeviceSnapshot(params: {
     );
     // Keep the last trusted measurement when a refresh has no newer sample.
     // In particular, re-reading one `meter_power` sample must not drop admission.
-    const retainedReading = resolveSameSourceRetainedReading(deviceId, deps, previousSnapshot);
+    const retainedReading = resolveDeviceRetainedReading(effectiveDevice, deviceId, deps, previousSnapshot);
     const resolvedMeasuredPower = resolveRetainedMeasuredPower(
         effectiveDevice, capsStatus, measuredPower, retainedReading, deps.externalPower,
     );

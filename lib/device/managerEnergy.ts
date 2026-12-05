@@ -40,15 +40,42 @@ export const resolveSettingsEnergyWatts = (device: HomeyDeviceLike): number | nu
   return usageOnW !== null && usageOnW > 0 ? usageOnW : null;
 };
 
+const isDevicePowerCapability = (id: string): boolean => id === 'measure_power' || id === 'meter_power';
+
+/**
+ * Whether Homey Energy's figure for this device is only the owner's "Energy used
+ * when on/off" settings, and they describe no draw ("Energy used when on" is 0
+ * or unset, as `resolveSettingsEnergyWatts` reads them). Homey cannot clear those fields once set, so 0 is how
+ * an owner says the device has no known draw. Homey still reports a figure for
+ * it (`energyObj.W`, and the live report), but that figure is not a power
+ * reading: it says nothing about the device. A device with its own meter (or a
+ * metering socket, which the parse lends it as `measure_power`) is unaffected,
+ * and settings that describe a draw stay a legitimate Homey Energy source.
+ *
+ * The one rule every Homey Energy path applies: the device figure
+ * (`readHomeyEnergyDeviceWatts`), structural support
+ * (`hasPotentialHomeyEnergyEstimate`), and the parse's live and retained readings.
+ */
+export const hasHomeyEnergySettingsWithoutDraw = (device: HomeyDeviceLike): boolean => {
+  if (device.capabilities.some(isDevicePowerCapability)) return false;
+  const settings = asUnknownRecord(device.settings);
+  if (settings === null) return false;
+  const configured = toFiniteNumber(settings.energy_value_on) !== null
+    || toFiniteNumber(settings.energy_value_off) !== null;
+  return configured && resolveSettingsEnergyWatts(device) === null;
+};
+
 // Structural support only: Homey can describe the device's load, from its
 // Energy metadata or from the owner's Energy settings. This is what keeps an
 // owner's managed/price choices for the device; it is never a measured reading
 // and never admits the device to power limiting by itself — that takes a real
-// per-device power reading.
+// per-device power reading. Settings that describe no draw are no support.
 export const hasPotentialHomeyEnergyEstimate = (device: HomeyDeviceLike): boolean => (
-  hasUsableEnergyMetadata(device.energyObj)
-  || hasUsableEnergyMetadata(device.energy)
-  || resolveSettingsEnergyWatts(device) !== null
+  !hasHomeyEnergySettingsWithoutDraw(device) && (
+    hasUsableEnergyMetadata(device.energyObj)
+    || hasUsableEnergyMetadata(device.energy)
+    || resolveSettingsEnergyWatts(device) !== null
+  )
 );
 
 /**
@@ -399,13 +426,15 @@ export const extractSolarProductionState = (
  * report without `?zone=` lists only the devices placed directly in the top
  * zone, so a device in a room reaches PELS only through this. A metered
  * device's figure is its `measure_power`; an unmetered one's is Homey's own
- * figure from its "Energy used when on/off" settings. A whole-home meter
+ * figure from its "Energy used when on/off" settings, unless they describe no
+ * draw (`hasHomeyEnergySettingsWithoutDraw`). A whole-home meter
  * (`cumulative`) and a producer (`generator`) are not device draws, as in the
  * live report, and a negative figure is not a draw either.
  */
 export const readHomeyEnergyDeviceWatts = (device: HomeyDeviceLike): number | null => {
   const energy = asUnknownRecord(device.energyObj);
   if (energy === null || energy.cumulative === true || energy.generator === true) return null;
+  if (hasHomeyEnergySettingsWithoutDraw(device)) return null;
   const watts = toFiniteNumber(energy.W);
   return watts !== null && watts >= 0 ? watts : null;
 };
