@@ -25,3 +25,24 @@ export const afterFailedSend = (retry: FailedSendRetry, nowMs: number): FailedSe
     retryAtMs: nowMs + Math.min(FIRST_RETRY_DELAY_MS * 2 ** (failedSends - 1), MAX_RETRY_DELAY_MS),
   };
 };
+
+/** A sent setpoint's record as far as a landed write changes it. */
+type SentRecord = FailedSendRetry & {
+  setpointW: number; issuedAtMs: number; unansweredSinceMs: number; startSignedW: number;
+};
+
+/**
+ * After a write that went out. A retry after failed writes is the first send
+ * the battery got, so its answer wait and its starting power (`start`) are
+ * taken now.
+ */
+export const afterLandedSend = <T extends SentRecord>(
+  record: T, setpointW: number, sentAtMs: number, start: { signedW: number },
+): T => (
+  record.failedSends > 0
+    ? {
+      ...record, setpointW, issuedAtMs: sentAtMs, unansweredSinceMs: sentAtMs, startSignedW: start.signedW,
+      ...NO_FAILED_SEND,
+    }
+    : { ...record, setpointW, ...NO_FAILED_SEND }
+);
