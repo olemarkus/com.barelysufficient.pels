@@ -25,12 +25,8 @@ const runningPowerHold = (overrides: Partial<DeviceStatusInput> = {}): DeviceSta
 describe('last-resort relay reporting its own power', () => {
   const relay = (currentDrawKw?: number, controllable = true): DeviceStatusInput => runningPowerHold({
     plannedState: 'keep', reason: { code: PLAN_REASON_CODES.keep, detail: null },
-    lastResort: { maximumW: 2_000, ...(currentDrawKw === undefined ? {} : { metered: true as const }) },
-    currentDrawKw, controllable, expectedPowerKw: 2, hasPowerReading: false,
-  });
-
-  it('keeps an unmetered relay under its grant without claiming a reading', () => {
-    expect(buildDeviceStatus({ ...relay(), currentDrawKw: 0 }, false, 0)).toMatchObject({ label: 'On', reason: null });
+    lastResort: { maximumW: 2_000 }, currentDrawKw, controllable,
+    expectedPowerKw: 2, hasPowerReading: false,
   });
 
   it.each([true, false])('shows the measured power and withdraws Ease off with plan authority=%s', (controllable) => {

@@ -657,6 +657,30 @@ describe('hasWarmSnapshot — proof that the SDK listed devices', () => {
     expect(transport.hasWarmSnapshot()).toBe(true);
   });
 
+  it('keeps no Homey Energy reading for a relay whose settings now describe no draw', async () => {
+    vi.spyOn(homeyApi, 'getEnergyLiveReport').mockResolvedValue({
+      items: [{ type: 'device', id: 'relay-1', values: { W: 2000 } }],
+    });
+    const relay = (energyValueOn: number, watts: number) => ({ ...HOMEY_DEVICE_FIELDS,
+      id: 'relay-1', name: 'Relay', class: 'socket', capabilities: ['onoff'],
+      capabilitiesObj: { onoff: { value: true, lastUpdated: 1000 } }, available: true, ready: true,
+      settings: { energy_value_on: energyValueOn, energy_value_off: 0 }, energyObj: { W: watts },
+    });
+    const rawDevices = vi.fn().mockResolvedValue([relay(2000, 2000)]);
+    stubInventory(rawDevices);
+    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {});
+    await transport.refreshSnapshot({ meterDeviceIds: [] });
+    expect(transport.getSnapshot()[0]).toMatchObject({ measuredPowerKw: 2, measuredPowerSource: 'homey_energy' });
+
+    // A refresh without the live report retains an unread Homey Energy figure,
+    // but not once the owner set the settings to 0: that relay has no reading.
+    rawDevices.mockResolvedValue([relay(0, 0)]);
+    await transport.refreshSnapshot({ includeLivePower: false, meterDeviceIds: [] });
+    const unmetered = transport.getSnapshot()[0];
+    expect(unmetered?.measuredPowerKw).toBeUndefined();
+    expect(unmetered?.powerCapable).toBe(false);
+  });
+
   it('goes cold again once an empty-read streak commits []', async () => {
     vi.spyOn(homeyApi, 'getEnergyLiveReport').mockResolvedValue(null);
     const rawDevices = vi.fn().mockResolvedValue([{ ...HOMEY_DEVICE_FIELDS,
