@@ -9,7 +9,6 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { isCostDisplay, isHourStartBooking } from './planHistorySettings';
-import { isDeviceIdleEvidence, type DeviceIdleEvidence } from './deviceIdleOutcome';
 
 /**
  * What the run set out to need, as saved with its in-progress delivery.
@@ -29,7 +28,6 @@ export type MeteredRunCommitment =
 export type PersistedMeteredDeliveryState = {
   version: 1;
   deliveryEvidence: TaskDeliveryEvidence;
-  deviceIdleEvidence?: DeviceIdleEvidence;
   commitment: MeteredRunCommitment;
   deviceId: string;
   deadlineAtMs: number;
@@ -119,7 +117,6 @@ const hasValidHourLists = (candidate: Record<string, unknown>): boolean => (
 
 const hasValidDeliveryEvidence = (candidate: Record<string, unknown>): boolean => (
   isTaskDeliveryEvidence(candidate.deliveryEvidence)
-    && (candidate.deviceIdleEvidence === undefined || isDeviceIdleEvidence(candidate.deviceIdleEvidence))
     && isCommitment(candidate.commitment)
 );
 

@@ -247,7 +247,7 @@ The **Smart task ended** trigger fires once when a task run concludes, with an *
 | Outcome | What it means |
 | --- | --- |
 | **succeeded** | The task reached its target by the ready-by time. |
-| **device_idle** | The device stopped taking power while PELS allowed it to run, and the recorded idle time explains why the energy target was left open. History shows how many kWh it delivered. |
+| **device_idle** | The device stopped taking power while PELS allowed it to run and had not started again by the ready-by time, for example a water heater whose thermostat cut out because the tank was hot. History shows how many kWh it delivered. |
 | **missed** | The task ended below target. The history entry names what held it back, such as too little time or available power, the daily budget, or the car's own charge limit. |
 | **abandoned** | The task was finalized before it could complete — either because **Clear smart task** ran (manually or from another Flow), or because the device stopped reporting for about an hour while the deadline was still in the future. |
 

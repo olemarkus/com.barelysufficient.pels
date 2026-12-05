@@ -6,7 +6,7 @@ import {
   EMPTY_DELIVERY_EVIDENCE, activeDeliveryCause, observeTaskDelivery, resolveTaskDeliveryFacts, restoreEnergyTaskIdle,
 } from './deliveryEvidence';
 import { restoreTaskNonDelivery } from './taskDeliveryState';
-import { observeDeviceIdleEvidence, reconcileIdleAtDeadline } from './deviceIdleOutcome';
+import { reconcileIdleAtDeadline } from './deviceIdleOutcome';
 import type {
   TaskDeviceConstraint, TaskDeliveryControl, TaskDeliveryEvidence,
 } from '../../../packages/contracts/src/taskDelivery';
@@ -231,7 +231,6 @@ export class DeferredObjectivePlanHistoryRecorder {
           this.deps.isLiveMeasuredDraw(diag.deviceId), this.deps.getDeviceConstraint(diag.deviceId), nowMs);
         const elapsedMs = nowMs - previousAtMs;
         const deliveryEvidence = observeTaskDelivery(record.deliveryEvidence, facts, nowMs, elapsedMs);
-        const deviceIdleEvidence = observeDeviceIdleEvidence(record, facts, deliveryEvidence, nowMs, elapsedMs);
         // The latch keeps a task at risk while the tick's blocker names PELS's
         // own hold, so its changes are logged beside the blocker's.
         if (activeDeliveryCause(record.deliveryEvidence) !== activeDeliveryCause(deliveryEvidence)
@@ -240,7 +239,7 @@ export class DeferredObjectivePlanHistoryRecorder {
             deadlineAtMs: diag.deadlineAtMs, before: activeDeliveryCause(record.deliveryEvidence),
             after: activeDeliveryCause(deliveryEvidence), nonDelivery: deliveryEvidence.nonDelivery.kind, facts });
         }
-        this.inProgress.set(key, { ...record, deliveryEvidence, deviceIdleEvidence });
+        this.inProgress.set(key, { ...record, deliveryEvidence });
         this.dirty = true;
       }
   }

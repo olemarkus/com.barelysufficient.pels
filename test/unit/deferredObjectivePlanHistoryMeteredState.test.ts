@@ -48,21 +48,14 @@ describe('isPersistedMeteredDeliveryState hour-start bookings', () => {
   });
 });
 
-describe('persisted device idle evidence', () => {
-  it('loads finite observed coverage and the original planning rate', () => {
-    expect(isPersistedMeteredDeliveryState(state({
-      deviceIdleEvidence: {
-        firstIdleAtMs: HOUR_MS, lastAcceptedAtMs: 2 * HOUR_MS, permittedIdleMs: HOUR_MS, planningSpeedKw: 2,
-      },
-    }))).toBe(true);
-  });
-
-  it('rejects negative observed coverage', () => {
-    expect(isPersistedMeteredDeliveryState(state({
+describe('a run saved with the retired device idle evidence', () => {
+  it('still loads, whatever the retired field holds', () => {
+    expect(isPersistedMeteredDeliveryState({
+      ...state(),
       deviceIdleEvidence: {
         firstIdleAtMs: HOUR_MS, lastAcceptedAtMs: 2 * HOUR_MS, permittedIdleMs: -1, planningSpeedKw: 2,
       },
-    }))).toBe(false);
+    })).toBe(true);
   });
 });
 
