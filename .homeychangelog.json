@@ -967,5 +967,8 @@
   },
   "3.55.1": {
     "en": "PELS can now also use where your car is to tell which charger it is plugged into: when a Polestar, Audi, Hyundai, Kia, Volvo, Skoda or Tessie car app, or a Tesla's location, reports the car at home and it is the only car plugged in, PELS links it to the charger that is waiting for a car. A charger no longer counts a car that another charger already holds.\n\nWhen PELS turns a device off and the home meter confirms how much it drew, PELS uses that figure straight away, so a charger bigger than the free capacity no longer overshoots several times before PELS learns its real draw. Devices limited as a last resort now carry a Last resort chip on Overview and say why they are off, and a thermostat read only through Homey Energy keeps the running power you typed for it while it idles."
+  },
+  "3.55.2": {
+    "en": "Philips fan heaters on the Philips Air app now show up under Devices as heaters, so PELS can turn them off to stay under your limit and back on when there is room. Before, they could only be found through \"Find another device\".\n\nThe EV charger page now describes correctly how a car's location links it to a charger."
   }
 }
