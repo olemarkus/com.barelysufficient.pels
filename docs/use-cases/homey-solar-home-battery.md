@@ -26,7 +26,7 @@ A Marstek Venus paired with the Marstek Battery Connector app (its local connect
 3. For Sigenergy, pair the plant device in the Sigenergy app too: PELS controls the battery through it.
 4. For a LUNA2000, add the battery with the app's Modbus connection. PELS uses the maximum charge and discharge power the app reads from the battery.
 
-Until a key is saved, the battery's card reads `Add a Homey API key with Flow permission to let PELS control the battery`. These apps report no control mode back to Homey, so a change you make in the battery's own app while PELS holds it is not seen, and PELS's next command replaces it. Turn off **Managed by PELS** or **Power-limit control** to take the battery back.
+Until a key is saved, the battery's card reads `Add a Homey API key with Flow permission to let PELS control the battery`. These apps report no control mode back to Homey, so a change you make in the battery's own app while PELS holds it is not seen, and PELS's next command replaces it. Turn off **Managed by PELS** or **Let PELS control this battery** to take the battery back.
 
 ## PELS controls your managed battery
 
@@ -52,8 +52,8 @@ PELS can reduce battery charging from the grid or use available battery power be
 ## On the device page
 
 <figure class="docs-figure">
-  <img class="docs-screenshot" src="/screenshots/battery/device-page.png" alt="PELS device page for a Sessy battery: Supplying 2.4 kW, Managed by PELS on, Power-limit control on, Priority 9 of 9 in Home with a Reorder button." />
-  <figcaption>The battery's device page: Managed by PELS, Power-limit control and its place in the priority order.</figcaption>
+  <img class="docs-screenshot" src="/screenshots/battery/device-page.png" alt="PELS device page for a Sessy battery: Supplying 2.4 kW, Managed by PELS on, Let PELS control this battery on, Priority 9 of 9 in Home with a Reorder button." />
+  <figcaption>The battery's device page: Managed by PELS, Let PELS control this battery and its place in the priority order.</figcaption>
 </figure>
 
 - **Managed by PELS** is the battery's main switch. Turn it off and PELS hands the battery back to its own mode and leaves it there until you turn it on again.
@@ -90,8 +90,8 @@ If you uninstall PELS while it holds the battery, switch the battery's mode back
 ## Set it up
 
 1. **Measure whole-home power with export.** Use the **Power meter** power source through [Homey Energy](../homey-energy.md#power-metering-via-homey-energy), or send a signed reading to the **Report power usage** Flow card, so the value goes negative while you export.
-2. **Check that export is visible.** On a sunny day the Overview shows a line such as *"Solar now 3.2 kW, 1.1 kW at home, 2.1 kW exported"*, and the Solar card on the Usage tab counts **Exported**.
-3. **Check the battery under Settings > Devices.** For a battery PELS can drive, **Managed by PELS** and **Let PELS control this battery** are on by default, so there is nothing to turn on. Turn **Managed by PELS** off if you want PELS to keep away from it. A battery whose app gives PELS no control shows `PELS can only watch it` instead of a Power-limit control switch.
+2. **Check that export is visible.** On a sunny day the Overview shows a line such as *"Solar now 3.2 kW · 1.1 kW at home, 2.1 kW exported"*, and the Solar card on the Usage tab counts **Exported**.
+3. **Check the battery under Settings > Devices.** For a battery PELS can drive, **Managed by PELS** and **Let PELS control this battery** are on by default, so there is nothing to turn on. Turn **Managed by PELS** off if you want PELS to keep away from it. A battery whose app gives PELS no control shows `PELS can only watch it` instead of a **Let PELS control this battery** switch.
 4. **Set an export price.** Under **Settings > Electricity prices**, turn on **Use an export price**. With Homey Energy prices on a dynamic contract, set **Where the price comes from** to **Homey Energy** so PELS follows the feed-in price you already set up in Homey. A fixed amount can be negative if you pay to export. See [Export pricing](../solar.md#export-pricing).
 5. **Point devices at the sun.** Turn on **Use solar surplus** on heating and water heaters, **Run on solar surplus** on on/off loads such as a pool pump, and **Charge on solar surplus** on the EV charger. See [Solar and Self-Consumption](../solar.md).
 6. **Place the battery in your priority list.** Leave it last to give your devices spare solar first, or move it up if filling the battery for the evening matters more. See [Configuration](../configuration.md#settings-modes).

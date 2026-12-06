@@ -131,7 +131,7 @@ The page has three local views:
 The **Adjust** view includes:
 
 - **Enable daily budget**: turns the feature on/off.
-- **Daily budget (kWh)**: target daily energy use. Range: 20–360 kWh.
+- **Daily budget**: target daily energy use in kWh. Range: 20–360 kWh.
 - **Use cheaper hours**: when price optimization is enabled and prices are reliable, the plan is weighted toward cheaper remaining hours.
 - **Background usage reserve**: how much daily budget PELS holds back for household usage it cannot move, such as appliances, lights, and unmanaged devices.
 - **Managed device flexibility**: how freely PELS may shift managed-device usage toward cheaper hours after preserving minimum service.

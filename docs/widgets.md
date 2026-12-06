@@ -44,7 +44,7 @@ Answers **"where will today land?"**
 
 ![Budget and Price widget showing the hourly plan chart with managed usage bars, a price curve, a now-line, and a projected end-of-day total](/screenshots/widgets/budget-and-price.png)
 
-The widget shows today's hourly plan as a chart — managed and background usage against the daily budget — with the cheaper and more expensive hours marked, a now-line, and a projected end-of-day total in kWh and money. Use it to see at a glance whether the day is tracking to plan and which hours are the cheap ones.
+The widget shows the hourly plan for today, or for tomorrow if you choose it under **Day** in the widget's settings, as a chart — managed and background usage against the daily budget — with the cheaper and more expensive hours marked, a now-line, and a projected end-of-day total in kWh and money. Use it to see at a glance whether the day is tracking to plan and which hours are the cheap ones.
 
 ## Smart task list
 
@@ -70,7 +70,7 @@ Tap any row to open a compact **progress trajectory**: the planned line (where P
 
 ### Recently ended tasks
 
-Below the active list, a **Recently ended** section shows tasks that finished in the last 24 hours — whether they reached their target, missed it, or were abandoned — each with an outcome chip and the time it ended. Tap one to see how the run actually played out against its plan. When the list is longer than the widget, scroll it inside the widget to reach the rest.
+Below the active list, a **Recently ended** section shows up to five tasks that finished in the last 24 hours, newest first — whether they reached their target, missed it, or were abandoned — each with an outcome chip and the time it ended. Tap one to see how the run actually played out against its plan. When the list is longer than the widget, scroll it inside the widget to reach the rest.
 
 ![Smart task list widget: a Recently ended section listing a succeeded and a missed task, and the trajectory detail of a succeeded EV charge reaching its target](/screenshots/widgets/smart-tasks-ended.png)
 

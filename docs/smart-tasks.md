@@ -110,7 +110,7 @@ After the ready-by time, the device's own settings decide again: the task page's
 | **Power-limit control** off, with **Only PELS starts this device** | PELS keeps the device off until a smart task needs it. If it is started elsewhere, PELS turns it off again. |
 | **Power-limit control** off | At the ready-by time, PELS limits the device as set under **Power**, such as turning it off. After that, PELS does not start it, and leaves it running if it is started elsewhere. |
 
-The device page states the same rule under **Power-limit control**, beginning with *When no smart task is running* while a task is in progress. **Change** on the card opens the device page at **Power-limit control**. **Only PELS starts this device** appears there while **Power-limit control** is off if the device has had a Smart task or needs the setting for shared Zaptec current control.
+**Change** on the card opens the device page at **Power-limit control**. **Only PELS starts this device** appears there while **Power-limit control** is off if the device has had a Smart task or needs the setting for shared Zaptec current control.
 
 ## Budget and Task Interaction
 
@@ -145,8 +145,8 @@ The Flow card also asks when the permission applies:
 
 | When | Effect |
 | --- | --- |
-| **At no time** | The permission is off. |
-| **While it's scheduled to run** | The permission applies during the task's planned periods, and stays set until you change it or clear the task. |
+| **at no time** | The permission is off. |
+| **while it's scheduled to run** | The permission applies during the task's planned periods, and stays set until you change it or clear the task. |
 
 The task editor’s **Extra permissions** toggles and the **Create smart task** widget set the same thing as **While it's scheduled to run**; switching a toggle off is the same as **At no time**.
 

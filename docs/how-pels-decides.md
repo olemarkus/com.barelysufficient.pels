@@ -34,11 +34,11 @@ happened.
 
 The features stack. Each one works *inside* the one above it, so they never fight:
 
-1. **The peak demand target comes first.** PELS will always act to keep the home's average
-   power for each capacity period (hour or quarter-hour) under your
-   [peak demand target](/glossary#hard-cap). This is the only thing that
-   triggers an urgent alert, because crossing it costs you — a higher capacity
-   tariff step.
+1. **Your power limits come first.** With a [peak demand target](/glossary#hard-cap) on,
+   PELS keeps the home's average power for each capacity period (hour or
+   quarter-hour) under it, and only a projected breach of that target triggers
+   the urgent alert, because crossing it costs you a higher capacity tariff step.
+   A grid import limit or main fuse keeps the current import under that level.
 2. **The daily budget paces the day.** If you've set one, PELS spreads your kWh
    target across the day and slows the home down when it's running ahead — but
    only ever makes PELS *more* cautious, never less. It's a soft target, not an

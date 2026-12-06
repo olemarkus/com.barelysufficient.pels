@@ -27,8 +27,8 @@ PELS only acts on devices it is allowed to act on. For a managed device to be
 lowered, paused, or turned off, three things must all be true:
 
 1. **Managed by PELS** is on for the device (Settings → Devices).
-2. **Power-limit control** is on (Settings → Devices → the device → Power
-   limiting; **Battery** on a home battery).
+2. **Power-limit control** is on (Settings → Devices → the device → **Power**;
+   **Battery** on a home battery).
 3. The device's home isn't simulating. For a Main-home device that means
    **Simulation mode** is off (Settings → Simulation mode) — in simulation PELS
    calculates what it *would* do but never switches anything. For a device in a
@@ -53,8 +53,7 @@ What to do, in order:
 
 - **Look for a device with Power-limit control turned off.** The most common
   cause is that a large load PELS *could* have eased off is excluded. Turn its
-  **Power-limit control** back on (Settings → Devices → the device → Power
-  limiting) so
+  **Power-limit control** back on (Settings → Devices → the device → **Power**) so
   PELS can lower it next time.
 - **Reduce fixed load you're running by hand.** If the breach is from
   unmanaged usage (an oven, a kettle, a charger PELS doesn't control), the only
@@ -124,8 +123,8 @@ planning failure.
   holds resumes back a little longer. Check the Budget tab; if it's frozen over
   plan, that's expected until usage drops back under plan.
 - **A Smart task releases an hour.** With Power-limit control on, PELS holds the
-  device off for that hour. With it off, PELS uses the task's configured release
-  behavior. An hour the task keeps without planned energy is different: the
+  device off for that hour. With it off, PELS limits it as set under **Power**
+  (for example, turns it off), unless another automation controls it. An hour the task keeps without planned energy is different: the
   device runs there when power turns out to be available. When no active
   task controls a device, Power-limit control on allows normal
   run-when-power-is-available behavior.
@@ -159,11 +158,13 @@ seconds**, and beyond that it carries the last good one forward and keeps
 acting on the decision it already made. A missing reading is never counted as
 zero.
 
-After **10 minutes with no new reading**, PELS fails closed rather than keep
-trusting a decision it made before the meter went quiet. It limits every
-managed device to its floor (lowest step, limited setpoint, or off) and pauses
-planning until a new reading arrives, so a meter that has quietly stopped is
-worth fixing promptly.
+After **10 minutes with no new reading**, a home with a power limit on (peak
+demand target, grid import limit, main fuse or daily budget) fails closed rather
+than keep trusting a decision it made before the meter went quiet. PELS limits
+every managed device to its floor (lowest step, limited setpoint, or off) and
+pauses planning until a new reading arrives, so a meter that has quietly stopped
+is worth fixing promptly. With no limit on, PELS leaves managed devices as they
+are, apart from solar-surplus loads, until a new reading arrives.
 
 A meter that keeps reporting exactly the same number can count as stopped too,
 when your devices show it should have moved. PELS watches the managed devices
@@ -192,6 +193,7 @@ The banner above the Overview tells you which state you are in:
 | **No power readings yet.** | PELS has never received a reading. |
 | **Last new power reading … ago. PELS uses the last reading for its power plan.** | Readings have stopped, or keep the same value while your devices' power changes. |
 | **PELS plans to keep managed devices limited until a new reading arrives.** | The meter outage has triggered the limiting plan. Choose **Check meter** to inspect the configured source. |
+| **No limit is on, so PELS leaves managed devices as they are, apart from solar-surplus loads, until a new reading arrives.** | The meter is silent and no power limit depends on it. |
 
 ## No price data, or cheap hours aren't being used
 

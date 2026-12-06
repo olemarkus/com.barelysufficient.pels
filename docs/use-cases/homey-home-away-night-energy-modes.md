@@ -30,7 +30,7 @@ Two things vary per mode, per managed device:
 
 | Setting | What it does |
 | --- | --- |
-| **Desired temperature** | The target temperature PELS aims for in this mode, for temperature-capable devices. |
+| **Target** (°C) | The target temperature PELS aims for in this mode, for temperature-capable devices. |
 | **Priority** | Lower number means higher priority. Higher-priority devices keep running longer and resume first when capacity opens up. |
 
 That is the entire per-mode surface. Everything else — the selected-period peak demand target, the daily energy budget, price control, resume cooldowns, Smart task deadlines — stays global and keeps running across all modes.
