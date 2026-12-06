@@ -370,20 +370,36 @@ describe('Homey resource warning perf logging', () => {
     }
   });
 
-  it('writes the footprint every 30 minutes with V8\'s heap beside Homey\'s reading', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  it('samples the memory footprint every five minutes for three hours, then every thirty minutes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
     const capture = captureLogger('info', []);
-    const stop = startListeners();
+    let stop = startListeners();
+    const minuteMs = 60_000;
+    const footprints = () => capture.findEvents('app_memory_footprint');
     try {
-      vi.advanceTimersByTime(30 * 60_000);
-      await flushReads();
-      const line = capture.findEvent('app_memory_footprint');
+      await vi.advanceTimersByTimeAsync(5 * minuteMs - 1);
+      expect(footprints()).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(footprints()).toHaveLength(1);
+      const line = footprints()[0];
       expect(line).toMatchObject({
         trigger: 'interval',
         usage: { rssMb: 148.2, sharedCleanMb: 55.4 },
         heap: { heapUsedMb: expect.any(Number), codeMb: expect.any(Number) },
       });
       expect(line).not.toHaveProperty('warningCount');
+
+      await vi.advanceTimersByTimeAsync(175 * minuteMs);
+      expect(footprints()).toHaveLength(36);
+      await vi.advanceTimersByTimeAsync(30 * minuteMs - 1);
+      expect(footprints()).toHaveLength(36);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(footprints()).toHaveLength(37);
+
+      stop?.();
+      stop = undefined;
+      await vi.advanceTimersByTimeAsync(60 * minuteMs);
+      expect(footprints()).toHaveLength(37);
     } finally {
       stop?.();
       capture.restore();

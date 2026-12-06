@@ -311,13 +311,9 @@ const createWarnLogger = (
   };
 };
 
-/**
- * How often the footprint line is written without a warning.
- *
- * Half-hourly is enough to show the climb toward Homey's warning line across a
- * day (the growth is a few MB an hour, sometimes in steps) while adding only 48
- * short lines to a day's log.
- */
+// Capture the early RSS steps more closely, then keep the half-hourly cadence.
+const STARTUP_FOOTPRINT_INTERVAL_MS = 5 * 60_000;
+const STARTUP_FOOTPRINT_WINDOW_MS = 3 * 60 * 60_000;
 const FOOTPRINT_INTERVAL_MS = 30 * 60_000;
 /** How often the frequent-call log compares the Homey API and refresh counters (`callRateLog.ts`). */
 const CALL_RATE_INTERVAL_MS = 10 * 60_000;
@@ -363,6 +359,26 @@ const createFootprintRecorder = (memoryUsage: AppMemoryUsageSampler) => {
   };
 };
 
+function startPeriodicFootprints(record: () => void): () => void {
+  const startedAtMs = performance.now();
+  let targetMs = STARTUP_FOOTPRINT_INTERVAL_MS;
+  const schedule = (): ReturnType<typeof setTimeout> => {
+    const delayMs = Math.ceil(targetMs - (performance.now() - startedAtMs));
+    return setTimeout(() => {
+      // Advance past the assigned slot and any slots missed during a stall.
+      const elapsedMs = Math.max(targetMs, performance.now() - startedAtMs);
+      const inStartup = elapsedMs < STARTUP_FOOTPRINT_WINDOW_MS;
+      const intervalMs = inStartup ? STARTUP_FOOTPRINT_INTERVAL_MS : FOOTPRINT_INTERVAL_MS;
+      const phaseStartMs = inStartup ? 0 : STARTUP_FOOTPRINT_WINDOW_MS;
+      targetMs = phaseStartMs + (Math.floor((elapsedMs - phaseStartMs) / intervalMs) + 1) * intervalMs;
+      timer = schedule();
+      record();
+    }, delayMs).unref();
+  };
+  let timer = schedule();
+  return () => clearTimeout(timer);
+}
+
 export const startResourceWarningListeners = (
   params: StartResourceWarningListenersParams,
 ): (() => void) | undefined => {
@@ -401,15 +417,14 @@ export const startResourceWarningListeners = (
   emitter.on('unload', unload);
   const backstop = setInterval(() => reclaimer.reclaim('interval', Date.now()), HEAP_RECLAIM_INTERVAL_MS);
   backstop.unref();
-  const footprintTimer = setInterval(() => footprint.onInterval(), FOOTPRINT_INTERVAL_MS);
-  footprintTimer.unref();
+  const stopFootprints = startPeriodicFootprints(footprint.onInterval);
   const callRates = createCallRateLog(Date.now());
   const callRateTimer = setInterval(() => callRates.onInterval(Date.now()), CALL_RATE_INTERVAL_MS);
   callRateTimer.unref();
 
   return () => {
     clearInterval(backstop);
-    clearInterval(footprintTimer);
+    stopFootprints();
     clearInterval(callRateTimer);
     if (typeof emitter.off === 'function') {
       emitter.off('cpuwarn', cpuwarn);
