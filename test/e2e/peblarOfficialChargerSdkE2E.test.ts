@@ -27,6 +27,7 @@ function simulatePeblar(charger: MockDevice, initialStoredA: number) {
   let liveA = HARDWARE_MAX_A;
   let lastLiveA = HARDWARE_MAX_A;
   const writes: Array<{ capability: string; value: unknown }> = [];
+  const rejected: number[] = [];
   const chargingW = (): number => (liveA >= 6 ? Math.min(liveA, storedA) * WATTS_PER_AMP : 0);
   const poll = (): void => {
     charger.setActualCapabilityValue('evcharger_charging', liveA >= 6);
@@ -45,7 +46,10 @@ function simulatePeblar(charger: MockDevice, initialStoredA: number) {
       liveA = value ? lastLiveA : 0;
     }
     if (path === pathFor('evcharger_limit_current') && typeof value === 'number') {
-      if (!Number.isInteger(value) || value < 6 || value > HARDWARE_MAX_A) throw new Error('out of range');
+      if (!Number.isInteger(value) || value < 6 || value > HARDWARE_MAX_A) {
+        rejected.push(value);
+        throw new Error('out of range');
+      }
       writes.push({ capability: 'evcharger_limit_current', value });
       storedA = value;
     }
@@ -60,6 +64,7 @@ function simulatePeblar(charger: MockDevice, initialStoredA: number) {
   });
   return {
     writes,
+    rejected: () => rejected,
     storedA: () => storedA,
     paused: () => liveA < 6,
     setBackground: (watts: number) => { backgroundW = watts; },
@@ -130,6 +135,16 @@ describe('Official Peblar app (com.peblar) at the SDK boundary', () => {
     }
     expect(simulation.storedA()).toBeLessThanOrEqual(9);
     expect(simulation.paused()).toBe(false);
+  });
+
+  it('raises the current no higher than the maximum the app declares', async () => {
+    const charger = await buildPeblar(6);
+    const simulation = simulatePeblar(charger, 6);
+    configureRuntime(1000 + 30 * WATTS_PER_AMP);
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(2_400_000);
+    expect(simulation.storedA()).toBe(HARDWARE_MAX_A);
+    expect(simulation.rejected()).toEqual([]);
   });
 
   it('pauses when 6 A does not fit, and sets the current before it resumes', async () => {
