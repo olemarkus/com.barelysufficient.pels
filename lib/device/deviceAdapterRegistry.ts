@@ -10,7 +10,7 @@ import { easeeAdapter } from './easee';
 import { enuaAdapter } from './enua';
 import { alfenAdapter } from './alfen';
 import { alfenProlineAdapter } from './alfenProline';
-import { peblarAdapter } from './peblar';
+import { peblarAdapter, peblarOfficialAdapter } from './peblar';
 import { zappiAdapter } from './myenergi';
 import { wallboxAdapter } from './wallbox';
 import { warpAdapter } from './warp';
@@ -56,7 +56,8 @@ import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../utils/types';
 
 const adapters: readonly DeviceAdapter[] = [
-  teslaAdapter, easeeAdapter, enuaAdapter, alfenAdapter, alfenProlineAdapter, peblarAdapter, zappiAdapter,
+  teslaAdapter, easeeAdapter, enuaAdapter, alfenAdapter, alfenProlineAdapter, peblarAdapter, peblarOfficialAdapter,
+  zappiAdapter,
   wallboxAdapter, warpAdapter, victronEvChargerAdapter, zaptecAdapter, futurehomeAdapter, aminaAdapter, goeAdapter,
   kebaAdapter,
   smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, sensiboAdapter,

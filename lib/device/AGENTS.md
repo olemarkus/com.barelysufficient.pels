@@ -27,7 +27,7 @@ Realtime observations update the observed view before any convergence decision. 
 
 ## Integration adapters
 
-Tesla vehicle charging, Easee, Enua, Alfen (official app), Alfen Pro-line/ACE, Peblar, Zappi, Wallbox, WARP, Zaptec,
+Tesla vehicle charging, Easee, Enua, Alfen (official app), Alfen Pro-line/ACE, Peblar (community and official apps), Zappi, Wallbox, WARP, Zaptec,
 Futurehome, amina, go-e, KEBA, Smappee EV Wall, OCPP Server chargers, OSO, Adax, Høiax, SMA, KNX, Sensibo air conditioners, NIBE myUplink, Stiebel Eltron heat pumps, Sessy, Anker SOLIX, Zinvolt, Marstek Venus (Connector app), Sigenergy, Zendure
 (local app), Huawei LUNA2000 (Modbus), SolaX (Modbus), Fronius GEN24 (Fronius Control app), HomeWizard Plug-In Batteries, the LiXee ZLinky and the Nous D4Z meter, and configured charge limits from Tessie, Polestar, Hyundai, Kia and Škoda. Their interpretation belongs in `tesla/`, `easee/`, `enua/`, `alfen/`,
 `alfenProline/`, `peblar/`, `myenergi/`, `wallbox/`, `warp/`, `zaptec/`, `futurehome/`, `amina/`, `goe/`, `keba/`, `smappee/`, `ocppServer/`, `oso/`, `adax/`, `hoiax/`, `sma/`, `knx/`, `sensibo/`,

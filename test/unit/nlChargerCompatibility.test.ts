@@ -43,7 +43,7 @@ describe('Alfen official app (com.alfen)', () => {
   });
 
   it('leaves other drivers alone', () => {
-    expect(getDeviceAdapter(device('homey:app:com.peblar:home', values(230)))).toBe(plainDeviceAdapter);
+    expect(getDeviceAdapter(device('homey:app:com.example.charger:home', values(230)))).toBe(plainDeviceAdapter);
   });
 });
 
