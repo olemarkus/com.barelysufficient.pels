@@ -89,13 +89,13 @@ describe('pickCarAtHome', () => {
     Object.keys(presence), (carId) => presence[carId], admits, isHeldElsewhere, isWaitedForElsewhere,
   );
 
-  it('picks the one car at home when every other plugged-in car is away', () => {
+  it('picks the car at home when it is the only plugged-in car', () => {
     expect(pick({ a: 'home' })).toBe('a');
-    expect(pick({ a: 'away', b: 'home', c: 'away' })).toBe('b');
   });
 
-  it('picks nothing when another car could be the one: unknown, or also home', () => {
+  it('picks nothing when another plugged-in car could be the one, whatever its app says', () => {
     expect(pick({ a: 'home', b: undefined })).toBeUndefined();
+    expect(pick({ a: 'away', b: 'home', c: 'away' })).toBeUndefined();
     expect(pick({ a: 'home', b: 'home' })).toBeUndefined();
     expect(pick({ a: 'away' })).toBeUndefined();
     expect(pick({})).toBeUndefined();

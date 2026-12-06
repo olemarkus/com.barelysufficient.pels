@@ -62,13 +62,13 @@ describe('car location from the car apps', () => {
     setMockGeolocation(HOME.latitude, HOME.longitude);
   });
 
-  it('reads a Polestar at-home flag, and ends the link when it reports the car away', async () => {
+  it('reads a Polestar at-home flag, and keeps the link when it reports the car away', async () => {
     const transport = await startTransport(car('homey:app:com.Coderax.Polestar:vehicle', {
       measure_polestarAtHome: true,
     }));
     expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID });
     await emitCapability(CAR_ID, 'measure_polestarAtHome', false);
-    expect(transport.getAssociatedCar(CHARGER_ID)).toBeUndefined();
+    expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID });
   });
 
   it('reads Volvo coordinates against the hub location', async () => {
@@ -80,7 +80,7 @@ describe('car location from the car apps', () => {
     await emitCapability(CAR_ID, 'location_latitude', 'not a latitude');
     expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID });
     await emitCapability(CAR_ID, 'location_latitude', HOME.latitude + 0.05);
-    expect(transport.getAssociatedCar(CHARGER_ID)).toBeUndefined();
+    expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID });
   });
 
   it('withholds an out-of-range coordinate without dropping the car', async () => {
