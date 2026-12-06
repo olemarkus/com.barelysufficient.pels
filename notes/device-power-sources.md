@@ -17,10 +17,14 @@ settings at 0 is not a reading (`lib/device/managerEnergy.ts`).
 The expected-power ladder (`lib/device/devicePowerEstimate.ts`) reads, in
 order: a figure set by the legacy "Set expected power" Flow card, the device's
 own load setting, the learned peak from its meter, Homey Energy, and a default.
-Figures typed in the retired "Power when running" field
-(`device_expected_power_overrides` with origin `settings`, or no origin) are
-not on the ladder. They stay stored, so an older version reads them again after
-a downgrade.
+A figure typed in "Power when running" (`device_expected_power_overrides`
+with origin `settings`, or no origin) is on the ladder, above the load setting,
+only for a device without on/off control that has a power reading (its own
+meter, a metering socket or Homey Energy): there it corrects the running power
+PELS learns, for example a thermostat PELS has not yet seen run at full power.
+The device page shows the field for those devices, except a stepped load,
+which is sized per step. Every other typed figure is not on the ladder and
+stays stored, so an older version reads it again after a downgrade.
 
 A card names no figure PELS only assumed: the default rung gets no
 "≈ … kW when active" line. The device page says "PELS is learning this

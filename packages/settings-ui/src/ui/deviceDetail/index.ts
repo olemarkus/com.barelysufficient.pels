@@ -75,6 +75,7 @@ import {
   setDeviceDetailChargingCardState,
 } from './chargingCard.ts';
 import { loadDeviceExpectedPowerOverrides } from './powerSource.ts';
+import { initExpectedPowerHandlers, renderExpectedPowerField } from './expectedPower.ts';
 import {
   clearEvCarAssociations,
   loadEvCarAssociations,
@@ -307,6 +308,7 @@ const refreshOpenDeviceDetail = () => {
   setDeviceDetailControlStates(currentDetailDeviceId, device);
   setDeviceDetailShedBehavior(currentDetailDeviceId, device, updateSetStepOptionLabel);
   renderDeviceDetailPowerModel(device);
+  renderExpectedPowerField(device);
   renderTemperatureBoostSettings(device);
   renderChargingCardSettings(device);
   renderCarAssociation(device);
@@ -348,6 +350,7 @@ export const openDeviceDetail = (deviceId: string) => {
   setDeviceDetailControlStates(deviceId, device);
   setDeviceDetailShedBehavior(deviceId, device, updateSetStepOptionLabel);
   renderDeviceDetailPowerModel(device);
+  renderExpectedPowerField(device);
   renderTemperatureBoostSettings(device);
   renderChargingCardSettings(device);
   invalidateCarOptions();
@@ -532,6 +535,7 @@ export const initDeviceDetailHandlers = () => {
     getCurrentDetailDeviceId,
     refreshOpenDeviceDetail,
   });
+  initExpectedPowerHandlers({ getCurrentDetailDeviceId, refreshOpenDeviceDetail });
   initDeviceDetailActivityLogToggleHandler(() => currentDetailDeviceId);
   // Registration order note: the diagnostics `toggle` listener used to bind
   // just BEFORE this activity-log one; grouping the overlay subscriptions moved
