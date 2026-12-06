@@ -96,16 +96,16 @@ export const persistDeviceSetup = (
   return entry.lastResortMaximumW === maximumW || Boolean(await persistLastResort(entries, entry, maximumW));
 });
 
-/** Turn a device's Power-limit control off, as its device page's last-resort switch does when turned off. */
-export const persistPowerLimitControlOff = async (deviceId: string): Promise<boolean> => Boolean(
+/** Save a device's Power-limit control, as its device page's last-resort switch does. */
+export const persistPowerLimitControl = async (deviceId: string, enabled: boolean): Promise<boolean> => Boolean(
   await writeDeviceSetup(() => writeFreshSetting<Record<string, boolean>>({
     key: CONTROLLABLE_DEVICES,
     context: 'device setup',
-    logMessage: 'Failed to turn off power-limit control',
-    toastMessage: 'Could not turn off Power-limit control.',
+    logMessage: 'Failed to save power-limit control',
+    toastMessage: enabled ? 'Could not turn on Power-limit control.' : 'Could not turn off Power-limit control.',
     fallbackValue: state.controllableMap,
     readFresh: readRecordSettingStrict<boolean>,
-    mutate: (current) => ({ ...current, [deviceId]: false }),
+    mutate: (current) => ({ ...current, [deviceId]: enabled }),
     commit: (next) => { state.controllableMap = next; },
   })),
 );
