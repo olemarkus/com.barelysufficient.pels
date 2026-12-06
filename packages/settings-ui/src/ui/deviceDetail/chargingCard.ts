@@ -22,7 +22,7 @@ import { initEvChargingSessionSmoothingHandlers, renderEvChargingSessionSmoothin
  * Charge on solar surplus, whose row setDeviceDetailSurplusTrackingControl has
  * already resolved on this refresh.
  *
- * The Power limiting card shows for every kind but a battery, which carries its
+ * The Power card shows for every kind but a battery, which carries its
  * own switches. An unmanaged charger has nothing to charge toward or limit, so
  * both cards go and the page reduces to Car and Setup, which auto-expands for it.
  */

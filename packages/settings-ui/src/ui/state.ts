@@ -123,9 +123,9 @@ export type UiState = {
   deviceTargetPowerConfigs: DeviceTargetPowerConfigs;
   devicePowerControlModes: DevicePowerControlModes;
   devicePowerControlModesLoaded: boolean;
-  // The owner's manual "Power when running" figures, as persisted (kW). Local
-  // snapshot only — the device's own `expectedPowerKw` is what the field shows;
-  // this is the merge base a write falls back to when the SDK read blips.
+  // Stored expected-power figures, as persisted (kW). PELS plans only with
+  // Flow-set ones; a figure typed in the retired "Power when running" field
+  // prefills a last-resort maximum (devicePowerSetup.ts).
   deviceExpectedPowerOverrides: DeviceExpectedPowerOverrides;
   modeAliases: Record<string, string>;
   shedBehaviors: Record<string, ConfiguredShedBehavior>;

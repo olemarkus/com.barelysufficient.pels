@@ -3347,12 +3347,6 @@ md-filled-tonal-button.is-busy {
   gap: var(--spacing-1);
 }
 
-/* The rule under Power-limit control is its own sentence, not more hint text:
- * a little air above it keeps it from reading as lines 6-7 of the hint. */
-#device-detail-start-rule {
-  margin-top: var(--spacing-1);
-}
-
 .deadlines-list-create-action {
   display: flex;
   flex-wrap: wrap;

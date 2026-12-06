@@ -1,7 +1,8 @@
 import {
-  devicePowerSetupHint, devicePowerSetupWarning, isDeviceReservedBySetup, isLastResortOffered, readLastResortSetup,
+  devicePowerSetupHint, devicePowerSetupWarning, isDeviceReservedBySetup, readLastResortSetup,
   resolveLastResortHint,
 } from './devicePowerSetup.ts';
+import { resolveUnreadPowerNeed } from './devicePowerNeed.ts';
 import {
   HOMEY_ENERGY_SETUP_REASON, HOMEY_ENERGY_SETUP_DOCS_URL, needsHomeyEnergySetup,
 } from '../../../shared-domain/src/homeyEnergySetup.ts';
@@ -90,19 +91,17 @@ export const appendDeviceStateChips = (container: HTMLElement, device: SettingsU
 export function resolveDevicePowerSetupPresentation(device: SettingsUiDeviceListItem, managed: boolean) {
   const lastResort = readLastResortSetup(device.id);
   const lastResortHint = resolveLastResortHint(lastResort, managed);
-  const needsHomeyEnergy = needsHomeyEnergySetup(device);
   return {
-    offersHomeyEnergy: needsHomeyEnergy && !lastResort,
-    showLimitReason: !needsHomeyEnergy && !lastResort,
+    // Only a device PELS is asked to limit, and cannot limit as a last resort, needs Homey Energy.
+    offersHomeyEnergy: resolveUnreadPowerNeed(device) === 'homey_energy',
+    showLimitReason: !needsHomeyEnergySetup(device) && !lastResort,
     managedHint: devicePowerSetupHint(device.id) ?? devicePowerSetupWarning(device.id) ?? lastResortHint,
     lastResortHint,
   };
 }
 
-export const createPowerSetupWarning = (deviceId: string, deviceName: string): HTMLElement => {
-  const reason = isLastResortOffered(deviceId)
-    ? `${HOMEY_ENERGY_SETUP_REASON}, or turn on last-resort control under Power limiting`
-    : HOMEY_ENERGY_SETUP_REASON;
+export const createPowerSetupWarning = (deviceName: string): HTMLElement => {
+  const reason = HOMEY_ENERGY_SETUP_REASON;
   const button = document.createElement('md-icon-button');
   button.className = 'pels-device-card__power-warning';
   button.setAttribute('type', 'button');

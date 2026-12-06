@@ -216,7 +216,7 @@ describe('limiting card statement vs radiogroup', () => {
     render(device);
 
     expect(statement.hidden).toBe(false);
-    expect(statement.textContent).toBe('Power-limit control is off — PELS will not limit this charger.');
+    expect(statement.textContent).toBe('Power-limit control is off. PELS does not limit this charger.');
     expect(summary(device)).toBe('Off');
   });
 
