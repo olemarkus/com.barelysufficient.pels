@@ -63,6 +63,7 @@ export type PlanEngineComposition = {
     | 'observeRelayShed'
     | 'getRelayShedNoAck'
     | 'getObservationRevision'
+    | 'readStorageClaimHeld'
     | 'syncStorageCommands'>;
   deviceDiagnostics?: DeviceDiagnosticsRecorder;
   structuredLog: PinoLogger;
@@ -188,6 +189,10 @@ export class ComposedPlanEngine implements PlanEngine {
       this.steppedCommandStore, this.steppedReportedStore, getDevices,
       (deviceId, report) => this.executor.recordReportedStepLimit(this.steppedCommandStore, deviceId, report),
     );
+  }
+
+  public readStorageClaimHeld(deviceId: string): boolean | null {
+    return this.executor.readStorageClaimHeld(deviceId);
   }
 
   public syncStorageCommands(): void {

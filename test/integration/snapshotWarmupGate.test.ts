@@ -217,6 +217,7 @@ const createGatedPlanService = async (
       syncPendingBinaryCommands: vi.fn(),
       syncSteppedCommands: () => false,
       syncStorageCommands: () => undefined,
+      readStorageClaimHeld: () => false,
       getObservationRevision: vi.fn(() => 0),
       prunePendingTargetCommands: vi.fn(),
       state: {},

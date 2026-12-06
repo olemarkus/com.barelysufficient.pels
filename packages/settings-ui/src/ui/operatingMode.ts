@@ -56,7 +56,8 @@ export const currentMainPlan = (plan: PlanSnapshot | null): PlanSnapshot | null 
   plan && isCurrentMainPlan(plan) ? plan : null
 );
 
-export const checkOperatingMode = async (expected: OperatingModeSnapshot): Promise<void> => {
+export const checkOperatingMode = async (expected: OperatingModeSnapshot | null): Promise<void> => {
+  if (!expected) throw new Error('Home control settings could not be read. Review your settings and try again.');
   const fresh = parseOperatingMode(await callApi<unknown>('GET', SETTINGS_UI_HOMES_PATH));
   if (!fresh || fresh.mode !== expected.mode || fresh.generation !== expected.generation) {
     throw new Error('Home control settings changed or could not be read. Review your settings and try again.');

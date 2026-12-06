@@ -17,7 +17,7 @@ type Engine = PlanServiceDeps['planEngine'];
 /** A household limit must release or finish its last command before its controller stands down. */
 export function readMeteredHandoff(
   engine: Engine, plan: DevicePlan | null, applying: boolean, dryRun: boolean,
-): MeteredHandoffRefusal | null {
+): MeteredHandoffRefusal | 'degraded' | null {
   const pending = applying || engine.hasPendingBinaryCommands() || engine.hasPendingTargetCommands();
   if (pending) return 'metered_command_pending';
   const { shedDecisions, actuation } = engine.state;
@@ -29,6 +29,22 @@ export function readMeteredHandoff(
     !shedDecisions.lastPlannedNonCapacityHoldIds.has(id) && governed(id)
   ));
   if (capacityHold) return 'metered_load_limited';
+  return readStorageLimitHandoff(engine) ?? readLoadCommandHandoff(engine, plan, controlledIds);
+}
+
+function readStorageLimitHandoff(engine: Engine): 'metered_load_limited' | 'degraded' | null {
+  for (const [id, lever] of Object.entries(engine.state.storageLeverByDevice)) {
+    if (lever.purpose !== 'limit') continue;
+    const held = engine.readStorageClaimHeld(id);
+    if (held === null) return 'degraded';
+    if (held) return 'metered_load_limited';
+  }
+  return null;
+}
+
+function readLoadCommandHandoff(
+  engine: Engine, plan: DevicePlan | null, controlledIds: ReadonlySet<string>,
+): MeteredHandoffRefusal | null {
   if (controlledIds.size === 0) return null;
   if (!plan?.meta.powerIsMeasured) return 'live_metered_plan_required';
   const execution = engine.getDeviceExecutionStates(buildExecutionPlan(plan));

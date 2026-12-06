@@ -404,8 +404,7 @@ export const refreshHomeScope = async (): Promise<boolean> => {
   // A newer refresh started while this one was in flight; its answer wins and
   // will paint. Applying this stale one could resurrect a just-deleted area.
   if (generation !== rosterGeneration) return listenerPublicationRevision !== publicationRevisionAtStart;
-  const modeChanged = read.status === 'resolved' && read.operatingMode !== null
-    && acceptOperatingMode(read.operatingMode);
+  const modeChanged = read.status === 'resolved' && acceptOperatingMode(read.operatingMode);
   const previousState = rosterState;
   const previousAreas = areas;
   const previousMembership = homeScopeMembership.membershipByDeviceId;

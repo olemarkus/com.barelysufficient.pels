@@ -512,7 +512,7 @@ test.describe('Onboarding links', () => {
         apiHandlers: {
           'GET /ui_devices': () => ({ devices: [] }),
           'GET /ui_homes': () => ({
-            homes: [], membershipByDeviceId: {}, configDegraded: false,
+            homes: [], membershipByDeviceId: {}, configDegraded: false, operatingMode: { mode: 'metered', generation: 0 },
           }),
         },
       };

@@ -628,13 +628,12 @@ export const saveSimulationModeSettings = async (
   enabled = settingsSimulationModeInput ? settingsSimulationModeInput.selected : true,
   validatePreview?: () => void,
 ) => {
-  const mode = readMainOperatingMode();
-  if (!enabled && mode) await checkOperatingMode(mode);
+  if (!enabled) {
+    syncSimulationModeControl(state.dryRun);
+    await checkOperatingMode(readMainOperatingMode());
+  }
   validatePreview?.();
-  await saveCapacitySettingsCommand({
-    kind: 'simulation',
-    dryRun: enabled,
-  }, 'Simulation mode updated.');
+  await saveCapacitySettingsCommand({ kind: 'simulation', dryRun: enabled }, 'Simulation mode updated.');
 };
 
 export const loadAdvancedSettings = async () => {

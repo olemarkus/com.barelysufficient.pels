@@ -3,7 +3,8 @@ import { withHomeOperatingMode } from '../../lib/ports/mainControlDecision';
 import { hasLiveMeterForControl } from '../../lib/power/lastTotalPower';
 import { readMeteredHandoff } from '../../lib/plan/planOperatingMode';
 import type { PlanServiceDeps } from '../../lib/plan/planServiceDeps';
-import type { PlanEngineState } from '../../lib/plan/planState';
+import { createPlanEngineState } from '../utils/planEngineStateFixture';
+import type { StorageLeverState, PlanEngineState } from '../../lib/plan/planState';
 import { ShedDecisions } from '../../lib/plan/shedDecisions';
 import { ActuationRecord } from '../../lib/executor/actuationRecord';
 import {
@@ -47,7 +48,7 @@ describe('Main operating mode', () => {
 
   it('keeps the metered generation while a device is limited or an accepted command is pending', () => {
     const engine = partialDouble<PlanServiceDeps['planEngine']>({
-      state: partialDouble<PlanEngineState>({ shedDecisions: new ShedDecisions(), actuation: new ActuationRecord() }),
+      state: createPlanEngineState(),
       hasPendingBinaryCommands: () => false, hasPendingTargetCommands: () => false,
     });
     const changeToPrices = () => saveHomeOperatingMode(settings, {
@@ -67,10 +68,37 @@ describe('Main operating mode', () => {
     expect(changeToPrices()).toEqual({ ok: true });
   });
 
+  it('keeps metered control until the battery owner hands a capacity hold back', () => {
+    const state = createPlanEngineState();
+    const readClaim = vi.fn<() => boolean | null>(() => false);
+    const engine = partialDouble<PlanServiceDeps['planEngine']>({
+      state, readStorageClaimHeld: readClaim,
+      hasPendingBinaryCommands: () => false, hasPendingTargetCommands: () => false,
+    });
+    const changeMode = (dryRun: boolean) => saveHomeOperatingMode(settings, {
+      op: 'set_operating_mode', mode: 'price_only', expectedGeneration: 0,
+    }, { hasLiveMeter: () => false, readMeteredHandoff: () => readMeteredHandoff(engine, null, false, dryRun) });
+    const hold = partialDouble<StorageLeverState>({ purpose: 'limit', setpointW: 0 });
+    state.storageLeverByDevice = { battery: hold };
+    // A simulated cap still exists after simulation turns off, until the next metered plan.
+    expect(readMeteredHandoff(engine, null, false, true)).toBeNull();
+    expect(readMeteredHandoff(engine, null, false, false)).toBeNull();
+    readClaim.mockReturnValue(true);
+    expect(changeMode(false)).toEqual({ ok: false, reason: 'metered_load_limited' });
+    expect(changeMode(true)).toEqual({ ok: false, reason: 'metered_load_limited' });
+    readClaim.mockReturnValue(null);
+    expect(changeMode(false)).toEqual({ ok: false, reason: 'degraded' });
+    readClaim.mockReturnValue(true);
+    state.storageLeverByDevice = { battery: { ...hold, purpose: 'continuous' } };
+    expect(readMeteredHandoff(engine, null, false, false)).toBeNull();
+    state.storageLeverByDevice = {};
+    expect(changeMode(false)).toEqual({ ok: true });
+  });
+
   it('waits for a live solar load or lifted target to return to its ordinary posture', () => {
     const actuation = new ActuationRecord();
     const engine = partialDouble<PlanServiceDeps['planEngine']>({
-      state: partialDouble<PlanEngineState>({ shedDecisions: new ShedDecisions(), actuation }),
+      state: partialDouble<PlanEngineState>({ shedDecisions: new ShedDecisions(), actuation, storageLeverByDevice: {} }),
       hasPendingBinaryCommands: () => false, hasPendingTargetCommands: () => false,
       getDeviceExecutionStates: () => new Map(),
     });

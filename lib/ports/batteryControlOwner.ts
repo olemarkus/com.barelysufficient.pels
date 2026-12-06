@@ -397,6 +397,8 @@ export type BatteryControlOwner = {
   dispatchSetpoint(
     deviceId: string, write: (control: StorageControlBinding) => Promise<BatterySetpointWrite>,
   ): Promise<BatterySetpointOutcome>;
+  /** A durable claim, even when the battery is absent. Null means ownership cannot be read. */
+  readStorageClaimHeld(deviceId: string): boolean | null;
   /** The battery's lever as of now. */
   readControl(deviceId: string): BatteryLeverRead;
   /**

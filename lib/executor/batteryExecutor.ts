@@ -207,7 +207,8 @@ const readManagedDrawW = (devices: ExecutorDeviceReadDeps): number => (
 );
 
 /** What the plan executor asks of a home's storage lane. */
-export type StorageLane = Pick<BatteryExecutor, 'apply' | 'hasDrift' | 'sync' | 'releaseAbsent' | 'hasReleaseDrift'>;
+export type StorageLane = Pick<BatteryExecutor,
+  'apply' | 'hasDrift' | 'sync' | 'releaseAbsent' | 'hasReleaseDrift' | 'readStorageClaimHeld'>;
 
 /** A meter area's lane: it plans no battery, so its plans carry no storage decision to converge. */
 export const NO_STORAGE_LANE: StorageLane = {
@@ -216,6 +217,7 @@ export const NO_STORAGE_LANE: StorageLane = {
   sync: () => undefined,
   releaseAbsent: async () => false,
   hasReleaseDrift: () => false,
+  readStorageClaimHeld: () => false,
 };
 
 const isBlockedVerdict = (control: SetpointLever): boolean => (
@@ -276,6 +278,10 @@ export class BatteryExecutor {
     private readonly loadActuations: LoadActuationHistory,
     private readonly recordRestore: (deviceId: string, name: string, nowMs: number) => void,
   ) { this.priceDispatch = new BatteryPriceDispatch(owner, devices); }
+
+  readStorageClaimHeld(deviceId: string): boolean | null {
+    return this.owner.readStorageClaimHeld(deviceId);
+  }
 
   /** The battery's own signed power, from the observer's record. */
   private readBatteryPower(deviceId: string): HomeBatteryPowerObservation | undefined {

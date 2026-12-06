@@ -155,6 +155,12 @@ export class BatteryClaimStore {
     private readonly onRestoredClaim: (deviceId: string) => void = () => undefined,
   ) {}
 
+  readClaimHeld(deviceId: string): boolean | null {
+    const claims = this.load();
+    if (claims.status !== 'loaded' || claims.unreadable.has(deviceId)) return null;
+    return claims.records.has(deviceId);
+  }
+
   /** Keep the last resolved list; an unavailable key list remains owed a read. */
   load(): CachedBatteryClaims {
     if (this.cache.status === 'loaded') return this.cache;

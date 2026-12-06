@@ -89,6 +89,7 @@ export type PlanEngine = {
    * (`lib/executor/batteryExecutor.ts`), before the build reads their verdicts.
    */
   syncStorageCommands: () => void;
+  readStorageClaimHeld: (deviceId: string) => boolean | null;
   decoratePlanWithPendingTargetCommands: (plan: DevicePlan) => DevicePlan;
   hasPendingTargetCommands: () => boolean;
   hasPendingTargetCommandsOlderThan: (thresholdMs: number) => boolean;

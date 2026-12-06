@@ -60,6 +60,7 @@ const buildLane = () => {
       if (admission.status === 'refused') return admission;
       return { status: 'dispatched' as const, setpointW: await write({ kind: 'capability' }) };
     }),
+    readStorageClaimHeld: () => owned.held,
     readControl: vi.fn((): BatteryLeverRead => ({
       kind: 'setpoint',
       range: RANGE,
