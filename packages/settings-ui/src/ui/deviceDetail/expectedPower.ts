@@ -168,12 +168,6 @@ const persistExpectedPowerEntry = (deviceId: string, edit: ExpectedPowerEdit) =>
   }))
 );
 
-/** The "Use X kW" recommendation's write: the same record and path as typing the figure on the device page. */
-export const saveExpectedPowerFigure = async (deviceId: string, kw: number): Promise<void> => {
-  clearPendingEdit(deviceId);
-  await persistExpectedPowerEntry(deviceId, { kind: 'set', kw });
-};
-
 export const initExpectedPowerHandlers = (deps: ExpectedPowerHandlerDeps) => {
   const refreshEdit = (deviceId: string) => {
     if (deps.getCurrentDetailDeviceId() === deviceId) deps.refreshOpenDeviceDetail();
