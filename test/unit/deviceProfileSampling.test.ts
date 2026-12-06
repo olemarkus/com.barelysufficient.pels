@@ -8,7 +8,7 @@ it('starts learning from measured device draw only after the device has coverage
   const thermostat = partialDouble<DeviceSurfaces>({
     id: 'heater', deviceType: 'temperature', isEvCharger: false, measuredPowerKw: 1,
     measuredPowerIsDirectMeasurement: true,
-    temperature: { currentTemperature: 20, target: { id: 'target_temperature', value: 22 } },
+    temperature: { currentTemperature: 20, target: { id: 'target_temperature', value: 22, unit: '°C' } },
   });
   const getDeviceDrawCoveredSince = vi.fn<() => number | undefined>(() => undefined);
   const source = {
