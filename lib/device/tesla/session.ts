@@ -14,8 +14,10 @@ import { isTeslaChargingDevice, teslaDriver } from './identity';
 import { getLogger } from '../../logging/logger';
 
 import {
-  lacksTeslaLocationDevice, resolveTeslaHomeEvidence, type HomeLocation, type TeslaHomeCheck, type TeslaHomeEvidence,
+  lacksTeslaLocationDevice, resolveTeslaCarPresence, resolveTeslaHomeEvidence,
+  type HomeLocation, type TeslaHomeCheck, type TeslaHomeEvidence,
 } from './evidence';
+import type { CarPresence } from '../carPresence';
 
 const logger = getLogger('device/tesla');
 
@@ -120,6 +122,10 @@ export class TeslaChargingSession implements DeviceAdapterSession {
   controls(snapshot: AdapterControlTarget): boolean { return hasTeslaChargingSurface(snapshot); }
   missingCompanion(deviceId: string): 'none' | 'vehicle_location' {
     return this.lacksLocationDevice(deviceId) ? 'vehicle_location' : 'none';
+  }
+  carPresence(carDeviceId: string): CarPresence | undefined {
+    const car = this.devices.get(carDeviceId);
+    return car ? resolveTeslaCarPresence(car, [...this.devices.values()], this.home) : undefined;
   }
 
   observeRefusedWrite(): boolean { return false; }

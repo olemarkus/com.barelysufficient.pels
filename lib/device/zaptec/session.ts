@@ -110,6 +110,7 @@ export class ZaptecInstallationSession implements DeviceAdapterSession {
   /** A charger whose car stopped its session is read through {@link project}. */
   controls(snapshot: AdapterControlTarget): boolean { return this.carStops.has(snapshot.id); }
   missingCompanion(): 'none' { return 'none'; }
+  carPresence(): undefined { return undefined; }
   project: DeviceAdapterSession['project'] = (snapshot) => this.carStops.project(snapshot);
   assertAllowed(): void {}
   controlEvents: DeviceAdapterSession['controlEvents'] = (_deviceId, capabilityId, value) => [{ capabilityId, value }];

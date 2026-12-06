@@ -15,11 +15,14 @@ import {
   resolveEvCarChargeLimit,
 } from '../../lib/device/evCarLinkSnapshot';
 import { createEvCarLinkProducer } from '../../lib/device/evCarLinkWiring';
+import type { CarLocationSource } from '../../lib/device/evCarLinkLocation';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { EV_CAR_LINK_STATE } from '../../lib/utils/settingsKeys';
 import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 import { captureLogger } from '../utils/loggerCapture';
 import { MockSettings } from '../mocks/homey';
+
+const NO_LOCATION: CarLocationSource = { homeCoordinates: () => undefined, companionCarPresence: () => undefined };
 
 const NOW = 10 * EV_CAR_LINK_PRUNE_MAX_AGE_MS;
 
@@ -140,7 +143,7 @@ describe('importLegacyEvCarLinkState', () => {
     const producer = createEvCarLinkProducer(
       () => {}, () => [],
       createPersistedEvCarLinkAccess(repository, () => NOW, (nowMs) => importLegacyEvCarLinkState(settings, repository, nowMs)),
-      undefined, undefined, () => [],
+      undefined, undefined, () => [], NO_LOCATION,
     );
     expect(producer.readChargerMatchesForCar('car')).toEqual({ state: 'unavailable' });
     get.mockRestore();
@@ -255,7 +258,7 @@ describe('importLegacyEvCarLinkState', () => {
       repository, () => NOW, (nowMs) => importLegacyEvCarLinkState(settings, repository, nowMs),
     );
     const producer = createEvCarLinkProducer(
-      () => {}, () => [], access, undefined, undefined, () => [],
+      () => {}, () => [], access, undefined, undefined, () => [], NO_LOCATION,
     );
     expect(producer.readChargerMatchesForCar('car')).toEqual({ state: 'unavailable' });
     expect(settings.get(EV_CAR_LINK_STATE)).toEqual(HISTORY);
@@ -292,7 +295,7 @@ describe('importLegacyEvCarLinkState', () => {
     const producer = createEvCarLinkProducer(
       () => {}, () => [],
       createPersistedEvCarLinkAccess(repository, () => NOW, (nowMs) => importLegacyEvCarLinkState(settings, repository, nowMs)),
-      undefined, undefined, () => [],
+      undefined, undefined, () => [], NO_LOCATION,
     );
     expect(producer.readChargerMatchesForCar('car')).toEqual({ state: 'resolved', chargerMatches: [] });
     expect(repository.hasImportedLegacy()).toBe(true);

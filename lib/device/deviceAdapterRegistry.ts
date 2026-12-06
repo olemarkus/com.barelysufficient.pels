@@ -46,6 +46,8 @@ import { tessieCarAdapter } from './tessie';
 import { polestarCarAdapter } from './polestar';
 import { hyundaiKiaCarAdapter } from './hyundaiKia';
 import { skodaCarAdapter } from './skoda';
+import { audiCarAdapter } from './audi';
+import { volvoCarAdapter } from './volvo';
 import { heatitSettingsAdapter } from './heatit';
 import { plainDeviceAdapter } from './standardDeviceAdapter';
 import type {
@@ -54,6 +56,7 @@ import type {
 } from './deviceAdapter';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../utils/types';
+import type { CarPresence } from './carPresence';
 
 const adapters: readonly DeviceAdapter[] = [
   teslaAdapter, easeeAdapter, enuaAdapter, alfenAdapter, alfenProlineAdapter, peblarAdapter, peblarOfficialAdapter,
@@ -66,6 +69,7 @@ const adapters: readonly DeviceAdapter[] = [
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
   homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter,
   nousEnergyMonitorAdapter, tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,
+  audiCarAdapter, volvoCarAdapter,
 ];
 
 export function getDeviceAdapter(device: HomeyDeviceLike): DeviceAdapter {
@@ -165,6 +169,14 @@ export class DeviceAdapterSessions {
   missingCompanion(id: string): ChargingMissingCompanion {
     const companions = this.sessions.map((session) => session.missingCompanion(id));
     return companions.find((companion) => companion !== 'none') ?? 'none';
+  }
+  /** Where the car is, as the first integration that retains a companion for it says. */
+  carPresence(carDeviceId: string): CarPresence | undefined {
+    for (const session of this.sessions) {
+      const presence = session.carPresence(carDeviceId);
+      if (presence) return presence;
+    }
+    return undefined;
   }
   controls(snapshot: AdapterControlTarget): boolean {
     return this.sessions.some((session) => session.controls(snapshot));

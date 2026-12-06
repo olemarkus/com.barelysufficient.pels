@@ -11,6 +11,7 @@ const car = (overrides: Partial<CarObservation> = {}): CarObservation => ({
   stateAtMs: 2_000,
   socPct: 42,
   socAtMs: 2_000,
+  location: {},
   ...overrides,
 });
 

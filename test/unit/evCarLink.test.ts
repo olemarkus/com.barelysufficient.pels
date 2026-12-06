@@ -56,7 +56,7 @@ describe('edge ring', () => {
         edge(`other-${index}`, 'disconnect', index + 1)
       ))],
     };
-    const next = appendEvLinkHistory(history, 'chargerEdges', edge('charger', 'connect', 100), () => true);
+    const next = appendEvLinkHistory(history, 'chargerEdges', edge('charger', 'connect', 100), () => true, () => false);
     expect(next.chargerEdges).toHaveLength(EV_CAR_LINK_MAX_EDGES_PER_SIDE);
     expect(next.chargerEdges).not.toContain(older);
     expect(next.chargerEdges[next.chargerEdges.length - 1]).toEqual({ ...edge('charger', 'connect', 100), ambiguous: true });
@@ -73,7 +73,7 @@ describe('edge ring', () => {
       ],
       chargerEdges: [edge('charger', 'connect', 0)],
     };
-    const next = appendEvLinkHistory(history, 'carEdges', edge('carB', 'disconnect', 200), () => true);
+    const next = appendEvLinkHistory(history, 'carEdges', edge('carB', 'disconnect', 200), () => true, () => false);
     expect(next.carEdges).toHaveLength(EV_CAR_LINK_MAX_EDGES_PER_SIDE);
     expect(next.carEdges.some((entry) => entry.deviceId === 'carA')).toBe(false);
     expect(next.chargerEdges).toEqual([{ ...edge('charger', 'connect', 0), ambiguous: true }]);
@@ -85,7 +85,7 @@ describe('edge ring', () => {
       edge('car', 'connect', index)
     ));
     const next = appendEvLinkHistory(
-      { carEdges: filled, chargerEdges: [] }, 'carEdges', edge('car', 'connect', 999), () => true,
+      { carEdges: filled, chargerEdges: [] }, 'carEdges', edge('car', 'connect', 999), () => true, () => false,
     ).carEdges;
     expect(next).toHaveLength(EV_CAR_LINK_MAX_EDGES_PER_SIDE);
     expect(next[0].atMs).toBe(1);
@@ -177,6 +177,20 @@ describe('matchCoincidentEdges', () => {
     ]);
     expect(result.ambiguities).toHaveLength(0);
     expect(result.unmatchedCarEdges).toHaveLength(0);
+  });
+
+  it('pairs no charger with a car its app places away, which then reads as a session elsewhere', () => {
+    const result = matchCoincidentEdges({
+      nowMs: 10_000_000,
+      carEdges: [edge('carA', 'connect', 10_000), edge('carB', 'connect', 11_000)],
+      chargerEdges: [edge('charger', 'connect', 0)],
+      isAway: (carId) => carId === 'carB',
+    });
+    expect(result.ambiguities).toHaveLength(0);
+    expect(result.coincidences).toEqual([
+      { carId: 'carA', chargerId: 'charger', kind: 'connect', deltaMs: 10_000, atMs: 0 },
+    ]);
+    expect(result.unmatchedCarEdges).toEqual([edge('carB', 'connect', 11_000)]);
   });
 
   it('does not pair across the window boundary', () => {
@@ -396,6 +410,7 @@ describe('decideLinkForCharger', () => {
   it('prefers a live coincidence over the persisted prior', () => {
     expect(decideLinkForCharger({
       coincidentCarId: 'carB',
+      isAway: () => false,
       isHeldElsewhere: () => false,
       candidateCarIds: ['carA', 'carB'],
       votesFor: (carId) => (carId === 'carA' ? 50 : 0),
@@ -404,6 +419,7 @@ describe('decideLinkForCharger', () => {
 
   it('uses the prior when exactly one candidate has cleared the threshold', () => {
     expect(decideLinkForCharger({
+      isAway: () => false,
       isHeldElsewhere: () => false,
       candidateCarIds: ['carA', 'carB'],
       votesFor: (carId) => (carId === 'carA' ? 3 : 0),
@@ -414,6 +430,7 @@ describe('decideLinkForCharger', () => {
     // A second household car must never inherit the first car's history just
     // because it is behind on votes.
     expect(decideLinkForCharger({
+      isAway: () => false,
       isHeldElsewhere: () => false,
       candidateCarIds: ['carA', 'carB'],
       votesFor: (carId) => (carId === 'carA' ? 9 : 1),
@@ -422,6 +439,7 @@ describe('decideLinkForCharger', () => {
 
   it('refuses the prior below the vote threshold', () => {
     expect(decideLinkForCharger({
+      isAway: () => false,
       isHeldElsewhere: () => false,
       candidateCarIds: ['carA'],
       votesFor: () => 1,
@@ -431,20 +449,44 @@ describe('decideLinkForCharger', () => {
   it('weighs no car another plugged-in charger holds, as a pick or as a rival', () => {
     expect(decideLinkForCharger({
       candidateCarIds: ['carA'],
+      isAway: () => false,
       isHeldElsewhere: () => true,
       votesFor: () => 0,
     })).toEqual({ kind: 'refused', reason: 'car_linked_elsewhere' });
     expect(decideLinkForCharger({
       candidateCarIds: ['carA', 'carB'],
+      isAway: () => false,
       isHeldElsewhere: (carId) => carId === 'carB',
       votesFor: (carId) => (carId === 'carA' ? 3 : 1),
     })).toEqual({ kind: 'linked', resolution: { carId: 'carA', source: 'affinity_prior', votes: 3 } });
+  });
+
+  it('weighs no car its app places away, as a pick or as a rival', () => {
+    expect(decideLinkForCharger({
+      candidateCarIds: ['carA'],
+      isAway: () => true,
+      isHeldElsewhere: () => false,
+      votesFor: () => 5,
+    })).toEqual({ kind: 'refused', reason: 'car_away' });
+    expect(decideLinkForCharger({
+      candidateCarIds: ['carA', 'carB'],
+      isAway: (carId) => carId === 'carB',
+      isHeldElsewhere: () => false,
+      votesFor: (carId) => (carId === 'carA' ? 3 : 1),
+    })).toEqual({ kind: 'linked', resolution: { carId: 'carA', source: 'affinity_prior', votes: 3 } });
+    expect(decideLinkForCharger({
+      candidateCarIds: ['carA', 'carB'],
+      isAway: (carId) => carId === 'carB',
+      isHeldElsewhere: (carId) => carId === 'carA',
+      votesFor: () => 0,
+    })).toEqual({ kind: 'refused', reason: 'car_away' });
   });
 
   it('still links a live coincidence with a car held elsewhere', () => {
     expect(decideLinkForCharger({
       coincidentCarId: 'carA',
       candidateCarIds: ['carA'],
+      isAway: () => false,
       isHeldElsewhere: () => true,
       votesFor: () => 0,
     })).toEqual({ kind: 'linked', resolution: { carId: 'carA', source: 'coincidence', votes: 0 } });

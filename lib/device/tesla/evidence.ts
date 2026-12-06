@@ -2,18 +2,10 @@ import { teslaDriver } from './identity';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { toCapabilityTimestampMs } from '../managerControl';
 
-import { readCoordinates, type Coordinates } from '../deviceCoordinates';
+import { distanceM, HOME_RADIUS_M, readCoordinates, type Coordinates } from '../deviceCoordinates';
+import { resolvePresenceAt, type CarPresence } from '../carPresence';
 /** The hub's home coordinates; none until the first location read is accepted, so home authorization fails closed. */
 export type HomeLocation = { coordinates(): Coordinates | undefined };
-
-function distanceM(point: Coordinates, home: Coordinates): number {
-  const radians = Math.PI / 180;
-  const a = Math.sin((point.latitude - home.latitude) * radians / 2) ** 2
-    + Math.cos(point.latitude * radians) * Math.cos(home.latitude * radians)
-    * Math.sin((point.longitude - home.longitude) * radians / 2) ** 2;
-  const boundedA = Math.min(1, Math.max(0, a));
-  return 6_371_000 * 2 * Math.atan2(Math.sqrt(boundedA), Math.sqrt(1 - boundedA));
-}
 
 /** The check that kept a Tesla battery out of a home charging session, for the log and nothing else. */
 export type TeslaHomeCheck =
@@ -33,8 +25,6 @@ export type TeslaHomeEvidence =
   | { kind: 'home_without_location' }
   | { kind: 'failed'; check: TeslaHomeCheck }
   | { kind: 'too_far'; distanceFromHomeM: number };
-
-const MAX_HOME_DISTANCE_M = 100;
 
 function failed(check: TeslaHomeCheck): TeslaHomeEvidence {
   return { kind: 'failed', check };
@@ -95,7 +85,7 @@ function locationEvidence(location: HomeyDeviceLike, home: HomeLocation): TeslaH
   const homePoint = home.coordinates();
   if (!homePoint) return failed('no_home_coordinates');
   const distance = distanceM(point, homePoint);
-  if (distance > MAX_HOME_DISTANCE_M) return { kind: 'too_far', distanceFromHomeM: Math.round(distance) };
+  if (distance > HOME_RADIUS_M) return { kind: 'too_far', distanceFromHomeM: Math.round(distance) };
   const latitudeAt = toCapabilityTimestampMs(latitude?.lastUpdated);
   const longitudeAt = toCapabilityTimestampMs(longitude?.lastUpdated);
   if (latitudeAt === undefined || longitudeAt === undefined) return failed('coordinates_undated');
@@ -147,4 +137,23 @@ export function lacksTeslaLocationDevice(battery: HomeyDeviceLike, devices: read
   const vehicleId = battery.data?.id;
   if (!vehicleId) return false;
   return soleCompanion(devices.filter((device) => device.data?.id === vehicleId), 'location') === 'none';
+}
+
+/**
+ * Where the vehicle of `car` is, from its sole Location & navigation device; unknown without one,
+ * while it is unavailable, without coordinates or without the hub's location.
+ */
+export function resolveTeslaCarPresence(
+  car: HomeyDeviceLike,
+  devices: readonly HomeyDeviceLike[],
+  home: HomeLocation,
+): CarPresence | undefined {
+  const vehicleId = car.data?.id;
+  if (!vehicleId || teslaDriver(car) === undefined) return undefined;
+  const location = soleCompanion(devices.filter((device) => device.data?.id === vehicleId), 'location');
+  if (typeof location === 'string' || location.available === false) return undefined;
+  const caps = location.capabilitiesObj;
+  const point = readCoordinates(caps?.measure_location_latitude?.value, caps?.measure_location_longitude?.value);
+  const homePoint = home.coordinates();
+  return point && homePoint ? resolvePresenceAt(point, homePoint) : undefined;
 }

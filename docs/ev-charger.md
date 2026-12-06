@@ -117,14 +117,23 @@ PELS matches a car as soon as its plug-in report arrives, even when the car's ap
 reports up to 20 minutes after the charger. If another car or charger reports within
 the next 20 minutes and could match too, PELS drops that match and leaves the car
 unmatched. Selecting a car does not force a match. A car whose plug-in report arrives
-more than 20 minutes after the charger's is never matched automatically, even if it
-is the only car selected, because it could have plugged in anywhere in that time.
+more than 20 minutes after the charger's is never matched by its timing, even if it
+is the only car selected, because it could have plugged in anywhere in that time; only
+its location can match it then.
 After those 20 minutes the charger's card says **Could not identify the connected
 car**; use **Confirm connected car** in the charger's **Car** section to match it by
 hand. When every selected car reports unplugged, the card asks for this straight away,
 since no match can come until a car reports its plug-in. In both cases the card offers
 **Confirm car**, which opens the charger's **Car** section, even while another reason
 holds the card.
+
+When a car's app says where the car is, PELS uses that too. Tesla Car & Energy (through
+the car's Location & navigation device), Tessie, Polestar, Audi, Hyundai, Kia, Volvo Cars
+and Škoda do. A position within 100 m of your Homey's location is home. A car away from
+home is never matched to your chargers, and a match PELS made ends when the car leaves
+home; a car you confirmed stays matched. When plug-in timing cannot tell which car is on a
+charger, PELS matches the one plugged-in car that is at home, as long as every other
+plugged-in car reports that it is away and no other charger is waiting for a car.
 
 While any car is selected, PELS ignores the battery-reporting Flow, even before a match is available. It does not provide a fallback reading. Clear the car selection to return to the Flow.
 **Setup & recommendations** flags an enabled **Report battery level for charger** action for a charger with a selected car, so the ignored action can be removed or its Flow disabled when it is no longer needed. If no selected car has been matched to that charger yet, it instead suggests clearing the car selection so the Flow keeps working until the car shows as matched.

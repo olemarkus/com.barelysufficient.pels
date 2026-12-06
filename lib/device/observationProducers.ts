@@ -24,6 +24,7 @@ import {
     createEvCarLinkProducer,
     type ChargerViewInput,
 } from './evCarLinkWiring';
+import type { CarLocationSource } from './evCarLinkLocation';
 
 export type ObservationProducers = {
     temperature: TemperatureAdjustmentObserver;
@@ -63,6 +64,8 @@ export const createObservationProducers = (
     onAssociationEnded: EvCarLinkProducerDeps['onAssociationEnded'],
     /** The cars the owner selected for a charger (`DeviceControlSettings`). */
     getSelectedCarIds: (chargerId: string) => readonly string[],
+    /** The hub's position and the integration companions that place a car (`ChargingCurrentControl`). */
+    carLocation: CarLocationSource,
 ): ObservationProducers => {
     // Gated: battery and solar re-report the SAME value on every fetch (~1/min),
     // so an unchanged repeat carries nothing. The gate wraps them here rather
@@ -88,6 +91,7 @@ export const createObservationProducers = (
         onAssociatedCarStateOfCharge,
         onAssociationEnded,
         getSelectedCarIds,
+        carLocation,
     ),
     carLinkEvents,
     });

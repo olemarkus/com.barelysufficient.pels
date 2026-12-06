@@ -1,6 +1,8 @@
 import { SteppedLoadTransportError } from '../ports/steppedLoadWrite';
 import { DeviceAdapterSessions, getDeviceAdapter } from './deviceAdapterRegistry';
 import { HubHomeLocation } from './hubHomeLocation';
+import type { Coordinates } from './deviceCoordinates';
+import type { CarPresence } from './carPresence';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { ChargingCurrentRead, ChargingCurrentSetup } from '../../packages/contracts/src/chargingControl';
 import type { ChargingInstallation } from '../../packages/contracts/src/types';
@@ -124,6 +126,8 @@ export class ChargingCurrentControl {
 
   /** Read before the first snapshot, so a home session can start on the first observation. */
   refreshHomeLocation(): Promise<void> { return this.homeLocation.refreshIfDue(); }
+  homeCoordinates(): Coordinates | undefined { return this.homeLocation.coordinates(); }
+  companionCarPresence(carDeviceId: string): CarPresence | undefined { return this.sessions.carPresence(carDeviceId); }
 
   synchronizeTrust(): boolean {
     const trust = this.readTrust();

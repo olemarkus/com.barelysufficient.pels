@@ -80,11 +80,11 @@ const describeContestRound = (name: string, setting: unknown, commanded: unknown
 
 /**
  * Unmatched reasons (`EvLinkUnmatchedReason`) that mean every car this charger
- * could have is at another charger: a car without a Homey app is on this one,
- * which no report can help identify.
+ * could have is at another charger or away from home: a car without a Homey app
+ * is on this one, which no report can help identify.
  */
 const CAR_AT_ANOTHER_CHARGER: ReadonlySet<string> = new Set([
-  'car_linked_elsewhere', 'explained_at_another_charger',
+  'car_linked_elsewhere', 'explained_at_another_charger', 'car_away',
 ]);
 
 /**

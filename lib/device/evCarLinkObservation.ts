@@ -19,6 +19,7 @@ import {
     type ConfiguredCarChargeLimit,
 } from './carChargeLimit';
 import { isEvCarDeviceClass } from './evCarDeviceClass';
+import { applyCarLocationReport, mergeCarLocation, readCarLocation, type CarLocation } from './evCarLinkLocation';
 import { isEvChargingState } from '../../packages/shared-domain/src/evPlugState';
 import { toCapabilityTimestampMs } from './managerControl';
 import { normalizeStateOfChargePercent } from './transport/stateOfCharge';
@@ -44,6 +45,8 @@ export type CarObservation = {
     socPct?: number;
     socAtMs: number;
     configuredLimit?: ConfiguredCarChargeLimit;
+    /** What the car's app has reported about where it is (`evCarLinkLocation.ts`). */
+    location: CarLocation;
 };
 
 export type CarReading = {
@@ -56,6 +59,7 @@ export type CarReading = {
     socPct: number | undefined;
     socAtMs: number;
     configuredLimit?: ConfiguredCarChargeLimit;
+    location: CarLocation;
 };
 
 /**
@@ -147,6 +151,9 @@ export const readCarDevice = (device: HomeyDeviceLike, arrivedAtMs: number): Car
             socPct: normalizeStateOfChargePercent(socCapability?.value),
             socAtMs: resolveObservedAtMs(socCapability?.lastUpdated, arrivedAtMs),
             ...(configuredLimit && { configuredLimit }),
+            location: readCarLocation(device.capabilitiesObj, (capability) => (
+                resolveObservedAtMs(capability.lastUpdated, arrivedAtMs)
+            )),
         },
     };
 };
@@ -188,6 +195,7 @@ export const mergeCarObservation = (
         ...(charge.value === undefined ? {} : { socPct: charge.value }),
         socAtMs: charge.atMs,
         ...(configuredLimit && { configuredLimit }),
+        location: mergeCarLocation(previous?.location, reading.location),
     };
 };
 
@@ -249,5 +257,6 @@ export const applyCarCapability = (
         if (atMs < previous.socAtMs || socPct === previous.socPct) return null;
         return { ...previous, socPct, socAtMs: atMs };
     }
-    return null;
+    const location = applyCarLocationReport(previous.location, capabilityId, value, atMs);
+    return location && { ...previous, location };
 };
