@@ -34,6 +34,7 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
   isWaitingForCarAssociation: (deviceId: string) => boolean;
   getTargetPowerControlClaim: (deviceId: string) => 'needed' | 'refused' | undefined;
   isTargetPowerControlRefused: (deviceId: string) => boolean;
+  isLastResortAvailable: (deviceId: string) => boolean;
   chargingCurrentControl: DeviceTransport['chargingCurrentControl'];
   dispatchObservedStateForDevice: (deviceId: string, capabilityId?: string) => void;
   isFlowBackedCapability: (deviceId: string, capabilityId: string) => boolean;
@@ -52,6 +53,7 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
     isWaitingForCarAssociation: () => false,
     getTargetPowerControlClaim: () => undefined,
     isTargetPowerControlRefused: () => false,
+    isLastResortAvailable: () => false,
     chargingCurrentControl: partialDouble<DeviceTransport['chargingCurrentControl']>({
       unusedBuiltInControl: () => 'none',
     }),

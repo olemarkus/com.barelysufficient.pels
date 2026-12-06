@@ -26,6 +26,7 @@ const device = () => {
     getDeviceControlAdapter: () => undefined,
     getUnusedBuiltInControl: () => 'none' as const,
     isTargetPowerControlRefused: () => false,
+    isLastResortAvailable: () => false,
     getHomeBatteryCard: () => ({ kind: 'none' }),
   });
 };

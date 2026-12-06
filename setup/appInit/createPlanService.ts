@@ -67,6 +67,7 @@ export function createPlanService(
       deviceId, deviceManager.getSnapshotByDeviceId(deviceId),
     ),
     isTargetPowerControlRefused: (deviceId) => deviceManager.isTargetPowerControlRefused(deviceId),
+    isLastResortAvailable: (deviceId) => deviceManager.isLastResortAvailable(deviceId),
     getHomeBatteryCard: (deviceId) => readHomeBatteryCard(
       deviceManager.getSnapshotByDeviceId(deviceId),
       ctx.observer.getObservedRecord(deviceId),

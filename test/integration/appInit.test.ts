@@ -196,6 +196,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       isWaitingForCarAssociation: () => false,
       getTargetPowerControlClaim: () => undefined,
       isTargetPowerControlRefused: () => false,
+      isLastResortAvailable: () => false,
       getSnapshot: () => serviceCtx.latestTargetSnapshot,
     } as unknown as AppContext['deviceManager'];
     const service = createPlanService(serviceCtx, buildMainHomeScopeForTest(serviceCtx, () => false), planEngine);

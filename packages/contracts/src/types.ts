@@ -175,19 +175,20 @@ export type EvChargeTargetSetting = EvChargeTargetConfig | {
 export type EvChargeTargetSettings = Record<string, EvChargeTargetSetting>;
 
 /**
- * Who wrote a "Power when running" figure: the device page (`settings`) or the
- * "Set expected power" Flow card (`flow`). A figure stored before the field
- * existed reads as `settings`.
+ * Who wrote an expected-power figure: the retired device-page "Power when
+ * running" field (`settings`) or the legacy "Set expected power" Flow card
+ * (`flow`). A figure stored before the origin existed reads as `settings`.
+ * Only Flow figures are planned with (`notes/device-power-sources.md`).
  */
 export type ExpectedPowerOverrideOrigin = 'settings' | 'flow';
 
 /**
- * One device's manual "Power when running" figure — the top rung of the
+ * One device's expected-power figure. A Flow-set one is the top rung of the
  * expected-power ladder (`lib/device/devicePowerEstimate.ts`).
  *
- * `kw`, while both writers take WATTS from the user (the `set_expected_power_usage`
- * Flow card's `power_w` arg and the device page's field); the conversion belongs
- * at each writer, so the persisted record stays in the runtime's own unit.
+ * `kw`, while the writer takes WATTS from the user (the `set_expected_power_usage`
+ * Flow card's `power_w` arg); the conversion belongs at the writer, so the
+ * persisted record stays in the runtime's own unit.
  * `ts` is when it was set — stored for the record's own bookkeeping, never
  * surfaced: the owner is told which source is answering NOW, not its history.
  */

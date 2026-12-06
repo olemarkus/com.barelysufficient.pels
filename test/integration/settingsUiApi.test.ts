@@ -51,6 +51,7 @@ describe('settingsUiApi', () => {
     getDeviceControlAdapter: () => undefined,
     getUnusedBuiltInControl: () => 'none' as const,
     isTargetPowerControlRefused: () => false,
+    isLastResortAvailable: () => false,
     getHomeBatteryCard: () => ({ kind: 'none' } as const),
   });
   const defaultPlanSnapshot = overviewFixture(buildPlanDevice({ id: 'dev-1', name: 'Heater' }));

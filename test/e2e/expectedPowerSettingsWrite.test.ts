@@ -4,12 +4,13 @@ import { createApp, cleanupApps } from '../utils/appTestUtils';
 import api from '../../api';
 
 /**
- * The settings-UI "Power when running" field writes the same persisted record
- * the `set_expected_power_usage` Flow card writes — but through the settings
- * key, not through the app object. The runtime resolves expected power from an
- * IN-MEMORY map that used to be read only at boot, so these drive the real
- * `settings.set` seam and assert the resolved figure on the live snapshot: what
- * the owner typed has to take effect on a running app, not on the next restart.
+ * The persisted record the `set_expected_power_usage` Flow card writes can also
+ * change through the settings key, not through the app object. The runtime
+ * resolves expected power from an IN-MEMORY map that used to be read only at
+ * boot, so these drive the real `settings.set` seam and assert the resolved
+ * figure on the live snapshot: a change takes effect on a running app, not on
+ * the next restart. Only a Flow's figure counts; a figure typed in the settings
+ * UI (origin `settings`, or no origin) is no longer a power source.
  */
 describe('Expected power written through the settings key', () => {
   const readExpectedPowerKw = (app: unknown, deviceId: string): number | undefined => {
@@ -46,22 +47,26 @@ describe('Expected power written through the settings key', () => {
     vi.clearAllTimers();
   });
 
-  it('resolves the new figure without a restart', async () => {
+  it('resolves a new Flow figure without a restart, and ignores a typed one', async () => {
     const app = await startApp();
 
     mockHomeyInstance.settings.set(DEVICE_EXPECTED_POWER_OVERRIDES, {
-      'dev-1': { kw: 2.4, ts: Date.now() },
+      'dev-1': { kw: 2.4, ts: Date.now(), origin: 'settings' },
     });
+    await vi.waitFor(() => expect(app.expectedPowerKwOverrides['dev-1']?.kw).toBeCloseTo(2.4));
+    expect(readExpectedPowerKw(app, 'dev-1')).toBeCloseTo(1);
 
+    mockHomeyInstance.settings.set(DEVICE_EXPECTED_POWER_OVERRIDES, {
+      'dev-1': { kw: 2.4, ts: Date.now(), origin: 'flow' },
+    });
     await vi.waitFor(() => expect(readExpectedPowerKw(app, 'dev-1')).toBeCloseTo(2.4));
-    expect(app.expectedPowerKwOverrides['dev-1']?.kw).toBeCloseTo(2.4);
   });
 
   it('returns to the automatic figure when the entry is cleared', async () => {
     const app = await startApp();
 
     mockHomeyInstance.settings.set(DEVICE_EXPECTED_POWER_OVERRIDES, {
-      'dev-1': { kw: 2.4, ts: Date.now() },
+      'dev-1': { kw: 2.4, ts: Date.now(), origin: 'flow' },
     });
     await vi.waitFor(() => expect(readExpectedPowerKw(app, 'dev-1')).toBeCloseTo(2.4));
 
@@ -120,11 +125,11 @@ describe('Expected power written through the settings key', () => {
     const app = await startApp();
 
     mockHomeyInstance.settings.set(DEVICE_EXPECTED_POWER_OVERRIDES, {
-      'dev-1': { kw: 2.4, ts: Date.now() },
+      'dev-1': { kw: 2.4, ts: Date.now(), origin: 'flow' },
     });
     await vi.waitFor(() => expect(readExpectedPowerKw(app, 'dev-1')).toBeCloseTo(2.4));
 
-    // Not an empty answer — an unreadable one. The owner's figure survives, and
+    // Not an empty answer — an unreadable one. The Flow's figure survives, and
     // nothing is written back over the persisted record.
     mockHomeyInstance.settings.set(DEVICE_EXPECTED_POWER_OVERRIDES, 'not-a-record');
 

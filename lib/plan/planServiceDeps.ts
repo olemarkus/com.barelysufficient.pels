@@ -133,6 +133,11 @@ export type PlanServiceDeps = {
    * (`lib/device/targetPowerControlClaims.ts`). Presentation only.
    */
   isTargetPowerControlRefused: (deviceId: string) => boolean;
+  /**
+   * Whether the device's setup offers last resort, so its card asks for a
+   * Maximum power rather than a Homey Energy figure. Presentation only.
+   */
+  isLastResortAvailable: (deviceId: string) => boolean;
   // Producer `deviceType` map for the settings-UI control-mode card selection
   // (the planner no longer carries `controlModel`). Built once per serialize from
   /** Confirmed producer profile for UI; excludes any planner-only probe rung. */

@@ -52,6 +52,7 @@ export type SettingsOverviewReadModelDeps = Pick<PlanServiceDeps,
   | 'homeId' | 'observed' | 'getAssociatedCarChargingState' | 'getCarIdentificationState'
   | 'getCarAssociationCarIds'
   | 'getHomeBatteryCard' | 'getDeviceControlAdapter' | 'getUnusedBuiltInControl' | 'isTargetPowerControlRefused'
+  | 'isLastResortAvailable'
   | 'hasStandingCommandGrant'
   | 'isCapacityControlEnabled'
   | 'getDevicePowerSetupRequirement'
