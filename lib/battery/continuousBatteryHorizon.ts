@@ -56,13 +56,7 @@ export function createContinuousBatteryPlanSource(
 ): ContinuousBatteryPlanSource {
   return {
     getNowMs: () => sources.getNowMs(),
-    readPriceOnly: (deviceId, config) => {
-      const generation = sources.priceOnly?.generation();
-      if (generation == null || !sources.priceOnly) return null;
-      return planPriceOnlyBattery({ deviceId, config, generation, now: sources.getNowMs(),
-        timeZone: sources.priceOnly.timeZone(), devices: sources.getDevices(), owner: sources.getControl(),
-        prices: sources.getPriceTimeline() });
-    },
+    readPriceOnly: (deviceId, config, nowMs) => planPriceOnlyBattery(sources, deviceId, config, nowMs),
     isStoredEnergyExportUnsupported: (deviceId) => sources.getControl().isStoredEnergyExportUnsupported(deviceId),
     // The mode catalog's order has unique ranks, so it needs no tiebreak.
     orderByPriority: (deviceIds) => {
