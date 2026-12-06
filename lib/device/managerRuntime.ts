@@ -24,6 +24,8 @@ import {
   MIN_PEAK_LEARNING_KW,
   learnedPeakForSource,
   nextLearnedPeak,
+  isSupersededPeakReading,
+  type PeakReadings,
   recordPeakReading,
   resolveLearnedPeakKw,
   resolvePeakLevelKw,
@@ -88,6 +90,18 @@ const retireExpiredPeak = (
   return true;
 };
 
+/** The device's readings with this one counted, or `null` for a reading older than its latest. */
+function recordReading(reading: LastKnownPowerReading & { measuredKw: number }): PeakReadings | null {
+  const { state } = reading;
+  const previousReadings = state.peakReadings.get(reading.deviceId)?.readings;
+  if (isSupersededPeakReading(previousReadings, reading.measuredKw, reading.observedAtMs)) return null;
+  const readings = recordPeakReading(previousReadings, reading.measuredKw, reading.observedAtMs);
+  if (readings !== previousReadings) {
+    state.peakReadings.set(reading.deviceId, { sourceDeviceId: reading.sourceDeviceId, readings });
+  }
+  return readings;
+}
+
 /** A new binding starts a new window, even while that meter has no reading. */
 const resetLearningForSource = (state: PeakLearningState, deviceId: string, sourceDeviceId: string): boolean => {
   const window = state.peakReadings.get(deviceId);
@@ -105,13 +119,15 @@ const resetLearningForSource = (state: PeakLearningState, deviceId: string, sour
 /* eslint-enable functional/immutable-data */
 
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function updateLastKnownPower(params: {
+export type LastKnownPowerReading = {
   state: PeakLearningState & {
     lastPeakPowerLogByDevice?: Map<string, { signature: string; emittedAt: number }>;
   };
   deviceId: string;
   sourceDeviceId: string;
   measuredKw: number | undefined;
+  /** When the reading itself was observed; a reading older than the latest one is ignored. */
+  observedAtMs?: number;
   deviceLabel: string;
   nowMs: number;
   /**
@@ -123,7 +139,9 @@ export function updateLastKnownPower(params: {
    * would otherwise expire in the store while memory said it was fresh.
    */
   onPeakChanged?: () => void;
-}): void {
+};
+
+export function updateLastKnownPower(params: LastKnownPowerReading): void {
   const {
     state,
     deviceId,
@@ -137,9 +155,8 @@ export function updateLastKnownPower(params: {
     || retireExpiredPeak(state, deviceId, sourceDeviceId, nowMs)) onPeakChanged?.();
   if (measuredKw === undefined) return;
   const previous = learnedPeakForSource(state.lastKnownPowerKw[deviceId], deviceId, sourceDeviceId);
-  const previousReadings = state.peakReadings.get(deviceId)?.readings;
-  const readings = recordPeakReading(previousReadings, measuredKw);
-  if (readings !== previousReadings) state.peakReadings.set(deviceId, { sourceDeviceId, readings });
+  const readings = recordReading({ ...params, measuredKw });
+  if (readings === null) return;
   // Gated at the credibility floor: a standby trickle can rarely displace an
   // established peak, but it could establish the first one, and a device whose
   // only draw so far is 3 W would carry a 3 W expectation into the restore axis.

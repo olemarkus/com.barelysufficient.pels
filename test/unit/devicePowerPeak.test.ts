@@ -291,3 +291,17 @@ describe('mergeLegacyLearnedPeaks', () => {
     )).toEqual({ aged: { kw: 0.5, observedAtMs: NOW } });
   });
 });
+
+describe('recordPeakReading with observation times', () => {
+  it('drops a changed reading observed before the latest one', () => {
+    const live = recordPeakReading(recordPeakReading(undefined, 20, 1_000), 2, 5_000);
+    expect(recordPeakReading(live, 20, 1_000)).toBe(live);
+    expect(live.samplesKw).toEqual([20, 2]);
+  });
+
+  it('keeps an equal reading with an older stamp, so a steady device stays current', () => {
+    const live = recordPeakReading(undefined, 2, 5_000);
+    expect(recordPeakReading(live, 2, 1_000)).toBe(live);
+    expect(recordPeakReading(live, 3, 6_000)).toEqual({ lastKw: 3, samplesKw: [2, 3], lastObservedAtMs: 6_000 });
+  });
+});

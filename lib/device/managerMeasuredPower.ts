@@ -40,6 +40,7 @@ export function resolveMeasuredPowerKw(params: {
     deviceId,
     sourceDeviceId,
     measuredKw: measuredPower.measuredPowerKw,
+    observedAtMs: measuredPower.observedAtMs,
     deviceLabel,
     // WHEN PELS READ IT, not the capability's `lastUpdated`: Homey reports on
     // change, so a steady device would otherwise have its peak expire.

@@ -318,6 +318,31 @@ describe('DeviceTransport', () => {
         expect(lastKnownPowerKw).toMatchObject({ charger: { kw: 11, sourceDeviceId: 'charger' } });
     });
 
+    it('does not count a full read older than a live report as a new reading', async () => {
+        const lastKnownPowerKw = {};
+        deviceManager = createTestDeviceTransport(homeyMock, loggerMock, {
+            settings: { isManaged: (id) => id === 'heater', isControllable: (id) => id === 'heater' },
+        }, { lastKnownPowerKw });
+        // One 20 kW spike, dated a minute ago; every full read returns it.
+        mockApiGet.mockResolvedValue({
+            heater: homeyDevice(
+                { id: 'heater', name: 'Heater', class: 'heater' },
+                { onoff: setable(true), measure_power: 20000 },
+                stampedNow(BASELINE_OFFSET_MS),
+            ),
+        });
+        const refresh = () => deviceManager.refreshSnapshot({ includeLivePower: false, meterDeviceIds: [] });
+        await deviceManager.init();
+        await refresh();
+        // Newer live reports of the real draw, each followed by a read that was sent before it.
+        for (const watts of [2000, 2100, 2000, 2100]) {
+            await emitCapability('heater', 'measure_power', watts);
+            await refresh();
+        }
+        expect(deviceManager.getSnapshotByDeviceId('heater')?.expectedPowerKw).not.toBe(20);
+        expect(lastKnownPowerKw).not.toMatchObject({ heater: { kw: 20 } });
+    });
+
     describe('init', () => {
         it('marks SDK ready and logs initialization when checks pass', async () => {
             await deviceManager.init();
