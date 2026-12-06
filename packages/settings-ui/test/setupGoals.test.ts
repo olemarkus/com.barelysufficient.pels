@@ -29,6 +29,7 @@ type Loaded = Awaited<ReturnType<typeof load>>;
 type Device = Loaded['state']['latestDevices'][number];
 
 const respondToPrices = (facts: Pick<Loaded['facts'], 'publishSetupPrices'>, respond: boolean) => facts.publishSetupPrices({
+  priceTimeline: { state: 'unavailable', reason: 'no_prices' },
   respondToPrices: respond,
   budgetShapesByPrice: false,
   status: { state: 'complete', summary: 'Homey Energy' },
@@ -273,6 +274,7 @@ describe('Choose what PELS does', () => {
         dryRun: true, periodMinutes: 60, followMonthPeak: false,
       });
       facts.publishSetupPrices({
+        priceTimeline: { state: 'unavailable', reason: 'no_prices' },
         respondToPrices: true, budgetShapesByPrice: false,
         status: { state: 'open', summary: 'Choose your Norway price settings.' },
       });
@@ -305,6 +307,7 @@ describe('Choose what PELS does', () => {
         dryRun: true, periodMinutes: 60, followMonthPeak: false,
       });
       facts.publishSetupPrices({
+        priceTimeline: { state: 'unavailable', reason: 'no_prices' },
         respondToPrices: true, budgetShapesByPrice: false,
         status: { state: 'open', summary: 'Choose your Norway price settings.' },
       });
@@ -343,6 +346,7 @@ describe('Choose what PELS does', () => {
         dryRun: true, periodMinutes: 60, followMonthPeak: false,
       });
       facts.publishSetupPrices({
+        priceTimeline: { state: 'unavailable', reason: 'no_prices' },
         respondToPrices: true, budgetShapesByPrice: false,
         status: { state: 'open', summary: 'Choose your Norway price settings.' },
       });

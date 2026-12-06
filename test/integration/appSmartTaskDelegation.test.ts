@@ -14,7 +14,8 @@ import { createInertEnergyDelivery, noReservationSuppression } from '../helpers/
  * dependencies in the invariant tests, are stubbed; the app instance and both
  * collaborators are real.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetMockHomey } from '../mocks/homey';
 
 import type {
   DeferredObjectiveActivePlansV2,
@@ -109,6 +110,8 @@ const buildAppWithRecorders = (options: {
   return app;
 };
 
+beforeEach(resetMockHomey);
+
 afterEach(async () => {
   await cleanupApps();
 });
@@ -167,6 +170,7 @@ describe('AppSmartTaskApi boot-window invariants', () => {
     priceCoordinator: {
       getPriceUnitLabel: () => 'NOK/kWh',
       getPriceOptimizationEnabled: () => true,
+      getNativeTaskPriceRevision: () => 'published',
     },
     dailyBudgetService: { getSnapshot: () => null },
     planService: { getPlanDevices: () => [], getStallEvidence: () => undefined,
@@ -220,6 +224,29 @@ describe('AppSmartTaskApi boot-window invariants', () => {
       targetTemperatureC: 65,
       deadlineAtMs: 5_000,
     })).toThrow(/DailyBudgetService must be initialized/);
+  });
+
+  it('previews a prices-only home before the daily budget service exists', () => {
+    const app = wirePreviewDependencies(buildAppWithRecorders());
+    app.homey.settings.set('main_power_control_mode', { mode: 'price_only', generation: 1 });
+    Object.assign(app, { dailyBudgetService: undefined });
+    const estimate = app.previewDeferredObjectivePlan(DEVICE_ID, {
+      kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: Date.now() + 5_000,
+    });
+    expect(estimate).toMatchObject({ status: 'unavailable', unavailableReason: 'missing_device' });
+  });
+
+  it('returns settings unavailable for an unreadable mode with an otherwise readable objective store', () => {
+    const app = wirePreviewDependencies(buildAppWithRecorders());
+    app.homey.settings.set('main_power_control_mode', { mode: 'price_only' });
+    const candidate = {
+      kind: 'temperature' as const, enforcement: 'soft' as const,
+      targetTemperatureC: 65, deadlineAtMs: Date.now() + 5_000,
+    };
+    expect(app.previewDeferredObjectivePlan(DEVICE_ID, candidate)).toMatchObject({
+      status: 'unavailable', unavailableReason: 'settings_unavailable',
+    });
+    expect(app.createNewDeferredObjective(DEVICE_ID, candidate)).toEqual({ ok: false, reason: 'unavailable' });
   });
 
   it('does not run settings migration or write markers while previewing', () => {

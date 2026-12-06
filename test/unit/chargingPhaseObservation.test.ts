@@ -3,7 +3,7 @@ import { confirmsChargingPhases, isChargingPhaseFloor } from '../../lib/charging
 import type { ChargingPhaseDevice } from '../../lib/ports/chargingPhases';
 
 const device = (watts: readonly [number, number, number], totalW: number): ChargingPhaseDevice => ({
-  deviceId: 'charger', available: true, connected: true, managed: true, controlEnabled: true,
+  deviceId: 'charger', available: true, connected: true, managed: true, controlEnabled: true, releaseCanRestartSession: true,
   forceSinglePhase: false, forceSinglePhaseObservedAtMs: 1000,
   currentLimitA: 6, minimumCurrentA: 6, maximumCurrentA: 16, configuredPhases: 3, planningPhases: 3, drawingPhases: 3,
   powers: [{ watts: watts[0], observedAtMs: 1000 }, { watts: watts[1], observedAtMs: 1000 },

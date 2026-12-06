@@ -1,3 +1,4 @@
+import type { PriceTimelineRead } from '../../contracts/src/priceTimeline.ts';
 import { uiDeviceFixture } from './helpers/deviceStatusFixture.ts';
 import { DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG } from '../../shared-domain/src/settings/continuousBatteryPlan.ts';
 import type { CapacityScalarSettings } from '../../contracts/src/capacitySettings.ts';
@@ -6,7 +7,13 @@ import type { CapacityScalarSettings } from '../../contracts/src/capacitySetting
 // (and the `state` it reads) rather than inheriting the last test's.
 // Prices nothing uses: the Prices step stays out of these tests unless one
 // publishes otherwise.
+const nativePrices = (...starts: number[]): PriceTimelineRead => ({
+  state: 'ready', priceUnit: 'SEK', hasExportPrice: false, lines: { average: 1, cheapAtOrBelow: 0.7, expensiveFrom: 1.3 },
+  periods: starts.map(start => ({ startsAt: new Date(start).toISOString(), durationMinutes: 15, importPrice: 0.2, level: 'cheap' })),
+});
+
 const NO_PRICE_USE = {
+  priceTimeline: { state: 'unavailable', reason: 'no_prices' } as const,
   respondToPrices: false,
   budgetShapesByPrice: false,
   status: { state: 'complete' as const, summary: 'Flow' },
@@ -117,7 +124,7 @@ describe('setup path facts', () => {
 
     it('waits for the Smart Task roster before deciding whether Prices is required', async () => {
       const { facts, state } = await configuredHome();
-      facts.publishSetupPrices({ respondToPrices: true, budgetShapesByPrice: false, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, status: OPEN_NORWAY });
       state.deferredObjectiveSettingsReadState = 'loading';
       expect(facts.readSetupPath()).toEqual({ state: 'loading' });
       expect(facts.readSetupReview()).toBeNull();
@@ -136,7 +143,7 @@ describe('setup path facts', () => {
 
     it('asks for prices once a managed device responds to them', async () => {
       const { facts, state } = await configuredHome();
-      facts.publishSetupPrices({ respondToPrices: true, budgetShapesByPrice: false, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, status: OPEN_NORWAY });
       expect(facts.readSetupPath()).toEqual({ state: 'complete' });
 
       state.priceOptimizationSettings = { heater: { ...defaultPriceOptimizationConfig, enabled: true } };
@@ -154,11 +161,11 @@ describe('setup path facts', () => {
       state.deferredObjectiveSettings = {
         objectivesByDeviceId: { heater: { enabled: true, deadlineAtMs: Date.now() + 3_600_000 } },
       } as unknown as typeof state.deferredObjectiveSettings;
-      facts.publishSetupPrices({ respondToPrices: true, budgetShapesByPrice: false, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, status: OPEN_NORWAY });
       expect(pricesStep(facts)?.status).toBe('next');
 
       state.deferredObjectiveSettings = { objectivesByDeviceId: {} } as typeof state.deferredObjectiveSettings;
-      facts.publishSetupPrices({ respondToPrices: true, budgetShapesByPrice: true, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, budgetShapesByPrice: true, status: OPEN_NORWAY });
       expect(pricesStep(facts)?.status).toBe('next');
     });
 
@@ -169,7 +176,7 @@ describe('setup path facts', () => {
       } as unknown as typeof state.deferredObjectiveSettings;
       state.latestDevices = [{ id: 'heater', deviceType: 'onoff' }] as typeof state.latestDevices;
       state.priceOptimizationSettings = { heater: { ...defaultPriceOptimizationConfig, enabled: true } };
-      facts.publishSetupPrices({ respondToPrices: true, budgetShapesByPrice: false, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, status: OPEN_NORWAY });
 
       expect(facts.readSetupPath()).toEqual({ state: 'complete' });
     });
@@ -177,7 +184,7 @@ describe('setup path facts', () => {
     it.each(['external', 'update_mode'] as const)('does not require prices for a saved offset while temperature policy is %s', async (policy) => {
       const { facts, state } = await configuredHome();
       state.priceOptimizationSettings = { heater: { ...defaultPriceOptimizationConfig, enabled: true } };
-      facts.publishSetupPrices({ respondToPrices: true, budgetShapesByPrice: false, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, status: OPEN_NORWAY });
       expect(pricesStep(facts)?.status).toBe('next');
 
       state.temperatureControlModes = { heater: policy };
@@ -189,7 +196,7 @@ describe('setup path facts', () => {
       // Every price behaviour waits on it, so with it off nothing uses prices.
       const { facts, state } = await configuredHome();
       state.priceOptimizationSettings = { heater: { ...defaultPriceOptimizationConfig, enabled: true } };
-      facts.publishSetupPrices({ respondToPrices: false, budgetShapesByPrice: true, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, budgetShapesByPrice: true, status: OPEN_NORWAY });
 
       expect(facts.readSetupPath()).toEqual({ state: 'complete' });
     });
@@ -200,7 +207,7 @@ describe('setup path facts', () => {
       state.managedMap = {};
       state.controllableMap = {};
       state.batteryControl = { status: 'resolved', devices: {} };
-      facts.publishSetupPrices({ respondToPrices: false, budgetShapesByPrice: false, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, status: OPEN_NORWAY });
       expect(facts.readSetupPath()).toEqual({ state: 'complete' });
 
       const plan = { ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, enabled: true };
@@ -209,12 +216,13 @@ describe('setup path facts', () => {
       expect(facts.readSetupReview()?.steps.find((step) => step.id === 'prices')?.status).toBe('next');
 
       facts.publishSetupPrices({
+        ...NO_PRICE_USE,
         respondToPrices: false, budgetShapesByPrice: false,
         status: { state: 'complete', summary: 'Norway · ARVA AS · NO4 · Norgespris' },
       });
       expect(facts.readSetupPath()).toEqual({ state: 'complete' });
 
-      facts.publishSetupPrices({ respondToPrices: false, budgetShapesByPrice: false, status: OPEN_NORWAY });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, status: OPEN_NORWAY });
       facts.publishSetupBatteryPlans({ battery: { ...plan, enabled: false } });
       expect(facts.readSetupPath()).toEqual({ state: 'complete' });
       facts.publishSetupBatteryPlans({ removedBattery: plan });
@@ -238,6 +246,7 @@ describe('setup path facts', () => {
     it('is done once the owner has set prices up', async () => {
       const { facts } = await configuredHome();
       facts.publishSetupPrices({
+        ...NO_PRICE_USE,
         respondToPrices: true,
         budgetShapesByPrice: true,
         status: { state: 'complete', summary: 'Norway · ARVA AS · NO4 · Norgespris' },
@@ -311,7 +320,7 @@ describe('setup path facts', () => {
       state.latestDevices = [battery] as typeof state.latestDevices;
       state.batteryControl = { status: 'resolved', devices: {} };
       const now = Date.now();
-      facts.publishSetupPrices({ ...NO_PRICE_USE, currentPriceEndsAtMs: now + 900_000 });
+      facts.publishSetupPrices({ ...NO_PRICE_USE, priceTimeline: nativePrices(now) });
       const metered = { ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, enabled: true };
       facts.publishSetupBatteryPlans({ battery: metered });
       expect(facts.readSetupReview()?.steps[2].status).toBe('next');
@@ -656,6 +665,27 @@ describe('setup path facts', () => {
 });
 
 describe('setup for controls using electricity prices', () => {
+  it('keeps prices ready through adjacent native periods and reopens the step for a genuine gap', async () => {
+    const { facts, state } = await load();
+    const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
+    acceptOperatingMode({ mode: 'price_only', generation: 1 });
+    state.devicesLoaded = true;
+    const start = Date.UTC(2026, 11, 6, 8);
+    const periodMs = 15 * 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      facts.publishSetupPrices({ ...NO_PRICE_USE, priceTimeline: nativePrices(start, start + periodMs, start + 3 * periodMs) });
+      const prices = () => facts.readSetupReview()?.steps[0];
+      expect(prices()).toMatchObject({ id: 'prices', status: 'done' });
+      clock.mockReturnValue(start + periodMs);
+      expect(prices()).toMatchObject({ id: 'prices', status: 'done' });
+      clock.mockReturnValue(start + 2 * periodMs);
+      expect(prices()).toMatchObject({ id: 'prices', status: 'next', detail: 'Waiting for a price for the current period.' });
+      clock.mockReturnValue(start + 3 * periodMs);
+      expect(prices()).toMatchObject({ id: 'prices', status: 'done' });
+    } finally { clock.mockRestore(); }
+  });
+
   it('opens on prices before any meter reads, then requires a device job before activation', async () => {
     const { facts, state } = await loadUnpublished();
     const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
@@ -666,11 +696,11 @@ describe('setup for controls using electricity prices', () => {
       status: { state: 'open', summary: 'Choose a price source.' } });
     expect(facts.readSetupReview()?.steps.map(({ id, status }) => [id, status]))
       .toEqual([['prices', 'next'], ['devices', 'later'], ['goals', 'later']]);
-    facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, currentPriceEndsAtMs: Date.now() + 900_000 });
+    facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, priceTimeline: nativePrices(Date.now()) });
     state.latestDevices = [{ id: 'heater', targets: [{ id: 'target_temperature', value: 20 }] }] as typeof state.latestDevices;
     state.managedMap = { heater: true };
     expect(facts.readSetupReview()?.steps.find(({ status }) => status === 'next')?.id).toBe('goals');
-    facts.publishSetupPrices({ ...NO_PRICE_USE, currentPriceEndsAtMs: Date.now() - 1 });
+    facts.publishSetupPrices({ ...NO_PRICE_USE, priceTimeline: nativePrices(Date.now() - 900_000) });
     expect(facts.readSetupReview()?.steps[0]).toMatchObject({ id: 'prices', status: 'next' });
   });
 });
@@ -690,7 +720,7 @@ it('starts one confirmed price job and leaves unready devices waiting across per
   state.managedMap = { living: true, bedroom: true };
   state.priceOptimizationSettings = Object.fromEntries(['living', 'bedroom']
     .map(id => [id, { ...defaultPriceOptimizationConfig, enabled: true }]));
-  facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, currentPriceEndsAtMs: now + 900_000 });
+  facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, priceTimeline: nativePrices(now) });
   const row = { ...uiDeviceFixture(), id: 'living', available: true };
   const living = { ...row, priceOnlyJob: 'temperature' as const };
   const base = { plan: { generatedAtMs: now, meta: { operatingMode: 'price_only', generation: 1, powerIsMeasured: false },

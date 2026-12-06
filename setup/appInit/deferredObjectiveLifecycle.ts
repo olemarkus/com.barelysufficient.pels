@@ -1,4 +1,5 @@
 import { createPlanHistoryObservation } from '../../lib/objectives/deferredObjectives/planHistoryObservation';
+import { readMainDecisionMode } from '../../lib/app/mainControlMode';
 import type { AppContext } from '../../lib/app/appContext';
 import type { SmartTaskHomeScope } from '../../packages/contracts/src/smartTaskHomeScope';
 import {
@@ -22,7 +23,7 @@ import {
 import { resolveLifecycleFallbackRequest } from '../lifecycleFallbackRequest';
 import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
 import { projectLifecycleFallbackCommandState } from '../../lib/planInput/lifecycleFallbackDeviceProjection';
-import { requirePlanService } from './contextGuards';
+import { requirePlanService, requirePriceCoordinator } from './contextGuards';
 
 // Disarm grace: keep re-attempting the terminal release for this long after the
 // deadline (the diagnostic survives because the task stays enabled) before giving
@@ -131,8 +132,10 @@ export const handleDeferredDeadlineReached = (
   // So it does under a temperature override, which outranks the task:
   // the plan holds the device at it and returns it to its mode target after, so
   // a fallback write here would only fight the plan.
-  const standingControl = ctx.planService?.isPriceOnlyControl()
-    ? ctx.priceCoordinator?.getPriceOptimizationSettings()[deviceId]?.enabled === true
+  const operating = readMainDecisionMode(ctx.homey.settings);
+  if (!operating) return;
+  const standingControl = operating.mode === 'price_only'
+    ? requirePriceCoordinator(ctx).getPriceOptimizationSettings()[deviceId]?.enabled === true
     : ctx.isCapacityControlEnabled(deviceId);
   if (standingControl || bindTemporaryTemperatureRead(ctx)(deviceId) !== null) {
     abandonLifecycleFallback(ctx, deviceId);

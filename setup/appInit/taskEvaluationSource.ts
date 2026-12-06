@@ -1,3 +1,4 @@
+import { readMainDecisionMode } from '../../lib/app/mainControlMode';
 import type { AppContext } from '../../lib/app/appContext';
 import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
 import { TaskAllocationRoster, type TaskEvaluationSource } from '../../lib/objectives/deferredObjectives';
@@ -23,11 +24,7 @@ export const buildTaskEvaluationSource = (
   ctx: AppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
 ): TaskEvaluationSource => ({
-  getOperatingMode: () => {
-    const mode = requirePlanService(ctx).getOperatingMode();
-    if (!mode) throw new Error('Main control mode is unavailable');
-    return mode;
-  },
+  getOperatingMode: () => readMainDecisionMode(ctx.homey.settings),
   getChargingPhaseEnvelopes: (_nowMs) => requirePlanService(ctx).readChargingPhaseEnvelopes(),
   allocationRoster: new TaskAllocationRoster(() => ctx.getNow()),
   getTimeZone: () => ctx.getTimeZone(),
@@ -42,9 +39,10 @@ export const buildTaskEvaluationSource = (
   // Native price periods, resolved in the price owner for every evaluation lane.
   getNativeTaskPriceRevision: () => requirePriceCoordinator(ctx).getNativeTaskPriceRevision(),
   buildPriceHorizon: (nowMs, deadlineAtMs) => {
-    const operating = requirePlanService(ctx).getOperatingMode();
+    const operating = readMainDecisionMode(ctx.homey.settings);
+    if (!operating) return [];
     return requirePriceCoordinator(ctx).buildPriceHorizon(
-      nowMs, deadlineAtMs, operating?.mode === 'price_only' ? 'import' : 'planning',
+      nowMs, deadlineAtMs, operating.mode === 'price_only' ? 'import' : 'planning',
     );
   },
   getPrioritiesForDevices,

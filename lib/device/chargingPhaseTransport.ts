@@ -137,7 +137,7 @@ export class ChargingPhaseTransport {
       minimumCurrentA: range.minimumCurrentA, maximumCurrentA: range.maximumCurrentA,
       available: snapshot?.available ?? device.available,
       connected,
-      managed: this.settings.isManaged(device.id), controlEnabled,
+      managed: this.settings.isManaged(device.id), controlEnabled, releaseCanRestartSession: true,
       configuredPhases: this.configuredPhases(device.id), planningPhases: this.planningPhases(device, reading),
       drawingPhases: this.drawingPhases(device, reading),
     };

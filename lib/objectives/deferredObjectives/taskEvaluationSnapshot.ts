@@ -16,6 +16,7 @@ export const buildTaskEvaluationSnapshot = (
   lane: TaskEvaluationLane,
 ): TaskEvaluationSnapshot => {
   const operating = source.getOperatingMode?.();
+  if (operating === null) throw new Error('Main control mode is unavailable');
   const priceOnly = operating?.mode === 'price_only';
   const limits = source.getCapacitySettings(nowMs);
   const envelopes = priceOnly ? new Map() : source.getChargingPhaseEnvelopes(nowMs);

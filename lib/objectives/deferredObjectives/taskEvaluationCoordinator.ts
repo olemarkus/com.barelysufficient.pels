@@ -162,7 +162,7 @@ export type TaskEvaluationReaders = {
 // per-cycle inputs they hand `buildTaskEvaluationSnapshot`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
   getNativeTaskPriceRevision?: () => string;
-  getOperatingMode?: () => import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingModeState;
+  getOperatingMode?: () => import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingModeState | null;
   /** The phase owner's future permission, independent of its currently observed physical ladder. */
   getChargingPhaseEnvelopes: (nowMs: number) => ReadonlyMap<string,
     readonly import('../../../packages/planner-types/src/chargingPhases').ChargingPhaseEnvelope[]>;

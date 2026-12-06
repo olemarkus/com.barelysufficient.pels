@@ -112,17 +112,18 @@ export class ObjectiveTaskReservationSource<Device extends { id: string }> imple
     ));
     const taskIds = new Set(tasks.map(([deviceId]) => deviceId));
     if (taskIds.size === 0) return { kind: 'ready', taskDeviceIds: taskIds, energy: [], admission: [] };
+    const operating = this.readers.getOperatingMode?.();
+    if (operating === null) return { kind: 'waiting' };
     const devices = resolveObjectiveDeviceInputs(
       withPermittedChargingEnvelopes(
         this.getDevices().filter((device) => managedMainDeviceIds.has(device.id)).map(this.projectDevice),
-        this.readers.getChargingPhaseEnvelopes(nowMs),
+        operating?.mode === 'price_only' ? new Map() : this.readers.getChargingPhaseEnvelopes(nowMs),
       ),
       this.readers.getThermalDirection,
     );
     const devicesById = new Map(devices.map((device) => [device.id, device]));
     const activePlans = this.readers.getDeferredObjectiveActivePlans();
     const powerLimits = this.readers.getCapacitySettings(nowMs);
-    const operating = this.readers.getOperatingMode?.();
     const ordered = withTaskAllocationContexts(orderDeferredObjectives(
       { objectivesByDeviceId: Object.fromEntries(tasks) }, devicesById,
       buildObjectiveDeviceExclusionPredicate(this.readers.resolveDeviceExclusion),
