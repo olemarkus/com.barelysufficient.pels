@@ -2,14 +2,13 @@ import { resolveDeviceDetailKind } from '../deviceKind.ts';
 import { DEVICE_POWER_SUPPORT_HINT } from '../deviceControlAvailability.ts';
 import { resolveBatteryManagedHint, BATTERY_WATCH_MANAGED_HINT } from './batterySection.ts';
 import type { resolveDeviceDetailControlState } from './controlState.ts';
+import { renderDevicePowerSource } from './powerSource.ts';
 import {
-  HOMEY_ENERGY_SETUP_DOCS_URL, HOMEY_ENERGY_SETUP_HINT, needsHomeyEnergySetup,
-} from '../../../../shared-domain/src/homeyEnergySetup.ts';
-import {
-  devicePowerSetupGuidance, devicePowerSetupHint, devicePowerSetupWarning, isDeviceReservedBySetup,
+  devicePowerSetupHint, devicePowerSetupWarning, isDeviceReservedBySetup,
   readDevicePowerSetupDetail,
   renderDeviceDetailPowerSetup, resolveLastResortHint,
 } from '../devicePowerSetup.ts';
+import { devicePowerSetupGuidance, resolveUnreadPowerNeed } from '../devicePowerNeed.ts';
 import {
   deviceDetailControllable,
   deviceDetailManaged,
@@ -57,17 +56,18 @@ function renderManagedPowerSetup(
   if (!device) {
     renderManagedSetupHint(defaultHint, false);
     renderDeviceDetailPowerSetup(undefined);
-    renderHomeyEnergySetupLink(false);
+    renderDevicePowerSource(null);
     return;
   }
   const setup = readDevicePowerSetupDetail(device.id);
-  const offersHomeyEnergy = needsHomeyEnergySetup(device) && !setup?.lastResort;
+  // Asked for only while Power-limit control is on and last resort is not offered (the card's rule).
+  const offersHomeyEnergy = resolveUnreadPowerNeed(device) === 'homey_energy';
   const warning = devicePowerSetupWarning(device.id);
   const guidance = offersHomeyEnergy ? devicePowerSetupGuidance(device.id) : null;
   const hint = setupHint ?? warning ?? resolveLastResortHint(setup?.lastResort, managed) ?? guidance ?? defaultHint;
-  renderManagedSetupHint(hint, offersHomeyEnergy || warning !== null);
+  renderManagedSetupHint(hint, guidance !== null || warning !== null);
   renderDeviceDetailPowerSetup(device.id);
-  renderHomeyEnergySetupLink(offersHomeyEnergy && !setup?.socketPending);
+  renderDevicePowerSource(device);
 }
 
 function renderManagedSetupHint(text: string, warning: boolean): void {
@@ -75,16 +75,6 @@ function renderManagedSetupHint(text: string, warning: boolean): void {
   if (!hint) return;
   hint.textContent = text;
   hint.dataset.tone = warning ? 'warning' : 'neutral';
-}
-
-function renderHomeyEnergySetupLink(visible: boolean): void {
-  const energySetupLink = document.getElementById('device-detail-homey-energy-setup');
-  if (energySetupLink) {
-    energySetupLink.hidden = !visible;
-    energySetupLink.setAttribute('href', HOMEY_ENERGY_SETUP_DOCS_URL);
-    energySetupLink.setAttribute('target', '_blank');
-    energySetupLink.setAttribute('rel', 'noopener noreferrer');
-  }
 }
 
 const resolveManagedHint = (
@@ -96,9 +86,8 @@ const resolveManagedHint = (
       ? resolveBatteryManagedHint(device !== null && resolveBatteryPowerLimitOn(device.id))
       : BATTERY_WATCH_MANAGED_HINT;
   }
-  if (device && needsHomeyEnergySetup(device)) return HOMEY_ENERGY_SETUP_HINT;
   if (!controlState.supportsPower && !controlState.supportsTemperature) return DEVICE_POWER_SUPPORT_HINT;
-  // An unmanaged charger's page hides its Charging and Power limiting cards
+  // An unmanaged charger's page hides its Charging and Power cards
   // (chargingCard.ts), so this switch names what they hold.
   if (!controlState.isManaged && resolveDeviceDetailKind(device) === 'ev_charger') {
     return 'Turn on to set how this charger charges and how PELS limits it.';

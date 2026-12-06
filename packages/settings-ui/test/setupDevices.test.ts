@@ -65,8 +65,9 @@ describe('Setup device choices', () => {
     const choices = readSetupDeviceChoices([device('active', 'Active relay', relay), device('dormant', 'Dormant relay', relay)]);
     if (choices.state !== 'ready') throw new Error('Choices unavailable');
     expect(choices.devices.map(({ hint }) => hint)).toEqual([
-      'Last resort. PELS can turn it off after limiting other devices.',
-      'Review last-resort control under Power limiting.',
+      'Last resort: PELS turns it off only when limiting other devices isn’t enough or the household meter stops '
+        + 'reporting, and turns it back on when there is room.',
+      'Check Power-limit control under Power.',
     ]);
     expect(choices.devices.every(({ disabled }) => !disabled)).toBe(true);
   });

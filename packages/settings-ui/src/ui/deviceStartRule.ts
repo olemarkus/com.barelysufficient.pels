@@ -9,9 +9,7 @@ import { state } from './state.ts';
 
 /**
  * Who starts a device when no Smart task is running on it, as its settings
- * answer it. One answer for two surfaces: the device page states it under
- * Power-limit control, and a Smart task states it for the time after the task,
- * so the two can never disagree.
+ * answer it. A Smart task states it for the time after the task.
  *
  * While a task is in progress the task decides whether the device runs,
  * whatever these settings say (owner ruling 2026-09-25).
@@ -117,19 +115,9 @@ const NOW_SENTENCES: Record<DeviceStartRule, (subject: string) => string> = {
 const AFTER_TASK_SENTENCES: Record<DeviceStartRule, (subject: string) => string> = {
   ...NOW_SENTENCES,
   not_started_by_pels: (subject) => (
-    `At the ready-by time, PELS does what Power limiting is set to for ${subject}, such as turning it off. `
+    `At the ready-by time, PELS limits ${subject} as set under Power, such as turning it off. `
     + 'After that, PELS does not start it, and leaves it running if it is started elsewhere.'
   ),
-};
-
-/**
- * The device page's line under Power-limit control, about the device as `it`.
- * While a task is in progress the settings do not decide, so the line says
- * when they do.
- */
-export const formatDevicePageStartRule = (rule: DeviceStartRule, taskInProgress: boolean): string => {
-  const sentence = NOW_SENTENCES[rule]('it');
-  return taskInProgress ? `When no smart task is running, ${sentence}` : sentence;
 };
 
 /**

@@ -10,6 +10,8 @@ const runningPowerHold = (overrides: Partial<DeviceStatusInput> = {}): DeviceSta
   reason: { code: PLAN_REASON_CODES.capacity, shortfallKw: 2.3 },
   priceTargetShift: { kind: 'none' }, adapterUnavailableStatus: undefined, chargingInstallation: undefined, unusedBuiltInControl: 'none', targetPowerControlRefused: false,
   standingCommandGrant: true, powerLimitControlEnabled: true, hasPowerReading: true, powerSetupRequirement: null,
+  lastResortAvailable: false,
+  expectedPowerSource: 'measured-peak',
   powerBeforeSwitchOffKw: undefined,
   carIdentificationState: 'not_waiting',
   hasSelectedCars: false,
@@ -34,7 +36,7 @@ describe('last-resort relay reporting its own power', () => {
       expect(buildDeviceStatus(relay(draw, controllable), false, 0)).toMatchObject({
         label: 'Manual', canEaseOff: false, controlOffDrawing: draw > 0,
         powerText: draw === 0 ? '0.0 kW' : '0.4 kW',
-        reason: { text: 'Has its own power reading. Turn off last-resort control under Power limiting.' },
+        reason: { text: 'Now measured. Use the reading under Power.' },
       });
     }
   });
@@ -70,8 +72,8 @@ describe('last-resort relay whose maximum can never fit', () => {
     ['grid', 'your grid import limit, which PELS keeps at 4.8 kW'],
   ] as const)('warns on the card and names the %s limit', (limit, named) => {
     expect(buildDeviceStatus(offRelay(limit), false, 0).reason).toEqual({
-      text: `Maximum power draw 6.0 kW plus room for its start does not fit under ${named}, so PELS turns it on `
-        + 'only while solar or a battery makes room. Lower it under Power limiting.',
+      text: `Maximum power 6.0 kW plus room for its start does not fit under ${named}, so PELS turns it on `
+        + 'only while solar or a battery makes room. Lower it under Power.',
       tone: 'warning',
     });
   });
@@ -479,13 +481,29 @@ describe('Manual cards', () => {
     controllable: false, plannedState: 'keep', reason: { code: PLAN_REASON_CODES.capacityControlOff }, ...overrides,
   }), dryRun, 0);
 
-  it.each([false, true])('names Homey Energy setup before command grants, granted=%s', (standingCommandGrant) => {
-    const status = manual({ standingCommandGrant, hasPowerReading: false, powerSetupRequirement: { kind: 'homey_energy' },
-      currentDrawKw: undefined });
-    expect(status.kind).toBe('manual');
+  const unread = { hasPowerReading: false, powerSetupRequirement: { kind: 'homey_energy' } as const, currentDrawKw: undefined };
+
+  it.each([false, true])('stays neutral without a reading while Power-limit control is off, last resort %s', (
+    lastResortAvailable,
+  ) => {
+    const status = manual({ ...unread, standingCommandGrant: false, powerLimitControlEnabled: false, lastResortAvailable });
+    expect(status.reason).toEqual({ text: 'Power-limit control is off' });
+    expect(manual({ ...unread, standingCommandGrant: true, powerLimitControlEnabled: false, lastResortAvailable }).reason)
+      .toEqual({ text: 'Power-limit control is off' });
+  });
+
+  it('asks a device that offers last resort for its Maximum power, not a Homey Energy figure', () => {
+    const status = manual({ ...unread, lastResortAvailable: true });
+    expect(status.reason).toEqual({
+      text: 'No power reading. Set a Maximum power under Power to limit it as a last resort.', tone: 'warning',
+    });
+    expect(status.powerText).toBeNull();
+  });
+
+  it('asks for Homey Energy setup where last resort is not offered', () => {
+    const status = manual({ ...unread, lastResortAvailable: false });
     expect(status.reason).toMatchObject({ tone: 'warning', offersHomeyEnergySetup: true });
     expect(status.reason?.text).toContain('Advanced settings in Homey');
-    expect(status.reason?.text).toContain('under Power limiting');
     expect(status.powerText).toBeNull();
   });
 

@@ -9,7 +9,7 @@ import type {
 } from '../../contracts/src/types';
 import { createHomeyMock } from './helpers/homeyApiMock';
 import { mockDeviceDetailCollaborators } from './helpers/deviceDetailCollaborators.ts';
-import { HOMEY_ENERGY_SETUP_DOCS_URL, HOMEY_ENERGY_SETUP_HINT } from '../../shared-domain/src/homeyEnergySetup.ts';
+import { HOMEY_ENERGY_SETUP_DOCS_URL } from '../../shared-domain/src/homeyEnergySetup.ts';
 
 const flushPromises = () => new Promise<void>((resolve) => {
   setTimeout(() => resolve(), 0);
@@ -44,8 +44,11 @@ const buildDom = () => {
         <md-switch id="device-detail-native-wiring"></md-switch>
         <md-switch id="device-detail-managed"></md-switch>
         <small id="device-detail-managed-hint"></small>
-        <a id="device-detail-homey-energy-setup" hidden></a>
-        <div id="device-detail-power-setup" hidden><div data-setup-host></div></div>
+        <div id="device-detail-power-source">
+          <span id="device-detail-power-source-line"></span><small id="device-detail-power-source-hint"></small>
+          <a id="device-detail-homey-energy-setup" hidden></a>
+        </div>
+        <div id="device-detail-power-meter" hidden></div>
         <div id="device-detail-binary-switch" hidden></div>
         <div id="device-detail-last-resort" hidden></div>
         <label id="device-detail-controllable-row"><md-switch id="device-detail-controllable"></md-switch></label>
@@ -134,7 +137,9 @@ describe('device detail managed state saves', () => {
     vi.clearAllMocks();
   });
 
-  it.each([false, true])('allows management and explains binary power setup with Managed %s', async (isManaged) => {
+  it.each([false, true])('allows management and asks for no power setup while control is off, Managed %s', async (
+    isManaged,
+  ) => {
     mockDeviceDetailCollaborators();
     const homeyModule = await import('../src/ui/homey.ts');
     homeyModule.setHomeyClient(createHomeyMock({ settings: { managed_devices: { plug: isManaged } } }));
@@ -167,15 +172,21 @@ describe('device detail managed state saves', () => {
     expect(managed?.disabled).toBe(false);
     expect(managed?.selected).toBe(isManaged);
     expect(limit?.disabled).toBe(true);
-    expect(hint?.textContent).toBe(HOMEY_ENERGY_SETUP_HINT);
-    expect(hint?.dataset.tone).toBe('warning');
-    expect(link?.hidden).toBe(false);
+    // Power-limit control off: PELS leaves the device alone, so nothing asks for setup.
+    expect(hint?.dataset.tone).toBe('neutral');
+    expect(link?.hidden).toBe(true);
+    expect(document.getElementById('device-detail-power-source-line')?.textContent).toBe('No power reading');
+
+    // Asked to limit it with no way offered but Homey Energy, the page links the guide.
+    state.controllableMap = { plug: true, metered: true };
+    openDeviceDetail('plug');
+    await flushPromises();
+    expect(link?.hidden).toBe(isManaged === false);
     expect(link?.href).toBe(HOMEY_ENERGY_SETUP_DOCS_URL);
 
     openDeviceDetail('metered');
     await flushPromises();
     expect(link?.hidden).toBe(true);
-    expect(hint?.textContent).not.toBe(HOMEY_ENERGY_SETUP_HINT);
     expect(hint?.dataset.tone).toBe('neutral');
     expect(document.getElementById('device-detail-shedding-summary')?.textContent).toBe('Off');
     expect(document.getElementById('device-detail-controllable-row')?.hidden).toBe(false);
@@ -205,7 +216,7 @@ describe('device detail managed state saves', () => {
       { ...configuration, id: 'active' },
       { ...configuration, id: 'dormant', binarySwitchId: 'onoff.unavailable' },
       { ...configuration, id: 'unconfigured', lastResortMaximumW: undefined },
-      { ...configuration, id: 'metered', lastResortAvailable: false },
+      { ...configuration, id: 'metered', lastResortAvailable: false, ownPowerW: 0 },
     ] });
 
     initDeviceDetailHandlers();
@@ -229,6 +240,14 @@ describe('device detail managed state saves', () => {
     expect(form?.hidden).toBe(false);
     expect(toggle?.selected).toBe(true);
     expect(maximum?.value).toBe('4500');
+    expect(document.querySelector('#device-detail-last-resort .md-switch-row__label')?.textContent)
+      .toBe('Power-limit control');
+    expect(document.getElementById('device-detail-last-resort-last-resort-help')?.textContent).toBe(
+      'Last resort: PELS turns it off only when limiting other devices isn’t enough or the household meter stops '
+      + 'reporting, and turns it back on when there is room.',
+    );
+    expect(document.getElementById('device-detail-last-resort-save')?.hidden).toBe(true);
+    expect(document.getElementById('device-detail-last-resort-now-measured')?.hidden).toBe(true);
     expect(energyLink?.hidden).toBe(true);
     expect(summary?.textContent).toBe('On · last resort');
     expect(ordinaryRow?.hidden).toBe(true);
@@ -251,14 +270,33 @@ describe('device detail managed state saves', () => {
     await flushPromises();
     expect(summary?.textContent).toBe('Last resort · check setup');
     expect(ordinaryRow?.hidden).toBe(true);
+    expect(document.getElementById('device-detail-last-resort-now-measured')?.hidden).toBe(false);
+    expect(document.getElementById('device-detail-power-source-line')?.textContent)
+      .toBe('Measured by this device, now 0 W');
 
+    // Power-limit control on without a Maximum power: the switch shows On and asks for the maximum.
     openDeviceDetail('unconfigured');
     await flushPromises();
-    expect(summary?.textContent).toBe('Off · no device power reading');
-    expect(hint?.textContent).toContain('If its draw varies while it’s on and you can’t meter it');
-    expect(hint?.textContent).toContain('If its draw stays steady whenever it’s on');
+    expect(summary?.textContent).toBe('On · needs Maximum power');
+    expect(hint?.dataset.tone).toBe('neutral');
+    expect(energyLink?.hidden).toBe(true);
+    expect(toggle?.selected).toBe(true);
+    expect(maximum?.value).toBe('');
+    expect(document.getElementById('device-detail-last-resort-last-resort-help')?.textContent)
+      .toBe('Enter Maximum power so PELS can limit it as a last resort.');
+    expect(document.getElementById('device-detail-power-source-hint')?.hidden).toBe(true);
     expect(ordinaryRow?.hidden).toBe(true);
     expect(document.getElementById('device-detail-respect-external-off-row')?.hidden).toBe(true);
+
+    // Power-limit control off: neutral, with the ways to a power reading.
+    state.controllableMap = { dormant: true, metered: true };
+    openDeviceDetail('unconfigured');
+    await flushPromises();
+    expect(summary?.textContent).toBe('Off · no power reading');
+    expect(hint?.dataset.tone).toBe('neutral');
+    expect(toggle?.selected).toBe(false);
+    expect(document.getElementById('device-detail-power-source-hint')?.textContent)
+      .toBe('Set “Energy used when on” in Homey, or limit it as a last resort with a Maximum power.');
   });
 
   it('keeps the currently open device panel stable when an earlier managed save resolves late', async () => {

@@ -102,11 +102,17 @@ describe('devices render — redesign shell', () => {
     const relay = () => document.querySelector('[data-device-id="relay"]');
     expect(relay()?.textContent).toContain('Turn on Managed by PELS to use last-resort control.');
     expect(relay()?.querySelector('.pels-device-card__power-warning')).toBeNull();
-    expect(document.querySelector('[data-device-id="ordinary"] .pels-device-card__power-warning')).not.toBeNull();
+    // Power-limit control is off for the ordinary relay: no warning either.
+    expect(document.querySelector('[data-device-id="ordinary"] .pels-device-card__power-warning')).toBeNull();
 
-    state.managedMap = { relay: true };
-    renderDevices([buildDevice({ ...switchDevice, id: 'relay', name: 'Relay' })]);
-    expect(relay()?.textContent).toContain('Last resort.');
+    state.managedMap = { relay: true, ordinary: true };
+    state.controllableMap = { relay: true, ordinary: true };
+    renderDevices([
+      buildDevice({ ...switchDevice, id: 'relay', name: 'Relay' }),
+      buildDevice({ ...switchDevice, id: 'ordinary', name: 'Ordinary' }),
+    ]);
+    expect(relay()?.textContent).toContain('Last resort: PELS turns it off only when');
+    expect(document.querySelector('[data-device-id="ordinary"] .pels-device-card__power-warning')).not.toBeNull();
   });
 
   it('offers setup for an unmetered relay and names a missing socket for a managed device', async () => {
@@ -131,7 +137,7 @@ describe('devices render — redesign shell', () => {
     expect(document.querySelector('#device-setup-candidates [aria-label="Set up Relay"]')).not.toBeNull();
     expect(document.querySelector('[data-device-id="relay"]')).toBeNull();
     expect(document.querySelector('[data-device-id="heater"]')?.textContent)
-      .toContain('Metering socket unavailable. Choose another power source under External sensors.');
+      .toContain('Metering socket unavailable. Choose another power source under Power.');
   });
 
   it('renders one surface card per device class with managed count chip', async () => {

@@ -639,14 +639,19 @@ describe('settingsOverviewReadModel', () => {
       .status.powerLimitingNeedsReading).toBeUndefined();
   });
 
-  it('publishes the device owner’s Homey Energy setup requirement without a command grant', () => {
+  it('asks an unmetered device for a reading only while Power-limit control is on', () => {
     const device = buildPlanDevice({ controllable: false, unmetered: true });
-    const card = buildDeviceCard(device, {
-      ...absentTemperature,
-      getDevicePowerSetupRequirement: () => ({ kind: 'homey_energy' }),
+    const homeyEnergy = { ...absentTemperature, getDevicePowerSetupRequirement: () => ({ kind: 'homey_energy' as const }) };
+    expect(buildDeviceCard(device, homeyEnergy).status).toMatchObject({
+      kind: 'manual', powerText: null, reason: { text: 'Power-limit control is off' },
     });
-    expect(card.status).toMatchObject({ kind: 'manual', powerText: null,
-      reason: { tone: 'warning', offersHomeyEnergySetup: true } });
+    const granted = { ...homeyEnergy, hasStandingCommandGrant: () => true, isCapacityControlEnabled: () => true };
+    expect(buildDeviceCard(device, granted).status).toMatchObject({
+      kind: 'manual', powerText: null, reason: { tone: 'warning', offersHomeyEnergySetup: true },
+    });
+    expect(buildDeviceCard(device, { ...granted, isLastResortAvailable: () => true }).status.reason).toEqual({
+      text: 'No power reading. Set a Maximum power under Power to limit it as a last resort.', tone: 'warning',
+    });
   });
 
   it.each([
@@ -655,7 +660,7 @@ describe('settingsOverviewReadModel', () => {
     [{ kind: 'metering_socket', socketName: ' ' },
       'Waiting for a power reading from the assigned metering socket. Check the socket in Homey.'],
     [{ kind: 'metering_socket_unavailable' },
-      'Metering socket unavailable. Choose another power source under External sensors.'],
+      'Metering socket unavailable. Choose another power source under Power.'],
   ] as const)('guides a Manual card to its assigned socket (%o)', (requirement, text) => {
     const device = buildPlanDevice({ controllable: false, unmetered: true });
     const { status } = buildDeviceCard(device, {

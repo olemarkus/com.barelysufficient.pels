@@ -83,7 +83,7 @@ const solarSetupPrerequisite = (device: SettingsUiDeviceListItem): SolarSetupPre
     };
   }
   if (state.controllableMap[device.id] !== true) {
-    return { hint: 'Turn on Power-limit control in Power limiting.', focus: 'power-limit' };
+    return { hint: 'Turn on Power-limit control under Power.', focus: 'power-limit' };
   }
   if (hasActiveDeadlineObjective(device.id)) {
     return { hint: 'Solar-only control can be changed after the active Smart task ends.', focus: 'solar' };
@@ -144,7 +144,7 @@ const setupDeviceHint = (
   if (lastResort) return lastResort.hint;
   if (needsHomeyEnergySetup(device)) {
     return offersLastResortWithoutMeter(device.id)
-      ? 'Choose how to set up power limiting.'
+      ? 'No power reading. Choose how PELS can limit it.'
       : `${HOMEY_ENERGY_SETUP_REASON} if its draw stays steady while on.`;
   }
   if (manageability.supportsPower) return powerDeviceHint(device);
