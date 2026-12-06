@@ -1,6 +1,9 @@
 import { expect, injectHomeyHostCss, test } from './fixtures/test';
 import { HOMEY_ENERGY_SETUP_DOCS_URL, HOMEY_ENERGY_SETUP_REASON } from '../../../shared-domain/src/homeyEnergySetup';
 
+// A device PELS is asked to limit (Power-limit control on) with no power
+// reading, whose setup does not offer last resort, needs Homey Energy.
+
 for (const touch of [false, true]) {
   test(`Homey Energy warning opens its guide on ${touch ? 'tap' : 'hover'}`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({
@@ -14,10 +17,10 @@ for (const touch of [false, true]) {
           target_devices_snapshot: [{
             id: 'energy-setup', name: 'Utility plug', deviceClass: 'socket', deviceType: 'onoff',
             capabilities: ['onoff'], binaryControl: { on: true }, binaryControllable: true,
-            isEvCharger: false, isBatteryOrSolar: false, managed: true, controllable: false,
+            isEvCharger: false, isBatteryOrSolar: false, managed: true, controllable: true,
             powerCapable: false, available: true, targets: [], expectedPowerKw: 1,
             expectedPowerSource: 'default', zoneName: 'Utility room',
-          }], managed_devices: { 'energy-setup': true }, controllable_devices: {},
+          }], managed_devices: { 'energy-setup': true }, controllable_devices: { 'energy-setup': true },
         } } });
       });
       await page.goto('/?page=settings/devices');
