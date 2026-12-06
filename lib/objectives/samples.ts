@@ -45,6 +45,8 @@ export type ObjectiveSampleDevice = ObservedDeviceState
   & {
     currentDrawKw: number;
     thermalDirection: ThermalDirection;
+    /** Start of local draw coverage when sampling independently of a household reading. */
+    drawCoveredSinceMs?: number;
     /**
      * The measured quantity this device's objective tracks. Temperature and SoC
      * resolve to the same shape here (`resolveObjectiveObservedQuantity`); the

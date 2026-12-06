@@ -1,3 +1,4 @@
+import { assertDeviceWriteCurrent } from '../../ports/deviceWriteAuthority';
 import type Homey from 'homey';
 import http from 'http';
 import https from 'https';
@@ -226,6 +227,7 @@ export async function setRawCapabilityValue(
   transactionId: string,
 ): Promise<void> {
   if (!restClient) throw new Error('REST client not initialized — call initHomeyHttpClient first');
+  assertDeviceWriteCurrent();
   const path = `${DEVICES_API_PATH}/${deviceId}/capability/${capabilityId}`;
   try {
     await restClient.put(path, { value, transactionId });

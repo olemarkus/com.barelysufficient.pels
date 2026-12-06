@@ -131,7 +131,10 @@ export const handleDeferredDeadlineReached = (
   // So it does under a temperature override, which outranks the task:
   // the plan holds the device at it and returns it to its mode target after, so
   // a fallback write here would only fight the plan.
-  if (ctx.isCapacityControlEnabled(deviceId) || bindTemporaryTemperatureRead(ctx)(deviceId) !== null) {
+  const standingControl = ctx.planService?.isPriceOnlyControl()
+    ? ctx.priceCoordinator?.getPriceOptimizationSettings()[deviceId]?.enabled === true
+    : ctx.isCapacityControlEnabled(deviceId);
+  if (standingControl || bindTemporaryTemperatureRead(ctx)(deviceId) !== null) {
     abandonLifecycleFallback(ctx, deviceId);
     disarm();
     return;

@@ -16,6 +16,7 @@ import {
 import type { SmartTaskCycleRecord } from '../../lib/objectives/deferredObjectives/smartTaskCycleRecord';
 import type { AppContext } from '../../lib/app/appContext';
 import { readMainMeterSelection } from '../mainMeterSettings';
+import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { readPowerSourceChoice } from '../powerSourceChoice';
 import { requireDeviceManager, requireHomeMembership, requirePlanService } from './contextGuards';
 
@@ -51,6 +52,7 @@ export const createSupportReportReads = (
   getDeviceLogUiPayload: () => app.getDeviceLogUiPayload(),
   getLatestPlanSnapshotForUi: () => app.getLatestPlanSnapshotForUi(),
   getCapacityScalars: () => app.getCapacityScalars(),
+  readOperatingMode: () => readHomeOperatingMode(objectiveSettings)?.mode ?? null,
   readPowerSourceChoice: () => readPowerSourceChoice(objectiveSettings),
   readMainMeterSelection: () => readMainMeterSelection(objectiveSettings),
   getPhaseReadingEvidence: () => ({

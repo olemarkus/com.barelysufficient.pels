@@ -1,0 +1,121 @@
+import { currentHomeOperatingMode } from '../ports/mainControlDecision';
+import type { ChargingInstallationPlan } from './chargingInstallationPlan';
+import type { PlanInputDevice } from './planTypes';
+import type {
+  DeferredDecorationBundle, DeferredDecorationInput,
+} from '../../packages/planner-types/src/deferredDecoration';
+import type { DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
+import type { PlanBuilderDeps } from './planBuilderDeps';
+import { attachDeferredReleaseIntents } from './planBuilderDecoration';
+import { buildInitialPlanDevices } from './planDevices';
+import { finalizePlanDevices } from './planReasonsValidation';
+import { deferredHoldReason } from './planReasons';
+import { NO_SHEDDING_OUTCOME, type PlanEngineState } from './planState';
+import { isSteppedLoadDevice } from './planSteppedLoad';
+import { getSteppedLoadLowestActiveStep } from '../../packages/shared-domain/src/deviceControlProfiles';
+import { isTemperaturePlanDevice } from './planTemperatureDevice';
+import type { DevicePlan, DevicePlanDevice } from './planTypes';
+import { resolveChargeTargetHold } from './shedding/chargeTargetHold';
+import { resolveCarCurrentRangeHold } from './shedding/carCurrentRangeHold';
+import type { SheddingPlan } from './shedding/types';
+import { buildPriceOnlyStoragePlan } from './battery/priceOnlyStorage';
+
+function taskHolds(decoration: DeferredDecorationBundle): SheddingPlan {
+  const shedReasons = new Map<string, DeviceReason>();
+  for (const [id, cause] of decoration.deferredHoldCauseByDeviceId) shedReasons.set(id, deferredHoldReason(cause));
+  const taskDevices = decoration.admittedDevices.filter(device => decoration.admittedDeviceIds.has(device.id)
+    || decoration.chargeTargetTaskHoldIds?.has(device.id));
+  const chargeTarget = resolveChargeTargetHold(taskDevices);
+  const carRange = resolveCarCurrentRangeHold(taskDevices);
+  for (const [id, reason] of chargeTarget.reasonById) shedReasons.set(id, reason);
+  for (const [id, reason] of carRange.reasonById) shedReasons.set(id, reason);
+  return {
+    shedSet: new Set([...decoration.forceShedSet, ...chargeTarget.holdIds, ...carRange.holdIds]), shedReasons,
+    shedStepTargets: new Map(), storageSetpoints: new Map(),
+    sheddingActive: false, guardInShortfall: false, outcome: NO_SHEDDING_OUTCOME,
+    recoveredAtMs: null, unrelievedPhase: null, phaseExportExcessKw: 0, exportPhase: null,
+  };
+}
+
+/** Price plans own a thermostat target or the current task's device. They spend no household headroom. */
+export function buildPriceOnlyPlan(
+  devices: PlanInputDevice[], deps: PlanBuilderDeps, state: PlanEngineState,
+  prepare: (input: DeferredDecorationInput) => ChargingInstallationPlan,
+): DevicePlan | null {
+  const operating = currentHomeOperatingMode();
+  if (operating?.mode !== 'price_only') return null;
+  const nowTs = Date.now();
+  const installations = prepare({
+    devices: devices.map(({ surplusOnly: _solarOnly, ...device }) => ({
+      ...device, surplusTracking: false, budgetExempt: false,
+    })), nowTs, dailyBudgetSnapshot: null, storageDischargeObservations: new Map(),
+  });
+  const plan = decidePricePlan(deps, state, installations.forCapacity(), operating.generation, nowTs);
+  return installations.withSwitches(plan);
+}
+
+function decidePricePlan(
+  deps: PlanBuilderDeps, state: PlanEngineState, decoration: DeferredDecorationBundle,
+  generation: number, nowTs: number,
+): DevicePlan {
+  const devices = decoration.admittedDevices;
+  const temperatureSetpoints = deps.resolveTemperatureSetpoints(devices);
+  const selected = deps.getPriceOptimizationSettings();
+  const sharedCurrentWriters = new Set<string>();
+  const bookedPower = new Map(decoration.bookedPowerKwByDeviceId);
+  for (const device of devices) {
+    const installation = device.controlAdapter?.chargingInstallation;
+    if (installation && decoration.drivingDeviceIds.has(device.id)) {
+      sharedCurrentWriters.add(installation.mainId);
+      const kw = decoration.bookedPowerKwByDeviceId?.get(device.id);
+      if (kw !== undefined) {
+        bookedPower.set(installation.mainId, Math.max(kw, bookedPower.get(installation.mainId) ?? 0));
+      }
+    }
+  }
+  const rows = buildInitialPlanDevices(
+    { devices, temperatureSetpoints, nowTs }, state, taskHolds(decoration), deps, false,
+  );
+  const stepped = rows.map(row => {
+    if (!isSteppedLoadDevice(row) || row.plannedState !== 'keep' || !row.commandableNow
+      || (!decoration.drivingDeviceIds.has(row.id) && !sharedCurrentWriters.has(row.id))) return row;
+    const kw = bookedPower.get(row.id);
+    // The observer already narrowed this ladder to the charger and car limits. An
+    // unpriced learning hour uses its lowest active setting.
+    let desired = getSteppedLoadLowestActiveStep(row.steppedLoadProfile);
+    if (kw !== undefined) {
+      for (const step of row.steppedLoadProfile.steps) {
+        if (step.planningPowerW > (desired?.planningPowerW ?? 0) && step.planningPowerW <= kw * 1000 + 1) {
+          desired = step;
+        }
+      }
+    }
+    return desired ? { ...row, desiredStepId: desired.id, stepDownToRetire: undefined } : row;
+  });
+  const released = attachDeferredReleaseIntents(
+    stepped, decoration.deferredReleaseIntentByDeviceId, true, deps.getShedBehavior,
+  );
+  const { planDevices } = finalizePlanDevices(released, temperatureSetpoints, new Set());
+  const finalized = planDevices.map((row): DevicePlanDevice => {
+    if (decoration.admittedDeviceIds.has(row.id) || decoration.chargeTargetTaskHoldIds?.has(row.id)) {
+      return { ...row, priceOnlyControl: 'task' };
+    }
+    if (sharedCurrentWriters.has(row.id)) {
+      return { ...row, priceOnlyControl: 'shared_current', targetCommand: undefined };
+    }
+    if (isTemperaturePlanDevice(row) && row.control.managed && selected[row.id]?.enabled) {
+      return { ...row, priceOnlyControl: 'temperature' };
+    }
+    if (row.isBatteryOrSolar) return row;
+    return { ...row, targetCommand: undefined, boostActive: false,
+      control: { ...row.control, commandAuthority: false },
+      ...(isTemperaturePlanDevice(row) && { plannedTarget: row.currentTarget }) };
+  });
+  return {
+    meta: { operatingMode: 'price_only', generation, powerIsMeasured: false },
+    ...buildPriceOnlyStoragePlan(finalized, devices, state, nowTs),
+    inverterDecisions: deps.inverterCurtailment.releaseAll(),
+    chargingPhaseDecisions: state.chargingPhaseCycle.decisions().filter(decision => decision.kind === 'release'),
+    ...(decoration.evTaskBooking === 'booked' ? { activeEvTask: true } : {}),
+  };
+}

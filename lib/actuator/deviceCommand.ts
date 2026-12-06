@@ -153,6 +153,7 @@ export type ActuatorOutcome =
     kind: 'storage_power';
     /** The setpoint actually sent, after the battery's range, exclude band and step. */
     requestedSetpointW: number;
+    leaseEndsAtMs?: number;
   }
   | {
     requested: true;

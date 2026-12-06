@@ -13,6 +13,7 @@ import { SETTINGS_UI_PLAN_PATH } from '../../../../contracts/src/settingsUi/path
 import { type SettingsUiPlanPayload } from '../../../../contracts/src/settingsUi/plan.ts';
 import { getApiReadModel } from '../homey.ts';
 import { resolveDisplayPlanDeviceSnapshot } from '../planLiveData.ts';
+import { currentMainPlan } from '../operatingMode.ts';
 import { parsePlanSnapshot } from '../planSnapshotParse.ts';
 import type { PlanDeviceSnapshot } from '../planTypes.ts';
 import { openContextualProblemReport } from '../problemReportAction.ts';
@@ -55,7 +56,7 @@ export const renderDeviceDetailLiveStatus = async (deviceId: string): Promise<vo
     const payload = await getApiReadModel<SettingsUiPlanPayload>(SETTINGS_UI_PLAN_PATH);
     // Cold API reads pass through the same required-status boundary as realtime
     // pushes before any presentation reaches the renderer.
-    const plan = parsePlanSnapshot(payload?.plan);
+    const plan = currentMainPlan(parsePlanSnapshot(payload?.plan));
     dev = plan?.devices?.find((candidate) => candidate.id === deviceId);
   } catch {
     dev = undefined;

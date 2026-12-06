@@ -316,6 +316,7 @@ const buildSettings = (params: {
 });
 
 type PreviewContext = {
+  getOperatingMode?: TaskEvaluationSource['getOperatingMode'];
   nowMs?: number;
   buildPriceHorizon?: TaskEvaluationSource['buildPriceHorizon'];
   evSmartTaskSettings?: TaskEvaluationSource['evSmartTaskSettings'];
@@ -361,6 +362,7 @@ const runPreview = (params: {
   // when the device is in neither snapshot) and no other smart task.
   const devices = params.ctx.devices ?? (params.ctx.device ? [params.ctx.device] : []);
   const source: TaskEvaluationSource = {
+    getOperatingMode: params.ctx.getOperatingMode,
     prefersContinuousCharging: () => false,
     evSmartTaskSettings: params.ctx.evSmartTaskSettings ?? (() => undefined),
     getChargingPhaseEnvelopes: () => new Map(),
@@ -422,6 +424,23 @@ const temperatureCandidate = (
 } as DeferredObjectivePlanPreviewCandidate);
 
 describe('previewDeferredObjectivePlan', () => {
+  it('books eligible EV energy against native prices without a household cap or budget in price control', () => {
+    const candidate = evCandidate();
+    const device = buildEvDevice();
+    const ctx: PreviewContext = {
+      device, powerTracker: buildEvPowerTracker(), dailyBudgetSnapshot: buildSnapshot(),
+      priceOptimizationEnabled: true,
+      capacitySettings: { limitKw: 0.1, marginKw: 0, gridImportLimitKw: 0.1 },
+    };
+    const metered = runPreview({ deviceId: device.id, candidate, ctx });
+    const price = runPreview({ deviceId: device.id, candidate, ctx: {
+      ...ctx, getOperatingMode: () => ({ mode: 'price_only', generation: 1 }),
+    } });
+    expect(metered.scheduledHours).toEqual([]);
+    expect(price.scheduledHours.length).toBeGreaterThan(0);
+    expect(price.budgetRole).toBe('none');
+  });
+
   it.each([
     { carId: 'car-1', chargerCapacity: 45, secondCapacity: 72, expected: 12 },
     { carId: 'car-2', chargerCapacity: 45, secondCapacity: 72, expected: 16 },

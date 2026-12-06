@@ -1,3 +1,4 @@
+import { buildPriceOnlyPlan } from './priceOnlyPlan';
 import { buildRestoreHeadroomLedger, type RestoreHeadroomAxes } from './restore/headroomLedger';
 import {
   resolveBudgetHeldDeviceIds, resolveDrainHeldDeviceIds, type CeilingShortfallInputs,
@@ -63,6 +64,12 @@ export class PlanMaterializationStages {
     private readonly deps: PlanBuilderDeps,
     private readonly state: PlanEngineState,
   ) { }
+
+  buildPriceOnlyPlan(
+    devices: Parameters<typeof buildPriceOnlyPlan>[0], prepare: Parameters<typeof buildPriceOnlyPlan>[3],
+  ) {
+    return buildPriceOnlyPlan(devices, this.deps, this.state, prepare);
+  }
 
   buildPlanDevices(
     context: PlanContext,

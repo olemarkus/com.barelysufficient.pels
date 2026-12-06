@@ -136,6 +136,7 @@ export type PlanHistoryPersistDeps = {
   getDeviceConstraint: (deviceId: string) => TaskDeviceConstraint;
   getDeliveryControl: (deviceId: string) => TaskDeliveryControl;
   isLiveMeasuredDraw: (deviceId: string) => boolean;
+  coversDeliveryInterval?: (deviceId: string, sinceMs: number) => boolean;
   getLiveDrawAt: (deviceId: string, atMs: number) => number | null;
 };
 
@@ -429,7 +430,9 @@ export class DeferredObjectivePlanHistoryRecorder {
   // still holds up to it. (`bookDelivery` caps the stretch at each deadline.)
   private bookHeldDraw(deviceId: string, nowMs: number): void {
     const previous = this.lastDeliveryTickByDeviceId.get(deviceId);
-    if (previous !== undefined) this.bookDelivery(deviceId, previous, nowMs);
+    if (previous && this.deps.coversDeliveryInterval?.(deviceId, previous.atMs) !== false) {
+      this.bookDelivery(deviceId, previous, nowMs);
+    }
   }
 
   private bookDelivery(deviceId: string, from: DeliveryTick, toMs: number): void {

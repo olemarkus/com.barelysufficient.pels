@@ -72,6 +72,21 @@ const evDevice = (overrides: Partial<TargetDeviceSnapshot & TemperatureObservedP
 });
 
 describe('objective profiles', () => {
+  it('keeps learned rates and resets the learning window after missing device draw', () => {
+    const sample = (state: PowerTrackerState, hour: number, temperature: number, coverageHour: number) =>
+      updateObjectiveProfilesFromSnapshot(state, [{
+        ...temperatureDevice({ currentTemperature: temperature, measuredPowerKw: 1 }),
+        drawCoveredSinceMs: startMs + coverageHour * hourMs,
+      }], startMs + hour * hourMs, undefined);
+    let state = sample({}, 0, 20, 0);
+    state = sample(state, 1, 22, 0);
+    state = sample(state, 2, 26, 1.5);
+    expect(state.objectiveProfiles?.['heater-1']?.acceptedSamples).toBe(1);
+    state = sample(state, 3, 28, 1.5);
+    expect(state.objectiveProfiles?.['heater-1']?.acceptedSamples).toBe(2);
+    expect(state.objectiveProfiles?.['heater-1']?.kwhPerUnit?.mean).toBeCloseTo(0.5);
+  });
+
   it('learns cooling rates in the decreasing direction and resets its window on a mode change', () => {
     let state: PowerTrackerState = {};
     state = updateObjectiveProfilesFromSnapshot(

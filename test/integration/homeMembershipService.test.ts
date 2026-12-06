@@ -968,6 +968,7 @@ describe('ui_homes payload', () => {
       app: { homeMembership: service, getTrackerStore: () => trackerStore }, settings: mockHomeyInstance.settings,
     } as unknown as Homey.App['homey'];
     const expectedPayload = {
+      operatingMode: { mode: 'metered', generation: 0 },
       homes: [SUB_HOME_A],
       membershipByDeviceId: {
         dev1: { homeId: 'h_a', source: 'zone' },

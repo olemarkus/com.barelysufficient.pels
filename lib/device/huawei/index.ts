@@ -61,15 +61,19 @@ const readMaxPowerW = (value: unknown): number | undefined => {
 };
 
 const luna2000Actions = (deviceId: string, chargeW: number, dischargeW: number): HomeBatteryActions => {
-  const force = (actionId: string, power: number): DeviceActionStep => (
-    { deviceId, actionId, args: { power, duration: LUNA2000_FORCE_MINUTES } }
+  const force = (actionId: string, power: number, leaseMs?: number): DeviceActionStep => (
+    { deviceId, actionId, args: { power, duration: leaseMs === undefined ? LUNA2000_FORCE_MINUTES : leaseMs / 60_000 } }
   );
   return {
     target: { appUri: `homey:app:${HUAWEI_APP_ID}`, deviceId },
     range: { minW: -dischargeW, maxW: chargeW, stepW: STEP_W, excludeMinW: 0, excludeMaxW: 0 },
-    command: (setpointW) => (setpointW < 0
-      ? [force('luna2000_start_force_discharge_duration', -setpointW)]
-      : [force('luna2000_start_force_charge_duration', setpointW)]),
+    forcedLeases: {
+      charge: { quantumMs: 60_000, maximumMs: LUNA2000_FORCE_MINUTES * 60_000 },
+      discharge: { quantumMs: 60_000, maximumMs: LUNA2000_FORCE_MINUTES * 60_000 },
+    },
+    command: (setpointW, leaseMs) => (setpointW < 0
+      ? [force('luna2000_start_force_discharge_duration', -setpointW, leaseMs)]
+      : [force('luna2000_start_force_charge_duration', setpointW, leaseMs)]),
   };
 };
 

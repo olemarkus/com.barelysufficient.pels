@@ -11,7 +11,7 @@ import {
 import { getDebugEmitter, getLogger } from '../logging/logger';
 import type { ContinuousBatteryHorizonRead, ContinuousBatteryPlanSource } from '../ports/continuousBatteryPlan';
 import type { SettingsPort } from '../ports/homeyRuntime';
-import { readContinuousBatteryPlanConfigs } from './continuousBatteryPlanSettings';
+import { batteryScheduleAuthority, readContinuousBatteryPlanConfigs } from './continuousBatteryPlanSettings';
 import { planBatteryEnergy } from './planning/planBatteryEnergy';
 import { ENERGY_EPSILON_KWH } from './planning/batteryEnergyFlow';
 import { BatteryExportShadow } from './batteryExportShadow';
@@ -262,6 +262,8 @@ export class ContinuousBatteryPlanService {
       ? accepted.configs[deviceId]
       : undefined;
     const config = storedConfig ?? DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG;
+    const schedule = this.source.readPriceOnly?.(deviceId, config);
+    if (schedule) return { status: 'price_only', config, schedule, authority: batteryScheduleAuthority(config) };
     if (!config.enabled) return { status: 'disabled', config, ...this.exportSupportFields(deviceId) };
     const read = this.fleetReads(accepted.configs).get(deviceId);
     if (read === undefined) throw new Error('Every enabled battery has a fleet read');

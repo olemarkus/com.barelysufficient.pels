@@ -25,7 +25,7 @@ import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/
  * beside its one consumer rather than in shared-domain.
  */
 
-export type SetupStepId = 'power' | 'hardCap' | 'devices' | 'prices';
+export type SetupStepId = 'power' | 'hardCap' | 'devices' | 'prices' | 'goals';
 
 /** `next` is the first step still open; every later open step is `later`. */
 type SetupStepStatus = 'done' | 'next' | 'later' | 'unchecked';
@@ -113,6 +113,8 @@ export type SetupPathFacts = {
 export type SetupPath = {
   steps: readonly SetupStep[];
   doneCount: number;
+  priceOnly?: true;
+  offersPriceOnly?: 'new' | 'review';
   offersEvCharger: boolean;
   offersMainFuse: boolean;
   lede: string;
@@ -332,6 +334,35 @@ export const resolveSetupSteps = (facts: SetupPathFacts): SetupPath => {
     simulating: facts.simulating,
   };
 };
+
+/** The meter-independent path starts with prices and requires a real device job before Review. */
+export function resolvePriceOnlySetupSteps(
+  prices: { state: 'complete' | 'open'; summary: string },
+  managedCount: number,
+  jobCount: number,
+  simulating: boolean,
+): SetupPath {
+  let goalDetail = simulating
+    ? 'Set up Price-based control, a Smart task or a battery plan.' : 'No active price controls.';
+  if (jobCount > 0) goalDetail = `${countDevices(jobCount)} set up for prices`;
+  const steps: SetupStep[] = [
+    { id: 'prices', status: prices.state === 'complete' ? 'done' : 'later',
+      title: 'Electricity prices', detail: prices.summary, target: { panel: 'electricity-prices' } },
+    { id: 'devices', status: managedCount > 0 ? 'done' : 'later',
+      title: 'Devices',
+      detail: managedCount > 0 ? `${countDevices(managedCount)} managed` : 'Choose one device to start',
+      target: { panel: 'devices' } },
+    { id: 'goals', status: jobCount > 0 || !simulating ? 'done' : 'later',
+      title: 'Choose what PELS does', detail: goalDetail, target: { panel: 'devices' } },
+  ];
+  const next = steps.find((step) => step.status === 'later');
+  if (next) next.status = 'next';
+  return {
+    priceOnly: true, simulating, steps, doneCount: steps.filter((step) => step.status === 'done').length,
+    offersEvCharger: false, offersMainFuse: false,
+    lede: 'Choose your prices and devices, then preview what PELS will do.',
+  };
+}
 
 export const resolveSetupPath = (facts: SetupPathFacts): SetupPathState => {
   const path = resolveSetupSteps(facts);

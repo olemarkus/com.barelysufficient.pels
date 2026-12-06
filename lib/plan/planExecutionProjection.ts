@@ -29,9 +29,22 @@ export function buildExecutablePlan(plan: DevicePlan): PlannedCommandPlan {
 export function buildExecutableDeviceIntent(
   planDevice: PlanDevice, planMeta: PlanMeta, ordinaryStartsHeld: boolean,
 ): PlannedDeviceCommands {
+  const priceOnly = planMeta.operatingMode === 'price_only';
+  if (priceOnly && (planDevice.priceOnlyControl === undefined || planDevice.priceOnlyControl === 'temperature')) {
+    const target = planDevice.priceOnlyControl === 'temperature' ? planDevice.targetCommand : undefined;
+    return { id: planDevice.id, name: planDevice.name, commandAuthority: false, projection: 'decided',
+      ...(target ? { target } : {}) };
+  }
+  return projectControlledAxes(planDevice, planMeta, ordinaryStartsHeld,
+    priceOnly && planDevice.priceOnlyControl === 'shared_current');
+}
+
+function projectControlledAxes(
+  planDevice: PlanDevice, planMeta: PlanMeta, ordinaryStartsHeld: boolean, currentOnly: boolean,
+): PlannedDeviceCommands {
   const target = planDevice.targetCommand;
   const installation = planDevice.controlAdapter?.chargingInstallation;
-  const binary = resolveDeviceBinaryIntent(planDevice, ordinaryStartsHeld);
+  const binary = currentOnly ? undefined : resolveDeviceBinaryIntent(planDevice, ordinaryStartsHeld);
   const release = buildPlannedReleaseCommand(planDevice, planMeta, ordinaryStartsHeld);
   const step = installation && installation.mainId !== planDevice.id
     ? undefined : buildPlannedSteppedCommand(planDevice, ordinaryStartsHeld);
@@ -291,7 +304,7 @@ const buildPlannedReleaseCommand = (
   // the same question `planBuilderDecoration` answers for the same intent, and testing
   // the label here answered it differently (a fresh timestamp with no total counted as
   // fresh).
-  if (ordinaryStartsHeld || planMeta.powerIsMeasured === false) return undefined;
+  if (ordinaryStartsHeld || (!planMeta.powerIsMeasured && planMeta.operatingMode !== 'price_only')) return undefined;
   if (dev.plannedState !== 'keep') return undefined;
   if (isSwapTargetPendingReason(dev.reason)) return undefined;
   if (dev.reason && isDeferredRestoreBlockedReason(dev.reason)) return undefined;
@@ -302,7 +315,8 @@ const buildPlannedReleaseCommand = (
 export function buildExecutionPlan(plan: DevicePlan): ExecutionPlan {
   const commands = buildExecutablePlan(plan);
   return {
-    ...(!plan.meta.powerIsMeasured ? { meterSilenceStamp: plan.meta.lastPowerUpdateMs } : {}),
+    ...(plan.meta.operatingMode !== 'price_only' && !plan.meta.powerIsMeasured
+      ? { meterSilenceStamp: plan.meta.lastPowerUpdateMs } : {}),
     ...(plan.activeEvTask ? { activeEvTask: plan.activeEvTask } : {}),
     devices: plan.devices.map((device, index) => {
       const intent = commands.devices[index]!;
@@ -311,7 +325,8 @@ export function buildExecutionPlan(plan: DevicePlan): ExecutionPlan {
       return {
         commands: intent,
         ...(stepDownToRetire && !stillRequested ? { stepDownToRetire } : {}),
-        stableOperations: qualifyStableOperations(device, intent),
+        stableOperations: plan.meta.operatingMode === 'price_only' && device.priceOnlyControl !== 'task'
+          ? [] : qualifyStableOperations(device, intent),
         stepBaseline: resolveSteppedLoadCurrentFallback(device),
         nonCapacityHoldShed: device.nonCapacityHoldShed === true,
       };

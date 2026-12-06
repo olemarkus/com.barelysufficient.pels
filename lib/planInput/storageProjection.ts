@@ -106,6 +106,9 @@ export const resolveStorageCluster = (
       canSetDischargePower: control.response.kind === 'delivers_setpoint',
       chargeCeilingW: chargeCeilingAtLevelW(control.chargeCeiling, device.batteryLevel),
       ownModeGridCharge: control.ownModeGridCharge,
+      ...(continuous.status === 'price_only' ? {
+        priceOnlySchedule: { ...continuous.schedule, authority: continuous.authority },
+      } : {}),
       ...(currentPeriod === undefined || continuous.status !== 'planned' ? {} : {
         continuousPlan: resolveContinuousStoragePlan(currentPeriod, continuous),
       }),

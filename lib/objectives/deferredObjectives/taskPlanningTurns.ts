@@ -78,9 +78,10 @@ export const servesSavedCommitment = (
 
 /** Whether the saved context differs from the current one, and whether that needs the task's turn. */
 export const readAllocationContext = (
-  bounded: boolean, held: string | undefined, current: string, rosterSignature: string, hasReservations: boolean,
+  bounded: boolean, held: string | undefined, current: string, rosterSignature: string,
+  hasReservations: boolean, requireSignedContext = false,
 ): { changed: boolean; needsTurn: boolean } => {
-  const changed = allocationContextChanged(held, current, hasReservations);
+  const changed = allocationContextChanged(held, current, hasReservations || requireSignedContext);
   return { changed, needsTurn: changed && !(bounded && servesSavedCommitment(held, current, rosterSignature)) };
 };
 

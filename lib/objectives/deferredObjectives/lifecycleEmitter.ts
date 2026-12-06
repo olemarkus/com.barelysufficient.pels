@@ -128,9 +128,9 @@ export class DeferredObjectiveLifecycleEmitter {
   constructor(private readonly deps: DeferredObjectiveLifecycleEmitterDeps) {}
 
   /** Evaluate the lifecycle at `nowMs` and emit/observe its facts. Pure side-effects. */
-  tick(nowMs: number): void {
+  tick(nowMs: number): boolean {
     const settings = this.deps.getDeferredObjectiveSettings();
-    if (!settings) return;
+    if (!settings) return false;
 
     // The snapshot reads the active-plan recorder ONCE per tick; its
     // `activePlans` serves the diagnostics build and the plan-history observe.
@@ -142,7 +142,8 @@ export class DeferredObjectiveLifecycleEmitter {
     const { source } = this.deps;
     const lane = { kind: 'scheduled' as const, turns: this.planningTurns };
     const snapshot = buildTaskEvaluationSnapshot(
-      source, nowMs, this.deps.getDevices(), settings, this.deps.getDailyBudgetSnapshot(), lane,
+      source, nowMs, this.deps.getDevices(), settings,
+      source.getOperatingMode?.().mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), lane,
     );
     const { activePlans } = snapshot;
     this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs);
@@ -186,5 +187,6 @@ export class DeferredObjectiveLifecycleEmitter {
       nowMs,
       this.deps.deferredObjectiveHoursRemainingBus,
     );
+    return diagnostics.length > 0;
   }
 }

@@ -17,6 +17,7 @@ import { feedPhaseLearning, feedPhasePeaks } from '../lib/power/phaseFeeds';
 import { addPerfDuration, incPerfCounter } from '../lib/utils/perfCounters';
 import type { PreparedReconcileFence } from '../lib/power/preparedReconcileFence';
 import type { SampleIngestQueue, StableSampleRevision } from '../lib/power/sampleIngestQueue';
+import { hasObservedMeasuredPower } from '../packages/shared-domain/src/measuredPowerObservedState';
 import type { PowerTrackerState } from '../packages/contracts/src/powerTrackerTypes';
 import type { DeviceSurfaces } from '../packages/contracts/src/deviceSurfaces';
 import type { PowerSampleAdmission } from '../lib/app/appContext';
@@ -58,6 +59,8 @@ export type PowerSamplePipelineDeps = {
   // fields carry.
   getPlanEngine: () => PlanEngine;
   getPlanService: () => PlanService;
+  usesDeviceProfileClock?: () => boolean;
+  getDeviceDrawCoveredSince?: (deviceId: string) => number | undefined;
   readTaskBudgetExemptDeviceIds: (nowMs: number) => ReadonlySet<string>;
   /** This home's rebuild throttle — the admitted sample's one exit into the planner. */
   planRebuildThrottle: PlanRebuildThrottle;
@@ -254,6 +257,19 @@ export class PowerSamplePipeline {
 
   constructor(private readonly deps: PowerSamplePipelineDeps) {}
 
+  /** Learn from devices with a real reading, without introducing a house-meter sample. */
+  samplePriceOnlyDevices(nowMs: number): PowerTrackerState | undefined {
+    const state = this.deps.getPowerTracker();
+    const devices = this.deps.getDeviceSurfaces().flatMap(device => {
+      const drawCoveredSinceMs = this.deps.getDeviceDrawCoveredSince?.(device.id);
+      return hasObservedMeasuredPower(device) && drawCoveredSinceMs !== undefined
+        ? [{ ...device, currentDrawKw: device.measuredPowerKw, drawCoveredSinceMs }] : [];
+    });
+    const samples = resolveObjectiveSampleDevices(devices, this.deps.getThermalDirection);
+    const next = updateObjectiveProfilesFromSnapshot(state, samples, nowMs, this.deps.getOutdoorTemperatureC?.());
+    return next !== state ? next : undefined;
+  }
+
   async recordPowerSample(
     currentPowerW: number,
     nowMs: number = Date.now(),
@@ -359,7 +375,8 @@ export class PowerSamplePipeline {
         getDeviceSurfaces: () => this.deps.getDeviceSurfaces(),
         readTaskBudgetExemptDeviceIds: (atMs) => this.deps.readTaskBudgetExemptDeviceIds(atMs),
         getPowerTracker: () => this.deps.getPowerTracker(),
-        updateObjectiveProfiles: this.updateObjectiveProfiles,
+        updateObjectiveProfiles: this.deps.usesDeviceProfileClock?.()
+          ? ({ state }) => state : this.updateObjectiveProfiles,
         schedulePlanRebuild: async () => {
           // Fence ordering: the tracker core invokes this callback after
           // `saveState` persisted the admitted watts and BEFORE the plan

@@ -1,3 +1,5 @@
+import { tariffPowerTracker } from '../../lib/price/priceServiceNorgespris';
+import { usesHouseholdMeter } from '../../lib/app/mainControlMode';
 import { PriceCoordinator } from '../../lib/price/priceCoordinator';
 import { PriceFlowTagPublisher } from '../../lib/price/priceFlowTags';
 import { createPriceOptimizationSettingsStore } from '../../lib/price/priceOptimizationSettingsStore';
@@ -18,12 +20,13 @@ export function createPriceCoordinator(ctx: AppContext): PriceCoordinator {
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(ctx.homey.settings),
     priceDataStore: createPriceDataStore(ctx.homey.settings, priceCache),
     getTimeZone: () => ctx.getTimeZone(),
-    getPowerTracker: () => ctx.powerTracker,
+    getPowerTracker: () => tariffPowerTracker(usesHouseholdMeter(ctx.homey.settings), ctx.powerTracker),
     homeyWebApiGet: createHomeyWebApiGet(),
     readHubMarket: createHubMarketRead(),
     readHubLocation: readHubCoordinates,
     error: (...args: unknown[]) => ctx.error(...args),
     structuredLog: ctx.getStructuredLogger('price'),
+    onPricePeriod: () => { void ctx.planService?.rebuildPlanFromCache('price_period'); },
     onCombinedPricesUpdated: (reason) => {
       const publisher = ctx.priceFlowTagPublisher;
       if (!publisher) return;

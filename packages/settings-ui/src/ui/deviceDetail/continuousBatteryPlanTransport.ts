@@ -53,9 +53,21 @@ const validPlannedRead = (read: Record<string, unknown>, config: ContinuousBatte
     ]);
 };
 
+function isValidPriceSchedule(value: unknown): boolean {
+  const row = asUnknownRecord(value);
+  return row !== null && typeof row.canCharge === 'boolean' && typeof row.canTrade === 'boolean'
+    && typeof row.followsHome === 'boolean' && [
+      'off', 'waiting_for_control', 'waiting_for_battery', 'waiting_for_prices', 'waiting_for_unit',
+      'charge_not_supported', 'trade_not_supported', 'holding', 'following_home', 'charging_for_target',
+      'charging_for_trade', 'discharging_for_trade',
+    ].includes(String(row.state));
+}
+
 const validBatteryPlanRead = (read: Record<string, unknown>, config: ContinuousBatteryPlanConfig): boolean => (
   (read.exportUnsupported === undefined || read.exportUnsupported === true)
-  && (read.status === 'disabled' || (read.status === 'waiting' && [
+  && (read.status === 'disabled'
+    || (read.status === 'price_only' && typeof read.authority === 'string' && isValidPriceSchedule(read.schedule))
+    || (read.status === 'waiting' && [
     'settings_unavailable', 'battery_unavailable', 'prices_unavailable', 'forecast_unavailable', 'solar_scope_shared',
     'background_unavailable', 'control_unavailable', 'smart_tasks_planning', 'horizon_infeasible', 'price_unit_changed',
   ].includes(String(read.reason))) || (read.status === 'planned' && validPlannedRead(read, config)))
@@ -159,13 +171,14 @@ export async function loadBatteryPlanPriceUnit(): Promise<string> {
 export async function saveContinuousBatteryPlanConfig(
   deviceId: string,
   raw: ContinuousBatteryPlanConfig,
+  mode: 'price_only' | 'metered' = 'metered',
 ): Promise<ContinuousBatteryPlanConfig> {
   const config = parseContinuousBatteryPlanConfig(raw);
   if (!deviceId || config === null) throw new Error('Enter valid battery settings before saving.');
   const current = await loadSavedContinuousBatteryPlanConfigs();
   const next = parseContinuousBatteryPlanConfigs({ ...current, [deviceId]: config });
   if (next === null) throw new Error('Enter valid battery settings before saving.');
-  if (config.enabled) {
+  if (mode === 'price_only' ? config.priceOnly !== undefined : config.enabled) {
     const priceUnit = await loadBatteryPlanPriceUnit();
     if (priceUnit.trim().toLowerCase() !== config.priceUnit.trim().toLowerCase()) {
       throw new Error('The electricity price unit changed. Review the wear allowance and save again.');

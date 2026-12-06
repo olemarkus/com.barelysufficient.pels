@@ -4,7 +4,9 @@ import { currentSetupJourney } from './setupJourneyState.ts';
 import {
   loadSetupIntent, readSetupIntent, saveSetupIntent, setupIntentOptions, type SetupIntent,
 } from './setupIntent.ts';
-import { readSetupMarket, readSetupReview } from './setupPathFacts.ts';
+import { refreshHomeScopeAndNotify } from './homeScope.ts';
+import { readMainOperatingMode, saveOperatingMode } from './operatingMode.ts';
+import { canStartPriceOnlyDuringSetup, readSetupMarket, readSetupReview } from './setupPathFacts.ts';
 import { nextSetupStep, type SetupStep } from './setupPathModel.ts';
 import { resolveSolarSurplusPending, resolveSolarSurplusPendingNote } from './state.ts';
 import { navigateBackToShellOrigin, replaceTab, showTab } from './tabNavigation.ts';
@@ -28,9 +30,15 @@ export const openFirstSetupStep = async (target: string, step: 'power' | 'device
 };
 
 export const saveAndContinueSetupIntent = async (intent: SetupIntent): Promise<void> => {
+  const mode = readMainOperatingMode();
+  if ((intent === 'heating' || intent === 'prices') && mode?.mode === 'metered' && canStartPriceOnlyDuringSetup()) {
+    await saveOperatingMode(mode, 'price_only');
+    await refreshHomeScopeAndNotify();
+  }
   await saveSetupIntent(intent);
   if (currentSetupJourney() !== 'intent') return;
-  const next = firstSetupStep();
+  const path = readSetupReview();
+  const next = path?.priceOnly ? nextSetupStep(path) : firstSetupStep();
   if (next) replaceTab(next.target.panel, next.id);
   else navigateBackToShellOrigin('recommendations');
 };
@@ -45,6 +53,8 @@ export const paintSetupIntentQuestion = (
   render(h(SetupIntentQuestion, {
     options: setupIntentOptions(readSetupMarket()),
     selected: readSetupIntent(),
+    heatingNote: readMainOperatingMode()?.mode === 'metered' && canStartPriceOnlyDuringSetup()
+      ? 'Start with electricity prices. Add a whole-home meter later for power limits.' : undefined,
     solarNote,
     busy,
     error,

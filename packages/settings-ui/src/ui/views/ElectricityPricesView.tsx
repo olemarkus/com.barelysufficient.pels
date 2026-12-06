@@ -1,5 +1,6 @@
 import { render, type ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
+import { NORGESPRIS_METER_REQUIRED, priceRequiresMonthlyUsage } from '../priceSetupStatus.ts';
 import type {
   PriceConfigState,
   PriceScheme,
@@ -114,6 +115,7 @@ export type ElectricityPricesViewProps = {
   inverterControl: InverterCurtailmentSettingsProps;
   /** Show the focused Prices setup step, with a return to device choices. */
   showSetupGoals: boolean;
+  priceOnly?: boolean;
   /** Advisory location lookup; manual settings remain available while it runs. */
   priceSetupSuggestionPending?: boolean;
   /** Remount local disclosure state when the owner opens this page again. */
@@ -160,6 +162,10 @@ const StatusRow = ({ label, value, tone }: { label: string; value: string; tone?
 // state as toned text rather than inventing a third chip (the M3 chip rail
 // stays quiet when there is nothing exceptional to say).
 const LiveSummaryCard = ({ config }: { config: PriceConfigState }) => {
+  if (config.priceScheme === 'norway' && priceRequiresMonthlyUsage(config.priceSetup)) {
+    return <section class="settings-form-card"><h3 class="pels-text-card-title">Right now</h3>
+      <p class="pels-card-supporting">{NORGESPRIS_METER_REQUIRED}</p></section>;
+  }
   const { currentPriceLevel, liveSummary } = config;
   // Gate the live export signal on the CURRENT enabled setting, not the cached
   // prices: `combined_prices` keeps carrying exportPrice for up to an hour after
@@ -965,7 +971,7 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
         {!(props.showSetupGoals && isNorway) && sourceStatus.hint}
       </div>
       {sourceStatus.followUp}
-      {props.showSetupGoals && (
+      {props.showSetupGoals && !props.priceOnly && (
         <>
           <p class="pels-card-supporting">
             You can use power limits and solar control without prices. Return to your device choices

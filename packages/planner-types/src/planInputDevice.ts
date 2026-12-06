@@ -239,6 +239,7 @@ export type ObservedStorageInput = {
   /** Present only while the owner has an effective continuous strategy. Without
    * one, the planner uses its baseline solar/idle policy. */
   continuousPlan?: ContinuousStoragePlan;
+  priceOnlySchedule?: import('../../contracts/src/batteryPriceSchedule.js').BatteryPriceScheduleRead & { authority: string };
 };
 
 /**

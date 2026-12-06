@@ -198,3 +198,10 @@ describe('parsePlanSnapshot rescue gate', () => {
     expect(parsed?.devices).toHaveLength(1);
   });
 });
+
+it('requires a generation and an unmeasured price-only plan', () => {
+  const meta = { operatingMode: 'price_only', generation: 1, powerIsMeasured: false };
+  expect(parsePlanSnapshot({ meta })?.meta).toEqual(meta);
+  for (const generation of [null, -1, 1.2, '1']) expect(parsePlanSnapshot({ meta: { ...meta, generation } })).toBeNull();
+  expect(parsePlanSnapshot({ meta: { ...meta, powerIsMeasured: true } })).toBeNull();
+});

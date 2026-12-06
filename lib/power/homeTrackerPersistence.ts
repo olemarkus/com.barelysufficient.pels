@@ -163,6 +163,8 @@ export type HomeTrackerPersistence = {
    * this way after every sample it has just been saved for.
    */
   adopt: (next: PowerTrackerState) => void;
+  /** Persist device learning independently of household meter evidence. */
+  saveDeviceProfiles: (next: Pick<PowerTrackerState, 'objectiveProfiles' | 'carObjectiveProfiles'>) => void;
   /** Adopt a sample accepted by this run's meter pipeline. */
   adoptAdmittedSample: (next: PowerTrackerState) => void;
   /** Pipeline save path: `adopt` + `commit` against the state before it. */
@@ -309,6 +311,14 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
   adopt = (next: PowerTrackerState): void => {
     this.state = this.stamp(next);
     this.params.deps.observeExportEvidence(this.state);
+  };
+
+  saveDeviceProfiles = (profiles: Pick<PowerTrackerState, 'objectiveProfiles' | 'carObjectiveProfiles'>): void => {
+    if (this.params.deps.isTornDown()) return;
+    const previous = this.state;
+    this.state = { ...previous, objectiveProfiles: profiles.objectiveProfiles,
+      carObjectiveProfiles: profiles.carObjectiveProfiles };
+    this.commit(previous);
   };
 
   adoptAdmittedSample = (next: PowerTrackerState): void => {

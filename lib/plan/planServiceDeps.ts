@@ -206,5 +206,6 @@ export type PlanServiceDeps = {
    * anyway", which is the exact case this gate exists to stop. A test that wants
    * an ungated build says so by passing an always-open gate.
    */
+  readOperatingMode: () => import('../../packages/contracts/src/homeOperatingMode').HomeOperatingModeState | null;
   planBuildGate: { isOpen: () => boolean };
 };

@@ -57,6 +57,7 @@ export class BackgroundTasksController {
     private readonly ctx: AppContext,
     private readonly teardown: TeardownRegistry,
     private readonly appMemory: AppMemoryUsageSampler,
+    private readonly sampleDevices: (nowMs: number) => void,
   ) {}
 
   /**
@@ -104,7 +105,13 @@ export class BackgroundTasksController {
 
   startDeferredObjectiveLifecycleClock(emitter: DeferredObjectiveLifecycleEmitter): void {
     this.restart('deferredObjectiveClock', () => startDeferredObjectiveLifecycleClock({
-      emitter,
+      emitter: { tick: (nowMs) => {
+        this.ctx.planService?.withOperatingModeDecision(mode => {
+          if (mode.mode === 'price_only') this.sampleDevices(nowMs);
+          const hasTasks = emitter.tick(nowMs);
+          if (mode.mode === 'price_only') this.ctx.planService?.onPriceTaskClock(hasTasks);
+        });
+      } },
       getNowMs: () => this.ctx.getNow().getTime(),
     }));
   }

@@ -12,6 +12,8 @@ import type {
 } from '../../packages/contracts/src/types';
 import type { HomeScope } from '../homeRuntime/homeScope';
 import { readConfiguredPowerSource } from '../powerSourceSettings';
+import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
+import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
 import { PowerMeasurementGate } from '../../lib/power/powerMeasurementGate';
 import { resolveStandingCommandGrant } from '../../lib/planInput/resolvePlanInputDeviceFacts';
 import { withRelayShedDelivery } from '../../lib/planInput/projectPlanInputDevice';
@@ -33,6 +35,8 @@ export function createPlanService(
   const planInputSource = createPlanInputProjectionSource(ctx);
   return new PlanService({
     homeId: scope.homeId,
+    readOperatingMode: scope.homeId === MAIN_HOME_ID
+      ? () => readHomeOperatingMode(ctx.homey.settings) : () => ({ mode: 'metered', generation: 0 }),
     homey: ctx.homey,
     publishPelsStatus: scope.publishPelsStatus,
     planEngine,

@@ -1,3 +1,5 @@
+import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
+import { mayControlScheduledBattery } from '../../lib/battery/continuousBatteryPlanSettings';
 import type { AppContext } from '../../lib/app/appContext';
 import type { ObservedDeviceStateRefreshPayload } from '../../packages/contracts/src/observedDeviceState';
 import type { TeardownRegistry } from '../../lib/utils/teardownRegistry';
@@ -35,8 +37,9 @@ export const createMainBatteryControl = (
     deviceManager,
     {
       readMembership: bindMainHomeMembership(ctx),
-      isPowerLimitEnabled: (deviceId) => (
-        ctx.deviceControlSettings.isBatteryPowerLimitEnabled(deviceId)
+      isPowerLimitEnabled: (id) => mayControlScheduledBattery(
+        ctx.homey.settings, readHomeOperatingMode(ctx.homey.settings)?.mode, id,
+        deviceId => ctx.deviceControlSettings.isBatteryPowerLimitEnabled(deviceId),
       ),
     },
     isActuationFenced,

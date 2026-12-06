@@ -21,10 +21,14 @@ type EvChargingObservationInput = EvDeviceIdentity & Pick<ObservedDeviceState, '
 export function isObservedEvCharging(device: EvChargingObservationInput): boolean {
   if (!isEvDevice(device) || !device.available || !hasObservedMeasuredPower(device)
     || !device.measuredPowerIsDirectMeasurement || device.measuredPowerKw < EV_CHARGING_THRESHOLD_KW) return false;
-  if (!isEvObserved(device) || device.evChargingStateObservedAtMs === undefined
-    || device.measuredPowerObservedAtMs === undefined
-    || device.evChargingStateObservedAtMs < device.measuredPowerObservedAtMs) return true;
+  return !isEvObserved(device) || device.measuredPowerObservedAtMs === undefined
+    || !evSessionContradictsDraw(device, device.measuredPowerObservedAtMs);
+}
 
+export function evSessionContradictsDraw(device: EvObservedProbe, measuredAtMs: number): boolean {
   const state = device.evChargingState;
-  return !isEvSessionInactive(state) && !isEvPlugStateIdle(state) && state !== 'plugged_in_paused';
+  if (!state || device.evChargingStateObservedAtMs === undefined || device.evChargingStateObservedAtMs < measuredAtMs) {
+    return false;
+  }
+  return isEvSessionInactive(state) || isEvPlugStateIdle(state) || state === 'plugged_in_paused';
 }

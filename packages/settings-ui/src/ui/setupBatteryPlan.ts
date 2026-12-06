@@ -1,3 +1,5 @@
+import { isMainPriceOnly } from './operatingMode.ts';
+import { describeBatteryPriceJob } from './setupBatteryPriceSchedule.ts';
 import type {
   ContinuousBatteryPlanConfig, ContinuousBatteryPlanConfigs,
 } from '../../../contracts/src/continuousBatteryPlan.ts';
@@ -81,6 +83,7 @@ export type SetupBatteryGoal =
   | { state: 'unavailable' }
   | { state: 'blocked'; reason: string; focus: DeviceDetailFocus }
   | { state: 'observe_only'; reason: string }
+  | { state: 'price_schedule'; summary: string | null }
   /**
    * `capacityKWh` is the saved usable capacity, `null` while none was ever
    * saved; `simulating` while Simulation mode holds back battery commands;
@@ -126,12 +129,20 @@ export const resolveSetupBatteryGoal = (device: SettingsUiDeviceListItem): Setup
     case 'drivable':
       break;
   }
-  const reason = resolveBatteryPlanControlBlock(device);
+  return resolveControllableBatteryGoal(device);
+};
+
+const resolveControllableBatteryGoal = (device: SettingsUiDeviceListItem): SetupBatteryGoal => {
+  const priceOnly = isMainPriceOnly();
+  const reason = resolveBatteryPlanControlBlock(device, priceOnly);
   if (reason !== '') {
     return { state: 'blocked', reason, focus: resolveManagedState(device.id) ? 'power-limit' : 'managed' };
   }
   if (saved.state !== 'ready') return { state: saved.state };
   const config = readSavedConfig(device.id);
+  if (priceOnly) return {
+    state: 'price_schedule', summary: describeBatteryPriceJob(config?.priceOnly, Date.now()),
+  };
   const othersPlanned = Object.entries(saved.configs).some(([id, other]) => id !== device.id && other.enabled);
   return config === null
     ? { state: 'ready', enabled: false, capacityKWh: null, simulating: state.dryRun, othersPlanned }
@@ -146,8 +157,17 @@ export const countSetupBatteryPlansOn = (): number => (
   saved.state === 'ready' ? Object.values(saved.configs).filter(config => config.enabled).length : 0
 );
 
-/** Whether the battery's plan is saved on; `false` while the map has not been read. */
-export const isSetupBatteryPlanOn = (deviceId: string): boolean => readSavedConfig(deviceId)?.enabled === true;
+/** The saved metered battery plan. Meter-independent schedules have their own consent. */
+export const isSetupBatteryPlanOn = (id: string): boolean => readSavedConfig(id)?.enabled === true;
+
+/** Describe only the battery work authorized for the current Main home control. */
+export const describeSetupBatteryJob = (device: SettingsUiDeviceListItem, limitable: boolean): string | null => {
+  if (isMainPriceOnly()) {
+    return device.batteryControl === 'drivable'
+      ? describeBatteryPriceJob(readSavedConfig(device.id)?.priceOnly, Date.now()) : null;
+  }
+  return isSetupBatteryPlanOn(device.id) && limitable ? 'Plan charging with PELS on' : null;
+};
 
 const prepareEnabledBatteryPlan = async (
   deviceId: string, capacityKWh: number | null, base: ContinuousBatteryPlanConfig,

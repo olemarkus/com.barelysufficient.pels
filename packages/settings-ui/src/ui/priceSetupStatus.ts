@@ -153,6 +153,20 @@ const SOURCE_NAMES: Record<Exclude<PriceSchemeSetting, 'norway'>, string> = {
  * and the pricing model. The other sources must have given PELS prices for
  * today or tomorrow, with a supported price setup on Homey Energy.
  */
+export const NORGESPRIS_METER_REQUIRED = 'Norgespris needs measured monthly usage to apply its cap. '
+  + 'Choose another price source or connect a whole-home meter.';
+
+export const priceRequiresMonthlyUsage = (read: SettingsUiPricesPayload['priceSetup']): boolean => (
+  read.state === 'resolved' && 'unavailableReason' in read.setup
+  && read.setup.unavailableReason === 'monthly_usage_required'
+);
+
+const resolveNorwaySourceStatus = (norway: NorwayPriceSetup, chosen: boolean): PriceSetupStatus => {
+  const status = resolveNorwayStatus(norway);
+  return status.state === 'complete' && !chosen
+    ? { state: 'open', summary: 'PELS uses the Norway source until you choose one.' } : status;
+};
+
 export const resolvePriceSetupStatus = (
   payload: Pick<
     SettingsUiPricesPayload,
@@ -162,15 +176,9 @@ export const resolvePriceSetupStatus = (
 ): PriceSetupStatus => {
   const read = payload.priceSetup;
   if (read.state !== 'resolved') return { state: 'unavailable' };
+  if (priceRequiresMonthlyUsage(read)) return { state: 'open', summary: NORGESPRIS_METER_REQUIRED };
   const { source, norway } = read.setup;
-  if (source.scheme === 'norway') {
-    const status = resolveNorwayStatus(norway);
-    // Every Norway setting saved marks the source chosen, so this only guards
-    // a read taken while PELS still holds a switch it is settling.
-    return status.state === 'complete' && source.basis.kind !== 'chosen'
-      ? { state: 'open', summary: 'PELS uses the Norway source until you choose one.' }
-      : status;
-  }
+  if (source.scheme === 'norway') return resolveNorwaySourceStatus(norway, source.basis.kind === 'chosen');
   if (source.scheme === 'homey') {
     if (!homeyEnergyHasPrices(payload)) {
       return { state: 'open', summary: 'Homey Energy has no prices for your Homey.' };

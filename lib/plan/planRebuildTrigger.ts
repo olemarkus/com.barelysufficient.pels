@@ -58,6 +58,10 @@ export type PowerSampleRebuildTrigger = (typeof POWER_SAMPLE_REBUILD_TRIGGERS)[n
 
 export const PLAN_REBUILD_TRIGGERS = [
   ...POWER_SAMPLE_REBUILD_TRIGGERS,
+  // Explicit Main price-only control. Metered homes ignore these wakes.
+  'price_period',
+  'price_settings',
+  'price_task_clock',
 
   // The power lane speaking about the ABSENCE of a reading — and the ONE thing
   // it is allowed to say. Fires once, at `POWER_SAMPLE_STALE_SHED_TIMEOUT_MS`
@@ -75,7 +79,7 @@ export const PLAN_REBUILD_TRIGGERS = [
   // handler. A smart-task write is not here on purpose: it is read at the next
   // reading that rebuilds, which is when it has ever taken effect.
   //
-  // A price-period change is not here either. The price in force is read at the
+  // In metered mode the price in force is read at the
   // next reading, like any other input: a price-shifted setpoint waits for it.
   // A rebuild fired at the boundary ran against the daily-budget snapshot the
   // last reading computed, which still pointed at the hour just ended, and paced
@@ -104,6 +108,9 @@ export const PLAN_REBUILD_TRIGGERS = [
 
 export type PlanRebuildTrigger = (typeof PLAN_REBUILD_TRIGGERS)[number];
 
+export const isPriceControlTrigger = (trigger: PlanRebuildTrigger): boolean => (
+  trigger === 'price_period' || trigger === 'price_task_clock' || trigger === 'price_settings'
+);
 
 export type PlanRebuildRequestOptions = {
   /**

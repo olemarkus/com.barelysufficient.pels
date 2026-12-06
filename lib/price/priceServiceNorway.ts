@@ -15,7 +15,7 @@ import {
 import {
   getCurrentMonthUsageKwh,
   getHourlyUsageEstimateKwh,
-  type PowerTrackerReadout,
+  type TariffPowerRead,
 } from './priceServiceNorgespris';
 import type { PriceDataStore } from './priceDataStore';
 import type { CombinedHourlyPrice } from './priceTypes';
@@ -390,13 +390,14 @@ export const resolveNorwayHourlyPrices = (
   settings: NorwaySchemeSettings,
   store: Pick<PriceDataStore, 'readSpotPrices' | 'readSpotPriceArea' | 'readNettleie'>,
   providerSurchargeIncVat: number,
-  powerTracker: PowerTrackerReadout,
+  powerTracker: TariffPowerRead,
   timeZone: string,
 ): CombinedHourlyPrice[] => {
   const cachedArea = store.readSpotPriceArea();
   // A new area is chosen before its fetch finishes. Keep legacy unmarked caches usable.
   if (typeof cachedArea === 'string' && cachedArea !== settings.priceArea) return [];
   const { norwayPriceModel } = settings;
+  if (norwayPriceModel === 'norgespris' && powerTracker === 'unmetered') return [];
   const now = new Date();
   return buildCombinedHourlyPricesNorway({
     spotPrices: store.readSpotPrices(),
@@ -406,10 +407,10 @@ export const resolveNorwayHourlyPrices = (
     countyCode: settings.countyCode,
     tariffGroup: settings.tariffGroup,
     norwayPriceModel,
-    monthUsageKwh: norwayPriceModel === 'norgespris'
+    monthUsageKwh: norwayPriceModel === 'norgespris' && powerTracker !== 'unmetered'
       ? getCurrentMonthUsageKwh(powerTracker, timeZone)
       : 0,
-    hourlyUsageEstimateKwh: norwayPriceModel === 'norgespris'
+    hourlyUsageEstimateKwh: norwayPriceModel === 'norgespris' && powerTracker !== 'unmetered'
       ? getHourlyUsageEstimateKwh(powerTracker)
       : 0,
     now,

@@ -1,3 +1,4 @@
+import { currentPricePeriod, resolveLiveSummarySignals } from '../livePriceSignals.ts';
 import { MonthlyCapacityOverview } from './NorwayMonthlyCapacity.tsx';
 import type { NorwayMonthlyCapacityRead } from '../../../../contracts/src/norwayMonthlyCapacity.ts';
 import { PhaseLoadRow } from './PhaseLoadRow.tsx';
@@ -42,6 +43,7 @@ type OverviewProps = {
   // suppress the "No plan available yet" empty state, which would otherwise
   // flash as a premature verdict during a slow boot.
   planResolved: boolean;
+  priceOnly?: boolean;
   // True when the selected part of the home answered `homeScope: unavailable`
   // (multi-home): the honest notice replaces the hero and cards — the flat
   // payload is the empty shape, and rendering it would fabricate a `0.0 kW`
@@ -225,8 +227,25 @@ const ScopeUnavailableNotice = () => (
   </section>
 );
 
+const PriceOnlyOverview = ({ prices, nowMs }: { prices: SettingsUiPricesPayload | null; nowMs: number }) => {
+  const period = prices && currentPricePeriod(prices.priceTimeline, nowMs);
+  const price = prices && resolveLiveSummarySignals(prices.combinedPrices, prices.priceTimeline, nowMs).priceText;
+  return <section class="pels-surface-card">
+    <h3 class="plan-card__title">Electricity prices</h3>
+    <p class="pels-card-supporting">{period && price
+      ? `Electricity is ${period.level} now · ${price}` : 'Waiting for a price for the current period.'}</p>
+    <MdOutlinedButton type="button" data-settings-target="electricity-prices">View prices</MdOutlinedButton>
+  </section>;
+};
+
+const OverviewHero = (props: Pick<OverviewProps, 'priceOnly' | 'plan' | 'prices' | 'solarNowInput' | 'context' | 'nowMs'>
+  & { showHero: boolean }) => {
+  if (props.priceOnly) return <PriceOnlyOverview prices={props.prices} nowMs={props.nowMs} />;
+  return props.showHero ? <PlanHero {...props} /> : null;
+};
+
 const PlanOverviewRoot = ({
-  devices, controlWarnings, plan, planResolved, scopeUnavailable, prices, solarNowInput, smartTaskRow, phaseLoad, monthlyCapacity, evStateLines, setupPath,
+  devices, controlWarnings, plan, planResolved, priceOnly, scopeUnavailable, prices, solarNowInput, smartTaskRow, phaseLoad, monthlyCapacity, evStateLines, setupPath,
   context, nowMs, missedTask, smartTaskStatuses, onSmartTaskAction,
 }: OverviewProps) => {
   if (scopeUnavailable) {
@@ -274,15 +293,8 @@ const PlanOverviewRoot = ({
       {setupPath.state === 'open' && (
         <SetupPathCard path={setupPath.path} surface="overview" />
       )}
-      {showHero && (
-        <PlanHero
-          plan={plan}
-          prices={prices}
-          solarNowInput={solarNowInput}
-          context={context}
-          nowMs={nowMs}
-        />
-      )}
+      <OverviewHero priceOnly={priceOnly} plan={plan} prices={prices} solarNowInput={solarNowInput}
+        context={context} nowMs={nowMs} showHero={showHero} />
       <MonthlyCapacityOverview read={monthlyCapacity} />
       {showHero && <PhaseLoadRow load={phaseLoad} />}
       <div id="plan-hour-strip" class="plan-hour-strip" hidden />

@@ -145,6 +145,16 @@ export class DeferredObjectiveDecorationController {
     this.latestCycles = recordCycles(reports, decisions, nowTs, this.latestCycles);
     this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs);
     return {
+      chargeTargetTaskHoldIds: new Set([...decisions].filter(([, decision]) => decision.kind === 'hold_charge_target')
+        .map(([id]) => id)),
+      bookedPowerKwByDeviceId: new Map(reports.flatMap(({ evaluation }) => {
+        if (decisions.get(evaluation.deviceId)?.kind !== 'planned'
+          || evaluation.planning.kind !== 'allocated') return [];
+        const { plan } = evaluation.planning;
+        const bucket = plan.plannedBuckets.find(entry => entry.id === plan.currentBucket?.bucketId);
+        const kw = bucket?.plannedAdmissionPowerKw;
+        return kw !== undefined && kw > 0 ? [[evaluation.deviceId, kw] as const] : [];
+      })),
       chargingPhaseRequirements: resolveChargingPhaseRequirements(
         reports, decisions, this.source.getChargingPhaseEnvelopes(nowTs),
       ),

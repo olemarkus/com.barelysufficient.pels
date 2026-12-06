@@ -66,6 +66,12 @@ The asymmetry is the point: tolerate what you are handed, never be the source of
 it. With every write path behind the owner, a malformed catalog can only enter
 from outside PELS.
 
+Main's `main_power_control_mode` is runtime-owned by `lib/app/mainControlMode.ts`.
+The homes API exposes the selected mode and generation. Its save operation compares
+that generation, then persists the new selection and generation in one write.
+An unwritten key preserves metered control. A listed unreadable value suspends
+Main control. Meter discovery and loss leave the selection in place.
+
 ## Applying it
 
 - Adding a settings key: give it an owner module before it has two callers.
@@ -224,6 +230,15 @@ entries for batteries outside the visible roster. A null WebView read requires
 an uncached bootstrap read; malformed or unavailable maps refuse the save rather
 than falling back to an earlier map. This browser read-modify-write is not atomic
 across clients. The owner retains its last accepted map through transient failures.
+The optional `priceOnly` field is separate consent for battery-side scheduling in
+the Main home's price-only mode. It carries a charge target and local ready-by
+schedule and an optional AC-output limit for trading. The battery owner stores
+observed AC-output credit in `battery_price_trade.<deviceId>` and the total AC
+input authorized for its sale window in `battery_price_purchase.<deviceId>`. It reserves timed
+commands against that credit and the last observed charge level in
+`battery_price_allowance.<direction>.<deviceId>` before sending. A missing
+reply spends the reservation through its deadline. Only the battery owner
+writes these records.
 The existing `ui_devices` response carries the owner's battery plan readout, and
 the battery owner's measured round-trip efficiency beside it, which the device page
 only offers: Use fills the efficiency field and the owner saves it like any edit.

@@ -22,8 +22,7 @@ import {
 
 type BatteryPlanSession = {
   deviceId: string;
-  drivable: boolean;
-  blockedReason: string;
+  control: SettingsUiDeviceListItem['batteryControl'];
   read: ContinuousBatteryPlanRead | null;
   efficiency: BatteryEfficiencyMeasurement;
   /** Other batteries with the plan on: they plan together, in priority order. */
@@ -47,10 +46,13 @@ const container = () => document.getElementById('device-detail-battery-plan');
 function display(current: BatteryPlanSession): void {
   const mount = container();
   if (!mount || session !== current) return;
+  const priceOnly = current.read?.status === 'price_only';
+  const blockedReason = blockedReasonFor({ id: current.deviceId, batteryControl: current.control }, priceOnly);
   const managedHint = document.getElementById('device-detail-managed-hint');
-  if (managedHint && current.drivable && current.read !== null) {
+  if (managedHint && current.control === 'drivable' && current.read !== null) {
     // A blocked or waiting plan says so below; the hint claims planning only while a plan runs.
-    managedHint.textContent = current.read.status === 'planned' && current.blockedReason === ''
+    managedHint.textContent = priceOnly ? 'Managed by PELS lets the battery follow your price schedule.'
+      : current.read.status === 'planned' && blockedReason === ''
       ? 'PELS plans charging and household supply around your prices and solar.'
       : resolveBatteryManagedHint(resolveBatteryPowerLimitOn(current.deviceId));
   }
@@ -59,7 +61,7 @@ function display(current: BatteryPlanSession): void {
     return;
   }
   render(<ContinuousBatteryPlanView key={current.deviceId} read={current.read} efficiency={current.efficiency} otherEnabledPlans={current.otherEnabledPlans} config={current.config} priceUnit={current.priceUnit}
-    timeZone={getHomeyTimezone()} blockedReason={current.blockedReason} busy={current.busy}
+    timeZone={getHomeyTimezone()} blockedReason={blockedReason} simulation={priceOnly && state.dryRun} busy={current.busy}
     error={current.error} previewAvailable={current.previewAvailable}
     onSave={config => save(current, config)} onRefresh={() => refresh(current)} />, mount);
 }
@@ -109,7 +111,8 @@ const save = (current: BatteryPlanSession, config: ContinuousBatteryPlanConfig):
   current.error = '';
   display(current);
   try {
-    const saved = await saveContinuousBatteryPlanConfig(current.deviceId, config);
+    const mode = current.read?.status === 'price_only' ? 'price_only' : 'metered';
+    const saved = await saveContinuousBatteryPlanConfig(current.deviceId, config, mode);
     current.config = saved;
     current.previewAvailable = false;
     await load(current);
@@ -129,20 +132,20 @@ const save = (current: BatteryPlanSession, config: ContinuousBatteryPlanConfig):
  * mode, or `''` when nothing does. Setup's battery row reads it too: there
  * Simulation mode is the journey's own posture, ended by Start managing.
  */
-export const resolveBatteryPlanControlBlock = (device: Pick<SettingsUiDeviceListItem, 'id' | 'batteryControl'>): string => {
+export const resolveBatteryPlanControlBlock = (device: Pick<SettingsUiDeviceListItem, 'id' | 'batteryControl'>, priceOnly = false): string => {
   if (getHomeIdForUiDevice(device.id) !== MAIN_HOME_ID) return 'Continuous battery planning is available in the main home.';
   if (device.batteryControl === 'needs_homey_api_key') return 'Add a Homey API key with Flow permission to let PELS execute the battery plan.';
   if (device.batteryControl === 'not_reporting') return 'The battery app must report the battery\'s readings before PELS can execute the battery plan.';
   if (device.batteryControl !== 'drivable') return 'The battery app must give Homey a power setting and a Homey or API control mode.';
   if (!resolveManagedState(device.id)) return 'Turn on Managed by PELS to let PELS plan battery use.';
-  if (!resolveBatteryPowerLimitOn(device.id)) return 'Let PELS control this battery so it can run the battery plan.';
+  if (!priceOnly && !resolveBatteryPowerLimitOn(device.id)) return 'Let PELS control this battery so it can run the battery plan.';
   return '';
 };
 
-const blockedReasonFor = (device: SettingsUiDeviceDetailItem): string => {
-  const block = resolveBatteryPlanControlBlock(device);
+const blockedReasonFor = (device: Pick<SettingsUiDeviceListItem, 'id' | 'batteryControl'>, priceOnly: boolean): string => {
+  const block = resolveBatteryPlanControlBlock(device, priceOnly);
   if (block !== '') return block;
-  if (state.dryRun) return 'Simulation mode sends no battery commands. Turn it off to execute the battery plan.';
+  if (!priceOnly && state.dryRun) return 'Simulation mode sends no battery commands. Turn it off to execute the battery plan.';
   return '';
 };
 
@@ -157,14 +160,12 @@ export function setContinuousBatteryPlanDevice(device: SettingsUiDeviceDetailIte
     if (mount) render(null, mount);
     return;
   }
-  const blockedReason = blockedReasonFor(device);
   if (session?.deviceId === device.id) {
-    session.drivable = device.batteryControl === 'drivable';
-    session.blockedReason = blockedReason;
+    session.control = device.batteryControl;
     display(session);
     return;
   }
-  session = { deviceId: device.id, drivable: device.batteryControl === 'drivable', blockedReason, read: null, efficiency: { status: 'unavailable' }, otherEnabledPlans: 0, config: null, priceUnit: null, busy: false,
+  session = { deviceId: device.id, control: device.batteryControl, read: null, efficiency: { status: 'unavailable' }, otherEnabledPlans: 0, config: null, priceUnit: null, busy: false,
     error: '', loading: false, previewAvailable: true, generation: 0 };
   display(session);
   void load(session);

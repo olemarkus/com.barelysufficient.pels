@@ -63,6 +63,16 @@ describe('main silent-meter escalation', () => {
     vi.restoreAllMocks();
   });
 
+  it('leaves price control running when its former meter goes silent', async () => {
+    const { ctx, rebuildPlanFromCache, install } = buildCtx();
+    ctx.homey.settings.get = vi.fn((key: string) => key === 'main_power_control_mode'
+      ? { mode: 'price_only', generation: 1 } : 'flow');
+    install();
+    await vi.advanceTimersByTimeAsync(POWER_SAMPLE_STALE_SHED_TIMEOUT_MS + 60_000);
+    await drainPending();
+    expect(rebuildPlanFromCache).not.toHaveBeenCalled();
+  });
+
   it('asks for nothing while the meter is merely quiet', async () => {
     const { rebuildPlanFromCache, install } = buildCtx();
     install();

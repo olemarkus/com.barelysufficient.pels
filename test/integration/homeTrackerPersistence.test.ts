@@ -156,6 +156,9 @@ describe('HomeTrackerPersistence boot hydration', () => {
     tracker.hydrate();
     expect(tracker.hasRestoredMeterReading()).toBe(true);
 
+    tracker.saveDeviceProfiles({ objectiveProfiles: {}, carObjectiveProfiles: {} });
+    expect(tracker.getState()).toMatchObject({ lastPowerW: 900, lastTimestamp: 1_000 });
+    expect(tracker.hasRestoredMeterReading()).toBe(true);
     tracker.adopt({ ...tracker.getState(), buckets: { hour: 2 } });
     expect(tracker.hasRestoredMeterReading()).toBe(true);
     tracker.adoptAdmittedSample({ ...tracker.getState(), lastPowerW: 800 });

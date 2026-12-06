@@ -9836,3 +9836,24 @@ md-switch {
 .monthly-capacity-details summary::-webkit-details-marker { display: none; }
 
 #monthly-capacity-card .monthly-capacity-details .disclosure-chevron { flex-shrink: 0; }
+
+.meter-required-note,
+.pels-main-price-only #settings-limits-form,
+.pels-main-price-only #monthly-capacity-limits-mount,
+.pels-main-price-only #budget-panel > :not(.meter-required-note),
+.pels-main-price-only #usage-panel > :not(.meter-required-note) {
+  display: none;
+}
+
+.pels-main-price-only :is(#budget-panel, #usage-panel) > .meter-required-note {
+  display: block;
+}
+
+.device-price-only-note,
+.uses-prices-only :is(#device-detail-shedding-section, #device-detail-surplus-section, #device-detail-budget-exempt-row, #device-detail-electrical-connection-row, #device-detail-controllable-row, #device-detail-surplus-track-row, #device-detail-surplus-grid-row, #device-detail-solar-charging-setup) {
+  display: none;
+}
+
+.uses-prices-only .device-price-only-note {
+  display: block;
+}

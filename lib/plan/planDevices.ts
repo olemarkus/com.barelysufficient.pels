@@ -38,7 +38,7 @@ export type PlanDevicesDeps = Pick<PlanBuilderDeps,
 // there is no skip/grace state left to model.
 type ResolvedPlannedTarget = number | undefined;
 export function buildInitialPlanDevices(
-  context: PlanContext,
+  context: Pick<PlanContext, 'devices' | 'temperatureSetpoints' | 'nowTs'>,
   state: PlanEngineState,
   /**
    * This cycle's shedding decision, WHOLE. Its `shedSet`, `shedReasons` and
@@ -49,6 +49,7 @@ export function buildInitialPlanDevices(
    */
   sheddingPlan: SheddingPlan,
   deps: PlanDevicesDeps,
+  allowsSolar = true,
 ): DevicePlanDevice[] {
   const { shedSet, shedReasons, guardInShortfall } = sheddingPlan;
   // Drop entries that must NOT count as capacity-shed posture, so the keep-invariant
@@ -89,7 +90,7 @@ export function buildInitialPlanDevices(
      In-place update avoids another state or accumulator copy. */
   const result = context.devices.map((dev) => {
     const t0 = Date.now();
-    const plannedTarget = resolvePlannedTarget(dev, context.temperatureSetpoints, state, deps);
+    const plannedTarget = resolvePlannedTarget(dev, context.temperatureSetpoints, state, deps, allowsSolar);
     // Binary dump-load surplus flag: "PELS is running this device on solar
     // surplus right now" — eligible per the allocator, not held this cycle, and
     // actually observed on. `resolvePlannedTarget` above reset the per-cycle
@@ -170,6 +171,7 @@ function resolvePlannedTarget(
   temperatureSetpoints: TemperatureSetpointsByDevice,
   state: PlanEngineState,
   deps: PlanDevicesDeps,
+  allowsSolar: boolean,
 ): ResolvedPlannedTarget {
   // Default: surplus is not the binding cause unless the lift below proves it is.
   // Reset every cycle for every device so a stale true never lingers.
@@ -177,7 +179,7 @@ function resolvePlannedTarget(
   if (!isTemperaturePlanDevice(dev)) return undefined;
   if (dev.waitingForTaskPlan) return dev.currentTarget;
   const setpoints = temperatureSetpointsFor(temperatureSetpoints, dev.id);
-  const lifted = isSurplusLiftEngaged(
+  const lifted = allowsSolar && isSurplusLiftEngaged(
     dev, resolvePriceOptimizationConfig(deps.getPriceOptimizationSettings(), dev.id), state,
   );
   // Surplus is the binding cause only when the lift actually commands something

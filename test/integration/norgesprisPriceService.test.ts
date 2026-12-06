@@ -1,4 +1,5 @@
-import type { PowerTrackerReadout } from '../../lib/price/priceServiceNorgespris';
+import { tariffPowerTracker, type PowerTrackerReadout } from '../../lib/price/priceServiceNorgespris';
+import { usesHouseholdMeter } from '../../lib/app/mainControlMode';
 import type Homey from 'homey';
 import PriceService from '../../lib/price/priceService';
 import * as spotPriceFetch from '../../lib/price/spotPriceFetch';
@@ -44,7 +45,8 @@ const createService = (): PriceService => new PriceService(
   noHomeyEnergyPrices,
   createPriceDataStore(mockHomeyInstance.settings, priceCache),
   // The live tracker, as these specs seed it: through the mock settings key.
-  () => (mockHomeyInstance.settings.get('power_tracker_state') as PowerTrackerReadout | null) ?? {},
+  () => tariffPowerTracker(usesHouseholdMeter(mockHomeyInstance.settings),
+    (mockHomeyInstance.settings.get('power_tracker_state') as PowerTrackerReadout | null) ?? {}),
   noHomeyWebApi,
 );
 
@@ -138,6 +140,28 @@ describe('Norway norgespris pricing', () => {
       expect(service.getPriceTimeline().state).toBe('ready');
     },
   );
+
+  it('withdraws capped tariff prices after switching to price-only, including previously served planning prices', () => {
+    const now = new Date('2026-01-15T10:00:00.000Z');
+    vi.useFakeTimers().setSystemTime(now);
+    setNorwayNorgesprisSettings({ now, monthUsageKwh: 150 });
+    const service = createService();
+    service.updateCombinedPrices();
+    expect(service.getTaskPricePeriodsForUi()).toHaveLength(1);
+    const sliceStart = now.getTime() + 60_000;
+    const sliceEnd = sliceStart + 60_000;
+    vi.setSystemTime(sliceEnd);
+    expect(service.getMeteredPricePeriods(sliceStart, sliceEnd)).toHaveLength(1);
+    mockHomeyInstance.settings.set('main_power_control_mode', { mode: 'price_only', generation: 1 });
+    service.updateCombinedPrices();
+    expect(service.needsMonthlyUsage()).toBe(true);
+    expect(service.getMeteredPricePeriods(sliceStart, sliceEnd)).toEqual([]);
+    expect(service.getTaskPricePeriodsForUi()).toEqual([]);
+    expect(service.getCombinedHourlyPrices()).toEqual([]);
+    mockHomeyInstance.settings.set('norway_price_model', 'stromstotte');
+    expect(service.needsMonthlyUsage()).toBe(false);
+    expect(service.getTaskPricePeriodsForUi()).toHaveLength(1);
+  });
 
   it('keeps legacy spot prices without an area marker usable', () => {
     const now = new Date('2026-01-15T10:00:00.000Z');

@@ -64,8 +64,10 @@ export const registerSettingsHandler = (
     recoverCapacitySettingsAfterSkippedWrite: ctx.recoverCapacitySettingsAfterSkippedWrite,
     // The handlers name the settings SOURCE that moved; naming the trigger is
     // this seam's job, not theirs.
-    rebuildPlanFromCache: async (settingsSource) => {
-      await planService.rebuildPlanFromCache('settings', { detail: settingsSource });
+    rebuildPlanFromCache: async (settingsSource, scope) => {
+      await planService.rebuildPlanFromCache(scope === 'price_only' ? 'price_settings' : 'settings', {
+        detail: settingsSource,
+      });
     },
     refreshTargetDevicesSnapshot: () => ctx.refreshTargetDevicesSnapshot(),
     getCapacitySettings: () => ctx.capacitySettings,

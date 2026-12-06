@@ -1,3 +1,4 @@
+import { acceptsOperatingModeTrigger, readMeteredHandoff } from './planOperatingMode';
 import { resolveTaskDeliveryControl } from './taskDeliveryControl';
 import type { TaskDeliveryControl } from '../../packages/contracts/src/taskDelivery';
 import { addPerfDuration, incPerfCounter } from '../utils/perfCounters';
@@ -43,6 +44,11 @@ import { resolveLatestPlanDesiredStepId } from './plannedSteppedCommand';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import type { OverviewDecisionFacts } from './deviceOverviewLog';
 import { performPlanRebuild, type PlanRebuildHost } from './planServiceRebuild';
+import { MAIN_HOME_ID } from '../utils/settingsKeys';
+import {
+  currentHomeOperatingMode, withHomeOperatingMode, withoutHomeOperatingMode,
+} from '../ports/mainControlDecision';
+import type { HomeOperatingModeState } from '../../packages/contracts/src/homeOperatingMode';
 import type { PlanRebuildRequestOptions, PlanRebuildTrigger } from './planRebuildTrigger';
 import type { PlanServiceDeps } from './planServiceDeps';
 import type { PublishedPlan } from './publishedPlan';
@@ -273,6 +279,13 @@ export class PlanService {
     return this.latestPublishedPlan?.plan ?? null;
   }
 
+  readMeteredHandoff() {
+    return readMeteredHandoff(
+      this.deps.planEngine, this.getLatestPlanSnapshot(), this.deferredStatusRefresh !== undefined,
+      this.deps.getCapacityDryRun(),
+    );
+  }
+
   getLatestPublishedPlan(): PublishedPlan | null {
     return this.latestPublishedPlan;
   }
@@ -466,6 +479,10 @@ export class PlanService {
     options?: PlanRebuildRequestOptions,
   ): Promise<PlanRebuildOutcome> {
     const { detail, sampleGridImportCeiling, shouldAbort, onAbort } = options ?? {};
+    const operating = this.deps.readOperatingMode();
+    if (!acceptsOperatingModeTrigger(operating, trigger)) {
+      return { ...createPlanRebuildOutcome(this.deps.getCapacityDryRun()), gated: true };
+    }
     // Hold the first rebuild until the warmup gate releases (snapshot ready
     // or bound elapsed). Awaiting here — before enqueuing — means the gate
     // does not block `enqueuePlanOperation` ordering and, once released,
@@ -488,7 +505,7 @@ export class PlanService {
     // to be held open indefinitely, and the sample that opens the gate schedules
     // its own rebuild when it lands. Skipping before enqueuing also keeps a
     // gated home off the plan operation queue entirely.
-    if (!this.deps.planBuildGate.isOpen()) {
+    if (!operating || !this.canRebuild(operating, trigger)) {
       incPerfCounter('plan_rebuild_gated_total');
       return { ...createPlanRebuildOutcome(this.deps.getCapacityDryRun()), gated: true };
     }
@@ -520,11 +537,15 @@ export class PlanService {
           return createPlanRebuildOutcome(this.deps.getCapacityDryRun());
         }
         // A queued request can outlive a meter change or a completed silence pass.
-        if (!this.deps.planBuildGate.isOpen()) {
+        if (!operating || !this.canRebuild(operating, trigger)) {
           incPerfCounter('plan_rebuild_gated_total');
           return { ...createPlanRebuildOutcome(this.deps.getCapacityDryRun()), gated: true };
         }
-        return performPlanRebuild(this.rebuildHost, trigger, detail, waitMs, queueDepth, sampleGridImportCeiling);
+        const rebuild = () => performPlanRebuild(
+          this.rebuildHost, trigger, detail, waitMs, queueDepth, sampleGridImportCeiling,
+        );
+        return this.deps.homeId === MAIN_HOME_ID
+          ? withHomeOperatingMode(operating, rebuild) : withoutHomeOperatingMode(rebuild);
       },
       'Failed to rebuild plan',
       fallbackOutcome,
@@ -532,6 +553,36 @@ export class PlanService {
         this.queuedRebuilds = Math.max(0, this.queuedRebuilds - 1);
       },
     );
+  }
+
+  onPriceTaskClock(hasTasks: boolean): void {
+    const last = this.getLatestPlanSnapshot();
+    const controls = last?.devices.some(device => device.priceOnlyControl !== undefined || device.isBatteryOrSolar);
+    const releases = last && (last.storageReleases.length
+      + last.inverterDecisions.length + last.chargingPhaseDecisions.length);
+    if (hasTasks || last?.meta.operatingMode !== 'price_only' || controls || releases) {
+      void this.rebuildPlanFromCache('price_task_clock');
+    }
+  }
+
+  getOperatingMode(): HomeOperatingModeState | null {
+    return currentHomeOperatingMode() ?? this.deps.readOperatingMode();
+  }
+
+  withOperatingModeDecision(operation: (mode: HomeOperatingModeState) => void): void {
+    const mode = this.deps.readOperatingMode();
+    if (mode) withHomeOperatingMode(mode, () => operation(mode));
+  }
+
+  isPriceOnlyControl(): boolean {
+    return this.getOperatingMode()?.mode === 'price_only';
+  }
+
+  private canRebuild(operating: HomeOperatingModeState, trigger: PlanRebuildTrigger): boolean {
+    const active = this.deps.readOperatingMode();
+    if (active?.mode !== operating.mode || active.generation !== operating.generation) return false;
+    return acceptsOperatingModeTrigger(operating, trigger)
+      && (operating.mode === 'price_only' || this.deps.planBuildGate.isOpen());
   }
 
   private async enqueuePlanOperation<T>(

@@ -4,11 +4,12 @@ import type { SetupGoalChoice, SetupGoalChoices } from './setupGoals.ts';
 
 const SETUP_INTENT_KEY = 'setup_intent';
 export const SETUP_INTENT_CHANGED = 'pels:setup-intent-changed';
-const INTENTS = ['heating', 'solar', 'battery', 'quarter-hour', 'general'] as const;
+const INTENTS = ['heating', 'prices', 'solar', 'battery', 'quarter-hour', 'general'] as const;
 export type SetupIntent = typeof INTENTS[number];
 
 export const SETUP_INTENT_LABELS: Record<SetupIntent, string> = {
   heating: 'Heat in the cheapest hours',
+  prices: 'Schedule devices for cheaper electricity',
   solar: 'Use spare solar',
   battery: 'Coordinate my home battery',
   'quarter-hour': 'Limit quarter-hour peaks',
@@ -17,7 +18,7 @@ export const SETUP_INTENT_LABELS: Record<SetupIntent, string> = {
 
 export const setupIntentOptions = (market: SettingsUiHubMarketRead): readonly SetupIntent[] => (
   market.state === 'resolved' && market.country === 'BE'
-    ? ['quarter-hour', 'heating', 'solar', 'battery', 'general'] : INTENTS
+    ? ['quarter-hour', 'heating', 'prices', 'solar', 'battery', 'general'] : INTENTS
 );
 
 let choice: SetupIntent | null | undefined;

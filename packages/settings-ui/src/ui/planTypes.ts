@@ -4,7 +4,7 @@ import type {
   SettingsUiPlanSnapshot,
 } from '../../../contracts/src/settingsUi/plan.ts';
 
-export type PlanMetaSnapshot = SettingsUiPlanMetaSnapshot;
+export type PlanMetaSnapshot = Exclude<SettingsUiPlanMetaSnapshot, { operatingMode: 'price_only' }>;
 
 export type PlanDeviceSnapshot = SettingsUiPlanDeviceSnapshot;
 

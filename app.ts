@@ -398,7 +398,9 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public getTaskPricePeriodsForUi: () => SettingsUiTaskPricePeriod[] = () => [];
   public getCombinedPricesForUi: () => unknown = () => null;
 
-  private readonly backgroundTaskBundle: BackgroundTasks = createBackgroundTasks(this.context);
+  private readonly backgroundTaskBundle: BackgroundTasks = createBackgroundTasks(
+    this.context, nowMs => this.samplePriceOnlyDevices(nowMs),
+  );
 
   // The composition root holds both halves — the controller the wiring drives,
   // and (on the bundle) the registry the started tasks' stop callbacks live in,

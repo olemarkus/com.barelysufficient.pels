@@ -1,3 +1,4 @@
+import { planPriceOnlyBattery } from './priceOnlyBatterySchedule';
 import type { BatteryEnergyPeriod } from '../../packages/contracts/src/batteryPlan';
 import type { ContinuousBatteryPlanConfig } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
@@ -16,6 +17,10 @@ const HOUR_MS = 60 * 60 * 1000;
 
 /** One home's owner reads; the projection joins them, battery owns the resulting economic choice. */
 export type ContinuousBatteryHorizonSources = {
+  priceOnly?: {
+    generation(): number | null;
+    timeZone(): string;
+  };
   getNowMs(): number;
   /** Main-home members resolved by the membership owner; includes no meter-area devices. */
   getDevices(): readonly DeviceSurfaces[];
@@ -51,6 +56,13 @@ export function createContinuousBatteryPlanSource(
 ): ContinuousBatteryPlanSource {
   return {
     getNowMs: () => sources.getNowMs(),
+    readPriceOnly: (deviceId, config) => {
+      const generation = sources.priceOnly?.generation();
+      if (generation == null || !sources.priceOnly) return null;
+      return planPriceOnlyBattery({ deviceId, config, generation, now: sources.getNowMs(),
+        timeZone: sources.priceOnly.timeZone(), devices: sources.getDevices(), owner: sources.getControl(),
+        prices: sources.getPriceTimeline() });
+    },
     isStoredEnergyExportUnsupported: (deviceId) => sources.getControl().isStoredEnergyExportUnsupported(deviceId),
     // The mode catalog's order has unique ranks, so it needs no tiebreak.
     orderByPriority: (deviceIds) => {

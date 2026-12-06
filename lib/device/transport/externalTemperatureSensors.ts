@@ -1,3 +1,4 @@
+import { assertDeviceWriteCurrent } from '../../ports/deviceWriteAuthority';
 import { randomUUID } from 'node:crypto';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { Logger as PinoLogger } from '../../logging/logger';
@@ -240,6 +241,7 @@ export class ExternalTemperatureSensors {
    * with its own echo if that switch lands later, as a late Homey echo would.
    */
   async write(deviceId: string, capabilityId: string, value: unknown, transactionId: string): Promise<void> {
+    assertDeviceWriteCurrent();
     const next = writtenState(this.stateFor(deviceId), capabilityId, value, Date.now());
     const relaySwitch = this.relaySwitchFor(deviceId, next);
     // A switch already on its way to what this write needs carries the write's answer too.
@@ -260,6 +262,7 @@ export class ExternalTemperatureSensors {
     }
     // Homey echoes a write before it answers it, and the echo is how transport confirms it.
     await Promise.resolve();
+    assertDeviceWriteCurrent();
     this.applyWrite(deviceId, capabilityId, value, transactionId);
     this.evaluate(deviceId);
   }

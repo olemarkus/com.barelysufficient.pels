@@ -10,7 +10,9 @@ import type {
   RestorePowerSource,
 } from '../../packages/contracts/src/types';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
-import { normalizeMeasuredPowerKw } from '../../packages/shared-domain/src/measuredPowerObservedState';
+import {
+  normalizeMeasuredPowerKw,
+} from '../../packages/shared-domain/src/measuredPowerObservedState';
 
 // The observer-side re-export of `RestorePowerSource` is gone with
 // `getRestoreDrawKw` — it existed so callers of that function could name its

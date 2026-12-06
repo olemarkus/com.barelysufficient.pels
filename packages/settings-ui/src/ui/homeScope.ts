@@ -3,11 +3,13 @@ import {
   DEVICE_HOME_ASSIGNMENTS,
   HOMES_CONFIG,
   MAIN_HOME_ID,
+  MAIN_POWER_CONTROL_MODE,
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { SETTINGS_UI_HOMES_PATH } from '../../../contracts/src/settingsUiHomes.ts';
 import { MAIN_HOME_NAME } from './homeScopeCopy.ts';
 import { resolveHomeAreaDisplayName } from '../../../shared-domain/src/homeNames.ts';
 import { callApi } from './homey.ts';
+import { acceptOperatingMode, parseOperatingMode, type OperatingModeSnapshot } from './operatingMode.ts';
 import { logSettingsError } from './logging.ts';
 import { state } from './state.ts';
 import { renderHomeScopeBar, type HomeScopeOption } from './views/HomeScopeBar.tsx';
@@ -297,6 +299,7 @@ const reconcileSelection = (): void => {
 type RosterRead =
   | {
     status: 'resolved';
+    operatingMode: OperatingModeSnapshot | null;
     areas: HomeScopeArea[];
     membershipByDeviceId: Record<string, string>;
   }
@@ -372,6 +375,7 @@ const resolveRosterPayload = (payload: unknown): RosterRead => {
   if (membership === null) return { status: 'unavailable' };
   return {
     status: 'resolved',
+    operatingMode: parseOperatingMode(payload),
     areas: resolved,
     membershipByDeviceId: membership,
   };
@@ -400,6 +404,8 @@ export const refreshHomeScope = async (): Promise<boolean> => {
   // A newer refresh started while this one was in flight; its answer wins and
   // will paint. Applying this stale one could resurrect a just-deleted area.
   if (generation !== rosterGeneration) return listenerPublicationRevision !== publicationRevisionAtStart;
+  const modeChanged = read.status === 'resolved' && read.operatingMode !== null
+    && acceptOperatingMode(read.operatingMode);
   const previousState = rosterState;
   const previousAreas = areas;
   const previousMembership = homeScopeMembership.membershipByDeviceId;
@@ -420,7 +426,7 @@ export const refreshHomeScope = async (): Promise<boolean> => {
   // reconciled selection changed underneath consumers.
   // An identical tab-activation refresh stays silent so it cannot restart the
   // panel work that caused the refresh in the first place.
-  const scopeChanged = previousState !== rosterState
+  const scopeChanged = modeChanged || previousState !== rosterState
     || previousSelectedHomeId !== selectedHomeId
     || !sameAreas(previousAreas, areas)
     || !sameMembership(previousMembership, homeScopeMembership.membershipByDeviceId);
@@ -446,7 +452,7 @@ export const refreshHomeScopeAndNotify = async (): Promise<void> => {
  * are rare, so one `ui_homes` GET per edit is the cheaper side of that trade.
  */
 export const notifyHomeScopeSettingChanged = (key: string): void => {
-  if (key !== HOMES_CONFIG && key !== DEVICE_HOME_ASSIGNMENTS) return;
+  if (key !== HOMES_CONFIG && key !== DEVICE_HOME_ASSIGNMENTS && key !== MAIN_POWER_CONTROL_MODE) return;
   void refreshHomeScopeAndNotify()
     .catch((caught: unknown) => logSettingsError('Failed to refresh the home scope', caught, 'homeScope'));
 };

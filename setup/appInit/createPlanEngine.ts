@@ -1,3 +1,4 @@
+import { DeviceWriteSuperseded, withDeviceWriteFence } from '../../lib/ports/deviceWriteAuthority';
 import { createDeviceLimitFlowEmitter } from '../../flowCards/deviceLimitCards';
 import { getCurrentHourContext } from '../../lib/plan/planHourContext';
 import { ChargingPhasePauseRecorder, type ChargingPhasePauseTarget } from '../../lib/executor/chargingPhasePause';
@@ -74,10 +75,16 @@ export const createFencedActuator = (
   getNativeRelayBinding: base.getNativeRelayBinding?.bind(base),
   canTurnOnDevice: base.canTurnOnDevice.bind(base),
   resolveTemperatureTarget: base.resolveTemperatureTarget.bind(base),
-  apply: (command) => (
-    isFenced(command.deviceId)
-      ? Promise.resolve({ requested: false, reason: 'command_unavailable' }) : base.apply(command)
-  ),
+  apply: async (command) => {
+    const blocked = () => isFenced(command.deviceId);
+    if (blocked()) return { requested: false, reason: 'command_unavailable' };
+    try {
+      return await withDeviceWriteFence(blocked, () => base.apply(command));
+    } catch (error) {
+      if (error instanceof DeviceWriteSuperseded) return { requested: false, reason: 'command_unavailable' };
+      throw error;
+    }
+  },
 });
 
 export function createPlanEngineComposition(

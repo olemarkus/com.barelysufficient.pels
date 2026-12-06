@@ -12,7 +12,7 @@ import {
   getSpotPriceCacheDecision,
   getSpotPriceDates,
 } from './priceServiceUtils';
-import { DEFAULT_PERIOD_MINUTES, getFlowPricePayload } from '../../packages/shared-domain/src/price/flowPriceUtils';
+import { DEFAULT_PERIOD_MINUTES } from '../../packages/shared-domain/src/price/flowPriceUtils';
 import { dropClearedGridCompanyTariff } from './gridTariffUtils';
 import { refreshGridTariff } from './gridTariffRefresh';
 import {
@@ -25,21 +25,19 @@ import {
 } from './homeyEnergyRefresh';
 import {
   buildCombinedPricePeriodsFromPayloads,
-  purgeStaleFlowPriceSlots,
+  rotateFlowPriceSlots,
   storeFlowPriceData as storeFlowPriceDataHelper,
-  type FlowSlotChange,
   type PriceSourceLabel,
 } from './priceServiceFlowHelpers';
 import { toHourlyPrices } from './hourlyPriceProjection';
 import { emitPriceDebug, type PriceServiceLoggingSinks } from './priceServiceLoggingSinks';
-import type { FlowPricePayload } from '../../packages/shared-domain/src/price/flowPriceUtils';
 import {
   buildCombinedPricePayload,
   combinedRebuildLostActionableEntries,
   getCombinedPayloadLastFetched,
   toCombinedPayloadFingerprint,
 } from './priceServiceCombined';
-import type { PowerTrackerReadout } from './priceServiceNorgespris';
+import type { TariffPowerRead } from './priceServiceNorgespris';
 import {
   NORWAY_SETTING_KEYS, readSchemeCapacityTariff,
   readNorwaySchemeSettings,
@@ -81,7 +79,7 @@ import type { PriceTimelineRead } from '../../packages/contracts/src/priceTimeli
 import type { MeteredPricePeriod, PriceHorizonEntry } from '../../packages/planner-types/src/priceHorizon';
 import {
   buildMeteredPricePeriodsForScheme, buildPriceHorizonFromPeriods, buildTaskPricePeriodsForUi,
-  retainServedMeteredPeriods,
+  nativeTaskPriceRevision, retainServedMeteredPeriods,
 } from './priceHorizon';
 
 export default class PriceService {
@@ -93,7 +91,7 @@ export default class PriceService {
     private readonly homeyEnergyApi: HomeyEnergyApi,
     private readonly priceDataStore: PriceDataStore,
     /** The Main home's live power tracker, for the Norgespris usage estimates. */
-    private readonly getPowerTracker: () => PowerTrackerReadout,
+    private readonly getPowerTracker: () => TariffPowerRead,
     /**
      * Reads Homey's own Web API, for the owner's price formula. Homey publishes
      * RAW SPOT per interval and keeps the tariff/tax/VAT expression on a
@@ -309,7 +307,8 @@ export default class PriceService {
     // cache would leave every persisted consumer spending against prices built
     // from a formula that no longer applies.
     const homeyPrices = this.getPriceScheme() === 'homey' ? this.resolveHomeyPricePeriods() : null;
-    if (previousPrices === 'retain' && keepsPersistedPrices(homeyPrices, this.sinks, () => (
+    const retainCache = previousPrices === 'retain' && !this.needsMonthlyUsage();
+    if (retainCache && keepsPersistedPrices(homeyPrices, this.sinks, () => (
       combinedRebuildLostActionableEntries(existingPayload, payload, now, timeZone)
     ))) {
       this.emitRealtime('prices_updated', existingPayload);
@@ -358,11 +357,17 @@ export default class PriceService {
    */
   private getPlanningPricePeriods(): PlanningPricePeriods {
     const build = (): CombinedPricePeriod[] => this.withExportAndPlanningPrices(this.buildImportPricePeriods());
-    return this.planningSeries.read(this.getPriceScheme(), this.resolveExportConfig(), this.budgetPriceInputs, build);
+    return this.planningSeries.read(
+      this.getPriceScheme(), this.resolveExportConfig(), this.meteredBudgetPriceInputs(), build,
+    );
   }
 
-  buildPriceHorizon(startMs: number, endMs: number): PriceHorizonEntry[] {
-    return buildPriceHorizonFromPeriods(this.getPlanningPricePeriods(), startMs, endMs);
+  getNativeTaskPriceRevision(): string {
+    return nativeTaskPriceRevision(this.getPlanningPricePeriods());
+  }
+
+  buildPriceHorizon(startMs: number, endMs: number, basis: 'planning' | 'import' = 'planning'): PriceHorizonEntry[] {
+    return buildPriceHorizonFromPeriods(this.getPlanningPricePeriods(), startMs, endMs, basis);
   }
 
   getTaskPricePeriodsForUi(): SettingsUiTaskPricePeriod[] {
@@ -381,7 +386,11 @@ export default class PriceService {
     const served = buildMeteredPricePeriodsForScheme(
       this.getPlanningPricePeriods(), this.priceLevelBand, this.getPriceScheme(), this.getPriceUnitLabel(),
     );
-    this.servedMeteredPeriods = retainServedMeteredPeriods(this.servedMeteredPeriods, served, Date.now());
+    const now = Date.now();
+    const previous = this.needsMonthlyUsage()
+      ? this.servedMeteredPeriods.filter(period => period.endMs <= now)
+      : this.servedMeteredPeriods;
+    this.servedMeteredPeriods = retainServedMeteredPeriods(previous, served, now);
     return this.servedMeteredPeriods.filter((period) => period.endMs > startMs && period.startMs < endMs);
   }
 
@@ -431,9 +440,13 @@ export default class PriceService {
     return applyPlanningPriceDecorations(
       series,
       this.resolveExportConfig(),
-      this.budgetPriceInputs,
+      this.meteredBudgetPriceInputs(),
       this.getTimeZone(),
     );
+  }
+
+  private meteredBudgetPriceInputs(): BudgetPriceInputs | undefined {
+    return this.budgetPriceInputs && this.getPowerTracker() !== 'unmetered' ? this.budgetPriceInputs : undefined;
   }
 
   private resolveExportConfig(): ExportPriceConfig {
@@ -479,6 +492,11 @@ export default class PriceService {
     return resolveHomeySeries(raw, this.homey.settings, this.getPriceScheme());
   }
 
+  needsMonthlyUsage(): boolean {
+    return this.getPriceScheme() === 'norway' && this.norwaySchemeSettings.norwayPriceModel === 'norgespris'
+      && this.getPowerTracker() === 'unmetered';
+  }
+
   private getCombinedHourlyPricesNorway(): CombinedHourlyPrice[] {
     return resolveNorwayHourlyPrices(
       this.norwaySchemeSettings, this.priceDataStore,
@@ -486,35 +504,6 @@ export default class PriceService {
       this.getPowerTracker(),
       this.getTimeZone(),
     );
-  }
-
-  private rotateFlowPriceSlots(params: {
-    now: Date;
-    timeZone: string;
-    todaySettingKey: PricePayloadKey;
-    tomorrowSettingKey: PricePayloadKey;
-    label: PriceSourceLabel;
-  }): { todayPayload: FlowPricePayload | null; tomorrowPayload: FlowPricePayload | null } {
-    const { now, timeZone, todaySettingKey, tomorrowSettingKey, label } = params;
-    const purge = purgeStaleFlowPriceSlots({
-      now,
-      timeZone,
-      todayPayload: getFlowPricePayload(this.priceDataStore.readFlowPayload(todaySettingKey)),
-      tomorrowPayload: getFlowPricePayload(this.priceDataStore.readFlowPayload(tomorrowSettingKey)),
-    });
-    purge.changes.forEach((change: FlowSlotChange) => {
-      emitPriceDebug({
-        event: 'flow_price_slot_rotated', priceSource: label,
-        slot: change.slot, action: change.action, from: change.from,
-      });
-    });
-    if (purge.changes.some((c) => c.slot === 'today' || c.action === 'promoted_to_today')) {
-      this.priceDataStore.writeFlowPayload(todaySettingKey, purge.todayPayload);
-    }
-    if (purge.changes.some((c) => c.slot === 'tomorrow')) {
-      this.priceDataStore.writeFlowPayload(tomorrowSettingKey, purge.tomorrowPayload);
-    }
-    return { todayPayload: purge.todayPayload, tomorrowPayload: purge.tomorrowPayload };
   }
 
   /**
@@ -530,13 +519,9 @@ export default class PriceService {
   ): CombinedPricePeriod[] {
     const now = new Date();
     const timeZone = this.getTimeZone();
-    const { todayPayload, tomorrowPayload } = this.rotateFlowPriceSlots({
-      now,
-      timeZone,
-      todaySettingKey,
-      tomorrowSettingKey,
-      label,
-    });
+    const { todayPayload, tomorrowPayload } = rotateFlowPriceSlots(
+      this.priceDataStore, now, timeZone, todaySettingKey, tomorrowSettingKey, label,
+    );
     return buildCombinedPricePeriodsFromPayloads({
       now,
       timeZone,
@@ -622,10 +607,10 @@ export default class PriceService {
   private async refreshPowerhourPrices(authority: PowerhourAuthority, read?: PowerhourRead): Promise<PowerhourRetry> {
     const mirror = await mirrorPowerhourPrices(
       this.homey.api, this.homey.settings, this.priceDataStore, this.getTimeZone(),
-      () => this.rotateFlowPriceSlots({
-        now: new Date(), timeZone: this.getTimeZone(), label: 'Power by the Hour prices',
-        todaySettingKey: POWERHOUR_PRICES_TODAY, tomorrowSettingKey: POWERHOUR_PRICES_TOMORROW,
-      }), authority, read,
+      () => rotateFlowPriceSlots(
+        this.priceDataStore, new Date(), this.getTimeZone(),
+        POWERHOUR_PRICES_TODAY, POWERHOUR_PRICES_TOMORROW, 'Power by the Hour prices',
+      ), authority, read,
     );
     if (!mirror) return 'none';
     this.powerhourSourceStatus = mirror.status;

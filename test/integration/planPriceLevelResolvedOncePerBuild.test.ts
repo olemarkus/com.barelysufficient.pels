@@ -1,3 +1,5 @@
+import { withHomeOperatingMode } from '../../lib/ports/mainControlDecision';
+import { buildExecutionPlan } from '../../lib/plan/planExecutionProjection';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
@@ -79,6 +81,7 @@ const buildDiagnosticsRecorder = (): DeviceDiagnosticsRecorder & {
 
 const buildBuilder = (params: {
   priceOptimizationEnabled: boolean;
+  withoutMeter?: boolean;
   getCurrentHourPriceLevel: () => PriceLevel;
   deviceIds: string[];
   deviceDiagnostics?: DeviceDiagnosticsRecorder;
@@ -117,7 +120,7 @@ const buildBuilder = (params: {
         enabled: true, cheapDelta: 2, expensiveDelta: -2, surplusWilling: false, surplusDelta: 0,
       }]),
     ),
-    getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), 10),
+    getPowerTracker: params.withoutMeter ? () => { throw new Error('Unexpected meter read'); } : () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), 10),
     deviceDiagnostics: params.deviceDiagnostics,
   }, createPlanEngineState());
 };
@@ -130,6 +133,29 @@ describe('current-hour price level is resolved once per plan build', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('sets only the selected thermostat target on native price changes without a household reading', async () => {
+    let level = PriceLevel.CHEAP;
+    const builder = buildBuilder({
+      priceOptimizationEnabled: true, getCurrentHourPriceLevel: () => level, deviceIds: ['heater'], withoutMeter: true,
+    });
+    const heater = buildPlanInputDevice({
+      id: 'heater', deviceType: 'temperature', currentTemperature: 19,
+      targets: [{ id: 'target_temperature', value: 20, unit: 'C' }],
+    });
+    const other = buildPlanInputDevice({ id: 'unbooked', controllable: true, currentOn: false, measuredPowerKw: 0 });
+    const rebuild = () => withHomeOperatingMode({ mode: 'price_only', generation: 3 },
+      () => builder.buildDevicePlanSnapshot([heater, other]));
+    const cheap = await rebuild();
+    expect(cheap.meta).toEqual({ operatingMode: 'price_only', generation: 3, powerIsMeasured: false });
+    const [selected, unbooked] = buildExecutionPlan(cheap).devices;
+    expect(selected!.commands.target?.desired).toBe(22);
+    expect(selected!.commands).not.toHaveProperty('binary');
+    expect(unbooked!.commands).toEqual({ id: other.id, name: other.name, projection: 'decided', commandAuthority: false });
+    level = PriceLevel.EXPENSIVE;
+    const expensive = await rebuild();
+    expect(buildExecutionPlan(expensive).devices[0]!.commands.target?.desired).toBe(18);
   });
 
   it('asks the price service at most once per build, not once per device', async () => {

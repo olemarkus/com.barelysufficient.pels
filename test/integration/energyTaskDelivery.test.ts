@@ -56,6 +56,21 @@ describe('EnergyTaskDeliveryTracker', () => {
     expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBeCloseTo(2 + 2 / 60);
   });
 
+  it('counts an unchanged 1 kW draw and skips a gap between lifecycle ticks', () => {
+    let coveredSince = START_MS;
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), (_id, since) => coveredSince <= since);
+    const settings = settingsWith({ heater: energyTask() });
+    const tick = (minute: number) => tracker.observe([heater(1)], settings, START_MS + minute * MIN_MS);
+    tick(0);
+    tick(5);
+    expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBeCloseTo(5 / 60);
+    coveredSince = START_MS + 7 * MIN_MS;
+    tick(10);
+    tick(9);
+    tick(15);
+    expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBeCloseTo(10 / 60);
+  });
+
   it('reports nothing delivered for a task it has not opened a run for', () => {
     const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
     expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBe(0);

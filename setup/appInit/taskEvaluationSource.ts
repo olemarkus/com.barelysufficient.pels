@@ -23,6 +23,11 @@ export const buildTaskEvaluationSource = (
   ctx: AppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
 ): TaskEvaluationSource => ({
+  getOperatingMode: () => {
+    const mode = requirePlanService(ctx).getOperatingMode();
+    if (!mode) throw new Error('Main control mode is unavailable');
+    return mode;
+  },
   getChargingPhaseEnvelopes: (_nowMs) => requirePlanService(ctx).readChargingPhaseEnvelopes(),
   allocationRoster: new TaskAllocationRoster(() => ctx.getNow()),
   getTimeZone: () => ctx.getTimeZone(),
@@ -35,9 +40,13 @@ export const buildTaskEvaluationSource = (
   getCapacitySettings: (nowMs) => readScheduledPowerLimits(ctx, nowMs),
   hasSolarProduction: () => ctx.deviceReads.hasProductionCandidate(),
   // Native price periods, resolved in the price owner for every evaluation lane.
-  buildPriceHorizon: (nowMs, deadlineAtMs) => (
-    requirePriceCoordinator(ctx).buildPriceHorizon(nowMs, deadlineAtMs)
-  ),
+  getNativeTaskPriceRevision: () => requirePriceCoordinator(ctx).getNativeTaskPriceRevision(),
+  buildPriceHorizon: (nowMs, deadlineAtMs) => {
+    const operating = requirePlanService(ctx).getOperatingMode();
+    return requirePriceCoordinator(ctx).buildPriceHorizon(
+      nowMs, deadlineAtMs, operating?.mode === 'price_only' ? 'import' : 'planning',
+    );
+  },
   getPrioritiesForDevices,
   // A device out of the main planning lane resolves to its own dedicated
   // unknown diagnostic (never planned) instead of masquerading as a missing

@@ -97,7 +97,7 @@ Ventilation boost modes and higher fan levels are excellent secondary targets. A
 You normally need:
 
 - Homey Pro
-- whole-home power measurement through Homey Energy, Tibber Pulse, AMS/HAN/P1 or Flow data
+- for power limits or the daily budget, whole-home power measurement through Homey Energy, Tibber Pulse, AMS/HAN/P1 or Flow data
 - a price source if you want cheap-hour shifting with dynamic prices or spot price
 - one or more controllable devices in Homey
 - sensible comfort limits for heating and hot water

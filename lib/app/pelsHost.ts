@@ -99,6 +99,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   readChargingCurrentForUi(): Promise<ChargingCurrentRead[]>;
   saveChargingCurrentForUi(deviceId: string, body: unknown): Promise<void>;
   replacePowerTrackerForUi(nextState: AppContext['powerTracker']): void;
+  hasLiveMainMeterForControl(): boolean;
   readHardCapConfiguration(): SettingsUiHardCapConfigurationRead;
   readNorwayMonthlyCapacity(): NorwayMonthlyCapacityRead;
   readPowerHistoryRecovery(): import('../../packages/contracts/src/powerHistoryRecovery').PowerHistoryRecoveryRead;

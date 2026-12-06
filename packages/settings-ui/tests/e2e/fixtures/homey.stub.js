@@ -1752,6 +1752,7 @@
     });
     return {
       homes: subHomes,
+      operatingMode: settings.main_power_control_mode ?? { mode: 'metered', generation: 0 },
       membershipByDeviceId,
       zoneTree: HOMES_ZONE_TREE,
       hasSubHomes: subHomes.length > 0,
@@ -1773,6 +1774,12 @@
     const raw = settings.homes_config;
     const current = raw && Array.isArray(raw.subHomes) ? raw.subHomes : [];
     if (!body || typeof body !== 'object') return { ok: false, reason: 'invalid' };
+    if (body.op === 'set_operating_mode') {
+      const { generation } = buildHomesPayload().operatingMode;
+      if (body.expectedGeneration !== generation) return { ok: false, reason: 'operating_mode_changed' };
+      settings.main_power_control_mode = { mode: body.mode, generation: generation + 1 };
+      return { ok: true };
+    }
     if (body.op === 'set_power_source') {
       if (body.source !== 'homey_energy' && body.source !== 'flow') {
         return { ok: false, reason: 'invalid' };

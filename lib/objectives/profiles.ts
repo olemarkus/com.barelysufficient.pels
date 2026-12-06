@@ -146,9 +146,8 @@ function updateDeviceKeyedProfiles(
     const next = updateDeviceObjectiveProfile(
       previous,
       sample,
-      device.id,
-      device.name,
-      outdoorTemperatureC,
+      device.id, device.name,
+      outdoorTemperatureC, device.drawCoveredSinceMs,
     );
     if (next !== previous) {
       ensureMutable()[device.id] = next;
@@ -199,9 +198,8 @@ function updateCarKeyedProfiles(
     const next = updateDeviceObjectiveProfile(
       previous,
       sample,
-      device.id,
-      device.name,
-      outdoorTemperatureC,
+      device.id, device.name,
+      outdoorTemperatureC, device.drawCoveredSinceMs,
     );
     if (next !== previous) updates.push({ carId, deviceId: device.id, profile: next });
   }
@@ -227,14 +225,14 @@ export function updateDeviceObjectiveProfile(
   deviceId: string,
   deviceName: string,
   outdoorTemperatureC: number | undefined,
+  drawCoveredSinceMs?: number,
 ): DeviceObjectiveProfile {
   if (!previous) return buildInitialProfile(sample);
 
   const previousSample = previous.lastSample;
-  if (resolveSampleProgressDirection(previousSample) !== resolveSampleProgressDirection(sample)) {
-    // A mode switch changes which way temperature movement represents progress.
-    // Do not bill one window across both modes or judge its rate against the
-    // other mode's history; start a clean baseline at the first new-mode sample.
+  if ((drawCoveredSinceMs !== undefined && previousSample.observedAtMs < drawCoveredSinceMs)
+    || resolveSampleProgressDirection(previousSample) !== resolveSampleProgressDirection(sample)) {
+    // A gap in direct draw or a change in thermal direction starts a new billing window.
     return {
       ...previous,
       updatedAtMs: sample.observedAtMs,

@@ -116,8 +116,13 @@ export type SettingsUiPlanMetaUnmeasuredFields = {
   silentMeterDirective: SilentMeterDirective;
 };
 
-export type SettingsUiPlanMetaSnapshot = SettingsUiPlanMetaSnapshotBase
-  & (SettingsUiPlanMetaMeasuredFields | SettingsUiPlanMetaUnmeasuredFields);
+export type SettingsUiMeteredPlanMetaSnapshot = SettingsUiPlanMetaSnapshotBase
+  & (SettingsUiPlanMetaMeasuredFields | SettingsUiPlanMetaUnmeasuredFields)
+  & { operatingMode?: 'metered'; generation?: number };
+export type SettingsUiPriceOnlyPlanMetaSnapshot = {
+  operatingMode: 'price_only'; generation: number; powerIsMeasured: false;
+} & { [K in keyof SettingsUiPlanMetaSnapshotBase | 'silentMeterDirective']?: never };
+export type SettingsUiPlanMetaSnapshot = SettingsUiMeteredPlanMetaSnapshot | SettingsUiPriceOnlyPlanMetaSnapshot;
 
 /**
  * A home battery on the overview, beyond its resolved card status: what it is

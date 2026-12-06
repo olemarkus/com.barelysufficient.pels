@@ -214,6 +214,7 @@ const planServiceDeps = (): ReturnType<typeof planServiceWiring> & Pick<PlanServ
   | 'isTargetPowerControlRefused'
   | 'isLastResortAvailable'
   | 'planBuildGate'
+  | 'readOperatingMode'
   | 'getSteppedSettleDevices'
   | 'homeId'
   | 'publishPelsStatus'
@@ -230,6 +231,7 @@ const planServiceDeps = (): ReturnType<typeof planServiceWiring> & Pick<PlanServ
   isTargetPowerControlRefused: () => false,
   isLastResortAvailable: () => false,
   getHomeBatteryCard: () => ({ kind: 'none' }),
+  readOperatingMode: () => ({ mode: 'metered', generation: 0 }),
   planBuildGate: openPlanBuildGate(),
   getSteppedSettleDevices: () => [],
   homeId: 'main',
@@ -2010,6 +2012,43 @@ describe('PlanService', () => {
     await rebuildPromise;
     await expect(syncPromise).resolves.toBe(false);
     expect(syncPendingTargetCommands).toHaveBeenCalledWith(expect.any(Array), 'snapshot_refresh');
+  });
+
+  it('accepts a price turn with no Main reading only in explicitly selected price control', async () => {
+    let mode: 'metered' | 'price_only' = 'metered';
+    const { service, deps } = createPlanService({
+      readOperatingMode: () => ({ mode, generation: 1 }), planBuildGate: { isOpen: () => false },
+    });
+    await expect(service.rebuildPlanFromCache('price_period')).resolves.toMatchObject({ gated: true });
+    await expect(service.rebuildPlanFromCache('price_task_clock')).resolves.toMatchObject({ gated: true });
+    mode = 'price_only';
+    await expect(service.rebuildPlanFromCache('freshness_heartbeat')).resolves.toMatchObject({ gated: true });
+    await expect(service.rebuildPlanFromCache('power_delta')).resolves.toMatchObject({ gated: true });
+    await service.rebuildPlanFromCache('price_period');
+    expect(deps.planEngine.buildDevicePlanSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards an in-flight and queued price turn after a round trip to a newer generation', async () => {
+    let finishBuild: (() => void) | undefined;
+    let generation = 1;
+    const buildDevicePlanSnapshot = vi.fn(() => new Promise<DevicePlan>(resolve => {
+      finishBuild = () => resolve(buildPlan(20, 'keep'));
+    }));
+    const { service, deps } = createPlanService({
+      readOperatingMode: () => ({ mode: 'price_only', generation }),
+      planEngine: partialDouble<PlanServiceDeps['planEngine']>({ ...createMockPlanEngine(), buildDevicePlanSnapshot }),
+    });
+    const first = service.rebuildPlanFromCache('price_period');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(buildDevicePlanSnapshot).toHaveBeenCalledTimes(1);
+    const queued = service.rebuildPlanFromCache('price_task_clock');
+    generation = 3;
+    finishBuild!();
+    await expect(first).resolves.toMatchObject({ gated: true });
+    await expect(queued).resolves.toMatchObject({ gated: true });
+    expect(buildDevicePlanSnapshot).toHaveBeenCalledTimes(1);
+    expect(deps.publishPelsStatus).not.toHaveBeenCalled();
   });
 
   it('skips a queued rebuild when the build gate closes before it runs', async () => {

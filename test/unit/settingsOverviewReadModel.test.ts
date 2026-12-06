@@ -69,6 +69,20 @@ const adapterWithStatus = (status: AdapterUnavailableStatus): DeviceControlAdapt
 });
 
 describe('settingsOverviewReadModel', () => {
+  it('shows only the observed target after the final price-only instruction ends', () => {
+    const device = buildPlanDevice({ deviceType: 'temperature', plannedTarget: 21, currentTarget: 27,
+      currentTemperature: 20, controllable: false, currentState: 'off', currentDrawKw: 0 });
+    const plan = buildSettingsOverviewReadModel({
+      meta: { operatingMode: 'price_only', generation: 2, powerIsMeasured: false },
+      devices: [device], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
+    }, observedTemperature(28, 20));
+    expect(plan?.devices[0]?.status).toMatchObject({
+      kind: 'manual', label: 'Manual', factText: '20.0 °C · target 28 °C',
+      reading: { kind: 'temperature', targetC: 28 }, reason: null,
+    });
+    expect(plan?.devices[0]?.status.targetDetail).toBeUndefined();
+  });
+
   it('explains the recorded EV power check for both charger card variants', () => {
     const observed = { ...noPlanServiceObservedReads,
       getObservedEvChargingState: () => ({ kind: 'observed' as const, value: 'plugged_in_paused' as const }),

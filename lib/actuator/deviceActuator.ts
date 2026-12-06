@@ -80,7 +80,8 @@ const applyStoragePower = async (
   if (write.kind === 'claim_rejected') {
     return { requested: false, reason: write.kind, errorMessage: write.errorMessage };
   }
-  return { requested: true, kind: 'storage_power', requestedSetpointW: write.setpointW };
+  return { requested: true, kind: 'storage_power', requestedSetpointW: write.setpointW,
+    ...(write.leaseEndsAtMs === undefined ? {} : { leaseEndsAtMs: write.leaseEndsAtMs }) };
 };
 
 const applyStorageRelease = async (

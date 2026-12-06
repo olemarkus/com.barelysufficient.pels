@@ -1,21 +1,30 @@
 ---
-title: "Setup Guide: Connect a Meter and Start Managing a Device"
-description: Connect your meter, choose one device, confirm the relevant settings, then preview and activate PELS.
+title: "Setup Guide: Start Managing Devices"
+description: Choose electricity prices or whole-home power control, configure one device and preview its controls.
 ---
 
 # Getting Started
 
-**Connect the meter → choose one device → confirm settings → preview and activate.**
+Choose how PELS should manage your devices, then preview the result in Simulation mode.
 
 ## Before you begin
 
-Install [PELS on Homey Pro](https://homey.app/a/com.barelysufficient.pels), with a whole-home meter and a suitable device available in Homey.
+Install [PELS on Homey Pro](https://homey.app/a/com.barelysufficient.pels), with a suitable device available in Homey.
 
 ## Open PELS settings
 
 Open **More → Apps → PELS → Settings**, then **Set up PELS** on Overview. You can also open **Settings > Setup & recommendations**. Use **Continue** to move through the settings that apply to your home.
 
-## Step 1: Connect your power meter
+## Use electricity prices without a whole-home meter
+
+1. Select **Start with electricity prices**, then choose **Heat in the cheapest hours** or **Schedule devices for cheaper electricity** in setup. In an existing setup, open **Limits & safety** and choose **Use prices without a meter**. Review the change to meter-based controls and confirm.
+2. In **Electricity prices**, confirm the source that supplies your prices. Setup shows whether it has a price for the current period.
+3. In **Devices**, choose a device to manage. Under **Choose what PELS does**, turn on **Price-based control** for a thermostat, create a **Smart task**, or configure a supported battery plan. A temperature device can follow prices using its measured temperature and adjustable target. A Smart task needs the progress information for its goal, such as the car’s battery level.
+4. Open **Review setup** to see what PELS would do. Choose **Start managing** when you are ready.
+
+The whole-home meter measures energy use and supplies power limits, the daily budget and solar surplus control. To add these later, connect your meter under **Limits & safety**, wait for a live reading, then choose **Use whole-home meter**.
+
+## Step 1: Connect your power meter for whole-home control
 
 Check the detected source and current reading. If you need to select a meter, choose **Power source > Power meter**, then **Whole-home meter**. PELS can adopt the only whole-home meter marked **Tracks total home energy consumption** in Homey, unless it has already received Flow readings.
 
@@ -96,7 +105,7 @@ A Smart task on a solar-only device runs it in the periods the task plans, also 
 
 <span id="quick-setup-checklist"></span>
 
-Your first setup needs a connected meter, one suitable managed device, and confirmation of the settings that apply. You can add more devices later.
+Your first setup needs one suitable managed device and the inputs for the controls you choose. You can add more devices later.
 
 ## Optional next steps
 

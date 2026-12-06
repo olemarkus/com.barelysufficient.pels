@@ -7,6 +7,7 @@ type SetupIntentQuestionProps = {
   options: readonly SetupIntent[];
   selected: SetupIntent | null;
   solarNote: string | null;
+  heatingNote?: string;
   busy: boolean;
   error: string | null;
   onChoose: (intent: SetupIntent) => void;
@@ -21,13 +22,14 @@ export const SetupIntentQuestion = (props: SetupIntentQuestionProps) => (
       {props.options.map((intent) => {
         const selected = props.selected === intent;
         const Button = selected ? MdFilledTonalButton : MdOutlinedButton;
-        const note = intent === 'solar' ? props.solarNote : null;
+        const note = intent === 'solar' ? props.solarNote : (intent === 'heating' || intent === 'prices') ? props.heatingNote : null;
+        const noteId = `setup-intent-${intent}-note`;
         return <Fragment key={intent}>
           <Button type="button" disabled={props.busy} aria-pressed={selected}
-            aria-describedby={note ? 'setup-intent-solar-note' : undefined} onClick={() => props.onChoose(intent)}>
+            aria-describedby={note ? noteId : undefined} onClick={() => props.onChoose(intent)}>
             {SETUP_INTENT_LABELS[intent]}
           </Button>
-          {note && <p id="setup-intent-solar-note" class="pels-card-supporting">{note}</p>}
+          {note && <p id={noteId} class="pels-card-supporting">{note}</p>}
         </Fragment>;
       })}
       {props.error && <p role="alert" class="pels-notice-warning">{props.error}</p>}

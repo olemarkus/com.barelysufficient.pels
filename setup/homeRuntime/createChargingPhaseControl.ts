@@ -27,6 +27,6 @@ export function createChargingPhaseControl(
     observedPoint: transport.readChargingPhasePoint.bind(transport),
     releasePlanningEnvelope: transport.resetChargingPhaseEnvelope.bind(transport),
     isSimulation: scope.getCapacityDryRun,
-  }, requireHomeMembership(ctx));
+  }, requireHomeMembership(ctx), () => ctx.planService?.getOperatingMode()?.mode === 'metered');
   return new ChargingPhaseControlOwner(ctx.homey.settings, source, actuation, contests, pauses);
 }

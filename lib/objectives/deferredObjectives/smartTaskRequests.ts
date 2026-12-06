@@ -88,7 +88,8 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
       estimate: this.previewDeferredObjectivePlan(deviceId, candidate),
       deadlineAtMs: candidate.deadlineAtMs,
       hasExistingObjective: false,
-      dailyBudgetEnabled: this.requireDailyBudget().isEnabled(),
+      dailyBudgetEnabled: this.evaluation.getOperatingMode?.().mode !== 'price_only'
+        && this.requireDailyBudget().isEnabled(),
     };
   }
 
@@ -113,7 +114,8 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
   }
 
   private openPreviewSession(deviceId: string): PreviewSession<Device> {
-    const dailyBudgetSnapshot = this.requireDailyBudget().getSnapshot();
+    const dailyBudgetSnapshot = this.evaluation.getOperatingMode?.().mode === 'price_only'
+      ? null : this.requireDailyBudget().getSnapshot();
     const price = this.previewSource.getPrice();
     if (!price) throw new Error('PriceCoordinator must be initialized before previewing a smart task.');
     const plan = this.previewSource.getPlan();
@@ -139,7 +141,9 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     return {
       state: 'ready', device, storedEntry: roster.settings.objectivesByDeviceId[deviceId],
       preview: (candidate) => previewDeferredObjectivePlan(
-        snapshot, this.evaluation, deviceId, candidate, priceRateLabel,
+        snapshot, this.evaluation, deviceId,
+        this.evaluation.getOperatingMode?.().mode === 'price_only' ? { ...candidate, rescue: undefined } : candidate,
+        priceRateLabel,
       ),
     };
   }
@@ -173,12 +177,15 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     if (!this.source.getPlanHistoryRecorder() || !this.source.getActivePlanRecorder()) {
       return { ok: false, reason: 'unavailable' };
     }
+    const priceOnly = this.evaluation.getOperatingMode?.().mode === 'price_only';
+    if (priceOnly && candidate.rescue) return { ok: false, reason: 'invalid_candidate' };
     const validated = validateSmartTaskWrite(this.source, deviceId, candidate);
     if (!validated.ok) return validated;
     const { device, entry } = validated;
     const write = this.source.openWrite(this.source.getNow().getTime());
+    const effectivePolicy = priceOnly && mode === 'replace_existing' ? 'preserve' : rescuePolicy;
     const outcome = mode === 'replace_existing'
-      ? upsertObjectiveForDevice(write, deviceId, device.name ?? null, entry, rescuePolicy)
+      ? upsertObjectiveForDevice(write, deviceId, device.name ?? null, entry, effectivePolicy)
       : createObjectiveForDevice(write, deviceId, device.name ?? null, entry, rescuePolicy);
     if (outcome.persisted) return { ok: true };
     if (outcome.reason === 'open_task_exists') {

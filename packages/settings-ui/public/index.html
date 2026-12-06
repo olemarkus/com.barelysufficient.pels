@@ -232,6 +232,11 @@
     </section>
 
     <section class="card panel hidden" id="budget-panel" data-panel="budget">
+      <section class="pels-surface-card meter-required-note">
+        <h2 class="plan-card__title">Daily budget</h2>
+        <p class="pels-card-supporting">Connect a whole-home meter to pace your daily energy use.</p>
+        <md-text-button data-settings-target="limits" data-settings-home-scope="main" data-settings-anchor="#settings-power-source">Set up meter</md-text-button>
+      </section>
       <div class="budget-redesign-surface" id="budget-redesign-surface" aria-busy="true" data-budget-skeleton>
         <!-- First-paint skeleton — cleared by `budgetRedesign.ts` on its first render.
              Mirrors the eventual hero + chart card shape so the panel keeps its
@@ -249,6 +254,11 @@
     </section>
 
     <section class="card panel hidden settings-detail-panel" id="usage-panel" data-panel="usage" data-loading="true" aria-labelledby="usage-hero-headline">
+      <section class="pels-surface-card meter-required-note">
+        <h2 class="plan-card__title">Whole-home usage</h2>
+        <p class="pels-card-supporting">Connect a whole-home meter to measure your home’s electricity use and cost.</p>
+        <md-text-button data-settings-target="limits" data-settings-home-scope="main" data-settings-anchor="#settings-power-source">Set up meter</md-text-button>
+      </section>
       <!-- Visually-hidden panel landmark heading. The visible eyebrow
            ("Energy history") plus the dynamic kWh `<h2>` inside `.usage-hero`
            carry the on-screen identity; this `<h2>` exists purely so the
@@ -808,6 +818,7 @@
            selected. The homeLimits controller hides this card in area scope and
            shows the note below in its place. -->
       <div class="form-grid settings-form-card" id="settings-limits-global">
+        <div id="main-operating-mode" hidden></div>
         <div class="field">
           <span class="field__label pels-text-settings-label" id="settings-power-source-label">Power source</span>
           <md-filled-select id="settings-power-source" name="settings_power_source" aria-label="Power source">
@@ -1103,6 +1114,7 @@
              under the status header for every kind of device. -->
         <section id="device-detail-temporary" class="pels-surface-card device-detail-temporary" hidden></section>
 
+        <p class="pels-notice-info device-price-only-note">This home uses electricity prices. Connect a whole-home meter for power limits and solar surplus control.</p>
         <section class="detail-section" id="device-detail-modes-section">
           <details class="settings-collapse detail-collapse" open>
             <summary>

@@ -90,6 +90,8 @@ export function createDeferredObjectivePlanHistoryRecorder(
     getDeviceConstraint: (deviceId) => requireDeviceManager(ctx).getTaskDeliveryConstraint(deviceId),
     getDeliveryControl: (deviceId) => requirePlanService(ctx).getTaskDeliveryControl(deviceId),
     isLiveMeasuredDraw: (deviceId) => ctx.observer.isLiveMeasuredDraw(deviceId),
+    coversDeliveryInterval: (deviceId, sinceMs) => !ctx.planService?.isPriceOnlyControl()
+      || hasTaskDrawCoverage(ctx, deviceId, sinceMs),
     getLiveDrawAt: (deviceId, atMs) => ctx.observer.getLiveDrawAt(deviceId, atMs),
   });
   runStartupBackfill(ctx, recorder);
@@ -175,8 +177,14 @@ function backfillOfflineWindow(
 export function createDeferredObjectiveEnergyDelivery(ctx: AppContext): EnergyTaskDeliveryTracker {
   return new EnergyTaskDeliveryTracker(
     createEnergyDeliveryStore(ctx.getUserdataDatabase()),
-    (deviceId) => ctx.observer.isLiveMeasuredDraw(deviceId),
+    (deviceId, sinceMs) => hasTaskDrawCoverage(ctx, deviceId, sinceMs),
   );
+}
+
+function hasTaskDrawCoverage(ctx: AppContext, deviceId: string, sinceMs: number): boolean {
+  if (!ctx.planService?.isPriceOnlyControl()) return ctx.observer.isLiveMeasuredDraw(deviceId);
+  const coveredSince = ctx.observer.getDeviceDrawCoveredSince(deviceId);
+  return coveredSince !== undefined && coveredSince <= sinceMs;
 }
 
 /** Persist whatever the smart-task stores hold unwritten, before shutdown. */

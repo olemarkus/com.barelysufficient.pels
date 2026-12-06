@@ -61,6 +61,7 @@ export const observedDeviceReadsDouble = (
     const record = getRecord(deviceId);
     return record !== undefined && hasLiveMeasuredPower(record);
   }),
+  getDeviceDrawCoveredSince: vi.fn(() => undefined),
   hasStartedDrawingSince: vi.fn(() => false),
   getLiveDrawAt: vi.fn(() => null),
   getLiveDrawFloorSince: vi.fn(() => null),

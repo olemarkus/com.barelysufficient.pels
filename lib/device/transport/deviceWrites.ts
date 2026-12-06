@@ -288,9 +288,12 @@ export class DeviceWriteService {
     if (surface.kind === 'app_actions') {
       if (command.control.kind !== 'app_actions') throw new Error('Home battery command lacks app-action authority.');
       // The app's actions run on the device it drives, which no write names.
-      const setpointW = this.batteryAppActions.command(deviceId, command.setpointW, command.control.target)
+      return this.batteryAppActions
+        .command(deviceId, command.setpointW, command.control.target, command.validUntilMs)
         .finally(() => this.observationState.noteCommandOnUnnamedDevices());
-      return { kind: 'written', setpointW: await setpointW };
+    }
+    if (command.validUntilMs !== undefined && command.setpointW !== 0) {
+      throw new Error('This battery cannot enforce a timed setpoint.');
     }
     if (command.control.kind !== 'capability') {
       throw new Error('Home battery command authority does not match binding.');

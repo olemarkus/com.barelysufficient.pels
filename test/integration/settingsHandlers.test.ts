@@ -1,3 +1,4 @@
+import { CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
 import type { Mock } from 'vitest';
 import { createSettingsHandler } from '../../lib/utils/settingsHandlers';
 import { settingsHandlerDepsDouble, settingsHandlerPriceServiceDouble } from '../helpers/settingsHandlerDepsDouble';
@@ -12,6 +13,7 @@ import {
   DAILY_BUDGET_ENABLED,
   DAILY_BUDGET_KWH,
   DAILY_BUDGET_RESET,
+  BATTERY_CONTROL_DEVICES,
   DEBUG_LOGGING_TOPICS,
   DEVICE_EXPECTED_POWER_OVERRIDES,
   DEVICE_HOME_ASSIGNMENTS,
@@ -337,6 +339,17 @@ describe('createSettingsHandler', () => {
     expect(deps.loadCapacitySettings).toHaveBeenCalled();
     expect(deps.refreshTargetDevicesSnapshot).toHaveBeenCalled();
     expect(deps.rebuildPlanFromCache).toHaveBeenCalledWith(DEVICE_TARGET_POWER_CONFIGS);
+  });
+
+  it('wakes a price-only home when its first battery schedule or control grant changes', async () => {
+    const deps = buildDeps();
+    const handler = createSettingsHandler(deps);
+    await handler(CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY);
+    expect(deps.rebuildPlanFromCache).toHaveBeenCalledWith(CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY, 'price_only');
+    vi.mocked(deps.rebuildPlanFromCache).mockClear();
+    await handler(BATTERY_CONTROL_DEVICES);
+    expect(deps.applyBatteryControlSettings).toHaveBeenCalledBefore(vi.mocked(deps.rebuildPlanFromCache));
+    expect(deps.rebuildPlanFromCache).toHaveBeenCalledWith(BATTERY_CONTROL_DEVICES, 'price_only');
   });
 
   it('replans a device price adjustment from cached observations', async () => {

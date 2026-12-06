@@ -1,3 +1,4 @@
+import { boundedBatteryLeaseMs } from '../ports/batteryCommandLease';
 /**
  * The common host of every home battery whose integration drives it through
  * its app's own Flow action cards (`HomeBatteryActionBinding`,
@@ -36,7 +37,7 @@
  * that fails stops the sequence and throws, as any refused write does.
  */
 import type { HomeBatterySetpointRange } from '../../packages/contracts/src/types';
-import type { AppActionControlTarget } from '../ports/storageCommand';
+import type { AppActionControlTarget, ConfirmedStoragePower } from '../ports/storageCommand';
 import type {
   BatteryCommandKeepAlive, BatteryControlRead, BatteryUnobservedCause, HomeBatteryControlMode, LegacyBatteryTargetRead,
 } from '../ports/batteryControlOwner';
@@ -177,6 +178,7 @@ export class HomeBatteryAppActions {
       kind: 'app_actions',
       target: actions.target,
       range: actions.range,
+      ...(actions.forcedLeases ? { forcedLeases: actions.forcedLeases } : {}),
       keepAliveFor: (setpointW) => toKeepAlive(
         binding.commandLifetime(toTargetPowerCapabilityValue(setpointW, actions.range)),
       ),
@@ -214,15 +216,31 @@ export class HomeBatteryAppActions {
    * the watts commanded. Throws when the battery's commands cannot run, or a
    * step failed.
    */
-  async command(deviceId: string, setpointW: number, target: AppActionControlTarget): Promise<number> {
+  async command(
+    deviceId: string, setpointW: number, target: AppActionControlTarget, validUntilMs?: number,
+  ): Promise<ConfirmedStoragePower> {
     const resolved = this.requireRunnable(deviceId);
     if (resolved.commands.kind !== 'ready') throw new Error(resolved.commands.reasonCode);
     const commandedW = toTargetPowerCapabilityValue(setpointW, resolved.commands.actions.range);
-    this.assertTarget(deviceId, target);
-    await this.runSteps(
-      deviceId, resolved, resolved.commands.actions.command(commandedW), () => this.assertTarget(deviceId, target),
-    );
-    return commandedW;
+    const { actions } = resolved.commands;
+    let leaseMs: number | undefined;
+    if (validUntilMs !== undefined && commandedW !== 0) {
+      const range = commandedW > 0 ? actions.forcedLeases?.charge : actions.forcedLeases?.discharge;
+      if (!range) throw new Error('Battery has no device-enforced timer for this direction.');
+      // Leave time for the authenticated action dispatch. Recheck after a queued action obtains its turn.
+      leaseMs = boundedBatteryLeaseMs(range, validUntilMs - Date.now() - 2000);
+      if (leaseMs <= 0) throw new Error('Battery schedule window ended.');
+    }
+    const authorize = (): void => {
+      this.assertTarget(deviceId, target);
+      if (validUntilMs !== undefined && Date.now() + (leaseMs ?? 0) > validUntilMs) {
+        throw new Error('Battery schedule window ended.');
+      }
+    };
+    authorize();
+    const leaseEndsAtMs = leaseMs === undefined ? undefined : Date.now() + leaseMs;
+    await this.runSteps(deviceId, resolved, actions.command(commandedW, leaseMs), authorize);
+    return { kind: 'written', setpointW: commandedW, ...(leaseEndsAtMs === undefined ? {} : { leaseEndsAtMs }) };
   }
 
   /**

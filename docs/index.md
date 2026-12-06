@@ -75,7 +75,7 @@ editLink: false
 
   ## Use cases: capacity tariffs, EV charging, cheap hours and solar {#start-by-problem .landing-section-title}
 
-  PELS fits any home with a Homey Pro, a whole-home power meter and a few devices that use a lot of power, such as heaters, water heaters, ventilation or an EV charger. Pick the problem closest to yours. Start with the use-case page when one exists, then continue into the setup guide.
+  PELS can plan devices around electricity prices with a Homey Pro and a compatible device. A whole-home power meter adds power limits for devices such as heaters, water heaters, ventilation or an EV charger. Pick the problem closest to yours. Start with the use-case page when one exists, then continue into the setup guide.
   {.landing-section-text}
 
   ### Stay below a capacity tariff or power limit
@@ -92,7 +92,7 @@ editLink: false
 
   ### Run hot water, heating and ventilation in the cheapest hours
 
-  With a dynamic electricity contract, known in various countries as <span lang="nl">dynamisch energiecontract</span>, <span lang="de">dynamischer Stromtarif</span> or <span lang="nb">spotpris</span>, a water heater, heat pump, floor heating, panel heater or ventilation unit can run when power is cheapest. Use price shifting, Smart tasks or Flow-booked cheap hours. The peak demand target still takes priority.
+  With a dynamic electricity contract, known in various countries as <span lang="nl">dynamisch energiecontract</span>, <span lang="de">dynamischer Stromtarif</span> or <span lang="nb">spotpris</span>, a water heater, heat pump, floor heating, panel heater or ventilation unit can run when power is cheapest. Use price shifting, Smart tasks or Flow-booked cheap hours. With whole-home power control, the peak demand target takes priority.
 
   [Read the hot water and heating use case](./use-cases/homey-water-heater-cheap-hours.md) · [Compare cost-saving functions](./cost-saving-functions.md) · [Smart Tasks](./smart-tasks.md) · [Book cheap hours with Flows](./how-to-book-cheap-hours-with-flows.md)
 
@@ -110,7 +110,7 @@ editLink: false
 
   ### Use Homey Energy, Tibber Pulse, an AMS/HAN or P1 meter reader, or Flow data as input
 
-  PELS needs whole-home power and, for price features, a price source. Homey Energy can provide both in many setups; Flow data can be used when you already have another meter or price source.
+  Price features need a price source. Power limits, daily budgets and solar surplus control need whole-home power. Homey Energy can provide both in many setups; Flow data can be used when you already have another meter or price source.
 
   [Using Homey Energy](./homey-energy.md) · [Getting Started](./getting-started.md) · [Price tags in Flow & HomeyScript](./price-tags.md)
 
@@ -120,11 +120,11 @@ editLink: false
   <section class="landing-section" id="quick-setup">
     <p class="landing-section-kicker">Get started</p>
     <h2 class="landing-section-title">Start with a basic setup in about 15 minutes</h2>
-    <p class="landing-section-text">Install the app, connect your power meter, set a limit, and pick one or two devices PELS should control. That is enough to start learning how it behaves. You can add EV charging, modes, Daily Energy Budget and Smart Tasks later.</p>
+    <p class="landing-section-text">Install the app, choose prices or whole-home power control, and pick one or two devices PELS should control. That is enough to start learning how it behaves. You can add EV charging, modes, Daily Energy Budget and Smart Tasks later.</p>
     <div class="landing-grid landing-grid-three">
       <article class="landing-card">
         <h3>Getting started</h3>
-        <p>Install PELS from the Homey App Store, open its settings under More &gt; Apps &gt; PELS, and follow the Set up PELS card: your power meter first, then the devices PELS manages.</p>
+        <p>Install PELS from the Homey App Store, open its settings under More &gt; Apps &gt; PELS, and follow the Set up PELS card: choose your goal and configure the devices PELS manages.</p>
         <a href="getting-started.html">Open getting started</a>
       </article>
       <article class="landing-card">

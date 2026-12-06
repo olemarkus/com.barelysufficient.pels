@@ -1,0 +1,56 @@
+import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
+import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import { resolveObjectiveDeviceInputs, withPermittedChargingEnvelopes, type ObjectiveDeviceSource } from '../types';
+import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
+import type { TaskEvaluationLane, TaskEvaluationSnapshot, TaskEvaluationSource } from './taskEvaluationCoordinator';
+
+// One cycle's snapshot: the lane supplies the clock, its device roster, the
+// objective roster it read and the daily-budget overlay; the source supplies the
+// rest of the household as it stands now.
+export const buildTaskEvaluationSnapshot = (
+  source: TaskEvaluationSource,
+  nowMs: number,
+  devices: readonly ObjectiveDeviceSource[],
+  settings: DeferredObjectiveRoster,
+  dailyBudgetSnapshot: DailyBudgetUiPayload | null,
+  lane: TaskEvaluationLane,
+): TaskEvaluationSnapshot => {
+  const operating = source.getOperatingMode?.();
+  const priceOnly = operating?.mode === 'price_only';
+  const limits = source.getCapacitySettings(nowMs);
+  const envelopes = priceOnly ? new Map() : source.getChargingPhaseEnvelopes(nowMs);
+  const futureDevices = withPermittedChargingEnvelopes(devices, envelopes);
+  const objectiveDevices = resolveObjectiveDeviceInputs(futureDevices, source.getThermalDirection).map((device) => {
+    if (!device.isEvCharger) return device;
+    const carId = device.associatedCar?.carId;
+    const carCapacity = carId === undefined ? undefined : source.evSmartTaskSettings(carId)?.usableBatteryKWh;
+    const usableEvBatteryKWh = carCapacity ?? source.evSmartTaskSettings(device.id)?.usableBatteryKWh;
+    return usableEvBatteryKWh === undefined ? device : { ...device, usableEvBatteryKWh };
+  });
+  if (lane.kind !== 'preview') {
+    source.allocationRoster.observe(
+      objectiveDevices, nowMs, buildObjectiveDeviceExclusionPredicate(source.resolveDeviceExclusion),
+    );
+    source.allocationRoster.retainObjectiveDeviceIds(new Set(Object.keys(settings.objectivesByDeviceId)));
+  }
+  return {
+    operatingGeneration: operating?.generation,
+    nativePriceRevision: priceOnly ? source.getNativeTaskPriceRevision?.() : undefined,
+    allocationRoster: source.allocationRoster.read(nowMs),
+    nowMs,
+    timeZone: source.getTimeZone(),
+    devices: objectiveDevices,
+    settings: priceOnly ? { objectivesByDeviceId: Object.fromEntries(
+      Object.entries(settings.objectivesByDeviceId).map(([id, { rescue: _rescue, ...objective }]) => [id, objective]),
+    ) } : settings,
+    powerTracker: source.getPowerTracker(),
+    dailyBudgetSnapshot: priceOnly ? null : dailyBudgetSnapshot,
+    priceOptimizationEnabled: source.getPriceOptimizationEnabled(),
+    activePlans: source.getDeferredObjectiveActivePlans(),
+    powerLimits: priceOnly ? {
+      limitKw: limits.limitKw, marginKw: limits.marginKw, periodMinutes: limits.periodMinutes,
+      capacityEnabled: false, gridImportLimitKw: null,
+    } : limits,
+    hasSolarProduction: !priceOnly && source.hasSolarProduction(),
+  };
+};

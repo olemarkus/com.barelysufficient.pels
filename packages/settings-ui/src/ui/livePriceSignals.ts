@@ -1,3 +1,9 @@
+import type { SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
+import type { SettingsUiPowerPayload } from '../../../contracts/src/settingsUi/power.ts';
+import { SETTINGS_UI_POWER_PATH } from '../../../contracts/src/settingsUi/paths.ts';
+import { isMainPriceOnly } from './operatingMode.ts';
+import { getApiReadModel } from './homey.ts';
+import { liveStatusOrNull } from './powerStatusRead.ts';
 // Current prices use native periods. Hourly projections supply Norway's
 // itemized breakdown and the fetch timestamp, never a quarter-hour price.
 
@@ -51,16 +57,20 @@ const resolveLastFetchedShort = (combinedPrices: unknown): string | null => {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 };
 
+export const currentPricePeriod = (timeline: PriceTimelineRead, nowMs: number) => (
+  timeline.state === 'ready' ? timeline.periods.find((candidate) => {
+    const start = Date.parse(candidate.startsAt);
+    return start <= nowMs && nowMs < start + candidate.durationMinutes * 60_000;
+  }) : undefined
+);
+
 export const resolveLiveSummarySignals = (
   combinedPrices: unknown,
   timeline: PriceTimelineRead,
   nowMs: number,
 ): LiveSummarySignals => {
   const lastFetchedShort = resolveLastFetchedShort(combinedPrices);
-  const period = timeline.state === 'ready' ? timeline.periods.find((candidate) => {
-    const start = Date.parse(candidate.startsAt);
-    return start <= nowMs && nowMs < start + candidate.durationMinutes * 60_000;
-  }) : undefined;
+  const period = currentPricePeriod(timeline, nowMs);
   if (!period || timeline.state !== 'ready') {
     return { lastFetchedShort, exportText: null, priceText: null, breakdownText: null, gridTariffMissing: false };
   }
@@ -77,3 +87,13 @@ export const resolveLiveSummarySignals = (
     gridTariffMissing: current?.norwayParts?.gridTariffExVat === 0,
   };
 };
+
+export const loadPricePanelPowerStatus = () => (isMainPriceOnly()
+  ? Promise.resolve(null) : getApiReadModel<SettingsUiPowerPayload>(SETTINGS_UI_POWER_PATH));
+
+export const currentPanelPriceLevel = (
+  prices: SettingsUiPricesPayload, power: SettingsUiPowerPayload | null, now: number,
+): string | null => (
+  isMainPriceOnly() ? currentPricePeriod(prices.priceTimeline, now)?.level ?? null
+    : liveStatusOrNull(power?.status)?.priceLevel ?? null
+);

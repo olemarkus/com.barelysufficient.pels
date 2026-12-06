@@ -1,8 +1,11 @@
+import type { BatteryPriceScheduleConfig, BatteryPriceScheduleRead } from './batteryPriceSchedule.js';
 import type { BatteryEnergyExportPolicy, BatteryEnergyPlan, BatteryPriceExportPolicy } from './batteryPlan.js';
 
 /** The owner's explicit opt-in and battery economics, in the household price unit. */
 export type ContinuousBatteryPlanConfig = {
   enabled: boolean;
+  /** Separate per-battery consent for the Main home price-only mode. */
+  priceOnly?: BatteryPriceScheduleConfig;
   usableCapacityKWh: number;
   minimumReservePercent: number;
   roundTripEfficiency: number;
@@ -74,6 +77,8 @@ export type PlannedContinuousBatteryRead =
   | PlannedBatteryRead & { config: ContinuousBatteryPlanConfig; exportUnsupported: true };
 
 export type ContinuousBatteryPlanRead =
+  | { status: 'price_only'; authority: string; config: ContinuousBatteryPlanConfig;
+      schedule: BatteryPriceScheduleRead; exportUnsupported?: never }
   | { status: 'disabled'; config: ContinuousBatteryPlanConfig; exportUnsupported?: true }
   | { status: 'waiting'; config: ContinuousBatteryPlanConfig; reason: ContinuousBatteryPlanWaitReason;
     exportUnsupported?: true }

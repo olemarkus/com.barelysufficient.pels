@@ -10,6 +10,8 @@
  * store directly.
  */
 
+import type { HomeOperatingMode, HomeOperatingModeState, MeteredHandoffRefusal } from './homeOperatingMode.js';
+
 export const SETTINGS_UI_HOMES_PATH = '/ui_homes';
 export const SETTINGS_UI_HOMES_SAVE_PATH = '/ui_homes_save';
 
@@ -22,6 +24,7 @@ export const SETTINGS_UI_HOMES_SAVE_PATH = '/ui_homes_save';
  * meter area from claiming the same explicit meter in either write order.
  */
 export type SettingsUiHomesSaveRequest =
+  | { op: 'set_operating_mode'; mode: HomeOperatingMode; expectedGeneration: number }
   | {
     op: 'upsert';
     area: {
@@ -86,7 +89,8 @@ export type SettingsUiHomesSaveResponse =
   | { ok: true }
   | {
     ok: false;
-    reason: 'degraded' | 'invalid' | 'main_meter_required' | 'homey_energy_required';
+    reason: 'degraded' | 'invalid' | 'operating_mode_changed' | 'fresh_meter_required'
+    | MeteredHandoffRefusal | 'main_meter_required' | 'homey_energy_required';
   }
   | { ok: false; reason: 'meter_in_use'; otherName: string }
   | { ok: false; reason: 'area_limit_reached'; maxCount: number }
@@ -130,6 +134,8 @@ type SettingsUiZoneNode = {
 };
 
 export type SettingsUiHomesPayload = {
+  /** Omitted when Main's selection is unreadable or startup is incomplete. */
+  operatingMode?: HomeOperatingModeState;
   /** Normalized sub-home configs from the homes registry. */
   homes: SettingsUiSubHome[];
   /** Resolved membership per snapshot device, with the resolver's source. */

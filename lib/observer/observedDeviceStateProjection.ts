@@ -20,6 +20,7 @@ import type {
 } from '../ports/observedStateEvents';
 import { resolveThermalDirection } from './thermalDirection';
 import { MIN_ACTIVE_MEASURED_POWER_KW } from './observedPower';
+import { evSessionContradictsDraw } from './evChargingObservation';
 import { hasLiveMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 
 /**
@@ -252,6 +253,8 @@ export type ObservedDeviceReads = {
      * count, which books only live readings.
      */
     isLiveMeasuredDraw(deviceId: string): boolean;
+    /** Start of uninterrupted, directly observed draw coverage for local task accounting. */
+    getDeviceDrawCoveredSince(deviceId: string): number | undefined;
     /**
      * Whether this device started drawing after `sinceMs` and is still drawing:
      * its live reading went from idle to active in a reading measured and
@@ -318,6 +321,7 @@ type ProjectionEntry = ProjectionCursor & {
     value: ProjectedObservedDeviceState;
     drawLevels?: readonly DrawLevel[];
     switchedOffAtMs?: number;
+    drawCoveredSinceMs?: number;
     relayMeter?: RelayMeterObservation;
 };
 
@@ -547,6 +551,10 @@ export class ObservedDeviceStateProjection implements ObservedDeviceReads {
         return entry !== undefined && hasLiveMeasuredPower(entry.value);
     }
 
+    getDeviceDrawCoveredSince(deviceId: string): number | undefined {
+        return this.byId.get(deviceId)?.drawCoveredSinceMs;
+    }
+
     hasStartedDrawingSince(deviceId: string, sinceMs: number, reachedBeforeMs: number, minKw: number): boolean {
         const run = resolveDrawingRun(this.byId.get(deviceId)?.drawLevels ?? []);
         return run !== null
@@ -618,11 +626,13 @@ export class ObservedDeviceStateProjection implements ObservedDeviceReads {
         const previousCursor = prev ?? this.removalCursors.get(value.id);
         if (previousCursor && this.shouldDrop(previousCursor, seq, observedAtMs)) return;
         this.removalCursors.delete(value.id);
+        const switchedOffAtMs = readSwitchOffAtMs(prev, value);
         this.byId.set(value.id, {
             value: freezeObserved(value), seq, observedAtMs,
             relayMeter: observeRelayMeter(value, observedAtMs, prev?.relayMeter),
             drawLevels: trackDrawLevels(prev, value, observedAtMs),
-            switchedOffAtMs: readSwitchOffAtMs(prev, value),
+            switchedOffAtMs,
+            drawCoveredSinceMs: resolveDrawCoverage(prev, value, switchedOffAtMs, observedAtMs),
         });
         this.revision += 1;
     }
@@ -639,6 +649,17 @@ export class ObservedDeviceStateProjection implements ObservedDeviceReads {
         // Equal/absent timestamps → accept (last-writer-wins).
         return false;
     }
+}
+
+function resolveDrawCoverage(
+    previous: ProjectionEntry | undefined, value: ProjectedObservedDeviceState,
+    switchedOffAtMs: number | undefined, receivedAtMs: number | undefined,
+): number | undefined {
+    const reading = readLivePower(value);
+    if (!reading) return undefined;
+    if (reading.kw > 0 && ((switchedOffAtMs !== undefined && switchedOffAtMs > reading.measuredAtMs)
+        || evSessionContradictsDraw(value, reading.measuredAtMs))) return undefined;
+    return previous?.drawCoveredSinceMs ?? receivedAtMs;
 }
 
 function readSwitchOffAtMs(
