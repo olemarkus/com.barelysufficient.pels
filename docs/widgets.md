@@ -44,7 +44,7 @@ Answers **"where will today land?"**
 
 ![Budget and Price widget showing the hourly plan chart with managed usage bars, a price curve, a now-line, and a projected end-of-day total](/screenshots/widgets/budget-and-price.png)
 
-The widget shows the hourly plan for today, or for tomorrow if you choose it under **Day** in the widget's settings, as a chart — managed and background usage against the daily budget — with the cheaper and more expensive hours marked, a now-line, and a projected end-of-day total in kWh and money. Use it to see at a glance whether the day is tracking to plan and which hours are the cheap ones.
+The widget shows today's hourly plan as a chart: managed and background usage against the daily budget, with the cheaper and more expensive hours marked, a now-line, and a projected end-of-day total in kWh and money. Use it to see at a glance whether the day is tracking to plan and which hours are the cheap ones. Choose **Tomorrow** under **Day** in the widget's settings to see tomorrow's plan instead: it shows the planned total for tomorrow, with no now-line.
 
 ## Smart task list
 
