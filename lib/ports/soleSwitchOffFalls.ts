@@ -6,7 +6,9 @@
  * The shed relief audit (`lib/plan/shedding/shedReliefAudit.ts`) reads each
  * fall a minute after the decision and hands the lone switch-offs to the
  * recorder here. The device layer keeps them per device and compares them with
- * the figure PELS plans that device with (`lib/device/powerFigureCheck.ts`).
+ * the figure PELS plans that device with (`lib/device/powerFigureCheck.ts`), and
+ * takes a device reading the fall agrees with as its learned peak
+ * (`lib/device/devicePowerPeak.ts`).
  * Setup hands one recorder to every home's plan builder.
  */
 export type SoleSwitchOffFall = {
@@ -15,6 +17,8 @@ export type SoleSwitchOffFall = {
   decidedAtMs: number;
   /** Whole-home draw at the decision minus the draw a minute later; negative when the home rose. */
   fallKw: number;
+  /** The device's own metered draw at the decision; absent for a device without its own reading. */
+  deviceDrawBeforeKw?: number;
 };
 
 export type SoleSwitchOffFallRecording = {

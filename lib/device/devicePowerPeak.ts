@@ -219,6 +219,30 @@ export const isSupersededPeakReading = (
 );
 
 /**
+ * How far a lone switch-off's home-meter fall may lie from the device's own
+ * reading and still witness it: within 15 % either side.
+ */
+export const WITNESSED_FALL_TOLERANCE = 0.15;
+
+/**
+ * The device's own reading at a lone switch-off, when the home meter fell by
+ * about as much, or `null`.
+ *
+ * The ranking (`PEAK_SAMPLE_RANK`) guards against one corrupt reading from the
+ * device, and so needs three runs. A device PELS sheds again seconds after each
+ * start, such as a start/stop charger larger than the house's headroom, would
+ * overshoot three times before PELS knew its draw. A corrupt reading does not
+ * move the home meter, so a fall that matches the reading is a second witness
+ * and the reading counts at once. A fall that disagrees (other load moved in
+ * the same minute) leaves the reading to the ranking.
+ */
+export const resolveWitnessedPeakKw = (deviceDrawKw: number | undefined, fallKw: number): number | null => {
+  if (deviceDrawKw === undefined || !Number.isFinite(deviceDrawKw) || deviceDrawKw < MIN_PEAK_LEARNING_KW
+    || deviceDrawKw > MAX_PLAUSIBLE_DEVICE_POWER_KW || !Number.isFinite(fallKw)) return null;
+  return Math.abs(fallKw - deviceDrawKw) <= deviceDrawKw * WITNESSED_FALL_TOLERANCE ? deviceDrawKw : null;
+};
+
+/**
  * The level a device's latest readings vouch for: the `PEAK_SAMPLE_RANK`-highest,
  * or `null` while there are too few readings to name one.
  */

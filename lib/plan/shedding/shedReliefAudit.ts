@@ -124,6 +124,7 @@ export class ShedReliefAudit {
           deviceId: audit.deviceId,
           decidedAtMs: audit.decidedAtMs,
           fallKw: roundKw(audit.wholeHomeBeforeKw - wholeHomeKw),
+          deviceDrawBeforeKw: audit.deviceDrawBeforeKw ?? undefined,
         });
       }
     }
