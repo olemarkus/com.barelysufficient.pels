@@ -1113,6 +1113,12 @@ saves as it changes:
 Every select names its default choice; none renders empty. Hints name the
 section, for example `Metering socket unavailable. Choose another power source
 under Power.` or `Check Power-limit control under Power.`
+Every last-resort device's Overview card carries a `Last resort` chip beside its
+state, in every state, so it reads apart from ordinarily limited devices. Like
+`Override` it is a label, not a button: tapping the card opens the device. While PELS keeps it off, the reason line
+says why it went: `Off as a last resort: limiting other devices wasn’t enough`,
+or `Off as a last resort: the household meter stopped reporting`. Once it waits
+for room to turn back on, it shows the ordinary waiting line.
 When a running last-resort relay gains a power reading, its Overview card shows
 the measured power and says `Now measured. Use the reading under Power.`
 When a relay's maximum plus its start room is above the highest rate admission

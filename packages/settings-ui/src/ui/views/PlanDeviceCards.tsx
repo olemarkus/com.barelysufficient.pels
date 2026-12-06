@@ -88,6 +88,14 @@ export const DeadlineChip = (
   );
 };
 
+// The chips that mark how PELS treats the device, after its state.
+const CardMarkChips = ({ dev }: { dev: PlanDeviceSnapshot }) => (
+  <>
+    {dev.status.override === true && <span class="plan-chip plan-chip--info" data-override-chip>Override</span>}
+    {dev.status.lastResort === true && <span class="plan-chip plan-chip--info" data-last-resort-chip>Last resort</span>}
+  </>
+);
+
 // Contextual rescue surfaced on a device card that PELS is holding back BY THE
 // DAILY BUDGET (the releasable case): triggers the SAME bounded budget-exempt
 // rescue as the held-back widget's "Let it run now" — a fresh deferred objective
@@ -401,7 +409,7 @@ export const PlanCardShell = ({ dev, dryRun, nowMs, kind, leadingChip, warning, 
           {leadingChip}
           <PlanCardStatusChipView dev={dev} displayKind={stateKind} dryRun={dryRun} />
           <DeadlineChip deviceId={dev.id} deviceName={dev.name} nowMs={nowMs} />
-          {dev.status.override === true && <span class="plan-chip plan-chip--info" data-override-chip>Override</span>}
+          <CardMarkChips dev={dev} />
         </div>
       </div>
       {children}
