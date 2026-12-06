@@ -1,6 +1,10 @@
 import type { SettingsUiDeviceSnapshot } from '../../contracts/src/settingsUi/devices.ts';
 import type { PowerFigureCheck } from '../../contracts/src/powerFigureCheck.ts';
-import { resolvePowerFigureRecommendations } from '../src/ui/powerFigureRecommendations.ts';
+import {
+  resolveLastResortMaximumRecommendations, resolvePowerFigureRecommendations,
+} from '../src/ui/powerFigureRecommendations.ts';
+import { acceptDevicePowerSetup } from '../src/ui/devicePowerSetup.ts';
+import { state } from '../src/ui/state.ts';
 
 const device = (check: PowerFigureCheck | undefined, overrides: Partial<SettingsUiDeviceSnapshot> = {}) => ({
   id: 'vvb',
@@ -67,5 +71,42 @@ describe('power figure recommendations', () => {
     for (const figure of ['flow', 'load_setting', 'homey_energy', 'device_reading', 'default', 'highest_level'] as const) {
       expect(recommend({ measuredKw: 3, figureKw: 1, figure })?.body).not.toContain('—');
     }
+  });
+
+  it('says a device with no reading has none, with last resort as the way, and keeps no figure', () => {
+    expect(recommend({ measuredKw: 3, figureKw: 1, figure: 'default' })?.body)
+      .toBe('PELS has no power reading for it. Limit it as a last resort with a Maximum power.');
+  });
+});
+
+describe('last-resort maximum recommendation', () => {
+  const relay = device(undefined, {
+    id: 'relay', name: 'Floor heating relay', powerCapable: false, binaryControllable: true, capabilities: ['onoff'],
+  });
+  const setup = (lastResortAvailable: boolean, lastResortMaximumW?: number) => acceptDevicePowerSetup({ devices: [{
+    id: 'relay', name: 'Floor heating relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false,
+    usedBy: null, sources: [], lastResortAvailable, defaultBinarySwitchAvailable: true, lastResortMaximumW,
+  }] });
+
+  it('asks a managed relay with Power-limit control on and no Maximum power for one', () => {
+    setup(true);
+    state.managedMap = { relay: true };
+    state.controllableMap = { relay: true };
+    expect(resolveLastResortMaximumRecommendations([relay])).toEqual([expect.objectContaining({
+      id: 'last-resort-maximum:relay', category: 'recommendation', title: 'Set a Maximum power for Floor heating relay',
+      actionLabel: 'Open device', target: { kind: 'device', deviceId: 'relay', focus: 'power' },
+    })]);
+  });
+
+  it('asks nothing with Power-limit control off, once a maximum is saved, or where last resort is not offered', () => {
+    state.managedMap = { relay: true };
+    state.controllableMap = {};
+    setup(true);
+    expect(resolveLastResortMaximumRecommendations([relay])).toEqual([]);
+    state.controllableMap = { relay: true };
+    setup(true, 2000);
+    expect(resolveLastResortMaximumRecommendations([relay])).toEqual([]);
+    setup(false);
+    expect(resolveLastResortMaximumRecommendations([relay])).toEqual([]);
   });
 });

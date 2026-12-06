@@ -11,7 +11,7 @@ export type MeteringSocketRequirement = Exclude<DevicePowerSetupRequirement, { k
  */
 export function resolveMeteringSocketReason(requirement: MeteringSocketRequirement): DeviceStatus['reason'] {
   if (requirement.kind === 'metering_socket_unavailable') {
-    const text = 'Metering socket unavailable. Choose another power source under External sensors.';
+    const text = 'Metering socket unavailable. Choose another power source under Power.';
     return { text, tone: 'warning' };
   }
   const name = formatDisplayDeviceName(requirement.socketName) || 'the assigned metering socket';

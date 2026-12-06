@@ -14,7 +14,7 @@ import { resolveDeviceDetailKind, type DeviceDetailKind } from '../deviceKind.ts
 //
 // Each behaviour switch heads the card it governs: Price-based control in
 // Price response, the solar switches in Solar surplus, Power-limit control and
-// the rows that refine it in Power limiting. Setup keeps what is set once:
+// the rows that refine it in Power. Setup keeps what is set once:
 // Managed, Budget exempt, the control model and the wiring.
 //
 // Ordering rationale (importance × frequency of use):
@@ -59,7 +59,7 @@ const ALL_SECTION_KEYS = Object.keys(SECTION_IDS) as SectionKey[];
 
 // The activity log reads before advanced diagnostics for every kind: recent
 // state changes are an owner read, the 21-day counters a support read.
-// External sensors sits just above them: few devices need it. Only
+// Room sensor sits just above them: few devices need it. Only
 // the meaningful head is stated per kind; the tail (sections that kind's own
 // gates hide) is derived, so an omitted key can never strand a section at the
 // previous kind's position.
@@ -116,8 +116,6 @@ const placeManagedRow = (kind: DeviceDetailKind): void => {
     return;
   }
   placeBefore(row, document.getElementById('device-detail-budget-exempt-row'));
-  // Managed's hint points to Homey Energy, so its link follows it.
-  placeAfter(document.getElementById('device-detail-homey-energy-setup'), row);
   // Which switch PELS uses belongs with how it controls the device.
   placeAfter(document.getElementById('device-detail-binary-switch'),
     document.getElementById('device-detail-control-model-row'));
@@ -141,12 +139,12 @@ const placePowerLimitRows = (kind: DeviceDetailKind): void => {
   const shedField = document.getElementById('device-detail-shed-field');
   placeBefore(startPolicy, shedField);
   placeBefore(controllable, startPolicy);
-  // Last resort belongs in Power limiting alongside the ordinary controls.
+  // Last resort is the Power-limit control of a device without a power reading.
   placeAfter(document.getElementById('device-detail-last-resort'), controllable);
   placeBefore(respectExternalOff, document.getElementById('device-detail-electrical-connection-row'));
 };
 
-// A battery's page has no Power limiting section; its Electrical connection row
+// A battery's page has no Power section; its Electrical connection row
 // joins the battery's own control settings. Runs before placePowerLimitRows,
 // which anchors "Leave off" on it.
 const placeElectricalConnectionRow = (kind: DeviceDetailKind): void => {

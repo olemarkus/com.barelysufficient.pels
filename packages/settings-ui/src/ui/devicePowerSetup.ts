@@ -8,12 +8,16 @@ import {
 } from './devicePowerSetupChoices.ts';
 import { mountDevicePowerHistoryImport } from './devicePowerHistoryImport.ts';
 import { trackSetupSave } from './setupJourneyState.ts';
-import { HOMEY_ENERGY_SETUP_HINT } from '../../../shared-domain/src/homeyEnergySetup.ts';
-import { isLastResortMaximumW } from '../../../shared-domain/src/settings/lastResortDevices.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { createSelectOption } from './materialSelectOption.ts';
 import type { MaterialSelectOptionElement } from './components.ts';
-import { persistDeviceSetup, type SetupDraft } from './devicePowerSetupWrites.ts';
+import { persistDeviceSetup, persistPowerLimitControlOff, type SetupDraft } from './devicePowerSetupWrites.ts';
+import { applyManagedOptInLimit } from './deviceDetail/managedOptInLimit.ts';
+import {
+  canEnableLastResort, isNowMeasured, LAST_RESORT_SENTENCE, offersLastResort, syncLastResort, typedPowerFigure,
+  withPowerLimitIntent,
+} from './devicePowerSetupLastResort.ts';
+import { state } from './state.ts';
 import { refreshDeviceTemperatureSetup, renderDeviceTemperatureSetup } from './deviceTemperatureSetup.ts';
 import {
   buildDevicePowerSetupForm, readSetupFields, renderSourceChangeNotice, setupControl,
@@ -41,7 +45,7 @@ export const devicePowerSetupHint = (deviceId: string): string | null => {
   if (entry?.sourceId && !entry.sourceReady) {
     return entry.sources.some(({ id }) => id === entry.sourceId)
       ? 'Waiting for a power reading from the metering socket.'
-      : 'Metering socket unavailable. Choose another power source under External sensors.';
+      : 'Metering socket unavailable. Choose another power source under Power.';
   }
   return null;
 };
@@ -54,22 +58,6 @@ export const devicePowerSetupWarning = (deviceId: string): string | null => {
     return 'Selected on/off control unavailable. Check the device in Homey or change it under Setup.';
   }
   return null;
-};
-
-/** Help choose a setup for a device without a power reading. */
-export const devicePowerSetupGuidance = (deviceId: string): string | null => {
-  const entry = findSetupEntry(deviceId);
-  if (!entry || entry.sourceId) return null;
-  const socket = entry.sources.some(({ state }) => state === 'selectable');
-  const meter = 'Choose a metering socket under External sensors if you have one.';
-  if (offersLastResortWithoutMeter(deviceId)) {
-    const lastResort = 'If its draw varies while it’s on and you can’t meter it, choose Turn off as a last resort '
-      + 'under Power limiting and enter its maximum draw. PELS can then cut it after other limiting '
-      + 'or during a household meter outage.';
-    const steadyDraw = 'If its draw stays steady whenever it’s on, use “Energy used when on” in Homey.';
-    return [socket ? meter : '', lastResort, steadyDraw].filter(Boolean).join(' ');
-  }
-  return socket ? `${HOMEY_ENERGY_SETUP_HINT} ${meter}` : null;
 };
 
 export const LAST_RESORT_NEEDS_MANAGED_HINT = 'Turn on Managed by PELS to use last-resort control.';
@@ -95,11 +83,15 @@ export function readLastResortSetup(deviceId: string) {
   if (entry?.lastResortMaximumW === undefined || entry.sourceId) return undefined;
   if (canEnableLastResort(entry, entry.binarySwitchId ?? '')) {
     return {
-      hint: 'Last resort. PELS can turn it off after limiting other devices.',
+      hint: LAST_RESORT_SENTENCE,
       maximumW: entry.lastResortMaximumW,
     };
   }
-  return { hint: 'Review last-resort control under Power limiting.' };
+  return {
+    hint: entry.lastResortAvailable === false && hasUsableSwitch(entry, entry.binarySwitchId ?? '')
+      ? 'Now measured. Use the reading under Power.'
+      : 'Check Power-limit control under Power.',
+  };
 }
 
 export const readDevicePowerSetupDetail = (deviceId: string) => {
@@ -107,7 +99,6 @@ export const readDevicePowerSetupDetail = (deviceId: string) => {
   if (!entry) return undefined;
   return {
     lastResort: readLastResortSetup(deviceId),
-    socketPending: Boolean(entry.sourceId && !entry.sourceReady),
   };
 };
 
@@ -156,43 +147,6 @@ const sameSetupDraft = (left: SetupDraft, right: SetupDraft): boolean => (
   left.source === right.source && left.switchId === right.switchId
   && left.lastResort === right.lastResort && left.maximum === right.maximum
 );
-
-function canEnableLastResort(entry: DevicePowerSetupEntry | undefined, switchId: string): boolean {
-  return entry?.lastResortAvailable === true && hasUsableSwitch(entry, switchId);
-}
-
-/** Whether a device's last-resort setup applies: an unmetered relay without a socket. */
-const offersLastResort = (entry: DevicePowerSetupEntry | undefined, draft: SetupDraft): boolean => (
-  (entry?.lastResortAvailable === true || entry?.lastResortMaximumW !== undefined) && !draft.source
-);
-
-function syncLastResort(
-  fields: NonNullable<SetupFields['lastResort']>, entry: DevicePowerSetupEntry | undefined, draft: SetupDraft,
-): boolean {
-  const { section, toggle, maximum, help, maximumHelp } = fields;
-  const usableSwitch = hasUsableSwitch(entry, draft.switchId);
-  const canEnable = canEnableLastResort(entry, draft.switchId);
-  const maximumIsValid = isLastResortMaximumW(Number(draft.maximum));
-  const displayed = offersLastResort(entry, draft);
-  section.hidden = !displayed;
-  toggle.disabled = !canEnable && !draft.lastResort;
-  (maximum.closest<HTMLElement>('.md-field-row') ?? maximum).hidden = !draft.lastResort;
-  maximum.disabled = !canEnable;
-  help.textContent = resolveLastResortHelp(usableSwitch, canEnable);
-  maximumHelp.textContent = draft.maximum !== '' && !maximumIsValid
-    ? 'Enter the maximum power in whole watts.'
-    : 'Enter the highest total draw of everything this switch powers. '
-      + 'PELS makes room for that amount before turning it back on.';
-  return displayed && draft.lastResort && (!canEnable || !maximumIsValid);
-}
-
-function resolveLastResortHelp(usableSwitch: boolean, canEnable: boolean): string {
-  if (!usableSwitch) return 'Choose an available on/off control to use last-resort control.';
-  if (!canEnable) return 'Last-resort control is unavailable. If the device now has a power reading, turn this off '
-    + 'to use ordinary power limiting.';
-  return 'For a varying draw you can’t meter. PELS can turn it off if other limiting isn’t enough or the '
-    + 'household meter stops reporting. PELS only resumes a device it turned off.';
-}
 
 function hasUnavailableEdit(entry: DevicePowerSetupEntry, draft: SetupDraft): boolean {
   const sourceUnavailable = Boolean(draft.source && draft.source !== entry.sourceId
@@ -248,10 +202,18 @@ class DevicePowerSetupForm {
     this.historyImport = mountDevicePowerHistoryImport(container, () => refreshDeviceSetup());
     if (source) source.select.onchange = () => this.edit();
     if (binary) binary.select.onchange = () => this.edit();
+    // A device page's last-resort switch is its Power-limit control, and saves as it changes.
+    const saveAsChanged = !guided && !source && !binary;
     if (lastResort) {
-      lastResort.toggle.onchange = () => this.edit();
+      lastResort.toggle.onchange = () => {
+        this.edit();
+        if (saveAsChanged) void this.submit();
+      };
       lastResort.maximum.oninput = () => this.edit();
+      if (saveAsChanged) lastResort.maximum.addEventListener('change', () => { void this.submit(); });
+      lastResort.nowMeasuredAction.onclick = () => { void this.switchToMeasured(); };
     }
+    if (saveAsChanged) save.hidden = true;
     save.onclick = () => {
       if (this.guided && !this.reviewing) {
         this.reviewing = true;
@@ -295,26 +257,33 @@ class DevicePowerSetupForm {
     void this.guided.dialog.show();
   }
 
+  /** The saved setup as this form shows it; a device page also shows Power-limit control that awaits a maximum. */
+  private accepted(entry: DevicePowerSetupEntry | undefined): SetupDraft {
+    const draft = acceptedDraft(entry);
+    return this.guided ? draft : withPowerLimitIntent(entry, draft);
+  }
+
   private updateSave(): void {
     const entry = findSetupEntry(this.selectedId);
-    const current = this.draft ?? acceptedDraft(entry);
+    const current = this.draft ?? this.accepted(entry);
     const { lastResort } = this.fields;
-    const invalidLastResort = lastResort ? syncLastResort(lastResort, entry, current) : false;
+    const invalidLastResort = lastResort ? syncLastResort(lastResort, entry, current, !this.guided) : false;
     if (this.saving && lastResort) {
       lastResort.toggle.disabled = true;
       lastResort.maximum.disabled = true;
+      lastResort.nowMeasuredAction.disabled = true;
     }
     this.fields.save.disabled = this.saving || !entry || (!this.confirmedReviewedSetup(current)
       && (invalidLastResort || !this.canSaveWiring(entry, current)));
   }
 
   private canSaveWiring(entry: DevicePowerSetupEntry, draft: SetupDraft): boolean {
-    const wiringReady = this.guided ? canReviewWiring(entry, draft) : !sameSetupDraft(draft, acceptedDraft(entry));
+    const wiringReady = this.guided ? canReviewWiring(entry, draft) : !sameSetupDraft(draft, this.accepted(entry));
     return !companionTarget(entry) && wiringReady && !hasUnavailableEdit(entry, draft);
   }
 
   private readCurrentDraft(entry: DevicePowerSetupEntry | undefined): SetupDraft {
-    const accepted = acceptedDraft(entry);
+    const accepted = this.accepted(entry);
     if (!this.confirmedSetup && this.awaitingReadback && this.draft && entry?.configured
       && sameSetupDraft(this.draft, accepted)) {
       this.clearDraft();
@@ -334,9 +303,9 @@ class DevicePowerSetupForm {
   private isShown(): boolean {
     const entry = findSetupEntry(this.selectedId);
     if (!entry || companionTarget(entry)) return false;
-    if (this.fields.source) return true;
+    if (this.fields.source) return entry.sources.length > 0 || Boolean(entry.sourceId);
     if (this.fields.binary) return hasSwitchChoice(entry);
-    return offersLastResort(entry, this.draft ?? acceptedDraft(entry));
+    return offersLastResort(entry, this.draft ?? this.accepted(entry));
   }
 
   render(): void {
@@ -430,17 +399,37 @@ class DevicePowerSetupForm {
     if (this.saving) return;
     const entry = findSetupEntry(this.selectedId);
     const { source, binary, lastResort } = this.fields;
-    const draft = { ...acceptedDraft(entry), ...this.draft };
+    const draft = { ...this.accepted(entry), ...this.draft };
     this.awaitingReadback = false;
     this.confirmedSetup = undefined;
+    const turnedOn = lastResort?.toggle.selected === true && !draft.lastResort;
+    const maximum = lastResort ? lastResort.maximum.value : draft.maximum;
     this.draft = {
       source: source ? readSelectValue(source.select) : draft.source,
       switchId: binary ? readSelectValue(binary.select) : draft.switchId,
       lastResort: lastResort ? lastResort.toggle.selected : draft.lastResort,
-      maximum: lastResort ? lastResort.maximum.value : draft.maximum,
+      maximum: turnedOn && maximum === '' ? typedPowerFigure(this.selectedId) : maximum,
     };
     this.status = '';
     this.render();
+  }
+
+  /** Hand a last-resort relay that is now measured to ordinary power limiting. */
+  private async switchToMeasured(): Promise<void> {
+    const entry = findSetupEntry(this.selectedId);
+    if (!entry || this.saving || !isNowMeasured(entry)) return;
+    this.saving = true;
+    this.render();
+    try {
+      if (await persistDeviceSetup(entries, entry, { ...acceptedDraft(entry), lastResort: false, maximum: '' })) {
+        await applyManagedOptInLimit(entry.id, () => {}, () => true);
+      }
+      this.clearDraft();
+      await refreshDeviceSetup();
+    } finally {
+      this.saving = false;
+      this.render();
+    }
   }
 
   private confirmedReviewedSetup(draft: SetupDraft) {
@@ -451,7 +440,7 @@ class DevicePowerSetupForm {
   private async submit(): Promise<void> {
     const entry = findSetupEntry(this.selectedId);
     if (!entry || this.fields.save.disabled) return;
-    const current = this.draft ?? acceptedDraft(entry);
+    const current = this.draft ?? this.accepted(entry);
     const confirmed = this.confirmedReviewedSetup(current);
     this.saving = true;
     this.render();
@@ -467,7 +456,10 @@ class DevicePowerSetupForm {
   private async save(entry: DevicePowerSetupEntry, current: SetupDraft): Promise<void> {
     const maximum = !current.source && current.lastResort ? Number(current.maximum) : undefined;
     const submitted = { ...current, lastResort: maximum !== undefined, maximum: maximum?.toString() ?? '' };
-    const saved = await persistDeviceSetup(entries, entry, submitted);
+    // On a device page this switch is the device's Power-limit control: off turns that setting off too.
+    const saved = await persistDeviceSetup(entries, entry, submitted)
+      && (this.guided !== undefined || submitted.lastResort || state.controllableMap[entry.id] !== true
+        || await persistPowerLimitControlOff(entry.id));
     if (saved) {
       this.draft = submitted;
       this.awaitingReadback = true;
@@ -530,7 +522,7 @@ function formFor(
 
 /** Each part of a device's setup, in the device-page section it belongs to. */
 const DEVICE_PAGE_PARTS: readonly (readonly [string, SetupPart])[] = [
-  ['device-detail-power-setup', 'source'],
+  ['device-detail-power-meter', 'source'],
   ['device-detail-binary-switch', 'switch'],
   ['device-detail-last-resort', 'lastResort'],
 ];

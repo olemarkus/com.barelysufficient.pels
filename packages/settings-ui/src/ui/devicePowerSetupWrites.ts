@@ -5,9 +5,12 @@ import { readDeviceBinarySwitches, type DeviceBinarySwitches }
   from '../../../shared-domain/src/settings/deviceBinarySwitches.ts';
 import { readLastResortDevices, type LastResortDevices }
   from '../../../shared-domain/src/settings/lastResortDevices.ts';
-import { DEVICE_BINARY_SWITCHES, DEVICE_POWER_SOURCES, LAST_RESORT_DEVICES }
+import { CONTROLLABLE_DEVICES, DEVICE_BINARY_SWITCHES, DEVICE_POWER_SOURCES, LAST_RESORT_DEVICES }
   from '../../../shared-domain/src/settings/settingsKeys.ts';
-import { createSerializedAsyncRunner, writeFreshSetting } from './deviceDetail/settingsWrite.ts';
+import {
+  createSerializedAsyncRunner, readRecordSettingStrict, writeFreshSetting,
+} from './deviceDetail/settingsWrite.ts';
+import { state } from './state.ts';
 
 const writeDeviceSetup = createSerializedAsyncRunner();
 
@@ -92,3 +95,17 @@ export const persistDeviceSetup = (
   const maximumW = !source && lastResort ? Number(maximum) : undefined;
   return entry.lastResortMaximumW === maximumW || Boolean(await persistLastResort(entries, entry, maximumW));
 });
+
+/** Turn a device's Power-limit control off, as its device page's last-resort switch does when turned off. */
+export const persistPowerLimitControlOff = async (deviceId: string): Promise<boolean> => Boolean(
+  await writeDeviceSetup(() => writeFreshSetting<Record<string, boolean>>({
+    key: CONTROLLABLE_DEVICES,
+    context: 'device setup',
+    logMessage: 'Failed to turn off power-limit control',
+    toastMessage: 'Could not turn off Power-limit control.',
+    fallbackValue: state.controllableMap,
+    readFresh: readRecordSettingStrict<boolean>,
+    mutate: (current) => ({ ...current, [deviceId]: false }),
+    commit: (next) => { state.controllableMap = next; },
+  })),
+);

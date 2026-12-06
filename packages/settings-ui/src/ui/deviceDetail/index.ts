@@ -74,11 +74,7 @@ import {
   renderChargingCardSettings,
   setDeviceDetailChargingCardState,
 } from './chargingCard.ts';
-import {
-  initExpectedPowerHandlers,
-  loadDeviceExpectedPowerOverrides,
-  renderExpectedPowerField,
-} from './expectedPower.ts';
+import { loadDeviceExpectedPowerOverrides } from './powerSource.ts';
 import {
   clearEvCarAssociations,
   loadEvCarAssociations,
@@ -311,7 +307,6 @@ const refreshOpenDeviceDetail = () => {
   setDeviceDetailControlStates(currentDetailDeviceId, device);
   setDeviceDetailShedBehavior(currentDetailDeviceId, device, updateSetStepOptionLabel);
   renderDeviceDetailPowerModel(device);
-  renderExpectedPowerField(device);
   renderTemperatureBoostSettings(device);
   renderChargingCardSettings(device);
   renderCarAssociation(device);
@@ -353,7 +348,6 @@ export const openDeviceDetail = (deviceId: string) => {
   setDeviceDetailControlStates(deviceId, device);
   setDeviceDetailShedBehavior(deviceId, device, updateSetStepOptionLabel);
   renderDeviceDetailPowerModel(device);
-  renderExpectedPowerField(device);
   renderTemperatureBoostSettings(device);
   renderChargingCardSettings(device);
   invalidateCarOptions();
@@ -531,10 +525,6 @@ export const initDeviceDetailHandlers = () => {
     refreshOpenDeviceDetail,
   });
   initChargingCardHandlers({
-    getCurrentDetailDeviceId,
-    refreshOpenDeviceDetail,
-  });
-  initExpectedPowerHandlers({
     getCurrentDetailDeviceId,
     refreshOpenDeviceDetail,
   });

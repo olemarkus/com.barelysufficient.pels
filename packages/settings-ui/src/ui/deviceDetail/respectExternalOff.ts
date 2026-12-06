@@ -92,7 +92,7 @@ const applyRespectExternalOffDisabledState = (
   if (powerLimitHintEl) {
     powerLimitHintEl.hidden = !powerLimitOff || !isManaged;
     powerLimitHintEl.textContent = lastResort
-      ? 'Set up last-resort control or add a power reading to use this setting.'
+      ? 'Turn on Power-limit control and set a Maximum power to use this setting.'
       : 'Turn on Power-limit control above first. This setting applies when PELS controls whether the device runs.';
   }
   if (smartTaskHintEl) {

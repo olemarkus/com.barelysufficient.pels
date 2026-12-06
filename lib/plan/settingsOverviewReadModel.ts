@@ -296,6 +296,7 @@ function buildLoadOverviewDevice(
     powerLimitControlEnabled: deps.isCapacityControlEnabled(device.id),
     hasPowerReading: isMeteredPlanDevice(device),
     powerSetupRequirement: deps.getDevicePowerSetupRequirement(device.id),
+    lastResortAvailable: deps.isLastResortAvailable(device.id),
     controllable: device.control.commandAuthority,
     ...overviewTemperature(device, deps, observing),
     steppedLoad,

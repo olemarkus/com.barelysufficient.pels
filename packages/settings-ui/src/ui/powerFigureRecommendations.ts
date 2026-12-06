@@ -1,6 +1,7 @@
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { supportsTemperatureDevice, type SettingsUiDeviceDetailItem } from './deviceUtils.ts';
 import type { SetupRecommendation } from './recommendationsModel.ts';
+import { resolveUnreadPowerNeed } from './devicePowerNeed.ts';
 
 /** A power figure as the owner reads it: watts below 1 kW, else kW to one decimal. */
 const formatPowerFigure = (kw: number): string => (
@@ -69,8 +70,7 @@ export const resolvePowerFigureRecommendations = (
       return [{
         ...base,
         ...openPower,
-        body: `${seen}, but it has no power reading and PELS assumed ${figure}. Give it a power reading in Homey, `
-          + `or turn it off as a last resort. ${dismiss}`,
+        body: 'PELS has no power reading for it. Limit it as a last resort with a Maximum power.',
       }];
     case 'highest_level':
       return [{
@@ -85,4 +85,25 @@ export const resolvePowerFigureRecommendations = (
     default:
       return [];
   }
+});
+
+/**
+ * A device the owner asked PELS to limit that has no power reading and no
+ * Maximum power yet: last resort is how PELS can limit it, and its card says
+ * the same. Dismissible, since leaving it unlimited is the owner's call.
+ */
+export const resolveLastResortMaximumRecommendations = (
+  devices: readonly SettingsUiDeviceDetailItem[],
+): SetupRecommendation[] => devices.flatMap((device): SetupRecommendation[] => {
+  if (resolveUnreadPowerNeed(device) !== 'maximum_power') return [];
+  const name = formatDisplayDeviceName(device.name);
+  return [{
+    id: `last-resort-maximum:${encodeURIComponent(device.id)}`,
+    version: 1,
+    category: 'recommendation',
+    title: `Set a Maximum power for ${name}`,
+    body: 'PELS has no power reading for it. Enter a Maximum power under Power so PELS can limit it as a last resort.',
+    actionLabel: 'Open device',
+    target: { kind: 'device', deviceId: device.id, focus: 'power' },
+  }];
 });
