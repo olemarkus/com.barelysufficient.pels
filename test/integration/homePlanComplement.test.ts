@@ -482,6 +482,7 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
       clearStartupRestoreStabilization: vi.fn(),
     } as unknown as PlanEngine;
     const planService = {
+      isPriceOnlyControl: () => false,
       getLatestPlanSnapshot: vi.fn(() => null),
       getLatestPublishedPlan: () => null,
       rebuildPlanFromCache: vi.fn(async () => unchangedRebuildOutcome()),

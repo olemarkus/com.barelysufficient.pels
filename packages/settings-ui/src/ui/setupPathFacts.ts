@@ -1,3 +1,5 @@
+import type { PriceTimelineRead } from '../../../contracts/src/priceTimeline.ts';
+import { currentPricePeriod } from './livePriceSignals.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
 import type { CapacityScalarSettings } from '../../../contracts/src/capacitySettings.ts';
@@ -66,7 +68,7 @@ export type SetupPriceUse = {
   budgetShapesByPrice: boolean;
   budgetEnabled?: boolean;
   status: ResolvedPriceSetupStatus;
-  currentPriceEndsAtMs?: number;
+  priceTimeline: PriceTimelineRead;
 };
 
 let prices: SetupFactsRead<SetupPriceUse> = { state: 'loading' };
@@ -357,8 +359,8 @@ const readSetupSteps = (): SetupFactsRead<ReturnType<typeof resolveSetupSteps>> 
     return { state: batteryPlans.state };
   }
   const jobs = managed.filter(isPriceOnlySetupJob);
-  const { status, currentPriceEndsAtMs } = prices.value;
-  const priceStatus = status.state === 'complete' && !(currentPriceEndsAtMs && currentPriceEndsAtMs > Date.now())
+  const { status, priceTimeline } = prices.value;
+  const priceStatus = status.state === 'complete' && !currentPricePeriod(priceTimeline, Date.now())
     ? { state: 'open' as const, summary: 'Waiting for a price for the current period.' } : status;
   return { state: 'ready', value: resolvePriceOnlySetupSteps(priceStatus, managed.length, jobs.length, state.dryRun) };
 };

@@ -19,6 +19,8 @@ export type ChargingPhaseDevice = {
   connected: boolean;
   managed: boolean;
   controlEnabled: boolean;
+  /** Whether returning the original phase setting may restart a live charging session. */
+  releaseCanRestartSession: boolean;
   forceSinglePhase: boolean;
   forceSinglePhaseObservedAtMs: number;
   currentLimitA: number;

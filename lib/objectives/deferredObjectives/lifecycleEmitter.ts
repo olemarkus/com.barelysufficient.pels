@@ -140,10 +140,12 @@ export class DeferredObjectiveLifecycleEmitter {
     // lag, immaterial for the history record). The read itself is in-memory (no
     // SDK call).
     const { source } = this.deps;
+    const operating = source.getOperatingMode?.();
+    if (operating === null) return false;
     const lane = { kind: 'scheduled' as const, turns: this.planningTurns };
     const snapshot = buildTaskEvaluationSnapshot(
       source, nowMs, this.deps.getDevices(), settings,
-      source.getOperatingMode?.().mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), lane,
+      operating?.mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), lane,
     );
     const { activePlans } = snapshot;
     this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs);

@@ -34,6 +34,11 @@ export function readHomeOperatingMode(settings: SettingsRead): HomeOperatingMode
   }
 }
 
+/** Main decisions keep their captured authority across a mode change. Other callers read settings directly. */
+export function readMainDecisionMode(settings: SettingsRead): HomeOperatingModeState | null {
+  return currentHomeOperatingMode() ?? readHomeOperatingMode(settings);
+}
+
 export function usesHouseholdMeter(settings: SettingsRead): boolean {
   return readHomeOperatingMode(settings)?.mode === 'metered';
 }

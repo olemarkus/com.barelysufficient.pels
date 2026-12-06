@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChargingPhaseControlOwner, CHARGING_PHASE_CONFIRMATION_MS,
   CHARGING_PHASE_DWELL_MS } from '../../lib/chargingPhases/chargingPhaseControlOwner';
 import { ExecutionOnlyChargingPhases } from '../../lib/chargingPhases/executionOnlyChargingPhases';
+import { MainHomeChargingPhaseSource } from '../../lib/home/chargingPhaseScope';
+import type { HomeMembershipPort } from '../../lib/home/membership';
+import { partialDouble } from '../helpers/partialDouble';
 import { ChargingPhaseExecutor } from '../../lib/executor/chargingPhaseExecutor';
 import { CHARGING_PHASE_RECORD_PREFIX } from '../../lib/chargingPhases/phaseClaimStore';
 import type { ChargingPhaseActuation, ChargingPhaseCommandAuthority, ChargingPhaseDevice,
@@ -26,7 +29,7 @@ function fixture() {
     getKeys: () => [...values.keys()],
   };
   let device: ChargingPhaseDevice = {
-    deviceId: ID, available: true, connected: true, managed: true, controlEnabled: true,
+    deviceId: ID, available: true, connected: true, managed: true, controlEnabled: true, releaseCanRestartSession: true,
     forceSinglePhase: false, forceSinglePhaseObservedAtMs: NOW,
     currentLimitA: 6, minimumCurrentA: 6, maximumCurrentA: 16, configuredPhases: 3, planningPhases: 3, drawingPhases: 3,
     powers: [{ watts: 1380, observedAtMs: NOW }, { watts: 1380, observedAtMs: NOW }, { watts: 1380, observedAtMs: NOW }],
@@ -159,34 +162,54 @@ describe('physical charging-phase ownership', () => {
     expect(recovered.blocksIncrease(ID)).toBe(false);
   });
 
-  it.each(['simulation', 'unmanage', 'disable'] as const)('hands back when %s takes ownership away', async (reason) => {
+  it.each(['simulation', 'unmanage', 'disable', 'price-only', 'device-control-off'] as const)(
+    'hands back when %s takes ownership away', async (reason) => {
+      const f = fixture();
+      f.owner.readPlanning(NOW);
+      await f.owner.apply(switchDecision(1), NOW + 1);
+      f.setDevice({ forceSinglePhase: true, ...singlePhaseRead(NOW + 1000) });
+      f.owner.readPlanning(NOW + 1001);
+      if (reason === 'simulation') f.setSimulation(true);
+      if (reason === 'unmanage') f.setDevice({ managed: false });
+      if (reason === 'disable') f.values.delete(CHARGING_PHASE_SETTINGS_KEY);
+      if (reason === 'price-only') f.setDevice({ controlEnabled: false, releaseCanRestartSession: false });
+      if (reason === 'device-control-off') f.setDevice({ controlEnabled: false });
+      const read = f.owner.readPlanning(NOW + 2000);
+      expect(read.releases).toEqual([{ kind: 'release', deviceId: ID }]);
+      if (reason === 'simulation' || reason === 'unmanage' || reason === 'price-only') {
+        expect(await f.owner.apply(read.releases[0], NOW + 2001)).toEqual({ requested: false });
+        expect(f.apply).toHaveBeenCalledTimes(1);
+        expect(f.owner.read(ID)).toMatchObject({ status: { kind: 'releasing' } });
+        expect(f.values.get(RECORD_KEY)).toMatchObject({ kind: 'held' });
+        f.setDevice({ currentLimitA: 0 });
+      }
+      const ready = f.owner.readPlanning(NOW + 2500);
+      await f.owner.apply(ready.releases[0], NOW + 2501);
+      expect(f.apply).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'charging_phase_release', deviceId: ID,
+        forceSinglePhase: false }));
+      expect(f.owner.blocksIncrease(ID)).toBe(true);
+      f.setDevice({ forceSinglePhase: false, totalPower: { watts: 0, observedAtMs: NOW + 3000 },
+        powers: [{ watts: 0, observedAtMs: NOW + 3000 }, { watts: 0, observedAtMs: NOW + 3000 },
+          { watts: 0, observedAtMs: NOW + 3000 }] });
+      f.owner.readPlanning(NOW + 3001);
+      expect(f.values.get(RECORD_KEY)).toMatchObject({ kind: 'free' });
+    });
+
+  it('permits an active hand-back in price-only control only after the charger moves to a meter area', () => {
     const f = fixture();
-    f.owner.readPlanning(NOW);
-    await f.owner.apply(switchDecision(1), NOW + 1);
-    f.setDevice({ forceSinglePhase: true, ...singlePhaseRead(NOW + 1000) });
-    f.owner.readPlanning(NOW + 1001);
-    if (reason === 'simulation') f.setSimulation(true);
-    if (reason === 'unmanage') f.setDevice({ managed: false });
-    if (reason === 'disable') f.values.delete(CHARGING_PHASE_SETTINGS_KEY);
-    const read = f.owner.readPlanning(NOW + 2000);
-    expect(read.releases).toEqual([{ kind: 'release', deviceId: ID }]);
-    if (reason !== 'disable') {
-      expect(await f.owner.apply(read.releases[0], NOW + 2001)).toEqual({ requested: false });
-      expect(f.apply).toHaveBeenCalledTimes(1);
-      expect(f.owner.read(ID)).toMatchObject({ status: { kind: 'releasing' } });
-      expect(f.values.get(RECORD_KEY)).toMatchObject({ kind: 'held' });
-      f.setDevice({ currentLimitA: 0 });
-    }
-    const ready = f.owner.readPlanning(NOW + 2500);
-    await f.owner.apply(ready.releases[0], NOW + 2501);
-    expect(f.apply).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'charging_phase_release', deviceId: ID,
-      forceSinglePhase: false }));
-    expect(f.owner.blocksIncrease(ID)).toBe(true);
-    f.setDevice({ forceSinglePhase: false, totalPower: { watts: 0, observedAtMs: NOW + 3000 },
-      powers: [{ watts: 0, observedAtMs: NOW + 3000 }, { watts: 0, observedAtMs: NOW + 3000 },
-        { watts: 0, observedAtMs: NOW + 3000 }] });
-    f.owner.readPlanning(NOW + 3001);
-    expect(f.values.get(RECORD_KEY)).toMatchObject({ kind: 'free' });
+    let homeId = 'main';
+    let pending = false;
+    const membership = partialDouble<HomeMembershipPort>({
+      isOwnershipReady: () => true, hasPendingOwnershipGeneration: () => pending,
+      isDeviceZoneUnknown: () => false, getHomeIdForDevice: () => homeId,
+    });
+    const scoped = new MainHomeChargingPhaseSource(f.source, membership, () => false);
+    expect(scoped.readDevices()[0]).toMatchObject({ controlEnabled: false, releaseCanRestartSession: false });
+    homeId = 'area';
+    pending = true;
+    expect(scoped.readDevices()[0].releaseCanRestartSession).toBe(false);
+    pending = false;
+    expect(scoped.readDevices()[0]).toMatchObject({ controlEnabled: false, releaseCanRestartSession: true });
   });
 
   it('keeps the phase claim if control is restored before a deferred hand-back', async () => {

@@ -38,7 +38,7 @@ function fixture(includeSibling = false) {
     },
   };
   let device: ChargingPhaseDevice = {
-    deviceId: ID, available: true, connected: true, managed: true, controlEnabled: true,
+    deviceId: ID, available: true, connected: true, managed: true, controlEnabled: true, releaseCanRestartSession: true,
     forceSinglePhase: true, forceSinglePhaseObservedAtMs: NOW,
     currentLimitA: 16, minimumCurrentA: 6, maximumCurrentA: 16, configuredPhases: 3, planningPhases: 1, drawingPhases: 1,
     powers: [{ watts: 3680, observedAtMs: NOW }, { watts: 0, observedAtMs: NOW }, { watts: 0, observedAtMs: NOW }],

@@ -1,6 +1,6 @@
 import type { ChargingPhaseSource } from '../ports/chargingPhases';
 import type { HomeMembershipPort } from './membership';
-import { isSettledMainHomeMember } from './wholeHomeDeviceListing';
+import { readMainHomeMembership } from './wholeHomeDeviceListing';
 
 /** Main owns phase control. Keep moved devices readable so their original setting can be returned. */
 export class MainHomeChargingPhaseSource implements ChargingPhaseSource {
@@ -11,10 +11,14 @@ export class MainHomeChargingPhaseSource implements ChargingPhaseSource {
 
   readDevices(): ReturnType<ChargingPhaseSource['readDevices']> {
     const metered = this.usesMeteredControl();
-    return this.source.readDevices().map((device) => ({
-      ...device,
-      controlEnabled: metered && device.controlEnabled && isSettledMainHomeMember(this.membership, device.deviceId),
-    }));
+    return this.source.readDevices().map((device) => {
+      const membership = readMainHomeMembership(this.membership, device.deviceId);
+      return {
+        ...device,
+        controlEnabled: metered && device.controlEnabled && membership === 'main',
+        releaseCanRestartSession: device.releaseCanRestartSession && (metered || membership === 'other'),
+      };
+    });
   }
 
   envelopes(device: Parameters<ChargingPhaseSource['envelopes']>[0]): ReturnType<ChargingPhaseSource['envelopes']> {
