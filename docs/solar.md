@@ -196,7 +196,7 @@ If panels belong to both Main and another meter area, the aggregate solar foreca
 **You stay in charge.** On the battery's device page:
 
 <figure class="docs-figure">
-  <img class="docs-screenshot" src="/screenshots/battery/device-page.png" alt="PELS device page for a Sessy battery: Supplying 2.4 kW, Managed by PELS on, Let PELS control this battery on, Priority 9 of 9 in Home with a Reorder button." />
+  <img class="docs-screenshot" src="/screenshots/battery/device-page.png" alt="PELS device page for a Marstek Venus E battery: Supplying 0.5 kW, 28 % charged, a collapsed Battery plan section, then the Battery section with Managed by PELS on, Let PELS control this battery on, and Priority 1 of 5 in Home with a Reorder button." />
   <figcaption>The battery's device page.</figcaption>
 </figure>
 
