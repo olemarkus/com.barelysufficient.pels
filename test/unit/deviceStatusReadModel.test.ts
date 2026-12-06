@@ -79,6 +79,43 @@ describe('last-resort relay whose maximum can never fit', () => {
   });
 });
 
+describe('last-resort relay PELS keeps off', () => {
+  const offRelay = (reason: DeviceReason, plannedState: DeviceStatusInput['plannedState'] = 'shed') => runningPowerHold({
+    currentState: 'off', plannedState, currentDrawKw: undefined, expectedPowerKw: 2, hasPowerReading: false,
+    lastResort: { maximumW: 2_000, observedOffAtMs: 0 }, lastResortOwnedOffAtMs: 0, reason,
+    execution: {
+      available: true, physicalState: 'off', observedStepId: null,
+      desiredBinary: 'off', desiredStepId: null, binaryProgress: 'settled',
+      stepProgress: 'undriven', targetProgress: 'undriven', resumeExpected: false,
+      steppedTransitionPending: false, stepCommandUnanswered: false, externalOffHeld: false,
+    },
+  });
+
+  it.each([
+    PLAN_REASON_CODES.capacity, PLAN_REASON_CODES.gridImport, PLAN_REASON_CODES.hourlyBudget,
+  ] as const)('says limiting other devices was not enough for a %s cut', (code) => {
+    expect(buildDeviceStatus(offRelay({ code } as DeviceReason), false, 0)).toMatchObject({
+      kind: 'held', lastResort: true,
+      reason: { text: 'Off as a last resort: limiting other devices wasn’t enough' },
+    });
+  });
+
+  it('names the meter outage', () => {
+    expect(buildDeviceStatus(offRelay({ code: PLAN_REASON_CODES.meterSilent }), false, 0).reason)
+      .toMatchObject({ text: 'Off as a last resort: the household meter stopped reporting' });
+  });
+
+  it('keeps the ordinary waiting line while it waits to turn back on', () => {
+    const status = buildDeviceStatus(offRelay({ code: PLAN_REASON_CODES.cooldownRestore, remainingSec: 30 } as DeviceReason), false, 0);
+    expect(status.reason?.text).toBe('Waiting to resume — 30s');
+    expect(status.lastResort).toBe(true);
+  });
+
+  it('marks only last-resort devices', () => {
+    expect(buildDeviceStatus(runningPowerHold(), false, 0).lastResort).toBeUndefined();
+  });
+});
+
 describe('simulation action previews', () => {
   const modeTemperature = (plannedTarget: number, controllable: boolean): DeviceStatusInput => {
     const device = runningPowerHold();

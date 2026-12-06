@@ -31,6 +31,7 @@ import { resolveReportedLoadAfterPauseText, resolveSurplusHoldReportedLoadText,
   readDeviceReasonDetail } from '../../packages/shared-domain/src/planReasonFormatting';
 import { HOMEY_ENERGY_SETUP_REASON } from '../../packages/shared-domain/src/homeyEnergySetup';
 import type { DeviceStatusInput } from './deviceStatusInput';
+import { resolveLastResortHoldLine } from './lastResortCardLine';
 import {
   resolveBatteryTargetReason, resolveCarConfirmationOffer, resolveCarIdentificationReason,
   resolveOwnerActionTone, resolvePhaseSettingOffer,
@@ -155,6 +156,8 @@ function resolveReason(device: DeviceStatusInput, dryRun: boolean, powerPredates
     starved: device.starvation?.isStarved === true }) === 'held';
   // The shared line helpers resolve their own state kind unless handed one; give
   // them this status's kind so a reason line can never contradict the label.
+  const lastResortLine = held ? resolveLastResortHoldLine(device) : null;
+  if (lastResortLine !== null) return lastResortLine;
   const resolved = { ...device, stateKind: kind };
   const stepped = device.steppedLoad;
   if (stepped) {
@@ -615,7 +618,9 @@ export function buildDeviceStatus(device: DeviceStatusInput, dryRun: boolean, no
 function resolveCardMarks(
   device: DeviceStatusInput,
   cardKind: DeviceStatus['cardKind'],
-): Pick<DeviceStatus, 'heldForPhase' | 'override' | 'needsChargerAppUpdate' | 'powerLimitingNeedsReading'> {
+): Pick<DeviceStatus,
+  'heldForPhase' | 'override' | 'lastResort' | 'needsChargerAppUpdate' | 'powerLimitingNeedsReading'
+> {
   const powerLimitingNeedsReading = cardKind === 'temperature'
     && device.execution.available && device.execution.targetProgress !== 'undriven'
     && device.powerLimitControlEnabled && !device.hasPowerReading && device.powerSetupRequirement === null;
@@ -623,6 +628,7 @@ function resolveCardMarks(
     ...(powerLimitingNeedsReading ? { powerLimitingNeedsReading: true as const } : {}),
     ...(device.reason.code === PLAN_REASON_CODES.phaseLimit ? { heldForPhase: device.reason.phase } : {}),
     ...(device.temporaryTemperatureActive === true ? { override: true as const } : {}),
+    ...(device.lastResort ? { lastResort: true as const } : {}),
     ...(device.unusedBuiltInControl === 'needs_app_update' ? { needsChargerAppUpdate: true as const } : {}),
   };
 }

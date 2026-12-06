@@ -66,6 +66,8 @@ export type DeviceStatus = {
   controlOffDrawing: boolean;
   /** An override is in force on the device: the card shows the Override chip. */
   override?: true;
+  /** PELS turns the device off only as a last resort: the card shows the Last resort chip. */
+  lastResort?: true;
   /** The phase this device is held for, when a phase is what holds it. */
   heldForPhase?: 'L1' | 'L2' | 'L3';
   /**
