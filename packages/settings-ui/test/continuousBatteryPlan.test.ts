@@ -38,7 +38,9 @@ vi.mock('../src/ui/prices.ts', () => ({
 vi.mock('../src/ui/state.ts', () => ({
   state: { get dryRun() { return simulation; } }, resolveManagedState: () => managed, resolveBatteryPowerLimitOn: () => powerLimit,
 }));
-vi.mock('../src/ui/homeScopeMembership.ts', () => ({ getHomeIdForUiDevice: () => 'main' }));
+vi.mock('../src/ui/homeScopeMembership.ts', () => ({
+  getHomeIdForUiDevice: () => 'main', homeScopeMembership: { state: 'resolved' },
+}));
 vi.mock('../src/ui/deviceDetail/batterySection.ts', () => ({ resolveBatteryManagedHint: () => 'Its own schedule remains in use.' }));
 vi.mock('../src/ui/deviceDetail/settingsWrite.ts', () => ({
   createSerializedAsyncRunner: () => <T>(operation: () => Promise<T>) => operation(),

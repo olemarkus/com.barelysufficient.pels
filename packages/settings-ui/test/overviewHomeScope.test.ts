@@ -38,6 +38,7 @@ const SCOPED_PLAN_URI = `/ui_plan?homeId=${AREA}`;
 const SCOPED_POWER_URI = `/ui_power?homeId=${AREA}`;
 
 const ROSTER_PAYLOAD = {
+  operatingMode: { mode: 'metered', generation: 0 },
   homes: [{ homeId: AREA, name: 'Rental unit' }],
   membershipByDeviceId: {},
   configDegraded: false,
@@ -344,22 +345,23 @@ describe('Overview device ownership without plan decisions', () => {
   });
 
   it('waits for membership, reports an unavailable first read, and admits a later resolved roster', async () => {
-    const api: Record<string, unknown> = { '/ui_homes': null, '/settings_ui_log': { ok: true } };
+    const api: Record<string, unknown> = { '/ui_homes': { ...ROSTER_PAYLOAD, configDegraded: true }, '/settings_ui_log': { ok: true } };
     await installClient({ api });
     const { state } = await import('../src/ui/state.ts');
     state.latestDevices = [unavailableDevice('main', 'Main heater'), unavailableDevice('rental', 'Rental heater')];
     state.devicesLoaded = true;
     const { renderPlan, bumpPlanSurface } = await import('../src/ui/planRedesign.ts');
     const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
-    renderPlan({ meta: buildPlanMeta({ totalKw: 2, softLimitKw: 5 }), devices: [], rescuableDeviceIds: [] });
+    const plan = { meta: buildPlanMeta({ totalKw: 2, softLimitKw: 5 }), devices: [], rescuableDeviceIds: [] };
+    renderPlan(plan);
 
     expect(document.querySelector('#plan-empty')).toBeNull();
     expect(document.querySelectorAll('#plan-cards .plan-card')).toHaveLength(0);
     expect(document.querySelector('#plan-devices-unavailable')).toBeNull();
-    expect(heroPowerValue()).toBe('2.0');
+    expect(heroPowerValue()).toBeNull();
 
     await refreshHomeScope();
-    bumpPlanSurface();
+    renderPlan(plan);
 
     expect(document.querySelector('#plan-devices-unavailable')?.textContent).toContain('Devices couldn’t be loaded.');
     expect(document.querySelector('#plan-empty')).toBeNull();
@@ -630,6 +632,8 @@ describe('the bare-URI-prime realtime trap', () => {
       },
     });
     const { initRealtimeListeners } = await import('../src/ui/realtime.ts');
+    const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
+    await refreshHomeScope();
     initRealtimeListeners();
     return { emit, calledUris };
   };

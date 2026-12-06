@@ -134,8 +134,8 @@ type SettingsUiZoneNode = {
 };
 
 export type SettingsUiHomesPayload = {
-  /** Omitted when Main's selection is unreadable or startup is incomplete. */
-  operatingMode?: HomeOperatingModeState;
+  /** Main's independently read operating mode; null when its stored setting cannot be read. */
+  operatingMode: HomeOperatingModeState | null;
   /** Normalized sub-home configs from the homes registry. */
   homes: SettingsUiSubHome[];
   /** Resolved membership per snapshot device, with the resolver's source. */

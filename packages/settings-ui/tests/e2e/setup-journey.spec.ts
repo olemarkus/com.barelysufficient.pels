@@ -353,7 +353,7 @@ test('a returning metered home reviews protections and keeps simulation while en
   await page.getByRole('button', { name: 'Review price-only setup' }).click();
   const mode = page.locator('#main-operating-mode');
   await mode.getByRole('button', { name: 'Use prices without a meter' }).click();
-  await expect(mode).toContainText('stops peak demand, grid import and main fuse protection');
+  await expect(mode).toContainText('pauses peak demand, grid import and main fuse limits');
   await mode.getByRole('button', { name: 'Cancel' }).click();
   expect(await stored(page, 'main_power_control_mode')).toBeUndefined();
   await mode.getByRole('button', { name: 'Use prices without a meter' }).click();

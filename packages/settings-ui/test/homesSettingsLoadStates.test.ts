@@ -63,6 +63,7 @@ const payload = (homes: SettingsUiHomesPayload['homes']): SettingsUiHomesPayload
   },
   hasSubHomes: homes.length > 0,
   configDegraded: false,
+  operatingMode: { mode: 'metered', generation: 0 },
   mainMeterConflictAreaName: null,
 });
 

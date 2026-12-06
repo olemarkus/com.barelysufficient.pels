@@ -103,13 +103,14 @@ const resolveMainMeterConflictAreaName = (
 // go through the `homes_config`/`device_home_assignments` settings keys, never
 // through this endpoint.
 export const getSettingsUiHomesPayload = ({ homey }: HomesApiContext): SettingsUiHomesPayload => {
+  const operatingMode = readHomeOperatingMode(homey.settings);
   const diagnostics = getHomeMembership(homey)?.getDiagnostics();
   if (!diagnostics) {
     return {
       // Boot window: nothing can vouch for the persisted config, so the
       // payload is the empty single-home shape AND degraded — the UI must not
       // compose a whole-value homes_config write from this view.
-      homes: [], membershipByDeviceId: {}, zoneTree: null, hasSubHomes: false,
+      operatingMode, homes: [], membershipByDeviceId: {}, zoneTree: null, hasSubHomes: false,
       configDegraded: true,
       // Nothing can vouch for the config in the boot window, so claim no clash
       // rather than assert one from an empty view.
@@ -119,9 +120,8 @@ export const getSettingsUiHomesPayload = ({ homey }: HomesApiContext): SettingsU
   // Uniform copy discipline: shallow-copy ALL collection members so the
   // composed payload never aliases the service's live caches (a future
   // in-process consumer mutating the payload must not corrupt membership).
-  const operatingMode = readHomeOperatingMode(homey.settings);
   return {
-    ...(operatingMode ? { operatingMode } : {}),
+    operatingMode,
     homes: [...diagnostics.subHomes],
     membershipByDeviceId: { ...diagnostics.membershipByDeviceId },
     zoneTree: diagnostics.zoneTree === null ? null : { ...diagnostics.zoneTree },

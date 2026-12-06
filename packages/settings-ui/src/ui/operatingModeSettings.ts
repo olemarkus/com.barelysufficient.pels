@@ -1,6 +1,9 @@
 import { h, render } from 'preact';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
-import { getShownPanelHomeId, refreshHomeScopeAndNotify, subscribeToHomeScope } from './homeScope.ts';
+import {
+  areMeterAreasInUse, getShownPanelHomeId, isHomeScopeHealthy, readHomeMembership,
+  refreshHomeScopeAndNotify, subscribeToHomeScope,
+} from './homeScope.ts';
 import { readMainOperatingMode, saveOperatingMode, type OperatingModeSnapshot } from './operatingMode.ts';
 import { state } from './state.ts';
 import { currentSetupJourney } from './setupJourneyState.ts';
@@ -46,12 +49,15 @@ const renderMode = (): void => {
   const mode = readMainOperatingMode();
   const inMain = getShownPanelHomeId() === MAIN_HOME_ID;
   document.body.classList.toggle('pels-main-price-only', inMain && mode?.mode === 'price_only');
-  root.hidden = mode === null || !inMain;
-  if (mode === null || !inMain) return;
+  root.hidden = !inMain || (!mode && readHomeMembership().state === 'loading');
+  if (root.hidden) return;
+  const healthy = isHomeScopeHealthy();
+  if (!healthy || mode?.generation !== reviewed?.generation || mode?.mode !== reviewed?.mode) reviewed = null;
   const pending = reviewed;
   render(h(HomeOperatingMode, {
-    mode, busy, error, simulating: state.dryRun, reviewing: pending !== null,
+    mode, hasAreas: areMeterAreasInUse(), healthy, busy, error, simulating: state.dryRun, reviewing: pending !== null,
     onChange: () => {
+      if (!mode || !healthy) return;
       if (pending !== null) void changeMode(pending);
       else { reviewed = mode; error = null; renderMode(); }
     },

@@ -44,6 +44,7 @@ import {
   DEVICE_HOME_ASSIGNMENTS_INITIALIZED,
   HOMEY_ENERGY_METER_DEVICE_ID,
   HOMES_CONFIG,
+  MAIN_POWER_CONTROL_MODE,
   POWER_SOURCE,
 } from '../../lib/utils/settingsKeys';
 import {
@@ -989,6 +990,7 @@ describe('ui_homes payload', () => {
       app: { getTrackerStore: () => trackerStore }, settings: mockHomeyInstance.settings,
     } as unknown as Homey.App['homey'];
     expect(getSettingsUiHomesPayload({ homey: homeyWithoutService })).toEqual({
+      operatingMode: { mode: 'metered', generation: 0 },
       homes: [],
       membershipByDeviceId: {},
       zoneTree: null,
@@ -998,6 +1000,15 @@ describe('ui_homes payload', () => {
       configDegraded: true,
       mainMeterConflictAreaName: null,
     });
+  });
+
+  it('reports the independently stored Main mode during boot, including an unreadable setting', () => {
+    const homey = { app: {}, settings: mockHomeyInstance.settings } as unknown as Homey.App['homey'];
+    const price = { mode: 'price_only', generation: 3 };
+    mockHomeyInstance.settings.set(MAIN_POWER_CONTROL_MODE, price);
+    expect(getSettingsUiHomesPayload({ homey })).toMatchObject({ configDegraded: true, operatingMode: price });
+    mockHomeyInstance.settings.set(MAIN_POWER_CONTROL_MODE, 'unreadable');
+    expect(getSettingsUiHomesPayload({ homey })).toMatchObject({ configDegraded: true, operatingMode: null });
   });
 
   // One meter may not own two homes: the runtime fences EVERY Main-home write

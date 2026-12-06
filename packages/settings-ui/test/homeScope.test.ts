@@ -12,6 +12,7 @@ import {
   getHomeScope,
   getHomeIdForUiDevice,
   initHomeScope,
+  isHomeScopeHealthy,
   notifyHomeScopeSettingChanged,
   refreshHomeScope,
   refreshHomeScopeAndNotify,
@@ -19,7 +20,7 @@ import {
   subscribeToHomeScope,
 } from '../src/ui/homeScope.ts';
 import { state } from '../src/ui/state.ts';
-import { currentMainPlan, readMainOperatingMode } from '../src/ui/operatingMode.ts';
+import { currentMainPlan, isPriceOnlyDevice, readMainOperatingMode } from '../src/ui/operatingMode.ts';
 
 vi.mock('../src/ui/logging.ts', () => ({
   logSettingsError: vi.fn().mockResolvedValue(undefined),
@@ -372,34 +373,37 @@ describe('reconciliation against a fresh roster', () => {
     expect(getHomeIdForUiDevice('dev-1')).toBe(AREA_ID);
   });
 
-  it('revokes a price generation when a healthy roster omits its mode and restores it after recovery', async () => {
+  it('updates Main mode independently, retains membership, and revokes unreadable mode', async () => {
+    const areas = [{ homeId: AREA_ID, name: 'Rental' }];
+    const healthy = { ...homesPayload(areas), membershipByDeviceId: { heater: { homeId: AREA_ID } } };
     const price = { mode: 'price_only' as const, generation: 1 };
     const plan = { rescuableDeviceIds: [],
       meta: { operatingMode: 'price_only' as const, generation: 1, powerIsMeasured: false as const } };
-    homey.__uiState.homes = { ...homesPayload([]), operatingMode: price };
+    homey.__uiState.homes = { ...healthy, operatingMode: price };
     await refreshHomeScope();
     expect(currentMainPlan(plan)).toBe(plan);
 
     const listener = vi.fn();
     subscribeToHomeScope(listener);
-    homey.__uiState.homes = { ...homesPayload([]), configDegraded: true };
+    const changed = { ...price, generation: 3 };
+    homey.__uiState.homes = { ...homesPayload([]), configDegraded: true, operatingMode: changed };
     await refreshHomeScope();
-    expect(readMainOperatingMode()).toEqual(price);
-    expect(listener).not.toHaveBeenCalled();
+    expect(readMainOperatingMode()).toEqual(changed);
+    expect(currentMainPlan(plan)).toBeNull();
+    expect(isHomeScopeHealthy()).toBe(false);
+    expect(getHomeScope().areas).toEqual(areas);
+    expect(isPriceOnlyDevice('heater')).toBe(false);
+    expect(isPriceOnlyDevice('main-heater')).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
 
-    homey.__uiState.homes = homesPayload([]);
+    homey.__uiState.homes = { ...healthy, operatingMode: null };
     await refreshHomeScope();
+    expect(isHomeScopeHealthy()).toBe(true);
     expect(readMainOperatingMode()).toBeNull();
     expect(currentMainPlan(plan)).toBeNull();
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(currentMainPlan({ rescuableDeviceIds: [] })).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(2);
     await refreshHomeScope();
-    expect(listener).toHaveBeenCalledTimes(1);
-
-    const recovered = { ...price, generation: 3 };
-    homey.__uiState.homes = { ...homesPayload([]), operatingMode: recovered };
-    await refreshHomeScope();
-    expect(readMainOperatingMode()).toEqual(recovered);
-    expect(currentMainPlan(plan)).toBeNull();
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
@@ -524,9 +528,10 @@ describe('reconciliation against a fresh roster', () => {
       callback(null, {});
     });
 
-    homey.__uiState.homes = homesPayload([]);
+    homey.__uiState.homes = { ...homesPayload([]), operatingMode: { mode: 'metered', generation: 2 } };
     const stale = refreshHomeScope();
-    homey.__uiState.homes = homesPayload([{ homeId: AREA_ID, name: 'Utleie' }]);
+    const price = { mode: 'price_only', generation: 3 };
+    homey.__uiState.homes = { ...homesPayload([{ homeId: AREA_ID, name: 'Utleie' }]), operatingMode: price };
     const fresh = refreshHomeScope();
 
     // Newest answers first, the superseded one last.
@@ -536,6 +541,7 @@ describe('reconciliation against a fresh roster', () => {
     await flushAsync();
 
     expect(optionHomeIds()).toEqual([MAIN_HOME_ID, AREA_ID]);
+    expect(readMainOperatingMode()).toEqual(price);
   });
 
   it('notifies subscribers after the newest overlapping roster refresh settles', async () => {

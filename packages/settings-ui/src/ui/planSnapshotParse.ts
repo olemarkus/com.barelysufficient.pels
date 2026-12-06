@@ -9,7 +9,7 @@
  * own that distinction: the realtime handler drops a malformed push, and the
  * scoped reader classifies a malformed payload as `unavailable`.
  */
-import { isOperatingModeGeneration } from './operatingMode.ts';
+import { isOperatingModeGeneration } from './homesEnvelope.ts';
 import type { PlanDeviceSnapshot, PlanSnapshot } from './planTypes.ts';
 import { isCapacityPeriodMinutes } from '../../../shared-domain/src/settings/capacityPeriod.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';

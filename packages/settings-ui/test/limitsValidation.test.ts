@@ -120,12 +120,14 @@ const loadCapacityModuleWithWriter = async (
     showToastError: vi.fn().mockResolvedValue(undefined),
   }));
   const { setHomeyClient } = await import('../src/ui/homey.ts');
-  setHomeyClient(installHomeyMock());
+  const homey = installHomeyMock();
+  setHomeyClient(homey);
   const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
   await refreshHomeScope();
   const capacity = await import('../src/ui/capacity.ts');
   return {
     capacity,
+    homey,
     setSetting,
     getSetting,
     showToast,
@@ -720,6 +722,26 @@ describe('Limits & safety inline validation', () => {
     await expect(capacity.saveSimulationModeSettings(false, validatePreview)).rejects.toThrow('could not be read');
     expect(validatePreview).not.toHaveBeenCalled();
     expect(settingsStore.capacity_dry_run).toBe(true);
+    expect(setSetting).not.toHaveBeenCalled();
+    await expect(capacity.saveSimulationModeSettings(true)).resolves.toBeUndefined();
+  });
+
+  it('keeps Simulation on when Main mode is known but membership is degraded', async () => {
+    buildLimitsDom();
+    const { capacity, homey, setSetting } = await loadCapacityModule();
+    await capacity.loadCapacitySettings();
+    homey.__uiState.homes = { configDegraded: true, operatingMode: { mode: 'metered', generation: 0 } };
+    const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
+    await refreshHomeScope();
+    const { readMainOperatingMode } = await import('../src/ui/operatingMode.ts');
+    expect(readMainOperatingMode()).toEqual({ mode: 'metered', generation: 0 });
+    const simulation = document.querySelector('#settings-simulation-mode') as HTMLElement & { selected: boolean };
+    simulation.selected = false;
+    await expect(capacity.saveSimulationModeSettings()).rejects.toThrow('could not be read');
+    expect(simulation.selected).toBe(true);
+    const validatePreview = vi.fn();
+    await expect(capacity.saveSimulationModeSettings(false, validatePreview)).rejects.toThrow('could not be read');
+    expect(validatePreview).not.toHaveBeenCalled();
     expect(setSetting).not.toHaveBeenCalled();
     await expect(capacity.saveSimulationModeSettings(true)).resolves.toBeUndefined();
   });

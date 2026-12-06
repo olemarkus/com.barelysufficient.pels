@@ -1,9 +1,10 @@
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
-import { getHomeIdForUiDevice } from './homeScopeMembership.ts';
+import { getHomeIdForUiDevice, homeScopeMembership } from './homeScopeMembership.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import type { PlanSnapshot } from './planTypes.ts';
 import { SETTINGS_UI_HOMES_PATH, SETTINGS_UI_HOMES_SAVE_PATH } from '../../../contracts/src/settingsUiHomes.ts';
 import { callApi } from './homey.ts';
+import { readHomesEnvelope } from './homesEnvelope.ts';
 
 import type {
   HomeOperatingMode, HomeOperatingModeState, MeteredHandoffRefusal,
@@ -18,20 +19,8 @@ export const readMainOperatingMode = (): OperatingModeSnapshot | null => accepte
 export const isMainPriceOnly = (): boolean => accepted?.mode === 'price_only';
 
 export const isPriceOnlyDevice = (id: string): boolean => (
-  isMainPriceOnly() && getHomeIdForUiDevice(id) === MAIN_HOME_ID
+  isMainPriceOnly() && homeScopeMembership.state === 'resolved' && getHomeIdForUiDevice(id) === MAIN_HOME_ID
 );
-
-export const isOperatingModeGeneration = (value: unknown): value is number => (
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-);
-
-export const parseOperatingMode = (payload: unknown): OperatingModeSnapshot | null => {
-  if (!isUnknownRecord(payload) || payload.configDegraded !== false) return null;
-  const value = payload.operatingMode;
-  if (!isUnknownRecord(value) || (value.mode !== 'price_only' && value.mode !== 'metered')
-    || !isOperatingModeGeneration(value.generation)) return null;
-  return { mode: value.mode, generation: value.generation };
-};
 
 /** Called only for the newest completed scope read. Return whether its consumers need repainting. */
 export const acceptOperatingMode = (mode: OperatingModeSnapshot | null): boolean => {
@@ -42,14 +31,10 @@ export const acceptOperatingMode = (mode: OperatingModeSnapshot | null): boolean
 
 /** Fence delayed decisions and preview reads across changes of operating mode. */
 export const isCurrentMainPlan = (plan: PlanSnapshot): boolean => {
+  if (!accepted) return false;
   const meta = plan.meta;
-  const tagged = meta && 'operatingMode' in meta;
-  if (tagged && meta.operatingMode === 'price_only') {
-    return accepted?.mode === 'price_only' && 'generation' in meta && meta.generation === accepted.generation;
-  }
-  if (accepted?.mode === 'price_only') return false;
-  if (tagged && 'generation' in meta) return meta.generation === accepted?.generation;
-  return !accepted || accepted.generation === 0;
+  if (meta?.operatingMode) return meta.operatingMode === accepted.mode && meta.generation === accepted.generation;
+  return accepted.mode === 'metered' && accepted.generation === 0;
 };
 
 export const currentMainPlan = (plan: PlanSnapshot | null): PlanSnapshot | null => (
@@ -58,8 +43,9 @@ export const currentMainPlan = (plan: PlanSnapshot | null): PlanSnapshot | null 
 
 export const checkOperatingMode = async (expected: OperatingModeSnapshot | null): Promise<void> => {
   if (!expected) throw new Error('Home control settings could not be read. Review your settings and try again.');
-  const fresh = parseOperatingMode(await callApi<unknown>('GET', SETTINGS_UI_HOMES_PATH));
-  if (!fresh || fresh.mode !== expected.mode || fresh.generation !== expected.generation) {
+  const fresh = readHomesEnvelope(await callApi<unknown>('GET', SETTINGS_UI_HOMES_PATH));
+  if (fresh?.roster.status !== 'resolved' || fresh.mode?.mode !== expected.mode
+    || fresh.mode.generation !== expected.generation) {
     throw new Error('Home control settings changed or could not be read. Review your settings and try again.');
   }
 };
@@ -84,7 +70,8 @@ export const saveOperatingMode = async (expected: OperatingModeSnapshot, mode: M
   if (isUnknownRecord(answer) && answer.reason === 'operating_mode_changed') {
     throw new Error('Home control settings changed. Review the current setting and try again.');
   }
-  if (isUnknownRecord(answer) && typeof answer.reason === 'string' && Object.hasOwn(HANDOFF_REASONS, answer.reason)) {
+  if (isUnknownRecord(answer) && typeof answer.reason === 'string'
+    && Object.prototype.hasOwnProperty.call(HANDOFF_REASONS, answer.reason)) {
     throw new Error(HANDOFF_REASONS[answer.reason as MeteredHandoffRefusal]);
   }
   throw new Error('Could not change how PELS controls this home. Review your settings and try again.');

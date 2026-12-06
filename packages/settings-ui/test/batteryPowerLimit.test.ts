@@ -222,8 +222,12 @@ describe('battery device page for a battery PELS cannot drive', () => {
   );
 
   it('omits solar priority for a Main battery scheduled by prices', async () => {
-    const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
-    acceptOperatingMode({ mode: 'price_only', generation: 1 });
+    const { callApi } = await import('../src/ui/homey.ts');
+    vi.mocked(callApi).mockResolvedValueOnce({
+      configDegraded: false, homes: [], membershipByDeviceId: {}, operatingMode: { mode: 'price_only', generation: 1 },
+    });
+    const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
+    await refreshHomeScope();
     const page = await renderPage(battery, { 'battery-1': true });
     expect(page.priorityRow.hidden).toBe(true);
     const { resolvePriorityBatteryNote } = await import('../src/ui/deviceDetail/batterySection.ts');

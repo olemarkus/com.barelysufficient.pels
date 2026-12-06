@@ -2,6 +2,7 @@ import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.t
 
 /** The last admitted home-membership data, independent of shell rendering. */
 export const homeScopeMembership = {
+  state: 'loading' as 'loading' | 'unavailable' | 'resolved',
   membershipByDeviceId: {} as Readonly<Record<string, string>>,
 };
 

@@ -60,6 +60,7 @@ const readyPayload = (): SettingsUiHomesPayload => ({
   },
   hasSubHomes: true,
   configDegraded: false,
+  operatingMode: { mode: 'metered', generation: 0 },
   mainMeterConflictAreaName: null,
 });
 
