@@ -28,7 +28,8 @@ This page is the public contributor reference. Use it when you are deciding wher
 │   lib/executor · lib/actuator · lib/observer · lib/price    │
 │   lib/dailyBudget · lib/battery · lib/thermostat            │
 │   lib/solar · lib/weather · lib/home · lib/diagnostics      │
-│   lib/flowApi                                               │
+│   lib/flowApi · lib/chargingPhases · lib/phaseFootprint     │
+│   lib/schedules · lib/overrides                             │
 ├─────────────────────────────────────────────────────────────┤
 │ Shared utilities and contracts                              │
 │   lib/utils · lib/logging · lib/store · lib/ports           │
@@ -82,9 +83,9 @@ State in the wiring layer is state with no owner: it sits *above* the boundaries
 **Conventions (reviewed at PR time, not cruiser-enforced):**
 
 - **One purpose per file**, named for the concrete wiring it does (`settingsRepository.ts`, `backgroundTasksController.ts`). No grab-bag `setupHelpers.ts`.
-- **Each file exposes a class, or a single `register*` / `init*` / `create*` function.** Not bags of utility functions. Two carve-outs serve the app API. Each `setup/api/<family>Routes.ts` exports one route table built with `defineRoutes`, which wraps every handler in the shared API logging under its route name; `api.ts` only spreads those tables, and `npm run api:manifest-parity` checks their union against the `api` keys in `.homeycompose/app.json`. The settings-UI/widget endpoint handler files (`settingsUiApi.ts`, `settingsUiHomesApi.ts`, `settingsUiStarvationRescueApi.ts`, `settingsUiSmartTaskApi.ts`) each export the handler set a route table forwards to. Cohesion still binds: a route joins the table of its endpoint family, and a new endpoint family gets a new table, never an extra entry bolted onto an unrelated one.
+- **Each file exposes a class, or a single `register*` / `init*` / `create*` function.** Not bags of utility functions. Two carve-outs serve the app API. Each `setup/api/<family>Routes.ts` exports one route table built with `defineRoutes`, which wraps every handler in the shared API logging under its route name; `api.ts` only spreads those tables, and `npm run api:manifest-parity` checks their union against the `api` keys in `.homeycompose/app.json`. The settings-UI/widget endpoint handler files (`settingsUiApi.ts`, `settingsUiHomesApi.ts`, `settingsUiStarvationRescueApi.ts`, `settingsUiSmartTaskApi.ts`, `settingsUiFlowConflictApi.ts`) each export the handler set a route table forwards to. Cohesion still binds: a route joins the table of its endpoint family, and a new endpoint family gets a new table, never an extra entry bolted onto an unrelated one.
 
-**`lib/app/` has dissolved as a wiring layer.** The directory holds `lib/app/appContext.ts` (the shared `AppContext` type), `lib/app/pelsHost.ts` (the typed `PelsHost` app host the widgets and API read) and `lib/app/setupNotification.ts` (the one-time setup reminder). Wiring goes in `setup/`; nothing new belongs in `lib/app/`.
+**`lib/app/` has dissolved as a wiring layer.** The directory still holds a few app-level modules, among them `lib/app/appContext.ts` (the shared `AppContext` type), `lib/app/pelsHost.ts` (the typed `PelsHost` app host the widgets and API read) and `lib/app/setupNotification.ts` (the one-time setup reminder). Wiring goes in `setup/`; nothing new belongs in `lib/app/`.
 
 ## Where new code goes
 
@@ -193,16 +194,20 @@ executor → {observer, power, planContract, diagnostics}
 executor ↛ plan       (executor:plan-edge, value and type)
 executor → actuator   (type-only: the injected Actuator)
 plan → {power, dailyBudget, price, observer, diagnostics, planContract}
-     ↘ device  (only deviceActionProjection.ts and deviceResidualKw.ts)
+     ↘ device  (values only from deviceActionProjection.ts and deviceResidualKw.ts; type-only from builtInControlFlowGate.ts)
 plan ↛ {objectives, executor}  (arch:grep, value and type)
 plan ↛ {battery, thermostat, solar}; plan, executor ↛ actuator values (no-actuator-bypass)
 dailyBudget → {power, price}
 thermostat → price
-device → power      (type-only: sole-meter adoption)
+device → power      (sole-meter adoption types and the whole-home plausibility check)
+device → {flowApi, planContract, phaseFootprint}
+device → actuator   (type-only: command and outcome types)
 objectives → {power, home}   (home is a pure leaf; smart-task Main-home scope reads the membership port)
-diagnostics → {plan, power, home}
-planInput → {plan, observer, device, executor, objectives, price, home, battery}
-leaves: power, price, observer, actuator, battery, weather, solar, home
+diagnostics → {plan, power, home, device, objectives, observer, price, flowApi}
+planInput → {plan, observer, device, executor, objectives, home, battery, phaseFootprint, planContract}
+schedules → {objectives, overrides}   (never planner, device control or setup: no-schedules-to-control-or-wiring)
+leaves: power, price, observer, actuator, battery, weather, solar, home, phaseFootprint, chargingPhases
+         (phase-footprint-is-a-leaf, charging-phase-control-is-a-leaf; only setup reaches chargingPhases)
 ```
 
 The rules behind this DAG (`no-power-to-peer-except-objectives`, `no-device-to-peer-except-power`, `no-plan-to-device`, `no-observer-to-peer`, `no-price-to-peer`, `no-thermostat-to-peer-except-price`, `no-actuator-to-peer`, `no-battery-to-peer`, …) were the gate that drove the `lib/app` dissolution to completion: a helper that, if pushed into a peer, would create a forbidden edge cannot stay inside one.

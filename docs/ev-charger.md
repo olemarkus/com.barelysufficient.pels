@@ -27,6 +27,7 @@ For most supported chargers PELS controls charging through the charger's Homey a
 | **go-e Charger** (go-e Charger) | Directly, with a Homey API key under **Setup → Charging current**. PELS starts and stops charging with the charger's **Charging Allowed** switch. Set the maximum current no higher than your cable allows: the charger caps the current at the cable's rating. |
 | **KEBA P20 and P30** (Keba) | Directly, with a Homey API key under **Setup → Charging current**. PELS starts and stops charging with the charger's **Turn on charger** switch. The KEBA P40 has no such switch in the app, so PELS does not list it. |
 | **OCPP 1.6 chargers** (OCPP Server) | Directly through the charger's charging power, in whole amps from 6 A, no key or Flow. PELS reads the charger's phases from the app's phases setting, and starts and stops charging with the charger's charging switch. |
+| **Victron EV Charging Station** (Victron Energy) | Directly, with a Homey API key under **Setup → Charging current**. Keep the charger in Manual mode in the Victron app: in Auto mode PELS does not control it, and its card says `Set the charger to Manual in the Victron app`. |
 | **Smappee EV Wall** (Smappee) | Starts and stops charging through the charging mode: it pauses the charger and resumes it in standard charging. The app offers no current control. |
 | **Zappi** (myenergi) | Starts and stops charging. The Zappi charges in the charge mode you chose in the myenergi app. |
 | Another charger whose Homey app lets Homey set its charging power and publishes a power range for it | Directly through that power setting, no key or Flow. The device page offers **Automatic** with that range. |
@@ -230,7 +231,7 @@ Use this Flow shape:
 
 In the charger app action card, use the PELS Flow tag **EV charger current (A)** for the current value.
 
-PELS handles the 1-phase or 3-phase conversion based on the control mode you selected in Step 2. Do not use **Planning power (W)** for a charger current field unless you are intentionally building a manual conversion Flow.
+PELS handles the 1-phase or 3-phase conversion based on the **Control model** you selected in Step 2. Do not use **Planning power (W)** for a charger current field unless you are intentionally building a manual conversion Flow.
 
 #### Report selected current back to PELS
 

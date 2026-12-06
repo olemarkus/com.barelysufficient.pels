@@ -15,7 +15,7 @@ The PELS settings UI is organized around five top-level destinations:
 | **Smart tasks** | Current and past ready-by tasks. |
 | **Settings** | Limits, devices, modes, prices, simulation, and advanced tools. |
 
-Most configuration starts in **Settings**. The Settings landing page links to **Setup & recommendations**, **Limits & safety**, **Daily budget**, **Devices**, **Modes**, **Electricity prices**, **Price-aware devices**, **Weather insight**, **Multiple meters**, **Simulation mode**, **Open in a browser**, **Activity**, **Report a problem**, and **Advanced**.
+Most configuration starts in **Settings**. The Settings landing page links to **Setup & recommendations**, **Limits & safety**, **Daily budget**, **Devices**, **Modes**, **Schedules**, **Electricity prices**, **Price-aware devices**, **Weather insight**, **Multiple meters**, **Simulation mode**, **Open in a browser**, **Activity**, **Report a problem**, and **Advanced**.
 
 ## Overview
 
@@ -65,9 +65,9 @@ Smart tasks show devices with an active target and ready-by time. Tasks are crea
 
 | Card or view | What it does |
 | --- | --- |
-| **Add charging task** | Plans EV charging toward a target battery percentage by a ready-by time. |
-| **Add heating task** | Plans heating toward a target temperature by a ready-by time. |
-| **Add energy task** | Delivers a set amount of energy (kWh) to a device by a ready-by time. |
+| **Add charging task** Flow card | Plans EV charging toward a target battery percentage by a ready-by time. |
+| **Add heating task** Flow card | Plans heating toward a target temperature by a ready-by time. |
+| **Add energy task** Flow card | Delivers a set amount of energy (kWh) to a device by a ready-by time. |
 | **Create smart task widget** | Creates a task from a Homey dashboard, without a Flow. |
 | **Smart tasks list** | Shows current tasks, targets, and ready-by times. |
 | **Task plan page** | Shows selected hours, price context, expected work, background usage, and progress. |
@@ -178,7 +178,7 @@ Notes:
   - **Measured by this device** or **Measured by** a metering socket, with the reading now.
   - **From Homey Energy**, the draw set in **Energy used when on** in Homey, with **Change in Homey**.
   - **No power reading**, with the ways to give the device one: choose a metering socket, set **Energy used when on** in Homey, or limit it as a last resort with a **Maximum power**. With **Power-limit control** off, nothing asks for setup: PELS leaves the device alone.
-  - A figure from the **Set expected power usage** Flow card is not a reading. The page says **A Flow sets its expected power to**, with the figure. Change it in that Flow.
+  - A figure from the **Set expected power for device** Flow card is not a reading. The page says **A Flow sets its expected power to**, with the figure. Change it in that Flow.
 - For a metered device, PELS learns the running draw from the reading. Until it has, the page says **PELS is learning this device's running power**. Stepped loads use their configured power per step. Last-resort relays use their **Maximum power**.
 - A device without on/off control that has a power reading, such as a metered thermostat, also shows **Power when running**. PELS sets that much aside before it lets the device run. Enter the device's full draw if PELS has not yet seen it run at full power, or clear the field to use what PELS measures. On/off devices do not show the field: their power comes from their reading, or they are limited as a last resort.
 - For EV current-control setup, see [Configure an EV Charger](/ev-charger).
@@ -387,8 +387,8 @@ For each managed device in a mode:
 
 | Setting | What it does |
 | --- | --- |
-| **Desired temperature** | Target temperature for the mode |
-| **Priority** | Lower number means higher priority. These devices stay on longer and resume first. |
+| **Target** (°C) | The device's target temperature in this mode. |
+| **Priority** | The device's place in the list, shown as #1, #2 and so on. Drag to reorder; devices near the top stay on longer and resume first. |
 
 Typical approach:
 
@@ -432,7 +432,7 @@ PELS reads your grid company's energy rates from [Fri Nettleie](https://kraftsys
 
 Grid tariffs from [Fri Nettleie](https://github.com/kraftsystemet/fri-nettleie) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). PELS adds the Enova fee to them and turns them into hourly prices. Grid tariffs from NVE are licensed under the [Norwegian Licence for Open Government Data (NLOD)](https://data.norge.no/nlod/en/2.0).
 
-When you open **Electricity prices** with the Norway source and no grid company or price area chosen, PELS looks up your Homey's location once and shows **Suggested from your Homey's location**: the grid company whose area your Homey is in, its county, and the price area Homey Energy uses for your Homey. **Use these** saves them as your choices. Nothing is saved until you tap it. To find the grid company and county, PELS sends your Homey's coordinates to NVE (the Norwegian Water Resources and Energy Directorate) and Kartverket (the Norwegian Mapping Authority), only when you open the page with a setting missing.
+When you open **Electricity prices** with the Norway source and no grid company or price area chosen, PELS looks up your Homey's location once and shows **Suggested settings**: the grid company whose area your Homey is in, its county, and the price area Homey Energy uses for your Homey. **Use these** (or **Use this** when there is one suggestion) saves them as your choices. Nothing is saved until you tap it. To find the grid company and county, PELS sends your Homey's coordinates to NVE (the Norwegian Water Resources and Energy Directorate) and Kartverket (the Norwegian Mapping Authority), only when you open the page with a setting missing.
 
 On the Norway source the **Right now** card shows the price for the current hour and the parts that add up to it, with VAT: the spot price, the Norgespris adjustment that brings it to the fixed price (smaller or none once the monthly cap is used), the grid tariff (with the Enova fee in it), your provider surcharge, taxes (the consumption tax), and, under Strømstøtte, the support taken off. When the grid tariff is not in the price, because no grid company is chosen or its tariff has not been fetched yet, the card says so.
 
@@ -467,7 +467,7 @@ The page starts with **Prices from**: the price source these devices respond to,
 
 | Setting | What it does |
 | --- | --- |
-| **Respond to prices** | Enables or disables price response globally. |
+| **Respond to prices** | Turns price response on or off for all devices. Smart tasks also need it: while it is off, enabled Smart tasks are paused. |
 | **Cheap** (°C) | The device's cheap-hour boost: how far its temperature goes up while power is cheap. |
 | **Expensive** (°C) | The device's expensive-hour reduction: how far its temperature goes down while power is expensive. |
 

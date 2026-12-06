@@ -111,7 +111,7 @@ If you'd rather not think about it, turn on **Apply the suggestion automatically
 Weather insight is deliberately scoped. It does **not**:
 
 - **Predict tomorrow's cost.** It predicts kWh, not kroner — prices for the next day aren't fully known when the outlook is built. To shift usage toward cheaper hours, that's the [daily budget's price shaping](daily-budget.md#how-the-plan-works-high-level).
-- **Appear anywhere but Budget and Settings.** Nothing on Overview, Usage, widgets, or notifications. The outlook lives where the "where will I land?" question already lives.
+- **Appear outside Budget and Settings.** Nothing on Overview, Usage or widgets. The outlook lives where the "where will I land?" question already lives. With **Apply the suggestion automatically** on, the **Daily budget adjusted for the weather forecast** Flow trigger fires once a day when PELS sets the budget.
 - **Handle cooling well yet.** PELS currently assumes colder days use more energy. A home that runs air conditioning on hot days may be under-estimated on the first warm days of the season; PELS fills that in as it sees warm-weather data.
 
 ## How it fits with the daily budget

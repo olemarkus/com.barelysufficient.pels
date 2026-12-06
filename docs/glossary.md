@@ -40,7 +40,7 @@ updates and devices respond.
 
 Where the contract states a subscribed power instead, as in France, choose **kVA** under **Enter as**
 and pick your subscribed power. PELS splits it evenly over the phases: 12 kVA on three phases with neutral is
-4 kVA per phase, and PELS starts reducing loads near 3.8 kW per phase. Switching between amps and kVA keeps the fuse you
+4 kVA per phase, and PELS starts reducing loads near 3.8 kW per phase when the meter reports phase current, or near 3.6 kW when it reports power only. Switching between amps and kVA keeps the fuse you
 saved until you pick a new size or subscribed power. In France the form opens in kVA unless you choose amps.
 
 With three phases and neutral, PELS also keeps each phase under the fuse (L1, L2 and L3 separately) when the

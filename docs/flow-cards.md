@@ -74,6 +74,7 @@ passes without a reading. Report power more often than once a minute, for exampl
 | **Smart task status is** | True when the saved Smart task status for the chosen device matches **Waiting**, **On track**, **At risk**, **Cannot finish**, **Tentatively met**, or **Satisfied**. |
 | **Has smart task** | True when the device has a stored Smart task. |
 | **A charger is waiting to match a car** | True while the charger is connected, has cars selected in its **Car** section, and has no car matched. |
+| **Schedule is enabled** | True when the chosen schedule's own On/Off setting is on. A schedule that is on still does not run while its group (mode schedules, or that device's Smart task schedules) is paused. |
 
 The device-aware available-power condition includes built-in hysteresis after recent limiting or resume events on the same device.
 
@@ -101,13 +102,16 @@ The device-aware available-power condition includes built-in hysteresis after re
 | **Report stepped load** as **step** | Reports the selected stepped-load level directly, usually after a vendor-specific action card. |
 | **Report stepped load** matching **power** | Reports a power value and lets PELS match it to the configured stepped-load planning power. Accepts values such as `1750` or `1750 W`. |
 | **Report battery level for charger** | Supplies battery percentage from a Flow when the charger’s **Car** selection is empty. Used by charge boost and charging Smart tasks. |
-| **Set EV charging phase** | Tells PELS the charger or car is now in **1-phase** or **3-phase** mode so power calculations match reality. Use it after the phase has already switched — this card does not switch the charger hardware. |
+| **Set EV charging phase** | Tells PELS the charger or car is now in **EV 1-phase** or **EV 3-phase** mode so power calculations match reality. Use it after the phase has already switched — this card does not switch the charger hardware. |
 | **Associate a car with a charger for this connection** | Matches the chosen car to the charger for the current connection and uses that car's battery level, even if the car's app has not reported it plugged in. The car must already be selected in the charger's **Car** section. |
 | **Add heating task** | Stores a target temperature and ready-by time for a temperature device. PELS picks useful cheaper hours before the ready-by time. |
 | **Add charging task** | Stores a target battery percentage and ready-by time for an EV charger. |
 | **Add energy task** | Stores an amount of energy (kWh) and ready-by time for an eligible EV charger or an on/off device with a live power reading, such as a water heater switched by a relay. PELS delivers that energy in the cheapest hours before the ready-by time. See [Energy tasks](/smart-tasks#energy-tasks). |
 | **Clear smart task** | Removes any active Smart task for a device. |
-| **Set what a smart task may do** | Grants a task extra leeway while it is scheduled to run: **go over today's budget**, **limit lower-priority devices**, and/or **reserve power so this task can start sooner**. Use it when a deadline matters enough to push past normal pacing. The peak demand target is never raised. See [Smart Tasks](/smart-tasks). |
+| **Set what a smart task may do** | Grants a task extra leeway while it is scheduled to run: **go over today's budget**, **limit lower-priority devices**, and/or **reserve power so this task can start sooner**. Use it when a deadline matters enough to push past normal pacing. The peak demand target is never raised. Choose **at no time** to withdraw a permission. The choice stays until you change it or the task is cleared. See [Smart Tasks](/smart-tasks). |
+| **Enable schedule** / **Disable schedule** | Turns one schedule on or off. Turning it on does not run it now, and it stays paused while its group is off. |
+| **Enable scheduled mode changes** / **Disable scheduled mode changes** | Pauses or resumes every mode schedule. Schedules that are off stay off, and the current mode does not change. |
+| **Enable scheduled Smart tasks for device** / **Disable scheduled Smart tasks for device** | Pauses or resumes one device's Smart task schedules. Turning them on does not create a task now. |
 
 ## Common Automation Patterns
 
@@ -115,7 +119,7 @@ The device-aware available-power condition includes built-in hysteresis after re
 
 For a fixed time, choose **Settings > Schedules > New schedule > Mode**. Use **Set operating mode** in a Flow to switch modes immediately.
 
-Use **Prepare operating mode** when a Homey event should schedule a mode change with a ready-by time. For example, when you start your trip home, have **Home** ready by 18:00. The **Mode preparation** panel on **Smart tasks** shows the plan as soon as it applies. Each run replaces the previous Flow request, including any edits made in **Schedules**. You can also pause or delete the request there.
+Use **Prepare operating mode** when a Homey event should schedule a mode change with a ready-by time. For example, when you start your trip home, have **Home** ready by 18:00. The **Getting ready for** panel on **Smart tasks** (for example **Getting ready for Home**) shows the plan as soon as it applies. Each run replaces the previous Flow request, including any edits made in **Schedules**. You can also pause or delete the request there.
 
 ### Temperature changes from a Flow
 

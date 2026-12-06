@@ -28,7 +28,8 @@ For each local hour `h` (0-23), PELS works with:
 - `p`: managed device price flexibility (`0.30 = low`, `0.60 = medium`, `0.85 = high`)
 - `Umax[h]`: robust upper observed uncontrolled kWh envelope for local hour `h` (hourly quantile)
 - `Cmax[h]`: robust upper observed controlled kWh envelope for local hour `h` (hourly quantile)
-- `Umin[h]`: robust lower positive observed uncontrolled kWh envelope for local hour `h` (`0` means no minimum data)
+- `Up50[h]`, `Up75[h]`, `Up90[h]`: observed uncontrolled kWh quantiles for local hour `h`
+- `Umin[h]`: robust lower positive observed uncontrolled kWh envelope for local hour `h` (`0` means no minimum data; used only when quantiles are missing)
 - `Cmin[h]`: robust lower positive observed controlled kWh envelope for local hour `h` (`0` means no minimum data)
 - `m`: observed-peak margin ratio (current implementation: `0.20`)
 - `W`: observed-peak rolling window in days (current implementation: `30`)
@@ -236,30 +237,45 @@ Final bucket cap is the minimum of:
 `w` does not affect the cap. Managed-device usage is still available as flexible room above the
 floor even when `w = 0`.
 
-## 5b) Observed hourly minimum floors (split-budget safety)
+## 5b) Hourly floors (split-budget safety)
 
-Observed minima create an hour-aware floor that prevents planning below typical
-historical usage for each side. Floors use robust lower positive envelopes and
-the same margin ratio `m`, but apply
-in the opposite direction:
+Each hour gets a floor that keeps the plan from going below what the home
+typically uses in that hour. The floor has a background part and a managed part.
+
+The background part is a reserve taken from the hour's observed background kWh
+quantiles (`Up50[h]`, `Up75[h]`, `Up90[h]`). The quantile it reserves moves up
+when the hour is volatile, that is when p90 sits far above p50:
 
 ```text
-Ufloor[h] = max(0, Umin[h] * (1 - m))
-Cfloor[h] = max(0, Cmin[h] * (1 - m))
+uncertainty[h] = clamp(((Up90[h] - Up50[h]) / max(Up50[h], 0.25)) / 1.5, 0, 1)
+qLow           = 0.50 + 0.10 * r
+qHigh          = 0.75 + 0.10 * r
+q[h]           = qLow + (qHigh - qLow) * uncertainty[h]
+Ureserve[h]    = min(Up90[h], max(0.05, interpolate(Up50[h], Up75[h], Up90[h], q[h])))
 ```
 
-The floor always includes the background-usage minimum. The background-usage reserve mode controls how defensively this floor is reserved. Managed-device minimums are added with the fixed internal managed-load floor weight `w`:
+When p50 or p75 is missing for an hour, the background reserve falls back to
+the observed minimum with the margin ratio `m`:
 
 ```text
-floor[h] = Ufloor[h] + w * Cfloor[h]
+Ureserve[h] = max(0, Umin[h] * (1 - m))
+```
+
+The managed part uses the observed managed minimum with the same margin,
+weighted by the fixed internal managed-load floor weight `w`:
+
+```text
+Cfloor[h] = max(0, Cmin[h] * (1 - m))
+floor[h]  = Ureserve[h] + w * Cfloor[h]
 ```
 
 Important behavior:
 
 - Floors are enforced only while budget remains; if floors exceed remaining budget,
   all floors are scaled down proportionally to fit the budget.
-- Balanced background usage reserve keeps the background floor closer to the learned minimum.
-- Conservative background usage reserve raises the background floor toward the robust reserve envelope.
+- Balanced background usage reserve reserves around the hour's typical (median) background usage,
+  moving toward p75 in volatile hours.
+- Conservative background usage reserve reserves a higher quantile (0.60 to 0.85), never more than the hour's p90.
 - Managed service-floor influence stays fixed when changing background-usage reserve mode.
 - Managed load between the floor and cap remains flexible budget room.
 
