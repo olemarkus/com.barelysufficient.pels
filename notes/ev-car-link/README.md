@@ -480,6 +480,8 @@ is home and anything farther is away; a position of exactly 0, 0 is no fix. With
 hub's location, coordinates say nothing. Then an integration companion (the Tesla Location
 device) decides. Each capability keeps its newest report, dated per capability, and none
 ages out: a parked car's position does not change, so Homey keeps the date it arrived with.
+A live report that repeats the held value still moves its date forward, so a delayed full
+read that started earlier cannot roll the value back.
 
 **Ruling out.** A car that is away pairs with no charger here:
 
@@ -493,8 +495,11 @@ ages out: a parked car's position does not change, so Homey keeps the date it ar
   owner confirmed stands.
 
 **Ruling in.** When every other rule leaves a charger without a car (any refusal but
-`no_connected_car`, or a settled plug-in several cars could explain), it takes the one
-plugged-in car at home, with `source: 'location'`, when all of these hold:
+`no_connected_car`), it takes the one plugged-in car at home, with `source: 'location'`.
+A charger still plugged in with no car and no confirmation once its connection's window
+has closed is asked again on every pass, whatever became of its plug-in: ambiguous, set
+aside for another charger, expired, or found plugged in at start. A car that reports home
+late still links, and the timeout is still said once. It links when all of these hold:
 
 - every other plugged-in car not held by a final link at another plugged-in charger reports
   away; one whose location is unknown could be the car on this charger, so it blocks;

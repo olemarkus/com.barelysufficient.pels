@@ -2956,6 +2956,57 @@ describe('location evidence', () => {
     expect(h.of('ev_car_link_unmatched')).toHaveLength(2);
   });
 
+  it('links a car that reports home only after the charger window and its edges have expired', () => {
+    plugInEarlier(['car-1']);
+    chargerPlugsIn('charger-1');
+    expect(h.of('ev_car_link_unmatched')).toEqual([expect.objectContaining({ reason: 'not_enough_past_matches' })]);
+    const late = PLUG_IN + 4 * EV_CAR_LINK_COINCIDENCE_WINDOW_MS;
+    h.tick(late);
+    h.cap('car-1', 'pels_car_at_home', true, late + 1_000);
+
+    expect(links()).toEqual([['car-1', 'charger-1', 'location']]);
+    expect(h.snapshot.sessions['charger-1']).toMatchObject({ carId: 'car-1', sinceMs: PLUG_IN });
+    expect(h.of('ev_car_link_unmatched')).toHaveLength(1);
+  });
+
+  it('links the car at home to a plug-in whose only fitting car belongs to another charger', () => {
+    h.chargers = [
+      charger({ selectedCarIds: ['car-1'] }),
+      charger({ id: 'charger-2', name: 'Carport', selectedCarIds: ['car-2'] }),
+    ];
+    plugInEarlier(['car-1']);
+    h.cap('car-1', 'pels_car_at_home', true, 1_000);
+    h.car(carDevice({ id: 'car-2', state: 'plugged_out', socPct: 30 }), 1_000);
+    h.setCharger({ evChargingState: 'plugged_in' });
+    h.setCharger({ evChargingState: 'plugged_in' }, 'charger-2');
+    h.tick(PLUG_IN);
+    h.cap('car-2', 'ev_charging_state', 'plugged_in', PLUG_IN + 60_000);
+    h.tick(PLUG_IN + 2 * SETTLE_MS);
+    h.tick(PLUG_IN + 2 * SETTLE_MS + 60_000);
+
+    expect(h.of('ev_car_link_unmatched')).toEqual([expect.objectContaining({
+      chargerId: 'charger-1', reason: 'explained_at_another_charger',
+    })]);
+    expect(links()).toEqual(expect.arrayContaining([
+      ['car-2', 'charger-2', 'coincidence'], ['car-1', 'charger-1', 'location'],
+    ]));
+  });
+
+  it('withdraws a provisional link as away when its car reports away', () => {
+    seedCars(['car-1'], 0);
+    h.setCharger({ evChargingState: 'plugged_in_charging' });
+    h.tick(1_000);
+    h.cap('car-1', 'ev_charging_state', 'plugged_in_charging', 2_000);
+    expect(h.of('ev_car_link_provisional')).toHaveLength(1);
+    h.cap('car-1', 'pels_car_at_home', false, 3_000);
+
+    expect(h.of('ev_car_link_away_withdrawn')).toEqual([expect.objectContaining({
+      carId: 'car-1', chargerId: 'charger-1', source: 'coincidence',
+    })]);
+    expect(h.of('ev_car_link_provisional_withdrawn')).toEqual([]);
+    expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
+  });
+
   it('says every plugged-in car is away', () => {
     plugInEarlier(['car-1']);
     h.cap('car-1', 'pels_car_at_home', false, 1_000);

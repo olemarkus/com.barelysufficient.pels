@@ -168,8 +168,7 @@ export class EvCarLinkProducer {
         );
         this.location = new EvCarLinkLocationLinks({
             ...deps, cars: this.cars, activeLinks: this.activeLinks, chargerStates: this.lastChargerState,
-            commit: (...args) => this.commitLink(...args),
-            canOpenSession: (charger, sinceMs) => this.canOpenSession(charger, sinceMs),
+            commit: (...args) => this.commitLink(...args), canOpenSession: (...args) => this.canOpenSession(...args),
             clearSession: (chargerId) => this.clearSession(chargerId),
         });
     }
@@ -436,17 +435,19 @@ export class EvCarLinkProducer {
         // Remembered only when its evidence is about to go (`ambiguitiesToRemember`).
         this.edges.chargerEdges = rememberEvLinkAmbiguities(
             this.edges.chargerEdges, ambiguitiesToRemember(match.ambiguousBursts, nowMs, EDGE_RETENTION_MS));
+        this.location.withdrawAwayLinks();
         this.withdrawUnsupportedProvisionalLinks([...match.provisionalCoincidences, ...match.coincidences]);
         this.applyCoincidences(match.coincidences, chargers, nowMs);
         for (const pairing of match.provisionalCoincidences) this.openProvisionalLink(pairing, chargers);
         this.reportKeys.reportAmbiguities(match.ambiguities, chargers, this.deps.emit);
-        this.location.resolveAmbiguities(match.ambiguities, chargers);
         this.resolveUnexplainedSessions(match.unmatchedChargerEdges, chargers);
         this.reportSetAsideSessions(match.setAsideChargerEdges, chargers);
         // BEFORE cold start: a persisted session is direct evidence about this
         // charger, where the cold-start path only has vote history to guess from.
         this.resumePersistedSessions(chargers);
         this.resolveColdStartSessions(chargers, nowMs);
+        this.location.linkWaitingChargers(chargers, this.chargerConnectedAtMs, nowMs);
+        // Again for a session resumed on this pass.
         this.location.withdrawAwayLinks();
         // Only edges the matcher could not explain, and only after their window
         // has closed. Matching runs BEFORE the prune below, so an edge always gets
