@@ -68,6 +68,8 @@ describe('Overview refresh cadence', () => {
     });
     const { setHomeyClient } = await import('../src/ui/homey.ts');
     setHomeyClient(homey as never);
+    const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
+    await refreshHomeScope();
     // Booted: Overview's activation has loaded the device list.
     const { state } = await import('../src/ui/state.ts');
     state.devicesLoaded = true;
