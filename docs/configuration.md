@@ -172,12 +172,13 @@ Notes:
 - A Stiebel Eltron heat pump paired with the Stiebel Eltron Heat Pumps app appears in PELS as two devices: the heat pump itself, for room heating, and a second device with the same name followed by **hot water**, for the hot-water tank. Each has its own target temperature, so PELS can heat hot water in cheap hours, or lower it to stay under your limit, without touching the room temperature. Make the community registers visible on your ISG, then turn on **ISG supports community registers** in the heat pump's device settings, as the Stiebel app describes, so each device gets its own power reading. Without it neither device has a power reading, and PELS manages them for mode and price only.
 - **Built-in device control** lets PELS adjust a supported device, including compatible water heaters and supported EV chargers, without a current-control Flow. When an existing Flow already writes the same setting, PELS keeps that working setup and leaves built-in control off: PELS cannot stop a Flow, and the two would override each other. The switch cannot be turned on while that Flow exists, and if it was on, PELS pauses built-in control until the Flow is gone. **Setup & recommendations** offers an optional migration: disable only the Flow action that controls the device, select **Check again**, then turn on **Use built-in device control**. A Flow that only reads the device, turns it on and off, reports battery level, or adjusts an unrelated setting is not a built-in-control conflict. Battery reporting should remain only when no car is selected for that charger; otherwise PELS flags the ignored action separately.
 - Only managed devices appear in **Settings > Modes**. Only managed temperature devices with **Price** enabled appear in **Settings > Price-aware devices**.
-- PELS does not ask for a device's power. Under **Power**, the device page says where PELS gets it:
+- Under **Power**, the device page says where PELS gets the device's power:
   - **Measured by this device** or **Measured by** a metering socket, with the reading now.
   - **From Homey Energy**, the draw set in **Energy used when on** in Homey, with **Change in Homey**.
   - **No power reading**, with the ways to give the device one: choose a metering socket, set **Energy used when on** in Homey, or limit it as a last resort with a **Maximum power**. With **Power-limit control** off, nothing asks for setup: PELS leaves the device alone.
   - A figure from the **Set expected power usage** Flow card is not a reading. The page says **A Flow sets its expected power to**, with the figure. Change it in that Flow.
 - For a metered device, PELS learns the running draw from the reading. Until it has, the page says **PELS is learning this device's running power**. Stepped loads use their configured power per step. Last-resort relays use their **Maximum power**.
+- A device without on/off control that has a power reading, such as a metered thermostat, also shows **Power when running**. PELS sets that much aside before it lets the device run. Enter the device's full draw if PELS has not yet seen it run at full power, or clear the field to use what PELS measures. On/off devices do not show the field: their power comes from their reading, or they are limited as a last resort.
 - For EV current-control setup, see [Configure an EV Charger](/ev-charger).
 
 ### When the temperature changes outside PELS
@@ -362,7 +363,7 @@ If you turn off **Power-limit control** while PELS is holding the relay off, tur
 
 If the relay starts reporting its own power, PELS still turns back on a relay it switched off, then stops last-resort control for it. Its card says **Now measured. Use the reading under Power.** and its page says **Now measured. Use the reading to limit it like other devices.** Choose **Use the reading** to let PELS limit it like any other metered device.
 
-A figure entered in the **Power when running** field of earlier versions becomes the relay's **Maximum power** when PELS starts, if the relay has no power reading and **Power-limit control** is on. With **Power-limit control** off, the figure fills in **Maximum power** when you turn it on.
+A figure entered in **Power when running** in earlier versions becomes the relay's **Maximum power** when PELS starts, if the relay has no power reading and **Power-limit control** is on. With **Power-limit control** off, the figure fills in **Maximum power** when you turn it on.
 
 When you remove a device from Homey, PELS clears its setup.
 

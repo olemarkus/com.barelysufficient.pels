@@ -5,7 +5,7 @@ import type {
 } from '../../packages/contracts/src/types';
 import type { HomeyDeviceLike } from '../utils/types';
 import { getDebugEmitter } from '../logging/logger';
-import { resolveSettingsEnergyWatts } from './managerEnergy';
+import { isDevicePowerCapability, resolveSettingsEnergyWatts } from './managerEnergy';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
@@ -76,7 +76,11 @@ export function estimatePower(params: {
   const loadW = getLoadSettingWatts(device);
   const peak = learnedPeakForSource(state.lastKnownPowerKw[deviceId], deviceId, sourceDeviceId);
   const result: PowerEstimateResult = resolveExpectedPower({
-    override: readFlowOverride(state.expectedPowerKwOverrides, deviceId),
+    override: readExpectedPowerOverride(state.expectedPowerKwOverrides, deviceId, {
+      binaryControl: binaryCapabilityId !== undefined,
+      powerReading: device.capabilities.some(isDevicePowerCapability) || sourceDeviceId !== deviceId
+        || getHomeyEnergyEstimateWatts(device) !== null,
+    }),
     loadW,
     peakKw: resolveLearnedPeakKw(peak, now),
     energyEstimateW: getHomeyEnergyEstimateWatts(device),
@@ -101,18 +105,22 @@ export function estimatePower(params: {
 }
 
 /**
- * The Flow-set figure for a device. A figure typed in the settings UI is no
- * longer an input: PELS takes a device's power from its meter, a metering
- * socket or Homey Energy, and an unmetered relay's figure is its last-resort
- * maximum (`notes/device-power-sources.md`). The stored entries stay so a
- * downgrade reads them again, and the device owner converts the ones on
- * unmetered relays (`typedPowerFigureConversion.ts`).
+ * The expected-power figure set for a device. A Flow-set figure always counts.
+ * A figure typed in the settings UI ("Power when running") counts only for a
+ * device without on/off control that has a power reading: there it corrects
+ * the running power PELS learns from that reading. An on/off device takes its
+ * power from its reading, or is a last-resort relay with a Maximum power
+ * (`notes/device-power-sources.md`), so its typed figure is ignored. The stored
+ * entries stay, so a downgrade reads them again, and the device owner converts
+ * the ones on unmetered relays (`typedPowerFigureConversion.ts`).
  */
-function readFlowOverride(
+function readExpectedPowerOverride(
   overrides: DeviceExpectedPowerOverrides, deviceId: string,
+  device: { binaryControl: boolean; powerReading: boolean },
 ): { kw: number; ts: number } | undefined {
   const override = overrides[deviceId];
-  return override?.origin === 'flow' ? override : undefined;
+  if (override?.origin === 'flow') return override;
+  return override && !device.binaryControl && device.powerReading ? override : undefined;
 }
 
 /**

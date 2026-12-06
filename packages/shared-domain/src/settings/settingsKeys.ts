@@ -94,8 +94,9 @@ export const DEVICE_DRIVER_OVERRIDES = 'device_driver_overrides';
 export const DEVICE_CONTROL_PROFILES = 'device_control_profiles';
 export const DEVICE_TARGET_POWER_CONFIGS = 'device_target_power_configs';
 export const DEVICE_POWER_CONTROL_MODES = 'device_power_control_modes';
-// Expected-power figures: `Record<deviceId, { kw, ts, origin }>`. PELS plans only
-// with Flow-set ones (absent entry = PELS resolves the figure itself).
+// Expected-power figures: `Record<deviceId, { kw, ts, origin }>`. A Flow-set one
+// always counts; a typed one only for a device without on/off control that has
+// a power reading (absent entry = PELS resolves the figure itself).
 export const DEVICE_EXPECTED_POWER_OVERRIDES = 'device_expected_power_overrides';
 // Smart tasks: one key per device (`deferred_objective.<deviceId>`), each
 // holding one `DeferredObjectiveSettingsEntry`. Owned by

@@ -123,9 +123,9 @@ export type UiState = {
   deviceTargetPowerConfigs: DeviceTargetPowerConfigs;
   devicePowerControlModes: DevicePowerControlModes;
   devicePowerControlModesLoaded: boolean;
-  // Stored expected-power figures, as persisted (kW). PELS plans only with
-  // Flow-set ones; a figure typed in the retired "Power when running" field
-  // prefills a last-resort maximum (devicePowerSetup.ts).
+  // Stored expected-power figures, as persisted (kW). The "Power when running"
+  // field writes them for a device without on/off control that has a power
+  // reading; on a relay without a reading one prefills a last-resort maximum.
   deviceExpectedPowerOverrides: DeviceExpectedPowerOverrides;
   modeAliases: Record<string, string>;
   shedBehaviors: Record<string, ConfiguredShedBehavior>;

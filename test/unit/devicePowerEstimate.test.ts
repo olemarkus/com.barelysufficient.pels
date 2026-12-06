@@ -322,18 +322,35 @@ describe('estimatePower', () => {
     expect(result.expectedPowerKw).toBeCloseTo(2.4, 6);
   });
 
-  it('rung 1 — a figure typed in the settings UI is no input', () => {
-    // PELS takes a device's power from its meter or Homey Energy; a typed figure
-    // stays stored for a downgrade and is skipped here (notes/device-power-sources.md).
+  it('rung 1 — a typed figure corrects a metered device without on/off control', () => {
+    // A thermostat with its own meter: the owner's running power outranks the learned peak.
     const state = buildState();
     state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
-    const result = estimatePower({
-      device: buildDevice(900), deviceId: 'dev-1', deviceLabel: 'Device 1',
-      now: Date.now(), state,
-    });
-    expect(result.expectedPowerSource).toBe('load-setting');
-    expect(result.expectedPowerKw).toBeCloseTo(0.9, 6);
+    state.lastKnownPowerKw['dev-1'] = { kw: 1.1, observedAtMs: Date.now() };
+    const metered = { ...buildDevice(), capabilities: ['target_temperature', 'measure_temperature', 'measure_power'] };
+    const result = estimatePower({ device: metered, deviceId: 'dev-1', deviceLabel: 'Device 1', now: Date.now(), state });
+    expect(result.expectedPowerSource).toBe('manual');
+    expect(result.expectedPowerKw).toBeCloseTo(2.4, 6);
   });
+
+  it('rung 1 — a typed figure is no input on an unmetered device or one with on/off control', () => {
+    // An on/off device takes its power from its reading or is a last-resort relay;
+    // a device with no reading has nothing to correct (notes/device-power-sources.md).
+    const state = buildState();
+    state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
+    const unmetered = estimatePower({
+      device: buildDevice(900), deviceId: 'dev-1', deviceLabel: 'Device 1', now: Date.now(), state,
+    });
+    expect(unmetered.expectedPowerSource).toBe('load-setting');
+    expect(unmetered.expectedPowerKw).toBeCloseTo(0.9, 6);
+    state.expectedPowerKwOverrides['dev-socket-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
+    const binary = estimatePower({
+      device: { ...buildSocketDevice({ settings: { load: 900 } }), capabilities: ['onoff', 'measure_power'] },
+      deviceId: 'dev-socket-1', deviceLabel: 'Socket 1', binaryCapabilityId: 'onoff', now: Date.now(), state,
+    });
+    expect(binary.expectedPowerSource).toBe('load-setting');
+  });
+
 
   it('rung 1 — a junk override falls through instead of resolving', () => {
     // Every rung is finiteness-and-positivity gated, so the contract's promise
