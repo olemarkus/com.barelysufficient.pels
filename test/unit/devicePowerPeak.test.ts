@@ -12,6 +12,7 @@ import {
   recordPeakReading,
   resolvePeakLevelKw,
   resolveLearnedPeakKw,
+  resolveWitnessedPeakKw,
 } from '../../lib/device/devicePowerPeak';
 
 const NOW = Date.UTC(2026, 7, 9, 12, 0, 0);
@@ -303,5 +304,26 @@ describe('recordPeakReading with observation times', () => {
     const live = recordPeakReading(undefined, 2, 5_000);
     expect(recordPeakReading(live, 2, 1_000)).toBe(live);
     expect(recordPeakReading(live, 3, 6_000)).toEqual({ lastKw: 3, samplesKw: [2, 3], lastObservedAtMs: 6_000 });
+  });
+});
+
+describe('resolveWitnessedPeakKw', () => {
+  it('takes the device reading when the home meter fell within 15 % of it', () => {
+    expect(resolveWitnessedPeakKw(11, 11.05)).toBe(11);
+    expect(resolveWitnessedPeakKw(11, 9.4)).toBe(11);
+    expect(resolveWitnessedPeakKw(11, 12.6)).toBe(11);
+  });
+
+  it('answers null when the fall disagrees, as when other load moved in the same minute', () => {
+    expect(resolveWitnessedPeakKw(11, 9)).toBeNull();
+    expect(resolveWitnessedPeakKw(11, 13)).toBeNull();
+    expect(resolveWitnessedPeakKw(11, -0.5)).toBeNull();
+  });
+
+  it('answers null without a credible device reading', () => {
+    expect(resolveWitnessedPeakKw(undefined, 2)).toBeNull();
+    expect(resolveWitnessedPeakKw(0.001, 0.001)).toBeNull();
+    expect(resolveWitnessedPeakKw(Number.NaN, 2)).toBeNull();
+    expect(resolveWitnessedPeakKw(2, Number.NaN)).toBeNull();
   });
 });

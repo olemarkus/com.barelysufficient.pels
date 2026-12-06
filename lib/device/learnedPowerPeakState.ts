@@ -1,7 +1,9 @@
 import {
   adoptPersistedLearnedPeaks,
   learnedPeakForSource,
+  nextLearnedPeak,
   pruneExpiredLearnedPeaks,
+  resolveWitnessedPeakKw,
   resolveLearnedPeakKw,
   type LearnedPeak,
   type LearnedPeaksByDeviceId,
@@ -12,6 +14,7 @@ import type { TimerRegistry } from '../utils/timerRegistry';
 import { scheduleLegacyImportRetry } from '../store/legacySettingsImport';
 import type { LearnedPowerPeakStore } from './learnedPowerPeakStore';
 import type { DeviceControlSettings } from './deviceControlSettings';
+import type { SoleSwitchOffFall } from '../ports/soleSwitchOffFalls';
 
 /** Registry name for the minute retry of an owed legacy import or the read after it. */
 const CATCH_UP_TIMER = 'learnedPeakLegacyImportRetry';
@@ -25,6 +28,8 @@ export type LearnedPowerPeakState = {
   /** Write the learned peaks through to the store. */
   persist: () => void;
   saveFromHistory: (deviceId: string, peak: MeterHistoryPeak) => SaveHistoryPeakOutcome;
+  /** Learn the device's reading at a lone switch-off the home meter's fall agrees with (`resolveWitnessedPeakKw`). */
+  learnFromWitnessedSwitchOff: (fall: SoleSwitchOffFall, sourceDeviceId: string) => void;
 };
 
 /**
@@ -171,8 +176,26 @@ export function createLearnedPowerPeakState(params: {
     }
   };
 
+  const learnFromWitnessedSwitchOff = (fall: SoleSwitchOffFall, sourceDeviceId: string): void => {
+    const witnessedKw = resolveWitnessedPeakKw(fall.deviceDrawBeforeKw, fall.fallKw);
+    if (witnessedKw === null) return;
+    const peaks = getPeaks();
+    const held = learnedPeakForSource(peaks[fall.deviceId], fall.deviceId, sourceDeviceId);
+    const next = nextLearnedPeak(held, witnessedKw, Date.now());
+    if (!next) return;
+    // eslint-disable-next-line functional/immutable-data -- The transport shares this record by reference.
+    peaks[fall.deviceId] = { ...next, sourceDeviceId };
+    getStructuredLogger().info({
+      event: 'power_estimate_peak_witnessed', deviceId: fall.deviceId, peakKw: witnessedKw, fallKw: fall.fallKw,
+      previousPeakKw: held?.kw ?? 0,
+    });
+    writeOwed = true;
+    catchUp();
+  };
+
   return {
     saveFromHistory,
+    learnFromWitnessedSwitchOff,
     /** The legacy import is settled first, so the boot read sees what it brought. */
     load: catchUp,
 

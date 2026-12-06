@@ -238,6 +238,27 @@ describe('learned power peak persistence', () => {
     expect(repository.read()).toEqual({ heater: { kw: 2, observedAtMs: NOW } });
   });
 
+  it('learns a lone switch-off at once when the home meter fell by about the device reading', () => {
+    const state = buildState();
+    state.load();
+
+    state.learnFromWitnessedSwitchOff({ deviceId: 'charger', decidedAtMs: NOW, fallKw: 10.6, deviceDrawBeforeKw: 11 }, 'charger');
+
+    expect(peaks.charger).toEqual({ kw: 11, observedAtMs: NOW, sourceDeviceId: 'charger' });
+    expect(repository.read()).toMatchObject({ charger: { kw: 11, observedAtMs: NOW } });
+  });
+
+  it('leaves the reading to the ranking when the fall disagrees with it, or the device has none', () => {
+    const state = buildState();
+    state.load();
+
+    state.learnFromWitnessedSwitchOff({ deviceId: 'charger', decidedAtMs: NOW, fallKw: 4, deviceDrawBeforeKw: 11 }, 'charger');
+    state.learnFromWitnessedSwitchOff({ deviceId: 'heater', decidedAtMs: NOW, fallKw: 2 }, 'heater');
+
+    expect(peaks).toEqual({});
+    expect(repository.read()).toEqual({});
+  });
+
   it('rewrites only the device whose peak moved', () => {
     const state = buildState();
     state.load();

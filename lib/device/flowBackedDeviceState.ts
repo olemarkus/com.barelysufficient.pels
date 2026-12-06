@@ -37,6 +37,7 @@ import type { TimerRegistry } from '../utils/timerRegistry';
 import type { Logger as PinoLogger } from '../logging/logger';
 import type { DeviceTransport } from './deviceTransport';
 import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
+import type { SoleSwitchOffFallRecording } from '../ports/soleSwitchOffFalls';
 import type { DevicePersistencePort } from './devicePersistencePort';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import type { FlowBackedRefreshTrigger } from './flowBackedRefreshTrigger';
@@ -144,6 +145,18 @@ export class FlowBackedDeviceState {
   readonly powerFigureChecks: PowerFigureChecks;
 
   /**
+   * Every home's plan builder hands its lone switch-offs here: the power
+   * figure check keeps them, and a device reading the fall agrees with becomes
+   * that device's learned peak at once.
+   */
+  readonly soleSwitchOffFalls: SoleSwitchOffFallRecording = {
+    recordSoleSwitchOffFall: (fall) => {
+      this.powerFigureChecks.recordSoleSwitchOffFall(fall);
+      this.learnedPowerPeakState.learnFromWitnessedSwitchOff(fall, this.readPowerSourceDeviceId(fall.deviceId));
+    },
+  };
+
+  /**
    * How long each device's lone switch-ons and switch-offs take to show on the
    * home meter: every device write and Main's readings are reported here, and
    * the diagnostics report reads it (`meterResponseTimings.ts`). Capture only.
@@ -177,6 +190,11 @@ export class FlowBackedDeviceState {
   /** Every device a Flow card has reported a capability for. */
   getFlowReportedDeviceIds(): string[] {
     return getFlowReportedDeviceIds(this.deps.getFlowReportedCapabilities());
+  }
+
+  /** Where a device's power reading comes from: its assigned socket, or the device itself. */
+  private readPowerSourceDeviceId(deviceId: string): string {
+    return this.deps.getDeviceManager()?.getSnapshotByDeviceId(deviceId)?.externalPowerSocket?.id ?? deviceId;
   }
 
   readPowerHistorySource(deviceId: string): string | undefined {

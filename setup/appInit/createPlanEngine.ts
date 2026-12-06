@@ -165,7 +165,7 @@ export function createPlanEngineComposition(
     getPowerTracker: scope.getPowerTracker,
     getDailyBudgetSnapshot: scope.getDailyBudgetSnapshot,
     getShedBehavior,
-    soleSwitchOffFalls: ctx.flowBacked.powerFigureChecks,
+    soleSwitchOffFalls: ctx.flowBacked.soleSwitchOffFalls,
     drawEvidence: ctx.observer,
     deviceDiagnostics,
     structuredLog,
