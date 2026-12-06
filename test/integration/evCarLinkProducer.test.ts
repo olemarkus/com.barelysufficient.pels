@@ -3008,6 +3008,7 @@ describe('location evidence', () => {
   it('links a car that plugs in with the charger even when its app places it away', () => {
     // A car app's home need not be this Homey's: a cabin, a shared garage or a
     // hub pinned at the street. Location only ever adds a link.
+    h.home = HOME;
     seedCars(['car-1'], 0);
     placeAt('car-1', ABOUT_150_M_FROM_HOME_LATITUDE, 500);
     h.setCharger({ evChargingState: 'plugged_in_charging' });
