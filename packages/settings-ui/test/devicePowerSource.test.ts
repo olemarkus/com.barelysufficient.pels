@@ -31,6 +31,14 @@ describe('device power source', () => {
       .toEqual({ line: 'Measured by Plug, now 900 W', hint: null, homeyLink: null });
   });
 
+  it('names the reading of a device with no setup entry, such as a charger, by where it comes from', () => {
+    const charger = { powerCapable: true, measuredPowerKw: 7.2, expectedPowerSource: 'measured-peak' as const };
+    expect(text({ ...charger, capabilities: ['measure_power', 'evcharger_charging'] }, undefined).line)
+      .toBe(`Measured by this device, now ${(7200).toLocaleString()} W`);
+    expect(text({ ...charger, capabilities: ['evcharger_charging'] }, undefined).line)
+      .toBe(`From Homey Energy, now ${(7200).toLocaleString()} W`);
+  });
+
   it('names Homey Energy and a Flow figure as theirs', () => {
     expect(text({ expectedPowerSource: 'homey-energy' }, entry({ homeyEnergyW: 2000 }))).toEqual({
       line: `From Homey Energy: ${(2000).toLocaleString()} W when on`, hint: null, homeyLink: 'Change in Homey',

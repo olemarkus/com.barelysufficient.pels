@@ -11,7 +11,7 @@ import { trackSetupSave } from './setupJourneyState.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { createSelectOption } from './materialSelectOption.ts';
 import type { MaterialSelectOptionElement } from './components.ts';
-import { persistDeviceSetup, persistPowerLimitControlOff, type SetupDraft } from './devicePowerSetupWrites.ts';
+import { persistDeviceSetup, persistPowerLimitControl, type SetupDraft } from './devicePowerSetupWrites.ts';
 import { applyManagedOptInLimit } from './deviceDetail/managedOptInLimit.ts';
 import {
   canEnableLastResort, isNowMeasured, LAST_RESORT_SENTENCE, offersLastResort, syncLastResort, typedPowerFigure,
@@ -192,28 +192,29 @@ class DevicePowerSetupForm {
   private reviewing = false;
   private status = '';
   private readonly historyImport;
+  /** A device page's last-resort switch, the Power-limit control of a device without a power reading. */
+  private readonly powerLimitSwitch: boolean;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly fields: SetupFields,
     private readonly guided?: GuidedControls,
   ) {
+    this.powerLimitSwitch = !guided && !fields.source && !fields.binary && fields.lastResort !== undefined;
     const { source, binary, lastResort, save } = fields;
     this.historyImport = mountDevicePowerHistoryImport(container, () => refreshDeviceSetup());
     if (source) source.select.onchange = () => this.edit();
     if (binary) binary.select.onchange = () => this.edit();
-    // A device page's last-resort switch is its Power-limit control, and saves as it changes.
-    const saveAsChanged = !guided && !source && !binary;
     if (lastResort) {
       lastResort.toggle.onchange = () => {
         this.edit();
-        if (saveAsChanged) void this.submit();
+        if (this.powerLimitSwitch) void this.switchPowerLimitControl(lastResort.toggle.selected);
       };
       lastResort.maximum.oninput = () => this.edit();
-      if (saveAsChanged) lastResort.maximum.addEventListener('change', () => { void this.submit(); });
+      if (this.powerLimitSwitch) lastResort.maximum.addEventListener('change', () => { void this.submit(); });
       lastResort.nowMeasuredAction.onclick = () => { void this.switchToMeasured(); };
     }
-    if (saveAsChanged) save.hidden = true;
+    if (this.powerLimitSwitch) save.hidden = true;
     save.onclick = () => {
       if (this.guided && !this.reviewing) {
         this.reviewing = true;
@@ -257,10 +258,19 @@ class DevicePowerSetupForm {
     void this.guided.dialog.show();
   }
 
-  /** The saved setup as this form shows it; a device page also shows Power-limit control that awaits a maximum. */
+  /** The saved setup as this form shows it; the Power-limit switch also shows control that awaits a maximum. */
   private accepted(entry: DevicePowerSetupEntry | undefined): SetupDraft {
     const draft = acceptedDraft(entry);
-    return this.guided ? draft : withPowerLimitIntent(entry, draft);
+    return this.powerLimitSwitch ? withPowerLimitIntent(entry, draft) : draft;
+  }
+
+  /** Power-limit control on is saved at once, so it holds until a valid maximum adds the grant; off removes both. */
+  private async switchPowerLimitControl(on: boolean): Promise<void> {
+    const id = this.selectedId;
+    const controlSaved = !on || state.controllableMap[id] === true || await persistPowerLimitControl(id, true);
+    if (!controlSaved) this.clearDraft();
+    if (controlSaved && !this.fields.save.disabled) await this.submit();
+    else await refreshDeviceSetup();
   }
 
   private updateSave(): void {
@@ -456,10 +466,10 @@ class DevicePowerSetupForm {
   private async save(entry: DevicePowerSetupEntry, current: SetupDraft): Promise<void> {
     const maximum = !current.source && current.lastResort ? Number(current.maximum) : undefined;
     const submitted = { ...current, lastResort: maximum !== undefined, maximum: maximum?.toString() ?? '' };
-    // On a device page this switch is the device's Power-limit control: off turns that setting off too.
+    // The Power-limit switch turned off turns that setting off too; other forms leave it alone.
     const saved = await persistDeviceSetup(entries, entry, submitted)
-      && (this.guided !== undefined || submitted.lastResort || state.controllableMap[entry.id] !== true
-        || await persistPowerLimitControlOff(entry.id));
+      && (!this.powerLimitSwitch || submitted.lastResort || state.controllableMap[entry.id] !== true
+        || await persistPowerLimitControl(entry.id, false));
     if (saved) {
       this.draft = submitted;
       this.awaitingReadback = true;
