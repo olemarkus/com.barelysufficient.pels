@@ -2,6 +2,8 @@ import { updateInverterObservation } from './solarInverterObservation';
 /** Reconciles pushed capability values into transport state and observer events. */
 import { formatBinaryState, formatTargetValue } from './managerRealtimeSupport';
 import { applyFreshnessOnlyCapabilityUpdate } from './managerFreshness';
+import { isHomeBatterySnapshot } from './homeBatteryObservation';
+import { updateLastKnownPower } from '../managerRuntime';
 import {
   didMeasurePowerBecomeSignificantlyPositive,
 } from './managerRealtimeHandlers';
@@ -82,6 +84,33 @@ function applyBinaryCapabilityUpdate(
 }
 /* eslint-enable functional/immutable-data */
 
+/**
+ * A device's own `measure_power` report is a peak reading, as the same value in a
+ * full read is. A device PELS turns off within one poll interval, such as a
+ * start/stop charger larger than the house's headroom, is otherwise never read
+ * while it runs and keeps the default expectation however often it overshoots.
+ * The learner's own ranking keeps one corrupt report from becoming the peak.
+ * A device metered by a socket learns from that socket's reads, and a home
+ * battery's signed reading is no draw to learn.
+ */
+function learnPeakFromRealtimePower(
+    ingest: RealtimeIngestService,
+    snapshot: TransportDeviceSnapshot,
+    measuredKw: unknown,
+): void {
+    if (typeof measuredKw !== 'number' || snapshot.externalPowerSocket || isHomeBatterySnapshot(snapshot)) return;
+    const { powerState } = ingest.reader;
+    updateLastKnownPower({
+        state: powerState,
+        deviceId: snapshot.id,
+        sourceDeviceId: snapshot.id,
+        measuredKw,
+        deviceLabel: snapshot.name,
+        nowMs: Date.now(),
+        onPeakChanged: powerState.onLearnedPeakChanged,
+    });
+}
+
 function handleFreshnessOnlyCapabilityUpdate(
     ingest: RealtimeIngestService,
     snapshot: TransportDeviceSnapshot,
@@ -93,6 +122,7 @@ function handleFreshnessOnlyCapabilityUpdate(
         ? snapshot.measuredPowerKw
         : undefined;
     const result = applyFreshnessOnlyCapabilityUpdate(snapshot, capabilityId, value);
+    if (capabilityId === 'measure_power') learnPeakFromRealtimePower(ingest, snapshot, result.normalizedValue);
     if (handleTemperatureFreshnessOutcome(ingest, snapshot, capabilityId, result)) return;
     const reconcileChange = result.reconcileChange;
     if (!result.changed) {
