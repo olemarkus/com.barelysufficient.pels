@@ -9,6 +9,7 @@ import {
 import type { PlanRebuildThrottle } from '../lib/plan/rebuildScheduler/throttle';
 import { requireLastTotalPowerKw, resolveMeterEvidenceAtMs } from '../lib/power/lastTotalPower';
 import { withHeadroomCurrentOn } from '../lib/plan/planHeadroomSupport';
+import { samplePriceOnlyDeviceProfiles } from '../lib/objectives/deviceProfileSampling';
 import { updateObjectiveProfilesFromSnapshot } from '../lib/objectives/profiles';
 import { resolveObjectiveSampleDevices } from '../lib/objectives/samples';
 import { buildPublishedPlanCapacityStateSummary } from '../lib/plan/planLogging';
@@ -17,7 +18,6 @@ import { feedPhaseLearning, feedPhasePeaks } from '../lib/power/phaseFeeds';
 import { addPerfDuration, incPerfCounter } from '../lib/utils/perfCounters';
 import type { PreparedReconcileFence } from '../lib/power/preparedReconcileFence';
 import type { SampleIngestQueue, StableSampleRevision } from '../lib/power/sampleIngestQueue';
-import { hasObservedMeasuredPower } from '../packages/shared-domain/src/measuredPowerObservedState';
 import type { PowerTrackerState } from '../packages/contracts/src/powerTrackerTypes';
 import type { DeviceSurfaces } from '../packages/contracts/src/deviceSurfaces';
 import type { PowerSampleAdmission } from '../lib/app/appContext';
@@ -259,15 +259,7 @@ export class PowerSamplePipeline {
 
   /** Learn from devices with a real reading, without introducing a house-meter sample. */
   samplePriceOnlyDevices(nowMs: number): PowerTrackerState | undefined {
-    const state = this.deps.getPowerTracker();
-    const devices = this.deps.getDeviceSurfaces().flatMap(device => {
-      const drawCoveredSinceMs = this.deps.getDeviceDrawCoveredSince?.(device.id);
-      return hasObservedMeasuredPower(device) && drawCoveredSinceMs !== undefined
-        ? [{ ...device, currentDrawKw: device.measuredPowerKw, drawCoveredSinceMs }] : [];
-    });
-    const samples = resolveObjectiveSampleDevices(devices, this.deps.getThermalDirection);
-    const next = updateObjectiveProfilesFromSnapshot(state, samples, nowMs, this.deps.getOutdoorTemperatureC?.());
-    return next !== state ? next : undefined;
+    return samplePriceOnlyDeviceProfiles(this.deps, nowMs);
   }
 
   async recordPowerSample(

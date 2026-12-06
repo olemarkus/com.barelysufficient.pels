@@ -1,4 +1,4 @@
-import { assertDeviceWriteCurrent } from '../../ports/deviceWriteAuthority';
+import { assertDeviceWriteCurrent } from '../../utils/deviceWriteFence';
 
 /** How long a stepped-load Flow trigger has to be accepted before PELS reads it as unacknowledged. */
 export const FLOW_TRIGGER_ACCEPTANCE_TIMEOUT_MS = 10_000;

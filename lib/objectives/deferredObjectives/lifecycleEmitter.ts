@@ -145,7 +145,7 @@ export class DeferredObjectiveLifecycleEmitter {
     const lane = { kind: 'scheduled' as const, turns: this.planningTurns };
     const snapshot = buildTaskEvaluationSnapshot(
       source, nowMs, this.deps.getDevices(), settings,
-      operating?.mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), lane,
+      operating?.mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), lane, operating,
     );
     const { activePlans } = snapshot;
     this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs);

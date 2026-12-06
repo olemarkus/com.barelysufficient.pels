@@ -1,3 +1,4 @@
+import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { NO_CHARGING_PHASE_OWNER } from '../../lib/ports/chargingPhases';
 import { PhaseFootprintLearner } from '../../lib/phaseFootprint/phaseFootprintLearner';
 import { createChargingFlowWritesStore } from '../../lib/flowApi/acceptedFlowConflictStore';
@@ -549,6 +550,8 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       getCombinedHourlyPrices: vi.fn(() => []),
     }),
     planService: {
+      getOperatingMode: () => readHomeOperatingMode(context.homey.settings),
+      isOperatingModeDecisionSuperseded: () => false,
       readChargingPhaseEnvelopes: () => new Map(),
       readChargingPhaseExecutionGate: () => NO_CHARGING_PHASE_OWNER,
       rebuildPlanFromCache: vi.fn(async () => undefined),

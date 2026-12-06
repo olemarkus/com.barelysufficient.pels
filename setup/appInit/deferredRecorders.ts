@@ -15,10 +15,12 @@ import { resolveSmartTaskHomeScope } from './smartTaskHomeScope';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/deferredObjectiveValues';
 import { normalizeError } from '../../lib/utils/errorUtils';
-import { readMainDecisionMode } from '../../lib/app/mainControlMode';
 import type { AppContext } from '../../lib/app/appContext';
 import { createPlanHistoryStoreForApp } from './planHistoryStore';
-import { requireDeviceManager, requirePlanService, requirePriceCoordinator } from './contextGuards';
+import { coversTaskDeliveryInterval } from '../../lib/objectives/deferredObjectives/taskOperatingMode';
+import {
+  getMainDecisionMode, requireDeviceManager, requirePlanService, requirePriceCoordinator,
+} from './contextGuards';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { createEnergyDeliveryStore } from '../../lib/objectives/deferredObjectives/energyDeliveryStore';
 import {
@@ -91,11 +93,9 @@ export function createDeferredObjectivePlanHistoryRecorder(
     getDeviceConstraint: (deviceId) => requireDeviceManager(ctx).getTaskDeliveryConstraint(deviceId),
     getDeliveryControl: (deviceId) => requirePlanService(ctx).getTaskDeliveryControl(deviceId),
     isLiveMeasuredDraw: (deviceId) => ctx.observer.isLiveMeasuredDraw(deviceId),
-    coversDeliveryInterval: (deviceId, sinceMs) => {
-      const operating = readMainDecisionMode(ctx.homey.settings);
-      if (operating?.mode === 'metered') return true;
-      return operating?.mode === 'price_only' && hasTaskDrawCoverage(ctx, deviceId, sinceMs);
-    },
+    coversDeliveryInterval: (deviceId, sinceMs) => coversTaskDeliveryInterval(
+      getMainDecisionMode(ctx), ctx.observer, deviceId, sinceMs, 'history',
+    ),
     getLiveDrawAt: (deviceId, atMs) => ctx.observer.getLiveDrawAt(deviceId, atMs),
   });
   runStartupBackfill(ctx, recorder);
@@ -181,17 +181,10 @@ function backfillOfflineWindow(
 export function createDeferredObjectiveEnergyDelivery(ctx: AppContext): EnergyTaskDeliveryTracker {
   return new EnergyTaskDeliveryTracker(
     createEnergyDeliveryStore(ctx.getUserdataDatabase()),
-    (deviceId, sinceMs) => {
-      const operating = readMainDecisionMode(ctx.homey.settings);
-      if (operating?.mode === 'metered') return ctx.observer.isLiveMeasuredDraw(deviceId);
-      return operating?.mode === 'price_only' && hasTaskDrawCoverage(ctx, deviceId, sinceMs);
-    },
+    (deviceId, sinceMs) => coversTaskDeliveryInterval(
+      getMainDecisionMode(ctx), ctx.observer, deviceId, sinceMs, 'energy',
+    ),
   );
-}
-
-function hasTaskDrawCoverage(ctx: AppContext, deviceId: string, sinceMs: number): boolean {
-  const coveredSince = ctx.observer.getDeviceDrawCoveredSince(deviceId);
-  return coveredSince !== undefined && coveredSince <= sinceMs;
 }
 
 /** Persist whatever the smart-task stores hold unwritten, before shutdown. */

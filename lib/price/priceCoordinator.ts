@@ -1,3 +1,4 @@
+import { tariffPowerTracker, type PowerTrackerReadout } from './priceServiceNorgespris';
 import type { NorwayCapacityTariffRead } from '../../packages/contracts/src/norwayCapacityTariff';
 /**
  * Orchestrates refresh and rotation of the combined-prices store and notifies
@@ -92,7 +93,8 @@ export type PriceCoordinatorDeps = {
   priceDataStore: PriceDataStore;
   getTimeZone: () => string;
   /** The Main home's live power tracker, for the Norgespris usage estimates. */
-  getPowerTracker: () => import('./priceServiceNorgespris').TariffPowerRead;
+  getPowerTracker: () => PowerTrackerReadout;
+  usesHouseholdMeter: () => boolean;
   /**
    * Reads Homey's own Web API, for the owner's price formula and Homey
    * Energy's day-ahead prices (see `PriceService`); supplied by the wiring
@@ -175,7 +177,7 @@ export class PriceCoordinator {
       deps.getTimeZone,
       createHomeyEnergyWebApi(deps.homeyWebApiGet),
       deps.priceDataStore,
-      deps.getPowerTracker,
+      () => tariffPowerTracker(deps.usesHouseholdMeter(), deps.getPowerTracker()),
       deps.homeyWebApiGet,
     );
     if (deps.flow) {

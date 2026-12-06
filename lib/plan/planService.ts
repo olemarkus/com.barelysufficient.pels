@@ -1,4 +1,4 @@
-import { acceptsOperatingModeTrigger, readMeteredHandoff } from './planOperatingMode';
+import { acceptsOperatingModeTrigger, needsPriceClockRebuild, readMeteredHandoff } from './planOperatingMode';
 import { resolveTaskDeliveryControl } from './taskDeliveryControl';
 import type { TaskDeliveryControl } from '../../packages/contracts/src/taskDelivery';
 import { addPerfDuration, incPerfCounter } from '../utils/perfCounters';
@@ -46,8 +46,8 @@ import type { OverviewDecisionFacts } from './deviceOverviewLog';
 import { performPlanRebuild, type PlanRebuildHost } from './planServiceRebuild';
 import { MAIN_HOME_ID } from '../utils/settingsKeys';
 import {
-  currentHomeOperatingMode, withHomeOperatingMode, withoutHomeOperatingMode,
-} from '../ports/mainControlDecision';
+  isOperatingModeDecisionSuperseded, currentHomeOperatingMode, withHomeOperatingMode, withoutHomeOperatingMode,
+} from './operatingModeDecisionScope';
 import type { HomeOperatingModeState } from '../../packages/contracts/src/homeOperatingMode';
 import type { PlanRebuildRequestOptions, PlanRebuildTrigger } from './planRebuildTrigger';
 import type { PlanServiceDeps } from './planServiceDeps';
@@ -555,23 +555,24 @@ export class PlanService {
     );
   }
 
-  onPriceTaskClock(hasTasks: boolean): void {
-    const last = this.getLatestPlanSnapshot();
-    const controls = last?.devices.some(device => device.priceOnlyControl !== undefined || device.isBatteryOrSolar);
-    const releases = last && (last.storageReleases.length
-      + last.inverterDecisions.length + last.chargingPhaseDecisions.length);
-    if (hasTasks || last?.meta.operatingMode !== 'price_only' || controls || releases) {
-      void this.rebuildPlanFromCache('price_task_clock');
-    }
-  }
-
   getOperatingMode(): HomeOperatingModeState | null {
     return currentHomeOperatingMode() ?? this.deps.readOperatingMode();
   }
 
-  withOperatingModeDecision(operation: (mode: HomeOperatingModeState) => void): void {
+  isOperatingModeDecisionSuperseded(): boolean {
+    return isOperatingModeDecisionSuperseded(this.deps.readOperatingMode);
+  }
+
+  runTaskLifecycleTick(emitter: { tick(nowMs: number): boolean }, nowMs: number): void {
     const mode = this.deps.readOperatingMode();
-    if (mode) withHomeOperatingMode(mode, () => operation(mode));
+    if (!mode) return;
+    withHomeOperatingMode(mode, () => {
+      if (mode.mode === 'price_only') this.deps.samplePriceOnlyDevices?.(nowMs);
+      const hasTasks = emitter.tick(nowMs);
+      if (mode.mode === 'price_only' && needsPriceClockRebuild(this.getLatestPlanSnapshot(), hasTasks)) {
+        void this.rebuildPlanFromCache('price_task_clock');
+      }
+    });
   }
 
   isPriceOnlyControl(): boolean {

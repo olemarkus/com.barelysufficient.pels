@@ -1,4 +1,4 @@
-import { currentHomeOperatingMode } from '../ports/mainControlDecision';
+import { currentHomeOperatingMode } from './operatingModeDecisionScope';
 import type { ChargingInstallationPlan } from './chargingInstallationPlan';
 import type { PlanInputDevice } from './planTypes';
 import type {
@@ -40,11 +40,10 @@ function taskHolds(decoration: DeferredDecorationBundle): SheddingPlan {
 /** Price plans own a thermostat target or the current task's device. They spend no household headroom. */
 export function buildPriceOnlyPlan(
   devices: PlanInputDevice[], deps: PlanBuilderDeps, state: PlanEngineState,
-  prepare: (input: DeferredDecorationInput) => ChargingInstallationPlan,
+  prepare: (input: DeferredDecorationInput) => ChargingInstallationPlan, nowTs: number,
 ): DevicePlan | null {
   const operating = currentHomeOperatingMode();
   if (operating?.mode !== 'price_only') return null;
-  const nowTs = Date.now();
   const installations = prepare({
     devices: devices.map(({ surplusOnly: _solarOnly, ...device }) => ({
       ...device, surplusTracking: false, budgetExempt: false,

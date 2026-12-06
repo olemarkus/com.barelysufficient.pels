@@ -55,6 +55,15 @@ type PreviewSession<Device> = {
   preview: SmartTaskQuickTargetPreview;
 } | { state: 'unavailable' };
 
+function previewCandidate<Device extends SmartTaskWriteDevice>(
+  session: PreviewSession<Device>, candidate: DeferredObjectivePlanPreviewCandidate,
+): DeferredObjectivePlanPreviewEstimate {
+  if (session.state === 'unavailable') return buildUnavailableDeferredObjectivePlanEstimate('settings_unavailable');
+  return session.preview(gateCandidateExtraPermissions(session.device, candidate, {
+    entry: session.storedEntry, absenceTrustworthy: true,
+  }));
+}
+
 type WriteMode = 'fresh' | 'rescue' | 'replace_existing';
 
 /** Durable scope failures remain specific; unreadable ownership or settings retry. */
@@ -96,7 +105,7 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
   ): StarvationRescuePlanPreview {
     const operating = this.evaluation.getOperatingMode?.();
     return {
-      estimate: this.previewDeferredObjectivePlan(deviceId, candidate),
+      estimate: previewCandidate(this.openPreviewSession(deviceId, operating), candidate),
       deadlineAtMs: candidate.deadlineAtMs,
       hasExistingObjective: false,
       dailyBudgetEnabled: operating !== null && operating?.mode !== 'price_only'
@@ -107,11 +116,7 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
   public previewDeferredObjectivePlan(
     deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,
   ): DeferredObjectivePlanPreviewEstimate {
-    const session = this.openPreviewSession(deviceId);
-    if (session.state === 'unavailable') return buildUnavailableDeferredObjectivePlanEstimate('settings_unavailable');
-    return session.preview(gateCandidateExtraPermissions(session.device, candidate, {
-      entry: session.storedEntry, absenceTrustworthy: true,
-    }));
+    return previewCandidate(this.openPreviewSession(deviceId), candidate);
   }
 
   public previewSmartTaskQuickTargets(
@@ -124,8 +129,9 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     );
   }
 
-  private openPreviewSession(deviceId: string): PreviewSession<Device> {
-    const operating = this.evaluation.getOperatingMode?.();
+  private openPreviewSession(
+    deviceId: string, operating = this.evaluation.getOperatingMode?.(),
+  ): PreviewSession<Device> {
     if (operating === null) return { state: 'unavailable' };
     const priceOnly = operating?.mode === 'price_only';
     const dailyBudgetSnapshot = priceOnly ? null : this.requireDailyBudget().getSnapshot();
@@ -148,7 +154,7 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     const devices = previewDevices.map((entry) => ({ ...entry, priority: priorities.getPriority(entry.id) }));
     const snapshot = buildTaskEvaluationSnapshot(
       this.evaluation, this.source.getNow().getTime(), devices, roster.settings, dailyBudgetSnapshot,
-      { kind: 'preview', candidateDeviceId: deviceId },
+      { kind: 'preview', candidateDeviceId: deviceId }, operating,
     );
     const priceRateLabel = price.getPriceUnitLabel();
     return {

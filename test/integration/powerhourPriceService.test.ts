@@ -297,6 +297,7 @@ describe('Power by the Hour price service', () => {
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
     priceDataStore: createPriceDataStore(mockHomeyInstance.settings, priceCache),
     getTimeZone: () => timeZone,
+    usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),
     homeyWebApiGet: noHomeyWebApi,
     readHubMarket: hubMarketIn('NL'),

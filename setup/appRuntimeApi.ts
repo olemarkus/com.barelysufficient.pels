@@ -65,11 +65,6 @@ abstract class AppRuntimeApi extends Base {
   public reloadWeatherCollector(): void {
     this.backgroundTasks.startWeatherCollector(this.runtime.backgroundCollectors?.weatherCollector);
   }
-  protected samplePriceOnlyDevices(nowMs: number): void {
-    const profiles = this.powerSamplePipeline.samplePriceOnlyDevices(nowMs);
-    if (profiles) this.powerTrackerHelpers.saveDeviceProfiles(profiles);
-  }
-
   public hasLiveMainMeterForControl(): boolean { return this.powerTrackerHelpers.hasLiveMeterForControl(); }
 
   public recordPowerSample(powerW: number, nowMs?: number): ReturnType<AppContext['recordPowerSample']> {

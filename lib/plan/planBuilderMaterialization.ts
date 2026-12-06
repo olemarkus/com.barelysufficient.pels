@@ -66,9 +66,9 @@ export class PlanMaterializationStages {
   ) { }
 
   buildPriceOnlyPlan(
-    devices: Parameters<typeof buildPriceOnlyPlan>[0], prepare: Parameters<typeof buildPriceOnlyPlan>[3],
+    devices: Parameters<typeof buildPriceOnlyPlan>[0], prepare: Parameters<typeof buildPriceOnlyPlan>[3], nowTs: number,
   ) {
-    return buildPriceOnlyPlan(devices, this.deps, this.state, prepare);
+    return buildPriceOnlyPlan(devices, this.deps, this.state, prepare, nowTs);
   }
 
   buildPlanDevices(

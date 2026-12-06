@@ -1,7 +1,7 @@
-import { assertDeviceWriteCurrent, withDeviceWriteFence } from '../../lib/ports/deviceWriteAuthority';
+import { assertDeviceWriteCurrent, withDeviceWriteFence } from '../../lib/utils/deviceWriteFence';
 import { BatteryPriceDispatch } from '../../lib/executor/batteryPriceDispatch';
 import type { ExecutorDeviceReadDeps } from '../../lib/executor/executorDeviceRead';
-import { batteryScheduleAuthority } from '../../lib/battery/continuousBatteryPlanSettings';
+import { batteryScheduleAuthority, mayControlScheduledBattery } from '../../lib/battery/continuousBatteryPlanSettings';
 import type { BatteryControlOwner, BatteryLeverRead } from '../../lib/ports/batteryControlOwner';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import type { ContinuousBatteryHorizonSources } from '../../lib/battery/continuousBatteryHorizon';
@@ -64,6 +64,14 @@ function scheduleFixture() {
 }
 
 describe('battery-side price scheduling', () => {
+  it('withholds both scheduled battery authorities when the home mode cannot be read', () => {
+    const settings = store();
+    settings.set('continuous_battery_plan', { a: scheduleInputs().config });
+    const meteredPermission = vi.fn(() => true);
+    expect(mayControlScheduledBattery(settings, undefined, 'a', meteredPermission)).toBe(false);
+    expect(meteredPermission).not.toHaveBeenCalled();
+  });
+
   it('books the cheapest native quarter before the local deadline and holds during a more expensive one', () => {
     const input = scheduleFixture();
     expect(input.planAt(now)?.state).toBe('holding');

@@ -1,6 +1,5 @@
 import type Homey from 'homey';
 import { hasLiveMeterForControl } from '../lib/power/lastTotalPower';
-import { isOperatingModeDecisionSuperseded } from '../lib/app/mainControlMode';
 import { PowerTrackerState } from '../lib/power/tracker';
 import { resolveDailyKwh } from '../lib/power/dailyKwhResolve';
 import {
@@ -81,6 +80,7 @@ export type AppPowerTrackerDeps = {
   homey: Homey.App['homey'];
   timers: TimerRegistry;
   getTracker: () => HomeTrackerPersistence;
+  readDeviceProfiles: (nowMs: number) => PowerTrackerState | undefined;
   getPowerCalibrationStore: () => PowerCalibrationStore;
   error: (...args: unknown[]) => void;
   updateDailyBudgetAndRecordCap: (options?: DailyBudgetUpdateStateOptions) => void;
@@ -125,10 +125,6 @@ export class AppPowerTracker {
     return hasLiveMeterForControl(tracker.getState(), tracker.hasRestoredMeterReading(), Date.now());
   }
 
-  isOperatingModeDecisionSuperseded(): boolean {
-    return isOperatingModeDecisionSuperseded(this.deps.homey.settings);
-  }
-
   hasRecentMeterEvidence(): boolean {
     return this.deps.getTracker().hasRecentMeterEvidence();
   }
@@ -165,9 +161,10 @@ export class AppPowerTracker {
     this.deps.getTracker().stopAndFlush();
   }
 
-  saveDeviceProfiles(next: PowerTrackerState): void {
-    this.deps.getTracker().saveDeviceProfiles(next);
-  }
+  samplePriceOnlyDevices = (nowMs: number): void => {
+    const next = this.deps.readDeviceProfiles(nowMs);
+    if (next) this.deps.getTracker().saveDeviceProfiles(next);
+  };
 
   savePowerTracker(nextState: PowerTrackerState): void {
     const tracker = this.deps.getTracker();

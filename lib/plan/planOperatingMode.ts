@@ -12,6 +12,13 @@ export function acceptsOperatingModeTrigger(mode: HomeOperatingModeState | null,
     : !isPriceControlTrigger(trigger);
 }
 
+/** Keep targets, batteries and pending releases moving between native price changes. */
+export function needsPriceClockRebuild(last: DevicePlan | null, hasTasks: boolean): boolean {
+  if (hasTasks || last?.meta.operatingMode !== 'price_only') return true;
+  return last.devices.some(device => device.priceOnlyControl !== undefined || device.isBatteryOrSolar)
+    || last.storageReleases.length > 0 || last.inverterDecisions.length > 0 || last.chargingPhaseDecisions.length > 0;
+}
+
 type Engine = PlanServiceDeps['planEngine'];
 
 /** A household limit must release or finish its last command before its controller stands down. */

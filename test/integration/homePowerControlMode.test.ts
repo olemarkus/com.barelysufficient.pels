@@ -1,5 +1,5 @@
 import { buildPlanDevice, buildPlanMeta } from '../utils/planTestUtils';
-import { withHomeOperatingMode } from '../../lib/ports/mainControlDecision';
+import { isOperatingModeDecisionSuperseded, withHomeOperatingMode } from '../../lib/plan/operatingModeDecisionScope';
 import { hasLiveMeterForControl } from '../../lib/power/lastTotalPower';
 import { readMeteredHandoff } from '../../lib/plan/planOperatingMode';
 import type { PlanServiceDeps } from '../../lib/plan/planServiceDeps';
@@ -8,13 +8,13 @@ import type { StorageLeverState, PlanEngineState } from '../../lib/plan/planStat
 import { ShedDecisions } from '../../lib/plan/shedDecisions';
 import { ActuationRecord } from '../../lib/executor/actuationRecord';
 import {
-  isOperatingModeDecisionSuperseded, readHomeOperatingMode,
+  readHomeOperatingMode,
   saveHomeOperatingMode,
 } from '../../lib/app/mainControlMode';
 import { POWER_SAMPLE_STALE_THRESHOLD_MS } from '../../lib/power/sampleFreshness';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 import { MAIN_POWER_CONTROL_MODE } from '../../lib/utils/settingsKeys';
-import { assertDeviceWriteCurrent } from '../../lib/ports/deviceWriteAuthority';
+import { assertDeviceWriteCurrent } from '../../lib/utils/deviceWriteFence';
 import { createFencedActuator } from '../../setup/appInit/createPlanEngine';
 import type { Actuator } from '../../lib/actuator/deviceActuator';
 import { partialDouble } from '../helpers/partialDouble';
@@ -135,7 +135,7 @@ describe('Main operating mode', () => {
         sent();
         return { requested: true, kind: 'target', requestedTargetValue: 20 };
       },
-    }), () => isOperatingModeDecisionSuperseded(settings));
+    }), () => isOperatingModeDecisionSuperseded(() => readHomeOperatingMode(settings)));
     const pending = withHomeOperatingMode({ mode: 'metered', generation: 0 }, () => actuator.apply({
       kind: 'target', target: 'temperature', deviceId: 'heater', value: 20, purpose: 'plan',
     }));

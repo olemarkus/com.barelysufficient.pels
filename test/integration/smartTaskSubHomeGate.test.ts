@@ -620,6 +620,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
       // WOULD actuate a binary-off terminal release without the sub-home gate
       // (the control test below proves it).
       planService: {
+        getOperatingMode: () => ({ mode: 'metered', generation: 0 }),
         getPlanDevices: () => [withBinaryDiscriminant(withFixtureResidualKw({ currentDrawKw: 0,
           id: 'd1',
           expectedPowerKw: 1, expectedPowerSource: 'default',

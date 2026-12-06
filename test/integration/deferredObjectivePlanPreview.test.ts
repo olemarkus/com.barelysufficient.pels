@@ -432,10 +432,19 @@ describe('previewDeferredObjectivePlan', () => {
       priceOptimizationEnabled: true,
       capacitySettings: { limitKw: 0.1, marginKw: 0, gridImportLimitKw: 0.1 },
     };
+    const getOperatingMode = vi.fn(() => ({ mode: 'price_only' as const, generation: 1 }));
+    const prices = priceHorizonBuilderFor(ctx.dailyBudgetSnapshot);
+    const requestedBases: string[] = [];
+    const buildPriceHorizon: TaskEvaluationSource['buildPriceHorizon'] = (startMs, endMs, basis) => {
+      requestedBases.push(basis);
+      return prices(startMs, endMs);
+    };
     const metered = runPreview({ deviceId: device.id, candidate, ctx });
     const price = runPreview({ deviceId: device.id, candidate, ctx: {
-      ...ctx, getOperatingMode: () => ({ mode: 'price_only', generation: 1 }),
+      ...ctx, getOperatingMode, buildPriceHorizon,
     } });
+    expect(getOperatingMode).toHaveBeenCalledTimes(1);
+    expect(new Set(requestedBases)).toEqual(new Set(['import']));
     expect(metered.scheduledHours).toEqual([]);
     expect(price.scheduledHours.length).toBeGreaterThan(0);
     expect(price.budgetRole).toBe('none');

@@ -564,3 +564,10 @@ export class DailyBudgetService {
     return this.snapshot.days[this.snapshot.todayKey] ?? null;
   }
 }
+
+/** Main's budget view is available when its tracker is wired and its household meter governs the home. */
+export function readMeteredDailyBudgetUi(
+  service: Pick<DailyBudgetService, 'getUiPayload'> | undefined, usesMeter: boolean,
+): DailyBudgetUiRead {
+  return usesMeter && service ? service.getUiPayload() : { kind: 'unavailable' };
+}

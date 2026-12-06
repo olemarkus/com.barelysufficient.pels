@@ -1,4 +1,4 @@
-import { DeviceWriteSuperseded, withDeviceWriteFence } from '../../lib/ports/deviceWriteAuthority';
+import { DeviceWriteSuperseded, withDeviceWriteFence } from '../../lib/utils/deviceWriteFence';
 import { createDeviceLimitFlowEmitter } from '../../flowCards/deviceLimitCards';
 import { getCurrentHourContext } from '../../lib/plan/planHourContext';
 import { ChargingPhasePauseRecorder, type ChargingPhasePauseTarget } from '../../lib/executor/chargingPhasePause';

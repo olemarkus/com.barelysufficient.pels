@@ -1,6 +1,6 @@
 import type { StorageDecision } from '../planContract/storageDecision';
 import type { BatteryControlOwner, BatteryCommandKeepAlive, BatteryLeverRead } from '../ports/batteryControlOwner';
-import { withDeviceWriteFence } from '../ports/deviceWriteAuthority';
+import { withDeviceWriteFence } from '../utils/deviceWriteFence';
 import type { ExecutorDeviceReadDeps } from './executorDeviceRead';
 
 type Decision = Extract<StorageDecision, { kind: 'setpoint' }>;

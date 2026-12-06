@@ -50,6 +50,7 @@ export const createHomePlanRuntime = (
   scope: HomeScope,
   options: CreatePlanEngineOptions,
   hasRestoredMeterReading?: () => boolean,
+  samplePriceOnlyDevices?: (nowMs: number) => void,
 ): HomePlanRuntime => {
   const { planEngine, lifecycleFallbackPort, actuationHydration } = createPlanEngineComposition(ctx, scope, options);
   ctx.getLastControlledStore().hydrate(scope.homeId, actuationHydration);
@@ -57,6 +58,7 @@ export const createHomePlanRuntime = (
   // clears the window through the pipeline.
   planEngine.beginStartupRestoreStabilization(Date.now());
   return {
-    planEngine, planService: createPlanService(ctx, scope, planEngine, hasRestoredMeterReading), lifecycleFallbackPort,
+    planEngine, lifecycleFallbackPort,
+    planService: createPlanService(ctx, scope, planEngine, hasRestoredMeterReading, samplePriceOnlyDevices),
   };
 };
