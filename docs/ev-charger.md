@@ -16,6 +16,7 @@ For most supported chargers PELS controls charging through the charger's Homey a
 | **Easee** (Easee) | Directly, no key or Flow. See the [Easee guide](/easee-ev-charger). |
 | **Alfen** (Alfen, or Alfen Pro-line/ACE) | Directly in whole amps from 6 A, no key or Flow. |
 | **Peblar** (Peblar EV Charger by Kyle Michiels) | Sets the live charge limit directly in whole amps from 6 A, no key or Flow. |
+| **Peblar** (Peblar) | Sets the charger's charge limit directly in whole amps from 6 A, no key or Flow. PELS starts and stops charging with the charger's charging switch. The charger keeps the last charge limit PELS set. |
 | **Enua** (Enua) | Directly through the charger's charging power, in whole amps from 6 A, no key or Flow. PELS converts amps to watts from the charger's grid type. |
 | **Zaptec** (Zaptec) | Directly, without an API key, including shared current when all chargers on an installation are managed and each has **Power-limit control** or **Only PELS starts this device** enabled. Update the Zaptec app if writable control is unavailable, or keep using a Flow. See the [Zaptec guide](/zaptec-ev-charger). |
 | **Tesla** (Tesla Car & Energy) | Directly through the car. See [Tesla vehicle charging](/tesla-charging). |

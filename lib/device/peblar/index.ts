@@ -15,6 +15,8 @@ import {
   isPeblarPhaseVoltage, peblarPhaseBinding, PEBLAR_PHASE_POWER_IDS, PEBLAR_PHASE_VOLTAGE_IDS,
 } from './phaseBinding';
 
+export { peblarOfficialAdapter } from './official';
+
 const CURRENT_CAPABILITY_ID = 'peblar_charge_limit';
 const CURRENT_FLOW_CARD_ID = 'peblar_set_charge_current';
 const DRIVER_IDS = new Set([
