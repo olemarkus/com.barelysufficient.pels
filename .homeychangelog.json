@@ -961,5 +961,8 @@
   },
   "3.54.6": {
     "en": "A relay whose switch-off PELS never got a confirmation for, but which did switch off, is now turned back on when PELS releases it, instead of staying off until someone toggles it. A device whose \"Energy used when on\" is set to 0 in Homey is now treated as having no power reading, so it can use last-resort control again.\n\nSetup now offers \"Heat in the cheapest hours\" as a goal, listing heaters first. Price-based control now starts at +3 and -1 degrees for devices without saved values. Memory use is logged more often in the first hours after a start."
+  },
+  "3.55.0": {
+    "en": "PELS can now run on electricity prices alone, without a whole-home meter: price-based heating, smart tasks and home battery price schedules work from Homey's prices, and setup offers this when no meter is connected. Power limits, the daily budget and solar surplus control still need a meter.\n\nA device's page now has a Power section that shows where its power comes from: its own meter, a metering socket or Homey Energy. A switch without a power reading can be limited as a last resort with a Maximum power, and a figure typed earlier in \"Power when running\" on such a switch becomes that maximum. Chargers on the official Peblar app can now have their charging current controlled, and a charger PELS turns off quickly now learns its real power from its own live reports."
   }
 }
