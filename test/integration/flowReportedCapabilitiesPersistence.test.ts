@@ -43,6 +43,7 @@ describe('Flow capability persistence reads', () => {
       getUserdataDatabase: () => openUserdataDatabase(IN_MEMORY_DATABASE),
       timers: new TimerRegistry(),
       syncHeadroomUsageObservation: () => {},
+      refreshSnapshotAfterLearnedPeak: async () => {},
     },
   );
 

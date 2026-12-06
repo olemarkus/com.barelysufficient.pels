@@ -447,9 +447,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public getPowerCalibrationStore(): PowerCalibrationStore {
     return this.opened(this.powerCalibrationStore);
   }
-  private getLearnedPowerPeakStore(): LearnedPowerPeakStore {
-    return this.opened(this.learnedPowerPeakStore);
-  }
+  private getLearnedPowerPeakStore(): LearnedPowerPeakStore { return this.opened(this.learnedPowerPeakStore); }
   public getLastControlledStore(): LastControlledStore {
     return this.opened(this.lastControlledStore);
   }
@@ -552,6 +550,8 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     getSteppedLoadProfile: (deviceId) => this.deviceControlHelpers.getSteppedLoadProfile(deviceId),
     getExpectedPowerKwOverrides: () => this.expectedPowerKwOverrides,
     getLearnedPowerPeaks: () => this.lastKnownPowerKw,
+    refreshSnapshotAfterLearnedPeak: () => (
+      this.refreshTargetDevicesSnapshot({ fast: true, emitFlowBackedRefresh: false })),
     getLearnedPowerPeakStore: () => this.getLearnedPowerPeakStore(),
     getUserdataDatabase: () => this.getUserdataDatabase(),
     timers: this.timers,

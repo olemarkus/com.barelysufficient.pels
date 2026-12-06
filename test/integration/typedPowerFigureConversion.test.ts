@@ -68,6 +68,7 @@ describe('typed power figure conversion', () => {
       getUserdataDatabase: () => openUserdataDatabase(IN_MEMORY_DATABASE),
       timers: new TimerRegistry(),
       syncHeadroomUsageObservation: () => {},
+      refreshSnapshotAfterLearnedPeak: async () => {},
     });
   };
 

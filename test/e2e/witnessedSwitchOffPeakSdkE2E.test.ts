@@ -18,12 +18,14 @@ const BACKGROUND_W = 1_000;
  */
 function simulateCharger(charger: MockDevice) {
   let charging = true;
+  const starts: number[] = [];
   const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
   vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation(async (path, body) => {
     await originalPut(path, body);
     const value: unknown = body && typeof body === 'object' && 'value' in body ? body.value : undefined;
     if (path === `manager/devices/device/${ID}/capability/evcharger_charging` && typeof value === 'boolean') {
       charging = value;
+      if (value) starts.push(Date.now());
       charger.setActualCapabilityValue('evcharger_charging_state', value ? 'plugged_in_charging' : 'plugged_in_paused');
       charger.setActualCapabilityValue('measure_power', value ? CHARGING_W : 0);
     }
@@ -36,7 +38,7 @@ function simulateCharger(charger: MockDevice) {
     if (path === 'manager/flow/flow/' || path === 'manager/flow/advancedflow/') return {};
     return originalGet(path);
   });
-  return { charging: () => charging };
+  return { charging: () => charging, starts };
 }
 
 async function buildCharger(): Promise<MockDevice> {
@@ -69,7 +71,7 @@ describe('a start/stop charger larger than the headroom', () => {
     vi.useRealTimers();
   });
 
-  it('learns its draw from the first switch-off the home meter confirms', async () => {
+  it('learns its draw from the first switch-off the home meter confirms, and is not restarted at the old figure', async () => {
     const charger = await buildCharger();
     const simulation = simulateCharger(charger);
     mockHomeyInstance.settings.set('power_source', 'homey_energy');
@@ -86,8 +88,10 @@ describe('a start/stop charger larger than the headroom', () => {
 
     await vi.advanceTimersByTimeAsync(30_000);
     expect(simulation.charging()).toBe(false);
+    // Well inside the five-minute device poll: no full read comes in between.
     await vi.advanceTimersByTimeAsync(120_000);
-    await app.refreshTargetDevicesSnapshot();
+    // Planned at 11 kW once the meter confirmed it, the charger is not started again into a 4 kW headroom.
+    expect(simulation.starts).toEqual([]);
 
     const snapshot = app.latestTargetSnapshot as Array<{ id: string; expectedPowerKw?: number; expectedPowerSource?: string }>;
     expect(snapshot.find(({ id }) => id === ID)).toMatchObject({ expectedPowerKw: 11, expectedPowerSource: 'measured-peak' });
