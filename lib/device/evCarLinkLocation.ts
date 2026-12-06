@@ -1,8 +1,9 @@
 /**
- * Where a car is, as the car link reads it, and the two rules that read it: a
- * car away from home pairs with no charger here, and a charger left without a
- * car takes the one plugged-in car at home when every other plugged-in car is
- * away. Design of record: `notes/ev-car-link/README.md` § "Location evidence".
+ * Where a car is, as the car link reads it, and the one rule that reads it: a
+ * charger left without a car takes the plugged-in car at home when it is the
+ * only plugged-in car. Location only adds a link. A car reported away is never
+ * left out: its app's home need not be this Homey's (a cabin, a shared garage).
+ * Design of record: `notes/ev-car-link/README.md` § "Location evidence".
  *
  * Integration adapters project a car app's at-home flag or coordinates onto the
  * PELS-owned capabilities in `carPresence.ts`; this module keeps the latest of
@@ -108,8 +109,8 @@ export const resolveCarPresence = (
  * The car a charger left without one may take on location alone, or `undefined`.
  *
  * `connectedCarIds`: the plugged-in cars, without those a final link at another
- * plugged-in charger holds. Exactly one may report home, and every other one must
- * report away: one whose location is unknown could be the car on this charger.
+ * plugged-in charger holds. It must be the only one, and report home: any other
+ * plugged-in car could be the one on this charger, whatever its app says.
  * The car must be one this charger admits, held at no other charger (a provisional
  * link or a confirmation included), and no other plugged-in charger that admits
  * it may be waiting for a car, since it could be on that one.
@@ -121,9 +122,8 @@ export const pickCarAtHome = (
     isHeldElsewhere: (carId: string) => boolean,
     isWaitedForElsewhere: (carId: string) => boolean,
 ): string | undefined => {
-    const [carId, ...others] = connectedCarIds.filter((car) => presenceOf(car) === 'home');
-    if (carId === undefined || others.length > 0) return undefined;
-    if (connectedCarIds.some((other) => other !== carId && presenceOf(other) !== 'away')) return undefined;
+    const [carId, ...others] = connectedCarIds;
+    if (carId === undefined || others.length > 0 || presenceOf(carId) !== 'home') return undefined;
     if (!admits(carId) || isHeldElsewhere(carId) || isWaitedForElsewhere(carId)) return undefined;
     return carId;
 };

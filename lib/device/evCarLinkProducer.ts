@@ -169,7 +169,6 @@ export class EvCarLinkProducer {
         this.location = new EvCarLinkLocationLinks({
             ...deps, cars: this.cars, activeLinks: this.activeLinks, chargerStates: this.lastChargerState,
             commit: (...args) => this.commitLink(...args), canOpenSession: (...args) => this.canOpenSession(...args),
-            clearSession: (chargerId) => this.clearSession(chargerId),
         });
     }
 
@@ -303,7 +302,7 @@ export class EvCarLinkProducer {
         const edgeKind = previous ? resolveEvLinkEdge(previous.state, merged.state) : null;
         if (edgeKind !== null) {
             const edge = { deviceId, kind: edgeKind, atMs: nowMs };
-            this.edges = appendEvLinkHistory(this.edges, 'carEdges', edge, this.admits, this.location.isAway);
+            this.edges = appendEvLinkHistory(this.edges, 'carEdges', edge, this.admits);
             this.waitReports.carEdge(deviceId, merged, edgeKind, nowMs);
         }
         // A trusted car-side unplug ends the session immediately. Waiting for the
@@ -351,7 +350,7 @@ export class EvCarLinkProducer {
         this.cars.forget(carId);
         this.readMisses.forget(carId);
         this.socShadows.drop(carId);
-        this.edges = dropEvLinkCarEdges(this.edges, carId, nowMs, this.admits, this.location.isAway);
+        this.edges = dropEvLinkCarEdges(this.edges, carId, nowMs, this.admits);
         this.clearSessionsForCar(carId);
     }
 
@@ -382,7 +381,7 @@ export class EvCarLinkProducer {
         if (result.kind === 'unavailable') {
             this.cars.markUnavailable(result.deviceId, result.name);
             this.socShadows.suspend(result.deviceId);
-            this.edges = dropEvLinkCarEdges(this.edges, result.deviceId, nowMs, this.admits, this.location.isAway);
+            this.edges = dropEvLinkCarEdges(this.edges, result.deviceId, nowMs, this.admits);
             this.clearSessionsForCar(result.deviceId, true);
             return true;
         }
@@ -431,11 +430,10 @@ export class EvCarLinkProducer {
 
         // Hand the matcher EVERY retained charger edge: it needs the unsettled
         // ones to judge contention, and settles the decision itself.
-        const match = matchCoincidentEdges({ ...this.edges, nowMs, admits: this.admits, isAway: this.location.isAway });
+        const match = matchCoincidentEdges({ ...this.edges, nowMs, admits: this.admits });
         // Remembered only when its evidence is about to go (`ambiguitiesToRemember`).
         this.edges.chargerEdges = rememberEvLinkAmbiguities(
             this.edges.chargerEdges, ambiguitiesToRemember(match.ambiguousBursts, nowMs, EDGE_RETENTION_MS));
-        this.location.withdrawAwayLinks();
         this.withdrawUnsupportedProvisionalLinks([...match.provisionalCoincidences, ...match.coincidences]);
         this.applyCoincidences(match.coincidences, chargers, nowMs);
         for (const pairing of match.provisionalCoincidences) this.openProvisionalLink(pairing, chargers);
@@ -447,8 +445,6 @@ export class EvCarLinkProducer {
         this.resumePersistedSessions(chargers);
         this.resolveColdStartSessions(chargers, nowMs);
         this.location.linkWaitingChargers(chargers, this.chargerConnectedAtMs, nowMs);
-        // Again for a session resumed on this pass.
-        this.location.withdrawAwayLinks();
         // Only edges the matcher could not explain, and only after their window
         // has closed. Matching runs BEFORE the prune below, so an edge always gets
         // at least one matched pass at every age up to retention — there is no
@@ -487,7 +483,7 @@ export class EvCarLinkProducer {
             const kind = resolveEvLinkEdge(previous, charger.evChargingState);
             if (kind === null) continue;
             const edge = { deviceId: charger.id, kind, atMs: nowMs };
-            this.edges = appendEvLinkHistory(this.edges, 'chargerEdges', edge, this.admits, this.location.isAway);
+            this.edges = appendEvLinkHistory(this.edges, 'chargerEdges', edge, this.admits);
             this.waitReports.chargerEdge(charger, kind, charger.evChargingState);
             if (kind === 'connect') this.chargerConnectedAtMs.set(charger.id, nowMs);
             else this.chargerConnectedAtMs.delete(charger.id);
@@ -747,7 +743,6 @@ export class EvCarLinkProducer {
             coincidentCarId,
             candidateCarIds: weighed,
             isHeldElsewhere: (car) => isCarSettledElsewhere(this.activeLinks, this.lastChargerState, chargerId, car),
-            isAway: this.location.isAway,
             votesFor: (carId) => getEvCarLinkVotes(snapshot, carId, chargerId),
         });
         const settled = this.checkPick(chargerId, decision, sessionStartedAtMs);

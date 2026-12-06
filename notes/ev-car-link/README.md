@@ -483,16 +483,10 @@ ages out: a parked car's position does not change, so Homey keeps the date it ar
 A live report that repeats the held value still moves its date forward, so a delayed full
 read that started earlier cannot roll the value back.
 
-**Ruling out.** A car that is away pairs with no charger here:
-
-- its plug edges are neither candidates nor rivals in `matchCoincidentEdges`, and read as a
-  session elsewhere. The question is asked on every pass, so a late report that brings the
-  car home restores its edges while they are retained;
-- `decideLinkForCharger` weighs it neither as a pick nor as a rival; when that leaves no
-  plugged-in car, the reason is `car_away`;
-- a link PELS found itself (a match, past matches, a provisional or resumed link, or a link
-  on location) ends when its car turns away, with `ev_car_link_away_withdrawn`. A link the
-  owner confirmed stands.
+**Location only adds a link (owner, 2026-12-06).** A car reported away is never left out:
+its plug edges stay candidates and rivals, past matches still weigh it, and no link ends
+because it turns away. A car app's home need not be this Homey's (a cabin, a shared garage,
+a hub pinned at the street), so an away report must not block a match plug-in timing makes.
 
 **Ruling in.** When every other rule leaves a charger without a car (any refusal but
 `no_connected_car`), it takes the one plugged-in car at home, with `source: 'location'`.
@@ -501,8 +495,8 @@ has closed is asked again on every pass, whatever became of its plug-in: ambiguo
 aside for another charger, expired, or found plugged in at start. A car that reports home
 late still links, and the timeout is still said once. It links when all of these hold:
 
-- every other plugged-in car not held by a final link at another plugged-in charger reports
-  away; one whose location is unknown could be the car on this charger, so it blocks;
+- it is the only plugged-in car not held by a final link at another plugged-in charger; any
+  other could be the car on this charger, whatever its app reports;
 - the charger admits the car, and no other charger holds it, provisionally or confirmed;
 - no other plugged-in charger that admits the car is waiting for one, since the car could be
   on that one.
@@ -711,9 +705,7 @@ written for it:
   accounted for there and never weighed, as a pick or as a rival; when that leaves no
   plugged-in car, the reason is `car_linked_elsewhere`. A provisional hold elsewhere
   keeps the car a rival, since a late report can withdraw that pairing, but past
-  matches never pick it (`car_linked_elsewhere` too). A car its app places away is never
-  weighed either; when that leaves no plugged-in car, the reason is `car_away`
-  ("Location evidence").
+  matches never pick it (`car_linked_elsewhere` too).
   `explained_at_another_charger` covers a plug-in whose only fitting car plug-ins belong
   to a charger that selected those cars. A device card says the car could not be
   identified once the window from the charger's current connection has closed, whether
@@ -726,8 +718,8 @@ written for it:
 
 When the owner turned on reports on specific events, `ev_car_link_unmatched` also sends a
 report about the charger a few minutes later (`notes/support-reports.md`), except for
-`car_linked_elsewhere`, `explained_at_another_charger` and `car_away`: every car the
-charger could have is then at another charger or away from home, so the car on it has no
+`car_linked_elsewhere` and `explained_at_another_charger`: every car the charger could
+have is then at another charger, so the car on it has no
 Homey app and a report cannot help identify it.
 
 Connection times say how they were seen: `plug_in`, or `already_plugged_in_at_start`

@@ -2864,6 +2864,8 @@ describe('location evidence', () => {
   const HOME = { latitude: 59.9139, longitude: 10.7522 };
   /** About 30 m north of HOME. */
   const NEAR_HOME_LATITUDE = 59.9142;
+  /** About 150 m north of HOME: just outside the home radius. */
+  const ABOUT_150_M_FROM_HOME_LATITUDE = 59.91525;
   /** About 5 km north of HOME. */
   const AWAY_LATITUDE = 59.96;
   const PLUG_IN = 2 * HOUR_MS;
@@ -2889,7 +2891,7 @@ describe('location evidence', () => {
   const links = (): unknown[] => h.events.flatMap((event) => (
     event.event === 'ev_car_link_resolved' ? [[event.carId, event.chargerId, event.source]] : []));
 
-  it('leaves a car its app places away out of a two-car contest', () => {
+  it('keeps a car its app places away in a two-car contest', () => {
     seedCars(['car-A', 'car-B'], 0);
     h.cap('car-B', 'pels_car_at_home', false, 1_000);
     h.setCharger({ evChargingState: 'plugged_in_charging', measuredPowerW: 7_000 });
@@ -2897,9 +2899,8 @@ describe('location evidence', () => {
     h.cap('car-B', 'ev_charging_state', 'plugged_in_charging', 6_000);
     h.tick(6_000 + SETTLE_MS);
 
-    expect(h.of('ev_car_link_ambiguous')).toEqual([]);
-    expect(links()).toEqual([['car-A', 'charger-1', 'coincidence']]);
-    expect(getEvCarLinkVotes(h.snapshot, 'car-B', 'charger-1')).toBe(0);
+    expect(h.of('ev_car_link_ambiguous')).toHaveLength(1);
+    expect(links()).toEqual([]);
   });
 
   it('links the one plugged-in car at home to a charger whose window closed without one, with no vote', () => {
@@ -2915,7 +2916,7 @@ describe('location evidence', () => {
     expect(h.of('ev_car_link_unmatched')).toEqual([]);
   });
 
-  it('links the car at home when every other plugged-in car is away, by flag, coordinates or companion', () => {
+  it('does not link on location while another plugged-in car reports away, by flag, coordinates or companion', () => {
     h.home = HOME;
     plugInEarlier(['car-1', 'car-2', 'car-3']);
     h.cap('car-1', 'pels_car_at_home', true, 1_000);
@@ -2923,7 +2924,7 @@ describe('location evidence', () => {
     h.companionPresence.set('car-3', 'away');
     chargerPlugsIn('charger-1');
 
-    expect(links()).toEqual([['car-1', 'charger-1', 'location']]);
+    expect(links()).toEqual([]);
   });
 
   it('does not link on location while another plugged-in car has not said where it is', () => {
@@ -2992,7 +2993,7 @@ describe('location evidence', () => {
     ]));
   });
 
-  it('withdraws a provisional link as away when its car reports away', () => {
+  it('keeps a provisional link when its car reports away', () => {
     seedCars(['car-1'], 0);
     h.setCharger({ evChargingState: 'plugged_in_charging' });
     h.tick(1_000);
@@ -3000,22 +3001,24 @@ describe('location evidence', () => {
     expect(h.of('ev_car_link_provisional')).toHaveLength(1);
     h.cap('car-1', 'pels_car_at_home', false, 3_000);
 
-    expect(h.of('ev_car_link_away_withdrawn')).toEqual([expect.objectContaining({
-      carId: 'car-1', chargerId: 'charger-1', source: 'coincidence',
-    })]);
     expect(h.of('ev_car_link_provisional_withdrawn')).toEqual([]);
-    expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
+    expect(h.producer.getAssociatedCarForCharger('charger-1')).toMatchObject({ carId: 'car-1' });
   });
 
-  it('says every plugged-in car is away', () => {
-    plugInEarlier(['car-1']);
-    h.cap('car-1', 'pels_car_at_home', false, 1_000);
-    chargerPlugsIn('charger-1');
+  it('links a car that plugs in with the charger even when its app places it away', () => {
+    // A car app's home need not be this Homey's: a cabin, a shared garage or a
+    // hub pinned at the street. Location only ever adds a link.
+    seedCars(['car-1'], 0);
+    placeAt('car-1', ABOUT_150_M_FROM_HOME_LATITUDE, 500);
+    h.setCharger({ evChargingState: 'plugged_in_charging' });
+    h.cap('car-1', 'ev_charging_state', 'plugged_in_charging', 1_000);
+    h.tick(1_000 + 2 * SETTLE_MS);
 
-    expect(h.of('ev_car_link_unmatched')).toEqual([expect.objectContaining({ reason: 'car_away' })]);
+    expect(links()).toEqual([['car-1', 'charger-1', 'coincidence']]);
+    expect(h.of('ev_car_link_unmatched')).toEqual([]);
   });
 
-  it('withdraws a link it found when the car leaves home, but not one the owner confirmed', () => {
+  it('keeps every link when its car reports away, found or confirmed', () => {
     h.chargers = [charger(), charger({ id: 'charger-2', name: 'Carport' })];
     seedCars(['car-1', 'car-2'], 0);
     h.setCharger({ evChargingState: 'plugged_in_charging' });
@@ -3029,12 +3032,8 @@ describe('location evidence', () => {
     h.cap('car-1', 'pels_car_at_home', false, 4 * HOUR_MS);
     h.cap('car-2', 'pels_car_at_home', false, 4 * HOUR_MS);
 
-    expect(h.of('ev_car_link_away_withdrawn')).toEqual([{
-      component: 'devices', event: 'ev_car_link_away_withdrawn', carId: 'car-1', chargerId: 'charger-1',
-      source: 'coincidence',
-    }]);
-    expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
-    expect(h.snapshot.sessions['charger-1']).toBeUndefined();
+    expect(links()).toEqual([['car-1', 'charger-1', 'coincidence']]);
+    expect(h.snapshot.sessions['charger-1']).toMatchObject({ carId: 'car-1' });
     expect(h.producer.getAssociatedCarForCharger('charger-2')).toMatchObject({ carId: 'car-2' });
   });
 

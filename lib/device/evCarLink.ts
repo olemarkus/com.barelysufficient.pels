@@ -116,11 +116,10 @@ export const appendEvLinkHistory = (
     edge: EvLinkEdge,
     /** The same selection and location rules the correlation pass applies (`matchCoincidentEdges`). */
     admits: (carId: string, chargerId: string) => boolean,
-    isAway: (carId: string) => boolean,
 ): EvLinkEdgeHistory => {
     const next = { ...history, [side]: [...history[side], edge] };
     if (next[side].length <= EV_CAR_LINK_MAX_EDGES_PER_SIDE) return next;
-    const match = matchCoincidentEdges({ ...next, nowMs: edge.atMs, admits, isAway });
+    const match = matchCoincidentEdges({ ...next, nowMs: edge.atMs, admits });
     return {
         carEdges: next.carEdges.slice(-EV_CAR_LINK_MAX_EDGES_PER_SIDE),
         chargerEdges: rememberEvLinkAmbiguities(next.chargerEdges, match.ambiguousChargerEdges)
@@ -138,9 +137,8 @@ export const dropEvLinkCarEdges = (
     carId: string,
     nowMs: number,
     admits: (carId: string, chargerId: string) => boolean,
-    isAway: (carId: string) => boolean,
 ): EvLinkEdgeHistory => {
-    const match = matchCoincidentEdges({ ...history, nowMs, admits, isAway });
+    const match = matchCoincidentEdges({ ...history, nowMs, admits });
     const losing = match.ambiguousBursts.filter((burst) => burst.evidence.some((edge) => edge.deviceId === carId));
     return {
         carEdges: history.carEdges.filter((edge) => edge.deviceId !== carId),
@@ -277,13 +275,6 @@ export const matchCoincidentEdges = (params: {
      * selects another car, must still block that car's link.
      */
     admits?: (carId: string, chargerId: string) => boolean;
-    /**
-     * A car its app places away from home (`evCarLinkLocation.ts`): its plug-ins
-     * fit no charger here, so they are neither candidates nor rivals, and read as
-     * a session elsewhere. Asked on every pass, so a late location report that
-     * brings the car home restores its edges.
-     */
-    isAway?: (carId: string) => boolean;
 }): EvLinkMatchResult => {
     const {
         carEdges,
@@ -292,10 +283,9 @@ export const matchCoincidentEdges = (params: {
         windowMs = EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
         settleMs = EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
         admits = () => true,
-        isAway = () => false,
     } = params;
     const isSettled = (edge: EvLinkEdge): boolean => nowMs - edge.atMs >= settleMs;
-    const scored = scoreChargerEdges(carEdges.filter((edge) => !isAway(edge.deviceId)), chargerEdges, windowMs, admits);
+    const scored = scoreChargerEdges(carEdges, chargerEdges, windowMs, admits);
     const withCandidates = scored.flatMap(({ chargerEdge, candidates }): ScoredChargerEdge[] => (
         hasEdges(candidates) ? [{ chargerEdge, candidates }] : []
     ));
@@ -544,19 +534,16 @@ type LinkDecisionParams = {
     candidateCarIds: readonly string[];
     /** A car a final link at another plugged-in charger holds: accounted for there. */
     isHeldElsewhere: (carId: string) => boolean;
-    /** A car its app places away from home: not on this charger, so weighed neither as a pick nor as a rival. */
-    isAway: (carId: string) => boolean;
     votesFor: (carId: string) => number;
 };
 
 /**
- * Why a charger got no car, in the order the rules are checked. The first six
+ * Why a charger got no car, in the order the rules are checked. The first five
  * come from `decideLinkForCharger`; the producer checks the last two on the car
  * it picked:
  * `no_connected_car` — no candidate car reports plugged in;
  * `car_linked_elsewhere` — every plugged-in car is held by a final link at another
  *   charger that still reports plugged in, so none is weighed here;
- * `car_away` — every plugged-in car left is away from home, as its app reports;
  * `not_enough_past_matches` — no plugged-in car has the past matches the prior needs;
  * `several_cars_with_past_matches` — more than one has them;
  * `rival_with_past_matches` — one has them, but another plugged-in car has some;
@@ -566,7 +553,7 @@ type LinkDecisionParams = {
  * `car_linked_elsewhere` (also) — past matches picked it, but another charger that
  *   still reports plugged in holds it provisionally.
  */
-export type EvLinkRefusalReason = 'no_connected_car' | 'car_away' | 'not_enough_past_matches'
+export type EvLinkRefusalReason = 'no_connected_car' | 'not_enough_past_matches'
     | 'several_cars_with_past_matches' | 'rival_with_past_matches' | 'car_confirmed_elsewhere'
     | 'car_reported_too_late' | 'car_linked_elsewhere';
 
@@ -583,7 +570,7 @@ export type EvLinkDecision =
     | { kind: 'linked'; resolution: EvLinkResolution } | { kind: 'refused'; reason: EvLinkRefusalReason };
 
 export const decideLinkForCharger = (params: LinkDecisionParams): EvLinkDecision => {
-    const { coincidentCarId, isHeldElsewhere, isAway, votesFor } = params;
+    const { coincidentCarId, isHeldElsewhere, votesFor } = params;
     if (coincidentCarId !== undefined) {
         return {
             kind: 'linked',
@@ -592,10 +579,8 @@ export const decideLinkForCharger = (params: LinkDecisionParams): EvLinkDecision
     }
     if (params.candidateCarIds.length === 0) return { kind: 'refused', reason: 'no_connected_car' };
     // A car held at another plugged-in charger is weighed neither as a pick nor as a rival.
-    const notHeld = params.candidateCarIds.filter((carId) => !isHeldElsewhere(carId));
-    if (notHeld.length === 0) return { kind: 'refused', reason: 'car_linked_elsewhere' };
-    const candidateCarIds = notHeld.filter((carId) => !isAway(carId));
-    if (candidateCarIds.length === 0) return { kind: 'refused', reason: 'car_away' };
+    const candidateCarIds = params.candidateCarIds.filter((carId) => !isHeldElsewhere(carId));
+    if (candidateCarIds.length === 0) return { kind: 'refused', reason: 'car_linked_elsewhere' };
     const qualified = candidateCarIds.filter((carId) => votesFor(carId) >= EV_CAR_LINK_MIN_PRIOR_VOTES);
     const [carId, ...alsoQualified] = qualified;
     if (carId === undefined) return { kind: 'refused', reason: 'not_enough_past_matches' };
