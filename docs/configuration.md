@@ -77,7 +77,7 @@ See [Smart Tasks](/smart-tasks) for behavior details and [Book Cheap Hours With 
 
 ## Settings > Limits & Safety
 
-Choose **Use prices without a meter** under **Main home control** to follow prices and run Smart tasks without a whole-home reading. Switching an existing home pauses peak demand, grid import and main fuse protection, daily budget and solar surplus control. To use them again, connect the whole-home meter, wait for a fresh reading and choose **Use whole-home meter**.
+Choose **Use prices without a meter** under **Home control** (**Main home control** when you have meter areas) to follow prices and run Smart tasks without a whole-home reading. Switching an existing home pauses peak demand, grid import and main fuse limits, the daily budget and solar surplus control. PELS keeps your settings. To use them again, connect the whole-home meter, wait for a fresh reading and choose **Use whole-home meter**.
 
 In metered homes, this page sets your peak demand target, grid import limit, main fuse and whole-home meter.
 

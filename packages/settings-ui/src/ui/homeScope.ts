@@ -7,13 +7,12 @@ import {
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { SETTINGS_UI_HOMES_PATH } from '../../../contracts/src/settingsUiHomes.ts';
 import { MAIN_HOME_NAME } from './homeScopeCopy.ts';
-import { resolveHomeAreaDisplayName } from '../../../shared-domain/src/homeNames.ts';
-import { callApi } from './homey.ts';
-import { acceptOperatingMode, parseOperatingMode, type OperatingModeSnapshot } from './operatingMode.ts';
+import { callApi, sleep } from './homey.ts';
+import { readHomesEnvelope, type HomesEnvelope, type HomeScopeArea } from './homesEnvelope.ts';
+import { acceptOperatingMode, readMainOperatingMode } from './operatingMode.ts';
 import { logSettingsError } from './logging.ts';
 import { state } from './state.ts';
 import { renderHomeScopeBar, type HomeScopeOption } from './views/HomeScopeBar.tsx';
-import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 
 /**
  * The shell's global home scope: which part of the home (Main home, or one
@@ -55,7 +54,7 @@ const SCOPE_STORAGE_KEY = 'pels.shell.homeScope';
 
 const SCOPE_BAR_MOUNT_ID = 'home-scope-bar';
 
-export type HomeScopeArea = { homeId: string; name: string };
+export type { HomeScopeArea } from './homesEnvelope.ts';
 
 export type HomeScopeState = {
   /** `main` or a meter-area id that the last fresh roster confirmed exists. */
@@ -67,8 +66,8 @@ export type HomeScopeState = {
 };
 
 let areas: HomeScopeArea[] = [];
-type RosterState = 'loading' | 'unavailable' | 'resolved';
-let rosterState: RosterState = 'loading';
+let lastRosterHealth: 'resolved' | 'unavailable' | undefined;
+export const isHomeScopeHealthy = (): boolean => lastRosterHealth === 'resolved';
 let selectedHomeId: string = MAIN_HOME_ID;
 // Armed at boot, consumed by the session's first roster resolution: the
 // persisted id is only ever a CANDIDATE. A stale id (its area deleted from
@@ -119,7 +118,7 @@ const writePersistedScope = (homeId: string): void => {
 };
 
 export const getHomeScope = (): HomeScopeState => ({
-  selectedHomeId, areas, ...homeScopeMembership,
+  selectedHomeId, areas, membershipByDeviceId: homeScopeMembership.membershipByDeviceId,
 });
 
 /** The home the visible panel actually describes. Main-only panels ignore the retained area selection. */
@@ -143,9 +142,9 @@ export type HomeMembershipRead =
  * mean that every device belongs to Main.
  */
 export const readHomeMembership = (): HomeMembershipRead => (
-  rosterState === 'resolved'
-    ? { state: 'resolved', ...homeScopeMembership }
-    : { state: rosterState }
+  homeScopeMembership.state === 'resolved'
+    ? { state: 'resolved', membershipByDeviceId: homeScopeMembership.membershipByDeviceId }
+    : { state: homeScopeMembership.state }
 );
 
 /**
@@ -281,104 +280,36 @@ const reconcileSelection = (): void => {
   writePersistedScope(MAIN_HOME_ID);
 };
 
-/**
- * Refetch the meter-area roster, reconcile the selection against it, and
- * repaint the bar. Call this from a scope-aware panel's activation hook so the
- * bar never sits on a stale roster. The first settled availability state is
- * published because boot consumers may still be waiting for ownership; later
- * direct refreshes stay silent when availability is unchanged because the
- * caller is already refreshing its surface. `notifyHomeScopeSettingChanged`
- * is the path for later changes that arrive on their own.
- */
-/**
- * The `ui_homes` read resolved to a semantic result. This adapter owns the
- * COMPLETE classification of what comes back — thrown, malformed, degraded, or
- * good — so the scope logic below never inspects a raw payload or branches on
- * why a read failed (root AGENTS.md, "Validation belongs at the boundary").
- */
-type RosterRead =
-  | {
-    status: 'resolved';
-    operatingMode: OperatingModeSnapshot | null;
-    areas: HomeScopeArea[];
-    membershipByDeviceId: Record<string, string>;
+const getHomesEnvelope = async () => readHomesEnvelope(await callApi<unknown>('GET', SETTINGS_UI_HOMES_PATH));
+
+/** A fresh WebView's first request can race app startup. A newer refresh supersedes this retry. */
+const loadHomesEnvelope = async (generation: number): Promise<HomesEnvelope | null> => {
+  try {
+    return await getHomesEnvelope();
+  } catch (error) {
+    if (generation !== rosterGeneration || lastRosterHealth !== undefined || readMainOperatingMode()) throw error;
+    await sleep(200);
+    if (generation !== rosterGeneration) return null;
+    return getHomesEnvelope();
   }
-  | { status: 'unavailable' };
-
-const asAreaName = (value: unknown): string | null => (
-  typeof value === 'string' && value.length > 0 ? value : null
-);
-
-// Domain validity for an area id, mirroring the runtime's `isValidSubHomeId`
-// (`lib/home/homeConfig.ts`): never the Main sentinel, no `':'` (the separator
-// suffixed per-home settings keys ride on), never an Object.prototype-colliding
-// key. Duplicated because the settings UI must not import runtime backend code
-// (root AGENTS.md, accepted duplication at an architecture boundary) — keep the
-// two rejection sets aligned.
-const DANGEROUS_RECORD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-const isValidRosterAreaId = (value: string): boolean => (
-  value !== MAIN_HOME_ID && !value.includes(':') && !DANGEROUS_RECORD_KEYS.has(value)
-);
-
-const resolveRosterMembership = (
-  raw: unknown,
-  resolvedAreas: readonly HomeScopeArea[],
-): Record<string, string> | null => {
-  if (!isUnknownRecord(raw)) return null;
-  const validHomeIds = new Set([MAIN_HOME_ID, ...resolvedAreas.map((area) => area.homeId)]);
-  const membership: Record<string, string> = {};
-  for (const [deviceId, entry] of Object.entries(raw)) {
-    if (!isUnknownRecord(entry) || typeof entry.homeId !== 'string' || !validHomeIds.has(entry.homeId)) {
-      return null;
-    }
-    membership[deviceId] = entry.homeId;
-  }
-  return membership;
 };
 
-const resolveRosterPayload = (payload: unknown): RosterRead => {
-  if (!isUnknownRecord(payload)) return { status: 'unavailable' };
-  // `configDegraded` is the runtime saying it cannot vouch for what it served:
-  // the `homes` array may be a stale or empty cache while real meter areas are
-  // still persisted. Trusting it would clear the roster, reconcile the user's
-  // area selection to Main and delete the stored key — a later healthy read
-  // could then never restore the scope. Same treatment as a failed read.
-  // Only a literal `false` is a vouch: an absent or non-boolean flag is the
-  // runtime saying nothing at all, and absence of a denial is not an
-  // affirmation of health.
-  if (typeof payload.configDegraded !== 'boolean' || payload.configDegraded) {
-    return { status: 'unavailable' };
+const admitMembership = (read: HomesEnvelope['roster'] | undefined): boolean => {
+  const previousState = homeScopeMembership.state;
+  if (read?.status !== 'resolved') {
+    if (previousState !== 'loading') return false;
+    homeScopeMembership.state = 'unavailable';
+    return true;
   }
-  if (!Array.isArray(payload.homes)) return { status: 'unavailable' };
-  const resolved: HomeScopeArea[] = [];
-  for (const home of payload.homes) {
-    if (!isUnknownRecord(home)) return { status: 'unavailable' };
-    const homeId = asAreaName(home.homeId);
-    // The NAME is display data, not identity: the runtime legitimately serves
-    // areas with empty or whitespace-only names, and the canonical rule
-    // renders those as "Meter area" — rejecting one here would hide the whole
-    // scope bar for a valid area, and admitting raw whitespace would render a
-    // blank picker label. Only a non-string name marks the payload malformed.
-    if (homeId === null || typeof home.name !== 'string') return { status: 'unavailable' };
-    const name = resolveHomeAreaDisplayName(home.name);
-    // A reserved, colon-carrying, dangerous, or duplicate id is one the runtime
-    // could never have served (its normalizer enforces `isValidSubHomeId` and
-    // de-duplicates), so the whole roster is untrustworthy: an admitted phantom
-    // would be a pickable scope whose suffixed settings keys no home owns.
-    if (!isValidRosterAreaId(homeId) || resolved.some((area) => area.homeId === homeId)) {
-      return { status: 'unavailable' };
-    }
-    resolved.push({ homeId, name });
-  }
-  const membership = resolveRosterMembership(payload.membershipByDeviceId, resolved);
-  if (membership === null) return { status: 'unavailable' };
-  return {
-    status: 'resolved',
-    operatingMode: parseOperatingMode(payload),
-    areas: resolved,
-    membershipByDeviceId: membership,
-  };
+  const previousAreas = areas;
+  const previousMembership = homeScopeMembership.membershipByDeviceId;
+  const previousSelectedHomeId = selectedHomeId;
+  areas = read.areas;
+  homeScopeMembership.membershipByDeviceId = read.membershipByDeviceId;
+  homeScopeMembership.state = 'resolved';
+  reconcileSelection();
+  return previousState !== 'resolved' || previousSelectedHomeId !== selectedHomeId
+    || !sameAreas(previousAreas, areas) || !sameMembership(previousMembership, read.membershipByDeviceId);
 };
 
 /**
@@ -392,10 +323,10 @@ export const refreshHomeScope = async (): Promise<boolean> => {
   const publicationRevisionAtStart = listenerPublicationRevision;
   rosterGeneration += 1;
   const generation = rosterGeneration;
-  let read: RosterRead = { status: 'unavailable' };
+  let envelope: HomesEnvelope | null = null;
   try {
-    read = resolveRosterPayload(await callApi<unknown>('GET', SETTINGS_UI_HOMES_PATH));
-    if (read.status === 'unavailable') {
+    envelope = await loadHomesEnvelope(generation);
+    if (envelope?.roster.status !== 'resolved' && generation === rosterGeneration) {
       await logSettingsError('Unusable meter-area roster payload', undefined, 'homeScope');
     }
   } catch (caught) {
@@ -404,32 +335,13 @@ export const refreshHomeScope = async (): Promise<boolean> => {
   // A newer refresh started while this one was in flight; its answer wins and
   // will paint. Applying this stale one could resurrect a just-deleted area.
   if (generation !== rosterGeneration) return listenerPublicationRevision !== publicationRevisionAtStart;
-  const modeChanged = read.status === 'resolved' && acceptOperatingMode(read.operatingMode);
-  const previousState = rosterState;
-  const previousAreas = areas;
-  const previousMembership = homeScopeMembership.membershipByDeviceId;
-  const previousSelectedHomeId = selectedHomeId;
-  if (read.status === 'resolved') {
-    // Only a vouched-for response reshapes the roster — an empty `homes` here is
-    // a real "no meter areas" state and correctly clears it. Anything else keeps
-    // the last-good roster and the still-armed persisted candidate.
-    areas = read.areas;
-    homeScopeMembership.membershipByDeviceId = read.membershipByDeviceId;
-    rosterState = 'resolved';
-    reconcileSelection();
-  } else if (rosterState !== 'resolved') {
-    rosterState = 'unavailable';
-  }
+  const read = envelope?.roster;
+  const previousHealth = lastRosterHealth;
+  if (read) lastRosterHealth = read.status;
+  const modeChanged = envelope !== null && acceptOperatingMode(envelope.mode);
+  const membershipChanged = admitMembership(read);
   renderScopeBar();
-  // Availability may be unchanged while the vouched-for roster, membership, or
-  // reconciled selection changed underneath consumers.
-  // An identical tab-activation refresh stays silent so it cannot restart the
-  // panel work that caused the refresh in the first place.
-  const scopeChanged = modeChanged || previousState !== rosterState
-    || previousSelectedHomeId !== selectedHomeId
-    || !sameAreas(previousAreas, areas)
-    || !sameMembership(previousMembership, homeScopeMembership.membershipByDeviceId);
-  if (scopeChanged) notifyListeners();
+  if (modeChanged || previousHealth !== lastRosterHealth || membershipChanged) notifyListeners();
   return listenerPublicationRevision !== publicationRevisionAtStart;
 };
 

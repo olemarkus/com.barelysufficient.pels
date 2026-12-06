@@ -64,6 +64,7 @@ const emptyPayload = (): SettingsUiHomesPayload => ({
   },
   hasSubHomes: false,
   configDegraded: false,
+  operatingMode: { mode: 'metered', generation: 0 },
   mainMeterConflictAreaName: null,
 });
 

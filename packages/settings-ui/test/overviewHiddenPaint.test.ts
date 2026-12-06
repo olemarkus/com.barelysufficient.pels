@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emitHomeyEvent, installHomeyMock, type MockHomeyClient } from './helpers/homeyApiMock.ts';
 import { setHomeyClient } from '../src/ui/homey.ts';
+import { refreshHomeScope } from '../src/ui/homeScope.ts';
 import { initRealtimeListeners } from '../src/ui/realtime.ts';
 import { paintOverviewIfOwed, refreshPlan } from '../src/ui/planRedesign.ts';
 import { buildPlanMeta } from './helpers/planMetaFixture.ts';
@@ -52,9 +53,10 @@ const mountOverview = (hidden: boolean): void => {
 describe('Overview paint while its tab is hidden', () => {
   let homey: MockHomeyClient;
 
-  const install = (plan: unknown): void => {
+  const install = async (plan: unknown): Promise<void> => {
     homey = installHomeyMock({ uiState: { plan } });
     setHomeyClient(homey as never);
+    await refreshHomeScope();
     initRealtimeListeners();
   };
 
@@ -65,9 +67,9 @@ describe('Overview paint while its tab is hidden', () => {
   });
 
   describe('a hidden panel', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       mountOverview(true);
-      install(planWith([]));
+      await install(planWith([]));
     });
 
     it('paints nothing on a refresh or a power push, then paints once the tab opens', async () => {
@@ -90,7 +92,7 @@ describe('Overview paint while its tab is hidden', () => {
   it('stops the live tick while hidden and restarts it when the tab opens', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     mountOverview(false);
-    install(planWith([countdownDevice(Date.now() + 60_000)]));
+    await install(planWith([countdownDevice(Date.now() + 60_000)]));
 
     await refreshPlan();
     const ticking = vi.getTimerCount();

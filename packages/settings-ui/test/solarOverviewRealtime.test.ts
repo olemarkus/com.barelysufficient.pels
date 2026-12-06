@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emitHomeyEvent, installHomeyMock, type MockHomeyClient } from './helpers/homeyApiMock.ts';
 import { setHomeyClient } from '../src/ui/homey.ts';
+import { refreshHomeScope } from '../src/ui/homeScope.ts';
 import { initRealtimeListeners } from '../src/ui/realtime.ts';
 import { refreshPlan } from '../src/ui/planRedesign.ts';
 import { refreshOverviewPlan } from '../src/ui/uiRefreshTasks.ts';
@@ -48,7 +49,7 @@ const solarSubline = () => document.querySelector('#plan-hero-solar-now');
 describe('Overview "Solar now" across status-only power pushes', () => {
   let homey: MockHomeyClient;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     document.body.innerHTML = '<div id="plan-redesign-surface"></div>';
     homey = installHomeyMock({
       settings: {
@@ -61,6 +62,7 @@ describe('Overview "Solar now" across status-only power pushes', () => {
       uiState: { plan: PLAN_SNAPSHOT },
     });
     setHomeyClient(homey as never);
+    await refreshHomeScope();
     initRealtimeListeners();
   });
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsUiPlanPayload } from '../../contracts/src/settingsUi/plan.ts';
+import { acceptOperatingMode } from '../src/ui/operatingMode.ts';
 import { state } from '../src/ui/state.ts';
 import { uiDeviceFixture } from './helpers/deviceStatusFixture.ts';
 // @vitest-environment jsdom
@@ -59,6 +60,7 @@ const planWithReason = (reason: { code: 'cooldown_restore'; remainingSec: number
 
 describe('device-detail live status restore waits', () => {
   beforeEach(() => {
+    acceptOperatingMode({ mode: 'metered', generation: 0 });
     installHero();
     state.dryRun = false;
     getApiReadModelMock.mockReset();
