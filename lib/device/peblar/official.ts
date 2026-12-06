@@ -15,6 +15,8 @@ import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import type { DeviceCapabilityMap } from '../managerControl';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';
+import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
 
 const DRIVER_PREFIXES = ['homey:app:com.peblar:', 'com.peblar:'];
 const CURRENT_CAPABILITY = 'evcharger_limit_current';
@@ -22,6 +24,7 @@ const CURRENT_FLOW_CARD_ID = 'set_evcharger_limit_current';
 const INSTALLATION_CURRENT = 'available_installation_current';
 const MIN_CURRENT_A = 6;
 const MAX_CURRENT_A = 32;
+const PHASE_VOLTAGE = 230;
 
 function isOfficialPeblarCharger(device: HomeyDeviceLike): boolean {
   const driverId = device.driverId.trim().toLowerCase();
@@ -53,12 +56,26 @@ function overlay(device: HomeyDeviceLike, capabilities: string[], values: Device
   };
 }
 
+/** The EV preset's range, no higher than the maximum the app declares on the charge limit. */
+function configureTargetPower(
+  device: HomeyDeviceLike, config: TargetPowerConfigWithReachability,
+): TargetPowerConfigWithReachability {
+  const phases = resolveTargetPowerPresetPhaseCount(config.preset);
+  const declared = device.capabilitiesObj[CURRENT_CAPABILITY]?.max;
+  if (config.enabled === false || !phases || typeof declared !== 'number' || !Number.isFinite(declared)
+    || declared < MIN_CURRENT_A) return config;
+  const declaredMaxW = Math.floor(declared) * phases * PHASE_VOLTAGE;
+  return { ...config, max: Math.min(config.max ?? declaredMaxW, declaredMaxW) };
+}
+
 export const peblarOfficialAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isOfficialPeblarCharger,
   matchesCapabilities: (capabilities) => capabilities.includes('evcharger_charging')
     && capabilities.includes(CURRENT_CAPABILITY) && capabilities.includes('evcharger_limit_current_source'),
   overlay,
+  configureTargetPower: (device, config) => (
+    isOfficialPeblarCharger(device) ? configureTargetPower(device, config) : config),
   observation: (device) => {
     const values = standardDeviceAdapter.observation(device);
     return isOfficialPeblarCharger(device) ? withCurrentReading(values) : values;

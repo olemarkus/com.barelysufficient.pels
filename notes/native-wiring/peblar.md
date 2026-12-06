@@ -31,6 +31,7 @@ three when the meter sees L2 or L3 live.
   from 6 A up to the maximum the app declares on the capability. A write
   stores it, and the app's poll reads it back. The adapter steps the charging
   current through it and reads it as the charger's current.
+  The EV preset's ladder stops at that declared maximum.
 - `evcharger_charging = false` pauses the charger and `true` resumes it at its
   last live limit. The app reads the switch from that live limit (on at 6 A or
   more), so the switch is the canonical one and a released session waiting for
@@ -42,7 +43,8 @@ three when the meter sees L2 or L3 live.
 
 `test/e2e/peblarOfficialChargerSdkE2E.test.ts` drives PELS against a model of
 the app in which the charger charges at the lower of the two limits. It covers
-whole-amp reductions through `evcharger_limit_current`, and a pause followed by
+whole-amp reductions through `evcharger_limit_current`, raises that stop at the
+declared maximum, and a pause followed by
 a resume with the current set first.
 
 ## Community app tests
