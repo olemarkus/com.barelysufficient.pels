@@ -5,7 +5,7 @@ import type {
 } from '../../packages/contracts/src/types';
 import type { HomeyDeviceLike } from '../utils/types';
 import { getDebugEmitter } from '../logging/logger';
-import { isDevicePowerCapability, resolveSettingsEnergyWatts } from './managerEnergy';
+import { resolveSettingsEnergyWatts } from './managerEnergy';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
@@ -59,6 +59,8 @@ export function estimatePower(params: {
   deviceLabel: string;
   binaryCapabilityId?: BinaryControlCapabilityId;
   measuredPowerKw?: number;
+  /** The parse's verdict that the device has a power reading (`isDevicePowerCapable`), the device page's gate too. */
+  powerReading: boolean;
   now: number;
   state: PowerEstimateState;
 }): PowerEstimateResult {
@@ -69,6 +71,7 @@ export function estimatePower(params: {
     deviceLabel,
     binaryCapabilityId,
     measuredPowerKw,
+    powerReading,
     now,
     state,
   } = params;
@@ -78,8 +81,7 @@ export function estimatePower(params: {
   const result: PowerEstimateResult = resolveExpectedPower({
     override: readExpectedPowerOverride(state.expectedPowerKwOverrides, deviceId, {
       binaryControl: binaryCapabilityId !== undefined,
-      powerReading: device.capabilities.some(isDevicePowerCapability) || sourceDeviceId !== deviceId
-        || getHomeyEnergyEstimateWatts(device) !== null,
+      powerReading,
     }),
     loadW,
     peakKw: resolveLearnedPeakKw(peak, now),

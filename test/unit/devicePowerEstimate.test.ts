@@ -57,7 +57,7 @@ describe('estimatePower', () => {
   it('dedupes unchanged estimate decisions across repeated reads', () => {
     const state = buildState();
 
-    estimatePower({
+    estimatePower({ powerReading: false,
       device: buildDevice(650),
       deviceId: 'dev-1',
       deviceLabel: 'Device 1',
@@ -65,7 +65,7 @@ describe('estimatePower', () => {
       state,
     });
 
-    estimatePower({
+    estimatePower({ powerReading: false,
       device: buildDevice(650),
       deviceId: 'dev-1',
       deviceLabel: 'Device 1',
@@ -88,7 +88,7 @@ describe('estimatePower', () => {
     // estimate did not change, so neither does the log.
     const state = buildState();
     for (const [offsetMs, measuredPowerKw] of [[0, 0.6], [1000, 0.63], [2000, 0.58]] as const) {
-      estimatePower({
+      estimatePower({ powerReading: false,
         device: buildDevice(650),
         deviceId: 'dev-1',
         deviceLabel: 'Device 1',
@@ -106,7 +106,7 @@ describe('estimatePower', () => {
   it('logs again when the estimate source materially changes', () => {
     const state = buildState();
 
-    estimatePower({
+    estimatePower({ powerReading: false,
       device: buildDevice(),
       deviceId: 'dev-1',
       deviceLabel: 'Device 1',
@@ -114,7 +114,7 @@ describe('estimatePower', () => {
       state,
     });
 
-    estimatePower({
+    estimatePower({ powerReading: false,
       device: buildDevice(650),
       deviceId: 'dev-1',
       deviceLabel: 'Device 1',
@@ -129,7 +129,7 @@ describe('estimatePower', () => {
   });
 
   it('treats settings.load=0 as unset', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(0),
       deviceId: 'dev-1',
       deviceLabel: 'Device 1',
@@ -144,7 +144,7 @@ describe('estimatePower', () => {
   // nameplate into a store named "measured peak", so a device could later report
   // `expectedPowerSource: 'measured-peak'` for a number no meter ever produced.
   it('uses settings.load when value is greater than zero, and does not seed the peak', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(650),
       deviceId: 'dev-1',
       deviceLabel: 'Device 1',
@@ -156,7 +156,7 @@ describe('estimatePower', () => {
   });
 
   it('passes measuredPowerKw through while using a load-setting estimate', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(650),
       deviceId: 'dev-1',
       deviceLabel: 'Device 1',
@@ -170,7 +170,7 @@ describe('estimatePower', () => {
   });
 
   it('uses Homey energy approximation delta (usageOn - usageOff) when available', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildSocketDevice({
         onoff: true,
         energyObj: {
@@ -192,7 +192,7 @@ describe('estimatePower', () => {
   });
 
   it('uses canonical device settings energy values when available (usageOn - usageOff)', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildSocketDevice({
         onoff: false,
         settings: {
@@ -218,7 +218,7 @@ describe('estimatePower', () => {
   });
 
   it('ignores Homey energy usageConstant when delta/on-state estimates are unavailable', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildSocketDevice({
         onoff: true,
         energyObj: {
@@ -238,7 +238,7 @@ describe('estimatePower', () => {
   });
 
   it('falls back to energyObj.W when approximation is unavailable', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildSocketDevice({
         onoff: true,
         energyObj: { W: 125 },
@@ -255,7 +255,7 @@ describe('estimatePower', () => {
   });
 
   it('does not use energyObj.W when device is explicitly off', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildSocketDevice({
         onoff: false,
         energyObj: { W: 125 },
@@ -275,7 +275,7 @@ describe('estimatePower', () => {
   // diagnostic that would have named the reported bug in one line.
   it('records the losing candidates on the decision log, not on the result', () => {
     const state = buildState();
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(650), deviceId: 'dev-1', deviceLabel: 'Device 1',
       measuredPowerKw: 2.1, now: Date.now(), state,
     });
@@ -298,7 +298,7 @@ describe('estimatePower', () => {
     const state = buildState();
     state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'flow' };
     state.lastKnownPowerKw['dev-1'] = { kw: 3.1, observedAtMs: Date.now() };
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(650), deviceId: 'dev-1', deviceLabel: 'Device 1',
       now: Date.now(), state,
     });
@@ -314,7 +314,7 @@ describe('estimatePower', () => {
     // reserves what it is drawing.
     const state = buildState();
     state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'flow' };
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(), deviceId: 'dev-1', deviceLabel: 'Device 1',
       measuredPowerKw: 5, now: Date.now(), state,
     });
@@ -322,13 +322,13 @@ describe('estimatePower', () => {
     expect(result.expectedPowerKw).toBeCloseTo(2.4, 6);
   });
 
-  it('rung 1 — a typed figure corrects a metered device without on/off control', () => {
+  it('rung 1 — a typed figure corrects a device without on/off control that has a power reading', () => {
     // A thermostat with its own meter: the owner's running power outranks the learned peak.
     const state = buildState();
     state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
     state.lastKnownPowerKw['dev-1'] = { kw: 1.1, observedAtMs: Date.now() };
     const metered = { ...buildDevice(), capabilities: ['target_temperature', 'measure_temperature', 'measure_power'] };
-    const result = estimatePower({ device: metered, deviceId: 'dev-1', deviceLabel: 'Device 1', now: Date.now(), state });
+    const result = estimatePower({ powerReading: true, device: metered, deviceId: 'dev-1', deviceLabel: 'Device 1', now: Date.now(), state });
     expect(result.expectedPowerSource).toBe('manual');
     expect(result.expectedPowerKw).toBeCloseTo(2.4, 6);
   });
@@ -338,13 +338,13 @@ describe('estimatePower', () => {
     // a device with no reading has nothing to correct (notes/device-power-sources.md).
     const state = buildState();
     state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
-    const unmetered = estimatePower({
+    const unmetered = estimatePower({ powerReading: false,
       device: buildDevice(900), deviceId: 'dev-1', deviceLabel: 'Device 1', now: Date.now(), state,
     });
     expect(unmetered.expectedPowerSource).toBe('load-setting');
     expect(unmetered.expectedPowerKw).toBeCloseTo(0.9, 6);
     state.expectedPowerKwOverrides['dev-socket-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
-    const binary = estimatePower({
+    const binary = estimatePower({ powerReading: true,
       device: { ...buildSocketDevice({ settings: { load: 900 } }), capabilities: ['onoff', 'measure_power'] },
       deviceId: 'dev-socket-1', deviceLabel: 'Socket 1', binaryCapabilityId: 'onoff', now: Date.now(), state,
     });
@@ -358,7 +358,7 @@ describe('estimatePower', () => {
     // the override map. A 0 or NaN override is not an instruction, it is junk.
     const state = buildState();
     state.expectedPowerKwOverrides['dev-1'] = { kw: 0, ts: 0, origin: 'flow' };
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(900), deviceId: 'dev-1', deviceLabel: 'Device 1',
       now: Date.now(), state,
     });
@@ -371,7 +371,7 @@ describe('estimatePower', () => {
     // and the way to correct a wrong one is the manual override on the rung above.
     const state = buildState();
     state.lastKnownPowerKw['dev-1'] = { kw: 3.1, observedAtMs: Date.now() };
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(900), deviceId: 'dev-1', deviceLabel: 'Device 1',
       now: Date.now(), state,
     });
@@ -382,7 +382,7 @@ describe('estimatePower', () => {
   it('rung 3 — the learned peak wins once no load is declared', () => {
     const state = buildState();
     state.lastKnownPowerKw['dev-1'] = { kw: 3.1, observedAtMs: Date.now() };
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(), deviceId: 'dev-1', deviceLabel: 'Device 1',
       now: Date.now(), state,
     });
@@ -391,7 +391,7 @@ describe('estimatePower', () => {
   });
 
   it('rung 5 — a device nothing is known about resolves to the 1 kW default, not to absence', () => {
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(), deviceId: 'dev-1', deviceLabel: 'Device 1',
       now: Date.now(), state: buildState(),
     });
@@ -404,7 +404,7 @@ describe('estimatePower', () => {
     // was unreachable there: every device carried a positive `powerKw`, so the
     // ladder above it never came up empty. Moving it to the rung that actually
     // decides makes it live again.
-    const result = estimatePower({
+    const result = estimatePower({ powerReading: false,
       device: buildDevice(), deviceId: 'dev-ev', deviceLabel: 'Charger',
       binaryCapabilityId: 'evcharger_charging',
       now: Date.now(), state: buildState(),

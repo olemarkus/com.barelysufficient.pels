@@ -385,6 +385,24 @@ describe('Device detail setup', () => {
     state.controllableMap = {};
   });
 
+  it('locks the Power-limit switch while turning it on is saving, so a quick off is not lost', async () => {
+    let finish: (value: unknown) => void = () => {};
+    write.mockReset().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; })).mockResolvedValue({});
+    accept(relay);
+    state.controllableMap = {};
+    setup();
+    renderDeviceDetailPowerSetup('spa');
+    const toggle = lastResort<HTMLElement & { selected: boolean; disabled: boolean }>('last-resort-toggle');
+    toggle.selected = true;
+    toggle.dispatchEvent(new Event('change'));
+
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    expect(toggle.disabled).toBe(true);
+    finish({});
+    await vi.waitFor(() => expect(toggle.disabled).toBe(false));
+    state.controllableMap = {};
+  });
+
   it('changes the switch of a relay awaiting its maximum without touching Power-limit control or last resort', async () => {
     write.mockReset().mockResolvedValue({});
     accept({ ...relay, binarySwitches: [{ id: 'onoff.heater', name: 'Heater' }, { id: 'onoff.pump', name: 'Pump' }] });

@@ -20,7 +20,7 @@ import type { Logger } from '../../lib/utils/types';
 import { PassThrough } from 'node:stream';
 import { createRootLogger } from '../../lib/logging/logger';
 import { captureLogger } from '../utils/loggerCapture';
-import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { HOMEY_DEVICE_FIELDS, celsius, homeyDevice } from '../helpers/homeyDevicePayload';
 
 // A complete `Logger`: the transport logs through `structuredLog`, which is
 // required, so a fixture without one crashes where production cannot.
@@ -678,6 +678,23 @@ describe('hasWarmSnapshot — proof that the SDK listed devices', () => {
     await transport.refreshSnapshot({ includeLivePower: false, meterDeviceIds: [] });
     const [unmetered] = transport.getSnapshot();
     expect(unmetered).toMatchObject({ measuredPowerKw: undefined, powerCapable: false });
+  });
+
+  it('keeps a typed running power for a thermostat read only through Homey Energy, also while it idles at 0 W', async () => {
+    // The device page offers "Power when running" for a powerCapable device
+    // without on/off control; the figure must count on exactly those devices.
+    vi.spyOn(homeyApi, 'getEnergyLiveReport').mockResolvedValue(null);
+    const floor = homeyDevice({ id: 'floor-1', name: 'Floor', class: 'thermostat' }, {
+      target_temperature: { ...celsius(22), setable: true }, measure_temperature: celsius(21),
+    }, new Date().toISOString());
+    stubInventory(vi.fn().mockResolvedValue([{ ...floor, energyObj: { W: 0 } }]));
+    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {}, {
+      expectedPowerKwOverrides: { 'floor-1': { kw: 1.8, ts: 1, origin: 'settings' } },
+    });
+    await transport.refreshSnapshot({ meterDeviceIds: [] });
+    expect(transport.getSnapshot()[0]).toMatchObject({
+      powerCapable: true, binaryControllable: false, expectedPowerKw: 1.8, expectedPowerSource: 'manual',
+    });
   });
 
   it('goes cold again once an empty-read streak commits []', async () => {

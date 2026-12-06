@@ -34,8 +34,8 @@ const INVALID_EXPECTED_POWER_MESSAGE = 'Power when running must be a positive nu
  * (`notes/device-power-sources.md`).
  *
  * A stepped load is sized per configured step, so one whole-device figure has
- * nothing to apply to (the runtime refuses it). That turns on a profile that is
- * ACTIVE, not on one that is merely suggested, so this asks the same question.
+ * nothing to apply to and the field hides. That turns on a profile that is
+ * ACTIVE, not on one that is merely suggested.
  */
 export const supportsExpectedPowerDevice = (
   device: SettingsUiDeviceDetailItem | null | undefined,

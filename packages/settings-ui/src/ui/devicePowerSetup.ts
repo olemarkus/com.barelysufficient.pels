@@ -4,13 +4,11 @@ import { describeSetupReadbackError, readGuidedControls, renderGuidedReview, ren
   from './guidedDeviceSetupPresentation.ts';
 import {
   canReviewWiring, CHOOSE_SWITCH, hasSwitchChoice, hasUsableSwitch,
-  sourceChangeWarning, sourceHelp, sourceOptions, switchOptions, type SetupOption,
+  sourceChangeWarning, sourceHelp, sourceOptions, switchOptions,
 } from './devicePowerSetupChoices.ts';
 import { mountDevicePowerHistoryImport } from './devicePowerHistoryImport.ts';
 import { trackSetupSave } from './setupJourneyState.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
-import { createSelectOption } from './materialSelectOption.ts';
-import type { MaterialSelectOptionElement } from './components.ts';
 import { persistDeviceSetup, persistPowerLimitControl, type SetupDraft } from './devicePowerSetupWrites.ts';
 import { applyManagedOptInLimit } from './deviceDetail/managedOptInLimit.ts';
 import {
@@ -20,8 +18,8 @@ import {
 import { state } from './state.ts';
 import { refreshDeviceTemperatureSetup, renderDeviceTemperatureSetup } from './deviceTemperatureSetup.ts';
 import {
-  buildDevicePowerSetupForm, readSetupFields, renderSourceChangeNotice, setupControl,
-  type SetupFields, type SetupPart, type SetupSelect,
+  buildDevicePowerSetupForm, readSelectValue, readSetupFields, renderSourceChangeNotice, setupControl, updateOptions,
+  type SetupFields, type SetupPart,
 } from './devicePowerSetupMarkup.ts';
 
 let entries: readonly DevicePowerSetupEntry[] = [];
@@ -110,31 +108,7 @@ export const isDeviceReservedBySetup = (deviceId: string): boolean => (
   Boolean(companionTarget(findSetupEntry(deviceId)))
 );
 
-const renderedOptions = new WeakMap<SetupSelect, string>();
-
-// A Material select shows no text for an option whose value is empty, so the
-// default choices ("This device", "Default") carry a placeholder value instead.
-const DEFAULT_OPTION_VALUE = 'pels-default';
 const WAIT_FOR_READING = 'Meter saved. Make sure it’s on in Homey. Wait for its first power reading, then check again.';
-const toOptionValue = (value: string): string => value || DEFAULT_OPTION_VALUE;
-const readSelectValue = (field: SetupSelect): string => (
-  field.value === DEFAULT_OPTION_VALUE ? '' : field.value
-);
-
-function updateOptions(field: SetupSelect, options: readonly SetupOption[], value: string): void {
-  const select = field;
-  const signature = JSON.stringify(options);
-  if (renderedOptions.get(select) !== signature) {
-    const nodes = options.map(({ label, value: optionValue, disabled }) => {
-      const option: MaterialSelectOptionElement = createSelectOption(toOptionValue(optionValue), label);
-      option.disabled = disabled === true;
-      return option;
-    });
-    select.replaceChildren(...nodes);
-    renderedOptions.set(select, signature);
-  }
-  if (select.value !== toOptionValue(value)) select.value = toOptionValue(value);
-}
 
 const acceptedDraft = (entry: DevicePowerSetupEntry | undefined): SetupDraft => ({
   source: entry?.sourceId ?? '',
@@ -264,11 +238,20 @@ class DevicePowerSetupForm {
     return this.powerLimitSwitch ? withPowerLimitIntent(entry, draft) : draft;
   }
 
-  /** Power-limit control on is saved at once, so it holds until a valid maximum adds the grant; off removes both. */
+  /**
+   * Power-limit control on is saved at once, so it holds until a valid maximum adds the grant; off removes both.
+   * The switch stays locked while that write runs, so a quick off cannot be lost behind it.
+   */
   private async switchPowerLimitControl(on: boolean): Promise<void> {
     const id = this.selectedId;
-    const controlSaved = !on || state.controllableMap[id] === true || await persistPowerLimitControl(id, true);
-    if (!controlSaved) this.clearDraft();
+    let controlSaved = !on || state.controllableMap[id] === true;
+    if (!controlSaved) {
+      this.saving = true;
+      this.render();
+      controlSaved = await persistPowerLimitControl(id, true).finally(() => { this.saving = false; });
+      if (!controlSaved) this.clearDraft();
+      this.render();
+    }
     if (controlSaved && !this.fields.save.disabled) await this.submit();
     else await refreshDeviceSetup();
   }

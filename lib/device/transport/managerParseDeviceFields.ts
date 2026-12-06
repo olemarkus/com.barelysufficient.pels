@@ -59,7 +59,7 @@ import type {
     ParseDevicePurpose,
     RetainedMeasurement,
 } from './managerParseDevice';
-import { resolveDevicePowerState } from './managerParsePowerState';
+import { estimateDevicePower, resolveDevicePowerState } from './managerParsePowerState';
 import { resolveLastFreshDataMs } from './managerParseFreshness';
 import { withInverterParseFields } from './solarInverterObservation';
 import { withHomeBatteryParseFields } from './homeBatteryObservation';
@@ -294,8 +294,8 @@ export function assembleDeviceSnapshot(params: {
         deviceClassKey,
         capabilities: overlay.capabilities,
     });
-    const { currentTemperature, measuredPower, powerEstimate } = resolveDevicePowerState(
-        identity, deps, overlay, binaryCapabilityId, livePowerWByDeviceId, now,
+    const { currentTemperature, measuredPower } = resolveDevicePowerState(
+        identity, deps, overlay, livePowerWByDeviceId, now,
     );
     // Keep the last trusted measurement when a refresh has no newer sample.
     // In particular, re-reading one `meter_power` sample must not drop admission.
@@ -351,8 +351,8 @@ export function assembleDeviceSnapshot(params: {
         binaryCapabilityId: control.binaryCapabilityId,
         ...(effectiveDevice.selectedBinarySwitch
             ? { binarySwitchSelectionRevision: effectiveDevice.selectedBinarySwitch.revision } : {}),
-        expectedPowerKw: powerEstimate.expectedPowerKw,
-        expectedPowerSource: powerEstimate.expectedPowerSource,
+        // Resolved after `powerCapable`, so a typed figure counts on the devices the page offers it for.
+        ...estimateDevicePower(identity, deps, binaryCapabilityId, measuredPower, control.powerCapable, now),
         powerCapable: control.powerCapable,
         binaryControl: control.binaryControl,
         evCharging: control.evCharging,

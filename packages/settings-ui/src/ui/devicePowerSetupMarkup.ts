@@ -1,4 +1,7 @@
 import { HOMEY_ENERGY_SETUP_DOCS_URL } from '../../../shared-domain/src/homeyEnergySetup.ts';
+import type { MaterialSelectOptionElement } from './components.ts';
+import type { SetupOption } from './devicePowerSetupChoices.ts';
+import { createSelectOption } from './materialSelectOption.ts';
 
 // Device setup forms. A device's page shows each part in the section it
 // belongs to (the metering socket and last resort in Power, the on/off switch
@@ -169,4 +172,29 @@ export function renderSourceChangeNotice(element: HTMLElement, message: string):
   const notice = element;
   notice.hidden = !message;
   notice.textContent = message;
+}
+
+const renderedOptions = new WeakMap<SetupSelect, string>();
+
+// A Material select shows no text for an option whose value is empty, so the
+// default choices ("This device", "Default") carry a placeholder value instead.
+const DEFAULT_OPTION_VALUE = 'pels-default';
+const toOptionValue = (value: string): string => value || DEFAULT_OPTION_VALUE;
+export const readSelectValue = (field: SetupSelect): string => (
+  field.value === DEFAULT_OPTION_VALUE ? '' : field.value
+);
+
+export function updateOptions(field: SetupSelect, options: readonly SetupOption[], value: string): void {
+  const select = field;
+  const signature = JSON.stringify(options);
+  if (renderedOptions.get(select) !== signature) {
+    const nodes = options.map(({ label, value: optionValue, disabled }) => {
+      const option: MaterialSelectOptionElement = createSelectOption(toOptionValue(optionValue), label);
+      option.disabled = disabled === true;
+      return option;
+    });
+    select.replaceChildren(...nodes);
+    renderedOptions.set(select, signature);
+  }
+  if (select.value !== toOptionValue(value)) select.value = toOptionValue(value);
 }

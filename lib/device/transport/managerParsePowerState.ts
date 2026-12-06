@@ -13,13 +13,11 @@ export function resolveDevicePowerState(
   identity: ParsedDeviceIdentity,
   deps: DeviceTransportParseDeps,
   overlay: ReturnType<typeof resolveFlowCapabilityOverlay>,
-  binaryCapabilityId: TransportDeviceSnapshot['binaryCapabilityId'],
   livePowerWByDeviceId: LiveDevicePowerWatts,
   now: number,
 ): {
   currentTemperature: number | undefined;
   measuredPower: ReturnType<typeof resolveMeasuredPowerKw>;
-  powerEstimate: ReturnType<typeof estimatePower>;
 } {
   const { effectiveDevice: device, deviceId, deviceLabel } = identity;
   const { measuredPowerResolver, powerState } = deps;
@@ -36,15 +34,33 @@ export function resolveDevicePowerState(
     deviceEnergyW: externalPower ? null : readHomeyEnergyDeviceWatts(device),
     now, measuredPowerResolver, powerState,
   });
-  const powerEstimate = estimatePower({
+  return { currentTemperature, measuredPower };
+}
+
+/**
+ * The device's expected power. Resolved after the parse has decided whether the
+ * device has a power reading (`powerCapable`), so a typed figure counts on
+ * exactly the devices whose page offers the field.
+ */
+export function estimateDevicePower(
+  identity: ParsedDeviceIdentity,
+  deps: DeviceTransportParseDeps,
+  binaryCapabilityId: TransportDeviceSnapshot['binaryCapabilityId'],
+  measuredPower: ReturnType<typeof resolveMeasuredPowerKw>,
+  powerCapable: boolean,
+  now: number,
+): ReturnType<typeof estimatePower> {
+  const { effectiveDevice: device, deviceId, deviceLabel } = identity;
+  const externalPower = deps.externalPower?.kind === 'external' ? deps.externalPower : undefined;
+  return estimatePower({
     device,
     deviceId,
-    sourceDeviceId,
+    sourceDeviceId: externalPower?.socket.id ?? deviceId,
     deviceLabel,
     binaryCapabilityId,
     measuredPowerKw: measuredPower.measuredPowerKw,
+    powerReading: powerCapable,
     now,
-    state: powerState,
+    state: deps.powerState,
   });
-  return { currentTemperature, measuredPower, powerEstimate };
 }
