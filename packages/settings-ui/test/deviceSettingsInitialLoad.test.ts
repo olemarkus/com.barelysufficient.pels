@@ -31,6 +31,7 @@ const buildDevice = (overrides?: Partial<SettingsUiDeviceSnapshot>): SettingsUiD
 const setupHarness = async (options: {
   initialLoadComplete: boolean;
   isManaged?: boolean;
+  controllable?: boolean;
   deviceOverrides?: Partial<SettingsUiDeviceSnapshot>;
 }): Promise<Harness> => {
   setupDom();
@@ -71,7 +72,7 @@ const setupHarness = async (options: {
   state.initialLoadComplete = options.initialLoadComplete;
   state.latestDevices = [device];
   state.managedMap = options.isManaged ? { [device.id]: true } : {};
-  state.controllableMap = {};
+  state.controllableMap = options.controllable ? { [device.id]: true } : {};
   state.priceOptimizationSettings = {};
 
   renderDevices([device]);
@@ -163,10 +164,8 @@ describe('device settings initial load guard', () => {
     expect(managedCheckbox.getAttribute('aria-checked')).toBe(String(isManaged));
     expect(controllableCheckbox.getAttribute('aria-disabled')).toBe('true');
     expect(priceOptCheckbox.getAttribute('aria-disabled')).toBe('true');
-    const warning = document.querySelector<HTMLElement>('.pels-device-card__power-warning');
-    expect(warning?.getAttribute('aria-label')).toContain('Power use needs setup');
-    expect(warning?.dataset.tooltip).toContain('Advanced settings in Homey');
-    expect(warning?.dataset.tooltipGuide).toContain('#device-energy-settings');
+    // Power-limit control is off, so the row asks for no power setup.
+    expect(document.querySelector('.pels-device-card__power-warning')).toBeNull();
     expect(document.querySelector('.pels-device-card__reasons')).toBeNull();
     if (!isManaged) {
       managedCheckbox.click();
@@ -175,6 +174,17 @@ describe('device settings initial load guard', () => {
       expect(managedWrite?.[1]()).toEqual({ 'device-1': true });
       expect(debouncedSetSetting.mock.calls.some(([key]) => key === 'controllable_devices')).toBe(false);
     }
+  });
+
+  it('warns a managed device PELS is asked to limit that has no reading and no last resort', async () => {
+    await setupHarness({ initialLoadComplete: true, isManaged: true, controllable: true, deviceOverrides: {
+      deviceClass: 'socket', deviceType: 'onoff', binaryControllable: true,
+      capabilities: ['onoff'], powerCapable: false,
+    } });
+    const warning = document.querySelector<HTMLElement>('.pels-device-card__power-warning');
+    expect(warning?.getAttribute('aria-label')).toContain('Power use needs setup');
+    expect(warning?.dataset.tooltip).toContain('Advanced settings in Homey');
+    expect(warning?.dataset.tooltipGuide).toContain('#device-energy-settings');
   });
 
   it('does not show the setup warning once Homey has power information', async () => {

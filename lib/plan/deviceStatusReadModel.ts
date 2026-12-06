@@ -46,6 +46,10 @@ export const MANUAL_REASON_TEXT = 'Power-limit control is off';
 /** The reason line of a Manual card PELS may control but has no power reading from. */
 export const NO_POWER_READING_REASON_TEXT = 'No power reading from this device';
 
+/** The reason line of a Manual card PELS may limit only as a last resort, once it has a Maximum power. */
+export const LAST_RESORT_MAXIMUM_REASON_TEXT = 'No power reading. Set a Maximum power under Power to limit it as a '
+  + 'last resort.';
+
 function resolveBaseKind(device: DeviceStatusInput): PlanStateKind {
   if (!hasDeviceControl(device)) return 'manual';
   if (!device.execution.available) return 'unavailable';
@@ -265,34 +269,33 @@ function resolveNotControlledReason(
  * reading, and it has something PELS could switch or step
  * (`resolveDeviceControlPosture`).
  *
- * Missing power setup names the setting or assigned socket to check first.
- * Otherwise, without the grant the line names the owner's Power-limit control setting
- * rather than asking for it, because a device left unlimited on purpose (a
- * fridge, a PC) is fine. With the grant but no power reading it says that. Any
- * other Manual card (a thermostat whose only control is switched off, or a plan
- * built before the owner's grant) says nothing rather than name a setting the
- * owner has already turned on.
+ * An assigned socket that is missing or not reporting is named first. Without
+ * the grant the line names the owner's Power-limit control setting rather than
+ * asking for anything, because a device left unlimited on purpose (a fridge, a
+ * PC) is fine. With the grant but no power reading, a device whose setup offers
+ * last resort is asked for its Maximum power, and any other is asked for its
+ * Homey Energy figure. Any other Manual card (a thermostat whose only control
+ * is switched off, or a plan built before the owner's grant) says nothing
+ * rather than name a setting the owner has already turned on.
  */
 function resolveManualReason(device: DeviceStatusInput): DeviceStatus['reason'] {
   if (device.lastResort) {
     if (resolveRunningLastResortReadingKw(device) !== undefined) {
-      return { text: 'Has its own power reading. Turn off last-resort control under Power limiting.' };
+      return { text: 'Now measured. Use the reading under Power.' };
     }
     return { text: device.currentState === 'off' && device.controllable && device.execution.available
       ? 'Turn on the device manually to resume control'
-      : 'Check the last-resort settings in Devices' };
+      : 'Check Power-limit control under Power.' };
   }
   const requirement = device.powerSetupRequirement;
-  if (requirement !== null) {
-    if (requirement.kind !== 'homey_energy') return resolveMeteringSocketReason(requirement);
-    const lastResortOffered = device.binaryControllable && !device.isEvCharger && !device.temperature
-      && !device.steppedLoad;
-    const text = lastResortOffered
-      ? `${HOMEY_ENERGY_SETUP_REASON} or set up last-resort control under Power limiting`
-      : HOMEY_ENERGY_SETUP_REASON;
-    return { text, tone: 'warning', offersHomeyEnergySetup: true };
+  if (requirement !== null && requirement.kind !== 'homey_energy') return resolveMeteringSocketReason(requirement);
+  if (!device.standingCommandGrant || (requirement !== null && !device.powerLimitControlEnabled)) {
+    return { text: MANUAL_REASON_TEXT };
   }
-  if (!device.standingCommandGrant) return { text: MANUAL_REASON_TEXT };
+  if (requirement !== null && device.lastResortAvailable) {
+    return { text: LAST_RESORT_MAXIMUM_REASON_TEXT, tone: 'warning' };
+  }
+  if (requirement !== null) return { text: HOMEY_ENERGY_SETUP_REASON, tone: 'warning', offersHomeyEnergySetup: true };
   return device.hasPowerReading ? null : { text: NO_POWER_READING_REASON_TEXT };
 }
 
@@ -394,7 +397,7 @@ function resolveStandardPower(
   if (device.execution.physicalState === 'on' && draw !== undefined && draw > 0.05) {
     return { powerText: `${draw.toFixed(1)} kW`, powerVariant: 'live' };
   }
-  return { powerText: device.expectedPowerKw > 0.05
+  return { powerText: device.expectedPowerKw > 0.05 && device.expectedPowerSource !== 'default'
     ? `≈ ${device.expectedPowerKw.toFixed(1)} kW when active` : null, powerVariant: 'expected' };
 }
 

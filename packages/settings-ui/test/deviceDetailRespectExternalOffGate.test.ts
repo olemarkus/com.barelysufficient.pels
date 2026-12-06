@@ -33,7 +33,6 @@ const buildDom = () => {
         <md-switch id="device-detail-managed"></md-switch>
         <div class="md-switch-row" id="device-detail-controllable-row">
           <md-switch id="device-detail-controllable"></md-switch>
-          <small class="field__hint" id="device-detail-start-rule" hidden></small>
         </div>
         <div class="md-switch-row" id="device-detail-temperature-control-disabled-row" hidden>
           <md-filled-select id="device-detail-temperature-control-disabled">
@@ -509,93 +508,6 @@ describe('device detail "Only PELS starts this device" row', () => {
     await flushPromises();
     expect(pausedHint()?.hidden).toBe(true);
     expect(startPolicyToggle()?.selected).toBe(true);
-  });
-});
-
-describe('device detail start rule under Power-limit control', () => {
-  beforeEach(() => {
-    vi.resetModules();
-    buildDom();
-    mockSiblings();
-  });
-
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
-  const startRule = () => document.querySelector('#device-detail-start-rule') as HTMLElement | null;
-
-  it('says PELS also turns the device on, including after it was turned off elsewhere', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: true });
-    expect(startRule()?.hidden).toBe(false);
-    expect(startRule()?.textContent)
-      .toBe('PELS turns it on whenever power allows, even after it was turned off elsewhere.');
-  });
-
-  it('says an outside off holds with Leave off until turned on again', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: true, optedIn: true });
-    expect(startRule()?.textContent)
-      .toBe('PELS turns it on whenever power allows, unless it was turned off elsewhere.');
-  });
-
-  it('says when the rule applies while a Smart task is running, since the task decides then', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: false, activeSmartTask: true });
-    expect(startRule()?.textContent).toBe(
-      'When no smart task is running, PELS does not start it. If it is started elsewhere, PELS leaves it running.',
-    );
-  });
-
-  it('says PELS does not start the device while Power-limit control is off', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: false });
-    expect(startRule()?.textContent)
-      .toBe('PELS does not start it. If it is started elsewhere, PELS leaves it running.');
-  });
-
-  it('says a device on Run on solar surplus runs on the surplus', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: true, surplusWilling: true });
-    expect(startRule()?.textContent).toBe('PELS runs it on your solar surplus.');
-  });
-
-  it('does not claim solar running where no surplus can fund it: the runtime starts the device then', async () => {
-    await openPanel({
-      device: buildBinaryDevice(), controllable: true, surplusWilling: true, surplusPoolReachable: false,
-    });
-    expect(startRule()?.textContent)
-      .toBe('PELS turns it on whenever power allows, even after it was turned off elsewhere.');
-  });
-
-  it('states the rule with Power-limit control off before the price settings load, since it reads none', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: false, priceSettingsLoaded: false });
-    expect(startRule()?.textContent)
-      .toBe('PELS does not start it. If it is started elsewhere, PELS leaves it running.');
-  });
-
-  it('waits for the price settings before stating a rule with Power-limit control on', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: true, priceSettingsLoaded: false });
-    expect(startRule()?.hidden).toBe(true);
-  });
-
-  it('leaves Only PELS starts this device to its own row', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: false, pelsOnly: true });
-    expect(startRule()?.hidden).toBe(true);
-  });
-
-  it('states nothing for an unmanaged device', async () => {
-    await openPanel({ device: buildBinaryDevice(), managed: false });
-    expect(startRule()?.hidden).toBe(true);
-  });
-
-  it('is where a Smart task\u2019s Change link lands, with Setup open', async () => {
-    await openPanel({ device: buildBinaryDevice(), controllable: true });
-    const setup = document.querySelector('#device-detail-setup-disclosure') as HTMLDetailsElement;
-    setup.open = false;
-    const scrolled = vi.fn();
-    const target = document.querySelector('#device-detail-controllable-row') as HTMLElement;
-    target.scrollIntoView = scrolled;
-    const { openDeviceDetailAt } = await import('../src/ui/deviceDetail/index.ts');
-    openDeviceDetailAt('heater-1', 'power-limit');
-    expect(setup.open).toBe(true);
-    expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
   });
 });
 

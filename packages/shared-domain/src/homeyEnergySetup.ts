@@ -13,7 +13,4 @@ export const needsHomeyEnergySetup = (device: DevicePowerSupport | null | undefi
 
 export const HOMEY_ENERGY_SETUP_REASON = 'Set “Energy used when on” in this device’s Advanced settings in Homey';
 
-export const HOMEY_ENERGY_SETUP_HINT = 'PELS is not limiting this device. Open the device in Homey, go to '
-  + 'Advanced settings → Energy, and set “Energy used when on” to the watts it draws when on.';
-
 export const HOMEY_ENERGY_SETUP_DOCS_URL = 'https://pels.barelysufficient.org/configuration#device-energy-settings';

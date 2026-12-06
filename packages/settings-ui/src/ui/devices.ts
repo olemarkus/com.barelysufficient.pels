@@ -262,7 +262,7 @@ const buildRedesignNameCell = (device: SettingsUiDeviceListItem, offersHomeyEner
   if (offersHomeyEnergy) {
     const titleLine = document.createElement('div');
     titleLine.className = 'pels-device-card__title-line';
-    titleLine.append(nameText, createPowerSetupWarning(device.id, formatDisplayDeviceName(device.name)));
+    titleLine.append(nameText, createPowerSetupWarning(formatDisplayDeviceName(device.name)));
     nameWrap.append(titleLine);
   } else {
     nameWrap.appendChild(nameText);

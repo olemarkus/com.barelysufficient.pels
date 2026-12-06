@@ -220,8 +220,8 @@ const DEVICE_CONTROL_KEYS = new Set([
   DEVICE_DRIVER_OVERRIDES,
   DEVICE_CONTROL_PROFILES,
   DEVICE_TARGET_POWER_CONFIGS,
-  // A new manual "Power when running" changes the device's resolved
-  // `expectedPowerKw`, which the device page's field and the cards read.
+  // A Flow-set figure changes the device's resolved `expectedPowerKw`, which
+  // the device page's Power section and the cards read.
   DEVICE_EXPECTED_POWER_OVERRIDES,
   TEMPERATURE_BOOST_SETTINGS,
   TEMPERATURE_CONTROL_DISABLED_DEVICES,

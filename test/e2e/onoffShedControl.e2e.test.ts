@@ -90,8 +90,12 @@ describe('On/off capacity shedding (SDK-boundary e2e)', () => {
     const listed = (await api.ui_devices({ homey: app.homey })).devices.find((entry) => entry.id === 'device-a');
     expect(listed).toMatchObject({ binaryControllable: true, powerCapable: false, managed: true });
     const overview = await api.ui_plan({ homey: app.homey });
+    // An unmetered socket with a usable switch can be limited as a last resort, so
+    // its card asks for a Maximum power, not a Homey Energy figure (owner, 2026-12-06).
     expect(overview.plan?.devices?.find((entry) => entry.id === 'device-a')?.status).toMatchObject({
-      kind: 'manual', powerText: null, reason: { offersHomeyEnergySetup: true, tone: 'warning' },
+      kind: 'manual', powerText: null, reason: {
+        text: 'No power reading. Set a Maximum power under Power to limit it as a last resort.', tone: 'warning',
+      },
     });
     expect(putSpy.mock.calls.filter(([path]) => path.includes('/device-a/capability/'))).toEqual([]);
   });

@@ -4,7 +4,7 @@ import { expect, test, type Page } from './fixtures/test';
 test.use({ timezoneId: 'Pacific/Auckland' });
 
 // A panel heater behind a relay module, managed as an on/off device, and a
-// room sensor beside it. Choosing the sensor under External sensors saves it.
+// room sensor beside it. Choosing the sensor under Room sensor saves it.
 const seed = async (page: Page) => {
   await page.addInitScript(() => {
     const heater = {
@@ -46,7 +46,7 @@ const seed = async (page: Page) => {
   });
 };
 
-test('an on/off heater can be given a room temperature sensor under External sensors', async ({ page }, testInfo) => {
+test('an on/off heater can be given a room temperature sensor under Room sensor', async ({ page }, testInfo) => {
   await seed(page);
   await page.goto('/?page=settings/devices');
   const row = page.locator('#devices-panel [data-device-id="relay"]').first();
@@ -108,5 +108,6 @@ test('a room-sensor thermostat without a power reading offers last-resort contro
     if (disclosure instanceof HTMLDetailsElement) disclosure.open = true;
   });
   await expect(page.locator('#device-detail-last-resort')).toBeVisible();
-  await expect(page.getByRole('switch', { name: 'Turn off as a last resort' })).toBeVisible();
+  await expect(page.locator('#device-detail-power-source-line')).toHaveText('No power reading');
+  await expect(page.getByRole('switch', { name: 'Power-limit control' })).toBeVisible();
 });

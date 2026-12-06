@@ -27,7 +27,7 @@ const clickDeviceDetailButton = async (page: Page, deviceId: string) => {
   await openTuningCards(page);
 };
 
-// Price response and Power limiting are closed when the page opens. These
+// Price response and Power are closed when the page opens. These
 // tests are about the controls inside, so they open both first; the closed
 // default has its own test.
 const openTuningCards = async (page: Page) => {
@@ -77,7 +77,7 @@ const readMaterialDisabled = async (page: Page, selector: string): Promise<boole
 );
 
 test.describe('Device detail panel', () => {
-  test('Price response and Power limiting open closed, each summarised in its header', async ({ page }) => {
+  test('Price response and Power open closed, each summarised in its header', async ({ page }) => {
     await openDevices(page);
     const row = page.locator('#devices-panel [data-device-id="dev_heatpump"]').first();
     await row.locator('.pels-device-card__detail-button').click();
@@ -352,7 +352,7 @@ test.describe('Device detail panel', () => {
   test('Sections compose per device kind: EV leads with Charging, thermostat with modes', async ({ page }) => {
     const visibleSections = () => page.locator('.slide-panel__content > section.detail-section:visible')
       .evaluateAll((sections) => sections.map((el) => el.id));
-    // Managed EV charger: Charging, Car, then Power limiting holding the
+    // Managed EV charger: Charging, Car, then Power holding the
     // Power-limit control switch; Setup and the collapsed step card follow.
     await openDeviceDetail(page, 'dev_zaptec');
     await expect.poll(visibleSections).toEqual([
@@ -716,12 +716,10 @@ test.describe('Device detail panel', () => {
 
     const flowSetup = page.locator('#device-detail-stepped-flow-setup');
     const checkFlows = flowSetup.getByRole('button', { name: 'Check Flows' });
-    const powerWhenRunning = page.locator('#device-detail-expected-power-row');
     await expect(flowSetup).toContainText('PELS uses Default control until both cards are in place.');
     await expect.poll(() => readMdValue(page, model)).toBe('stepped_load');
     await expect(page.locator('#device-detail-stepped-steps > *').first()).toBeVisible();
     await expect(page.locator('#device-detail-stepped-add-step')).toBeEnabled();
-    await expect(powerWhenRunning).toBeVisible();
 
     await checkFlows.click();
     await expect(flowSetup).toContainText('PELS could not find “Report stepped load” for this device.');
@@ -743,7 +741,6 @@ test.describe('Device detail panel', () => {
     await expect(flowSetup).toBeHidden();
     await expect(page.locator('#device-detail-stepped-steps > *').first()).toBeVisible();
     await expect.poll(() => readMdValue(page, model)).toBe('stepped_load');
-    await expect(powerWhenRunning).toHaveJSProperty('hidden', true);
   });
 
   test('Setup section toggles persist managed / controllable / price / budget exempt + control model', async ({ page }) => {
