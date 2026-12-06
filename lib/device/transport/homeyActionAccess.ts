@@ -1,4 +1,4 @@
-import { assertDeviceWriteCurrent, DeviceWriteSuperseded } from '../../ports/deviceWriteAuthority';
+import { assertDeviceWriteCurrent, DeviceWriteSuperseded } from '../../utils/deviceWriteFence';
 import { HomeyActionAccessError } from './homeyActionAccessError';
 import type { ChargingAccessStatus } from '../../../packages/contracts/src/chargingControl';
 import type { Logger } from '../../utils/types';

@@ -249,7 +249,7 @@ const buildEstimateFromDiagnostic = (
       }),
     }),
   );
-  const priceHorizon = buildPriceHorizon(nowMs, deadlineAtMs);
+  const priceHorizon = buildPriceHorizon(nowMs, deadlineAtMs, snapshot.priceBasis);
   const cost = resolveCostEstimate(diag.horizonPlan, priceHorizon);
   // `costEstimate` is a TOTAL amount (Σ kWh × price), so it must be labelled
   // with the money unit, never the per-kWh rate label `priceRateLabel` carries.

@@ -1,3 +1,4 @@
+import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import type MyApp from '../../app.ts';
 import { partialDouble } from '../helpers/partialDouble';
@@ -173,7 +174,8 @@ describe('AppSmartTaskApi boot-window invariants', () => {
       getNativeTaskPriceRevision: () => 'published',
     },
     dailyBudgetService: { getSnapshot: () => null },
-    planService: { getPlanDevices: () => [], getStallEvidence: () => undefined,
+    planService: { getOperatingMode: () => readHomeOperatingMode(app.homey.settings),
+      getPlanDevices: () => [], getStallEvidence: () => undefined,
       readChargingPhaseEnvelopes: () => new Map() },
   });
 
@@ -229,10 +231,12 @@ describe('AppSmartTaskApi boot-window invariants', () => {
   it('previews a prices-only home before the daily budget service exists', () => {
     const app = wirePreviewDependencies(buildAppWithRecorders());
     app.homey.settings.set('main_power_control_mode', { mode: 'price_only', generation: 1 });
+    const readMode = vi.spyOn(app.planService!, 'getOperatingMode');
     Object.assign(app, { dailyBudgetService: undefined });
     const estimate = app.previewDeferredObjectivePlan(DEVICE_ID, {
       kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: Date.now() + 5_000,
     });
+    expect(readMode).toHaveBeenCalledTimes(1);
     expect(estimate).toMatchObject({ status: 'unavailable', unavailableReason: 'missing_device' });
   });
 

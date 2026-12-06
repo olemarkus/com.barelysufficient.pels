@@ -2014,6 +2014,23 @@ describe('PlanService', () => {
     expect(syncPendingTargetCommands).toHaveBeenCalledWith(expect.any(Array), 'snapshot_refresh');
   });
 
+  it('preserves a clock decision across a home switch and revokes its write authority', () => {
+    let mode: 'metered' | 'price_only' = 'metered';
+    const samplePriceOnlyDevices = vi.fn();
+    const { service } = createPlanService({
+      readOperatingMode: () => ({ mode, generation: mode === 'metered' ? 1 : 2 }), samplePriceOnlyDevices,
+    });
+    service.runTaskLifecycleTick({ tick: () => {
+      mode = 'price_only';
+      expect(service.getOperatingMode()).toEqual({ mode: 'metered', generation: 1 });
+      expect(service.isOperatingModeDecisionSuperseded()).toBe(true);
+      return false;
+    } }, Date.now());
+    expect(samplePriceOnlyDevices).not.toHaveBeenCalled();
+    expect(service.getOperatingMode()).toEqual({ mode: 'price_only', generation: 2 });
+    expect(service.isOperatingModeDecisionSuperseded()).toBe(false);
+  });
+
   it('accepts a price turn with no Main reading only in explicitly selected price control', async () => {
     let mode: 'metered' | 'price_only' = 'metered';
     const { service, deps } = createPlanService({

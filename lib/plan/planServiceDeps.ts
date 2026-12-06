@@ -75,6 +75,8 @@ export type PlanServiceDeps = {
    * queued descendant logs can inherit `homeId` through AsyncLocalStorage.
    */
   homeId: HomeId;
+  /** Main's device-only learning clock. Meter areas have no independent device sampler. */
+  samplePriceOnlyDevices?: (nowMs: number) => void;
   homey: { settings: SettingsPort; flow: FlowPort; api: ApiPort };
   publishPelsStatus: (status: PelsStatus) => void;
   planEngine: PlanServicePlanEngine;

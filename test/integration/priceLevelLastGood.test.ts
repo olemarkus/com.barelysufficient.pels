@@ -14,6 +14,7 @@ const createCoordinator = (): PriceCoordinator => new PriceCoordinator({
   priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
   priceDataStore: createPriceDataStore(mockHomeyInstance.settings, createInMemoryPriceCache()),
   getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
+  usesHouseholdMeter: () => true,
   getPowerTracker: () => ({}),
   homeyWebApiGet: noHomeyWebApi,
   readHubMarket: unknownHubMarket,

@@ -1,4 +1,3 @@
-import { tariffPowerTracker } from '../../lib/price/priceServiceNorgespris';
 import { usesHouseholdMeter } from '../../lib/app/mainControlMode';
 import { PriceCoordinator } from '../../lib/price/priceCoordinator';
 import { PriceFlowTagPublisher } from '../../lib/price/priceFlowTags';
@@ -20,7 +19,8 @@ export function createPriceCoordinator(ctx: AppContext): PriceCoordinator {
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(ctx.homey.settings),
     priceDataStore: createPriceDataStore(ctx.homey.settings, priceCache),
     getTimeZone: () => ctx.getTimeZone(),
-    getPowerTracker: () => tariffPowerTracker(usesHouseholdMeter(ctx.homey.settings), ctx.powerTracker),
+    usesHouseholdMeter: () => usesHouseholdMeter(ctx.homey.settings),
+    getPowerTracker: () => ctx.powerTracker,
     homeyWebApiGet: createHomeyWebApiGet(),
     readHubMarket: createHubMarketRead(),
     readHubLocation: readHubCoordinates,

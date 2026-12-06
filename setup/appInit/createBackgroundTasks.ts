@@ -20,11 +20,11 @@ export type BackgroundTasks = {
   appMemory: AppMemoryUsageSampler;
 };
 
-export const createBackgroundTasks = (ctx: AppContext, sampleDevices: (nowMs: number) => void): BackgroundTasks => {
+export const createBackgroundTasks = (ctx: AppContext): BackgroundTasks => {
   const teardown = new TeardownRegistry();
   const appMemory = new AppMemoryUsageSampler(ctx.homey);
   return {
-    controller: new BackgroundTasksController(ctx, teardown, appMemory, sampleDevices),
+    controller: new BackgroundTasksController(ctx, teardown, appMemory),
     teardown,
     appMemory,
   };

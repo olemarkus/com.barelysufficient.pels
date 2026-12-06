@@ -1,4 +1,4 @@
-import { assertDeviceWriteCurrent } from '../../lib/ports/deviceWriteAuthority';
+import { assertDeviceWriteCurrent } from '../../lib/utils/deviceWriteFence';
 import type { BinaryControlCapabilityId } from '../../packages/contracts/src/types';
 import type { AppContext } from '../../lib/app/appContext';
 import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';

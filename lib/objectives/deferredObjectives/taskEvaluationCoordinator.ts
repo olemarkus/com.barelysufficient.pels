@@ -57,7 +57,7 @@ import {
   type ResolveObjectiveDeviceExclusion,
 } from './deviceExclusion';
 import {
-  type BuildPriceHorizon,
+  type BuildPriceHorizon, type TaskPriceBasis,
   type DeferredObjectiveStallClassificationReader,
   type DeferredObjectiveDiagnostic,
   type DeferredObjectiveDiagnosticReasonCode,
@@ -109,6 +109,7 @@ const holdsHigherPriorityLoad = (
 
 // What one evaluation cycle observed, shared by every task evaluated in it.
 export type TaskEvaluationSnapshot = {
+  priceBasis: TaskPriceBasis;
   operatingGeneration?: number;
   nativePriceRevision?: string;
   allocationRoster: TaskAllocationRosterSnapshot;

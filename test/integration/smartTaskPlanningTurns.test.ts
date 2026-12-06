@@ -81,7 +81,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   const snapshotAt = (nowMs: number): TaskEvaluationSnapshot => {
     roster.observe(devices, nowMs, () => false);
     return {
-      nowMs, timeZone: 'UTC', devices, settings, allocationRoster: roster.read(nowMs),
+      nowMs, timeZone: 'UTC', priceBasis: 'planning', devices, settings, allocationRoster: roster.read(nowMs),
       powerTracker, dailyBudgetSnapshot: null, activePlans: recorder.getActivePlansSnapshot(),
       priceOptimizationEnabled, powerLimits: capacityOnlyPowerLimits(20), hasSolarProduction: false,
     };

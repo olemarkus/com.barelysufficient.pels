@@ -30,11 +30,13 @@ const NO_POWER_SAMPLE_WARN_MS = process.env.NODE_ENV === 'test' ? 500 : 5 * 60 *
 // and made the default silently wrong for anyone else who omitted it.
 export function createPlanService(
   ctx: AppContext, scope: HomeScope, planEngine: PlanEngine, hasRestoredMeterReading?: () => boolean,
+  samplePriceOnlyDevices?: (nowMs: number) => void,
 ): PlanService {
   const deviceManager = requireDeviceManager(ctx);
   const planInputSource = createPlanInputProjectionSource(ctx);
   return new PlanService({
     homeId: scope.homeId,
+    samplePriceOnlyDevices,
     readOperatingMode: scope.homeId === MAIN_HOME_ID
       ? () => readHomeOperatingMode(ctx.homey.settings) : () => ({ mode: 'metered', generation: 0 }),
     homey: ctx.homey,

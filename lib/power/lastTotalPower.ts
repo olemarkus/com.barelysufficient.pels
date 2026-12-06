@@ -52,6 +52,12 @@ export type ObservedHeadroom =
 /** A headroom with a whole-home reading behind it: every answer but `unmeasured`. */
 export type HeadroomWithReading = Exclude<ObservedHeadroom, { kind: 'unmeasured' }>;
 
+export function readMeteredHeadroom(
+  usesMeter: boolean, powerTracker: PowerTrackerState, readLimitKw: () => number | null,
+): ObservedHeadroom {
+  return usesMeter ? resolveObservedHeadroom(powerTracker, readLimitKw()) : { kind: 'unmeasured' };
+}
+
 export function resolveObservedHeadroom(powerTracker: PowerTrackerState, limitKw: number | null): ObservedHeadroom {
   const totalKw = resolveLastTotalPowerKw(powerTracker);
   if (totalKw === null) return { kind: 'unmeasured' };

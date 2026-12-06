@@ -1,3 +1,4 @@
+import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import type { AppContext } from '../../lib/app/appContext';
 import type { PlanService } from '../../lib/plan/planService';
 import type { FlowHomeyLike } from '../../lib/utils/types';
@@ -142,4 +143,9 @@ export function requireBatteryControl(ctx: AppContext) {
     throw new Error('Battery control must be initialized before the plan stack and settings handler setup.');
   }
   return ctx.batteryControl;
+}
+
+/** A preview can open before Main's plan runtime exists. Only a running service can have a captured decision. */
+export function getMainDecisionMode(ctx: Pick<AppContext, 'planService' | 'homey'>) {
+  return ctx.planService ? ctx.planService.getOperatingMode() : readHomeOperatingMode(ctx.homey.settings);
 }

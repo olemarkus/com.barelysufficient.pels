@@ -1,4 +1,4 @@
-import { assertDeviceWriteCurrent } from '../../ports/deviceWriteAuthority';
+import { assertDeviceWriteCurrent } from '../../utils/deviceWriteFence';
 import { randomUUID } from 'node:crypto';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { Logger as PinoLogger } from '../../logging/logger';

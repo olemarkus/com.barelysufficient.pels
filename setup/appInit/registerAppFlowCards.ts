@@ -9,7 +9,7 @@ import { registerFlowCards, type FlowCardDeps } from '../../flowCards/registerFl
 import type { AppContext } from '../../lib/app/appContext';
 import { createFlowPowerSampleReceiver } from '../../lib/power/flowPowerSample';
 import { usesHouseholdMeter } from '../../lib/app/mainControlMode';
-import { resolveObservedHeadroom } from '../../lib/power/lastTotalPower';
+import { readMeteredHeadroom } from '../../lib/power/lastTotalPower';
 import {
   hasMainHomeSmartTaskAuthority,
   isSmartTaskDeviceInMainHome,
@@ -52,8 +52,9 @@ export function registerAppFlowCards(
     }),
     // The power owner projects the accepted meter sample against the planner's
     // enabled capacity/grid ceiling, keeping the Flow condition on that limit.
-    getHeadroom: () => usesHouseholdMeter(ctx.homey.settings)
-      ? resolveObservedHeadroom(ctx.powerTracker, ctx.computePhysicalPowerLimit()) : { kind: 'unmeasured' },
+    getHeadroom: () => readMeteredHeadroom(
+      usesHouseholdMeter(ctx.homey.settings), ctx.powerTracker, () => ctx.computePhysicalPowerLimit(),
+    ),
     getSnapshot: () => ctx.getFlowSnapshot(),
     getDeviceDescriptors: () => ctx.getFlowDeviceDescriptors(),
     onSteppedLoadFlowCardUpdate: () => ctx.builtInControlFlowConflicts.runSteppedLoadCardUpdateScan(),

@@ -1,8 +1,7 @@
-import { readMainDecisionMode } from '../../lib/app/mainControlMode';
 import type { AppContext } from '../../lib/app/appContext';
 import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
 import { TaskAllocationRoster, type TaskEvaluationSource } from '../../lib/objectives/deferredObjectives';
-import { requirePlanService, requirePriceCoordinator } from './contextGuards';
+import { getMainDecisionMode, requirePlanService, requirePriceCoordinator } from './contextGuards';
 import {
   requireDeferredObjectiveActivePlanRecorder,
   requireDeferredObjectiveEnergyDelivery,
@@ -24,7 +23,7 @@ export const buildTaskEvaluationSource = (
   ctx: AppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
 ): TaskEvaluationSource => ({
-  getOperatingMode: () => readMainDecisionMode(ctx.homey.settings),
+  getOperatingMode: () => getMainDecisionMode(ctx),
   getChargingPhaseEnvelopes: (_nowMs) => requirePlanService(ctx).readChargingPhaseEnvelopes(),
   allocationRoster: new TaskAllocationRoster(() => ctx.getNow()),
   getTimeZone: () => ctx.getTimeZone(),
@@ -38,13 +37,9 @@ export const buildTaskEvaluationSource = (
   hasSolarProduction: () => ctx.deviceReads.hasProductionCandidate(),
   // Native price periods, resolved in the price owner for every evaluation lane.
   getNativeTaskPriceRevision: () => requirePriceCoordinator(ctx).getNativeTaskPriceRevision(),
-  buildPriceHorizon: (nowMs, deadlineAtMs) => {
-    const operating = readMainDecisionMode(ctx.homey.settings);
-    if (!operating) return [];
-    return requirePriceCoordinator(ctx).buildPriceHorizon(
-      nowMs, deadlineAtMs, operating.mode === 'price_only' ? 'import' : 'planning',
-    );
-  },
+  buildPriceHorizon: (nowMs, deadlineAtMs, basis) => (
+    requirePriceCoordinator(ctx).buildPriceHorizon(nowMs, deadlineAtMs, basis)
+  ),
   getPrioritiesForDevices,
   // A device out of the main planning lane resolves to its own dedicated
   // unknown diagnostic (never planned) instead of masquerading as a missing

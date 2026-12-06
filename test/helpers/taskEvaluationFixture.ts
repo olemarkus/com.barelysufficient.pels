@@ -11,8 +11,9 @@ import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type Objective
 // The flat shape specs build a cycle from: its snapshot and readers together,
 // with the shared roster owner and a preview candidate as optional knobs. Runtime keeps
 // the snapshot, readers and lane apart; a fixture is easier to read and override in one literal.
-export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot, 'allocationRoster' | 'devices'>
+export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot, 'allocationRoster' | 'devices' | 'priceBasis'>
 & Omit<TaskEvaluationReaders, 'prefersContinuousCharging' | 'evSmartTaskSettings'> & {
+  priceBasis?: TaskEvaluationSnapshot['priceBasis'];
   devices: readonly (ObjectiveDeviceInput
     | (ObjectiveDeviceSource & Pick<ObjectiveDeviceInput, 'currentDrawKw' | 'thermalDirection'>))[];
   prefersContinuousCharging?: TaskEvaluationReaders['prefersContinuousCharging'];
@@ -48,7 +49,7 @@ const splitFixture = (
     owner.retainObjectiveDeviceIds(new Set(Object.keys(snapshot.settings.objectivesByDeviceId)));
   }
   return [
-    { ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs) },
+    { priceBasis: 'planning', ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs) },
     {
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging,

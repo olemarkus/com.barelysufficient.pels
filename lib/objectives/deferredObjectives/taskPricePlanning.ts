@@ -25,7 +25,7 @@ export const buildTaskPolicyHorizonInputs = (
     nowMs,
     deadlineAtMs,
     priceOptimizationEnabled: snapshot.priceOptimizationEnabled,
-    priceHorizon: serving && frozenRead ? [] : readers.buildPriceHorizon(nowMs, deadlineAtMs),
+    priceHorizon: serving && frozenRead ? [] : readers.buildPriceHorizon(nowMs, deadlineAtMs, snapshot.priceBasis),
     dailyBudgetSnapshot: snapshot.dailyBudgetSnapshot,
     powerLimits: snapshot.powerLimits,
     hasSolarProduction: snapshot.hasSolarProduction,
@@ -51,7 +51,7 @@ export const hasNewTaskPrices = (
   if (latest?.partialPriceSchedule === undefined) return false;
   const { nowMs } = snapshot;
   const { deadlineAtMs } = task.objective;
-  const priceHorizon = readPrices(nowMs, deadlineAtMs);
+  const priceHorizon = readPrices(nowMs, deadlineAtMs, snapshot.priceBasis);
   return hasExpandedCoverage(latest, resolveKnownPriceCoverageEnd({ nowMs, deadlineAtMs, priceHorizon }));
 };
 

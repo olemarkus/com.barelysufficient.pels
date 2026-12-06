@@ -1,4 +1,3 @@
-import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import type { InitializedAppContext } from '../../lib/app/appContext';
 import { MAIN_HOME_ID } from '../../packages/shared-domain/src/settings/settingsKeys';
 import { ContinuousBatteryPlanService } from '../../lib/battery/continuousBatteryPlanService';
@@ -21,7 +20,7 @@ export function wireContinuousBatteryPlan(
     getNowMs: () => ctx.getNow().getTime(),
     priceOnly: {
       generation: () => {
-        const mode = readHomeOperatingMode(ctx.homey.settings);
+        const mode = ctx.planService.getOperatingMode();
         return mode?.mode === 'price_only' ? mode.generation : null;
       },
       timeZone: () => ctx.getTimeZone(),

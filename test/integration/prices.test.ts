@@ -1688,6 +1688,7 @@ describe('Price optimization', () => {
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
     priceDataStore: createPriceDataStore(mockHomeyInstance.settings, priceCache),
     getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
+    usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),
     homeyWebApiGet: noHomeyWebApi,
     readHubMarket: unknownHubMarket,

@@ -17,7 +17,8 @@ import type { StallEvidence } from '../../../packages/contracts/src/idleClassifi
 // `[nowMs, deadlineAtMs)`. Defined as a closure (not a `CombinedPricesV2` input)
 // so this leafward subsystem never imports the `lib/price` peer — the producer
 // (`buildPriceHorizonFromPeriods` in lib/price) lives in the price layer.
-export type BuildPriceHorizon = (nowMs: number, deadlineAtMs: number) => PriceHorizonEntry[];
+export type TaskPriceBasis = 'import' | 'planning';
+export type BuildPriceHorizon = (nowMs: number, deadlineAtMs: number, basis: TaskPriceBasis) => PriceHorizonEntry[];
 
 // Injected by the wiring layer: reads the observer-layer idle classifier
 // (`lib/observer/idleClassifier.ts`). `undefined` is the classifier's own

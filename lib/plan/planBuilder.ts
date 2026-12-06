@@ -309,21 +309,21 @@ export class PlanBuilder {
   }
 
   public async buildDevicePlanSnapshot(devices: PlanInputDevice[]): Promise<DevicePlan> {
+    const nowTs = Date.now();
     const pricePlan = this.stages.buildPriceOnlyPlan(
-      devices, input => this.prepareDevicePlanningInputs(input, false),
+      devices, input => this.prepareDevicePlanningInputs(input, false), nowTs,
     );
     if (pricePlan) return pricePlan;
     return trackPlanStageAsync('plan_build_ms', async () => {
-      const { plan, run } = await this.buildPlanSnapshotWithTimings(devices);
+      const { plan, run } = await this.buildPlanSnapshotWithTimings(devices, nowTs);
       this.state.capacityTimedRunLog.record(run, plan.devices);
       return plan;
     });
   }
 
   private async buildPlanSnapshotWithTimings(
-    devices: PlanInputDevice[],
+    devices: PlanInputDevice[], nowTs: number,
   ): Promise<{ plan: DevicePlan; run: CapacityTimedRun }> {
-    const nowTs = Date.now();
     // Read ONCE. The limits, the shortfall threshold, the silent-meter pass, the
     // overshoot log and the meta all answer to this one object, so a settings
     // write landing mid-build cannot split the cycle across two postures.

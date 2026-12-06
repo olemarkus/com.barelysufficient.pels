@@ -398,9 +398,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public getTaskPricePeriodsForUi: () => SettingsUiTaskPricePeriod[] = () => [];
   public getCombinedPricesForUi: () => unknown = () => null;
 
-  private readonly backgroundTaskBundle: BackgroundTasks = createBackgroundTasks(
-    this.context, nowMs => this.samplePriceOnlyDevices(nowMs),
-  );
+  private readonly backgroundTaskBundle: BackgroundTasks = createBackgroundTasks(this.context);
 
   // The composition root holds both halves — the controller the wiring drives,
   // and (on the bundle) the registry the started tasks' stop callbacks live in,
@@ -575,6 +573,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     homey: this.homey,
     timers: this.timers,
     getTracker: () => this.mainTracker,
+    readDeviceProfiles: (nowMs) => this.powerSamplePipeline.samplePriceOnlyDevices(nowMs),
     getPowerCalibrationStore: () => this.getPowerCalibrationStore(),
     error: (...args) => this.error(...args),
     updateDailyBudgetAndRecordCap: (options) => this.updateDailyBudgetAndRecordCap(options),

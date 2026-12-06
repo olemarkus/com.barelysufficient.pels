@@ -40,7 +40,7 @@ import type { PlanRebuildOutcome } from '../planContract/planActuationResult';
 import type { ExecutionPlan } from '../planContract/executionPlan';
 import type { PendingBinaryLiveDevice } from '../ports/controlCommandConfirmation';
 
-import { currentHomeOperatingMode } from '../ports/mainControlDecision';
+import { currentHomeOperatingMode } from './operatingModeDecisionScope';
 
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
 

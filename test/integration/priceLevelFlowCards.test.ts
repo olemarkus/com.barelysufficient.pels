@@ -164,6 +164,7 @@ describe('Price-level publication', () => {
       priceDataStore: priceStore,
       priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
       getTimeZone: () => 'Europe/Oslo',
+      usesHouseholdMeter: () => true,
       getPowerTracker: () => tracker,
       homeyWebApiGet: noHomeyWebApi,
       readHubMarket: unknownHubMarket,

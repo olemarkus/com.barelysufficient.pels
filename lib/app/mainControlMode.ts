@@ -5,7 +5,6 @@ import type {
   SettingsUiHomesSaveRequest, SettingsUiHomesSaveResponse,
 } from '../../packages/contracts/src/settingsUiHomes';
 import { asUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
-import { currentHomeOperatingMode } from '../ports/mainControlDecision';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { MAIN_POWER_CONTROL_MODE } from '../utils/settingsKeys';
@@ -17,6 +16,8 @@ export function isHomeOperatingMode(value: unknown): value is HomeOperatingMode 
   return value === 'metered' || value === 'price_only';
 }
 
+/** A confirmed absent key is legacy metered. An explicit valid selection carries its generation.
+ * A failed read, or a listed key with unusable contents, suspends Main control. */
 export function readHomeOperatingMode(settings: SettingsRead): HomeOperatingModeState | null {
   try {
     const raw = settings.get(MAIN_POWER_CONTROL_MODE);
@@ -34,20 +35,8 @@ export function readHomeOperatingMode(settings: SettingsRead): HomeOperatingMode
   }
 }
 
-/** Main decisions keep their captured authority across a mode change. Other callers read settings directly. */
-export function readMainDecisionMode(settings: SettingsRead): HomeOperatingModeState | null {
-  return currentHomeOperatingMode() ?? readHomeOperatingMode(settings);
-}
-
 export function usesHouseholdMeter(settings: SettingsRead): boolean {
   return readHomeOperatingMode(settings)?.mode === 'metered';
-}
-
-export function isOperatingModeDecisionSuperseded(settings: SettingsRead): boolean {
-  const captured = currentHomeOperatingMode();
-  if (!captured) return false;
-  const active = readHomeOperatingMode(settings);
-  return active?.generation !== captured.generation || active.mode !== captured.mode;
 }
 
 /** Called synchronously through the home-settings mutation route. One write commits mode and generation. */

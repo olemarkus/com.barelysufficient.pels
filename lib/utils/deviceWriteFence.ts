@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-// A command may wait for the Homey address, a prior write, or a multi-step claim.
-// The transport checks the same authority again immediately before dispatch.
+// A single plan apply or battery dispatch carries its fences across awaits to the final transport check.
+// Any enclosing or nested fence can revoke the write, including while the adapter is waiting.
 const fences = new AsyncLocalStorage<() => boolean>();
 
 export class DeviceWriteSuperseded extends Error {

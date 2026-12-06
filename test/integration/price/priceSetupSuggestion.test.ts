@@ -28,6 +28,7 @@ const createCoordinator = (country = 'NL') => {
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
     priceDataStore: createPriceDataStore(mockHomeyInstance.settings, createInMemoryPriceCache()),
     getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
+    usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),
     homeyWebApiGet: homeyWebApiServing({}).get,
     readHubMarket: hubMarketIn(country),

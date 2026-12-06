@@ -1,4 +1,4 @@
-import { assertDeviceWriteCurrent } from '../../ports/deviceWriteAuthority';
+import { assertDeviceWriteCurrent } from '../../utils/deviceWriteFence';
 import type Homey from 'homey';
 import http from 'http';
 import https from 'https';

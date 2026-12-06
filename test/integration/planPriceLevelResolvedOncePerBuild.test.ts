@@ -1,4 +1,4 @@
-import { withHomeOperatingMode } from '../../lib/ports/mainControlDecision';
+import { withHomeOperatingMode } from '../../lib/plan/operatingModeDecisionScope';
 import { hasTargetCommand } from '../../lib/executor/executablePlan';
 import { buildExecutionPlan } from '../../lib/plan/planExecutionProjection';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';

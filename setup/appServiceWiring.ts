@@ -485,7 +485,7 @@ export class AppServiceWiring {
         const route = this.deps.handles.homeRuntimeRegistry?.getOwningHomeRouteForDevice(deviceId);
         return route ? { homeId: route.homeId, pendingCommands: route.hooks.pendingBinaryCommandStore } : undefined;
       },
-    }, this.deps.powerTrackerHelpers.hasRestoredMeterReading);
+    }, this.deps.powerTrackerHelpers.hasRestoredMeterReading, this.deps.powerTrackerHelpers.samplePriceOnlyDevices);
     ctx.planEngine = planEngine;
     ctx.planService = planService;
     ctx.lifecycleFallback = lifecycleFallbackPort;
@@ -554,7 +554,7 @@ export class AppServiceWiring {
    * area makes with its prepared-sample fence.
    */
   private isMainActuationFenced(): boolean {
-    return this.isMainHomeWideFenced() || this.deps.powerTrackerHelpers.isOperatingModeDecisionSuperseded()
+    return this.isMainHomeWideFenced() || this.deps.ctx.planService?.isOperatingModeDecisionSuperseded() === true
       || this.deps.mainPowerSamplePipeline.preparedReconcileFence.isSuperseded();
   }
 

@@ -1,3 +1,4 @@
+import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { handleDeferredDeadlineReached } from '../../setup/appInit/deferredObjectiveLifecycle';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import type { AppContext } from '../../lib/app/appContext';
@@ -124,7 +125,7 @@ describe('handleDeferredDeadlineReached — observer availability is authoritati
     const getPlanDevices = vi.fn(() => [
       { id: 'd1', name: 'EV charger', available: false },
     ]);
-    ctx.planService = { getPlanDevices } as unknown as AppContext['planService'];
+    ctx.planService = { getPlanDevices, getOperatingMode: () => readHomeOperatingMode(ctx.homey.settings) } as unknown as AppContext['planService'];
     ctx.deviceControlHelpers.getLifecycleFallbackDevice = () => ({
       id: 'd1',
       name: 'EV charger',
