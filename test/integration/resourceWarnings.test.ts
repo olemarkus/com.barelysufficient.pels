@@ -407,6 +407,34 @@ describe('Homey resource warning perf logging', () => {
     }
   });
 
+  it('skips missed footprint slots when a stall crosses the startup window', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+    const capture = captureLogger('info', []);
+    const minuteMs = 60_000;
+    const fakeNow = performance.now.bind(performance);
+    let stalledMs = 0;
+    const monotonicClock = vi.spyOn(performance, 'now').mockImplementation(() => fakeNow() + stalledMs);
+    const stop = startListeners();
+    const footprints = () => capture.findEvents('app_memory_footprint');
+    try {
+      // Deliver the first scheduled callback when the app has been up for 200 minutes.
+      stalledMs = 195 * minuteMs;
+      await vi.advanceTimersByTimeAsync(5 * minuteMs);
+      expect(footprints()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(10 * minuteMs - 1);
+      expect(footprints()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(footprints()).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(30 * minuteMs);
+      expect(footprints()).toHaveLength(3);
+    } finally {
+      stop?.();
+      monotonicClock.mockRestore();
+      capture.restore();
+      vi.useRealTimers();
+    }
+  });
+
   // A failed or malformed read keeps the last good reading and says so once;
   // it never invents a footprint.
   it('keeps the last good reading when Homey\'s answer is unusable', async () => {
