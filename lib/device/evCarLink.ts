@@ -531,7 +531,7 @@ export type EvLinkResolution = {
 type LinkDecisionParams = {
     coincidentCarId?: string;
     candidateCarIds: readonly string[];
-    /** A car another charger that still reports plugged in holds: accounted for there. */
+    /** A car a final link at another plugged-in charger holds: accounted for there. */
     isHeldElsewhere: (carId: string) => boolean;
     votesFor: (carId: string) => number;
 };
@@ -541,14 +541,16 @@ type LinkDecisionParams = {
  * come from `decideLinkForCharger`; the producer checks the last two on the car
  * it picked:
  * `no_connected_car` — no candidate car reports plugged in;
- * `car_linked_elsewhere` — every plugged-in car is held by another charger that
- *   still reports plugged in, so none is weighed here;
+ * `car_linked_elsewhere` — every plugged-in car is held by a final link at another
+ *   charger that still reports plugged in, so none is weighed here;
  * `not_enough_past_matches` — no plugged-in car has the past matches the prior needs;
  * `several_cars_with_past_matches` — more than one has them;
  * `rival_with_past_matches` — one has them, but another plugged-in car has some;
  * `car_confirmed_elsewhere` — the one car is confirmed on another charger;
  * `car_reported_too_late` — past matches picked it, but it first reported connected
- *   after the window closed.
+ *   after the window closed;
+ * `car_linked_elsewhere` (also) — past matches picked it, but another charger that
+ *   still reports plugged in holds it provisionally.
  */
 export type EvLinkRefusalReason = 'no_connected_car' | 'not_enough_past_matches'
     | 'several_cars_with_past_matches' | 'rival_with_past_matches' | 'car_confirmed_elsewhere'

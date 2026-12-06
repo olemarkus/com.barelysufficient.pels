@@ -35,38 +35,62 @@ export const mayOpenProvisionalLink = (
 };
 
 /**
- * Whether past matches may not give their pick the connection that began at
- * `sessionStartedAtMs`: the car's connection first reached PELS after this
- * connection's window closed, so it could have plugged in anywhere meanwhile
- * (owner, 2026-10-25). It still counts as a rival, since it may be the car on
- * this charger.
+ * Why past matches may not give their pick the connection that began at
+ * `sessionStartedAtMs`, or `null` when they may or did not pick it:
+ * - `car_reported_too_late`: the car's connection first reached PELS after this
+ *   connection's window closed, so it could have plugged in anywhere meanwhile
+ *   (owner, 2026-10-25). It still counts as a rival, since it may be the car on
+ *   this charger.
+ * - `car_linked_elsewhere`: another charger that still reports plugged in holds
+ *   it provisionally. A settled hold already kept it out of the decision
+ *   (`isCarSettledElsewhere`); a provisional one still makes it a rival, since a
+ *   later report can withdraw that pairing, but never a pick.
  */
-export const isPastMatchReportedTooLate = (
+export const resolvePastMatchRefusal = (
     cars: Pick<EvCarLinkRoster, 'wasConnectedBy'>,
+    activeLinks: ReadonlyMap<string, Link>,
+    chargerStates: ReadonlyMap<string, EvChargingState>,
+    chargerId: string,
     resolution: EvLinkResolution,
     sessionStartedAtMs: number,
-): boolean => resolution.source === 'affinity_prior'
-    && !cars.wasConnectedBy(resolution.carId, sessionStartedAtMs + EV_CAR_LINK_COINCIDENCE_WINDOW_MS);
+): 'car_reported_too_late' | 'car_linked_elsewhere' | null => {
+    if (resolution.source !== 'affinity_prior') return null;
+    const { carId } = resolution;
+    if (!cars.wasConnectedBy(carId, sessionStartedAtMs + EV_CAR_LINK_COINCIDENCE_WINDOW_MS)) {
+        return 'car_reported_too_late';
+    }
+    return heldElsewhere(activeLinks, chargerStates, chargerId, carId, () => true) ? 'car_linked_elsewhere' : null;
+};
 
-/**
- * Whether another charger that still reports plugged in holds `carId`, by a
- * plug-in, a match or a session resumed after a restart. That is better
- * evidence of where the car is than this charger's history, so past matches
- * never weigh the car here, as a pick or as a rival. A charger found plugged in
- * at start dates its connection from PELS starting, so the age of the two links
- * says nothing. A link at a charger now reporting unplugged is a disconnect PELS
- * missed, which this session supersedes.
- */
-export const isCarLinkedElsewhere = (
+const heldElsewhere = (
     activeLinks: ReadonlyMap<string, Link>,
     chargerStates: ReadonlyMap<string, EvChargingState>,
     chargerId: string,
     carId: string,
+    counts: (link: Link) => boolean,
 ): boolean => [...activeLinks].some(([otherChargerId, link]) => {
     const otherState = chargerStates.get(otherChargerId);
-    return otherChargerId !== chargerId && link.carId === carId
+    return otherChargerId !== chargerId && link.carId === carId && counts(link)
         && otherState !== undefined && isEvPlugStateConnected(otherState);
 });
+
+/**
+ * Whether another charger that still reports plugged in holds `carId` by a
+ * final link: a match, a confirmation or a session resumed after a restart.
+ * That is better evidence of where the car is than this charger's history, so
+ * past matches weigh the car here neither as a pick nor as a rival. A
+ * provisional link does not count: a rival reporting late can still withdraw
+ * it. A charger found plugged in at start dates its connection from PELS
+ * starting, so the age of the two links says nothing. A link at a charger now
+ * reporting unplugged is a disconnect PELS missed, which this session
+ * supersedes.
+ */
+export const isCarSettledElsewhere = (
+    activeLinks: ReadonlyMap<string, Link>,
+    chargerStates: ReadonlyMap<string, EvChargingState>,
+    chargerId: string,
+    carId: string,
+): boolean => heldElsewhere(activeLinks, chargerStates, chargerId, carId, (link) => !link.provisional);
 
 /** The other chargers `carId` is linked at, collected before any is cleared. */
 export const findOtherLinksTo = (

@@ -650,10 +650,12 @@ written for it:
   reason: from `decideLinkForCharger`, no candidate car plugged in, not enough past
   matches, more than one car with them, or a rival with some; from the producer after
   it, the one car confirmed on another charger, or a car past matches picked that first
-  reported connected after the window (`car_reported_too_late`). A car that another
-  charger still reporting plugged in holds, a resumed session included, is accounted
-  for there and never weighed, as a pick or as a rival; when that leaves no plugged-in
-  car, the reason is `car_linked_elsewhere`.
+  reported connected after the window (`car_reported_too_late`). A car a final link
+  at another charger still reporting plugged in holds, a resumed session included, is
+  accounted for there and never weighed, as a pick or as a rival; when that leaves no
+  plugged-in car, the reason is `car_linked_elsewhere`. A provisional hold elsewhere
+  keeps the car a rival, since a late report can withdraw that pairing, but past
+  matches never pick it (`car_linked_elsewhere` too).
   `explained_at_another_charger` covers a plug-in whose only fitting car plug-ins belong
   to a charger that selected those cars. A device card says the car could not be
   identified once the window from the charger's current connection has closed, whether
