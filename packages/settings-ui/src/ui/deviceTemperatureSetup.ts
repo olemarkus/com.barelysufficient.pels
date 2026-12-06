@@ -8,7 +8,7 @@ import { createSelectOption } from './materialSelectOption.ts';
 import { getHomeyTimezone } from './homey.ts';
 import { writeFreshSetting } from './deviceDetail/settingsWrite.ts';
 
-// The room sensor field under External sensors: an on/off device with no
+// The room sensor field under Room sensor: an on/off device with no
 // setpoint of its own can be run by PELS as a thermostat on another device's
 // temperature reading.
 
@@ -96,6 +96,9 @@ class TemperatureSourceForm {
   render(): void {
     const entry = this.readEntry(this.deviceId);
     this.root.hidden = !entry?.temperatureSource;
+    // The field is all its section holds.
+    const section = this.root.closest<HTMLElement>('section');
+    if (section) section.hidden = this.root.hidden;
     if (!entry?.temperatureSource) return;
     const accepted = entry.temperatureSource.sourceId ?? '';
     const selected = this.draft ?? accepted;

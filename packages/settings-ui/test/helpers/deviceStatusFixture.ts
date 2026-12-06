@@ -2,6 +2,7 @@ import type { DeviceOverviewSnapshot } from '../../../contracts/src/deviceOvervi
 import type { DeviceStatus } from '../../../contracts/src/deviceStatus.ts';
 import type { SettingsUiPlanDeviceSnapshot } from '../../../contracts/src/settingsUi/plan.ts';
 import type { CarIdentificationState } from '../../../contracts/src/evCarLink.ts';
+import type { ExpectedPowerSource } from '../../../contracts/src/types.ts';
 import { buildDeviceStatus } from '../../../../lib/plan/deviceStatusReadModel.ts';
 import { fixtureDeviceReason } from './fixtureDeviceReason.ts';
 
@@ -41,6 +42,8 @@ export function uiDeviceFixture(raw: Record<string, unknown> | CardFixture = {},
     powerBeforeSwitchOffKw: undefined,
     binaryControllable: device.binaryControllable ?? false, isEvCharger,
     expectedPowerKw: device.expectedPowerKw ?? 0,
+    // A card fixture's figure is measured unless it names another source.
+    expectedPowerSource: (raw as { expectedPowerSource?: ExpectedPowerSource }).expectedPowerSource ?? 'measured-peak',
     // No card scenario here moves a target for price.
     priceTargetShift: { kind: 'none' },
     currentState: physicalState,

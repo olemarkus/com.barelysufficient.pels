@@ -600,8 +600,8 @@ export function formatLastResortAboveLimitStatus(
   const limit = reason.limit === 'grid'
     ? `your grid import limit, which PELS keeps at ${limitKw} kW`
     : `your peak demand target (${limitKw} kW after the safety margin)`;
-  return `Maximum power draw ${reason.maximumKw.toFixed(1)} kW plus room for its start does not fit under ${limit}, `
-    + 'so PELS turns it on only while solar or a battery makes room. Lower it under Power limiting.';
+  return `Maximum power ${reason.maximumKw.toFixed(1)} kW plus room for its start does not fit under ${limit}, `
+    + 'so PELS turns it on only while solar or a battery makes room. Lower it under Power.';
 }
 
 export function formatDeviceReasonUserFacing(reason: DeviceReason): string {

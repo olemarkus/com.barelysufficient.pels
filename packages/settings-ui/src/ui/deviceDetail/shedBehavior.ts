@@ -350,7 +350,7 @@ const resolveShedStatement = (params: {
     return resolveUnavailablePowerLimitingStatement(device, noun);
   }
   if (isPowerLimitControlOff(device, deviceId)) {
-    return `Power-limit control is off — PELS will not limit this ${noun}.`;
+    return `Power-limit control is off. PELS does not limit this ${noun}.`;
   }
 
   const turnOffVisible = !shedControls.forceTemperatureOnly && !shedControls.forceStepOnly;

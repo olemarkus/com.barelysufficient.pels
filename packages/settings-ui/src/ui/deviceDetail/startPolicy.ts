@@ -12,7 +12,6 @@ import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { deviceDetailSetupDisclosure } from '../dom.ts';
 import type { DeviceDetailFocus } from '../cardActivation.ts';
 import { requestChargingControlFocus } from './chargingCurrent.tsx';
-import { formatDevicePageStartRule, resolveDeviceStartRule } from '../deviceStartRule.ts';
 import { hasUsedSmartTasks } from '../smartTaskUsage.ts';
 import { isSmartTaskCreateOpenFor } from '../smartTaskCreate.ts';
 import { sharedInstallationStartPolicyRequired } from '../chargingSetupFacts.ts';
@@ -63,7 +62,6 @@ const toggleEl = q<HTMLElement & { selected: boolean; disabled: boolean }>(
   '#device-detail-start-policy',
 );
 const noTaskHintEl = q<HTMLElement>('#device-detail-start-policy-no-task-hint');
-const startRuleEl = q<HTMLElement>('#device-detail-start-rule');
 const pausedHintEl = q<HTMLElement>('#device-detail-start-policy-paused-hint');
 
 const runSerializedStartPolicyWrite = createSerializedAsyncRunner();
@@ -279,28 +277,10 @@ export const initStartPolicyHandler = ({
 };
 
 /**
- * The line under Power-limit control saying who starts the device. Hidden for
- * "Only PELS starts this device", whose own row says it (the device stays off
- * and runs only for a Smart task), and while there is no rule to state.
- */
-const syncStartRuleLine = (device: SettingsUiDeviceDetailItem | null): void => {
-  if (!startRuleEl) return;
-  const read = device ? resolveDeviceStartRule(device) : null;
-  if (device === null || read === null || read.state !== 'resolved' || read.rule === 'smart_tasks_only') {
-    startRuleEl.hidden = true;
-    startRuleEl.textContent = '';
-    return;
-  }
-  startRuleEl.textContent = formatDevicePageStartRule(read.rule, hasActiveDeadlineObjective(device.id));
-  startRuleEl.hidden = false;
-};
-
-/**
  * What answers "who may switch this device": the off side ("Leave off until
- * turned on again"), the on side ("Only PELS starts this device"), and the
- * line under Power-limit control that states the rule they make. The two rows
- * are complements (one applies when Power-limit control is on, the other when
- * it is off), so all three are synced together and read as one concern.
+ * turned on again") and the on side ("Only PELS starts this device"). The two
+ * rows are complements (one applies when Power-limit control is on, the other
+ * when it is off), so both are synced together and read as one concern.
  */
 export const syncDevicePolicyRows = (
   deviceId: string | null,
@@ -308,5 +288,4 @@ export const syncDevicePolicyRows = (
 ): void => {
   syncRespectExternalOffRow(deviceId, device);
   syncStartPolicyRow(deviceId, device);
-  syncStartRuleLine(device);
 };

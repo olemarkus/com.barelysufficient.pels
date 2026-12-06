@@ -341,7 +341,7 @@ describe('device detail solar-surplus tracking gating', () => {
     expect(powerLimitHint()?.hidden).toBe(false);
     expect(resolveSolarSetupAction(device)).toMatchObject({
       actionLabel: 'Set up solar control',
-      hint: 'Turn on Power-limit control in Power limiting.',
+      hint: 'Turn on Power-limit control under Power.',
       focus: 'power-limit',
     });
   });
