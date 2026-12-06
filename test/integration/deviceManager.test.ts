@@ -288,6 +288,36 @@ describe('DeviceTransport', () => {
         expect(appliance()?.expectedPowerSource).not.toBe('measured-peak');
     });
 
+    it('learns the running power of a device only its live reports see running', async () => {
+        const lastKnownPowerKw = {};
+        deviceManager = createTestDeviceTransport(homeyMock, loggerMock, {
+            settings: { isManaged: (id) => id === 'charger', isControllable: (id) => id === 'charger' },
+        }, { lastKnownPowerKw });
+        mockApiGet.mockResolvedValue({
+            charger: homeyDevice(
+                { id: 'charger', name: 'Charger', class: 'socket' },
+                { onoff: setable(false), measure_power: 0 },
+                stampedNow(BASELINE_OFFSET_MS),
+            ),
+        });
+        const refresh = () => deviceManager.refreshSnapshot({ includeLivePower: false, meterDeviceIds: [] });
+        const charger = () => deviceManager.getSnapshotByDeviceId('charger');
+        await deviceManager.init();
+        await refresh();
+        // Each run is seen only between two full reads, which both find it off.
+        const run = async () => {
+            await emitCapability('charger', 'measure_power', 11000);
+            await emitCapability('charger', 'measure_power', 0);
+            await refresh();
+        };
+        await run();
+        await run();
+        expect(charger()?.expectedPowerSource).not.toBe('measured-peak');
+        await run();
+        expect(charger()).toMatchObject({ measuredPowerKw: 0, expectedPowerKw: 11, expectedPowerSource: 'measured-peak' });
+        expect(lastKnownPowerKw).toMatchObject({ charger: { kw: 11, sourceDeviceId: 'charger' } });
+    });
+
     describe('init', () => {
         it('marks SDK ready and logs initialization when checks pass', async () => {
             await deviceManager.init();
