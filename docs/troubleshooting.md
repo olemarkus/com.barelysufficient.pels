@@ -123,8 +123,8 @@ planning failure.
   holds resumes back a little longer. Check the Budget tab; if it's frozen over
   plan, that's expected until usage drops back under plan.
 - **A Smart task releases an hour.** With Power-limit control on, PELS holds the
-  device off for that hour. With it off, PELS limits it as set under **Power**
-  (for example, turns it off), unless another automation controls it. An hour the task keeps without planned energy is different: the
+  device off for that hour. With it off, PELS limits it as set under **Power**,
+  for example by turning it off. An hour the task keeps without planned energy is different: the
   device runs there when power turns out to be available. When no active
   task controls a device, Power-limit control on allows normal
   run-when-power-is-available behavior.
