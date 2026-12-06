@@ -59,17 +59,23 @@ describe('car location readings', () => {
     expect(mergeCarLocation(held, { atHome: at(false, 11) })).toMatchObject({ atHome: at(false, 11) });
   });
 
-  it('applies a newer valid report and ignores older, invalid, unrelated or repeated ones', () => {
+  it('applies a newer valid report and ignores older, invalid or unrelated ones', () => {
     const held: CarLocation = { atHome: at(true, 10) };
     expect(applyCarLocationReport(held, 'pels_car_at_home', false, 11)).toEqual({ atHome: at(false, 11) });
     expect(applyCarLocationReport(held, 'pels_car_at_home', false, 9)).toBeNull();
-    expect(applyCarLocationReport(held, 'pels_car_at_home', true, 11)).toBeNull();
+    expect(applyCarLocationReport(held, 'pels_car_at_home', true, 10)).toBeNull();
     expect(applyCarLocationReport(held, 'pels_car_at_home', 1, 11)).toBeNull();
     expect(applyCarLocationReport(held, 'measure_battery', 50, 11)).toBeNull();
     expect(applyCarLocationReport(held, 'pels_car_latitude', -91, 11)).toBeNull();
     expect(applyCarLocationReport(held, 'pels_car_latitude', 59.9, 11)).toEqual({
       atHome: at(true, 10), latitude: at(59.9, 11),
     });
+  });
+
+  it('dates a repeated value forward, so a delayed older read cannot roll it back', () => {
+    const repeated = applyCarLocationReport({ atHome: at(true, 10) }, 'pels_car_at_home', true, 30);
+    expect(repeated).toEqual({ atHome: at(true, 30) });
+    expect(mergeCarLocation(repeated ?? {}, { atHome: at(false, 20) })).toEqual({ atHome: at(true, 30) });
   });
 });
 

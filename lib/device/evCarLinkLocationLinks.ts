@@ -8,7 +8,7 @@
 import type { EvChargingState } from '../../packages/contracts/src/types';
 import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 import type { CarPresence } from './carPresence';
-import type { EvLinkAmbiguity, EvLinkResolution } from './evCarLink';
+import { EV_CAR_LINK_COINCIDENCE_WINDOW_MS, type EvLinkResolution } from './evCarLink';
 import { admitsCar, type EvCarLinkChargerView } from './evCarLinkChargerView';
 import type { EvCarLinkEvent } from './evCarLinkEvents';
 import { isWaitingForCar, pickCarAtHome, resolveCarPresence, type CarLocationSource } from './evCarLinkLocation';
@@ -69,13 +69,21 @@ export class EvCarLinkLocationLinks {
         return true;
     }
 
-    /** A settled plug-in several cars could explain still links the one car at home. */
-    resolveAmbiguities(ambiguities: readonly EvLinkAmbiguity[], chargers: readonly EvCarLinkChargerView[]): void {
-        for (const { chargerId, kind, atMs } of ambiguities) {
-            const charger = chargers.find((entry) => entry.id === chargerId);
-            if (kind !== 'connect' || !charger || this.deps.activeLinks.has(chargerId)
-                || !this.deps.canOpenSession(charger, atMs)) continue;
-            this.linkCarAtHome(chargerId, charger, atMs);
+    /**
+     * Every charger still without a car once its connection's window has closed
+     * takes the one car at home, whatever became of its plug-in edge: ambiguous,
+     * set aside for another charger, expired, or found plugged in at start. Asked
+     * on every pass, so a car that reports home late still links. `connectedAtMs`:
+     * when each charger's current connection began.
+     */
+    linkWaitingChargers(
+        chargers: readonly EvCarLinkChargerView[], connectedAtMs: ReadonlyMap<string, number>, nowMs: number,
+    ): void {
+        for (const charger of chargers) {
+            const sinceMs = connectedAtMs.get(charger.id);
+            if (sinceMs === undefined || nowMs - sinceMs < EV_CAR_LINK_COINCIDENCE_WINDOW_MS
+                || this.deps.activeLinks.has(charger.id) || !this.deps.canOpenSession(charger, sinceMs)) continue;
+            this.linkCarAtHome(charger.id, charger, sinceMs);
         }
     }
 

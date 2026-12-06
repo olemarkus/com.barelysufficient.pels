@@ -69,7 +69,8 @@ export const mergeCarLocation = (held: CarLocation | undefined, next: CarLocatio
 
 /**
  * One realtime location report applied over `held`; `null` when it is not a
- * location capability, not a valid value, older than what is held, or unchanged.
+ * location capability, not a valid value, or not newer than what is held. An
+ * unchanged value still moves its date forward.
  */
 export const applyCarLocationReport = (
     held: CarLocation | undefined,
@@ -80,7 +81,8 @@ export const applyCarLocationReport = (
     const entry = FIELDS.find((candidate) => candidate.capabilityId === capabilityId);
     if (!entry || !entry.accepts(value)) return null;
     const current = held?.[entry.field];
-    if (current && (atMs < current.atMs || current.value === value)) return null;
+    // A repeat still advances the date, so an older read cannot roll the value back.
+    if (current && atMs <= current.atMs) return null;
     return withField(held ?? {}, entry.field, { value, atMs });
 };
 
