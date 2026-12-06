@@ -79,6 +79,7 @@ export const createMockPlanEngine = (options?: MockPlanEngineOptions) => ({
   syncPendingBinaryCommands: vi.fn(() => false),
   syncSteppedCommands: () => false,
   syncStorageCommands: () => undefined,
+  readStorageClaimHeld: () => false,
   prunePendingTargetCommands: vi.fn(() => false),
   retainContestedCommands: vi.fn(),
   observeRelayShed: vi.fn(),

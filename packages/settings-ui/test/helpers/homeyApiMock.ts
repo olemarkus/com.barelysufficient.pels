@@ -510,11 +510,11 @@ const DEFAULT_HOMEY_API_HANDLER_FACTORIES: Record<string, MockHomeyApiHandlerFac
   [buildRouteKey('GET', HOMEY_ENERGY_METERS_PATH)]: (homey) => async () => (
     getUiOverride(homey, 'homeyEnergyMeters') ?? []
   ),
-  // Multi-home membership view. Default mirrors production's boot-window /
-  // single-home empty shape (`SettingsUiHomesPayload`).
+  // A healthy single home with the default metered operating mode.
   [buildRouteKey('GET', SETTINGS_UI_HOMES_PATH)]: (homey) => async () => (
     getUiOverride(homey, 'homes') ?? {
       homes: [],
+      operatingMode: { mode: 'metered', generation: 0 },
       membershipByDeviceId: {},
       zoneTree: null,
       hasSubHomes: false,

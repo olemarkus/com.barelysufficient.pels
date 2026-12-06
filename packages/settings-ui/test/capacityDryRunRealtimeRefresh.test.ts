@@ -1,3 +1,4 @@
+import { refreshHomeScope } from '../src/ui/homeScope.ts';
 import type { CapacityScalarSettings } from '../../contracts/src/capacitySettings.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emitHomeyEvent, installHomeyMock, type MockHomeyClient } from './helpers/homeyApiMock.ts';
@@ -108,6 +109,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
     delete homey.__settingsStore[CAPACITY_MARGIN_KW];
 
     await loadCapacitySettings();
+    await refreshHomeScope();
     await saveSimulationModeSettings(false);
 
     expect(homey.set).not.toHaveBeenCalledWith(CAPACITY_LIMIT_KW, expect.anything(), expect.any(Function));
@@ -119,6 +121,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
     delete homey.__settingsStore[CAPACITY_PERIOD_MINUTES];
 
     await loadCapacitySettings();
+    await refreshHomeScope();
     await saveSimulationModeSettings(false);
 
     expect(homey.set).not.toHaveBeenCalledWith(CAPACITY_PERIOD_MINUTES, expect.anything(), expect.any(Function));

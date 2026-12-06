@@ -20,6 +20,36 @@ beforeEach(() => {
   invalidateApiCache.mockClear();
 });
 
+const priceSchedule = { state: 'charging_for_target', canCharge: true, canTrade: true, followsHome: false };
+
+function publishPriceSchedule(schedule: unknown) {
+  getApiReadModel.mockResolvedValue({ continuousBatteryPlans: {
+    battery: { status: 'price_only', config, authority: 'price-settings', schedule },
+  } });
+}
+
+test.each([
+  null, [], {}, { setpointW: '2500', validUntilMs: 2000 }, { setpointW: 2500, validUntilMs: '2000' },
+  { setpointW: Infinity, validUntilMs: 2000 }, { setpointW: 2500, validUntilMs: NaN },
+])('rejects a present unusable battery command at the transport', async (command) => {
+  publishPriceSchedule({ ...priceSchedule, command });
+  await expect(loadContinuousBatteryPlan('battery')).rejects.toThrow('Invalid battery plan response.');
+});
+
+test.each([['holding', 0], ['discharging_for_trade', -750]])(
+  'reads a bounded %s command with only its browser-visible fields', async (state, setpointW) => {
+    const command = { setpointW, validUntilMs: 2000 };
+    publishPriceSchedule({ ...priceSchedule, state, command: { ...command, trade: {}, bound: {} } });
+    const read = await loadContinuousBatteryPlan('battery');
+    expect(read.status === 'price_only' && read.schedule.command).toEqual(command);
+  },
+);
+
+test.each(['off', 'waiting_for_battery'])('accepts the %s state without a command', async (state) => {
+  publishPriceSchedule({ ...priceSchedule, state });
+  await expect(loadContinuousBatteryPlan('battery')).resolves.toMatchObject({ schedule: { ...priceSchedule, state } });
+});
+
 test('accepts the smart-task planning wait reason', async () => {
   const pendingTasks = { ...waiting, reason: 'smart_tasks_planning' };
   getApiReadModel.mockResolvedValue({ inverterDevices: [], continuousBatteryPlans: { battery: pendingTasks } });

@@ -19,6 +19,7 @@ import {
   subscribeToHomeScope,
 } from '../src/ui/homeScope.ts';
 import { state } from '../src/ui/state.ts';
+import { currentMainPlan, readMainOperatingMode } from '../src/ui/operatingMode.ts';
 
 vi.mock('../src/ui/logging.ts', () => ({
   logSettingsError: vi.fn().mockResolvedValue(undefined),
@@ -369,6 +370,37 @@ describe('reconciliation against a fresh roster', () => {
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(getHomeIdForUiDevice('dev-1')).toBe(AREA_ID);
+  });
+
+  it('revokes a price generation when a healthy roster omits its mode and restores it after recovery', async () => {
+    const price = { mode: 'price_only' as const, generation: 1 };
+    const plan = { rescuableDeviceIds: [],
+      meta: { operatingMode: 'price_only' as const, generation: 1, powerIsMeasured: false as const } };
+    homey.__uiState.homes = { ...homesPayload([]), operatingMode: price };
+    await refreshHomeScope();
+    expect(currentMainPlan(plan)).toBe(plan);
+
+    const listener = vi.fn();
+    subscribeToHomeScope(listener);
+    homey.__uiState.homes = { ...homesPayload([]), configDegraded: true };
+    await refreshHomeScope();
+    expect(readMainOperatingMode()).toEqual(price);
+    expect(listener).not.toHaveBeenCalled();
+
+    homey.__uiState.homes = homesPayload([]);
+    await refreshHomeScope();
+    expect(readMainOperatingMode()).toBeNull();
+    expect(currentMainPlan(plan)).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
+    await refreshHomeScope();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    const recovered = { ...price, generation: 3 };
+    homey.__uiState.homes = { ...homesPayload([]), operatingMode: recovered };
+    await refreshHomeScope();
+    expect(readMainOperatingMode()).toEqual(recovered);
+    expect(currentMainPlan(plan)).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the last-good roster when the runtime cannot vouch for the config', async () => {

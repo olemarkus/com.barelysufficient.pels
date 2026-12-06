@@ -134,6 +134,26 @@ test.describe('Settings UI (smoke)', () => {
     expect(stored).toBe('Away');
   });
 
+  test('keeps Simulation on from setup and the Simulation switch while Main home control is unreadable', async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as StubWindow).__PELS_HOMEY_STUB__ = { apiHandlers: {
+        'GET /ui_homes': () => ({ homes: [], membershipByDeviceId: {}, configDegraded: false }),
+      } };
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.locator('#simulation-disable-button').click();
+    await page.getByRole('button', { name: 'Start managing', exact: true }).click();
+    const message = 'Home control settings could not be read.';
+    await expect(page.locator('#setup-review-root [role=alert]')).toContainText(message);
+    await openSettingsSection(page, 'simulation');
+    const simulation = page.locator('#settings-simulation-mode');
+    await simulation.click();
+    await expect(page.locator('#toast')).toContainText(message);
+    await expect(simulation).toHaveJSProperty('selected', true);
+    await page.getByRole('tab', { name: 'Overview' }).click();
+    await expect(page.locator('#dry-run-banner')).toBeVisible();
+  });
+
   test('lets users start managing from the warning banner through the setup review', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 

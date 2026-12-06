@@ -335,11 +335,17 @@ describe('setup path facts', () => {
       const base = { plan, prices, batteries: new Map() } as unknown as import('../src/ui/setupPreview.ts').SetupPreview;
       expect(canStartFromPreview(base)).toBe(false);
       const read = { config, authority: 'schedule', status: 'price_only' as const, schedule: { canCharge: true,
-        canTrade: true, followsHome: false, state: 'charging_for_trade' as const } };
+        canTrade: true, followsHome: false, state: 'charging_for_trade' as const,
+        command: { setpointW: 2500, validUntilMs: now + 60_000 } } };
       const preview = { ...base, batteries: new Map([['battery', read]]) };
       expect(canStartFromPreview(preview)).toBe(true);
       expect(previewStatuses(preview).get('battery')).toContain('higher-priced period');
-      const later = { ...read, schedule: { ...read.schedule, state: 'holding' as const } };
+      const withoutCommand = { ...read, schedule: { ...read.schedule, command: undefined } };
+      expect(canStartFromPreview({ ...base, batteries: new Map([['battery', withoutCommand]]) })).toBe(false);
+      const expired = { ...read, schedule: { ...read.schedule, command: { setpointW: 2500, validUntilMs: now } } };
+      expect(canStartFromPreview({ ...base, batteries: new Map([['battery', expired]]) })).toBe(false);
+      const later = { ...read, schedule: { ...read.schedule, state: 'holding' as const,
+        command: { setpointW: 0, validUntilMs: now + 60_000 } } };
       expect(canStartFromPreview({ ...base, batteries: new Map([['battery', later]]) })).toBe(true);
       const waiting = { ...read, schedule: { ...read.schedule, state: 'waiting_for_prices' as const } };
       expect(canStartFromPreview({ ...base, batteries: new Map([['battery', waiting]]) })).toBe(false);
@@ -381,7 +387,10 @@ describe('setup path facts', () => {
         if (uri !== '/ui_devices') throw new Error('Unexpected route.');
         devicesReads++;
         cb(null, { continuousBatteryPlans: { battery: { config, authority: 'schedule', status: 'price_only',
-          schedule: { canCharge: true, canTrade: true, followsHome: false, state: scheduleState } } } });
+          schedule: { canCharge: true, canTrade: true, followsHome: initialState === 'following_home', state: scheduleState,
+            ...(scheduleState === 'waiting_for_battery' ? {} : { command: {
+              setpointW: initialState === 'holding' ? 0 : -2500, validUntilMs: now + 60_000,
+            } }) } } } });
       } });
       const reviewed = await loadFreshSetupPreview();
       expect(canStartFromPreview(reviewed)).toBe(true);

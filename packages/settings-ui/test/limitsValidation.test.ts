@@ -3,6 +3,7 @@
 // pair, that it clears once the pair becomes valid, and that the save path
 // blocks the API call without silently snapping the field back.
 
+import { installHomeyMock } from './helpers/homeyApiMock.ts';
 import { resolvePowerLimitSettings } from '../../shared-domain/src/settings/powerLimits';
 import type { SettingsUiCapacityPeak } from '../../contracts/src/settingsUi/power.ts';
 import { MARGIN_NOT_BELOW_LIMIT_MESSAGE } from '../src/ui/powerLimitControls.ts';
@@ -118,6 +119,10 @@ const loadCapacityModuleWithWriter = async (
     showToast,
     showToastError: vi.fn().mockResolvedValue(undefined),
   }));
+  const { setHomeyClient } = await import('../src/ui/homey.ts');
+  setHomeyClient(installHomeyMock());
+  const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
+  await refreshHomeScope();
   const capacity = await import('../src/ui/capacity.ts');
   return {
     capacity,
@@ -699,6 +704,24 @@ describe('Limits & safety inline validation', () => {
     expect(settingsStore.capacity_limit_kw).toBe(12);
     const simulation = document.querySelector('#settings-simulation-mode') as HTMLElement & { selected: boolean };
     expect(simulation.selected).toBe(false);
+  });
+
+  it('keeps Simulation on from Advanced and setup when the operating mode cannot be read', async () => {
+    buildLimitsDom();
+    const { capacity, settingsStore, setSetting } = await loadCapacityModule();
+    await capacity.loadCapacitySettings();
+    const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
+    acceptOperatingMode(null);
+    const simulation = document.querySelector('#settings-simulation-mode') as HTMLElement & { selected: boolean };
+    simulation.selected = false;
+    await expect(capacity.saveSimulationModeSettings()).rejects.toThrow('Home control settings could not be read');
+    expect(simulation.selected).toBe(true);
+    const validatePreview = vi.fn();
+    await expect(capacity.saveSimulationModeSettings(false, validatePreview)).rejects.toThrow('could not be read');
+    expect(validatePreview).not.toHaveBeenCalled();
+    expect(settingsStore.capacity_dry_run).toBe(true);
+    expect(setSetting).not.toHaveBeenCalled();
+    await expect(capacity.saveSimulationModeSettings(true)).resolves.toBeUndefined();
   });
 
   it('puts the Simulation switch back when turning simulation off could not be saved', async () => {

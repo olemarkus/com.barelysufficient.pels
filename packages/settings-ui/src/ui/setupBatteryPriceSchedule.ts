@@ -45,6 +45,6 @@ export const batterySetupPreview = (
   const command = schedule.command;
   return {
     text: batteryPriceScheduleText[schedule.state],
-    ready: ready && (!command || command.validUntilMs > now),
+    ready: ready && command !== undefined && command.validUntilMs > now,
   };
 };

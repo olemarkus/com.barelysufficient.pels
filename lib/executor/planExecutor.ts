@@ -193,6 +193,10 @@ export class PlanExecutor {
 
   public getRelayShedStatus(id: string) { return this.relayShed.status(id); }
 
+  public readStorageClaimHeld(deviceId: string): boolean | null {
+    return this.storage.readStorageClaimHeld(deviceId);
+  }
+
   /** Judge the storage lane's setpoints in flight against this reading. */
   public syncStorageCommands(): void {
     this.storage.sync(Date.now());

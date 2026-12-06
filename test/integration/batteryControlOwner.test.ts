@@ -674,6 +674,19 @@ describe('HomeBatteryControlOwner hand-back', () => {
 });
 
 describe('HomeBatteryControlOwner lever read and plan hand-back', () => {
+  it('reads durable hand-back ownership even when the battery or its claim cannot be read', () => {
+    const settings = settingsStore({ [CLAIM_KEY]: record('anti_feed', T0) });
+    const { owner } = buildOwner({ settings, batteries: {} });
+    expect(owner.readStorageClaimHeld(BATTERY)).toBe(true);
+    expect(owner.readStorageClaimHeld(OTHER)).toBe(false);
+
+    const unreadable = buildOwner({ settings: settingsStore({ [CLAIM_KEY]: {} }) }).owner;
+    expect(unreadable.readStorageClaimHeld(BATTERY)).toBeNull();
+    expect(unreadable.readStorageClaimHeld(OTHER)).toBe(false);
+    settings.getKeys = () => { throw new Error('offline'); };
+    expect(buildOwner({ settings }).owner.readStorageClaimHeld(OTHER)).toBeNull();
+  });
+
   it('reads a setpoint battery as admissible and unclaimed without recording anything', () => {
     const { owner, settings } = buildOwner();
 

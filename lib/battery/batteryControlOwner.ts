@@ -384,6 +384,10 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       && !isBatteryControlEnabled(held.devices, deviceId) && isBatteryControlEnabled(stored.devices, deviceId);
   }
 
+  readStorageClaimHeld(deviceId: string): boolean | null {
+    return this.store.readClaimHeld(deviceId);
+  }
+
   readControl(deviceId: string): BatteryLeverRead {
     // A hand-back waiting for the battery's report settles on the rebuild that
     // reads it, not only at the next committed snapshot.

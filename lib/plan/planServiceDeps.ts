@@ -47,6 +47,7 @@ type PlanServicePlanEngine = Pick<
   | 'syncPendingBinaryCommands'
   | 'syncSteppedCommands'
   | 'syncStorageCommands'
+  | 'readStorageClaimHeld'
   | 'prunePendingTargetCommands'
   | 'retainContestedCommands'
   | 'observeRelayShed'

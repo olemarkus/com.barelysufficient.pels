@@ -1,3 +1,6 @@
+import type { BatteryPriceScheduleRead } from '../../../../contracts/src/batteryPriceSchedule.ts';
+import { batteryPriceScheduleText } from '../../../../shared-domain/src/batteryPriceScheduleText.ts';
+import { isFiniteNumber } from '../../../../shared-domain/src/numberGuards.ts';
 import type {
   BatteryEfficiencyMeasurement, ContinuousBatteryPlanConfig, ContinuousBatteryPlanConfigs, ContinuousBatteryPlanRead,
 } from '../../../../contracts/src/continuousBatteryPlan.ts';
@@ -53,25 +56,40 @@ const validPlannedRead = (read: Record<string, unknown>, config: ContinuousBatte
     ]);
 };
 
-function isValidPriceSchedule(value: unknown): boolean {
+const isPriceScheduleState = (value: unknown): value is BatteryPriceScheduleRead['state'] => (
+  typeof value === 'string' && Object.hasOwn(batteryPriceScheduleText, value)
+);
+
+function parsePriceSchedule(value: unknown): BatteryPriceScheduleRead | null {
   const row = asUnknownRecord(value);
-  return row !== null && typeof row.canCharge === 'boolean' && typeof row.canTrade === 'boolean'
-    && typeof row.followsHome === 'boolean' && [
-      'off', 'waiting_for_control', 'waiting_for_battery', 'waiting_for_prices', 'waiting_for_unit',
-      'charge_not_supported', 'trade_not_supported', 'holding', 'following_home', 'charging_for_target',
-      'charging_for_trade', 'discharging_for_trade',
-    ].includes(String(row.state));
+  if (!row || !isPriceScheduleState(row.state) || typeof row.canCharge !== 'boolean'
+    || typeof row.canTrade !== 'boolean' || typeof row.followsHome !== 'boolean') return null;
+  const schedule = { state: row.state, canCharge: row.canCharge, canTrade: row.canTrade, followsHome: row.followsHome };
+  if (!Object.hasOwn(row, 'command')) return schedule;
+  const command = asUnknownRecord(row.command);
+  if (!command || !isFiniteNumber(command.setpointW) || !isFiniteNumber(command.validUntilMs)) return null;
+  return { ...schedule, command: { setpointW: command.setpointW, validUntilMs: command.validUntilMs } };
 }
 
-const validBatteryPlanRead = (read: Record<string, unknown>, config: ContinuousBatteryPlanConfig): boolean => (
-  (read.exportUnsupported === undefined || read.exportUnsupported === true)
-  && (read.status === 'disabled'
-    || (read.status === 'price_only' && typeof read.authority === 'string' && isValidPriceSchedule(read.schedule))
-    || (read.status === 'waiting' && [
+const validMeteredPlanRead = (read: Record<string, unknown>, config: ContinuousBatteryPlanConfig): boolean => (
+  read.status === 'disabled' || (read.status === 'waiting' && [
     'settings_unavailable', 'battery_unavailable', 'prices_unavailable', 'forecast_unavailable', 'solar_scope_shared',
     'background_unavailable', 'control_unavailable', 'smart_tasks_planning', 'horizon_infeasible', 'price_unit_changed',
-  ].includes(String(read.reason))) || (read.status === 'planned' && validPlannedRead(read, config)))
+  ].includes(String(read.reason))) || (read.status === 'planned' && validPlannedRead(read, config))
 );
+
+function parseBatteryPlanRead(
+  read: Record<string, unknown>, config: ContinuousBatteryPlanConfig,
+): ContinuousBatteryPlanRead | null {
+  if (read.exportUnsupported !== undefined && read.exportUnsupported !== true) return null;
+  if (read.status === 'price_only') {
+    const schedule = parsePriceSchedule(read.schedule);
+    return typeof read.authority === 'string' && schedule
+      ? { status: read.status, authority: read.authority, config, schedule } : null;
+  }
+  // The parsed config is what the form edits and saves.
+  return validMeteredPlanRead(read, config) ? { ...read, config } as ContinuousBatteryPlanRead : null;
+}
 
 /** Resolve the network envelope here; an unavailable roster never means a disabled battery. */
 export async function loadContinuousBatteryPlan(deviceId: string): Promise<ContinuousBatteryPlanRead> {
@@ -82,11 +100,9 @@ export async function loadContinuousBatteryPlan(deviceId: string): Promise<Conti
   if (asUnknownRecord(payload?.homeScope)?.state === 'unavailable' || read === null || config === null) {
     throw new Error('Battery planning is unavailable.');
   }
-  if (validBatteryPlanRead(read, config)) {
-    // The parsed config, never the wire's: it is what the form edits and saves.
-    return { ...read, config } as ContinuousBatteryPlanRead;
-  }
-  throw new Error('Invalid battery plan response.');
+  const plan = parseBatteryPlanRead(read, config);
+  if (!plan) throw new Error('Invalid battery plan response.');
+  return plan;
 }
 
 /**
