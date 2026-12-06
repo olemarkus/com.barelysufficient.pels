@@ -964,5 +964,8 @@
   },
   "3.55.0": {
     "en": "PELS can now run on electricity prices alone, without a whole-home meter: price-based heating, smart tasks and home battery price schedules work from Homey's prices, and setup offers this when no meter is connected. Power limits, the daily budget and solar surplus control still need a meter.\n\nA device's page now has a Power section that shows where its power comes from: its own meter, a metering socket or Homey Energy. A switch without a power reading can be limited as a last resort with a Maximum power, and a figure typed earlier in \"Power when running\" on such a switch becomes that maximum. Chargers on the official Peblar app can now have their charging current controlled, and a charger PELS turns off quickly now learns its real power from its own live reports."
+  },
+  "3.55.1": {
+    "en": "PELS can now also use where your car is to tell which charger it is plugged into: when a Polestar, Audi, Hyundai, Kia, Volvo, Skoda or Tessie car app, or a Tesla's location, reports the car at home and it is the only car plugged in, PELS links it to the charger that is waiting for a car. A charger no longer counts a car that another charger already holds.\n\nWhen PELS turns a device off and the home meter confirms how much it drew, PELS uses that figure straight away, so a charger bigger than the free capacity no longer overshoots several times before PELS learns its real draw. Devices limited as a last resort now carry a Last resort chip on Overview and say why they are off, and a thermostat read only through Homey Energy keeps the running power you typed for it while it idles."
   }
 }
