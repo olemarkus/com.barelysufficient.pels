@@ -565,6 +565,7 @@ describe('Redesign plan UI', () => {
       // fact regardless of whether PELS acts on it.
       vi.resetModules();
       setupPlanDom();
+      await admitMainHomeMembership();
       // The hero reads simulation mode from the shared UI state (set by the
       // capacity settings loader in production), not from the plan snapshot.
       const { state } = await import('../src/ui/state.ts');
@@ -599,6 +600,7 @@ describe('Redesign plan UI', () => {
       // by the latter, as the plan does.
       vi.resetModules();
       setupPlanDom();
+      await admitMainHomeMembership();
       const { state } = await import('../src/ui/state.ts');
       state.dryRun = true;
       const { renderPlan } = await import('../src/ui/plan.ts');
@@ -631,6 +633,7 @@ describe('Redesign plan UI', () => {
       // battery, so no device would be limited and nothing alarms.
       vi.resetModules();
       setupPlanDom();
+      await admitMainHomeMembership();
       const { state } = await import('../src/ui/state.ts');
       state.dryRun = true;
       const { renderPlan } = await import('../src/ui/plan.ts');
