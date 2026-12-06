@@ -14,15 +14,15 @@ import { readRecordSetting } from './settingsWrite.ts';
  * The head of a device page's Power section: where PELS gets the device's
  * power. A device's power comes from its own meter, a metering socket or Homey
  * Energy. A figure from the legacy "Set expected power" Flow card is no
- * reading, so it is named under the line. PELS asks for no figure: a device
- * with no reading says how to give it one, and asks for Homey Energy only
+ * reading, so it is named under the line. A device with no reading says how
+ * to give it one, and asks for Homey Energy only
  * where its card does (`notes/device-power-sources.md`).
  */
 
 /**
- * The stored expected-power figures. PELS plans only with Flow-set ones; one
- * typed in the retired "Power when running" field prefills a last-resort
- * maximum.
+ * The stored expected-power figures: Flow-set ones, and ones typed in
+ * "Power when running" (`expectedPower.ts`). On a relay without a reading a
+ * typed one prefills a last-resort maximum.
  */
 export const loadDeviceExpectedPowerOverrides = async () => {
   try {

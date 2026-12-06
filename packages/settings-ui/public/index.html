@@ -1287,13 +1287,31 @@
             <div class="collapse-content">
               <!-- Where PELS gets this device's power (powerSource.ts): its own
                    meter, a metering socket, Homey Energy or a Flow, or none
-                   with the ways to give it one. PELS asks for no figure. -->
+                   with the ways to give it one. -->
               <div class="md-field-row" id="device-detail-power-source">
                 <span class="field__label pels-text-settings-label" id="device-detail-power-source-line"></span>
                 <small class="field__hint" id="device-detail-power-source-hint" hidden></small>
                 <a class="plan-card__quiet-link" id="device-detail-homey-energy-setup" hidden>Set up power use in Homey</a>
               </div>
               <div id="device-detail-power-meter" class="device-setup-form" hidden></div>
+              <!-- Only for a device without on/off control that has a power reading
+                   (expectedPower.ts): the owner's running power corrects the peak PELS
+                   learns from it. Hidden, never absent: the handles are captured once. -->
+              <div class="md-field-row" id="device-detail-expected-power-row" hidden>
+                <span class="field__label pels-text-settings-label" id="device-detail-expected-power-label">Power when running</span>
+                <md-filled-text-field
+                  id="device-detail-expected-power"
+                  aria-label="Power when running"
+                  aria-describedby="device-detail-expected-power-help device-detail-expected-power-source"
+                  type="number"
+                  step="1"
+                  min="0"
+                  inputmode="numeric"
+                  suffix-text="W"
+                ></md-filled-text-field>
+                <small class="field__hint" id="device-detail-expected-power-help">PELS sets this much aside before it lets the device run. Enter the device’s full draw if PELS has not seen it yet. Clear the field to use what PELS measures.</small>
+                <small class="field__hint" id="device-detail-expected-power-source"></small>
+              </div>
               <!-- Moved into the Battery section, under Managed, on a
                    battery's page (sectionLayout.ts), with its battery hint. -->
               <label class="md-switch-row" id="device-detail-controllable-row">

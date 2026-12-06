@@ -28,7 +28,7 @@ export const isNowMeasured = (entry: DevicePowerSetupEntry | undefined): boolean
   && (entry.ownPowerW !== undefined || entry.homeyEnergyW !== undefined)
 );
 
-/** A figure typed in the retired “Power when running” field, offered as the maximum. */
+/** A figure typed in “Power when running” before this relay became last resort, offered as the maximum. */
 export const typedPowerFigure = (deviceId: string): string => {
   const figure = state.deviceExpectedPowerOverrides[deviceId];
   const watts = figure && figure.origin !== 'flow' ? Math.round(figure.kw * 1000) : undefined;

@@ -1104,7 +1104,7 @@ saves as it changes:
   Maximum power, the summary `On · needs Maximum power` and the help `Enter
   Maximum power so PELS can limit it as a last resort.`; turning the switch off
   turns Power-limit control off. Turning it on fills Maximum power from a
-  figure typed in the retired Power when running field. The ordinary switch
+  figure typed in Power when running. The ordinary switch
   hides for saved last-resort setups and eligible relays without a reading:
   never both. A last-resort relay that gains a reading shows `Now measured. Use
   the reading to limit it like other devices.` with **Use the reading**, which

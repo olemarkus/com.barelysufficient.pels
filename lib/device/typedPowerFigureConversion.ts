@@ -2,12 +2,13 @@
  * Turn figures typed in the settings UI ("Power when running") into
  * last-resort grants, once per boot.
  *
- * PELS no longer asks for a device power figure: a device's power comes from
- * its meter, a metering socket or Homey Energy, and an unmetered relay is a
- * last-resort relay or not limited (`notes/device-power-sources.md`). A typed
- * figure on a relay PELS limits and cannot measure becomes that relay's
- * last-resort maximum. Every other typed figure is ignored by the expected-power
- * ladder and left in storage, so a downgrade reads it again.
+ * An on/off device's power comes from its meter, a metering socket or Homey
+ * Energy, and an unmetered relay is a last-resort relay or not limited
+ * (`notes/device-power-sources.md`). A typed figure on a relay PELS limits and
+ * cannot measure becomes that relay's last-resort maximum. A typed figure
+ * counts only on a device without on/off control that has a power reading
+ * (`devicePowerEstimate.ts`); every other one is left in storage, so a
+ * downgrade reads it again.
  *
  * Cheap by design: one pass over the typed figures (none on most installs),
  * reading only the device setup PELS already holds, and writing only when
