@@ -958,5 +958,8 @@
   },
   "3.54.5": {
     "en": "A Tesla controlled through the Tesla app can now use \"Leave off until turned on again\": stopping charging from the Tesla app while the car charges keeps it off until you start it again. The car finishing a charge, being unplugged or losing charger power still does not count as turning it off. The Tesla card also keeps saying why the car is not charging, such as unplugged or finished, after PELS updates its plan.\n\nA new install outside Norway now starts by asking what you want PELS to do, so you can tell the developer in a line or skip. Diagnostics reports now include each managed device's saved solar and price settings."
+  },
+  "3.54.6": {
+    "en": "A relay whose switch-off PELS never got a confirmation for, but which did switch off, is now turned back on when PELS releases it, instead of staying off until someone toggles it. A device whose \"Energy used when on\" is set to 0 in Homey is now treated as having no power reading, so it can use last-resort control again.\n\nSetup now offers \"Heat in the cheapest hours\" as a goal, listing heaters first. Price-based control now starts at +3 and -1 degrees for devices without saved values. Memory use is logged more often in the first hours after a start."
   }
 }
