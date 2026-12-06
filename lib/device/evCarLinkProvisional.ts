@@ -35,39 +35,38 @@ export const mayOpenProvisionalLink = (
 };
 
 /**
- * Why past matches may not give their pick the connection that began at
- * `sessionStartedAtMs`, or `null` when they may or did not pick it:
- * - `car_reported_too_late`: the car's connection first reached PELS after this
- *   connection's window closed, so it could have plugged in anywhere meanwhile
- *   (owner, 2026-10-25). It still counts as a rival, since it may be the car on
- *   this charger.
- * - `car_linked_elsewhere`: another charger that still reports plugged in
- *   holds it, by a plug-in, a match or a session resumed after a restart. That
- *   is better evidence of where the car is than this charger's history, and a
- *   charger found plugged in at start dates its connection from PELS starting,
- *   so the age of the two links says nothing. A link at a charger now reporting
- *   unplugged is a disconnect PELS missed, which this session supersedes.
+ * Whether past matches may not give their pick the connection that began at
+ * `sessionStartedAtMs`: the car's connection first reached PELS after this
+ * connection's window closed, so it could have plugged in anywhere meanwhile
+ * (owner, 2026-10-25). It still counts as a rival, since it may be the car on
+ * this charger.
  */
-export const resolvePastMatchRefusal = (
+export const isPastMatchReportedTooLate = (
     cars: Pick<EvCarLinkRoster, 'wasConnectedBy'>,
+    resolution: EvLinkResolution,
+    sessionStartedAtMs: number,
+): boolean => resolution.source === 'affinity_prior'
+    && !cars.wasConnectedBy(resolution.carId, sessionStartedAtMs + EV_CAR_LINK_COINCIDENCE_WINDOW_MS);
+
+/**
+ * Whether another charger that still reports plugged in holds `carId`, by a
+ * plug-in, a match or a session resumed after a restart. That is better
+ * evidence of where the car is than this charger's history, so past matches
+ * never weigh the car here, as a pick or as a rival. A charger found plugged in
+ * at start dates its connection from PELS starting, so the age of the two links
+ * says nothing. A link at a charger now reporting unplugged is a disconnect PELS
+ * missed, which this session supersedes.
+ */
+export const isCarLinkedElsewhere = (
     activeLinks: ReadonlyMap<string, Link>,
     chargerStates: ReadonlyMap<string, EvChargingState>,
     chargerId: string,
-    resolution: EvLinkResolution,
-    sessionStartedAtMs: number,
-): 'car_reported_too_late' | 'car_linked_elsewhere' | null => {
-    if (resolution.source !== 'affinity_prior') return null;
-    const { carId } = resolution;
-    if (!cars.wasConnectedBy(carId, sessionStartedAtMs + EV_CAR_LINK_COINCIDENCE_WINDOW_MS)) {
-        return 'car_reported_too_late';
-    }
-    const linkedElsewhere = [...activeLinks].some(([otherChargerId, link]) => {
-        const otherState = chargerStates.get(otherChargerId);
-        return otherChargerId !== chargerId && link.carId === carId
-            && otherState !== undefined && isEvPlugStateConnected(otherState);
-    });
-    return linkedElsewhere ? 'car_linked_elsewhere' : null;
-};
+    carId: string,
+): boolean => [...activeLinks].some(([otherChargerId, link]) => {
+    const otherState = chargerStates.get(otherChargerId);
+    return otherChargerId !== chargerId && link.carId === carId
+        && otherState !== undefined && isEvPlugStateConnected(otherState);
+});
 
 /** The other chargers `carId` is linked at, collected before any is cleared. */
 export const findOtherLinksTo = (

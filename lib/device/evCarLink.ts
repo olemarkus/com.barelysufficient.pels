@@ -531,22 +531,24 @@ export type EvLinkResolution = {
 type LinkDecisionParams = {
     coincidentCarId?: string;
     candidateCarIds: readonly string[];
+    /** A car another charger that still reports plugged in holds: accounted for there. */
+    isHeldElsewhere: (carId: string) => boolean;
     votesFor: (carId: string) => number;
 };
 
 /**
- * Why a charger got no car, in the order the rules are checked. The first four
- * come from `decideLinkForCharger`; the producer checks the last three on the car
+ * Why a charger got no car, in the order the rules are checked. The first five
+ * come from `decideLinkForCharger`; the producer checks the last two on the car
  * it picked:
  * `no_connected_car` — no candidate car reports plugged in;
+ * `car_linked_elsewhere` — every plugged-in car is held by another charger that
+ *   still reports plugged in, so none is weighed here;
  * `not_enough_past_matches` — no plugged-in car has the past matches the prior needs;
  * `several_cars_with_past_matches` — more than one has them;
  * `rival_with_past_matches` — one has them, but another plugged-in car has some;
  * `car_confirmed_elsewhere` — the one car is confirmed on another charger;
  * `car_reported_too_late` — past matches picked it, but it first reported connected
- *   after the window closed;
- * `car_linked_elsewhere` — past matches picked it, but another charger that still
- *   reports plugged in holds it.
+ *   after the window closed.
  */
 export type EvLinkRefusalReason = 'no_connected_car' | 'not_enough_past_matches'
     | 'several_cars_with_past_matches' | 'rival_with_past_matches' | 'car_confirmed_elsewhere'
@@ -563,14 +565,17 @@ export type EvLinkRefusalReason = 'no_connected_car' | 'not_enough_past_matches'
  */
 export const decideLinkForCharger = (params: LinkDecisionParams):
     { kind: 'linked'; resolution: EvLinkResolution } | { kind: 'refused'; reason: EvLinkRefusalReason } => {
-    const { coincidentCarId, candidateCarIds, votesFor } = params;
+    const { coincidentCarId, isHeldElsewhere, votesFor } = params;
     if (coincidentCarId !== undefined) {
         return {
             kind: 'linked',
             resolution: { carId: coincidentCarId, source: 'coincidence', votes: votesFor(coincidentCarId) },
         };
     }
-    if (candidateCarIds.length === 0) return { kind: 'refused', reason: 'no_connected_car' };
+    if (params.candidateCarIds.length === 0) return { kind: 'refused', reason: 'no_connected_car' };
+    // A car held at another plugged-in charger is weighed neither as a pick nor as a rival.
+    const candidateCarIds = params.candidateCarIds.filter((carId) => !isHeldElsewhere(carId));
+    if (candidateCarIds.length === 0) return { kind: 'refused', reason: 'car_linked_elsewhere' };
     const qualified = candidateCarIds.filter((carId) => votesFor(carId) >= EV_CAR_LINK_MIN_PRIOR_VOTES);
     const [carId, ...alsoQualified] = qualified;
     if (carId === undefined) return { kind: 'refused', reason: 'not_enough_past_matches' };

@@ -79,18 +79,28 @@ const describeContestRound = (name: string, setting: unknown, commanded: unknown
 };
 
 /**
+ * Unmatched reasons (`EvLinkUnmatchedReason`) that mean every car this charger
+ * could have is at another charger: a car without a Homey app is on this one,
+ * which no report can help identify.
+ */
+const CAR_AT_ANOTHER_CHARGER: ReadonlySet<string> = new Set([
+  'car_linked_elsewhere', 'explained_at_another_charger',
+]);
+
+/**
  * The events that send a report, each turning a kept event into the report
  * it asks for; an event without the fields its report needs asks for none.
  */
 export const REPORTED_EVENTS: ReadonlyMap<string, (event: SupportReportDeviceEvent) => EventReport[]> = new Map([
-  // A charger's window closed with no car identified (`notes/ev-car-link/README.md`).
+  // A charger's window closed with no car identified (`notes/ev-car-link/README.md`),
+  // except when every car that could be on it is accounted for at another charger.
   ['ev_car_link_unmatched', (event: SupportReportDeviceEvent): EventReport[] => {
     const chargerId = text(event.details.chargerId);
-    if (chargerId === undefined) return [];
+    const reason = text(event.details.reason);
+    if (chargerId === undefined || (reason !== undefined && CAR_AT_ANOTHER_CHARGER.has(reason))) return [];
     const { connection } = event.details;
     const pluggedInAtMs = isUnknownRecord(connection) && typeof connection.atMs === 'number'
       ? connection.atMs : event.atMs;
-    const reason = text(event.details.reason);
     return [{
       key: `${event.event}|${chargerId}`,
       event: event.event,

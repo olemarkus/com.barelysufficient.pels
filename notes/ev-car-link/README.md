@@ -650,9 +650,10 @@ written for it:
   reason: from `decideLinkForCharger`, no candidate car plugged in, not enough past
   matches, more than one car with them, or a rival with some; from the producer after
   it, the one car confirmed on another charger, or a car past matches picked that first
-  reported connected after the window (`car_reported_too_late`) or that another charger
-  still reporting plugged in holds (`car_linked_elsewhere`), a resumed session
-  included.
+  reported connected after the window (`car_reported_too_late`). A car that another
+  charger still reporting plugged in holds, a resumed session included, is accounted
+  for there and never weighed, as a pick or as a rival; when that leaves no plugged-in
+  car, the reason is `car_linked_elsewhere`.
   `explained_at_another_charger` covers a plug-in whose only fitting car plug-ins belong
   to a charger that selected those cars. A device card says the car could not be
   identified once the window from the charger's current connection has closed, whether
@@ -664,7 +665,10 @@ written for it:
   a Polestar's app reported its plug-in 12 h 35 min after the charger did.
 
 When the owner turned on reports on specific events, `ev_car_link_unmatched` also sends a
-report about the charger a few minutes later (`notes/support-reports.md`).
+report about the charger a few minutes later (`notes/support-reports.md`), except for
+`car_linked_elsewhere` and `explained_at_another_charger`: every car the charger could
+have is then at another charger, so the car on it has no Homey app and a report cannot
+help identify it.
 
 Connection times say how they were seen: `plug_in`, or `already_plugged_in_at_start`
 when the charger was plugged in when PELS started, so the time is the start, not the

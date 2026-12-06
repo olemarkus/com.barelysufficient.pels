@@ -42,7 +42,8 @@ import { EvCarLinkSocShadowReporter } from './evCarLinkSocShadowReporter';
 import { EvCarSelfStopWatcher } from './evCarLinkSelfStop';
 import { EvCarLinkReportKeys } from './evCarLinkReportKeys';
 import {
-    finalLinks, findOtherLinksTo, findUnsupportedProvisionalLinks, mayOpenProvisionalLink, resolvePastMatchRefusal,
+    finalLinks, findOtherLinksTo, findUnsupportedProvisionalLinks, isCarLinkedElsewhere, isPastMatchReportedTooLate,
+    mayOpenProvisionalLink,
 } from './evCarLinkProvisional';
 import { admitsCar, type EvCarLinkChargerView } from './evCarLinkChargerView';
 import { EvCarLinkRoster } from './evCarLinkRoster';
@@ -415,7 +416,7 @@ export class EvCarLinkProducer {
         // be decided once a car is back, as it is when only some cars are out.
         // A car back from an outage brings no plug edge, so only its later,
         // genuine transitions can pair with that plug-in, and past matches stay
-        // held to the window (`resolvePastMatchRefusal`). Dropping the plug-in
+        // held to the window (`isPastMatchReportedTooLate`). Dropping the plug-in
         // here left a one-car home with no link and no timeout; they still age out.
         if (this.cars.observed.size === 0) { this.edges = outageEdges(this.edges, nowMs - EDGE_RETENTION_MS); return; }
 
@@ -742,14 +743,13 @@ export class EvCarLinkProducer {
     ): SessionOutcome {
         if (!charger || !this.canOpenSession(charger, sessionStartedAtMs, coincidentCarId)) return { kind: 'skipped' };
         const snapshot = this.deps.getSnapshot();
-        // Only cars currently reporting connected. A disconnected household
-        // car with history would otherwise be the "unique qualified prior"
-        // for a charger a guest car is actually on, and its later charge
-        // updates would be attributed to a charger it is not attached to.
+        // Only plugged-in cars: an unplugged household car with history would
+        // otherwise take the session of a guest car actually on this charger.
         const weighed = this.cars.connectedCarIds();
         const decision = decideLinkForCharger({
             coincidentCarId,
             candidateCarIds: weighed,
+            isHeldElsewhere: (carId) => isCarLinkedElsewhere(this.activeLinks, this.lastChargerState, chargerId, carId),
             votesFor: (carId) => getEvCarLinkVotes(snapshot, carId, chargerId),
         });
         if (decision.kind === 'refused') return { ...decision, weighed };
@@ -758,9 +758,8 @@ export class EvCarLinkProducer {
         if (isCarConfirmedElsewhere(snapshot.sessions, chargerId, resolution.carId)) {
             return { kind: 'refused', reason: 'car_confirmed_elsewhere', weighed };
         }
-        const refusal = resolvePastMatchRefusal(
-            this.cars, this.activeLinks, this.lastChargerState, chargerId, resolution, sessionStartedAtMs);
-        if (refusal !== null) return { kind: 'refused', reason: refusal, weighed };
+        const tooLate = isPastMatchReportedTooLate(this.cars, resolution, sessionStartedAtMs);
+        if (tooLate) return { kind: 'refused', reason: 'car_reported_too_late', weighed };
         const existing = this.activeLinks.get(chargerId);
         if (existing?.carId === resolution.carId && existing.source === resolution.source && !existing.provisional) {
             return { kind: 'linked' };
