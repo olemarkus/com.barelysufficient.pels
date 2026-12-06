@@ -89,6 +89,7 @@ export class EaseeChargingSession implements DeviceAdapterSession {
   project(snapshot: TransportDeviceSnapshot): TransportDeviceSnapshot { return snapshot; }
   assertAllowed(): void {}
   missingCompanion(): 'none' { return 'none'; }
+  carPresence(): undefined { return undefined; }
   observeRefusedWrite(): boolean { return false; }
   recordCurrentAction(): boolean { return false; }
   readCurrentAction(): boolean { return false; }

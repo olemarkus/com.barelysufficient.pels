@@ -75,6 +75,7 @@ export class SettingCurrentLimitSession implements DeviceAdapterSession {
   observes(): boolean { return false; }
   controls(snapshot: AdapterControlTarget): boolean { return this.chargers.has(snapshot.id); }
   missingCompanion(): 'none' { return 'none'; }
+  carPresence(): undefined { return undefined; }
 
   /** A Flow report carries its own date and is left as reported. */
   project(snapshot: TransportDeviceSnapshot): TransportDeviceSnapshot {

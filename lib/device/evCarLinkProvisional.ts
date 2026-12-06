@@ -7,6 +7,7 @@
  * size ceiling.
  */
 import type { EvChargingState } from '../../packages/contracts/src/types';
+import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 import { isEvPlugStateConnected } from '../../packages/shared-domain/src/evPlugState';
 import { EV_CAR_LINK_COINCIDENCE_WINDOW_MS, type EvLinkCoincidence, type EvLinkResolution } from './evCarLink';
 import type { ActiveLinkView } from './evCarLinkReadModel';
@@ -91,6 +92,15 @@ export const isCarSettledElsewhere = (
     chargerId: string,
     carId: string,
 ): boolean => heldElsewhere(activeLinks, chargerStates, chargerId, carId, (link) => !link.provisional);
+
+/** Whether another charger holds `carId`, by a saved session or a link, provisional included. */
+export const isCarHeldAtAnotherCharger = (
+    sessions: EvCarLinkSnapshot['sessions'],
+    activeLinks: ReadonlyMap<string, { carId: string }>,
+    chargerId: string,
+    carId: string,
+): boolean => Object.entries(sessions).some(([id, session]) => id !== chargerId && session.carId === carId)
+    || [...activeLinks].some(([id, link]) => id !== chargerId && link.carId === carId);
 
 /** The other chargers `carId` is linked at, collected before any is cleared. */
 export const findOtherLinksTo = (

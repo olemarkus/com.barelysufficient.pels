@@ -285,7 +285,7 @@ export class DeviceTransport {
                 if (!clearAssociatedCarStateOfCharge(this.snapshotStore, chargerId)) return;
                 this.dispatchObservedStateForDevice(chargerId, 'measure_battery');
             },
-            (chargerId) => this.sources.settings.getEvCarAssociationCarIds(chargerId),
+            (chargerId) => this.sources.settings.getEvCarAssociationCarIds(chargerId), this.chargingCurrentControl,
         );
         this.carAssociationControl = createEvCarAssociationControl(
             this.observationProducers.evCarLink, this.sources.settings, this.snapshotStore,

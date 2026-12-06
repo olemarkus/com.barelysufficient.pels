@@ -217,7 +217,8 @@ one, and what each report is about, are listed in `REPORTED_EVENTS` in
 
 - `ev_car_link_unmatched`, a charger whose window closed with no car identified, reported
   about the charger as of its plug-in. Not when every car it could have is at another
-  charger (`car_linked_elsewhere`, `explained_at_another_charger`).
+  charger or away from home (`car_linked_elsewhere`, `explained_at_another_charger`,
+  `car_away`).
 - `device_control_contested`, a device that kept reporting another value after PELS set
   one of its settings (its target temperature, on/off state or stepped level): PELS set it,
   the device reported another value, and PELS set it again, at least 4 times on one setting

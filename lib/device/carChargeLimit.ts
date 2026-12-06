@@ -1,6 +1,8 @@
-import type { CapabilityValue, HomeyDeviceLike } from '../utils/types';
+import type { CapabilityValue } from '../utils/types';
 import { toCapabilityTimestampMs } from './managerControl';
-import type { CapabilityRoute } from './deviceAdapter';
+import {
+  bindCarCapabilities, type CarCapabilityBinding, type CarCapabilityProjection,
+} from './carCapabilityProjection';
 
 export const CAR_CHARGE_LIMIT_CAPABILITY_ID = 'pels_car_charge_limit';
 const CAPABILITY_CLOCK_SKEW_MS = 60_000;
@@ -27,28 +29,15 @@ export function isCarChargeLimitPercent(value: unknown): value is number {
   return typeof value === 'number' && value >= MIN_CAR_CHARGE_LIMIT_PERCENT && value <= 100;
 }
 
+/** The binding for an app's charge limit, read as a percentage (`CAR_CHARGE_LIMIT_CAPABILITY_ID`). */
+export const carChargeLimitBinding = (
+  capabilityId: string, toPercent: (value: unknown) => number | undefined,
+): CarCapabilityBinding => ({ sourceId: capabilityId, targetId: CAR_CHARGE_LIMIT_CAPABILITY_ID, toValue: toPercent });
+
 export function bindCarChargeLimit(
   capabilityId: string, toPercent: (value: unknown) => number | undefined,
-) {
-  return {
-    project(device: HomeyDeviceLike): HomeyDeviceLike {
-      if (!device.capabilities.includes(capabilityId)) return device;
-      const entry = device.capabilitiesObj[capabilityId];
-      return {
-        ...device,
-        capabilities: [...device.capabilities, CAR_CHARGE_LIMIT_CAPABILITY_ID],
-        capabilitiesObj: {
-          ...device.capabilitiesObj,
-          [CAR_CHARGE_LIMIT_CAPABILITY_ID]: entry && { ...entry, setable: false, value: toPercent(entry.value) },
-        },
-      };
-    },
-    route(device: HomeyDeviceLike, id: string, value: unknown): CapabilityRoute {
-      return id === capabilityId
-        ? { deviceId: device.id, capabilityId: CAR_CHARGE_LIMIT_CAPABILITY_ID, value: toPercent(value) }
-        : { deviceId: device.id, capabilityId: id, value };
-    },
-  };
+): CarCapabilityProjection {
+  return bindCarCapabilities([carChargeLimitBinding(capabilityId, toPercent)]);
 }
 
 export const readCarChargeLimitPercent = (value: unknown): number | undefined => (

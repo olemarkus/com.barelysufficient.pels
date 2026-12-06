@@ -68,8 +68,8 @@ describe('reports on specific events the owner turned on', () => {
     }, expect.any(Function));
   });
 
-  it.each(['car_linked_elsewhere', 'explained_at_another_charger'])(
-    'sends nothing when every car it could have is at another charger (%s)',
+  it.each(['car_linked_elsewhere', 'explained_at_another_charger', 'car_away'])(
+    'sends nothing when every car it could have is at another charger or away (%s)',
     async (reason) => {
       vi.useFakeTimers({ now: NOW });
       const { sendOnEvent, schedule, unmatched } = setup(true);

@@ -15,6 +15,7 @@ import type {
     TargetDeviceSnapshot,
 } from '../../packages/contracts/src/types';
 import type { EvCarLinkChargerView } from './evCarLinkChargerView';
+import type { CarLocationSource } from './evCarLinkLocation';
 import { isEvObserved } from '../../packages/shared-domain/src/evObservedState';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
@@ -112,6 +113,7 @@ export const createEvCarLinkProducer = (
     onAssociatedCarStateOfCharge: EvCarLinkProducerDeps['onAssociatedCarStateOfCharge'],
     onAssociationEnded: EvCarLinkProducerDeps['onAssociationEnded'],
     getSelectedCarIds: (chargerId: string) => readonly string[],
+    location: CarLocationSource,
 ): EvCarLinkProducer => {
     let inMemory: EvCarLinkSnapshot = createEmptyEvCarLinkSnapshot();
     const access: EvCarLinkSnapshotAccess = snapshotAccess ?? {
@@ -127,5 +129,6 @@ export const createEvCarLinkProducer = (
         isHistoryResolved: access.isHistoryResolved,
         onAssociatedCarStateOfCharge,
         onAssociationEnded,
+        location,
     });
 };

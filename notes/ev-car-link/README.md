@@ -37,7 +37,7 @@ translate app-specific readings at the Homey boundary.
 
 | Side | Reads |
 |---|---|
-| Car (`class: 'car'` or `'vehicle'`) | `ev_charging_state`, `measure_battery`, configured charge limit when available |
+| Car (`class: 'car'` or `'vehicle'`) | `ev_charging_state`, `measure_battery`, configured charge limit and location when available |
 | Charger | PELS's already-resolved `evChargingState` + measured power, off the parsed snapshot |
 
 The official Hyundai and Kia apps use Homey's `vehicle` class with these standard
@@ -455,6 +455,56 @@ The persisted shape is version 2. A version-1 settings blob still imports with i
 sessions, but its stop samples are dropped: they were banked under the rule above that
 production showed to be unsound.
 
+## Location evidence
+
+Some car apps say where the car is. Their adapters project it onto three PELS-owned
+capabilities on the car device (`carPresence.ts`), each validated on its own at the read
+contract:
+
+| App | Reads | Projected onto |
+|---|---|---|
+| Polestar (`vehicle`) | `measure_polestarAtHome` | `pels_car_at_home` |
+| Audi (`audi-ev`, `audi-hybrid`) | `is_home` | `pels_car_at_home` |
+| Hyundai, Kia (`car`) | `latitude`, `longitude` | `pels_car_latitude`, `pels_car_longitude` |
+| Volvo Cars (`cvehicle`) | `location_latitude`, `location_longitude` | `pels_car_latitude`, `pels_car_longitude` |
+| Škoda (`car`) | `vehicle_latitude`, `vehicle_longitude` | `pels_car_latitude`, `pels_car_longitude` |
+| Tessie (`car`) | `measure_latitude`, `measure_longitude` | `pels_car_latitude`, `pels_car_longitude` |
+
+The Tesla app's Car device carries no position; its Location & navigation device with the
+same vehicle id does. The Tesla charging session already retains that device, so it answers
+for the car (`DeviceAdapterSession.carPresence`), and the producer asks at decision time.
+
+A car is **home** or **away**, or its location is unknown (`evCarLinkLocation.ts`). The
+at-home flag decides first. Otherwise a coordinate pair within 100 m of the hub's location
+is home and anything farther is away; a position of exactly 0, 0 is no fix. Without the
+hub's location, coordinates say nothing. Then an integration companion (the Tesla Location
+device) decides. Each capability keeps its newest report, dated per capability, and none
+ages out: a parked car's position does not change, so Homey keeps the date it arrived with.
+
+**Ruling out.** A car that is away pairs with no charger here:
+
+- its plug edges are neither candidates nor rivals in `matchCoincidentEdges`, and read as a
+  session elsewhere. The question is asked on every pass, so a late report that brings the
+  car home restores its edges while they are retained;
+- `decideLinkForCharger` weighs it neither as a pick nor as a rival; when that leaves no
+  plugged-in car, the reason is `car_away`;
+- a link PELS found itself (a match, past matches, a provisional or resumed link, or a link
+  on location) ends when its car turns away, with `ev_car_link_away_withdrawn`. A link the
+  owner confirmed stands.
+
+**Ruling in.** When every other rule leaves a charger without a car (any refusal but
+`no_connected_car`, or a settled plug-in several cars could explain), it takes the one
+plugged-in car at home, with `source: 'location'`, when all of these hold:
+
+- every other plugged-in car not held by a final link at another plugged-in charger reports
+  away; one whose location is unknown could be the car on this charger, so it blocks;
+- the charger admits the car, and no other charger holds it, provisionally or confirmed;
+- no other plugged-in charger that admits the car is waiting for one, since the car could be
+  on that one.
+
+A link on location earns no vote: where the car is says nothing about which charger it uses.
+It is persisted like a link from past matches, so a restart can resume it.
+
 ## Known limits (read these before trusting a log)
 
 - **`plugged_in` is lossy.** The Polestar app maps both `CHARGING_STATUS_DONE` and
@@ -541,7 +591,8 @@ mind:
 Check these events in the structured PELS log:
 
 1. `ev_car_link_resolved` — did it pick the right pair, and after how many sessions?
-   `source: 'coincidence'` is strong; `affinity_prior` means it fell back to history.
+   `source: 'coincidence'` is strong; `affinity_prior` means it fell back to history;
+   `location` means it was the one plugged-in car at home.
 2. `ev_car_link_ambiguous` — should be absent in a one-car home. Its presence means two
    devices are edging together and the probe is right to refuse. One device edging several
    times (a bouncing plug) is not a contest and must not produce it.
@@ -655,7 +706,9 @@ written for it:
   accounted for there and never weighed, as a pick or as a rival; when that leaves no
   plugged-in car, the reason is `car_linked_elsewhere`. A provisional hold elsewhere
   keeps the car a rival, since a late report can withdraw that pairing, but past
-  matches never pick it (`car_linked_elsewhere` too).
+  matches never pick it (`car_linked_elsewhere` too). A car its app places away is never
+  weighed either; when that leaves no plugged-in car, the reason is `car_away`
+  ("Location evidence").
   `explained_at_another_charger` covers a plug-in whose only fitting car plug-ins belong
   to a charger that selected those cars. A device card says the car could not be
   identified once the window from the charger's current connection has closed, whether
@@ -668,9 +721,9 @@ written for it:
 
 When the owner turned on reports on specific events, `ev_car_link_unmatched` also sends a
 report about the charger a few minutes later (`notes/support-reports.md`), except for
-`car_linked_elsewhere` and `explained_at_another_charger`: every car the charger could
-have is then at another charger, so the car on it has no Homey app and a report cannot
-help identify it.
+`car_linked_elsewhere`, `explained_at_another_charger` and `car_away`: every car the
+charger could have is then at another charger or away from home, so the car on it has no
+Homey app and a report cannot help identify it.
 
 Connection times say how they were seen: `plug_in`, or `already_plugged_in_at_start`
 when the charger was plugged in when PELS started, so the time is the start, not the

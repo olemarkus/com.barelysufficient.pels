@@ -1,12 +1,17 @@
 import type { DeviceAdapter } from '../deviceAdapter';
-import { bindCarChargeLimit, readCarChargeLimitPercent } from '../carChargeLimit';
+import { carChargeLimitBinding, readCarChargeLimitPercent } from '../carChargeLimit';
+import { bindCarCapabilities } from '../carCapabilityProjection';
+import { carHomeFlagBinding } from '../carPresence';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
-const chargeLimit = bindCarChargeLimit('target_polestarChargeLimit', readCarChargeLimitPercent);
+const car = bindCarCapabilities([
+  carChargeLimitBinding('target_polestarChargeLimit', readCarChargeLimitPercent),
+  carHomeFlagBinding('measure_polestarAtHome'),
+]);
 
 export const polestarCarAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: (device) => device.driverId === 'homey:app:com.Coderax.Polestar:vehicle',
-  projectRead: (device) => [chargeLimit.project(device)],
-  routeReport: chargeLimit.route,
+  projectRead: (device) => [car.project(device)],
+  routeReport: car.route,
 };

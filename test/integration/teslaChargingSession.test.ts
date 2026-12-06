@@ -1054,3 +1054,25 @@ describe('a car Homey reports that PELS cannot place at home', () => {
     });
   });
 });
+
+test('places the car by its Location device: home within 100 m of the hub, away beyond, unknown without one', () => {
+  const owner = session(); const initial = devices(); owner.observeDevices(initial);
+  expect(owner.carPresence('car')).toBe('home');
+  expect(owner.carPresence('battery')).toBe('home');
+  owner.observeCapability('location', 'measure_location_latitude', 60.01);
+  expect(owner.carPresence('car')).toBe('away');
+  owner.observeCapability('location', 'measure_location_latitude', 60.0005);
+  expect(owner.carPresence('car')).toBe('home');
+  owner.retainDevices([initial[0]!, initial[2]!], 'complete');
+  expect(owner.carPresence('car')).toBeUndefined();
+  expect(owner.carPresence('unknown-car')).toBeUndefined();
+});
+
+test('cannot place the car without the hub location or while its Location device is unavailable', () => {
+  const withoutHome = new TeslaChargingSession({ coordinates: () => undefined });
+  withoutHome.observeDevices(devices());
+  expect(withoutHome.carPresence('car')).toBeUndefined();
+  const owner = session(); const initial = devices();
+  owner.observeDevices([initial[0]!, { ...initial[1]!, available: false }, initial[2]!]);
+  expect(owner.carPresence('car')).toBeUndefined();
+});

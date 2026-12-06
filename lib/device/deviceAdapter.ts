@@ -20,6 +20,7 @@ import type { ChargerPhaseReport } from './chargerPhasePreset';
 import type { ChargingPhaseCommand, ChargingPhaseDevice } from '../ports/chargingPhases';
 import type { ChargingPhaseCount } from '../../packages/contracts/src/chargingPhases';
 import type { MeterMonthlyPeakRead } from '../ports/homeMeterReadings';
+import type { CarPresence } from './carPresence';
 
 /** A real app surface: the integration resolves reads, profiles and commands; transport owns I/O. */
 export type ChargingPhaseBinding = {
@@ -417,6 +418,11 @@ export type DeviceAdapterSession = {
   controls(snapshot: AdapterControlTarget): boolean;
   /** A companion device the owner could pair to make control of `deviceId` more reliable. */
   missingCompanion(deviceId: string): ChargingMissingCompanion;
+  /**
+   * Where the car `carDeviceId` is, as a companion device the integration
+   * retains reports it; `undefined` when it has none or cannot tell.
+   */
+  carPresence(carDeviceId: string): CarPresence | undefined;
   /** Recompute control gates and adapter presentation, including on an already-projected snapshot. */
   project(snapshot: TransportDeviceSnapshot, readSetup: () => ChargingCurrentSetup): TransportDeviceSnapshot;
   assertAllowed(device: HomeyDeviceLike, readSetup: () => ChargingCurrentSetup, connected: boolean): void;

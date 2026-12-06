@@ -5,7 +5,7 @@ const unrestrictedSession: DeviceAdapterSession = {
   chargingInstallationOf: () => undefined,
   observeDevice() {}, observeCapability() {}, retainDevices() {}, withheldCapabilities: () => [], setTrustEpoch() {},
   observedIds: () => [], observes: () => false, controls: () => false,
-  missingCompanion: () => 'none',
+  missingCompanion: () => 'none', carPresence: () => undefined,
   project: (snapshot) => snapshot, assertAllowed() {},
   controlEvents: (_id, capabilityId, value) => [{ capabilityId, value }],
   observeRefusedWrite: () => false, observeAcceptedWrite: () => false,

@@ -9,6 +9,9 @@
  * omit a device only when none of its supported features remains usable.
  */
 import { CAR_CHARGE_LIMIT_CAPABILITY_ID, isCarChargeLimitPercent } from '../carChargeLimit';
+import {
+    CAR_AT_HOME_CAPABILITY_ID, CAR_LATITUDE_CAPABILITY_ID, CAR_LONGITUDE_CAPABILITY_ID, isCarLatitude, isCarLongitude,
+} from '../carPresence';
 import { applyDeviceCompatibilityMetadata } from '../compatibility';
 import { isReportedThermostatMode } from './thermostatModeRealtime';
 import { normalizeStateOfChargePercent } from './stateOfCharge';
@@ -57,6 +60,9 @@ const DEVICE_MODEL_CAPABILITY_TYPES: Readonly<Record<string, ModelValueType>> = 
 const CAR_MODEL_CAPABILITY_TYPES: Readonly<Record<string, ModelValueType>> = {
     ev_charging_state: 'string',
     [CAR_CHARGE_LIMIT_CAPABILITY_ID]: isCarChargeLimitPercent,
+    [CAR_AT_HOME_CAPABILITY_ID]: 'boolean',
+    [CAR_LATITUDE_CAPABILITY_ID]: isCarLatitude,
+    [CAR_LONGITUDE_CAPABILITY_ID]: isCarLongitude,
     measure_battery: (value) => normalizeStateOfChargePercent(value) !== undefined,
 };
 

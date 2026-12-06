@@ -41,6 +41,12 @@ export type EvCarLinkEvent =
         carId: string; chargerId: string;
     }
     | {
+        // The car's app placed it away from home, so the link PELS found was dropped.
+        // An owner-confirmed link is never dropped this way.
+        component: 'devices'; event: 'ev_car_link_away_withdrawn';
+        carId: string; chargerId: string; source: string;
+    }
+    | {
         component: 'devices'; event: 'ev_car_link_resolved';
         carId: string; carName: string; chargerId: string; chargerName: string;
         votes: number; source: string;
