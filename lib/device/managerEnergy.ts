@@ -40,7 +40,7 @@ export const resolveSettingsEnergyWatts = (device: HomeyDeviceLike): number | nu
   return usageOnW !== null && usageOnW > 0 ? usageOnW : null;
 };
 
-export const isDevicePowerCapability = (id: string): boolean => id === 'measure_power' || id === 'meter_power';
+const isDevicePowerCapability = (id: string): boolean => id === 'measure_power' || id === 'meter_power';
 
 /**
  * Whether Homey Energy's figure for this device is only the owner's "Energy used

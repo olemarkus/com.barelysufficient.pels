@@ -476,6 +476,7 @@ export const fixtureExpectedPowerKw = (o: {
     deviceId: 'fixture',
     deviceLabel: 'fixture',
     binaryCapabilityId: isEv ? 'evcharger_charging' : undefined,
+    powerReading: false,
     now: 0,
     state: {
       expectedPowerKwOverrides: {},
