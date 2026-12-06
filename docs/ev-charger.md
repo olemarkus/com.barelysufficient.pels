@@ -129,11 +129,12 @@ holds the card.
 
 When a car's app says where the car is, PELS uses that too. Tesla Car & Energy (through
 the car's Location & navigation device), Tessie, Polestar, Audi, Hyundai, Kia, Volvo Cars
-and Škoda do. A position within 100 m of your Homey's location is home. A car away from
-home is never matched to your chargers, and a match PELS made ends when the car leaves
-home; a car you confirmed stays matched. When plug-in timing cannot tell which car is on a
-charger, PELS matches the one plugged-in car that is at home, as long as every other
-plugged-in car reports that it is away and no other charger is waiting for a car.
+and Škoda do. A position within 100 m of your Homey's location is home. When plug-in timing
+cannot tell which car is on a charger, PELS matches the car that is at home, as long as it is
+the only car plugged in and no other charger is waiting for a car. Location only ever adds a
+match: a car that reports it is away is still matched when it plugs in with the charger, and a
+match stays when the car later reports away, so a car app that counts another place as home
+does not stop matching.
 
 While any car is selected, PELS ignores the battery-reporting Flow, even before a match is available. It does not provide a fallback reading. Clear the car selection to return to the Flow.
 **Setup & recommendations** flags an enabled **Report battery level for charger** action for a charger with a selected car, so the ignored action can be removed or its Flow disabled when it is no longer needed. If no selected car has been matched to that charger yet, it instead suggests clearing the car selection so the Flow keeps working until the car shows as matched.
