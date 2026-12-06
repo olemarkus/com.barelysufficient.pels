@@ -8,6 +8,7 @@ import {
   type LearnedPowerPeakState,
   type MeterHistoryPeak,
 } from './learnedPowerPeakState';
+import { hasTypedPowerFigures, resolveTypedPowerFigureGrants } from './typedPowerFigureConversion';
 import {
   applyExpectedPowerOverrides,
   EXPECTED_OVERRIDE_EQUALS_EPSILON_KW,
@@ -102,7 +103,9 @@ export type FlowBackedDeviceStateDeps = {
   getSteppedLoadProfile: (deviceId: string) => unknown;
   getExpectedPowerKwOverrides: () => DeviceExpectedPowerOverrides;
   getLearnedPowerPeaks: () => LearnedPeaksByDeviceId;
-  deviceControl: Pick<DeviceControlSettings, 'devicePowerSources' | 'hasSavedPowerSource'>;
+  deviceControl: Pick<DeviceControlSettings,
+    | 'devicePowerSources' | 'hasSavedPowerSource' | 'managedDevices' | 'controllableDevices' | 'lastResortDevices'
+    | 'grantLastResortDevices'>;
   /** The learned peaks' store; reached once the userdata database is open. */
   getLearnedPowerPeakStore: () => LearnedPowerPeakStore;
   /** The app's userdata database, where the power-figure check keeps the home meter's falls; reached once open. */
@@ -119,6 +122,9 @@ export class FlowBackedDeviceState {
 
   /** True until a settings read has told us which figures are already stored. */
   private expectedPowerOverridesUnread = true;
+
+  /** Whether this boot has looked at the typed figures (`convertTypedPowerFigures`). */
+  private typedPowerFiguresChecked = false;
 
   /**
    * Devices whose in-memory figure has NOT reached settings. Held so a retry of
@@ -308,6 +314,43 @@ export class FlowBackedDeviceState {
       authority: 'persisted',
       onOverrideChanged: (deviceId, kw) => this.deps.syncHeadroomUsageObservation(deviceId, kw),
     });
+  }
+
+  /**
+   * Turn typed figures on unmetered relays PELS limits into last-resort grants
+   * (`typedPowerFigureConversion.ts`). Called on each accepted device read; it
+   * looks once per boot. Most installs have no typed figure, and the call ends
+   * there. A failed write leaves the figures for the next boot.
+   */
+  convertTypedPowerFigures(): void {
+    if (this.typedPowerFiguresChecked || this.expectedPowerOverridesUnread) return;
+    const overrides = this.deps.getExpectedPowerKwOverrides();
+    if (!hasTypedPowerFigures(overrides)) {
+      this.typedPowerFiguresChecked = true;
+      return;
+    }
+    const setup = this.deps.getDeviceManager()?.readDevicePowerSetup();
+    if (!setup) return;
+    this.typedPowerFiguresChecked = true;
+    const grants = resolveTypedPowerFigureGrants(overrides, setup.devices, this.deps.deviceControl);
+    const deviceIds = Object.keys(grants);
+    if (deviceIds.length === 0) return;
+    const logger = this.deps.getStructuredLogger('devices');
+    if (!this.deps.deviceControl.grantLastResortDevices(grants)) {
+      logger.warn({ event: 'typed_power_figure_conversion_failed', deviceIds });
+      return;
+    }
+    // The shared live map is the record every reader holds.
+    for (const deviceId of deviceIds) delete overrides[deviceId];
+    try {
+      this.deps.persistence.saveExpectedPowerOverrides(overrides);
+    } catch (error) {
+      // The grants stand; the next boot finds the figures again and only removes them.
+      logger.error({ event: 'expected_power_override_write_failed', deviceIds, err: normalizeError(error) });
+    }
+    for (const deviceId of deviceIds) {
+      logger.info({ event: 'typed_power_figure_converted_to_last_resort', deviceId, maximumW: grants[deviceId] });
+    }
   }
 
   /**

@@ -2,8 +2,7 @@
  * Where the figure PELS plans a device with came from, as the power-figure
  * check names it to the owner (`lib/device/powerFigureCheck.ts`).
  *
- * - `typed`: "Power when running", typed on the device page.
- * - `flow`: "Power when running", set by the "Set expected power" Flow card.
+ * - `flow`: set by the legacy "Set expected power" Flow card.
  * - `load_setting`: the device's own load setting in Homey.
  * - `homey_energy`: Homey's energy information for the device.
  * - `device_reading`: the device's own power reading.
@@ -11,7 +10,6 @@
  * - `highest_level`: a stepped device's highest level.
  */
 export type PowerFigureKind =
-  | 'typed'
   | 'flow'
   | 'load_setting'
   | 'homey_energy'

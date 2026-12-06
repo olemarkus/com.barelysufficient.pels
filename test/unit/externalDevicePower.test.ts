@@ -115,6 +115,11 @@ describe('external device power', () => {
       unmetered: true,
       heater: true, // An external meter is assigned, so Homey's reading is ignored.
     });
+    // A device card asks the same question of the same devices.
+    for (const { id, lastResortAvailable } of external.readSetup().devices) {
+      expect(external.isLastResortAvailable(id)).toBe(lastResortAvailable);
+    }
+    expect(external.isLastResortAvailable('not-listed')).toBe(false);
   });
 
   it('reports the own reading of a device for setup, and none for a device without one', () => {

@@ -425,9 +425,7 @@ export class DeviceTransport {
         this.observationProducers.battery.setOnBatteryDevicesResolved(callback);
     }
     /** The device as the battery control owner reads it (`DeviceSnapshotReader.readBatteryControl`). */
-    readBatteryControl(id: string): BatteryControlRead {
-        return this.reader.readBatteryControl(id);
-    }
+    readBatteryControl(id: string): BatteryControlRead { return this.reader.readBatteryControl(id); }
     /** Whether ANY home battery is currently detected (incl. offline). */
     hasBatteryDevices(): boolean { return this.observationProducers.battery.hasBatteryDevices(); }
     readInverterControlOptions(): { id: string; name: string }[] {
@@ -516,6 +514,7 @@ export class DeviceTransport {
         return configuration && this.runtimeConfiguration.currentLimits.describe(configuration, nowMs);
     }
     readDevicePowerSetup() { return this.deviceSdk.externalTemperature.withSetup(this.snapshotStore); }
+    isLastResortAvailable(id: string) { return this.snapshotStore.externalPower?.isLastResortAvailable(id) ?? false; }
 
     refreshExternalDevicePowers(): void { this.refreshService.requestDependentInventoryRefresh('ownership'); }
 

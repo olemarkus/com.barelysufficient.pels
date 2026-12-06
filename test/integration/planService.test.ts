@@ -212,6 +212,7 @@ const planServiceDeps = (): ReturnType<typeof planServiceWiring> & Pick<PlanServ
   | 'getDeviceControlAdapter'
   | 'getUnusedBuiltInControl'
   | 'isTargetPowerControlRefused'
+  | 'isLastResortAvailable'
   | 'planBuildGate'
   | 'getSteppedSettleDevices'
   | 'homeId'
@@ -227,6 +228,7 @@ const planServiceDeps = (): ReturnType<typeof planServiceWiring> & Pick<PlanServ
   getDeviceControlAdapter: () => undefined,
   getUnusedBuiltInControl: () => 'none' as const,
   isTargetPowerControlRefused: () => false,
+  isLastResortAvailable: () => false,
   getHomeBatteryCard: () => ({ kind: 'none' }),
   planBuildGate: openPlanBuildGate(),
   getSteppedSettleDevices: () => [],
@@ -1207,6 +1209,7 @@ describe('PlanService', () => {
       getDeviceControlAdapter: () => undefined,
       getUnusedBuiltInControl: () => 'none' as const,
       isTargetPowerControlRefused: () => false,
+      isLastResortAvailable: () => false,
       getHomeBatteryCard: () => ({ kind: 'none' } as const),
       observed: {
         ...noPlanServiceObservedReads,

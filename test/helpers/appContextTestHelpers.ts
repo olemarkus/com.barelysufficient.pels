@@ -308,6 +308,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       isWaitingForCarAssociation: () => false,
       getTargetPowerControlClaim: () => undefined,
       isTargetPowerControlRefused: () => false,
+      isLastResortAvailable: () => false,
     }),
     deviceReads,
     deviceConfiguration: createDeviceConfiguration(getDeviceConfigurationStore),
@@ -385,6 +386,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       areFlowBackedCardsAvailable: vi.fn(() => false),
       setExpectedOverride: vi.fn(() => false),
       reloadExpectedPowerOverrides: vi.fn(),
+      convertTypedPowerFigures: vi.fn(),
       getFlowReportedCapabilitiesForDevice: vi.fn(() => ({})),
       getFlowReportedDeviceIds: vi.fn(() => []),
       reportFlowBackedCapability: vi.fn(() => defaultFlowBackedCapabilityReportOutcome),
@@ -594,6 +596,7 @@ export function createInitializedAppContextMock(options: AppContextMockOptions =
       isWaitingForCarAssociation: () => false,
       getTargetPowerControlClaim: () => undefined,
       isTargetPowerControlRefused: () => false,
+      isLastResortAvailable: () => false,
     } as never,
     planEngine: {
       state: { sheddingActive: false },

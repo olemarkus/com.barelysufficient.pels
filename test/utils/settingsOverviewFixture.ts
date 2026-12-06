@@ -19,6 +19,7 @@ type OverviewReadModelWiring = Pick<SettingsOverviewReadModelDeps,
   | 'getDeviceControlAdapter'
   | 'getUnusedBuiltInControl'
   | 'isTargetPowerControlRefused'
+  | 'isLastResortAvailable'
   | 'hasStandingCommandGrant'
   | 'isCapacityControlEnabled'
   | 'getDevicePowerSetupRequirement'
@@ -43,6 +44,7 @@ export const overviewReadModelWiring = (): OverviewReadModelWiring => ({
   getDeviceControlAdapter: () => undefined,
   getUnusedBuiltInControl: () => 'none' as const,
   isTargetPowerControlRefused: () => false,
+  isLastResortAvailable: () => false,
   hasStandingCommandGrant: () => false,
   isCapacityControlEnabled: () => false,
   getDevicePowerSetupRequirement: () => null,

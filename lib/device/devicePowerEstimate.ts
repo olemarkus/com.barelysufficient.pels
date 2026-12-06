@@ -76,7 +76,7 @@ export function estimatePower(params: {
   const loadW = getLoadSettingWatts(device);
   const peak = learnedPeakForSource(state.lastKnownPowerKw[deviceId], deviceId, sourceDeviceId);
   const result: PowerEstimateResult = resolveExpectedPower({
-    override: state.expectedPowerKwOverrides[deviceId],
+    override: readFlowOverride(state.expectedPowerKwOverrides, deviceId),
     loadW,
     peakKw: resolveLearnedPeakKw(peak, now),
     energyEstimateW: getHomeyEnergyEstimateWatts(device),
@@ -98,6 +98,21 @@ export function estimatePower(params: {
     now,
   });
   return result;
+}
+
+/**
+ * The Flow-set figure for a device. A figure typed in the settings UI is no
+ * longer an input: PELS takes a device's power from its meter, a metering
+ * socket or Homey Energy, and an unmetered relay's figure is its last-resort
+ * maximum (`notes/device-power-sources.md`). The stored entries stay so a
+ * downgrade reads them again, and the device owner converts the ones on
+ * unmetered relays (`typedPowerFigureConversion.ts`).
+ */
+function readFlowOverride(
+  overrides: DeviceExpectedPowerOverrides, deviceId: string,
+): { kw: number; ts: number } | undefined {
+  const override = overrides[deviceId];
+  return override?.origin === 'flow' ? override : undefined;
 }
 
 /**
@@ -194,7 +209,8 @@ function resolveEnergyWattFallback(
   return energyW;
 }
 
-function getHomeyEnergyEstimateWatts(device: HomeyDeviceLike): number | null {
+/** What Homey Energy says the device draws while on, or `null` when it says nothing. */
+export function getHomeyEnergyEstimateWatts(device: HomeyDeviceLike): number | null {
   const settingsEnergyW = resolveSettingsEnergyWatts(device);
   if (settingsEnergyW !== null) return settingsEnergyW;
 

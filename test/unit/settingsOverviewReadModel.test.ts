@@ -49,6 +49,7 @@ const absentTemperature = {
   getDeviceControlAdapter: () => undefined,
   getUnusedBuiltInControl: () => 'none' as const,
   isTargetPowerControlRefused: () => false,
+  isLastResortAvailable: () => false,
   getHomeBatteryCard: () => ({ kind: 'none' } as const),
 };
 
@@ -555,6 +556,7 @@ describe('settingsOverviewReadModel', () => {
       ...absentTemperature, dryRun, nowMs: 0,
       getUnusedBuiltInControl: () => unused,
       isTargetPowerControlRefused: () => false,
+      isLastResortAvailable: () => false,
       getDeviceExecutionState: () => ({ ...executionStateFixture(device), stepProgress: 'pending',
         steppedTransitionPending: true, stepCommandUnanswered: true }),
     }).status.reason?.text;

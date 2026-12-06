@@ -236,6 +236,7 @@ describe('class-resolved identity through the plan build', () => {
       getDeviceControlAdapter: () => undefined,
       getUnusedBuiltInControl: () => 'none' as const,
       isTargetPowerControlRefused: () => false,
+      isLastResortAvailable: () => false,
       getHomeBatteryCard: () => ({ kind: 'none' } as const),
     });
 

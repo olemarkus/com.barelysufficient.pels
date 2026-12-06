@@ -56,6 +56,8 @@ const runSnapshotPrePass = (
     pruneMissingLearnedPowerPeaks(ctx, homeyDeviceIds);
     ctx.deviceControlSettings.pruneSetupForMissingDevices(homeyDeviceIds);
     options.pruneCommandability(homeyDeviceIds);
+    // Once per boot, on the first accepted device read (`typedPowerFigureConversion.ts`).
+    ctx.flowBacked.convertTypedPowerFigures();
   });
   return snapshot;
 };

@@ -296,7 +296,7 @@ describe('estimatePower', () => {
 
   it('rung 1 — a manual override outranks every other source', () => {
     const state = buildState();
-    state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
+    state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'flow' };
     state.lastKnownPowerKw['dev-1'] = { kw: 3.1, observedAtMs: Date.now() };
     const result = estimatePower({
       device: buildDevice(650), deviceId: 'dev-1', deviceLabel: 'Device 1',
@@ -313,7 +313,7 @@ describe('estimatePower', () => {
     // max(currentDraw, expected, planning), so a device really pulling more still
     // reserves what it is drawing.
     const state = buildState();
-    state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
+    state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'flow' };
     const result = estimatePower({
       device: buildDevice(), deviceId: 'dev-1', deviceLabel: 'Device 1',
       measuredPowerKw: 5, now: Date.now(), state,
@@ -322,12 +322,25 @@ describe('estimatePower', () => {
     expect(result.expectedPowerKw).toBeCloseTo(2.4, 6);
   });
 
+  it('rung 1 — a figure typed in the settings UI is no input', () => {
+    // PELS takes a device's power from its meter or Homey Energy; a typed figure
+    // stays stored for a downgrade and is skipped here (notes/device-power-sources.md).
+    const state = buildState();
+    state.expectedPowerKwOverrides['dev-1'] = { kw: 2.4, ts: 0, origin: 'settings' };
+    const result = estimatePower({
+      device: buildDevice(900), deviceId: 'dev-1', deviceLabel: 'Device 1',
+      now: Date.now(), state,
+    });
+    expect(result.expectedPowerSource).toBe('load-setting');
+    expect(result.expectedPowerKw).toBeCloseTo(0.9, 6);
+  });
+
   it('rung 1 — a junk override falls through instead of resolving', () => {
     // Every rung is finiteness-and-positivity gated, so the contract's promise
     // that `expectedPowerKw` is a usable number does not rest on the writers of
     // the override map. A 0 or NaN override is not an instruction, it is junk.
     const state = buildState();
-    state.expectedPowerKwOverrides['dev-1'] = { kw: 0, ts: 0, origin: 'settings' };
+    state.expectedPowerKwOverrides['dev-1'] = { kw: 0, ts: 0, origin: 'flow' };
     const result = estimatePower({
       device: buildDevice(900), deviceId: 'dev-1', deviceLabel: 'Device 1',
       now: Date.now(), state,

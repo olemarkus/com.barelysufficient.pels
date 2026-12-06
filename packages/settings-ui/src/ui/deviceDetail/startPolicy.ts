@@ -163,7 +163,7 @@ const revealCarSection = (): void => {
 /** Focuses that land on a row or notice without a control to focus. */
 const REVEALED_ROW_IDS: Partial<Record<DeviceDetailFocus, string>> = {
   'control-contest': 'device-detail-control-contest-notice',
-  'expected-power': 'device-detail-expected-power-row',
+  power: 'device-detail-shedding-section',
   levels: 'device-detail-stepped-section',
   battery: 'device-detail-battery-list',
   'battery-api-key': 'device-detail-battery-api-key',

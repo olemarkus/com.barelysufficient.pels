@@ -51,6 +51,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     controlContests: { contestedControl: () => undefined },
     steppedCommandStore: partialDouble<SteppedCommandStore>({ isLevelUnconfirmed: () => false }),
     flowBacked: partialDouble<FlowBackedDeviceState>({
+      convertTypedPowerFigures: () => undefined,
       powerFigureChecks: partialDouble<FlowBackedDeviceState['powerFigureChecks']>({
         read: () => undefined, readAll: () => [],
       }),

@@ -3,7 +3,7 @@
  *
  * PELS reserves a device's figure each time it turns the device back on, so a
  * figure set too low lets a restore run the home past its limit. The figure can
- * be wrong whatever its source: typed by the owner, set by a Flow, the device's
+ * be wrong whatever its source: set by a Flow, the device's
  * own load setting, Homey's energy information, or the device's own reading
  * (some apps publish a configured load as `measure_power`, and a meter can
  * read low for how it is wired). So the check does not trust any of them.
@@ -88,13 +88,11 @@ const isWellAbove = (measuredKw: number, figureKw: number): boolean => (
   measuredKw >= figureKw * MIN_MEASURED_RATIO && measuredKw - figureKw >= MIN_MEASURED_GAP_KW
 );
 
-const resolveFigureKind = (
-  device: PowerFigureCheckDevice,
-  powerState: DeviceTransportPowerState,
-): PowerFigureKind | null => {
+const resolveFigureKind = (device: PowerFigureCheckDevice): PowerFigureKind | null => {
   switch (device.expectedPowerSource) {
+    // Only a Flow sets a manual figure now (`devicePowerEstimate.ts`).
     case 'manual':
-      return powerState.expectedPowerKwOverrides[device.id]?.origin === 'flow' ? 'flow' : 'typed';
+      return 'flow';
     case 'load-setting':
       return 'load_setting';
     case 'measured-peak':
@@ -129,7 +127,7 @@ export const resolvePowerFigureCheck = (
     const figureKw = highest.planningPowerW / 1000;
     return isWellAbove(peakKw, figureKw) ? { measuredKw: peakKw, figureKw, figure: 'highest_level' } : undefined;
   }
-  const figure = resolveFigureKind(device, powerState);
+  const figure = resolveFigureKind(device);
   const measuredKw = resolveAgreeingFallKw(falls.filter((fall) => nowMs - fall.atMs < FALL_WINDOW_MS));
   if (figure === null || measuredKw === null || !isWellAbove(measuredKw, device.expectedPowerKw)) return undefined;
   return { measuredKw, figureKw: device.expectedPowerKw, figure };

@@ -102,6 +102,12 @@ export type DevicePowerSetupEntry = {
   usedBy: string | null;
   /** The device's own power reading in watts; absent when it reports none. */
   ownPowerW?: number;
+  /**
+   * What Homey Energy says the device draws while on ("Energy used when on" or
+   * Homey's own figure), in watts; absent for a device with its own reading and
+   * when Homey Energy describes no draw.
+   */
+  homeyEnergyW?: number;
   sourceReady: boolean;
   sources: {
     id: string;

@@ -6,6 +6,7 @@ import type { DeviceControlSettings } from '../deviceControlSettings';
 import { readMeasurePowerCapability } from '../measuredPowerReader';
 import { toCapabilityTimestampMs } from '../managerControl';
 import { isHomeBatteryDevice, isSolarPanelDevice, readHomeyEnergyDeviceWatts } from '../managerEnergy';
+import { getHomeyEnergyEstimateWatts } from '../devicePowerEstimate';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import { resolveZoneId } from './managerHelpers';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
@@ -73,11 +74,14 @@ function hasUsableDevicePower(
   return watts !== null && normalizeMeasuredPowerKw(watts / 1000) !== null;
 }
 
-/** The device's own reading, before any socket replaces it. */
-function ownPowerReading(device: HomeyDeviceLike): Pick<DevicePowerSetupEntry, 'ownPowerW'> {
+/** The device's own reading, before any socket replaces it, or else what Homey Energy says it draws. */
+function ownPowerReading(device: HomeyDeviceLike): Pick<DevicePowerSetupEntry, 'ownPowerW' | 'homeyEnergyW'> {
   const reading = readMeasurePowerCapability(device.capabilities, device.capabilitiesObj);
-  if (reading === undefined || normalizeMeasuredPowerKw(reading.watts / 1000) === null) return {};
-  return { ownPowerW: Math.round(reading.watts) };
+  if (reading !== undefined && normalizeMeasuredPowerKw(reading.watts / 1000) !== null) {
+    return { ownPowerW: Math.round(reading.watts) };
+  }
+  const homeyEnergyW = getHomeyEnergyEstimateWatts(device);
+  return homeyEnergyW === null ? {} : { homeyEnergyW: Math.round(homeyEnergyW) };
 }
 
 const METER_SOCKET_CAPABILITIES = ['measure_power', 'onoff'] as const;
@@ -188,8 +192,7 @@ export class ExternalDevicePower {
     ]));
     const resolveHome: PowerSourceHome = (id) => homes.get(id);
     const configuredSwitch = (id: string) => this.inventory.binarySwitches.settings?.getBinarySwitchSelection(id);
-    const eligible = inventory.filter((device) => hasGenericSetupControls(device)
-      || configuredSwitch(device.id) || this.settings.lastResortDevices?.[device.id] !== undefined);
+    const eligible = inventory.filter((device) => this.isSetupListed(device));
     const devices: DevicePowerSetupEntry[] = eligible.map((device) => ({
       id: device.id, name: device.name, homeId: homes.get(device.id) ?? null, configured: this.setupSelected(device.id),
       sourceId: this.sourceForDevice(device.id) ?? null,
@@ -212,6 +215,22 @@ export class ExternalDevicePower {
       sourceReady: this.isSourceReady(device),
     }));
     return { devices };
+  }
+
+  /**
+   * Whether the device's setup offers last resort, the same answer its setup
+   * entry gives (`lastResortAvailable`), so a device card and the settings
+   * pages agree on when last resort is the way to limit an unmetered device.
+   */
+  isLastResortAvailable(deviceId: string): boolean {
+    const device = this.inventory.getLastAcceptedRawDevicesById().get(deviceId);
+    return device !== undefined && this.isSetupListed(device) && this.canSetUpLastResort(device);
+  }
+
+  private isSetupListed(device: HomeyDeviceLike): boolean {
+    return hasGenericSetupControls(device)
+      || Boolean(this.inventory.binarySwitches.settings?.getBinarySwitchSelection(device.id))
+      || this.settings.lastResortDevices?.[device.id] !== undefined;
   }
 
   private canSetUpLastResort(device: HomeyDeviceLike): boolean {
