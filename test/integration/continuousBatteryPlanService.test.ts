@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ContinuousBatteryPlanService } from '../../lib/battery/continuousBatteryPlanService';
 import type { ContinuousBatteryEnergyHorizon } from '../../lib/ports/continuousBatteryPlan';
 import type { SettingsPort } from '../../lib/ports/homeyRuntime';
@@ -53,6 +53,22 @@ const settingsStore = (initial: Record<string, unknown> = {}) => {
 };
 
 describe('continuous battery plan owner', () => {
+  it('uses the same clock instant for the price-mode check and metered fleet horizon', () => {
+    const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
+    const sources = perBatterySource(source);
+    const getNowMs = vi.fn().mockReturnValueOnce(NOW).mockReturnValue(NOW + 900_000);
+    const readPriceOnly = vi.fn(() => null);
+    const readHorizons = vi.fn(sources.readHorizons);
+    const owner = new ContinuousBatteryPlanService(store.settings, {
+      ...sources, getNowMs, readPriceOnly, readHorizons,
+    });
+
+    expect(owner.read('battery').status).toBe('planned');
+    expect(getNowMs).toHaveBeenCalledTimes(1);
+    expect(readPriceOnly).toHaveBeenCalledWith('battery', config, NOW);
+    expect(readHorizons).toHaveBeenCalledWith(NOW, expect.any(Array));
+  });
+
   it('skips excessive diagnostic work without evaluating an export candidate', () => {
     const capture = captureDebugTopic('plan');
     const first = { ...horizon.periods[0], durationMs: 900_000, maxChargeKW: 12 };

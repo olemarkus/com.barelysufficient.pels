@@ -262,10 +262,11 @@ export class ContinuousBatteryPlanService {
       ? accepted.configs[deviceId]
       : undefined;
     const config = storedConfig ?? DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG;
-    const schedule = this.source.readPriceOnly?.(deviceId, config);
+    const nowMs = this.source.getNowMs();
+    const schedule = this.source.readPriceOnly?.(deviceId, config, nowMs);
     if (schedule) return { status: 'price_only', config, schedule, authority: batteryScheduleAuthority(config) };
     if (!config.enabled) return { status: 'disabled', config, ...this.exportSupportFields(deviceId) };
-    const read = this.fleetReads(accepted.configs).get(deviceId);
+    const read = this.fleetReads(accepted.configs, nowMs).get(deviceId);
     if (read === undefined) throw new Error('Every enabled battery has a fleet read');
     return read;
   }
@@ -281,7 +282,9 @@ export class ContinuousBatteryPlanService {
    * may move within the tolerance, for at most the memo's age; storage rules
    * cap each command by live headroom. One fleet entry; no revision history.
    */
-  private fleetReads(configs: ContinuousBatteryPlanConfigs): ReadonlyMap<string, ContinuousBatteryPlanRead> {
+  private fleetReads(
+    configs: ContinuousBatteryPlanConfigs, nowMs: number,
+  ): ReadonlyMap<string, ContinuousBatteryPlanRead> {
     const enabledIds = Object.keys(configs).filter(id => configs[id]?.enabled === true);
     const order = this.source.orderByPriority(enabledIds);
     const batteries = order.map((deviceId): ConfiguredBattery => {
@@ -289,7 +292,6 @@ export class ContinuousBatteryPlanService {
       if (config === undefined) throw new Error('An ordered battery has a config');
       return { deviceId, config, exportUnsupported: this.source.isStoredEnergyExportUnsupported(deviceId) };
     });
-    const nowMs = this.source.getNowMs();
     const horizons = this.source.readHorizons(nowMs, batteries);
     const inputs: BatteryInputs[] = batteries.map(({ deviceId, config, exportUnsupported }) => {
       const horizon = horizons.get(deviceId);

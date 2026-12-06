@@ -4,7 +4,10 @@ import type { ExecutorDeviceReadDeps } from '../../lib/executor/executorDeviceRe
 import { batteryScheduleAuthority } from '../../lib/battery/continuousBatteryPlanSettings';
 import type { BatteryControlOwner, BatteryLeverRead } from '../../lib/ports/batteryControlOwner';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
-import { planPriceOnlyBattery, type PriceOnlyBatteryInputs } from '../../lib/battery/priceOnlyBatterySchedule';
+import type { ContinuousBatteryHorizonSources } from '../../lib/battery/continuousBatteryHorizon';
+import type { ContinuousBatteryPlanConfig } from '../../packages/contracts/src/continuousBatteryPlan';
+import type { PriceTimelineRead } from '../../packages/contracts/src/priceTimeline';
+import { planPriceOnlyBattery } from '../../lib/battery/priceOnlyBatterySchedule';
 import { partialDouble } from '../helpers/partialDouble';
 import { describe, expect, it } from 'vitest';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
@@ -24,7 +27,7 @@ const store = () => {
     getKeys: () => [...values.keys()], unset: (k: string) => { values.delete(k); } };
 };
 
-function scheduleInputs(): PriceOnlyBatteryInputs {
+function scheduleFixture() {
   const lease = { quantumMs: 1000, maximumMs: 300_000 };
   const control: BatteryLeverRead = {
     kind: 'setpoint', range: { minW: -2500, maxW: 2500, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
@@ -34,37 +37,50 @@ function scheduleInputs(): PriceOnlyBatteryInputs {
     gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' }, admissible: true,
     sent: { kind: 'none' }, verdict: 'responding',
   };
-  return {
-    deviceId: 'a', config: { ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, priceUnit: 'SEK',
-      priceOnly: { chargeTarget: { percent: 45, readyBy: { kind: 'daily', localTime: '03:00' } } } },
-    now, generation: 2, timeZone: 'Europe/Stockholm',
-    devices: [partialDouble<DeviceSurfaces>({ id: 'a', available: true, managed: true,
-      batteryPower: { signedW: 0, observedAtMs: now }, batteryLevel: { percent: 40, observedAtMs: now } })],
-    owner: partialDouble<BatteryControlOwner>({ readControl: () => control, priceTrade: new PriceTradeLedger(store()) }),
-    prices: { state: 'ready', priceUnit: 'SEK', hasExportPrice: true, lines: { average: 2, expensiveFrom: 3, cheapAtOrBelow: 1 },
-      periods: [3, 1, 5, 4].map((price, i) => ({ startsAt: new Date(now + i * 900_000).toISOString(),
-        durationMinutes: 15, importPrice: price, exportPrice: price, level: 'normal' })) },
+  const config: ContinuousBatteryPlanConfig = {
+    ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, priceUnit: 'SEK',
+    priceOnly: { chargeTarget: { percent: 45, readyBy: { kind: 'daily', localTime: '03:00' } } },
   };
+  const devices = [partialDouble<DeviceSurfaces>({
+    id: 'a', available: true, managed: true,
+    batteryPower: { signedW: 0, observedAtMs: now }, batteryLevel: { percent: 40, observedAtMs: now },
+  })];
+  const owner = partialDouble<BatteryControlOwner>({
+    readControl: () => control, priceTrade: new PriceTradeLedger(store()),
+  });
+  const prices: PriceTimelineRead = {
+    state: 'ready', priceUnit: 'SEK', hasExportPrice: true, lines: { average: 2, expensiveFrom: 3, cheapAtOrBelow: 1 },
+    periods: [3, 1, 5, 4].map((price, i) => ({ startsAt: new Date(now + i * 900_000).toISOString(),
+      durationMinutes: 15, importPrice: price, exportPrice: price, level: 'normal' })),
+  };
+  const sources = partialDouble<ContinuousBatteryHorizonSources>({
+    priceOnly: { generation: () => 2, timeZone: () => 'Europe/Stockholm' },
+    getDevices: () => devices,
+    getControl: () => owner,
+    getPriceTimeline: () => prices,
+  });
+  const planAt = (at: number) => planPriceOnlyBattery(sources, 'a', config, at);
+  return { config, devices, owner, prices, sources, planAt };
 }
 
 describe('battery-side price scheduling', () => {
   it('books the cheapest native quarter before the local deadline and holds during a more expensive one', () => {
-    const input = scheduleInputs();
-    expect(planPriceOnlyBattery(input).state).toBe('holding');
-    const charging = planPriceOnlyBattery({ ...input, now: now + 900_000 });
+    const input = scheduleFixture();
+    expect(input.planAt(now)?.state).toBe('holding');
+    const charging = input.planAt(now + 900_000);
     expect(charging).toMatchObject({ state: 'charging_for_target', command: { setpointW: 2500 } });
-    expect(charging.command!.validUntilMs).toBeLessThan(now + 1_800_000);
+    expect(charging?.command?.validUntilMs).toBeLessThan(now + 1_800_000);
   });
 
   it('requires feed-in quotes and purchased energy to discharge, even when the battery is already charged', () => {
-    const input = scheduleInputs();
+    const input = scheduleFixture();
     input.config.priceOnly = { trade: { maximumOutputKW: 0.8 } };
-    expect(planPriceOnlyBattery({ ...input, now: now + 1_800_000 }).state).toBe('holding');
-    const buy = planPriceOnlyBattery({ ...input, now: now + 900_000 });
+    expect(input.planAt(now + 1_800_000)?.state).toBe('holding');
+    const buy = input.planAt(now + 900_000);
     expect(buy).toMatchObject({ state: 'charging_for_trade', command: { setpointW: 2500 } });
-    if (input.prices.state !== 'ready') throw new Error('missing fixture prices');
     const periods = input.prices.periods.map(({ exportPrice: _unused, ...period }) => period);
-    expect(planPriceOnlyBattery({ ...input, prices: { ...input.prices, periods } }).state).toBe('waiting_for_prices');
+    input.sources.getPriceTimeline = () => ({ ...input.prices, periods });
+    expect(input.planAt(now)?.state).toBe('waiting_for_prices');
   });
 
   it('keeps a site export permission separate from a battery-only AC output permission', () => {
@@ -108,7 +124,7 @@ describe('battery-side price scheduling', () => {
 
   it('checks the saved per-battery authority at dispatch and leaves an independent later hand-back free', async () => {
     const settings = store();
-    const { config, devices } = scheduleInputs();
+    const { config, devices } = scheduleFixture();
     settings.set('continuous_battery_plan', { a: config });
     const owner = partialDouble<BatteryControlOwner>({ priceTrade: new PriceTradeLedger(settings) });
     const dispatch = new BatteryPriceDispatch(owner, partialDouble<ExecutorDeviceReadDeps>({
@@ -125,7 +141,7 @@ describe('battery-side price scheduling', () => {
   });
 
   it('refuses a renewed forced run until the device reports moving in the requested direction', () => {
-    const { owner, devices } = scheduleInputs();
+    const { owner, devices } = scheduleFixture();
     const lever = owner.readControl('a');
     if (lever.kind !== 'setpoint') throw new Error('missing fixture lever');
     let signedW = -100;

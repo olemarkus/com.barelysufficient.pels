@@ -31,7 +31,7 @@ export type ContinuousBatteryHorizonRead =
 
 export type ContinuousBatteryPlanSource = {
   getNowMs(): number;
-  readPriceOnly?(deviceId: string, config: ContinuousBatteryPlanConfig): BatteryPriceScheduleRead | null;
+  readPriceOnly?(deviceId: string, config: ContinuousBatteryPlanConfig, nowMs: number): BatteryPriceScheduleRead | null;
   /** A hardware fact independent of whether a usable horizon can be read. */
   isStoredEnergyExportUnsupported(deviceId: string): boolean;
   /** These batteries in the owner's priority order, highest priority first. */
