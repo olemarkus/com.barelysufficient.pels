@@ -88,7 +88,7 @@ While a task is active, a period outside its plotted plan can mean two different
 | Device setup | The task defers this period | The task keeps this period without planned energy | The task planned this period |
 | --- | --- | --- | --- |
 | **Power-limit control on** | PELS holds the device off, even if power is available. | The device runs when power turns out to be available, within enabled house power limits. | PELS gives the task an opportunity to run within enabled house power limits and normal admission rules. |
-| **Power-limit control off** | PELS limits it as set under **Power** (for example, turns it off), unless another automation controls it. | The task makes the device available; it runs when power turns out to be available. | PELS makes the device available for the planned task period. |
+| **Power-limit control off** | PELS limits it as set under **Power**, for example by turning it off. | The task makes the device available; it runs when power turns out to be available. | PELS makes the device available for the planned task period. |
 
 In a period kept without planned energy the task does not limit or pause lower-priority devices to make room. It uses only power that is actually free.
 
@@ -148,7 +148,7 @@ The Flow card also asks when the permission applies:
 | **at no time** | The permission is off. |
 | **while it's scheduled to run** | The permission applies during the task's planned periods, and stays set until you change it or clear the task. |
 
-The task editor’s **Extra permissions** toggles and the **Create smart task** widget set the same thing as **While it's scheduled to run**; switching a toggle off is the same as **At no time**.
+The task editor’s **Extra permissions** toggles and the **Create smart task** widget set the same thing as **while it's scheduled to run**; switching a toggle off is the same as **at no time**.
 
 **limit lower-priority devices** is offered only for devices with power levels, such as a water heater with several heating steps. It works on its own: it makes room by turning down lower-priority devices, within enabled house power limits and today's budget. To let the task use more than today's budget allows, also turn on **go over today's budget**. Editing a task only changes the permissions the page shows you — with one exception: a permission that can have no effect on the device may be dropped when you save.
 

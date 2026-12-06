@@ -30,7 +30,7 @@ The **average grid import** (in kW) you aim to stay below in each hour or
 the peak or tariff step you want to protect. If your grid charges for measured
 peaks, this setting helps you stay in the desired tier.
 To stay under what the connection carries, set [Main fuse](#main-fuse). See
-[Getting Started → Set your limits](/getting-started#step-2-set-your-limits).
+[Getting Started → Confirm relevant settings](/getting-started#step-2-set-your-limits).
 
 ### Main fuse {#main-fuse}
 The size of your main fuse and how the connection is wired. PELS works out what the whole
@@ -127,9 +127,9 @@ but PELS has no power-limit control of it right now. Full list:
 ### Power-limit control
 The per-device switch (**Limit** in the device list) that lets PELS lower, pause or
 turn off the device: to stay under your grid import limit or peak demand target, to keep to your
-daily budget, or to follow your solar surplus. With it off, PELS still plans around
-the device but never limits it, which suits an EV charger you only want running
-during booked hours.
+daily budget, or to follow your solar surplus. With it off, PELS still counts the device but does not limit it to hold your limits.
+For an EV charger you only want running during booked hours, also turn on
+**Only PELS starts this device**.
 
 ## Prices
 
