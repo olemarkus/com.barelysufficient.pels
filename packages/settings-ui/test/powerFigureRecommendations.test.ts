@@ -33,7 +33,7 @@ describe('power figure recommendations', () => {
     }));
     expect(recommendation?.body).toContain('VVB reports 2.6 kW while it runs, but your home drops about 4.5 kW');
     expect(recommendation?.body).toContain('If 2.6 kW is right, dismiss this.');
-    for (const figure of ['flow', 'load_setting', 'homey_energy', 'default'] as const) {
+    for (const figure of ['flow', 'load_setting', 'homey_energy'] as const) {
       expect(recommend({ measuredKw: 3, figureKw: 0.4, figure })).toEqual(expect.objectContaining({
         actionLabel: 'Open device', target: { kind: 'device', deviceId: 'vvb', focus: 'power' },
       }));
@@ -68,14 +68,13 @@ describe('power figure recommendations', () => {
 
   it('says nothing for a device PELS does not doubt, and never uses an em dash', () => {
     expect(resolvePowerFigureRecommendations([device(undefined)])).toEqual([]);
-    for (const figure of ['flow', 'load_setting', 'homey_energy', 'device_reading', 'default', 'highest_level'] as const) {
+    for (const figure of ['flow', 'load_setting', 'homey_energy', 'device_reading', 'highest_level'] as const) {
       expect(recommend({ measuredKw: 3, figureKw: 1, figure })?.body).not.toContain('—');
     }
   });
 
-  it('says a device with no reading has none, with last resort as the way, and keeps no figure', () => {
-    expect(recommend({ measuredKw: 3, figureKw: 1, figure: 'default' })?.body)
-      .toBe('PELS has no power reading for it. Limit it as a last resort with a Maximum power.');
+  it('leaves a default figure to the Maximum power recommendation or to learning', () => {
+    expect(recommend({ measuredKw: 3, figureKw: 1, figure: 'default' })).toBeUndefined();
   });
 });
 

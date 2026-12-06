@@ -362,9 +362,42 @@ describe('Device detail setup', () => {
     toggle.dispatchEvent(new Event('change'));
 
     expect(lastResort<HTMLInputElement>('maximum').value).toBe('2500');
-    await vi.waitFor(() => expect(writes().map(({ key }) => key)).toEqual([LAST_RESORT_DEVICES]));
-    expect(writes()[0]?.mutate({ other: 900 })).toEqual({ other: 900, spa: 2500 });
+    await vi.waitFor(() => expect(writes().map(({ key }) => key)).toEqual([CONTROLLABLE_DEVICES, LAST_RESORT_DEVICES]));
+    expect(writes()[0]?.mutate({})).toEqual({ spa: true });
+    expect(writes()[1]?.mutate({ other: 900 })).toEqual({ other: 900, spa: 2500 });
     state.deviceExpectedPowerOverrides = {};
+    state.controllableMap = {};
+  });
+
+  it('keeps Power-limit control on when it is turned on before a maximum is entered', async () => {
+    write.mockReset().mockResolvedValue({});
+    accept(relay);
+    state.controllableMap = {};
+    const { refresh } = setup();
+    renderDeviceDetailPowerSetup('spa');
+    const toggle = lastResort<HTMLElement & { selected: boolean }>('last-resort-toggle');
+    toggle.selected = true;
+    toggle.dispatchEvent(new Event('change'));
+
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(writes().map(({ key }) => key)).toEqual([CONTROLLABLE_DEVICES]);
+    expect(writes()[0]?.mutate({ other: false })).toEqual({ other: false, spa: true });
+    state.controllableMap = {};
+  });
+
+  it('changes the switch of a relay awaiting its maximum without touching Power-limit control or last resort', async () => {
+    write.mockReset().mockResolvedValue({});
+    accept({ ...relay, binarySwitches: [{ id: 'onoff.heater', name: 'Heater' }, { id: 'onoff.pump', name: 'Pump' }] });
+    state.controllableMap = { spa: true };
+    setup();
+    renderDeviceDetailPowerSetup('spa');
+
+    select('binary', 'onoff.pump', 'device-detail-binary-switch');
+    query<HTMLButtonElement>('save', 'device-detail-binary-switch').click();
+
+    await vi.waitFor(() => expect(writes().length).toBeGreaterThan(0));
+    expect(writes().map(({ key }) => key)).toEqual([DEVICE_BINARY_SWITCHES]);
+    state.controllableMap = {};
   });
 
   it('shows Power-limit control On while it awaits a maximum, and turns the setting off with the switch', async () => {

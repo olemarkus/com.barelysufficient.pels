@@ -66,12 +66,11 @@ export const resolvePowerFigureRecommendations = (
           + 'turns it off. Its reading may be low, for example from how it is wired, or come from a power setting '
           + `in its app. ${dismiss}`,
       }];
+    // A default figure is either a device still learning its running power, which
+    // needs nothing, or one without a reading, which the Maximum power
+    // recommendation or its card already covers.
     case 'default':
-      return [{
-        ...base,
-        ...openPower,
-        body: 'PELS has no power reading for it. Limit it as a last resort with a Maximum power.',
-      }];
+      return [];
     case 'highest_level':
       return [{
         ...base,
