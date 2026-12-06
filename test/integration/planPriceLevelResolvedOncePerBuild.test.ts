@@ -1,4 +1,5 @@
 import { withHomeOperatingMode } from '../../lib/ports/mainControlDecision';
+import { hasTargetCommand } from '../../lib/executor/executablePlan';
 import { buildExecutionPlan } from '../../lib/plan/planExecutionProjection';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
@@ -150,12 +151,15 @@ describe('current-hour price level is resolved once per plan build', () => {
     const cheap = await rebuild();
     expect(cheap.meta).toEqual({ operatingMode: 'price_only', generation: 3, powerIsMeasured: false });
     const [selected, unbooked] = buildExecutionPlan(cheap).devices;
-    expect(selected!.commands.target?.desired).toBe(22);
-    expect(selected!.commands).not.toHaveProperty('binary');
+    if (!selected || !hasTargetCommand(selected.commands)) throw new Error('Expected a cheap-period target');
+    expect(selected.commands.target.desired).toBe(22);
+    expect(selected.commands).not.toHaveProperty('binary');
     expect(unbooked!.commands).toEqual({ id: other.id, name: other.name, projection: 'decided', commandAuthority: false });
     level = PriceLevel.EXPENSIVE;
     const expensive = await rebuild();
-    expect(buildExecutionPlan(expensive).devices[0]!.commands.target?.desired).toBe(18);
+    const commands = buildExecutionPlan(expensive).devices[0]?.commands;
+    if (!commands || !hasTargetCommand(commands)) throw new Error('Expected an expensive-period target');
+    expect(commands.target.desired).toBe(18);
   });
 
   it('asks the price service at most once per build, not once per device', async () => {

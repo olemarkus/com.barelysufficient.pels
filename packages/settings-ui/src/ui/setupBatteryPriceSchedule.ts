@@ -3,7 +3,7 @@ import type {
 } from '../../../contracts/src/continuousBatteryPlan.ts';
 import type { BatteryPriceScheduleConfig } from '../../../contracts/src/batteryPriceSchedule.ts';
 import { getHomeyTimezone } from './homey.ts';
-import { batteryPriceScheduleText } from './batteryPriceScheduleText.ts';
+import { batteryPriceScheduleText } from '../../../shared-domain/src/batteryPriceScheduleText.ts';
 
 const activeChargeTarget = (schedule: BatteryPriceScheduleConfig | undefined, now: number) => {
   const target = schedule?.chargeTarget;

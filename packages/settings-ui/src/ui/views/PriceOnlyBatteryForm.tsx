@@ -1,13 +1,13 @@
 import { useState } from 'preact/hooks';
 import type { ContinuousBatteryPlanConfig } from '../../../../contracts/src/continuousBatteryPlan.ts';
-import type { BatteryPriceScheduleRead } from '../../../../contracts/src/batteryPriceSchedule.ts';
+import type { BatteryChargeDeadline, BatteryPriceScheduleRead } from '../../../../contracts/src/batteryPriceSchedule.ts';
 import { scheduleInstant } from '../../../../shared-domain/src/scheduleTime.ts';
 import { parseContinuousBatteryPlanConfig } from '../../../../shared-domain/src/settings/continuousBatteryPlan.ts';
 import { formatTimeInTimeZone, getDateKeyInTimeZone, shiftDateKey } from '../../../../shared-domain/src/utils/dateUtils.ts';
 import type { ContinuousBatteryPlanProps } from './ContinuousBatteryPlan.tsx';
 import { MdDecimalField, MdFilledButton, MdFilledTextField, MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
 
-import { batteryPriceScheduleText } from '../batteryPriceScheduleText.ts';
+import { batteryPriceScheduleText } from '../../../../shared-domain/src/batteryPriceScheduleText.ts';
 
 
 function formFromConfig(config: ContinuousBatteryPlanConfig, timeZone: string) {
@@ -25,18 +25,23 @@ function formFromConfig(config: ContinuousBatteryPlanConfig, timeZone: string) {
   };
 }
 
+function readyByFromForm(form: ReturnType<typeof formFromConfig>, timeZone: string): BatteryChargeDeadline | undefined {
+  if (form.daily) return { kind: 'daily', localTime: form.time };
+  if (!/^\d{4}-\d\d-\d\d$/.test(form.day) || !/^\d\d:\d\d$/.test(form.time)) return undefined;
+  const atMs = scheduleInstant(form.day, form.time, timeZone);
+  return atMs !== undefined && atMs > Date.now() ? { kind: 'once', atMs } : undefined;
+}
+
 function configFromForm(form: ReturnType<typeof formFromConfig>, props: ContinuousBatteryPlanProps) {
   const { config, timeZone, priceUnit } = props;
-  const atMs = form.target && !form.daily && /^\d{4}-\d\d-\d\d$/.test(form.day) && /^\d\d:\d\d$/.test(form.time)
-    ? scheduleInstant(form.day, form.time, timeZone) : undefined;
-  const readyBy = form.daily ? { kind: 'daily', localTime: form.time } : { kind: 'once', atMs };
   if (!form.enabled) return parseContinuousBatteryPlanConfig({ ...config, priceOnly: undefined });
-  if (!priceUnit || [form.capacity, form.reserve, form.efficiency, form.wear].some(v => v.trim() === '')) return null;
-  if (form.target && !form.daily && (atMs === undefined || atMs <= Date.now())) return null;
+  if (props.blockedReason || !priceUnit || [form.capacity, form.reserve, form.efficiency, form.wear].some(v => v.trim() === '')) return null;
+  const readyBy = form.target ? readyByFromForm(form, timeZone) : undefined;
+  if (form.target && !readyBy) return null;
   return parseContinuousBatteryPlanConfig({ ...config, usableCapacityKWh: Number(form.capacity),
         minimumReservePercent: Number(form.reserve), roundTripEfficiency: Number(form.efficiency) / 100,
         wearCostPerKWh: Number(form.wear), priceUnit,
-        priceOnly: { ...(form.target ? { chargeTarget: { percent: Number(form.percent), readyBy } } : {}),
+        priceOnly: { ...(readyBy ? { chargeTarget: { percent: Number(form.percent), readyBy } } : {}),
           ...(form.trade ? { trade: { maximumOutputKW: Number(form.output) } } : {}) } });
 }
 
@@ -77,6 +82,6 @@ export function PriceOnlyBatteryForm(props: ContinuousBatteryPlanProps & { sched
     </>}
     <p class="field__hint" role="status">{batteryPriceScheduleText[schedule.state]}</p>
     {props.error && <p role="alert">{props.error}</p>}
-    <MdFilledButton disabled={props.busy || !draft || (form.enabled && !!props.blockedReason)} onClick={() => { if (draft) void props.onSave(draft); }}>Save</MdFilledButton>
+    <MdFilledButton disabled={props.busy || !draft} onClick={() => { if (draft) void props.onSave(draft); }}>Save</MdFilledButton>
   </div>;
 }

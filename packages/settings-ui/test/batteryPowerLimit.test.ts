@@ -221,6 +221,15 @@ describe('battery device page for a battery PELS cannot drive', () => {
     },
   );
 
+  it('omits solar priority for a Main battery scheduled by prices', async () => {
+    const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
+    acceptOperatingMode({ mode: 'price_only', generation: 1 });
+    const page = await renderPage(battery, { 'battery-1': true });
+    expect(page.priorityRow.hidden).toBe(true);
+    const { resolvePriorityBatteryNote } = await import('../src/ui/deviceDetail/batterySection.ts');
+    expect(resolvePriorityBatteryNote(['battery-1'])).toBeNull();
+  });
+
   it('keeps Power-limit control and the Priority row for a battery PELS can drive', async () => {
     const page = await renderPage(battery);
     expect(page.controllableRow.hidden).toBe(false);

@@ -1,4 +1,4 @@
-import type { BatteryPriceScheduleRead } from '../../../contracts/src/batteryPriceSchedule.ts';
+import type { BatteryPriceScheduleRead } from '../../contracts/src/batteryPriceSchedule.ts';
 
 export const batteryPriceScheduleText: Record<BatteryPriceScheduleRead['state'], string> = {
   off: 'Battery price scheduling is off.',

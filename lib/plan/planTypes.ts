@@ -1,3 +1,4 @@
+import type { BatteryPriceScheduleState } from '../../packages/contracts/src/batteryPriceSchedule';
 import type { PhasePower } from './phase/phasePower';
 import type { PhaseName } from '../../packages/planner-types/src/phaseFootprint';
 import type { PlannedTargetCommand } from '../planContract/targetCommand';
@@ -240,6 +241,7 @@ export type SteppedPlanDevice = DevicePlanDeviceBase & SteppedLoadKind;
 export type NonSteppedPlanDevice = DevicePlanDeviceBase & NonSteppedLoadKind;
 /** The reason for a managed battery's current target or lack of control. */
 export type StorageHold =
+  | { kind: 'price_schedule'; state: BatteryPriceScheduleState; controlled: boolean }
   | { kind: 'none' }
   | { kind: 'power_limit_off' }
   /** `supplyKw`: the discharge PELS holds it at, kW (what it would supply, in simulation). */

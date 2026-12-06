@@ -8,7 +8,7 @@ import {
 } from '../../lib/plan/planLogging';
 import type { DevicePlan } from '../../lib/plan/planTypes';
 import { fixtureDeviceReason, insufficientHeadroomFixtureReason } from '../utils/deviceReasonTestUtils';
-import { buildPlanDevice, buildPlanMeta, fixtureControlPosture } from '../utils/planTestUtils';
+import { buildPlanDevice, buildPlanMeta, buildUnmeasuredPlanMeta, fixtureControlPosture } from '../utils/planTestUtils';
 import type { ShedReleasePosture } from '../../lib/planContract/releaseIntent';
 
 const r = fixtureDeviceReason;
@@ -103,7 +103,7 @@ describe('plan logging helpers', () => {
 
   it('builds capacity state summary counts with stable zero fields', () => {
     const plan = {
-      meta: { powerIsMeasured: false },
+      meta: buildUnmeasuredPlanMeta(),
       devices: [
         {
           id: 'shed',
@@ -178,8 +178,8 @@ describe('plan logging helpers', () => {
           control: fixtureControlPosture({ controllable: false }),
           reason: KEEP_REASON,
         },
-      ],
-    } as unknown as DevicePlan;
+      ] as unknown as DevicePlan['devices'],
+    };
 
     expect(buildPlanCapacityStateSummary(plan, SNAPSHOT_SOURCE)).toEqual({
       controlledDevices: 5,
@@ -208,7 +208,7 @@ describe('plan logging helpers', () => {
 
   it('distinguishes actionable shortfall load from reducible live load', () => {
     const plan = {
-      meta: { powerIsMeasured: false },
+      meta: buildUnmeasuredPlanMeta(),
       devices: [
         {
           id: 'cooldown',
@@ -230,8 +230,8 @@ describe('plan logging helpers', () => {
           control: fixtureControlPosture({ controllable: true }),
           reason: r('activation backoff (30s remaining)'),
         },
-      ],
-    } as unknown as DevicePlan;
+      ] as unknown as DevicePlan['devices'],
+    };
 
     expect(buildPlanCapacityStateSummary(plan, SNAPSHOT_SOURCE)).toEqual(expect.objectContaining({
       remainingReducibleControlledLoadW: 2000,
@@ -243,7 +243,7 @@ describe('plan logging helpers', () => {
 
   it('keeps shed-invariant stepped restore blocks actionable for shortfall shedding', () => {
     const plan = {
-      meta: { powerIsMeasured: false },
+      meta: buildUnmeasuredPlanMeta(),
       devices: [
         {
           id: 'invariant',
@@ -255,8 +255,8 @@ describe('plan logging helpers', () => {
           control: fixtureControlPosture({ controllable: true }),
           reason: r('shed invariant: low -> max blocked (1 device(s) shed, max step: low)'),
         },
-      ],
-    } as unknown as DevicePlan;
+      ] as unknown as DevicePlan['devices'],
+    };
 
     expect(buildPlanCapacityStateSummary(plan, SNAPSHOT_SOURCE)).toEqual(expect.objectContaining({
       blockedByInvariantDevices: 1,
@@ -269,13 +269,13 @@ describe('plan logging helpers', () => {
 
   it('does not count a stepped load at its configured shed step as remaining reducible', () => {
     const plan = {
-      meta: {
+      meta: buildPlanMeta({
         headroomKw: -0.5,
         totalKw: 4,
         softLimitKw: 0,
         capacitySoftLimitKw: 0,
         softLimitSource: 'capacity',
-      },
+      }),
       devices: [
         {
           id: 'connected-300',
@@ -301,8 +301,8 @@ describe('plan logging helpers', () => {
           shedAction: 'set_step',
           reason: r('shed invariant: Low -> Medium blocked (11 device(s) shed, max step: Low)'),
         },
-      ],
-    } as unknown as DevicePlan;
+      ] as unknown as DevicePlan['devices'],
+    };
 
     expect(buildPlanCapacityStateSummary(plan, SNAPSHOT_SOURCE)).toEqual(expect.objectContaining({
       activeControlledDevices: 1,
@@ -316,13 +316,13 @@ describe('plan logging helpers', () => {
 
   it('counts a stepped turn_off load at lowest active step as remaining reducible without an off step', () => {
     const plan = {
-      meta: {
+      meta: buildPlanMeta({
         headroomKw: -0.41,
         totalKw: 4.23,
         softLimitKw: 3.82,
         capacitySoftLimitKw: 4.5,
         softLimitSource: 'daily',
-      },
+      }),
       devices: [
         {
           id: 'connected-300',
@@ -349,8 +349,8 @@ describe('plan logging helpers', () => {
           shedAction: 'turn_off',
           reason: KEEP_REASON,
         },
-      ],
-    } as unknown as DevicePlan;
+      ] as unknown as DevicePlan['devices'],
+    };
 
     expect(buildPlanCapacityStateSummary(plan, SNAPSHOT_SOURCE)).toEqual(expect.objectContaining({
       activeControlledDevices: 1,
@@ -367,7 +367,7 @@ describe('plan logging helpers', () => {
   // re-deriving a capacity-only breach from the figures said it was not.
   it('counts an exempt load as reducible under a daily source while a physical limit is breached', () => {
     const summaryFor = (physicalLimitBreached: boolean) => buildPlanCapacityStateSummary({
-      meta: {
+      meta: buildPlanMeta({
         powerIsMeasured: true,
         physicalLimitBreached,
         headroomKw: -0.7,
@@ -375,7 +375,7 @@ describe('plan logging helpers', () => {
         softLimitKw: 2,
         capacitySoftLimitKw: null,
         softLimitSource: 'daily',
-      },
+      }),
       devices: [{
         id: 'charger',
         name: 'Charger',
@@ -390,8 +390,8 @@ describe('plan logging helpers', () => {
         expectedPowerKw: 1.4,
         shedAction: 'turn_off',
         reason: KEEP_REASON,
-      }],
-    } as unknown as DevicePlan, SNAPSHOT_SOURCE);
+      }] as unknown as DevicePlan['devices'],
+    }, SNAPSHOT_SOURCE);
 
     expect(summaryFor(true)).toEqual(expect.objectContaining({ remainingReducibleControlledLoadW: 1400 }));
     expect(summaryFor(false)).toEqual(expect.objectContaining({ remainingReducibleControlledLoadW: 0 }));
@@ -399,13 +399,13 @@ describe('plan logging helpers', () => {
 
   it('does not count a target device already at its shed temperature as remaining reducible', () => {
     const plan = {
-      meta: {
+      meta: buildPlanMeta({
         headroomKw: -0.8,
         totalKw: 4.8,
         softLimitKw: 4,
         capacitySoftLimitKw: 4,
         softLimitSource: 'capacity',
-      },
+      }),
       devices: [
         {
           id: 'heater-at-shed-temp',
@@ -424,8 +424,8 @@ describe('plan logging helpers', () => {
           shedTemperature: 15,
           reason: KEEP_REASON,
         },
-      ],
-    } as unknown as DevicePlan;
+      ] as unknown as DevicePlan['devices'],
+    };
 
     expect(buildPlanCapacityStateSummary(plan, SNAPSHOT_SOURCE)).toEqual(expect.objectContaining({
       remainingReducibleControlledLoadW: 0,
@@ -433,6 +433,14 @@ describe('plan logging helpers', () => {
       remainingActionableControlledLoadW: 0,
       remainingActionableControlledLoad: false,
     }));
+  });
+
+  it('omits the capacity summary for a published price-only decision', () => {
+    expect(buildPublishedPlanCapacityStateSummary({
+      plan: { meta: { operatingMode: 'price_only', generation: 1, powerIsMeasured: false },
+        devices: [], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] },
+      publishedAtMs: 1234,
+    })).toBeNull();
   });
 
   it('has no summary at all when no plan has been published', () => {

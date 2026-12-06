@@ -7,16 +7,18 @@ import {
 } from '../../../shared-domain/src/targetCapabilities.ts';
 import { isHomeBatteryDeviceId, state } from './state.ts';
 import type { SettingsUiPlanPayload } from '../../../contracts/src/settingsUi/plan.ts';
-import { SETTINGS_UI_PLAN_PATH } from '../../../contracts/src/settingsUi/paths.ts';
+import {
+  SETTINGS_UI_DEVICES_PATH, SETTINGS_UI_PLAN_PATH, SETTINGS_UI_PRICES_PATH,
+} from '../../../contracts/src/settingsUi/paths.ts';
 import type { SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
-import { getApiReadModel } from './homey.ts';
+import { getApiReadModel, invalidateApiCache } from './homey.ts';
 import { currentPricePeriod, resolveLiveSummarySignals } from './livePriceSignals.ts';
 import { readMainHomeManagedDevices } from './mainHomeDevices.ts';
-import { isPriceOnlySetupJob, readSetupPriceBatteryConfig } from './setupPathFacts.ts';
-import { currentMainPlan, isMainPriceOnly } from './operatingMode.ts';
+import { hasEnrolledPriceJob, isPriceOnlySetupJob, readSetupPriceBatteryConfig } from './setupPathFacts.ts';
+import { currentMainPlan, isMainPriceOnly, readMainOperatingMode } from './operatingMode.ts';
 import { resolveDisplayPlanDeviceSnapshot } from './planLiveData.ts';
 import { parsePlanSnapshot } from './planSnapshotParse.ts';
-import type { PlanSnapshot } from './planTypes.ts';
+import type { PlanDeviceSnapshot, PlanSnapshot } from './planTypes.ts';
 import { getPricesReadModel } from './prices.ts';
 
 export type SetupPreview = {
@@ -34,16 +36,29 @@ const loadBatteryPreviews = async (): Promise<SetupPreview['batteries']> => {
   ))));
 };
 
+const currentBatteryReads = (
+  reads: PromiseSettledResult<SetupPreview['batteries']>, prices: SetupPreview['prices'], start: number,
+  generation: number | undefined,
+): SetupPreview['batteries'] => {
+  if (reads.status !== 'fulfilled' || !reads.value.size || !prices) return new Map();
+  const mode = readMainOperatingMode();
+  if (mode?.mode !== 'price_only' || generation !== mode.generation) return new Map();
+  const period = currentPricePeriod(prices.priceTimeline, start);
+  return period && period === currentPricePeriod(prices.priceTimeline, Date.now()) ? reads.value : new Map();
+};
+
 export const loadSetupPreview = async (): Promise<SetupPreview> => {
-  const [plan, prices, batteries] = await Promise.allSettled([
+  const start = Date.now();
+  const mode = readMainOperatingMode();
+  const [plan, priceRead, batteries] = await Promise.allSettled([
     getApiReadModel<SettingsUiPlanPayload>(SETTINGS_UI_PLAN_PATH),
     isMainPriceOnly() ? getPricesReadModel() : Promise.resolve(null),
     loadBatteryPreviews(),
   ]);
+  const prices = priceRead.status === 'fulfilled' ? priceRead.value : null;
   return {
-    plan: plan.status === 'fulfilled' ? parsePlanSnapshot(plan.value.plan) : null,
-    prices: prices.status === 'fulfilled' ? prices.value : null,
-    batteries: batteries.status === 'fulfilled' ? batteries.value : new Map(),
+    plan: plan.status === 'fulfilled' ? parsePlanSnapshot(plan.value.plan) : null, prices,
+    batteries: currentBatteryReads(batteries, prices, start, mode?.generation),
   };
 };
 
@@ -62,18 +77,43 @@ const batteryDecision = (preview: SetupPreview, id: string) => {
   return config && batterySetupPreview(config, preview.batteries.get(id), Date.now());
 };
 
-export const previewStatuses = (preview: SetupPreview): Map<string, string> => {
-  const plan = previewPlan(preview);
-  if (!plan) return new Map();
-  const statuses = new Map((plan.devices ?? []).map((device) => {
-    const display = resolveDisplayPlanDeviceSnapshot(device, Date.now());
-    const target = isMainPriceOnly() ? display.status.targetDetail ?? display.status.factText : null;
-    const text = [display.status.label, target, display.status.reason?.text].filter(Boolean).join(' · ');
-    return [device.id, text] as const;
-  }));
-  for (const id of preview.batteries.keys()) {
-    statuses.set(id, batteryDecision(preview, id)?.text ?? 'Waiting for the battery price schedule.');
+const devicePreviewText = (row: PlanDeviceSnapshot): string => {
+  const { status } = resolveDisplayPlanDeviceSnapshot(row, Date.now());
+  const target = isMainPriceOnly() ? status.targetDetail ?? status.factText : null;
+  return [status.label, target, status.reason?.text].filter(Boolean).join(' · ');
+};
+
+const configuredJobPreview = (
+  device: SettingsUiDeviceListItem, row: PlanDeviceSnapshot | undefined, preview: SetupPreview,
+) => {
+  if (isHomeBatteryDeviceId(device.id)) {
+    return batteryDecision(preview, device.id) ?? { text: 'Waiting for the battery price schedule.', ready: false };
   }
+  if (row?.available === false || row?.status.kind === 'unavailable') {
+    return { text: row.status.reason?.text ?? 'Waiting for this device to report.', ready: false };
+  }
+  if (!row?.priceOnlyJob || !hasEnrolledPriceJob(device, row.priceOnlyJob)) {
+    return { text: 'Waiting for a current price plan for this device.', ready: false };
+  }
+  return { text: devicePreviewText(row), ready: true };
+};
+
+export const priceJobPreviews = (preview: SetupPreview) => {
+  const managed = readMainHomeManagedDevices();
+  const plan = previewPlan(preview);
+  const result = new Map<string, { text: string; ready: boolean }>();
+  if (!isMainPriceOnly() || managed.state !== 'ready') return result;
+  const rows = new Map(plan?.devices?.map(row => [row.id, row]));
+  for (const device of managed.devices.filter(isPriceOnlySetupJob)) {
+    result.set(device.id, plan ? configuredJobPreview(device, rows.get(device.id), preview)
+      : { text: 'Waiting for the current period’s price plan.', ready: false });
+  }
+  return result;
+};
+
+export const previewStatuses = (preview: SetupPreview): Map<string, string> => {
+  const statuses = new Map((previewPlan(preview)?.devices ?? []).map(row => [row.id, devicePreviewText(row)]));
+  for (const [id, decision] of priceJobPreviews(preview)) statuses.set(id, decision.text);
   return statuses;
 };
 
@@ -93,18 +133,29 @@ export const previewPrices = (prices: SettingsUiPricesPayload | null, now: numbe
   return `${nowLine}. At ${time} electricity is ${next.level} · ${nextPrice}.`;
 };
 
-export const canStartFromPreview = (preview: SetupPreview): boolean => {
-  const plan = previewPlan(preview);
-  if (!plan) return false;
-  const decisions = plan.devices ?? [];
-  const managed = readMainHomeManagedDevices();
-  if (managed.state !== 'ready' || previewPrices(preview.prices, Date.now()) === null) return false;
-  const configured = managed.devices.filter(isPriceOnlySetupJob);
-  const available = new Set(decisions.filter((row) => row.available && row.status.kind !== 'unavailable')
-    .map(({ id }) => id));
-  return configured.length > 0 && configured.every(({ id }) => (
-    isHomeBatteryDeviceId(id) ? batteryDecision(preview, id)?.ready === true : available.has(id)
-  ));
+export const canStartFromPreview = (preview: SetupPreview): boolean => (
+  [...priceJobPreviews(preview).values()].some(({ ready }) => ready)
+);
+
+/** Record the exact generation and native price period reviewed before the start action begins. */
+export const reviewedPricePeriod = (preview: SetupPreview): string | null => {
+  const meta = previewPlan(preview)?.meta;
+  const period = preview.prices && currentPricePeriod(preview.prices.priceTimeline, Date.now());
+  if (meta?.operatingMode !== 'price_only' || !period) return null;
+  return JSON.stringify([meta.generation, period.startsAt, period.durationMinutes, period.importPrice, period.level]);
+};
+
+export const loadFreshSetupPreview = (): Promise<SetupPreview> => {
+  invalidateApiCache(SETTINGS_UI_PLAN_PATH);
+  invalidateApiCache(SETTINGS_UI_PRICES_PATH);
+  invalidateApiCache(SETTINGS_UI_DEVICES_PATH);
+  return loadSetupPreview();
+};
+
+export const requireReviewedPricePeriod = (expected: string | null, preview: SetupPreview): void => {
+  if (expected === null || expected !== reviewedPricePeriod(preview) || !canStartFromPreview(preview)) {
+    throw new Error('Prices, device readiness or home control changed. Review the current preview and try again.');
+  }
 };
 
 export const readReviewTarget = (device: SettingsUiDeviceListItem, mode: string | null): string[] => {

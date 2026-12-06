@@ -38,7 +38,7 @@ import {
 } from '../../lib/plan/planTypes';
 import type { DailyBudgetDayPayload, DailyBudgetUiPayload } from '../../lib/dailyBudget/dailyBudgetTypes';
 import type { CombinedPriceEntry, CombinedPricesV2 } from '../../lib/price/priceTypes';
-import { fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
+import { expectMeasuredMeta, fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
 import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { configuredHardCap } from '../helpers/configuredHardCap';
@@ -326,11 +326,12 @@ const runCycleAtHour = async (hour: number): Promise<CycleResult> => {
   const tank = snapshot.devices.find((d) => d.id === STEP_DEVICE_ID);
   const lowerPriority = snapshot.devices.find((d) => d.id === LOWER_PRIORITY_ID);
   if (!tank || !lowerPriority) throw new Error('expected both devices in the plan snapshot');
+  const meta = expectMeasuredMeta(snapshot.meta);
   return {
     tank,
     lowerPriorityShed: lowerPriority.plannedState === 'shed',
-    softLimitSource: snapshot.meta.softLimitSource,
-    dailySoftLimitKw: snapshot.meta.dailySoftLimitKw,
+    softLimitSource: meta.softLimitSource,
+    dailySoftLimitKw: meta.dailySoftLimitKw,
   };
 };
 

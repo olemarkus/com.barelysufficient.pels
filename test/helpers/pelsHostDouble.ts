@@ -31,6 +31,7 @@ const notWired = (member: string) => (): never => {
  */
 export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
   const defaults: PelsHost = {
+    hasLiveMainMeterForControl: () => false,
     readNorwayMonthlyCapacity: () => ({ state: 'hidden' }),
     readPowerHistoryRecovery: () => ({ state: 'idle' }),
     norwayCapacityChoice: partialDouble<PelsHost['norwayCapacityChoice']>({

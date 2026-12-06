@@ -51,8 +51,10 @@ import {
 import { loadDeferredObjectiveSettings, waitForDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
 import { logSettingsError } from './logging.ts';
 import {
-  canStartFromPreview, loadSetupPreview, previewPrices, previewStatuses, readReviewTarget, type SetupPreview,
+  canStartFromPreview, loadFreshSetupPreview, loadSetupPreview, previewPrices, previewStatuses, priceJobPreviews,
+  readReviewTarget, requireReviewedPricePeriod, reviewedPricePeriod, type SetupPreview,
 } from './setupPreview.ts';
+import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { readSetupQuarterHourAdvice } from './setupQuarterHourAdvice.ts';
 import { resolveSetupGoalChoices } from './setupGoals.ts';
@@ -177,16 +179,16 @@ const continueSetup = (): void => {
 };
 
 const startManaging = (): void => {
+  const priceOnly = isMainPriceOnly();
+  const period = priceOnly ? reviewedPricePeriod(preview) : null;
   void runAction(async () => {
     await waitForDeferredObjectiveSettings();
     const review = readSetupReview();
-    if (!review || nextSetupStep(review)) {
-      throw new Error('Complete the remaining setup steps first.');
-    }
-    if (isMainPriceOnly() && !canStartFromPreview(preview)) {
-      throw new Error('Wait for the current prices and device preview, then try again.');
-    }
-    await saveSimulationModeSettings(false);
+    if (!review || nextSetupStep(review)) throw new Error('Complete the remaining setup steps first.');
+    if (priceOnly !== isMainPriceOnly()) throw new Error('Home control changed. Review setup and try again.');
+    const fresh = priceOnly ? await loadFreshSetupPreview() : null;
+    if (fresh) preview = fresh;
+    await saveSimulationModeSettings(false, fresh ? () => requireReviewedPricePeriod(period, fresh) : undefined);
     showTab('overview');
   });
 };
@@ -272,6 +274,7 @@ const paintReview = (): void => {
     meterSummary: meterSummary(),
     pricePreview: previewPrices(preview.prices, Date.now()),
     previewPending: Boolean(path?.priceOnly) && !canStartFromPreview(preview),
+    waitingDevices: [...priceJobPreviews(preview).values()].some(({ ready }) => !ready),
     busy: actionBusy || setupSavePending(),
     error,
     solarNote: resolveReviewSolarNote(devices),
@@ -468,12 +471,13 @@ const refreshLivePreview = async (): Promise<void> => {
   if (!step || step === 'intent') return;
   const generation = ++liveReadGeneration;
   const [power, nextPreview] = await Promise.all([
-    isMainPriceOnly() ? null : getPowerReadModel().catch(() => null), loadSetupPreview(),
+    isMainPriceOnly() ? null : getPowerReadModel().catch(() => null),
+    isMainPriceOnly() && step === 'review' ? loadFreshSetupPreview() : loadSetupPreview(),
   ]);
   if (generation !== liveReadGeneration || currentStep() !== step) return;
   setupPhaseLoad = power?.phaseLoad ?? { state: 'none' };
   const kw = power?.status.state === 'live' ? power.status.status.powerNowKw : null;
-  meterLine = power?.readings.state === 'received' && typeof kw === 'number' && Number.isFinite(kw)
+  meterLine = power?.readings.state === 'received' && isFiniteNumber(kw)
     ? formatMeterReading(kw, power.readings.lastPowerUpdateMs) : null;
   preview = nextPreview;
   paintJourney();
@@ -512,6 +516,7 @@ export const initSetupJourney = (): void => {
     error = null;
     setupPhaseLoad = { state: 'none' };
     const step = currentStep();
+    if (step === 'review' && isMainPriceOnly()) preview = { plan: null, prices: null, batteries: new Map() };
     if (step === 'hardCap' && readSetupReview()?.offersMainFuse) invalidateApiCache(SETTINGS_UI_POWER_PATH);
     if (step) {
       selectHomeScope(MAIN_HOME_ID);

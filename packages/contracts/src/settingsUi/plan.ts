@@ -159,6 +159,8 @@ export type SettingsUiPlanDeviceSnapshot = Pick<DeviceOverviewSnapshot,
   'controllable' | 'available' | 'isEvCharger' | 'stateOfCharge'
   | 'currentDrawKw'> & {
   status: DeviceStatus;
+  /** The enrolled price job the planner actually decided for this device in Main price-only mode. */
+  priceOnlyJob?: 'temperature' | 'task';
   id: string;
   name: string;
   budgetExempt?: boolean;

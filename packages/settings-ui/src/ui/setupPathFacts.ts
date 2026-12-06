@@ -318,14 +318,17 @@ export const readSetupPriceBatteryConfig = (id: string) => (
   batteryPlans.state === 'ready' ? batteryPlans.value[id] : undefined
 );
 
+export const hasEnrolledPriceJob = (device: SettingsUiDeviceListItem, job: 'temperature' | 'task'): boolean => (
+  job === 'task' ? hasActiveDeadlineObjective(device.id) : readSetupRespondsToPrices() === true
+    && state.priceOptimizationSettings[device.id]?.enabled === true && supportsTemperatureAdjustments(device)
+);
+
 export const isPriceOnlySetupJob = (device: SettingsUiDeviceListItem): boolean => {
   if (isHomeBatteryDeviceId(device.id)) {
     return device.batteryControl === 'drivable'
       && hasBatteryPriceJob(readSetupPriceBatteryConfig(device.id)?.priceOnly, Date.now());
   }
-  return hasActiveDeadlineObjective(device.id)
-    || (readSetupRespondsToPrices() === true && state.priceOptimizationSettings[device.id]?.enabled === true
-      && supportsTemperatureAdjustments(device));
+  return hasEnrolledPriceJob(device, 'temperature') || hasEnrolledPriceJob(device, 'task');
 };
 
 const readMeteredSetupSteps = (): SetupFactsRead<ReturnType<typeof resolveSetupSteps>> => {
