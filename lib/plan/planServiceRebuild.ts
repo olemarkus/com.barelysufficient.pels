@@ -40,6 +40,8 @@ import type { PlanRebuildOutcome } from '../planContract/planActuationResult';
 import type { ExecutionPlan } from '../planContract/executionPlan';
 import type { PendingBinaryLiveDevice } from '../ports/controlCommandConfirmation';
 
+import { currentHomeOperatingMode } from '../ports/mainControlDecision';
+
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
 
 // State + collaborator seam onto `PlanService`. Built once in the service
@@ -132,8 +134,15 @@ async function executePlanRebuild(
   outcome: PlanRebuildOutcome,
 ): Promise<void> {
   const { plan, executionPlan, buildMs, observationRevision } = await buildPlanForRebuild(host, trigger);
+  const captured = currentHomeOperatingMode();
+  const active = host.deps.readOperatingMode();
+  if (captured && (active?.generation !== captured.generation || active.mode !== captured.mode)) {
+    Object.assign(outcome, { gated: true });
+    return;
+  }
   const nowMs = Date.now();
-  const stampedPlan = host.stampPlanGeneratedAt(plan, nowMs);
+  const stampedPlan = host.stampPlanGeneratedAt(captured?.mode === 'metered' && plan.meta.operatingMode !== 'price_only'
+    ? { ...plan, meta: { ...plan.meta, operatingMode: 'metered', generation: captured.generation } } : plan, nowMs);
   host.publishPlan(stampedPlan, nowMs);
   const { changes, changeMs } = measurePlanChanges(host, stampedPlan);
   const { snapshotMs } = measureSnapshotUpdate(host, stampedPlan, changes);
@@ -151,7 +160,8 @@ async function executePlanRebuild(
   const sharedChargingPausePending = host.deps.planEngine.hasPendingSharedChargingPause(executionPlan);
   Object.assign(outcome, {
     ...(sharedChargingPausePending ? { sharedChargingPausePending: true } : {}),
-    ...(!stampedPlan.meta.powerIsMeasured ? { silentMeterDirective: stampedPlan.meta.silentMeterDirective } : {}),
+    ...(stampedPlan.meta.operatingMode !== 'price_only' && !stampedPlan.meta.powerIsMeasured
+      ? { silentMeterDirective: stampedPlan.meta.silentMeterDirective } : {}),
     buildMs,
     changeMs,
     snapshotMs,

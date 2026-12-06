@@ -1,4 +1,6 @@
 import type Homey from 'homey';
+import { hasLiveMeterForControl } from '../lib/power/lastTotalPower';
+import { isOperatingModeDecisionSuperseded } from '../lib/app/mainControlMode';
 import { PowerTrackerState } from '../lib/power/tracker';
 import { resolveDailyKwh } from '../lib/power/dailyKwhResolve';
 import {
@@ -118,6 +120,15 @@ export class AppPowerTracker {
     return resolveDailyKwh(this.deps.getTracker().getState(), dateKey, timeZone);
   }
 
+  hasLiveMeterForControl(): boolean {
+    const tracker = this.deps.getTracker();
+    return hasLiveMeterForControl(tracker.getState(), tracker.hasRestoredMeterReading(), Date.now());
+  }
+
+  isOperatingModeDecisionSuperseded(): boolean {
+    return isOperatingModeDecisionSuperseded(this.deps.homey.settings);
+  }
+
   hasRecentMeterEvidence(): boolean {
     return this.deps.getTracker().hasRecentMeterEvidence();
   }
@@ -152,6 +163,10 @@ export class AppPowerTracker {
   /** Teardown: flush a pending tracker persist and stop the tracker's timers. */
   stopPowerTracker(): void {
     this.deps.getTracker().stopAndFlush();
+  }
+
+  saveDeviceProfiles(next: PowerTrackerState): void {
+    this.deps.getTracker().saveDeviceProfiles(next);
   }
 
   savePowerTracker(nextState: PowerTrackerState): void {

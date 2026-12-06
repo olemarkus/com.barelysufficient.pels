@@ -27,7 +27,7 @@ const buildCollectorDouble = (): { collector: WeatherCollector; isRunning: () =>
 
 const buildController = (teardown: TeardownRegistry): BackgroundTasksController => (
   new BackgroundTasksController(
-    partialDouble<AppContext>({}), teardown, partialDouble<AppMemoryUsageSampler>({}),
+    partialDouble<AppContext>({}), teardown, partialDouble<AppMemoryUsageSampler>({}), vi.fn(),
   )
 );
 

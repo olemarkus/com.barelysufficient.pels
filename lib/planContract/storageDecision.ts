@@ -1,3 +1,5 @@
+import type { BatteryEnergyBound, BatteryTradeAuthorization } from '../../packages/contracts/src/batteryPriceSchedule';
+
 /**
  * The planner's decision for a home battery, as the executor's storage lane
  * reads it off the plan device (`lib/executor/batteryExecutor.ts`). Decided by
@@ -24,7 +26,10 @@ export type StorageReleaseReason =
   | 'sign_inverted';
 
 export type StorageDecision =
-  | { kind: 'setpoint'; setpointW: number; stepW: number; restored?: true }
+  | {
+      kind: 'setpoint'; setpointW: number; stepW: number; restored?: true;
+      scheduleAuthority?: string; validUntilMs?: number; bound?: BatteryEnergyBound; trade?: BatteryTradeAuthorization;
+    }
   | { kind: 'release'; reason: StorageReleaseReason };
 
 /** Hand-back remains executable when its battery no longer has a plan device. */

@@ -190,9 +190,11 @@ export type ContextualDeferredObjective = OrderedDeferredObjective & {
 export const withTaskAllocationContexts = (
   ordered: readonly OrderedDeferredObjective[],
   activePlans: DeferredObjectiveActivePlansV2,
+  operatingGeneration = 0, nativePriceRevision?: string,
 ): ContextualDeferredObjective[] => {
-  let roster = '[';
-  let quotedRoster = '"[';
+  // Bookings from a previous operating mode must settle against the new constraints.
+  let roster = operatingGeneration ? `[${JSON.stringify([operatingGeneration, nativePriceRevision])},` : '[';
+  let quotedRoster = JSON.stringify(roster).slice(0, -1);
   let higherClaims = '[';
   return ordered.map((task, index) => {
     const separator = index === 0 ? '' : ',';

@@ -1,3 +1,4 @@
+import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
 import type { CapacityScalarSettings } from '../../../contracts/src/capacitySettings.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
@@ -5,7 +6,7 @@ import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/
 import {
   isBelgianHourlySetup,
   isSetupStepOpen,
-  resolveSetupPath,
+  resolvePriceOnlySetupSteps,
   resolveSetupCapacityLimit,
   type SetupCapacityLimit,
   type SetupHardCap,
@@ -22,6 +23,8 @@ import { readHomeMembership, subscribeToHomeScope } from './homeScope.ts';
 import {
   hasActiveDeadlineObjective, isHomeBatteryDeviceId, resolveBatteryPowerLimitOn, resolveManagedState, state,
 } from './state.ts';
+import { hasBatteryPriceJob } from './setupBatteryPriceSchedule.ts';
+import { isMainPriceOnly, readMainOperatingMode } from './operatingMode.ts';
 import { currentSetupJourney } from './setupJourneyState.ts';
 
 /**
@@ -61,7 +64,9 @@ export type SetupPriceUse = {
   respondToPrices: boolean;
   /** The daily budget is on and shapes toward cheaper hours. */
   budgetShapesByPrice: boolean;
+  budgetEnabled?: boolean;
   status: ResolvedPriceSetupStatus;
+  currentPriceEndsAtMs?: number;
 };
 
 let prices: SetupFactsRead<SetupPriceUse> = { state: 'loading' };
@@ -143,6 +148,13 @@ export const isBelgianHomeOnHourlyPeriod = (): boolean => (
   hardCap.state === 'ready' && isBelgianHourlySetup(market, hardCap.value)
 );
 
+export const canStartPriceOnlyDuringSetup = (): boolean => (
+  state.dryRun && state.devicesLoaded && power.state === 'ready' && power.value.state === 'never'
+  && !state.latestDevices.some((device) => resolveManagedState(device.id))
+  && hardCap.state === 'ready' && (hardCap.value.state === 'unset' || hardCap.value.state === 'disabled')
+  && mainFuseOn === false && prices.state === 'ready' && prices.value.budgetEnabled === false
+);
+
 export const readSetupMarket = (): SettingsUiHubMarketRead => market;
 
 export const publishSetupMainFuse = (enabled: boolean): void => {
@@ -191,9 +203,10 @@ const resolveSetupLimits = (configured: boolean, running: CapacityScalarSettings
  * Whether a grid import limit or Capacity limit is in force, or `null` until
  * the running limits have been read.
  */
-export const readSetupLimitsInForce = (): boolean | null => (
-  hardCap.state === 'ready' ? hardCap.value.state !== 'disabled' : null
-);
+export const readSetupLimitsInForce = (): boolean | null => {
+  if (isMainPriceOnly()) return false;
+  return hardCap.state === 'ready' ? hardCap.value.state !== 'disabled' : null;
+};
 
 /** Respond to prices, or `null` until the price settings have been read. */
 export const readSetupRespondsToPrices = (): boolean | null => (
@@ -301,14 +314,62 @@ const readSetupFacts = (): SetupFactsRead<SetupPathFacts> => {
   } };
 };
 
-export const readSetupPath = (): SetupPathRead => {
+export const readSetupPriceBatteryConfig = (id: string) => (
+  batteryPlans.state === 'ready' ? batteryPlans.value[id] : undefined
+);
+
+export const isPriceOnlySetupJob = (device: SettingsUiDeviceListItem): boolean => {
+  if (isHomeBatteryDeviceId(device.id)) {
+    return device.batteryControl === 'drivable'
+      && hasBatteryPriceJob(readSetupPriceBatteryConfig(device.id)?.priceOnly, Date.now());
+  }
+  return hasActiveDeadlineObjective(device.id)
+    || (readSetupRespondsToPrices() === true && state.priceOptimizationSettings[device.id]?.enabled === true
+      && supportsTemperatureAdjustments(device));
+};
+
+const readMeteredSetupSteps = (): SetupFactsRead<ReturnType<typeof resolveSetupSteps>> => {
   const facts = readSetupFacts();
-  return facts.state === 'ready' ? resolveSetupPath(facts.value) : facts;
+  if (facts.state !== 'ready') return facts;
+  const path = resolveSetupSteps(facts.value);
+  if (readMainOperatingMode()?.mode === 'metered' && facts.value.power.state === 'never') {
+    path.offersPriceOnly = canStartPriceOnlyDuringSetup() ? 'new' : 'review';
+  }
+  return { state: 'ready', value: path };
+};
+
+const readSetupSteps = (): SetupFactsRead<ReturnType<typeof resolveSetupSteps>> => {
+  if (!isMainPriceOnly()) return readMeteredSetupSteps();
+  const membership = readHomeMembership();
+  if (membership.state !== 'resolved') return { state: membership.state };
+  if (prices.state !== 'ready') return { state: prices.state };
+  if (state.devicesReadState === 'unavailable' || state.deferredObjectiveSettingsReadState === 'unavailable') {
+    return { state: 'unavailable' };
+  }
+  if (!state.devicesLoaded || state.deferredObjectiveSettingsReadState === 'loading') return { state: 'loading' };
+  const managed = state.latestDevices.filter((device) => resolveManagedState(device.id)
+    && (membership.membershipByDeviceId[device.id] ?? MAIN_HOME_ID) === MAIN_HOME_ID
+    && isSetupDeviceActionable(device.id));
+  if (batteryPlans.state !== 'ready' && managed.some((device) => isHomeBatteryDeviceId(device.id))) {
+    return { state: batteryPlans.state };
+  }
+  const jobs = managed.filter(isPriceOnlySetupJob);
+  const { status, currentPriceEndsAtMs } = prices.value;
+  const priceStatus = status.state === 'complete' && !(currentPriceEndsAtMs && currentPriceEndsAtMs > Date.now())
+    ? { state: 'open' as const, summary: 'Waiting for a price for the current period.' } : status;
+  return { state: 'ready', value: resolvePriceOnlySetupSteps(priceStatus, managed.length, jobs.length, state.dryRun) };
+};
+
+export const readSetupPath = (): SetupPathRead => {
+  const read = readSetupSteps();
+  if (read.state !== 'ready') return read;
+  return read.value.steps.some((step) => step.status === 'next')
+    ? { state: 'open', path: read.value } : { state: 'complete' };
 };
 
 export const readSetupReview = () => {
-  const facts = readSetupFacts();
-  return facts.state === 'ready' ? resolveSetupSteps(facts.value) : null;
+  const read = readSetupSteps();
+  return read.state === 'ready' ? read.value : null;
 };
 
 // While the setup path is open, the card stands in for two global banners.

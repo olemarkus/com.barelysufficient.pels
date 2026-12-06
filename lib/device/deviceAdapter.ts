@@ -181,9 +181,11 @@ export type HomeBatteryCommandLifetime = { kind: 'persistent' } | { kind: 'expir
  * installed cards before PELS may drive the battery.
  */
 export type HomeBatteryActions = {
+  /** Only ranges enforced by a device-side timer qualify for autonomous battery scheduling. */
+  forcedLeases?: import('../ports/batteryCommandLease').BatteryCommandLeases;
   target: AppActionControlTarget;
   range: HomeBatterySetpointRange;
-  command(setpointW: number): readonly DeviceActionStep[];
+  command(setpointW: number, leaseMs?: number): readonly DeviceActionStep[];
 };
 
 /**

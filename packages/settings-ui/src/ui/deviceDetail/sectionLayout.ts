@@ -1,3 +1,4 @@
+import { isPriceOnlyDevice } from '../operatingMode.ts';
 import { resolveDeviceDetailKind, type DeviceDetailKind } from '../deviceKind.ts';
 
 // Per-kind composition of the device-detail page: which order the sections
@@ -202,6 +203,8 @@ export const applyDeviceDetailSectionLayout = (
   device: Parameters<typeof resolveDeviceDetailKind>[0],
 ): void => {
   const kind = resolveDeviceDetailKind(device);
+  document.getElementById('device-detail-panel')?.classList.toggle('uses-prices-only',
+    device !== null && device !== undefined && isPriceOnlyDevice(device.id));
   placeManagedRow(kind);
   placeElectricalConnectionRow(kind);
   placePowerLimitRows(kind);

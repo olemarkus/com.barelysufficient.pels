@@ -121,7 +121,7 @@ describe('configured power source', () => {
     const report = await source(host, settingsFor(energy)).capture(request, now);
 
     expect(values(report, 'Current power source')).toEqual({
-      scope: 'main', selection: 'chosen', source: 'homey_energy',
+      scope: 'main', operatingMode: 'metered', selection: 'chosen', source: 'homey_energy',
       meter: { state: 'resolved', deviceId: meter.id, name: meter.name, ownerUri: meter.ownerUri },
     });
     expect(values(report, 'Current Homey devices')).toMatchObject({ leftOut: 1 });
@@ -134,7 +134,7 @@ describe('configured power source', () => {
     const report = await source(host, settingsFor(energy)).capture(request, now);
 
     expect(values(report, 'Current power source')).toEqual({
-      scope: 'main', selection: 'chosen', source: 'homey_energy',
+      scope: 'main', operatingMode: 'metered', selection: 'chosen', source: 'homey_energy',
       meter: { state: 'resolved', deviceId: meter.id },
     });
     expect(report.omissions).toContain('Current Homey devices is unavailable.');
@@ -143,6 +143,8 @@ describe('configured power source', () => {
   it.each([
     [{ power_source: 'flow', homey_energy_meter_device_id: meter.id }, { selection: 'chosen', source: 'flow' }],
     [{}, { selection: 'unset', source: 'flow' }],
+    [{ main_power_control_mode: { mode: 'price_only', generation: 1 } },
+      { operatingMode: 'price_only', selection: 'unset', source: 'flow' }],
     [{ power_source: null }, { selection: 'unavailable', reason: 'missing_existing_key' }],
     [{ power_source: 'homey_energy' }, { selection: 'chosen', source: 'homey_energy', meter: { state: 'unconfigured' } }],
     [{ ...energy, homey_energy_meter_device_id: null }, {
@@ -152,7 +154,7 @@ describe('configured power source', () => {
     'reports the power source for %j',
     async (settings, expected) => {
       const report = await source(currentHost(), settingsFor(settings)).capture(request, now);
-      expect(values(report, 'Current power source')).toEqual({ scope: 'main', ...expected });
+      expect(values(report, 'Current power source')).toEqual({ scope: 'main', operatingMode: 'metered', ...expected });
     },
   );
 });

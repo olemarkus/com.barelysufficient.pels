@@ -3,6 +3,7 @@ import type {
   ContinuousBatteryPlanConfig,
   ContinuousBatteryPlanConfigs,
 } from '../../../contracts/src/continuousBatteryPlan';
+import type { BatteryPriceScheduleConfig } from '../../../contracts/src/batteryPriceSchedule';
 import { isUnknownRecord } from '../recordGuards';
 
 export const CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY = 'continuous_battery_plan';
@@ -56,18 +57,43 @@ function parseExportPolicy(value: unknown): BatteryEnergyExportPolicy | null {
   return { kind: 'price_export', netExportCeilingKW: ceilingKW };
 }
 
+function parsePriceOnlySchedule(value: unknown): BatteryPriceScheduleConfig | null | undefined {
+  if (value === undefined) return undefined;
+  if (!isUnknownRecord(value)) return null;
+  const schedule: BatteryPriceScheduleConfig = {};
+  if (value.chargeTarget !== undefined) {
+    const target = value.chargeTarget;
+    if (!isUnknownRecord(target) || !inRange(target.percent, 1, 100) || !isUnknownRecord(target.readyBy)) return null;
+    const { readyBy, percent } = target;
+    if (readyBy.kind === 'daily' && typeof readyBy.localTime === 'string'
+      && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(readyBy.localTime)) {
+      schedule.chargeTarget = { percent, readyBy: { kind: 'daily', localTime: readyBy.localTime } };
+    } else if (readyBy.kind === 'once' && inRange(readyBy.atMs, 1, 8.64e15)) {
+      schedule.chargeTarget = { percent, readyBy: { kind: 'once', atMs: readyBy.atMs } };
+    } else return null;
+  }
+  if (value.trade !== undefined) {
+    if (!isUnknownRecord(value.trade) || !inRange(value.trade.maximumOutputKW, 0.001, 100)) return null;
+    schedule.trade = { maximumOutputKW: value.trade.maximumOutputKW };
+  }
+  return schedule;
+}
+
+const isOptionalBoolean = (value: unknown): boolean => value === undefined || typeof value === 'boolean';
+
 /** External settings/API boundary; no consumer reinterprets malformed battery economics. */
 export function parseContinuousBatteryPlanConfig(value: unknown): ContinuousBatteryPlanConfig | null {
-  if (!isUnknownRecord(value)
-    || typeof value.enabled !== 'boolean'
+  if (!isUnknownRecord(value)) return null;
+  if (typeof value.enabled !== 'boolean'
     || !inRange(value.usableCapacityKWh, 0.1, 500)
     || !inRange(value.minimumReservePercent, 0, 95)
     || !inRange(value.roundTripEfficiency, 0.5, 1)
     || !inRange(value.wearCostPerKWh, 0, 1000)
-    || (value.holdDischargeDuringEvCharging !== undefined && typeof value.holdDischargeDuringEvCharging !== 'boolean')
+    || !isOptionalBoolean(value.holdDischargeDuringEvCharging)
     || typeof value.priceUnit !== 'string' || !value.priceUnit.trim() || value.priceUnit.length > 64) return null;
   const exportPolicy = parseExportPolicy(value.exportPolicy);
-  if (exportPolicy === null) return null;
+  const priceOnly = parsePriceOnlySchedule(value.priceOnly);
+  if (exportPolicy === null || priceOnly === null) return null;
   return {
     enabled: value.enabled,
     usableCapacityKWh: value.usableCapacityKWh,
@@ -76,6 +102,7 @@ export function parseContinuousBatteryPlanConfig(value: unknown): ContinuousBatt
     wearCostPerKWh: value.wearCostPerKWh,
     priceUnit: value.priceUnit.trim(),
     exportPolicy,
+    ...(priceOnly === undefined ? {} : { priceOnly }),
     ...(value.holdDischargeDuringEvCharging === true ? { holdDischargeDuringEvCharging: true as const } : {}),
   };
 }

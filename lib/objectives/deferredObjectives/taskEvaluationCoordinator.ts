@@ -21,12 +21,7 @@ import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/daily
 import type {
   DeferredObjectiveActivePlansV2,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import {
-  resolveObjectiveDeviceInputs,
-  withPermittedChargingEnvelopes,
-  type ObjectiveDeviceInput,
-  type ObjectiveDeviceSource,
-} from '../../objectives/types';
+import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeliveredEnergyReader } from './energyDelivery';
 import { resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
@@ -114,6 +109,8 @@ const holdsHigherPriorityLoad = (
 
 // What one evaluation cycle observed, shared by every task evaluated in it.
 export type TaskEvaluationSnapshot = {
+  operatingGeneration?: number;
+  nativePriceRevision?: string;
   allocationRoster: TaskAllocationRosterSnapshot;
   nowMs: number;
   timeZone: string;
@@ -164,6 +161,8 @@ export type TaskEvaluationReaders = {
 // create-task preview all evaluate through it, so they differ only in the
 // per-cycle inputs they hand `buildTaskEvaluationSnapshot`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
+  getNativeTaskPriceRevision?: () => string;
+  getOperatingMode?: () => import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingModeState;
   /** The phase owner's future permission, independent of its currently observed physical ladder. */
   getChargingPhaseEnvelopes: (nowMs: number) => ReadonlyMap<string,
     readonly import('../../../packages/planner-types/src/chargingPhases').ChargingPhaseEnvelope[]>;
@@ -181,46 +180,7 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   hasSolarProduction: () => boolean;
 };
 
-// One cycle's snapshot: the lane supplies the clock, its device roster, the
-// objective roster it read and the daily-budget overlay; the source supplies the
-// rest of the household as it stands now.
-export const buildTaskEvaluationSnapshot = (
-  source: TaskEvaluationSource,
-  nowMs: number,
-  devices: readonly ObjectiveDeviceSource[],
-  settings: DeferredObjectiveRoster,
-  dailyBudgetSnapshot: DailyBudgetUiPayload | null,
-  lane: TaskEvaluationLane,
-): TaskEvaluationSnapshot => {
-  const envelopes = source.getChargingPhaseEnvelopes(nowMs);
-  const futureDevices = withPermittedChargingEnvelopes(devices, envelopes);
-  const objectiveDevices = resolveObjectiveDeviceInputs(futureDevices, source.getThermalDirection).map((device) => {
-    if (!device.isEvCharger) return device;
-    const carId = device.associatedCar?.carId;
-    const carCapacity = carId === undefined ? undefined : source.evSmartTaskSettings(carId)?.usableBatteryKWh;
-    const usableEvBatteryKWh = carCapacity ?? source.evSmartTaskSettings(device.id)?.usableBatteryKWh;
-    return usableEvBatteryKWh === undefined ? device : { ...device, usableEvBatteryKWh };
-  });
-  if (lane.kind !== 'preview') {
-    source.allocationRoster.observe(
-      objectiveDevices, nowMs, buildObjectiveDeviceExclusionPredicate(source.resolveDeviceExclusion),
-    );
-    source.allocationRoster.retainObjectiveDeviceIds(new Set(Object.keys(settings.objectivesByDeviceId)));
-  }
-  return {
-    allocationRoster: source.allocationRoster.read(nowMs),
-    nowMs,
-    timeZone: source.getTimeZone(),
-    devices: objectiveDevices,
-    settings,
-    powerTracker: source.getPowerTracker(),
-    dailyBudgetSnapshot,
-    priceOptimizationEnabled: source.getPriceOptimizationEnabled(),
-    activePlans: source.getDeferredObjectiveActivePlans(),
-    powerLimits: source.getCapacitySettings(nowMs),
-    hasSolarProduction: source.hasSolarProduction(),
-  };
-};
+export { buildTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 
 // Which lane evaluates. The live lanes (lifecycle emitter, decoration) serve
 // settled commitments between settles. A preview solves its candidate fresh while
@@ -291,7 +251,8 @@ export const buildDeferredObjectiveTaskResults = (
     snapshot.allocationRoster,
     activePlans,
     readers.getPrioritiesForDevices,
-  ), activePlans);
+  ), activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision);
+  const previousGenerationNeedsTurn = (snapshot.operatingGeneration ?? 0) > 0;
   const bounded = lane.kind === 'scheduled' || lane.kind === 'serving';
   const selected = lane.kind === 'scheduled'
     ? lane.turns.begin(ordered, snapshot, (task) => hasNewTaskPrices(task, snapshot, readers.buildPriceHorizon))
@@ -319,7 +280,8 @@ export const buildDeferredObjectiveTaskResults = (
     // frozen commitment is still safe to serve until the ordinary :58 settle.
     // Legacy lower tasks must replan immediately to prevent residual overbooking.
     const context = readAllocationContext(
-      bounded, latestSignature, allocationContextSignature, rosterSignature, reservations.length > 0,
+      bounded, latestSignature, allocationContextSignature, rosterSignature,
+      reservations.length > 0, previousGenerationNeedsTurn,
     );
     const allocationContextChanged = context.changed;
     // Ordinary priority-context drift settles at `:58`, but two one-shot

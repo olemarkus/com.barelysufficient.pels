@@ -426,6 +426,32 @@ describe('ObservedDeviceStateProjection (stage 4a shadow)', () => {
         }
     });
 
+    it('holds direct draw until contrary evidence and starts a new covered interval on recovery', () => {
+        const projection = new ObservedDeviceStateProjection();
+        const initial = { id: 'heater', name: 'Heater', targets: [], available: true, measuredPowerKw: 1,
+            measuredPowerIsDirectMeasurement: true, measuredPowerObservedAtMs: 500 };
+        const report = (atMs: number, overrides: Partial<TransportDeviceSnapshot> = {}) => {
+            const observed = { ...initial, ...overrides };
+            projection.applyDelta({ source: 'device_update', deviceId: 'heater', observedAtMs: atMs, observed });
+        };
+        const coverage = () => projection.getDeviceDrawCoveredSince('heater');
+        report(1000);
+        report(130_000);
+        expect(coverage()).toBe(1000);
+        report(140_000, { available: false });
+        expect(coverage()).toBeUndefined();
+        report(150_000);
+        expect(coverage()).toBe(150_000);
+        report(180_000, { binaryControl: { on: false }, binaryControlObservation: {
+            capabilityId: 'onoff', observedAtMs: 180_000, observedValue: false, observedCapabilityIds: ['onoff'],
+        } });
+        expect(coverage()).toBeUndefined();
+        report(190_000, { measuredPowerKw: 0, measuredPowerObservedAtMs: 190_000 });
+        expect(coverage()).toBe(190_000);
+        report(200_000, { evChargingState: 'plugged_out', evChargingStateObservedAtMs: 199_000 });
+        expect(coverage()).toBeUndefined();
+    });
+
     it('keeps pre-switch-off power distinct from a fresh positive reading', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(Date.parse(READ_AT));

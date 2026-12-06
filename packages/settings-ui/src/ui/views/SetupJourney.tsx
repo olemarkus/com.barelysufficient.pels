@@ -157,6 +157,12 @@ const BatteryGoal = ({ id, name, goal, busy, onBatteryPlan, onOpen }: BatteryGoa
 const BatteryGoalState = ({ id, name, goal, busy, onBatteryPlan, onOpen }: Omit<BatteryGoalProps, 'goal'> & {
   goal: SetupBatteryGoal;
 }) => {
+  if (goal.state === 'price_schedule') return <>
+    <p class="pels-card-supporting">{goal.summary ?? 'Choose a charge target or trade stored energy with electricity prices.'}</p>
+    <MdTextButton type="button" disabled={busy} onClick={() => onOpen(id, 'battery-price-schedule')}>
+      Battery price scheduling
+    </MdTextButton>
+  </>;
   if (goal.state === 'ready') {
     // Keyed by the saved capacity, so a capacity that arrives or changes refills the field.
     return <>
@@ -357,6 +363,8 @@ export type SetupReviewProps = {
   activeMode: string | null;
   intentLabel?: string;
   meterSummary: string | null;
+  pricePreview?: string | null;
+  previewPending?: boolean;
   devices: readonly SetupReviewDevice[];
   busy: boolean;
   error: string | null;
@@ -369,6 +377,15 @@ export type SetupReviewProps = {
   /** Back to `Choose what PELS does` while a managed device is listed there. */
   onChooseGoals: (() => void) | null;
   onOpenDevice?: (id: string, focus: DeviceDetailFocus) => void;
+};
+
+const PreviewDetails = (props: SetupReviewProps & { path: SetupPath }) => {
+  if (props.path.priceOnly) return <>
+    <p class="pels-card-supporting">{props.pricePreview ?? 'Waiting for a price for the current period.'}</p>
+    {props.previewPending && <p class="pels-card-supporting">Waiting for the device preview.</p>}
+  </>;
+  return props.activeMode !== null && props.devices.length > 1
+    ? <p class="pels-card-supporting">Higher-priority devices keep running longest.</p> : null;
 };
 
 const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
@@ -386,9 +403,7 @@ const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
           <div key={step.id}><dt>{step.title}</dt><dd>{step.id === 'power' && step.status === 'done' ? props.meterSummary ?? step.detail : step.detail}</dd></div>
         ))}
       </dl>
-      {props.activeMode !== null && props.devices.length > 1 && (
-        <p class="pels-card-supporting">Higher-priority devices keep running longest.</p>
-      )}
+      <PreviewDetails {...props} />
       {props.devices.map((device) => (
         <div class="setup-journey__review-device" data-device-id={device.id} key={device.id}>
           <strong>{device.name}</strong>
@@ -419,7 +434,7 @@ const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
       {props.error && <p role="alert" class="pels-notice-warning">{props.error}</p>}
       <div class="setup-recommendation-card__actions">
         {complete && props.path.simulating && (
-          <MdFilledButton type="button" disabled={props.busy} onClick={props.onStart}>
+          <MdFilledButton type="button" disabled={props.busy || props.previewPending} onClick={props.onStart}>
             {props.busy ? 'Starting…' : 'Start managing'}
           </MdFilledButton>
         )}

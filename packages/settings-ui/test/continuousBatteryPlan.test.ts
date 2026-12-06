@@ -9,6 +9,7 @@ import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
 const callApi = vi.fn();
 const getSettingFresh = vi.fn();
 const setSetting = vi.fn();
+let simulation = false;
 let managed = true;
 let powerLimit = true;
 /** The unit the prices are in; `null` before any prices were read. */
@@ -35,7 +36,7 @@ vi.mock('../src/ui/prices.ts', () => ({
   getPricesReadModel: async () => ({ combinedPrices: priceUnit === null ? null : { priceUnit } }),
 }));
 vi.mock('../src/ui/state.ts', () => ({
-  state: { dryRun: false }, resolveManagedState: () => managed, resolveBatteryPowerLimitOn: () => powerLimit,
+  state: { get dryRun() { return simulation; } }, resolveManagedState: () => managed, resolveBatteryPowerLimitOn: () => powerLimit,
 }));
 vi.mock('../src/ui/homeScopeMembership.ts', () => ({ getHomeIdForUiDevice: () => 'main' }));
 vi.mock('../src/ui/deviceDetail/batterySection.ts', () => ({ resolveBatteryManagedHint: () => 'Its own schedule remains in use.' }));
@@ -85,6 +86,7 @@ beforeAll(() => initContinuousBatteryPlanRefresh());
 beforeEach(() => {
   setContinuousBatteryPlanDevice(null);
   document.body.innerHTML = '<section id="device-detail-battery-plan-section"><div id="device-detail-battery-plan"></div></section><small id="device-detail-managed-hint"></small>';
+  simulation = false;
   managed = true;
   powerLimit = true;
   priceUnit = 'EUR';
@@ -431,4 +433,30 @@ test('names a stricter export limit another battery set, and nothing otherwise',
     .toBe('Selling stays within 2 kW at your meter, the lowest export limit set on your batteries.');
   expect(batteryPlanSharedLimitLine({ kind: 'selling', estimatedSavings: 1, netExportCeilingKW: 5 }, selling)).toBeNull();
   expect(batteryPlanSharedLimitLine({ kind: 'kept_household' }, selling)).toBeNull();
+});
+
+test('saves a price-only charge target in Simulation mode with Power-limit control off and a separate trading opt-in', async () => {
+  simulation = true;
+  powerLimit = false;
+  const config = { ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, priceUnit: 'EUR' };
+  const response: ContinuousBatteryPlanRead = { status: 'price_only', config, authority: 'battery-settings',
+    schedule: { state: 'off', canCharge: true, canTrade: true, followsHome: false } };
+  callApi.mockResolvedValue(response);
+  await openBattery();
+  const toggle = (label: string) => {
+    const element = document.querySelector<HTMLElement & { selected: boolean }>(`md-switch[aria-label="${label}"]`)!;
+    expect(element.hasAttribute('disabled')).toBe(false);
+    act(() => { element.selected = true; element.dispatchEvent(new Event('change', { bubbles: true })); });
+  };
+  expect(document.body.textContent).toContain('You can save the schedule in Simulation mode.');
+  toggle('Battery price scheduling');
+  toggle('Charge to a target');
+  toggle('Repeat every day');
+  expect(document.body.textContent).toContain('Between schedules PELS holds the battery idle.');
+  await act(async () => button('Save').click());
+  await vi.waitFor(() => expect(setSetting).toHaveBeenCalledWith('continuous_battery_plan', expect.objectContaining({
+    battery: expect.objectContaining({ enabled: false, priceOnly: {
+      chargeTarget: { percent: 80, readyBy: { kind: 'daily', localTime: '07:00' } },
+    } }),
+  })));
 });

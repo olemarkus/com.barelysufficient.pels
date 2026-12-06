@@ -1,3 +1,4 @@
+import { assertDeviceWriteCurrent, DeviceWriteSuperseded } from '../../ports/deviceWriteAuthority';
 import { HomeyActionAccessError } from './homeyActionAccessError';
 import type { ChargingAccessStatus } from '../../../packages/contracts/src/chargingControl';
 import type { Logger } from '../../utils/types';
@@ -245,6 +246,7 @@ export class HomeyActionAccess {
         throw new HomeyActionAccessError('unavailable');
       }
       if (method === 'POST') {
+        assertDeviceWriteCurrent();
         this.sync();
         if (generation !== this.generation || key !== this.key || this.accessState !== 'ready') {
           throw new HomeyActionAccessError('unavailable');
@@ -260,7 +262,7 @@ export class HomeyActionAccess {
       });
       return await readResponse(response, homeyId);
     } catch (error) {
-      if (error instanceof HomeyActionAccessError) throw error;
+      if (error instanceof HomeyActionAccessError || error instanceof DeviceWriteSuperseded) throw error;
       throw new HomeyActionAccessError('unavailable');
     }
   }

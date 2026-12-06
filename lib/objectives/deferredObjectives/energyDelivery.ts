@@ -76,7 +76,7 @@ export type EnergyDeliveryDevice = {
 };
 
 /** The observer's answer to "is this device's power reading a live measurement". */
-export type LiveMeasuredDrawReader = (deviceId: string) => boolean;
+export type LiveMeasuredDrawReader = (deviceId: string, sinceMs: number) => boolean;
 
 export type { DeliveredEnergyReader };
 
@@ -255,21 +255,28 @@ export class EnergyTaskDeliveryTracker {
     for (const device of devices) {
       if (!deviceIdsWithRuns.has(device.id)) continue;
       seen.add(device.id);
-      if (!this.isLiveMeasuredDraw(device.id)) {
-        // Not a reading of the level: book nothing and re-anchor on the next
-        // live one.
-        this.lastDrawByDeviceId.delete(device.id);
-        continue;
-      }
-      const previous = this.lastDrawByDeviceId.get(device.id);
-      if (previous !== undefined) this.bookHeldDraw(device.id, previous, activeKeys, nowMs);
-      this.lastDrawByDeviceId.set(device.id, { atMs: nowMs, drawKw: device.currentDrawKw });
+      this.observeDraw(device, activeKeys, nowMs);
     }
     for (const [deviceId, previous] of this.lastDrawByDeviceId) {
       if (seen.has(deviceId)) continue;
-      if (deviceIdsWithRuns.has(deviceId)) this.bookHeldDraw(deviceId, previous, activeKeys, nowMs);
+      if (deviceIdsWithRuns.has(deviceId) && this.isLiveMeasuredDraw(deviceId, previous.atMs)) {
+        this.bookHeldDraw(deviceId, previous, activeKeys, nowMs);
+      }
       this.lastDrawByDeviceId.delete(deviceId);
     }
+  }
+
+  private observeDraw(device: EnergyDeliveryDevice, activeKeys: ReadonlySet<string>, nowMs: number): void {
+    if (!this.isLiveMeasuredDraw(device.id, nowMs)) {
+      this.lastDrawByDeviceId.delete(device.id);
+      return;
+    }
+    const previous = this.lastDrawByDeviceId.get(device.id);
+    if (previous && nowMs <= previous.atMs) return;
+    if (previous && this.isLiveMeasuredDraw(device.id, previous.atMs)) {
+      this.bookHeldDraw(device.id, previous, activeKeys, nowMs);
+    }
+    this.lastDrawByDeviceId.set(device.id, { atMs: nowMs, drawKw: device.currentDrawKw });
   }
 
   private bookHeldDraw(deviceId: string, from: DrawTick, activeKeys: ReadonlySet<string>, toMs: number): void {

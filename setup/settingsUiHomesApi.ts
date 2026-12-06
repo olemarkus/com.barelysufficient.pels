@@ -1,4 +1,5 @@
 import type Homey from 'homey';
+import { isHomeOperatingMode, readHomeOperatingMode, saveHomeOperatingMode } from '../lib/app/mainControlMode';
 import { readPelsHost } from '../lib/app/pelsHost';
 import type { TrackerStore } from '../lib/power/trackerStore';
 import type {
@@ -118,7 +119,9 @@ export const getSettingsUiHomesPayload = ({ homey }: HomesApiContext): SettingsU
   // Uniform copy discipline: shallow-copy ALL collection members so the
   // composed payload never aliases the service's live caches (a future
   // in-process consumer mutating the payload must not corrupt membership).
+  const operatingMode = readHomeOperatingMode(homey.settings);
   return {
+    ...(operatingMode ? { operatingMode } : {}),
     homes: [...diagnostics.subHomes],
     membershipByDeviceId: { ...diagnostics.membershipByDeviceId },
     zoneTree: diagnostics.zoneTree === null ? null : { ...diagnostics.zoneTree },
@@ -183,24 +186,34 @@ const parseUpsertArea = (value: unknown): ParsedUpsertArea | null => {
   };
 };
 
+const parsePowerSourceRequest = (record: Record<string, unknown>): SettingsUiHomesSaveRequest | null => {
+  // Strict closed union: anything else is a malformed payload, never a
+  // coerced default (the runtime treats unset as Flow, so a junk write
+  // slipping through as Flow would flip the sampling mode). Homey Energy
+  // must carry the meter it will read (the atomic pair the seam persists).
+  if (record.source === 'flow') return { op: 'set_power_source', source: 'flow' };
+  if (record.source === 'homey_energy') {
+    const meterDeviceId = resolveExplicitMainMeterDeviceId(record.meterDeviceId);
+    return meterDeviceId === null
+      ? null
+      : { op: 'set_power_source', source: 'homey_energy', meterDeviceId };
+  }
+  return null;
+};
+
+const parseOperatingModeRequest = (record: Record<string, unknown>): SettingsUiHomesSaveRequest | null => {
+  const { mode, expectedGeneration } = record;
+  if (!isHomeOperatingMode(mode) || typeof expectedGeneration !== 'number'
+    || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0) return null;
+  return { op: 'set_operating_mode', mode, expectedGeneration };
+};
+
 /** Boundary parse of the untrusted request body; `null` = malformed. */
 const parseHomesSaveRequest = (body: unknown): SettingsUiHomesSaveRequest | null => {
   const record = asSaveRecord(body);
   if (!record) return null;
-  if (record.op === 'set_power_source') {
-    // Strict closed union: anything else is a malformed payload, never a
-    // coerced default (the runtime treats unset as Flow, so a junk write
-    // slipping through as Flow would flip the sampling mode). Homey Energy
-    // must carry the meter it will read (the atomic pair the seam persists).
-    if (record.source === 'flow') return { op: 'set_power_source', source: 'flow' };
-    if (record.source === 'homey_energy') {
-      const meterDeviceId = resolveExplicitMainMeterDeviceId(record.meterDeviceId);
-      return meterDeviceId === null
-        ? null
-        : { op: 'set_power_source', source: 'homey_energy', meterDeviceId };
-    }
-    return null;
-  }
+  if (record.op === 'set_operating_mode') return parseOperatingModeRequest(record);
+  if (record.op === 'set_power_source') return parsePowerSourceRequest(record);
   if (record.op === 'delete') {
     const homeId = toSaveNonEmptyString(record.homeId);
     return homeId !== null && isValidSubHomeId(homeId) ? { op: 'delete', homeId } : null;
@@ -210,10 +223,7 @@ const parseHomesSaveRequest = (body: unknown): SettingsUiHomesSaveRequest | null
   return area === null ? null : { op: 'upsert', area };
 };
 
-type AreaMutationRequest = Exclude<
-SettingsUiHomesSaveRequest,
-{ op: 'set_main_meter' } | { op: 'set_power_source' }
->;
+type AreaMutationRequest = Extract<SettingsUiHomesSaveRequest, { op: 'upsert' | 'delete' }>;
 
 const saveAreaMutation = (
   homey: Homey.App['homey'],
@@ -276,6 +286,14 @@ const routeHomesSaveRequest = (
   homey: Homey.App['homey'],
   request: SettingsUiHomesSaveRequest,
 ): SettingsUiHomesSaveResponse => {
+  if (request.op === 'set_operating_mode') {
+    if (isHomesConfigDegraded(getHomeMembership(homey)?.getDiagnostics())) return { ok: false, reason: 'degraded' };
+    const host = readPelsHost(homey);
+    return saveHomeOperatingMode(homey.settings, request, {
+      hasLiveMeter: () => host?.hasLiveMainMeterForControl() === true,
+      readMeteredHandoff: () => host?.planService ? host.planService.readMeteredHandoff() : 'degraded',
+    });
+  }
   if (request.op === 'set_power_source') {
     return savePowerSourceSelection(homey, request);
   }

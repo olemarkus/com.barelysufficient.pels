@@ -6,7 +6,7 @@ export type DeviceDetailFocus =
   | 'top' | 'start-policy' | 'power-limit' | 'shed-limit' | 'solar'
   | 'control-model' | 'managed' | 'native-control' | 'temperature-policy' | 'electrical-connection' | 'car'
   | 'control-contest' | 'charging-control' | 'power' | 'levels'
-  | 'battery' | 'battery-api-key' | 'battery-recovery';
+  | 'battery' | 'battery-price-schedule' | 'battery-api-key' | 'battery-recovery';
 
 export type OpenDeviceDetailDetail = {
   deviceId: string;

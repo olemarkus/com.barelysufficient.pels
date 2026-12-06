@@ -109,11 +109,7 @@ export type PriceConfigState = {
    * choice through instead of writing "no device" over it.
    */
   powerhourDeviceId: string | null;
-  // `currentPriceLevel` is the raw Homey level read from the power read-model
-  // (same field the budget hero consumes). The rest of the "Right now" card's
-  // signals — last-fetched time and current-hour export price — are the
-  // combined-prices derivations in `liveSummary`
-  // (byte-identical to today for a non-prosumer; see livePriceSignals.ts).
+  /** Native price-period level in price-only homes, budget hero level with measured control. */
   currentPriceLevel: string | null;
   liveSummary: LiveSummarySignals;
   // Export (feed-in) price settings — normalized by `readExportPriceSettings`.

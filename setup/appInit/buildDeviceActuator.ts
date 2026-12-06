@@ -1,3 +1,4 @@
+import { assertDeviceWriteCurrent } from '../../lib/ports/deviceWriteAuthority';
 import type { BinaryControlCapabilityId } from '../../packages/contracts/src/types';
 import type { AppContext } from '../../lib/app/appContext';
 import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';
@@ -21,6 +22,7 @@ export const makeFlowBackedBinaryTrigger = (
   const triggerCardId = resolveFlowBackedBinaryTriggerCardId(capabilityId, desired);
   const triggerCard = flow?.getTriggerCard?.(triggerCardId);
   if (!triggerCard?.trigger) throw new Error(`Flow trigger ${triggerCardId} is unavailable`);
+  assertDeviceWriteCurrent();
   await triggerCard.trigger({}, { deviceId });
 };
 

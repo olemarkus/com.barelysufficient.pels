@@ -87,6 +87,7 @@ export type SupportReportReads = {
   getDeviceLogUiPayload(): SettingsUiDeviceLogPayload;
   getLatestPlanSnapshotForUi(): SettingsUiPlanSnapshot | null;
   getCapacityScalars(): CapacityScalarSettings;
+  readOperatingMode(): import('../../packages/contracts/src/homeOperatingMode').HomeOperatingMode | null;
   readPowerSourceChoice(): PowerSourceChoiceRead;
   readMainMeterSelection(): MainMeterSelection;
   getPhaseReadingEvidence(): PhaseReadingEvidence;
@@ -577,7 +578,9 @@ export class SupportReportEvidenceSource {
       ...readAppDevicesSection(request, 'Meter response times', () => host.readMeterResponseTimings(at)),
       ...readHomeSections(host, request.subject.homeId, plan, area),
       readSection('Current power source', () => request.subject.homeId === MAIN_HOME_ID
-        ? reportMainPowerSource(host.readPowerSourceChoice(), host.readMainMeterSelection, inventory)
+        ? reportMainPowerSource(
+          host.readOperatingMode(), host.readPowerSourceChoice(), host.readMainMeterSelection, inventory,
+        )
         : reportAreaPowerSource(area, inventory)),
       ...readPriceSections(host, capturedAtMs),
       readHomeyDevicesSection(host, request.subject, inventory, capturedAtMs, priceSettings),

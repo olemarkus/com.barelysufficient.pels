@@ -1,3 +1,4 @@
+import { isMainPriceOnly } from './operatingMode.ts';
 import { currentSetupJourney } from './setupJourneyState.ts';
 import { InverterCurtailmentSettingsController } from './inverterCurtailmentSettings.ts';
 import {
@@ -7,7 +8,6 @@ import {
 import './materialWeb.ts';
 import {
   callApi,
-  getApiReadModel,
   invalidateApiCache,
   primeApiCache,
   setSetting,
@@ -42,17 +42,15 @@ import {
 } from './priceConfigSettingsIo.ts';
 import { POWERHOUR_DEVICE_ID, PV_FORECAST_SOURCE } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import {
-  SETTINGS_UI_POWER_PATH,
   SETTINGS_UI_PRICES_PATH,
   SETTINGS_UI_REFRESH_GRID_TARIFF_PATH,
   SETTINGS_UI_REFRESH_PRICES_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
-import { type SettingsUiPowerPayload } from '../../../contracts/src/settingsUi/power.ts';
 import { type SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
 import { buildFlowStatus, buildHomeyStatus, buildPowerhourStatus } from './priceConfigStatus.ts';
 import { onSetupPathChange, readSetupMarket } from './setupPathFacts.ts';
 import { loadSetupPrices } from './setupPricesLoad.ts';
-import { resolveLiveSummarySignals } from './livePriceSignals.ts';
+import { currentPanelPriceLevel, loadPricePanelPowerStatus, resolveLiveSummarySignals } from './livePriceSignals.ts';
 import {
   renderElectricityPricesView,
   type ElectricityPricesHandlers,
@@ -70,7 +68,6 @@ import type {
   PriceScheme,
   PvForecastSourceSetting,
 } from './priceConfigTypes.ts';
-import { liveStatusOrNull } from './powerStatusRead.ts';
 import { resolvePvForecastSourceUiStatus } from '../../../shared-domain/src/solar/pvForecastSourceStatus.ts';
 import { EXPORT_PRICE_SOURCE_DEFAULT } from '../../../shared-domain/src/settings/exportPriceSource.ts';
 import { createPriceOptimizationToggle } from './priceOptimizationToggle.ts';
@@ -145,6 +142,7 @@ const renderElectricityPrices = () => {
   const props: ElectricityPricesViewProps = {
     inverterControl: inverterControl.props(),
     showSetupGoals: currentSetupJourney() === 'prices',
+    priceOnly: isMainPriceOnly(),
     priceSetupSuggestionPending,
     priceSetupVisit,
     config: configState,
@@ -517,8 +515,7 @@ const priceAwareDevicesHandlers: PriceAwareDevicesHandlers = {
 const refreshStatusInfo = async () => {
   try {
     const [payload, powerPayload] = await Promise.all([
-      getPricesReadModel(),
-      getApiReadModel<SettingsUiPowerPayload>(SETTINGS_UI_POWER_PATH),
+      getPricesReadModel(), loadPricePanelPowerStatus(),
     ]);
     // A read that cannot say which settings the owner chose keeps the last one
     // that could, rather than showing every setting as chosen.
@@ -532,9 +529,7 @@ const refreshStatusInfo = async () => {
       flowStatus: configState.priceScheme === 'flow' ? buildFlowStatus(payload) : null,
       homeyStatus: configState.priceScheme === 'homey' ? buildHomeyStatus(payload) : null,
       powerhourStatus: configState.priceScheme === 'powerhour' ? buildPowerhourStatus(payload) : null,
-      // Same `priceLevel` field the budget hero reads, so the tier chip never
-      // disagrees across surfaces.
-      currentPriceLevel: liveStatusOrNull(powerPayload?.status)?.priceLevel ?? null,
+      currentPriceLevel: currentPanelPriceLevel(payload, powerPayload, Date.now()),
       liveSummary: resolveLiveSummarySignals(payload.combinedPrices, payload.priceTimeline, Date.now()),
       // Shape-guarded at the seam: the prices read model crosses the Homey API
       // bridge as a cast, so this nested object is untrusted until the adapter
@@ -592,10 +587,10 @@ export const renderPriceConfigDevices = () => {
 // prices advance locally, without another price-source read.
 export const refreshCurrentPriceView = async () => {
   if (!currentPrices) return;
-  const powerPayload = await getApiReadModel<SettingsUiPowerPayload>(SETTINGS_UI_POWER_PATH);
+  const powerPayload = await loadPricePanelPowerStatus();
   const liveSummary = resolveLiveSummarySignals(currentPrices.combinedPrices, currentPrices.priceTimeline, Date.now());
   const currentPriceLevel = liveSummary.priceText === null
-    ? null : liveStatusOrNull(powerPayload?.status)?.priceLevel ?? null;
+    ? null : currentPanelPriceLevel(currentPrices, powerPayload, Date.now());
   configState = { ...configState, liveSummary, currentPriceLevel };
   renderElectricityPrices();
 };

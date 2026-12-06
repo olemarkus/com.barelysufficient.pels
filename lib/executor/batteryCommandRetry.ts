@@ -1,3 +1,7 @@
+import type { HomeBatteryPowerObservation } from '../../packages/contracts/src/types';
+import { storageSetpointToleranceW } from '../planContract/storageDecision';
+import type { BatteryCommandKeepAlive } from '../ports/batteryControlOwner';
+
 /** The retry state of a battery setpoint whose write failed. */
 export type FailedSendRetry = {
   /**
@@ -51,3 +55,27 @@ export const afterFailedSend = (retry: FailedSendRetry, nowMs: number): FailedSe
     landed: retry.landed,
   };
 };
+
+/** When a setpoint sent at `nowMs` is next due again, or after `afterMs` when its re-send failed. */
+export const nextKeepAliveAtMs = (keepAlive: BatteryCommandKeepAlive, nowMs: number, afterMs?: number): number => (
+  keepAlive.kind === 'resend'
+    ? nowMs + Math.min(afterMs ?? keepAlive.everyMs, keepAlive.everyMs)
+    : Number.POSITIVE_INFINITY
+);
+
+/** The signed power observed when a battery was sent this setpoint. */
+export type SentBatterySetpoint = {
+  issuedAtMs: number;
+  startSignedW: number;
+  setpointW: number;
+  stepW: number;
+};
+
+export const hasSetpointProgress = (
+  record: SentBatterySetpoint,
+  power: HomeBatteryPowerObservation,
+): boolean => (
+  power.observedAtMs > record.issuedAtMs
+  && (power.signedW - record.startSignedW) * Math.sign(record.setpointW - record.startSignedW)
+    >= storageSetpointToleranceW(record.setpointW, record.stepW)
+);

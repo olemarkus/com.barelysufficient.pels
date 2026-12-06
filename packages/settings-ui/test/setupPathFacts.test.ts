@@ -300,6 +300,50 @@ describe('setup path facts', () => {
       return read?.steps.find((step) => step.id === 'devices');
     };
 
+    it('requires a dedicated battery price schedule before review and previews its actual decision', async () => {
+      const { facts, state } = await load();
+      const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
+      const { canStartFromPreview, previewStatuses } = await import('../src/ui/setupPreview.ts');
+      acceptOperatingMode({ mode: 'price_only', generation: 1 });
+      state.dryRun = true;
+      state.devicesLoaded = true;
+      state.latestDevices = [battery] as typeof state.latestDevices;
+      state.batteryControl = { status: 'resolved', devices: {} };
+      const now = Date.now();
+      facts.publishSetupPrices({ ...NO_PRICE_USE, currentPriceEndsAtMs: now + 900_000 });
+      const metered = { ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, enabled: true };
+      facts.publishSetupBatteryPlans({ battery: metered });
+      expect(facts.readSetupReview()?.steps[2].status).toBe('next');
+      const config = { ...metered, enabled: false, priceOnly: { trade: { maximumOutputKW: 2 } } };
+      facts.publishSetupBatteryPlans({ battery: config });
+      expect(facts.readSetupReview()?.steps[2].status).toBe('done');
+      const plan = { generatedAtMs: now, meta: { operatingMode: 'price_only', generation: 1, powerIsMeasured: false },
+        devices: [] } as const;
+      const prices = { priceTimeline: { state: 'ready', priceUnit: 'SEK', hasExportPrice: false,
+        lines: { average: 1, cheapAtOrBelow: 0.7, expensiveFrom: 1.3 },
+        periods: [{ startsAt: new Date(now - 1_000).toISOString(), durationMinutes: 15, level: 'cheap', importPrice: 0.2 }] } };
+      const base = { plan, prices, batteries: new Map() } as unknown as import('../src/ui/setupPreview.ts').SetupPreview;
+      expect(canStartFromPreview(base)).toBe(false);
+      const read = { config, authority: 'schedule', status: 'price_only' as const, schedule: { canCharge: true,
+        canTrade: true, followsHome: false, state: 'charging_for_trade' as const } };
+      const preview = { ...base, batteries: new Map([['battery', read]]) };
+      expect(canStartFromPreview(preview)).toBe(true);
+      expect(previewStatuses(preview).get('battery')).toContain('higher-priced period');
+      const later = { ...read, schedule: { ...read.schedule, state: 'holding' as const } };
+      expect(canStartFromPreview({ ...base, batteries: new Map([['battery', later]]) })).toBe(true);
+      const waiting = { ...read, schedule: { ...read.schedule, state: 'waiting_for_prices' as const } };
+      expect(canStartFromPreview({ ...base, batteries: new Map([['battery', waiting]]) })).toBe(false);
+      facts.publishSetupBatteryPlans({ battery: { ...config, priceOnly: {
+        chargeTarget: { percent: 80, readyBy: { kind: 'once', atMs: now - 1 } },
+      } } });
+      expect(facts.readSetupReview()?.steps[2].status).toBe('next');
+      facts.publishSetupBatteryPlans({ battery: { ...config, priceOnly: {
+        chargeTarget: { percent: 80, readyBy: { kind: 'daily', localTime: '07:00' } },
+      } } });
+      expect(facts.readSetupReview()?.steps[2].status).toBe('done');
+      expect(canStartFromPreview(preview)).toBe(false);
+    });
+
     it('waits for saved battery plans before offering review and preserves an accepted read', async () => {
       const { facts, state } = await loadUnpublished();
       state.devicesLoaded = true;
@@ -569,5 +613,25 @@ describe('setup path facts', () => {
       state.activePanel = 'overview';
       expect(facts.isNoReadingsCarriedBySetupPath(false)).toBe(false);
     });
+  });
+});
+
+describe('setup for controls using electricity prices', () => {
+  it('opens on prices before any meter reads, then requires a device job before activation', async () => {
+    const { facts, state } = await loadUnpublished();
+    const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
+    acceptOperatingMode({ mode: 'price_only', generation: 1 });
+    state.dryRun = true;
+    state.devicesLoaded = true;
+    facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true,
+      status: { state: 'open', summary: 'Choose a price source.' } });
+    expect(facts.readSetupReview()?.steps.map(({ id, status }) => [id, status]))
+      .toEqual([['prices', 'next'], ['devices', 'later'], ['goals', 'later']]);
+    facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, currentPriceEndsAtMs: Date.now() + 900_000 });
+    state.latestDevices = [{ id: 'heater', targets: [{ id: 'target_temperature', value: 20 }] }] as typeof state.latestDevices;
+    state.managedMap = { heater: true };
+    expect(facts.readSetupReview()?.steps.find(({ status }) => status === 'next')?.id).toBe('goals');
+    facts.publishSetupPrices({ ...NO_PRICE_USE, currentPriceEndsAtMs: Date.now() - 1 });
+    expect(facts.readSetupReview()?.steps[0]).toMatchObject({ id: 'prices', status: 'next' });
   });
 });

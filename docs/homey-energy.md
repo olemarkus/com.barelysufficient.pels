@@ -11,6 +11,8 @@ Homey Energy is the energy foundation PELS builds on: whole-home power, dynamic 
 
 If you want a quick overview of how Homey Energy works, see [Homey Energy management](https://homey.app/en-us/wiki/homey-energy-management/) and [Understanding the Homey Energy tab](https://support.homey.app/hc/en-us/articles/19383696079132-Understanding-the-Homey-Energy-tab).
 
+To schedule devices for cheaper electricity, Homey Energy prices and a compatible device are enough. Choose **Start with electricity prices** during [setup](/getting-started). Add a whole-home meter when you want power limits or whole-home usage.
+
 ## What does PELS add?
 
 If you are already using Homey Energy, here is what PELS gives you on top:

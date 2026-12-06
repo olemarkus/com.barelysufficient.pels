@@ -7,7 +7,7 @@ description: Use PELS Smart tasks to charge, heat, or prepare a managed device b
 
 Smart tasks tell PELS that one device should reach a target by a ready-by time.
 
-PELS plans the cheapest available times before the ready-by time, using the device priority, daily budget, power-limit control, and house power limits already configured. The plan shows when the device should run and whether PELS expects it to reach the goal in time.
+PELS plans the cheapest available times before the ready-by time. With price-only home control it uses electricity prices and the device’s own readings. With a whole-home meter it can also account for the daily budget and house power limits. The plan shows when the device should run and whether PELS expects it to reach the goal in time.
 
 ## What Smart Tasks Are For
 

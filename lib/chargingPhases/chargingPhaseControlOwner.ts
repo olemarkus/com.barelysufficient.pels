@@ -495,7 +495,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
 
   private shouldDeferOptOutRelease(device: ChargingPhaseDevice, originalForceSingle: boolean): boolean {
     const id = device.deviceId;
-    return (!device.managed || this.source.isSimulation())
+    return (!device.managed || !device.controlEnabled || this.source.isSimulation())
       && this.policyAvailable && this.policy[id] !== undefined
       && !this.recovering.has(id) && !this.failed.has(id) && !this.pending.has(id) && !this.preparing.has(id)
       && !originalForceSingle && device.forceSinglePhase && device.connected && device.currentLimitA > 0;

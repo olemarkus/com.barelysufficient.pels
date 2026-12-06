@@ -9,6 +9,7 @@ import {
 import { getSetting } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { getPricesReadModel } from './prices.ts';
+import { currentPricePeriod } from './livePriceSignals.ts';
 import { resolvePriceSetupStatus } from './priceSetupStatus.ts';
 import { publishSetupPrices, publishSetupPricesUnavailable } from './setupPathFacts.ts';
 
@@ -35,8 +36,11 @@ export const loadSetupPrices = async (): Promise<void> => {
       publishSetupPricesUnavailable();
       return;
     }
+    const period = currentPricePeriod(payload.priceTimeline, Date.now());
     publishSetupPrices({
+      currentPriceEndsAtMs: period && Date.parse(period.startsAt) + period.durationMinutes * 60_000,
       respondToPrices: optimization.setup.enabled,
+      budgetEnabled: readDailyBudgetEnabledSetting(budgetEnabled),
       budgetShapesByPrice: readDailyBudgetEnabledSetting(budgetEnabled)
         && readDailyBudgetPriceShapingSetting(priceShaping),
       status,

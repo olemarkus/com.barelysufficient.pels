@@ -1,3 +1,4 @@
+import { PriceTradeLedger } from './priceTradeLedger';
 /**
  * The Main home's home-battery control owner (port:
  * `lib/ports/batteryControlOwner.ts`): claim admission, the durable claim
@@ -112,7 +113,7 @@ import type {
   BatteryClaimAdmission, BatteryClaimRefusal,
   BatteryControlOwner, BatteryControlDeviceReads, BatteryControlRead,
   BatteryHandBackOutcome, BatteryKeyRemovalOutcome,
-  BatteryLeverRead, BatterySetpointOutcome, BatterySetpointWrite,
+  BatteryLeverRead, BatteryOwnershipScope, BatterySetpointOutcome, BatterySetpointWrite,
   StorageReleaseReason,
 } from '../ports/batteryControlOwner';
 import type { SettingsPort } from '../ports/homeyRuntime';
@@ -163,13 +164,8 @@ type RecordableClaim = {
 type CurrentClaimRecord = Exclude<BatteryClaimRecord, { kind: 'legacy_app_actions' }>;
 type ClaimCheck = { kind: 'recorded'; record: CurrentClaimRecord } | RecordableClaim;
 
-/** Main-home authority used to decide if a restored claim can wait for a plan. */
-export type BatteryOwnershipScope = {
-  readMembership(deviceId: string): 'main' | 'other' | 'unsettled';
-  isPowerLimitEnabled(deviceId: string): boolean;
-};
-
 export class HomeBatteryControlOwner implements BatteryControlOwner {
+  readonly priceTrade: PriceTradeLedger;
   private readonly store: BatteryClaimStore;
   private readonly legacyRecovery: LegacyBatteryRecovery;
   /** Records still owed a hand-back that is not running right now. */
@@ -214,6 +210,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
     private readonly isActuationFenced: () => boolean,
     private readonly isCapacityDryRun: () => boolean,
   ) {
+    this.priceTrade = new PriceTradeLedger(settings);
     this.store = new BatteryClaimStore(settings, (deviceId) => this.pending.markBootRecovery(deviceId));
     this.legacyRecovery = new LegacyBatteryRecovery(devices, managed, actuation, this.store);
     // Settle the map the owner starts from, so the first change to it is told
@@ -413,6 +410,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
         || (record !== undefined && this.claimWrites.readStanding(deviceId, record, battery, nowMs) === 'taken_over'),
       // A claim-less battery reports no claim: PELS's record is its claim.
       claimEngaged: battery.kind === 'setpoint' ? isClaimEngaged(battery) : claimHeld,
+      ...(battery.forcedLeases ? { forcedLeases: battery.forcedLeases } : {}),
       keepAliveFor: battery.keepAliveFor, pacing: battery.pacing,
       response: toLeverResponse(battery), ...toGridChargeFacts(battery, record),
       // Main's write fence is a moment (a superseded apply, a teardown), not a

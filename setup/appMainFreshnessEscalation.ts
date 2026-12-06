@@ -1,3 +1,4 @@
+import { usesHouseholdMeter } from '../lib/app/mainControlMode';
 import { MeterSilenceEscalation } from '../lib/power/meterSilenceEscalation';
 import { MeterSilenceNotice } from '../lib/power/meterSilenceNotice';
 import { readConfiguredPowerSource } from './powerSourceSettings';
@@ -28,7 +29,7 @@ export function installMainFreshnessEscalation(
     rebuild: () => requirePlanService(ctx).rebuildPlanFromCache('freshness_heartbeat'),
     meterSilence: ctx.meterSilenceMonitor,
     isTornDown,
-    isMeterSampled: () => true,
+    isMeterSampled: () => usesHouseholdMeter(ctx.homey.settings),
     isSnapshotWarm: () => requireDeviceManager(ctx).hasWarmSnapshot(),
     isActuationFenced,
   }).start();
@@ -49,6 +50,6 @@ export function installMainMeterSilenceNotice(ctx: AppContext, isTornDown: () =>
     logger: () => ctx.getStructuredLogger('power'),
   });
   ctx.timers.registerInterval('mainMeterSilenceNotice', setInterval(() => {
-    if (!isTornDown()) void notice.check();
+    if (!isTornDown() && usesHouseholdMeter(ctx.homey.settings)) void notice.check();
   }, MAIN_METER_SILENCE_NOTICE_CHECK_MS));
 }

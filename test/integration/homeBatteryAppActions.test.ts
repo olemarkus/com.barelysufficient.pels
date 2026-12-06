@@ -137,6 +137,7 @@ describe('home battery app actions', () => {
     expect(transport.readBatteryControl('venus')).toEqual({
       kind: 'app_actions',
       target: MARSTEK_CONTROL.target,
+      forcedLeases: { charge: { quantumMs: 1000, maximumMs: 300_000 }, discharge: { quantumMs: 1000, maximumMs: 300_000 } },
       range: { minW: -2500, maxW: 2500, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
       keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' },
     });
@@ -160,6 +161,26 @@ describe('home battery app actions', () => {
       ['venus', { ownerUri: MARSTEK_APP, cardId: `${MARSTEK_APP}:marstek_auto_mode`, args: { device: { id: 'venus' } } }],
     ]);
   });
+
+  it.each([
+    { id: 'venus', device: buildMarstekConnectorBatteryDevice({ id: 'venus' }), cards: MARSTEK_CARDS,
+      control: MARSTEK_CONTROL, countdown: 'seconds', expected: 97, quantum: 1000 },
+    { id: 'luna', device: buildHuaweiLuna2000Device({ id: 'luna', maxChargePowerW: 5000, maxDischargePowerW: 4000 }),
+      cards: HUAWEI_CARDS, control: HUAWEI_CONTROL, countdown: 'duration', expected: 1, quantum: 60_000 },
+  ])('limits both forced directions on $id to the live price window at the public action',
+    async ({ id, device, cards, control, countdown, expected, quantum }) => {
+      const { transport, runs } = await setup([device], cards);
+      const now = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(now);
+      for (const watts of [1000, -1000]) {
+        const receipt = await transport.requestStoragePower({ kind: 'storage_power', deviceId: id, control, setpointW: watts,
+          validUntilMs: now + 99_000 });
+        expect(receipt).toEqual({ kind: 'written', setpointW: watts, leaseEndsAtMs: now + expected * quantum });
+        await expect(transport.requestStoragePower({ kind: 'storage_power', deviceId: id, control, setpointW: watts,
+          validUntilMs: now + quantum })).rejects.toThrow('window ended');
+      }
+      expect(runs().map(([, action]) => action.args[countdown])).toEqual([expected, expected]);
+    });
 
   it('only watches a battery whose app actions need a Homey API key none is saved for', async () => {
     mockHomeyInstance.settings.unset(HOMEY_FLOW_API_KEY);
@@ -778,6 +799,7 @@ describe('home battery app actions', () => {
     expect(transport.readBatteryControl('luna')).toEqual({
       kind: 'app_actions',
       target: HUAWEI_CONTROL.target,
+      forcedLeases: { charge: { quantumMs: 60_000, maximumMs: 600_000 }, discharge: { quantumMs: 60_000, maximumMs: 600_000 } },
       range: { minW: -4000, maxW: 5000, stepW: 100, excludeMinW: 0, excludeMaxW: 0 },
       keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' },
     });

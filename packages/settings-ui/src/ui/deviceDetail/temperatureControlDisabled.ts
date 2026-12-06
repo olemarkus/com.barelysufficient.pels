@@ -1,3 +1,4 @@
+import { isPriceOnlyDevice } from '../operatingMode.ts';
 import { notifySetupPathChange } from '../setupPathFacts.ts';
 import { manualTemperaturePowerHint } from './temperaturePolicy.ts';
 import { confirmTemperatureControlChange, turnsOffTemperatureAdjustments } from './temperatureControlConfirmation.ts';
@@ -36,6 +37,13 @@ const HINTS: Record<TemperatureControlMode, string> = {
     + 'Normal control resumes when the price level or mode changes, or a Smart task is set.',
 };
 
+const temperatureHint = (deviceId: string, selected: TemperatureControlMode): string => {
+  if (isPriceOnlyDevice(deviceId) && selected === 'mode') {
+    return 'PELS adjusts the mode target for prices. If the temperature changes elsewhere, it returns to this target.';
+  }
+  return HINTS[selected];
+};
+
 const syncPowerHint = (device: SettingsUiDeviceDetailItem, selected: TemperatureControlMode): void => {
   if (!powerHintEl) return;
   powerHintEl.hidden = selected === 'mode';
@@ -56,7 +64,7 @@ export const syncTemperatureControlDisabledRow = (device: SettingsUiDeviceDetail
     selectEl.querySelector(`[value="${value}"]`)?.toggleAttribute('disabled', hasTask && selected !== value);
   }
   syncPowerHint(device, selected);
-  if (hintEl) hintEl.textContent = HINTS[selected];
+  if (hintEl) hintEl.textContent = temperatureHint(id, selected);
   if (smartTaskHintEl) smartTaskHintEl.hidden = !hasTask || selected === 'external';
 };
 

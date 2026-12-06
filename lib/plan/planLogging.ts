@@ -73,8 +73,8 @@ export type PlanCapacityStateSummaryInput = Pick<DevicePlan, 'devices'> & {
 export function buildPublishedPlanCapacityStateSummary(
   published: PublishedPlan | null,
 ): PlanCapacityStateSummary | null {
-  if (published === null) return null;
-  return buildPlanCapacityStateSummary(published.plan, {
+  if (published === null || published.plan.meta.operatingMode === 'price_only') return null;
+  return buildPlanCapacityStateSummary({ devices: published.plan.devices, meta: published.plan.meta }, {
     summarySource: 'plan_snapshot',
     summarySourceAtMs: published.publishedAtMs,
   });
@@ -441,7 +441,7 @@ export function buildPlanDebugSummaryEvent(plan: DevicePlan): PlanDebugSummaryEv
     softLimitKw: roundPlanDebugNumber(plan.meta.softLimitKw),
     capacitySoftLimitKw: roundPlanDebugNumber(plan.meta.capacitySoftLimitKw),
     dailySoftLimitKw: roundPlanDebugNumber(plan.meta.dailySoftLimitKw),
-    softLimitSource: plan.meta.softLimitSource,
+    softLimitSource: plan.meta.softLimitSource ?? null,
     headroomKw: plan.meta.powerIsMeasured ? roundPlanDebugNumber(plan.meta.headroomKw) : null,
     phase: summarizePhaseState(plan),
     restoreBlockedCount: categories.restoreBlockedCount,

@@ -13,20 +13,22 @@ const describeSelection = (selection: MainMeterSelection, inventory: HomeyDevice
 );
 
 export const reportMainPowerSource = (
+  mode: import('../../packages/contracts/src/homeOperatingMode').HomeOperatingMode | null,
   choice: PowerSourceChoiceRead,
   readMeterSelection: () => MainMeterSelection,
   inventory: HomeyDeviceInventoryRead,
 ): SupportReportSection => {
+  const main = { scope: 'main', operatingMode: mode ?? 'unavailable' };
   if (choice.state === 'suspect') {
-    return { title, values: { scope: 'main', selection: 'unavailable', reason: choice.reason } };
+    return { title, values: { ...main, selection: 'unavailable', reason: choice.reason } };
   }
   if (choice.state === 'unset') {
-    return { title, values: { scope: 'main', selection: 'unset', source: DEFAULT_POWER_SOURCE } };
+    return { title, values: { ...main, selection: 'unset', source: DEFAULT_POWER_SOURCE } };
   }
   return {
     title,
     values: {
-      scope: 'main',
+      ...main,
       selection: 'chosen',
       source: choice.value,
       ...(choice.value === 'homey_energy' ? { meter: describeSelection(readMeterSelection(), inventory) } : {}),

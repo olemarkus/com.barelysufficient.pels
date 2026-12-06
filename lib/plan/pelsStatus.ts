@@ -8,7 +8,7 @@ import {
 } from '../../packages/shared-domain/src/hourEnergyProjection';
 import type { SoftLimitSource } from '../../packages/contracts/src/settingsUi/plan';
 import type { PelsLimitReason } from '../../packages/contracts/src/settingsUi/power';
-import type { DevicePlan, PlanMeta } from './planTypes';
+import type { DevicePlan, MeteredPlanMeta, PlanMeta } from './planTypes';
 import { NEUTRAL_STARTUP_HOLD_REASON } from './restore/devices';
 
 /**
@@ -20,6 +20,7 @@ import { NEUTRAL_STARTUP_HOLD_REASON } from './restore/devices';
  * not these field names, are what a dashboard or a Flow sees.
  */
 export type PelsStatus = {
+  operatingMode?: 'price_only';
   /**
    * JSON-omitted when the plan behind this status had no measurement
    * (`powerKnown: false`): the blob carries no headroom then rather than a
@@ -37,7 +38,7 @@ export type PelsStatus = {
    * `pels_hourly_limit_kw` (which mirrors this field) and `pels_headroom`.
    */
   powerLimitKw: number | null;
-  hourlyUsageKwh: number;
+  hourlyUsageKwh?: number;
   dailyBudgetRemainingKwh?: number;
   dailyBudgetExceeded?: boolean;
   limitReason?: PelsLimitReason;
@@ -73,7 +74,7 @@ export type PelsStatus = {
    * a stamped sample. (Old persisted blobs may carry `null`; readers of the
    * PERSISTED shape classify that at their own adapter.)
    */
-  lastPowerUpdate: number;
+  lastPowerUpdate: number | null;
   /**
    * The dry-run the writing home gates on, and it is effective for every home:
    * the owner's persisted intent OR a home-wide fence that holds for the whole
@@ -100,7 +101,7 @@ export function buildPelsStatus(
    * reason the status had to read the (uncached) price store to build at all.
    */
   priceLevel: PriceLevel,
-  lastPowerUpdate: number,
+  lastPowerUpdate: number | null,
   /**
    * The dry-run this home gates on — `getCapacityDryRun()`, which folds the
    * boot-window readiness fence into the persisted flag for EVERY home, so a
@@ -113,7 +114,13 @@ export function buildPelsStatus(
   dryRunEffective: boolean,
 ): PelsStatus {
   const summary = summarizePlanForStatus(plan);
-  const limitReason = resolveLimitReason(plan, summary);
+  if (plan.meta.operatingMode === 'price_only') {
+    return { operatingMode: 'price_only', powerKnown: false, powerNowKw: null,
+      powerLimitKw: null, shortfallBudgetThresholdKw: null,
+      devicesOn: summary.devicesOn, devicesOff: summary.devicesOff,
+      dryRunEffective, priceLevel, lastPowerUpdate: null };
+  }
+  const limitReason = resolveLimitReason(plan.meta, summary);
   return {
     ...resolveMeasuredStatusFields(plan.meta),
     powerLimitKw: plan.meta.softLimitKw,
@@ -348,7 +355,7 @@ function isCapacityLimitHolding(
   hasUnattributedShedDevices: boolean,
   headroomNegative: boolean,
 ): boolean {
-  if (meta.capacitySoftLimitKw === null) return false;
+  if (meta.operatingMode === 'price_only' || meta.capacitySoftLimitKw === null) return false;
   const sourceActive = isCapacitySourceActive(meta.softLimitSource);
   return Boolean(meta.hourlyBudgetExhausted)
     || isPaceLimitHolding(summary.hasHourlyReason, sourceActive, hasUnattributedShedDevices, headroomNegative)
@@ -357,8 +364,7 @@ function isCapacityLimitHolding(
     || (headroomNegative && meta.softLimitSource === null);
 }
 
-function resolveLimitReason(plan: DevicePlan, summary: PlanStatusSummary): PelsLimitReason {
-  const { meta } = plan;
+function resolveLimitReason(meta: MeteredPlanMeta, summary: PlanStatusSummary): PelsLimitReason {
   // Both claims require a MEASUREMENT this cycle: `headroomKw` exists only on
   // the measured meta, so the narrowing is also what makes it readable.
   const unattributedShed = meta.powerIsMeasured && summary.hasUnattributedShedDevices;

@@ -177,6 +177,7 @@ export type NorwayPriceSetup = {
 
 /** Which prices PELS is running on, and which of them the owner actually chose. */
 export type PriceSetup = {
+  readonly unavailableReason?: 'monthly_usage_required';
   readonly source: ResolvedPriceScheme;
   readonly norway: NorwayPriceSetup;
 };

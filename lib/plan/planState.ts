@@ -563,6 +563,8 @@ export class PlanEngineState {
 
   // Per-device: the plan's hold on a home battery — see
   // `StorageLeverState`. In-memory like its siblings.
+  priceOnlyBatteryIds: ReadonlySet<string> = new Set();
+  rememberPriceOnlyBatteries(ids: string[]): void { this.priceOnlyBatteryIds = new Set(ids); }
   storageLeverByDevice: Readonly<Record<string, StorageLeverState>> = {};
 
   steppedRestoreRejectedByDevice: Record<string, {

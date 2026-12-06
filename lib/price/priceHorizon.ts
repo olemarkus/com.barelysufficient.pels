@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { PriceHorizonEntry, MeteredPricePeriod } from '../../packages/planner-types/src/priceHorizon';
 import type { SettingsUiTaskPricePeriod } from '../../packages/contracts/src/settingsUi/prices';
 import { resolvePlanningPrice } from './budgetPrice';
@@ -12,6 +13,7 @@ export const buildPriceHorizonFromPeriods = (
   periods: ReadonlyArray<Readonly<CombinedPricePeriod>>,
   startMs: number,
   endMs: number,
+  basis: 'planning' | 'import' = 'planning',
 ): PriceHorizonEntry[] => periods.flatMap((period) => {
   const periodStartMs = Date.parse(period.startsAt);
   const periodEndMs = periodStartMs + period.durationMinutes * MINUTE_MS;
@@ -19,7 +21,7 @@ export const buildPriceHorizonFromPeriods = (
   return [{
     startMs: periodStartMs,
     endMs: periodEndMs,
-    price: resolvePlanningPrice(period.budgetPrice, period.totalPrice),
+    price: basis === 'import' ? period.totalPrice : resolvePlanningPrice(period.budgetPrice, period.totalPrice),
     moneyPrice: period.totalPrice,
   }];
 });
@@ -94,3 +96,15 @@ export const buildTaskPricePeriodsForUi = (
     isExpensive: period.level === 'expensive',
   };
 });
+
+const revisions = new WeakMap<ReadonlyArray<Readonly<CombinedPricePeriod>>, string>();
+
+export function nativeTaskPriceRevision(periods: ReadonlyArray<Readonly<CombinedPricePeriod>>): string {
+  const cached = revisions.get(periods);
+  if (cached !== undefined) return cached;
+  const revision = createHash('sha256').update(JSON.stringify(
+    periods.map(period => [period.startsAt, period.durationMinutes, period.totalPrice]),
+  )).digest('hex');
+  revisions.set(periods, revision);
+  return revision;
+}

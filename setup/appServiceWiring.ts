@@ -554,7 +554,7 @@ export class AppServiceWiring {
    * area makes with its prepared-sample fence.
    */
   private isMainActuationFenced(): boolean {
-    return this.isMainHomeWideFenced()
+    return this.isMainHomeWideFenced() || this.deps.powerTrackerHelpers.isOperatingModeDecisionSuperseded()
       || this.deps.mainPowerSamplePipeline.preparedReconcileFence.isSuperseded();
   }
 

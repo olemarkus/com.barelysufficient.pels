@@ -79,6 +79,7 @@
  * this lane writes them through the owner's port and reads them back through
  * `readControl`, so the planner input and this lane read one answer.
  */
+import { BatteryPriceDispatch } from './batteryPriceDispatch';
 import type { Actuator } from '../actuator/deviceActuator';
 import { getDebugEmitter, getLogger } from '../logging/logger';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../ports/controlCommandConfirmation';
@@ -97,7 +98,10 @@ import {
   type StorageReleaseIntent,
 } from '../planContract/storageDecision';
 import { normalizeError } from '../utils/errorUtils';
-import { afterFailedSend, isKeepAlive, NO_FAILED_SEND, sendRetry, type FailedSendRetry } from './batteryCommandRetry';
+import {
+  afterFailedSend, hasSetpointProgress, isKeepAlive, nextKeepAliveAtMs, NO_FAILED_SEND, sendRetry,
+  type FailedSendRetry, type SentBatterySetpoint,
+} from './batteryCommandRetry';
 
 const logger = getLogger('executor/battery');
 const emitBatteryDebug = getDebugEmitter('executor/battery', 'plan');
@@ -156,10 +160,7 @@ type SignCheckPhase = Extract<CommandPhase, { kind: 'sign_check' }>;
 const DONE: CommandPhase = { kind: 'done' };
 
 /** One setpoint the lane sent and what it has shown so far. */
-type StorageCommandRecord = FailedSendRetry & {
-  setpointW: number;
-  stepW: number;
-  issuedAtMs: number;
+type StorageCommandRecord = FailedSendRetry & SentBatterySetpoint & {
   /**
    * When this setpoint is next due to be sent again (`keepAliveFor` it is `resend`): an
    * interval after its last send, or `KEEP_ALIVE_RETRY_MS` after a re-send
@@ -168,8 +169,6 @@ type StorageCommandRecord = FailedSendRetry & {
   keepAliveDueAtMs: number;
   /** First unanswered send: replacement decisions cannot postpone failure forever. */
   unansweredSinceMs: number;
-  /** The battery's own signed power when the setpoint went out, W. */
-  startSignedW: number;
   /** The decided setpoint pacing last held back behind this one, already logged; null when none was. */
   heldSetpointW: number | null;
   phase: CommandPhase;
@@ -247,25 +246,13 @@ const isHeldByPacing = (
   && nowMs - record.issuedAtMs < control.pacing.importRaisingIntervalMs
 );
 
-/** When a setpoint sent at `nowMs` is next due again, or after `afterMs` when its re-send failed. */
-const nextKeepAliveAtMs = (keepAlive: BatteryCommandKeepAlive, nowMs: number, afterMs?: number): number => (
-  keepAlive.kind === 'resend'
-    ? nowMs + Math.min(afterMs ?? keepAlive.everyMs, keepAlive.everyMs)
-    : Number.POSITIVE_INFINITY
-);
-
-const hasSetpointProgress = (record: StorageCommandRecord, power: HomeBatteryPowerObservation): boolean => (
-  power.observedAtMs > record.issuedAtMs
-  && (power.signedW - record.startSignedW) * Math.sign(record.setpointW - record.startSignedW)
-    >= storageSetpointToleranceW(record.setpointW, record.stepW)
-);
-
 const resolveSignSample = (batteryDeltaW: number, meterDeltaW: number): SignSample => {
   if (Math.abs(meterDeltaW) < Math.abs(batteryDeltaW) * SIGN_CHECK_MIN_METER_SHARE) return 'none';
   return Math.sign(meterDeltaW) === Math.sign(batteryDeltaW) ? 'agrees' : 'inverted';
 };
 
 export class BatteryExecutor {
+  private readonly priceDispatch: BatteryPriceDispatch;
   private readonly commands = new Map<string, StorageCommandRecord>();
   private readonly signEvidence = new Map<string, SignEvidence>();
 
@@ -288,7 +275,7 @@ export class BatteryExecutor {
     private readonly getPowerTracker: () => PowerTrackerState,
     private readonly loadActuations: LoadActuationHistory,
     private readonly recordRestore: (deviceId: string, name: string, nowMs: number) => void,
-  ) {}
+  ) { this.priceDispatch = new BatteryPriceDispatch(owner, devices); }
 
   /** The battery's own signed power, from the observer's record. */
   private readBatteryPower(deviceId: string): HomeBatteryPowerObservation | undefined {
@@ -436,16 +423,19 @@ export class BatteryExecutor {
         const baseline = this.readBatteryPower(device.id);
         if (baseline === undefined) return 'skipped';
         const sentAtMs = Date.now();
-        const commandKeepAlive = control.keepAliveFor(decision.setpointW);
-        if (keepAlive) this.recordKeepAlive(device.id, nextKeepAliveAtMs(commandKeepAlive, sentAtMs));
-        else this.recordSent(device.id, decision, baseline, sentAtMs, commandKeepAlive);
-        const sent = await this.actuator.apply({
+        const grant = this.priceDispatch.reserve(device.id, decision, control, this.commands.get(device.id), sentAtMs);
+        if (!grant) return 'skipped';
+        if (keepAlive) this.recordKeepAlive(device.id, nextKeepAliveAtMs(grant.keepAlive, sentAtMs));
+        else this.recordSent(device.id, decision, baseline, sentAtMs, grant.keepAlive);
+        const sent = await this.priceDispatch.run(device.id, decision, () => this.actuator.apply({
           kind: 'storage_power', deviceId: device.id, setpointW: decision.setpointW, control: controlBinding,
-        });
+          ...(grant.validUntilMs === undefined ? {} : { validUntilMs: grant.validUntilMs }),
+        }));
         if (!sent.requested && sent.reason === 'claim_rejected') {
           return { kind: sent.reason, errorMessage: sent.errorMessage };
         }
         if (!sent.requested || sent.kind !== 'storage_power') return 'skipped';
+        this.priceDispatch.acknowledge(device.id, decision, sent.leaseEndsAtMs);
         const record = this.commands.get(device.id);
         if (record) this.commands.set(device.id, { ...record, setpointW: sent.requestedSetpointW, ...NO_FAILED_SEND });
         return sent.requestedSetpointW;

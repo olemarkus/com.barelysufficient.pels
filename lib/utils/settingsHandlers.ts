@@ -1,3 +1,4 @@
+import { CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
 import { EV_SMART_TASK_SETTINGS } from '../../packages/shared-domain/src/settings/evSmartTaskSettings';
 import type { HomeyRuntime } from '../ports/homeyRuntime';
 import { CHARGING_PHASE_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/chargingPhases';
@@ -57,6 +58,7 @@ import {
   HOMEY_ENERGY_METER_DEVICE_ID,
   parseHomeScopedSettingsKey,
   POWER_SOURCE,
+  MAIN_POWER_CONTROL_MODE,
   PRICE_OPTIMIZATION_ENABLED,
   PRICE_OPTIMIZATION_SETTINGS,
   POWERHOUR_DEVICE_ID,
@@ -105,7 +107,7 @@ export type SettingsHandlerDeps = {
    * `settings` trigger — this module keeps its own vocabulary and stays off the
    * planner's.
    */
-  rebuildPlanFromCache: (settingsSource: string) => Promise<void>;
+  rebuildPlanFromCache: (settingsSource: string, scope?: 'price_only') => Promise<void>;
   refreshTargetDevicesSnapshot: () => Promise<void>;
   getCapacitySettings: () => CapacitySettings;
   dailyBudget: BudgetSettingsReactions;
@@ -431,10 +433,14 @@ function buildCapacitySettingsHandlers(deps: SettingsHandlerDeps): SettingsHandl
       // This is the battery's Managed toggle. The owner applies it first: it
       // hands back a battery the owner turned off, and drops the takeover
       // record of one turned back on. The re-parse then stamps the battery's
-      // new Managed state on the snapshot, which the next meter-driven plan
-      // reads; there is no rebuild here.
+      // new Managed state on the snapshot. Price control decides now and
+      // metered control reads it on the next meter-driven decision.
       deps.applyBatteryControlSettings();
       await refreshSnapshotWithLog(deps, 'battery_control_devices_change');
+      await deps.rebuildPlanFromCache(BATTERY_CONTROL_DEVICES, 'price_only');
+    },
+    [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: async () => {
+      await deps.rebuildPlanFromCache(CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY, 'price_only');
     },
     [DEVICE_START_POLICIES]: async () => {
       // Reload FIRST: the policy map reaches the planner through the capacity
@@ -579,6 +585,10 @@ function buildPriceSettingsHandlers(deps: SettingsHandlerDeps): SettingsHandlerM
       // The plan reads the current price settings when resolving setpoints.
       // Apply the edit immediately, including homes with infrequent Flow meter readings.
       await rebuildPlanFromSettings(deps, PRICE_OPTIMIZATION_SETTINGS);
+    },
+    [MAIN_POWER_CONTROL_MODE]: async () => {
+      deps.priceService.updateCombinedPrices();
+      await rebuildPlanFromSettings(deps, MAIN_POWER_CONTROL_MODE);
     },
     [POWER_SOURCE]: async () => handlePowerSourceChange(deps),
     [HOMEY_ENERGY_METER_DEVICE_ID]: async () => handleHomeyEnergyMeterChange(deps),

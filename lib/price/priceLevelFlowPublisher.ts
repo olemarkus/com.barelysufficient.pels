@@ -19,6 +19,7 @@ export class PriceLevelFlowPublisher {
   constructor(
     private readonly flow: Pick<FlowPort, 'getTriggerCard'>,
     private readonly readSchedule: (nowMs: number) => PriceLevelSchedule,
+    private readonly onPricePeriod?: () => void,
   ) {}
 
   start(): void {
@@ -33,10 +34,10 @@ export class PriceLevelFlowPublisher {
   }
 
   onMeterDrivenRebuild(): void {
-    if (this.usesLiveMeter) this.update();
+    if (this.usesLiveMeter) this.update(false);
   }
 
-  update(): void {
+  update(notifyPeriod = true): void {
     if (!this.started) return;
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -47,6 +48,7 @@ export class PriceLevelFlowPublisher {
         const delayMs = Math.max(MINIMUM_BOUNDARY_DELAY_MS, nextBoundaryMs - Date.now());
         this.arm(Math.min(delayMs, MAX_TIMEOUT_DELAY_MS));
       }
+      if (notifyPeriod) this.onPricePeriod?.();
       if (level === this.lastLevel) return;
       this.lastLevel = level;
       void this.publish(level);

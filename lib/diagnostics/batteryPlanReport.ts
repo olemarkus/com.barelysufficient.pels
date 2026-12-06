@@ -29,6 +29,7 @@ export function reportBatteryPlan(read: ContinuousBatteryPlanRead, capturedAtMs:
     config: read.config,
     ...(read.exportUnsupported === true ? { exportUnsupported: true as const } : {}),
   };
+  if (read.status === 'price_only') return { ...base, reason: read.schedule.state };
   if (read.status === 'disabled') return base;
   if (read.status === 'waiting') return { ...base, reason: read.reason };
   const { periods } = read.plan;

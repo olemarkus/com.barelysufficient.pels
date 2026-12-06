@@ -77,7 +77,7 @@ lib/price/homeyEnergyPriceFetch.ts 2
 lib/price/homeyEnergyRefresh.ts 1
 lib/price/priceLowestFlowEvaluator.ts 2
 lib/price/priceMath.ts 1
-lib/price/priceService.ts 2
+lib/price/priceService.ts 1
 lib/price/priceServiceCombined.ts 1
 lib/price/priceServiceNorway.ts 4
 lib/price/priceServiceUtils.ts 1

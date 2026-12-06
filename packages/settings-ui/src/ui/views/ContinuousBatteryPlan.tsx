@@ -1,3 +1,4 @@
+import { PriceOnlyBatteryForm } from './PriceOnlyBatteryForm.tsx';
 import { useState } from 'preact/hooks';
 import type {
   BatteryEfficiencyMeasurement, ContinuousBatteryExportDecision, ContinuousBatteryPlanConfig, ContinuousBatteryPlanRead,
@@ -24,6 +25,7 @@ export type ContinuousBatteryPlanProps = {
   priceUnit: string | null;
   timeZone: string;
   blockedReason: string;
+  simulation?: boolean;
   busy: boolean;
   error: string;
   previewAvailable: boolean;
@@ -213,6 +215,7 @@ function BatteryLevelChart(props: BatteryLevelChartProps) {
 
 function BatteryPlanPreview(props: Pick<ContinuousBatteryPlanProps, 'read' | 'timeZone'>) {
   const { read, timeZone } = props;
+  if (read.status === 'price_only') return null;
   if (read.status === 'disabled') return <p class="field__hint">Continuous planning is off. PELS still uses the battery for power limits and solar sharing when its controls allow it.</p>;
   if (read.status === 'waiting') return <p class="field__hint" role="status">{WAITING_COPY[read.reason]}</p>;
   const windows = batteryPlanWindows(read.plan.periods);
@@ -287,6 +290,11 @@ function BatteryExportFields({ sell, exportCeiling, busy, update }: Pick<Draft, 
 }
 
 export function ContinuousBatteryPlanView(props: ContinuousBatteryPlanProps) {
+  if (props.read.status === 'price_only') return <PriceOnlyBatteryForm {...props} schedule={props.read.schedule} />;
+  return <MeteredBatteryPlanForm {...props} />;
+}
+
+function MeteredBatteryPlanForm(props: ContinuousBatteryPlanProps) {
   const [form, setForm] = useState(() => ({ savedConfig: props.config, draft: draftFrom(props.config), dirty: false }));
   // A config snapshot and its edits move together. An after-paint effect that
   // captured a clean form could otherwise overwrite an edit made just after
@@ -352,7 +360,7 @@ export function ContinuousBatteryPlanView(props: ContinuousBatteryPlanProps) {
     </details>}
     {config === null && <p class="field__hint field__hint--alert" role="alert">Enter capacity from 0.1 to 500 kWh, reserve from 0% to 95%, efficiency from 50% to 100%, and wear from 0 to 1000{showExportSettings && draft.sell ? `, and an export limit from ${EXPORT_CEILING_MIN_KW} to ${EXPORT_CEILING_MAX_KW} kW` : ''}.</p>}
     <div class="form__actions"><MdFilledButton disabled={!canSave || !dirty} onClick={async () => {
-      if (config && await props.onSave(config)) setForm(current => ({ ...current, draft: draftFrom(config), dirty: false }));
+      if (config && await props.onSave({ ...config, ...(props.config.priceOnly ? { priceOnly: props.config.priceOnly } : {}) })) setForm(current => ({ ...current, draft: draftFrom(config), dirty: false }));
     }}>{props.busy ? 'Saving…' : 'Save battery plan'}</MdFilledButton>
       <MdOutlinedButton disabled={props.busy} onClick={props.onRefresh}>Refresh plan</MdOutlinedButton>
     </div>

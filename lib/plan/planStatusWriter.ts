@@ -23,7 +23,8 @@ type PelsStatusComputation = {
 };
 
 const publishFactsChanged = (current: StatusPublishFacts, written: StatusPublishFacts): boolean => (
-  current.dryRunEffective !== written.dryRunEffective
+  current.priceOnlyLevel !== written.priceOnlyLevel
+  || current.dryRunEffective !== written.dryRunEffective
   || current.powerIsMeasured !== written.powerIsMeasured
   || current.capacityShortfall !== written.capacityShortfall
 );
@@ -61,16 +62,18 @@ export class PlanStatusWriter {
   update(plan: DevicePlan, changes?: StatusPlanChanges): number {
     const now = Date.now();
     const facts: StatusPublishFacts = {
+      ...(plan.meta.operatingMode === 'price_only' ? { priceOnlyLevel: this.deps.getCurrentHourPriceLevel() } : {}),
       dryRunEffective: this.deps.getCapacityDryRun(),
       powerIsMeasured: plan.meta.powerIsMeasured,
-      capacityShortfall: plan.meta.capacityShortfall,
+      capacityShortfall: plan.meta.capacityShortfall === true,
     };
     if (this.computationIsDeadWork(changes?.actionChanged === true, facts, now)) {
       incPerfCounter('plan_status_skipped_throttle_total');
       incPerfCounter('plan_status_compute_skipped_total');
       return 0;
     }
-    const computation = this.compute(plan, this.deps.getCurrentHourPriceLevel(), facts, changes);
+    const priceLevel = facts.priceOnlyLevel ?? this.deps.getCurrentHourPriceLevel();
+    const computation = this.compute(plan, priceLevel, facts, changes);
 
     return this.maybeWriteStatus(computation, changes?.actionChanged === true, facts, now);
   }
@@ -105,7 +108,8 @@ export class PlanStatusWriter {
     facts: StatusPublishFacts,
     changes?: StatusPlanChanges,
   ): PelsStatusComputation {
-    const lastPowerUpdate = normalizeLastPowerUpdate(this.deps.getLastPowerUpdate(), STATUS_POWER_BUCKET_MS);
+    const lastPowerUpdate = plan.meta.operatingMode === 'price_only' ? null
+      : normalizeLastPowerUpdate(this.deps.getLastPowerUpdate(), STATUS_POWER_BUCKET_MS);
     const inputKey = buildPelsStatusInputKey(changes, priceLevel, lastPowerUpdate, facts);
     const status = this.resolveStatusResult(inputKey, plan, priceLevel, lastPowerUpdate, facts.dryRunEffective);
 
@@ -119,7 +123,7 @@ export class PlanStatusWriter {
     inputKey: string,
     plan: DevicePlan,
     priceLevel: PriceLevel,
-    lastPowerUpdate: number,
+    lastPowerUpdate: number | null,
     dryRunEffective: boolean,
   ): PelsStatus {
     if (this.lastPelsStatusInputKey === inputKey && this.lastPelsStatusResult) {

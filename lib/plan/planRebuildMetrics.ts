@@ -32,7 +32,7 @@ export const buildPlanHeadroomLogFields = (
   plan: DevicePlan | null,
 ): Record<string, number | boolean | null> => {
   const meta = plan?.meta;
-  if (!meta) return {};
+  if (!meta || meta.operatingMode === 'price_only') return {};
   // The three distances exist only on a measured meta (`PlanMeasuredMetaFields`);
   // the unmeasured build logs them as null rather than a stand-in number. One
   // branch on the signal; the base fields are required and read directly.

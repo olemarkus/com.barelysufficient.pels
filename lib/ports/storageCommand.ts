@@ -24,6 +24,8 @@ export type StoragePowerCommand = {
   deviceId: string;
   /** Finite signed watts: positive charges, negative discharges. */
   setpointW: number;
+  /** A forced price-only command must expire on the hardware by this instant. */
+  validUntilMs?: number;
 };
 
 /**
@@ -56,6 +58,9 @@ export type StorageCommand = StoragePowerCommand | StorageReleaseCommand;
  */
 export type StorageClaimRejected = { kind: 'claim_rejected'; errorMessage: string };
 
+/** Earliest expiry of the actual hardware timer, measured before its dispatch. */
+export type ConfirmedStoragePower = { kind: 'written'; setpointW: number; leaseEndsAtMs?: number };
+
 /**
  * What the transport did with a `storage_power` intent: the watts it wrote,
  * or the claim write the battery's app rejected (Homey answered it with an
@@ -64,7 +69,7 @@ export type StorageClaimRejected = { kind: 'claim_rejected'; errorMessage: strin
  * as every other write does. A binding that needs to recover from a failed
  * setpoint after an accepted claim receives `SetpointAfterClaimError`.
  */
-export type StoragePowerWrite = { kind: 'written'; setpointW: number } | StorageClaimRejected;
+export type StoragePowerWrite = ConfirmedStoragePower | StorageClaimRejected;
 
 /** The claim was accepted before the setpoint failed and the binding needs a hand-back. */
 export class SetpointAfterClaimError extends Error {

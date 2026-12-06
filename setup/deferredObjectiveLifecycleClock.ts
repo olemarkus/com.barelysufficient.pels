@@ -1,4 +1,3 @@
-import type { DeferredObjectiveLifecycleEmitter } from '../lib/objectives/deferredObjectives/lifecycleEmitter';
 import { normalizeError } from '../lib/utils/errorUtils';
 import { getLogger } from '../lib/logging/logger';
 
@@ -14,7 +13,7 @@ const logger = getLogger('plan/deferred-lifecycle-clock');
 const DEFERRED_OBJECTIVE_CLOCK_INTERVAL_MS = 30 * 1000;
 
 export type DeferredObjectiveLifecycleClockDeps = {
-  emitter: DeferredObjectiveLifecycleEmitter;
+  emitter: { tick(nowMs: number): void };
   getNowMs: () => number;
   intervalMs?: number;
 };

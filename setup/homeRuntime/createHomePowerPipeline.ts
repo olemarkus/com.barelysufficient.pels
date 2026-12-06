@@ -82,6 +82,8 @@ export function createHomePowerPipeline(deps: HomePowerPipelineDeps): PowerSampl
     getCapacityGuard: deps.getCapacityGuard,
     getPlanEngine: deps.getPlanEngine,
     getPlanService: deps.getPlanService,
+    getDeviceDrawCoveredSince: (id) => ctx.observer.getDeviceDrawCoveredSince(id),
+    usesDeviceProfileClock: () => deps.homeId === MAIN_HOME_ID && deps.getPlanService().isPriceOnlyControl(),
     readTaskBudgetExemptDeviceIds: deps.readTaskBudgetExemptDeviceIds,
     planRebuildThrottle: deps.planRebuildThrottle,
     getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),

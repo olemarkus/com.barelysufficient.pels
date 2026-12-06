@@ -12,7 +12,7 @@ import { usesHomeyExportTerms } from './homeyScheme';
 import { usesPowerhourExportPrices } from './powerhourScheme';
 import type { PriceDataStore } from './priceDataStore';
 import {
-  getCurrentMonthUsageKwh, getHourlyUsageEstimateKwh, type PowerTrackerReadout,
+  getCurrentMonthUsageKwh, getHourlyUsageEstimateKwh, type TariffPowerRead,
 } from './priceServiceNorgespris';
 import { NORWAY_SETTING_KEYS } from './priceServiceNorway';
 import type { CombinedPriceFields, CombinedPricePeriod, PriceScheme } from './priceTypes';
@@ -77,7 +77,7 @@ const settingContent = (settings: SettingsPort, key: string): string | undefined
 const readNorwayInputs = (
   settings: SettingsPort,
   store: ImportSeriesStore,
-  powerTracker: PowerTrackerReadout,
+  powerTracker: TariffPowerRead,
   timeZone: string,
   now: Date,
 ): unknown[] => {
@@ -88,6 +88,7 @@ const readNorwayInputs = (
     ...Object.values(NORWAY_SETTING_KEYS).map((key) => settings.get(key)),
   ];
   if (settings.get(NORWAY_SETTING_KEYS.pricingModel) !== 'norgespris') return inputs;
+  if (powerTracker === 'unmetered') return [...inputs, powerTracker];
   // Norgespris prices the hours ahead from what the home has used this month
   // and draws now, and stops projecting the cap onto an hour once it is past.
   return [
@@ -107,7 +108,7 @@ const readImportSeriesInputs = (
   scheme: PriceScheme,
   settings: SettingsPort,
   store: ImportSeriesStore,
-  powerTracker: PowerTrackerReadout,
+  powerTracker: TariffPowerRead,
   timeZone: string,
   now: Date,
 ): unknown[] => {
@@ -151,7 +152,7 @@ export class ReusedPlanningSeries {
   constructor(
     private readonly settings: SettingsPort,
     private readonly store: ImportSeriesStore,
-    private readonly getPowerTracker: () => PowerTrackerReadout,
+    private readonly getPowerTracker: () => TariffPowerRead,
     private readonly getTimeZone: () => string,
   ) {}
 

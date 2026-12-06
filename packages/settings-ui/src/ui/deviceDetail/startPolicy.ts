@@ -166,6 +166,7 @@ const REVEALED_ROW_IDS: Partial<Record<DeviceDetailFocus, string>> = {
   power: 'device-detail-shedding-section',
   levels: 'device-detail-stepped-section',
   battery: 'device-detail-battery-list',
+  'battery-price-schedule': 'device-detail-battery-plan',
   'battery-api-key': 'device-detail-battery-api-key',
   'battery-recovery': 'device-detail-battery-recovery',
 };

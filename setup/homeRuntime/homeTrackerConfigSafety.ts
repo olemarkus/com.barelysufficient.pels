@@ -17,10 +17,7 @@ import {
 } from '../../lib/power/trackerMeterIdentity';
 import type { TrackerStore } from '../../lib/power/trackerStore';
 
-type AreaMutationRequest = Exclude<
-SettingsUiHomesSaveRequest,
-{ op: 'set_main_meter' } | { op: 'set_power_source' }
->;
+type AreaMutationRequest = Extract<SettingsUiHomesSaveRequest, { op: 'upsert' | 'delete' }>;
 
 type HomeTrackerConfigSafetyFailure =
   | TrackerFreshnessFailure

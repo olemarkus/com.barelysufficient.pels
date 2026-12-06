@@ -1228,7 +1228,7 @@ keeps the word for what PELS holds it to do.
 | The same for an app that reads the battery over its local API (a Marstek on its local driver) | `PELS can only watch it: turn on the battery's Local API so its app reports it` |
 | Reason in its own mode, a driver of a battery app that takes no power setpoint while the app controls the battery through its local-network driver (a Marstek on its Bluetooth or cloud driver) | `PELS can only watch this device: PELS controls this battery through its local network device` |
 | Overview card of a battery in either no-readings state, which never gets a plan row | the same line, with a full stop, in place of `Waiting for an update.` |
-| Reason in its own mode, a battery PELS drives through its app's Flow actions while no Homey API key with Flow permission is saved | `PELS can only watch it: add a Homey API key so it can help with your limit and solar` |
+| Reason in its own mode, a battery PELS drives through its app's Flow actions while no Homey API key with Flow permission is saved | `Add a Homey API key with Flow permission to let PELS control the battery` |
 | Battery section, Homey API key block: no key / saved key not checked yet / Homey unreachable / how-to (the charger block's other lines and buttons unchanged) | `A Homey API key is needed for PELS to control this battery.` / `Check the saved key to let PELS control this battery.` / `Homey access is unavailable. Check the key and try again.` / `… One key works for all supported batteries, cars and chargers.` |
 | Battery section subtitle on the device page: drivable / one PELS can only watch | `Control and priority` / `What PELS sees` |
 | Device-list row, a battery PELS cannot drive (watch-only or no setpoint): stands in for the Power-limit control switch, which is not shown | the card's reason line above |
@@ -2970,8 +2970,7 @@ named `Set the limited temperature for {device name}`.
 
 ### Add a Homey API key for a battery
 
-A managed battery that reads `PELS can only watch it: add a Homey API key so it
-can help with your limit and solar` gets a recommendation, because the setup path
+A managed battery that reads `Add a Homey API key with Flow permission to let PELS control the battery` gets a recommendation, because the setup path
 has closed for most homes that reach this state.
 `resolveBatteryApiKeyRecommendations` in
 `packages/settings-ui/src/ui/recommendationsModel.ts` names it `Let PELS control

@@ -110,6 +110,7 @@ export type BatteryControlRead =
     kind: 'setpoint';
     surface: Extract<HomeBatteryControlSurface, { kind: 'setpoint' }>;
     claim: HomeBatteryClaimRead;
+    forcedLeases?: import('./batteryCommandLease').BatteryCommandLeases;
     keepAliveFor(setpointW: number): BatteryCommandKeepAlive;
     pacing: BatteryCommandPacing;
   }
@@ -117,6 +118,7 @@ export type BatteryControlRead =
     kind: 'app_actions';
     target: AppActionControlTarget;
     range: HomeBatterySetpointRange;
+    forcedLeases?: import('./batteryCommandLease').BatteryCommandLeases;
     keepAliveFor(setpointW: number): BatteryCommandKeepAlive;
     pacing: BatteryCommandPacing;
     controlMode: HomeBatteryControlMode;
@@ -250,6 +252,7 @@ export type BatteryLeverRead =
      */
     claimEngaged: boolean;
     /** How a setpoint PELS sent is kept in force (`BatteryCommandKeepAlive`). */
+    forcedLeases?: import('./batteryCommandLease').BatteryCommandLeases;
     keepAliveFor(setpointW: number): BatteryCommandKeepAlive;
     /** How soon the battery takes a new setpoint (`BatteryCommandPacing`). */
     pacing: BatteryCommandPacing;
@@ -383,6 +386,7 @@ export type BatteryKeyRemovalOutcome = 'removed' | 'battery_held' | 'claim_recor
  * `admitClaim` admitted the battery.
  */
 export type BatteryControlOwner = {
+  readonly priceTrade?: import('./batteryTrade').BatteryTrade;
   /**
    * Must answer `admitted` before any `storage_power` intent reaches the
    * battery. Before the first admission it durably records the claim value the
@@ -480,3 +484,9 @@ export type BatteryControlOwner = {
 export type StorageLaneBinding =
   | { kind: 'battery_control'; owner: BatteryControlOwner }
   | { kind: 'none' };
+
+/** Main-home authority used to decide if a restored claim can wait for a plan. */
+export type BatteryOwnershipScope = {
+  readMembership(deviceId: string): 'main' | 'other' | 'unsettled';
+  isPowerLimitEnabled(deviceId: string): boolean;
+};

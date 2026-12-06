@@ -1,3 +1,5 @@
+import { isMainPriceOnly } from './operatingMode.ts';
+import { supportsSmartTaskKind } from '../../../shared-domain/src/smartTaskDeviceKind.ts';
 import { hasObservedMeasuredPower } from '../../../shared-domain/src/measuredPowerObservedState.ts';
 import { h, render } from 'preact';
 import {
@@ -131,6 +133,13 @@ const powerDeviceHint = (device: SettingsUiDeviceListItem): string => {
     : 'PELS can charge it by a set time.';
 };
 
+const meterIndependentDeviceHint = (device: SettingsUiDeviceListItem): string => {
+  if (isEvChargerDevice(device)) return 'PELS can charge it by a set time.';
+  if (supportsTemperatureDevice(device)) return 'PELS can adjust its temperature for prices or a Smart task.';
+  if (supportsSmartTaskKind(device, 'energy')) return 'PELS can schedule its energy use by a set time.';
+  return 'This device has no price-based control or Smart task available.';
+};
+
 const setupDeviceHint = (
   device: SettingsUiDeviceListItem,
   manageability: ReturnType<typeof resolveDeviceManageability>,
@@ -140,6 +149,7 @@ const setupDeviceHint = (
   if (isHomeBatteryClassKey(device.deviceClass)) {
     return manageability.supportsPower ? resolveBatteryManagedHint() : BATTERY_WATCH_MANAGED_HINT;
   }
+  if (isMainPriceOnly()) return meterIndependentDeviceHint(device);
   const lastResort = readLastResortSetup(device.id);
   if (lastResort) return lastResort.hint;
   if (needsHomeyEnergySetup(device)) {

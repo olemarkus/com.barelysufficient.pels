@@ -62,6 +62,19 @@ it('explains why a managed relay has no action and links to its device settings'
 });
 
 describe('Choose what PELS does, battery row', () => {
+  it('opens the battery price scheduler from setup and never offers the measured home plan switch', () => {
+    const { root, onOpen } = renderPicker([battery({
+      battery: { state: 'price_schedule', summary: 'Charge to 80% by 07:00 daily' },
+    })]);
+    expect(root.textContent).toContain('Charge to 80% by 07:00 daily');
+    expect(root.querySelector('md-switch')).toBeNull();
+    const schedule = [...root.querySelectorAll<HTMLElement>('md-text-button')]
+      .find((button) => button.textContent?.trim() === 'Battery price scheduling');
+    expect(schedule).toBeDefined();
+    act(() => schedule!.click());
+    expect(onOpen).toHaveBeenCalledWith('battery', 'battery-price-schedule');
+  });
+
   it('keeps Plan charging with PELS off until a usable capacity is entered', () => {
     const { root, onBatteryPlan } = renderPicker([battery()]);
     const toggle = root.querySelector<Switch>('md-switch')!;

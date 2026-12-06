@@ -60,6 +60,7 @@ export type SettingsOverviewReadModelDeps = Pick<PlanServiceDeps,
   | 'readStarvationRescuableDeviceIds'> & {
   getDeviceExecutionState: (deviceId: string) => DeviceExecutionState;
   dryRun: boolean;
+  priceOnly?: true;
   nowMs: number;
   getOverviewStarvation: (deviceId: string) => SettingsUiPlanDeviceStarvation | null | undefined;
   getIdleClassification: (deviceId: string) => 'near_target_idle' | 'unresponsive' | 'capped_idle' | undefined;
@@ -103,7 +104,7 @@ function resolveHourBudgetKWh(
  * is false (owner ruling 2026-09-02).
  */
 function resolveWireMeasuredFields(
-  meta: PlanMeta,
+  meta: Exclude<PlanMeta, { operatingMode: 'price_only' }>,
 ): SettingsUiPlanMetaMeasuredFields | SettingsUiPlanMetaUnmeasuredFields {
   if (!meta.powerIsMeasured) return { powerIsMeasured: false, silentMeterDirective: meta.silentMeterDirective };
   return {
@@ -132,11 +133,14 @@ function resolveWireMeasuredFields(
  */
 function buildSettingsOverviewMetaReadModel(meta: DevicePlan['meta']): SettingsUiPlanMetaSnapshot {
   const normalizedMeta = normalizePlanMeta(meta);
+  if (normalizedMeta.operatingMode === 'price_only') return normalizedMeta;
   // Read directly: `budgetKWh` is required on the plan meta. The daily
   // allocation keeps its finiteness gate because it is genuinely optional.
   const capacityHourBudgetKWh = normalizedMeta.budgetKWh;
   const dailyBudgetHourKWh = resolveFiniteKWh(normalizedMeta.dailyBudgetHourKWh);
   return {
+    ...(normalizedMeta.operatingMode
+      ? { operatingMode: normalizedMeta.operatingMode, generation: normalizedMeta.generation } : {}),
     totalKw: normalizedMeta.totalKw,
     softLimitKw: normalizedMeta.softLimitKw,
     capacitySoftLimitKw: normalizedMeta.capacitySoftLimitKw,
@@ -223,7 +227,9 @@ function resolveChargingInstallationCard(
   deviceId: string,
   deps: SettingsOverviewReadModelDeps,
   nameById: ReadonlyMap<string, string>,
+  observing = false,
 ): ChargingInstallationCard | undefined {
+  if (observing) return undefined;
   const installation = deps.getDeviceControlAdapter(deviceId)?.chargingInstallation;
   if (!installation) return undefined;
   if (installation.mainId !== deviceId) {
@@ -237,6 +243,15 @@ function resolveChargingInstallationCard(
     role: 'main',
     totalKw: draws.length > 0 ? draws.reduce((sum, kw) => sum + kw, 0) : undefined,
   };
+}
+
+function overviewTemperature(
+  device: DevicePlan['devices'][number], deps: SettingsOverviewReadModelDeps, observing = false,
+) {
+  const facet = resolveOverviewTemperatureFacet(device, deps.observed.getObservedTemperature(device.id),
+    deps.observed.getThermalDirection(device.id));
+  if (facet.kind === 'absent') return {};
+  return { temperature: observing ? { ...facet.value, plannedTarget: facet.value.currentTarget } : facet.value };
 }
 
 /** Every device's card but a home battery's. */
@@ -253,14 +268,7 @@ function buildLoadOverviewDevice(
   // EV cluster on the plan types (owner ruling 2026-08-15, `lib/plan/AGENTS.md`).
   // The owner's configured boost THRESHOLDS reach the settings UI from the
   // settings store directly and are not on this wire at all.
-  const temperature = resolveOverviewTemperatureFacet(
-    device,
-    deps.observed.getObservedTemperature(device.id),
-    deps.observed.getThermalDirection(device.id),
-  );
-  const temperatureFields = temperature.kind === 'present'
-    ? { temperature: temperature.value }
-    : {};
+  const observing = deps.priceOnly && device.priceOnlyControl === undefined;
   // The stepped discriminant, from the device's own ladder. This site used to
   // reconstruct a `controlModel` setting producer-map-first, which made its
   // stepped rung unreachable — the map is built from the RAW snapshot and cannot
@@ -274,7 +282,8 @@ function buildLoadOverviewDevice(
   const overviewShape = {
     ...device,
     adapterUnavailableStatus: deps.getDeviceControlAdapter(device.id)?.unavailableStatus,
-    chargingInstallation: resolveChargingInstallationCard(device.id, deps, nameById),
+    chargingInstallation: resolveChargingInstallationCard(device.id, deps, nameById, observing),
+    observing,
     unusedBuiltInControl: deps.getUnusedBuiltInControl(device.id),
     targetPowerControlRefused: deps.isTargetPowerControlRefused(device.id),
     standingCommandGrant: deps.hasStandingCommandGrant(device.id),
@@ -282,7 +291,7 @@ function buildLoadOverviewDevice(
     hasPowerReading: isMeteredPlanDevice(device),
     powerSetupRequirement: deps.getDevicePowerSetupRequirement(device.id),
     controllable: device.control.commandAuthority,
-    ...temperatureFields,
+    ...overviewTemperature(device, deps, observing),
     steppedLoad,
     currentState: execution.physicalState,
     available: execution.available,
@@ -300,7 +309,7 @@ function buildLoadOverviewDevice(
   const presentation = withChargingInstallation(
     overviewShape, buildDeviceStatus(overviewShape, deps.dryRun, reasonAnchorMs),
   );
-  const chargingStartChecks = deps.dryRun || overviewShape.chargingInstallation?.role === 'secondary'
+  const chargingStartChecks = deps.priceOnly || deps.dryRun || overviewShape.chargingInstallation?.role === 'secondary'
     ? undefined : resolveChargingStartChecks(device, presentation, overviewShape.evChargingState);
   const reason = presentation.reason;
   const status = reason !== null && (reason.countdown || chargingStartChecks)
@@ -330,6 +339,9 @@ export function buildSettingsOverviewReadModel(
   if (!plan) return null;
   // Built once per serialize (not per device) so the raw-snapshot scan stays O(n).
   const steppedLoadProfileById = deps.getSteppedLoadProfileById();
+  const loadDeps = plan.meta.operatingMode === 'price_only'
+    ? { ...deps, priceOnly: true as const, isCapacityControlEnabled: () => false,
+      getDevicePowerSetupRequirement: () => null, getOverviewStarvation: () => null } : deps;
   const mainExport = resolveMainExportEvidence(plan.meta);
   const nameById = new Map(plan.devices.map((device) => [device.id, device.name]));
   return {
@@ -348,12 +360,12 @@ export function buildSettingsOverviewReadModel(
       if (device.isBatteryOrSolar) return [];
       return [buildLoadOverviewDevice(
         device,
-        deps,
+        loadDeps,
         plan.generatedAtMs ?? deps.nowMs,
         nameById,
         steppedLoadProfileById.get(device.id),
       )];
     }),
-    rescuableDeviceIds: deps.readStarvationRescuableDeviceIds(),
+    rescuableDeviceIds: plan.meta.operatingMode === 'price_only' ? [] : deps.readStarvationRescuableDeviceIds(),
   };
 }

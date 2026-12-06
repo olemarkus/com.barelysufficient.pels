@@ -1,3 +1,4 @@
+import type { PriceDataStore } from './priceDataStore';
 import { getDebugEmitter } from '../logging/logger';
 import type { PricePayloadKey } from './priceCacheStore';
 import {
@@ -7,6 +8,7 @@ import {
 import { FLOW_PRICES_TODAY, FLOW_PRICES_TOMORROW } from '../utils/settingsKeys';
 import {
   buildFlowEntries,
+  getFlowPricePayload,
   getExpectedFlowHours,
   getMissingFlowHours,
   parseFlowPricePayloadInput,
@@ -180,3 +182,28 @@ export const storeFlowPriceData = (params: StoreFlowPriceParams): {
     missingHours,
   };
 };
+
+export function rotateFlowPriceSlots(
+  store: PriceDataStore, now: Date, timeZone: string,
+  todaySettingKey: PricePayloadKey, tomorrowSettingKey: PricePayloadKey, label: PriceSourceLabel,
+): { todayPayload: FlowPricePayload | null; tomorrowPayload: FlowPricePayload | null } {
+  const purge = purgeStaleFlowPriceSlots({
+    now,
+    timeZone,
+    todayPayload: getFlowPricePayload(store.readFlowPayload(todaySettingKey)),
+    tomorrowPayload: getFlowPricePayload(store.readFlowPayload(tomorrowSettingKey)),
+  });
+  purge.changes.forEach((change) => {
+    emitPriceDebug({
+      event: 'flow_price_slot_rotated', priceSource: label,
+      slot: change.slot, action: change.action, from: change.from,
+    });
+  });
+  if (purge.changes.some((c) => c.slot === 'today' || c.action === 'promoted_to_today')) {
+    store.writeFlowPayload(todaySettingKey, purge.todayPayload);
+  }
+  if (purge.changes.some((c) => c.slot === 'tomorrow')) {
+    store.writeFlowPayload(tomorrowSettingKey, purge.tomorrowPayload);
+  }
+  return { todayPayload: purge.todayPayload, tomorrowPayload: purge.tomorrowPayload };
+}

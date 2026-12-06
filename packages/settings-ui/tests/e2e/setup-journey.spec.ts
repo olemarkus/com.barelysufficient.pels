@@ -80,8 +80,9 @@ for (const market of ['NL', 'BE'] as const) {
     const battery = 'Coordinate my home battery';
     const quarterHour = 'Limit quarter-hour peaks';
     const heating = 'Heat in the cheapest hours';
+    const prices = 'Schedule devices for cheaper electricity';
     await expect(question.locator('md-outlined-button')).toHaveText([
-      ...(market === 'NL' ? [heating, solar, battery, quarterHour] : [quarterHour, heating, solar, battery]),
+      ...(market === 'NL' ? [heating, prices, solar, battery, quarterHour] : [quarterHour, heating, prices, solar, battery]),
       'Continue with general setup',
     ]);
     await expect(question).toContainText('Your Flow must send net import, negative when exporting.');
@@ -217,8 +218,10 @@ test('one solar device can be configured without prices and the action reaches i
 
 // A Dutch home with a heat pump and an EV charger and no limit to hold: after
 // the required steps, setup offers what PELS can do with them.
-const seedHeatPumpAndCharger = async (page: Page, managedAtStart = false, exported = false, showPhaseSample = false) => {
-  await page.addInitScript(({ managedAtStart, exported, showPhaseSample }) => {
+const seedHeatPumpAndCharger = async (
+  page: Page, managedAtStart = false, exported = false, showPhaseSample = false, priceOnlySetup = false,
+) => {
+  await page.addInitScript(({ managedAtStart, exported, showPhaseSample, priceOnlySetup }) => {
     const devices = [{
       id: 'setup-heatpump', name: 'Heat pump', zone: 'z-hall', zoneName: 'Hall', available: true,
       deviceClass: 'heater', deviceType: 'temperature', isEvCharger: false,
@@ -244,10 +247,27 @@ const seedHeatPumpAndCharger = async (page: Page, managedAtStart = false, export
         target_devices_snapshot: devices, managed_devices: all, controllable_devices: all,
         price_optimization_settings: {}, capacity_dry_run: true, capacity_enabled: false,
         daily_budget_enabled: false,
+        ...(priceOnlySetup ? {
+          power_tracker_state: null, pels_status: null,
+          plan_snapshot: {
+            generatedAtMs: Date.now(), meta: { operatingMode: 'price_only', generation: 1, powerIsMeasured: false },
+            devices: [{ id: 'setup-heatpump', name: 'Heat pump', controllable: true, available: true,
+              isEvCharger: false, status: {
+                cardKind: 'temperature', kind: 'active', tone: 'active', label: 'Heating',
+                powerText: null, powerVariant: 'expected', factText: 'Target 22 °C', limited: false,
+                wouldLimit: false, canEaseOff: false, controlOffDrawing: false, holdCause: null,
+                reason: { text: 'Cheap electricity' }, rail: null, reading: null,
+              } }],
+          },
+          ui_price_timeline: { state: 'ready', priceUnit: 'SEK', hasExportPrice: false,
+            lines: { average: 1, cheapAtOrBelow: 0.75, expensiveFrom: 1.25 },
+            periods: [{ startsAt: new Date(Date.now() - 60_000).toISOString(),
+              durationMinutes: 15, importPrice: 0.50, level: 'cheap' }] },
+        } : {}),
         // Homey Energy, chosen and with prices: the Prices step has nothing to ask.
         price_scheme: 'homey',
         homey_prices_today: { dateKey: new Date().toISOString().slice(0, 10), pricesByHour: { 0: 0.21, 1: 0.2 } },
-        ui_hub_market_country: 'NL',
+        ui_hub_market_country: priceOnlySetup ? 'SE' : 'NL',
         ui_devices_has_managed_solar: false, ui_devices_has_exhibited_export: exported,
         ui_devices_surplus_pool_reachable: false,
       },
@@ -285,8 +305,57 @@ const seedHeatPumpAndCharger = async (page: Page, managedAtStart = false, export
         }),
       },
     };
-  }, { managedAtStart, exported, showPhaseSample });
+  }, { managedAtStart, exported, showPhaseSample, priceOnlySetup });
 };
+
+test('a home with only prices can set up heating and review it without a meter', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await seedHeatPumpAndCharger(page, false, false, false, true);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start with electricity prices' }).click();
+  await page.getByRole('button', { name: 'Heat in the cheapest hours', exact: true }).click();
+  await expect(page).toHaveURL(/setup=devices/);
+  expect(await stored(page, 'main_power_control_mode')).toEqual({ mode: 'price_only', generation: 1 });
+  expect(await stored(page, 'capacity_dry_run')).toBe(true);
+  await expect(page.locator('#stale-data-banner')).toBeHidden();
+  await page.getByRole('switch', { name: 'Manage Heat pump', exact: true }).click();
+  const journey = page.locator('#devices-panel .setup-journey');
+  await journey.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page).toHaveURL(/setup=goals/);
+  await page.getByRole('switch', { name: 'Price-based control for Heat pump', exact: true }).click();
+  await journey.getByRole('button', { name: 'Review setup', exact: true }).click();
+  await expect(page.locator('#setup-review-root')).toContainText('Price-based control on');
+  await expect(page.locator('#setup-review-root')).not.toContainText('Connect your meter');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(page.locator('#setup-review-root')).toContainText('Target 22 °C');
+  await expect(page.locator('#setup-review-root')).toContainText('Electricity is cheap now');
+  await page.getByRole('button', { name: 'Start managing', exact: true }).click();
+  await expect.poll(() => stored(page, 'capacity_dry_run')).toBe(false);
+  await expect(page.locator('#plan-redesign-surface')).toContainText('Electricity is cheap now');
+  await page.locator('#plan-redesign-surface').getByRole('button', { name: 'View prices' }).click();
+  await expect(page.locator('#electricity-prices-panel')).not.toContainText('Awaiting prices');
+  await page.getByRole('tab', { name: 'Usage' }).click();
+  await expect(page.locator('#usage-panel .meter-required-note')).toBeVisible();
+  await page.getByRole('tab', { name: 'Budget' }).click();
+  await expect(page.locator('#budget-panel .meter-required-note')).toBeVisible();
+
+});
+
+test('a returning metered home reviews protections and keeps simulation while enrolling', async ({ page }) => {
+  await seedHeatPumpAndCharger(page, true, false, false, true);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Review price-only setup' }).click();
+  const mode = page.locator('#main-operating-mode');
+  await mode.getByRole('button', { name: 'Use prices without a meter' }).click();
+  await expect(mode).toContainText('stops peak demand, grid import and main fuse protection');
+  await mode.getByRole('button', { name: 'Cancel' }).click();
+  expect(await stored(page, 'main_power_control_mode')).toBeUndefined();
+  await mode.getByRole('button', { name: 'Use prices without a meter' }).click();
+  await mode.getByRole('button', { name: 'Confirm change' }).click();
+  await expect(page).toHaveURL(/setup=goals/);
+  expect(await stored(page, 'main_power_control_mode')).toEqual({ mode: 'price_only', generation: 1 });
+  expect(await stored(page, 'capacity_dry_run')).toBe(true);
+});
 
 test('setup offers what PELS can do before the review, and the review names it', async ({ page }, testInfo) => {
   await seedHeatPumpAndCharger(page, false, false, true);

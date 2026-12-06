@@ -100,6 +100,7 @@ export type { PlanBuilderDeps } from './planBuilderDeps';
 /** A battery's surplus offer moves the `storage_relief_state` log only by a step this large, W. */
 const STORAGE_LOG_OFFER_STEP_W = 500;
 
+
 export class PlanBuilder {
   private readonly overshootTracker: OvershootTracker;
 
@@ -308,6 +309,10 @@ export class PlanBuilder {
   }
 
   public async buildDevicePlanSnapshot(devices: PlanInputDevice[]): Promise<DevicePlan> {
+    const pricePlan = this.stages.buildPriceOnlyPlan(
+      devices, input => this.prepareDevicePlanningInputs(input, false),
+    );
+    if (pricePlan) return pricePlan;
     return trackPlanStageAsync('plan_build_ms', async () => {
       const { plan, run } = await this.buildPlanSnapshotWithTimings(devices);
       this.state.capacityTimedRunLog.record(run, plan.devices);

@@ -8,6 +8,7 @@ import type { NorwayPriceSetup, SettingsUiPricesPayload } from '../../../contrac
 import type { AfterSetupDevice, AfterSetupFacts, AfterSetupPriceSource } from './afterSetupRecommendations.ts';
 import { hasLoadedDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
 import { supportsPowerDevice } from './deviceUtils.ts';
+import { isMainPriceOnly } from './operatingMode.ts';
 import { getSetting } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { isSmartTaskCapable, readMainHomeManagedDevices } from './mainHomeDevices.ts';
@@ -133,6 +134,15 @@ const hasIncompleteChecks = (setupComplete: boolean, tasksKnown: boolean): boole
   || (setupComplete && (!tasksKnown || dailyDiagnosticsReportEnabled === 'unavailable'))
 );
 
+const meteredOffers = (price: Extract<PriceSetupState, { state: 'ready' }> | undefined) => {
+  const metered = !isMainPriceOnly();
+  return {
+    solarSurplusAvailable: metered && price !== undefined && resolveSurplusControlAvailable(),
+    belgianHomeOnHourlyPeriod: metered && isBelgianHomeOnHourlyPeriod(),
+    solarExportUnpriced: metered && resolveHomeExhibitsSolar() && price?.exportPriced === false,
+  };
+};
+
 export const readAfterSetupFacts = (): AfterSetupFactsRead => {
   const setupPath = readSetupPath();
   const managed = readMainHomeManagedDevices();
@@ -152,10 +162,8 @@ export const readAfterSetupFacts = (): AfterSetupFactsRead => {
       devices: resolveDevices(price?.setup, managed.devices),
       priceOptimizationEnabled: price?.setup.enabled === true,
       priceSource: acceptedPriceSource,
-      solarSurplusAvailable: price !== undefined && resolveSurplusControlAvailable(),
+      ...meteredOffers(price),
       market: readSetupMarket(),
-      belgianHomeOnHourlyPeriod: isBelgianHomeOnHourlyPeriod(),
-      solarExportUnpriced: resolveHomeExhibitsSolar() && price?.exportPriced === false,
       smartTaskConfigured: tasksKnown
         ? Object.keys(state.deferredObjectiveSettings.objectivesByDeviceId).length > 0 : null,
       dailyDiagnosticsReportOff: dailyDiagnosticsReportEnabled === false,

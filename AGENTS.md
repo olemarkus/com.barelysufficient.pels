@@ -32,7 +32,7 @@ Resolve untrusted Homey, network, API, settings, persisted, flow-card, and clock
 
 ## Control Flow
 
-Measurement feeds planning, which decides desired state; execution converges observed state onto that decision. A whole-home meter reading is the normal trigger for a plan rebuild. Device observations update planner input and may clear a rebuild throttle, but do not themselves trigger a rebuild or reapply an old plan. On a meter outage the power owner performs the one-time fail-closed escalation; the planner then waits for a new reading. Device observation trust belongs to `lib/observer/`, meter trust to `lib/power/`. See `lib/plan/AGENTS.md`, `lib/observer/AGENTS.md`, and `lib/plan/planRebuildTrigger.ts` before changing that flow.
+Measurement feeds planning, which decides desired state; execution converges observed state onto that decision. In a metered home, a whole-home meter reading is the normal trigger for a plan rebuild. Main can explicitly select price-only control. Its clock and price changes then drive enrolled devices without a household capacity constraint. Device observations update planner input and may clear a rebuild throttle, but do not themselves trigger a rebuild or reapply an old plan. On a meter outage the power owner performs the one-time fail-closed escalation; the planner then waits for a new reading. Device observation trust belongs to `lib/observer/`, meter trust to `lib/power/`. See `lib/plan/AGENTS.md`, `lib/observer/AGENTS.md`, and `lib/plan/planRebuildTrigger.ts` before changing that flow.
 
 Execution uses the actuator seam and has no apply-without-decide reconciliation path.
 

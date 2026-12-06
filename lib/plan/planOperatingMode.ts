@@ -1,0 +1,45 @@
+import type { HomeOperatingModeState, MeteredHandoffRefusal } from '../../packages/contracts/src/homeOperatingMode';
+import type { PlanServiceDeps } from './planServiceDeps';
+import { buildExecutionPlan } from './planExecutionProjection';
+import type { DeviceExecutionState } from '../planContract/deviceExecutionState';
+import type { DevicePlan } from './planTypes';
+import { isPowerSampleRebuild, isPriceControlTrigger, type PlanRebuildTrigger } from './planRebuildTrigger';
+
+export function acceptsOperatingModeTrigger(mode: HomeOperatingModeState | null, trigger: PlanRebuildTrigger): boolean {
+  if (!mode) return false;
+  return mode.mode === 'price_only'
+    ? !isPowerSampleRebuild(trigger) && trigger !== 'freshness_heartbeat'
+    : !isPriceControlTrigger(trigger);
+}
+
+type Engine = PlanServiceDeps['planEngine'];
+
+/** A household limit must release or finish its last command before its controller stands down. */
+export function readMeteredHandoff(
+  engine: Engine, plan: DevicePlan | null, applying: boolean, dryRun: boolean,
+): MeteredHandoffRefusal | null {
+  const pending = applying || engine.hasPendingBinaryCommands() || engine.hasPendingTargetCommands();
+  if (pending) return 'metered_command_pending';
+  const { shedDecisions, actuation } = engine.state;
+  if (shedDecisions.standingShedIds.size || engine.hasLastResortOffOwnership?.()) return 'metered_load_limited';
+  const controlledIds = new Set(Object.keys(actuation.lastDeviceControlledMs));
+  const governed = (id: string) => !dryRun || controlledIds.has(id);
+  if (plan?.devices.some(device => device.surplusAbsorbActive && governed(device.id))) return 'solar_control_active';
+  const capacityHold = [...shedDecisions.lastPlannedShedIds].some(id => (
+    !shedDecisions.lastPlannedNonCapacityHoldIds.has(id) && governed(id)
+  ));
+  if (capacityHold) return 'metered_load_limited';
+  if (controlledIds.size === 0) return null;
+  if (!plan?.meta.powerIsMeasured) return 'live_metered_plan_required';
+  const execution = engine.getDeviceExecutionStates(buildExecutionPlan(plan));
+  for (const id of controlledIds) {
+    if (hasUnsettledCommand(execution.get(id))) return 'metered_command_pending';
+  }
+  return null;
+}
+
+function hasUnsettledCommand(device: DeviceExecutionState | undefined): boolean {
+  if (!device) return false;
+  return [device.binaryProgress, device.stepProgress, device.targetProgress]
+    .some(progress => progress === 'pending' || progress === 'unmet' || progress === 'unobserved');
+}

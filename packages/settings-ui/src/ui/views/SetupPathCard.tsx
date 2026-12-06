@@ -1,4 +1,4 @@
-import { MdElevation, MdList, MdListItem } from './materialWebJSX.tsx';
+import { MdElevation, MdList, MdListItem, MdOutlinedButton } from './materialWebJSX.tsx';
 import { MAIN_HOME_ID } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import { formatSetupProgress, type SetupPath, type SetupStep } from '../setupPathModel.ts';
 
@@ -82,7 +82,19 @@ export const SetupPathCard = ({ path, surface }: SetupPathCardProps) => (
       <h3 class="plan-card__title" id={`${surface}-setup-path-title`}>Set up PELS</h3>
       <span class="plan-chip plan-chip--muted">{`${formatSetupProgress(path)} done`}</span>
     </div>
-    <p class="pels-card-supporting">{path.lede}</p>
+    {path.offersPriceOnly ? <>
+      <p class="pels-card-supporting">Schedule devices for cheaper electricity, or connect a meter to manage power limits.</p>
+      {path.offersPriceOnly === 'new' ? (
+        <MdOutlinedButton type="button" data-settings-target="setup-review" data-setup-journey="intent">
+          Start with electricity prices
+        </MdOutlinedButton>
+      ) : (
+        <MdOutlinedButton type="button" data-settings-target="limits" data-settings-anchor="#main-operating-mode"
+          data-setup-journey="power" data-settings-home-scope={MAIN_HOME_ID}>
+          Review price-only setup
+        </MdOutlinedButton>
+      )}
+    </> : <p class="pels-card-supporting">{path.lede}</p>}
     <MdList class="settings-nav-list setup-path__steps">
       {path.steps.map((step) => <StepRow key={step.id} step={step} />)}
     </MdList>

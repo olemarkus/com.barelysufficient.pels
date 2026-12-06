@@ -72,7 +72,11 @@ export const classifyPriceSetupRead = (value: unknown): PriceSetupRead => {
   }
   const source = readSource(value.setup.source);
   const norway = readNorway(value.setup.norway);
-  return source && norway ? { state: 'resolved', setup: { source, norway } } : { state: 'unavailable' };
+  const reason = value.setup.unavailableReason;
+  if (!source || !norway || (reason !== undefined && reason !== 'monthly_usage_required')) {
+    return { state: 'unavailable' };
+  }
+  return { state: 'resolved', setup: { source, norway, ...(reason ? { unavailableReason: reason } : {}) } };
 };
 
 /**

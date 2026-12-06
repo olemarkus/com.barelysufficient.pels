@@ -77,7 +77,9 @@ See [Smart Tasks](/smart-tasks) for behavior details and [Book Cheap Hours With 
 
 ## Settings > Limits & Safety
 
-Set your peak demand target, grid import limit, main fuse and whole-home meter here.
+Choose **Use prices without a meter** under **Main home control** to follow prices and run Smart tasks without a whole-home reading. Switching an existing home pauses peak demand, grid import and main fuse protection, daily budget and solar surplus control. To use them again, connect the whole-home meter, wait for a fresh reading and choose **Use whole-home meter**.
+
+In metered homes, this page sets your peak demand target, grid import limit, main fuse and whole-home meter.
 
 ![PELS Limits and safety settings with grid-import and measured-peak controls, an 8 kW target and a 0.4 kW safety margin](/screenshots/settings/limits-safety.png)
 

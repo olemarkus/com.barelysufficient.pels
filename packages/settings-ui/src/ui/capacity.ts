@@ -1,3 +1,4 @@
+import { checkOperatingMode, readMainOperatingMode } from './operatingMode.ts';
 import { currentSetupJourney, trackSetupSave } from './setupJourneyState.ts';
 import {
   isGridImportLimitIncomplete,
@@ -626,6 +627,8 @@ export const saveCapacityOffSettings = (): Promise<void> => (
 export const saveSimulationModeSettings = async (
   enabled = settingsSimulationModeInput ? settingsSimulationModeInput.selected : true,
 ) => {
+  const mode = readMainOperatingMode();
+  if (!enabled && mode) await checkOperatingMode(mode);
   await saveCapacitySettingsCommand({
     kind: 'simulation',
     dryRun: enabled,

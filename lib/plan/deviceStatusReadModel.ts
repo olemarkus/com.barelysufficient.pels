@@ -560,10 +560,24 @@ const isControlOffDrawing = (device: DeviceStatusInput): boolean => (
   && (!device.controllable || resolveRunningLastResortReadingKw(device) !== undefined)
 );
 
+function observedOnlyStatus(device: DeviceStatusInput): DeviceStatus {
+  const kind = device.execution.available ? 'manual' : 'unavailable';
+  const draw = device.currentDrawKw;
+  return {
+    cardKind: resolveCardKind(device), kind, tone: displayStateTone(kind), label: displayStateLabel(kind),
+    factText: resolveFactText(device, kind, false), reading: resolveReading(device),
+    powerText: draw === undefined ? null : `${draw.toFixed(1)} kW`, powerVariant: 'live',
+    reason: device.execution.available ? null : { text: HOMEY_UNAVAILABLE_REASON_TEXT },
+    rail: null, limited: false, wouldLimit: false, canEaseOff: false,
+    controlOffDrawing: (draw ?? 0) > 0, holdCause: null,
+  };
+}
+
 /** Presentation consumes executor conclusions; it never resolves control axes. */
 export function buildDeviceStatus(device: DeviceStatusInput, dryRun: boolean, nowMs: number): DeviceStatus {
   const adapterStatus = buildUnavailableAdapterStatus(device);
   if (adapterStatus) return adapterStatus;
+  if (device.observing) return observedOnlyStatus(device);
   const grammar = { kind: resolveBaseKind(device), reasonCode: device.reason.code,
     starved: device.starvation?.isStarved === true };
   const intentKind = resolveIntentStateKind(grammar);

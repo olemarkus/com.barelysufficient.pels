@@ -9,6 +9,7 @@
  * own that distinction: the realtime handler drops a malformed push, and the
  * scoped reader classifies a malformed payload as `unavailable`.
  */
+import { isOperatingModeGeneration } from './operatingMode.ts';
 import type { PlanDeviceSnapshot, PlanSnapshot } from './planTypes.ts';
 import { isCapacityPeriodMinutes } from '../../../shared-domain/src/settings/capacityPeriod.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
@@ -167,6 +168,13 @@ const HARD_CAP_SOURCES: ReadonlySet<unknown> = new Set(['configured', 'month_pea
 const isValidPlanMeta = (value: unknown): boolean => {
   if (!value || typeof value !== 'object') return false;
   const meta = value as Record<string, unknown>;
+  if (meta.operatingMode === 'price_only') {
+    return meta.powerIsMeasured === false && isOperatingModeGeneration(meta.generation);
+  }
+  if (meta.operatingMode === undefined) return isValidMeteredMeta(meta);
+  return meta.operatingMode === 'metered' && isOperatingModeGeneration(meta.generation) && isValidMeteredMeta(meta);
+};
+const isValidMeteredMeta = (meta: Record<string, unknown>): boolean => {
   return REQUIRED_META_NUMBERS.every((key) => isFiniteNumber(meta[key]))
     && REQUIRED_META_NULLABLE_NUMBERS.every(
       (key) => meta[key] === null || isFiniteNumber(meta[key]),

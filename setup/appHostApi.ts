@@ -1,3 +1,4 @@
+import { usesHouseholdMeter } from '../lib/app/mainControlMode';
 import type { DeviceControlProjectionPurpose } from '../lib/planInput/deviceControlProjection';
 import { PowerHistoryRecoveryOwner } from '../lib/power/powerHistoryRecoveryOwner';
 import { NorwayMonthlyCapacityOwner } from '../lib/power/norwayMonthlyCapacityOwner';
@@ -220,6 +221,7 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   // are commands, and a command that cannot run must fail loudly rather than
   // report a state.
   public getDailyBudgetUiPayload(): DailyBudgetUiRead {
+    if (!usesHouseholdMeter(this.homey.settings)) return { kind: 'unavailable' };
     const service = this.context.dailyBudgetService;
     return service ? service.getUiPayload() : { kind: 'unavailable' };
   }

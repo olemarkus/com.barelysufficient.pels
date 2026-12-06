@@ -1,3 +1,5 @@
+import { assertDeviceWriteCurrent } from '../../ports/deviceWriteAuthority';
+
 /** How long a stepped-load Flow trigger has to be accepted before PELS reads it as unacknowledged. */
 export const FLOW_TRIGGER_ACCEPTANCE_TIMEOUT_MS = 10_000;
 
@@ -8,7 +10,7 @@ export async function awaitFlowTriggerAcceptance(
     let acceptanceTimeout: ReturnType<typeof setTimeout> | undefined;
     try {
         const triggerResult = Promise.resolve()
-            .then(trigger)
+            .then(() => { assertDeviceWriteCurrent(); return trigger(); })
             .then(() => 'accepted' as const);
         const timeoutResult = new Promise<'timed_out'>((resolve) => {
             acceptanceTimeout = setTimeout(() => resolve('timed_out'), FLOW_TRIGGER_ACCEPTANCE_TIMEOUT_MS);

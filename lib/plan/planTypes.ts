@@ -774,6 +774,8 @@ type DevicePlanDeviceBase = Pick<PlanInputDeviceBase, CarriedInputKey> & {
    * `desiredStepId`, and pairs it with this kind.
    */
   plannedShedTargetKind?: PlannedShedTargetKind;
+  /** The axes delegated to this device by a price-only decision. */
+  priceOnlyControl?: 'temperature' | 'task' | 'shared_current';
   /** The resolved target command, present only when this plan drives the temperature axis. */
   targetCommand?: PlannedTargetCommand;
   pendingTargetCommand?: PendingTargetCommandSummary;
@@ -903,7 +905,15 @@ export type PlanUnmeasuredMetaFields = {
   silentMeterDirective: SilentMeterDirective;
 };
 
-export type PlanMeta = PlanMetaBase & (PlanMeasuredMetaFields | PlanUnmeasuredMetaFields);
+export type MeteredPlanMeta = PlanMetaBase & (PlanMeasuredMetaFields | PlanUnmeasuredMetaFields) & {
+  operatingMode?: 'metered'; generation?: number;
+};
+
+export type PriceOnlyPlanMeta = {
+  operatingMode: 'price_only'; generation: number; powerIsMeasured: false;
+} & { [K in keyof PlanMetaBase | 'silentMeterDirective']?: never };
+
+export type PlanMeta = MeteredPlanMeta | PriceOnlyPlanMeta;
 
 export type DevicePlan = {
   generatedAtMs?: number;

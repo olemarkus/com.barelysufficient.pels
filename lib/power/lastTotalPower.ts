@@ -1,3 +1,4 @@
+import { POWER_SAMPLE_STALE_THRESHOLD_MS } from './sampleFreshness';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import type { PowerTrackerState } from './trackerTypes';
 import { resolveFrozenSinceMs, resolveSuspectSinceMs } from './heldReading';
@@ -179,4 +180,11 @@ export function resolveMeterEvidenceAtMs(powerTracker: PowerTrackerState): numbe
 export function resolveDisplayedPowerUpdateMs(powerTracker: PowerTrackerState): number | undefined {
   const stamp = resolveSuspectSinceMs(powerTracker) ?? powerTracker.lastTimestamp;
   return isFiniteNumber(stamp) ? stamp : undefined;
+}
+
+/** A new metered control generation requires an observation from this boot. */
+export function hasLiveMeterForControl(tracker: PowerTrackerState, restored: boolean, nowMs: number): boolean {
+  if (restored || !hasPowerMeasurement(tracker)) return false;
+  const atMs = resolveDisplayedPowerUpdateMs(tracker);
+  return atMs !== undefined && atMs <= nowMs && nowMs - atMs < POWER_SAMPLE_STALE_THRESHOLD_MS;
 }

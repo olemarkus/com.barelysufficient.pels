@@ -1,3 +1,4 @@
+import { currentMainPlan, isMainPriceOnly } from './operatingMode.ts';
 import { classifyNorwayMonthlyCapacity } from './norwayMonthlyCapacityRead.ts';
 import type { NorwayMonthlyCapacityRead } from '../../../contracts/src/norwayMonthlyCapacity.ts';
 import { classifyPhaseLoad } from './phaseLoadRead.ts';
@@ -235,8 +236,13 @@ const resolveOverviewSetupPath = (): SetupPathRead => (
   overviewScope.kind === 'main' ? readSetupPath() : { state: 'complete' }
 );
 
+const priceOnlyOverview = (): boolean => overviewScope.kind === 'main' && isMainPriceOnly();
+const phaseLoadForScope = (): SettingsUiPhaseLoad => (
+  overviewScope.kind === 'main' && !isMainPriceOnly() ? cachedPhaseLoad : { state: 'none' }
+);
+
 const monthlyCapacityForScope = (): NorwayMonthlyCapacityRead => (
-  overviewScope.kind === 'main' ? cachedMonthlyCapacity : { state: 'hidden' }
+  overviewScope.kind === 'main' && !isMainPriceOnly() ? cachedMonthlyCapacity : { state: 'hidden' }
 );
 
 const resolveOverviewTaskRows = (now: number) => {
@@ -259,7 +265,8 @@ const hasConfiguredSetupGoal = ({ price, smartTask, solar, battery }: SetupGoalC
 
 const isDutchMainPlanWithoutLimit = (): boolean => {
   const market = readSetupMarket();
-  return overviewScope.kind === 'main' && currentPlan?.meta?.softLimitKw === null
+  return overviewScope.kind === 'main' && currentPlan?.meta !== undefined
+    && 'softLimitKw' in currentPlan.meta && currentPlan.meta.softLimitKw === null
     && market.state === 'resolved' && market.country === 'NL';
 };
 
@@ -289,6 +296,7 @@ const doRender = () => {
     surface.replaceChildren();
     surfaceSkeletonCleared = true;
   }
+  if (overviewScope.kind === 'main') currentPlan = currentMainPlan(currentPlan);
   const now = Date.now();
   const setup = resolveOverviewSetupPath();
   const dutchSetupNextStep = readDutchSetupNextStep(setup);
@@ -301,6 +309,7 @@ const doRender = () => {
     controlWarnings: resolveOverviewControlWarnings(devices),
     plan: currentPlan,
     planResolved: planPayloadReceived,
+    priceOnly: priceOnlyOverview(),
     scopeUnavailable: overviewScope.kind === 'area' && overviewScope.read === 'unavailable',
     prices: cachedPrices,
     solarNowInput: cachedSolarNowInput,
@@ -312,7 +321,7 @@ const doRender = () => {
     // A recent miss remains visible alongside the current tasks.
     ...smartTaskRows,
     onSmartTaskAction: activateSmartTaskStatus,
-    phaseLoad: overviewScope.kind === 'main' ? cachedPhaseLoad : { state: 'none' },
+    phaseLoad: phaseLoadForScope(),
     monthlyCapacity: monthlyCapacityForScope(),
     // Same Main-only rule as the smart-task row above.
     evStateLines: overviewScope.kind === 'main' ? resolveEvCardStateLines(now) : new Map(),
@@ -368,13 +377,14 @@ const commitPlan = (plan: PlanSnapshot | null, scope: OverviewScope) => {
  * routed in `settingsChangeRouter.ts`. The guard also drops
  * a stale Main read that resolves after the user switched scope mid-flight.
  */
-export const renderPlan = (plan: PlanSnapshot | null) => {
+export const renderPlan = (candidate: PlanSnapshot | null) => {
   if (getHomeScope().selectedHomeId !== MAIN_HOME_ID) return;
   // Main's plan feeds its no-readings warning the consequence line:
   // an unmeasured cycle draws no hero, so the banner is where the page says
   // why every managed device below reads `Limited`, or is left as it is.
+  const plan = currentMainPlan(candidate);
   const meta = plan?.meta;
-  setSilentMeterPass(meta && !meta.powerIsMeasured ? meta.silentMeterDirective : null);
+  setSilentMeterPass(meta?.powerIsMeasured === false ? meta.silentMeterDirective ?? null : null);
   // A committed plan (a `plan_updated` push included) supersedes the plan of
   // any refresh still reading an older one, so that refresh can never paint
   // it, or its rescue gate, back over this one.

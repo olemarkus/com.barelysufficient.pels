@@ -4,12 +4,16 @@ import { isSettledMainHomeMember } from './wholeHomeDeviceListing';
 
 /** Main owns phase control. Keep moved devices readable so their original setting can be returned. */
 export class MainHomeChargingPhaseSource implements ChargingPhaseSource {
-  constructor(private readonly source: ChargingPhaseSource, private readonly membership: HomeMembershipPort) {}
+  constructor(
+    private readonly source: ChargingPhaseSource, private readonly membership: HomeMembershipPort,
+    private readonly usesMeteredControl: () => boolean = () => true,
+  ) {}
 
   readDevices(): ReturnType<ChargingPhaseSource['readDevices']> {
+    const metered = this.usesMeteredControl();
     return this.source.readDevices().map((device) => ({
       ...device,
-      controlEnabled: device.controlEnabled && isSettledMainHomeMember(this.membership, device.deviceId),
+      controlEnabled: metered && device.controlEnabled && isSettledMainHomeMember(this.membership, device.deviceId),
     }));
   }
 

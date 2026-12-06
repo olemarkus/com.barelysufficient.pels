@@ -27,6 +27,7 @@ export const CAPACITY_PERIOD_MINUTES = 'capacity_period_minutes';
 // is higher (15-minute period only). Home-scopable. Owner:
 // `./capacityFollowMonthPeak.ts`; read by `lib/power/capacitySettingsStore.ts`.
 export const CAPACITY_FOLLOW_MONTH_PEAK = 'capacity_follow_month_peak';
+export const MAIN_POWER_CONTROL_MODE = 'main_power_control_mode';
 export const POWER_SOURCE = 'power_source';
 // Explicit whole-home meter for the homey_energy power source. Device id
 // string; any non-string (never written, a legacy stored-null Automatic,

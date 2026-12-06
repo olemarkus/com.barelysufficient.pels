@@ -1,5 +1,7 @@
 import type { SettingsUiPhaseLoad } from '../../../contracts/src/settingsUi/power.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
+import { initOperatingModeSettings } from './operatingModeSettings.ts';
+import { isMainPriceOnly } from './operatingMode.ts';
 import { getChosenWholeHomeMeterName, WHOLE_HOME_METER_CHANGED } from './homeyEnergyMeter.ts';
 import { settingsCapacityLimitInput, settingsPowerSourceSelect } from './dom.ts';
 import { h, render } from 'preact';
@@ -11,9 +13,6 @@ import {
   resolveSolarSurplusPendingNote, state,
 } from './state.ts';
 import { supportsTemperatureControlDevice, type SettingsUiDeviceListItem } from './deviceUtils.ts';
-import {
-  getPrimaryTargetCapability, normalizeTargetCapabilityValue,
-} from '../../../shared-domain/src/targetCapabilities.ts';
 import { showTab } from './tabNavigation.ts';
 import { selectHomeScope, subscribeToHomeScope, getHomeScope } from './homeScope.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
@@ -45,15 +44,15 @@ import { formatHardCapKw } from './monthPeakHoldCopy.ts';
 import { resolveSolarSetupAction, retrySetupDeviceReads } from './setupDevices.ts';
 import { getPowerReadModel } from './power.ts';
 import { formatMeterReading, formatOptionalMainFuseDetail } from './setupPowerCopy.ts';
-import { getApiReadModel, invalidateApiCache } from './homey.ts';
+import { invalidateApiCache } from './homey.ts';
 import {
-  SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, SETTINGS_UI_PLAN_PATH, SETTINGS_UI_POWER_PATH,
+  SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, SETTINGS_UI_POWER_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
 import { loadDeferredObjectiveSettings, waitForDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
 import { logSettingsError } from './logging.ts';
-import { type SettingsUiPlanPayload } from '../../../contracts/src/settingsUi/plan.ts';
-import { parsePlanSnapshot } from './planSnapshotParse.ts';
-import { resolveDisplayPlanDeviceSnapshot } from './planLiveData.ts';
+import {
+  canStartFromPreview, loadSetupPreview, previewPrices, previewStatuses, readReviewTarget, type SetupPreview,
+} from './setupPreview.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { readSetupQuarterHourAdvice } from './setupQuarterHourAdvice.ts';
 import { resolveSetupGoalChoices } from './setupGoals.ts';
@@ -65,7 +64,7 @@ import { paintSetupIntentQuestion, saveAndContinueSetupIntent } from './setupInt
 import { followsPrices, readMainHomeManagedDevices } from './mainHomeDevices.ts';
 import { isHomeBatteryClassKey } from '../../../shared-domain/src/batteryOrSolarRole.ts';
 import {
-  acceptSetupBatteryPlans, countSetupBatteryPlansOn, isSetupBatteryPlanOn, loadSetupBatteryPlans,
+  acceptSetupBatteryPlans, countSetupBatteryPlansOn, describeSetupBatteryJob, loadSetupBatteryPlans,
   onSetupBatteryPlansChange, retrySetupBatteryPlans,
 } from './setupBatteryPlan.ts';
 
@@ -92,7 +91,7 @@ const meterSummary = (): string | null => {
   const name = usesFlowMeter() ? 'Flow' : getChosenWholeHomeMeterName();
   return [name, meterLine].filter(Boolean).join(' · ') || null;
 };
-let statuses = new Map<string, string>();
+let preview: SetupPreview = { plan: null, prices: null, batteries: new Map() };
 let liveReadGeneration = 0;
 
 const PANEL_BY_STEP: Record<SetupJourneyStep, string> = {
@@ -144,7 +143,7 @@ const openSetupGoals = (): void => {
 
 // Once the required steps are done, optional choices come before the review.
 const goalsComeNext = (): boolean => {
-  if (goalsShown) return false;
+  if (goalsShown || isMainPriceOnly()) return false;
   const choices = resolveSetupGoalChoices();
   return choices.state === 'ready' && (choices.hasActions || choices.devices.some(({ battery }) => battery !== null));
 };
@@ -157,6 +156,7 @@ const mainFuseComesNext = (path: SetupPath): boolean => {
 const resolvePriorityFraming = () => resolveSetupPriorityFraming(readSetupLimitsInForce(), resolveHomeHasSolar());
 
 const prioritiesComeNext = (): boolean => {
+  if (isMainPriceOnly()) return false;
   const managed = readMainHomeManagedDevices();
   return !prioritiesShown && managed.state === 'ready' && managed.devices.length >= 2
     && resolvePriorityFraming() !== 'none';
@@ -183,6 +183,9 @@ const startManaging = (): void => {
     if (!review || nextSetupStep(review)) {
       throw new Error('Complete the remaining setup steps first.');
     }
+    if (isMainPriceOnly() && !canStartFromPreview(preview)) {
+      throw new Error('Wait for the current prices and device preview, then try again.');
+    }
     await saveSimulationModeSettings(false);
     showTab('overview');
   });
@@ -191,7 +194,7 @@ const startManaging = (): void => {
 // Power-limit control has something to act on while a limit is in force, and
 // a battery's also while there is solar to store. Until the limits have been
 // read it is named as saved.
-const limitControlActs = (device: SettingsUiDeviceListItem): boolean => (
+const limitControlActs = (device: SettingsUiDeviceListItem): boolean => !isMainPriceOnly() && (
   readSetupLimitsInForce() !== false || (isHomeBatteryClassKey(device.deviceClass) && resolveHomeHasSolar())
 );
 
@@ -204,12 +207,12 @@ const solarChargingSetupMissing = (deviceId: string): boolean => (
 // prices, as Power-limit control does while a limit is in force.
 const describeDeviceJobs = (device: SettingsUiDeviceListItem): string | null => {
   if (state.loadedModeHomeId !== MAIN_HOME_ID) return null;
-  if (solarChargingSetupMissing(device.id)) return REVIEW_DEVICE_NO_JOB;
-  const solar = resolveSolarSetupAction(device);
+  if (!isMainPriceOnly() && solarChargingSetupMissing(device.id)) return REVIEW_DEVICE_NO_JOB;
+  const solar = isMainPriceOnly() ? null : resolveSolarSetupAction(device);
   const jobs = [
     supportsTemperatureControlDevice(device) ? 'Follows mode temperatures' : null,
     isSetupDeviceLimitable(device.id) && limitControlActs(device) ? 'Power-limit control on' : null,
-    isSetupDeviceLimitable(device.id) && isSetupBatteryPlanOn(device.id) ? 'Plan charging with PELS on' : null,
+    describeSetupBatteryJob(device, isSetupDeviceLimitable(device.id)),
     followsPrices(device) ? 'Price-based control on' : null,
     hasOpenSmartTask(device.id) ? 'Smart task set' : null,
     solar?.configured ? solar.label : null,
@@ -221,6 +224,7 @@ const readReviewDevices = (): SetupReviewDevice[] => {
   const managed = readMainHomeManagedDevices();
   if (managed.state !== 'ready') return [];
   const mode = state.loadedModeHomeId === MAIN_HOME_ID ? state.activeMode : null;
+  const statuses = previewStatuses(preview);
   const ordered = mode === null ? managed.devices
     : orderModePriorityDevices(state.modePriorityCatalog, mode, managed.devices);
   return rankDisplayedModePriorities(ordered, chargingPriorityGroup)
@@ -229,31 +233,21 @@ const readReviewDevices = (): SetupReviewDevice[] => {
       name: formatDisplayDeviceName(device.name),
       control: describeDeviceJobs(device),
       status: statuses.get(device.id) ?? null,
-      ...(solarChargingSetupMissing(device.id) ? {
+      ...(!isMainPriceOnly() && solarChargingSetupMissing(device.id) ? {
         setupAction: { label: FINISH_CHARGING_SETUP, focus: 'charging-control' as const,
           hint: VEHICLE_CHARGING_SETUP_HINT },
       } : {}),
       configuration: [
-        ...(mode === null ? [] : [`Priority ${rank}`]),
+        ...(mode === null || isMainPriceOnly() ? [] : [`Priority ${rank}`]),
         ...readReviewTarget(device, mode),
       ],
     }));
 };
 
-const readReviewTarget = (device: SettingsUiDeviceListItem, mode: string | null): string[] => {
-  if (mode === null || !supportsTemperatureControlDevice(device)) return [];
-  const saved = state.modeTargets[mode]?.[device.id];
-  if (saved === undefined) return [];
-  const target = normalizeTargetCapabilityValue({ target: getPrimaryTargetCapability(device.targets), value: saved });
-  return [`Mode target: ${target} °C`];
-};
-
 // Solar control on its way: the review and `Choose what PELS does` say so.
-const solarPending = (): boolean => resolveSolarSurplusPending();
+const solarPending = (): boolean => !isMainPriceOnly() && resolveSolarSurplusPending();
 
-const solarPendingNote = (): string => (
-  resolveSolarSurplusPendingNote(usesFlowMeter())
-);
+const solarPendingNote = (): string => resolveSolarSurplusPendingNote(usesFlowMeter());
 
 const resolveReviewSolarNote = (devices: readonly SetupReviewDevice[]): string | null => {
   if (!solarPending()) return null;
@@ -276,6 +270,8 @@ const paintReview = (): void => {
     intentLabel: intent === null || intent === 'general' ? undefined : SETUP_INTENT_LABELS[intent],
     activeMode: state.loadedModeHomeId === MAIN_HOME_ID ? state.activeMode : null,
     meterSummary: meterSummary(),
+    pricePreview: previewPrices(preview.prices, Date.now()),
+    previewPending: Boolean(path?.priceOnly) && !canStartFromPreview(preview),
     busy: actionBusy || setupSavePending(),
     error,
     solarNote: resolveReviewSolarNote(devices),
@@ -314,7 +310,7 @@ const headerDetail = (step: SetupJourneyStep, fact: SetupStep | undefined): stri
     const reading = fact?.status === 'done' ? meterSummary() : null;
     return reading ?? fact?.detail ?? 'Reading meter settings…';
   }
-  if (step === 'goals') return setupGoalsHeaderDetail();
+  if (step === 'goals' && !fact) return setupGoalsHeaderDetail();
   if (step === 'priorities') {
     return setupPriorityDetail(resolvePriorityFraming(), state.activeMode, countSetupBatteryPlansOn());
   }
@@ -338,7 +334,7 @@ const offersCapacityOff = (step: SetupJourneyStep, fact: SetupStep | undefined):
 
 // Optional choices are outside the four setup stages, so they show no count.
 const headerProgress = (step: SetupJourneyStep, path: SetupPath | null): string | null => {
-  if (step === 'goals' || step === 'priorities') return null;
+  if ((step === 'goals' && !path?.priceOnly) || step === 'priorities') return null;
   if (!path) return 'Loading…';
   const index = path.steps.findIndex((candidate) => candidate.id === step);
   return index < 0 ? null : `Step ${index + 1} of ${path.steps.length}`;
@@ -361,7 +357,7 @@ const simulationExitStep = (path: SetupPath | null): string | null => {
 };
 
 const canContinueSetup = (step: SetupJourneyStep, fact: SetupStep | undefined): boolean => (
-  step === 'goals' || step === 'priorities' || fact?.status === 'done' || fact?.status === 'unchecked'
+  (step === 'goals' && !fact) || step === 'priorities' || fact?.status === 'done' || fact?.status === 'unchecked'
 );
 
 const canKeepHardCap = (limitKw: number): boolean => {
@@ -471,23 +467,15 @@ const refreshLivePreview = async (): Promise<void> => {
   const step = currentStep();
   if (!step || step === 'intent') return;
   const generation = ++liveReadGeneration;
-  const [powerRead, planRead] = await Promise.allSettled([
-    getPowerReadModel(), getApiReadModel<SettingsUiPlanPayload>(SETTINGS_UI_PLAN_PATH),
+  const [power, nextPreview] = await Promise.all([
+    isMainPriceOnly() ? null : getPowerReadModel().catch(() => null), loadSetupPreview(),
   ]);
   if (generation !== liveReadGeneration || currentStep() !== step) return;
-  setupPhaseLoad = powerRead.status === 'fulfilled' ? powerRead.value.phaseLoad : { state: 'none' };
-  if (powerRead.status === 'fulfilled') {
-    const power = powerRead.value;
-    const kw = power.status.state === 'live' ? power.status.status.powerNowKw : null;
-    meterLine = power.readings.state === 'received' && typeof kw === 'number' && Number.isFinite(kw)
-      ? formatMeterReading(kw, power.readings.lastPowerUpdateMs)
-      : null;
-  } else meterLine = null;
-  const plan = planRead.status === 'fulfilled' ? parsePlanSnapshot(planRead.value.plan) : null;
-  statuses = new Map((plan?.devices ?? []).map((device) => {
-    const display = resolveDisplayPlanDeviceSnapshot(device, Date.now());
-    return [device.id, [display.status.label, display.status.reason?.text].filter(Boolean).join(' · ')];
-  }));
+  setupPhaseLoad = power?.phaseLoad ?? { state: 'none' };
+  const kw = power?.status.state === 'live' ? power.status.status.powerNowKw : null;
+  meterLine = power?.readings.state === 'received' && typeof kw === 'number' && Number.isFinite(kw)
+    ? formatMeterReading(kw, power.readings.lastPowerUpdateMs) : null;
+  preview = nextPreview;
   paintJourney();
 };
 
@@ -508,6 +496,7 @@ const retrySetupReview = async (): Promise<void> => {
 };
 
 export const initSetupJourney = (): void => {
+  initOperatingModeSettings();
   settingsCapacityLimitInput?.addEventListener('input', () => {
     if (currentStep() === 'hardCap') paintJourney();
   });
@@ -567,6 +556,7 @@ export const initSetupJourney = (): void => {
   onSetupBatteryPlansChange(repaintJourney);
   document.addEventListener('continuous-battery-plan-changed', (event) => {
     acceptSetupBatteryPlans((event as CustomEvent<ContinuousBatteryPlanConfigs>).detail);
+    void refreshLivePreview();
   });
   subscribeToHomeScope(() => {
     const step = currentStep();

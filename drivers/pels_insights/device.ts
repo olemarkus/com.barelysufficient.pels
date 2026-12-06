@@ -106,7 +106,7 @@ const LIMIT_CAPABILITY_IDS: readonly string[] = [
 ];
 
 const shouldClearCapability = (status: PelsStatus, id: string): boolean => (
-  (status.powerKnown === false && MEASURED_CAPABILITY_IDS.includes(id))
+  status.operatingMode === 'price_only' || (status.powerKnown === false && MEASURED_CAPABILITY_IDS.includes(id))
   || (status.powerLimitKw === null && LIMIT_CAPABILITY_IDS.includes(id))
 );
 

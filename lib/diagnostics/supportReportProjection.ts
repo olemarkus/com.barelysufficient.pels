@@ -188,25 +188,30 @@ export const reportDevicePresentation = (device: SettingsUiPlanDeviceSnapshot): 
   },
 });
 
+const homePlanEvidence = (meta: SettingsUiPlanSnapshot['meta']): SupportReportSection['values'] => {
+  if (!meta) return {};
+  if (meta.operatingMode === 'price_only') {
+    return { operatingMode: meta.operatingMode, generation: meta.generation, powerIsMeasured: false };
+  }
+  return {
+    powerKw: meta.totalKw,
+    powerIsMeasured: meta.powerIsMeasured,
+    ...(!meta.powerIsMeasured ? { silentMeterDirective: meta.silentMeterDirective } : {}),
+    powerObservedAtMs: meta.lastPowerUpdateMs,
+    capacityPaceKw: meta.capacitySoftLimitKw,
+    budgetPaceKw: meta.budgetPaceKw,
+    gridImportLimitKw: meta.gridImportLimitKw,
+    gridImportTargetKw: meta.gridImportTargetKw,
+    limitingConstraint: meta.softLimitSource,
+    usedKWh: meta.usedKWh,
+    hourBudgetKWh: meta.hourBudgetKWh,
+    capacityPeriodMinutes: meta.capacityPeriodMinutes,
+  };
+};
+
 export const reportHomePlan = (plan: SettingsUiPlanSnapshot): SupportReportSection => ({
   title: 'Current home plan',
-  values: {
-    ...present('planGeneratedAtMs', plan.generatedAtMs),
-    ...(plan.meta ? {
-      powerKw: plan.meta.totalKw,
-      powerIsMeasured: plan.meta.powerIsMeasured,
-      ...(!plan.meta.powerIsMeasured ? { silentMeterDirective: plan.meta.silentMeterDirective } : {}),
-      powerObservedAtMs: plan.meta.lastPowerUpdateMs,
-      capacityPaceKw: plan.meta.capacitySoftLimitKw,
-      budgetPaceKw: plan.meta.budgetPaceKw,
-      gridImportLimitKw: plan.meta.gridImportLimitKw,
-      gridImportTargetKw: plan.meta.gridImportTargetKw,
-      limitingConstraint: plan.meta.softLimitSource,
-      usedKWh: plan.meta.usedKWh,
-      hourBudgetKWh: plan.meta.hourBudgetKWh,
-      capacityPeriodMinutes: plan.meta.capacityPeriodMinutes,
-    } : {}),
-  },
+  values: { ...present('planGeneratedAtMs', plan.generatedAtMs), ...homePlanEvidence(plan.meta) },
 });
 
 export const reportCapacitySettings = (settings: CapacityScalarSettings): SupportReportSection => ({

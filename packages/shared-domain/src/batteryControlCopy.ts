@@ -13,8 +13,7 @@ const BATTERY_NEEDS_LOCAL_API_REASON_LINE = 'PELS can only watch it: '
   + 'turn on the battery\'s Local API so its app reports it';
 const BATTERY_THROUGH_LOCAL_DEVICE_REASON_LINE = 'PELS can only watch this device: '
   + 'PELS controls this battery through its local network device';
-const BATTERY_NEEDS_API_KEY_REASON_LINE = 'PELS can only watch it: add a Homey API key '
-  + 'so it can help with your limit and solar';
+const BATTERY_NEEDS_API_KEY_REASON_LINE = 'Add a Homey API key with Flow permission to let PELS control the battery';
 
 /**
  * The switch that lets PELS charge and discharge a battery it can drive: a

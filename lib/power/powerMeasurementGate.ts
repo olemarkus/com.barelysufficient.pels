@@ -8,7 +8,7 @@ import type { ConfiguredPowerSourceRead } from './powerSource';
 /**
  * The power layer's answer to "may the planner build a plan right now?".
  *
- * PELS does not build a plan for a home whose meter has never reported. The
+ * Metered control waits for a home’s first reading. Price-only control uses its own planning path. The
  * alternative is worse: a plan built with no measurement has to model the
  * absence, and that absence then travels — a nullable total, or a
  * `kind: 'unknown'` variant — into every consumer of a value that is otherwise
@@ -27,7 +27,7 @@ import type { ConfiguredPowerSourceRead } from './powerSource';
  *
  * The planner sees only `isOpen()` and never learns what it is waiting on.
  *
- * **A home that never reports stays planless, and that is the answer.** Owner
+ * **A metered home that never reports stays planless.** Owner
  * ruling 2026-08-16: a home whose meter never reports is effectively
  * unmanageable, and leaving it as it is beats turning the whole house off. So
  * there is deliberately no escalation here — no "shed blind after N gated

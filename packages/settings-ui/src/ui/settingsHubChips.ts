@@ -10,6 +10,9 @@ import { isPriceFeedAwaiting, resolveSimulationChipLabel } from '../../../shared
 import { resolveSimulationPosture } from '../../../shared-domain/src/simulationPosture.ts';
 import { getApiReadModel, getSetting } from './homey.ts';
 import { state } from './state.ts';
+import { isMainPriceOnly } from './operatingMode.ts';
+import { getPricesReadModel } from './prices.ts';
+import { currentPricePeriod } from './livePriceSignals.ts';
 import { liveStatusOrNull } from './powerStatusRead.ts';
 
 const setChipHidden = (id: string, hidden: boolean): void => {
@@ -33,6 +36,10 @@ const readBudgetChipHidden = async (): Promise<boolean> => (
 // chip never issues extra `/ui_power` GETs (the power-read economy the
 // settings tests enforce).
 const readPricesChipHidden = async (): Promise<boolean> => {
+  if (isMainPriceOnly()) {
+    const prices = await getPricesReadModel();
+    return currentPricePeriod(prices.priceTimeline, Date.now()) !== undefined;
+  }
   const payload = await getApiReadModel<SettingsUiPowerPayload>(SETTINGS_UI_POWER_PATH);
   return !isPriceFeedAwaiting(liveStatusOrNull(payload?.status)?.priceLevel ?? null);
 };

@@ -92,7 +92,7 @@ export type PriceCoordinatorDeps = {
   priceDataStore: PriceDataStore;
   getTimeZone: () => string;
   /** The Main home's live power tracker, for the Norgespris usage estimates. */
-  getPowerTracker: () => import('./priceServiceNorgespris').PowerTrackerReadout;
+  getPowerTracker: () => import('./priceServiceNorgespris').TariffPowerRead;
   /**
    * Reads Homey's own Web API, for the owner's price formula and Homey
    * Energy's day-ahead prices (see `PriceService`); supplied by the wiring
@@ -109,6 +109,7 @@ export type PriceCoordinatorDeps = {
   error: (...args: unknown[]) => void;
   structuredLog: PinoLogger;
   onCombinedPricesUpdated?: (reason: string) => void;
+  onPricePeriod?: () => void;
   flow?: Pick<FlowPort, 'getTriggerCard'>;
 };
 
@@ -179,11 +180,11 @@ export class PriceCoordinator {
     );
     if (deps.flow) {
       this.priceLevelFlow = new PriceLevelFlowPublisher(
-        deps.flow, (nowMs) => this.priceService.getPriceLevelSchedule(nowMs),
+        deps.flow, (nowMs) => this.priceService.getPriceLevelSchedule(nowMs), deps.onPricePeriod,
       );
     }
     this.priceService.setOnCombinedPricesUpdated((result) => {
-      this.priceLevelFlow?.update();
+      this.priceLevelFlow?.update(result === 'changed');
       if (result === 'changed') deps.onCombinedPricesUpdated?.(result);
     });
   }
@@ -211,7 +212,11 @@ export class PriceCoordinator {
   }
 
   readPriceSetup(): PriceSetupRead {
-    return readPriceSetup(this.deps.homey.settings, this.priceService.getResolvedPriceScheme());
+    const read = readPriceSetup(this.deps.homey.settings, this.priceService.getResolvedPriceScheme());
+    if (read.state === 'resolved' && this.priceService.needsMonthlyUsage()) {
+      return { state: 'resolved', setup: { ...read.setup, unavailableReason: 'monthly_usage_required' } };
+    }
+    return read;
   }
 
   /** The export price in force on the price source PELS runs on, for diagnostics. */
@@ -572,8 +577,12 @@ export class PriceCoordinator {
     return this.priceService.getCombinedHourlyPrices();
   }
 
-  buildPriceHorizon(startMs: number, endMs: number): PriceHorizonEntry[] {
-    return this.priceService.buildPriceHorizon(startMs, endMs);
+  getNativeTaskPriceRevision(): string {
+    return this.priceService.getNativeTaskPriceRevision();
+  }
+
+  buildPriceHorizon(startMs: number, endMs: number, basis: 'planning' | 'import' = 'planning'): PriceHorizonEntry[] {
+    return this.priceService.buildPriceHorizon(startMs, endMs, basis);
   }
 
   getTaskPricePeriodsForUi(): SettingsUiTaskPricePeriod[] {

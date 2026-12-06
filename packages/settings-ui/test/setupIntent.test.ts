@@ -18,10 +18,10 @@ describe('setup intent', () => {
   it('puts the quarter-hour goal first for Belgium and offers every goal everywhere', async () => {
     const { setupIntentOptions } = await load();
     const dutch = setupIntentOptions({ state: 'resolved', country: 'NL' });
-    expect(dutch).toEqual(['heating', 'solar', 'battery', 'quarter-hour', 'general']);
+    expect(dutch).toEqual(['heating', 'prices', 'solar', 'battery', 'quarter-hour', 'general']);
     expect(setupIntentOptions({ state: 'resolved', country: 'SE' })).toEqual(dutch);
     expect(setupIntentOptions({ state: 'resolved', country: 'BE' }))
-      .toEqual(['quarter-hour', 'heating', 'solar', 'battery', 'general']);
+      .toEqual(['quarter-hour', 'heating', 'prices', 'solar', 'battery', 'general']);
     expect(setupIntentOptions({ state: 'unavailable' })).toEqual(dutch);
   });
 

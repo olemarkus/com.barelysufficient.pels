@@ -11,6 +11,8 @@ import { DEFAULT_NORGESPRIS_HOURLY_USAGE_ESTIMATE_KWH } from './norwayPriceDefau
  * The price layer never reads it from persistence, and never re-validates it.
  */
 export type PowerTrackerReadout = PowerTrackerState;
+/** A price-only home provides prices independently of billed household usage. */
+export type TariffPowerRead = PowerTrackerReadout | 'unmetered';
 
 export const getCurrentMonthUsageKwh = (tracker: PowerTrackerReadout, timeZone: string): number => {
   const now = new Date();
@@ -63,3 +65,7 @@ export const getHourlyUsageEstimateKwh = (tracker: PowerTrackerReadout): number 
   }
   return DEFAULT_NORGESPRIS_HOURLY_USAGE_ESTIMATE_KWH;
 };
+
+export function tariffPowerTracker(usesMeter: boolean, tracker: PowerTrackerReadout): TariffPowerRead {
+  return usesMeter ? tracker : 'unmetered';
+}

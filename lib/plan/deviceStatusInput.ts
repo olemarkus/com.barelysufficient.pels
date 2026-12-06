@@ -15,6 +15,8 @@ export type ChargingInstallationCard =
   | { role: 'secondary'; mainName: string | undefined };
 
 export type DeviceStatusInput = DeviceOverviewSnapshot & {
+  /** This price-only decision reads the device without controlling any of its axes. */
+  observing?: boolean;
   /** The adapter's live presentation, independently of its plan-time configuration. */
   adapterUnavailableStatus: AdapterUnavailableStatus | undefined;
   /** The charger's place on a charging installation PELS controls as one load. */

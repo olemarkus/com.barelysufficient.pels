@@ -144,10 +144,11 @@ export class ChargingInstallationPlan {
 
   withSwitches(plan: DevicePlan): DevicePlan {
     if (this.members.size === 0) return plan;
+    const mayStart = plan.meta.powerIsMeasured || plan.meta.operatingMode === 'price_only';
     const switches = new Map(plan.devices.flatMap((device) => {
       const member = this.members.get(device.id);
       if (!member?.chargingInstallationLoad) return [];
-      const switchDecision = toInstallationSwitch(device, member, plan.meta.powerIsMeasured);
+      const switchDecision = toInstallationSwitch(device, member, mayStart);
       return [[device.id, switchDecision] as const];
     }));
     return {
@@ -159,7 +160,7 @@ export class ChargingInstallationPlan {
         const groupSwitch = switches.get(installation.mainId) ?? null;
         const command = this.planMemberSwitch(member, groupSwitch, device);
         if (!command) return device;
-        const orderedPause = !plan.meta.powerIsMeasured && groupSwitch === false;
+        const orderedPause = !mayStart && groupSwitch === false;
         const chargingInstallationSwitch = orderedPause
           ? { ...command, meterSilencePausePrimaryId: installation.mainId } : command;
         // When the group already asks for off, retain its reason on the shared

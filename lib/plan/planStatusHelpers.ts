@@ -84,7 +84,7 @@ const roundPhasePower = (power: PhasePower): PhasePower => (
 // The measured figures, rounded — or nothing, on the unmeasured build. The one
 // branch on the signal this normalizer makes; it keeps the meta's variant intact.
 const normalizeMeasuredMetaFields = (
-  meta: PlanMeta,
+  meta: Exclude<PlanMeta, { operatingMode: 'price_only' }>,
 ): PlanMeasuredMetaFields | PlanUnmeasuredMetaFields => (
   meta.powerIsMeasured
     ? {
@@ -103,6 +103,7 @@ const normalizeMeasuredMetaFields = (
 );
 
 export const normalizePlanMeta = (meta: DevicePlan['meta']): DevicePlan['meta'] => {
+  if (meta.operatingMode === 'price_only') return meta;
   const dailyPaceComposition = normalizeDailyPaceComposition(meta);
   return {
     ...meta,
@@ -187,6 +188,7 @@ const resolveDryRunKey = (dryRunEffective: boolean): string => (dryRunEffective 
  *   changes to force the write.
  */
 export type StatusPublishFacts = {
+  priceOnlyLevel?: PriceLevel;
   dryRunEffective: boolean;
   powerIsMeasured: boolean;
   capacityShortfall: boolean;
@@ -198,7 +200,7 @@ export const buildPelsStatusInputKey = (
   // the two raw flags plus a shape check of the price blob re-derived it here,
   // in a second copy of the precedence the status itself applied.
   priceLevel: PriceLevel,
-  lastPowerUpdate: number,
+  lastPowerUpdate: number | null,
   facts: StatusPublishFacts,
 ): string => {
   const actionSignature = changes?.actionSignature ?? '';
@@ -223,5 +225,6 @@ export const buildPelsStatusInputKey = (
     powerNowKey,
     dryRunKey,
     shortfallKey,
+    facts.priceOnlyLevel,
   ].join('|');
 };

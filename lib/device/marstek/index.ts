@@ -67,10 +67,15 @@ const marstekActions = (deviceId: string): HomeBatteryActions => ({
   target: { appUri: `homey:app:${MARSTEK_CONNECTOR_APP_ID}`, deviceId },
   range: { minW: -MARSTEK_RANGE_W, maxW: MARSTEK_RANGE_W, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
   // PELS's charge is the app's negative power.
-  command: (setpointW) => [{
+  forcedLeases: {
+    charge: { quantumMs: 1000, maximumMs: MARSTEK_PASSIVE_SECONDS * 1000 },
+    discharge: { quantumMs: 1000, maximumMs: MARSTEK_PASSIVE_SECONDS * 1000 },
+  },
+  command: (setpointW, leaseMs) => [{
     deviceId,
     actionId: 'marstek_passive_mode',
-    args: { power: setpointW === 0 ? 0 : -setpointW, seconds: MARSTEK_PASSIVE_SECONDS },
+    args: { power: setpointW === 0 ? 0 : -setpointW,
+      seconds: leaseMs === undefined ? MARSTEK_PASSIVE_SECONDS : leaseMs / 1000 },
   }],
 });
 
