@@ -396,6 +396,7 @@ describe('decideLinkForCharger', () => {
   it('prefers a live coincidence over the persisted prior', () => {
     expect(decideLinkForCharger({
       coincidentCarId: 'carB',
+      isHeldElsewhere: () => false,
       candidateCarIds: ['carA', 'carB'],
       votesFor: (carId) => (carId === 'carA' ? 50 : 0),
     })).toEqual({ kind: 'linked', resolution: { carId: 'carB', source: 'coincidence', votes: 0 } });
@@ -403,6 +404,7 @@ describe('decideLinkForCharger', () => {
 
   it('uses the prior when exactly one candidate has cleared the threshold', () => {
     expect(decideLinkForCharger({
+      isHeldElsewhere: () => false,
       candidateCarIds: ['carA', 'carB'],
       votesFor: (carId) => (carId === 'carA' ? 3 : 0),
     })).toEqual({ kind: 'linked', resolution: { carId: 'carA', source: 'affinity_prior', votes: 3 } });
@@ -412,6 +414,7 @@ describe('decideLinkForCharger', () => {
     // A second household car must never inherit the first car's history just
     // because it is behind on votes.
     expect(decideLinkForCharger({
+      isHeldElsewhere: () => false,
       candidateCarIds: ['carA', 'carB'],
       votesFor: (carId) => (carId === 'carA' ? 9 : 1),
     })).toEqual({ kind: 'refused', reason: 'rival_with_past_matches' });
@@ -419,9 +422,32 @@ describe('decideLinkForCharger', () => {
 
   it('refuses the prior below the vote threshold', () => {
     expect(decideLinkForCharger({
+      isHeldElsewhere: () => false,
       candidateCarIds: ['carA'],
       votesFor: () => 1,
     })).toEqual({ kind: 'refused', reason: 'not_enough_past_matches' });
+  });
+
+  it('weighs no car another plugged-in charger holds, as a pick or as a rival', () => {
+    expect(decideLinkForCharger({
+      candidateCarIds: ['carA'],
+      isHeldElsewhere: () => true,
+      votesFor: () => 0,
+    })).toEqual({ kind: 'refused', reason: 'car_linked_elsewhere' });
+    expect(decideLinkForCharger({
+      candidateCarIds: ['carA', 'carB'],
+      isHeldElsewhere: (carId) => carId === 'carB',
+      votesFor: (carId) => (carId === 'carA' ? 3 : 1),
+    })).toEqual({ kind: 'linked', resolution: { carId: 'carA', source: 'affinity_prior', votes: 3 } });
+  });
+
+  it('still links a live coincidence with a car held elsewhere', () => {
+    expect(decideLinkForCharger({
+      coincidentCarId: 'carA',
+      candidateCarIds: ['carA'],
+      isHeldElsewhere: () => true,
+      votesFor: () => 0,
+    })).toEqual({ kind: 'linked', resolution: { carId: 'carA', source: 'coincidence', votes: 0 } });
   });
 });
 

@@ -2542,6 +2542,45 @@ describe('what a charger waited for, and what arrived late', () => {
     expect(h.of('ev_car_link_unmatched')).toEqual([expect.objectContaining({ reason: 'not_enough_past_matches' })]);
   });
 
+  const linkCarAtOtherCharger = () => {
+    h.chargers = [charger(), charger({ id: 'charger-2', name: 'Easee E-Up' })];
+    h.car(carDevice({ state: 'plugged_out', socPct: 55, observedAtMs: plugIn - HOUR_MS }), plugIn - HOUR_MS);
+    h.tick(plugIn - HOUR_MS);
+    h.setCharger({ evChargingState: 'plugged_in' });
+    h.tick(plugIn - HOUR_MS + 1_000);
+    h.cap('car-1', 'ev_charging_state', 'plugged_in', plugIn - HOUR_MS + 2_000);
+    h.tick(plugIn - HOUR_MS + 2_000 + SETTLE_MS);
+    expect(h.producer.getAssociatedCarForCharger('charger-1')).toMatchObject({ carId: 'car-1' });
+  };
+
+  it('says every plugged-in car is at another charger when the only car is linked there', () => {
+    linkCarAtOtherCharger();
+    h.setCharger({ evChargingState: 'plugged_in' }, 'charger-2');
+    h.tick(plugIn);
+    h.tick(plugIn + SETTLE_MS);
+    expect(h.of('ev_car_link_unmatched')).toEqual([expect.objectContaining({
+      chargerId: 'charger-2', reason: 'car_linked_elsewhere',
+    })]);
+    expect(h.producer.getAssociatedCarForCharger('charger-2')).toBeUndefined();
+    expect(h.producer.getAssociatedCarForCharger('charger-1')).toMatchObject({ carId: 'car-1' });
+  });
+
+  it('does not let a car linked at another charger stand as a rival to past matches', () => {
+    linkCarAtOtherCharger();
+    h.snapshot = recordEvCarLinkVote(h.snapshot, 'car-1', 'charger-2', 1);
+    h.snapshot = recordEvCarLinkVote(h.snapshot, 'car-2', 'charger-2', 2);
+    h.snapshot = recordEvCarLinkVote(h.snapshot, 'car-2', 'charger-2', 3);
+    h.car(carDevice({ id: 'car-2', name: 'Ioniq', state: 'plugged_in', socPct: 30, observedAtMs: plugIn - 60_000 }),
+      plugIn - 60_000);
+    h.setCharger({ evChargingState: 'plugged_in' }, 'charger-2');
+    h.tick(plugIn);
+    h.tick(plugIn + SETTLE_MS);
+    expect(h.of('ev_car_link_resolved')).toContainEqual(expect.objectContaining({
+      carId: 'car-2', chargerId: 'charger-2', source: 'affinity_prior',
+    }));
+    expect(h.producer.getAssociatedCarForCharger('charger-1')).toMatchObject({ carId: 'car-1' });
+  });
+
   it('does not call a car confirmed here charged elsewhere when its own plug-in report comes late', () => {
     seedSelected(plugIn - HOUR_MS);
     h.setCharger({ evChargingState: 'plugged_in' });

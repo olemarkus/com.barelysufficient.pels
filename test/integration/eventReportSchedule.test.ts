@@ -41,12 +41,12 @@ describe('reports on specific events the owner turned on', () => {
     // A new schedule per check is a restart: only the database carries over.
     const schedule = () => new EventReportSchedule(
       settings, state, events, { getHomeIdForDevice: () => 'main' }, { sendOnEvent });
-    const unmatched = (atMs: number, chargerId = 'charger-1') => {
+    const unmatched = (atMs: number, chargerId = 'charger-1', reason = 'no_connected_car') => {
       vi.setSystemTime(atMs);
       events.record([chargerId, 'car-1'], {
         component: 'devices', event: 'ev_car_link_unmatched', chargerId, chargerName: 'Elbillader',
         connection: { atMs: atMs - 20 * MINUTE_MS, seen: 'plug_in' }, windowMs: 20 * MINUTE_MS,
-        reason: 'no_connected_car', cars: [],
+        reason, cars: [],
       });
     };
     return { values, events, sendOnEvent, schedule, unmatched };
@@ -67,6 +67,17 @@ describe('reports on specific events the owner turned on', () => {
       historyWindow: 'incident',
     }, expect.any(Function));
   });
+
+  it.each(['car_linked_elsewhere', 'explained_at_another_charger'])(
+    'sends nothing when every car it could have is at another charger (%s)',
+    async (reason) => {
+      vi.useFakeTimers({ now: NOW });
+      const { sendOnEvent, schedule, unmatched } = setup(true);
+      unmatched(NOW - 5 * MINUTE_MS, 'charger-1', reason);
+      await schedule().check(NOW);
+      expect(sendOnEvent).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     [
