@@ -236,6 +236,7 @@ const seedHeatPumpAndCharger = async (
       powerCapable: true, capabilities: ['onoff', 'evcharger_charging', 'measure_power'], targets: [],
       measuredPowerKw: 0, expectedPowerKw: 7, expectedPowerSource: 'load-setting',
     }];
+    if (priceOnlySetup) devices.push({ ...devices[0], id: 'setup-bedroom', name: 'Bedroom heater' });
     const w = window as unknown as {
       __PELS_HOMEY_STUB__: unknown;
       Homey: { __stub: { getSetting: (key: string) => unknown } };
@@ -252,7 +253,7 @@ const seedHeatPumpAndCharger = async (
           plan_snapshot: {
             generatedAtMs: Date.now(), meta: { operatingMode: 'price_only', generation: 1, powerIsMeasured: false },
             devices: [{ id: 'setup-heatpump', name: 'Heat pump', controllable: true, available: true,
-              isEvCharger: false, status: {
+              isEvCharger: false, priceOnlyJob: 'temperature', status: {
                 cardKind: 'temperature', kind: 'active', tone: 'active', label: 'Heating',
                 powerText: null, powerVariant: 'expected', factText: 'Target 22 °C', limited: false,
                 wouldLimit: false, canEaseOff: false, controlOffDrawing: false, holdCause: null,
@@ -319,16 +320,21 @@ test('a home with only prices can set up heating and review it without a meter',
   expect(await stored(page, 'capacity_dry_run')).toBe(true);
   await expect(page.locator('#stale-data-banner')).toBeHidden();
   await page.getByRole('switch', { name: 'Manage Heat pump', exact: true }).click();
+  await page.getByRole('switch', { name: 'Manage Bedroom heater', exact: true }).click();
   const journey = page.locator('#devices-panel .setup-journey');
   await journey.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/setup=goals/);
   await page.getByRole('switch', { name: 'Price-based control for Heat pump', exact: true }).click();
+  await page.getByRole('switch', { name: 'Price-based control for Bedroom heater', exact: true }).click();
   await journey.getByRole('button', { name: 'Review setup', exact: true }).click();
   await expect(page.locator('#setup-review-root')).toContainText('Price-based control on');
   await expect(page.locator('#setup-review-root')).not.toContainText('Connect your meter');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.locator('#setup-review-root')).toContainText('Target 22 °C');
   await expect(page.locator('#setup-review-root')).toContainText('Electricity is cheap now');
+  await expect(page.locator('#setup-review-root')).toContainText('Bedroom heater');
+  await expect(page.locator('#setup-review-root')).toContainText('Waiting for a current price plan for this device.');
+  await expect(page.locator('#setup-review-root')).toContainText('PELS will manage each waiting device');
   await page.getByRole('button', { name: 'Start managing', exact: true }).click();
   await expect.poll(() => stored(page, 'capacity_dry_run')).toBe(false);
   await expect(page.locator('#plan-redesign-surface')).toContainText('Electricity is cheap now');

@@ -6,6 +6,7 @@ import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { setBatteryApiKeyDevice } from './batteryApiKey.tsx';
 import { renderBatteryRecovery } from './batteryRecovery.tsx';
 import { getHomeIdForUiDevice } from '../homeScopeMembership.ts';
+import { isPriceOnlyDevice } from '../operatingMode.ts';
 import { readSetupLimitsInForce } from '../setupPathFacts.ts';
 import {
   isHomeBatteryDeviceId, resolveBatteryPowerLimitOn, resolveManagedState, state,
@@ -49,11 +50,12 @@ const syncPowerLimitHint = (isHomeBattery: boolean): void => {
  * A battery PELS cannot drive shows neither Power-limit control nor priority,
  * so the section says what it does show.
  */
-const syncDrivableRows = (drivable: boolean): void => {
+const syncDrivableRows = (drivable: boolean, priceOnly: boolean): void => {
   const controllableRow = document.getElementById('device-detail-controllable-row');
   if (controllableRow) controllableRow.hidden = !drivable;
   const sectionHint = document.getElementById('device-detail-battery-section-hint');
-  if (sectionHint) sectionHint.textContent = drivable ? 'Control and priority' : 'What PELS sees';
+  const standardHint = drivable ? 'Control and priority' : 'What PELS sees';
+  if (sectionHint) sectionHint.textContent = drivable && priceOnly ? 'Price scheduling' : standardHint;
 };
 
 /**
@@ -71,7 +73,8 @@ export const renderDeviceDetailBattery = (device: SettingsUiDeviceDetailItem | n
   const isHomeBattery = isHomeBatteryClassKey(device?.deviceClass);
   syncPowerLimitHint(isHomeBattery);
   const drivable = !device || !isHomeBattery || device.batteryControl === 'drivable';
-  syncDrivableRows(drivable);
+  const priceOnly = device !== null && isPriceOnlyDevice(device.id);
+  syncDrivableRows(drivable, priceOnly);
   // Its own gate: only a battery PELS drives through its app's actions offers the key.
   setBatteryApiKeyDevice(device);
   renderBatteryRecovery(device);
@@ -79,7 +82,7 @@ export const renderDeviceDetailBattery = (device: SettingsUiDeviceDetailItem | n
   const managed = resolveManagedState(device.id);
   const notice = document.getElementById('device-detail-battery-takeover-notice');
   if (notice) notice.hidden = managed || !device.batteryTakenOver;
-  const position = drivable ? resolveBatteryPriorityPosition(device.id) : null;
+  const position = drivable && !priceOnly ? resolveBatteryPriorityPosition(device.id) : null;
   const row = document.getElementById('device-detail-battery-priority-row');
   if (row) row.hidden = position === null;
   if (!position) return;
@@ -125,7 +128,8 @@ export const resolveBatteryPriorityHint = (
 export const resolvePriorityBatteryNote = (orderedDeviceIds: readonly string[]): string | null => {
   const lines = orderedDeviceIds.flatMap((deviceId, index) => {
     const device = state.latestDevices.find((entry) => entry.id === deviceId);
-    if (!device || !isHomeBatteryClassKey(device.deviceClass) || device.batteryControl !== 'drivable') return [];
+    if (!device || !isHomeBatteryClassKey(device.deviceClass) || device.batteryControl !== 'drivable'
+      || isPriceOnlyDevice(deviceId)) return [];
     const hint = resolveBatteryPriorityHint(
       { rank: index + 1, total: orderedDeviceIds.length },
       resolveBatteryPowerLimitOn(deviceId),

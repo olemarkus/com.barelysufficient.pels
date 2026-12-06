@@ -365,6 +365,7 @@ export type SetupReviewProps = {
   meterSummary: string | null;
   pricePreview?: string | null;
   previewPending?: boolean;
+  waitingDevices?: boolean;
   devices: readonly SetupReviewDevice[];
   busy: boolean;
   error: string | null;
@@ -383,6 +384,9 @@ const PreviewDetails = (props: SetupReviewProps & { path: SetupPath }) => {
   if (props.path.priceOnly) return <>
     <p class="pels-card-supporting">{props.pricePreview ?? 'Waiting for a price for the current period.'}</p>
     {props.previewPending && <p class="pels-card-supporting">Waiting for the device preview.</p>}
+    {props.waitingDevices && !props.previewPending && <p class="pels-card-supporting">
+      You can start with the devices that are ready. PELS will manage each waiting device when its price plan is ready.
+    </p>}
   </>;
   return props.activeMode !== null && props.devices.length > 1
     ? <p class="pels-card-supporting">Higher-priority devices keep running longest.</p> : null;

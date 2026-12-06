@@ -50,23 +50,39 @@ describe('planOverviewEmit — temperature facet at the log seam', () => {
     storageReleases: [],
   });
 
+  const temperatureOverviewDeps = (plan: DevicePlan) => ({
+    ...overviewReadModelWiring(),
+    getDeviceExecutionState: () => executionStateFixture(plan.devices[0]), dryRun: false, nowMs: 0,
+    getDeviceControlAdapter: () => undefined,
+    getUnusedBuiltInControl: () => 'none' as const,
+    isTargetPowerControlRefused: () => false,
+    isLastResortAvailable: () => false,
+    getHomeBatteryCard: () => ({ kind: 'none' } as const),
+    observed: {
+      ...noPlanServiceObservedReads,
+      getObservedTemperature: () => ({ kind: 'observed' as const,
+        value: { currentTarget: 16, currentTemperature: 20.8 } }),
+    },
+  });
+
+  it('carries only an enrolled price job into the setup preview', () => {
+    const original = satisfiedTemperaturePlan();
+    const deps = temperatureOverviewDeps(original);
+    for (const job of ['temperature', 'task', 'shared_current', undefined] as const) {
+      const plan: DevicePlan = { ...original, devices: [{ ...original.devices[0], priceOnlyControl: job }],
+        meta: { operatingMode: 'price_only', generation: 1, powerIsMeasured: false } };
+      const card = buildSettingsOverviewReadModel(plan, deps)?.devices?.[0];
+      expect(card).toBeDefined();
+      expect(card?.priceOnlyJob).toBe(job === 'temperature' || job === 'task' ? job : undefined);
+      expect(buildSettingsOverviewReadModel({ ...plan, meta: original.meta }, deps)?.devices?.[0]?.priceOnlyJob)
+        .toBeUndefined();
+    }
+  });
+
   it('classifies a satisfied target-only device as idle (the facet reaches the classifier)', () => {
     const recorder = createTestDeviceActivityRecorder();
     const plan = satisfiedTemperaturePlan();
-    const deps = {
-      ...overviewReadModelWiring(),
-      getDeviceExecutionState: () => executionStateFixture(plan.devices[0]), dryRun: false, nowMs: 0,
-      getDeviceControlAdapter: () => undefined,
-      getUnusedBuiltInControl: () => 'none' as const,
-      isTargetPowerControlRefused: () => false,
-      isLastResortAvailable: () => false,
-      getHomeBatteryCard: () => ({ kind: 'none' } as const),
-      observed: {
-        ...noPlanServiceObservedReads,
-        getObservedTemperature: () => ({ kind: 'observed' as const,
-          value: { currentTarget: 16, currentTemperature: 20.8 } }),
-      },
-    };
+    const deps = temperatureOverviewDeps(plan);
     const snapshot = buildSettingsOverviewReadModel(plan, deps)!;
     const changed = new DeviceOverviewTransitions().capture(snapshot, recorder, describeKeep);
 

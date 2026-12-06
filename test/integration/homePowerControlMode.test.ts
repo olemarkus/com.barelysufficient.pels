@@ -68,8 +68,9 @@ describe('Main operating mode', () => {
   });
 
   it('waits for a live solar load or lifted target to return to its ordinary posture', () => {
+    const actuation = new ActuationRecord();
     const engine = partialDouble<PlanServiceDeps['planEngine']>({
-      state: partialDouble<PlanEngineState>({ shedDecisions: new ShedDecisions(), actuation: new ActuationRecord() }),
+      state: partialDouble<PlanEngineState>({ shedDecisions: new ShedDecisions(), actuation }),
       hasPendingBinaryCommands: () => false, hasPendingTargetCommands: () => false,
       getDeviceExecutionStates: () => new Map(),
     });
@@ -78,7 +79,7 @@ describe('Main operating mode', () => {
       inverterDecisions: [], chargingPhaseDecisions: [] };
     expect(readMeteredHandoff(engine, plan, false, false)).toBe('solar_control_active');
     expect(readMeteredHandoff(engine, plan, false, true)).toBeNull();
-    engine.state.actuation.markControlled(device.id, 100);
+    actuation.markControlled(device.id, 100);
     expect(readMeteredHandoff(engine, plan, false, true)).toBe('solar_control_active');
     expect(readMeteredHandoff(engine, { ...plan, devices: [{ ...device, surplusAbsorbActive: false }] },
       false, false)).toBeNull();

@@ -86,6 +86,10 @@ const isStatus = (value: unknown): boolean => {
     && isStatusReason(status.reason) && isStatusRail(status.rail) && isStatusReading(status.reading);
 };
 
+const isValidPriceOnlyJob = (value: unknown): boolean => (
+  value === undefined || value === 'temperature' || value === 'task'
+);
+
 const isPlanDeviceSnapshot = (value: unknown): value is PlanDeviceSnapshot => (
   Boolean(value)
   && typeof value === 'object'
@@ -109,7 +113,7 @@ const RETIRED_STATE_KEYS = [
 ] as const;
 
 const needsFacetSanitizing = (device: PlanDeviceSnapshot): boolean => (
-  !isChargingStartChecks(device.status.reason?.chargingStartChecks)
+  !isValidPriceOnlyJob(device.priceOnlyJob) || !isChargingStartChecks(device.status.reason?.chargingStartChecks)
   || RETIRED_STATE_KEYS.some((key) => key in device)
 );
 
@@ -119,6 +123,7 @@ const withValidatedFacets = (device: PlanDeviceSnapshot): PlanDeviceSnapshot => 
   if (!needsFacetSanitizing(device)) return device;
   const sanitized: Record<string, unknown> = { ...device };
   for (const key of RETIRED_STATE_KEYS) delete sanitized[key];
+  if (!isValidPriceOnlyJob(device.priceOnlyJob)) delete sanitized.priceOnlyJob;
   if (hasInvalidChecks) {
     const sanitizedReason = { ...reason };
     delete sanitizedReason.chargingStartChecks;

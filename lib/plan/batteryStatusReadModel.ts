@@ -33,6 +33,7 @@
  * no power is shown. The wording is canonical in `notes/ui-terminology.md`
  * § "Home battery".
  */
+import { batteryPriceScheduleText } from '../../packages/shared-domain/src/batteryPriceScheduleText';
 import type { DeviceStatus } from '../../packages/contracts/src/deviceStatus';
 import type { SettingsUiPlanHomeBattery } from '../../packages/contracts/src/settingsUi/plan';
 import { displayStateLabel, displayStateTone } from '../../packages/shared-domain/src/planCardGrammar';
@@ -42,7 +43,8 @@ import type { PlanMeta, StorageHold } from './planTypes';
 import { MAIN_HOME_ID, type HomeId } from '../utils/settingsKeys';
 
 export type HomeBatteryCard = Extract<HomeBatteryCardRead, { kind: 'battery' }>;
-type StorageHoldKind = StorageHold['kind'];
+type MeteredStorageHold = Exclude<StorageHold, { kind: 'price_schedule' }>;
+type StorageHoldKind = MeteredStorageHold['kind'];
 type Direction = 'supplying' | 'charging' | 'waiting';
 
 /**
@@ -171,6 +173,11 @@ const resolveObservedDirection = (battery: HomeBatteryCard): Direction | null =>
   return signedW <= -DIRECTION_MIN_W ? 'supplying' : null;
 };
 
+const priceScheduleActivity = (controlled: boolean, dryRun: boolean, direction: Direction | null) => {
+  if (!controlled) return 'own_mode';
+  return direction ?? (dryRun ? 'own_mode' : 'waiting');
+};
+
 /**
  * The battery's activity and power as the card and the hero name them. A held
  * battery's word is its observed direction; one that reports none yet keeps
@@ -190,6 +197,9 @@ export function buildSettingsUiPlanHomeBattery(
   const power: SettingsUiPlanHomeBattery['power'] = direction !== null && battery.power.kind === 'observed'
     ? { kind: 'observed', kw: Math.abs(battery.power.signedW) / 1000 }
     : { kind: 'absent' };
+  if (hold.kind === 'price_schedule') {
+    return { activity: priceScheduleActivity(hold.controlled, dryRun, direction), power, holdsLimit: false };
+  }
   if (dryRun) return buildSimulatedHomeBattery(hold, available, direction, power);
   // Only a battery PELS holds for relief that is supplying holds the limit: a
   // surplus or capped hold, or a battery in its own mode, discharges for
@@ -210,7 +220,7 @@ export function buildSettingsUiPlanHomeBattery(
  * would supply, for the hero to name hypothetically.
  */
 const buildSimulatedHomeBattery = (
-  hold: StorageHold,
+  hold: MeteredStorageHold,
   available: boolean,
   direction: Direction | null,
   power: SettingsUiPlanHomeBattery['power'],
@@ -221,14 +231,25 @@ const buildSimulatedHomeBattery = (
 };
 
 const resolveFactText = (battery: HomeBatteryCard, hold: StorageHold): string | null => {
+  const ownMode = isOwnModeHold(hold) || (hold.kind === 'price_schedule' && !hold.controlled);
   const parts = [
     battery.level.kind === 'observed' ? `${Math.round(battery.level.percent)} % charged` : null,
-    isOwnModeHold(hold) ? resolveObservedDirection(battery) : null,
+    ownMode ? resolveObservedDirection(battery) : null,
   ].filter((part): part is string => part !== null);
   return parts.length > 0 ? parts.join(' · ') : null;
 };
 
 const resolveReason = (battery: HomeBatteryCard, hold: StorageHold, dryRun: boolean): DeviceStatus['reason'] => {
+  if (hold.kind === 'price_schedule') {
+    const response = hold.controlled && !dryRun ? resolveNotFollowingLine(battery) : null;
+    return { text: response ?? batteryPriceScheduleText[hold.state] };
+  }
+  return resolveMeteredReason(battery, hold, dryRun);
+};
+
+const resolveMeteredReason = (
+  battery: HomeBatteryCard, hold: MeteredStorageHold, dryRun: boolean,
+): DeviceStatus['reason'] => {
   // A battery PELS cannot drive says why: its app refused control, or gives
   // Homey no power setting. The same line its device page and device-list
   // row show in place of a Power-limit control.
@@ -254,7 +275,7 @@ const resolveReason = (battery: HomeBatteryCard, hold: StorageHold, dryRun: bool
   return { text: BATTERY_REASON_LINES[hold.kind] };
 };
 
-const resolveSimulatedLine = (hold: Exclude<StorageHold, { kind: OwnModeHoldKind }>): string => (
+const resolveSimulatedLine = (hold: Exclude<MeteredStorageHold, { kind: OwnModeHoldKind }>): string => (
   (hold.kind === 'relief' || hold.kind === 'charge_limit') && hold.exportPhase !== undefined
     ? `Would discharge less so ${hold.exportPhase} stays under your main fuse`
     : BATTERY_SIMULATED_REASON_LINES[hold.kind]

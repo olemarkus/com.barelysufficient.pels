@@ -1178,6 +1178,7 @@
       available: device.available ?? true, boostActive: device.boostActive ?? false,
       isEvCharger: device.isEvCharger ?? false, stateOfCharge: device.stateOfCharge,
       currentDrawKw: device.currentDrawKw, budgetExempt: device.budgetExempt, starvation: device.starvation,
+      ...(device.priceOnlyJob ? { priceOnlyJob: device.priceOnlyJob } : {}),
       status: device.status ?? device.fixtureStatus?.[settings.capacity_dry_run ? 'simulation' : 'live'],
       // A home battery's card carries its activity and power for the hero.
       ...(device.homeBattery ? { homeBattery: device.homeBattery } : {}),

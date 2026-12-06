@@ -9,6 +9,7 @@ import type {
   DevicePlan,
   DevicePlanDevice,
   MeteredDevicePlanDevice,
+  MeteredPlanMeta,
   MeteredDiscriminantProbe,
   MeteredKind,
   MeteredPlanInputDevice,
@@ -1297,7 +1298,7 @@ export const steppedInputDevice = (
  */
 export const buildPlanMeta = (
   overrides: Partial<PlanMetaBase & PlanMeasuredMetaFields> = {},
-): DevicePlan['meta'] => {
+): MeteredPlanMeta => {
   const base = buildPlanMetaBase(overrides);
   return {
     ...base,
@@ -1336,7 +1337,7 @@ export const expectMeasuredMeta = (meta: DevicePlan['meta']): PlanMetaBase & Pla
  */
 export const buildUnmeasuredPlanMeta = (
   overrides: Partial<PlanMetaBase> = {},
-): DevicePlan['meta'] => ({
+): MeteredPlanMeta => ({
   ...buildPlanMetaBase(overrides),
   powerIsMeasured: false,
   silentMeterDirective: 'shed',

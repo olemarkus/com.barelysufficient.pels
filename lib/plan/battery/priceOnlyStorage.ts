@@ -2,7 +2,7 @@ import type { PlanInputDevice } from '../../../packages/planner-types/src/planIn
 import type { BatteryPriceScheduleRead } from '../../../packages/contracts/src/batteryPriceSchedule';
 import type { StorageDecision } from '../../planContract/storageDecision';
 import type { PlanEngineState } from '../planState';
-import type { DevicePlan, DevicePlanDevice } from '../planTypes';
+import type { DevicePlan, DevicePlanDevice, StorageHold } from '../planTypes';
 import { hasStorageLeverInput } from './storageLadder';
 
 function decide(input: PlanInputDevice, nowMs: number, direction: number): StorageDecision | undefined {
@@ -31,6 +31,16 @@ function rank(state: BatteryPriceScheduleRead['state']): number {
   return 3;
 }
 
+function priceHold(input: PlanInputDevice, decision: StorageDecision | undefined): StorageHold | undefined {
+  if (!hasStorageLeverInput(input) || input.storage.reading !== 'observed') return undefined;
+  const schedule = input.storage.priceOnlySchedule;
+  if (!schedule) return undefined;
+  const controlled = decision?.kind === 'setpoint';
+  const suppressed = controlled && decision.setpointW === 0 && Boolean(schedule.command?.setpointW);
+  const state = suppressed ? 'holding' : schedule.state;
+  return { kind: 'price_schedule', state, controlled };
+}
+
 export function buildPriceOnlyStoragePlan(devices: DevicePlanDevice[], inputs: PlanInputDevice[],
   state: PlanEngineState, nowMs: number): Pick<DevicePlan, 'devices' | 'storageReleases'> {
   let highest = { rank: Infinity, direction: 0 };
@@ -40,10 +50,13 @@ export function buildPriceOnlyStoragePlan(devices: DevicePlanDevice[], inputs: P
     if (!schedule?.command?.setpointW || rank(schedule.state) >= highest.rank) continue;
     highest = { rank: rank(schedule.state), direction: Math.sign(schedule.command.setpointW) };
   }
-  const decisions = new Map<string,StorageDecision>();
+  const decisions = new Map<string, StorageDecision>();
+  const holds = new Map<string, StorageHold>();
   for (const input of inputs) {
     const decision = decide(input, nowMs, highest.direction);
     if (decision) decisions.set(input.id, decision);
+    const hold = priceHold(input, decision);
+    if (hold) holds.set(input.id, hold);
   }
   for (const id of state.priceOnlyBatteryIds) {
     if (!inputs.some(input => input.id === id)) decisions.set(id, { kind: 'release', reason: 'input_missing' });
@@ -53,7 +66,8 @@ export function buildPriceOnlyStoragePlan(devices: DevicePlanDevice[], inputs: P
   return {
     devices: devices.map(device => {
       const storageDecision = decisions.get(device.id);
-      return storageDecision ? { ...device, storageDecision } : device;
+      const storageHold = holds.get(device.id) ?? device.storageHold;
+      return { ...device, storageHold, ...(storageDecision && { storageDecision }) };
     }),
     storageReleases: [...decisions].flatMap(([deviceId,d]) => d.kind === 'release' && !displayed.has(deviceId)
       ? [{ deviceId, reason: d.reason }] : []),

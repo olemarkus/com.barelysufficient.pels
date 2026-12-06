@@ -10,6 +10,13 @@ describe('parsePlanSnapshot resolved status boundary', () => {
     expect(parsePlanSnapshot(payload)).toBe(payload);
   });
 
+  it('accepts only planner-confirmed price job kinds', () => {
+    expect(parsePlanSnapshot({ devices: [{ ...device(), priceOnlyJob: 'temperature' }] })).not.toBeNull();
+    expect(parsePlanSnapshot({ devices: [{ ...device(), priceOnlyJob: 'task' }] })).not.toBeNull();
+    const parsed = parsePlanSnapshot({ devices: [{ ...device(), priceOnlyJob: 'shared_current' }] });
+    expect(parsed?.devices).toEqual([device()]);
+  });
+
   it('rejects absent or malformed status rather than reconstructing it from old axes', () => {
     for (const status of [undefined, null, {}, { ...device().status, kind: 'unknown' },
       { ...device().status, reason: { text: 42 } },

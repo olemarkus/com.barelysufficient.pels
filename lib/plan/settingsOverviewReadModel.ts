@@ -254,6 +254,12 @@ function overviewTemperature(
   return { temperature: observing ? { ...facet.value, plannedTarget: facet.value.currentTarget } : facet.value };
 }
 
+function enrolledPriceJob(device: DevicePlan['devices'][number], deps: SettingsOverviewReadModelDeps) {
+  const job = device.priceOnlyControl;
+  if (deps.priceOnly && (job === 'temperature' || job === 'task')) return { priceOnlyJob: job };
+  return {};
+}
+
 /** Every device's card but a home battery's. */
 function buildLoadOverviewDevice(
   device: DevicePlan['devices'][number],
@@ -323,6 +329,7 @@ function buildLoadOverviewDevice(
     controllable: device.control.commandAuthority,
     available: execution.available,
     status,
+    ...enrolledPriceJob(device, deps),
     isEvCharger: device.isEvCharger,
     ...(execution.currentDrawKw !== undefined ? { currentDrawKw: execution.currentDrawKw } : {}),
     budgetExempt: device.budgetExempt,

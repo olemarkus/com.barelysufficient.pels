@@ -626,9 +626,11 @@ export const saveCapacityOffSettings = (): Promise<void> => (
 
 export const saveSimulationModeSettings = async (
   enabled = settingsSimulationModeInput ? settingsSimulationModeInput.selected : true,
+  validatePreview?: () => void,
 ) => {
   const mode = readMainOperatingMode();
   if (!enabled && mode) await checkOperatingMode(mode);
+  validatePreview?.();
   await saveCapacitySettingsCommand({
     kind: 'simulation',
     dryRun: enabled,

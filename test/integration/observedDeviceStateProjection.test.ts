@@ -1,3 +1,4 @@
+import { buildBinaryObservation } from '../utils/binaryObservationTestUtils';
 import { DeviceTransport } from '../../lib/device/deviceTransport';
 import {
   createTestDeviceTransport,
@@ -442,9 +443,8 @@ describe('ObservedDeviceStateProjection (stage 4a shadow)', () => {
         expect(coverage()).toBeUndefined();
         report(150_000);
         expect(coverage()).toBe(150_000);
-        report(180_000, { binaryControl: { on: false }, binaryControlObservation: {
-            capabilityId: 'onoff', observedAtMs: 180_000, observedValue: false, observedCapabilityIds: ['onoff'],
-        } });
+        report(180_000, { binaryControl: { on: false }, binaryControlObservation:
+            buildBinaryObservation('onoff', false, { observedAtMs: 180_000, source: 'device_update' }) });
         expect(coverage()).toBeUndefined();
         report(190_000, { measuredPowerKw: 0, measuredPowerObservedAtMs: 190_000 });
         expect(coverage()).toBe(190_000);

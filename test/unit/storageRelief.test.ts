@@ -1,3 +1,5 @@
+import { buildPriceOnlyStoragePlan } from '../../lib/plan/battery/priceOnlyStorage';
+import { buildHomeBatteryStatus } from '../../lib/plan/batteryStatusReadModel';
 import { resolveStorageRecoveryHeadroom } from '../../lib/plan/battery/storageLimit';
 import { storageSurplusFixture as resolveStorageSurplus } from '../helpers/storageSurplusFixture';
 import { decideStorageReliefFixture } from '../helpers/storageReliefFixture';
@@ -68,6 +70,27 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}): PlanInputDevice
     powerLimitControl: true,
     ...overrides,
   },
+});
+
+describe('meterless battery card', () => {
+  it.each([
+    ['charging_for_target', 2500, 2500, 'Charging', 'Scheduled to charge toward your target.'],
+    ['charging_for_target', 2500, 0, 'Waiting', 'Scheduled to charge toward your target.'],
+    ['discharging_for_trade', -750, -750, 'Supplying', 'Scheduled to discharge energy stored for this period.'],
+    ['off', undefined, 0, 'Own mode', 'Battery price scheduling is off.'],
+  ] as const)('shows measured activity and the price decision for %s at %s W', (state, requestedW, signedW, label, text) => {
+    const input = battery({ priceOnlySchedule: {
+      authority: 'configured', state, canCharge: true, canTrade: true, followsHome: false,
+      ...(requestedW !== undefined && { command: { setpointW: requestedW, validUntilMs: NOW + 60_000 } }),
+    } });
+    const row = buildPlanDevice({ id: input.id });
+    const plan = buildPriceOnlyStoragePlan([row], [input], createPlanEngineState(NOW), NOW);
+    const card = buildHomeBatteryStatus({
+      kind: 'battery', control: 'drivable', delivery: { kind: 'following' },
+      power: { kind: 'observed', signedW }, level: { kind: 'observed', percent: 65 },
+    }, plan.devices[0].storageHold, true, false, { exporting: false });
+    expect(card).toMatchObject({ label, reason: { text } });
+  });
 });
 
 const unreadBattery = (admissible = true): PlanInputDevice & StoragePlanInputKind => ({

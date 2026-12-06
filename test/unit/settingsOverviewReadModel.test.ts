@@ -76,11 +76,12 @@ describe('settingsOverviewReadModel', () => {
       meta: { operatingMode: 'price_only', generation: 2, powerIsMeasured: false },
       devices: [device], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
     }, observedTemperature(28, 20));
-    expect(plan?.devices[0]?.status).toMatchObject({
+    const status = plan?.devices?.[0]?.status;
+    expect(status).toMatchObject({
       kind: 'manual', label: 'Manual', factText: '20.0 °C · target 28 °C',
       reading: { kind: 'temperature', targetC: 28 }, reason: null,
     });
-    expect(plan?.devices[0]?.status.targetDetail).toBeUndefined();
+    expect(status?.targetDetail).toBeUndefined();
   });
 
   it('explains the recorded EV power check for both charger card variants', () => {
