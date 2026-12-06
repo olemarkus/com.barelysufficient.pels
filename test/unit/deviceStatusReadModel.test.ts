@@ -92,12 +92,17 @@ describe('last-resort relay PELS keeps off', () => {
   });
 
   it.each([
-    PLAN_REASON_CODES.capacity, PLAN_REASON_CODES.gridImport, PLAN_REASON_CODES.hourlyBudget,
+    PLAN_REASON_CODES.capacity, PLAN_REASON_CODES.gridImport, PLAN_REASON_CODES.dailyBudget,
   ] as const)('says limiting other devices was not enough for a %s cut', (code) => {
     expect(buildDeviceStatus(offRelay({ code } as DeviceReason), false, 0)).toMatchObject({
       kind: 'held', lastResort: true,
       reason: { text: 'Off as a last resort: limiting other devices wasn’t enough' },
     });
+  });
+
+  it('keeps the spent-period line, which already says why', () => {
+    expect(buildDeviceStatus(offRelay({ code: PLAN_REASON_CODES.hourlyBudget } as DeviceReason), false, 0).reason)
+      .toMatchObject({ text: 'Waiting to resume — this capacity period\'s budget is spent' });
   });
 
   it('names the meter outage', () => {
@@ -109,6 +114,29 @@ describe('last-resort relay PELS keeps off', () => {
     const status = buildDeviceStatus(offRelay({ code: PLAN_REASON_CODES.cooldownRestore, remainingSec: 30 } as DeviceReason), false, 0);
     expect(status.reason?.text).toBe('Waiting to resume — 30s');
     expect(status.lastResort).toBe(true);
+  });
+
+  it.each([
+    [PLAN_REASON_CODES.dailyBudget, 'Waiting to resume — 1.4 kW more needed'],
+    [PLAN_REASON_CODES.phaseLimit, null],
+  ] as const)('keeps the need line of a %s restore rejection', (code, expected) => {
+    const reason = { code, shortfallKw: 1.4, ...(code === PLAN_REASON_CODES.phaseLimit ? { phase: 'L1' } : {}) };
+    const text = buildDeviceStatus(offRelay(reason as DeviceReason), false, 0).reason?.text;
+    expect(text).not.toBe('Off as a last resort: limiting other devices wasn’t enough');
+    if (expected !== null) expect(text).toBe(expected);
+  });
+
+  it('keeps power the relay reported after switch-off ahead of the last-resort line', () => {
+    const relay = offRelay({ code: PLAN_REASON_CODES.capacity } as DeviceReason);
+    const status = buildDeviceStatus({ ...relay, currentDrawKw: 0.4 }, false, 0);
+    expect(status.reason?.text).not.toBe('Off as a last resort: limiting other devices wasn’t enough');
+  });
+
+  it('keeps the mark on an observed-only relay', () => {
+    const relay = offRelay({ code: PLAN_REASON_CODES.capacity } as DeviceReason);
+    expect(buildDeviceStatus({ ...relay, observing: true }, false, 0)).toMatchObject({
+      kind: 'manual', lastResort: true,
+    });
   });
 
   it('marks only last-resort devices', () => {

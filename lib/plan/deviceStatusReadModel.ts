@@ -156,8 +156,6 @@ function resolveReason(device: DeviceStatusInput, dryRun: boolean, powerPredates
     starved: device.starvation?.isStarved === true }) === 'held';
   // The shared line helpers resolve their own state kind unless handed one; give
   // them this status's kind so a reason line can never contradict the label.
-  const lastResortLine = held ? resolveLastResortHoldLine(device) : null;
-  if (lastResortLine !== null) return lastResortLine;
   const resolved = { ...device, stateKind: kind };
   const stepped = device.steppedLoad;
   if (stepped) {
@@ -326,7 +324,7 @@ function buildOrdinaryReason(
   if (kind === 'unavailable' || kind === 'manual') return resolveNotControlledReason(device, kind);
   const specificReason = buildUnansweredStepReason(device, dryRun, nowMs) ?? resolveBatteryTargetReason(device);
   if (specificReason) return specificReason;
-  const text = resolveReason(device, dryRun, powerPredatesSwitchOff);
+  const text = resolveLastResortHoldLine(device, resolveReason(device, dryRun, powerPredatesSwitchOff));
   const identification = resolveCarIdentificationReason(device, text);
   return identification ?? formatOrdinaryReason(device, text, dryRun, nowMs);
 }
@@ -576,6 +574,7 @@ function observedOnlyStatus(device: DeviceStatusInput): DeviceStatus {
     reason: device.execution.available ? null : { text: HOMEY_UNAVAILABLE_REASON_TEXT },
     rail: null, limited: false, wouldLimit: false, canEaseOff: false,
     controlOffDrawing: (draw ?? 0) > 0, holdCause: null,
+    ...(device.lastResort ? { lastResort: true as const } : {}),
   };
 }
 
