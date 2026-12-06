@@ -100,13 +100,15 @@ function learnPeakFromRealtimePower(
 ): void {
     if (typeof measuredKw !== 'number' || snapshot.externalPowerSocket || isHomeBatterySnapshot(snapshot)) return;
     const { powerState } = ingest.reader;
+    const nowMs = Date.now();
     updateLastKnownPower({
         state: powerState,
         deviceId: snapshot.id,
         sourceDeviceId: snapshot.id,
         measuredKw,
+        observedAtMs: nowMs,
         deviceLabel: snapshot.name,
-        nowMs: Date.now(),
+        nowMs,
         onPeakChanged: powerState.onLearnedPeakChanged,
     });
 }

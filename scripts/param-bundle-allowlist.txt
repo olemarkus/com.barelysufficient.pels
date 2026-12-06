@@ -35,7 +35,7 @@ lib/device/learnedPowerPeakState.ts 1
 lib/device/liveFeed.ts 2
 lib/device/managerFlowSupport.ts 3
 lib/device/managerMeasuredPower.ts 1
-lib/device/managerRuntime.ts 2
+lib/device/managerRuntime.ts 1
 lib/device/measuredPowerReader.ts 1
 lib/device/measuredPowerResolver.ts 1
 lib/device/nativeSteppedLoadWiring.ts 8

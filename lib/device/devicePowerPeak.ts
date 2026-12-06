@@ -165,6 +165,8 @@ export type PeakReadings = {
   lastKw: number;
   /** Its latest separate readings at or above `MIN_PEAK_LEARNING_KW`, oldest first. */
   samplesKw: readonly number[];
+  /** When the latest reading was observed, when its source dates it. */
+  lastObservedAtMs?: number;
 };
 
 export type PeakReadingWindow = { sourceDeviceId: string; readings?: PeakReadings };
@@ -178,16 +180,43 @@ export type PeakReadingWindow = { sourceDeviceId: string; readings?: PeakReading
  * the full read at Homey's own stamp), so neither the clock nor a count of
  * reads tells readings apart; a changed value does. A standby reading is no
  * sample but still counts as the last one, so a device that only ever reports
- * 0 W and one fixed draw gives a sample each time it runs.
+ * 0 W and one fixed draw gives a sample each time it runs. A changed reading
+ * observed before the latest one is dropped (`isSupersededPeakReading`).
  */
-export const recordPeakReading = (readings: PeakReadings | undefined, kw: number): PeakReadings => {
-  if (readings?.lastKw === kw) return readings;
+export const recordPeakReading = (
+  readings: PeakReadings | undefined, kw: number, observedAtMs?: number,
+): PeakReadings => {
+  if (readings !== undefined && isSupersededPeakReading(readings, kw, observedAtMs)) return readings;
+  const lastObservedAtMs = latestObservedAtMs(readings?.lastObservedAtMs, observedAtMs);
+  if (readings?.lastKw === kw) {
+    return lastObservedAtMs === readings.lastObservedAtMs ? readings : { ...readings, lastObservedAtMs };
+  }
   const samplesKw = readings?.samplesKw ?? [];
   return {
     lastKw: kw,
     samplesKw: kw >= MIN_PEAK_LEARNING_KW ? [...samplesKw, kw].slice(-PEAK_SAMPLE_WINDOW) : samplesKw,
+    ...(lastObservedAtMs === undefined ? {} : { lastObservedAtMs }),
   };
 };
+
+const latestObservedAtMs = (held: number | undefined, next: number | undefined): number | undefined => (
+  held === undefined || next === undefined ? held ?? next : Math.max(held, next)
+);
+
+/**
+ * Whether a reading that differs from the device's latest one was observed
+ * before it. A full read sent before a live report can arrive after it with the
+ * older value: counted, it would be a changed reading, and the same old spike
+ * would count again each time a newer live reading came in between. A reading
+ * equal to the latest one is no news but still keeps a steady device's peak
+ * window open, as Homey keeps dating a steady capability by its last change.
+ */
+export const isSupersededPeakReading = (
+  readings: PeakReadings | undefined, kw: number, observedAtMs: number | undefined,
+): boolean => (
+  observedAtMs !== undefined && readings?.lastObservedAtMs !== undefined
+  && readings.lastKw !== kw && observedAtMs < readings.lastObservedAtMs
+);
 
 /**
  * The level a device's latest readings vouch for: the `PEAK_SAMPLE_RANK`-highest,
