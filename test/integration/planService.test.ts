@@ -1,3 +1,4 @@
+import { createPlanRebuildOutcome } from '../../lib/plan/planRebuildMetrics';
 import { captureDebugTopic, captureLogger } from '../utils/loggerCapture';
 import { PassThrough } from 'node:stream';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
@@ -2029,6 +2030,43 @@ describe('PlanService', () => {
     expect(samplePriceOnlyDevices).not.toHaveBeenCalled();
     expect(service.getOperatingMode()).toEqual({ mode: 'price_only', generation: 2 });
     expect(service.isOperatingModeDecisionSuperseded()).toBe(false);
+  });
+
+  it('samples devices, evaluates tasks and requests a rebuild with the same price decision', () => {
+    let generation = 1;
+    const decisionModes: (ReturnType<PlanService['getOperatingMode']>)[] = [];
+    const samplePriceOnlyDevices = vi.fn(() => {
+      generation = 2;
+      decisionModes.push(service.getOperatingMode());
+    });
+    const { service } = createPlanService({
+      readOperatingMode: () => ({ mode: 'price_only', generation }), samplePriceOnlyDevices,
+    });
+    const tick = vi.fn(() => {
+      decisionModes.push(service.getOperatingMode());
+      return true;
+    });
+    const rebuild = vi.spyOn(service, 'rebuildPlanFromCache').mockImplementation(async () => {
+      decisionModes.push(service.getOperatingMode());
+      return createPlanRebuildOutcome(true);
+    });
+    service.runTaskLifecycleTick({ tick }, 2_000);
+    expect(samplePriceOnlyDevices).toHaveBeenCalledExactlyOnceWith(2_000);
+    expect(tick).toHaveBeenCalledExactlyOnceWith(2_000);
+    expect(rebuild).toHaveBeenCalledExactlyOnceWith('price_task_clock');
+    expect(decisionModes).toEqual(Array(3).fill({ mode: 'price_only', generation: 1 }));
+    expect(service.getOperatingMode()).toEqual({ mode: 'price_only', generation: 2 });
+  });
+
+  it('suspends device sampling, the task tick and rebuilding while the home mode is unreadable', () => {
+    const samplePriceOnlyDevices = vi.fn();
+    const { service } = createPlanService({ readOperatingMode: () => null, samplePriceOnlyDevices });
+    const tick = vi.fn(() => true);
+    const rebuild = vi.spyOn(service, 'rebuildPlanFromCache');
+    service.runTaskLifecycleTick({ tick }, 2_000);
+    expect(samplePriceOnlyDevices).not.toHaveBeenCalled();
+    expect(tick).not.toHaveBeenCalled();
+    expect(rebuild).not.toHaveBeenCalled();
   });
 
   it('accepts a price turn with no Main reading only in explicitly selected price control', async () => {
