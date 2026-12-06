@@ -66,7 +66,7 @@ function scheduleFixture() {
 describe('battery-side price scheduling', () => {
   it('withholds both scheduled battery authorities when the home mode cannot be read', () => {
     const settings = store();
-    settings.set('continuous_battery_plan', { a: scheduleInputs().config });
+    settings.set('continuous_battery_plan', { a: scheduleFixture().config });
     const meteredPermission = vi.fn(() => true);
     expect(mayControlScheduledBattery(settings, undefined, 'a', meteredPermission)).toBe(false);
     expect(meteredPermission).not.toHaveBeenCalled();
