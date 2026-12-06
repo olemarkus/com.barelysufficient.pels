@@ -104,6 +104,8 @@ export type FlowBackedDeviceStateDeps = {
   getSteppedLoadProfile: (deviceId: string) => unknown;
   getExpectedPowerKwOverrides: () => DeviceExpectedPowerOverrides;
   getLearnedPowerPeaks: () => LearnedPeaksByDeviceId;
+  /** Rebuild the device snapshot once a learned peak moved outside a device read. */
+  refreshSnapshotAfterLearnedPeak: () => Promise<void>;
   deviceControl: Pick<DeviceControlSettings,
     | 'devicePowerSources' | 'hasSavedPowerSource' | 'managedDevices' | 'controllableDevices' | 'lastResortDevices'
     | 'grantLastResortDevices'>;
@@ -152,7 +154,17 @@ export class FlowBackedDeviceState {
   readonly soleSwitchOffFalls: SoleSwitchOffFallRecording = {
     recordSoleSwitchOffFall: (fall) => {
       this.powerFigureChecks.recordSoleSwitchOffFall(fall);
-      this.learnedPowerPeakState.learnFromWitnessedSwitchOff(fall, this.readPowerSourceDeviceId(fall.deviceId));
+      const learned = this.learnedPowerPeakState.learnFromWitnessedSwitchOff(
+        fall, this.readPowerSourceDeviceId(fall.deviceId),
+      );
+      // The device's planned figure is set when its snapshot is built: rebuild it
+      // now, or a device that stays quiet once off is restored at the old figure.
+      if (!learned) return;
+      void this.deps.refreshSnapshotAfterLearnedPeak().catch((error: unknown) => {
+        this.deps.getStructuredLogger('devices').warn({
+          event: 'learned_peak_refresh_failed', deviceId: fall.deviceId, err: normalizeError(error),
+        });
+      });
     },
   };
 

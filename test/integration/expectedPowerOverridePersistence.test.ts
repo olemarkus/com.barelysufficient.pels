@@ -45,6 +45,7 @@ describe('expected power override persistence', () => {
     getUserdataDatabase: () => openUserdataDatabase(IN_MEMORY_DATABASE),
     timers: new TimerRegistry(),
     syncHeadroomUsageObservation: () => {},
+    refreshSnapshotAfterLearnedPeak: async () => {},
   });
 
   beforeEach(() => {

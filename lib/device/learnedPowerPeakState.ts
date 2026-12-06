@@ -28,8 +28,11 @@ export type LearnedPowerPeakState = {
   /** Write the learned peaks through to the store. */
   persist: () => void;
   saveFromHistory: (deviceId: string, peak: MeterHistoryPeak) => SaveHistoryPeakOutcome;
-  /** Learn the device's reading at a lone switch-off the home meter's fall agrees with (`resolveWitnessedPeakKw`). */
-  learnFromWitnessedSwitchOff: (fall: SoleSwitchOffFall, sourceDeviceId: string) => void;
+  /**
+   * Learn the device's reading at a lone switch-off the home meter's fall agrees
+   * with (`resolveWitnessedPeakKw`); true when the peak moved.
+   */
+  learnFromWitnessedSwitchOff: (fall: SoleSwitchOffFall, sourceDeviceId: string) => boolean;
 };
 
 /**
@@ -176,13 +179,13 @@ export function createLearnedPowerPeakState(params: {
     }
   };
 
-  const learnFromWitnessedSwitchOff = (fall: SoleSwitchOffFall, sourceDeviceId: string): void => {
+  const learnFromWitnessedSwitchOff = (fall: SoleSwitchOffFall, sourceDeviceId: string): boolean => {
     const witnessedKw = resolveWitnessedPeakKw(fall.deviceDrawBeforeKw, fall.fallKw);
-    if (witnessedKw === null) return;
+    if (witnessedKw === null) return false;
     const peaks = getPeaks();
     const held = learnedPeakForSource(peaks[fall.deviceId], fall.deviceId, sourceDeviceId);
     const next = nextLearnedPeak(held, witnessedKw, Date.now());
-    if (!next) return;
+    if (!next) return false;
     // eslint-disable-next-line functional/immutable-data -- The transport shares this record by reference.
     peaks[fall.deviceId] = { ...next, sourceDeviceId };
     getStructuredLogger().info({
@@ -191,6 +194,7 @@ export function createLearnedPowerPeakState(params: {
     });
     writeOwed = true;
     catchUp();
+    return true;
   };
 
   return {
