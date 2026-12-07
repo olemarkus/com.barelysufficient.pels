@@ -839,7 +839,7 @@ describe('home evidence log', () => {
   });
 
   test.each([
-    ['car_not_online', 2, { car_state: cap('asleep', now) }],
+    ['car_not_online', 2, { car_state: cap('offline', now) }],
     ['car_in_gear', 2, { car_shift_state: cap('D', now) }],
     ['no_ac_cable', 0, { charging_port_cable: cap('', now) }],
   ] as const)('reports %s', (check, index, patch) => {
@@ -890,7 +890,7 @@ describe('a vehicle without a Location & navigation device', () => {
 
   test.each([
     ['moving', 2, { measure_car_drive_speed: cap(30) }],
-    ['asleep', 2, { car_state: cap('asleep') }],
+    ['offline', 2, { car_state: cap('offline') }],
     ['on DC', 0, { measure_charge_power_dc: cap(120) }],
     ['without an AC cable', 0, { charging_port_cable: cap('') }],
   ] as const)('is still refused while %s', (_label, index, patch) => {
@@ -970,10 +970,25 @@ describe('a car Homey reports that PELS cannot place at home', () => {
     return owner.project(snapshot(), () => vehicle).controlAdapter?.unavailableStatus;
   };
 
-  it('says an asleep car is asleep or offline', () => {
-    expect(statusWith({ device: 2, capabilitiesObj: { car_state: cap('asleep') } })).toEqual({
-      kind: 'idle', factText: 'Paused', reasonText: 'The car is asleep or offline',
+  it('says an offline car is offline', () => {
+    expect(statusWith({ device: 2, capabilitiesObj: { car_state: cap('offline') } })).toEqual({
+      kind: 'idle', factText: 'Paused', reasonText: 'The car is offline',
     });
+  });
+
+  // Field report (3.54.x): a smart task held the start, the paused car fell
+  // asleep, and PELS never started it. An asleep car is still parked and
+  // plugged in, and the Tesla app wakes it to send a command.
+  it('keeps an asleep, paused car under control', () => {
+    expect(statusWith({ device: 2, capabilitiesObj: { car_state: cap('asleep') } })).toBeUndefined();
+  });
+
+  it.each(['offline', 'ratelimit'])('refuses a car that reports %s', (state) => {
+    const initial = devices();
+    initial[0]!.capabilitiesObj!.charging_state = cap('Stopped');
+    initial[2]!.capabilitiesObj!.car_state = cap(state);
+    const owner = session(); owner.observeDevices(initial);
+    expect(owner.isAllowed('battery')).toBe(false);
   });
 
   it('never reads Idle while the car still reports charging', () => {
@@ -983,7 +998,7 @@ describe('a car Homey reports that PELS cannot place at home', () => {
     initial[2]!.capabilitiesObj!.car_state = cap('offline');
     const owner = session(); owner.observeDevices(initial);
     expect(owner.project(snapshot(), () => vehicle).controlAdapter?.unavailableStatus).toEqual({
-      kind: 'manual', factText: 'Charging', reasonText: 'The car is asleep or offline',
+      kind: 'manual', factText: 'Charging', reasonText: 'The car is offline',
     });
   });
 
@@ -991,18 +1006,18 @@ describe('a car Homey reports that PELS cannot place at home', () => {
   // charging again. The battery reported Charging at once, but the Car device
   // kept its asleep state until the app's next poll, and the card read
   // "Charging" beside "The car is asleep or offline".
-  it('admits a car whose Charging report is newer than its asleep state', () => {
+  it('admits a car whose Charging report is newer than its offline state', () => {
     const initial = devices();
-    initial[2]!.capabilitiesObj!.car_state = cap('asleep', now - 20 * 60_000);
+    initial[2]!.capabilitiesObj!.car_state = cap('offline', now - 20 * 60_000);
     initial[0]!.capabilitiesObj!.charging_state = cap('Charging', now);
     const owner = session(); owner.observeDevices(initial);
     expect(owner.isAllowed('battery')).toBe(true);
     expect(owner.project(snapshot(), () => vehicle).controlAdapter?.unavailableStatus).toBeUndefined();
   });
 
-  it('admits the car once a live Charging report follows its asleep state', () => {
+  it('admits the car once a live Charging report follows its offline state', () => {
     const initial = devices();
-    initial[2]!.capabilitiesObj!.car_state = cap('asleep', now);
+    initial[2]!.capabilitiesObj!.car_state = cap('offline', now);
     initial[0]!.capabilitiesObj!.charging_state = cap('Stopped', now);
     const owner = session(); owner.observeDevices(initial);
     expect(owner.isAllowed('battery')).toBe(false);
@@ -1011,7 +1026,7 @@ describe('a car Homey reports that PELS cannot place at home', () => {
     expect(owner.isAllowed('battery')).toBe(true);
   });
 
-  it('keeps a car not online whose asleep state is newer than its Charging report', () => {
+  it('keeps a car not online whose offline state is newer than its Charging report', () => {
     const initial = devices();
     initial[0]!.capabilitiesObj!.charging_state = cap('Charging', now - 20 * 60_000);
     initial[2]!.capabilitiesObj!.car_state = cap('offline', now);

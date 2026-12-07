@@ -40,10 +40,21 @@ function failed(check: TeslaHomeCheck): TeslaHomeEvidence {
 function stationaryOnlineCarFailure(car: HomeyDeviceLike, battery: HomeyDeviceLike): TeslaHomeCheck | undefined {
   if (car.available === false) return 'car_unavailable';
   const caps = car.capabilitiesObj;
-  if (caps?.car_state?.value !== 'online' && !chargesSinceCarState(battery, car)) return 'car_not_online';
+  if (!reachableCarState(caps?.car_state?.value) && !chargesSinceCarState(battery, car)) return 'car_not_online';
   if (caps.measure_car_drive_speed?.value !== 0) return 'car_moving';
   const shift = caps.car_shift_state?.value;
   return shift === 'P' || shift === '' || shift == null ? undefined : 'car_in_gear';
+}
+
+/**
+ * An asleep car is still parked where it fell asleep: it cannot drive or be
+ * unplugged without waking, and the Tesla app wakes it to send a command. Its
+ * sleep is silence, not a contrary observation, so it keeps the session and a
+ * deferred start can still reach it. Offline (no connection to Tesla) and a
+ * rate-limited app cannot take a command.
+ */
+function reachableCarState(state: unknown): boolean {
+  return state === 'online' || state === 'asleep';
 }
 
 /**

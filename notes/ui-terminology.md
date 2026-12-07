@@ -285,7 +285,7 @@ The card omits the previous hold reason, level rail, and expected charging power
 does not qualify for this exception. A confirmed no-power session reads
 **Idle** with `The charger is not supplying power`. A Tesla Homey still reports
 but PELS cannot place in a home session reads **Idle** (not charging, such as
-`The car is asleep or offline`) or **Manual** (charging where PELS cannot control
+`The car is offline`) or **Manual** (charging where PELS cannot control
 it, such as `The car is not at home`), always with why
 (`notes/ev-charger-state-copy.md`).
 **Unavailable** is kept for Homey's own unavailability, and says so:

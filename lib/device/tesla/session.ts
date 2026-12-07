@@ -55,7 +55,7 @@ const NOT_HOME_REASONS: Readonly<Record<TeslaHomeCheck, string>> = {
   no_car_device: 'Add this car’s Car device from the Tesla app',
   multiple_car_devices: 'More than one Car device matches this car',
   car_unavailable: 'Homey reports the car’s Car device unavailable',
-  car_not_online: 'The car is asleep or offline',
+  car_not_online: 'The car is offline',
   car_moving: 'The car is driving',
   car_in_gear: 'The car is not in Park',
   location_unavailable: 'Homey reports the car’s Location device unavailable',
@@ -65,7 +65,7 @@ const NOT_HOME_REASONS: Readonly<Record<TeslaHomeCheck, string>> = {
   coordinates_in_future: 'The car’s location has a time in the future',
 };
 
-// A car that is asleep, offline or driving is not charging; neither is one off an
+// A car that is offline or driving is not charging; neither is one off an
 // AC cable or in an unresolved state. Those read Idle with their cause. The rest
 // may charge where PELS cannot control them (away, on DC, a pairing gap): Manual.
 const IDLE_CHECKS: ReadonlySet<TeslaHomeCheck> = new Set([
