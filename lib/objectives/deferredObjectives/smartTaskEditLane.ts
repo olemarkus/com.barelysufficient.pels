@@ -11,6 +11,7 @@ import {
   formatSmartTaskDeadlineLong,
 } from '../../../packages/shared-domain/src/smartTaskDeadlineFormat';
 import {
+  isUserObjective,
   objectiveAbsenceIsTrustworthy,
   readObjectiveForDevice,
   type ObjectiveSettingsStore,
@@ -87,7 +88,7 @@ const gateEditableTask = (
   try {
     const entry = readObjectiveForDevice(store, deviceId);
     if (entry !== undefined) {
-      return entry.enabled && entry.deadlineAtMs > Date.now()
+      return isUserObjective(entry) && entry.enabled && entry.deadlineAtMs > Date.now()
         ? { editable: true, entry }
         : { editable: false, reason: 'task_not_found' };
     }

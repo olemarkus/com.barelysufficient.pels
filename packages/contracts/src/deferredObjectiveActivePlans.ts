@@ -1,4 +1,4 @@
-import type { DeferredObjectiveSettingsKind } from './deferredObjectiveSettings.js';
+import type { DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsKind } from './deferredObjectiveSettings.js';
 // Type-only file: runtime code must not value-import contracts per the
 // packaging boundary. The schema version literal + top-level shape/version
 // guard live in browser-safe shared-domain
@@ -346,6 +346,7 @@ export type DeferredObjectiveActivePlanV1 = {
   deviceId: string;
   deviceName: string | null;
   objectiveKind: DeferredObjectiveSettingsKind;
+  preparation?: DeferredObjectivePreparationOrigin;
   // The target in the task's own unit (°C, % or kWh; `objectiveKind` names
   // it). A plan stored before this field carried the target in its kind's own
   // column (`targetTemperatureC` or `targetPercent`); the loader reads that once.

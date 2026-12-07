@@ -2,7 +2,7 @@
  * The smart-task plan history's rows in the userdata database, behind the
  * load/save seam the recorder persists through.
  *
- * The history is a rolling cap of finalized runs (30 entries, each a few kB
+ * The history is a rolling cap of finalized runs (up to 30 per origin class, each a few kB
  * of observed intervals and plan snapshots) that used to ride
  * `homey.settings` as one blob under two keys — the current `_v5` envelope
  * and the v4 envelope kept for rollback. Each entry is one row keyed by its
@@ -35,14 +35,14 @@ import {
   DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING,
   DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING,
 } from '../../utils/settingsKeys';
-import { HISTORY_ENTRY_CAP } from './planHistory';
+import { capPlanHistoryEntries } from './planHistoryEntries';
 import {
   DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
   normalizeDeferredObjectivePlanHistory,
   parseDeferredObjectivePlanHistory,
 } from './planHistorySettings';
 import {
-  isPersistedMeteredDeliveryState,
+  parsePersistedMeteredDeliveryState,
   migrateMeteredDeliveryState,
   type PersistedMeteredDeliveryState,
 } from './planHistoryMeteredState';
@@ -114,8 +114,8 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
   let held: Held | null = null;
   const metered = createJsonRowTable(
     db, 'deferred_objective_metered_delivery', ['run_key', 'state_json'], (value, key) => {
-      const parsed = migrateMeteredDeliveryState(value);
-      return isPersistedMeteredDeliveryState(parsed) && meteredKey(parsed) === key ? parsed : undefined;
+      const parsed = parsePersistedMeteredDeliveryState(migrateMeteredDeliveryState(value));
+      return parsed && meteredKey(parsed) === key ? parsed : undefined;
     },
   );
 
@@ -201,11 +201,10 @@ const withLegacyUnder = (
   legacy: DeferredObjectivePlanHistoryV7,
 ): DeferredObjectivePlanHistoryV7 => {
   const storedIds = new Set(stored.entries.map((entry) => entry.id));
-  const merged = [...stored.entries, ...legacy.entries.filter((entry) => !storedIds.has(entry.id))]
-    .sort((a, b) => a.finalizedAtMs - b.finalizedAtMs);
+  const merged = [...stored.entries, ...legacy.entries.filter((entry) => !storedIds.has(entry.id))];
   return {
     version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
-    entries: merged.slice(Math.max(0, merged.length - HISTORY_ENTRY_CAP)),
+    entries: capPlanHistoryEntries(merged),
   };
 };
 

@@ -436,6 +436,37 @@ describe('deadline objective flow cards', () => {
     expect(mock.settings.has(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`)).toBe(false);
   });
 
+  it('keeps preparation tasks out of deadline conditions and clear actions', async () => {
+    const preparation = {
+      scheduleId: 'morning',
+      occurrenceKey: '2026-01-01|07:00',
+      atMs: HH_MM_TO_UTC_MS(7, 0),
+      mode: 'Home',
+    };
+    const task: DeferredObjectiveSettingsEntry = {
+      enabled: true, kind: 'temperature', enforcement: 'soft',
+      targetTemperatureC: 21, deadlineAtMs: preparation.atMs,
+    };
+    const { deps, mock } = buildDeps({
+      snapshot: [
+        buildDevice({ id: 'heater-1', name: 'Office', deviceType: 'temperature' }),
+        buildDevice({ id: 'heater-2', name: 'Kitchen', deviceType: 'temperature' }),
+      ],
+    });
+    seedObjectives(mock.settings, { 'heater-1': { ...task, preparation }, 'heater-2': task });
+    registerDeadlineObjectiveCards(deps);
+
+    const device = { device: 'heater-1' };
+    const clear = mock.actions.get('clear_deadline')!;
+    expect(await mock.conditions.get('has_active_deadline')!.run!(device)).toBe(false);
+    expect(await mock.conditions.get('deadline_status_is')!.run!({ ...device, status: 'waiting' })).toBe(false);
+    expect(await clear.autocomplete!('')).toEqual([{ id: 'heater-2', name: 'Kitchen' }]);
+    expect(await clear.run!(device)).toBe(true);
+    expect(readObjective(mock.settings, 'heater-1')).toEqual({ ...task, preparation });
+    expect(await clear.run!({ device: 'heater-2' })).toBe(true);
+    expect(await clear.autocomplete!('')).toEqual([{ id: 'heater-2', name: 'Kitchen' }]);
+  });
+
   it('writes an EV objective on set_ev_charge_deadline with normal task behavior', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'ev-1', name: 'Charger', deviceClass: 'evcharger' })],

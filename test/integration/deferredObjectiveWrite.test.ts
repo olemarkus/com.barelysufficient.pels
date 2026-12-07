@@ -11,6 +11,8 @@ import {
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import {
   readObjectiveForDevice,
+  readSmartTaskInProgress,
+  readSmartTaskOpen,
   type ObjectiveSettingsStore,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
@@ -29,6 +31,12 @@ const evEntry: DeferredObjectiveSettingsEntry = {
   deadlineAtMs: DEADLINE_MS,
 };
 
+const temperatureEntry = {
+  enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 22, deadlineAtMs: DEADLINE_MS,
+} as const;
+const preparation = {
+  scheduleId: 'office', occurrenceKey: '2026-01-01|19:00', atMs: DEADLINE_MS, mode: 'Office',
+};
 
 const keyFor = (deviceId: string): string => `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`;
 
@@ -86,6 +94,23 @@ describe('device-scoped objective ops (per-device-key)', () => {
     expect(h.activePlanRecorder.flushIfDirty).toHaveBeenCalledOnce();
     expect(h.planHistoryRecorder.flushIfDirty).toHaveBeenCalledOnce();
   });
+
+  it.each([createObjectiveForDevice, upsertObjectiveForDevice])(
+    'lets a user task take over a preparation run with the same target and deadline',
+    (write) => {
+      const store = buildStore({ heater: { ...temperatureEntry, preparation } });
+      const h = buildDeviceDeps(store);
+
+      expect(readSmartTaskOpen(store, 'heater', NOW_MS)).toBe('none');
+      expect(readSmartTaskInProgress(store, 'heater', NOW_MS)).toBe('none');
+      expect(write(h.deps, 'heater', 'Heater', temperatureEntry)).toEqual({ persisted: true });
+      expect(readObjectiveForDevice(store, 'heater')).toEqual(temperatureEntry);
+      expect(h.planHistoryRecorder.finalizeForUserChange)
+        .toHaveBeenCalledWith('heater', NOW_MS, 'replaced', expect.anything());
+      expect(h.activePlanRecorder.markPending)
+        .toHaveBeenCalledWith(expect.not.objectContaining({ preparation: expect.anything() }), NOW_MS);
+    },
+  );
 
   it('PER-KEY ISOLATION: writing device A never touches device B\'s key (clobber-immunity proof)', () => {
     const store = buildStore({ 'ev-1': evEntry });

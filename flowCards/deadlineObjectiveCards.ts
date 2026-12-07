@@ -1,4 +1,5 @@
 import type { DeferredObjectivePlanRevisionEvent } from '../lib/objectives/deferredObjectives';
+import { isUserObjective } from '../lib/objectives/deferredObjectives/objectiveStore';
 import type {
   DeferredObjectiveReportedStatus,
   DeferredObjectiveActivePlanV1,
@@ -230,14 +231,14 @@ function registerClearDeadlineCard(deps: FlowCardDeps): void {
     const payload = args as { device?: RawFlowDeviceArg } | null;
     const deviceId = getDeviceIdFromFlowArg(payload?.device);
     if (!deviceId) throw new Error('Device must be provided.');
-    const hadEntry = Boolean(deps.getDeferredObjectiveSettings().objectivesByDeviceId[deviceId]);
+    const entry = deps.getDeferredObjectiveSettings().objectivesByDeviceId[deviceId];
+    if (entry?.preparation) return true;
+    const deviceName = entry ? await resolveDeviceName(deps, deviceId) : null;
+    if (entry && deps.getDeferredObjectiveSettings().objectivesByDeviceId[deviceId]?.preparation) return true;
     // Device-scoped op unsets this device's own settings key plus runs the
     // shared notify/flush chokepoint. A per-key unset cannot drop a
     // sibling task, so there is no refusal branch.
-    deps.clearDeferredObjectiveForDevice({
-      deviceId,
-      deviceName: hadEntry ? await resolveDeviceName(deps, deviceId) : null,
-    });
+    deps.clearDeferredObjectiveForDevice({ deviceId, deviceName });
     // Flow-card-only side effects of forgetting a task: drop the live status bus
     // / hours-tracker memory so lifecycle-only surfaces do not keep stale state.
     // The public status-change trigger is active-plan-revision backed, so it no
@@ -249,10 +250,12 @@ function registerClearDeadlineCard(deps: FlowCardDeps): void {
   card.registerArgumentAutocompleteListener('device', async (query: string) => {
     const snapshot = await deps.getSnapshot();
     const settings = deps.getDeferredObjectiveSettings();
-    const activeIds = new Set(Object.keys(settings.objectivesByDeviceId));
+    const activeIds = new Set(Object.entries(settings.objectivesByDeviceId)
+      .filter(([, entry]) => isUserObjective(entry))
+      .map(([id]) => id));
     const candidates = activeIds.size > 0
       ? snapshot.filter((device) => activeIds.has(device.id))
-      : snapshot;
+      : snapshot.filter((device) => settings.objectivesByDeviceId[device.id]?.preparation === undefined);
     return buildDeviceAutocompleteOptions(candidates, query);
   });
 }
@@ -421,7 +424,7 @@ function registerDeadlineStatusIsCondition(deps: FlowCardDeps): void {
     const rawStatus = getDropdownId(payload?.status);
     const settings = deps.getDeferredObjectiveSettings();
     const entry = settings.objectivesByDeviceId[deviceId];
-    const hasEntry = Boolean(entry?.enabled);
+    const hasEntry = isUserObjective(entry) && entry.enabled;
     const legacyNoneMatch = isLegacyNoneStatusMatch(rawStatus, hasEntry);
     if (legacyNoneMatch !== null) return legacyNoneMatch;
     const wantedStatus = normalizeSmartTaskStatusArg(payload?.status);
@@ -430,7 +433,7 @@ function registerDeadlineStatusIsCondition(deps: FlowCardDeps): void {
     if (activePlans === null) return false;
     const plan = activePlans.plansByDeviceId[deviceId] ?? null;
     const effectiveStatus = resolveEffectiveStatus(
-      plan,
+      plan?.preparation ? null : plan,
       hasEntry,
       entry?.deadlineAtMs ?? null,
       deps.getNow().getTime(),
@@ -488,7 +491,8 @@ function registerHasActiveDeadlineCondition(deps: FlowCardDeps): void {
     const deviceId = getDeviceIdFromFlowArg(payload?.device);
     if (!deviceId) return false;
     const settings = deps.getDeferredObjectiveSettings();
-    return Boolean(settings.objectivesByDeviceId[deviceId]?.enabled);
+    const entry = settings.objectivesByDeviceId[deviceId];
+    return isUserObjective(entry) && entry.enabled;
   });
   registerDeviceAutocomplete(deps, card);
 }

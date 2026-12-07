@@ -1,4 +1,5 @@
 import type {
+  DeferredObjectivePreparationOrigin,
   DeferredObjectiveRescuePermissions,
   DeferredObjectiveSettingsEntry,
   DeferredObjectiveSettingsKind,
@@ -14,6 +15,7 @@ type ObjectiveSignatureParams = {
   enforcement: 'soft' | 'hard';
   progressDirection: ObjectiveProgressDirectionRead;
   rescue?: DeferredObjectiveRescuePermissions;
+  preparation?: DeferredObjectivePreparationOrigin;
 };
 
 // Tuple-shape of `buildRescueSignatureSegment`'s output. Kept as a tagged tuple
@@ -59,9 +61,19 @@ const buildSignatureBase = (params: ObjectiveSignatureParams): Array<string | nu
 
 export const buildObjectiveSignature = (params: ObjectiveSignatureParams): string => {
   const base = buildSignatureBase(params);
+  const preparation = params.preparation;
   const rescue = buildRescueSignatureSegment(params.rescue);
-  return JSON.stringify(rescue ? [...base, rescue] : base);
+  const task = preparation
+    ? [...base, ['preparation', preparation.scheduleId, preparation.occurrenceKey, preparation.atMs, preparation.mode]]
+    : base;
+  return JSON.stringify(rescue ? [...task, rescue] : task);
 };
+
+export const samePreparationOrigin = (
+  left: DeferredObjectivePreparationOrigin | undefined,
+  right: DeferredObjectivePreparationOrigin | undefined,
+): boolean => left?.scheduleId === right?.scheduleId && left?.occurrenceKey === right?.occurrenceKey
+  && left?.atMs === right?.atMs && left?.mode === right?.mode;
 
 /** The signature of a configured task, read off its settings entry and resolved direction. */
 export const buildObjectiveSignatureForEntry = (
@@ -75,6 +87,7 @@ export const buildObjectiveSignatureForEntry = (
     enforcement: objective.enforcement,
     progressDirection,
     rescue: objective.rescue,
+    preparation: objective.preparation,
   })
 );
 
@@ -111,17 +124,18 @@ const parseObjectiveSignature = (signature: string): ParsedObjectiveSignature =>
   const tail: unknown = parts.length > 0 ? parts[parts.length - 1] : null;
   const hasRescueTail = Array.isArray(tail) && tail[0] === 'rescue';
   const signatureParts = hasRescueTail ? parts.slice(0, -1) : parts;
+  const possiblePreparation = signatureParts.at(-1);
+  const taskParts = Array.isArray(possiblePreparation) && possiblePreparation[0] === 'preparation'
+    ? signatureParts.slice(0, -1) : signatureParts;
   // Signatures written before direction-aware objectives have five base
   // fields. Their milestone trajectory was upward, so preserve that as the
   // legacy direction when comparing against the first direction-aware read.
   // An energy task's signature carries its kWh target as a seventh field, after
   // the direction; it belongs to the base.
-  const hasDirection = (signatureParts.length === 6 || signatureParts.length === 7)
-    && (signatureParts[5] === 'increasing' || signatureParts[5] === 'decreasing' || signatureParts[5] === 'unknown');
-  const baseParts = hasDirection
-    ? [...signatureParts.slice(0, 5), ...signatureParts.slice(6)]
-    : signatureParts;
-  const direction = hasDirection ? String(signatureParts[5]) : 'increasing';
+  const hasDirection = (taskParts.length === 6 || taskParts.length === 7)
+    && (taskParts[5] === 'increasing' || taskParts[5] === 'decreasing' || taskParts[5] === 'unknown');
+  const baseParts = hasDirection ? [...signatureParts.slice(0, 5), ...signatureParts.slice(6)] : signatureParts;
+  const direction = hasDirection ? String(taskParts[5]) : 'increasing';
   const rescueSegment = hasRescueTail ? tail : null;
   return {
     base: JSON.stringify(baseParts),

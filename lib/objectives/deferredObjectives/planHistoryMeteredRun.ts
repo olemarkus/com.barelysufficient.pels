@@ -47,6 +47,7 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
   version: 1,
   deviceId: record.deviceId,
   deadlineAtMs: record.deadlineAtMs,
+  ...(record.preparation === undefined ? {} : { preparation: record.preparation }),
   startedAtMs: record.startedAtMs,
   deliveryEvidence: {
     ...record.deliveryEvidence, nonDelivery: persistTaskNonDelivery(record.deliveryEvidence.nonDelivery),
@@ -122,6 +123,7 @@ export const restoreCompletedRun = (state: PersistedMeteredDeliveryState): InPro
     objectiveKind: completion.objectiveKind,
     targetValue: completion.targetValue,
     deadlineAtMs: state.deadlineAtMs,
+    ...(state.preparation === undefined ? {} : { preparation: state.preparation }),
     startedAtMs: state.startedAtMs,
     startProgressValue: state.startProgressValue,
     finalProgressValue: completion.finalProgressValue,

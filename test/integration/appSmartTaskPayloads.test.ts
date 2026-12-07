@@ -116,7 +116,7 @@ const buildPayloads = (
     getActivePlansSnapshot: () => options.activePlans ?? null,
   } as unknown as DeferredObjectiveActivePlanRecorder;
   const historyRecorder = {
-    getHistorySnapshot: () => options.history,
+    getUserHistoryEntries: () => options.history?.entries,
     getInProgressTrajectory: (deviceId: string) => options.trajectoryByDeviceId?.[deviceId] ?? null,
   } as unknown as DeferredObjectivePlanHistoryRecorder;
   const ctx: SmartTaskPayloadsContext = {

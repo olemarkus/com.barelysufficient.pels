@@ -204,6 +204,7 @@ const reportPresentSmartTask = (
   // What the owner let the task override; `at_risk` applies only once the task would miss.
   savedPermissions: savedPermissions(entry.rescue),
   ...present('schedule', entry.scheduleSource && { id: entry.scheduleSource.id, name: entry.scheduleSource.name }),
+  ...present('origin', entry.preparation === undefined ? undefined : 'mode_preparation'),
   plan: plan ? reportSmartTaskPlan(plan, capturedAtMs) : 'none',
   lastCycle: cycle ? reportSmartTaskCycle(cycle) : 'none',
 });
@@ -297,6 +298,7 @@ const reportRun = (
     deviceId: record.deviceId,
     ...present('deviceName', deviceName(record.deviceId)),
     kind: record.objectiveKind ?? 'unrecorded',
+    ...present('origin', record.preparation === undefined ? undefined : 'mode_preparation'),
     target: record.targetValue,
     startValue: record.startProgressValue,
     finalValue: record.finalProgressValue,

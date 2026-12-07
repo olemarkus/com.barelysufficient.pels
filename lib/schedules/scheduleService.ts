@@ -15,13 +15,22 @@ import type { SettingsPort } from '../ports/homeyRuntime';
 import { getLogger } from '../logging/logger';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import type { TimerRegistry } from '../utils/timerRegistry';
-import { currentResultWording, formatScheduleTime, occurrenceLabel } from './scheduleDisplay';
+import {
+  currentResultWording, formatScheduleTime, occurrenceLabel, preparationPreviewAvailability,
+  preparationPreviewUnavailable, projectModePreparation,
+} from './scheduleDisplay';
 import { ScheduleSkip } from './scheduleSkip';
 import type { ScheduleReceipt, ScheduleReceiptStore } from './scheduleReceipts';
 import { dueScheduleOccurrence, nextScheduleOccurrence, scheduleInstant } from './scheduleTime';
 import {
-  MAX_MODE_PREPARATION_LEAD_MS, type ModePreparationOccurrence, type ModePreparationRead,
+  MAX_MODE_PREPARATION_LEAD_MS, type ModePreparationChainRead,
+  type ModePreparationOccurrence, type ModePreparationRead,
 } from '../ports/modePreparation';
+import {
+  buildModePreparationChain, firstMatchingModeOccurrence, isModeSchedule, matchesMode,
+  orderedModeOccurrences, resolveModeCondition, toModePreparationOccurrence,
+  type ModeSchedule, type ScheduledModeOccurrence,
+} from './modePreparationOccurrences';
 
 export const SCHEDULE_PREFIX = 'schedule.';
 export const SCHEDULE_MODES_ENABLED = 'schedule_modes_enabled';
@@ -64,10 +73,6 @@ export type ScheduleRuntimePort = {
   previewPreparation(occurrence: ModePreparationOccurrence): ModePreparationPlanDevice[];
   preparationResult(occurrence: ModePreparationOccurrence): string;
 };
-
-type ModeSchedule = Schedule & { action: Extract<Schedule['action'], { type: 'mode' }> };
-
-const isModeSchedule = (schedule: Schedule): schedule is ModeSchedule => schedule.action.type === 'mode';
 
 const groupPaused = (schedule: Schedule, controls: ScheduleControls): boolean => {
   const deviceId = scheduleActionDeviceId(schedule.action);
@@ -286,10 +291,7 @@ export class ScheduleService {
   }
 
   private resolveModes(schedule: Schedule): Schedule {
-    const condition = schedule.condition.type === 'any' ? schedule.condition : {
-      type: schedule.condition.type,
-      modes: [...new Set(schedule.condition.modes.map((mode) => this.port.resolveModeName(mode)))],
-    };
+    const condition = resolveModeCondition(schedule.condition, (mode) => this.port.resolveModeName(mode));
     const action = schedule.action.type === 'mode'
       ? { ...schedule.action, mode: this.port.resolveModeName(schedule.action.mode) } : schedule.action;
     return { ...schedule, condition, action };
@@ -377,70 +379,66 @@ export class ScheduleService {
 
   /** The earliest eligible mode action governs, including a mode action with preparation off. */
   readModePreparation(): ModePreparationRead {
+    return this.readPreparation((actions) => {
+      const next = firstMatchingModeOccurrence(actions, this.port);
+      return next?.schedule.action.prepare
+        ? this.preparationOccurrence(next.schedule, next.occurrence.atMs) : undefined;
+    });
+  }
+
+  readModePreparationChain(): ModePreparationChainRead {
+    if (!this.running) return 'unavailable';
+    return this.readPreparation((actions) => actions.length === 0 ? [] : buildModePreparationChain(
+      actions, this.port.currentMode(), (mode) => this.port.resolveModeName(mode),
+    )) ?? [];
+  }
+
+  private readPreparationPlan(): ModePreparationPlan {
+    const availability = preparationPreviewAvailability(
+      this.schedules.values(), this.controls.modeChangesEnabled, this.running,
+    );
+    if (availability) return availability;
+    try {
+      const actions = this.findModeActions(Infinity, (id) => this.port.receipts.read(id)?.localOccurrence ?? '');
+      if (actions === 'unavailable') return preparationPreviewUnavailable;
+      return projectModePreparation(
+        firstMatchingModeOccurrence(actions, this.port), () => this.port.currentMode(),
+        (mode) => this.port.resolveModeName(mode),
+        (occurrence) => this.port.previewPreparation(occurrence),
+      );
+    } catch (error) {
+      logger.error({ event: 'schedule_preparation_preview_unavailable', err: error });
+      return preparationPreviewUnavailable;
+    }
+  }
+
+  private preparationOccurrence(schedule: ModeSchedule, atMs: number): ModePreparationOccurrence {
+    return toModePreparationOccurrence(schedule, atMs, (mode) => this.port.resolveModeName(mode));
+  }
+
+  private readPreparation<T>(
+    select: (actions: readonly ScheduledModeOccurrence[]) => T,
+  ): T | 'unavailable' | undefined {
     if (!this.running || !this.controls.modeChangesEnabled) return undefined;
     try {
-      const next = this.findNextModeAction(MAX_MODE_PREPARATION_LEAD_MS, (id) => this.readPreparationReceipt(id));
-      if (next === 'unavailable') return next;
-      return next?.entry.action.prepare ? this.preparationOccurrence(next.entry, next.atMs) : undefined;
+      const actions = this.findModeActions(MAX_MODE_PREPARATION_LEAD_MS, (id) => this.readPreparationReceipt(id));
+      return actions === 'unavailable' ? actions : select(actions);
     } catch (error) {
       logger.error({ event: 'schedule_preparation_unavailable', err: error });
       return 'unavailable';
     }
   }
 
-  private readPreparationPlan(): ModePreparationPlan {
-    const configured = [...this.schedules.values()].filter(isModeSchedule)
-      .filter((schedule) => schedule.action.prepare);
-    if (configured.length === 0) return { state: 'inactive' };
-    const waiting = (reason: string): ModePreparationPlan => ({ state: 'waiting', reason });
-    if (!this.controls.modeChangesEnabled) return waiting('Mode schedules are paused.');
-    if (!configured.some((schedule) => schedule.enabled)) {
-      return waiting('Turn on a mode schedule that has devices ready to see its plan.');
-    }
-    const unavailable = { state: 'unavailable', reason: 'Mode preparation is temporarily unavailable.' } as const;
-    if (!this.running) return unavailable;
-    try {
-      const next = this.findNextModeAction(Infinity, (id) => this.port.receipts.read(id)?.localOccurrence ?? '');
-      if (next === 'unavailable') return unavailable;
-      if (!next) return waiting('No mode schedule that has devices ready runs in the current mode.');
-      if (!next.entry.action.prepare) return waiting(`Plans once "${next.entry.name}" runs at ${next.entry.at}.`);
-      const occurrence = this.preparationOccurrence(next.entry, next.atMs);
-      const currentMode = this.port.currentMode();
-      if (occurrence.mode === currentMode) {
-        return waiting(`${currentMode} is already the mode. PELS plans again after the mode changes.`);
-      }
-      return {
-        state: 'ready', scheduleId: occurrence.scheduleId, scheduleName: next.entry.name,
-        currentMode, destinationMode: occurrence.mode, atMs: occurrence.atMs,
-        devices: this.port.previewPreparation(occurrence),
-      };
-    } catch (error) {
-      logger.error({ event: 'schedule_preparation_preview_unavailable', err: error });
-      return unavailable;
-    }
-  }
-
-  private preparationOccurrence(schedule: ModeSchedule, atMs: number): ModePreparationOccurrence {
-    return { scheduleId: schedule.id, mode: this.port.resolveModeName(schedule.action.mode), at: schedule.at, atMs };
-  }
-
-  private findNextModeAction(
+  private findModeActions(
     maxLeadMs: number, readReceipt: (scheduleId: string) => string,
-  ): { entry: ModeSchedule; atMs: number } | 'unavailable' | undefined {
+  ): ScheduledModeOccurrence[] | 'unavailable' {
     const now = this.port.getNowMs();
     if (now < this.latestTickAt) return 'unavailable';
-    const timeZone = this.port.clock.getTimezone();
-    const modeSchedules = [...this.schedules.values()].filter(isModeSchedule).filter((entry) => entry.enabled);
-    if (!modeSchedules.some((entry) => entry.action.prepare)) return undefined;
-    return modeSchedules.flatMap((entry) => {
-      const consumed = readReceipt(entry.id);
-      const since = Math.max(this.lastCheckAt, this.armedAt.get(entry.id) ?? now);
-      const occurrence = dueScheduleOccurrence(entry, since, now, timeZone, consumed)
-        ?? nextScheduleOccurrence(entry, now, timeZone, consumed);
-      if (!occurrence || occurrence.atMs - now > maxLeadMs
-        || this.skipReason(entry, occurrence.key.slice(0, 10))) return [];
-      return [{ entry, atMs: occurrence.atMs }];
-    }).sort((a, b) => a.atMs - b.atMs)[0];
+    return orderedModeOccurrences(
+      this.schedules.values(), now, this.port.clock.getTimezone(), maxLeadMs, readReceipt,
+      (id) => Math.max(this.lastCheckAt, this.armedAt.get(id) ?? now),
+      (entry, date) => !this.eligibilitySkipReason(entry, date),
+    );
   }
 
   private readPreparationReceipt(scheduleId: string): string {
@@ -512,17 +510,21 @@ export class ScheduleService {
     }
   }
 
-  private skipReason(schedule: Schedule, date: string): string {
+  private eligibilitySkipReason(schedule: Schedule, date: string): string {
     const issue = this.eligibility(schedule);
     if (issue) return forScheduleAction(schedule.action, ELIGIBILITY_SKIP_RESULTS[issue]);
     if (scheduleConflictOnDate(schedule, [...this.schedules.values()], date)) {
       return 'Skipped because another schedule has the same time and target.';
     }
-    const condition = this.resolveModes(schedule).condition;
-    if (condition.type === 'any') return '';
-    const selected = condition.modes.includes(this.port.currentMode());
-    const matches = condition.type === 'include' ? selected : !selected;
-    return matches ? '' : 'Skipped because the current mode did not match the schedule condition.';
+    return '';
+  }
+
+  private skipReason(schedule: Schedule, date: string): string {
+    const issue = this.eligibilitySkipReason(schedule, date);
+    if (issue) return issue;
+    const { condition } = this.resolveModes(schedule);
+    return condition.type === 'any' || matchesMode(condition, this.port.currentMode())
+      ? '' : 'Skipped because the current mode did not match the schedule condition.';
   }
 
   private preparationResult(schedule: Schedule, atMs: number): string {

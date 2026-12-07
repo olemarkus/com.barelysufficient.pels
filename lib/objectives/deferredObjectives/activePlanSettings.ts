@@ -14,6 +14,9 @@ import {
   normalizeDeferredObjectiveActivePlansShape,
 } from '../../../packages/shared-domain/src/deferredObjectiveActivePlanShape';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
+import {
+  normalizeDeferredObjectivePreparationOrigin,
+} from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
 
 export { DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION };
@@ -342,11 +345,12 @@ const isOptionalCarChargeLimit = (value: unknown): boolean => {
 // `normalizeDeferredObjectiveActivePlans` moves to `targetValue` once.
 // The guard does not check the three target fields; `readStoredTargetValue`
 // reads them from the raw record, so they stay `unknown` here.
-type StoredActivePlan = Omit<DeferredObjectiveActivePlanV1, 'targetValue' | 'liveCompletion'> & {
+type StoredActivePlan = Omit<DeferredObjectiveActivePlanV1, 'targetValue' | 'liveCompletion' | 'preparation'> & {
   liveCompletion?: DeferredObjectiveActivePlanV1['liveCompletion'];
   targetValue?: unknown;
   targetTemperatureC?: unknown;
   targetPercent?: unknown;
+  preparation?: unknown;
 };
 
 const readStoredTargetValue = (v: Record<string, unknown>): number | undefined => {
@@ -433,11 +437,15 @@ const normalizeChargingRevision = (
 ): DeferredObjectiveActivePlanRevisionV1 => ({ ...revision, hours: normalizeChargingIntervals(revision.hours) });
 
 const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | undefined => {
-  const { targetTemperatureC: _legacyC, targetPercent: _legacyPercent, ...current } = plan;
+  const { targetTemperatureC: _legacyC, targetPercent: _legacyPercent, preparation: rawPreparation, ...current } = plan;
   const targetValue = readStoredTargetValue(plan);
   if (targetValue === undefined) return undefined;
+  const preparation = normalizeDeferredObjectivePreparationOrigin(rawPreparation);
+  if (rawPreparation !== undefined && (!preparation || plan.objectiveKind !== 'temperature'
+    || preparation.atMs !== plan.deadlineAtMs)) return undefined;
   return {
     ...stripRetiredDiagnosticReasonCode(current),
+    ...(preparation ? { preparation } : {}),
     // The permitted-idle window cannot be verified across app downtime.
     liveCompletion: plan.liveCompletion?.kind === 'device_idle'
       ? { kind: 'unmet', status: 'at_risk' }

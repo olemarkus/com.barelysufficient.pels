@@ -58,6 +58,12 @@ export const readObjectiveForDevice = (
   normalizeDeferredObjectiveSettingsEntry(store.get(perDeviceKey(deviceId))) ?? undefined
 );
 
+export const isUserObjective = (
+  entry: DeferredObjectiveSettingsEntry | undefined,
+): entry is DeferredObjectiveSettingsEntry & { preparation?: never } => (
+  entry !== undefined && entry.preparation === undefined
+);
+
 /**
  * Whether the device currently has an OPEN deferred objective (a smart task).
  * Enabled entries always count; disabled future entries also count because the
@@ -71,7 +77,7 @@ export const hasOpenDeferredObjective = (
   nowMs: number,
 ): boolean => {
   const entry = readObjectiveForDevice(store, deviceId);
-  return entry !== undefined && isSmartTaskOpen(entry, nowMs);
+  return isUserObjective(entry) && isSmartTaskOpen(entry, nowMs);
 };
 
 export type ObjectiveForDeviceRead =
@@ -112,7 +118,7 @@ export const readSmartTaskInProgress = (
 ): SmartTaskInProgressRead => {
   const read = readObjectiveForDeviceState(store, deviceId);
   if (read.state !== 'present') return read.state;
-  return isSmartTaskInProgress(read.entry, nowMs) ? 'in_progress' : 'none';
+  return isUserObjective(read.entry) && isSmartTaskInProgress(read.entry, nowMs) ? 'in_progress' : 'none';
 };
 
 /**
@@ -151,6 +157,12 @@ export const readAllObjectives = (store: ObjectiveSettingsStore): DeferredObject
   return result;
 };
 /* eslint-enable functional/immutable-data */
+
+export const readUserObjectiveRoster = (store: ObjectiveSettingsStore): DeferredObjectiveRoster => ({
+  objectivesByDeviceId: Object.fromEntries(
+    Object.entries(readAllObjectives(store).objectivesByDeviceId).filter(([, entry]) => isUserObjective(entry)),
+  ),
+});
 
 export type DeferredObjectiveRosterRead = {
   status: 'resolved';
@@ -201,15 +213,9 @@ export const readSmartTaskOpen = (
   deviceId: string,
   nowMs: number,
 ): 'open' | 'none' | 'unavailable' => {
-  try {
-    const raw = store.get(perDeviceKey(deviceId));
-    const entry = normalizeDeferredObjectiveSettingsEntry(raw);
-    if (entry) return isSmartTaskOpen(entry, nowMs) ? 'open' : 'none';
-    if (raw !== null && raw !== undefined) return 'unavailable';
-    return objectiveAbsenceIsTrustworthy(store, deviceId) ? 'none' : 'unavailable';
-  } catch {
-    return 'unavailable';
-  }
+  const read = readObjectiveForDeviceState(store, deviceId);
+  if (read.state !== 'present') return read.state;
+  return isUserObjective(read.entry) && isSmartTaskOpen(read.entry, nowMs) ? 'open' : 'none';
 };
 
 /** Persist one device's objective under its own key. */

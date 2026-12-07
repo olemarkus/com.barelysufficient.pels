@@ -63,7 +63,6 @@ import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
 import {
   buildHoursFromHorizonPlan,
   resolveCoordinatedScheduleUpdate,
-  resolveProjectedFinishAtMs,
   shouldFireNotification,
   stampCheaperHourAhead,
   stampUnitMilestones,
@@ -72,6 +71,7 @@ import { SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
 import {
   buildObjectiveSignature,
   compareObjectiveSignatures,
+  samePreparationOrigin,
 } from './activePlanSignature';
 import {
   buildRevision,
@@ -88,6 +88,7 @@ import {
   MAX_HISTORY_REVISIONS,
   reportedPlanStatus,
   resolveCommitment,
+  resolveFirstPublicRevisionEvent,
   resolveInitialKwhPerUnit,
   resolveLearnedRateKwh,
   resolvePendingReason,
@@ -110,7 +111,7 @@ const emitDeferredDebug = getDebugEmitter('deferred_objectives', 'deferred_objec
 const previousEffectivePlanStatusOf = (
   plan: DeferredObjectiveActivePlanV1,
 ): DeferredObjectiveReportedStatus | null => {
-  if (!isSmartTaskPricePaused(plan) || plan.latest === null) return effectivePlanStatusOf(plan);
+  if (plan.preparation || !isSmartTaskPricePaused(plan) || plan.latest === null) return effectivePlanStatusOf(plan);
   return plan.pricePausePreviousStatus === undefined
     ? resolveEffectivePlanStatus(plan.latest.planStatus, plan)
     : plan.pricePausePreviousStatus;
@@ -186,7 +187,7 @@ export class DeferredObjectiveActivePlanRecorder {
     // the replacement is not wrongly treated as "already settled this hour".
     this.lastScheduleSettledHourMs.delete(seed.deviceId);
     this.dirty = true;
-    if (previousPlanStatus !== null) {
+    if (!seed.preparation && previousPlanStatus !== null) {
       this.deps.onRevisionWritten?.({
         eventType: 'pending_written',
         deviceId: seed.deviceId,
@@ -230,8 +231,9 @@ export class DeferredObjectiveActivePlanRecorder {
     const signature = buildSignatureFromDiagnostic(diag);
     if (signature === null) return;
     const existing = this.plans[diag.deviceId];
-    // A previous record for a different deadline is stale — replace it.
-    if (existing && existing.deadlineAtMs !== diag.deadlineAtMs) {
+    // A different occurrence or a user takeover starts a new run, even at the same deadline.
+    if (existing && (existing.deadlineAtMs !== diag.deadlineAtMs
+      || !samePreparationOrigin(existing.preparation, diag.preparation))) {
       delete this.plans[diag.deviceId];
       this.lastScheduleSettledHourMs.delete(diag.deviceId);
     }
@@ -405,7 +407,6 @@ export class DeferredObjectiveActivePlanRecorder {
     const revision = buildRevision(diag, hours, 1, reason, nowMs);
     const firstDiagnosticReasonCode = resolveDiagnosticReasonCode(diag);
     const previous = this.plans[diag.deviceId];
-    const previousWasPending = previous !== undefined && (previous.pending || previous.latest === null);
     const startedAtMs = previous?.startedAtMs ?? nowMs;
     const provenance = resolveProvenance(diag);
     const initialKwhPerUnit = resolveLearnedRateKwh(diag);
@@ -416,6 +417,7 @@ export class DeferredObjectiveActivePlanRecorder {
       deviceId: diag.deviceId,
       deviceName: diag.deviceName ?? null,
       objectiveKind: diag.objectiveKind,
+      ...(diag.preparation ? { preparation: diag.preparation } : {}),
       targetValue: diag.targetValue,
       deadlineAtMs: diag.deadlineAtMs as number,
       startedAtMs,
@@ -458,22 +460,8 @@ export class DeferredObjectiveActivePlanRecorder {
       intervalCount: hoursWithPlannedEnergy(hours).length,
       ...buildActivePlanLifecycleFields(diag, startedAtMs),
     });
-    if (previousWasPending) {
-      this.deps.onRevisionWritten?.({
-        eventType: 'revision_written',
-        deviceId: diag.deviceId,
-        deviceName: diag.deviceName ?? previous?.deviceName ?? null,
-        objectiveKind: diag.objectiveKind,
-        revision,
-        reason,
-        progressDirection: diag.progressDirection,
-        previousPlanStatus: null,
-        previousWasPending: true,
-        effectivePlanStatus: resolveEffectivePlanStatus(revision.planStatus, written),
-        allocationChanged: false,
-        projectedFinishAtMs: resolveProjectedFinishAtMs(diag),
-      });
-    }
+    const event = resolveFirstPublicRevisionEvent(diag, previous, written, revision);
+    if (event) this.deps.onRevisionWritten?.(event);
   }
 
   // The once-per-hour `:58` settle gate (see SCHEDULE_SETTLE_OFFSET_MS). True when

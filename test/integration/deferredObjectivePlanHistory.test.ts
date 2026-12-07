@@ -32,9 +32,10 @@ import {
 } from '../../packages/shared-domain/src/deferredPlanHistoryAttribution';
 import { toResolvedPlanHistoryEntry } from '../../packages/shared-domain/src/deferredPlanHistoryResolvedView';
 import { formatPlanHistoryObservedCoverage } from '../../packages/shared-domain/src/deferredPlanHistory';
-import type {
-  PersistedMeteredDeliveryState,
+import {
+  isPersistedMeteredDeliveryState, type PersistedMeteredDeliveryState,
 } from '../../lib/objectives/deferredObjectives/planHistoryMeteredState';
+import { parseDeferredObjectivePlanHistory } from '../../lib/objectives/deferredObjectives/planHistorySettings';
 import { testLogger } from '../utils/testLogger';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -813,6 +814,61 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     // Oldest entry should now be from cycle index 5 (35 total - 30 kept).
     expect(entries[0]!.deadlineAtMs).toBe(5 * 24 * HOUR_MS + 6 * HOUR_MS);
     expect(entries[entries.length - 1]!.deadlineAtMs).toBe(34 * 24 * HOUR_MS + 6 * HOUR_MS);
+  });
+
+  it('keeps preparation history separate from user history and endings through restart and same-goal takeover', () => {
+    const { deps, saved, savedMeteredDelivery } = buildPersistDeps();
+    const ended = vi.fn();
+    deps.endedBus.onEnded(ended);
+    const plans = createEmptyActivePlans();
+    const deadlineAtMs = 6 * HOUR_MS;
+    const preparation = { scheduleId: 'morning', occurrenceKey: '1970-01-01|06:00', atMs: deadlineAtMs, mode: 'Home' };
+    const beforeRestart = new DeferredObjectivePlanHistoryRecorder(deps);
+    beforeRestart.observe([makeDiag({ deviceId: 'dev', deadlineAtMs, currentTemperatureC: 65, preparation })],
+      HOUR_MS, plans);
+    expect(beforeRestart.flushIfDirty()).toBe(true);
+    expect(savedMeteredDelivery().filter(isPersistedMeteredDeliveryState)).toEqual([
+      expect.objectContaining({ preparation }),
+    ]);
+
+    const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
+    expect(recorder.hasObservedTask('dev', {
+      kind: 'temperature', enforcement: 'soft', enabled: true, targetTemperatureC: 65, deadlineAtMs,
+    })).toBe(false);
+    recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs, currentTemperatureC: 65 })], 2 * HOUR_MS, plans);
+    expect(recorder.getUserHistoryEntries()).toEqual([]);
+    expect(ended).not.toHaveBeenCalled();
+    recorder.observe([], deadlineAtMs, plans);
+    expect(recorder.flushIfDirty()).toBe(true);
+
+    expect(parseDeferredObjectivePlanHistory(saved())).toMatchObject({
+      state: 'resolved',
+      snapshot: { entries: [{ preparation, metAtMs: HOUR_MS }, { metAtMs: 2 * HOUR_MS }] },
+    });
+    expect(recorder.getUserHistoryEntries()).toEqual([expect.objectContaining({ metAtMs: 2 * HOUR_MS })]);
+    expect(ended).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      outcome: 'succeeded', metAtMs: 2 * HOUR_MS,
+    }));
+  });
+
+  it('caps preparation entries without evicting a user task', () => {
+    const { deps } = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
+    const plans = createEmptyActivePlans();
+    recorder.observe([makeDiag({ deviceId: 'user-device', deadlineAtMs: HOUR_MS })], 0, plans);
+    recorder.observe([], HOUR_MS, plans);
+    for (let day = 1; day <= 31; day += 1) {
+      const atMs = (day * 24 + 6) * HOUR_MS;
+      const occurrenceKey = `${new Date(atMs).toISOString().slice(0, 10)}|06:00`;
+      recorder.observe([makeDiag({
+        deviceId: 'prep-device', deadlineAtMs: atMs,
+        preparation: { scheduleId: 'morning', occurrenceKey, atMs, mode: 'Home' },
+      })], atMs - HOUR_MS, plans);
+      recorder.observe([], atMs, plans);
+    }
+
+    expect(recorder.getHistorySnapshot().entries).toHaveLength(31);
+    expect(recorder.getUserHistoryEntries()).toEqual([expect.objectContaining({ deviceId: 'user-device' })]);
   });
 
   it('does not start a new record when the diagnostic\'s deadline has already passed', () => {

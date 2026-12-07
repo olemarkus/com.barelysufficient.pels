@@ -183,9 +183,10 @@ export class DeferredObjectiveLifecycleEmitter {
     this.announced = isDebugTopicEnabled('deferred_objectives')
       ? emitDeferredObjectiveDiagnostics(liveDiagnostics, nowMs, this.announced, emitObjectiveDebug)
       : new Map();
-    emitDeferredObjectiveStatusTransitions(liveDiagnostics, this.deps.deferredObjectiveStatusBus, nowMs);
+    const userDiagnostics = liveDiagnostics.filter((diagnostic) => !diagnostic.preparation);
+    emitDeferredObjectiveStatusTransitions(userDiagnostics, this.deps.deferredObjectiveStatusBus, nowMs);
     this.deps.deferredObjectiveHoursRemainingTracker.observe(
-      liveDiagnostics,
+      userDiagnostics,
       nowMs,
       this.deps.deferredObjectiveHoursRemainingBus,
     );

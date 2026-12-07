@@ -20,9 +20,13 @@ const baseEntry = () => ({
   enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65,
   deadlineAtMs: NOW_MS + 4 * 60 * 60 * 1000,
 });
+const preparation = {
+  scheduleId: 'morning-water', occurrenceKey: '2026-01-01|09:00', atMs: baseEntry().deadlineAtMs, mode: 'Home',
+};
 const request = () => ({
   deviceId: DEVICE, kind: 'temperature', target: 70, readyByLocalTime: '07:00',
   scheduleSource: { id: 'forged', name: 'Client supplied origin' },
+  preparation,
 });
 
 function context() {
@@ -101,6 +105,30 @@ describe('scheduled Smart-task source', () => {
 
     expect(createSettingsUiSmartTask({ homey, body: request() })).toEqual({ ok: true });
     expect(readObjectiveForDevice(settings, DEVICE)?.scheduleSource).toBeUndefined();
+    expect(readObjectiveForDevice(settings, DEVICE)?.preparation).toBeUndefined();
+  });
+
+  it('retains preparation identity and strips persisted rescue permissions', () => {
+    expect(normalizeDeferredObjectiveSettingsEntry({
+      ...baseEntry(), preparation, rescue: { exemptFromBudget: 'always' },
+    })).toEqual({ ...baseEntry(), preparation });
+  });
+
+  it.each([
+    { preparation: null },
+    { preparation: { ...preparation, occurrenceKey: '2026-02-30|08:00' } },
+    { preparation: { ...preparation, atMs: preparation.atMs + 1 } },
+    { preparation, scheduleSource: SOURCE },
+  ])('rejects an invalid preparation origin %j', (fields) => {
+    expect(normalizeDeferredObjectiveSettingsEntry({ ...baseEntry(), ...fields })).toBeNull();
+  });
+
+  it('refuses to edit the hidden preparation run', () => {
+    const { homey, settings, save } = context();
+    settings.set(`deferred_objective.${DEVICE}`, { ...baseEntry(), preparation });
+
+    expect(updateSettingsUiSmartTask({ homey, body: request() })).toEqual({ ok: false, reason: 'task_not_found' });
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('retains the origin when the permission owner withholds a new limit grant', () => {

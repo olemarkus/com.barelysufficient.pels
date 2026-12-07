@@ -4,6 +4,11 @@ export type ModePreparationOccurrence = { scheduleId: string; mode: string; at: 
 /** A failed read can continue an accepted occurrence for devices already preparing. */
 export type ModePreparationRead = ModePreparationOccurrence | 'unavailable' | undefined;
 
+export type ModePreparationChainLink = ModePreparationOccurrence & { occurrenceKey: string; prepare: boolean };
+
+/** An empty chain is a successful read with no matching occurrences. */
+export type ModePreparationChainRead = readonly ModePreparationChainLink[] | 'unavailable';
+
 /** A pending occurrence may still run within this much time after its scheduled instant. */
 export const SCHEDULE_CATCH_UP_MS = 120_000;
 

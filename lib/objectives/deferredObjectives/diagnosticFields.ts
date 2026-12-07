@@ -138,6 +138,7 @@ export const buildDiagnosticBase = (
     objectiveId: `${deviceId}:${objective.kind}`,
     enforcement: objective.enforcement,
     ...(objective.rescue ? { rescue: objective.rescue } : {}),
+    ...(objective.preparation ? { preparation: objective.preparation } : {}),
     trajectory: { kind: 'unavailable', reasonCode: 'objective_progress_stale' },
     reasonCode: 'objective_progress_stale',
     completion: { kind: 'inactive' },

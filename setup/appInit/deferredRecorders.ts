@@ -42,7 +42,8 @@ const toBackfillConfig = (
   // case we want to back-fill. Disabled entries either have an existing observed history row
   // (runtime saw the pass) or were cleared by the user before passing — either way back-fill
   // should ignore them.
-  if (!entry.enabled) return null;
+  // An offline preparation occurrence does not establish that this device participated.
+  if (!entry.enabled || entry.preparation !== undefined) return null;
   return {
     deviceId,
     deadlineAtMs: entry.deadlineAtMs,

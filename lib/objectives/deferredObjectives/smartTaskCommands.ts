@@ -5,6 +5,7 @@ import type {
   DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { ObjectiveWriteOutcome } from './objectiveWrite';
+import { isUserObjective } from './objectiveStore';
 
 /** The task store and device-scoped write shared by Flow and scheduled commands. */
 export type SmartTaskCommandPort = {
@@ -57,7 +58,7 @@ export const setSmartTaskRescuePermission = (
   mode: DeferredObjectiveRescueMode | undefined,
 ): SmartTaskPermissionWriteOutcome => {
   const entry = port.getDeferredObjectiveSettings().objectivesByDeviceId[deviceId];
-  if (!entry) return { persisted: false, reason: 'no_task' };
+  if (!isUserObjective(entry)) return { persisted: false, reason: 'no_task' };
   if (entry.rescue?.[key] === mode) return { persisted: true };
   return port.upsertDeferredObjectiveForDevice(deviceId, null, withRescuePermission(entry, key, mode), 'replace');
 };

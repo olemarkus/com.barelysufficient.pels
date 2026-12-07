@@ -233,6 +233,41 @@ describe('schedule owner', () => {
     expect(service.read().entries[0]?.lastResult).toBe('Mode changed. 1 of 2 devices were ready.');
   });
 
+  it.each(['Night', 'Office'])('stops the preparation chain at a condition that only accepts %s', (mode) => {
+    const f = fixture();
+    f.port.listModes = () => ['Night', 'Home', 'Office'];
+    f.values.set('schedule.before', { ...modeSchedule('before'), at: '09:59',
+      condition: { type: 'include', modes: ['Home'] } });
+    f.values.set('schedule.home', { ...modeSchedule('home') });
+    f.values.set('schedule.office', { ...modeSchedule('office'), at: '10:30',
+      condition: { type: 'include', modes: ['Night', 'Home'] },
+      action: { type: 'mode', mode: 'Office', prepare: true } });
+    f.values.set('schedule.barrier', { ...modeSchedule('barrier'), at: '11:00',
+      condition: { type: 'include', modes: [mode] } });
+    f.values.set('schedule.after', { ...modeSchedule('after'), at: '11:30',
+      action: { type: 'mode', mode: 'Night', prepare: true } });
+    f.setNow('2026-10-28T08:50:00Z');
+    const service = f.create();
+    expect(service.readModePreparationChain()).toBe('unavailable');
+    service.start();
+
+    expect(service.readModePreparationChain()).toEqual([
+      {
+        scheduleId: 'home', mode: 'Home', at: '10:00', atMs: Date.parse('2026-10-28T09:00:00Z'),
+        occurrenceKey: '2026-10-28|10:00', prepare: false,
+      },
+      {
+        scheduleId: 'office', mode: 'Office', at: '10:30', atMs: Date.parse('2026-10-28T09:30:00Z'),
+        occurrenceKey: '2026-10-28|10:30', prepare: true,
+      },
+    ]);
+    expect(service.readModePreparation()).toBeUndefined();
+    expect(service.read(true).preparationPlan).toMatchObject({ state: 'waiting' });
+    service.write({ type: 'set_mode_schedules_enabled', enabled: false });
+    service.read();
+    expect(service.readModePreparationChain()).toEqual([]);
+  });
+
   it('estimates only on request, before the preparation window and behind the same schedule barrier', () => {
     const f = fixture();
     f.setNow('2026-10-28T00:00:00Z');

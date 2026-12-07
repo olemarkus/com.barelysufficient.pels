@@ -36,6 +36,7 @@ import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/e
 import { randomUUID } from 'node:crypto';
 import { isTaskSatisfied } from './taskCompletion';
 import { isDeviceIdleOutcome } from './deviceIdleOutcome';
+import { samePreparationOrigin } from './activePlanSignature';
 
 type ObservedInterval = DeferredObjectivePlanHistoryObservedInterval;
 
@@ -199,12 +200,13 @@ const pickRevisionForFinal = (
 
 export const findPlanForRecord = (
   plans: DeferredObjectiveActivePlansV2,
-  record: { deviceId: string; deadlineAtMs: number },
+  record: Pick<InProgressRecord, 'deviceId' | 'deadlineAtMs' | 'preparation'>,
 ): DeferredObjectiveActivePlanV1 | undefined => {
   const plan = plans.plansByDeviceId[record.deviceId];
   if (!plan) return undefined;
-  // A persisted plan with a different deadline belongs to a different run.
-  if (plan.deadlineAtMs !== record.deadlineAtMs) return undefined;
+  if (plan.deadlineAtMs !== record.deadlineAtMs || !samePreparationOrigin(plan.preparation, record.preparation)) {
+    return undefined;
+  }
   return plan;
 };
 
@@ -312,6 +314,7 @@ export const startRecord = (
     deviceId: diag.deviceId,
     deviceName: diag.deviceName ?? null,
     objectiveKind: diag.objectiveKind,
+    ...(diag.preparation === undefined ? {} : { preparation: diag.preparation }),
     finalProgressDirection: captureTrustedDirection(diag, 'unknown'),
     targetValue: diag.evaluation.requestedTarget,
     deadlineAtMs: diag.deadlineAtMs,
@@ -635,6 +638,7 @@ export const finalizeRecord = (
     deviceId: record.deviceId,
     deviceName: record.deviceName ?? record.deviceId,
     objectiveKind: record.objectiveKind,
+    ...(record.preparation === undefined ? {} : { preparation: record.preparation }),
     targetValue: record.targetValue,
     deadlineAtMs: record.deadlineAtMs,
     startedAtMs: record.startedAtMs,

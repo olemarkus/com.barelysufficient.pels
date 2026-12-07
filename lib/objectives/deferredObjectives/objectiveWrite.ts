@@ -5,6 +5,7 @@ import type { DeferredObjectiveActivePlanRecorder } from './activePlanRecorder';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import {
   clearObjectiveForDevice as clearObjectiveKey,
+  isUserObjective,
   objectiveAbsenceIsTrustworthy,
   readObjectiveForDevice,
   writeObjectiveForDevice,
@@ -191,7 +192,7 @@ function writeObjective(
   if (prevEntry === undefined && !objectiveAbsenceIsTrustworthy(deps.store, deviceId)) {
     return refuse(deviceId, 'untrusted_absence');
   }
-  if (openTask === 'refuse' && prevEntry !== undefined && isSmartTaskOpen(prevEntry, deps.nowMs)) {
+  if (openTask === 'refuse' && isUserObjective(prevEntry) && isSmartTaskOpen(prevEntry, deps.nowMs)) {
     emitObjectiveDebug({ event: 'objective_write_refused', deviceId, reason: 'open_task_exists' });
     return { persisted: false, reason: 'open_task_exists' };
   }

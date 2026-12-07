@@ -48,12 +48,12 @@ export class AppSmartTaskPayloads {
   private buildPlanHistoryUiPayload(
     accept?: (entry: DeferredObjectivePlanHistoryRecord) => boolean,
   ): SettingsUiDeferredObjectivePlanHistoryPayload {
-    const snapshot = this.ctx.deferredObjectivePlanHistoryRecorder?.getHistorySnapshot();
+    const entries = this.ctx.deferredObjectivePlanHistoryRecorder?.getUserHistoryEntries();
     const entriesByDeviceId: SettingsUiDeferredObjectivePlanHistoryPayload['entriesByDeviceId'] = {};
-    if (snapshot) {
+    if (entries) {
       // Sort newest finalizedAtMs first within each device to match the UI expectation.
       const byDevice = new Map<string, DeferredObjectivePlanHistoryRecord[]>();
-      for (const entry of snapshot.entries) {
+      for (const entry of entries) {
         if (accept && !accept(entry)) continue;
         const list = byDevice.get(entry.deviceId) ?? [];
         list.push(entry);

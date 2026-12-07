@@ -101,7 +101,7 @@ const isBudgetOrSettleCause = (cause: TaskDeliveryCause): boolean => (
 export const isBudgetOnlyMiss = (
   entry: DeferredObjectivePlanHistoryRecord,
 ): entry is BudgetOnlyMissRecord => {
-  if (entry.outcome !== 'missed') return false;
+  if (entry.outcome !== 'missed' || entry.preparation !== undefined) return false;
   const explanation = entry.deliveryExplanation;
   return explanation.kind === 'recorded'
     && explanation.primary.kind === 'blocked'
