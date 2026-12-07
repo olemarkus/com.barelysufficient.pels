@@ -9,9 +9,9 @@ export const DeparturePlanNotices = ({ notices }: { notices: DepartureNoticeFiel
   </>
 );
 
-export const DepartureScheduleCaption = ({ window }: { window?: string }) => window ? (
+export const DepartureScheduleCaption = ({ window, hasMarkers }: { window?: string; hasMarkers: boolean }) => window ? (
   <p class="deadline-horizon-caption pels-card-supporting">
-    {window} Dashed borders mark these scheduled periods.
+    {window}{hasMarkers && ' Dashed borders mark the final-charge periods shown.'}
   </p>
 ) : null;
 

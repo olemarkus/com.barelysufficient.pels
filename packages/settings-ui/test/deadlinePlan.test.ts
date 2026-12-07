@@ -346,6 +346,24 @@ describe('EV departure detail', () => {
     expect(marked[0]?.readout.secondary).toContain('Final low-current charge');
   });
 
+  it('explains the final window as a ready-by choice after the earlier booking has elapsed', () => {
+    const payload = expectReady(resolveRenderInput({
+      bootstrap: buildBootstrap(evObjectiveSettings(deadline, 80, 'preheat'), scheduledPlan),
+      deviceId: 'ev', devices, nowMs: atLocalHour(now, 2).getTime(), prices,
+    }));
+    expect(payload.hero.headline).toBe('Charging from 16:00');
+    expect(payload.hero.headlineReason).toBe('PELS prioritized charging closer to your ready-by time.');
+  });
+
+  it('shows the saved window on a ready chart whose prices end before the window', () => {
+    const payload = expectReady(resolveRenderInput({
+      bootstrap: buildBootstrap(evObjectiveSettings(deadline, 80, 'preheat'), scheduledPlan),
+      deviceId: 'ev', devices, nowMs: now.getTime(), prices: pricesPayload(hourlyPrices(now, [1, 2])),
+    }));
+    expect(payload.timeline.departureWindow).toContain('Final low-current window reserved 16:00–17:00');
+    expect(payload.timeline.hours.some((hour) => hour.departureTail)).toBe(false);
+  });
+
   it('explains a latest-first schedule as a ready-by choice', () => {
     const payload = expectReady(resolveRenderInput({
       bootstrap: buildBootstrap(evObjectiveSettings(deadline, 80, 'latest'), activePlan),

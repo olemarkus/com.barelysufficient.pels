@@ -604,6 +604,17 @@ describe('DeadlinePlan on-track hero status row', () => {
 });
 
 describe('DeadlinePlan scheduled-duration caption', () => {
+  it.each([false, true])('shows the saved window with chart markers visible = %s', (hasMarkers) => {
+    const payload = buildReadyPayloadWithDeviceRecourse('ev');
+    const window = 'Final low-current window reserved 16:00–17:00.';
+    payload.timeline.departureWindow = window;
+    if (hasMarkers) payload.timeline.hours[0]!.departureTail = true;
+    const mount = mountIntoBody();
+    renderDeadlinePlan(mount, { status: 'ready', payload });
+    const caption = mount.querySelector('.deadline-horizon-caption')?.textContent;
+    expect(caption).toBe(hasMarkers ? `${window} Dashed borders mark the final-charge periods shown.` : window);
+  });
+
   it('renders the producer-resolved caption above the chart-key caption', () => {
     const payload = buildReadyPayloadWithDeviceRecourse('dev_heater_42');
     payload.timeline.cheapestHoursCaption =

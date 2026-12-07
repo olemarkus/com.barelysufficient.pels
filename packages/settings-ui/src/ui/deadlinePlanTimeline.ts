@@ -22,6 +22,7 @@ import { formatDeadlineFull, formatHourLabel } from './deadlinePlanFormatters.ts
 import { buildChargeByStartMs } from './deadlinePlanHourMaps.ts';
 import { withInlinePriceUnit } from './priceUnit.ts';
 import {
+  isInDepartureWindow,
   type DeadlinePlanSchedule,
   type HorizonHour,
   type ObjectivePayloadReady,
@@ -51,12 +52,6 @@ const resolveDisplayedPeriodKwh = (input: ObjectivePayloadReady, hour: HorizonHo
     ? resolveActualPeriodKwh(input, hour) : null
 );
 
-const isDepartureBooking = (ctx: ObjectivePayloadReady['ctx'], hour: HorizonHour, bookedKwh: number): boolean => {
-  const tail = ctx.activePlan.departureTail;
-  return tail?.kind === 'scheduled' && bookedKwh > 0
-    && hour.endMs > tail.startsAtMs && hour.startsAtMs < ctx.deadlineAtMs;
-};
-
 export const buildTimeline = (
   input: ObjectivePayloadReady,
   schedule: DeadlinePlanSchedule,
@@ -65,7 +60,6 @@ export const buildTimeline = (
   const { nowMs, deadlineAtMs } = ctx;
   const { labels, originalChargeByStartMs, currentChargeByStartMs } = schedule;
   const { latest, departureTail } = ctx.activePlan;
-  const scheduledTail = departureTail?.kind === 'scheduled' ? departureTail : undefined;
   const deviceIdle = schedule.planStatus === 'device_idle';
   const ariaLabel = `Smart task schedule for ${formatDisplayDeviceName(ctx.device.name)}`;
   const currentIndex = horizon.findIndex((hour) => nowMs >= hour.startsAtMs && nowMs < hour.endMs);
@@ -99,7 +93,7 @@ export const buildTimeline = (
     const inContinuousRun = currentKwh > 0 && continuousBookings.some((booking) => (
       (booking.coversFromMs ?? booking.startsAtMs) < hour.endMs && booking.endsAtMs > hour.startsAtMs
     ));
-    const inDepartureTail = isDepartureBooking(ctx, hour, currentKwh);
+    const inDepartureTail = currentKwh > 0 && isInDepartureWindow(ctx, hour);
     const readoutNotes = [
       inDepartureTail ? DEPARTURE_PERIOD_LINE : null,
       inContinuousRun ? CONTINUOUS_CHARGING_READOUT : null,
@@ -135,8 +129,7 @@ export const buildTimeline = (
     nowIndex,
     nowAxisX: nowMs,
     deadlineAxisX: deadlineAtMs,
-    departureWindow: hours.some((hour) => hour.departureTail)
-      ? resolveDepartureWindow(scheduledTail, deadlineAtMs) : undefined,
+    departureWindow: resolveDepartureWindow(departureTail, deadlineAtMs),
     deadlineMarkLabel: `${DEADLINE_MARKER_WORD} ${formatDeadlineFull(deadlineAtMs)}`,
     // Count priced commitments here. Available-power work was planned
     // independently of the price, even when it overlaps a priced period.
