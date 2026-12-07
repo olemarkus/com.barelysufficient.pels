@@ -13,9 +13,8 @@ import { boundedBatteryLeaseMs } from '../ports/batteryCommandLease';
  *   its integration resolved its actions from the device reads. A card that
  *   is missing or renamed, or actions the integration cannot resolve, leave
  *   the battery one PELS can only observe, logged once per reason. A hand-back
- *   is judged by its own cards alone: a battery whose command cards are gone
- *   but whose hand-back cards are not reads `hand_back_only`, so a hand-back
- *   PELS owes it still runs. Before the first inventory read, and while the
+ *   runs on its own cards alone, so a meterless price-only home's hand-back
+ *   still runs while a later cleanup card is missing. Before the first inventory read, and while the
  *   battery's own read carries no value (its app still starting after a Homey
  *   restart, or the battery offline), the battery reads as not observed yet.
  *   A missing card is logged only once an inventory read started after the
@@ -23,7 +22,7 @@ import { boundedBatteryLeaseMs } from '../ports/batteryCommandLease';
  *   PELS looked is not reported. Nothing is guessed and nothing crashes.
  * - **The key.** The actions need the owner's Homey API key with Flow
  *   permission. With none saved the battery reads `homey_api_key_missing`.
- *   Refused permission blocks new commands but leaves hand-back retryable. A saved key
+ *   Refused permission leaves it one PELS only observes. A saved key
  *   not checked yet, or one whose last check could not reach Homey, is not a
  *   missing key: the runner checks it again before its next action.
  * - **The inventory** is the transport's shared `FlowActionCardInventory`. It
@@ -39,7 +38,7 @@ import { boundedBatteryLeaseMs } from '../ports/batteryCommandLease';
 import type { HomeBatterySetpointRange } from '../../packages/contracts/src/types';
 import type { AppActionControlTarget, ConfirmedStoragePower } from '../ports/storageCommand';
 import type {
-  BatteryCommandKeepAlive, BatteryControlRead, BatteryUnobservedCause, HomeBatteryControlMode, LegacyBatteryTargetRead,
+  BatteryCommandKeepAlive, BatteryControlRead, BatteryUnobservedCause, HomeBatteryControlMode,
 } from '../ports/batteryControlOwner';
 import type { HomeyDeviceLike, Logger } from '../utils/types';
 import { toTargetPowerCapabilityValue } from '../utils/storageSetpoint';
@@ -57,10 +56,10 @@ const UNREPORTED_CONTROL_MODE: HomeBatteryControlMode = { kind: 'unreported' };
  * The battery as the owner reads it when its binding is app actions:
  * `unobserved` until the card inventory has been read (nothing is known about
  * its actions yet, so a hand-back owed waits rather than failing), then
- * `observe_only`, `homey_api_key_missing`, `hand_back_only` or `app_actions`.
+ * `observe_only`, `homey_api_key_missing` or `app_actions`.
  */
 export type AppActionBatteryControl = Extract<BatteryControlRead, {
-  kind: 'unobserved' | 'observe_only' | 'homey_api_key_missing' | 'hand_back_only' | 'app_actions';
+  kind: 'unobserved' | 'observe_only' | 'homey_api_key_missing' | 'app_actions';
 }>;
 
 /**
@@ -171,7 +170,7 @@ export class HomeBatteryAppActions {
     else this.noteUnavailable(deviceId, commands.reasonCode);
     if (isKeyMissing(this.access)) return { kind: 'homey_api_key_missing' };
     if (commands.kind === 'blocked' || this.access.status().state === 'permission_denied') {
-      return { kind: 'hand_back_only' };
+      return { kind: 'observe_only', cause: 'other' };
     }
     const { actions } = commands;
     return {
@@ -258,44 +257,6 @@ export class HomeBatteryAppActions {
     // Bind each step only when it runs: an available first release step must
     // still land when a later cleanup card disappeared. The owed claim stays.
     await this.runSteps(deviceId, { binding, cards }, steps, () => undefined);
-  }
-
-  readLegacyTarget(deviceId: string): LegacyBatteryTargetRead {
-    const device = this.getBattery(deviceId);
-    if (device === undefined) return { kind: 'unavailable', reasonCode: 'battery_unread' };
-    const binding = this.bindingOf(device);
-    if (binding === undefined) return { kind: 'unavailable', reasonCode: 'binding_unavailable' };
-    const devices = this.getDevices();
-    const recovery = binding.resolveLegacyTarget(device, devices);
-    if (recovery.kind !== 'confirmation_required') return recovery;
-    const inventory = this.cardInventory.last();
-    if (!inventory || isKeyMissing(this.access) || this.access.status().state === 'permission_denied') {
-      return { kind: 'confirmation_required', candidates: [] };
-    }
-    return {
-      kind: 'confirmation_required',
-      candidates: recovery.candidates.filter(({ id }) => {
-        const steps = binding.handBack({ appUri: binding.appUri, deviceId: id }, devices);
-        return steps.length > 0 && missingCard(inventory.cards, binding.appUri, steps.slice(0, 1)) === undefined;
-      }),
-    };
-  }
-
-  async handBackLegacy(deviceId: string): Promise<void> {
-    const target = this.readLegacyTarget(deviceId);
-    if (target.kind === 'unavailable') throw new Error(`Home battery hand-back unavailable (${target.reasonCode}).`);
-    if (target.kind === 'confirmation_required') {
-      throw new Error('The original battery hand-back target is unconfirmed.');
-    }
-    await this.handBack(deviceId, target.target);
-  }
-
-  async handBackConfirmedLegacy(deviceId: string, targetId: string): Promise<void> {
-    const recovery = this.readLegacyTarget(deviceId);
-    if (recovery.kind !== 'confirmation_required' || !recovery.candidates.some(({ id }) => id === targetId)) {
-      throw new Error('The selected battery hand-back target is unavailable.');
-    }
-    await this.handBack(deviceId, { appUri: this.requireBinding(deviceId).appUri, deviceId: targetId });
   }
 
   private requireBinding(deviceId: string): HomeBatteryActionBinding {

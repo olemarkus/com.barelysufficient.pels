@@ -397,17 +397,9 @@ export class DeviceWriteService {
    */
   async releaseStorageControl(command: StorageReleaseCommand): Promise<void> {
     const { deviceId } = command;
-    if (command.handBack === 'confirmed_legacy_app_actions') {
-      await this.batteryAppActions.handBackConfirmedLegacy(deviceId, command.targetId);
-      return;
-    }
     const surface = requireDrivableSurface(this.snapshotStore.getSnapshotByDeviceId(deviceId), deviceId);
     if (command.handBack === 'app_actions' && surface.kind === 'app_actions') {
       await this.batteryAppActions.handBack(deviceId, command.target);
-      return;
-    }
-    if (command.handBack === 'legacy_app_actions' && surface.kind === 'app_actions') {
-      await this.batteryAppActions.handBackLegacy(deviceId);
       return;
     }
     if (command.handBack !== 'claim_capability' || surface.kind !== 'setpoint') {

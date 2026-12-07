@@ -166,7 +166,6 @@ const REVEALED_ROW_IDS: Partial<Record<DeviceDetailFocus, string>> = {
   battery: 'device-detail-battery-list',
   'battery-price-schedule': 'device-detail-battery-plan',
   'battery-api-key': 'device-detail-battery-api-key',
-  'battery-recovery': 'device-detail-battery-recovery',
 };
 
 /** Land on the row a deep link names; `top` leaves the page where it opened. */

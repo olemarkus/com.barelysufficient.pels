@@ -68,9 +68,8 @@ Homey API key (see "App-action bindings" below). It states:
   independent of command range and admission.
 - **handBack(target, devices)**: cards that return that recorded target to its own mode,
   from the same inventory as `resolve`, for an app whose card depends on the
-  target device's driver.
-- **resolveLegacyTarget(device, devices)**: the adapter's upgrade policy for
-  claims written before target identities were persisted.
+  target device's driver. Only a meterless price-only home runs them, between
+  schedule commands.
 - **readControlMode(target, devices)** (optional): who the app reports running
   the target, `homey` (under Homey's control), `own` with the app's mode name,
   or `unreported`. Control never decides on it. The host logs each change
@@ -82,17 +81,11 @@ The battery owner stores the target in `battery_control_claim.<deviceId>`
 before the first write and carries it through the actuator on commands and
 hand-back. Transport checks command identity again before each action POST.
 Retries and restart recovery always use that stored target. Records contain
-identity, never executable card IDs or arguments. Legacy self-target claims
-can be released by their adapter. Legacy Sigenergy claims lack the old plant
-identity. The battery’s device page asks the owner to turn off Managed by PELS
-and identify the original plant or confirm that they already restored it in
-the battery’s app. PELS checks the claim timestamp and current Managed setting,
-then runs any requested hand-back through the actuator. It keeps the claim
-until recovery has succeeded and the durable record is removed. Rated powers
-are unnecessary to start a hand-back, so PELS can turn off remote EMS even if
+identity, never executable card IDs or arguments. A record from before targets
+were stored names no target: PELS drops it without a write. Rated powers are
+unnecessary to start a hand-back, so PELS can turn off remote EMS even if
 removing a limit later fails. A claim with a recorded target continues to use
-that exact plant. A missing plant leaves the recovery obligation in place. A
-plant with a shared Homey name needs a distinct name before it can be selected.
+that exact plant.
 The normal battery-removal policy still applies when the battery device itself
 is absent from two complete snapshots.
 
@@ -214,28 +207,30 @@ remove once the key is saved (`batteryUsesHomeyApiKey` on the device list).
   hand-back) is in the last inventory read, and the adapter resolved its
   actions. A missing or renamed card, an inventory not read yet, or actions
   the adapter cannot resolve make it one PELS only observes, logged once per
-  reason (`home_battery_actions_unavailable`). A hand-back needs only its own
-  cards: with a command card missing but the hand-back cards installed
-  (`hand_back_only`), PELS claims the battery no more and still hands it back.
+  reason (`home_battery_actions_unavailable`). A missing command card, or a
+  saved key denied permission, also leaves it one PELS only observes. A
+  hand-back runs on its own cards alone, so a price-only hand-back it owes
+  still runs.
   The inventory is read when a full device read shows such a battery, again
   after an hour, and a minute after a failed read, a failed run, or a read
   that lacked one of a bound battery's cards.
 - **Removing the key.** The settings UI's Remove key stops PELS driving every
   battery that runs on the key, without a write, and then removes it
-  (`BatteryControlOwner.handBackBeforeHomeyApiKeyRemoval`). Such a battery
+  (`BatteryControlOwner.stopBeforeHomeyApiKeyRemoval`). Such a battery
   keeps PELS's last command until the owner sets its mode in its own app.
 - **No claim to observe.** The app reports nothing PELS could read as a claim.
   The battery control owner treats PELS's own claim record
   (`{ handBack: 'app_actions', target, claimedAtMs }`) as the claim: written before the
-  first command, removed after the hand-back, recovered at boot, retried with
-  back-off, like any other. Its standing is always held. **A takeover cannot
+  first command, removed when PELS stops driving the battery, adopted at boot,
+  like any other. A record from before targets were stored names nothing to
+  write through, so PELS only drops it, whatever the reason it stops. Its standing is always held. **A takeover cannot
   be detected**: an owner who changes the battery's mode in its own app while
   PELS holds it is not seen, and PELS's next command overrides the change. To
   take the battery back, turn its Managed or Power-limit control off in PELS.
 - **Verification** is unchanged: every command is judged against the
   battery's own `measure_power`, and the sign check against the whole-home
-  meter marks a battery that moves the wrong way sign-inverted, which hands it
-  back.
+  meter marks a battery that moves the wrong way sign-inverted: PELS sets it
+  to 0 W once and stops driving it.
 - **Keep-alive.** A setpoint whose command `expires` is sent again at a third of its
   lifetime while the plan keeps deciding it, and a re-send that fails is tried
   again 20 s later (`KEEP_ALIVE_RETRY_MS`), so one failure still leaves

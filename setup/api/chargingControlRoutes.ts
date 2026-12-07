@@ -3,10 +3,6 @@ import { readPelsHost } from '../../lib/app/pelsHost';
 import { normalizeError } from '../../lib/utils/errorUtils';
 import { API_STARTING_MESSAGE, defineRoutes, type ApiContext } from './defineRoutes';
 
-/** Why the key was kept: a battery PELS drives with it could not be handed back to its app first. */
-export const HOMEY_API_KEY_HOLDS_BATTERY_MESSAGE
-  = 'PELS kept the key because a battery still needs it. Check the battery’s device page and try again.';
-
 export const HOMEY_API_KEY_CLAIMS_UNREADABLE_MESSAGE
   = 'PELS could not check whether any batteries still need the key, so it was kept. Try again in a minute.';
 
@@ -62,16 +58,15 @@ export const chargingControlRoutes = defineRoutes({
   ui_charging_access_save: ({ homey, body, query }: AccessContext) => (
     isDeyeAccess(query) ? deyeDischargeHold(homey).save(body) : chargingAccess(homey).save(body)
   ),
-  // A battery PELS drives through its app's actions is handed back while the
-  // key it runs on is still there (`handBackBeforeHomeyApiKeyRemoval`).
+  // PELS stops driving every battery that runs on the key before it goes
+  // (`stopBeforeHomeyApiKeyRemoval`).
   ui_charging_access_remove: async ({ homey, query }: AccessContext) => {
     if (isDeyeAccess(query)) return deyeDischargeHold(homey).status();
     const access = chargingAccess(homey);
     const batteryControl = readPelsHost(homey)?.batteryControl;
     if (!batteryControl) throw new Error(API_STARTING_MESSAGE);
-    const removal = await batteryControl.handBackBeforeHomeyApiKeyRemoval(() => { access.remove(); });
+    const removal = await batteryControl.stopBeforeHomeyApiKeyRemoval(() => { access.remove(); });
     if (removal === 'claim_records_unreadable') throw new Error(HOMEY_API_KEY_CLAIMS_UNREADABLE_MESSAGE);
-    if (removal === 'battery_held') throw new Error(HOMEY_API_KEY_HOLDS_BATTERY_MESSAGE);
     return access.status();
   },
 });

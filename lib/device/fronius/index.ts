@@ -83,9 +83,6 @@ const FRONIUS_BINDING: HomeBatteryActionBinding = {
     kind: 'resolved', target: { appUri: `homey:app:${FRONIUS_APP_ID}`, deviceId: device.id },
   }),
   // No release before this binding wrote a claim without a target.
-  resolveLegacyTarget: (device) => ({
-    kind: 'resolved', target: { appUri: `homey:app:${FRONIUS_APP_ID}`, deviceId: device.id },
-  }),
   handBack: (target) => [{ deviceId: target.deviceId, actionId: 'reset_control', args: {} }],
 };
 

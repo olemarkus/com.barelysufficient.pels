@@ -6,7 +6,6 @@ import type {
   HomeBatterySetpointRange,
 } from '../../packages/contracts/src/types';
 import type { ObservedDeviceStateRefreshPayload } from '../../packages/contracts/src/observedDeviceState';
-import type { BatteryRecovery, BatteryRecoveryCandidate } from '../../packages/contracts/src/batteryRecovery';
 import type { StorageSentSetpoint, StorageVerdict } from '../../packages/planner-types/src/planInputDevice';
 import type { StorageReleaseReason } from '../planContract/storageDecision';
 import type { AppActionControlTarget, StorageControlBinding, StorageClaimRejected } from './storageCommand';
@@ -54,9 +53,6 @@ export type BatteryCommandPacing =
  * - `app_actions` is claim-less: the battery reports no claim, so PELS's own
  *   claim record is the claim, and nothing it reports can show a takeover or a
  *   landed hand-back. `range` is the signed range in PELS's sign.
- * - `hand_back_only`: an app-actions battery whose hand-back actions are
- *   installed but not all of its command actions. PELS claims and commands it
- *   no more, but a hand-back it owes still runs.
  * - `homey_api_key_missing`: an `app_actions` battery whose actions need the
  *   owner's Homey API key, and no key that may run Flow actions is saved.
  *   PELS can neither command nor hand it back until one is.
@@ -110,7 +106,6 @@ export type BatteryControlRead =
   | { kind: 'not_battery' }
   | { kind: 'observe_only'; cause: BatteryObserveOnlyCause }
   | { kind: 'homey_api_key_missing' }
-  | { kind: 'hand_back_only' }
   | {
     kind: 'setpoint';
     surface: Extract<HomeBatteryControlSurface, { kind: 'setpoint' }>;
@@ -129,16 +124,9 @@ export type BatteryControlRead =
     controlMode: HomeBatteryControlMode;
   };
 
-/** A vendor's policy for claims that predate durable app-action targets. */
-export type LegacyBatteryTargetRead =
-  | { kind: 'resolved'; target: AppActionControlTarget }
-  | { kind: 'unavailable'; reasonCode: string }
-  | { kind: 'confirmation_required'; candidates: readonly BatteryRecoveryCandidate[] };
-
-/** Device transport reads the two authorities the battery control owner needs from inventory. */
+/** What the battery control owner reads from the device transport. */
 export type BatteryControlDeviceReads = {
   readBatteryControl(deviceId: string): BatteryControlRead;
-  batteryAppActions: { readLegacyTarget(deviceId: string): LegacyBatteryTargetRead };
 };
 
 /**
@@ -381,8 +369,8 @@ export type BatteryManagedRead = {
   isManaged(deviceId: string): boolean;
 };
 
-/** Result of removing the shared Homey API key after settling battery claims. */
-export type BatteryKeyRemovalOutcome = 'removed' | 'battery_held' | 'claim_records_unreadable';
+/** Result of removing the shared Homey API key after stopping the batteries that run on it. */
+export type BatteryKeyRemovalOutcome = 'removed' | 'claim_records_unreadable';
 
 /**
  * The Main home's battery control owner (`lib/battery/batteryControlOwner.ts`):
@@ -460,26 +448,25 @@ export type BatteryControlOwner = {
   readDelivery(deviceId: string): HomeBatteryDelivery;
   /**
    * Whether PELS drives this battery through its app's Flow actions, which
-   * run with the owner's Homey API key (`app_actions`, `hand_back_only` or
+   * run with the owner's Homey API key (`app_actions` or
    * `homey_api_key_missing`): where its device page offers that key.
    */
   usesHomeyApiKey(deviceId: string): boolean;
-  /** The visible recovery obligation, when the old app-action claim needs the owner to act. */
-  readLegacyRecovery(deviceId: string): BatteryRecovery | undefined;
-  /** Resolve the same outstanding claim through explicit hand-back or confirmation of manual restoration. */
-  resolveLegacyRecovery(deviceId: string, body: unknown): Promise<void>;
   /**
-   * The owner's Homey API key is about to be removed: hand back every battery
-   * PELS holds through its app's actions first, then call `removeKey`. A
-   * battery left under PELS's last command when the key goes could not be
-   * handed back until a key is saved again, and one whose app holds a command
-   * until the next would run it on. No such battery is claimed while this
-   * runs. Answers `removed` once `removeKey` ran, or `battery_held` (the key
-   * is kept) when a battery whose hand-back could run on the key is still
-   * held or not observed yet. `claim_records_unreadable` keeps the key when
-   * the stored claims cannot be checked.
+   * Stop driving the battery and drop its claim record, writing nothing. What
+   * the retired battery recovery route still does, for a settings page that
+   * predates its removal.
    */
-  handBackBeforeHomeyApiKeyRemoval(removeKey: () => void): Promise<BatteryKeyRemovalOutcome>;
+  dropClaim(deviceId: string): Promise<void>;
+  /**
+   * The owner's Homey API key is about to be removed: stop driving every
+   * battery PELS drives through its app's actions, writing nothing, then call
+   * `removeKey`. No such battery is claimed while this runs. Such a battery
+   * keeps PELS's last command until its owner sets its mode in its own app.
+   * Answers `removed` once `removeKey` ran, or `claim_records_unreadable`
+   * (the key is kept) when the stored claims cannot be read.
+   */
+  stopBeforeHomeyApiKeyRemoval(removeKey: () => void): Promise<BatteryKeyRemovalOutcome>;
 };
 
 /**

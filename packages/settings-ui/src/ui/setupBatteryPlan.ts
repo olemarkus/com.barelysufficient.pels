@@ -108,12 +108,6 @@ export const resolveSetupBatteryGoal = (device: SettingsUiDeviceListItem): Setup
       return { state: 'observe_only', reason: 'The battery app did not accept control.' };
     case 'needs_local_api':
       return { state: 'blocked', reason: 'Turn on Local API in the battery’s own app.', focus: 'battery' };
-    case 'recovery_required':
-      return {
-        state: 'blocked',
-        reason: 'Restore the battery’s own control before setting up a plan.',
-        focus: 'battery-recovery',
-      };
     case 'not_reporting':
       return {
         state: 'blocked',

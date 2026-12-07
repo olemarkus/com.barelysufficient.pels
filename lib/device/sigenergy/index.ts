@@ -160,23 +160,6 @@ const SIGENERGY_BINDING: HomeBatteryActionBinding = {
   commandLifetime: () => ({ kind: 'persistent' }),
   commandPacing: { kind: 'unpaced' },
   resolve: resolveSigenergy,
-  // The only remaining plant may be a replacement. The owner's selection is
-  // what identifies the original plant when its ID was never recorded.
-  resolveLegacyTarget: (device, devices) => {
-    const otherBattery = devices.some((other) => (
-      other.id !== device.id && isDeviceOfAppDriver(other, SIGENERGY_APP_ID, BATTERY_DRIVER_ID)
-    ));
-    if (otherBattery) {
-      return { kind: 'confirmation_required', candidates: [] };
-    }
-    const plants = findPlants(devices);
-    return {
-      kind: 'confirmation_required',
-      candidates: plants
-        .filter((plant) => !plants.some((other) => other.id !== plant.id && other.name === plant.name))
-        .map(({ id, name }) => ({ id, name })),
-    };
-  },
   handBack: (target) => [
     { deviceId: target.deviceId, actionId: 'set_remote_ems', args: { state: 'off' } },
     { deviceId: target.deviceId, actionId: 'remove_ess_charge_limit', args: {} },

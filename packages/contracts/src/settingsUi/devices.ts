@@ -1,5 +1,4 @@
 import type { BatteryEfficiencyMeasurement, ContinuousBatteryPlanRead } from '../continuousBatteryPlan.js';
-import type { BatteryRecovery } from '../batteryRecovery.js';
 import type { ControlContestDecoration } from '../controlContest.js';
 import type { DeviceOverviewStrings } from '../deviceOverview.js';
 import type { PowerFigureCheck } from '../powerFigureCheck.js';
@@ -67,8 +66,6 @@ export type SettingsUiBatteryState = {
    * every other device.
    */
   batteryUsesHomeyApiKey: boolean;
-  /** Present while an old app-action claim awaits confirmation of its original control target. */
-  batteryRecovery?: BatteryRecovery;
 };
 
 /**

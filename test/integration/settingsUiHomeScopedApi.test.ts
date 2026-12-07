@@ -115,7 +115,6 @@ type ScopedApiApp = {
   batteryControl: {
     readControlCapability: (deviceId: string) => 'not_battery';
     usesHomeyApiKey: (deviceId: string) => boolean;
-    readLegacyRecovery: () => undefined;
     wasTakenOver: (deviceId: string) => boolean;
   };
 };
@@ -184,7 +183,6 @@ const installBoundary = (options: {
       readControlCapability: () => 'not_battery',
       usesHomeyApiKey: () => false,
       wasTakenOver: () => false,
-      readLegacyRecovery: () => undefined,
     },
     planStatuses,
     ...(options.hasReadPort === false ? {} : { homeRuntimeRead }),

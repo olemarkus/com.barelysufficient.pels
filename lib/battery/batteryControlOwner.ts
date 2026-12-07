@@ -92,23 +92,18 @@ import { PriceTradeLedger } from './priceTradeLedger';
  *   overrides the change. The executor's verification still judges every
  *   command against the battery's own power. Without a usable Homey API key it
  *   is one PELS only watches (`needs_homey_api_key`); a hand-back owed then is
- *   stopped as terminal until a key is saved. So the key is not removed under
- *   a battery PELS holds: removal waits for each such battery's hand-back
- *   (`handBackBeforeHomeyApiKeyRemoval`), and is refused while one whose
- *   hand-back could run is still held. One whose command actions are gone but
- *   whose hand-back actions are not (`hand_back_only`) is claimed no more,
- *   and a hand-back it owes still runs.
+ *   stopped as terminal until a key is saved. Removing the key first stops
+ *   PELS driving each such battery, writing nothing
+ *   (`stopBeforeHomeyApiKeyRemoval`). An older record without its target
+ *   (`legacy_app_actions`) names nothing to write through: it is only dropped.
  *
  * A leaf domain: it imports only `lib/ports`, `lib/utils`, `lib/logging` and
  * the shared packages.
  */
 import type { ObservedDeviceStateRefreshPayload } from '../../packages/contracts/src/observedDeviceState';
 import type { HomeBatteryControlCapability } from '../../packages/contracts/src/types';
-import type { BatteryRecovery } from '../../packages/contracts/src/batteryRecovery';
 import { getLogger } from '../logging/logger';
 import { AbsentBatteries } from './absentBatteries';
-import { handBackBeforeKeyRemoval } from './batteryKeyRemoval';
-import { LegacyBatteryRecovery } from './legacyBatteryRecovery';
 import type {
   BatteryClaimAdmission, BatteryClaimRefusal,
   BatteryControlOwner, BatteryControlDeviceReads, BatteryControlRead,
@@ -164,7 +159,6 @@ type ClaimCheck = { kind: 'recorded'; record: CurrentClaimRecord } | RecordableC
 export class HomeBatteryControlOwner implements BatteryControlOwner {
   readonly priceTrade: PriceTradeLedger;
   private readonly store: BatteryClaimStore;
-  private readonly legacyRecovery: LegacyBatteryRecovery;
   /** Records still owed a hand-back that is not running right now. */
   private readonly pending = new PendingHandBacks();
   /** A healthy meter alone cannot keep an unadopted battery's last setpoint running. */
@@ -183,7 +177,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
   private readonly sent = new SentSetpoints();
   /** PELS's own claim writes, which a battery's claim standing is read against. */
   private readonly claimWrites = new ClaimWriteLog();
-  /** Key removals waiting for their hand-backs (`handBackBeforeHomeyApiKeyRemoval`): no app-actions claim meanwhile. */
+  /** Key removals running (`stopBeforeHomeyApiKeyRemoval`): no app-actions claim meanwhile. */
   private homeyApiKeyRemovals = 0;
   readonly verification = new BatteryVerificationLedger();
 
@@ -192,7 +186,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
    *   Managed map is written to.
    * @param managed The owner's Managed map; `isManaged` and admission answer from it.
    * @param actuation The write seam. The owner dispatches only hand-backs through it.
-   * @param devices Battery control and legacy hand-back as the transport resolves them.
+   * @param devices Battery control as the transport resolves it.
    * @param scope The settled membership and power-limit control ports.
    * @param isActuationFenced Main's write fence: a home torn down, ownership
    *   unsettled, or a superseded apply.
@@ -209,7 +203,6 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
   ) {
     this.priceTrade = new PriceTradeLedger(settings);
     this.store = new BatteryClaimStore(settings, (deviceId) => this.pending.markBootRecovery(deviceId));
-    this.legacyRecovery = new LegacyBatteryRecovery(devices, managed, actuation, this.store);
     // Settle the map the owner starts from, so the first change to it is told
     // apart from it (`applyControlSettings`).
     managed.read();
@@ -287,7 +280,6 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
   }
 
   readControlCapability(deviceId: string): HomeBatteryControlCapability | 'not_battery' {
-    if (this.readLegacyRecovery(deviceId)) return 'recovery_required';
     return describeBatteryControl(this.devices.readBatteryControl(deviceId),
       (battery) => this.watchOnly.isWatchOnly(deviceId, battery.surface, Date.now()));
   }
@@ -303,31 +295,24 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
   }
 
   usesHomeyApiKey(deviceId: string): boolean {
-    return runsOnHomeyApiKey(this.devices.readBatteryControl(deviceId))
-      || this.readLegacyRecovery(deviceId) !== undefined;
+    return runsOnHomeyApiKey(this.devices.readBatteryControl(deviceId));
   }
 
-  readLegacyRecovery(deviceId: string): BatteryRecovery | undefined {
-    return this.legacyRecovery.read(deviceId, this.readRecord(deviceId));
+  async dropClaim(deviceId: string): Promise<void> {
+    await this.release(deviceId, 'opted_out');
   }
 
-  resolveLegacyRecovery(deviceId: string, body: unknown): Promise<void> {
-    return this.writes.run(deviceId, () => {
-      const claims = this.store.load();
-      if (claims.status !== 'loaded') throw new Error('Battery recovery could not be loaded. Try again.');
-      return this.legacyRecovery.complete(deviceId, body, claims.records, () => this.clearClaimState(claims, deviceId));
-    });
-  }
-
-  async handBackBeforeHomeyApiKeyRemoval(removeKey: () => void): Promise<BatteryKeyRemovalOutcome> {
+  async stopBeforeHomeyApiKeyRemoval(removeKey: () => void): Promise<BatteryKeyRemovalOutcome> {
     this.homeyApiKeyRemovals += 1;
     try {
-      return await handBackBeforeKeyRemoval(
-        () => this.readAppActionClaims(),
-        (deviceId) => this.release(deviceId, 'homey_api_key_removed'),
-        (deviceId) => this.devices.readBatteryControl(deviceId),
-        removeKey,
-      );
+      const held = this.readAppActionClaims();
+      if (held === undefined) {
+        logger.warn({ event: 'homey_api_key_removal_refused', deviceIds: 'claim_records_unreadable' });
+        return 'claim_records_unreadable';
+      }
+      await Promise.all(held.map((deviceId) => this.release(deviceId, 'homey_api_key_removed')));
+      removeKey();
+      return 'removed';
     } finally { this.homeyApiKeyRemovals -= 1; }
   }
 
@@ -434,7 +419,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
     if (claims.status !== 'loaded') return;
     this.store.retryUnreadable(claims);
     this.absent.onSnapshot(claims.records.keys(), refresh, (deviceId) => {
-      if (this.releasing.has(deviceId) || this.legacyRecovery.isRunning(deviceId)) return false;
+      if (this.releasing.has(deviceId)) return false;
       this.forget(claims, deviceId);
       return true;
     });
@@ -453,7 +438,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
   /** Retry each hand-back that is due, and each terminal one the battery's control surface lifted. */
   private retryPendingHandBacks(claims: LoadedBatteryClaims, nowMs: number): void {
     for (const [deviceId, pending] of this.pending) {
-      if (pending.state === 'awaiting_owner' || this.releasing.has(deviceId)) continue;
+      if (this.releasing.has(deviceId)) continue;
       const record = claims.records.get(deviceId);
       if (record && pending.state === 'due' && pending.reason === 'boot_recovery'
         && pending.failures === 0 && !pending.awaitingReport
@@ -672,9 +657,9 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
     if (claims.status !== 'loaded') return false;
     const record = claims.records.get(deviceId);
     if (record === undefined) return false;
-    if (resolveStopWrite(reason) !== 'hand_back') return this.stopDriving(claims, deviceId, reason);
-    if (record.kind === 'legacy_app_actions' && !this.legacyRecovery.admitAutoRelease(deviceId, this.pending, reason)) {
-      return false;
+    // An older record without its target names nothing to hand back through.
+    if (resolveStopWrite(reason) !== 'hand_back' || record.kind === 'legacy_app_actions') {
+      return this.stopDriving(claims, deviceId, reason);
     }
     const battery = this.devices.readBatteryControl(deviceId);
     if (battery.kind === 'unobserved' && record.kind !== 'app_actions') {

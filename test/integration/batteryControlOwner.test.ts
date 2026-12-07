@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomeBatteryControlOwner } from '../../lib/battery/batteryControlOwner';
 import { BATTERY_RELEASE_RETRY_BACKOFF_MS } from '../../lib/battery/pendingHandBacks';
 import { BatteryManagedSettings } from '../../lib/battery/batteryControlSettings';
-import type { BatteryCommandKeepAlive, BatteryControlRead, LegacyBatteryTargetRead } from '../../lib/ports/batteryControlOwner';
+import type { BatteryCommandKeepAlive, BatteryControlRead } from '../../lib/ports/batteryControlOwner';
 import type { SettingsPort } from '../../lib/ports/homeyRuntime';
 import type { StorageCommand, StorageControlBinding } from '../../lib/ports/storageCommand';
 import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../lib/power/sampleFreshness';
@@ -71,7 +71,6 @@ const buildOwner = (params: {
   powerLimitEnabled?: boolean;
   fenced?: boolean;
   dryRun?: boolean;
-  readLegacyTarget?: (deviceId: string) => LegacyBatteryTargetRead;
   apply?: (command: StorageCommand) => Promise<{ requested: boolean }>;
 } = {}) => {
   const settings = params.settings ?? settingsStore();
@@ -88,13 +87,6 @@ const buildOwner = (params: {
     },
     {
       readBatteryControl: (deviceId) => batteries[deviceId] ?? { kind: 'unobserved', cause: 'unknown' },
-      batteryAppActions: {
-        readLegacyTarget: params.readLegacyTarget ?? ((deviceId) => {
-          const battery = batteries[deviceId];
-          return battery?.kind === 'app_actions' ? { kind: 'resolved', target: battery.target }
-            : { kind: 'unavailable', reasonCode: 'battery_unread' };
-        }),
-      },
     },
     {
       readMembership: () => {
@@ -790,7 +782,6 @@ describe('HomeBatteryControlOwner lever read and plan hand-back', () => {
       { apply: async (command: StorageCommand) => { commands.push(command); return { requested: true }; } },
       {
         readBatteryControl: () => setpointBattery('anti_feed'),
-        batteryAppActions: { readLegacyTarget: () => ({ kind: 'unavailable', reasonCode: 'not_app_actions' }) },
       },
       { readMembership: () => 'main', isPowerLimitEnabled: () => true },
       () => false,
@@ -951,7 +942,7 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     const { owner, settings, commands } = buildOwner({ batteries: { [BATTERY]: appActions() } });
     await owner.dispatchSetpoint(BATTERY, async () => 900);
 
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    await expect(owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
 
     expect(removeKey).toHaveBeenCalledTimes(1);
     expect(commands).toEqual([]);
@@ -963,8 +954,26 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     const settings = settingsStore({ [CLAIM_KEY]: { handBack: 'app_actions', claimedAtMs: T0 - 60_000 } });
     const { owner, commands } = buildOwner({ settings, batteries: {} });
 
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    await expect(owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
     expect(removeKey).toHaveBeenCalledTimes(1);
+    expect(commands).toEqual([]);
+    expect(settings.get(CLAIM_KEY)).toBeNull();
+  });
+
+  it('drops a legacy record without a write even for a price-only hand-back', async () => {
+    const settings = settingsStore({ [CLAIM_KEY]: { handBack: 'app_actions', claimedAtMs: T0 - 60_000 } });
+    const { owner, commands } = buildOwner({ settings, batteries: { [BATTERY]: appActions() } });
+
+    await expect(owner.releaseClaim(BATTERY, 'idle')).resolves.toBe('released');
+    expect(commands).toEqual([]);
+    expect(settings.get(CLAIM_KEY)).toBeNull();
+  });
+
+  it('drops a claim the retired recovery route names, without a write', async () => {
+    const { owner, settings, commands } = buildOwner({ batteries: { [BATTERY]: appActions() } });
+    await owner.dispatchSetpoint(BATTERY, async () => 900);
+
+    await owner.dropClaim(BATTERY);
     expect(commands).toEqual([]);
     expect(settings.get(CLAIM_KEY)).toBeNull();
   });
@@ -976,11 +985,11 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     settings.getKeys = () => { throw new Error('settings temporarily unavailable'); };
     const { owner } = buildOwner({ settings, batteries: {} });
 
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('claim_records_unreadable');
+    await expect(owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('claim_records_unreadable');
     expect(removeKey).not.toHaveBeenCalled();
 
     settings.getKeys = getKeys;
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    await expect(owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
     expect(removeKey).toHaveBeenCalledTimes(1);
   });
 
@@ -989,12 +998,12 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     const settings = settingsStore({ [CLAIM_KEY]: 'unreadable' });
     const { owner, commands } = buildOwner({ settings, batteries: { [BATTERY]: appActions() } });
 
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('claim_records_unreadable');
+    await expect(owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('claim_records_unreadable');
     expect(removeKey).not.toHaveBeenCalled();
     expect(commands).toEqual([]);
 
     settings.set(CLAIM_KEY, { handBack: 'app_actions', target: TARGET, claimedAtMs: T0 - 60_000 });
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    await expect(owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
     expect(commands).toEqual([]);
     expect(removeKey).toHaveBeenCalledTimes(1);
   });
@@ -1003,12 +1012,12 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     const removeKey = vi.fn();
     const claimed = buildOwner();
     await claimed.owner.dispatchSetpoint(BATTERY, async () => 900);
-    await expect(claimed.owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    await expect(claimed.owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
     expect(claimed.commands).toEqual([]);
 
     const settings = settingsStore({ [CLAIM_KEY]: { handBack: 'app_actions', target: TARGET, claimedAtMs: T0 - 60_000 } });
     const refused = buildOwner({ settings, batteries: { [BATTERY]: { kind: 'homey_api_key_missing' } } });
-    await expect(refused.owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    await expect(refused.owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
     expect(refused.commands).toEqual([]);
     expect(removeKey).toHaveBeenCalledTimes(2);
   });
@@ -1040,7 +1049,7 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     const batteries: Record<string, BatteryControlRead> = { [BATTERY]: appActions() };
     const { owner, settings, commands } = buildOwner({ batteries });
     await owner.dispatchSetpoint(BATTERY, async () => 900);
-    batteries[BATTERY] = { kind: 'hand_back_only' };
+    batteries[BATTERY] = { kind: 'observe_only', cause: 'other' };
 
     expect(owner.readControlCapability(BATTERY)).toBe('observe_only');
     expect(owner.admitClaim(BATTERY)).toEqual({ status: 'refused', reason: 'not_drivable' });
