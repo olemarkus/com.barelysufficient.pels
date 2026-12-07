@@ -362,8 +362,8 @@ export default class PriceService {
     );
   }
 
-  getNativeTaskPriceRevision(): string {
-    return nativeTaskPriceRevision(this.getPlanningPricePeriods());
+  getNativeTaskPriceRevision(basis?: 'planning' | 'import'): string {
+    return nativeTaskPriceRevision(this.getPlanningPricePeriods(), basis);
   }
 
   buildPriceHorizon(startMs: number, endMs: number, basis: 'planning' | 'import' = 'planning'): PriceHorizonEntry[] {

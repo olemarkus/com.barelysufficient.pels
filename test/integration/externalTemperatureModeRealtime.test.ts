@@ -1,5 +1,5 @@
 import { PriceLevel } from '../../lib/price/priceLevels';
-import { writeObjectiveForDevice } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { readObjectiveForDevice, writeObjectiveForDevice } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { ownWriteTransactionId, pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { buildDeviceActuator } from '../../setup/appInit/buildDeviceActuator';
 import { drainPending, drainUntil } from '../utils/asyncDrain';
@@ -10,6 +10,7 @@ import { createApp, cleanupApps } from '../utils/appTestUtils';
 import { connectLiveFeed, emitCapability, emitDeviceUpdate } from '../helpers/liveFeedSocketHarness';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../lib/ports/controlCommandConfirmation';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { seedHourlyFlowPricesForTests } from '../helpers/smartTaskPriceSourceFixture';
 
 const deviceId = 'heater-1';
 const capabilities = ['onoff', 'measure_power', 'measure_temperature', 'target_temperature'];
@@ -314,6 +315,8 @@ describe('external temperature changes reach the mode through observation', () =
     });
 
     it('accepts a second change during scheduled preparation and lets preparation resume at release', async () => {
+      mockHomeyInstance.settings.set('price_optimization_enabled', true);
+      seedHourlyFlowPricesForTests(Date.UTC(2026, 8, 8), Array.from({ length: 24 }, () => 70));
       const app = await startHoldPolicy();
       const priceLevel = vi.spyOn(app.priceCoordinator, 'getCurrentHourPriceLevel').mockReturnValue(PriceLevel.EXPENSIVE);
       mockHomeyInstance.settings.set('price_optimization_settings', {
@@ -326,6 +329,9 @@ describe('external temperature changes reach the mode through observation', () =
       expect(await rebuildWithPower(app, 1000)).toMatchObject({ plannedTarget: 25 });
       await mockHomeyInstance.flow._actionCardListeners.prepare_operating_mode({ mode: 'Morning', ready_by: '14:12' });
       expect(await rebuildWithPower(app, 1000)).toMatchObject({ plannedTarget: 25 });
+      expect(readObjectiveForDevice(mockHomeyInstance.settings, deviceId)).toMatchObject({
+        preparation: { mode: 'Morning' },
+      });
       expect(app.readSchedules(true)).toMatchObject({
         ok: true,
         data: { preparationPlan: { devices: [{ deviceId, state: 'manual_temperature_hold' }] } },

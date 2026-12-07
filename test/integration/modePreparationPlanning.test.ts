@@ -1,15 +1,33 @@
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
+import { buildObjectiveSignatureForEntry } from '../../lib/objectives/deferredObjectives/activePlanSignature';
 import { resolveModePreparationTarget } from '../../lib/objectives/deferredObjectives/modePreparationPlanning';
 import {
   ModePreparationDevicePlanner, type ModePreparationPlanningInput,
 } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
+import { bindModePreparationPlanning } from '../../lib/objectives/deferredObjectives/modePreparationRuntimePolicy';
+import {
+  buildDeferredObjectivePolicyHorizon, type DeferredObjectivePolicyHorizonInputs,
+  type DeferredObjectivePriorityReservation,
+} from '../../lib/objectives/deferredObjectives/policyHorizon';
+import {
+  buildPreparationOrdinaryLoad, buildTaskAllocationContextSignature,
+} from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
-import type {
-  TaskEvaluationReaders, TaskEvaluationSnapshot,
+import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
+import {
+  buildDeferredObjectiveTaskResults, LIVE_LANE, type TaskEvaluationReaders,
+  type TaskEvaluationSnapshot, type TaskEvaluationSource,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import { buildPolicyHorizonInputs } from '../../lib/objectives/deferredObjectives/taskPricePlanning';
+import type {
+  DeferredObjectiveHorizonPlan, DeferredObjectivePlannedBucket,
+} from '../../lib/objectives/deferredObjectives/types';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
 import type { ModePreparationChainLink, ModePreparationLeg } from '../../lib/ports/modePreparation';
+import { buildPriceHorizonFromPeriods, nativeTaskPriceRevision } from '../../lib/price/priceHorizon';
+import type { CombinedPricePeriod } from '../../lib/price/priceTypes';
 import type { DailyBudgetDayPayload, DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
+import type { DeferredObjectiveActivePlanRevisionV1 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveTemperatureSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import {
   noDeliveredEnergy, noDeviceExclusion, noReservationSuppression, noStallEvidence,
@@ -134,6 +152,22 @@ const warmed = (
   },
 });
 
+const readLowerTaskPolicy = (input: TaskEvaluationSnapshot, source: TaskEvaluationReaders) => {
+  let policyInputs: DeferredObjectivePolicyHorizonInputs | undefined;
+  const reports = buildDeferredObjectiveTaskResults(input, source, {
+    kind: 'preview',
+    candidateDeviceId: 'preparation',
+    observeReservations: (task, reservations) => {
+      const deadline = task.objective.deadlineAtMs;
+      const prices = source.buildPriceHorizon(input.nowMs, deadline, input.priceBasis);
+      policyInputs = buildPolicyHorizonInputs(input, task, reservations, deadline, prices);
+    },
+  });
+  const diagnostic = reports.find((report) => report.diagnostic.deviceId === 'preparation')?.diagnostic;
+  if (!policyInputs || !diagnostic) throw new Error('Missing lower-ranked task allocation');
+  return { horizon: buildDeferredObjectivePolicyHorizon(policyInputs), diagnostic, policyInputs };
+};
+
 describe('price-aware mode preparation', () => {
   it('uses cheaper earlier capacity and leaves cheaper available capacity for later', () => {
     expect(size(snapshot(), readers(1, 100))).toEqual({ kind: 'planned', targetTemperatureC: 23, atRisk: false });
@@ -148,6 +182,195 @@ describe('price-aware mode preparation', () => {
     expect(size(snapshot({}, budget(0)), source)).toEqual({
       kind: 'planned', targetTemperatureC: 23, atRisk: false,
     });
+  });
+
+  it('accounts for a higher preparation heater outside bookings without double-counting its booked load', () => {
+    const input = {
+      ...snapshot({ higher: { ...first, targetTemperatureC: 20 }, preparation: higherTask }),
+      devices: [
+        { ...heater('higher'), planningPowerKw: 2 },
+        { ...heater('ordinary'), expectedPowerKw: 1 },
+        heater('preparation'),
+      ],
+      powerLimits: capacityOnlyPowerLimits(6),
+    };
+    const source = {
+      ...readers(1, 100),
+      getPrioritiesForDevices: createFixturePriorityQuery([
+        { id: 'higher', priority: 1 }, { id: 'ordinary', priority: 2 }, { id: 'preparation', priority: 3 },
+      ]),
+    };
+    const { horizon, diagnostic } = readLowerTaskPolicy(input, source);
+    const at = (hour: number) => horizon.buckets.find((bucket) => (
+      bucket.startMs <= atHour(hour) && bucket.endMs > atHour(hour)
+    ));
+    expect(at(2.25)).toMatchObject({
+      reservedHeadroomKw: 3,
+      higherPriorityAdmissionPowerKw: 3,
+      higherPriorityEnergyReservations: [{ startMs: atHour(2), endMs: atHour(2.5), plannedKWh: 1 }],
+    });
+    expect(at(2.5)).toMatchObject({ reservedHeadroomKw: 1, higherPriorityAdmissionPowerKw: 5 });
+    expect(at(2.5)?.higherPriorityEnergyReservations).toBeUndefined();
+    expect(at(8)).toMatchObject({ reservedHeadroomKw: 1, higherPriorityAdmissionPowerKw: 5 });
+    expect(at(8)?.higherPriorityEnergyReservations).toBeUndefined();
+    expect(diagnostic.allocationContextSignature).toBeDefined();
+    expect(readLowerTaskPolicy({ ...input, nowMs: atHour(2.25) }, source).diagnostic.allocationContextSignature)
+      .toBe(diagnostic.allocationContextSignature);
+  });
+
+  it('accounts for preparation with suppressed or empty bookings as ordinary power without an energy claim', () => {
+    const settled = snapshot({ higher: { ...first, targetTemperatureC: 19 }, preparation: higherTask });
+    const source = readers(1, 100);
+    const { horizon } = readLowerTaskPolicy(settled, source);
+    expect(horizon.buckets[0]).toMatchObject({ reservedHeadroomKw: 0, higherPriorityAdmissionPowerKw: 4 });
+    expect(horizon.buckets.every((bucket) => bucket.higherPriorityEnergyReservations === undefined)).toBe(true);
+
+    const active = snapshot({ higher: { ...first, targetTemperatureC: 20 }, preparation: higherTask });
+    const suppressed = readLowerTaskPolicy(active, {
+      ...source, isReservationSuppressed: (deviceId) => deviceId === 'higher',
+    });
+    expect(suppressed.horizon.buckets[0]).toMatchObject({ reservedHeadroomKw: 0, higherPriorityAdmissionPowerKw: 4 });
+    expect(suppressed.horizon.buckets.every((bucket) => bucket.higherPriorityEnergyReservations === undefined))
+      .toBe(true);
+  });
+
+  it('accounts for expired preparation through ordinary ranked load without a reservation', () => {
+    const input = {
+      ...snapshot({ higher: { ...first, targetTemperatureC: 20 }, preparation: higherTask }),
+      nowMs: first.deadlineAtMs + 1,
+      devices: [{ ...heater('higher'), planningPowerKw: 2 }, heater('preparation')],
+    };
+    const { horizon, policyInputs } = readLowerTaskPolicy(input, readers(1, 100));
+
+    expect(policyInputs.higherPriorityUnbookedPowerKw).toBe(4);
+    expect(policyInputs.higherPriorityReservations).toEqual([]);
+    expect(horizon.buckets[0]).toMatchObject({ reservedHeadroomKw: 0, higherPriorityAdmissionPowerKw: 4 });
+    expect(horizon.buckets[0]?.higherPriorityEnergyReservations).toBeUndefined();
+  });
+
+  it('raises a released live booking to ordinary maximum power with its energy and signature intact', () => {
+    const endMs = atHour(2.5);
+    const currentBucket = {
+      bucketId: 'current', sourceBucketId: 'current', plannedUsefulEnergyKWh: 1,
+      booked: true, keepCharging: false, expectedStepId: null,
+    };
+    const evaluation = {
+      ...inactiveTaskEvaluation('higher', first.deadlineAtMs, first.targetTemperatureC),
+      planning: {
+        kind: 'allocated' as const,
+        plan: partialDouble<DeferredObjectiveHorizonPlan>({
+          currentHourClaim: 'released', currentBucket,
+          plannedBuckets: [partialDouble<DeferredObjectivePlannedBucket>({ id: 'current', startMs: nowMs, endMs })],
+        }),
+      },
+    };
+    const booking: DeferredObjectivePriorityReservation = {
+      deviceId: 'higher', topologyKey: 'settled-claim', startsAtMs: nowMs,
+      admissionPowerKw: 2, plannedKWh: 1, exemptFromBudget: false,
+      energySegments: [{ startMs: nowMs, endMs, plannedKWh: 1 }],
+    };
+    const deadline = higherTask.deadlineAtMs;
+    const reservations = (serveLiveRelease: boolean) => [
+      booking, ...buildPreparationOrdinaryLoad(evaluation, [booking], 4, nowMs, deadline, serveLiveRelease),
+    ];
+    const live = reservations(true);
+    const preview = reservations(false);
+    const firstBucket = (higherPriorityReservations: readonly DeferredObjectivePriorityReservation[]) => (
+      buildDeferredObjectivePolicyHorizon({
+        ...snapshot(), deadlineAtMs: deadline, exemptFromBudget: false,
+        priceHorizon: readers(1, 100).buildPriceHorizon(nowMs, deadline, 'planning'),
+        higherPriorityReservations, higherPriorityUnbookedPowerKw: 0,
+      }).buckets[0]
+    );
+    const signature = (higherPriorityReservations: readonly DeferredObjectivePriorityReservation[]) => (
+      buildTaskAllocationContextSignature({ rosterSignature: 'same-roster', higherPriorityReservations })
+    );
+
+    expect(firstBucket(preview)).toMatchObject({ higherPriorityAdmissionPowerKw: 2, reservedHeadroomKw: 2 });
+    expect(firstBucket(live)).toMatchObject({
+      higherPriorityAdmissionPowerKw: 4, reservedHeadroomKw: 0,
+      higherPriorityEnergyReservations: [{ startMs: nowMs, endMs, plannedKWh: 1 }],
+    });
+    expect(signature(live)).toBe(signature([booking]));
+  });
+
+  it('keeps a lower live commitment frozen when higher preparation makes no energy booking', () => {
+    const input = snapshot({ higher: { ...first, targetTemperatureC: 19 }, preparation: higherTask });
+    const hours = [{ startsAtMs: atHour(2), endsAtMs: atHour(3), plannedKWh: 1, plannedAdmissionPowerKw: 4 }];
+    const latest: DeferredObjectiveActivePlanRevisionV1 = {
+      revision: 1, revisedAtMs: nowMs, computedFromPricesUpTo: atHour(8.5), reason: 'flow_card',
+      hours, energyNeededKWh: 6, planStatus: 'on_track', devicePriority: 2,
+    };
+    const reports = buildDeferredObjectiveTaskResults({
+      ...input, activePlans: { version: 2, plansByDeviceId: {
+        preparation: {
+          deviceId: 'preparation', deviceName: 'Heater', objectiveKind: 'temperature',
+          targetValue: higherTask.targetTemperatureC, deadlineAtMs: higherTask.deadlineAtMs, startedAtMs: nowMs,
+          pending: false, liveCompletion: { kind: 'unmet', status: 'on_track' },
+          objectiveSignature: buildObjectiveSignatureForEntry(higherTask, 'increasing'),
+          commitment: { committedAtMs: nowMs, hours }, latest, original: latest,
+        },
+      } },
+    }, readers(1, 100), LIVE_LANE);
+    expect(reports.find(({ evaluation }) => evaluation.deviceId === 'preparation')?.evaluation.planning)
+      .toMatchObject({ kind: 'allocated', plan: { frozenRead: true } });
+  });
+
+  it('re-quotes a reduced gap allowance in the same settle hour and ignores actual-only budget updates', () => {
+    const source = readers(100, 1);
+    const readPrices = vi.fn(source.buildPriceHorizon);
+    const planner = new ModePreparationDevicePlanner({ ...source, buildPriceHorizon: readPrices });
+    const current = budget(4);
+    expect(plan(planner, snapshot({}, current))[0]?.legs[0]?.targetC).toBe(21);
+    const calls = readPrices.mock.calls.length;
+    const day = current.days['2026-12-07']!;
+    const actualOnly = {
+      ...current, days: { '2026-12-07': { ...day, buckets: { ...day.buckets, actualKWh: [0.25] } } },
+    };
+    expect(plan(planner, { ...snapshot({}, actualOnly), nowMs: nowMs + 30_000 })[0]?.legs[0]?.targetC).toBe(21);
+    expect(readPrices.mock.calls).toHaveLength(calls);
+
+    expect(plan(planner, { ...snapshot({}, budget(0)), nowMs: nowMs + 60_000 })[0]?.legs[0]?.targetC).toBe(23);
+    expect(readPrices.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it('re-quotes metered preparation when effective planning prices change and import prices stay fixed', () => {
+    const initial = snapshot();
+    const night = { startsAt: new Date(atHour(2)).toISOString(), durationMinutes: 240, totalPrice: 100 };
+    const gap = { startsAt: new Date(atHour(6)).toISOString(), durationMinutes: 90, totalPrice: 10 };
+    let periods: CombinedPricePeriod[] = [night, gap];
+    const revision = vi.fn((basis?: TaskEvaluationSnapshot['priceBasis']) => nativeTaskPriceRevision(periods, basis));
+    const source: TaskEvaluationSource = {
+      ...readers(100, 10),
+      getNativeTaskPriceRevision: revision,
+      buildPriceHorizon: (startMs, endMs, basis) => buildPriceHorizonFromPeriods(periods, startMs, endMs, basis),
+      getOperatingMode: () => ({ mode: 'metered', generation: 1 }),
+      getChargingPhaseEnvelopes: () => new Map(),
+      allocationRoster: new TaskAllocationRoster(() => new Date(nowMs)),
+      getTimeZone: () => 'UTC',
+      getThermalDirection: () => 'heating',
+      getPowerTracker: () => initial.powerTracker,
+      getPriceOptimizationEnabled: () => true,
+      getDeferredObjectiveActivePlans: createEmptyActivePlans,
+      getCapacitySettings: () => initial.powerLimits,
+      hasSolarProduction: () => false,
+    };
+    const runtime = bindModePreparationPlanning(source, {
+      settings: { get: () => null, set: vi.fn(), unset: vi.fn(), getKeys: () => [] },
+      currentMode: () => 'Night',
+      modeTargets: () => modes,
+      readDevices: () => [{ ...heater('preparation'), expectedPowerSource: 'default', targets: [capability] }],
+      readChain: () => links,
+      readBudget: () => initial.dailyBudgetSnapshot,
+      getPriceSettings: () => ({ enabled: true }),
+      allowsLimiting: () => true,
+    });
+    const importRevision = nativeTaskPriceRevision(periods);
+    expect(runtime.plan(links, nowMs)).toMatchObject([{ legs: [{ targetC: 21 }, { targetC: 23 }] }]);
+    periods = [{ ...night, budgetPrice: 1 }, gap];
+    expect(nativeTaskPriceRevision(periods)).toBe(importRevision);
+    expect(runtime.plan(links, nowMs + 30_000)).toMatchObject([{ legs: [{ targetC: 23 }, { targetC: 23 }] }]);
+    expect(revision.mock.calls).toEqual([['planning'], ['planning']]);
   });
 
   it('keeps the earlier reserve classification when comparing it with later regular time', () => {

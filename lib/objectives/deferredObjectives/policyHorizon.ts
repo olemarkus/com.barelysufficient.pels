@@ -17,10 +17,11 @@ export type DeferredObjectivePriorityReservation = {
   topologyKey: string;
   startsAtMs: number;
   admissionPowerKw: number;
-  plannedKWh: number;
-  exemptFromBudget: boolean;
   energySegments: Array<{ startMs: number; endMs: number; plannedKWh: number }>;
-};
+} & (
+  | { admissionOnly?: never; plannedKWh: number; exemptFromBudget: boolean }
+  | { admissionOnly: true; plannedKWh: 0; exemptFromBudget?: never }
+);
 
 export type DeferredObjectivePolicyHorizonUnavailableReason =
   | 'objective_price_feature_disabled'
@@ -332,6 +333,19 @@ const collectBudgetOverlays = (
   return [...byStart.values()];
 };
 
+/** The enabled hourly forecasts and allowances that can affect this allocation window. */
+export const budgetHorizonSignature = (
+  snapshot: DailyBudgetUiPayload | null,
+  nowMs: number,
+  deadlineAtMs: number,
+): ReadonlyArray<readonly [number, number | null, number | null, number | null]> => (
+  collectBudgetOverlays(snapshot)
+    .filter(({ startMs }) => startMs < deadlineAtMs && startMs + HOUR_MS > nowMs)
+    .map(({ startMs, backgroundKWh, grossBackgroundKWh, controlledShareKWh }) => (
+      [startMs, backgroundKWh, grossBackgroundKWh, controlledShareKWh] as const
+    ))
+);
+
 const collectDayBudgetOverlays = (
   day: DailyBudgetDayPayload,
 ): Array<BudgetOverlay & { startMs: number }> => {
@@ -503,7 +517,7 @@ const resolveReservationsForBucket = (
       reservation.deviceId,
       Math.max(admissionByDeviceId.get(reservation.deviceId) ?? 0, reservation.admissionPowerKw),
     );
-    if (!reservation.exemptFromBudget) {
+    if (!reservation.admissionOnly && !reservation.exemptFromBudget) {
       energySegments.push(segment);
     }
   }

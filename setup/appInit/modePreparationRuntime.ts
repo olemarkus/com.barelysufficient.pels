@@ -1,6 +1,6 @@
 import type { AppContext } from '../../lib/app/appContext';
 import {
-  readModePreparationReadiness, readSmartModePreparationPreview,
+  applySmartPreparationTemperatureHolds, readModePreparationReadiness, readSmartModePreparationPreview,
   type ModePreparationModeReads,
 } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import {
@@ -74,10 +74,11 @@ export const createAppModePreparationSchedules = (
       requireDeferredObjectiveActivePlanRecorder(ctx).getActivePlansSnapshot(),
       catalog.getModeDeviceTargets()[catalog.getOperatingMode()] ?? {}, nowMs,
     );
-    return [
-      ...fixedStart.preview(occurrence), ...accepted,
-      ...planning.preview(occurrence, nowMs, lifecycle.readBlockedPreviewDevices(occurrence, nowMs), accepted),
-    ];
+    const pending = planning.preview(
+      occurrence, nowMs, lifecycle.readBlockedPreviewDevices(occurrence, nowMs), accepted,
+    );
+    const smart = applySmartPreparationTemperatureHolds([...accepted, ...pending], fixedStart.readTemperatureHold);
+    return [...fixedStart.preview(occurrence), ...smart];
   };
   const schedules = createAppSchedules(ctx, catalog, preview, (occurrence) => formatModePreparationReadiness(
     fixedStart.readiness(requirePlanService(ctx).getPlanDevices(), occurrence),

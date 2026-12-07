@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ModePreparationChainLink, ModePreparationRead } from '../../lib/ports/modePreparation';
 import { ModePreparationResolver } from '../../lib/thermostat/modePreparation';
+import { applySmartPreparationTemperatureHolds } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import { resolveModePreparationLeadMs } from '../../lib/objectives/deferredObjectives/modePreparationLead';
+import type { ModePreparationPlanDevice } from '../../packages/contracts/src/schedules';
 import type {
   MeteredPlanInputKind, PlanInputDevice, TemperaturePlanInputKind,
 } from '../../packages/planner-types/src/planInputDevice';
@@ -39,6 +41,7 @@ const fixture = (modeTargets: Readonly<Record<string, Readonly<Record<string, nu
   const tasks = new Set<string>();
   const failedTaskReads = new Set<string>();
   const overrides = new Set<string>();
+  const manualHolds = new Set<string>();
   const external = new Set<string>();
   const smartPreparation = new Set<string>();
   let leadScale = 1;
@@ -56,7 +59,7 @@ const fixture = (modeTargets: Readonly<Record<string, Readonly<Record<string, nu
     thermalDirection: (id) => id === 'cooler' ? 'cooling' : 'heating',
     canSetTemperature: (id) => !external.has(id),
     temporaryTemperatureC: (id) => overrides.has(id) ? 19 : null,
-    hasManualTemperatureHold: () => false,
+    hasManualTemperatureHold: (id) => manualHolds.has(id),
     smartTaskState: (id) => {
       if (failedTaskReads.has(id)) return 'unavailable';
       return tasks.has(id) ? 'open' : 'none';
@@ -69,7 +72,7 @@ const fixture = (modeTargets: Readonly<Record<string, Readonly<Record<string, nu
     getPreparedModeTargets: preparation.getPreparedModeTargets,
     getTemporaryTemperatureC: (id) => overrides.has(id) ? 19 : null,
   });
-  return { preparation, setpoints, tasks, failedTaskReads, overrides, external, smartPreparation,
+  return { preparation, setpoints, tasks, failedTaskReads, overrides, manualHolds, external, smartPreparation,
     setPreviewDevices: (devices: PlanInputDevice[]) => { previewDevices = devices; },
     setOccurrence: (next: ModePreparationRead) => { read = next; },
     refineLead: (scale: number) => { leadScale = scale; },
@@ -79,6 +82,52 @@ const fixture = (modeTargets: Readonly<Record<string, Readonly<Record<string, nu
 };
 
 describe('scheduled mode preparation', () => {
+  it.each(['override', 'manual_temperature_hold'] as const)(
+    'shows a live %s ahead of booked and pending Smart preparation until the hold clears',
+    (state) => {
+      const f = fixture();
+      const row = { name: 'Heater', fromC: 17, targetC: 21 };
+      const rows: ModePreparationPlanDevice[] = [
+        { ...row, deviceId: 'booked', state: 'estimated', startAtMs: 7 * HOUR_MS, atRisk: true },
+        { ...row, deviceId: 'running', state: 'preparing' },
+        { ...row, deviceId: 'queued', state: 'awaiting_booking' },
+      ];
+      for (const { deviceId } of rows) {
+        f.manualHolds.add(deviceId);
+        if (state === 'override') f.overrides.add(deviceId);
+      }
+
+      expect(applySmartPreparationTemperatureHolds(rows, f.preparation.readTemperatureHold)).toEqual([
+        { ...row, deviceId: 'booked', state },
+        { ...row, deviceId: 'running', state },
+        { ...row, deviceId: 'queued', state },
+      ]);
+      f.manualHolds.clear();
+      f.overrides.clear();
+      expect(applySmartPreparationTemperatureHolds(rows, f.preparation.readTemperatureHold)).toEqual(rows);
+    },
+  );
+
+  it('keeps fixed-start holds ahead of the user task and remembers it when the hold clears', () => {
+    const f = fixture();
+    const devices = [heater('slow', 17)];
+    f.setPreviewDevices(devices);
+    f.setRemaining(1);
+    f.setpoints(devices);
+    f.tasks.add('slow');
+    f.manualHolds.add('slow');
+    f.overrides.add('slow');
+
+    expect(f.preparation.preview(occurrence)[0]?.state).toBe('override');
+    f.overrides.clear();
+    expect(f.preparation.preview(occurrence)[0]?.state).toBe('manual_temperature_hold');
+    f.manualHolds.clear();
+    expect(f.preparation.preview(occurrence)[0]?.state).toBe('smart_task');
+    f.tasks.clear();
+    f.failedTaskReads.add('slow');
+    expect(f.preparation.preview(occurrence)[0]?.state).toBe('smart_task');
+  });
+
   it('raises only the claimed setpoint, with ordinary price behavior and manual holds outside that claim', () => {
     const target = { targetC: 21, at: '08:00', mode: 'Home' };
     const base = heater('slow', 17);

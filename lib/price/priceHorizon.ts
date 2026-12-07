@@ -8,12 +8,18 @@ import { resolvePlanPriceCostDisplay } from '../../packages/shared-domain/src/pl
 
 const MINUTE_MS = 60 * 1000;
 
+type PriceBasis = 'planning' | 'import';
+
+const priceOnBasis = (period: Readonly<CombinedPricePeriod>, basis: PriceBasis): number => (
+  basis === 'import' ? period.totalPrice : resolvePlanningPrice(period.budgetPrice, period.totalPrice)
+);
+
 /** Preserve the source grid, including holes and fractional-offset boundaries. */
 export const buildPriceHorizonFromPeriods = (
   periods: ReadonlyArray<Readonly<CombinedPricePeriod>>,
   startMs: number,
   endMs: number,
-  basis: 'planning' | 'import' = 'planning',
+  basis: PriceBasis = 'planning',
 ): PriceHorizonEntry[] => periods.flatMap((period) => {
   const periodStartMs = Date.parse(period.startsAt);
   const periodEndMs = periodStartMs + period.durationMinutes * MINUTE_MS;
@@ -21,7 +27,7 @@ export const buildPriceHorizonFromPeriods = (
   return [{
     startMs: periodStartMs,
     endMs: periodEndMs,
-    price: basis === 'import' ? period.totalPrice : resolvePlanningPrice(period.budgetPrice, period.totalPrice),
+    price: priceOnBasis(period, basis),
     moneyPrice: period.totalPrice,
   }];
 });
@@ -97,14 +103,21 @@ export const buildTaskPricePeriodsForUi = (
   };
 });
 
-const revisions = new WeakMap<ReadonlyArray<Readonly<CombinedPricePeriod>>, string>();
+const revisions = {
+  import: new WeakMap<ReadonlyArray<Readonly<CombinedPricePeriod>>, string>(),
+  planning: new WeakMap<ReadonlyArray<Readonly<CombinedPricePeriod>>, string>(),
+};
 
-export function nativeTaskPriceRevision(periods: ReadonlyArray<Readonly<CombinedPricePeriod>>): string {
-  const cached = revisions.get(periods);
+export function nativeTaskPriceRevision(
+  periods: ReadonlyArray<Readonly<CombinedPricePeriod>>,
+  basis: PriceBasis = 'import',
+): string {
+  const bySeries = revisions[basis];
+  const cached = bySeries.get(periods);
   if (cached !== undefined) return cached;
   const revision = createHash('sha256').update(JSON.stringify(
-    periods.map(period => [period.startsAt, period.durationMinutes, period.totalPrice]),
+    periods.map(period => [period.startsAt, period.durationMinutes, priceOnBasis(period, basis)]),
   )).digest('hex');
-  revisions.set(periods, revision);
+  bySeries.set(periods, revision);
   return revision;
 }

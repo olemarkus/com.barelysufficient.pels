@@ -65,7 +65,8 @@ export const bindModePreparationPlanning = (source: TaskEvaluationSource, reads:
     ) => {
       const inputs = readInputs(links, nowMs);
       if (!inputs) return 'unavailable' as const;
-      return planner.plan(inputs, source.getNativeTaskPriceRevision?.(), acceptedLegs);
+      const revision = source.getNativeTaskPriceRevision?.(inputs.snapshot.priceBasis);
+      return planner.plan(inputs, revision, acceptedLegs);
     },
     preview: (
       occurrence: ModePreparationOccurrence,

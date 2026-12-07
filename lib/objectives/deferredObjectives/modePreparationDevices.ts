@@ -23,6 +23,7 @@ import type { ModePriorityOrder } from '../../../packages/shared-domain/src/sett
 import { samePreparationOrigin } from './activePlanSignature';
 import { resolveModePreparationTarget } from './modePreparationPlanning';
 import { isUserObjective } from './objectiveStore';
+import { budgetHorizonSignature } from './policyHorizon';
 import { selectLearnedRate } from './profileEnergyResolution';
 import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 
@@ -66,6 +67,16 @@ export const readSmartModePreparationPreview = (
   return slot.startsAtMs > nowMs
     ? [{ ...plannedRow, state: 'estimated', startAtMs: slot.startsAtMs }]
     : [{ ...plannedRow, state: 'preparing' }];
+});
+
+/** Show which temperature policy is in force for each preparation row right now. */
+export const applySmartPreparationTemperatureHolds = (
+  rows: readonly ModePreparationPlanDevice[],
+  readHold: (deviceId: string) => 'override' | 'manual_temperature_hold' | undefined,
+): ModePreparationPlanDevice[] => rows.map((row) => {
+  const { deviceId, name, fromC, targetC } = row;
+  const state = readHold(deviceId);
+  return state === undefined ? row : { deviceId, name, fromC, targetC, state };
 });
 
 type ModeTemperatureTargets = Readonly<Record<string, Readonly<Record<string, number>>>>;
@@ -192,7 +203,8 @@ export class ModePreparationDevicePlanner {
   ): readonly ModePreparationDevicePlan[] {
     const { snapshot } = input;
     if (!snapshot.priceOptimizationEnabled) return [];
-    const pricesAndCapacity = this.horizonKey(snapshot, priceRevision);
+    const lastDeadlineAtMs = input.links.at(-1)?.atMs ?? snapshot.nowMs;
+    const pricesAndCapacity = this.horizonKey(snapshot, priceRevision, lastDeadlineAtMs);
     const priorities = this.readers.getPrioritiesForDevices(snapshot.devices.map(({ id }) => id));
     const candidates = this.eligibleDevices(input).flatMap(({ device, target, legs }) => {
       const existing = snapshot.settings.objectivesByDeviceId[device.id];
@@ -313,10 +325,15 @@ export class ModePreparationDevicePlanner {
       ? current.targetTemperatureC : undefined;
   }
 
-  private horizonKey(snapshot: TaskEvaluationSnapshot, priceRevision: string | undefined): string {
+  private horizonKey(
+    snapshot: TaskEvaluationSnapshot,
+    priceRevision: string | undefined,
+    deadlineAtMs: number,
+  ): string {
     const settledHour = Math.floor((snapshot.nowMs + HOUR_MS - SCHEDULE_SETTLE_OFFSET_MS) / HOUR_MS);
     return JSON.stringify([
       settledHour, priceRevision, snapshot.powerLimits,
+      budgetHorizonSignature(snapshot.dailyBudgetSnapshot, snapshot.nowMs, deadlineAtMs),
     ]);
   }
 }
