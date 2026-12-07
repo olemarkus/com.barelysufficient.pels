@@ -160,6 +160,7 @@ export const resolveModePreparationTarget = (
   initial: DeferredObjectiveTemperatureSettingsEntry,
   later: readonly ModePreparationMilestone[],
   capability: TargetCapabilitySnapshot | null,
+  earnedTargetC?: number,
 ): ModePreparationTargetResult => {
   const device = snapshot.devices.find((candidate) => candidate.id === deviceId);
   if (!device || !snapshot.priceOptimizationEnabled) return UNAVAILABLE;
@@ -167,11 +168,17 @@ export const resolveModePreparationTarget = (
   if (current?.enabled && !current.preparation && current.deadlineAtMs > snapshot.nowMs) return UNAVAILABLE;
   const normalize = (value: number) => normalizeTargetCapabilityValue({ target: capability, value });
   const first = { deadlineAtMs: initial.deadlineAtMs, targetTemperatureC: normalize(initial.targetTemperatureC) };
-  const milestones: Milestones = [first, ...later.map((milestone) => ({
-    ...milestone, targetTemperatureC: normalize(milestone.targetTemperatureC),
-  }))];
-  const lastDeadlineAtMs = milestones.at(-1)?.deadlineAtMs ?? first.deadlineAtMs;
   if (later.length === 0) return { kind: 'planned', targetTemperatureC: first.targetTemperatureC, atRisk: false };
+  const remaining = later.map((milestone) => ({
+    ...milestone, targetTemperatureC: normalize(milestone.targetTemperatureC),
+  }));
+  const ceilingC = Math.max(first.targetTemperatureC, ...remaining.map(({ targetTemperatureC }) => targetTemperatureC));
+  // Earlier heat that already arrived remains the request for this leg. In
+  // particular, "nothing left to allocate" must not lower its setpoint floor.
+  const retainedC = earnedTargetC === undefined ? first.targetTemperatureC : normalize(earnedTargetC);
+  const minimumC = Math.max(first.targetTemperatureC, Math.min(ceilingC, retainedC));
+  const milestones: Milestones = [{ ...first, targetTemperatureC: minimumC }, ...remaining];
+  const lastDeadlineAtMs = milestones.at(-1)?.deadlineAtMs ?? first.deadlineAtMs;
   let result: ModePreparationTargetResult = UNAVAILABLE;
   buildDeferredObjectiveTaskResults({
     ...snapshot,

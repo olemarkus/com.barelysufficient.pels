@@ -44,6 +44,9 @@ const DeviceRow = ({ device, plan }: { device: ModePreparationPlanDevice; plan: 
     <article class="mode-preparation-panel__device">
       <h4 class="pels-text-settings-label">{name}</h4>
       <p class="pels-text-status-line">{statusLine(device, plan)}</p>
+      {device.atRisk && (
+        <p class="pels-card-supporting">May not be ready for {plan.destinationMode}</p>
+      )}
       <p class="pels-card-supporting">
         {plan.currentMode} {formatTemperature(device.fromC)} → {plan.destinationMode} {formatTemperature(device.targetC)}
       </p>

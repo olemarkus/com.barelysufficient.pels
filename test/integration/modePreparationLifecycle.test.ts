@@ -14,7 +14,8 @@ import {
   readObjectiveForDevice, writeObjectiveForDevice,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import {
-  clearObjectiveForDevice, upsertObjectiveForDevice, type DeferredObjectiveDeviceWriteDeps,
+  cancelUserObjectiveForDevice, clearObjectiveForDevice, clearUserObjectiveForDevice, upsertObjectiveForDevice,
+  type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { partialDouble } from '../helpers/partialDouble';
@@ -42,8 +43,10 @@ afterEach(() => { databases.splice(0).forEach((db) => db.close()); });
 const fixture = (deviceIds = ['heater']) => {
   const db = openUserdataDatabase(IN_MEMORY_DATABASE);
   databases.push(db);
+  const persistence = createModePreparationLifecycleStore(db);
   const settings = new Map<string, unknown>();
   let chain: ModePreparationChainRead = [first, second];
+  let planningUnavailable = false;
   const occurrences = new Map<string, ModePreparationOccurrenceState>();
   const store = {
     get: (key: string) => settings.get(key),
@@ -56,10 +59,10 @@ const fixture = (deviceIds = ['heater']) => {
     readCurrentTaskEvaluation: () => undefined,
   });
   const create = () => new ModePreparationLifecycle({
-    store: createModePreparationLifecycleStore(db),
+    store: persistence,
     readChain: () => chain,
     readOccurrence: (occurrence) => occurrences.get(occurrence.scheduleId) ?? 'pending',
-    plan: (links) => deviceIds.map((deviceId) => ({
+    plan: (links) => planningUnavailable ? 'unavailable' : deviceIds.map((deviceId) => ({
       deviceId,
       deviceName: deviceId === 'heater' ? 'Heater' : deviceId,
       legs: links.filter((candidate) => candidate.prepare).map((candidate) => ({
@@ -68,8 +71,9 @@ const fixture = (deviceIds = ['heater']) => {
     })),
     objectiveWrites: writes,
   });
-  return { create, store, writes, occurrences,
+  return { create, store, writes, occurrences, db, persistence,
     setChain: (value: ModePreparationChainRead) => { chain = value; },
+    setPlanningUnavailable: () => { planningUnavailable = true; },
     active: (deviceId = 'heater') => readObjectiveForDevice(store, deviceId) };
 };
 
@@ -98,11 +102,12 @@ describe('mode preparation lifecycle', () => {
     const lifecycle = h.create();
     lifecycle.tick(first.atMs - 2 * gap);
     const { preparation: _preparation, ...userTask } = h.active()!;
-    const writes = { ...h.writes(first.atMs - gap), recordPreparationTakeover: lifecycle.recordUserTakeover };
+    const writes = { ...h.writes(first.atMs - gap), preparePreparationTakeover: lifecycle.prepareUserTakeover };
     expect(upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toEqual({ persisted: true });
     expect(lifecycle.readPreviewParticipants(first)).toEqual([]);
     clearObjectiveForDevice(writes, { deviceId: 'heater', deviceName: 'Heater' });
     expect(h.active()).toBeUndefined();
+    expect(lifecycle.readBlockedPreviewDevices(second, first.atMs - gap)).toEqual(new Set(['heater']));
 
     h.setChain([second]);
     h.occurrences.set(first.scheduleId, 'settled');
@@ -112,9 +117,62 @@ describe('mode preparation lifecycle', () => {
     h.occurrences.set(second.scheduleId, 'settled');
     const tomorrow = link('dinner', 12);
     h.setChain([tomorrow]);
+    expect(restarted.readBlockedPreviewDevices(tomorrow, second.atMs + gap)).toEqual(new Set());
     restarted.tick(second.atMs + 3 * 60_000);
     expect(restarted.tick(second.atMs + 4 * 60_000)).toBe(true);
     expect(h.active()?.preparation?.scheduleId).toBe(tomorrow.scheduleId);
+  });
+
+  it('keeps preparing if the user slot write throws before persisting', () => {
+    const h = fixture();
+    const lifecycle = h.create();
+    lifecycle.tick(first.atMs - 2 * gap);
+    const { preparation: _preparation, ...userTask } = h.active()!;
+    const writes = { ...h.writes(first.atMs - gap), preparePreparationTakeover: lifecycle.prepareUserTakeover };
+    vi.spyOn(h.store, 'set').mockImplementationOnce(() => { throw new Error('write failed'); });
+    expect(() => upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toThrow('write failed');
+    expect(h.active()?.preparation?.scheduleId).toBe(first.scheduleId);
+    expect(lifecycle.readPreviewParticipants(first)).toHaveLength(1);
+    expect(h.create().tick(first.atMs - 1)).toBe(false);
+    expect(h.active()?.preparation?.scheduleId).toBe(first.scheduleId);
+  });
+
+  it('remembers the user takeover when setting the slot persisted before a listener threw', () => {
+    const h = fixture();
+    const lifecycle = h.create();
+    lifecycle.tick(first.atMs - 2 * gap);
+    const { preparation: _preparation, ...userTask } = h.active()!;
+    const writes = { ...h.writes(first.atMs - gap), preparePreparationTakeover: lifecycle.prepareUserTakeover };
+    const set = h.store.set;
+    vi.spyOn(h.store, 'set').mockImplementationOnce((key, value) => {
+      set(key, value);
+      throw new Error('listener failed');
+    });
+    expect(() => upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toThrow('listener failed');
+    expect(h.active()).toEqual(userTask);
+    clearObjectiveForDevice(h.writes(first.atMs - 1), { deviceId: 'heater', deviceName: 'Heater' });
+    expect(h.create().tick(first.atMs - 1)).toBe(false);
+    expect(h.active()).toBeUndefined();
+  });
+
+  it('clears the archived user task while leaving the active preparation slot alone', () => {
+    const h = fixture();
+    writeObjectiveForDevice(h.store, 'heater', {
+      kind: 'temperature', enforcement: 'soft', enabled: false,
+      deadlineAtMs: first.atMs - 60_000, targetTemperatureC: 21,
+    });
+    const lifecycle = h.create();
+    lifecycle.tick(first.atMs - gap);
+    const writes = { ...h.writes(first.atMs - 1), clearPreparationDisplacedUser: lifecycle.clearDisplacedUser };
+    const heater = { deviceId: 'heater', deviceName: 'Heater' };
+    expect(cancelUserObjectiveForDevice(writes, heater)).toBe('not_found');
+    vi.spyOn(h.store, 'get').mockReturnValueOnce(undefined);
+    expect(cancelUserObjectiveForDevice(writes, heater)).toBe('unavailable');
+    clearUserObjectiveForDevice(writes, heater);
+    expect(h.active()?.preparation?.scheduleId).toBe(first.scheduleId);
+    h.setChain([]);
+    expect(h.create().tick(first.atMs - 1)).toBe(true);
+    expect(h.active()).toBeUndefined();
   });
 
   it('extends the accepted chain when a later deadline enters the look-ahead and preserves takeovers', () => {
@@ -125,7 +183,7 @@ describe('mode preparation lifecycle', () => {
     expect(lifecycle.tick(initial)).toBe(true);
     expect(h.active('office-heater')).toMatchObject({ targetTemperatureC: 21 });
     const { preparation: _preparation, ...userTask } = h.active()!;
-    const writes = { ...h.writes(initial + gap), recordPreparationTakeover: lifecycle.recordUserTakeover };
+    const writes = { ...h.writes(initial + gap), preparePreparationTakeover: lifecycle.prepareUserTakeover };
     expect(upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toEqual({ persisted: true });
     clearObjectiveForDevice(writes, { deviceId: 'heater', deviceName: 'Heater' });
 
@@ -156,5 +214,102 @@ describe('mode preparation lifecycle', () => {
     h.setChain([]);
     expect(lifecycle.tick(first.atMs - 1)).toBe(true);
     expect(h.active()).toEqual(completed);
+  });
+
+  it('recovers a safely displaced user task from a damaged chain without altering other user tasks', () => {
+    const h = fixture();
+    const completed: DeferredObjectiveSettingsEntry = {
+      kind: 'temperature', enforcement: 'soft', enabled: false,
+      deadlineAtMs: first.atMs - 60_000, targetTemperatureC: 21, rescue: { exemptFromBudget: 'always' },
+    };
+    const other: DeferredObjectiveSettingsEntry = { ...completed, enabled: true, deadlineAtMs: second.atMs };
+    writeObjectiveForDevice(h.store, 'heater', completed);
+    writeObjectiveForDevice(h.store, 'other-heater', other);
+    const lifecycle = h.create();
+    expect(lifecycle.tick(first.atMs - gap)).toBe(true);
+    const saved = h.persistence.read();
+    if (saved.kind !== 'accepted') throw new Error('Expected an accepted preparation chain');
+    const damage = {
+      ...saved.chain,
+      participants: saved.chain.participants.map((participant) => ({
+        ...participant, leg: { ...participant.leg, targetC: 'damaged' },
+      })),
+    };
+    h.db.prepare('UPDATE mode_preparation_chain SET state = ? WHERE id = 1').run(JSON.stringify(damage));
+    h.setChain('unavailable');
+
+    const set = vi.spyOn(h.store, 'set').mockImplementationOnce(() => { throw new Error('SDK unavailable'); });
+    expect(lifecycle.tick(first.atMs - 2)).toBe(false);
+    set.mockRestore();
+    expect(h.persistence.read().kind).toBe('damaged');
+    expect(h.active()).toHaveProperty('preparation');
+    expect(lifecycle.isCurrent(h.active()!.preparation!)).toBe(false);
+
+    expect(lifecycle.tick(first.atMs - 1)).toBe(true);
+    expect(h.persistence.read()).toEqual({ kind: 'empty' });
+    expect(h.active()).toEqual(completed);
+    expect(h.active('other-heater')).toEqual(other);
+  });
+
+  it('retains an unreadable damaged row until the preparation slot is readable and retired', () => {
+    const h = fixture();
+    const lifecycle = h.create();
+    lifecycle.tick(first.atMs - gap);
+    h.db.prepare('UPDATE mode_preparation_chain SET state = ? WHERE id = 1').run('{');
+    const get = vi.spyOn(h.store, 'get').mockImplementationOnce(() => undefined);
+    expect(lifecycle.tick(first.atMs - 2)).toBe(false);
+    get.mockRestore();
+    expect(h.persistence.read().kind).toBe('damaged');
+    expect(h.active()).toHaveProperty('preparation');
+
+    expect(lifecycle.tick(first.atMs - 1)).toBe(true);
+    expect(h.active()).toBeUndefined();
+    expect(h.persistence.read()).toEqual({ kind: 'empty' });
+  });
+
+  it('keeps accepted preparation when the database or planner is temporarily unavailable', () => {
+    const h = fixture();
+    const lifecycle = h.create();
+    expect(lifecycle.tick(first.atMs - gap)).toBe(true);
+    const prepared = h.active()!;
+    const read = vi.spyOn(h.persistence, 'read').mockImplementationOnce(() => { throw new Error('database is busy'); });
+    expect(lifecycle.tick(first.atMs - 2)).toBe(false);
+    read.mockRestore();
+    expect(lifecycle.isCurrent(prepared.preparation!)).toBe(true);
+    expect(h.active()).toEqual(prepared);
+
+    const later = link('later', 8);
+    h.setChain([first, second, later]);
+    h.setPlanningUnavailable();
+    expect(lifecycle.tick(first.atMs - 1)).toBe(false);
+    expect(lifecycle.isCurrent(prepared.preparation!)).toBe(true);
+    expect(lifecycle.isCurrent(later)).toBe(false);
+    expect(h.active()).toEqual(prepared);
+  });
+
+  it('infers a persisted user takeover on restart even when its marker did not survive', () => {
+    const h = fixture();
+    const lifecycle = h.create();
+    lifecycle.tick(first.atMs - gap);
+    const { preparation: _preparation, ...entry } = h.active()!;
+    const completed = { ...entry, enabled: false, targetTemperatureC: 22 };
+    writeObjectiveForDevice(h.store, 'heater', completed);
+    h.setChain([second]);
+    h.occurrences.set(first.scheduleId, 'settled');
+    const restarted = h.create();
+    const restartAtMs = first.atMs + gap;
+    const mark = vi.spyOn(h.persistence, 'recordTakeover').mockImplementationOnce(() => {
+      throw new Error('database is busy');
+    });
+    expect(restarted.tick(restartAtMs)).toBe(false);
+    expect(h.persistence.read()).toMatchObject({ kind: 'accepted', chain: {
+      participants: [expect.objectContaining({ deviceId: 'heater' })],
+    } });
+    mark.mockRestore();
+    expect(restarted.tick(restartAtMs + gap)).toBe(false);
+    expect(h.active()).toEqual(completed);
+    clearObjectiveForDevice(h.writes(restartAtMs + 2 * gap), { deviceId: 'heater', deviceName: 'Heater' });
+    expect(restarted.tick(restartAtMs + 3 * gap)).toBe(false);
+    expect(h.active()).toBeUndefined();
   });
 });

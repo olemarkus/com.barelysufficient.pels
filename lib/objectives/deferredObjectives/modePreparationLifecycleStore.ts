@@ -1,4 +1,6 @@
-import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type {
+  DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsEntry,
+} from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import {
@@ -24,8 +26,20 @@ export type ModePreparationChainState = {
   participants: readonly ModePreparationParticipant[];
 };
 
+export type ModePreparationRecoveredTask = {
+  deviceId: string;
+  deviceName: string;
+  origin: DeferredObjectivePreparationOrigin;
+  displacedUser: DeferredObjectiveSettingsEntry;
+};
+
+type ModePreparationStoredChain =
+  | { kind: 'empty' }
+  | { kind: 'accepted'; chain: ModePreparationChainState }
+  | { kind: 'damaged'; recoverableParticipants: readonly ModePreparationRecoveredTask[] };
+
 export type ModePreparationLifecycleStore = {
-  read(): ModePreparationChainState | undefined;
+  read(): ModePreparationStoredChain;
   save(chain: ModePreparationChainState): void;
   clear(): void;
   readTakeovers(anchor: ModePreparationChainLink): ReadonlySet<string>;
@@ -48,15 +62,18 @@ const parseLeg = (raw: unknown): ModePreparationLeg | undefined => {
   return { link, targetC: raw.targetC, milestoneTargetC: raw.milestoneTargetC, ...(atRisk ? { atRisk } : {}) };
 };
 
+const parseDisplacedUser = (raw: unknown): DeferredObjectiveSettingsEntry | undefined => {
+  const user = normalizeDeferredObjectiveSettingsEntry(raw);
+  return user && !user.enabled && user.preparation === undefined ? user : undefined;
+};
+
 const parseParticipant = (raw: unknown): ModePreparationParticipant | undefined => {
   if (!isUnknownRecord(raw) || typeof raw.deviceId !== 'string' || !raw.deviceId) return undefined;
   if (typeof raw.deviceName !== 'string') return undefined;
   const leg = parseLeg(raw.leg);
   if (!leg) return undefined;
-  const displacedUser = normalizeDeferredObjectiveSettingsEntry(raw.displacedUser);
-  if (raw.displacedUser !== undefined && (!displacedUser || displacedUser.enabled || displacedUser.preparation)) {
-    return undefined;
-  }
+  const displacedUser = parseDisplacedUser(raw.displacedUser);
+  if (raw.displacedUser !== undefined && !displacedUser) return undefined;
   return { deviceId: raw.deviceId, deviceName: raw.deviceName, leg, ...(displacedUser ? { displacedUser } : {}) };
 };
 
@@ -71,7 +88,29 @@ const parseChain = (raw: unknown): ModePreparationChainState | undefined => {
   if (!links.every((link) => link !== undefined) || !participants.every((participant) => participant !== undefined)) {
     return undefined;
   }
+  if (new Set(participants.map(({ deviceId }) => deviceId)).size !== participants.length) return undefined;
   return { anchor, links, participants, endsAtMs: raw.endsAtMs };
+};
+
+const recoveredTask = (raw: unknown): ModePreparationRecoveredTask | undefined => {
+  if (!isUnknownRecord(raw) || typeof raw.deviceId !== 'string' || !raw.deviceId || !isUnknownRecord(raw.leg)) {
+    return undefined;
+  }
+  const origin = parseLink(raw.leg.link);
+  const displacedUser = parseDisplacedUser(raw.displacedUser);
+  if (!origin?.prepare || !displacedUser) return undefined;
+  const deviceName = typeof raw.deviceName === 'string' ? raw.deviceName : raw.deviceId;
+  return { deviceId: raw.deviceId, deviceName, origin, displacedUser };
+};
+
+const recoverParticipants = (raw: unknown): ModePreparationRecoveredTask[] => {
+  if (!isUnknownRecord(raw) || !Array.isArray(raw.participants)) return [];
+  const byDevice = new Map<string, ModePreparationRecoveredTask | null>();
+  for (const participant of raw.participants) {
+    const recovered = recoveredTask(participant);
+    if (recovered) byDevice.set(recovered.deviceId, byDevice.has(recovered.deviceId) ? null : recovered);
+  }
+  return [...byDevice.values()].filter((entry) => entry !== null);
 };
 
 const anchorKey = (anchor: ModePreparationChainLink): string => JSON.stringify([
@@ -100,10 +139,12 @@ export const createModePreparationLifecycleStore = (db: UserdataDatabase): ModeP
   return {
     read: () => {
       const row = read.get();
-      if (row === undefined) return undefined;
-      const chain = typeof row.state === 'string' ? parseChain(parseJsonRow(row.state)) : undefined;
-      if (!chain) throw new Error('Mode preparation chain is unavailable');
-      return chain;
+      if (row === undefined) return { kind: 'empty' };
+      const raw = typeof row.state === 'string' ? parseJsonRow(row.state) : undefined;
+      const chain = parseChain(raw);
+      return chain
+        ? { kind: 'accepted', chain }
+        : { kind: 'damaged', recoverableParticipants: recoverParticipants(raw) };
     },
     save: (chain) => { save.run(JSON.stringify(chain)); },
     clear: () => { clear.run(); },

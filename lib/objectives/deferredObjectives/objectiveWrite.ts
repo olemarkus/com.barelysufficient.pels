@@ -57,7 +57,22 @@ export type CreateObjectiveWriteOutcome =
   | ObjectiveWriteOutcome
   | { persisted: false; reason: 'open_task_exists' };
 
-export type DeferredObjectiveDeviceWriteDeps = {
+export type PreparedObjectiveTakeover = {
+  rescue?: DeferredObjectiveRescuePermissions;
+  commit(): void;
+  rememberUncertain(): void;
+};
+
+export type PreparationObjectiveWrites = {
+  preparePreparationTakeover?: (
+    deviceId: string, nowMs: number, previousEntry: DeferredObjectiveSettingsEntry | undefined,
+  ) => PreparedObjectiveTakeover | undefined;
+  clearPreparationDisplacedUser?: (
+    deviceId: string, slot: ObjectiveForDeviceRead,
+  ) => 'cleared' | 'none' | 'unavailable';
+};
+
+export type DeferredObjectiveDeviceWriteDeps = PreparationObjectiveWrites & {
   store: ObjectiveSettingsStore;
   planHistoryRecorder: DeferredObjectivePlanHistoryRecorder;
   activePlanRecorder: DeferredObjectiveActivePlanRecorder;
@@ -74,9 +89,6 @@ export type DeferredObjectiveDeviceWriteDeps = {
   // Clearing is deliberately NOT gated — a user must always be able to clear a
   // task whose device was later moved to a sub-home.
   resolveDeviceHomeScope?: (deviceId: string) => SmartTaskHomeScope;
-  recordPreparationTakeover?: (
-    deviceId: string, nowMs: number, previousEntry: DeferredObjectiveSettingsEntry | undefined,
-  ) => DeferredObjectiveRescuePermissions | undefined;
 };
 
 /** Capture against the old settings before a write can replace its obligation. */
@@ -92,15 +104,41 @@ const readPreviousEvaluation = (
 const emitObjectiveDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
 const logger = getLogger('deferred_objectives');
 
-const recordPreparationTakeover = (
+const preparePreparationTakeover = (
   deps: DeferredObjectiveDeviceWriteDeps, deviceId: string, previousEntry: DeferredObjectiveSettingsEntry | undefined,
-): DeferredObjectiveRescuePermissions | undefined => {
+): PreparedObjectiveTakeover | undefined => {
   try {
-    return deps.recordPreparationTakeover?.(deviceId, deps.nowMs, previousEntry);
+    return deps.preparePreparationTakeover?.(deviceId, deps.nowMs, previousEntry);
   } catch (error) {
-    logger.error({ event: 'mode_preparation_takeover_record_failed', deviceId, err: normalizeError(error) });
+    logger.error({ event: 'mode_preparation_takeover_read_failed', deviceId, err: normalizeError(error) });
     return undefined;
   }
+};
+
+/** Settings listeners may throw after the write. Resolve the slot before treating it as a takeover. */
+const checkTakeoverAfterThrow = (
+  store: ObjectiveSettingsStore, deviceId: string, takeover: PreparedObjectiveTakeover | undefined,
+  expected: DeferredObjectiveSettingsEntry | undefined,
+): void => {
+  if (!takeover) return;
+  const read = readObjectiveForDeviceState(store, deviceId);
+  if (read.state === 'unavailable') takeover.rememberUncertain();
+  else if (read.state === 'none' ? expected === undefined : sameJson(
+    read.entry, normalizeDeferredObjectiveSettingsEntry(expected),
+  )) takeover.commit();
+};
+
+const persistReplacement = (
+  store: ObjectiveSettingsStore, deviceId: string, entry: DeferredObjectiveSettingsEntry,
+  takeover: PreparedObjectiveTakeover | undefined,
+): void => {
+  try {
+    writeObjectiveForDevice(store, deviceId, entry);
+  } catch (error) {
+    checkTakeoverAfterThrow(store, deviceId, takeover, entry);
+    throw error;
+  }
+  takeover?.commit();
 };
 
 // Emit a topic-gated debug breadcrumb for a refused write and return the
@@ -222,16 +260,15 @@ function writeObjective(
   // Preserve a standing rescue permission unless the caller is authoritative
   // about rescue or the new entry already sets its own.
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
-  const displacedRescue = entry.preparation === undefined
-    ? recordPreparationTakeover(deps, deviceId, prevEntry) : undefined;
-  const savedRescue = prevEntry?.rescue ?? displacedRescue;
+  const takeover = entry.preparation === undefined ? preparePreparationTakeover(deps, deviceId, prevEntry) : undefined;
+  const savedRescue = prevEntry?.rescue ?? takeover?.rescue;
   const nextEntry: DeferredObjectiveSettingsEntry = rescuePolicy === 'preserve'
     && entry.rescue === undefined
     && savedRescue !== undefined
     ? { ...entry, rescue: savedRescue }
     : entry;
 
-  writeObjectiveForDevice(deps.store, deviceId, nextEntry);
+  persistReplacement(deps.store, deviceId, nextEntry, takeover);
   notifyAndFlush(deps, { deviceId, deviceName, prevEntry, nextEntry, nowMs: deps.nowMs, previousEvaluation });
   return { persisted: true };
 }
@@ -254,20 +291,53 @@ export const clearObjectiveForDevice = (
   if (objectiveAbsenceIsTrustworthy(deps.store, deviceId)) return;
   const prevEntry = readObjectiveForDevice(deps.store, deviceId);
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
-  clearObjectiveKey(deps.store, deviceId);
+  const takeover = isUserObjective(prevEntry) ? preparePreparationTakeover(deps, deviceId, prevEntry) : undefined;
+  try {
+    clearObjectiveKey(deps.store, deviceId);
+  } catch (error) {
+    checkTakeoverAfterThrow(deps.store, deviceId, takeover, undefined);
+    throw error;
+  }
+  takeover?.commit();
   notifyAndFlush(deps, {
     deviceId, deviceName, prevEntry, nextEntry: undefined, nowMs: deps.nowMs, previousEvaluation,
   });
+};
+
+type UserObjectiveClearResult = 'cleared' | 'not_found' | 'unavailable';
+
+const clearUserObjective = (
+  deps: DeferredObjectiveDeviceWriteDeps,
+  params: Parameters<typeof clearObjectiveForDevice>[1],
+  policy: 'allow_displaced' | 'visible_only',
+): UserObjectiveClearResult => {
+  const slot = readObjectiveForDeviceState(deps.store, params.deviceId);
+  if (slot.state === 'none') return 'not_found';
+  if (slot.state === 'present' && isUserObjective(slot.entry)) {
+    clearObjectiveForDevice(deps, params);
+    return 'cleared';
+  }
+  if (slot.state === 'present' && policy === 'visible_only') return 'not_found';
+  const result = deps.clearPreparationDisplacedUser?.(params.deviceId, slot) ?? 'none';
+  if (result !== 'none') return result;
+  if (slot.state === 'present') return 'not_found';
+  clearObjectiveForDevice(deps, params);
+  return 'cleared';
 };
 
 export const clearUserObjectiveForDevice = (
   deps: DeferredObjectiveDeviceWriteDeps,
   params: Parameters<typeof clearObjectiveForDevice>[1],
 ): void => {
-  const slot = readObjectiveForDeviceState(deps.store, params.deviceId);
-  if (slot.state === 'unavailable') throw new Error('The Smart task could not be read. Try again.');
-  if (slot.state === 'present' && isUserObjective(slot.entry)) clearObjectiveForDevice(deps, params);
+  if (clearUserObjective(deps, params, 'allow_displaced') === 'unavailable') {
+    throw new Error('The Smart task could not be read. Try again.');
+  }
 };
+
+export const cancelUserObjectiveForDevice = (
+  deps: DeferredObjectiveDeviceWriteDeps,
+  params: Parameters<typeof clearObjectiveForDevice>[1],
+): UserObjectiveClearResult => clearUserObjective(deps, params, 'visible_only');
 
 /** A planned transition is conditional on the same trusted slot it was computed from. */
 type PreparationObjectiveChange = {

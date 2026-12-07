@@ -255,7 +255,7 @@ export function requireDeferredObjectiveActivePlanRecorder(
 export const buildDeferredObjectiveDeviceWriteDeps = (
   ctx: AppContext,
   nowMs: number,
-  recordPreparationTakeover?: DeferredObjectiveDeviceWriteDeps['recordPreparationTakeover'],
+  preparationWrites?: import('../../lib/objectives/deferredObjectives/objectiveWrite').PreparationObjectiveWrites,
 ): DeferredObjectiveDeviceWriteDeps => {
   const activePlanRecorder = requireDeferredObjectiveActivePlanRecorder(ctx);
   const planHistoryRecorder = requireDeferredObjectivePlanHistoryRecorder(ctx);
@@ -264,7 +264,7 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
     activePlanRecorder,
     planHistoryRecorder,
     nowMs,
-    recordPreparationTakeover,
+    ...preparationWrites,
     readCurrentTaskEvaluation: createCurrentTaskEvaluationReader({
       getDevices: () => requirePlanService(ctx).getPlanDevices(),
       getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),

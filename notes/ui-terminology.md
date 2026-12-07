@@ -3196,6 +3196,7 @@ heater shows a status line and `Night 17.0 °C → Home 21.0 °C`:
 - `Waiting for a heating plan`
 - `Starts heating now`
 - `Getting ready for Home`
+- `May not be ready for Home` when the heating plan shows a risk.
 - `Its Smart task comes first`, with **View Smart task**
 - `Its temperature override comes first`, with **Open device**
 - `Waits until PELS can check its Smart tasks`
