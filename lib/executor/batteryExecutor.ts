@@ -118,7 +118,7 @@ import {
 } from '../planContract/storageDecision';
 import { normalizeError } from '../utils/errorUtils';
 import {
-  logSetpointHeld, resolveSetpointHold, turnsTowardExport, type SetpointHold,
+  isCommandSpacingMet, logSetpointHeld, resolveExportTurnAtMs, resolveSetpointHold, type SetpointHold,
 } from './batteryCommandHold';
 import {
   afterFailedSend, hasSetpointProgress, isKeepAlive, isResendDue, nextKeepAliveAtMs, NO_FAILED_SEND, sendRetry,
@@ -194,8 +194,8 @@ type StorageCommandRecord = FailedSendRetry & SentBatterySetpoint & {
   lastCommandAtMs: number;
   /** Whether a price schedule decided it (`scheduleAuthority`): its timing is the schedule's. */
   scheduled: boolean;
-  /** Whether it started a discharge or stopped a charge, so turning back waits for `DIRECTION_DWELL_MS`. */
-  turnedTowardExport: boolean;
+  /** When the battery last turned toward export, so turning back waits for `DIRECTION_DWELL_MS`. */
+  exportTurnAtMs?: number;
   /** The decided setpoint last held back behind this one, already logged; null when none was. */
   heldSetpointW: number | null;
   phase: CommandPhase;
@@ -403,7 +403,8 @@ export class BatteryExecutor {
     device: StorageDecidedDevice, record: StorageCommandRecord, decision: SetpointDecision, control: SetpointLever,
   ): boolean {
     const nowMs = Date.now();
-    const resendDue = (): boolean => control.claimHeld && isResendDue(record, control.keepAliveFor, nowMs);
+    const resendDue = (): boolean => control.claimHeld && isResendDue(record, control.keepAliveFor, nowMs)
+      && isCommandSpacingMet(record, control.pacing, nowMs);
     if (record.setpointW === decision.setpointW) return resendDue();
     const hold = resolveSetpointHold(record, decision, control.pacing, nowMs);
     if (hold.kind === 'send') return true;
@@ -559,7 +560,7 @@ export class BatteryExecutor {
       issuedAtMs: nowMs,
       lastCommandAtMs: nowMs,
       scheduled: decision.scheduleAuthority !== undefined,
-      turnedTowardExport: unanswered !== undefined && turnsTowardExport(unanswered.setpointW, decision.setpointW),
+      exportTurnAtMs: resolveExportTurnAtMs(unanswered, decision.setpointW, nowMs),
       keepAliveDueAtMs: nextKeepAliveAtMs(keepAlive, nowMs),
       unansweredSinceMs: unanswered?.phase.kind === 'pending' && !hasSetpointProgress(unanswered, power)
         ? unanswered.unansweredSinceMs : nowMs,

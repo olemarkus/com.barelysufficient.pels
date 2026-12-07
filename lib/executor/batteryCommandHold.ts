@@ -40,8 +40,12 @@ export type SetpointInForce = {
   retryAtMs: number;
   /** Whether a price schedule decided it: its timing is the schedule's. */
   scheduled: boolean;
-  /** Whether it started a discharge or stopped a charge. */
-  turnedTowardExport: boolean;
+  /**
+   * When the battery last turned toward export (started a discharge or
+   * stopped a charge), kept through later changes on the same side; absent
+   * once a setpoint turned it back.
+   */
+  exportTurnAtMs?: number;
   /** Where its verification is: `pending` while it waits for its verdict. */
   phase: { kind: 'pending' | 'sign_check' | 'done' };
 };
@@ -55,13 +59,31 @@ const turnsTowardImport = (inForceW: number, setpointW: number): boolean => (
 );
 
 /** Whether a setpoint starts a discharge or stops a charge (PELS's sign). */
-export const turnsTowardExport = (inForceW: number, setpointW: number): boolean => (
+const turnsTowardExport = (inForceW: number, setpointW: number): boolean => (
   turnsTowardImport(setpointW, inForceW)
 );
 
 const heldUntil = (reason: SetpointHoldReason, dueAtMs: number, nowMs: number): SetpointHold | undefined => (
   nowMs < dueAtMs ? { kind: 'held', reason, dueAtMs } : undefined
 );
+
+/**
+ * When the battery's last turn toward export happened, after sending
+ * `setpointW` over `previous` (0 W when PELS sent nothing yet): now for a new
+ * turn, the earlier one for a change on the same side, none after turning back.
+ */
+export const resolveExportTurnAtMs = (
+  previous: Pick<SetpointInForce, 'setpointW' | 'exportTurnAtMs'> | undefined, setpointW: number, nowMs: number,
+): number | undefined => {
+  const previousW = previous?.setpointW ?? 0;
+  if (turnsTowardExport(previousW, setpointW)) return nowMs;
+  return turnsTowardImport(previousW, setpointW) ? undefined : previous?.exportTurnAtMs;
+};
+
+/** Whether the app's command spacing lets any command, a keep-alive included, go out now. */
+export const isCommandSpacingMet = (
+  inForce: Pick<SetpointInForce, 'lastCommandAtMs'>, pacing: BatteryCommandPacing, nowMs: number,
+): boolean => pacing.kind !== 'paced' || nowMs >= inForce.lastCommandAtMs + pacing.minimumIntervalMs;
 
 /** What holds any new setpoint back: the retry delay after a failed write, and the app's command spacing. */
 const resolveWriteHold = (
@@ -88,8 +110,8 @@ const resolveRaiseHold = (inForce: SetpointInForce, setpointW: number, nowMs: nu
   if (!inForce.landed) return SEND;
   return (inForce.phase.kind === 'pending'
     ? heldUntil('answer', inForce.issuedAtMs + CONTROL_COMMAND_CONFIRMATION_MS, nowMs) : undefined)
-    ?? (inForce.turnedTowardExport && turnsTowardImport(inForce.setpointW, setpointW)
-      ? heldUntil('direction_dwell', inForce.issuedAtMs + DIRECTION_DWELL_MS, nowMs) : undefined)
+    ?? (inForce.exportTurnAtMs !== undefined && turnsTowardImport(inForce.setpointW, setpointW)
+      ? heldUntil('direction_dwell', inForce.exportTurnAtMs + DIRECTION_DWELL_MS, nowMs) : undefined)
     ?? SEND;
 };
 

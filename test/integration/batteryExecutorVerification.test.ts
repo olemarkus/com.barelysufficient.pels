@@ -326,6 +326,29 @@ describe('battery storage lane', () => {
     expect(sentSetpoints(apply)).toEqual([0, -210, 0, -210]);
   });
 
+  it('keeps the dwell of a started discharge through a deeper discharge after it', async () => {
+    const { apply, send, read } = buildLane();
+    await send(0, 0);
+    read(0, 3000, 20_000);
+    expect(await send(-210, 30_000)).toBe(true);
+    read(-210, 3000, 45_000);
+    // More discharge on the same side keeps the dwell the start began.
+    expect(await send(-600, 50_000)).toBe(true);
+    read(-600, 3000, 70_000);
+    expect(await send(0, 80_000)).toBe(false);
+    expect(await send(0, 30_000 + DIRECTION_DWELL_MS)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([0, -210, -600, 0]);
+  });
+
+  it('keeps a first discharge, sent with nothing before it, for the dwell', async () => {
+    const { apply, send, read } = buildLane();
+    expect(await send(-210, 0)).toBe(true);
+    read(-210, 3000, 20_000);
+    expect(await send(0, 30_000)).toBe(false);
+    expect(await send(0, DIRECTION_DWELL_MS)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([-210, 0]);
+  });
+
   it('starts a planned charge after a hold or a discharge it did not just turn to', async () => {
     const { apply, send, read } = buildLane();
     await send(0, 0);
@@ -368,6 +391,16 @@ describe('battery storage lane', () => {
     expect(await send(-1600, 3_000)).toBe(false);
     expect(await send(-1600, 5_000)).toBe(true);
     expect(sentSetpoints(apply)).toEqual([-1000, -1600]);
+  });
+
+  it('spaces a keep-alive a short schedule lease makes due from the command before it', async () => {
+    const { apply, send, owned } = buildLane();
+    owned.pacing = { kind: 'paced', importRaisingIntervalMs: 30_000, minimumIntervalMs: 5_000 };
+    owned.keepAliveFor = () => ({ kind: 'resend', everyMs: 1_000 });
+    await send(-1000, 0);
+    expect(await send(-1000, 2_000)).toBe(false);
+    expect(await send(-1000, 5_000)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([-1000, -1000]);
   });
 
   it('counts a battery report received before the write promise resolves', async () => {
@@ -906,7 +939,8 @@ describe('battery storage lane: a battery that follows the meter', () => {
     // The plan resizes the discharge each reading; the mode stays the same.
     expect(lane.lane.hasDrift(setpoint(-460))).toBe(false);
     expect(lane.lane.hasDrift(setpoint(-270))).toBe(false);
-    // A setpoint in another mode is a command.
+    // A setpoint in another mode is a command, once the discharge it started held for its dwell.
+    lane.read(-300, 3700, DIRECTION_DWELL_MS);
     expect(lane.lane.hasDrift(setpoint(0))).toBe(true);
     expect(lane.apply).toHaveBeenCalledTimes(1);
   });
