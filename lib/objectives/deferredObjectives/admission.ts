@@ -120,18 +120,6 @@ const resolveDecision = (
   return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device);
 };
 
-const runOnAvailablePower = (
-  evaluation: TaskEvaluation, device: PlanInputDevice | undefined,
-): DeferredAdmissionDecision => ({
-  kind: 'planned',
-  usesAvailablePower: true,
-  budgetExempt: false,
-  engageBoost: false,
-  reservesStartupPower: false,
-  ...resolveTaskTargetFloor(evaluation),
-  ...(usesBinaryReleaseControl(device) ? { releaseIntent: 'binary_restore' as const } : {}),
-});
-
 const resolveAllocatedDecision = (
   evaluation: TaskEvaluation,
   horizonPlan: DeferredObjectiveHorizonPlan,
@@ -140,7 +128,11 @@ const resolveAllocatedDecision = (
   const releasesViaBinary = usesBinaryReleaseControl(device);
   const floor = resolveTaskTargetFloor(evaluation);
   if (horizonPlan.runsOnAvailablePower === true && !isTaskSatisfied(evaluation.completion)) {
-    return runOnAvailablePower(evaluation, device);
+    return {
+      kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false,
+      usesAvailablePower: true, ...floor,
+      ...(releasesViaBinary ? { releaseIntent: 'binary_restore' as const } : {}),
+    };
   }
   // The producer resolved the claim this hour carries (`resolveCurrentHourClaim`);
   // admission maps it 1:1 and adds only the release ROUTING, which is a
@@ -198,12 +190,6 @@ const resolveAllocatedDecision = (
 const resolveDecisionWithAvailablePower = (
   evaluation: TaskEvaluation, device: PlanInputDevice | undefined,
 ): DeferredAdmissionDecision => {
-  if (evaluation.targetControl.kind === 'departure_power') {
-    if (device?.chargeTargetHold.kind === 'awaiting_level') {
-      return { kind: 'hold_charge_target', hold: device.chargeTargetHold, budgetExempt: false };
-    }
-    return runOnAvailablePower(evaluation, device);
-  }
   const decision: DeferredAdmissionDecision = evaluation.targetControl.kind === 'battery_hold'
     ? { kind: 'hold_charge_target', hold: evaluation.targetControl.hold, budgetExempt: false }
     : resolveDecision(evaluation, device);

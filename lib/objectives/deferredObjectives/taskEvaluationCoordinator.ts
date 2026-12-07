@@ -63,7 +63,7 @@ import {
   type DeferredObjectiveDiagnosticReasonCode,
 } from './diagnosticTypes';
 import {
-  allowsDeparturePower, applySatisfiedTaskControl, buildBatteryLevelWaitDiagnostic, resolveBatteryLevelWaitReason,
+  applySatisfiedTaskControl, buildBatteryLevelWaitDiagnostic, resolveBatteryLevelWaitReason,
   buildDiagnosticBase, buildWaitingForPlanDiagnostic,
   buildKnownEnergyFields,
   mergeProgressFields,
@@ -451,10 +451,7 @@ const buildDeferredObjectiveDiagnostic = (
     // A satisfied task governs its device until the deadline, but the task is
     // price-dependent: with price optimization off it governs nothing, exactly as
     // an unmet task goes inactive below. It still reports its satisfaction.
-    return applySatisfiedTaskControl(
-      satisfied, objective, snapshot.priceOptimizationEnabled, nowMs,
-      allowsDeparturePower(task.device, readers.evSmartTaskSettings(deviceId)),
-    );
+    return applySatisfiedTaskControl(satisfied, objective, snapshot.priceOptimizationEnabled, nowMs);
   }
 
   // A task the observer accepted near its target is satisfied: it keeps the hours

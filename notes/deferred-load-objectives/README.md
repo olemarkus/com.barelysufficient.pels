@@ -1047,14 +1047,6 @@ What happens after the deadline depends on the per-device Power-limit control se
   clock's `handleDeferredDeadlineReached` (`setup/appInit/deferredObjectiveLifecycle.ts`) converges
   the fallback and disarms the task.
 
-### Power for scheduled preheating
-
-A managed charger can opt in to available power during the final hour of a completed
-battery-level task. The car runs its own preheating schedule. A known car charge limit above
-its current battery level keeps the charger paused. When the car does not report its charge
-limit, the owner sets it in the car. Unknown battery level holds, household limits and the
-home battery discharge pause still apply.
-
 ### The car's own charge limit
 
 An EV task whose car's configured charge limit sits below its target plans to that limit

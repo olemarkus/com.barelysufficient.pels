@@ -16,9 +16,6 @@ const row = document.querySelector<HTMLElement>('#device-detail-ev-smart-task-se
 type CapacityField = HTMLElement & { value: string };
 const capacity = document.querySelector<CapacityField>('#device-detail-ev-usable-battery');
 const pause = document.querySelector<HTMLElement & { selected: boolean }>('#device-detail-ev-pause-on-discharge');
-const departurePower = document.querySelector<HTMLElement & { selected: boolean }>(
-  '#device-detail-ev-departure-power',
-);
 const serialize = createSerializedAsyncRunner();
 let renderedDeviceId: string | null = null;
 let renderGeneration = 0;
@@ -68,7 +65,6 @@ export const loadEvSmartTaskSettings = (): Promise<void> => {
 const applyValues = (settings: EvSmartTaskSettings | undefined): void => {
   if (capacity) capacity.value = settings?.usableBatteryKWh?.toString() ?? '';
   if (pause) pause.selected = settings?.pauseOnBatteryDischarge === true;
-  if (departurePower) departurePower.selected = settings?.departurePower === true;
 };
 
 export const renderEvSmartTaskSettings = async (device: SettingsUiDeviceView | null): Promise<void> => {
@@ -171,7 +167,4 @@ export const initEvSmartTaskSettings = (deps: { getCurrentDetailDeviceId: () => 
   };
   capacity?.addEventListener('change', () => save('usableBatteryKWh', () => parseCapacity(capacity.value)));
   pause?.addEventListener('change', () => save('pauseOnBatteryDischarge', () => pause.selected ? true : undefined));
-  departurePower?.addEventListener('change', () => save(
-    'departurePower', () => departurePower.selected ? true : undefined,
-  ));
 };
