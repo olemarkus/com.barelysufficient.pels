@@ -57,6 +57,13 @@ describe('surplus tracking ceiling — keep path', () => {
     expect(resolveSteppedKeepDesiredStepId(capped)).toBe('medium');
   });
 
+  it('enforces the named maximum when another rung has equal planning power', () => {
+    const profile = { steps: [{ id: 'a', planningPowerW: 1000 }, { id: 'b', planningPowerW: 1000 }] };
+    const capped = keepDevice({ steppedLoadProfile: profile, maximumStepId: 'a',
+      selectedStepId: 'b', desiredStepId: 'b', reportedStepId: 'b' });
+    expect(resolveSteppedKeepDesiredStepId(capped)).toBe('a');
+  });
+
   it('is a no-op for a device with no allocation', () => {
     expect(resolveSteppedKeepDesiredStepId(keepDevice())).toBe('max');
   });

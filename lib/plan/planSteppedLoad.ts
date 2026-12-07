@@ -359,7 +359,10 @@ export const resolveSteppedKeepDesiredStepIdFor = (
   );
   const profile = getSteppedLoadProfileForDevice(device);
   if (!profile || plannedState !== 'keep') return ordinary;
-  return clampToSurplusCeiling(profile, ordinary, device.maximumStepId);
+  if (ordinary === undefined || device.maximumStepId === undefined) return ordinary;
+  return clampStepToMaximum(
+    { steppedLoadProfile: profile, maximumStepId: device.maximumStepId }, getSteppedLoadStep(profile, ordinary),
+  )?.id ?? ordinary;
 };
 
 /** The highest rung admission may offer, without narrowing the observed ladder. */
@@ -374,7 +377,7 @@ export const clampStepToMaximum = (
   step: SteppedLoadStep | null,
 ): SteppedLoadStep | null => {
   const maximum = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
-  return step && maximum && step.planningPowerW > maximum.planningPowerW ? maximum : step;
+  return step && maximum && isSteppedLoadStepBelow(device, maximum.id, step.id) ? maximum : step;
 };
 
 export const resolveMaximumStepKw = (device: StepCapableDevice & { maximumStepId?: string }): number | undefined => {

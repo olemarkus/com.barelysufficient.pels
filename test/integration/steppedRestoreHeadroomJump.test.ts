@@ -57,6 +57,16 @@ describe('running stepped loads jump on the full room, and later devices on the 
     expect(isSteppedRestoreCandidate(runningDevice({ maximumStepId: '2' }))).toBe(true);
   });
 
+  it('rejects a later equal-power rung above the named maximum', () => {
+    const profile = { steps: [
+      { id: '1', planningPowerW: 1000 }, { id: 'a', planningPowerW: 2000 }, { id: 'b', planningPowerW: 2000 },
+    ] };
+    const dev = runningDevice({ steppedLoadProfile: profile, maximumStepId: 'a' });
+    const cycle = cycleFor(dev, 12);
+    restore(cycle, dev, 12);
+    expect(cycle.deviceMap.get(dev.id)?.desiredStepId).toBe('a');
+  });
+
   it('does not jump past a hard maximum even with ample headroom', () => {
     const dev = runningDevice({ maximumStepId: '3' });
     const cycle = cycleFor(dev, 12);

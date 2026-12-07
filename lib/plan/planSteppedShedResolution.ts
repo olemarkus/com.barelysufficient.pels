@@ -4,6 +4,7 @@ import type { SteppedLoadStep } from '../../packages/contracts/src/types';
 import { isSteppedRecoveryLimited } from './planShedRecovery';
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import {
+  clampStepToMaximum,
   getSteppedLoadShedTargetStep,
   isSteppedLoadDevice,
   resolveSteppedLoadPlanningKw,
@@ -12,7 +13,6 @@ import {
   getSteppedLoadLowestActiveStep,
   getSteppedLoadLowestStep,
   getSteppedLoadOffStep,
-  getSteppedLoadStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 
 /**
@@ -117,8 +117,7 @@ export function resolveSteppedShedTargetStep(
     return getSteppedLoadLowestActiveStep(device.steppedLoadProfile);
   }
   const target = getSteppedLoadShedTargetStep(device, shedAction, resolveSteppedShedCurrentDesiredStepId(device));
-  const maximum = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
-  return target && maximum && target.planningPowerW > maximum.planningPowerW ? maximum : target;
+  return clampStepToMaximum(device, target);
 }
 
 function resolveSteppedShedCurrentDesiredStepId(dev: PlanInputDevice): string | undefined {
