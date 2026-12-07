@@ -299,7 +299,7 @@ describe('price-aware mode preparation', () => {
     const hours = [{ startsAtMs: atHour(2), endsAtMs: atHour(3), plannedKWh: 1, plannedAdmissionPowerKw: 4 }];
     const latest: DeferredObjectiveActivePlanRevisionV1 = {
       revision: 1, revisedAtMs: nowMs, computedFromPricesUpTo: atHour(8.5), reason: 'flow_card',
-      hours, energyNeededKWh: 6, planStatus: 'on_track', devicePriority: 2,
+      hours, energyNeededKWh: 6, planStatus: 'on_track',
     };
     const reports = buildDeferredObjectiveTaskResults({
       ...input, activePlans: { version: 2, plansByDeviceId: {
