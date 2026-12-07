@@ -95,9 +95,6 @@ const LUNA2000_BINDING: HomeBatteryActionBinding = {
   resolveTarget: (device) => ({
     kind: 'resolved', target: { appUri: `homey:app:${HUAWEI_APP_ID}`, deviceId: device.id },
   }),
-  resolveLegacyTarget: (device) => ({
-    kind: 'resolved', target: { appUri: `homey:app:${HUAWEI_APP_ID}`, deviceId: device.id },
-  }),
   handBack: (target) => [{ deviceId: target.deviceId, actionId: 'luna2000_stop_force_charge_discharge', args: {} }],
   resolve: resolveLuna2000,
 };

@@ -297,12 +297,10 @@ const buildSettingsUiDeviceList = (
 function readUiBatteryState(host: PelsHost, device: Pick<DecoratedDeviceSnapshot, 'id'>): SettingsUiBatteryState {
   const owner = host.batteryControl;
   if (!owner) throw appNotReadyError('Battery control');
-  const batteryRecovery = owner.readLegacyRecovery(device.id);
   return {
     batteryControl: owner.readControlCapability(device.id),
     batteryTakenOver: owner.wasTakenOver(device.id),
     batteryUsesHomeyApiKey: owner.usesHomeyApiKey(device.id),
-    ...(batteryRecovery ? { batteryRecovery } : {}),
   };
 }
 

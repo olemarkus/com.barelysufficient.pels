@@ -1,20 +1,18 @@
-// The settings UI's key removal: a battery PELS drives with the owner's Homey
-// API key is handed back before the key goes, and a refusal keeps the key and
-// says why.
-import {
-  HOMEY_API_KEY_HOLDS_BATTERY_MESSAGE, HOMEY_API_KEY_CLAIMS_UNREADABLE_MESSAGE, chargingControlRoutes,
-} from '../../setup/api/chargingControlRoutes';
+// The settings UI's key removal: PELS stops driving every battery that runs on
+// the owner's Homey API key before the key goes, and an unreadable claim list
+// keeps the key and says why.
+import { HOMEY_API_KEY_CLAIMS_UNREADABLE_MESSAGE, chargingControlRoutes } from '../../setup/api/chargingControlRoutes';
 import type { ApiContext } from '../../setup/api/defineRoutes';
 
-const buildHomey = (removal: 'removed' | 'battery_held' | 'claim_records_unreadable') => {
+const buildHomey = (removal: 'removed' | 'claim_records_unreadable') => {
   const order: string[] = [];
   const access = {
     remove: vi.fn(() => { order.push('key_removed'); }),
     status: vi.fn(() => ({ configured: false, state: 'not_configured' as const })),
   };
   const batteryControl = {
-    handBackBeforeHomeyApiKeyRemoval: vi.fn(async (removeKey: () => void) => {
-      order.push('hand_back');
+    stopBeforeHomeyApiKeyRemoval: vi.fn(async (removeKey: () => void) => {
+      order.push('stop');
       if (removal === 'removed') removeKey();
       return removal;
     }),
@@ -25,17 +23,17 @@ const buildHomey = (removal: 'removed' | 'battery_held' | 'claim_records_unreada
 };
 
 describe('ui_charging_access_remove', () => {
-  it('removes the key only after the batteries PELS drives with it are handed back', async () => {
+  it('removes the key only after PELS stopped driving the batteries that run on it', async () => {
     const { homey, access, order } = buildHomey('removed');
 
     await expect(chargingControlRoutes.ui_charging_access_remove({ homey }))
       .resolves.toEqual({ configured: false, state: 'not_configured' });
 
-    expect(order).toEqual(['hand_back', 'key_removed']);
+    expect(order).toEqual(['stop', 'key_removed']);
     expect(access.remove).toHaveBeenCalledTimes(1);
   });
 
-  it('reports an unreadable battery check separately from a battery still held', async () => {
+  it('keeps the key and says why when the battery claims cannot be read', async () => {
     const { homey, access } = buildHomey('claim_records_unreadable');
 
     await expect(chargingControlRoutes.ui_charging_access_remove({ homey }))
@@ -44,14 +42,6 @@ describe('ui_charging_access_remove', () => {
     expect(access.remove).not.toHaveBeenCalled();
   });
 
-  it('keeps the key and says why while a battery is still held', async () => {
-    const { homey, access } = buildHomey('battery_held');
-
-    await expect(chargingControlRoutes.ui_charging_access_remove({ homey }))
-      .rejects.toThrow(HOMEY_API_KEY_HOLDS_BATTERY_MESSAGE);
-
-    expect(access.remove).not.toHaveBeenCalled();
-  });
 });
 
 describe('Deye discharge hold access', () => {

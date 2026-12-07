@@ -74,9 +74,6 @@ const ZENDURE_LOCAL_BINDING: HomeBatteryActionBinding = {
   resolveTarget: (device) => ({
     kind: 'resolved', target: { appUri: `homey:app:${ZENDURE_LOCAL_APP_ID}`, deviceId: device.id },
   }),
-  resolveLegacyTarget: (device) => ({
-    kind: 'resolved', target: { appUri: `homey:app:${ZENDURE_LOCAL_APP_ID}`, deviceId: device.id },
-  }),
   handBack: (target) => [setPower(target.deviceId, 0)],
   resolve: (device) => ({ kind: 'resolved', actions: zendureActions(device.id) }),
 };

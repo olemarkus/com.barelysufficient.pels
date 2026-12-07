@@ -17,7 +17,7 @@ export const BATTERY_RELEASE_RETRY_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000
 
 /**
  * Why the owner hands a battery back: a plan decision, or one of its own
- * (`homey_api_key_removed`: before the key its hand-back runs on goes;
+ * (`homey_api_key_removed`: before the key it runs on goes;
  * `setpoint_failed_after_claim`: the claim was accepted and its first setpoint failed).
  */
 export type ReleaseReason = StorageReleaseReason
@@ -28,19 +28,17 @@ export type RetryableReleaseFailure =
   | { kind: 'unobserved' }
   | { kind: 'claim_contested' }
   | { kind: 'not_requested' }
-  | { kind: 'legacy_target_unavailable'; reasonCode: string }
   | { kind: 'write_failed'; error: unknown };
 
 /**
  * A record still owed a hand-back: due for an attempt, or stopped by a terminal
- * failure or an owner decision. `awaitingReport`: the hand-back was written to a battery that
+ * failure. `awaitingReport`: the hand-back was written to a battery that
  * confirms it only by reporting the restored mode, and the attempt is due if
  * that report has not come by `nextAttemptAtMs`.
  */
 export type PendingHandBack =
   | { state: 'due'; reason: ReleaseReason; failures: number; nextAttemptAtMs: number; awaitingReport: boolean }
-  | { state: 'terminal'; reason: ReleaseReason; failure: TerminalReleaseFailure }
-  | { state: 'awaiting_owner'; reason: ReleaseReason };
+  | { state: 'terminal'; reason: ReleaseReason; failure: TerminalReleaseFailure };
 
 export class PendingHandBacks {
   private readonly entries = new Map<string, PendingHandBack>();
@@ -78,10 +76,6 @@ export class PendingHandBacks {
     return pending !== undefined && (pending.state !== 'due' || pending.nextAttemptAtMs > nowMs);
   }
 
-  awaitOwner(deviceId: string, reason: ReleaseReason): void {
-    this.entries.set(deviceId, { state: 'awaiting_owner', reason });
-  }
-
   scheduleRetry(deviceId: string, reason: ReleaseReason, failure: RetryableReleaseFailure): void {
     const previous = this.entries.get(deviceId);
     const failures = (previous?.state === 'due' ? previous.failures : 0) + 1;
@@ -101,7 +95,6 @@ export class PendingHandBacks {
       terminal: false,
       nextAttemptAtMs,
       ...(failure.kind === 'write_failed' ? { err: normalizeError(failure.error) } : {}),
-      ...(failure.kind === 'legacy_target_unavailable' ? { reasonCode: failure.reasonCode } : {}),
     });
   }
 

@@ -115,9 +115,6 @@ const MARSTEK_BINDING: HomeBatteryActionBinding = {
   resolveTarget: (device) => ({
     kind: 'resolved', target: { appUri: `homey:app:${MARSTEK_CONNECTOR_APP_ID}`, deviceId: device.id },
   }),
-  resolveLegacyTarget: (device) => ({
-    kind: 'resolved', target: { appUri: `homey:app:${MARSTEK_CONNECTOR_APP_ID}`, deviceId: device.id },
-  }),
   handBack: (target) => [{ deviceId: target.deviceId, actionId: 'marstek_auto_mode', args: {} }],
   resolve: (device) => ({ kind: 'resolved', actions: marstekActions(device.id) }),
 };

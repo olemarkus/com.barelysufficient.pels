@@ -4,7 +4,6 @@ import { formatDisplayDeviceName } from '../../../../shared-domain/src/displayDe
 import { BATTERY_CONTROL_SWITCH_LABEL } from '../../../../shared-domain/src/batteryControlCopy.ts';
 import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { setBatteryApiKeyDevice } from './batteryApiKey.tsx';
-import { renderBatteryRecovery } from './batteryRecovery.tsx';
 import { getHomeIdForUiDevice } from '../homeScopeMembership.ts';
 import { isPriceOnlyDevice } from '../operatingMode.ts';
 import { readSetupLimitsInForce } from '../setupPathFacts.ts';
@@ -77,7 +76,6 @@ export const renderDeviceDetailBattery = (device: SettingsUiDeviceDetailItem | n
   syncDrivableRows(drivable, priceOnly);
   // Its own gate: only a battery PELS drives through its app's actions offers the key.
   setBatteryApiKeyDevice(device);
-  renderBatteryRecovery(device);
   if (!device || !isHomeBattery) return;
   const managed = resolveManagedState(device.id);
   const notice = document.getElementById('device-detail-battery-takeover-notice');

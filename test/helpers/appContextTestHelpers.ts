@@ -527,9 +527,8 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       isStoredEnergyExportUnsupported: vi.fn(() => false),
       readDelivery: vi.fn(() => ({ kind: 'following' as const })),
       usesHomeyApiKey: vi.fn(() => false),
-      readLegacyRecovery: vi.fn(() => undefined),
-      resolveLegacyRecovery: vi.fn(async () => undefined),
-      handBackBeforeHomeyApiKeyRemoval: vi.fn(async (removeKey: () => void) => { removeKey(); return 'removed' as const; }),
+      dropClaim: vi.fn(async () => undefined),
+      stopBeforeHomeyApiKeyRemoval: vi.fn(async (removeKey: () => void) => { removeKey(); return 'removed' as const; }),
     },
     priceCoordinator: partialDouble<PriceCoordinator>({
       // The reader every combined-prices consumer takes from the coordinator,

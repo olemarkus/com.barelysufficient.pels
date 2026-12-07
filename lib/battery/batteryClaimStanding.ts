@@ -40,7 +40,7 @@ export const isDrivableBattery = (battery: BatteryControlRead): battery is Driva
 
 /** Whether PELS drives the battery through its app's actions, on the owner's Homey API key, usable or not. */
 export const runsOnHomeyApiKey = (battery: BatteryControlRead): boolean => (
-  battery.kind === 'app_actions' || battery.kind === 'hand_back_only' || battery.kind === 'homey_api_key_missing'
+  battery.kind === 'app_actions' || battery.kind === 'homey_api_key_missing'
 );
 
 /** A battery's usable control, as the owner reports it to settings and Flow cards. */
@@ -215,9 +215,10 @@ export const resolveTerminalFailure = (
   record: BatteryClaimRecord,
   battery: Exclude<BatteryControlRead, { kind: 'unobserved' }>,
 ): TerminalReleaseFailure | undefined => {
-  // Its command actions are gone, its hand-back actions are not.
-  if (battery.kind === 'hand_back_only') return record.kind !== 'claim_capability' ? undefined : 'capability_mismatch';
-  if (battery.kind === 'app_actions' && record.kind !== 'claim_capability') return undefined;
+  // A hand-back runs on its own cards: one whose commands cannot run may still take it.
+  if ((battery.kind === 'app_actions' || battery.kind === 'observe_only') && record.kind === 'app_actions') {
+    return undefined;
+  }
   if (!isDrivableBattery(battery)) return battery.kind;
   if (!isRecordOfBinding(record, battery)) return 'capability_mismatch';
   if (battery.kind === 'app_actions' || record.kind !== 'claim_capability') return undefined;
@@ -353,12 +354,11 @@ export class ClaimWriteLog {
   }
 }
 
-export const toReleaseCommand = (deviceId: string, record: BatteryClaimRecord): StorageReleaseCommand => {
+export const toReleaseCommand = (
+  deviceId: string, record: Exclude<BatteryClaimRecord, { kind: 'legacy_app_actions' }>,
+): StorageReleaseCommand => {
   if (record.kind === 'claim_capability') {
     return { kind: 'storage_release', deviceId, handBack: 'claim_capability', restoreClaimValue: record.previousValue };
-  }
-  if (record.kind === 'legacy_app_actions') {
-    return { kind: 'storage_release', deviceId, handBack: 'legacy_app_actions' };
   }
   return { kind: 'storage_release', deviceId, handBack: 'app_actions', target: record.target };
 };

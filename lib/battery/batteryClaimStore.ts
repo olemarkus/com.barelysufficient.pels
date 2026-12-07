@@ -35,8 +35,9 @@
  * A battery driven through its app's actions has no claim capability and no
  * value to restore: its record names the app and exact controlled device,
  * and when PELS took control. Boot recovery uses that durable identity, never
- * a newly paired companion. Older records lacking identity are retained as
- * legacy claims and handed back through their adapter's upgrade policy.
+ * a newly paired companion. An older record lacking that identity still
+ * reads (`legacy_app_actions`), but names nothing to write through: PELS
+ * only drops it, writing nothing (`lib/battery/batteryStop.ts`).
  */
 import { getLogger } from '../logging/logger';
 import { describeHandBack, toClaimRecord, type ClaimToRecord } from './batteryClaimStanding';

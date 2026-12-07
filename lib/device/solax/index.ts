@@ -135,7 +135,6 @@ const SOLAX_BINDING: HomeBatteryActionBinding = {
   resolve: resolveSolax,
   resolveTarget: resolveSolaxTarget,
   // No release before this binding wrote a claim without a target.
-  resolveLegacyTarget: resolveSolaxTarget,
   handBack: handBackSteps,
 };
 
