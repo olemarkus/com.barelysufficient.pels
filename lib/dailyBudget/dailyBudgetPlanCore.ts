@@ -1,4 +1,4 @@
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import type { DailyCapacityCeiling } from './dailyBudgetCapacity';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import {
   NEW_PLAN_BLEND_WEIGHT,
@@ -63,7 +63,7 @@ export function buildPlan(
   observedStats: ObservedHourlyStats,
   previous: StoredPlan | null,
   priceData: PriceData,
-  planningCeiling: PowerLimitCeiling | null,
+  planningCeiling: DailyCapacityCeiling,
 ): BuildPlanResult {
   const bounds = resolvePlanBounds(context, previous);
   const currentBucketIndex = planCurrentIndex(context);

@@ -32,6 +32,7 @@ import { getApiReadModel, getHomeyTimezone } from './homey.ts';
 import { classifyHardCapConfigurationRead } from './hardCapConfigurationRead.ts';
 import { classifyCapacityPeak } from './capacityPeakRead.ts';
 import { classifyCapacityScalarsRead } from './capacityScalarsRead.ts';
+import { classifyCapacityTariffStatus } from './capacityTariffRead.ts';
 import { areMeterAreasInUse, getHomeScope } from './homeScope.ts';
 import { readUsagePower } from './usagePowerRead.ts';
 import { renderPhasePeaks } from './phasePeaksCard.ts';
@@ -138,6 +139,7 @@ const getPowerReadModel = async (): Promise<SettingsUiPowerPayload> => {
       phaseLoad: classifyPhaseLoad(payload.phaseLoad),
       capacityPeak: classifyCapacityPeak(payload.capacityPeak),
       capacityScalars: classifyCapacityScalarsRead(payload.capacityScalars),
+      capacityTariff: classifyCapacityTariffStatus(payload.capacityTariff),
       hardCapConfiguration: classifyHardCapConfigurationRead(payload.hardCapConfiguration),
     };
   }

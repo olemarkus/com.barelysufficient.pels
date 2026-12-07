@@ -1,4 +1,4 @@
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import type { DailyCapacityCeiling } from './dailyBudgetCapacity';
 import { computePlanDeviation, type DayContext } from './dailyBudgetState';
 import type { ExistingPlanState } from './dailyBudgetManagerTypes';
 import { getProfileBlendConfidence } from './dailyBudgetMath';
@@ -71,9 +71,10 @@ export function resolveExistingPlanState(
 }
 
 // One string per planning ceiling, compared to notice that it moved.
-export const describePlanningCeiling = (ceiling: PowerLimitCeiling | null): string => (
-  ceiling === null ? 'none' : `${ceiling.limit}:${ceiling.kw}`
-);
+export function describePlanningCeiling(ceiling: DailyCapacityCeiling): string {
+  if (Array.isArray(ceiling)) return ceiling.map((entry) => `${entry.limit}:${entry.kw}`).join('|');
+  return ceiling === null ? 'none' : `${ceiling.limit}:${ceiling.kw}`;
+}
 
 // Whether the ceiling of this update differs from the one the plan was built on;
 // `null` (no plan built yet) is no move.
@@ -95,6 +96,8 @@ export function shouldRebuildDailyBudgetPlan(params: {
   pricesChanged?: boolean;
   /** The planning ceiling that caps the hours differs from the last build's. */
   planningCeilingChanged: boolean;
+  /** A dated tariff changes the physically available future allocation, even while frozen. */
+  refreshFrozenCapacity?: boolean;
 }): boolean {
   const {
     context,
@@ -108,9 +111,10 @@ export function shouldRebuildDailyBudgetPlan(params: {
     lastPlanRebuildMs,
     pricesChanged,
     planningCeilingChanged,
+    refreshFrozenCapacity,
   } = params;
   if (!enabled) return false;
-  if (frozen && !recomputeFrozenPlan) return false;
+  if (frozen && !recomputeFrozenPlan && !refreshFrozenCapacity) return false;
   const currentBucketStartUtcMs = context.bucketStartUtcMs[context.currentBucketIndex];
   const usageDeltaKWh = typeof lastUsedNowKWh === 'number'
     ? Math.abs(context.budgetControlUsedNowKWh - lastUsedNowKWh)
@@ -122,6 +126,7 @@ export function shouldRebuildDailyBudgetPlan(params: {
     || Boolean(forcePlanRebuild)
     || Boolean(pricesChanged)
     || planningCeilingChanged
+    || Boolean(refreshFrozenCapacity)
     || usageChanged
     || lastPlanBucketStartUtcMs !== currentBucketStartUtcMs
     || context.nowMs - lastPlanRebuildMs >= PLAN_REBUILD_INTERVAL_MS
@@ -133,7 +138,7 @@ export function logDailyBudgetPlanDebug(params: {
   snapshot: DailyBudgetDayPayload;
   priceData: PriceData;
   priceOptimizationEnabled: boolean;
-  planningCeiling: PowerLimitCeiling | null;
+  planningCeiling: DailyCapacityCeiling;
   settings: DailyBudgetSettings;
   state: DailyBudgetState;
   defaultProfile: number[];

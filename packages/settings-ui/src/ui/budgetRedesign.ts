@@ -1,6 +1,11 @@
 import './materialWeb.ts';
 import type { DailyBudgetUiPayload } from '../../../contracts/src/dailyBudgetTypes.ts';
 import type { PowerLimitCeiling } from '../../../contracts/src/capacitySettings.ts';
+import {
+  CAPACITY_TARIFF_STATUS_CHANGED, getShownCapacityTariffStatus, isCapacityTariffStatusFresh,
+} from './capacityTariffControls.ts';
+import { resolveBudgetDayHours } from './budgetLimitSummary.ts';
+import { getHomeyTimezone } from './homey.ts';
 import { readPowerLimitFormSettings, readPowerLimitFormView } from './powerLimitControls.ts';
 import { planningPowerCeiling } from '../../../shared-domain/src/settings/powerLimits.ts';
 import { type CostDisplay } from './dailyBudgetCost.ts';
@@ -154,6 +159,24 @@ const resolveFormPlanningCeiling = (): PowerLimitCeiling | null => {
   return settings === null ? null : planningPowerCeiling(settings);
 };
 
+const resolveAdjustLimits = (): Pick<
+  BudgetAdjustData, 'powerLimitForm' | 'planningCeiling' | 'scheduledDailyCeiling' | 'dayHours'
+> => {
+  const form = readPowerLimitFormView();
+  const tariff = getShownCapacityTariffStatus();
+  const tariffActive = tariff?.kind === 'goteborg' && form?.capacityEnabled === true;
+  const selectedDay = resolveViewPayload(latestRenderState.payload, latestRenderState.view);
+  const tariffReadFresh = isCapacityTariffStatusFresh();
+  return {
+    powerLimitForm: tariffActive ? { ...form, limitKw: tariffReadFresh ? tariff.currentLimitKw : null } : form,
+    planningCeiling: tariffActive ? null : resolveFormPlanningCeiling(),
+    dayHours: resolveBudgetDayHours(latestRenderState.view, Date.now(), getHomeyTimezone()),
+    ...(tariffActive && {
+      scheduledDailyCeiling: tariffReadFresh ? selectedDay?.state.allocationPressure?.powerLimitCeiling ?? null : null,
+    }),
+  };
+};
+
 const resolveAdjustData = (): BudgetAdjustData => {
   const view = getBudgetAdjustView();
   const { costDisplay } = latestRenderState;
@@ -180,8 +203,7 @@ const resolveAdjustData = (): BudgetAdjustData => {
     busy: view.busy,
     // The Limits form's current values, saved or not: the card shows them value
     // by value, and the recommended maximum needs all of them valid.
-    powerLimitForm: readPowerLimitFormView(),
-    planningCeiling: resolveFormPlanningCeiling(),
+    ...resolveAdjustLimits(),
   };
 };
 
@@ -289,6 +311,9 @@ export const doRender = () => {
 };
 
 setBudgetAdjustRenderer(() => doRender());
+document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, () => {
+  if (currentBudgetLocalView === 'adjust') doRender();
+});
 // Weather-insight data lands asynchronously (budget-tab fetch, settings.set
 // round-trips); re-render the Budget surface whenever the controller updates.
 setWeatherInsightRenderer(() => doRender());

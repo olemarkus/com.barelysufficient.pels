@@ -317,6 +317,7 @@ const buildSettings = (params: {
 
 type PreviewContext = {
   getOperatingMode?: TaskEvaluationSource['getOperatingMode'];
+  getGrossBackgroundKwh?: TaskEvaluationSource['getGrossBackgroundKwh'];
   nowMs?: number;
   buildPriceHorizon?: TaskEvaluationSource['buildPriceHorizon'];
   evSmartTaskSettings?: TaskEvaluationSource['evSmartTaskSettings'];
@@ -336,7 +337,7 @@ type PreviewContext = {
   // grid import limit off unless a case says otherwise.
   capacitySettings: Pick<PowerLimitSettings, 'limitKw' | 'marginKw'>
     & Partial<Pick<ScheduledPowerLimits,
-      'capacityEnabled' | 'gridImportLimitKw' | 'periodMinutes' | 'monthPeak' | 'monthlyCapacityChoice'>>;
+      'capacityEnabled' | 'gridImportLimitKw' | 'periodMinutes' | 'monthPeak' | 'monthlyCapacityChoice' | 'tariffSchedule'>>;
   // No solar production unless a case says otherwise.
   hasSolarProduction?: boolean;
   // Optional override for the price-RATE label fed into the preview. Defaults
@@ -363,6 +364,7 @@ const runPreview = (params: {
   const devices = params.ctx.devices ?? (params.ctx.device ? [params.ctx.device] : []);
   const source: TaskEvaluationSource = {
     getOperatingMode: params.ctx.getOperatingMode,
+    getGrossBackgroundKwh: params.ctx.getGrossBackgroundKwh ?? (() => undefined),
     prefersContinuousCharging: () => false,
     evSmartTaskSettings: params.ctx.evSmartTaskSettings ?? (() => undefined),
     getChargingPhaseEnvelopes: () => new Map(),
@@ -433,6 +435,7 @@ describe('previewDeferredObjectivePlan', () => {
       capacitySettings: { limitKw: 0.1, marginKw: 0, gridImportLimitKw: 0.1 },
     };
     const getOperatingMode = vi.fn(() => ({ mode: 'price_only' as const, generation: 1 }));
+    const getGrossBackgroundKwh = vi.fn(() => 3);
     const prices = priceHorizonBuilderFor(ctx.dailyBudgetSnapshot);
     const requestedBases: string[] = [];
     const buildPriceHorizon: TaskEvaluationSource['buildPriceHorizon'] = (startMs, endMs, basis) => {
@@ -441,9 +444,14 @@ describe('previewDeferredObjectivePlan', () => {
     };
     const metered = runPreview({ deviceId: device.id, candidate, ctx });
     const price = runPreview({ deviceId: device.id, candidate, ctx: {
-      ...ctx, getOperatingMode, buildPriceHorizon,
+      ...ctx, getOperatingMode, buildPriceHorizon, getGrossBackgroundKwh,
+      capacitySettings: {
+        ...ctx.capacitySettings,
+        tariffSchedule: { fingerprint: 'ignored-tariff', at: () => 0.1, transitions: () => [] },
+      },
     } });
     expect(getOperatingMode).toHaveBeenCalledTimes(1);
+    expect(getGrossBackgroundKwh).not.toHaveBeenCalled();
     expect(new Set(requestedBases)).toEqual(new Set(['import']));
     expect(metered.scheduledHours).toEqual([]);
     expect(price.scheduledHours.length).toBeGreaterThan(0);
@@ -1127,6 +1135,61 @@ describe('previewDeferredObjectivePlan', () => {
     expect(estimate.energyEstimateKWh).toBeCloseTo(8, 3);
     expect(estimate.projectedFinishAtMs).not.toBeNull();
   });
+
+  it.each([
+    { daytimeBackground: 3, deadline: Date.UTC(2026, 0, 2, 5), expectsDaytime: false, expectsEnergy: true },
+    { daytimeBackground: 0, deadline: Date.UTC(2026, 0, 2, 5), expectsDaytime: true, expectsEnergy: true },
+    { daytimeBackground: 3, deadline: Date.UTC(2026, 0, 1, 18, 30), expectsDaytime: false, expectsEnergy: false },
+  ])('plans floor heating with Daily budget off, daytime background $daytimeBackground, deadline $deadline',
+    ({ daytimeBackground, deadline, expectsDaytime, expectsEnergy }) => {
+      const transition = Date.UTC(2026, 0, 1, 19); // 20:00 local standard time
+      const priceSnapshot = buildSnapshot({ prices: Array.from({ length: 24 }, (_, hour) => (
+        hour >= 17 && hour < 19 ? 1 : 5
+      )) });
+      const dailyBudgetSnapshot = {
+        ...priceSnapshot,
+        days: Object.fromEntries(Object.entries(priceSnapshot.days).map(([key, day]) => [
+          key, { ...day, budget: { ...day.budget, enabled: false } },
+        ])),
+      };
+      const getGrossBackgroundKwh = (hour: number) => hour >= 17 && hour < 19 ? daytimeBackground : 0;
+      const capacitySettings = {
+        limitKw: 9, marginKw: 0, tariffSchedule: {
+          at: (atMs: number) => atMs < transition ? 3 : 9,
+          transitions: (start: number, end: number) => transition > start && transition < end ? [transition] : [],
+          fingerprint: 'synthetic-static-3-9',
+        },
+      };
+      const device = buildTemperatureDevice();
+      const candidate = temperatureCandidate({ deadlineAtMs: deadline });
+      const powerTracker = buildTemperaturePowerTracker();
+      const estimate = runPreview({
+        deviceId: device.id, candidate, ctx: {
+          device, capacitySettings, powerTracker, getGrossBackgroundKwh, dailyBudgetSnapshot,
+          priceOptimizationEnabled: true,
+        },
+      });
+      const scheduled = hoursWithPlannedEnergy(estimate.scheduledHours);
+      expect(scheduled.some((hour) => hour.startsAtMs < transition)).toBe(expectsDaytime);
+      expect(scheduled.length > 0).toBe(expectsEnergy);
+      expect(scheduled.every((hour) => hour.endsAtMs <= deadline)).toBe(true);
+
+      const diagnostics = buildDeferredObjectiveDiagnostics({
+        hasObservedTask: () => false, hasSolarProduction: false, nowMs: NOW_MS, timeZone: 'UTC',
+        devices: [device], settings: buildSettings({ deviceId: device.id, candidate }),
+        powerTracker, dailyBudgetSnapshot, priceOptimizationEnabled: true,
+        powerLimits: previewPowerLimits(capacitySettings),
+        tariffBackground: {
+          timeZone: 'UTC', grossKwhByHour: Array.from({ length: 24 }, (_, hour) => getGrossBackgroundKwh(hour)),
+        },
+      });
+      const { recorder } = buildRecorder();
+      recorder.observe(diagnostics, NOW_MS);
+      const committed = recorder.getActivePlansSnapshot().plansByDeviceId[device.id]?.latest?.hours ?? [];
+      expect(hoursWithPlannedEnergy(committed).map(({ startsAtMs, endsAtMs, plannedKWh }) => (
+        { startsAtMs, endsAtMs, plannedKWh }
+      ))).toEqual(scheduled.map(({ startsAtMs, endsAtMs, plannedKWh }) => ({ startsAtMs, endsAtMs, plannedKWh })));
+    });
 
   it('tags unavailable as needs_observation when the device has no learned profile yet', () => {
     const ctx: PreviewContext = {

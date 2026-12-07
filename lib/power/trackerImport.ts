@@ -1,6 +1,7 @@
 import { accrueCapacityQuarter, type CapacityQuarterTracking } from './capacityQuarterTracking';
 import { IMPORT_GAP_MIN_MS, resolveGapImport, resolveNextImportCounter } from './importCounter';
 import { calculateEnergyAcrossBoundaries } from './trackerEnergy';
+import { truncateToUtcHour } from '../utils/hourBuckets';
 import type { ImportCounterAnchor, RecordPowerSampleParams } from './trackerTypes';
 
 const HOUR_MS = 3_600_000;
@@ -48,11 +49,22 @@ export function accrueSampleImport(
   const heldFromMs = recovered?.coveredUntilMs ?? previousTs;
   const recoveredW = recovered === null ? 0 : (recovered.energyKWh * 1000) / ((heldFromMs - previousTs) / HOUR_MS);
 
+  const scheduledBudget = params.hourBudgetKWhAt;
+  const currentHour = truncateToUtcHour(nowMs);
+  // Closed hours already recorded the target live control knew at the time.
+  // A calendar refresh may revise a historical version; do not rewrite that history.
+  const hourBudgetKWhAt = scheduledBudget === undefined ? undefined : (hourStartMs: number) => (
+    hourStartMs < currentHour
+      ? state.hourlyBudgets?.[new Date(hourStartMs).toISOString()] ?? scheduledBudget(hourStartMs)
+      : scheduledBudget(hourStartMs)
+  );
   calculateEnergyAcrossBoundaries({
     startTs: previousTs, endTs: heldFromMs, powerW: recoveredW, buckets, budgets, budgetKWh,
+    hourBudgetKWhAt,
   });
   calculateEnergyAcrossBoundaries({
     startTs: heldFromMs, endTs: nowMs, powerW: heldPowerW, buckets, budgets, budgetKWh,
+    hourBudgetKWhAt,
   });
   let importKWh = 0;
   for (const kWh of buckets.values()) importKWh += kWh;

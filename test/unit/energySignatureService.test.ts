@@ -1,5 +1,6 @@
 import type { Logger as PinoLogger } from 'pino';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
+import { configuredCeilingRead } from '../helpers/configuredCeilingRead';
 import type {
   EnergySignatureFit,
   MetDaySummary,
@@ -39,7 +40,7 @@ const buildDeps = () => {
     deps: {
       getNowMs: () => NOW_MS,
       getTimeZone: () => OSLO,
-      getPowerLimitSettings: () => capacityOnlyPowerLimits(10),
+      getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(10)),
       logger: logger as unknown as PinoLogger,
     },
   };

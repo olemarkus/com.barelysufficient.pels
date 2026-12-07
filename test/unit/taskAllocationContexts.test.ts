@@ -5,6 +5,9 @@ import {
   withTaskAllocationContexts, type OrderedDeferredObjective,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { resolveObjectiveProgressDirectionRead, type ObjectiveDeviceInput } from '../../lib/objectives/types';
+import { matchesTaskCapacityContext } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
+import { reviewedContextSignature } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
+import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';
 
 // The previous full-prefix serialization is deliberately independent of the
@@ -79,4 +82,24 @@ it('preserves every persisted prefix byte for randomized task and revision sets'
       expect(task.planningContextSignature).toBe(oldPlanningContext(prefix, plans));
     });
   }
+});
+
+it('serializes tariff and operating mode context together without losing escaping or legacy compatibility', () => {
+  const plans: DeferredObjectiveActivePlansV2 = { version: 2, plansByDeviceId: {} };
+  const ordered: OrderedDeferredObjective[] = [{
+    deviceId: 'heater"\\line', priority: 1, reservationEligible: true, higherRankedDeviceIds: [],
+    objective: { enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1, deadlineAtMs: 1_800_000_000_000 },
+  }];
+  const ordinary = capacityOnlyPowerLimits(9);
+  const tariff = {
+    ...ordinary, tariffSchedule: { at: () => 3, transitions: () => [], fingerprint: 'tariff"\\calendar' },
+  };
+  const contextual = withTaskAllocationContexts(ordered, plans, 1, 'price"', tariff)[0];
+  if (!contextual) throw new Error('Expected task context');
+  expect(JSON.parse(contextual.planningContextSignature)[0]).toBe(contextual.rosterSignature);
+  expect(matchesTaskCapacityContext(contextual.planningContextSignature, tariff)).toBe(true);
+  expect(matchesTaskCapacityContext(reviewedContextSignature(contextual.planningContextSignature), tariff)).toBe(true);
+  expect(matchesTaskCapacityContext(contextual.planningContextSignature, ordinary)).toBe(false);
+  expect(matchesTaskCapacityContext(oldPlanningContext(ordered, plans), ordinary)).toBe(true);
+  expect(matchesTaskCapacityContext(oldPlanningContext(ordered, plans), tariff)).toBe(false);
 });

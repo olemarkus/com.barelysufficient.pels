@@ -1751,6 +1751,43 @@ describe('daily budget exceeded state', () => {
     expect(manager.exportState().lastPlanBucketStartUtcMs).toBe(dayStart + hour);
   });
 
+  it.each([false, true])('reallocates frozen future hours after tariff refresh (restart: %s)', (restart) => {
+    let manager = buildManager();
+    const dateKey = '2024-01-15';
+    const dayStart = getDateKeyStartMs(dateKey, TZ);
+    const hour = 3_600_000;
+    const settings = buildSettings({ dailyBudgetKWh: 70 });
+    const tracker = { buckets: { [new Date(dayStart).toISOString()]: 5 } };
+    const params = {
+      nowMs: dayStart + hour + 10 * 60_000,
+      timeZone: TZ, settings, powerTracker: tracker, priceOptimizationEnabled: false,
+      tariffSelected: true,
+      planningCeiling: { limit: 'capacity' as const, kw: 9 },
+    };
+    const initial = manager.update(params).snapshot;
+    expect(initial.buckets.plannedKWh.slice(2).some((kWh) => kWh > 1)).toBe(true);
+    // Force budget deviation without waiting for a new hour; this freezes the existing allocations.
+    const frozen = manager.update({
+      ...params,
+      powerTracker: { buckets: { [new Date(dayStart).toISOString()]: 12 } },
+    }).snapshot;
+    expect(frozen.state.frozen).toBe(true);
+    if (restart) {
+      const saved = manager.exportState();
+      manager = buildManager();
+      manager.loadState(saved);
+    }
+
+    const changed = manager.update({
+      ...params,
+      powerTracker: { buckets: { [new Date(dayStart).toISOString()]: 12 } },
+      planningCeiling: { limit: 'capacity', kw: 1 },
+    }).snapshot;
+    expect(changed.state.frozen).toBe(true);
+    expect(changed.buckets.plannedKWh.slice(0, 2)).toEqual(frozen.buckets.plannedKWh.slice(0, 2));
+    expect(changed.buckets.plannedKWh.slice(2).every((kWh) => kWh <= 1 + 1e-6)).toBe(true);
+  });
+
   it('recomputes future buckets from a frozen plan while keeping the current bucket locked', () => {
     const manager = buildManager();
     const settings = buildSettings({ dailyBudgetKWh: 12 });

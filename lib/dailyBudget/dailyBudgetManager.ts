@@ -1,4 +1,4 @@
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import { ceilingForBucket, readDayCapacity, type DailyCapacityCeiling } from './dailyBudgetCapacity';
 import type { PowerTrackerState } from '../power/tracker';
 import { buildDefaultProfile, buildPlan } from './dailyBudgetMath';
 import { buildSnapshotAndLogDebug } from './dailyBudgetManagerSnapshot';
@@ -78,6 +78,7 @@ export class DailyBudgetManager {
    * built. In memory only: a restart rebuilds the plan anyway.
    */
   private lastPlanCeilingMark: string | null = null;
+  private lastPlanWasTariff = false;
   /** The planning ceiling of the latest update: an input of tomorrow's preview. */
   private planningCeilingMark = '';
   private confidenceCache: ConfidenceCache = createConfidenceCache();
@@ -85,6 +86,8 @@ export class DailyBudgetManager {
   private closedDaysHistoryMark = '';
   /** Bumped whenever the learned model behind the adjacent-day views changes. */
   private learnedModelRevision = 0;
+  /** Tariff background refreshes on first use and each local day while budget enforcement is off. */
+  private tariffBackgroundActive = false;
 
   constructor(private deps: DailyBudgetManagerDeps) { }
 
@@ -127,7 +130,6 @@ export class DailyBudgetManager {
       combinedPrices = null,
       priceOptimizationEnabled,
       planningCeiling,
-      refreshObservedStats = true,
       refreshConfidence = false,
       includeConfidenceBootstrapDebug = false,
       recomputeFrozenPlan = false,
@@ -141,7 +143,7 @@ export class DailyBudgetManager {
     const profileResult = ensureDailyBudgetProfile(this.state, DEFAULT_PROFILE);
     if (profileResult.changed) this.markDirty('manual');
     this.state = profileResult.state;
-    if (refreshObservedStats) this.maybeUpdateObservedStats(powerTracker, timeZone, context.nowMs);
+    this.refreshObservedBackground(context, params);
     this.closeDayBudget(context);
     this.handleRollover(context, settings, powerTracker);
     const enabled = isDailyBudgetEnabled(settings);
@@ -284,6 +286,8 @@ export class DailyBudgetManager {
   ): PlanResult {
     const { settings } = params;
     const priceSignature = computeAdjacentDaysSeedSignature(context.dateKey, params.combinedPrices ?? null);
+    const ceilingMoved = hasPlanningCeilingMoved(this.lastPlanCeilingMark, this.planningCeilingMark);
+    const refreshFrozenCapacity = this.shouldRefreshFrozenCapacity(context, params, planState, ceilingMoved);
     const shouldRebuildPlan = shouldRebuildDailyBudgetPlan({
       context,
       enabled,
@@ -295,11 +299,15 @@ export class DailyBudgetManager {
       lastUsedNowKWh: this.state.lastUsedNowKWh,
       lastPlanRebuildMs: this.lastPlanRebuildMs,
       pricesChanged: this.lastPlanPriceSignature !== null && priceSignature !== this.lastPlanPriceSignature,
-      planningCeilingChanged: hasPlanningCeilingMoved(this.lastPlanCeilingMark, this.planningCeilingMark),
+      planningCeilingChanged: ceilingMoved,
+      refreshFrozenCapacity,
     });
 
     if (enabled && shouldRebuildPlan) {
-      const rebuilt = this.rebuildPlan(context, settings, planState.existingPlan, priceData, params.planningCeiling);
+      const rebuilt = this.rebuildPlan(
+        context, settings, planState.existingPlan, priceData, params.planningCeiling, refreshFrozenCapacity,
+      );
+      this.lastPlanWasTariff = params.tariffSelected === true;
       this.lastPlanPriceSignature = priceSignature;
       this.lastPlanCeilingMark = this.planningCeilingMark;
       return { ...rebuilt, priceData };
@@ -318,12 +326,29 @@ export class DailyBudgetManager {
     };
   }
 
+  private shouldRefreshFrozenCapacity(
+    context: DayContext,
+    params: DailyBudgetUpdateParams,
+    planState: ExistingPlanState,
+    ceilingMoved: boolean,
+  ): boolean {
+    if (!this.state.frozen || (!params.tariffSelected && !this.lastPlanWasTariff)) return false;
+    if (ceilingMoved) return true;
+    // On restart a frozen plan may predate the restored calendar. Do not
+    // carry a future allocation that no longer fits, even without a prior mark.
+    return this.lastPlanCeilingMark === null && Boolean(planState.existingPlan?.some((kWh, index) => (
+      index > context.currentBucketIndex
+      && kWh > (ceilingForBucket(params.planningCeiling, index)?.kw ?? Number.POSITIVE_INFINITY) + 1e-6
+    )));
+  }
+
   private rebuildPlan(
     context: DayContext,
     settings: DailyBudgetSettings,
     existingPlan: number[] | null,
     priceData: PriceData,
-    planningCeiling: PowerLimitCeiling | null,
+    planningCeiling: DailyCapacityCeiling,
+    lockFrozenCurrent: boolean,
   ): BuildPlanResult {
     const plan = buildPlan(
       context,
@@ -331,7 +356,13 @@ export class DailyBudgetManager {
       getEffectiveProfileData(this.state, settings, DEFAULT_PROFILE),
       resolveObservedHourlyStats(this.state),
       // The stored split, gross line and build hour belong to the plan only while it fits this day.
-      existingPlan ? { ...this.state, plannedKWh: existingPlan } : null,
+      existingPlan ? {
+        ...this.state,
+        plannedKWh: existingPlan,
+        lastPlanBucketStartUtcMs: lockFrozenCurrent
+          ? context.bucketStartUtcMs[context.currentBucketIndex]
+          : this.state.lastPlanBucketStartUtcMs,
+      } : null,
       priceData,
       planningCeiling,
     );
@@ -367,10 +398,20 @@ export class DailyBudgetManager {
     return result;
   }
 
+  private refreshObservedBackground(context: DayContext, params: DailyBudgetUpdateParams): void {
+    const tariffBackgroundActive = params.tariffSelected === true && !params.settings.enabled;
+    const refreshTariffBackground = tariffBackgroundActive
+      && (!this.tariffBackgroundActive || this.state.dateKey !== context.dateKey);
+    this.tariffBackgroundActive = tariffBackgroundActive;
+    if (params.refreshObservedStats !== false || refreshTariffBackground) {
+      this.maybeUpdateObservedStats(params.powerTracker, context.timeZone, context.nowMs, refreshTariffBackground);
+    }
+  }
+
   private maybeUpdateObservedStats(
-    powerTracker: PowerTrackerState, timeZone: string, nowMs: number,
+    powerTracker: PowerTrackerState, timeZone: string, nowMs: number, forceRefresh: boolean,
   ): void {
-    const result = ensureObservedHourlyStats({ state: this.state, powerTracker, timeZone, nowMs });
+    const result = ensureObservedHourlyStats({ state: this.state, powerTracker, timeZone, nowMs }, forceRefresh);
     if (result.changed) {
       this.state = result.nextState;
       this.learnedModelRevision += 1;
@@ -441,7 +482,9 @@ export class DailyBudgetManager {
       priceShapingEnabled: settings.priceShapingEnabled,
       profileSampleCount: profile.sampleCount,
       profileBreakdown: profile.breakdown,
-      planningCeiling: inputs.planningCeilingAt ? inputs.planningCeilingAt(dayStartUtcMs) : inputs.planningCeiling,
+      planningCeiling: inputs.planningCeilingAt
+        ? readDayCapacity(buildPreviewDayContext(dayStartUtcMs, timeZone), inputs.planningCeilingAt)
+        : inputs.planningCeiling,
     });
   }
 
@@ -454,12 +497,13 @@ export class DailyBudgetManager {
     const profileResult = ensureDailyBudgetProfile(this.state, DEFAULT_PROFILE);
     if (profileResult.changed) this.markDirty('manual');
     this.state = profileResult.state;
+    const day = buildPreviewDayContext(dayStartUtcMs, timeZone);
     return buildDailyBudgetPreview(
       this.state,
       settings,
-      buildPreviewDayContext(dayStartUtcMs, timeZone),
+      day,
       { ...inputs, planningCeiling: inputs.planningCeilingAt
-        ? inputs.planningCeilingAt(dayStartUtcMs) : inputs.planningCeiling },
+        ? readDayCapacity(day, inputs.planningCeilingAt) : inputs.planningCeiling },
       DEFAULT_PROFILE,
     );
   }
@@ -481,7 +525,12 @@ export class DailyBudgetManager {
       snapshot: preview.snapshot,
       priceData: preview.priceData,
       priceOptimizationEnabled: inputs.priceOptimizationEnabled,
-      planningCeiling: inputs.planningCeiling,
+      planningCeiling: inputs.planningCeilingAt
+        ? readDayCapacity(
+          buildPreviewDayContext(Date.parse(preview.snapshot.dayStartUtc), preview.snapshot.timeZone),
+          inputs.planningCeilingAt,
+        )
+        : inputs.planningCeiling,
       settings,
       state: this.state,
       defaultProfile: DEFAULT_PROFILE,

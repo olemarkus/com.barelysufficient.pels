@@ -8,6 +8,8 @@ import type {
 /** Resolved household horizon supplied by planInput; battery owns its economic decision. */
 export type ContinuousBatteryEnergyHorizon = BatteryEnergyHorizon & {
   periods: readonly [BatteryEnergyPeriod, ...BatteryEnergyPeriod[]];
+  /** Stable tariff capacity identity; changes invalidate economic memos exactly. */
+  capacityScheduleFingerprint?: string;
 };
 
 export type ContinuousBatteryExportPricing = 'complete' | 'incomplete' | 'unpriced_solar';

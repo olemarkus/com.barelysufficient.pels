@@ -13,6 +13,7 @@
 import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import type { AppContext } from '../../lib/app/appContext';
+import { readScheduledPowerLimits } from './scheduledPowerLimits';
 
 /**
  * Inject the forecast surplus as the planning-price input. The price coordinator,
@@ -28,7 +29,7 @@ export function wireBudgetPrice(
   if (!priceCoordinator || !dailyBudgetService) return;
   priceCoordinator.setBudgetPriceInputs({
     // Read per apply so a runtime power-limit change is reflected, not frozen at boot.
-    getPowerLimitSettings: () => ctx.getCapacityScalars('planning'),
+    getPowerLimitSettings: () => readScheduledPowerLimits(ctx, Date.now()),
     getSurplusKwh: (hourStartMs) => {
       const pvKwh = getForecastKwh(hourStartMs);
       const hourOfDay = getZonedParts(new Date(hourStartMs), ctx.getTimeZone()).hour;

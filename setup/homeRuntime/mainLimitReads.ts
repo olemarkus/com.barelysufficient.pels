@@ -13,8 +13,11 @@ import type { DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBud
  * selected meter reports.
  */
 export const readMainHeldPowerLimits = (
-  ctx: Pick<AppContext, 'getCapacityScalars' | 'getCurrentMonthCapacityPeak'>,
-): HeldPowerLimitSettings => resolveHeldPowerLimits(ctx.getCapacityScalars('live'), ctx.getCurrentMonthCapacityPeak());
+  ctx: Pick<AppContext, 'getCapacityScalars' | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'>,
+): HeldPowerLimitSettings => resolveHeldPowerLimits(
+  ctx.getCapacityScalars('live'), ctx.getCurrentMonthCapacityPeak(),
+  ctx.capacitySettingsStore.tariffSchedule(ctx.getCapacityScalars()),
+);
 
 export const readMainFuse = (ctx: Pick<AppContext, 'capacitySettingsStore'>): MainFuse => (
   ctx.capacitySettingsStore.mainFuse()

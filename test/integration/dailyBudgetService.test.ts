@@ -771,6 +771,104 @@ describe('DailyBudgetService', () => {
     return updateSpy.mock.calls[0]?.[0].planningCeiling;
   };
 
+  it('learns physical background while Daily budget is disabled without inventing a zero forecast', () => {
+    const daytime = '2025-03-14T17:00:00.000Z';
+    const nighttime = '2025-03-14T22:00:00.000Z';
+    const service = new DailyBudgetService({
+      structuredLog: testLogger,
+      dailyBudgetStateStore: { read: () => null, write: vi.fn() },
+      getTimeZone: () => 'UTC',
+      getPowerTracker: () => ({
+        buckets: { [daytime]: 5, [nighttime]: 1 },
+        controlledBuckets: { [daytime]: 2, [nighttime]: 1 },
+        uncontrolledBuckets: { [daytime]: 3, [nighttime]: 0 },
+      }),
+      getPriceOptimizationEnabled: () => false,
+      getCapacitySettings: () => capacityOnlyPowerLimits(9, 0),
+      combinedPricesReader: { readStore: () => null },
+      dailyBudgetSettingsStore: nullSettingsStore,
+    });
+    service.updateState({ nowMs: NOW_MS });
+    expect(service.getSnapshot()?.days['2025-03-15']?.budget.enabled).toBe(false);
+    expect(service.getGrossBackgroundKwh(17)).toBe(3);
+    expect(service.getGrossBackgroundKwh(22)).toBeUndefined();
+    expect(service.getGrossBackgroundKwh(23)).toBeUndefined();
+  });
+
+  it.each([true, false])('refreshes disabled-budget background at rollover only with tariff=%s', (selected) => {
+    const first = '2025-03-14T17:00:00.000Z';
+    const second = '2025-03-15T17:00:00.000Z';
+    let tracker: PowerTrackerState = {
+      buckets: { [first]: 5 },
+      controlledBuckets: { [first]: 2 },
+      uncontrolledBuckets: { [first]: 3 },
+    };
+    const service = new DailyBudgetService({
+      structuredLog: testLogger,
+      dailyBudgetStateStore: { read: () => null, write: vi.fn() },
+      getTimeZone: () => 'UTC',
+      getPowerTracker: () => tracker,
+      getPriceOptimizationEnabled: () => false,
+      getCapacitySettings: () => ({
+        ...capacityOnlyPowerLimits(9, 0),
+        ...(selected ? { tariffSchedule: { fingerprint: 'fixture', at: () => 3, transitions: () => [] } } : {}),
+      }),
+      combinedPricesReader: { readStore: () => null },
+      dailyBudgetSettingsStore: nullSettingsStore,
+    });
+    service.updateState({ nowMs: NOW_MS });
+    expect(service.getGrossBackgroundKwh(17)).toBe(3);
+    tracker = {
+      buckets: { [first]: 5, [second]: 9 },
+      controlledBuckets: { [first]: 2, [second]: 2 },
+      uncontrolledBuckets: { [first]: 3, [second]: 7 },
+    };
+    service.updateState({ nowMs: NOW_MS + 24 * 3_600_000 });
+    expect(service.getGrossBackgroundKwh(17)).toBe(selected ? 5 : 3);
+    expect(service.getSnapshot()?.days['2025-03-16']?.budget.enabled).toBe(false);
+  });
+
+  it('reallocates tomorrow using refreshed future ceilings without changing the daily allowance', () => {
+    const midnight = Date.parse('2025-03-15T23:00:00Z');
+    const transition = midnight + 12 * 3_600_000;
+    let overnightKw = 9;
+    const service = new DailyBudgetService({
+      structuredLog: testLogger,
+      dailyBudgetStateStore: { read: () => null, write: vi.fn() },
+      getTimeZone: () => TZ,
+      getPowerTracker: () => ({ buckets: {} }),
+      getPriceOptimizationEnabled: () => false,
+      getCapacitySettings: () => ({
+        ...capacityOnlyPowerLimits(9, 0),
+        tariffSchedule: {
+          fingerprint: String(overnightKw),
+          at: (atMs) => atMs >= midnight && atMs < transition ? overnightKw : 3,
+          transitions: (startMs, endMs) => [midnight, transition].filter((ms) => ms > startMs && ms < endMs),
+        },
+      }),
+      combinedPricesReader: { readStore: () => null },
+      dailyBudgetSettingsStore: {
+        read: () => ({
+          enabled: true, dailyBudgetKWh: 100, priceShapingEnabled: false,
+          controlledUsageWeight: 0, priceShapingFlexShare: 0,
+        }),
+        write: vi.fn(),
+      },
+    });
+    service.loadSettings();
+    service.updateState({ nowMs: NOW_MS });
+    const before = service.getSnapshot()?.days['2025-03-16'];
+    expect(before?.state.allocationPressure?.powerLimitCeiling?.maxFittingDailyBudgetKWh).toBe(144);
+    expect(before?.buckets.plannedKWh.reduce((sum, kWh) => sum + kWh, 0)).toBeCloseTo(100);
+    overnightKw = 4;
+    service.updateState({ nowMs: NOW_MS + 1000 });
+    const after = service.getSnapshot()?.days['2025-03-16'];
+    expect(after?.budget.dailyBudgetKWh).toBe(100);
+    expect(after?.state.allocationPressure?.powerLimitCeiling?.maxFittingDailyBudgetKWh).toBe(84);
+    expect(after?.buckets.plannedKWh.reduce((sum, kWh) => sum + kWh, 0)).toBeCloseTo(84);
+    expect(after?.buckets.plannedKWh.slice(12).every((kWh) => kWh <= 3 + 1e-6)).toBe(true);
+  });
+
   it('uses usable hourly capacity when updating daily budget plans', () => {
     expect(planningCeilingForUpdate(capacityOnlyPowerLimits(5, 1))).toEqual({ limit: 'capacity', kw: 4 });
   });

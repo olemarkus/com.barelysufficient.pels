@@ -213,6 +213,43 @@ describe('planning price periods are reused until an input changes', () => {
       expect(builds.count()).toBe(3);
     });
 
+    it('reuses a known tariff transition but rebuilds after a future tariff target changes', () => {
+      const service = createService();
+      const builds = countBuilds(service);
+      const transition = NOW_MS + HOUR_MS;
+      let overnightKw = 9;
+      service.setBudgetPriceInputs({
+        getPowerLimitSettings: () => ({
+          ...capacityOnlyPowerLimits(9, 0.5),
+          tariffSchedule: {
+            at: (ms) => ms < transition ? 3 : overnightKw,
+            fingerprint: `tariff-${overnightKw}`,
+          },
+        }),
+        getSurplusKwh: () => 3,
+      });
+      mockHomeyInstance.settings.set(EXPORT_SPOT_FACTOR, 0);
+      mockHomeyInstance.settings.set(EXPORT_FIXED, 5);
+      const importPrices = horizonPrices(service);
+      const importRevision = service.getNativeTaskPriceRevision('import');
+      mockHomeyInstance.settings.set(EXPORT_PRICE_ENABLED, true);
+      const initial = horizonPrices(service);
+      expect(initial).toEqual([5, ...importPrices.slice(1).map((price) => expect.closeTo(price * (2 / 3) + 5 / 3))]);
+      const planningRevision = service.getNativeTaskPriceRevision('planning');
+      expect(builds.count()).toBe(2);
+
+      vi.setSystemTime(transition);
+      expect(horizonPrices(service)).toEqual(initial);
+      expect(service.getNativeTaskPriceRevision('planning')).toBe(planningRevision);
+      expect(builds.count()).toBe(2);
+
+      overnightKw = 6;
+      expect(horizonPrices(service)).toEqual([5, ...importPrices.slice(1).map((price) => (price + 5) / 2)]);
+      expect(service.getNativeTaskPriceRevision('planning')).not.toBe(planningRevision);
+      expect(service.getNativeTaskPriceRevision('import')).toBe(importRevision);
+      expect(builds.count()).toBe(3);
+    });
+
     it('serves a Norway setting that has no settings handler', () => {
       const service = createService();
       const builds = countBuilds(service);

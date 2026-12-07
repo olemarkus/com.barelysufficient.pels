@@ -9,6 +9,7 @@ export const calculateEnergyAcrossBoundaries = (params: {
   buckets: Map<string, number>;
   budgets: Map<string, number>;
   budgetKWh: number | null;
+  hourBudgetKWhAt?: (hourStartMs: number) => number;
 }) => {
   const { startTs, endTs, powerW, buckets, budgets, budgetKWh } = params;
   let currentTs = startTs;
@@ -23,7 +24,7 @@ export const calculateEnergyAcrossBoundaries = (params: {
 
     buckets.set(bucketKey, (buckets.get(bucketKey) || 0) + energyKWh);
     if (budgetKWh !== null) {
-      budgets.set(bucketKey, budgetKWh);
+      budgets.set(bucketKey, params.hourBudgetKWhAt?.(hourStart) ?? budgetKWh);
     }
 
     remainingMs -= segmentMs;

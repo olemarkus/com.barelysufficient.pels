@@ -27,6 +27,7 @@ import {
 import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { PriceHorizonEntry } from '../../packages/planner-types/src/priceHorizon';
+import type { ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import {
@@ -64,6 +65,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   const turns = new TaskPlanningTurns();
   const lane: TaskEvaluationLane = { kind: 'scheduled', turns };
   const powerTracker: PowerTrackerState = {};
+  let powerLimits: ScheduledPowerLimits = capacityOnlyPowerLimits(20);
   let priceReads = 0;
   let priceOptimizationEnabled = true;
   let readPrices = (_startMs: number, _endMs: number): PriceHorizonEntry[] => prices();
@@ -83,7 +85,10 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     return {
       nowMs, timeZone: 'UTC', priceBasis: 'planning', devices, settings, allocationRoster: roster.read(nowMs),
       powerTracker, dailyBudgetSnapshot: null, activePlans: recorder.getActivePlansSnapshot(),
-      priceOptimizationEnabled, powerLimits: capacityOnlyPowerLimits(20), hasSolarProduction: false,
+      priceOptimizationEnabled, powerLimits, hasSolarProduction: false,
+      ...(powerLimits.tariffSchedule ? {
+        tariffBackground: { timeZone: 'UTC', grossKwhByHour: Array.from({ length: 24 }, () => 0) },
+      } : {}),
     };
   };
   const evaluate = (nowMs: number, evaluationLane: TaskEvaluationLane = lane): TaskEvaluationReport[] => (
@@ -97,6 +102,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   return {
     devices, settings, recorder, evaluate, tick, powerTracker,
     priceReadCount: () => priceReads,
+    setPowerLimits: (limits: ScheduledPowerLimits) => { powerLimits = limits; },
     setPriceRead: (read: typeof readPrices) => { readPrices = read; },
     setPriceEnabled: (enabled: boolean) => { priceOptimizationEnabled = enabled; },
     setEnergyIdleRead: (read: typeof readEnergyIdle) => { readEnergyIdle = read; },
@@ -110,6 +116,50 @@ const freshIds = (reports: readonly TaskEvaluationReport[]): string[] => reports
 
 describe('bounded smart-task planning turns', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('keeps a known tariff transition stable and revokes stale bookings when future capacity changes', () => {
+    const home = createHarness(1);
+    const transition = Date.UTC(2026, 0, 14, 18);
+    const recovered = Date.UTC(2026, 0, 14, 20);
+    home.setPowerLimits({
+      ...capacityOnlyPowerLimits(9),
+      tariffSchedule: {
+        at: (atMs) => atMs < transition ? 3 : 9,
+        transitions: (start, end) => transition > start && transition < end ? [transition] : [],
+        fingerprint: 'original-tariff',
+      },
+    });
+    expect(freshIds(home.tick(START_MS))).toEqual(['load-1']);
+    const original = home.recorder.getActivePlan('load-1')?.latest;
+    expect(original?.hours.some((hour) => hour.startsAtMs === transition && hour.plannedKWh > 0)).toBe(true);
+
+    // The new target is already represented in the commitment; crossing it
+    // isn't a policy revision and grants no extra allocation turn.
+    expect(freshIds(home.tick(transition))).toEqual([]);
+    expect(home.recorder.getActivePlan('load-1')?.latest?.allocationContextSignature)
+      .toBe(original?.allocationContextSignature);
+
+    home.setPowerLimits({
+      ...capacityOnlyPowerLimits(9),
+      tariffSchedule: {
+        at: (atMs) => {
+          if (atMs < transition) return 3;
+          return atMs < recovered ? 0 : 9;
+        },
+        transitions: (start, end) => [transition, recovered].filter((atMs) => atMs > start && atMs < end),
+        fingerprint: 'refreshed-tariff',
+      },
+    });
+    const afterRefresh = transition + 30_000;
+    const waiting = home.evaluate(afterRefresh, SERVING_LANE)[0];
+    expect(waiting?.diagnostic.reasonCode).toBe('objective_waiting_for_plan');
+    expect(freshIds(home.tick(afterRefresh))).toEqual(['load-1']);
+    const replanned = home.recorder.getActivePlan('load-1')?.latest;
+    expect(replanned?.allocationContextSignature).not.toBe(original?.allocationContextSignature);
+    const future = replanned?.hours.filter((hour) => hour.endsAtMs > afterRefresh && hour.plannedKWh > 0);
+    expect(future?.length).toBeGreaterThan(0);
+    expect(future?.every((hour) => hour.startsAtMs >= recovered)).toBe(true);
+  });
 
   it('retries a failed idle reopening on the next planning turn', () => {
     const home = createHarness(1);

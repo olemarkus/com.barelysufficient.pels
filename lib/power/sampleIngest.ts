@@ -1,4 +1,5 @@
 import { getDebugEmitter } from '../logging/logger';
+import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import type { PowerTrackerState } from './tracker';
 import type { GenerationSegment, ManagedLoadDraw, RecordPowerSampleParams } from './trackerTypes';
 import type { MeterImportCounter } from '../ports/homeMeterReadings';
@@ -282,6 +283,7 @@ export async function recordPowerSampleForApp(params: {
   nowMs?: number;
   timeZone: string;
   capacitySettings: CapacitySettings;
+  tariffSchedule?: TariffCapacitySchedule;
   /** Inventory metadata joined with accepted Observer state for attribution. */
   getDeviceSurfaces: () => DeviceSurfaces[];
   /**
@@ -310,6 +312,7 @@ export async function recordPowerSampleForApp(params: {
     updateObjectiveProfiles,
   } = params;
   const hourBudgetKWh = resolveUsableCapacityKw(capacitySettings);
+  const tariffSchedule = params.tariffSchedule;
   const devices = getDeviceSurfaces();
   // Observer supplies measured readings; DeviceReads supplies class and
   // controllability metadata. `!== false` preserves the established rule that
@@ -361,6 +364,9 @@ export async function recordPowerSampleForApp(params: {
     ...(params.importCounter === undefined ? {} : { importCounter: params.importCounter }),
     nowMs,
     hourBudgetKWh,
+    hourBudgetKWhAt: tariffSchedule
+      ? (atMs) => resolveUsableCapacityKw({ ...capacitySettings, limitKw: tariffSchedule.at(atMs) })
+      : undefined,
     timeZone,
     rebuildPlanFromCache: schedulePlanRebuild,
     saveState,

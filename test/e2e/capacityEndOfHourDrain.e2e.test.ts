@@ -34,10 +34,14 @@ import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
+  CAPACITY_TARIFF,
   OPERATING_MODE_SETTING,
   OVERSHOOT_BEHAVIORS,
 } from '../../lib/utils/settingsKeys';
 import { drainUntil } from '../utils/asyncDrain';
+import { GOTEBORG_TARIFF_CATALOGUE_CACHE } from '../../packages/shared-domain/src/settings/settingsKeys';
+import { goteborgTariffFixture } from '../helpers/goteborgTariffFixture';
+import { partialDouble } from '../helpers/partialDouble';
 
 const cap = (deviceId: string, capability: string) =>
   `manager/devices/device/${deviceId}/capability/${capability}`;
@@ -285,16 +289,17 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
     }
   });
 
-  it('runs a single above-sustainable device until :50 and limits it once the drain falls below it', async () => {
-    const hourStartMs = Date.UTC(2026, 0, 15, 9, 0, 0);
+  it.each([false, true])('drains a single 8 kW device before the next hour (selected tariff: %s)', async (tariff) => {
+    // Göteborg: 06:49 local, the current 9 kW off-peak target becomes 3 kW at 07:00.
+    const hourStartMs = Date.UTC(2026, 0, 15, tariff ? 5 : 9, 0, 0);
     let nowMs = hourStartMs + 49 * MIN_MS;
     vi.setSystemTime(nowMs);
 
-    // One 8 kW on/off device, sustainable 5 kW. Burst stays high (empty bucket), so
+    // One 8 kW on/off device. Burst stays high (empty bucket), so
     // nothing limits it before the drain window. The drain opens at its 8 kW and
     // falls from there; an on/off device cannot run at part power, so it is limited
     // as soon as the drain passes below it (owner, 2026-10-25), and the next hour
-    // starts at its target.
+    // starts at its ordinary or lower tariff target.
     const device = new MockDevice('solo', 'Workshop heater', ['onoff', 'measure_power', 'meter_power'], 'socket');
     await device.setCapabilityValue('onoff', true);
     await device.setCapabilityValue('measure_power', 8000);
@@ -303,7 +308,17 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
 
     mockHomeyInstance.settings.set('power_source', 'homey_energy');
     mockHomeyInstance.settings.set('homey_energy_meter_device_id', 'meter-main');
-    mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, SUSTAINABLE_KW);
+    mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, tariff ? 9 : SUSTAINABLE_KW);
+    if (tariff) {
+      const catalogue = goteborgTariffFixture();
+      mockHomeyInstance.settings.set(CAPACITY_TARIFF, { kind: 'goteborg', productCode: 'GN10KW', chargeableLimitKw: 3 });
+      mockHomeyInstance.settings.set(GOTEBORG_TARIFF_CATALOGUE_CACHE, catalogue);
+      const originalFetch = globalThis.fetch;
+      vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => (
+        String(input) === 'https://api.goteborgenergi.cloud/gridtariff/v0/tariffs/'
+          ? Promise.resolve(partialDouble<Awaited<ReturnType<typeof fetch>>>({ ok: true, json: async () => catalogue })) : originalFetch(input, init)
+      ));
+    }
     mockHomeyInstance.settings.set(CAPACITY_MARGIN_KW, 0);
     mockHomeyInstance.settings.set(CAPACITY_DRY_RUN, false);
     mockHomeyInstance.settings.set(OPERATING_MODE_SETTING, 'Home');
@@ -339,7 +354,7 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
     expect(soloShed()).toBe(true);
 
     // The next hour starts at its target, and the device is not turned back on just
-    // to be limited again: the new hour's 5 kW does not fit 8 kW.
+    // to be limited again: the next hour's 5 or 3 kW does not fit 8 kW.
     await stepTo(hourStartMs + 60 * MIN_MS + POLL_MS);
     await flushDetached(20);
     expect(await device.getCapabilityValue('onoff')).toBe(false);

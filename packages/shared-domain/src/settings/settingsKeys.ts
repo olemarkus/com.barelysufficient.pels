@@ -23,6 +23,10 @@ export const CAPACITY_LIMIT_KW = 'capacity_limit_kw';
 export const CAPACITY_MARGIN_KW = 'capacity_margin_kw';
 export const CAPACITY_DRY_RUN = 'capacity_dry_run';
 export const CAPACITY_PERIOD_MINUTES = 'capacity_period_minutes';
+// Main home's optional time-dependent peak demand tariff.
+export const CAPACITY_TARIFF = 'capacity_tariff';
+// Runtime-owned catalogue, observed by the WebView only to refresh read models.
+export const GOTEBORG_TARIFF_CATALOGUE_CACHE = 'goteborg_tariff_catalogue_cache';
 // Whether the hard cap follows this month's highest completed quarter once it
 // is higher (15-minute period only). Home-scopable. Owner:
 // `./capacityFollowMonthPeak.ts`; read by `lib/power/capacitySettingsStore.ts`.

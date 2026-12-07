@@ -243,3 +243,45 @@ describe('a gap between two whole-home readings', () => {
     expect(peak?.kw).toBeCloseTo(0.55 + 4.333 + 0.9, 2);
   });
 });
+
+describe('scheduled hourly budget history', () => {
+  it('records each hour against its own target across a transition', async () => {
+    let state: PowerTrackerState = {};
+    const nextHour = HOUR_START + 60 * MINUTE;
+    const hourBudgetKWhAt = (atMs: number) => atMs < nextHour ? 9 : 3;
+    for (const nowMs of [nextHour - 10 * SECOND, nextHour + 10 * SECOND]) {
+      await recordPowerSample({
+        state,
+        nowMs,
+        currentPowerW: 1000,
+        timeZone: 'Europe/Stockholm',
+        managedDraw: { totalW: 0, loadKey: 0 },
+        generationSegments: [],
+        hourBudgetKWh: hourBudgetKWhAt(nowMs),
+        hourBudgetKWhAt,
+        rebuildPlanFromCache: async () => undefined,
+        saveState: (next) => { state = next; },
+      });
+    }
+    expect(state.hourlyBudgets).toMatchObject({ [HOUR_KEY]: 9, [NEXT_HOUR_KEY]: 3 });
+  });
+  it('does not rewrite a previously recorded hour when the tariff calendar refreshes', async () => {
+    let state: PowerTrackerState = {};
+    const nextHour = HOUR_START + 60 * MINUTE;
+    for (const [nowMs, target] of [[nextHour - 10 * SECOND, 3], [nextHour + 10 * SECOND, 9]] as const) {
+      await recordPowerSample({
+        state,
+        nowMs,
+        currentPowerW: 1000,
+        timeZone: 'Europe/Stockholm',
+        managedDraw: { totalW: 0, loadKey: 0 },
+        generationSegments: [],
+        hourBudgetKWh: target,
+        hourBudgetKWhAt: () => target,
+        rebuildPlanFromCache: async () => undefined,
+        saveState: (next) => { state = next; },
+      });
+    }
+    expect(state.hourlyBudgets).toMatchObject({ [HOUR_KEY]: 3, [NEXT_HOUR_KEY]: 9 });
+  });
+});

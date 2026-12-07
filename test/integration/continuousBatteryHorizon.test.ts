@@ -48,7 +48,7 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
     lines: { average: 0.2, cheapAtOrBelow: 0.1, expensiveFrom: 0.3 },
     periods: [{ startsAt: new Date(NOW).toISOString(), durationMinutes: 60, importPrice: 0.2, level: 'normal' }],
   }),
-  getPlanningCeiling: () => ({ changesAtMs: null, at: () => 5 }),
+  getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 5 }),
   taskReservations: new ObjectiveTaskReservationSource({
     getChargingPhaseEnvelopes: () => new Map(),
     getDeferredObjectiveActivePlans: () => overrides.getActiveTasks?.() ?? { version: 2, plansByDeviceId: {} },
@@ -123,6 +123,22 @@ describe('continuous battery horizon projection', () => {
     expect(result.horizon.periods[0].solarKWh).toBe(0);
     expect(result.horizon.periods[0].householdDemandKWh).toBe(0.5);
     expect(result.exportPricing).toBe('incomplete');
+  });
+
+  it('splits a price span at every tariff transition and carries the schedule fingerprint', () => {
+    const up = NOW + HOUR_MS / 4;
+    const down = NOW + 3 * HOUR_MS / 4;
+    const result = horizonSource(sources({
+      getPlanningCeiling: () => ({
+        fingerprint: 'synthetic-tariff',
+        at: (atMs) => atMs < up || atMs >= down ? 3 : 6,
+        transitions: (start, end) => [up, down].filter((atMs) => atMs > start && atMs < end),
+      }),
+    })).readHorizon('battery', config);
+    if (result.kind !== 'ready') throw new Error('Expected horizon');
+    expect(result.horizon.capacityScheduleFingerprint).toBe('synthetic-tariff');
+    expect(result.horizon.periods.map((period) => [period.startsAtMs, period.gridImportLimitKW]))
+      .toEqual([[NOW, 3], [up, 6], [down, 3]]);
   });
 
   it('fits a Smart Task booking under the held peak and returns to the configured cap at month-end', () => {
@@ -316,7 +332,7 @@ describe('continuous battery horizon projection', () => {
       getActiveTasks: () => ({
         version: 2, plansByDeviceId: { ev: task(0.25, NOW + 1.75 * HOUR_MS, NOW + 2 * HOUR_MS) },
       }),
-      getPlanningCeiling: () => ({ changesAtMs: null, at: () => 8 }),
+      getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 8 }),
       getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0.75 }),
     })).readHorizon('battery', config);
     if (result.kind !== 'ready') throw new Error('Expected horizon');

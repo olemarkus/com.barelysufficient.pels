@@ -2,6 +2,7 @@ import { getSetting, setSetting } from './homey.ts';
 import { pushSettingWriteIfChanged, settleSettingWrites } from './settingWrites.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
 import { resolveCapacityPeriodMinutes } from '../../../shared-domain/src/settings/capacityPeriod.ts';
+import { resolveCapacityTariffSelection } from '../../../shared-domain/src/settings/capacityTariff.ts';
 import { resolvePowerLimitSettings } from '../../../shared-domain/src/settings/powerLimits.ts';
 import { MAIN_FUSE_OFF, resolveMainFuseSetting } from '../../../shared-domain/src/settings/mainFuse.ts';
 import {
@@ -16,6 +17,7 @@ import {
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES,
+  CAPACITY_TARIFF,
   GRID_IMPORT_ENABLED,
   GRID_IMPORT_LIMIT_KW,
   MAIN_FUSE_AMPS,
@@ -38,12 +40,13 @@ export type CurrentCapacitySettings = {
   mainFuseSupply: unknown;
   mainFuseAmps: unknown;
   followMonthPeak: unknown;
+  capacityTariff: unknown;
 };
 
 export const readCurrentCapacitySettings = async (): Promise<CurrentCapacitySettings> => {
   const [
     limit, margin, dryRun, periodMinutes, capacityEnabled, gridImportEnabled, gridImportLimitKw,
-    mainFuseSupply, mainFuseAmps, followMonthPeak,
+    mainFuseSupply, mainFuseAmps, followMonthPeak, capacityTariff,
   ] = await Promise.all([
     getSetting(CAPACITY_LIMIT_KW),
     getSetting(CAPACITY_MARGIN_KW),
@@ -55,10 +58,11 @@ export const readCurrentCapacitySettings = async (): Promise<CurrentCapacitySett
     getSetting(MAIN_FUSE_SUPPLY),
     getSetting(MAIN_FUSE_AMPS),
     getSetting(CAPACITY_FOLLOW_MONTH_PEAK),
+    getSetting(CAPACITY_TARIFF),
   ]);
   return {
     limit, margin, dryRun, periodMinutes, capacityEnabled, gridImportEnabled, gridImportLimitKw,
-    mainFuseSupply, mainFuseAmps, followMonthPeak,
+    mainFuseSupply, mainFuseAmps, followMonthPeak, capacityTariff,
   };
 };
 
@@ -93,7 +97,9 @@ export const resolveCapacityScalars = (
     current.gridImportEnabled ?? (fallback.gridImportLimitKw !== null && resolveSavedMainFuse(current).kind === 'off'),
     current.gridImportLimitKw,
   ) ?? fallback;
+  const tariff = resolveCapacityTariffSelection(current.capacityTariff) ?? fallback.capacityTariff;
   return {
+    ...(tariff?.kind === 'goteborg' && { capacityTariff: tariff }),
     capacityEnabled: controls.capacityEnabled,
     gridImportLimitKw: controls.gridImportLimitKw,
     limitKw: isFiniteNumber(current.limit) ? current.limit : fallback.limitKw,
@@ -129,7 +135,11 @@ export const writeLimitsSettings = async (
   }
   pushSettingWriteIfChanged(values, CAPACITY_LIMIT_KW, current.limit, next.limitKw);
   pushSettingWriteIfChanged(values, CAPACITY_MARGIN_KW, current.margin, next.marginKw);
-  pushSettingWriteIfChanged(values, CAPACITY_PERIOD_MINUTES, current.periodMinutes, next.periodMinutes);
+  // A tariff resolves the averaging period in the runtime. Unrelated limits
+  // edits must not overwrite the owner's normal averaging choice.
+  if (!next.capacityTariff) {
+    pushSettingWriteIfChanged(values, CAPACITY_PERIOD_MINUTES, current.periodMinutes, next.periodMinutes);
+  }
   await settleSettingWrites(values);
 
   const switches = [

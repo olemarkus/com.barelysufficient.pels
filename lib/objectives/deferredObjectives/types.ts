@@ -158,6 +158,9 @@ export type DeferredObjectiveHorizonBucket = {
   // power remains exact within each interval; allocation and persisted claims
   // still use this source id for price joins and topology identity.
   sourceBucketId?: string;
+  /** The base tariff/forecast span, before reservation and deadline splits.
+   * Adjacent spans must retain separate commitment floors even at one price. */
+  physicalSpanStartMs?: number;
   startMs: number;
   endMs: number;
   // Raw per-bucket price in the source currency (øre, EUR, eurocent, … — the
@@ -196,6 +199,9 @@ export type DeferredObjectiveHorizonBucket = {
   //
   // Optional/backward-compat: missing means "no forecast".
   reservedHeadroomKw?: number;
+  // When tariff background is unlearned, the physical ceiling less known
+  // simultaneous claims is an upper bound, not a positive headroom forecast.
+  capacityHeadroomKw?: number;
   // Concurrent DRAW reserved for higher-priority devices in this hour: timed
   // task bookings plus the maximum known steps of higher-ranked devices outside
   // task control. It is the part of `reservedHeadroomKw`'s subtraction that is
@@ -271,6 +277,7 @@ export type DeferredObjectiveCommittedInterval = Pick<
 export type DeferredObjectiveAllocatedBucket = {
   id: string;
   sourceBucketId: string;
+  physicalSpanStartMs?: number;
   startMs: number;
   endMs: number;
   durationHours: number;

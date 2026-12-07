@@ -368,6 +368,7 @@ const getSettingsUiPower = (host: PelsHost): SettingsUiPowerPayload => {
     phasePeaks: host.capacityGuard.phasePeaks.recent(Date.now()),
     hardCapShortfalls: host.capacityGuard.shortfallLog.recent(Date.now()),
     capacityScalars: { state: 'resolved', scalars: host.getCapacityScalars() },
+    capacityTariff: host.capacitySettingsStore.tariffStatus(host.getCapacityScalars(), Date.now()),
     hardCapConfiguration: host.readHardCapConfiguration(),
     capacityPeak: host.getCurrentMonthCapacityPeak(),
     norwayMonthlyCapacity: host.readNorwayMonthlyCapacity(),

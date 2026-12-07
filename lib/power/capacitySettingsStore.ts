@@ -61,6 +61,10 @@ import type {
   CapacityScalarSettings,
   MainFuse,
 } from '../../packages/contracts/src/capacitySettings';
+import type { CapacityTariffSelection, CapacityTariffStatus } from '../../packages/contracts/src/capacityTariff';
+import { resolveCapacityTariffSelection } from '../../packages/shared-domain/src/settings/capacityTariff';
+import { GoteborgTariffOwner } from './goteborgTariffOwner';
+import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import type { SettingsUiHardCapConfigurationRead } from '../../packages/contracts/src/settingsUi/power';
 import {
   isCapacityPeriodMinutes,
@@ -94,6 +98,7 @@ import {
   CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES,
   CAPACITY_FOLLOW_MONTH_PEAK,
+  CAPACITY_TARIFF,
   homeScopedSettingsKey,
 } from '../utils/settingsKeys';
 
@@ -130,6 +135,7 @@ const CARRIED_FIELD_KEYS: ReadonlySet<string> = new Set([
   MAIN_FUSE_AMPS,
   CAPACITY_PERIOD_MINUTES,
   CAPACITY_FOLLOW_MONTH_PEAK,
+  CAPACITY_TARIFF,
 ]);
 
 /** A field's value as this read resolved it, or the read could not produce one. */
@@ -152,6 +158,7 @@ type CarriedFields<T extends 'read' | 'accepted'> = {
   mainFuse: T extends 'read' ? FieldRead<MainFuse> : AcceptedField<MainFuse>;
   periodMinutes: T extends 'read' ? FieldRead<CapacityPeriodMinutes> : AcceptedField<CapacityPeriodMinutes>;
   followMonthPeak: T extends 'read' ? FieldRead<boolean> : AcceptedField<boolean>;
+  capacityTariff: T extends 'read' ? FieldRead<CapacityTariffSelection> : AcceptedField<CapacityTariffSelection>;
 };
 
 /** Off until the owner turns it on, in every home; see the module contract. */
@@ -201,8 +208,16 @@ function readFollowMonthPeak(raw: unknown, listed: boolean): FieldRead<boolean> 
   return listed ? resolveCapacityFollowMonthPeakSetting(raw) : { state: 'resolved', value: false };
 }
 
-/**
- * The period as read: a never-written key takes the compatibility default
+/** A never-written Main-home tariff is ordinary capacity control; a failed read carries the prior policy. */
+function readCapacityTariff(
+  settings: SettingsPort, keys: readonly string[], isMain: boolean,
+): FieldRead<CapacityTariffSelection> {
+  if (!isMain || !keys.includes(CAPACITY_TARIFF)) return { state: 'resolved', value: { kind: 'none' } };
+  const selection = resolveCapacityTariffSelection(settings.get(CAPACITY_TARIFF));
+  return selection ? { state: 'resolved', value: selection } : { state: 'malformed' };
+}
+
+/** The period as read: a never-written key takes the compatibility default
  * (`fallbackMinutes`, the caller's running period); a listed one must read
  * back 15 or 60.
  */
@@ -218,6 +233,25 @@ function readPeriodMinutes(
 /** A resolved field, or the accepted value it carries; none when nothing was ever accepted. */
 function carryField<T>(read: FieldRead<T>, accepted: AcceptedField<T>): AcceptedField<T> {
   return read.state === 'resolved' ? { state: 'accepted', value: read.value } : accepted;
+}
+
+function resolveCarriedFields(read: CarriedFields<'read'>, accepted: CarriedFields<'accepted'>) {
+  const capacityEnabled = carryField(read.capacityEnabled, accepted.capacityEnabled);
+  const gridImportLimitKw = carryField(read.gridImportLimitKw, accepted.gridImportLimitKw);
+  const mainFuse = carryField(read.mainFuse, accepted.mainFuse);
+  const periodMinutes = carryField(read.periodMinutes, accepted.periodMinutes);
+  const followMonthPeak = carryField(read.followMonthPeak, accepted.followMonthPeak);
+  const capacityTariff = carryField(read.capacityTariff, accepted.capacityTariff);
+  // A malformed field with nothing accepted to carry (boot): keep the
+  // caller's safe boot posture, and accept nothing from this read either.
+  if (
+    capacityEnabled.state === 'none' || gridImportLimitKw.state === 'none'
+    || mainFuse.state === 'none' || periodMinutes.state === 'none'
+    || followMonthPeak.state === 'none' || capacityTariff.state === 'none'
+  ) {
+    return null;
+  }
+  return { capacityEnabled, gridImportLimitKw, mainFuse, periodMinutes, followMonthPeak, capacityTariff };
 }
 
 /**
@@ -246,6 +280,10 @@ export type CapacitySettingsStore = {
   mainFuse(): MainFuse;
   /** The whole-home grid ceiling from the same accepted settings as the installed scalars. */
   gridImportCeiling(): GridImportCeiling;
+  tariffSchedule(scalars: CapacityScalarSettings): TariffCapacitySchedule | undefined;
+  tariffStatus(scalars: CapacityScalarSettings, atMs: number): CapacityTariffStatus;
+  startTariffRefresh(timers: TimerRegistry, onChanged: () => void): void;
+  stopTariffRefresh(): void;
 };
 
 const CAPACITY_SCALAR_KEYS: ReadonlySet<string> = new Set([
@@ -259,6 +297,7 @@ const CAPACITY_SCALAR_KEYS: ReadonlySet<string> = new Set([
   CAPACITY_DRY_RUN,
   CAPACITY_PERIOD_MINUTES,
   CAPACITY_FOLLOW_MONTH_PEAK,
+  CAPACITY_TARIFF,
 ]);
 
 /** Settings-backed capacity reader; setup supplies the SDK-free port and owns no interpretation. */
@@ -270,12 +309,14 @@ export function createCapacitySettingsStore(
   // What this store last handed out for each carried field; none at boot for a
   // Main-home field, which is what keeps a malformed boot read `unavailable`.
   const isMain = homeId === MAIN_HOME_ID;
+  const tariff = new GoteborgTariffOwner(settings);
   let accepted: CarriedFields<'accepted'> = {
     capacityEnabled: isMain ? NOTHING_ACCEPTED : METER_AREA_CAPACITY_ENABLED,
     gridImportLimitKw: isMain ? NOTHING_ACCEPTED : METER_AREA_GRID_IMPORT_LIMIT,
     mainFuse: isMain ? NOTHING_ACCEPTED : METER_AREA_MAIN_FUSE,
     periodMinutes: NOTHING_ACCEPTED,
     followMonthPeak: FOLLOW_MONTH_PEAK_OFF,
+    capacityTariff: NOTHING_ACCEPTED,
   };
   // When the open malformed-read window started; null while every carried field
   // reads well-formed, or after an explicit write until the next malformed read.
@@ -287,6 +328,10 @@ export function createCapacitySettingsStore(
   };
   return {
     gridImportCeiling,
+    tariffSchedule: (scalars) => tariff.schedule(scalars),
+    tariffStatus: (scalars, atMs) => tariff.status(scalars, atMs),
+    startTariffRefresh: (timers, onChanged) => tariff.start(timers, lastGood, onChanged),
+    stopTariffRefresh: () => tariff.stop(),
     mainFuse: () => (accepted.mainFuse.state === 'accepted' ? accepted.mainFuse.value : { kind: 'off' }),
     readHardCapConfiguration(): SettingsUiHardCapConfigurationRead {
       try {
@@ -319,22 +364,14 @@ export function createCapacitySettingsStore(
             : METER_AREA_SWITCHES_READ),
           periodMinutes: readPeriodMinutes(settings.get(periodKey), keys.includes(periodKey), fallback.periodMinutes),
           followMonthPeak: readFollowMonthPeak(settings.get(followKey), keys.includes(followKey)),
+          capacityTariff: readCapacityTariff(settings, keys, isMain),
         };
-        const capacityEnabled = carryField(read.capacityEnabled, accepted.capacityEnabled);
-        const gridImportLimitKw = carryField(read.gridImportLimitKw, accepted.gridImportLimitKw);
-        const mainFuse = carryField(read.mainFuse, accepted.mainFuse);
-        const periodMinutes = carryField(read.periodMinutes, accepted.periodMinutes);
-        const followMonthPeak = carryField(read.followMonthPeak, accepted.followMonthPeak);
-        // A malformed field with nothing accepted to carry (boot): keep the
-        // caller's safe boot posture, and accept nothing from this read either.
-        if (
-          capacityEnabled.state === 'none' || gridImportLimitKw.state === 'none'
-          || mainFuse.state === 'none' || periodMinutes.state === 'none'
-          || followMonthPeak.state === 'none'
-        ) {
-          return { state: 'unavailable' };
-        }
-        accepted = { capacityEnabled, gridImportLimitKw, mainFuse, periodMinutes, followMonthPeak };
+        const carried = resolveCarriedFields(read, accepted);
+        if (!carried) return { state: 'unavailable' };
+        accepted = carried;
+        const { capacityEnabled, periodMinutes, followMonthPeak, capacityTariff } = carried;
+        const selectedTariff = capacityTariff.value.kind === 'goteborg' ? capacityTariff.value : undefined;
+        tariff.updateSelection(selectedTariff !== undefined);
         const ceiling = gridImportCeiling();
         const value: CapacityScalarSettings = {
           capacityEnabled: capacityEnabled.value,
@@ -342,8 +379,9 @@ export function createCapacitySettingsStore(
           limitKw: isFiniteNumber(limit) ? limit : fallback.limitKw,
           marginKw: isFiniteNumber(margin) ? margin : fallback.marginKw,
           dryRun: typeof dryRun === 'boolean' ? dryRun : fallback.dryRun,
-          periodMinutes: periodMinutes.value,
-          followMonthPeak: followMonthPeak.value,
+          periodMinutes: selectedTariff ? 60 : periodMinutes.value,
+          followMonthPeak: !selectedTariff && followMonthPeak.value,
+          ...(selectedTariff ? { capacityTariff: selectedTariff } : {}),
         };
         if (Object.values(read).every((field) => field.state === 'resolved')) {
           malformedSinceMs = null;

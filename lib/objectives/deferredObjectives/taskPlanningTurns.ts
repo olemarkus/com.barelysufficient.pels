@@ -3,9 +3,11 @@ import type { TaskEvaluationReport, TaskEvaluationSnapshot } from './taskEvaluat
 import { resolveObjectiveProgressDirectionRead } from '../types';
 import { resolveDeadlineBoundFrozenReadInputs } from './frozenDiagnostic';
 import type { TaskEvaluationLane } from './taskEvaluationCoordinator';
+import type { FrozenReadInputs } from './frozenHorizonPlan';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import { isObjectiveProgressSatisfied, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
+import { matchesTaskCapacityContext } from './taskCapacityContext';
 import { isPastHourSettleMark, SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
 
 const HOUR_MS = 3_600_000;
@@ -116,16 +118,43 @@ export const shouldWaitForPlanningTurn = (
 ): boolean => allocation === 'wait' && hasFrozen
   && snapshot.priceOptimizationEnabled && !isObjectiveProgressSatisfied(progress);
 
+/**
+ * A changed tariff can't authorize the previous policy's bookings, even on a
+ * price/ladder read gap. The serving lane withholds its reservation until the
+ * usual planning turn rather than creating another allocation clock.
+ */
+export const resolveTaskPlanningFallback = (
+  task: OrderedDeferredObjective,
+  snapshot: TaskEvaluationSnapshot,
+  progress: DeferredObjectiveProgressResolution,
+  allocation: TaskAllocationMode,
+): FrozenReadInputs | 'waiting_for_plan' | null => {
+  const { deviceId, objective } = task;
+  const held = snapshot.activePlans.plansByDeviceId[deviceId]?.latest;
+  const capacityMatches = matchesTaskCapacityContext(held?.allocationContextSignature, snapshot.powerLimits);
+  const frozen = resolveDeadlineBoundFrozenReadInputs(
+    deviceId, objective, progress.progressDirection, snapshot.nowMs, snapshot.activePlans, allocation === 'serve_idle',
+  );
+  if (shouldWaitForPlanningTurn(allocation, frozen !== null, snapshot, progress)
+    || (!capacityMatches && frozen !== null && (allocation === 'serve' || allocation === 'serve_idle')
+      && !isObjectiveProgressSatisfied(progress))) return 'waiting_for_plan';
+  return capacityMatches ? frozen : null;
+};
+
 export const hasPlanningCommitment = (
   task: OrderedDeferredObjective,
   snapshot: TaskEvaluationSnapshot,
-): boolean => resolveDeadlineBoundFrozenReadInputs(
-  task.deviceId, task.objective,
-  resolveObjectiveProgressDirectionRead({
-    objectiveKind: task.objective.kind, thermalDirection: task.device?.thermalDirection ?? 'unknown',
-  }),
-  snapshot.nowMs, snapshot.activePlans,
-) !== null;
+): boolean => {
+  const latest = snapshot.activePlans.plansByDeviceId[task.deviceId]?.latest;
+  return matchesTaskCapacityContext(latest?.allocationContextSignature, snapshot.powerLimits)
+    && resolveDeadlineBoundFrozenReadInputs(
+      task.deviceId, task.objective,
+      resolveObjectiveProgressDirectionRead({
+        objectiveKind: task.objective.kind, thermalDirection: task.device?.thermalDirection ?? 'unknown',
+      }),
+      snapshot.nowMs, snapshot.activePlans,
+    ) !== null;
+};
 
 /** A restart keeps a compatible revision that already settled this generation. */
 const hasSettledPlanningContext = (

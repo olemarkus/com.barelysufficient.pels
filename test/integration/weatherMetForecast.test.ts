@@ -4,6 +4,7 @@ import { WeatherCollector } from '../../lib/weather/weatherCollector';
 import { computeEnergySignatureUpdate } from '../../lib/weather/energySignatureService';
 import { fetchMetForecast } from '../../lib/weather/metForecast';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
+import { configuredCeilingRead } from '../helpers/configuredCeilingRead';
 import type {
   WeatherDailyRecord,
   WeatherHistoryState,
@@ -127,7 +128,7 @@ describe('weather MET forecast integration (MET HTTP boundary mocked)', () => {
       onDailyBudgetAutoApplied: () => undefined,
       recordBudgetDecision: () => undefined,
       readBudgetDecisions: () => [],
-      getPowerLimitSettings: () => capacityOnlyPowerLimits(5),
+      getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(5)),
       isManagedDevice: () => false,
       getUnreliablePeriods: () => [],
       getSettings: () => ({ enabled: true, outdoorDeviceId: 'out-1' }),
@@ -149,7 +150,7 @@ describe('weather MET forecast integration (MET HTTP boundary mocked)', () => {
       recomputeDerived: (state) => computeEnergySignatureUpdate(state, {
         getNowMs: () => Date.now(),
         getTimeZone: () => OSLO,
-        getPowerLimitSettings: () => powerLimits({ enabled: false, limitKw: 5, marginKw: 0 }, null),
+        getPlanningPowerCeiling: configuredCeilingRead(powerLimits({ enabled: false, limitKw: 5, marginKw: 0 }, null)),
         logger: logger as unknown as PinoLogger,
       }),
       logger: logger as unknown as PinoLogger,
@@ -215,7 +216,7 @@ describe('weather MET forecast integration (MET HTTP boundary mocked)', () => {
       onDailyBudgetAutoApplied: () => undefined,
       recordBudgetDecision: () => undefined,
       readBudgetDecisions: () => [],
-      getPowerLimitSettings: () => capacityOnlyPowerLimits(5),
+      getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(5)),
       isManagedDevice: () => false,
       getUnreliablePeriods: () => [],
       getSettings: () => ({ enabled: true, outdoorDeviceId: 'out-1' }),
@@ -235,7 +236,7 @@ describe('weather MET forecast integration (MET HTTP boundary mocked)', () => {
       recomputeDerived: (state) => computeEnergySignatureUpdate(state, {
         getNowMs: () => Date.now(),
         getTimeZone: () => OSLO,
-        getPowerLimitSettings: () => powerLimits({ enabled: false, limitKw: 5, marginKw: 0 }, null),
+        getPlanningPowerCeiling: configuredCeilingRead(powerLimits({ enabled: false, limitKw: 5, marginKw: 0 }, null)),
         logger: logger as unknown as PinoLogger,
       }),
       logger: logger as unknown as PinoLogger,

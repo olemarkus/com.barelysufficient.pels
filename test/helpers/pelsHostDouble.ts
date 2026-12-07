@@ -88,7 +88,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
       shortfallLog: new HardCapShortfallLog(),
     } as unknown as PelsHost['capacityGuard'],
     deviceControlSettings: deviceControlSettingsFixture(),
-    capacitySettingsStore: { mainFuse: () => ({ kind: 'off' }) } as unknown as PelsHost['capacitySettingsStore'],
+    capacitySettingsStore: { mainFuse: () => ({ kind: 'off' }), tariffStatus: () => ({ kind: 'none' }) } as unknown as PelsHost['capacitySettingsStore'],
     getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
     getPriceSourcePayloadsForUi: () => NO_PRICE_SOURCE_PAYLOADS,
     getPvForecastSourceUiStatus: () => ({ kind: 'unknown' }),

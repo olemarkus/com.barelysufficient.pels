@@ -1,4 +1,6 @@
-import { getNextLocalDayStartUtcMs } from '../../packages/shared-domain/src/utils/dateUtils';
+import {
+  getDateKeyInTimeZone, getDateKeyStartMs, getNextLocalDayStartUtcMs,
+} from '../../packages/shared-domain/src/utils/dateUtils';
 import type { PowerTrackerState } from '../power/tracker';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { readCombinedPriceData } from '../price/priceStore';
@@ -18,7 +20,9 @@ import {
   buildYesterdayHistory as computeYesterdayHistory,
   type DailyBudgetAdjacentDayDeps,
 } from './dailyBudgetAdjacentDays';
-import type { DailyBudgetPreview } from './dailyBudgetPreview';
+import { buildPreviewDayContext, type DailyBudgetPreview } from './dailyBudgetPreview';
+import { readDayCapacity } from './dailyBudgetCapacity';
+import { configuredPlanningPowerCeilingOver, type ScheduledPowerLimits } from '../power/heldCapacityLimit';
 import { composeHotPathDailyBudgetSnapshot, computeAdjacentDaysSeedSignature } from './dailyBudgetSnapshotState';
 import {
   DailyBudgetStatePersistencePolicy,
@@ -41,7 +45,6 @@ import { startRuntimeSpan } from '../utils/runtimeTrace';
 import { normalizeError } from '../utils/errorUtils';
 import { getDebugEmitter, isDebugTopicEnabled, type Logger as PinoLogger } from '../logging/logger';
 import { resolvePlanningPowerCeiling } from '../power/capacityModel';
-import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 
 const discardDebug = (): void => undefined;
 const emitDailyBudgetDebug = getDebugEmitter('daily_budget', 'daily_budget');
@@ -51,7 +54,7 @@ type DailyBudgetServiceDeps = {
   getTimeZone: () => string;
   getPowerTracker: () => PowerTrackerState;
   getPriceOptimizationEnabled: () => boolean;
-  getCapacitySettings: () => PowerLimitSettings;
+  getCapacitySettings: (nowMs: number) => ScheduledPowerLimits;
   combinedPricesReader: CombinedPricesReader;
   dailyBudgetSettingsStore: DailyBudgetSettingsStore;
   structuredLog: PinoLogger;
@@ -179,14 +182,24 @@ export class DailyBudgetService {
    * frozen, are rebuilt on them.
    */
   private readPlanInputs(nowMs: number, timeZone: string): DailyBudgetPlanInputs {
-    const powerLimits = this.deps.getCapacitySettings();
+    const powerLimits = this.deps.getCapacitySettings(nowMs);
+    const planningCeilingAt = (startMs: number, endMs: number) => (
+      configuredPlanningPowerCeilingOver(powerLimits, startMs, endMs)
+    );
+    const isScheduled = powerLimits.tariffSchedule !== undefined || powerLimits.monthlyCapacityChoice !== undefined;
+    const planningCeiling = isScheduled
+      ? readDayCapacity(buildPreviewDayContext(
+        getDateKeyStartMs(getDateKeyInTimeZone(new Date(nowMs), timeZone), timeZone), timeZone,
+      ), planningCeilingAt)
+      : resolvePlanningPowerCeiling(powerLimits, nowMs);
     return {
       combinedPrices: readCombinedPriceData(this.deps.combinedPricesReader, new Date(nowMs), timeZone),
       priceOptimizationEnabled: this.deps.getPriceOptimizationEnabled(),
       // `null` when no power limit is enabled: the day's hours are then capped by
       // observed peaks alone.
-      planningCeiling: resolvePlanningPowerCeiling(powerLimits, nowMs),
-      planningCeilingAt: (atMs) => resolvePlanningPowerCeiling(powerLimits, atMs),
+      planningCeiling,
+      planningCeilingAt: isScheduled ? planningCeilingAt : undefined,
+      tariffSelected: powerLimits.tariffSchedule !== undefined,
     };
   }
 
@@ -509,7 +522,9 @@ export class DailyBudgetService {
     inputs: DailyBudgetPlanInputs, includeAdjacentDays = false): void {
     const priceSignature = computeAdjacentDaysSeedSignature(snap.dateKey, inputs.combinedPrices);
     const tomorrowMs = getNextLocalDayStartUtcMs(nowMs, this.resolveTimeZone());
-    const nextCeiling = inputs.planningCeilingAt ? inputs.planningCeilingAt(tomorrowMs) : inputs.planningCeiling;
+    const nextCeiling = inputs.planningCeilingAt
+      ? readDayCapacity(buildPreviewDayContext(tomorrowMs, this.resolveTimeZone()), inputs.planningCeilingAt)
+      : inputs.planningCeiling;
     const inputsMark = this.manager.getAdjacentDaysInputsMark();
     const seedSignature = `${priceSignature}|${inputsMark}|${JSON.stringify(nextCeiling)}`;
     if (includeAdjacentDays || seedSignature !== this.adjacentDaysSeedSignature) {

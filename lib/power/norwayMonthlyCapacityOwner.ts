@@ -38,7 +38,7 @@ export class NorwayMonthlyCapacityOwner {
 
   read(atMs: number): NorwayMonthlyCapacityRead {
     const scalars = this.ports.readScalars();
-    if (scalars.periodMinutes !== 60 || !scalars.capacityEnabled) return { state: 'hidden' };
+    if (scalars.capacityTariff || scalars.periodMinutes !== 60 || !scalars.capacityEnabled) return { state: 'hidden' };
     const tariff = this.ports.readTariff(norwayMonthKey(atMs));
     if (tariff.state === 'unsupported' && tariff.reason === 'non_norway_scheme') return { state: 'hidden' };
     if (this.ports.readTimeZone() !== NORWAY_BILLING_ZONE) return { state: 'unavailable', reason: 'timezone' };

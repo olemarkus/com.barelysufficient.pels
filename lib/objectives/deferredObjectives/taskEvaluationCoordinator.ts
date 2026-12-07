@@ -37,6 +37,7 @@ import {
   countDeferredObjectivePolicyHorizonBuckets,
   type DeferredObjectivePolicyHorizonInputs,
   type DeferredObjectivePriorityReservation,
+  type TariffBackgroundForecast,
 } from './policyHorizon';
 import {
   resolveHorizonPlanWithRescue, resolveDepartureTailInput, withDepartureTailExecution,
@@ -77,7 +78,6 @@ import {
 import {
   buildTaskAllocationPolicyHorizon, resolveServedFrozenRead,
   buildFrozenDiagnostic,
-  resolveDeadlineBoundFrozenReadInputs,
 } from './frozenDiagnostic';
 import { buildFrozenHorizonPlan, type FrozenReadInputs } from './frozenHorizonPlan';
 import {
@@ -86,7 +86,7 @@ import {
 import {
   hasPlanningCommitment, isFreshTaskEvaluation, isReviewedTurn, isSelectedFreshTurn, readAllocationContext,
   resolveReportedContext,
-  resolveTaskAllocationMode, shouldWaitForPlanningTurn,
+  resolveTaskAllocationMode, resolveTaskPlanningFallback,
   type TaskAllocationMode, type TaskPlanningTurns,
 } from './taskPlanningTurns';
 import { buildTaskPolicyHorizonInputs, hasNewTaskPrices, resolveTaskPricePlanning } from './taskPricePlanning';
@@ -122,6 +122,7 @@ export type TaskEvaluationSnapshot = {
   settings: DeferredObjectiveRoster;
   powerTracker: PowerTrackerState;
   dailyBudgetSnapshot: DailyBudgetUiPayload | null;
+  tariffBackground?: TariffBackgroundForecast;
   priceOptimizationEnabled: boolean;
   activePlans: DeferredObjectiveActivePlansV2;
   // Configured limits and the active month-end override used by the policy
@@ -182,6 +183,7 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   getDeferredObjectiveActivePlans: () => DeferredObjectiveActivePlansV2;
   // The power owner's configured limits and any active month-end override.
   getCapacitySettings: (nowMs: number) => ScheduledPowerLimits;
+  getGrossBackgroundKwh: (hourOfDay: number) => number | undefined;
   // Whether the home has solar production (a role-detected PV device): export can
   // lift live grid headroom past the grid import target, so the plan is not cut
   // at that target in a PV home.
@@ -299,8 +301,9 @@ export const buildDeferredObjectiveTaskResults = (
     snapshot.allocationRoster,
     activePlans,
     readers.getPrioritiesForDevices,
-  ), activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision);
-  const previousGenerationNeedsTurn = (snapshot.operatingGeneration ?? 0) > 0;
+  ), activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision, snapshot.powerLimits);
+  const needsSignedContext = (snapshot.operatingGeneration ?? 0) > 0
+    || snapshot.powerLimits.tariffSchedule !== undefined;
   const bounded = lane.kind === 'scheduled' || lane.kind === 'serving';
   const selected = lane.kind === 'scheduled'
     ? lane.turns.begin(ordered, snapshot, (task) => hasNewTaskPrices(task, snapshot, readers.buildPriceHorizon))
@@ -331,7 +334,7 @@ export const buildDeferredObjectiveTaskResults = (
     // Legacy lower tasks must replan immediately to prevent residual overbooking.
     const context = readAllocationContext(
       bounded, latestSignature, allocationContextSignature, rosterSignature,
-      reservations.length > 0, previousGenerationNeedsTurn,
+      reservations.length > 0, needsSignedContext,
     );
     const allocationContextChanged = context.changed;
     // Ordinary priority-context drift settles at `:58`, but two one-shot
@@ -470,10 +473,8 @@ const buildDeferredObjectiveDiagnostic = (
       buildTaskDiagnosticBase(snapshot, task), objective, progress, batteryLevelWait,
     );
   }
-  const frozenFallback = resolveDeadlineBoundFrozenReadInputs(
-    deviceId, objective, progress.progressDirection, nowMs, activePlans, allocation === 'serve_idle',
-  );
-  if (shouldWaitForPlanningTurn(allocation, frozenFallback !== null, snapshot, progress)) {
+  const frozenFallback = resolveTaskPlanningFallback(task, snapshot, progress, allocation);
+  if (frozenFallback === 'waiting_for_plan') {
     return buildWaitingForPlanDiagnostic(buildTaskDiagnosticBase(snapshot, task), objective, progress, 'replanning');
   }
   const horizonInputs = buildTaskPolicyHorizonInputs(
@@ -597,10 +598,7 @@ const buildDiagnosticWithPolicyHorizon = (
   }
 
   const activeCommittedPlan = resolveActiveCommittedPlan(
-    deviceId,
-    objective,
-    progress.progressDirection,
-    snapshot.activePlans,
+    deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
   );
   const milestoneHours = effectiveFrozenRead ? effectiveFrozenRead.hours : (activeCommittedPlan?.latest.hours ?? []);
   // Trajectory gate for mid-execution price deferral. Resolved here (not in the
@@ -647,7 +645,9 @@ const buildDiagnosticWithPolicyHorizon = (
   // Only allocation needs policy buckets. Frozen serving (including a live step
   // gap on a planning turn) and unknown diagnostics need no reservation mapping.
   const policyHorizon = buildTaskAllocationPolicyHorizon(progress, horizonInputs);
-  const tail = resolveDepartureTailForTask(deviceId, objective, progress.progressDirection, snapshot.activePlans);
+  const tail = resolveDepartureTailForTask(
+    deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
+  );
   const horizonPlan = resolveHorizonPlanWithRescue(
     { ...task, departure: resolveDepartureTailInput(objective, device, progress, powerTracker, steps, tail) },
     profileEnergy, steps, activeCommittedPlan, aheadOfHourMilestone, policyHorizon, horizonInputs,

@@ -2,6 +2,7 @@ import type { DailyBudgetDayPayload, DailyBudgetUiPayload } from '../../../packa
 import type { PriceHorizonEntry } from '../../../packages/planner-types/src/priceHorizon';
 import type { DeferredObjectiveHorizonBucket, DeferredObjectivePowerLimit } from './types';
 import type { PowerLimitSettings } from '../../../packages/contracts/src/capacitySettings';
+import { getZonedParts } from '../../../packages/shared-domain/src/utils/dateUtils';
 import { gridImportTargetKw } from '../../../packages/shared-domain/src/settings/powerLimits';
 import { resolvePlanningCeilingKw } from '../../power/capacityModel';
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
@@ -46,6 +47,7 @@ export type DeferredObjectivePolicyHorizonResult =
 type PolicyBucketSource = {
   id: string;
   sourceBucketId: string;
+  physicalSpanStartMs?: number;
   startMs: number;
   endMs: number;
   price: number;
@@ -80,6 +82,12 @@ export const resolvePriceHorizonAvailableUpToMs = (
 // budget layers, the admissible rate, and the bookings ranked above it. The fresh
 // path keeps it so the budget-exempt rescue can rebuild the same horizon with the
 // cap lifted.
+export type TariffBackgroundForecast = {
+  timeZone: string;
+  /** Undefined means this local hour has not been learned; zero is observed. */
+  grossKwhByHour: readonly (number | undefined)[];
+};
+
 export type DeferredObjectivePolicyHorizonInputs = {
   nowMs: number;
   deadlineAtMs: number;
@@ -94,6 +102,8 @@ export type DeferredObjectivePolicyHorizonInputs = {
   // When absent, the bucket runs with no daily-budget cap and the per-hour
   // planning ceiling becomes the only constraint.
   dailyBudgetSnapshot: DailyBudgetUiPayload | null;
+  /** The tariff's physical background forecast, independent of Daily budget. */
+  tariffBackground?: TariffBackgroundForecast;
   // When true (an at-risk smart task that was granted the "exempt from budget"
   // rescue permission), the per-bucket daily-budget cap is lifted so the planner
   // may schedule into otherwise budget-exhausted buckets. This relaxes only the
@@ -178,11 +188,11 @@ export const countDeferredObjectivePolicyHorizonBuckets = (
 ): number => {
   if (inputs.deadlineAtMs <= inputs.nowMs || resolveDeferredObjectivePolicyHorizonReason(inputs) !== null) return 0;
   const overlays = collectBudgetOverlays(inputs.dailyBudgetSnapshot);
-  const { changesAtMs } = planningCeilingSchedule(inputs.powerLimits);
+  const ceiling = planningCeilingSchedule(inputs.powerLimits);
   let count = 0;
   for (const entry of inputs.priceHorizon) {
     if (entry.endMs <= inputs.nowMs || entry.startMs >= inputs.deadlineAtMs) continue;
-    count += policyBucketBoundaries(entry, overlays, changesAtMs).length - 1;
+    count += policyBucketBoundaries(entry, overlays, ceiling.transitions, inputs.tariffBackground).length - 1;
   }
   return count;
 };
@@ -191,10 +201,6 @@ export const buildDeferredObjectivePolicyHorizon = (
   params: DeferredObjectivePolicyHorizonInputs,
 ): DeferredObjectivePolicyHorizonResult => {
   const {
-    nowMs,
-    deadlineAtMs,
-    priceHorizon,
-    dailyBudgetSnapshot,
     exemptFromBudget,
     powerLimits,
     higherPriorityReservations,
@@ -202,14 +208,14 @@ export const buildDeferredObjectivePolicyHorizon = (
   } = params;
   const reasonCode = resolveDeferredObjectivePolicyHorizonReason(params);
   if (reasonCode !== null) return unavailable(reasonCode);
-  const { at: ceilingAt, changesAtMs } = planningCeilingSchedule(powerLimits);
-  const sourceBuckets = collectPriceBuckets(nowMs, deadlineAtMs, priceHorizon, dailyBudgetSnapshot, changesAtMs);
+  const ceiling = planningCeilingSchedule(powerLimits);
+  const sourceBuckets = collectPriceBuckets(params, ceiling.transitions);
   const reservationIndex = new PriorityReservationIndex(higherPriorityReservations);
   return {
     buckets: mapPolicyBuckets(
       splitPolicyBucketsAtReservationBoundaries(sourceBuckets, reservationIndex),
       exemptFromBudget,
-      ceilingAt,
+      ceiling,
       reservationIndex,
       higherPriorityUnbookedPowerKw,
     ),
@@ -287,28 +293,34 @@ const NO_BUDGET_OVERLAY: BudgetOverlay = {
 // and overlay the OPTIONAL daily-budget snapshot for the budget fields only.
 // Availability is resolved before building these source pieces.
 const collectPriceBuckets = (
-  nowMs: number,
-  deadlineAtMs: number,
-  priceHorizon: PriceHorizonEntry[],
-  dailyBudgetSnapshot: DailyBudgetUiPayload | null,
-  monthEndMs: number | null,
+  inputs: DeferredObjectivePolicyHorizonInputs,
+  transitions: ReturnType<typeof planningCeilingSchedule>['transitions'],
 ): PolicyBucketSource[] => {
+  const { nowMs, deadlineAtMs, priceHorizon, dailyBudgetSnapshot, tariffBackground } = inputs;
   const overlays = collectBudgetOverlays(dailyBudgetSnapshot);
   const allBuckets = priceHorizon.flatMap((entry) => {
     if (entry.endMs <= nowMs || entry.startMs >= deadlineAtMs) return [];
-    const boundaries = policyBucketBoundaries(entry, overlays, monthEndMs);
+    const boundaries = policyBucketBoundaries(entry, overlays, transitions, tariffBackground);
     return boundaries.slice(0, -1).flatMap((startMs, index): PolicyBucketSource[] => {
       const endMs = boundaries[index + 1];
       if (endMs === undefined) return [];
       const overlay = overlays.find((hour) => hour.startMs <= startMs && startMs < hour.startMs + HOUR_MS)
         ?? NO_BUDGET_OVERLAY;
+      // The learned gross forecast excludes managed loads. Reservations are
+      // subtracted separately, never folded into this hourly demand.
+      const ordinaryGross = inputs.powerLimits.tariffSchedule ? null : overlay.grossBackgroundKWh;
+      const grossBackgroundKWh = tariffBackground
+        ? tariffBackground.grossKwhByHour[getZonedParts(new Date(startMs), tariffBackground.timeZone).hour] ?? null
+        : ordinaryGross;
       const fraction = (endMs - startMs) / HOUR_MS;
       return [{
         id: new Date(startMs).toISOString(),
         sourceBucketId: new Date(entry.startMs).toISOString(),
+        ...(inputs.powerLimits.tariffSchedule ? { physicalSpanStartMs: startMs } : {}),
         startMs, endMs, price: entry.price,
-        backgroundKWh: overlay.backgroundKWh === null ? null : overlay.backgroundKWh * fraction,
-        grossBackgroundKWh: overlay.grossBackgroundKWh === null ? null : overlay.grossBackgroundKWh * fraction,
+        backgroundKWh: inputs.powerLimits.tariffSchedule
+          ? null : prorateNullableEnergy(overlay.backgroundKWh, fraction),
+        grossBackgroundKWh: prorateNullableEnergy(grossBackgroundKWh, fraction),
         controlledShareKWh: overlay.controlledShareKWh === null ? null : overlay.controlledShareKWh * fraction,
       }];
     });
@@ -396,13 +408,26 @@ const nonNegativeOrNull = (value: number | undefined): number | null => {
   return finite === null || finite < 0 ? null : finite;
 };
 
+// The gross forecast is an estimate per local clock hour. DST changes are
+// elapsed hours, so repeated hours share the same learned hour-of-day.
+const backgroundBoundaries = (entry: PriceHorizonEntry, timeZone: string): number[] => {
+  const { minute, second } = getZonedParts(new Date(entry.startMs), timeZone);
+  const elapsedMs = minute * 60_000 + second * 1000 + entry.startMs % 1000;
+  const first = entry.startMs + HOUR_MS - elapsedMs;
+  return Array.from({ length: Math.max(0, Math.ceil((entry.endMs - first) / HOUR_MS)) }, (_, index) => (
+    first + index * HOUR_MS
+  ));
+};
+
 const policyBucketBoundaries = (
   entry: PriceHorizonEntry,
   overlays: readonly (BudgetOverlay & { startMs: number })[],
-  monthEndMs: number | null,
+  transitions: ReturnType<typeof planningCeilingSchedule>['transitions'],
+  tariffBackground: TariffBackgroundForecast | undefined,
 ): number[] => [...new Set([
   entry.startMs, entry.endMs,
-  ...(monthEndMs !== null && monthEndMs > entry.startMs && monthEndMs < entry.endMs ? [monthEndMs] : []),
+  ...transitions(entry.startMs, entry.endMs),
+  ...(tariffBackground ? backgroundBoundaries(entry, tariffBackground.timeZone) : []),
   ...overlays.flatMap((overlay) => [overlay.startMs, overlay.startMs + HOUR_MS])
     .filter((boundary) => boundary > entry.startMs && boundary < entry.endMs),
 ])].sort((left, right) => left - right);
@@ -410,7 +435,7 @@ const policyBucketBoundaries = (
 const mapPolicyBuckets = (
   buckets: PolicyBucketSource[],
   exemptFromBudget: boolean,
-  ceilingAt: (atMs: number) => number | null,
+  ceiling: ReturnType<typeof planningCeilingSchedule>,
   reservationIndex: PriorityReservationIndex,
   higherPriorityUnbookedPowerKw: number,
 ): DeferredObjectiveHorizonBucket[] => {
@@ -418,14 +443,12 @@ const mapPolicyBuckets = (
     const higher = resolveReservationsForBucket(bucket, reservationIndex);
     const higherPriorityAdmissionPowerKw = higherPriorityUnbookedPowerKw + (higher?.admissionPowerKw ?? 0);
     const cap = resolveMaxUsefulEnergyKWh(bucket, exemptFromBudget);
-    const reservedHeadroomKw = resolveReservedHeadroomKw(
-      bucket,
-      ceilingAt(bucket.startMs),
-      higherPriorityAdmissionPowerKw,
-    );
+    const ceilingKw = ceiling.at(bucket.startMs);
+    const reservedHeadroomKw = resolveReservedHeadroomKw(bucket, ceilingKw, higherPriorityAdmissionPowerKw);
     return {
       id: bucket.id,
       sourceBucketId: bucket.sourceBucketId,
+      ...(bucket.physicalSpanStartMs === undefined ? {} : { physicalSpanStartMs: bucket.physicalSpanStartMs }),
       startMs: bucket.startMs,
       endMs: bucket.endMs,
       // Raw price is the sole price signal. The allocator fills hours
@@ -435,6 +458,10 @@ const mapPolicyBuckets = (
       price: bucket.price,
       ...(cap !== null ? { maxUsefulEnergyKWh: cap } : {}),
       ...(reservedHeadroomKw !== null ? { reservedHeadroomKw } : {}),
+      // An unknown background cannot certify a rate for step promotion, but
+      // the selected tariff still bounds energy and the other booked draws.
+      ...(ceiling.fingerprint !== undefined && reservedHeadroomKw === null && ceilingKw !== null
+        ? { capacityHeadroomKw: Math.max(0, ceilingKw - higherPriorityAdmissionPowerKw) } : {}),
       ...(higherPriorityAdmissionPowerKw > 0
         ? { higherPriorityAdmissionPowerKw }
         : {}),

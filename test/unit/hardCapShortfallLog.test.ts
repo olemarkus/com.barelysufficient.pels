@@ -1,5 +1,7 @@
 import CapacityGuard from '../../lib/power/capacityGuard';
 import { HardCapShortfallLog, type HardCapShortfallEntry } from '../../lib/power/hardCapShortfallLog';
+import { configuredPowerLimits, resolveHeldPowerLimits } from '../../lib/power/heldCapacityLimit';
+import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import { createTestCapacityGuard, planVerdictSummaryFixture } from '../helpers/createTestCapacityGuard';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -26,6 +28,41 @@ describe('HardCapShortfallLog', () => {
     log.bindStore(store, () => 5);
     log.record(1_000, 2_712.4);
     expect(store.saved()).toEqual([{ atMs: 1_000, hardCapKw: 5, uncontrolledW: 2_712 }]);
+  });
+
+  it('records each tariff incident against the effective configured target at the incident time', () => {
+    const scalars: CapacityScalarSettings = {
+      capacityEnabled: true, limitKw: 9, marginKw: 0.3, periodMinutes: 60,
+      gridImportLimitKw: null, dryRun: false, followMonthPeak: false,
+    };
+    const transition = 3600000;
+    const tariffSchedule = {
+      at: (atMs: number) => atMs < transition ? 3 : 9,
+      transitions: () => [transition],
+      fingerprint: 'test-calendar',
+    };
+    const held = resolveHeldPowerLimits(scalars, { state: 'no_completed_quarter' }, tariffSchedule, transition);
+    const log = new HardCapShortfallLog();
+    const store = memoryStore(undefined);
+    log.bindStore(store, (atMs) => configuredPowerLimits(held, atMs).limitKw);
+    log.record(transition - 1000, 3500);
+    log.record(transition + 1000, 9500);
+    expect(store.saved()).toEqual([
+      { atMs: transition - 1000, hardCapKw: 3, uncontrolledW: 3500 },
+      { atMs: transition + 1000, hardCapKw: 9, uncontrolledW: 9500 },
+    ]);
+  });
+
+  it('keeps the configured target in Belgian peak-following incident history', () => {
+    const held = resolveHeldPowerLimits({
+      capacityEnabled: true, limitKw: 5, marginKw: 0.3, periodMinutes: 15,
+      gridImportLimitKw: null, dryRun: false, followMonthPeak: true,
+    }, { state: 'recorded', peakKw: 7, source: 'tracked' });
+    const log = new HardCapShortfallLog();
+    const store = memoryStore(undefined);
+    log.bindStore(store, (atMs) => configuredPowerLimits(held, atMs).limitKw);
+    log.record(1000, 8000);
+    expect(store.saved()).toEqual([{ atMs: 1000, hardCapKw: 5, uncontrolledW: 8000 }]);
   });
 
   it('keeps a week and drops stored entries that do not read', () => {

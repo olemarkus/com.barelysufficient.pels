@@ -1,7 +1,6 @@
 import { getDateKeyStartMs, getNextLocalDayStartUtcMs } from '../../packages/shared-domain/src/utils/dateUtils';
 import { normalizeError } from '../utils/errorUtils';
 import type { BudgetAdviceDecision } from '../../packages/contracts/src/budgetDiagnostics';
-import { planningPowerCeiling } from '../../packages/shared-domain/src/settings/powerLimits';
 import type { WeatherHistoryState } from '../../packages/contracts/src/weatherAdvisorTypes';
 import type { WeatherCollectorDeps } from './weatherCollectorDeps';
 
@@ -25,7 +24,7 @@ type AutoApplyDeps = Pick<
   | 'applySuggestedDailyBudget'
   | 'getAppliedDailyBudgetKwh'
   | 'onDailyBudgetAutoApplied'
-  | 'getPowerLimitSettings'
+  | 'getPlanningPowerCeiling'
   | 'getTimeZone'
   | 'recordBudgetDecision'
   | 'logger'
@@ -119,9 +118,10 @@ function recordDecision(
 function resolveDailyCeiling(targetDateKey: string, deps: AutoApplyDeps): number | null {
   const timeZone = deps.getTimeZone();
   const startMs = getDateKeyStartMs(targetDateKey, timeZone);
-  const ceiling = planningPowerCeiling(deps.getPowerLimitSettings(), startMs);
+  const endMs = getNextLocalDayStartUtcMs(startMs, timeZone);
+  const ceiling = deps.getPlanningPowerCeiling(startMs, endMs);
   if (ceiling === null) return null;
-  const hours = (getNextLocalDayStartUtcMs(startMs, timeZone) - startMs) / (60 * 60 * 1000);
+  const hours = (endMs - startMs) / (60 * 60 * 1000);
   return ceiling.kw * hours;
 }
 

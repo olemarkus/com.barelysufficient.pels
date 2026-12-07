@@ -7,6 +7,8 @@
 // the host zone).
 import { describe, expect, it } from 'vitest';
 import { buildPriceSeriesPair } from '../../lib/dailyBudget/dailyBudgetPrices';
+import { buildPreviewDayContext } from '../../lib/dailyBudget/dailyBudgetPreview';
+import { dailyCapacityKWh, readDayCapacity } from '../../lib/dailyBudget/dailyBudgetCapacity';
 import {
   buildLocalDayBuckets,
   getDateKeyStartMs,
@@ -77,5 +79,20 @@ describe('buildPriceSeriesPair — DST-sized local days (Europe/Oslo app zone)',
     expect(pair?.planningPrices?.[firstIndex]).toBe(5);
     expect(pair?.planningPrices?.[secondIndex]).toBe(100); // the repeat is NOT smeared
     expect(pair?.prices?.[firstIndex]).toBe(100);
+  });
+});
+
+describe('daily capacity on DST-sized days', () => {
+  it.each([
+    ['2026-03-29', 23],
+    ['2026-10-25', 25],
+  ])('sums the actual hourly caps on %s', (dateKey, hours) => {
+    const day = buildPreviewDayContext(getDateKeyStartMs(dateKey, OSLO), OSLO);
+    const transitionMs = day.dayStartUtcMs + 10 * HOUR_MS;
+    const capacity = readDayCapacity(day, (atMs) => ({ limit: 'capacity', kw: atMs < transitionMs ? 3 : 9 }));
+    expect(dailyCapacityKWh(day, capacity)).toEqual({
+      limit: 'capacity',
+      maxFittingDailyBudgetKWh: 10 * 3 + (hours - 10) * 9,
+    });
   });
 });

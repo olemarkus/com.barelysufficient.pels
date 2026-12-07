@@ -94,6 +94,9 @@ abstract class AppRuntimeApi extends Base {
   public async onInit(): Promise<void> {
     await this.serviceWiring.runInit(this.supportReports);
     this.startSchedules();
+    this.context.capacitySettingsStore.startTariffRefresh(this.timers, () => {
+      requireDailyBudgetService(this.context).updateState({ forcePlanRebuild: true, persistReason: 'manual' });
+    });
     await notifySetupOnce(this.homey.settings, this.homey.notifications);
   }
   public refreshFlowConflictsForUi(): Promise<FlowConflictRefreshResult> {
@@ -105,7 +108,11 @@ abstract class AppRuntimeApi extends Base {
   public saveChargingCurrentForUi(deviceId: string, body: unknown): Promise<void> {
     return this.builtInControlFlowConflicts.saveChargingCurrent(deviceId, body);
   }
-  public async onUninit(): Promise<void> { await this.stopSchedules(); await this.serviceWiring.runUninit(); }
+  public async onUninit(): Promise<void> {
+    this.context.capacitySettingsStore.stopTariffRefresh();
+    await this.stopSchedules();
+    await this.serviceWiring.runUninit();
+  }
   public getStructuredLogger(component: string): PinoLogger { return getComponentLogger(component); }
   public getApiStructuredLogger(): PinoLogger { return this.getStructuredLogger('api'); }
   public get priceOptimizationSettings() {

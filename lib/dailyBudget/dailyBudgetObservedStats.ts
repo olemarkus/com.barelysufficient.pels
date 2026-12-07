@@ -302,7 +302,7 @@ export function ensureObservedHourlyStats(params: {
   powerTracker: PowerTrackerState;
   timeZone: string;
   nowMs: number;
-}): { nextState: DailyBudgetState; changed: boolean; logEvent?: Record<string, unknown> } {
+}, forceRefresh = false): { nextState: DailyBudgetState; changed: boolean; logEvent?: Record<string, unknown> } {
   const {
     state,
     powerTracker,
@@ -321,11 +321,10 @@ export function ensureObservedHourlyStats(params: {
   const hasMatchingConfig = state.profileObservedStatsConfigKey === observedConfigKey;
   const needsBackfill = !hasMax || !hasMin || !hasNetReserve || !hasGrossReserve;
 
-  if (!needsBackfill && hasMatchingConfig) {
+  const needsRefreshRequested = forceRefresh || !hasMatchingConfig;
+  if (!needsBackfill && !needsRefreshRequested) {
     return { nextState: state, changed: false };
   }
-
-  const needsRefreshRequested = !hasMatchingConfig;
 
   const hourMs = 60 * 60 * 1000;
   const windowEndUtcMs = Math.floor(nowMs / hourMs) * hourMs;

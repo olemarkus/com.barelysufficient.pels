@@ -7,6 +7,7 @@ import {
   syncPowerLimitSwitches,
   syncCapacityLimitControls,
   syncHardCapChoice,
+  syncCapacityTariffReadout,
   syncMonthlyQuarterPeak,
   validatePowerLimitSettings,
 } from './powerLimitControls.ts';
@@ -273,7 +274,8 @@ const syncSimulationModeControl = (dryRun: boolean): void => {
   if (settingsSimulationModeInput) settingsSimulationModeInput.selected = dryRun;
 };
 
-const syncCapacityOwnedControls = (scalars: CapacityScalarSettings): void => {
+const syncOwnedControls = (scalars: CapacityScalarSettings, tariff?: SettingsUiPowerPayload['capacityTariff']) => {
+  syncCapacityTariffReadout(tariff);
   syncCapacityLimitControls(scalars);
   syncSimulationModeControl(scalars.dryRun);
 };
@@ -358,6 +360,7 @@ onSetupPathChange(refreshSetupBanners);
 export const loadStaleDataStatus = async () => {
   const read = await readCapacityPowerModel();
   if (state.activePanel === 'limits') publishLimitUsagePower(read.state === 'resolved' ? read.payload : null);
+  syncCapacityTariffReadout(read.state === 'resolved' ? read.payload.capacityTariff : undefined, false);
   if (read.state === 'unavailable') {
     publishSetupPowerUnavailable();
     publishSetupHardCapUnavailable();
@@ -441,7 +444,7 @@ export const loadCapacitySettings = async () => {
   if (settingsGridImportLimitInput && isValidGridImportLimitKw(current.gridImportLimitKw)) {
     settingsGridImportLimitInput.value = String(current.gridImportLimitKw);
   }
-  syncCapacityOwnedControls(resolved);
+  syncOwnedControls(resolved, powerRead.state === 'resolved' ? powerRead.payload.capacityTariff : undefined);
   syncAcceptedMainFuse(current);
   publishLimitUsagePower(powerRead.state === 'resolved' ? powerRead.payload : null);
   // Meter selection is independently persisted. A power-source save may fence

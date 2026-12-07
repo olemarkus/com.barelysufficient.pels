@@ -55,6 +55,23 @@ describe('applyBudgetPrices', () => {
     expect(out[0].budgetPrice).toBeCloseTo(60, 9);
   });
 
+  it('blends against each effective tariff target without changing import prices', () => {
+    const transition = Date.parse('2026-06-27T19:00:00Z');
+    const prices = [
+      entry('2026-06-27T18:45:00Z', 100, 20),
+      entry('2026-06-27T19:00:00Z', 100, 20),
+    ];
+    const out = applyBudgetPrices(prices, {
+      getSurplusKwh: () => 3,
+      getPowerLimitSettings: () => ({
+        ...capacityOnlyPowerLimits(9, 0.5),
+        tariffSchedule: { at: (ms) => ms < transition ? 3 : 9, fingerprint: 'tariff' },
+      }),
+    }, 'UTC');
+    expect(out.map(({ budgetPrice }) => budgetPrice)).toEqual([20, expect.closeTo(100 * (2 / 3) + 20 / 3)]);
+    expect(out.map(({ totalPrice }) => totalPrice)).toEqual([100, 100]);
+  });
+
   it('adds budgetPrice only to hours with both surplus and an export price', () => {
     const sunny = '2026-06-27T12:00:00.000Z';
     const cloudy = '2026-06-27T20:00:00.000Z';

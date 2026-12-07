@@ -7,6 +7,7 @@ import { computeEnergySignatureUpdate } from '../../lib/weather/energySignatureS
 import { performBudgetAutoApply } from '../../lib/weather/weatherAutoApply';
 import { foldBudgetPressureDay } from '../../packages/shared-domain/src/energySignature/budgetPressure';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
+import { configuredCeilingRead } from '../helpers/configuredCeilingRead';
 import { createWeatherBudgetHistory } from '../helpers/weatherBudgetHistory';
 
 const records = createWeatherBudgetHistory();
@@ -28,7 +29,7 @@ describe('Daily budget underprediction and recovery', () => {
     const logger = getLogger('weather/upgrade-test');
     const deps = {
       getNowMs: () => NOW_MS, getTimeZone: () => 'Europe/Oslo',
-      getPowerLimitSettings: () => capacityOnlyPowerLimits(10), logger,
+      getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(10)), logger,
     };
     const original = computeEnergySignatureUpdate({ records }, deps);
     const suggestion = original.latestSuggestion;
@@ -45,7 +46,7 @@ describe('Daily budget underprediction and recovery', () => {
     const applyDeps = {
       getSettings: () => ({ enabled: true, autoApplyDailyBudget: true }),
       getNowMs: deps.getNowMs, getTimeZone: deps.getTimeZone,
-      getPowerLimitSettings: deps.getPowerLimitSettings, applySuggestedDailyBudget, logger,
+      getPlanningPowerCeiling: deps.getPlanningPowerCeiling, applySuggestedDailyBudget, logger,
       getAppliedDailyBudgetKwh: (): number | undefined => undefined,
       onDailyBudgetAutoApplied: () => undefined,
       recordBudgetDecision: () => undefined,

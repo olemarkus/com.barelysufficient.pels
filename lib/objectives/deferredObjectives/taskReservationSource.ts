@@ -17,6 +17,7 @@ import {
 } from './priorityAllocation';
 import { resolveActiveCommittedPlan } from './resolveCommittedHours';
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
+import { matchesTaskCapacityContext, taskPlanningPowerLimits } from './taskCapacityContext';
 import { servesSavedCommitment } from './taskPlanningTurns';
 import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 
@@ -76,8 +77,10 @@ function readTaskReservations(
   // directly: the lifecycle overlay may not have observed their latest write yet.
   // Every saved plan the evaluator serves in a changed context spends its bookings too.
   const heldContext = committed.latest.allocationContextSignature;
-  if (plan.diagnosticReasonCode === 'objective_waiting_for_plan' || (heldContext !== allocationContext
-    && !servesSavedCommitment(heldContext, allocationContext, task.rosterSignature))) {
+  if (!matchesTaskCapacityContext(heldContext, powerLimits)
+    || plan.diagnosticReasonCode === 'objective_waiting_for_plan'
+    || (heldContext !== allocationContext
+      && !servesSavedCommitment(heldContext, allocationContext, task.rosterSignature))) {
     return { kind: 'waiting' };
   }
   const reservations = committedPriorityReservations(
@@ -124,13 +127,16 @@ export class ObjectiveTaskReservationSource<Device extends { id: string }> imple
     );
     const devicesById = new Map(devices.map((device) => [device.id, device]));
     const activePlans = this.readers.getDeferredObjectiveActivePlans();
-    const powerLimits = this.readers.getCapacitySettings(nowMs);
+    const powerLimits = taskPlanningPowerLimits(
+      this.readers.getCapacitySettings(nowMs), operating?.mode === 'price_only',
+    );
     const ordered = withTaskAllocationContexts(orderDeferredObjectives(
       { objectivesByDeviceId: Object.fromEntries(tasks) }, devicesById,
       buildObjectiveDeviceExclusionPredicate(this.readers.resolveDeviceExclusion),
       this.readers.allocationRoster.read(nowMs), activePlans, this.readers.getPrioritiesForDevices,
     ), activePlans, operating?.generation,
-    operating?.mode === 'price_only' ? this.readers.getNativeTaskPriceRevision?.() : undefined);
+    operating?.mode === 'price_only' ? this.readers.getNativeTaskPriceRevision?.() : undefined,
+    powerLimits);
     const ready = ordered.map((task) => readTaskReservations(
       task, activePlans, powerLimits, nowMs,
     )).filter((task) => task.kind === 'ready');

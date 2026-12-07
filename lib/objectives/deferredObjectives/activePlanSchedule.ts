@@ -17,14 +17,18 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 const PLANNED_EPSILON_KWH = 0.001;
 
 // Book actual allocation coverage. Adjacent pieces of one source period may
-// reunite after the deadline-reserve split; a gap or a new price stays distinct.
+// reunite after the deadline-reserve split; gaps, new prices and distinct
+// tariff/forecast spans stay separate in the persisted commitment floors.
 export const buildHoursFromHorizonPlan = (
   evaluation: TaskEvaluation,
 ): DeferredObjectivePlanInterval[] | null => {
   if (evaluation.planning.kind !== 'allocated') return null;
-  const booked: Array<{ sourceBucketId: string; interval: DeferredObjectivePlanInterval }> = [];
+  const booked: Array<{
+    sourceBucketId: string; physicalSpanStartMs?: number; interval: DeferredObjectivePlanInterval;
+  }> = [];
   const candidates = evaluation.planning.plan.plannedBuckets.filter((bucket) => bucket.booked).map((bucket) => ({
     sourceBucketId: bucket.sourceBucketId,
+    physicalSpanStartMs: bucket.physicalSpanStartMs,
     interval: {
       startsAtMs: bucket.startMs,
       endsAtMs: bucket.endMs,
@@ -39,6 +43,7 @@ export const buildHoursFromHorizonPlan = (
     const previous = booked.at(-1);
     const { interval } = candidate;
     if (previous && previous.sourceBucketId === candidate.sourceBucketId
+      && previous.physicalSpanStartMs === candidate.physicalSpanStartMs
       && previous.interval.endsAtMs === interval.startsAtMs
       && previous.interval.keepCharging === interval.keepCharging
       && previous.interval.plannedAdmissionPowerKw === interval.plannedAdmissionPowerKw) {

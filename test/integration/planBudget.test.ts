@@ -362,6 +362,25 @@ describe('planBudget', () => {
       expect(result.allowedKw).toBeCloseTo(5, 6);
     });
 
+    it('drains toward a lower upcoming target only near the hour boundary', () => {
+      const sample = (minute: number): number => {
+        const nowMs = Date.UTC(2026, 11, 7, 5, minute);
+        return computeDynamicSoftLimit(
+          {
+            limitKw: 9, marginKw: 0, periodMinutes: 60,
+            tariffSchedule: { fingerprint: 'fixture', at: () => 3, transitions: () => [] },
+          },
+          { buckets: { [getHourBucketKey(nowMs)]: 1 } },
+          nowMs,
+          { drawKw: 8, minutesRemaining: 10 },
+        ).allowedKw;
+      };
+      expect(sample(30)).toBe(16);
+      expect(sample(50)).toBeCloseTo(8);
+      expect(sample(59)).toBeLessThan(5);
+      expect(sample(59)).toBeGreaterThan(3);
+    });
+
     it('cuts least at the start of the window and most near :00', () => {
       const sample = (minute: number): number => {
         const nowMs = Date.UTC(2025, 0, 15, 12, minute, 0);

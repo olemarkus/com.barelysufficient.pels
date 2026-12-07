@@ -1,4 +1,4 @@
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import { ceilingForBucket, type DailyCapacityCeiling } from './dailyBudgetCapacity';
 import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
 import { clamp } from '../../packages/shared-domain/src/utils/math';
 import {
@@ -38,7 +38,7 @@ export type UncontrolledReservePlanDiagnostics = {
 export function resolveRemainingCaps(
   context: DayContext,
   observedStats: ObservedHourlyStats,
-  planningCeiling: PowerLimitCeiling | null,
+  planningCeiling: DailyCapacityCeiling,
   usedInCurrent: number,
   remainingStartIndex: number,
   currentBucketIndex: number,
@@ -46,14 +46,11 @@ export function resolveRemainingCaps(
   const { bucketStartUtcMs, timeZone } = context;
   // Each bucket is one hour, so the ceiling's rate is also the hour's kWh. No
   // ceiling (no power limit enabled) leaves the observed-peak cap alone.
-  const ceilingCap = planningCeiling === null
-    ? Number.POSITIVE_INFINITY
-    : Math.max(0, planningCeiling.kw);
-
   return bucketStartUtcMs
     .slice(remainingStartIndex)
     .map((bucketStartMs, index) => {
       const bucketIndex = remainingStartIndex + index;
+      const ceilingCap = ceilingForBucket(planningCeiling, bucketIndex)?.kw ?? Number.POSITIVE_INFINITY;
       const hour = getZonedParts(new Date(bucketStartMs), timeZone).hour;
       const uncontrolledCap = resolveObservedCap(observedStats.profileObservedMaxUncontrolledKWh[hour]);
       const controlledCap = resolveObservedCap(observedStats.profileObservedMaxControlledKWh[hour]);

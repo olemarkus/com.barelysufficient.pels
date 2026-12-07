@@ -7,6 +7,7 @@ import {
 } from '../../lib/dailyBudget/dailyBudgetStateStore';
 import type { AppContext } from '../../lib/app/appContext';
 import { requirePriceCoordinator } from './contextGuards';
+import { readScheduledPowerLimits } from './scheduledPowerLimits';
 
 /**
  * The daily budget's state repository on the app's userdata database, with the
@@ -32,7 +33,7 @@ export function createDailyBudgetService(ctx: AppContext): DailyBudgetService {
     getTimeZone: () => ctx.getTimeZone(),
     getPowerTracker: () => ctx.powerTracker,
     getPriceOptimizationEnabled: () => priceCoordinator.getPriceOptimizationEnabled(),
-    getCapacitySettings: () => ctx.getCapacityScalars('planning'),
+    getCapacitySettings: (nowMs) => readScheduledPowerLimits(ctx, nowMs),
     combinedPricesReader: priceCoordinator.combinedPricesReader,
     dailyBudgetSettingsStore: createDailyBudgetSettingsStore(ctx.homey),
     dailyBudgetStateStore: createDailyBudgetStateStoreForApp(ctx),

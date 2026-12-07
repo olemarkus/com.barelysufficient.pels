@@ -9,6 +9,7 @@ import { normalizeWeatherHistoryState } from '../../lib/weather/weatherHistory';
 import { WEATHER_ADVISOR_SETTINGS } from '../../lib/utils/settingsKeys';
 import type { EnergySignatureSuggestion, WeatherHistoryState } from '../../packages/contracts/src/weatherAdvisorTypes';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
+import { configuredCeilingRead } from '../helpers/configuredCeilingRead';
 
 // Integration seam: the real store over an in-memory userdata database + the
 // real collector over the mock Homey settings — only the device transport
@@ -42,7 +43,7 @@ const buildCollector = (
   onDailyBudgetAutoApplied: () => undefined,
   recordBudgetDecision: () => undefined,
   readBudgetDecisions: () => [],
-  getPowerLimitSettings: () => capacityOnlyPowerLimits(5),
+  getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(5)),
   getSettings: () => buildWeatherAdvisorSettings({ settings: homey.settings }),
   readMeterScopeSignature: () => meterScopeSignature,
   readMainMeterSelection: () => ({ state: 'resolved', meterDeviceId: 'meter-main' }),

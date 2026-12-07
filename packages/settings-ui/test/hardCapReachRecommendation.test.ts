@@ -1,4 +1,5 @@
 import { getPowerReadModel } from '../src/ui/power.ts';
+import type { CapacityScalarSettings } from '../../contracts/src/capacitySettings.ts';
 import type { SettingsUiPowerPayload } from '../../contracts/src/settingsUi/power.ts';
 import {
   classifyHardCapShortfalls,
@@ -34,7 +35,7 @@ const onDays = (daysBack: readonly number[], overrides: { hardCapKw?: number; un
   }))
 );
 
-const facts = (shortfalls: HardCapReachFacts['shortfalls'], overrides: Partial<typeof scalars> = {}): HardCapReachFacts => ({
+const facts = (shortfalls: HardCapReachFacts['shortfalls'], overrides: Partial<CapacityScalarSettings> = {}): HardCapReachFacts => ({
   scalars: { ...scalars, ...overrides },
   shortfalls,
 });
@@ -85,6 +86,12 @@ describe('resolveHardCapReachRecommendations', () => {
   it('says nothing while Peak demand target is off', () => {
     expect(resolveHardCapReachRecommendations(facts(onDays([0, 1, 2]), { capacityEnabled: false }), NOW, TZ))
       .toEqual([]);
+  });
+
+  it('does not attribute a dated tariff\'s shortfalls to one ordinary target', () => {
+    expect(resolveHardCapReachRecommendations(facts(onDays([0, 1, 2]), {
+      capacityTariff: { kind: 'goteborg', productCode: 'GN10KW', chargeableLimitKw: 3 },
+    }), NOW, TZ)).toEqual([]);
   });
 
   it('leaves out the uncontrolled load when there was none', () => {

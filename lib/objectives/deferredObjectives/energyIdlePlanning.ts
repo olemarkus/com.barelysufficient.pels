@@ -146,7 +146,9 @@ const reserveExistingTaskBookings = (
   const direction = resolveObjectiveProgressDirectionRead({
     objectiveKind: objective.kind, thermalDirection: device?.thermalDirection ?? 'unknown',
   });
-  const current = resolveActiveCommittedPlan(deviceId, objective, direction, snapshot.activePlans);
+  const current = resolveActiveCommittedPlan(
+    deviceId, objective, direction, snapshot.activePlans, snapshot.powerLimits,
+  );
   if (current === undefined) return [];
   return narrowPriorityReservations(committedPriorityReservations(
     deviceId, current.latest, device, snapshot.powerLimits, objective.deadlineAtMs,

@@ -20,7 +20,7 @@ import { buildPlanBreakdown } from '../../lib/dailyBudget/dailyBudgetBreakdown';
 import { PRICE_SHAPING_FLEX_SHARE } from '../../lib/dailyBudget/dailyBudgetConstants';
 import type { DayContext } from '../../lib/dailyBudget/dailyBudgetState';
 import type { ObservedHourlyStats } from '../../lib/dailyBudget/observedHourlyStats';
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import type { DailyCapacityCeiling } from '../../lib/dailyBudget/dailyBudgetCapacity';
 import { observedHourlyStatsFixture } from '../helpers/observedHourlyStatsFixture';
 
 // A plan spec states its day flat, the way these specs read; `planDay` lays it
@@ -45,7 +45,7 @@ type PlanSpec = {
   previousPlannedGrossUncontrolledKWh?: number[];
   previousPlannedControlledKWh?: number[];
   lockCurrentBucket?: boolean;
-  planningCeiling: PowerLimitCeiling | null;
+  planningCeiling: DailyCapacityCeiling;
   observedStats: ObservedHourlyStats;
 };
 
@@ -379,6 +379,26 @@ describe('daily budget math helpers', () => {
     expect(result.plannedKWh).toHaveLength(4);
     expect(result.plannedKWh[0]).toBe(1);
     expect(result.plannedKWh[1]).toBeCloseTo(2, 6);
+  });
+
+  it('allocates the daily budget within each bucket capacity', () => {
+    const result = planDay({
+      bucketStartUtcMs,
+      bucketUsage: [0, 0, 0, 0],
+      currentBucketIndex: -1,
+      usedNowKWh: 0,
+      dailyBudgetKWh: 18,
+      profileWeights: Array.from({ length: 24 }, () => 1),
+      timeZone,
+      combinedPrices: null,
+      priceOptimizationEnabled: false,
+      priceShapingEnabled: false,
+      planningCeiling: [3, 3, 9, 9].map((kw) => ({ limit: 'capacity', kw })),
+      observedStats: observedHourlyStatsFixture(),
+    });
+    expect(result.plannedKWh[0]).toBeLessThanOrEqual(3);
+    expect(result.plannedKWh[1]).toBeLessThanOrEqual(3);
+    expect(result.plannedKWh.reduce((sum, kWh) => sum + kWh, 0)).toBeCloseTo(18);
   });
 
   it('builds a plan without previous data and without a capacity cap', () => {

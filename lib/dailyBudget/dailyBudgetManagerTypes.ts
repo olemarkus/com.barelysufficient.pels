@@ -1,4 +1,5 @@
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import type { PlanningPowerCeilingRead } from '../ports/planningCeilingSchedule';
+import type { DailyCapacityCeiling } from './dailyBudgetCapacity';
 import type { PowerTrackerState } from '../power/tracker';
 import type { CombinedPriceData } from './dailyBudgetMath';
 import type { UncontrolledReservePlanDiagnostics } from './dailyBudgetPlanCaps';
@@ -36,9 +37,11 @@ export type DailyBudgetManagerDeps = {
 export type DailyBudgetPlanInputs = {
   combinedPrices: CombinedPriceData | null;
   priceOptimizationEnabled: boolean;
-  planningCeiling: PowerLimitCeiling | null;
+  planningCeiling: DailyCapacityCeiling;
   /** One update's stable power-owner read, evaluated for each adjacent day. */
-  planningCeilingAt?: (atMs: number) => PowerLimitCeiling | null;
+  planningCeilingAt?: PlanningPowerCeilingRead;
+  /** A dated tariff shapes the allocation and needs background with Daily budget off. */
+  tariffSelected?: boolean;
 };
 
 export type ExistingPlanState = {
@@ -55,8 +58,9 @@ export type DailyBudgetUpdateParams = {
   combinedPrices?: CombinedPriceData | null;
   priceOptimizationEnabled: boolean;
   forcePlanRebuild?: boolean;
-  planningCeiling: PowerLimitCeiling | null;
+  planningCeiling: DailyCapacityCeiling;
   refreshObservedStats?: boolean;
+  tariffSelected?: boolean;
   refreshConfidence?: boolean;
   includeConfidenceBootstrapDebug?: boolean;
   recomputeFrozenPlan?: boolean;

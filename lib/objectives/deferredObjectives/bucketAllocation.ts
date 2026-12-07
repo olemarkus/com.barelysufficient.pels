@@ -18,6 +18,7 @@ export type NormalizedBucket = Omit<DeferredObjectiveAllocatedBucket,
   budgetCapPolicy: 'enforced' | 'lifted';
   higherPriorityReservedKWh: number;
   reservedHeadroomKw: number | undefined;
+  capacityHeadroomKw?: number;
   higherPriorityAdmissionPowerKw: number | undefined;
 };
 
@@ -39,6 +40,7 @@ export type StepForBucket = (
 type BucketSegment = {
   id: string;
   sourceBucketId: string;
+  physicalSpanStartMs?: number;
   startMs: number;
   endMs: number;
   durationHours: number;
@@ -60,6 +62,7 @@ type BucketSegment = {
   // in that case the per-hour cap falls back to step capacity ∧
   // daily-budget only.
   reservedHeadroomKw: number | undefined;
+  capacityHeadroomKw?: number;
 };
 
 export type BucketAllocationResult = {
@@ -372,6 +375,7 @@ const buildBucketSegment = (
   return {
     id: segmentId,
     sourceBucketId: bucket.sourceBucketId ?? bucket.id,
+    ...(bucket.physicalSpanStartMs === undefined ? {} : { physicalSpanStartMs: bucket.physicalSpanStartMs }),
     startMs,
     endMs,
     durationHours,
@@ -382,6 +386,7 @@ const buildBucketSegment = (
     budgetCapPolicy: 'enforced',
     higherPriorityReservedKWh,
     reservedHeadroomKw: normalizeReservedHeadroomKw(bucket.reservedHeadroomKw),
+    capacityHeadroomKw: bucket.capacityHeadroomKw,
     higherPriorityAdmissionPowerKw: normalizeReservedHeadroomKw(bucket.higherPriorityAdmissionPowerKw),
   };
 };
@@ -518,18 +523,19 @@ export const resolveBucketStepCapacityKWh = (
   // time, from a forecast average. A grid import limit is the same trade: the
   // forecast spends its target as an hourly rate, and live admission alone holds
   // measured import under it.
+  const capacityRoomKw = bucket.reservedHeadroomKw ?? bucket.capacityHeadroomKw;
   if (
     bucket.higherPriorityAdmissionPowerKw !== undefined
     && bucket.higherPriorityAdmissionPowerKw > 0
-    && bucket.reservedHeadroomKw !== undefined
-    && step.admissionPowerKw > bucket.reservedHeadroomKw
+    && capacityRoomKw !== undefined
+    && step.admissionPowerKw > capacityRoomKw
   ) {
     return 0;
   }
   const stepCapacityKWh = step.usefulPowerKw * bucket.durationHours;
-  const headroomCapKWh = bucket.reservedHeadroomKw === undefined
+  const headroomCapKWh = capacityRoomKw === undefined
     ? Number.POSITIVE_INFINITY
-    : bucket.reservedHeadroomKw * bucket.durationHours;
+    : capacityRoomKw * bucket.durationHours;
   // Lift only the raw budget slice, retaining the reservation subtraction.
   // A slice already large enough for this rung was not budget-bound; making
   // that slice infinite would wrongly erase another task's claim as well.
@@ -551,6 +557,7 @@ const buildPlannedBuckets = (
     return {
       id: bucket.id,
       sourceBucketId: bucket.sourceBucketId,
+      ...(bucket.physicalSpanStartMs === undefined ? {} : { physicalSpanStartMs: bucket.physicalSpanStartMs }),
       startMs: bucket.startMs,
       endMs: bucket.endMs,
       durationHours: bucket.durationHours,

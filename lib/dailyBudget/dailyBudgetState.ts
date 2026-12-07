@@ -1,4 +1,4 @@
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import { dailyCapacityKWh, type DailyCapacityCeiling } from './dailyBudgetCapacity';
 import type { DailyBudgetAllocationPressure } from '../../packages/contracts/src/dailyBudgetTypes';
 import type { PowerTrackerState } from '../power/tracker';
 import {
@@ -225,7 +225,7 @@ export const buildDailyBudgetSnapshot = (params: {
   budget: BudgetState;
   frozen: boolean;
   confidenceDebug?: ConfidenceDebug;
-  planningCeiling: PowerLimitCeiling | null;
+  planningCeiling: DailyCapacityCeiling;
   // Stable day-start profile weights (sum ≈ 1) — drives the chart's single
   // budget-pace reference and the producer-resolved projection. Today's caller
   // passes the profile's combinedWeights; other paths fall back to plan weights.
@@ -326,19 +326,14 @@ export const buildDailyBudgetSnapshot = (params: {
   };
 };
 
-const HOURS_PER_DAY = 24;
-
 function computeAllocationPressure(
   context: DayContext,
   dailyBudgetKWh: number,
   enabled: boolean,
   plannedKWh: number[],
-  planningCeiling: PowerLimitCeiling | null,
+  planningCeiling: DailyCapacityCeiling,
 ): DailyBudgetAllocationPressure {
-  const powerLimitCeiling = planningCeiling === null ? null : {
-    limit: planningCeiling.limit,
-    maxFittingDailyBudgetKWh: Math.max(0, planningCeiling.kw) * HOURS_PER_DAY,
-  };
+  const powerLimitCeiling = dailyCapacityKWh(context, planningCeiling);
   if (context.currentBucketIndex >= plannedKWh.length) {
     return {
       requestedBudgetKWh: 0,

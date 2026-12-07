@@ -23,8 +23,7 @@ import {
   quantile,
 } from '../../packages/shared-domain/src/energySignature/energySignature';
 import { suggestDailyBudgetKwh } from './suggestDailyBudget';
-import { planningPowerCeiling } from '../../packages/shared-domain/src/settings/powerLimits';
-import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import type { PlanningPowerCeilingRead } from '../ports/planningCeilingSchedule';
 import {
   getDateKeyInTimeZone,
   getDateKeyStartMs,
@@ -68,11 +67,10 @@ export type WeatherAdvisorReadoutInput = {
   /** Whether the daily budget feature is on — gates the auto-apply inert hint. */
   dailyBudgetEnabled?: boolean;
   /**
-   * The live power-limit settings; the suggestion stays subordinate to their
-   * planning ceiling (`planningPowerCeiling`), and the over-limit flag
-   * names the limit that sets it.
+   * The power owner's configured planning ceiling over the target day,
+   * including any dated tariff transitions.
    */
-  powerLimitSettings: PowerLimitSettings;
+  getPlanningPowerCeiling: PlanningPowerCeilingRead;
   /** The last MET fetch was refused for want of a hub location (`WeatherCollector`). */
   metLocationMissing: boolean;
   nowMs: number;
@@ -309,23 +307,31 @@ function resolveTomorrowOutlook(
   if (!resolved) return null;
 
   const capacityDayHours = resolveLocalDayHours(tomorrowKey, input.timeZone);
-  const ceiling = planningPowerCeiling(input.powerLimitSettings, getDateKeyStartMs(tomorrowKey, input.timeZone));
+  const ceiling = readDayPlanningCeiling(input, tomorrowKey);
   const capacityCapKwh = ceiling !== null && ceiling.kw > 0
     ? ceiling.kw * capacityDayHours
     : Number.POSITIVE_INFINITY;
+  // A stored outlook may predate a newly published calendar. Recompute from
+  // its forecast rather than displaying a suggestion the current cap cannot fit.
+  const result = resolved.result.suggestedBudgetKwh > capacityCapKwh
+    ? suggestDailyBudgetKwh({
+      fit, targetDateKey: tomorrowKey, forecastMeanTempC: resolved.meanTempC,
+      planningCeilingKw: ceiling?.kw, capacityDayHours, budgetPressure: input.state.budgetPressure,
+    })
+    : resolved.result;
   return {
     prediction: {
       tempMeanC: resolved.meanTempC,
       ...(resolved.tempMinC !== undefined ? { tempMinC: resolved.tempMinC } : {}),
       ...(resolved.tempMaxC !== undefined ? { tempMaxC: resolved.tempMaxC } : {}),
-      kwh: resolved.result.predictedKwh,
-      lowKwh: resolved.result.predictedLowKwh,
-      highKwh: resolved.result.predictedHighKwh,
-      beyondObservedCold: resolved.result.beyondObservedCold,
-      beyondObservedWarm: resolved.result.beyondObservedWarm,
+      kwh: result.predictedKwh,
+      lowKwh: result.predictedLowKwh,
+      highKwh: result.predictedHighKwh,
+      beyondObservedCold: result.beyondObservedCold,
+      beyondObservedWarm: result.beyondObservedWarm,
     },
     suggestion: {
-      kwh: resolved.result.suggestedBudgetKwh,
+      kwh: result.suggestedBudgetKwh,
       currentDailyBudgetKwh: input.currentDailyBudgetKwh ?? null,
       // Set only when tomorrow's EXPECTED usage exceeds what the cap can deliver
       // in a day — the over-cap banner's actual claim. Gating on the predicted
@@ -333,11 +339,11 @@ function resolveTomorrowOutlook(
       // hard cap clamps the [20,360] floor below the cap on a low-demand day.
       // It names the limit that sets the ceiling, so the banner never blames a
       // hard cap that is switched off; with no power limit there is no cap.
-      cappedByPowerLimit: ceiling !== null && resolved.result.predictedKwh >= capacityCapKwh - 1e-6
+      cappedByPowerLimit: ceiling !== null && result.predictedKwh >= capacityCapKwh - 1e-6
         ? ceiling.limit
         : null,
-      budgetMayBeLimiting: resolved.result.budgetMayBeLimiting,
-      budgetPressureKwh: resolved.result.budgetPressureKwh,
+      budgetMayBeLimiting: result.budgetMayBeLimiting,
+      budgetPressureKwh: result.budgetPressureKwh,
       ...(resolved.coldEveningSuspected !== undefined
         ? { coldEveningSuspected: resolved.coldEveningSuspected } : {}),
     },
@@ -366,13 +372,17 @@ function recomputeTomorrowSuggestion(
       fit,
       targetDateKey: tomorrowKey,
       forecastMeanTempC: meanTempC,
-      planningCeilingKw: planningPowerCeiling(input.powerLimitSettings,
-        getDateKeyStartMs(tomorrowKey, input.timeZone))?.kw,
+      planningCeilingKw: readDayPlanningCeiling(input, tomorrowKey)?.kw,
       capacityDayHours: resolveLocalDayHours(tomorrowKey, input.timeZone),
       ...(input.state.budgetPressure !== undefined ? { budgetPressure: input.state.budgetPressure } : {}),
     }),
   };
 }
+
+const readDayPlanningCeiling = (input: WeatherAdvisorReadoutInput, dateKey: string) => {
+  const startMs = getDateKeyStartMs(dateKey, input.timeZone);
+  return input.getPlanningPowerCeiling(startMs, getNextLocalDayStartUtcMs(startMs, input.timeZone));
+};
 
 const resolveLocalDayHours = (dateKey: string, timeZone: string): number => {
   const dayStartMs = getDateKeyStartMs(dateKey, timeZone);

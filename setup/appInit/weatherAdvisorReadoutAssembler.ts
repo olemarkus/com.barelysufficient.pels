@@ -1,3 +1,4 @@
+import { readConfiguredPlanningCeilingOver } from './scheduledPowerLimits';
 import type { AppContext } from '../../lib/app/appContext';
 import type { WeatherAdvisorReadout } from '../../packages/contracts/src/weatherAdvisorTypes';
 import type { WeatherCollector } from '../../lib/weather/weatherCollector';
@@ -21,7 +22,8 @@ type DailyBudgetService = NonNullable<AppContext['dailyBudgetService']>;
  * settings UI renders no weather surface for that member.
  */
 export async function assembleWeatherAdvisorReadout(
-  ctx: Pick<AppContext, 'homey' | 'getNow' | 'getTimeZone' | 'getCapacityScalars'>,
+  ctx: Pick<AppContext,
+    'homey' | 'getNow' | 'getTimeZone' | 'getCapacityScalars' | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'>,
   collector: WeatherCollector,
   dailyBudget: DailyBudgetService,
 ): Promise<WeatherAdvisorReadout> {
@@ -47,7 +49,9 @@ export async function assembleWeatherAdvisorReadout(
     ...(outdoor.temperatureC !== undefined ? { currentOutdoorTempC: outdoor.temperatureC } : {}),
     ...(currentDailyBudgetKwh !== undefined ? { currentDailyBudgetKwh } : {}),
     dailyBudgetEnabled: dailyBudget.isEnabled(),
-    powerLimitSettings: ctx.getCapacityScalars('planning'),
+    getPlanningPowerCeiling: (startMs, endMs) => (
+      readConfiguredPlanningCeilingOver(ctx, ctx.getNow().getTime(), startMs, endMs)
+    ),
     nowMs: ctx.getNow().getTime(),
     timeZone: ctx.getTimeZone(),
   });

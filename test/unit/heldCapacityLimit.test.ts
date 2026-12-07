@@ -1,5 +1,5 @@
 import {
-  createHeldCapacityLimitRead, planningCeilingSchedule, powerLimitsAt, resolveHeldPowerLimits,
+  createHeldCapacityLimitRead, planningCeilingSchedule, planningPowerCeilingOver, powerLimitsAt, resolveHeldPowerLimits,
   resolveScheduledPowerLimits,
 } from '../../lib/power/heldCapacityLimit';
 import type { CapacityMonthPeak } from '../../lib/power/capacityPeak';
@@ -86,7 +86,7 @@ describe('a monthly capacity choice in the schedule', () => {
     expect(powerLimitsAt(choiceLimits, Date.parse('2026-11-30T22:00:00Z')).limitKw).toBe(9.9);
     expect(powerLimitsAt(choiceLimits, Date.parse('2026-11-30T23:00:00Z')).limitKw).toBe(5);
     const schedule = planningCeilingSchedule(choiceLimits);
-    expect(schedule.changesAtMs).toBe(Date.parse('2026-11-30T23:00:00Z'));
+    expect(schedule.transitions(Date.parse('2026-11-30T22:00:00Z'), Date.parse('2026-12-01T00:00:00Z'))).toEqual([Date.parse('2026-11-30T23:00:00Z')]);
     expect(schedule.at(Date.parse('2026-11-30T22:00:00Z'))).toBeCloseTo(9.6);
     expect(schedule.at(Date.parse('2026-11-30T23:00:00Z'))).toBeCloseTo(4.7);
   });
@@ -126,5 +126,38 @@ describe('createHeldCapacityLimitRead', () => {
     });
 
     expect(read()).toMatchObject({ limitKw: 6.8, hardCapSource: 'month_peak', configuredLimitKw: 5 });
+  });
+});
+
+describe('tariff capacity schedule', () => {
+  it('splits every effective boundary and excludes Belgian and monthly choices', () => {
+    const boundaries = [1000, 2000, 3000, 4000];
+    const tariff = {
+      fingerprint: 'calendar',
+      at: (ms: number) => boundaries.filter((boundary) => boundary <= ms).length % 2 === 0 ? 3 : 9,
+      transitions: () => boundaries,
+    };
+    const scalars = { ...SCALARS, monthlyCapacityChoice: { startsAtMs: 0, endsAtMs: 5000, limitKw: 10 } };
+    const limits = resolveScheduledPowerLimits(scalars, () => PEAK_ABOVE, 'Europe/Stockholm', 0, tariff);
+    expect(limits.periodMinutes).toBe(60);
+    expect(limits.monthlyCapacityChoice).toBeUndefined();
+    expect(limits.monthPeak).toBeUndefined();
+    const schedule = planningCeilingSchedule(limits);
+    expect(schedule.transitions(0, 5000)).toEqual(boundaries);
+    expect(schedule.at(1000)).toBeCloseTo(8.7);
+    expect(schedule.at(2000)).toBeCloseTo(2.7);
+    expect(resolveHeldPowerLimits(scalars, PEAK_ABOVE, tariff, 2000).limitKw).toBe(3);
+    expect(resolveHeldPowerLimits(scalars, PEAK_ABOVE, tariff, 1000).limitKw).toBe(9);
+  });
+  it('integrates a planning bucket spanning a transition instead of reading only its start', () => {
+    const transition = 3_600_000;
+    const tariff = {
+      fingerprint: 'fixture',
+      at: (ms: number) => ms < transition ? 3 : 9,
+      transitions: () => [transition],
+    };
+    const limits = resolveScheduledPowerLimits({ ...SCALARS, marginKw: 0 }, () => PEAK_ABOVE, 'Asia/Kolkata', 0, tariff);
+    expect(planningPowerCeilingOver(limits, transition - 1_800_000, transition + 1_800_000))
+      .toEqual({ limit: 'capacity', kw: 6 });
   });
 });

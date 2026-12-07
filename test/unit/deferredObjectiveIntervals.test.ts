@@ -199,6 +199,60 @@ it.each([
   );
 });
 
+
+it('splits every tariff transition and hourly gross forecast, with or without a daily-budget exemption', () => {
+  const startMs = Date.UTC(2026, 10, 30, 18);
+  const deadlineAtMs = startMs + 3 * HOUR;
+  const first = startMs + QUARTER;
+  const second = startMs + 2 * HOUR;
+  const inputs = {
+    nowMs: startMs, deadlineAtMs, priceOptimizationEnabled: true,
+    priceHorizon: [{ startMs, endMs: deadlineAtMs, price: 10, moneyPrice: 10 }],
+    dailyBudgetSnapshot: null,
+    tariffBackground: {
+      timeZone: 'UTC', grossKwhByHour: Array.from({ length: 24 }, (_, hour) => {
+        if (hour === 18) return 3;
+        return hour === 19 ? undefined : 0;
+      }),
+    },
+    exemptFromBudget: false,
+    powerLimits: {
+      ...capacityOnlyPowerLimits(9),
+      tariffSchedule: {
+        at: (atMs: number) => atMs < first || atMs >= second ? 3 : 6,
+        transitions: (start: number, end: number) => [first, second].filter((atMs) => atMs > start && atMs < end),
+        fingerprint: 'synthetic-static-3-6',
+      },
+    },
+    hasSolarProduction: false, higherPriorityUnbookedPowerKw: 0, higherPriorityReservations: [],
+  };
+  const baseline = buildDeferredObjectivePolicyHorizon(inputs);
+  const exempt = buildDeferredObjectivePolicyHorizon({ ...inputs, exemptFromBudget: true });
+  expect(exempt).toEqual(baseline);
+  expect(countDeferredObjectivePolicyHorizonBuckets(inputs)).toBe(4);
+  expect(baseline.buckets.map((bucket) => bucket.startMs)).toEqual([startMs, first, startMs + HOUR, second]);
+  expect(baseline.buckets.map((bucket) => bucket.reservedHeadroomKw)).toEqual([0, 3, undefined, 3]);
+  expect(baseline.buckets.map((bucket) => bucket.capacityHeadroomKw)).toEqual([undefined, undefined, 6, undefined]);
+  expect(baseline.buckets.every((bucket) => bucket.maxUsefulEnergyKWh === undefined)).toBe(true);
+  const plan = planDeferredObjectiveHorizon({
+    nowMs: startMs,
+    objective: { id: 'tariff-task', kind: 'energy', enforcement: 'soft', fullyReserved: false,
+      energyNeededKWh: 30, deadlineMarginMs: 0, deadlineAtMs },
+    steps: [{ id: 'on', usefulPowerKw: 9, admissionPowerKw: 9 }],
+    buckets: baseline.buckets, powerLimit: { kind: 'limited', admissionCeilingKw: null },
+    commitment: { kind: 'uncommitted' }, aheadOfHourMilestone: false,
+  });
+  expect(plan.plannedUsefulEnergyKWh).toBeCloseTo(0.75 * 3 + 6 + 3, 5);
+  // A long price entry retains its one price identity but must not merge the
+  // unequal capacity spans into one floor when the booked rung is the same.
+  expect(new Set(plan.plannedBuckets.map((bucket) => bucket.sourceBucketId)).size).toBe(1);
+  const persisted = buildHoursFromHorizonPlan({
+    ...inactiveTaskEvaluation('tariff-task', deadlineAtMs, 30), planning: { kind: 'allocated', plan },
+  });
+  expect(persisted?.filter((hour) => hour.plannedKWh > 0).map(({ startsAtMs, endsAtMs }) => [startsAtMs, endsAtMs]))
+    .toEqual([[first, startMs + HOUR], [startMs + HOUR, second], [second, deadlineAtMs]]);
+});
+
 it('preserves a committed quarter when a new hourly source crosses its edge', () => {
   const plan = planDeferredObjectiveHorizon({
     nowMs: START, objective: { id: 'changed-grid', kind: 'energy', enforcement: 'soft', fullyReserved: false,

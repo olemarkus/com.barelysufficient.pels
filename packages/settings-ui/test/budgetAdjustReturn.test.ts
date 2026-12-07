@@ -245,9 +245,9 @@ type PlanningCeiling = BudgetOverviewProps['adjust']['planningCeiling'];
 const capacityOnly: PowerLimitForm = {
   capacityEnabled: true, gridImportEnabled: false, limitKw: 12, marginKw: 1, gridImportLimitKw: null,
 };
-const renderWithLimits = (powerLimitForm: PowerLimitForm | null, planningCeiling: PlanningCeiling = null) => {
+const renderWithLimits = (form: PowerLimitForm | null, planningCeiling: PlanningCeiling = null, dayHours = 24) => {
   const base = buildProps();
-  renderBudgetOverview(mount, { ...base, adjust: { ...base.adjust, powerLimitForm, planningCeiling } });
+  renderBudgetOverview(mount, { ...base, adjust: { ...base.adjust, powerLimitForm: form, planningCeiling, dayHours } });
 };
 
 // The recommended maximum is sized from, and names, the planning ceiling: never a
@@ -259,6 +259,13 @@ describe('recommended daily budget hint', () => {
   it('keeps the safe-pace recommendation with only Peak demand target on', () => {
     renderWithLimits(capacityOnly, { limit: 'capacity', kw: 11 });
     expect(hintText()).toContain('Recommended up to 264.0 kWh (safe pace × 24h).');
+  });
+
+  it('sizes the recommendation for the actual day length and names that duration', () => {
+    renderWithLimits(capacityOnly, { limit: 'capacity', kw: 11 }, 23);
+    expect(hintText()).toContain('Recommended up to 253.0 kWh (safe pace × 23h).');
+    renderWithLimits(capacityOnly, { limit: 'capacity', kw: 11 }, 25);
+    expect(hintText()).toContain('Recommended up to 275.0 kWh (safe pace × 25h).');
   });
 
   it('names the grid import limit when its target sets the ceiling', () => {

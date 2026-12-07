@@ -1,7 +1,9 @@
 import type { AppContext } from '../../lib/app/appContext';
 import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
 import { TaskAllocationRoster, type TaskEvaluationSource } from '../../lib/objectives/deferredObjectives';
-import { getMainDecisionMode, requirePlanService, requirePriceCoordinator } from './contextGuards';
+import {
+  getMainDecisionMode, requireDailyBudgetService, requirePlanService, requirePriceCoordinator,
+} from './contextGuards';
 import {
   requireDeferredObjectiveActivePlanRecorder,
   requireDeferredObjectiveEnergyDelivery,
@@ -38,6 +40,7 @@ export const buildTaskEvaluationSource = (
   getPriceOptimizationEnabled: () => requirePriceCoordinator(ctx).getPriceOptimizationEnabled(),
   getDeferredObjectiveActivePlans: () => requireDeferredObjectiveActivePlanRecorder(ctx).getActivePlansSnapshot(),
   getCapacitySettings: (nowMs) => readScheduledPowerLimits(ctx, nowMs),
+  getGrossBackgroundKwh: (hour) => requireDailyBudgetService(ctx).getGrossBackgroundKwh(hour),
   hasSolarProduction: () => ctx.deviceReads.hasProductionCandidate(),
   // Native price periods, resolved in the price owner for every evaluation lane.
   getNativeTaskPriceRevision: (basis) => requirePriceCoordinator(ctx).getNativeTaskPriceRevision(basis),

@@ -88,6 +88,7 @@ const planInputs = (input: ReadyHorizon, config: ContinuousBatteryPlanConfig): P
       priceUnit: input.priceUnit,
       exportPricing: input.exportPricing,
       battery: exactBattery,
+      capacityScheduleFingerprint: input.horizon.capacityScheduleFingerprint,
       periods: periods.map(period => ({
         endMs: period.startsAtMs + period.durationMs,
         importPrice: period.importPrice,
@@ -117,6 +118,7 @@ const exportEconomicsKey = (input: ReadyHorizon, policy: BatteryPriceExportPolic
   } = input.horizon.battery;
   return JSON.stringify({
     policy,
+    capacityScheduleFingerprint: input.horizon.capacityScheduleFingerprint,
     priceUnit: input.priceUnit,
     exportPricing: input.exportPricing,
     battery: { capacityKWh, minimumEnergyKWh, roundTripEfficiency, wearCostPerKWh, terminalValuePerKWh },

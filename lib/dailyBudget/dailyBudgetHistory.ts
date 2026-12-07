@@ -1,5 +1,5 @@
 import { EnergyAccounting } from '../power/energyAccounting';
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import type { DailyCapacityCeiling } from './dailyBudgetCapacity';
 import type { PowerTrackerState } from '../power/tracker';
 import {
   buildLocalDayBuckets,
@@ -33,7 +33,7 @@ export const buildDailyBudgetHistory = (params: {
   profileSampleCount: number;
   profileBreakdown?: { uncontrolled: number[]; controlled: number[] } | null;
   /** The planning ceiling as the limits stand now; a closed day reports no allocation pressure. */
-  planningCeiling: PowerLimitCeiling | null;
+  planningCeiling: DailyCapacityCeiling;
 }): DailyBudgetDayPayload | null => {
   const {
     dayStartUtcMs,

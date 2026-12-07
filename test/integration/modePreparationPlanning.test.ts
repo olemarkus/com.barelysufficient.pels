@@ -353,6 +353,7 @@ describe('price-aware mode preparation', () => {
       getPriceOptimizationEnabled: () => true,
       getDeferredObjectiveActivePlans: createEmptyActivePlans,
       getCapacitySettings: () => initial.powerLimits,
+      getGrossBackgroundKwh: () => undefined,
       hasSolarProduction: () => false,
     };
     const runtime = bindModePreparationPlanning(source, {

@@ -82,7 +82,9 @@ export const resolveHardCapReachRecommendations = (
   nowMs: number,
   timeZone: string,
 ): SetupRecommendation[] => {
-  if (read === null || !read.scalars.capacityEnabled) return [];
+  // This recommendation compares a week's incidents with one configured cap.
+  // A dated tariff can have different targets within the week.
+  if (read === null || !read.scalars.capacityEnabled || read.scalars.capacityTariff) return [];
   const hardCapKw = read.scalars.limitKw;
   const days = lastLocalDays(nowMs, timeZone);
   const counted = read.shortfalls.filter((entry) => Math.abs(entry.hardCapKw - hardCapKw) < CAP_EPSILON_KW

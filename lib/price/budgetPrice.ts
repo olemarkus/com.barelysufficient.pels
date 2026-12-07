@@ -70,9 +70,20 @@ export const resolvePlanningPrice = (budgetPrice: number | undefined, totalPrice
  * (no capacity tariff, often solar), which planned with it before the switches
  * existed.
  */
-export const resolveExpectedManagedDrawKwh = (settings: PowerLimitSettings, atMs = Date.now()): number => (
-  configuredPowerCeiling(settings, atMs)?.kw ?? settings.limitKw
-);
+/** The power owner supplies the selected tariff's effective hard-target read,
+ * not a planning margin or a held monthly peak. */
+type BudgetPricePowerLimitSettings = PowerLimitSettings & {
+  tariffSchedule?: { at(atMs: number): number; fingerprint: string };
+};
+
+export const resolveExpectedManagedDrawKwh = (
+  settings: BudgetPricePowerLimitSettings, atMs = Date.now(),
+): number => {
+  const configured = settings.tariffSchedule
+    ? { ...settings, limitKw: settings.tariffSchedule.at(atMs) }
+    : settings;
+  return configuredPowerCeiling(configured, atMs)?.kw ?? settings.limitKw;
+};
 
 /** Per-hour inputs the blend needs beyond the price entry itself. */
 export type BudgetPriceInputs = {
@@ -83,7 +94,7 @@ export type BudgetPriceInputs = {
    * is reflected, not frozen at boot. The appetite is resolved from them here
    * (`resolveExpectedManagedDrawKwh`), not in the wiring.
    */
-  getPowerLimitSettings: () => PowerLimitSettings;
+  getPowerLimitSettings: () => BudgetPricePowerLimitSettings;
 };
 
 /**
@@ -107,7 +118,7 @@ export const applyBudgetPrices = <T extends CombinedPriceFields>(
 ): T[] => {
   if (!inputs) return prices;
   const powerLimits = inputs.getPowerLimitSettings();
-  if (!powerLimits.monthlyCapacityChoice
+  if (!powerLimits.tariffSchedule && !powerLimits.monthlyCapacityChoice
     && !isPositiveFinite(resolveExpectedManagedDrawKwh(powerLimits))) return prices;
   return prices.map((entry) => {
     const startsAtMs = Date.parse(entry.startsAt);
@@ -157,6 +168,16 @@ export const readBudgetPriceInputs = (
 ): unknown[] => {
   if (!inputs) return [];
   const powerLimits = inputs.getPowerLimitSettings();
+  if (powerLimits.tariffSchedule) {
+    // Compare the selected calendar itself and the configured appetite inputs,
+    // plus every priced hour's surplus. An already-known current-time boundary
+    // must not change this key, but a future calendar revision must.
+    return [
+      powerLimits.tariffSchedule.fingerprint, powerLimits.capacityEnabled,
+      powerLimits.limitKw, powerLimits.gridImportLimitKw,
+      ...hoursMs.map((hourMs) => inputs.getSurplusKwh(hourMs)),
+    ];
+  }
   const expectedManagedDrawKwh = resolveExpectedManagedDrawKwh(powerLimits);
   if (!powerLimits.monthlyCapacityChoice) {
     if (!isPositiveFinite(expectedManagedDrawKwh)) return [expectedManagedDrawKwh];

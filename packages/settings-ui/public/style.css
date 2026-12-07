@@ -1212,7 +1212,7 @@ md-primary-tab.tab[active] {
 
 /* Inside a card that spaces its children with a gap, the margin only adds an
  * empty band below the last field. */
-:is(.settings-form-card, .collapse-content) > .form-grid {
+:is(.settings-form-card, .collapse-content, #settings-capacity-fields) > .form-grid {
   margin-bottom: 0;
 }
 

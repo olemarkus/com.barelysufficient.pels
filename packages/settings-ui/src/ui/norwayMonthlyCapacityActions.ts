@@ -4,7 +4,8 @@ import {
   NORWAY_CAPACITY_CHOICE_REQUEST, readNorwayCapacityChoiceRequest,
 } from '../../../shared-domain/src/settings/norwayCapacityChoice.ts';
 import {
-  MAIN_HOME_ID, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CAPACITY_PERIOD_MINUTES, CAPACITY_ENABLED, PRICE_SCHEME,
+  MAIN_HOME_ID, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CAPACITY_PERIOD_MINUTES,
+  CAPACITY_ENABLED, CAPACITY_TARIFF, PRICE_SCHEME,
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { SETTINGS_UI_POWER_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { getApiReadModel, invalidateApiCache, setSetting } from './homey.ts';
@@ -149,7 +150,7 @@ export const notifyMonthlyCapacitySettingChanged = (key: string): void => {
   // The matching outcome is read by the in-flight action's own poll. A
   // refresh here would invalidate that poll before it can acknowledge success.
   if (key === 'norway_capacity_choice_state' && busy) return;
-  if ([CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CAPACITY_PERIOD_MINUTES, CAPACITY_ENABLED, PRICE_SCHEME,
+  if ([CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CAPACITY_PERIOD_MINUTES, CAPACITY_ENABLED, CAPACITY_TARIFF, PRICE_SCHEME,
     'nettleie_orgnr', 'nettleie_tariffgruppe', 'norway_capacity_choice_state'].includes(key)) {
     if (busy) { generation += 1; refreshOwed = true; return; }
     void refreshMonthlyCapacityLimits();

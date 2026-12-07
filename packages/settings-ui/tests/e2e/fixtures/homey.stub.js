@@ -1016,6 +1016,7 @@
         ? { state: 'received', lastPowerUpdateMs: tracker.lastTimestamp }
         : { state: 'never' },
       status: classifyPowerStatus(settings.power_tracker_state, settings.pels_status),
+      capacityTariff: { kind: 'none' },
       capacityScalars: {
         state: 'resolved',
         scalars: {

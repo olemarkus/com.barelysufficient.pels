@@ -171,6 +171,7 @@ export type RecordPowerSampleParams = {
   importCounter?: MeterImportCounter;
   nowMs?: number;
   hourBudgetKWh?: number;
+  hourBudgetKWhAt?: (hourStartMs: number) => number;
   /** IANA timezone used to assign completed quarters to their local billing month. */
   timeZone: string;
   rebuildPlanFromCache: () => Promise<void>;
