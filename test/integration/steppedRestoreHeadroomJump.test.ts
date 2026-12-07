@@ -1,5 +1,6 @@
 import { getTestExecutionFacts } from '../utils/planEngineStateFixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isSteppedRestoreCandidate } from '../../lib/plan/restore/devices';
 import { planRestoreForSteppedDevice } from '../../lib/plan/restore/helpers';
 import { buildRestoreBatchState } from '../../lib/plan/restore/batch';
 import type { RestoreCycle } from '../../lib/plan/restore/types';
@@ -48,6 +49,19 @@ describe('running stepped loads jump on the full room, and later devices on the 
     expect(result.availableHeadroom).toBeCloseTo(6.4);
     expect(cycle.batchState.admittedCount).toBe(1);
     expect(cycle.batchState.admittedNeedKw).toBeCloseTo(5.6);
+  });
+
+  it('does not classify an active device at or above its maximum as a restore candidate', () => {
+    expect(isSteppedRestoreCandidate(runningDevice({ maximumStepId: '1' }))).toBe(false);
+    expect(isSteppedRestoreCandidate(runningDevice({ maximumStepId: '1', selectedStepId: '2' }))).toBe(false);
+    expect(isSteppedRestoreCandidate(runningDevice({ maximumStepId: '2' }))).toBe(true);
+  });
+
+  it('does not jump past a hard maximum even with ample headroom', () => {
+    const dev = runningDevice({ maximumStepId: '3' });
+    const cycle = cycleFor(dev, 12);
+    restore(cycle, dev, 12);
+    expect(cycle.deviceMap.get(dev.id)?.desiredStepId).toBe('3');
   });
 
   it.each([

@@ -1,7 +1,6 @@
 import type { DevicePlanDevice, SteppedPlanDevice } from './planTypes';
-import { isSteppedLoadDevice } from './planSteppedLoad';
+import { isSteppedLoadDevice, resolveHighestPermittedStep } from './planSteppedLoad';
 import {
-  getSteppedLoadHighestStep,
   getSteppedLoadStep,
   isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
@@ -27,7 +26,7 @@ const isSettledBelowTopStep = (device: SteppedPlanDevice): boolean => {
   if (device.desiredStepId !== commandedStepId || device.reportedStepId !== commandedStepId) return false;
   const profile = device.steppedLoadProfile;
   const step = getSteppedLoadStep(profile, commandedStepId);
-  const highest = getSteppedLoadHighestStep(profile);
+  const highest = resolveHighestPermittedStep(device);
   return step !== null && highest !== null && !isSteppedLoadStepOff(step) && step.id !== highest.id;
 };
 
