@@ -72,7 +72,8 @@ const ReadyBody = ({ plan }: { plan: ReadyPlan }) => (
     </p>
     {plan.devices.length === 0 ? (
       <p class="pels-card-supporting">
-        No heating plan to show yet.
+        No heater needs to start early. A heater starts early when its {plan.destinationMode} temperature
+        is higher than its {plan.currentMode} temperature.
       </p>
     ) : (
       <p class="pels-card-supporting">

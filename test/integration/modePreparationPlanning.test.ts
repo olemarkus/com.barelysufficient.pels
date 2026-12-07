@@ -432,6 +432,37 @@ describe('price-aware mode preparation', () => {
       .toBe(21);
   });
 
+  it('keeps every written leg after a restart until each device gets its own planning turn', () => {
+    const written = { ...first, targetTemperatureC: 22 };
+    const input = { ...snapshot({ higher: written, preparation: written }) };
+    const both: ModePreparationPlanningInput = {
+      ...planningInput(input, {
+        Night: { preparation: 19, higher: 19 }, Home: { preparation: 21, higher: 21 },
+        Office: { preparation: 23, higher: 23 },
+      }),
+      devices: [{ id: 'higher', targets: [capability] }, { id: 'preparation', targets: [capability] }],
+    };
+    const planner = new ModePreparationDevicePlanner(readers(1, 100));
+    const accepted = new Map([['preparation', { link: links[0]!, targetC: 22, milestoneTargetC: 21, atRisk: true }]]);
+    const restarted = planner.plan(both, 'before', accepted);
+    expect(restarted.map(({ deviceId }) => deviceId).sort()).toEqual(['higher', 'preparation']);
+    expect(restarted.find(({ deviceId }) => deviceId === 'preparation')?.legs[0])
+      .toMatchObject({ targetC: 22, atRisk: true });
+    const unwritten = new ModePreparationDevicePlanner(readers(1, 100))
+      .plan({ ...both, snapshot: snapshot({ higher: written }) }, 'before');
+    expect(unwritten.map(({ deviceId }) => deviceId)).toEqual(['higher']);
+  });
+
+  it('shows a heater whose own Smart task comes first and plans nothing for it', () => {
+    const userTask = { ...higherTask, deadlineAtMs: atHour(7) };
+    const input = planningInput({ ...snapshot({ preparation: userTask }), devices: [heater('preparation')] });
+    const planner = new ModePreparationDevicePlanner(readers(1, 100));
+    expect(planner.preview(input, links[0]!, new Set(['preparation']))).toEqual([{
+      deviceId: 'preparation', name: 'preparation', fromC: 19, targetC: 21, state: 'smart_task',
+    }]);
+    expect(planner.plan(input, 'before')).toEqual([]);
+  });
+
   it('revises unearned carryover on real price changes and keeps legs before a missing target', () => {
     const before = readers(1, 100);
     const after = readers(100, 1);
