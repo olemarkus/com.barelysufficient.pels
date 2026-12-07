@@ -36,7 +36,7 @@ export function wireContinuousBatteryPlan(
     taskReservations,
     solarScope: ctx.batterySolarScope,
     getSolarForecast,
-    getBackgroundKWh: (hourStartMs) => ctx.forecastBatteryBackgroundKWh(hourStartMs),
+    getBackgroundForecast: (hourStartMs) => ctx.forecastBatteryBackground(hourStartMs),
   });
   const owner = new ContinuousBatteryPlanService(ctx.homey.settings, source);
   // eslint-disable-next-line no-param-reassign, functional/immutable-data -- composition-root owner reads

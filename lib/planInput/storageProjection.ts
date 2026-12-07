@@ -13,8 +13,8 @@ const NO_STORAGE_CLUSTER: StorageClusterFields = {};
  * The current period as the planner's storage intent. A selling period carries
  * the owner's export ceiling with its reason, so permission and bound travel
  * together, and a supply or hold period its answer to storing unforecast
- * export. Only a price-export read can plan a selling period: the plan and
- * its policy come from one battery-owner read.
+ * export. A hold can also permit covering measured import. A sale is possible
+ * only when the battery owner's read carries that plan and its export policy.
  */
 const resolveContinuousStoragePlan = (
   period: BatteryEnergyPlanPeriod,
@@ -23,7 +23,12 @@ const resolveContinuousStoragePlan = (
   const setpointW = period.batteryPowerKW * 1000;
   const validUntilMs = period.startsAtMs + period.durationMs;
   if (period.reason === 'supply_house' || period.reason === 'hold_energy') {
-    return { setpointW, validUntilMs, reason: period.reason, storesSurplus: period.storesSurplus };
+    const { storesSurplus, surplusChargeCeilingW } = period;
+    const solar = surplusChargeCeilingW === undefined ? { storesSurplus } : { storesSurplus, surplusChargeCeilingW };
+    const { deficitDischargeCeilingW, reason } = period;
+    const deficit = reason === 'hold_energy' && deficitDischargeCeilingW !== undefined
+      ? { deficitDischargeCeilingW } : {};
+    return { setpointW, validUntilMs, reason, ...solar, ...deficit };
   }
   if (period.reason !== 'export_energy') return { setpointW, validUntilMs, reason: period.reason };
   if (!('exportDecision' in read) || read.exportDecision.kind !== 'selling') {

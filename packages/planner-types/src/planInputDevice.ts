@@ -243,18 +243,24 @@ export type ObservedStorageInput = {
   priceOnlySchedule?: import('../../contracts/src/batteryPriceSchedule.js').BatteryPriceScheduleRead & { authority: string };
 };
 
+type StorageSolarAbsorption = { storesSurplus: boolean; surplusChargeCeilingW?: number };
+
 /**
  * The effective strategy for the battery owner's current economic period. Only `export_energy`
  * carries permission to discharge beyond household demand: the owner-entered
  * Main-meter net-export ceiling, W. Every other reason supplies at most what the
  * house draws. A supply or hold period carries the owner's answer to whether
  * measured export the forecast did not expect is worth storing
- * (`BatteryEnergyPlanPeriod.storesSurplus`).
+ * (`BatteryEnergyPlanPeriod.storesSurplus`). A hold can also permit covering
+ * measured import the forecast did not expect.
  */
 export type ContinuousStoragePlan =
   | { setpointW: number; validUntilMs: number; reason: 'charge_grid' | 'store_solar' }
-  | { setpointW: number; validUntilMs: number; reason: 'supply_house' | 'hold_energy'; storesSurplus: boolean }
-  | { setpointW: 0; validUntilMs: number; reason: 'hold_for_ev'; storesSurplus: boolean }
+  | (StorageSolarAbsorption & { setpointW: number; validUntilMs: number; reason: 'supply_house' })
+  | (StorageSolarAbsorption & {
+    setpointW: number; validUntilMs: number; reason: 'hold_energy'; deficitDischargeCeilingW?: number;
+  })
+  | (StorageSolarAbsorption & { setpointW: 0; validUntilMs: number; reason: 'hold_for_ev' })
   | { setpointW: number; validUntilMs: number; reason: 'export_energy'; netExportCeilingW: number };
 
 /**

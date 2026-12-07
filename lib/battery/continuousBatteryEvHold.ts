@@ -25,7 +25,9 @@ export class ContinuousBatteryEvHold {
     const dischargeStopsForEv = new Map<string, ContinuousStoragePlan>();
     for (const [deviceId, plan] of optedIn) {
       if (plan === 'unplanned') dischargeStopsForEv.set(deviceId, unplannedHold(nowMs));
-      else if (plan.setpointW < 0 && plan.validUntilMs > nowMs) dischargeStopsForEv.set(deviceId, holdForEv(plan));
+      else if (plan.setpointW < 0 || (plan.reason === 'hold_energy' && (plan.deficitDischargeCeilingW ?? 0) > 0)) {
+        dischargeStopsForEv.set(deviceId, holdForEv(plan));
+      }
     }
     const stoppingIds: ReadonlySet<string> = new Set(dischargeStopsForEv.keys());
     if (!this.holdsNow(booking, evidence, optedIn.size > 0, nowMs)) {
@@ -96,10 +98,12 @@ function unplannedHold(nowMs: number): ContinuousStoragePlan {
 }
 
 function holdForEv(plan: ContinuousStoragePlan): ContinuousStoragePlan {
+  const solar = plan.reason === 'supply_house' || plan.reason === 'hold_energy' ? plan : undefined;
   return {
     reason: 'hold_for_ev',
     setpointW: 0,
     validUntilMs: plan.validUntilMs,
-    storesSurplus: plan.reason === 'supply_house' && plan.storesSurplus,
+    storesSurplus: solar?.storesSurplus ?? false,
+    ...(solar?.surplusChargeCeilingW === undefined ? {} : { surplusChargeCeilingW: solar.surplusChargeCeilingW }),
   };
 }

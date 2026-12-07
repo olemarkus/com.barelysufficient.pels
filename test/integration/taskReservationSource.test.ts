@@ -292,7 +292,8 @@ describe('objective-owned battery task reservations', () => {
       isBatteryPowerLimitEnabled: () => true, getPlanningCeiling: () => ({ changesAtMs: null, at: () => limits.limitKw }),
       getPrioritiesForDevices: () => ({ getPriority: () => 1 }),
       taskReservations: source(), solarScope: { mainDevices: () => [], allDevices: () => [] },
-      getBackgroundKWh: () => 0.5, getSolarForecast: () => ({ forecast: () => [] }),
+      getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),
+      getSolarForecast: () => ({ forecast: () => [] }),
       getPriceTimeline: () => ({
         state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
         lines: { average: 0.2, cheapAtOrBelow: 0.1, expensiveFrom: 0.3 },

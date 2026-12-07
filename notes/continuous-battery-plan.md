@@ -63,7 +63,12 @@ while its booked power limits simultaneous battery charging.
 the main meter's net power, simultaneous solar, signed battery power and accepted
 managed-device draw. Known managed draw is modeled separately. The prototype
 keeps a bounded local-hour profile in memory, and forecasts unobserved hours from
-recent measured background. It relearns after restart. Standing managed devices
+recent measured background. Completed meter hours with enough coverage also
+teach how far the forecast fell short. The planner adds that shortfall when
+the import price is above the horizon's duration-weighted median, within the
+room left after physical reservations. If the mean already needs battery
+support to meet a power limit, the fleet uses that mean for the whole schedule.
+The learner starts fresh after restart. Standing managed devices
 use their current observed draw as a persistence forecast; smart-task devices use
 their booked energy. Missing observations skip learning and retain the accepted
 model. A solar home without a usable forecast waits; resolved absence of solar
@@ -163,19 +168,21 @@ the reserve bound it, and the next plan starts from the level the battery
 reaches (`plannedDischargeW`, `lib/plan/battery/storageContinuous.ts`). A selling period (`export_energy`) may add Main
 export up to the owner's ceiling and earns no settling credit.
 
-The plan follows the solar forecast, not the meter, so a supply or hold period
-can meet solar it did not expect. Each plan period carries the battery owner's
-answer to whether such solar is worth storing (`storesSurplus`): its export
-earns nothing (unpriced or negative), or less than the plan's value of the
-energy it would store (the terminal value per usable kWh after charging loss).
-When it is, live control charges the battery from the measured export its
-priority offer leaves, after what the devices ranked below it take, within its
-charge ceiling and the measured headroom, and under the deadband it waits
-(`absorbedExportW`, `lib/plan/battery/storageContinuous.ts`). This only ever
-adds charge: the house's own import is still supplied first, and a supply or
-hold period never discharges into the export. Otherwise the battery waits and
-the solar is exported. The stored energy shows up in the next reading of the
-battery's level, from which the plan is made again.
+When measured solar exceeds the forecast, a supply or hold period may store
+it. A bounded backward solve values extra stored energy at the end of the
+active period against the remaining forecast. The export credit competes with
+that value after charging loss. Without a dependable comparison, the decision
+uses the terminal value. Several batteries share the extra solve's work budget.
+Live control takes only measured export that remains in its priority offer
+within the charge ceiling and measured headroom.
+
+A hold can also cover measured import when avoiding the current price, after
+wear and discharge loss, is worth more than retaining the energy. The same
+meter, delivery and reserve limits apply as in a household-supply period.
+The battery respects EV discharge holds and avoids supplying another
+battery's charge. The next plan starts from the observed battery level.
+Support diagnostics record the active period's planned background demand,
+available marginal values and whether the hold may cover measured import.
 
 With several batteries, a battery that delivers less than its plan asks
 hands its share over through the plan, not through a second live rule. Live

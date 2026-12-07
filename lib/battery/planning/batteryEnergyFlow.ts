@@ -96,13 +96,13 @@ export const deferredImportKWh = (period: BatteryEnergyPeriod, gridImportKWh: nu
  * include conversion loss. An already-below-reserve battery can hold or charge
  * but cannot discharge further; once above reserve that floor applies normally.
  */
-export function batteryEnergyFlow(
+export function batteryAcTransitionKWh(
   battery: BatteryEnergyModel,
   period: BatteryEnergyPeriod,
   beforeKWh: number,
   afterKWh: number,
   exportPolicy: BatteryEnergyExportPolicy,
-): BatteryEnergyPlanPeriod | false {
+): number | false {
   const hours = period.durationMs / HOUR_MS;
   const deltaKWh = afterKWh - beforeKWh;
   const efficiency = Math.sqrt(battery.roundTripEfficiency);
@@ -124,8 +124,23 @@ export function batteryEnergyFlow(
     || -acEnergyKWh > dischargeAllowanceKWh + ENERGY_EPSILON_KWH
     || gridEnergyKWh > importAllowanceKWh(period, acEnergyKWh) + ENERGY_EPSILON_KWH) return false;
   const gridImportKWh = Math.max(0, gridEnergyKWh);
-  const gridExportKWh = Math.max(0, -gridEnergyKWh);
   if (!admitsGridCharge(battery, acEnergyKWh, gridImportKWh, hours)) return false;
+  return acEnergyKWh;
+}
+
+export function batteryEnergyFlow(
+  battery: BatteryEnergyModel,
+  period: BatteryEnergyPeriod,
+  beforeKWh: number,
+  afterKWh: number,
+  exportPolicy: BatteryEnergyExportPolicy,
+): BatteryEnergyPlanPeriod | false {
+  const acEnergyKWh = batteryAcTransitionKWh(battery, period, beforeKWh, afterKWh, exportPolicy);
+  if (acEnergyKWh === false) return false;
+  const hours = period.durationMs / HOUR_MS;
+  const gridEnergyKWh = periodNetDemandKWh(period) + acEnergyKWh;
+  const gridImportKWh = Math.max(0, gridEnergyKWh);
+  const gridExportKWh = Math.max(0, -gridEnergyKWh);
   // A fixed grid charge is commanded at its one power; the state grid only approximates it.
   const fixedGridCharge = battery.gridCharge.kind === 'fixed' && acEnergyKWh > ENERGY_EPSILON_KWH
     && gridImportKWh > ENERGY_EPSILON_KWH;
@@ -143,6 +158,7 @@ export function batteryEnergyFlow(
     exportRevenue: gridExportKWh * period.exportPrice,
     wearCost: Math.max(0, -acEnergyKWh) * battery.wearCostPerKWh,
     reason: reasonFor(acEnergyKWh, gridImportKWh, gridExportKWh),
+    plannedHouseholdDemandKWh: period.householdDemandKWh,
     storesSurplus: storesSurplus(battery, period),
   };
 }

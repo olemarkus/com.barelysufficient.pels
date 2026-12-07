@@ -198,6 +198,20 @@ describe('continuous battery selling projection', () => {
     } } });
   });
 
+  it('carries the permission to cover measured import with a hold period', () => {
+    const hold = {
+      ...period, batteryPowerKW: 0, gridExportKWh: 0, exportRevenue: 0, reason: 'hold_energy' as const,
+      deficitDischargeCeilingW: 2000, surplusChargeCeilingW: 500,
+    };
+    const household = plannedSource({
+      status: 'planned', generatedAtMs: nowMs, priceUnit: 'EUR/kWh', unpricedSolarExport: false,
+      plan: { ...plan, periods: [hold] }, config: { ...base, exportPolicy: { kind: 'household_only' } },
+    });
+    expect(resolveStorageCluster(household, input, options(control))).toMatchObject({ storage: { continuousPlan: {
+      setpointW: 0, reason: 'hold_energy', deficitDischargeCeilingW: 2000, surplusChargeCeilingW: 500,
+    } } });
+  });
+
   it('refuses a selling period on a household-only plan rather than quietly supplying the house', () => {
     const contradictory = plannedSource({
       status: 'planned', generatedAtMs: nowMs, priceUnit: 'EUR/kWh', unpricedSolarExport: false, plan,

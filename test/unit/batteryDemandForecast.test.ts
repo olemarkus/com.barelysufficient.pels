@@ -5,6 +5,7 @@ import { partialDouble } from '../helpers/partialDouble';
 
 const NOW = Date.UTC(2026, 9, 27, 10);
 const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
 const drivable = (): 'drivable' => 'drivable';
 const forecaster = (): BatteryDemandForecaster => new BatteryDemandForecaster(
   () => [], () => 'Europe/Oslo', { mainDevices: () => [], allDevices: () => [] }, () => true, drivable,
@@ -37,17 +38,17 @@ describe('battery-neutral household demand forecast', () => {
     expect(getDevices).not.toHaveBeenCalled();
     enabled = true;
     model.recordNetSample(1000, undefined, NOW);
-    expect(model.forecast(NOW)).toBe(1);
+    expect(model.forecast(NOW)?.meanKWh).toBe(1);
     enabled = false;
     getDevices.mockClear();
     getTimeZone.mockClear();
     model.recordNetSample(9000, undefined, NOW + HOUR_MS);
     expect(getDevices).not.toHaveBeenCalled();
     expect(getTimeZone).not.toHaveBeenCalled();
-    expect(model.forecast(NOW + HOUR_MS)).toBe(1);
+    expect(model.forecast(NOW + HOUR_MS)?.meanKWh).toBe(1);
     enabled = true;
     model.recordNetSample(2000, undefined, NOW + HOUR_MS);
-    expect(model.forecast(NOW + HOUR_MS)).toBe(2);
+    expect(model.forecast(NOW + HOUR_MS)?.meanKWh).toBe(2);
   });
 
   it('ignores foreign aggregate generation without Main panels and skips mixed PV samples', () => {
@@ -62,18 +63,43 @@ describe('battery-neutral household demand forecast', () => {
       mainDevices: () => mainDevices, allDevices: () => [foreign, ...mainDevices],
     }, () => true, drivable);
     model.recordNetSample(1000, 5000, NOW);
-    expect(model.forecast(NOW)).toBe(1);
+    expect(model.forecast(NOW)?.meanKWh).toBe(1);
     mainDevices = [main];
     model.recordNetSample(1000, 5000, NOW + HOUR_MS);
-    expect(model.forecast(NOW + HOUR_MS)).toBe(1);
+    expect(model.forecast(NOW + HOUR_MS)?.meanKWh).toBe(1);
   });
 
   it('waits for an observation and forecasts unseen hours from real measured background', () => {
     const model = forecaster();
     expect(model.forecast(NOW)).toBeUndefined();
     model.observe({ atMs: NOW, netImportKW: 4, solarKW: 1, batteryPowerKW: 2, managedPowerKW: 2 });
-    expect(model.forecast(NOW)).toBe(1);
-    expect(model.forecast(NOW + 12 * HOUR_MS)).toBe(1);
+    expect(model.forecast(NOW)?.meanKWh).toBe(1);
+    expect(model.forecast(NOW + 12 * HOUR_MS)?.meanKWh).toBe(1);
+  });
+
+  it('learns a positive error from completed hours, weighting accepted load by time', () => {
+    const model = forecaster();
+    const observe = (atMs: number, netImportKW: number) => model.observe({
+      atMs, netImportKW, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0,
+    });
+    observe(NOW - MINUTE_MS, 1);
+    for (let minute = 0; minute < 60; minute += 1) observe(NOW + minute * MINUTE_MS, minute < 45 ? 2 : 4);
+    expect(model.forecast(NOW + HOUR_MS)?.positiveErrorKWh).toBe(0);
+    observe(NOW + HOUR_MS, 1);
+    // 45 minutes at 2 kW plus 15 at 4 kW, against the 1 kWh forecast.
+    expect(model.forecast(NOW + 24 * HOUR_MS)?.positiveErrorKWh).toBeCloseTo(1.5);
+    expect(model.forecast(NOW + 2 * HOUR_MS)?.positiveErrorKWh).toBeCloseTo(1.5);
+  });
+
+  it('does not treat a long gap in meter coverage as a high-load hour', () => {
+    const model = forecaster();
+    const observe = (atMs: number, netImportKW: number) => model.observe({
+      atMs, netImportKW, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0,
+    });
+    observe(NOW - MINUTE_MS, 1);
+    observe(NOW, 10);
+    observe(NOW + HOUR_MS, 1);
+    expect(model.forecast(NOW + 24 * HOUR_MS)?.positiveErrorKWh).toBe(0);
   });
 
   it('learns the same background while the battery charges or supplies the house', () => {
@@ -81,8 +107,8 @@ describe('battery-neutral household demand forecast', () => {
     const supplying = forecaster();
     charging.observe({ atMs: NOW, netImportKW: 5, solarKW: 0, batteryPowerKW: 2, managedPowerKW: 2 });
     supplying.observe({ atMs: NOW, netImportKW: 1, solarKW: 0, batteryPowerKW: -2, managedPowerKW: 2 });
-    expect(charging.forecast(NOW)).toBe(1);
-    expect(supplying.forecast(NOW)).toBe(1);
+    expect(charging.forecast(NOW)?.meanKWh).toBe(1);
+    expect(supplying.forecast(NOW)?.meanKWh).toBe(1);
   });
 
   it('retains distinct local-hour observations and ignores duplicate or older meter samples', () => {
@@ -90,17 +116,17 @@ describe('battery-neutral household demand forecast', () => {
     model.observe({ atMs: NOW, netImportKW: 1, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0 });
     model.observe({ atMs: NOW, netImportKW: 20, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0 });
     model.observe({ atMs: NOW - 1, netImportKW: 20, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0 });
-    expect(model.forecast(NOW)).toBe(1);
+    expect(model.forecast(NOW)?.meanKWh).toBe(1);
     model.observe({ atMs: NOW + HOUR_MS, netImportKW: 2, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0 });
-    expect(model.forecast(NOW + 24 * HOUR_MS)).toBe(1);
-    expect(model.forecast(NOW + 25 * HOUR_MS)).toBe(2);
+    expect(model.forecast(NOW + 24 * HOUR_MS)?.meanKWh).toBe(1);
+    expect(model.forecast(NOW + 25 * HOUR_MS)?.meanKWh).toBe(2);
   });
 
   it('retains the accepted model when the meter tap cannot observe a battery', () => {
     const model = forecaster();
     model.observe({ atMs: NOW, netImportKW: 1, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0 });
     model.recordNetSample(12_000, undefined, NOW + HOUR_MS);
-    expect(model.forecast(NOW + HOUR_MS)).toBe(1);
+    expect(model.forecast(NOW + HOUR_MS)?.meanKWh).toBe(1);
   });
 
   it('leaves out a Bluetooth or cloud copy of a battery its app drives through the local device', () => {
@@ -117,7 +143,7 @@ describe('battery-neutral household demand forecast', () => {
       { mainDevices: () => [], allDevices: () => [] }, () => true,
       (deviceId) => (deviceId === 'copy' ? 'controlled_through_local_device' : 'drivable'));
     model.recordNetSample(3600, undefined, NOW);
-    expect(model.forecast(NOW)).toBeCloseTo(3.6);
+    expect(model.forecast(NOW)?.meanKWh).toBeCloseTo(3.6);
   });
 
   it('counts a battery paired only through Bluetooth or the cloud', () => {
@@ -128,7 +154,7 @@ describe('battery-neutral household demand forecast', () => {
     const model = new BatteryDemandForecaster(() => [ble], () => 'Europe/Oslo',
       { mainDevices: () => [], allDevices: () => [] }, () => true, () => 'controlled_through_local_device');
     model.recordNetSample(200, undefined, NOW);
-    expect(model.forecast(NOW)).toBeCloseTo(1);
+    expect(model.forecast(NOW)?.meanKWh).toBeCloseTo(1);
   });
 
   it('keeps learning while one battery is unavailable or unread', () => {
@@ -142,6 +168,6 @@ describe('battery-neutral household demand forecast', () => {
     const model = new BatteryDemandForecaster(() => [supplying, unavailable], () => 'Europe/Oslo',
       { mainDevices: () => [], allDevices: () => [] }, () => true, drivable);
     model.recordNetSample(100, undefined, NOW);
-    expect(model.forecast(NOW)).toBeCloseTo(0.6);
+    expect(model.forecast(NOW)?.meanKWh).toBeCloseTo(0.6);
   });
 });

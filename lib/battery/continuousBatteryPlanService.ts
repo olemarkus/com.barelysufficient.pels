@@ -12,8 +12,10 @@ import { getDebugEmitter, getLogger } from '../logging/logger';
 import type { ContinuousBatteryHorizonRead, ContinuousBatteryPlanSource } from '../ports/continuousBatteryPlan';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { batteryScheduleAuthority, readContinuousBatteryPlanConfigs } from './continuousBatteryPlanSettings';
-import { planBatteryEnergy } from './planning/planBatteryEnergy';
-import { ENERGY_EPSILON_KWH } from './planning/batteryEnergyFlow';
+import {
+  estimateActiveValueTransitions, planBatteryEnergy, priceActiveBatteryPeriod,
+} from './planning/planBatteryEnergy';
+import { ENERGY_EPSILON_KWH, periodNetDemandKWh } from './planning/batteryEnergyFlow';
 import { BatteryExportShadow } from './batteryExportShadow';
 import { FleetExportTerms, selectBatteryExportPlan, type BatteryExportSelection } from './batteryExportSelection';
 
@@ -43,6 +45,8 @@ type FleetMemo = {
   reads: ReadonlyMap<string, ContinuousBatteryPlanRead>;
 };
 const PLAN_MEMO_MAX_AGE_MS = 30_000;
+/** Extra suffix work shared by all ready batteries in one rebuild. */
+const MAX_ACTIVE_VALUE_TRANSITIONS = 6_000_000;
 const emitDebug = getDebugEmitter('battery', 'price');
 
 /** What the battery page shows of a read: its status and, while waiting, why; and what selling decided. */
@@ -89,6 +93,7 @@ const planInputs = (input: ReadyHorizon, config: ContinuousBatteryPlanConfig): P
         importPrice: period.importPrice,
         exportPrice: period.exportPrice,
         backgroundKW: Number(toKW(period.householdDemandKWh, period.durationMs).toFixed(8)),
+        backgroundUpsideKW: Number(toKW(period.extraBackgroundDemandKWh ?? 0, period.durationMs).toFixed(8)),
         solarKW: Number(toKW(period.solarKWh, period.durationMs).toFixed(8)),
       })),
     }),
@@ -159,6 +164,32 @@ const followingHorizon = (
   if (first === undefined) throw new Error('A ready battery horizon has periods');
   return { ...input, horizon: { ...input.horizon, periods: [first, ...rest] } };
 };
+
+function withHigherForecast(input: ReadyHorizon): ReadyHorizon {
+  const { periods } = input.horizon;
+  if (!periods.some(period => period.extraBackgroundDemandKWh !== undefined)) return input;
+  const higher = (period: (typeof periods)[number]) => {
+    if (period.extraBackgroundDemandKWh === undefined) return period;
+    const importLimitKWh = period.gridImportLimitKW * period.durationMs / 3_600_000;
+    const extra = Math.min(period.extraBackgroundDemandKWh, Math.max(0, importLimitKWh - periodNetDemandKWh(period)));
+    return {
+      ...period,
+      householdDemandKWh: period.householdDemandKWh + extra,
+      maxChargeKW: Math.max(0, period.maxChargeKW - toKW(extra, period.durationMs)),
+    };
+  };
+  const [first, ...rest] = periods;
+  return { ...input, horizon: { ...input.horizon, periods: [higher(first), ...rest.map(higher)] } };
+}
+
+/** Use one forecast for the fleet. If the mean already needs battery energy
+ * to meet a hard limit in any period, leave its charging room to that job.
+ * Otherwise the margin fits under the import limit and holding stays feasible. */
+function hasBackgroundForecastRoom(input: ReadyHorizon): boolean {
+  return input.horizon.periods.every(period => (
+    periodNetDemandKWh(period) <= period.gridImportLimitKW * period.durationMs / 3_600_000 + ENERGY_EPSILON_KWH
+  ));
+}
 
 const withinTolerance = (made: PlanInputs, current: PlanInputs): boolean => (
   made.exact === current.exact && made.livePowerKW.length === current.livePowerKW.length
@@ -348,11 +379,20 @@ export class ContinuousBatteryPlanService {
       !exportUnsupported && config.exportPolicy.kind === 'price_export' ? [config.exportPolicy.netExportCeilingKW] : []
     ));
     const exportTerms = new FleetExportTerms(ceilings.length === 0 ? 0 : Math.min(...ceilings));
+    let remainingValueWork = MAX_ACTIVE_VALUE_TRANSITIONS;
+    const takeValueWork = (input: ReadyHorizon): boolean => {
+      const work = estimateActiveValueTransitions(input.horizon);
+      if (work > remainingValueWork) return false;
+      remainingValueWork -= work;
+      return true;
+    };
     const periodCount = ready[0]?.input.horizon.periods.length ?? 0;
     const otherStorageKWh = new Array<number>(periodCount).fill(0);
     const otherChargeKW = new Array<number>(periodCount).fill(0);
+    const higherForecast = ready.every(({ input }) => hasBackgroundForecastRoom(input));
     ready.forEach((battery, index) => {
-      const { deviceId, config, input, exportUnsupported } = battery;
+      const { deviceId, config, exportUnsupported } = battery;
+      const input = higherForecast ? withHigherForecast(battery.input) : battery.input;
       let following = followingHorizon(input, otherStorageKWh, otherChargeKW, supplyKW(ready.slice(index + 1)));
       let household = planBatteryEnergy(following.horizon);
       if (household.status !== 'planned' && index > 0) {
@@ -367,7 +407,11 @@ export class ContinuousBatteryPlanService {
         return;
       }
       const read = this.plannedRead({ ...battery, input: following }, household, nowMs, exportTerms);
-      reads.set(deviceId, read);
+      const reason = read.plan.periods[0]?.reason;
+      const selling = 'exportDecision' in read && read.exportDecision.kind === 'selling';
+      const plan = !selling && (reason === 'hold_energy' || reason === 'supply_house') && takeValueWork(following)
+        ? priceActiveBatteryPeriod(following.horizon, read.plan) : read.plan;
+      reads.set(deviceId, plan === read.plan ? read : { ...read, plan });
       read.plan.periods.forEach((period, periodIndex) => {
         const energyKWh = period.batteryPowerKW * period.durationMs / 3_600_000;
         otherStorageKWh[periodIndex] = (otherStorageKWh[periodIndex] ?? 0) + energyKWh;

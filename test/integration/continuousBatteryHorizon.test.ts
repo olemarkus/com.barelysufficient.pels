@@ -62,7 +62,7 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
   }), () => [], (device: ObjectiveDeviceSource) => device),
   solarScope: { mainDevices: () => [], allDevices: () => [] },
   getSolarForecast: () => ({ forecast: () => [] }),
-  getBackgroundKWh: () => 0.5,
+  getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),
   ...overrides,
 });
 
@@ -282,7 +282,7 @@ describe('continuous battery horizon projection', () => {
         lines: { average: 0.2, cheapAtOrBelow: 0.1, expensiveFrom: 0.3 },
         periods: [{ startsAt: new Date(NOW + HOUR_MS / 2).toISOString(), durationMinutes: 60, importPrice: 0.2, level: 'normal' }],
       }),
-      getBackgroundKWh: hour => hour === NOW ? 1 : 2,
+      getBackgroundForecast: hour => ({ meanKWh: hour === NOW ? 1 : 2, positiveErrorKWh: 0 }),
     })).readHorizon('battery', config);
     if (result.kind !== 'ready') throw new Error('Expected horizon');
     expect(result.horizon.periods.map(period => period.durationMs)).toEqual([HOUR_MS / 2, HOUR_MS / 2]);
@@ -296,6 +296,46 @@ describe('continuous battery horizon projection', () => {
     if (result.kind !== 'ready') throw new Error('Expected horizon');
     expect(result.horizon.periods.map(period => period.otherManagedDemandKWh)).toEqual([0, 0.5, 0]);
     expect(result.horizon.periods.map(period => period.maxChargeKW)).toEqual([4.5, 0, 4.5]);
+  });
+
+  it('raises background demand only above the duration-weighted median and within reserved headroom', () => {
+    const base = sources();
+    const result = horizonSource(sources({
+      getNowMs: () => NOW + HOUR_MS / 2,
+      getDevices: () => [...base.getDevices(), partialDouble<DeviceSurfaces>({
+        id: 'standing', managed: true, isBatteryOrSolar: false, measuredPowerKw: 0.25,
+      })],
+      getPriceTimeline: () => ({
+        state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
+        lines: { average: 0.35, cheapAtOrBelow: 0.2, expensiveFrom: 0.6 },
+        periods: [
+          { startsAt: new Date(NOW).toISOString(), durationMinutes: 90, importPrice: 0.2, level: 'cheap' },
+          { startsAt: new Date(NOW + 1.5 * HOUR_MS).toISOString(), durationMinutes: 45, importPrice: 0.6, level: 'expensive' },
+        ],
+      }),
+      getActiveTasks: () => ({
+        version: 2, plansByDeviceId: { ev: task(0.25, NOW + 1.75 * HOUR_MS, NOW + 2 * HOUR_MS) },
+      }),
+      getPlanningCeiling: () => ({ changesAtMs: null, at: () => 8 }),
+      getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0.75 }),
+    })).readHorizon('battery', config);
+    if (result.kind !== 'ready') throw new Error('Expected horizon');
+    const periods = result.horizon.periods;
+    expect(periods.map(period => period.durationMs / HOUR_MS)).toEqual([0.5, 0.5, 0.25, 0.25, 0.25]);
+    expect(periods.map(period => period.extraBackgroundDemandKWh)).toEqual([
+      undefined, undefined, 0.1875, 0.0625, 0.1875,
+    ]);
+    expect(periods.map(period => period.householdDemandKWh)).toEqual([0.25, 0.25, 0.125, 0.125, 0.125]);
+    expect(periods.map(period => period.otherManagedDemandKWh)).toEqual([0.125, 0.125, 0.0625, 0.3125, 0.0625]);
+    expect(periods.map(period => period.gridImportLimitKW)).toEqual([8, 8, 8, 8, 8]);
+  });
+
+  it('keeps the mean at flat prices even with a learned error', () => {
+    const result = horizonSource(sources({
+      getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0.75 }),
+    })).readHorizon('battery', config);
+    if (result.kind !== 'ready') throw new Error('Expected horizon');
+    expect(result.horizon.periods[0].extraBackgroundDemandKWh).toBeUndefined();
   });
 
   it('allows spare forecast solar to charge the battery while a physical EV step occupies grid room', () => {
@@ -344,7 +384,7 @@ describe('continuous battery horizon projection', () => {
   });
 
   it.each([
-    ['background_unavailable', { getBackgroundKWh: () => undefined }],
+    ['background_unavailable', { getBackgroundForecast: () => undefined }],
     ['forecast_unavailable', { solarScope: {
       mainDevices: () => [{ id: 'pv', deviceClass: 'solarpanel' }],
       allDevices: () => [{ id: 'pv', deviceClass: 'solarpanel' }],
