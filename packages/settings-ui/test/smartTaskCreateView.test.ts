@@ -12,12 +12,12 @@ const CHARGER: SmartTaskCandidateDevice = {
 };
 const actions: SmartTaskCreateActions = {
   onBack: vi.fn(), onRetry: vi.fn(), onSelectDevice: vi.fn(), onGoalInput: vi.fn(), onReadyByInput: vi.fn(),
-  onPermissionToggle: vi.fn(), onPreview: vi.fn(), onCreate: vi.fn(), onChangeDeviceSettings: vi.fn(),
+  onDepartureModeChange: vi.fn(), onPermissionToggle: vi.fn(), onPreview: vi.fn(), onCreate: vi.fn(), onChangeDeviceSettings: vi.fn(),
 };
-const composing = (goal: string): SmartTaskCreateSnapshot => ({
+const composing = (goal: string, device = CHARGER): SmartTaskCreateSnapshot => ({
   origin: { kind: 'smart_tasks' },
   step: {
-    kind: 'compose', device: CHARGER,
+    kind: 'compose', device,
     draft: {
       goal, readyBy: '07:00',
       permissions: { exemptFromBudget: false, limitLowerPriorityDevices: false, pauseLowerPriorityDevices: false },
@@ -28,9 +28,9 @@ const composing = (goal: string): SmartTaskCreateSnapshot => ({
 });
 
 const root = document.createElement('div');
-const paint = (goal: string): Element | null => {
+const paint = (goal: string, device = CHARGER): Element | null => {
   act(() => renderSmartTaskCreate(root, {
-    snapshot: composing(goal), afterTaskLine: null, solarNote: null, simulationNote: null, overrideNote: null, actions,
+    snapshot: composing(goal, device), afterTaskLine: null, solarNote: null, simulationNote: null, overrideNote: null, actions,
   }));
   return root.querySelector('[data-car-limit-note]');
 };
@@ -42,5 +42,22 @@ describe('New smart task goal field', () => {
     expect(paint('80')?.textContent)
       .toBe('Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.');
     expect(paint('70')).toBeNull();
+  });
+});
+
+describe('EV charging time choices', () => {
+  const modes = () => Array.from(root.querySelectorAll<HTMLElement & { value: string }>('md-select-option'),
+    (option) => option.value);
+
+  it('offers later charging for binary chargers and reserves preheating for supported chargers', () => {
+    paint('80');
+    expect(modes()).toEqual(['ordinary', 'latest']);
+    paint('80', { ...CHARGER, supportsDeparturePreheat: true });
+    expect(modes()).toEqual(['ordinary', 'latest', 'preheat']);
+  });
+
+  it('does not offer the battery-level scheduling modes for an energy goal', () => {
+    paint('10', { ...CHARGER, kind: 'energy', unitSymbol: 'kWh' });
+    expect(root.querySelector('md-filled-select[label="When to charge"]')).toBeNull();
   });
 });

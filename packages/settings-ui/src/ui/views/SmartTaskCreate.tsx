@@ -1,4 +1,6 @@
 import { render } from 'preact';
+import type { EvDepartureMode } from '../../../../contracts/src/deferredObjectiveSettings.ts';
+import { EvDepartureModeField } from './EvDepartureModeField.tsx';
 import {
   CREATE_SMART_TASK_WIDGET_COPY,
   formatSmartTaskGoalRangeHint,
@@ -30,6 +32,7 @@ export type SmartTaskCreateActions = {
   onSelectDevice: (deviceId: string) => void;
   onGoalInput: (goal: string) => void;
   onReadyByInput: (readyBy: string) => void;
+  onDepartureModeChange: (mode: EvDepartureMode) => void;
   onPermissionToggle: (key: SmartTaskEditPermissionKey, value: boolean) => void;
   onPreview: () => void;
   onCreate: () => void;
@@ -123,6 +126,14 @@ const ComposeFields = ({ step, view }: {
           onInput={(event: Event) => actions.onReadyByInput((event.target as HTMLInputElement).value)}
         />
       </label>
+      {device.kind === 'ev_soc' && (
+        <EvDepartureModeField
+          mode={draft.departureMode ?? 'ordinary'}
+          supportsPreheat={device.supportsDeparturePreheat === true}
+          disabled={disabled}
+          onChange={actions.onDepartureModeChange}
+        />
+      )}
       <details class="smart-task-edit__permissions">
         <summary class="smart-task-edit__permissions-summary">
           <span class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
@@ -170,6 +181,9 @@ const PreviewBody = ({ step, view }: {
       <p class="pels-text-status-line">{preview.whenLine}</p>
       {preview.verdictLine !== null && (
         <p class="pels-text-status-line" data-tone={preview.verdictTone}>{preview.verdictLine}</p>
+      )}
+      {preview.departureNotice && (
+        <p class="pels-text-status-line" data-tone={preview.departureNotice.tone}>{preview.departureNotice.line}</p>
       )}
       {preview.costLine !== null && <p class="pels-card-supporting">{preview.costLine}</p>}
       <p class="pels-card-supporting">{preview.caveat}</p>

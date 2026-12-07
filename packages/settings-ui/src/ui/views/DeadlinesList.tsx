@@ -69,6 +69,7 @@ export type DeadlinesListCard = {
   // "Device stopped taking power."): the same cause the widget and the detail
   // hero name, from `resolveSmartTaskLiveCause`.
   liveCauseLine: string | null;
+  departureSummary?: string;
 };
 
 export type DeadlinesListState =
@@ -218,6 +219,9 @@ const Card = ({ card }: { card: DeadlinesListCard }) => {
           </dd>
         </div>
       </dl>
+      {card.departureSummary && (
+        <p class="deadline-list-card__extras pels-card-supporting">{card.departureSummary}</p>
+      )}
       {/* Extra permissions are pulled out of the timestamp `<dl>` because the
           joined value ("May go over daily budget · May limit lower-priority
           devices") is much longer than any `dd` in that grid and previously

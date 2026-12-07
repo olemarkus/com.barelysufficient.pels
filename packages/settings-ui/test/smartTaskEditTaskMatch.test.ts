@@ -50,6 +50,13 @@ describe('snapshotMatchesTask', () => {
     expect(snapshotMatchesTask(editor, { ...CONTEXT, kind: 'energy' })).toBe(false);
   });
 
+  it('closes the editor after a departure-mode-only replacement', () => {
+    const ev = { ...CONTEXT, kind: 'ev_soc' as const, departure: { baselineMode: 'latest' as const, supportsPreheat: true } };
+    expect(snapshotMatchesTask(openedOn(ev), {
+      ...ev, departure: { ...ev.departure, baselineMode: 'preheat' },
+    })).toBe(false);
+  });
+
   it('never carries an editor across devices, even mid-save', () => {
     expect(snapshotMatchesTask(openedOn(CONTEXT, 'saving'), { ...CONTEXT, deviceId: 'dev_other' })).toBe(false);
   });

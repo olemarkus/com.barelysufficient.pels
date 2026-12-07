@@ -1,3 +1,7 @@
+import type { EvDepartureMode } from '../../../../contracts/src/deferredObjectiveSettings.ts';
+import { EvDepartureEditField } from './EvDepartureModeField.tsx';
+import { DeparturePlanNotices, DepartureScheduleCaption, DeparturePreviewNotice } from './DeparturePlanNotices.tsx';
+import type { DepartureNoticeFields } from './DeparturePlanNotices.tsx';
 import { Chip } from './components/Chip.tsx';
 import { SmartTaskEditGoalField } from './SmartTaskEditGoalField.tsx';
 import { chipToneForOutcome } from './components/chipTone.ts';
@@ -111,6 +115,7 @@ type DeadlinePlanHour = {
   price: string;
   priceValue: number;
   planned: boolean;
+  departureTail?: true;
   changed: boolean;
   // Pinned-readout lines for this hour, fully resolved at the producer
   // (`formatSmartTaskHourReadoutPrimary` + the revision-reason sentence).
@@ -218,6 +223,7 @@ export type DeadlinePlanPayload = {
     // `cannot_meet` / `at_risk`).
     recourse: DeadlineCannotMeetRecourse | null;
   };
+  departureFallback?: string;
   timeline: {
     ariaLabel: string;
     hours: DeadlinePlanHour[];
@@ -232,6 +238,7 @@ export type DeadlinePlanPayload = {
     // period bounds, prices and planned flags by `formatCheapestHoursCaption`.
     // Null when no scheduled duration or price unit is available.
     cheapestHoursCaption: string | null;
+    departureWindow?: string;
     // The registered `using your solar` reason line, present only when a
     // prosumer's per-hour PLANNING price (what the schedule chart + readout
     // show) visibly diverges from the import money price (what the hero's
@@ -274,7 +281,7 @@ export type DeadlinePlanPayload = {
 
 export type { DeadlinePlanHistoryView } from '../deadlinePlanHistoryFetch.ts';
 
-export type DeadlinePlanPendingPayload = {
+export type DeadlinePlanPendingPayload = DepartureNoticeFields & {
   kind: DeferredObjectiveSettingsKind;
   actionMode: 'clear_only' | 'edit_and_clear';
   labels: DeadlineLabels;
@@ -311,6 +318,7 @@ export type SmartTaskEditProps = {
   onOpen: () => void;
   onClose: () => void;
   onReadyByInput: (value: string) => void;
+  onDepartureModeChange: (mode: EvDepartureMode) => void;
   onTargetInput: (value: string) => void;
   onPermissionToggle: (key: SmartTaskEditPermissionKey, value: boolean) => void;
   onSave: () => void;
@@ -339,6 +347,8 @@ export type DeadlinePlanLoadState =
   }
   | {
     status: 'unavailable';
+    departureFallback?: string;
+    departureWindow?: string;
     objectiveKind: DeferredObjectiveSettingsKind;
     reason: DeadlinePlanUnavailableReason;
     // Producer-resolved headline and body replacing the reason's fixed copy
@@ -622,6 +632,7 @@ export const buildScheduleChartOption = (
             ? {
               color: palette.picked,
               opacity: 1,
+              ...(hour.departureTail && { borderColor: palette.text, borderWidth: 1, borderType: 'dashed' as const }),
               borderRadius: [3, 3, 0, 0],
             }
             : {
@@ -969,6 +980,7 @@ const ScheduleQuestionCards = ({ payload }: { payload: DeadlinePlanPayload }) =>
           </div>
           {hours.length > 0 && <div class="deadline-readout__secondary">{readoutSecondary}</div>}
         </div>
+        <DepartureScheduleCaption window={payload.timeline.departureWindow} />
         {payload.timeline.cheapestHoursCaption && (
           <p class="deadline-horizon-caption pels-card-supporting">{payload.timeline.cheapestHoursCaption}</p>
         )}
@@ -1456,6 +1468,7 @@ const SmartTaskEditSection = ({ edit, inputs }: {
           }}
         />
       </label>
+      <EvDepartureEditField snapshot={s} disabled={busySaving || busyClearing} onChange={edit.onDepartureModeChange} />
       {!reviewing && <SmartTaskPermissionsSection
         snapshot={s}
         disabled={busySaving || busyClearing}
@@ -1467,6 +1480,7 @@ const SmartTaskEditSection = ({ edit, inputs }: {
           {s.preview.verdictLine !== null && (
             <p class="pels-text-status-line" data-tone={s.preview.verdictTone}>{s.preview.verdictLine}</p>
           )}
+          <DeparturePreviewNotice notice={s.preview.departureNotice} />
           {s.preview.costLine !== null && (
             <p class="smart-task-edit__preview-cost">{s.preview.costLine}</p>
           )}
@@ -1572,6 +1586,7 @@ const DeadlinePlanRoot = ({ loadState }: { loadState: DeadlinePlanLoadState }) =
     return (
       <>
         <PendingHero pending={loadState.pending} />
+        <DeparturePlanNotices notices={loadState.pending} />
         {loadState.edit !== undefined && <SmartTaskEditSection edit={loadState.edit} />}
         {loadState.afterTask !== undefined && <SmartTaskAfterTaskCard afterTask={loadState.afterTask} />}
         <PriorRunsHistory history={loadState.history} />
@@ -1590,6 +1605,7 @@ const DeadlinePlanRoot = ({ loadState }: { loadState: DeadlinePlanLoadState }) =
           )}
           <h1 class="plan-card__title">{loadState.headline ?? copy.headline}</h1>
           <p class="pels-card-supporting">{loadState.body ?? copy.body}</p>
+          <DeparturePlanNotices notices={loadState} />
         </section>
         {loadState.edit !== undefined && <SmartTaskEditSection edit={loadState.edit} />}
         {loadState.afterTask !== undefined && <SmartTaskAfterTaskCard afterTask={loadState.afterTask} />}
@@ -1609,6 +1625,7 @@ const DeadlinePlanRoot = ({ loadState }: { loadState: DeadlinePlanLoadState }) =
   return (
     <>
       <DeadlineHero payload={loadState.payload} />
+      <DeparturePlanNotices notices={loadState.payload} />
       {loadState.edit !== undefined && <SmartTaskEditSection edit={loadState.edit} inputs={loadState.payload.planInputs} />}
       <ScheduleQuestionCards payload={loadState.payload} />
       <PlanInputsCard payload={loadState.payload} editorOpen={loadState.edit?.snapshot != null} />

@@ -1,3 +1,4 @@
+import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import { state } from './state.ts';
 import { callApi } from './homey.ts';
 import { logSettingsError } from './logging.ts';
@@ -37,6 +38,7 @@ import {
   retrySmartTaskCreateLoad,
   selectSmartTaskCreateDevice,
   setSmartTaskCreateGoal,
+  setSmartTaskCreateDepartureMode,
   setSmartTaskCreatePermission,
   setSmartTaskCreateReadyBy,
   submitSmartTaskCreate,
@@ -122,6 +124,8 @@ const buildCard = (
       currentValue,
     }),
     liveCauseLine: resolveListCauseLine(statusId, plan, carChargeLimit),
+    departureSummary: resolveDepartureFallbackLine(plan.departureTail)
+      ?? resolveDepartureWindow(plan.departureTail, plan.deadlineAtMs),
   };
 };
 
@@ -406,6 +410,7 @@ const smartTaskCreateActions: SmartTaskCreateActions = {
   onRetry: retrySmartTaskCreateLoad,
   onSelectDevice: selectSmartTaskCreateDevice,
   onGoalInput: setSmartTaskCreateGoal,
+  onDepartureModeChange: setSmartTaskCreateDepartureMode,
   onReadyByInput: setSmartTaskCreateReadyBy,
   onPermissionToggle: setSmartTaskCreatePermission,
   onPreview: () => { void requestSmartTaskCreatePreview(); },

@@ -6,6 +6,10 @@ import {
 } from '../../../shared-domain/src/smartTaskCopy/createEditCopy.ts';
 import { formatDeadlineCostMetaLine } from '../../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts';
 
+import { formatLocalHHMM } from '../../../shared-domain/src/smartTaskDeadlineFormat.ts';
+import { getHomeyTimezone } from './homey.ts';
+import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
+
 // What creating a Smart task and editing one share in the settings UI: how a
 // typed goal and ready-by time are read, and how a server preview is shown.
 // One copy, so the two forms accept the same input and a verdict never reads
@@ -42,6 +46,19 @@ export type SmartTaskPreviewView = {
   verdictTone: SmartTaskPreviewTone;
   cannotFinish: boolean;
   caveat: string;
+  departureNotice?: { line: string; tone: 'info' | 'warn' };
+};
+
+const resolveDepartureNotice = (
+  response: Extract<SettingsUiSmartTaskPreviewResponse, { ok: true }>,
+): SmartTaskPreviewView['departureNotice'] => {
+  const tail = response.estimate.departureTail;
+  const fallback = resolveDepartureFallbackLine(tail);
+  if (fallback !== null) return { line: fallback, tone: 'warn' };
+  if (tail?.kind !== 'scheduled') return undefined;
+  const zone = getHomeyTimezone();
+  const window = resolveDepartureWindow(tail, response.deadlineAtMs, (time) => formatLocalHHMM(time, zone));
+  return window === undefined ? undefined : { line: window, tone: 'info' };
 };
 
 export const toSmartTaskPreviewView = (
@@ -61,4 +78,5 @@ export const toSmartTaskPreviewView = (
   verdictTone: resolveSmartTaskPreviewTone(response.estimate.status),
   cannotFinish: response.estimate.status === 'cannot_meet',
   caveat: CREATE_SMART_TASK_WIDGET_COPY.estimateCaveat,
+  departureNotice: resolveDepartureNotice(response),
 });

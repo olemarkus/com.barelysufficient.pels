@@ -23,6 +23,7 @@ import {
   resolveSmartTaskCarChargeLimitPercent,
   resolveSmartTaskGoalBounds,
 } from '../../../shared-domain/src/smartTaskDeviceKind.ts';
+import { resolveDeparturePreheatSupport } from '../../../shared-domain/src/departurePreheat.ts';
 import { formatLocalHHMM } from '../../../shared-domain/src/smartTaskDeadlineFormat.ts';
 import { isSteppedLoadSnapshot } from '../../../shared-domain/src/steppedLoadObservedState.ts';
 import { getHomeyTimezone } from './homey.ts';
@@ -34,6 +35,7 @@ import {
   initSmartTaskEditController,
   openSmartTaskEditor,
   setSmartTaskEditPermission,
+  setSmartTaskEditDepartureMode,
   setSmartTaskEditReadyBy,
   setSmartTaskEditTarget,
   submitSmartTaskUpdate,
@@ -317,6 +319,10 @@ const buildSmartTaskEditContext = (m: ActiveMount): SmartTaskEditContext | undef
     step: bounds.step,
     baselineReadyBy,
     baselineTarget,
+    ...(entry.kind === 'ev_soc' ? { departure: {
+      baselineMode: entry.departureMode ?? 'ordinary',
+      supportsPreheat: resolveDeparturePreheatSupport(device).kind === 'supported',
+    } } : {}),
     baselineDeadlineAtMs: entry.deadlineAtMs,
     // The task's CURRENT permissions, as plain granted/not-granted. The editor
     // only ever expresses that much; the server keeps an existing `'at_risk'`
@@ -349,6 +355,7 @@ export const snapshotMatchesTask = (snapshot: SmartTaskEditSnapshot, context: Sm
   && (snapshot.busy === 'saving' || (
     snapshot.context.kind === context.kind
     && snapshot.context.baselineTarget === context.baselineTarget
+    && snapshot.context.departure?.baselineMode === context.departure?.baselineMode
     && snapshot.context.baselineDeadlineAtMs === context.baselineDeadlineAtMs
   ))
 );
@@ -376,6 +383,7 @@ const buildSmartTaskEditProps = (
     onReadyByInput: setSmartTaskEditReadyBy,
     onTargetInput: setSmartTaskEditTarget,
     onPermissionToggle: setSmartTaskEditPermission,
+    onDepartureModeChange: setSmartTaskEditDepartureMode,
     onSave: () => { void submitSmartTaskUpdate(); },
     onClear: () => { void beginSmartTaskClear(context); },
     onDismissClear: dismissSmartTaskClear,

@@ -1,3 +1,4 @@
+import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import type { SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import type { SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
 import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
@@ -112,6 +113,11 @@ const resolveObjectiveContext = (params: ObjectivePlanInput): ResolvedContextRes
 
 // `reasonOverride` names the page's current blocker when the committed record
 // retains an older reason: missing prices or a session that ended after planning.
+const departureFallback = (ctx: ResolvedObjectiveContext): { departureFallback?: string } => {
+  const line = resolveDepartureFallbackLine(ctx.activePlan?.departureTail);
+  return line === null ? {} : { departureFallback: line };
+};
+
 const buildPendingPayload = (
   ctx: ResolvedObjectiveContext,
   priceContext: Pick<DeadlinePendingContext, 'priceSource' | 'lastFetchedShort' | 'hasCurrentPrice'>,
@@ -130,6 +136,8 @@ const buildPendingPayload = (
   };
   return {
     kind: ctx.objective.kind,
+    ...departureFallback(ctx),
+    departureWindow: resolveDepartureWindow(ctx.activePlan?.departureTail, ctx.deadlineAtMs),
     actionMode: reason === 'device_in_sub_home' ? 'clear_only' : 'edit_and_clear',
     labels,
     hero: buildPendingHero({
@@ -285,6 +293,7 @@ const buildReadyPayload = (input: ObjectivePayloadReady): DeadlinePlanPayload =>
     kind: objective.kind,
     labels: schedule.labels,
     priceUnitLabel: input.priceUnitLabel,
+    ...departureFallback(ctx),
     hero: buildHero(input, schedule),
     timeline: buildTimeline(input, schedule),
     trajectory: buildTrajectory(input, schedule),
@@ -306,6 +315,8 @@ export type DeadlineRenderInput =
   | {
     status: 'unavailable';
     kind: DeferredObjectiveSettingsEntry['kind'];
+    departureFallback?: string;
+    departureWindow?: string;
     reason: DeadlinePlanUnavailableReason;
     headline?: string;
     body?: string;
@@ -349,6 +360,8 @@ export const resolveRenderInput = (params: ObjectivePlanInput): DeadlineRenderIn
     return {
       status: 'unavailable',
       kind: ctx.objective.kind,
+      ...departureFallback(ctx),
+      departureWindow: resolveDepartureWindow(ctx.activePlan?.departureTail, ctx.deadlineAtMs),
       reason: result.reason,
       ...(result.headline === undefined ? {} : { headline: result.headline }),
       ...(result.body === undefined ? {} : { body: result.body }),
@@ -387,6 +400,8 @@ export const resolveDeadlinePlanLoadState = (
     return {
       status: 'unavailable',
       objectiveKind: renderInput.kind,
+      departureFallback: renderInput.departureFallback,
+      departureWindow: renderInput.departureWindow,
       reason: renderInput.reason,
       ...(renderInput.headline === undefined ? {} : { headline: renderInput.headline }),
       ...(renderInput.body === undefined ? {} : { body: renderInput.body }),

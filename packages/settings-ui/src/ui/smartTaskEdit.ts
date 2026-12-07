@@ -18,6 +18,7 @@ import type {
 } from '../../../contracts/src/smartTaskEdit.ts';
 import type {
   DeferredObjectiveRescuePermissions,
+  EvDepartureMode,
   DeferredObjectiveSettingsKind,
 } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import {
@@ -67,6 +68,7 @@ export type SmartTaskEditContext = {
   // refreshes can never overwrite what the user is typing.
   baselineReadyBy: string;
   baselineTarget: number;
+  departure?: { baselineMode: EvDepartureMode; supportsPreheat: boolean };
   // The task's current absolute deadline. Echoed on a save whose ready-by is
   // UNCHANGED, so a quick target-only save keeps the exact same deadline
   // instead of letting the server re-resolve the HH:mm — which would silently
@@ -96,7 +98,7 @@ export type SmartTaskEditSnapshot = {
   // `target` is the RAW input text, parsed only at validation/submit time —
   // binding the field to a parsed number would strip intermediate typing
   // states ("20." re-rendering as "20", a lone "-" clearing the field).
-  draft: { readyBy: string; target: string; permissions: SmartTaskEditPermissions };
+  draft: { readyBy: string; target: string; permissions: SmartTaskEditPermissions; departureMode?: EvDepartureMode };
   dirty: boolean;
   valid: boolean;
   busy: SmartTaskEditBusy;
@@ -152,6 +154,7 @@ const isDirtyDraft = (s: SmartTaskEditSnapshot): boolean => {
   const baseline = s.context.baselinePermissions;
   return s.draft.readyBy !== s.context.baselineReadyBy
     || parseTarget(s.draft.target) !== s.context.baselineTarget
+    || s.draft.departureMode !== s.context.departure?.baselineMode
     || permissions.exemptFromBudget !== baseline.exemptFromBudget
     || permissions.limitLowerPriorityDevices !== baseline.limitLowerPriorityDevices
     || permissions.pauseLowerPriorityDevices !== baseline.pauseLowerPriorityDevices;
@@ -199,6 +202,7 @@ const buildRequestBody = (s: SmartTaskEditSnapshot): SmartTaskCandidateRequest =
   // ever leaked, the server's shape guard rejects it as invalid_request.
   target: parseTarget(s.draft.target) ?? Number.NaN,
   readyByLocalTime: s.draft.readyBy,
+  ...(s.draft.departureMode !== s.context.departure?.baselineMode ? { departureMode: s.draft.departureMode } : {}),
   ...changedPermissions(s),
 });
 
@@ -271,6 +275,7 @@ const openController = (context: SmartTaskEditContext, clearOnly: boolean): void
     draft: {
       readyBy: context.baselineReadyBy,
       target: String(context.baselineTarget),
+      ...(context.departure ? { departureMode: context.departure.baselineMode } : {}),
       permissions: { ...context.baselinePermissions },
     },
     dirty: false,
@@ -317,6 +322,12 @@ export const setSmartTaskEditReadyBy = (value: string): void => {
 
 export const setSmartTaskEditTarget = (rawValue: string): void => {
   applyDraftChange({ target: rawValue.trim() });
+};
+
+export const setSmartTaskEditDepartureMode = (departureMode: EvDepartureMode): void => {
+  const departure = state?.context.departure;
+  if (!departure || (departureMode === 'preheat' && !departure.supportsPreheat)) return;
+  applyDraftChange({ departureMode });
 };
 
 // A permission change goes through the same draft lane as the fields: it arms
@@ -405,6 +416,7 @@ const buildSaveBody = (s: SmartTaskEditSnapshot): SmartTaskCandidateRequest => {
 const isPermissionOnlySave = (s: SmartTaskEditSnapshot): boolean => (
   s.draft.readyBy === s.context.baselineReadyBy
   && parseTarget(s.draft.target) === s.context.baselineTarget
+  && s.draft.departureMode === s.context.departure?.baselineMode
 );
 
 export const submitSmartTaskUpdate = async (): Promise<void> => {
