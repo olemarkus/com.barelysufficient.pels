@@ -579,8 +579,8 @@ export class PriceCoordinator {
     return this.priceService.getCombinedHourlyPrices();
   }
 
-  getNativeTaskPriceRevision(): string {
-    return this.priceService.getNativeTaskPriceRevision();
+  getNativeTaskPriceRevision(basis?: 'planning' | 'import'): string {
+    return this.priceService.getNativeTaskPriceRevision(basis);
   }
 
   buildPriceHorizon(startMs: number, endMs: number, basis: 'planning' | 'import' = 'planning'): PriceHorizonEntry[] {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildMeteredPricePeriods, buildPriceHorizonFromPeriods, retainServedMeteredPeriods } from '../../lib/price/priceHorizon';
+import {
+  buildMeteredPricePeriods, buildPriceHorizonFromPeriods, nativeTaskPriceRevision, retainServedMeteredPeriods,
+} from '../../lib/price/priceHorizon';
 import type { MeteredPricePeriod } from '../../packages/planner-types/src/priceHorizon';
 import type { CombinedPricePeriod } from '../../lib/price/priceTypes';
 
@@ -14,6 +16,18 @@ const period = (offsetMinutes: number, price: number, durationMinutes = 15): Com
 });
 
 describe('native Smart-task price horizon', () => {
+  it('preserves the import signature and caches the effective planning basis separately', () => {
+    const periods = [{ ...period(0, 10), budgetPrice: 2 }];
+    const importRevision = 'a84b91d0c2bc6a7c035784624586d26900dbcf8a262a53b840f90c901e566a80';
+    expect(nativeTaskPriceRevision(periods)).toBe(importRevision);
+    const planningRevision = nativeTaskPriceRevision(periods, 'planning');
+    expect(planningRevision).not.toBe(importRevision);
+    expect(nativeTaskPriceRevision(periods, 'import')).toBe(importRevision);
+    expect(nativeTaskPriceRevision([{ ...period(0, 10), budgetPrice: 3 }], 'planning'))
+      .not.toBe(planningRevision);
+    expect(nativeTaskPriceRevision([{ ...period(0, 10), budgetPrice: 3 }], 'import')).toBe(importRevision);
+  });
+
   it('preserves separate cheap quarters, negative prices and import money prices', () => {
     const periods = [period(0, 10), period(15, -2), period(30, 9), { ...period(45, 8), budgetPrice: -3 }];
     expect(buildPriceHorizonFromPeriods(periods, BASE, BASE + 4 * QUARTER_MS)).toEqual([

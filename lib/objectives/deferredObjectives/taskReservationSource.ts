@@ -30,14 +30,15 @@ const energyReservations = (
   reservations: readonly DeferredObjectivePriorityReservation[],
   nowMs: number,
 ): TaskEnergyReservation[] => reservations.flatMap((reservation) => (
-  reservation.energySegments.filter((segment) => segment.plannedKWh > 0 && segment.endMs > nowMs)
+  reservation.admissionOnly ? [] : reservation.energySegments
+    .filter((segment) => segment.plannedKWh > 0 && segment.endMs > nowMs)
 ));
 
 const admissionReservations = (
   reservations: readonly DeferredObjectivePriorityReservation[],
   nowMs: number,
 ): TaskAdmissionReservation[] => reservations.flatMap((reservation) => (
-  reservation.energySegments
+  reservation.admissionOnly ? [] : reservation.energySegments
     .filter((segment) => segment.plannedKWh > 0 && segment.endMs > nowMs)
     .map((segment) => ({
       startMs: segment.startMs, endMs: segment.endMs, admissionPowerKw: reservation.admissionPowerKw,

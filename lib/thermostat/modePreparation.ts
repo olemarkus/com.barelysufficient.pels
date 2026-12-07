@@ -176,11 +176,16 @@ export class ModePreparationResolver {
     return candidate.occurrence.atMs - this.reads.leadMs(device, candidate.fromC, candidate.carryC);
   }
 
+  readTemperatureHold = (deviceId: string): 'override' | 'manual_temperature_hold' | undefined => {
+    if (this.reads.temporaryTemperatureC(deviceId) !== null) return 'override';
+    return this.reads.hasManualTemperatureHold(deviceId) ? 'manual_temperature_hold' : undefined;
+  };
+
   private preparationBlocker(
     deviceId: string, started: StartedPreparation | undefined,
   ): 'override' | 'manual_temperature_hold' | 'smart_task' | 'unavailable' | 'none' {
-    if (this.reads.temporaryTemperatureC(deviceId) !== null) return 'override';
-    if (this.reads.hasManualTemperatureHold(deviceId)) return 'manual_temperature_hold';
+    const hold = this.readTemperatureHold(deviceId);
+    if (hold !== undefined) return hold;
     const task = this.reads.smartTaskState(deviceId);
     // A failed read preserves a started device's last accepted state for this window.
     const state = task === 'unavailable' ? started?.smartTaskState ?? task : task;

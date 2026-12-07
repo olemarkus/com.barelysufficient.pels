@@ -222,6 +222,7 @@ export const buildTaskAllocationContextSignature = (params: {
 }): string => {
   const claimsByKey = new Map<string, readonly [string, string]>();
   for (const reservation of params.higherPriorityReservations ?? []) {
+    if (reservation.admissionOnly) continue;
     const claim = [reservation.deviceId, reservation.topologyKey] as const;
     claimsByKey.set(JSON.stringify(claim), claim);
   }
@@ -364,7 +365,7 @@ export const narrowPriorityReservations = (
   const steps = device ? resolveObjectiveSteps(device) : [];
   const maxStepPowerKw = device ? resolveHighestObjectiveAdmissionPowerKw(device) : null;
   return (
-    reservations.map((reservation) => narrowToDrawWindow(
+    reservations.map((reservation) => reservation.admissionOnly ? reservation : narrowToDrawWindow(
       maxStepPowerKw === null ? reservation : {
         ...reservation,
         admissionPowerKw: Math.min(reservation.admissionPowerKw, maxStepPowerKw),
@@ -432,4 +433,75 @@ export const buildPriorityReservations = (
   return narrowPriorityReservations(committedPriorityReservations(
     evaluation.deviceId, activePlan.latest, device, powerLimits, objective.deadlineAtMs, exemptFromBudget,
   ), device, nowMs);
+};
+
+type PriorityReservationSegment = DeferredObjectivePriorityReservation['energySegments'][number];
+
+/** With no timed claim, the ordinary priority walk already accounts for this device. */
+export const resolvePreparationOrdinaryPower = (
+  { objective, device }: OrderedDeferredObjective,
+  governs: boolean,
+  bookings: readonly DeferredObjectivePriorityReservation[],
+): number | null => (
+  objective.preparation && governs && bookings.length > 0 && device?.control.commandAuthority
+    ? resolveHighestObjectiveAdmissionPowerKw(device) : null
+);
+
+/** Coverage where a preparation heater keeps its ordinary mode load. */
+/* eslint-disable functional/immutable-data -- The complement is a newly created local array. */
+const unbookedPreparationLoad = (
+  bookings: readonly DeferredObjectivePriorityReservation[],
+  nowMs: number,
+  horizonEndMs: number,
+): PriorityReservationSegment[] => {
+  const occupied = bookings.flatMap((booking) => booking.energySegments)
+    .sort((left, right) => left.startMs - right.startMs);
+  const gaps: PriorityReservationSegment[] = [];
+  let coveredThrough = nowMs;
+  for (const { startMs, endMs } of occupied) {
+    const nextStart = Math.min(startMs, horizonEndMs);
+    if (nextStart > coveredThrough) gaps.push({ startMs: coveredThrough, endMs: nextStart, plannedKWh: 0 });
+    coveredThrough = Math.min(horizonEndMs, Math.max(coveredThrough, endMs));
+    if (coveredThrough >= horizonEndMs) return gaps;
+  }
+  if (coveredThrough < horizonEndMs) gaps.push({ startMs: coveredThrough, endMs: horizonEndMs, plannedKWh: 0 });
+  return gaps;
+};
+/* eslint-enable functional/immutable-data */
+
+const releasedPreparationLoad = (
+  evaluation: TaskEvaluation, nowMs: number, horizonEndMs: number,
+): PriorityReservationSegment[] => {
+  if (evaluation.planning.kind !== 'allocated') return [];
+  const { plan } = evaluation.planning;
+  if (plan.currentHourClaim !== 'released' || !plan.currentBucket?.plannedUsefulEnergyKWh) return [];
+  const bucket = plan.plannedBuckets.find(({ id }) => id === plan.currentBucket?.bucketId);
+  if (!bucket) return [];
+  const startMs = Math.max(nowMs, bucket.startMs);
+  const endMs = Math.min(horizonEndMs, bucket.endMs);
+  return startMs < endMs ? [{ startMs, endMs, plannedKWh: 0 }] : [];
+};
+
+/** Ordinary admission load never adds booked energy or preparation authority. */
+export const buildPreparationOrdinaryLoad = (
+  evaluation: TaskEvaluation,
+  bookings: readonly DeferredObjectivePriorityReservation[],
+  admissionPowerKw: number,
+  nowMs: number,
+  horizonEndMs: number,
+  serveLiveRelease: boolean,
+): DeferredObjectivePriorityReservation[] => {
+  const energySegments = [
+    ...unbookedPreparationLoad(bookings, nowMs, horizonEndMs),
+    ...(serveLiveRelease ? releasedPreparationLoad(evaluation, nowMs, horizonEndMs) : []),
+  ];
+  return energySegments.length > 0 ? [{
+    deviceId: evaluation.deviceId,
+    topologyKey: 'mode-preparation-ordinary',
+    startsAtMs: nowMs,
+    admissionOnly: true,
+    plannedKWh: 0,
+    admissionPowerKw,
+    energySegments,
+  }] : [];
 };

@@ -164,13 +164,20 @@ describe('planning price periods are reused until an input changes', () => {
       mockHomeyInstance.settings.set(EXPORT_SPOT_FACTOR, 0);
       mockHomeyInstance.settings.set(EXPORT_FIXED, 5);
       const importPrices = horizonPrices(service);
+      const importRevision = service.getNativeTaskPriceRevision();
+      expect(service.getNativeTaskPriceRevision('planning')).toBe(importRevision);
 
       mockHomeyInstance.settings.set(EXPORT_PRICE_ENABLED, true);
       // Surplus covers the whole flexible appetite, so the planning price is the export price.
       expect(horizonPrices(service)).toEqual([5, 5, 5]);
+      expect(service.getNativeTaskPriceRevision('import')).toBe(importRevision);
+      const exportFive = service.getNativeTaskPriceRevision('planning');
+      expect(exportFive).not.toBe(importRevision);
 
       mockHomeyInstance.settings.set(EXPORT_FIXED, 7);
       expect(horizonPrices(service)).toEqual([7, 7, 7]);
+      expect(service.getNativeTaskPriceRevision('import')).toBe(importRevision);
+      expect(service.getNativeTaskPriceRevision('planning')).not.toBe(exportFive);
 
       mockHomeyInstance.settings.set(EXPORT_PRICE_ENABLED, false);
       expect(horizonPrices(service)).toEqual(importPrices);
@@ -190,10 +197,14 @@ describe('planning price periods are reused until an input changes', () => {
       mockHomeyInstance.settings.set(EXPORT_FIXED, 5);
       const importPrices = horizonPrices(service);
       expect(horizonPrices(service)).toEqual(importPrices);
+      const importRevision = service.getNativeTaskPriceRevision('import');
+      expect(service.getNativeTaskPriceRevision('planning')).toBe(importRevision);
       expect(builds.count()).toBe(1);
 
       surplusKwh = 4;
       expect(horizonPrices(service)).toEqual([5, 5, 5]);
+      expect(service.getNativeTaskPriceRevision('import')).toBe(importRevision);
+      expect(service.getNativeTaskPriceRevision('planning')).not.toBe(importRevision);
 
       limitKw = 8;
       const halfCovered = horizonPrices(service);

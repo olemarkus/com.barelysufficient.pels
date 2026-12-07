@@ -39,7 +39,7 @@ export const buildTaskEvaluationSource = (
   getCapacitySettings: (nowMs) => readScheduledPowerLimits(ctx, nowMs),
   hasSolarProduction: () => ctx.deviceReads.hasProductionCandidate(),
   // Native price periods, resolved in the price owner for every evaluation lane.
-  getNativeTaskPriceRevision: () => requirePriceCoordinator(ctx).getNativeTaskPriceRevision(),
+  getNativeTaskPriceRevision: (basis) => requirePriceCoordinator(ctx).getNativeTaskPriceRevision(basis),
   buildPriceHorizon: (nowMs, deadlineAtMs, basis) => (
     requirePriceCoordinator(ctx).buildPriceHorizon(nowMs, deadlineAtMs, basis)
   ),

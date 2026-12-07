@@ -1,6 +1,7 @@
 import type { EvSmartTaskSettings } from '../../../packages/shared-domain/src/settings/evSmartTaskSettings';
 import type { TaskAllocationRoster, TaskAllocationRosterSnapshot } from './taskAllocationRoster';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
+import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
 import {
   buildLearningTaskEvaluation, buildUnallocatedTaskEvaluation, taskPermissionsForObjective, withDeadlineRecovery,
 } from './taskEvaluationProducer';
@@ -44,7 +45,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
   withTaskAllocationContexts, HigherRankedLoad,
-  buildPriorityReservations,
+  buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
   buildTaskAllocationContextSignature,
   orderDeferredObjectives,
   type CoordinatedDeferredObjective,
@@ -165,7 +166,7 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   isCurrentPreparation?: (
     origin: import('../../../packages/contracts/src/deferredObjectiveSettings').DeferredObjectivePreparationOrigin,
   ) => boolean;
-  getNativeTaskPriceRevision?: () => string;
+  getNativeTaskPriceRevision?: (basis?: TaskPriceBasis) => string;
   getOperatingMode?: () => import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingModeState | null;
   /** The phase owner's future permission, independent of its currently observed physical ladder. */
   getChargingPhaseEnvelopes: (nowMs: number) => ReadonlyMap<string,
@@ -236,16 +237,49 @@ const reservesItsBookings = (
 ): boolean => governs || (holdsBookings && (device === undefined
   || resolveHighestObjectiveAdmissionPowerKw(device) === null));
 
-// A task governs its device while allocated and before its deadline, also once
-// at its target: it then books nothing and holds the device off in every hour
-// (owner ruling 2026-10-17), so its device reaches lower tasks as no load.
-// Otherwise lower tasks reserve the device's maximum known step as ordinary load.
+// A task governs its bookings while allocated and before its deadline. Only
+// ordinary Smart tasks hold the device off in hours they release.
 const governsItsDevice = (
   task: OrderedDeferredObjective,
   evaluation: TaskEvaluation,
   nowMs: number,
 ): boolean => task.objective.deadlineAtMs > nowMs
   && evaluation.planning.kind === 'allocated';
+
+const resolvePriorityReservationEnd = (ordered: readonly OrderedDeferredObjective[], nowMs: number): number => {
+  let endMs = nowMs + MAX_MODE_PREPARATION_LEAD_MS;
+  for (const { objective } of ordered) endMs = Math.max(endMs, objective.deadlineAtMs);
+  return endMs;
+};
+
+const accountHigherPriorityTask = (
+  task: CoordinatedDeferredObjective,
+  evaluation: TaskEvaluation,
+  evaluatedBeforeCompletion: TaskEvaluation,
+  snapshot: TaskEvaluationSnapshot,
+  readers: TaskEvaluationReaders,
+  reservationEndMs: number,
+  serveLiveRelease: boolean,
+): { reservations: DeferredObjectivePriorityReservation[]; hasTimedBookings: boolean; loadAccountedFor: boolean } => {
+  const { objective, device } = task;
+  const { nowMs, activePlans, powerLimits } = snapshot;
+  const suppressed = suppressesReservations(evaluation, task, readers);
+  const holdsBookings = holdsItsBookings(task, evaluation.completion, suppressed);
+  const governs = holdsBookings && governsItsDevice(task, evaluation, nowMs);
+  const keepBookings = evaluation.planning.kind !== 'awaiting_plan'
+    && reservesItsBookings(holdsBookings, governs, device);
+  const bookings = keepBookings
+    ? buildPriorityReservations(evaluatedBeforeCompletion, objective, device, activePlans, powerLimits, nowMs) : [];
+  const ordinaryPreparationKw = resolvePreparationOrdinaryPower(task, governs, bookings);
+  const ordinary = ordinaryPreparationKw === null ? [] : buildPreparationOrdinaryLoad(
+    evaluation, bookings, ordinaryPreparationKw, nowMs, reservationEndMs, serveLiveRelease,
+  );
+  return {
+    reservations: [...bookings, ...ordinary],
+    hasTimedBookings: bookings.length > 0,
+    loadAccountedFor: ordinaryPreparationKw !== null || (!objective.preparation && (suppressed || governs)),
+  };
+};
 
 export const buildDeferredObjectiveTaskResults = (
   snapshot: TaskEvaluationSnapshot,
@@ -269,6 +303,8 @@ export const buildDeferredObjectiveTaskResults = (
     ? lane.turns.begin(ordered, snapshot, (task) => hasNewTaskPrices(task, snapshot, readers.buildPriceHorizon))
     : new Set<string>();
   const reservations: DeferredObjectivePriorityReservation[] = [];
+  const reservationEndMs = resolvePriorityReservationEnd(ordered, nowMs);
+  const serveLiveRelease = lane.kind === 'live' || lane.kind === 'serving';
   let higherTaskBootstrapped = false;
   const knownLoadHigherDeviceIds = new Set<string>();
   const higherLoad = new HigherRankedLoad(deviceById);
@@ -278,7 +314,7 @@ export const buildDeferredObjectiveTaskResults = (
       ...higherLoad.advance(orderedTask, knownLoadHigherDeviceIds),
       rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
     };
-    const { deviceId, objective, device } = task;
+    const { deviceId, objective } = task;
     const hasTurn = selected.has(deviceId);
     const energyIdle = resolveEnergyIdlePlanning(task, snapshot, readers.getEnergyIdleState, hasTurn);
     // Lower-priority edits cannot churn an already-committed higher task.
@@ -345,24 +381,12 @@ export const buildDeferredObjectiveTaskResults = (
       completion: acceptedCompletion,
     }, nowMs);
     const evaluationResult = recovered.evaluation;
-    const reservationSuppressed = suppressesReservations(evaluationResult, task, readers);
-    const holdsBookings = holdsItsBookings(task, acceptedCompletion, reservationSuppressed);
-    const governs = holdsBookings && governsItsDevice(task, evaluationResult, nowMs);
-    if (evaluationResult.planning.kind !== 'awaiting_plan' && reservesItsBookings(holdsBookings, governs, device)) {
-      const previousReservationCount = reservations.length;
-      reservations.push(...buildPriorityReservations(
-        coordinated.evaluation,
-        objective,
-        device,
-        activePlans,
-        snapshot.powerLimits,
-        nowMs,
-      ));
-      if (freshAllocation && reservations.length > previousReservationCount) {
-        higherTaskBootstrapped = true;
-      }
-    }
-    if (reservationSuppressed || governs) knownLoadHigherDeviceIds.add(deviceId);
+    const claims = accountHigherPriorityTask(
+      task, evaluationResult, evaluation, snapshot, readers, reservationEndMs, serveLiveRelease,
+    );
+    reservations.push(...claims.reservations);
+    if (freshAllocation && claims.hasTimedBookings) higherTaskBootstrapped = true;
+    if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(deviceId);
     return {
       evaluation: evaluationResult,
       diagnostic: {
