@@ -14,7 +14,7 @@ import {
 import { state } from '../src/ui/state.ts';
 import type { SettingsUiDeviceView } from '../src/ui/state.ts';
 import {
-  acceptDevicePowerSetup, openGuidedDeviceSetup, readLastResortSetup,
+  acceptDevicePowerSetup, openGuidedDeviceSetup, readDeviceSetupEntries, readLastResortSetup,
   renderDeviceDetailPowerSetup, renderDevicePowerSetup,
 } from '../src/ui/devicePowerSetup.ts';
 
@@ -41,10 +41,11 @@ const device = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetu
 });
 
 const accept = (overrides?: Partial<DevicePowerSetupEntry>) => {
-  acceptDevicePowerSetup({ devices: [device(overrides)] });
+  acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [device(overrides)] });
 };
 
 const prefix = 'device-power-setup';
+
 const query = <T extends HTMLElement>(suffix: string, id = prefix): T => {
   const element = document.querySelector<T>(`#${id}-${suffix}`);
   if (!element) throw new Error(`Missing device setup control ${id}-${suffix}`);
@@ -91,6 +92,18 @@ const review = (save: HTMLButtonElement) => {
 };
 
 describe('Guided device setup', () => {
+  it('retains the accepted setup when the sensor catalog is malformed', () => {
+    const devices = [device()];
+    const sensor = { id: 'room', name: 'Room', available: true, temperatureC: 20, temperatureChangedAtMs: 100 };
+    acceptDevicePowerSetup({ devices, temperatureSensorsByHome: { main: [sensor] } });
+    expect(readDeviceSetupEntries()).toBe(devices);
+    const badSensor = { ...sensor, temperatureC: NaN };
+    for (const main of [{}, [badSensor]]) {
+      acceptDevicePowerSetup({ devices: [], temperatureSensorsByHome: { main } });
+      expect(readDeviceSetupEntries()).toBe(devices);
+    }
+  });
+
   beforeEach(() => {
     write.mockReset().mockResolvedValue({});
     accept();

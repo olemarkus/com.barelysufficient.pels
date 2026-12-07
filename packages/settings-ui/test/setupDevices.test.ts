@@ -57,7 +57,7 @@ describe('Setup device choices', () => {
       name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, sources: [],
       lastResortMaximumW: 4500, lastResortAvailable: true, defaultBinarySwitchAvailable: true,
     };
-    acceptDevicePowerSetup({ devices: [
+    acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [
       { ...configuration, id: 'active' },
       { ...configuration, id: 'dormant', binarySwitchId: 'onoff.unavailable' },
     ] });
@@ -239,7 +239,7 @@ it('shows each appliance that needs setup and keeps ready devices and other home
   const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
   const entry = { name: 'Setup device', homeId: 'main', configured: false, sourceId: null, sourceReady: false,
     usedBy: null, sources: [] };
-  acceptDevicePowerSetup({ devices: [
+  acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [
     { ...entry, id: 'hidden', binarySwitches: [{ id: 'onoff.heater', name: 'Heater' }] },
     { ...entry, id: 'light', name: 'Hall light' },
     { ...entry, id: 'listed', sourceId: 'meter' },

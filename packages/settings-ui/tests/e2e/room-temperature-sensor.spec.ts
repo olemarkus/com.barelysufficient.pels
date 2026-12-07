@@ -25,14 +25,16 @@ const seed = async (page: Page) => {
         devicePowerSetup: { devices: [{
           id: 'relay', name: 'Kitchen heater', homeId: 'main', configured: true, sourceId: null,
           sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, ownPowerW: 800, sources: [],
-          temperatureSource: { sourceId: sources.relay ?? null, sensors: [
+          temperatureSource: { sourceId: sources.relay ?? null },
+        }], temperatureSensorsByHome: {
+          main: [
             {
               id: 'aqara', name: 'Kitchen sensor', available: true, temperatureC: 20.5,
               temperatureChangedAtMs: Date.UTC(2026, 0, 12, 11, 15),
             },
             { id: 'netatmo', name: 'Living room', available: false, temperatureC: 20 },
-          ] },
-        }] },
+          ],
+        } },
         chargerPhasePresets: { state: 'resolved', presets: {} },
       };
     };
@@ -88,8 +90,10 @@ test('a room-sensor thermostat without a power reading offers last-resort contro
       devicePowerSetup: { devices: [{
         id: 'shelly', name: 'Waterborne heating', homeId: 'main', configured: true, sourceId: null,
         sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, sources: [],
-        lastResortAvailable: true, temperatureSource: { sourceId: 'netatmo', sensors: [{ id: 'netatmo', name: 'Living room', available: true, temperatureC: 20.5 }] },
-      }] },
+        lastResortAvailable: true, temperatureSource: { sourceId: 'netatmo' },
+      }], temperatureSensorsByHome: {
+        main: [{ id: 'netatmo', name: 'Living room', available: true, temperatureC: 20.5 }],
+      } },
       chargerPhasePresets: { state: 'resolved', presets: {} },
     });
     w.__PELS_HOMEY_STUB__ = {

@@ -863,7 +863,7 @@ const seedGuidedSpa = async (page: Page) => {
       return {
         devices: [ready, meter, ...(sourceReady ? [spa] : [])]
           .map((device) => ({ ...device, managed: managed[device.id] === true })),
-        devicePowerSetup: { devices: [{
+        devicePowerSetup: { temperatureSensorsByHome: {}, devices: [{
           id: 'spa', name: 'Tuins Spa', homeId: 'main', configured: Object.hasOwn(sources, 'spa'),
           sourceId: sources.spa ?? null, sourceReady, binarySwitchId: switches.spa ?? null,
           defaultBinarySwitchAvailable: true, binarySwitches: [{ id: 'onoff.heater', name: 'Heater' }],
@@ -968,7 +968,7 @@ test('a last-resort relay closes setup after a delayed managed readback', async 
       const managed = requested && sawStaleDiscovery && !discovery && ++confirmationReads > 1;
       return {
         devices: maximum === undefined ? [] : [{ ...relay, managed }],
-        devicePowerSetup: { devices: [{
+        devicePowerSetup: { temperatureSensorsByHome: {}, devices: [{
           id: relay.id, name: relay.name, homeId: 'main',
           configured: Object.hasOwn(settings.getSetting('device_power_sources'), relay.id),
           sourceId: null, sourceReady: false, defaultBinarySwitchAvailable: true, usedBy: null, sources: [],

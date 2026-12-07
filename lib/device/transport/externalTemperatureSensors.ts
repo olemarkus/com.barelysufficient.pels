@@ -1,3 +1,4 @@
+import type { DevicePowerSetupRead, DeviceTemperatureSensor } from '../../../packages/contracts/src/settingsUi/devices';
 import { assertDeviceWriteCurrent } from '../../utils/deviceWriteFence';
 import { randomUUID } from 'node:crypto';
 import type { HomeyDeviceLike } from '../../utils/types';
@@ -153,43 +154,50 @@ export class ExternalTemperatureSensors {
    * any other device in the same home that reads a temperature and is not
    * itself run on a sensor.
    */
-  withSetup(inventory: Pick<TransportSnapshotStore, 'externalPower' | 'getLastAcceptedRawDevicesById'>) {
+  withSetup(
+    inventory: Pick<TransportSnapshotStore, 'externalPower' | 'getLastAcceptedRawDevicesById'>,
+  ): DevicePowerSetupRead | undefined {
     const read = inventory.externalPower?.readSetup();
+    if (!read) return undefined;
     const { resolveHome } = this;
-    if (!read || !resolveHome) return read;
+    if (!resolveHome) return { ...read, temperatureSensorsByHome: {} };
     const devices = inventory.getLastAcceptedRawDevicesById();
-    const homeOf = (device: HomeyDeviceLike) => resolveHome(device.id, resolveZoneId(device) ?? null);
-    const now = Date.now();
-    const sensors = Array.from(devices.values()).flatMap((device) => {
-      const reading = device.capabilitiesObj.measure_temperature;
-      const value = reading?.value;
-      if (this.sensorFor(device.id) !== undefined || !device.capabilities.includes('measure_temperature')
-        || typeof value !== 'number' || !Number.isFinite(value)) return [];
-      const changedAt = toCapabilityTimestampMs(reading?.lastUpdated);
-      const temperatureChangedAtMs = changedAt !== undefined && changedAt <= now ? changedAt : undefined;
-      return [{ device, homeId: homeOf(device), temperatureC: value, temperatureChangedAtMs }];
-    }).sort((a, b) => a.device.name.localeCompare(b.device.name));
     return {
+      temperatureSensorsByHome: this.readSensorsByHome(devices.values(), resolveHome),
       devices: read.devices.map((entry) => {
         const device = devices.get(entry.id);
         const sourceId = this.sensorFor(entry.id) ?? null;
         // A device whose on/off goes through another switch it chose is not offered: the loop switches `onoff`.
         const offered = sourceId !== null || (device !== undefined && device.capabilities.includes('onoff')
           && !device.capabilities.includes('target_temperature') && !entry.binarySwitchId);
-        if (!offered) return entry;
-        return {
-          ...entry,
-          temperatureSource: {
-            sourceId,
-            sensors: sensors
-              .filter(({ device: sensor, homeId }) => sensor.id !== entry.id && homeId === entry.homeId)
-              .map(({ device: sensor, temperatureC, temperatureChangedAtMs }) => ({
-                id: sensor.id, name: sensor.name, available: sensor.available, temperatureC, temperatureChangedAtMs,
-              })),
-          },
-        };
+        return offered ? { ...entry, temperatureSource: { sourceId } } : entry;
       }),
     };
+  }
+
+  private readSensorsByHome(
+    devices: Iterable<HomeyDeviceLike>, resolveHome: PowerSourceHome,
+  ): DevicePowerSetupRead['temperatureSensorsByHome'] {
+    const sensorsByHome = new Map<string, DeviceTemperatureSensor[]>();
+    const now = Date.now();
+    for (const device of devices) {
+      const reading = device.capabilitiesObj.measure_temperature;
+      const value = reading?.value;
+      if (this.sensorFor(device.id) !== undefined || !device.capabilities.includes('measure_temperature')
+        || typeof value !== 'number' || !Number.isFinite(value)) continue;
+      const homeId = resolveHome(device.id, resolveZoneId(device) ?? null);
+      if (homeId === undefined) continue;
+      const changedAt = toCapabilityTimestampMs(reading?.lastUpdated);
+      const temperatureChangedAtMs = changedAt !== undefined && changedAt <= now ? changedAt : undefined;
+      const sensor: DeviceTemperatureSensor = {
+        id: device.id, name: device.name, available: device.available, temperatureC: value, temperatureChangedAtMs,
+      };
+      const homeSensors = sensorsByHome.get(homeId);
+      if (homeSensors) homeSensors.push(sensor);
+      else sensorsByHome.set(homeId, [sensor]);
+    }
+    for (const sensors of sensorsByHome.values()) sensors.sort((a, b) => a.name.localeCompare(b.name));
+    return Object.fromEntries(sensorsByHome);
   }
 
   /** A device update from Homey's live feed. */

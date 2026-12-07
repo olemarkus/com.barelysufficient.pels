@@ -15,7 +15,7 @@ const device = (overrides: Partial<SettingsUiDeviceView> = {}): SettingsUiDevice
 } as SettingsUiDeviceView);
 
 const text = (deviceOverrides: Partial<SettingsUiDeviceView>, setup: DevicePowerSetupEntry | undefined) => {
-  if (setup) acceptDevicePowerSetup({ devices: [setup] });
+  if (setup) acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [setup] });
   return resolvePowerSourceText(device(deviceOverrides), setup);
 };
 

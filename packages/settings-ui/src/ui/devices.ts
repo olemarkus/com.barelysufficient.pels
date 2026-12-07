@@ -1,4 +1,4 @@
-import { acceptDevicePowerSetup, devicePowerSetupHint, renderDevicePowerSetup } from './devicePowerSetup.ts';
+import * as deviceSetup from './devicePowerSetup.ts';
 import { render } from 'preact';
 import { SetupDevicePicker } from './views/SetupJourney.tsx';
 import { currentSetupJourney, trackSetupSave } from './setupJourneyState.ts';
@@ -96,7 +96,7 @@ export const getTargetDevices = async (): Promise<SettingsUiDeviceListItem[]> =>
   // price-device pickers, and Advanced after /ui_devices already resolved.
   const payload = await getApiReadModel<SettingsUiDevicesPayload>(SETTINGS_UI_DEVICES_PATH);
   const devices = parseDeviceList(payload?.devices);
-  acceptDevicePowerSetup(payload?.devicePowerSetup);
+  deviceSetup.acceptDevicePowerSetup(payload?.devicePowerSetup);
   // Membership changes arrive as `homes_config` / `device_home_assignments`
   // settings events, which refresh the badges themselves
   // (`refreshHomeBadgesForUi`), and with the runtime's `devices_updated` push,
@@ -154,7 +154,7 @@ const rollbackManagedIntent = (deviceId: string, generation: number, previous: b
 };
 
 const buildManagedToggleHandler = (deviceId: string) => withInitialLoadGuard('managed', async (checked) => {
-  if (checked && devicePowerSetupHint(deviceId)) {
+  if (checked && deviceSetup.devicePowerSetupHint(deviceId)) {
     renderDevices(state.latestDevices);
     return;
   }
@@ -448,7 +448,7 @@ export const renderDevices = (devices: SettingsUiDeviceListItem[]) => {
   const target = deviceCardList;
   if (!target) return;
   const journey = currentSetupJourney();
-  renderDevicePowerSetup(guidedSetupActions);
+  deviceSetup.renderDevicePowerSetup(guidedSetupActions);
   const candidates = renderGuidedDeviceChoices(devices, journey);
   const readyDevices = devices.filter(({ id }) => !candidates.has(id));
   emptyState.hidden = true;
@@ -482,7 +482,7 @@ export const renderDevices = (devices: SettingsUiDeviceListItem[]) => {
 };
 
 const acceptRefreshedDevicePayload = (response: SettingsUiDevicesPayload, devices: SettingsUiDeviceListItem[]) => {
-  acceptDevicePowerSetup(response.devicePowerSetup);
+  deviceSetup.acceptDevicePowerSetup(response.devicePowerSetup);
   // A whole-home response can re-seed only the bare cache entry.
   invalidateApiCacheForScopedHomes(SETTINGS_UI_DEVICES_PATH);
   const chargerPhasePresets = applyChargerPhasePresetsRead(response.chargerPhasePresets);
@@ -528,7 +528,7 @@ async function readGuidedManagedConfirmation(
       return 'pending';
     }
     const devices = parseDeviceList(response?.devices);
-    if (!response.devicePowerSetup) return 'unavailable';
+    if (!deviceSetup.hasDevicePowerSetup(response.devicePowerSetup)) return 'unavailable';
     if (!devices.some((device) => device.id === id && device.managed)) return 'pending';
     acceptRefreshedDevicePayload(response, devices);
     void publishRefreshedDevices(devices).catch((error) => {
@@ -551,7 +551,7 @@ const runDeviceRefresh = async (options?: { render?: boolean }) => {
 
     // If the refresh omits the list, the regular read supplies the device state.
     await publishRefreshedDevices(refreshedDevices ?? await getTargetDevices(), options?.render !== false);
-    return refreshedDevices !== null && response?.devicePowerSetup !== undefined;
+    return refreshedDevices !== null && deviceSetup.hasDevicePowerSetup(response?.devicePowerSetup);
   } catch (error) {
     await logSettingsError('Failed to refresh devices', error, 'refreshDevices');
     const message = error instanceof Error && error.message
