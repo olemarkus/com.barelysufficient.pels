@@ -258,14 +258,16 @@ mode. That is PELS at work: the battery's card on the Overview reads
 **Supplying**, **Charging** or **Limited · Charging** and says why. After a
 limit, PELS eases the battery's discharge as your home has room. It then
 returns the battery to its usual managed operation in priority order.
-If your meter stops reporting, PELS hands the battery back to its own mode.
+If your meter stops reporting while a limit is on, PELS sets the battery to 0 W
+and sends nothing more until readings return.
 
 - **Want it back now?** Turn off **Managed by PELS** on the battery's device
-  page (Settings → Devices → the battery). PELS hands it back and leaves it alone.
+  page (Settings → Devices → the battery). PELS stops commanding it, and the
+  battery keeps its last setting: set its mode in its own app.
 - **Changed the mode in the battery's app?** PELS takes that as your decision and
   turns **Managed by PELS** off for the battery. Turn it on again when you want
   PELS to use the battery.
-- **Uninstalled PELS while it held the battery?** Switch the mode back in the
+- **Uninstalled PELS while it held the battery?** Set its mode in the
   battery's own app.
 
 ## PELS isn't using my battery
@@ -274,16 +276,16 @@ Check these, in order:
 
 - **Managed by PELS is off.** Turn it on for the battery (Settings → Devices).
   If the device page or its row in the device list says you changed its mode
-  in the battery app, PELS stepped back on purpose; turning **Managed by PELS** on again hands
-  the battery to PELS.
+  in the battery app, PELS stepped back on purpose; turning **Managed by PELS** on again lets
+  PELS use the battery.
 - **Let PELS control this battery** **is off.** PELS then never takes the battery over, for
   your limit or for your solar, and its card reads
-  `PELS control is off: its own app is in charge`. Turn on
+  `PELS control is off: set its mode in its own app`. Turn on
   **Let PELS control this battery** so it can hold your limit and share your solar on its
   turn.
 - **The battery is in a [meter area](/meter-areas).** A battery in a meter area
   keeps its own mode; PELS uses batteries in the Main home.
-- **Simulation mode is on.** PELS leaves every battery in its own mode while
+- **Simulation mode is on.** PELS commands no battery while
   simulating (Settings → Simulation mode).
 - **A Sessy added through the Sessy portal login.** PELS needs the Sessy
   Homey app's local connection in control mode (with the dongle S/N and

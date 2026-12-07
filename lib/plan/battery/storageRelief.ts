@@ -61,6 +61,7 @@ import type { PhaseFootprint } from '../../../packages/planner-types/src/phaseFo
  * setpoint (`simulateFollowedHolds`); its owner refuses every claim, and hands a held one back.
  */
 import type { MissingStorageInput, ObservedStorageInput } from '../../../packages/planner-types/src/planInputDevice';
+import type { SilentMeterDirective } from '../../../packages/contracts/src/meterOutage';
 import {
   type StorageDecision, type StoragePlanKind, type StorageReleaseReason, type StorageReleaseIntent,
 } from '../../planContract/storageDecision';
@@ -617,46 +618,53 @@ export function decideStorageRelief(
   return cycle.toRelief();
 }
 
-/** A battery on a silent meter: handed back when PELS holds or drives it, else nothing decided. */
+/** A battery on a silent meter, with what the one-time pass decides for it. */
 const toSilentMeterSummary = (
-  deviceId: string,
-  reading: StorageStateSummary['reading'],
-  claimHeld: boolean,
-  powerLimitOff: boolean,
-  handedBack: boolean,
-): StorageStateSummary => ({
-  deviceId,
-  reading,
-  claimHeld,
-  powerLimitOff,
-  ...NO_DECISION,
-  ...(handedBack ? { decision: { kind: 'release', reason: 'meter_silent' } as const } : {}),
-});
+  deviceId: string, reading: StorageStateSummary['reading'], claimHeld: boolean, powerLimitOff: boolean,
+  decision: StorageStateSummary['decision'],
+): StorageStateSummary => ({ deviceId, reading, claimHeld, powerLimitOff, ...NO_DECISION, decision });
+
+const STOP_ON_SILENT_METER: StorageDecision = { kind: 'release', reason: 'meter_silent' };
 
 /**
- * Meter silence: hand back every battery PELS holds or drives. Without a
- * measurement there is no deficit to relieve, and the fail-closed pass sheds
- * every load to its floor exactly as it does without a battery. Every battery
- * is summarized, as on a measured cycle, so the overview names each one.
+ * Meter silence, for each battery PELS holds or drives (owner ruling
+ * 2026-12-07). With a limit the meter enforces (`shed`), a battery PELS can
+ * read goes to 0 W, once: without a measurement there is no deficit to
+ * relieve and no export to see, and the loads are shed to their floor exactly
+ * as without a battery. With none (`hold`), it is left as it is, like every
+ * other device. One PELS cannot read or no longer plans is stopped, which
+ * writes nothing. Every battery is summarized, as on a measured cycle, so the
+ * overview names each one.
  */
 export function releaseStorageOnSilentMeter(
   devices: readonly PlanInputDevice[],
   levers: Readonly<Record<string, StorageLeverState>>,
+  directive: SilentMeterDirective,
 ): StorageRelief {
   const planned = devices.flatMap((device): StorageStateSummary[] => {
     if (!hasStorageLeverInput(device)) {
-      return levers[device.id] === undefined ? [] : [toSilentMeterSummary(device.id, 'missing', true, false, true)];
+      return levers[device.id] === undefined ? []
+        : [toSilentMeterSummary(device.id, 'missing', true, false, STOP_ON_SILENT_METER)];
     }
     const { storage } = device;
-    const handedBack = levers[device.id] !== undefined || storage.claimHeld;
+    const held = levers[device.id] !== undefined || storage.claimHeld;
     const powerLimitOff = storage.reading === 'observed' && !storage.powerLimitControl;
-    return [toSilentMeterSummary(device.id, storage.reading, storage.claimHeld, powerLimitOff, handedBack)];
+    return [toSilentMeterSummary(device.id, storage.reading, storage.claimHeld, powerLimitOff,
+      held ? silentMeterDecision(storage, directive) : NO_DECISION.decision)];
   });
   const absent = Object.keys(levers)
     .filter((deviceId) => !devices.some((device) => device.id === deviceId))
-    .map((deviceId) => toSilentMeterSummary(deviceId, 'absent', true, false, true));
+    .map((deviceId) => toSilentMeterSummary(deviceId, 'absent', true, false, STOP_ON_SILENT_METER));
   return { ...NO_STORAGE_RELIEF, batteries: [...planned, ...absent] };
 }
+
+const silentMeterDecision = (
+  storage: ObservedStorageInput | MissingStorageInput, directive: SilentMeterDirective,
+): StorageStateSummary['decision'] => {
+  if (directive === 'hold') return NO_DECISION.decision;
+  return storage.reading === 'observed'
+    ? { kind: 'setpoint', setpointW: 0, stepW: storage.range.stepW, failClosed: true } : STOP_ON_SILENT_METER;
+};
 
 /** Carry each battery's decision and hold onto its plan device. */
 export function attachStorageDecisions(

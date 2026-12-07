@@ -104,7 +104,7 @@ export const BATTERY_REASON_LINES = {
   relief: 'Holding your limit so your devices keep running',
   charge_limit: 'Waiting to charge faster',
   none: 'Waiting for PELS to take control',
-  power_limit_off: 'PELS control is off: its own app is in charge',
+  power_limit_off: 'PELS control is off: set its mode in its own app',
   plan_charge: 'Buying cheap electricity for later',
   plan_solar: 'Storing solar for later household use',
   plan_supply: 'Using stored energy while power is expensive',

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Homey from 'homey';
 import { createDeviceActuator } from '../../lib/actuator/deviceActuator';
 import { HomeBatteryControlOwner } from '../../lib/battery/batteryControlOwner';
+import { BATTERY_RELEASE_RETRY_BACKOFF_MS } from '../../lib/battery/pendingHandBacks';
 import { BatteryManagedSettings } from '../../lib/battery/batteryControlSettings';
 import { BATTERY_CONTROL_DEVICES, PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 
@@ -468,7 +469,7 @@ describe('home battery app actions', () => {
     expect(runs().at(-1)?.[1].cardId).toBe(`${MARSTEK_APP}:marstek_auto_mode`);
   });
 
-  it('hands back the recorded Sigenergy plant after a full owner and transport restart with only a replacement plant', async () => {
+  it('drops the recorded Sigenergy claim without a write after a restart with only a replacement plant', async () => {
     const { battery, plant } = buildSigenergyDevices({ batteryId: 'sigen', plantId: 'plant' });
     const first = await setup([battery, plant], SIGENERGY_CARDS);
     const { owner, actuator } = claimOwner(first.transport);
@@ -483,15 +484,12 @@ describe('home battery app actions', () => {
     const restarted = await setup([replacement.battery, replacement.plant], SIGENERGY_CARDS);
     const recovered = claimOwner(restarted.transport).owner;
     recovered.onSnapshotCommitted({ entries: [] });
-    await vi.waitFor(() => expect(restarted.runs()).toHaveLength(3));
-    expect(restarted.runs()[0]?.[1]).toEqual({
-      ownerUri: SIGENERGY_APP, cardId: `${SIGENERGY_APP}:set_remote_ems`,
-      args: { device: { id: 'plant' }, state: 'off' },
-    });
     await vi.waitFor(() => expect(mockHomeyInstance.settings.get(`${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}sigen`)).toBeNull());
+    expect(restarted.runs()).toEqual([]);
   });
 
-  it.each(['unknown vendor rating', 'missing cleanup card'])('turns remote EMS off and retains cleanup for retry after %s', async (failure) => {
+  it.each(['unknown vendor rating', 'missing cleanup card'])('turns remote EMS off and retries the price-only cleanup after %s', async (failure) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     const { battery, plant } = buildSigenergyDevices({ batteryId: 'sigen', plantId: 'plant' });
     const cards = [...SIGENERGY_CARDS];
     const { transport, runs } = await setup([battery, plant], cards);
@@ -522,36 +520,30 @@ describe('home battery app actions', () => {
     cards.splice(0, cards.length, ...SIGENERGY_CARDS);
     await transport.batteryAppActions.refreshCards();
     vi.mocked(transport.chargingAccess.runAction).mockResolvedValue(undefined);
-    const removeKey = vi.fn();
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    vi.setSystemTime(Date.now() + BATTERY_RELEASE_RETRY_BACKOFF_MS[0]);
+    await expect(owner.releaseClaim('sigen', 'idle')).resolves.toBe('released');
     expect(runs().slice(-3).map(([, action]) => action.cardId)).toEqual([
       `${SIGENERGY_APP}:set_remote_ems`, `${SIGENERGY_APP}:remove_ess_charge_limit`,
       `${SIGENERGY_APP}:remove_ess_discharge_limit`,
     ]);
     expect(mockHomeyInstance.settings.get(key)).toBeNull();
-    expect(removeKey).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
-  it.each(['plant', 'replacement'])('does not hand back a legacy claim automatically to current plant %s', async (plantId) => {
+  it.each(['plant', 'replacement'])('drops a legacy claim at boot without a write, with current plant %s', async (plantId) => {
     const { battery, plant } = buildSigenergyDevices({ batteryId: 'sigen', plantId });
     const { transport, runs } = await setup([battery, plant], SIGENERGY_CARDS);
     const key = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}sigen`;
-    const legacy = { handBack: 'app_actions', claimedAtMs: 1 };
-    mockHomeyInstance.settings.set(key, legacy);
+    mockHomeyInstance.settings.set(key, { handBack: 'app_actions', claimedAtMs: 1 });
     const { owner } = claimOwner(transport);
     owner.onSnapshotCommitted({ entries: [] });
-    const removeKey = vi.fn();
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('battery_held');
-    await expect(owner.releaseClaim('sigen', 'idle')).resolves.toBe('not_released');
-    owner.setControlEnabled('sigen', false);
+    await vi.waitFor(() => expect(mockHomeyInstance.settings.get(key)).toBeNull());
 
-    expect(owner.readLegacyRecovery('sigen')).toMatchObject({
-      claimedAtMs: 1, candidates: [{ id: plantId }],
-    });
-    expect(owner.readControlCapability('sigen')).toBe('recovery_required');
+    expect(owner.readLegacyRecovery('sigen')).toBeUndefined();
     expect(runs()).toEqual([]);
-    expect(removeKey).not.toHaveBeenCalled();
-    expect(mockHomeyInstance.settings.get(key)).toEqual(legacy);
+    const removeKey = vi.fn();
+    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    expect(removeKey).toHaveBeenCalledOnce();
   });
 
   it('only hands back to the explicitly confirmed original plant when there are two plants', async () => {
@@ -562,8 +554,9 @@ describe('home battery app actions', () => {
     const { transport, runs } = await setup([battery, plant, replacement], SIGENERGY_CARDS);
     const key = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}sigen`;
     mockHomeyInstance.settings.set(key, { handBack: 'app_actions', claimedAtMs: 1 });
+    // Managed was off before this run, so no opt-out drops the record.
+    mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { sigen: false });
     const { owner, actuator } = claimOwner(transport);
-    owner.setControlEnabled('sigen', false);
 
     const recovery = owner.readLegacyRecovery('sigen');
     expect(recovery?.candidates.map(({ id }) => id)).toEqual(['original-plant', 'replacement']);
@@ -617,8 +610,8 @@ describe('home battery app actions', () => {
     const currentClaim = { handBack: 'app_actions', claimedAtMs: 2, target: SIGENERGY_CONTROL.target };
     settings.set(key, oldClaim);
     settings.set(otherKey, currentClaim);
+    settings.set(BATTERY_CONTROL_DEVICES, { sigen: false });
     const { owner } = claimOwner(transport);
-    owner.setControlEnabled('sigen', false);
 
     await expect(owner.resolveLegacyRecovery('sigen', { action: 'hand_back', claimedAtMs: 1, targetId: 'plant' }))
       .rejects.toThrow('Another battery claim still holds this plant');
@@ -636,28 +629,24 @@ describe('home battery app actions', () => {
     settings.set(key, legacy);
     const { owner } = claimOwner(transport);
     const acknowledge = { action: 'acknowledge', claimedAtMs: 1 };
-    const removeKey = vi.fn();
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('battery_held');
     expect(owner.readLegacyRecovery('sigen')).toEqual({ claimedAtMs: 1, candidates: [] });
     await expect(owner.resolveLegacyRecovery('sigen', acknowledge)).rejects.toThrow('Turn off Managed by PELS');
 
-    owner.setControlEnabled('sigen', false);
-    settings.set(BATTERY_CONTROL_DEVICES, { sigen: true });
-    await expect(owner.resolveLegacyRecovery('sigen', acknowledge)).rejects.toThrow('Turn off Managed by PELS');
+    // Turning Managed off in this run would stop PELS and drop the record, so
+    // the acknowledgement is read by a run that starts with Managed off.
     settings.set(BATTERY_CONTROL_DEVICES, { sigen: false });
-    await expect(owner.resolveLegacyRecovery('sigen', { ...acknowledge, claimedAtMs: 2 })).rejects.toThrow('changed');
+    const { owner: restarted } = claimOwner(transport);
+    await expect(restarted.resolveLegacyRecovery('sigen', { ...acknowledge, claimedAtMs: 2 })).rejects.toThrow('changed');
     const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('storage unavailable'); });
-    await expect(owner.resolveLegacyRecovery('sigen', acknowledge)).rejects.toThrow('could not save');
+    await expect(restarted.resolveLegacyRecovery('sigen', acknowledge)).rejects.toThrow('could not save');
     expect(settings.get(key)).toEqual(legacy);
-    expect(owner.readLegacyRecovery('sigen')).toEqual({ claimedAtMs: 1, candidates: [] });
-    expect(removeKey).not.toHaveBeenCalled();
+    expect(restarted.readLegacyRecovery('sigen')).toEqual({ claimedAtMs: 1, candidates: [] });
 
     unset.mockRestore();
-    await owner.resolveLegacyRecovery('sigen', acknowledge);
+    await restarted.resolveLegacyRecovery('sigen', acknowledge);
     expect(runs()).toHaveLength(0);
     expect(settings.get(key)).toBeNull();
     expect(settings.get(BATTERY_CONTROL_DEVICES)).toEqual({ sigen: false });
-    await expect(owner.handBackBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
   });
 
   it('keeps the recovery obligation when the selected plant disappears or its cleanup fails', async () => {
@@ -668,8 +657,8 @@ describe('home battery app actions', () => {
     const key = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}sigen`;
     const legacy = { handBack: 'app_actions', claimedAtMs: 1 };
     mockHomeyInstance.settings.set(key, legacy);
+    mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { sigen: false });
     const { owner } = claimOwner(transport);
-    owner.setControlEnabled('sigen', false);
     const confirm = { action: 'hand_back', claimedAtMs: 1, targetId: 'plant' };
     expect(owner.readLegacyRecovery('sigen')?.candidates).toHaveLength(1);
 
@@ -703,8 +692,8 @@ describe('home battery app actions', () => {
     const key = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}sigen`;
     const legacy = { handBack: 'app_actions', claimedAtMs: 1 };
     settings.set(key, legacy);
+    settings.set(BATTERY_CONTROL_DEVICES, { sigen: false });
     const { owner } = claimOwner(transport);
-    owner.setControlEnabled('sigen', false);
     expect(owner.readLegacyRecovery('sigen')?.claimedAtMs).toBe(1);
     vi.spyOn(transport.batteryAppActions, 'readLegacyTarget')
       .mockReturnValue({ kind: 'unavailable', reasonCode: 'battery_unread' });
@@ -713,14 +702,14 @@ describe('home battery app actions', () => {
     expect(runs()).toHaveLength(0);
   });
 
-  it('hands back a legacy self-target claim through the adapter explicit legacy resolution', async () => {
+  it('drops a legacy self-target claim at boot without a write', async () => {
     const { transport, runs } = await setup([buildMarstekConnectorBatteryDevice({ id: 'venus' })], MARSTEK_CARDS);
     const key = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}venus`;
     mockHomeyInstance.settings.set(key, { handBack: 'app_actions', claimedAtMs: 1 });
     const { owner } = claimOwner(transport);
     owner.onSnapshotCommitted({ entries: [] });
     await vi.waitFor(() => expect(mockHomeyInstance.settings.get(key)).toBeNull());
-    expect(runs()[0]?.[1].cardId).toBe(`${MARSTEK_APP}:marstek_auto_mode`);
+    expect(runs()).toEqual([]);
   });
 
   it('stops a sequence at the step that failed', async () => {

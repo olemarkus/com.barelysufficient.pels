@@ -137,6 +137,7 @@ import {
 import { isBatteryControlEnabled } from '../../packages/shared-domain/src/settings/batteryControlDevices';
 import type { BatteryManagedSettings } from './batteryControlSettings';
 import { PendingHandBacks, type ReleaseReason } from './pendingHandBacks';
+import { resolveRetryReason, resolveStopWrite, writeStopZero } from './batteryStop';
 import { BatteryVerificationLedger } from './batteryVerification';
 import { BatteryWatchOnlyLedger } from './batteryWatchOnly';
 
@@ -156,11 +157,7 @@ type MomentaryHolds = 'holds_apply' | 'holds_ignored';
  * stored (`recorded`), or the claim value it reports now can be recorded
  * before the first claim (`recordable`).
  */
-type RecordableClaim = {
-  kind: 'recordable';
-  claims: LoadedBatteryClaims;
-  value: ClaimToRecord;
-};
+type RecordableClaim = { kind: 'recordable'; claims: LoadedBatteryClaims; value: ClaimToRecord };
 type CurrentClaimRecord = Exclude<BatteryClaimRecord, { kind: 'legacy_app_actions' }>;
 type ClaimCheck = { kind: 'recorded'; record: CurrentClaimRecord } | RecordableClaim;
 
@@ -466,7 +463,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
         // An unseen battery has no binding to write through yet.
         : pending.nextAttemptAtMs <= nowMs && (record?.kind === 'app_actions'
           || this.devices.readBatteryControl(deviceId).kind !== 'unobserved');
-      if (retry) void this.release(deviceId, pending.reason);
+      if (retry) void this.release(deviceId, resolveRetryReason(pending.reason, record));
     }
   }
 
@@ -661,7 +658,6 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
    * joins it. Never rejects.
    */
   private release(deviceId: string, reason: ReleaseReason): Promise<boolean> {
-    if (reason === 'setpoint_failed_after_claim') this.store.noteReleasePending(deviceId, reason);
     const running = this.releasing.get(deviceId);
     if (running !== undefined) return running;
     const work = this.writes.run(deviceId, () => this.runRelease(deviceId, reason)).finally(() => {
@@ -676,6 +672,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
     if (claims.status !== 'loaded') return false;
     const record = claims.records.get(deviceId);
     if (record === undefined) return false;
+    if (resolveStopWrite(reason) !== 'hand_back') return this.stopDriving(claims, deviceId, reason);
     if (record.kind === 'legacy_app_actions' && !this.legacyRecovery.admitAutoRelease(deviceId, this.pending, reason)) {
       return false;
     }
@@ -708,13 +705,21 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       return this.pending.awaitReport(deviceId, reason, Date.now(), describeHandBack(record));
     }
     const recordRemoved = this.forget(claims, deviceId);
-    logger.info({
-      event: 'battery_control_released',
-      deviceId,
-      reason,
-      restoredClaimValue: describeHandBack(record),
-      recordRemoved,
-    });
+    const restoredClaimValue = describeHandBack(record);
+    logger.info({ event: 'battery_control_released', deviceId, reason, restoredClaimValue, recordRemoved });
+    return true;
+  }
+
+  /**
+   * Stop driving a battery (`resolveStopWrite`): drop its record, so PELS
+   * commands it no more and claims it again only once it may drive it. Nothing
+   * is written but a wrong-way battery's single 0 W. Never rejects.
+   */
+  private async stopDriving(claims: LoadedBatteryClaims, deviceId: string, reason: ReleaseReason): Promise<boolean> {
+    const writable = isDrivableBattery(this.devices.readBatteryControl(deviceId)) && !this.isWatchOnly(deviceId);
+    const zeroSetpoint = await writeStopZero(this.actuation, deviceId, claims.records.get(deviceId), reason, writable);
+    const recordRemoved = this.forget(claims, deviceId);
+    logger.info({ event: 'battery_control_stopped', deviceId, reason, zeroSetpoint, recordRemoved });
     return true;
   }
 

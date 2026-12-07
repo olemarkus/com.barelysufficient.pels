@@ -246,7 +246,7 @@ describe('HomeWizard Plug-In Batteries at the SDK boundary', () => {
     expect(claimKeys.filter((key: string) => key.includes('battery-'))).toEqual([]);
   });
 
-  it('(d) hands the group back to the mode it held, exactly once, when the owner turns Managed off', async () => {
+  it('(d) stops commanding the group without a write when the owner turns Managed off', async () => {
     const home = await startHome({
       country: 'BE', batteries: 1, houseW: 5000, mode: 'predictive',
       settings: meterSettings({ [CAPACITY_LIMIT_KW]: 3, [CAPACITY_MARGIN_KW]: 0, [CAPACITY_PERIOD_MINUTES]: 15 }),
@@ -256,7 +256,9 @@ describe('HomeWizard Plug-In Batteries at the SDK boundary', () => {
     const before = home.modeWrites().length;
     mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { [GROUP]: false });
     await home.advance(12);
-    expect(home.modeWrites().slice(before)).toEqual(['predictive']);
+    expect(home.modeWrites().slice(before)).toEqual([]);
+    expect(home.p1.getActualCapabilityValue(MODE)).toBe('zero_discharge_only');
+    expect(mockHomeyInstance.settings.get(`battery_control_claim.${GROUP}`)).toBeNull();
   });
 
   const pressured = () => ({
@@ -264,36 +266,7 @@ describe('HomeWizard Plug-In Batteries at the SDK boundary', () => {
     settings: meterSettings({ [CAPACITY_LIMIT_KW]: 3, [CAPACITY_MARGIN_KW]: 0, [CAPACITY_PERIOD_MINUTES]: 15 }),
   });
 
-  it('(d, dropped) hands the group back again when the P1 dropped a hand-back sent within 5 s of a command', async () => {
-    const original = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
-    // HomeWizard drops a mode change made within 5 s of the last one and still answers success.
-    const DROP_WINDOW_MS = 5_000;
-    let lastChangeMs = Number.NEGATIVE_INFINITY;
-    let commandWrites = 0;
-    vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation(async (path: string, body: unknown) => {
-      if (path !== MODE_WRITE) return original(path, body);
-      const nowMs = Date.now();
-      if (nowMs - lastChangeMs < DROP_WINDOW_MS) return undefined;
-      lastChangeMs = nowMs;
-      const result = await original(path, body);
-      // The owner opts out 1 s after PELS's first command: the hand-back falls inside the P1's window.
-      commandWrites += 1;
-      if (commandWrites === 1) {
-        setTimeout(() => { mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { [GROUP]: false }); }, 1_000);
-      }
-      return result;
-    });
-    const home = await startHome(pressured());
-    await home.advance(12);
-    expect(home.modeWrites().slice(0, 2)).toEqual(['zero_discharge_only', 'predictive']);
-    // Past the report window, PELS sees the group still in its command and writes the hand-back again.
-    await home.advance(36);
-    expect(home.p1.getActualCapabilityValue(MODE)).toBe('predictive');
-    expect(home.modeWrites()).toEqual(['zero_discharge_only', 'predictive', 'predictive']);
-    expect(mockHomeyInstance.settings.get(`battery_control_claim.${GROUP}`)).toBeNull();
-  });
-
-  it('(d, restart) keeps the group claimed and restores its recorded mode only on opt-out', async () => {
+  it('(d, restart) keeps the group claimed, and stops commanding it without a write on opt-out', async () => {
     const home = await startHome(pressured());
     await home.advance(12);
     expect(home.modeWrites()).toContain('zero_discharge_only');
@@ -306,7 +279,7 @@ describe('HomeWizard Plug-In Batteries at the SDK boundary', () => {
     const before = home.modeWrites().length;
     mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { [GROUP]: false });
     await home.advance(12);
-    expect(home.modeWrites().slice(before)).toEqual(['predictive']);
+    expect(home.modeWrites().slice(before)).toEqual([]);
     expect(mockHomeyInstance.settings.get(`battery_control_claim.${GROUP}`)).toBeNull();
   });
 
@@ -326,7 +299,8 @@ describe('HomeWizard Plug-In Batteries at the SDK boundary', () => {
     const before = home.modeWrites().length;
     mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { [GROUP]: false });
     await home.advance(12);
-    expect(home.modeWrites().slice(before)).toEqual(['predictive']);
+    expect(home.modeWrites().slice(before)).toEqual([]);
+    expect(mockHomeyInstance.settings.get(`battery_control_claim.${GROUP}`)).toBeNull();
   });
 
   it('(e, batteries removed) drops a claimed group as soon as the P1 reports no batteries, writing nothing to it', async () => {

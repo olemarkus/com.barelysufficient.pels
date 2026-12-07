@@ -12,9 +12,8 @@ function decide(input: PlanInputDevice, nowMs: number, direction: number): Stora
   const release = (reason: Extract<StorageDecision, {kind:'release'}>['reason']): StorageDecision | undefined =>
     storage.claimHeld ? { kind: 'release', reason } : undefined;
   if (storage.reading === 'missing') return release('input_missing');
-  if (!storage.admissible || storage.verdict === 'sign_inverted' || storage.verdict === 'not_responding') {
-    return release('not_admissible');
-  }
+  if (storage.verdict === 'sign_inverted' || storage.verdict === 'not_responding') return release(storage.verdict);
+  if (!storage.admissible) return release('not_admissible');
   const schedule = storage.priceOnlySchedule;
   if (!schedule?.command || schedule.command.validUntilMs <= nowMs) return release('idle');
   const { command } = schedule;

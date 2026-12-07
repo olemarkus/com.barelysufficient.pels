@@ -10,6 +10,8 @@ import type { BatteryEnergyBound, BatteryTradeAuthorization } from '../../packag
  *
  * - `setpoint` — hold the battery at the desired signed power, W. Idle is
  *   0 W and keeps the claim. `stepW` sizes confirmation tolerance.
+ *   `failClosed`: the 0 W of the one-time pass on a silent meter, which no
+ *   later plan repeats, so it goes out at once (`lib/executor/batteryCommandHold.ts`).
  * - `release` — hand the battery back to its own mode after an opt-out or
  *   a loss of safe control. Historical reasons remain readable.
  */
@@ -27,7 +29,7 @@ export type StorageReleaseReason =
 
 export type StorageDecision =
   | {
-      kind: 'setpoint'; setpointW: number; stepW: number; restored?: true;
+      kind: 'setpoint'; setpointW: number; stepW: number; restored?: true; failClosed?: true;
       scheduleAuthority?: string; validUntilMs?: number; bound?: BatteryEnergyBound; trade?: BatteryTradeAuthorization;
     }
   | { kind: 'release'; reason: StorageReleaseReason };

@@ -219,13 +219,13 @@ describe('a battery whose app rejects PELS\'s claim', () => {
     expect(owner.isWatchOnly(BATTERY)).toBe(false);
     expect(logs.findEvent('battery_control_claim_rejected_watch_only')).toBeUndefined();
 
-    device.clearCapabilityBehavior('control_strategy');
+    // PELS stops commanding a battery that does not respond: no write, the record dropped.
     expect(await owner.releaseClaim(BATTERY, 'not_responding')).toBe('released');
-    expect(writes().slice(-2)).toEqual([['target_power', 0], ['control_strategy', 'POWER_STRATEGY_NOM']]);
+    expect(writes()).toEqual([['target_power', -1500]]);
     expect(settings.get(CLAIM_KEY)).toBeNull();
   });
 
-  it('keeps a record made before a rejected claim, holds its hand-back while watch-only, then hands it back', async () => {
+  it('keeps a record made before a rejected claim while watch-only, and drops it without a write once PELS stops', async () => {
     const device = buildSessyBatteryDevice({ id: BATTERY, strategy: 'POWER_STRATEGY_NOM' });
     // Recorded after the battery last reported its strategy: no takeover.
     vi.advanceTimersByTime(MINUTE_MS);
@@ -239,17 +239,12 @@ describe('a battery whose app rejects PELS\'s claim', () => {
     expect(settings.get(CLAIM_KEY)).toEqual(record);
     expect(logs.findEvent('battery_control_claim_rejected_watch_only')).toMatchObject({ recordRemoved: false });
 
-    // While watch-only its app refuses the hand-back as well: nothing is written or stopped.
-    expect(await owner.releaseClaim(BATTERY, 'not_admissible')).toBe('not_released');
-    expect(writes()).toHaveLength(1);
-    expect(logs.findEvent('battery_control_release_failed')).toBeUndefined();
-
-    vi.advanceTimersByTime(BATTERY_WATCH_ONLY_MS);
-    expect(owner.admitClaim(BATTERY)).toEqual({ status: 'admitted' });
-    device.clearCapabilityBehavior('control_strategy');
     expect(await owner.releaseClaim(BATTERY, 'not_admissible')).toBe('released');
-    expect(writes().slice(-2)).toEqual([['target_power', 0], ['control_strategy', 'POWER_STRATEGY_ROI']]);
+    expect(writes()).toHaveLength(1);
     expect(settings.get(CLAIM_KEY)).toBeNull();
+    expect(logs.findEvent('battery_control_stopped')).toMatchObject({
+      deviceId: BATTERY, reason: 'not_admissible', zeroSetpoint: 'none', recordRemoved: true,
+    });
   });
 
   it('judges any other battery whose claim write fails not responding, and re-probes it after the back-off', async () => {

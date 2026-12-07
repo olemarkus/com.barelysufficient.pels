@@ -293,13 +293,13 @@ describe('continuous battery plan through the Homey SDK', () => {
     expect(setpoints(home).every(watts => watts >= 0)).toBe(true);
   });
 
-  it('releases the claim when Power-limit control is switched off', async () => {
+  it('stops commanding the battery without restoring its mode when Power-limit control is switched off', async () => {
     const home = await startHome(true);
     await home.advance(8);
     expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
     mockHomeyInstance.settings.set('controllable_devices', { heater: true, [BATTERY]: false });
     await home.advance(4);
-    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('anti_feed');
+    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
     expect((await api.ui_devices(context())).continuousBatteryPlans[BATTERY]).toMatchObject({ status: 'waiting', reason: 'control_unavailable' });
   });
 
@@ -456,7 +456,7 @@ describe('continuous battery plan through the Homey SDK', () => {
     expect(batteryReadingsAtCurtail.every(watts => watts > 0)).toBe(true);
   });
 
-  it('retains ownership across restart and returns the original mode on opt-out', async () => {
+  it('retains ownership across restart and stops commanding the battery without a mode write on opt-out', async () => {
     const home = await startHome(true);
     await home.advance(8);
     expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
@@ -475,8 +475,8 @@ describe('continuous battery plan through the Homey SDK', () => {
 
     mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: false });
     await home.advance(4);
-    expect(modeWrites()).toEqual(['anti_feed']);
-    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('anti_feed');
+    expect(modeWrites()).toEqual([]);
+    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
   });
 
   it('falls back to a managed idle setpoint when the price plan runs out', async () => {

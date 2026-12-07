@@ -244,7 +244,7 @@ describe('how the overview names a battery PELS does not hold', () => {
 
   it('names one with Power-limit control off as left to its own app', () => {
     expect(holdOf(cycle(battery({ powerLimitControl: false }), 1))).toEqual({ kind: 'power_limit_off' });
-    expect(holdOf(releaseStorageOnSilentMeter([battery({ powerLimitControl: false })], {})))
+    expect(holdOf(releaseStorageOnSilentMeter([battery({ powerLimitControl: false })], {}, 'shed')))
       .toEqual({ kind: 'power_limit_off' });
   });
 
@@ -440,10 +440,20 @@ describe('storage relief release', () => {
     expect(decisionsOf(cycle(battery(), 1, {}, NOW, 0)).get('battery')).toMatchObject({ kind: 'setpoint', setpointW: 0 });
   });
 
-  it('hands back every held battery on meter silence', () => {
-    const relief = releaseStorageOnSilentMeter([battery({ claimHeld: true })], { battery: lever() });
-    expect(decisionsOf(relief).get('battery')).toEqual({ kind: 'release', reason: 'meter_silent' });
+  it('sets every held battery to 0 W, once, on meter silence under a limit', () => {
+    const relief = releaseStorageOnSilentMeter([battery({ claimHeld: true })], { battery: lever() }, 'shed');
+    expect(decisionsOf(relief).get('battery')).toEqual({ kind: 'setpoint', setpointW: 0, stepW: 5, failClosed: true });
     expect(relief.levers).toEqual({});
+  });
+
+  it('leaves every held battery as it is on meter silence with no limit on', () => {
+    const relief = releaseStorageOnSilentMeter([battery({ claimHeld: true })], { battery: lever() }, 'hold');
+    expect(decisionsOf(relief).size).toBe(0);
+  });
+
+  it('stops a held battery it cannot read on meter silence, writing nothing', () => {
+    const relief = releaseStorageOnSilentMeter([unreadBattery()], { battery: lever() }, 'shed');
+    expect(decisionsOf(relief).get('battery')).toEqual({ kind: 'release', reason: 'meter_silent' });
   });
 });
 
