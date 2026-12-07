@@ -4,6 +4,7 @@ import { appendHourlyContribution } from './planHistoryV4Helpers';
 import { mergeHourStartBookings } from './planHistoryHourStartBookings';
 import { persistTaskNonDelivery, restoreTaskNonDelivery } from './taskDeliveryState';
 import { restoreEnergyTaskIdle } from './deliveryEvidence';
+import type { TaskEvaluation } from './taskEvaluation';
 
 /**
  * An in-progress run across a restart: the row the recorder (`planHistory.ts`)
@@ -73,12 +74,24 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
 const restoreCompletion = (
   record: InProgressRecord,
   state: PersistedMeteredDeliveryState,
+  evaluation: TaskEvaluation | null,
 ): Partial<Pick<InProgressRecord,
   'satisfied' | 'metAtMs' | 'metReason' | 'finalProgressValue' | 'finalProgressDirection'
 >> => {
   const saved = state.completion;
   if (saved === undefined || record.trustedUnmetSinceStart
     || saved.targetValue !== record.targetValue || saved.objectiveKind !== record.objectiveKind) return {};
+  // An ongoing accepted plateau retains the previously accepted reading, just
+  // as it does on an ordinary (non-restart) observation.
+  if (evaluation?.completion.kind === 'accepted_near_target' || record.metReason === 'stalled') {
+    return {
+      satisfied: true,
+      metAtMs: saved.metAtMs,
+      metReason: 'stalled',
+      finalProgressValue: saved.finalProgressValue,
+      finalProgressDirection: saved.finalProgressDirection,
+    };
+  }
   return {
     satisfied: true,
     metAtMs: saved.metAtMs,
@@ -89,6 +102,54 @@ const restoreCompletion = (
   };
 };
 
+const restoreDeliveryEvidence = (state: PersistedMeteredDeliveryState): InProgressRecord['deliveryEvidence'] => {
+  const energyIdle = restoreEnergyTaskIdle(state.deliveryEvidence.energyIdle);
+  return {
+    explanation: state.deliveryEvidence.explanation,
+    nonDelivery: restoreTaskNonDelivery(state.deliveryEvidence.nonDelivery),
+    ...(energyIdle === undefined ? {} : { energyIdle }),
+  };
+};
+
+// An explicit task change can end a restored run before the first diagnostic
+// reconstructs it. Only the saved completion identifies the exact obligation.
+export const restoreCompletedRun = (state: PersistedMeteredDeliveryState): InProgressRecord | null => {
+  const completion = state.completion;
+  if (completion === undefined) return null;
+  return {
+    deviceId: state.deviceId,
+    deviceName: null,
+    objectiveKind: completion.objectiveKind,
+    targetValue: completion.targetValue,
+    deadlineAtMs: state.deadlineAtMs,
+    startedAtMs: state.startedAtMs,
+    startProgressValue: state.startProgressValue,
+    finalProgressValue: completion.finalProgressValue,
+    finalProgressDirection: completion.finalProgressDirection,
+    satisfied: true,
+    trustedUnmetSinceStart: false,
+    metAtMs: completion.metAtMs,
+    metReason: completion.metReason,
+    initialEnergyNeededKWh: state.commitment.kind === 'known' ? state.commitment.kwh : 0,
+    commitment: resumeSavedCommitment(state),
+    usedDeadlineReserve: false,
+    observedIntervals: [{ fromMs: completion.metAtMs, toMs: completion.metAtMs }],
+    originalPlan: null,
+    finalPlan: null,
+    revisionCount: 0,
+    revisions: [],
+    progressSamples: new Map(),
+    deliveryEvidence: restoreDeliveryEvidence(state),
+    deliveredKWh: state.deliveredKWh,
+    totalCost: state.totalCost,
+    costDisplay: state.costDisplay,
+    hasDeliveryContribution: true,
+    deliveryPriceComplete: state.deliveryPriceComplete,
+    hourlyContributions: state.hourlyContributions.slice(),
+    hourStartBookings: state.hourStartBookings.slice(),
+  };
+};
+
 // Merges a saved run into the live record for the same task. The saved values
 // win where both sides hold one: the run's start, its start reading, its
 // commitment, its hour-start bookings. Delivery and cost add up; the downtime
@@ -96,25 +157,21 @@ const restoreCompletion = (
 export const mergeSavedRun = (
   record: InProgressRecord,
   state: PersistedMeteredDeliveryState,
+  evaluation: TaskEvaluation | null,
 ): InProgressRecord => {
   let hourlyContributions = state.hourlyContributions.slice();
   for (const contribution of record.hourlyContributions) {
     hourlyContributions = appendHourlyContribution(hourlyContributions, contribution);
   }
-  const energyIdle = restoreEnergyTaskIdle(state.deliveryEvidence.energyIdle);
   return {
     ...record,
-    ...restoreCompletion(record, state),
+    ...restoreCompletion(record, state, evaluation),
     startedAtMs: Math.min(record.startedAtMs, state.startedAtMs),
     // The run began where it stood before the restart, not at the first
     // reading after it. A run saved before any trusted reading keeps the
     // live record's own first trusted reading.
     startProgressValue: state.startProgressValue ?? record.startProgressValue,
-    deliveryEvidence: {
-      explanation: state.deliveryEvidence.explanation,
-      nonDelivery: restoreTaskNonDelivery(state.deliveryEvidence.nonDelivery),
-      ...(energyIdle === undefined ? {} : { energyIdle }),
-    },
+    deliveryEvidence: restoreDeliveryEvidence(state),
     commitment: resumeSavedCommitment(state),
     deliveredKWh: state.deliveredKWh + record.deliveredKWh,
     totalCost: state.totalCost + record.totalCost,

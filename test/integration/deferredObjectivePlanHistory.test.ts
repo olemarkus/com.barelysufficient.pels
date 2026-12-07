@@ -433,20 +433,87 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     it('lets the live observer confirm the same accepted plateau on the first restored tick', () => {
       const persisted = saveCompletedRun(true);
       const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
-      const diag = makeDiag({ deviceId: 'dev', deadlineAtMs, currentTemperatureC: 62 });
+      const diag = makeDiag({ deviceId: 'dev', deadlineAtMs, currentTemperatureC: 61 });
       const objective = {
         kind: 'temperature' as const, enabled: true, enforcement: 'soft' as const,
         targetTemperatureC: 65, deadlineAtMs,
       };
       expect(recorder.hasObservedTask('dev', { ...objective, targetTemperatureC: 64 })).toBe(false);
       const completion = completionFromEvaluation(diag.evaluation, () => ({
-        classification: 'near_target_idle', classifiedAgainstTargetValue: 65, temperatureGapC: 3,
+        classification: 'near_target_idle', classifiedAgainstTargetValue: 65, temperatureGapC: 4,
       }), recorder.hasObservedTask('dev', objective));
       expect(completion.kind).toBe('accepted_near_target');
-      observeTemperature(recorder, 4 * HOUR_MS, 62, 65, completion);
+      observeTemperature(recorder, 4 * HOUR_MS, 61, 65, completion);
+      observeTemperature(recorder, 5 * HOUR_MS, 60, 65, completion);
       expect(finish(recorder, persisted)).toMatchObject({
         outcome: 'met', metAtMs: HOUR_MS, metReason: 'stalled', finalProgressValue: 62,
       });
+    });
+
+    it('preserves the prior reading when a reached target becomes an accepted plateau', () => {
+      const persisted = saveCompletedRun();
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      observeTemperature(recorder, 4 * HOUR_MS, 62, 65, { kind: 'accepted_near_target' });
+      expect(finish(recorder, persisted)).toMatchObject({
+        outcome: 'met', metAtMs: HOUR_MS, metReason: 'stalled', finalProgressValue: 65,
+      });
+    });
+
+    it('uses a newly reached target after an accepted plateau', () => {
+      const persisted = saveCompletedRun(true);
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      observeTemperature(recorder, 4 * HOUR_MS, 66);
+      expect(finish(recorder, persisted)).toMatchObject({
+        outcome: 'met', metAtMs: HOUR_MS, finalProgressValue: 66,
+      });
+      expect(persisted.saved()!.entries[0]?.metReason).toBeUndefined();
+    });
+
+    it('consumes the saved run on clear before observation and starts a recreated task afresh', () => {
+      const savedRun = saveCompletedRun().savedMeteredDelivery()[0]!;
+      const persisted = buildPersistDeps(undefined, [{ ...savedRun, deliveredKWh: 3 }]);
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      recorder.finalizeForUserChange('dev', 3 * HOUR_MS, 'abandoned');
+      recorder.flushIfDirty();
+      expect(persisted.saved()!.entries[0]).toMatchObject({
+        outcome: 'met', metAtMs: HOUR_MS, deliveredKWh: 3,
+      });
+      expect(persisted.savedMeteredDelivery()).toEqual([]);
+      expect(recorder.hasObservedTask('dev', {
+        kind: 'temperature', enforcement: 'soft', enabled: true,
+        targetTemperatureC: 65, deadlineAtMs,
+      })).toBe(false);
+      observeTemperature(recorder, 4 * HOUR_MS, 55);
+      observeTemperature(recorder, 5 * HOUR_MS, 66);
+      recorder.observe([], deadlineAtMs, plans);
+      recorder.flushIfDirty();
+      expect(persisted.saved()!.entries).toHaveLength(2);
+      expect(persisted.saved()!.entries[1]).toMatchObject({
+        outcome: 'met', metAtMs: 5 * HOUR_MS, startProgressValue: 55,
+      });
+    });
+
+    it.each(['abandoned', 'replaced'] as const)('refreshes a restored run before %s finalization', (reason) => {
+      const persisted = saveCompletedRun();
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      const evaluation = makeDiag({ deviceId: 'dev', deadlineAtMs, currentTemperatureC: 55 }).evaluation;
+      recorder.finalizeForUserChange('dev', 3 * HOUR_MS, reason, evaluation);
+      recorder.flushIfDirty();
+      expect(persisted.saved()!.entries[0]).toMatchObject({
+        outcome: reason, metAtMs: null, finalProgressValue: 55,
+      });
+      expect(persisted.savedMeteredDelivery()).toEqual([]);
+    });
+
+    it('finalizes an elapsed restored completion and keeps future restored rows', () => {
+      const savedRun = saveCompletedRun().savedMeteredDelivery()[0]!;
+      const future = { ...savedRun, deadlineAtMs: 8 * HOUR_MS };
+      const persisted = buildPersistDeps(undefined, [savedRun, future]);
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      recorder.finalizeElapsedDeadline('dev', deadlineAtMs);
+      recorder.flushIfDirty();
+      expect(persisted.saved()!.entries[0]).toMatchObject({ outcome: 'met', metAtMs: HOUR_MS });
+      expect(persisted.savedMeteredDelivery()).toEqual([future]);
     });
 
     it('clears a restored completion when a trusted reading reopens the task', () => {
