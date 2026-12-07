@@ -534,7 +534,13 @@ export function holdPendingShedDecision(
     shedSet.add(candidate.id);
     shedReasons.set(candidate.id, reason);
     const heldStepId = resolveHeldStepId(candidate, pending.latch);
-    if (heldStepId !== undefined) shedStepTargets.set(candidate.id, heldStepId);
+    if (heldStepId === undefined) continue;
+    // A newly imposed ceiling reduces the requested target, not the already
+    // banked credit. Further relief is still priced against the latched rung.
+    const maximum = candidate.maximumStepId;
+    const target = maximum !== undefined && isSteppedLoadDevice(candidate)
+      && isSteppedLoadStepBelow(candidate, maximum, heldStepId) ? maximum : heldStepId;
+    shedStepTargets.set(candidate.id, target);
   }
   return {
     shedSet, shedReasons, shedStepTargets, storageSetpoints: new Map<string, StorageSetpoint>(),

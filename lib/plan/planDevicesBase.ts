@@ -238,6 +238,10 @@ export type BasePlanDeviceInputs = {
   surplusCeilingStepId: string | undefined;
 };
 
+function maximumStepField(dev: PlanInputDevice): Pick<DevicePlanDevice, 'maximumStepId'> {
+  return dev.maximumStepId !== undefined ? { maximumStepId: dev.maximumStepId } : {};
+}
+
 function buildLastResortFields(inputs: BasePlanDeviceInputs): Pick<
   DevicePlanDevice, 'lastResort' | 'lastResortCommand' | 'lastResortOwnedOffAtMs'
 > {
@@ -280,7 +284,7 @@ export function buildBasePlanDevice(inputs: BasePlanDeviceInputs): DevicePlanDev
     plannedState,
     reportedStepId: dev.reportedStepId,
     desiredStepId: effectiveDesiredStepId,
-    maximumStepId: dev.maximumStepId,
+    ...maximumStepField(dev),
     previousStepId: dev.previousStepId,
     lastDesiredStepId: dev.desiredStepId,
     lastStepCommandIssuedAt: dev.lastStepCommandIssuedAt,
@@ -414,8 +418,9 @@ function resolveHoldDecisions(
 }
 
 function isMaximumStepReduction(inputs: BasePlanDeviceInputs, decision: PlannedDeviceDecision): boolean {
-  const { dev, sheddingPlan } = inputs;
-  return decision.plannedState === 'keep' && dev.maximumStepId !== undefined
+  const { dev, sheddingPlan, fairnessLimited } = inputs;
+  return decision.plannedState === 'keep' && !fairnessLimited && dev.maximumStepId !== undefined
+    && decision.effectiveDesiredStepId === dev.maximumStepId
     && isSteppedLoadDevice(dev) && !sheddingPlan.shedReasons.has(dev.id)
     && isSteppedLoadStepBelow(dev, dev.maximumStepId, dev.selectedStepId);
 }

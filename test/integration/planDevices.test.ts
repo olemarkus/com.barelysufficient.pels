@@ -1520,6 +1520,19 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
       expect(stepped.desiredStepId).toBe('low');
     });
 
+    it('does not classify a fairness reduction below a task maximum as non-capacity', () => {
+      const [stepped] = buildInitialPlanDevicesForSpec({
+        context: buildContext([
+          buildStepped({ selectedStepId: 'max', desiredStepId: 'max', maximumStepId: 'medium' }),
+          buildBinary('thermostat'),
+        ]),
+        sheddingPlan: sheddingPlanFixture({ shedSet: new Set(['thermostat']) }),
+        deps: defaultDeps,
+      });
+      expect(stepped.desiredStepId).toBe('low');
+      expect(stepped.nonCapacityHoldShed).toBeUndefined();
+    });
+
     it.each([undefined, 'low'])('leaves a Manual step alone when another device is shed (previous command %s)', (desiredStepId) => {
       const [stepped] = buildInitialPlanDevicesForSpec({
         context: buildContext([
