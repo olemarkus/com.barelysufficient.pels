@@ -553,6 +553,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       getOperatingMode: () => readHomeOperatingMode(context.homey.settings),
       isOperatingModeDecisionSuperseded: () => false,
       readChargingPhaseEnvelopes: () => new Map(),
+      readChargingPhaseControl: NO_CHARGING_PHASE_OWNER.read,
       readChargingPhaseExecutionGate: () => NO_CHARGING_PHASE_OWNER,
       rebuildPlanFromCache: vi.fn(async () => undefined),
       evaluateHeadroomForDevice: vi.fn<() => HeadroomForDeviceDecision>(),
