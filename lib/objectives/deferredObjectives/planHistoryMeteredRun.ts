@@ -48,6 +48,13 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
   deviceId: record.deviceId,
   deadlineAtMs: record.deadlineAtMs,
   ...(record.preparation === undefined ? {} : { preparation: record.preparation }),
+  ...(record.preparation && record.metAtMs === null ? {
+    preparationProgress: {
+      targetValue: record.targetValue,
+      finalProgressValue: record.finalProgressValue,
+      finalProgressDirection: record.finalProgressDirection,
+    },
+  } : {}),
   startedAtMs: record.startedAtMs,
   deliveryEvidence: {
     ...record.deliveryEvidence, nonDelivery: persistTaskNonDelivery(record.deliveryEvidence.nonDelivery),
@@ -112,30 +119,31 @@ const restoreDeliveryEvidence = (state: PersistedMeteredDeliveryState): InProgre
   };
 };
 
-// An explicit task change can end a restored run before the first diagnostic
-// reconstructs it. Only the saved completion identifies the exact obligation.
-export const restoreCompletedRun = (state: PersistedMeteredDeliveryState): InProgressRecord | null => {
+// An explicit task change can end a restored run before its first diagnostic.
+// A completed run or saved preparation progress identifies the obligation.
+export const restoreRecordedRun = (state: PersistedMeteredDeliveryState): InProgressRecord | null => {
   const completion = state.completion;
-  if (completion === undefined) return null;
+  const progress = completion ?? state.preparationProgress;
+  if (!progress) return null;
   return {
     deviceId: state.deviceId,
     deviceName: null,
-    objectiveKind: completion.objectiveKind,
-    targetValue: completion.targetValue,
+    objectiveKind: completion?.objectiveKind ?? 'temperature',
+    targetValue: progress.targetValue,
     deadlineAtMs: state.deadlineAtMs,
     ...(state.preparation === undefined ? {} : { preparation: state.preparation }),
     startedAtMs: state.startedAtMs,
     startProgressValue: state.startProgressValue,
-    finalProgressValue: completion.finalProgressValue,
-    finalProgressDirection: completion.finalProgressDirection,
-    satisfied: true,
+    finalProgressValue: progress.finalProgressValue,
+    finalProgressDirection: progress.finalProgressDirection,
+    satisfied: completion !== undefined,
     trustedUnmetSinceStart: false,
-    metAtMs: completion.metAtMs,
-    metReason: completion.metReason,
+    metAtMs: completion?.metAtMs ?? null,
+    metReason: completion?.metReason ?? null,
     initialEnergyNeededKWh: state.commitment.kind === 'known' ? state.commitment.kwh : 0,
     commitment: resumeSavedCommitment(state),
     usedDeadlineReserve: false,
-    observedIntervals: [{ fromMs: completion.metAtMs, toMs: completion.metAtMs }],
+    observedIntervals: completion ? [{ fromMs: completion.metAtMs, toMs: completion.metAtMs }] : [],
     originalPlan: null,
     finalPlan: null,
     revisionCount: 0,

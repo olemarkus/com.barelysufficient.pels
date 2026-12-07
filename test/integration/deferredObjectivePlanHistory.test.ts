@@ -2369,6 +2369,32 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       costDisplay: { unit: 'SEK', divisor: 1 },
     }));
 
+    it('keeps unfinished preparation delivery when a user takes over after restart', () => {
+      const persisted = buildPersistDeps();
+      const deps = { ...persisted.deps, getMeteredPricePeriods: () => quarterPrices(0, [2]) };
+      const deadlineAtMs = 6 * HOUR_MS;
+      const preparation = {
+        scheduleId: 'morning', occurrenceKey: '1970-01-01|06:00', atMs: deadlineAtMs, mode: 'Home',
+      };
+      const beforeRestart = new DeferredObjectivePlanHistoryRecorder(deps);
+      tick(beforeRestart, 0, deadlineAtMs, 2, { preparation });
+      tick(beforeRestart, 5 * 60_000, deadlineAtMs, 2, { preparation, currentTemperatureC: 51 });
+      beforeRestart.flushIfDirty();
+      const previous = persisted.savedMeteredDelivery()[0]!;
+      expect(previous.completion).toBeUndefined();
+      expect(previous.deliveredKWh).toBeGreaterThan(0);
+
+      const afterRestart = new DeferredObjectivePlanHistoryRecorder(deps);
+      tick(afterRestart, 10 * 60_000, deadlineAtMs, 0);
+      afterRestart.flushIfDirty();
+
+      expect(persisted.saved()?.entries).toEqual([expect.objectContaining({
+        preparation, targetValue: 65, outcome: 'replaced',
+        deliveredKWh: previous.deliveredKWh, totalCost: previous.totalCost,
+      })]);
+      expect(afterRestart.getUserHistoryEntries()).toEqual([]);
+    });
+
     it('integrates a held reading across quarter prices and partial endpoints', () => {
       const baseMs = Date.UTC(2026, 9, 25, 0);
       const deadlineAtMs = baseMs + 35 * 60_000;

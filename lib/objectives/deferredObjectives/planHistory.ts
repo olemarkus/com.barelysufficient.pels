@@ -50,7 +50,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import { captureHourStartBooking } from './planHistoryHourStartBookings';
-import { mergeSavedRun, restoreCompletedRun, toPersistedMeteredDeliveryState } from './planHistoryMeteredRun';
+import { mergeSavedRun, restoreRecordedRun, toPersistedMeteredDeliveryState } from './planHistoryMeteredRun';
 import { isBudgetOnlyMiss } from './budgetOnlyMiss';
 import { samePreparationOrigin } from './activePlanSignature';
 import { capPlanHistoryEntries, mergeRecoveredEntries } from './planHistoryEntries';
@@ -323,7 +323,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   }
 
   private finalizeReplacedSavedRun(saved: PersistedMeteredDeliveryState, nowMs: number): void {
-    const completed = restoreCompletedRun(saved);
+    const completed = restoreRecordedRun(saved);
     if (completed !== null) {
       const reason = saved.deadlineAtMs <= nowMs ? 'deadline_passed' : 'replaced';
       this.pushObservedEntry(finalizeRecord(completed, nowMs, reason));
@@ -384,7 +384,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   private restoreCompletedRunsForFinalization(deviceId: string, deadlineThroughMs: number): void {
     for (const [key, state] of this.restoredMeteredDeliveryByKey) {
       if (state.deviceId !== deviceId || state.deadlineAtMs > deadlineThroughMs) continue;
-      const record = restoreCompletedRun(state);
+      const record = restoreRecordedRun(state);
       if (record === null) continue;
       this.restoredMeteredDeliveryByKey.delete(key);
       this.inProgress.set(key, record);

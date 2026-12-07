@@ -103,7 +103,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
 
       expect(readSmartTaskOpen(store, 'heater', NOW_MS)).toBe('none');
       expect(readSmartTaskInProgress(store, 'heater', NOW_MS)).toBe('none');
-      expect(write(h.deps, 'heater', 'Heater', temperatureEntry)).toEqual({ persisted: true });
+      expect(write(h.deps, 'heater', 'Heater', temperatureEntry, 'preserve')).toEqual({ persisted: true });
       expect(readObjectiveForDevice(store, 'heater')).toEqual(temperatureEntry);
       expect(h.planHistoryRecorder.finalizeForUserChange)
         .toHaveBeenCalledWith('heater', NOW_MS, 'replaced', expect.anything());
