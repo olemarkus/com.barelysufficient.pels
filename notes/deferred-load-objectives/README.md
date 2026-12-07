@@ -474,8 +474,10 @@ by climbing (`step_power`) or is short only by estimate padding (`estimate`). A 
 booked: on a flat price curve that would claim every hour of the horizon. The deadline reserve is
 booked only when it carries energy. During the final hour before the ready-by time, an unfinished
 task can use available power in a released interval. This applies to fresh and saved allocations
-with known progress. The live admission carries no budget exemption, boost or startup reserve.
-The forecast retains its booked energy.
+with known progress. A device that released bookings after confirmed non-delivery keeps its
+existing eligible windows. The live admission carries no budget exemption, boost or startup
+reserve. The forecast retains its booked energy. Spare-power intervals, including late runs
+with partial prices, do not pause home battery discharge ahead of observed EV charging.
 
 The saved plan's `hours` are the bookings, and `plannedKWh` is what each promises, possibly 0.
 Readers of scheduled operation (duration, first start, revision log, preview and

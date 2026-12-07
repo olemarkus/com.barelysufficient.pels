@@ -75,7 +75,8 @@ export const withDeadlineRecovery = (
   diagnostic: DeferredObjectiveDiagnostic, nowMs: number,
 ): DeferredObjectiveDiagnostic => {
   const { evaluation } = diagnostic;
-  if (evaluation.completion.kind !== 'unmet' || evaluation.planning.kind !== 'allocated'
+  if (evaluation.usesAvailablePower === true
+    || evaluation.completion.kind !== 'unmet' || evaluation.planning.kind !== 'allocated'
     || !isInDeadlineReserve(nowMs, evaluation.deadlineAtMs)) return diagnostic;
   const { plan } = evaluation.planning;
   if (plan.currentHourClaim !== 'released' || plan.status === 'invalid' || plan.status === 'satisfied') {

@@ -262,21 +262,25 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
   const startMs = Date.UTC(2026, 9, 2, 0);
   const quarterMs = 15 * 60_000;
   const deadlineAtMs = startMs + 4 * quarterMs;
+  const laterDeadlineAtMs = deadlineAtMs + 4 * quarterMs;
   const buildExemptController = (
     temporaryTemperatureActive = false,
     pauseOnBatteryDischarge = false,
     batteries: readonly PlanInputDevice[] = [],
     surplusOnly = false,
+    taskDeadlineAtMs = deadlineAtMs,
+    pricedUntilMs = taskDeadlineAtMs,
   ) => {
     const settings: DeferredObjectiveRoster = {
       objectivesByDeviceId: {
         dev: {
-          enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: surplusOnly ? 0.4 : 6, deadlineAtMs,
+          enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: surplusOnly ? 0.4 : 6,
+          deadlineAtMs: taskDeadlineAtMs,
           rescue: { exemptFromBudget: 'always' },
         },
       },
     };
-    const buildPriceHorizon = vi.fn(() => Array.from({ length: 4 }, (_, index) => ({
+    const buildPriceHorizon = vi.fn(() => Array.from({ length: (pricedUntilMs - startMs) / quarterMs }, (_, index) => ({
       startMs: startMs + index * quarterMs,
       endMs: startMs + (index + 1) * quarterMs,
       price: surplusOnly && index === 0 ? 2 : 1,
@@ -370,7 +374,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       reason: 'supply_house', setpointW: -2000, validUntilMs: startMs + quarterMs, storesSurplus: true,
     });
     const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
-    const { controller, device } = buildExemptController(false, true, [storage], true);
+    const { controller, device } = buildExemptController(false, true, [storage], true, laterDeadlineAtMs);
     const result = controller.decorate({
       storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
       devices: [device, storage], dailyBudgetSnapshot: null, nowTs: startMs,
@@ -382,6 +386,38 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     expect(result.admittedDeviceIds.has(device.id)).toBe(false);
     expect(result.forceShedSet.has(device.id)).toBe(false);
   });
+
+  it.each(['final-hour recovery', 'partial-price fallback'] as const)(
+    'keeps %s unbooked for the home battery while honoring the charger pause',
+    (run) => {
+      const fallback = run === 'partial-price fallback';
+      const nowTs = fallback ? startMs + quarterMs : startMs;
+      const storage = scheduledBattery('battery', {
+        reason: 'supply_house', setpointW: -2000, validUntilMs: deadlineAtMs, storesSurplus: true,
+      });
+      const { controller, device } = buildExemptController(
+        false, true, [storage], !fallback, fallback ? laterDeadlineAtMs : deadlineAtMs,
+        fallback ? nowTs : deadlineAtMs,
+      );
+      const decorate = (holds: boolean) => {
+        const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(holds));
+        return controller.decorate({
+          storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
+          devices: [device, storage], dailyBudgetSnapshot: null, nowTs,
+        }, (devices, booking) => owner.resolve(devices, booking, 'quiet', nowTs));
+      };
+
+      const running = decorate(true);
+      expect(running.evTaskBooking).toBe('not_booked');
+      expect(running.admittedDevices[1]).toBe(storage);
+      expect(running.drivingDeviceIds.has(device.id)).toBe(true);
+      expect(running.bookedPowerKwByDeviceId.has(device.id)).toBe(false);
+
+      const paused = decorate(false);
+      expect(paused.admittedDevices[0].deferredHold).toBe('battery_pause');
+      expect(paused.drivingDeviceIds.has(device.id)).toBe(false);
+    },
+  );
 
   /*
    * "Pause when the home battery supplies power", across what the task is doing
@@ -404,7 +440,10 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const run = (posture: TaskPosture, setup: BatterySetup, dischargeW: number) => {
       const battery = scheduledBattery('battery', setup === 'pauses_but_nothing_planned' ? nothingPlanned : plannedDischarge);
       const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(setup !== 'pause_setting_off'));
-      const { controller, device } = buildExemptController(false, true, [battery], posture === 'released_surplus_follower');
+      const released = posture === 'released_surplus_follower';
+      const { controller, device } = buildExemptController(
+        false, true, [battery], released, released ? laterDeadlineAtMs : deadlineAtMs,
+      );
       const result = controller.decorate({
         storageDischargeObservations: new Map([['battery', { dischargeW, heldDischarge: 'releasable' }]]),
         devices: [device, battery], dailyBudgetSnapshot: null, nowTs: startMs,
