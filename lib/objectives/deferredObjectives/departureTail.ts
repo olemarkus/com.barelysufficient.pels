@@ -245,12 +245,13 @@ function planExistingTail(
 ): DeferredObjectiveHorizonPlan {
   const terminalInput = terminalAllocationInput(input, step, prior.startsAtMs);
   if (input.nowMs >= prior.startsAtMs) {
-    const late = allocateTerminal(terminalInput, input.objective.energyNeededKWh);
     const expected = input.objective.energyExpectedKWh ?? input.objective.energyNeededKWh;
-    if (request.currentValue < prior.targetBeforePercent
-      || lowerBoundRemainingEnergy(expected, request.remainingUnits) > late.plannedUsefulEnergyKWh + EPSILON) {
+    if (request.currentValue < prior.targetBeforePercent || !canPhysicallyFinishTail(
+      expected, request.remainingUnits, step, input.nowMs, input.objective.deadlineAtMs,
+    )) {
       return fallbackTailPlan(input, prior);
     }
+    const late = allocateTerminal(terminalInput, input.objective.energyNeededKWh);
     return committedTailPlan(null, late, input, prior);
   }
   // A settled window remains the chosen window when learning or forecasts drift.
@@ -279,9 +280,14 @@ export function planDepartureTail(
   return planNewTail(input, step, candidates);
 }
 
-function lowerBoundRemainingEnergy(expectedKWh: number, remainingUnits: number): number {
-  if (remainingUnits <= 1) return 0;
-  return expectedKWh * ((remainingUnits - 1) / remainingUnits);
+function canPhysicallyFinishTail(
+  expectedKWh: number, remainingUnits: number, step: DeferredObjectiveStep, nowMs: number, deadlineAtMs: number,
+): boolean {
+  // Allow one SoC point for report granularity. Forecast shortfalls are still
+  // reported by allocation, but do not override an accepted current ceiling.
+  const credibleNeed = remainingUnits <= 1 ? 0 : expectedKWh * ((remainingUnits - 1) / remainingUnits);
+  const hoursLeft = Math.max(0, deadlineAtMs - nowMs) / 3_600_000;
+  return credibleNeed <= step.usefulPowerKw * hoursLeft + EPSILON;
 }
 
 /** Resolve control independently of the booked energy. This applies even during
@@ -304,9 +310,9 @@ export function withDepartureTailExecution(
   // An unavailable live ladder cannot support a fresh current decision;
   // continue serving the existing capacity and rescue posture.
   if (!step) return plan;
-  const hoursLeft = (plan.horizonEndMs - plan.horizonStartMs) / 3_600_000;
-  const credibleNeed = lowerBoundRemainingEnergy(energy.energyExpectedKWh, progress.remainingUnits);
-  if (progress.currentValue < tail.targetBeforePercent || credibleNeed > step.usefulPowerKw * hoursLeft + EPSILON) {
+  if (progress.currentValue < tail.targetBeforePercent || !canPhysicallyFinishTail(
+    energy.energyExpectedKWh, progress.remainingUnits, step, plan.horizonStartMs, plan.horizonEndMs,
+  )) {
     return { ...plan, departureTail: { ...tail, kind: 'lost' } };
   }
   return { ...plan, maximumStepId: step.id, currentHourClaim: 'claimed' };

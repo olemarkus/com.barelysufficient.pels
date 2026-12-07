@@ -2007,6 +2007,26 @@ describe('EV departure allocation', () => {
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h18')).toBe(0);
   });
 
+  it('keeps a physically possible committed tail when the forecast no longer fits', () => {
+    const { departureTail: prior } = planDepartureTail(input, request);
+    const nowMs = NOW_MS + 19 * HOUR_MS;
+    const revisedInput = {
+      ...input,
+      nowMs,
+      objective: { ...input.objective, energyNeededKWh: 1, energyExpectedKWh: 1 },
+      buckets: [bucket(19, 'avoid', { reservedHeadroomKw: 0.4 })],
+    };
+    const plan = planDepartureTail(revisedInput, { ...request, prior, currentValue: 88, remainingUnits: 2 });
+    expect(plan.departureTail).toEqual(prior);
+    expect(plan.plannedUsefulEnergyKWh).toBeCloseTo(0.4);
+    expect(plan.status).not.toBe('on_track');
+
+    const tooLate = planDepartureTail({ ...revisedInput, nowMs: nowMs + 45 * 60_000 }, {
+      ...request, prior, currentValue: 88, remainingUnits: 2,
+    });
+    expect(tooLate.departureTail).toEqual({ ...prior, kind: 'lost' });
+  });
+
   it('falls back to ordinary charging when the terminal headroom is unknown', () => {
     const buckets = input.buckets.map((entry, index) => index === 19
       ? { ...entry, reservedHeadroomKw: undefined } : entry);

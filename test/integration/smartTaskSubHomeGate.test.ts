@@ -422,7 +422,7 @@ describe('smart-task membership and authority predicates', () => {
     expect(hasMainHomeSmartTaskAuthority(ctx, 'meter-1')).toBe(false);
     expect(readCreateSmartTaskCandidateDevices(ctx, () => null)).toEqual({
       state: 'ready',
-      devices: [expect.objectContaining({ id: 'heater-1' })],
+      devices: [expect.objectContaining({ id: 'heater-1', chargingPhaseControl: { kind: 'unsupported' } })],
     });
   });
 
