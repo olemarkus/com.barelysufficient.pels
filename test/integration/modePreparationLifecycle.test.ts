@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
-import type {
-  ModePreparationChainLink, ModePreparationChainRead, ModePreparationOccurrenceState,
+import {
+  MAX_MODE_PREPARATION_LEAD_MS, type ModePreparationChainLink, type ModePreparationChainRead,
+  type ModePreparationOccurrenceState,
 } from '../../lib/ports/modePreparation';
 import type { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { ModePreparationLifecycle } from '../../lib/objectives/deferredObjectives/modePreparationLifecycle';
@@ -38,7 +39,7 @@ const history = partialDouble<DeferredObjectivePlanHistoryRecorder>({
 const databases: UserdataDatabase[] = [];
 afterEach(() => { databases.splice(0).forEach((db) => db.close()); });
 
-const fixture = () => {
+const fixture = (deviceIds = ['heater']) => {
   const db = openUserdataDatabase(IN_MEMORY_DATABASE);
   databases.push(db);
   const settings = new Map<string, unknown>();
@@ -58,18 +59,18 @@ const fixture = () => {
     store: createModePreparationLifecycleStore(db),
     readChain: () => chain,
     readOccurrence: (occurrence) => occurrences.get(occurrence.scheduleId) ?? 'pending',
-    plan: (links) => [{
-      deviceId: 'heater',
-      deviceName: 'Heater',
+    plan: (links) => deviceIds.map((deviceId) => ({
+      deviceId,
+      deviceName: deviceId === 'heater' ? 'Heater' : deviceId,
       legs: links.filter((candidate) => candidate.prepare).map((candidate) => ({
-        link: candidate, targetC: 24, milestoneTargetC: 21,
+        link: candidate, targetC: links.length > 1 ? 24 : 21, milestoneTargetC: 21,
       })),
-    }],
+    })),
     objectiveWrites: writes,
   });
   return { create, store, writes, occurrences,
     setChain: (value: ModePreparationChainRead) => { chain = value; },
-    active: () => readObjectiveForDevice(store, 'heater') };
+    active: (deviceId = 'heater') => readObjectiveForDevice(store, deviceId) };
 };
 
 describe('mode preparation lifecycle', () => {
@@ -114,6 +115,32 @@ describe('mode preparation lifecycle', () => {
     restarted.tick(second.atMs + 3 * 60_000);
     expect(restarted.tick(second.atMs + 4 * 60_000)).toBe(true);
     expect(h.active()?.preparation?.scheduleId).toBe(tomorrow.scheduleId);
+  });
+
+  it('extends the accepted chain when a later deadline enters the look-ahead and preserves takeovers', () => {
+    const h = fixture(['heater', 'office-heater']);
+    h.setChain([first]);
+    const lifecycle = h.create();
+    const initial = first.atMs - MAX_MODE_PREPARATION_LEAD_MS + gap;
+    expect(lifecycle.tick(initial)).toBe(true);
+    expect(h.active('office-heater')).toMatchObject({ targetTemperatureC: 21 });
+    const { preparation: _preparation, ...userTask } = h.active()!;
+    const writes = { ...h.writes(initial + gap), recordPreparationTakeover: lifecycle.recordUserTakeover };
+    expect(upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toEqual({ persisted: true });
+    clearObjectiveForDevice(writes, { deviceId: 'heater', deviceName: 'Heater' });
+
+    h.setChain([first, second]);
+    expect(lifecycle.tick(first.atMs - gap)).toBe(true);
+    expect(h.active('office-heater')).toMatchObject({
+      preparation: { scheduleId: first.scheduleId }, targetTemperatureC: 24,
+    });
+    expect(h.active()).toBeUndefined();
+
+    h.setChain([second]);
+    h.occurrences.set(first.scheduleId, 'settled');
+    expect(lifecycle.tick(first.atMs + gap)).toBe(true);
+    expect(h.active('office-heater')?.preparation?.scheduleId).toBe(second.scheduleId);
+    expect(h.active()).toBeUndefined();
   });
 
   it('restores a completed user task when an accepted preparation chain is cancelled', () => {
