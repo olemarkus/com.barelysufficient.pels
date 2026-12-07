@@ -122,5 +122,6 @@ test('a prepared mode schedule row opens its plan', async ({ page }) => {
   await expect(row).toContainText('Set mode to Home · Prepare devices');
   await row.getByRole('button', { name: 'View plan' }).click();
   const panel = page.getByRole('region', { name: 'Getting ready for Home' });
-  await expect(panel).toContainText('No heating plan to show yet.');
+  await expect(panel).toContainText('No heater needs to start early.');
+  await expect(panel).toContainText('its Home temperature is higher than its Night temperature');
 });

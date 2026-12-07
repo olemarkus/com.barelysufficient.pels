@@ -99,6 +99,8 @@ type EligibleDevice = {
   target: TargetCapabilitySnapshot;
   fromC: number;
   legs: readonly [ModePreparationLeg, ...ModePreparationLeg[]];
+  /** The user's own open Smart task comes first; preparation shows it but plans nothing. */
+  userTaskOpen: boolean;
 };
 type Candidate = ModePreparationDevicePlan & {
   target: TargetCapabilitySnapshot; key: string; currentTemperature: number; rate: number | null;
@@ -188,11 +190,14 @@ export class ModePreparationDevicePlanner {
     hidden: ReadonlySet<string>,
   ): readonly ModePreparationPlanDevice[] {
     if (!input.snapshot.priceOptimizationEnabled) return [];
-    return this.eligibleDevices(input).flatMap<ModePreparationPlanDevice>(({ device, fromC, legs: [first] }) => {
+    return this.eligibleDevices(input).flatMap<ModePreparationPlanDevice>((
+      { device, fromC, legs: [first], userTaskOpen },
+    ) => {
       const { link, milestoneTargetC } = first;
-      if (hidden.has(device.id) || link.scheduleId !== occurrence.scheduleId
+      if ((hidden.has(device.id) && !userTaskOpen) || link.scheduleId !== occurrence.scheduleId
         || link.atMs !== occurrence.atMs || link.mode !== occurrence.mode) return [];
-      return [{ deviceId: device.id, name: device.name, fromC, targetC: milestoneTargetC, state: 'awaiting_booking' }];
+      const state = userTaskOpen ? 'smart_task' : 'awaiting_booking';
+      return [{ deviceId: device.id, name: device.name, fromC, targetC: milestoneTargetC, state }];
     });
   }
 
@@ -206,7 +211,8 @@ export class ModePreparationDevicePlanner {
     const lastDeadlineAtMs = input.links.at(-1)?.atMs ?? snapshot.nowMs;
     const pricesAndCapacity = this.horizonKey(snapshot, priceRevision, lastDeadlineAtMs);
     const priorities = this.readers.getPrioritiesForDevices(snapshot.devices.map(({ id }) => id));
-    const candidates = this.eligibleDevices(input).flatMap(({ device, target, legs }) => {
+    const candidates = this.eligibleDevices(input).flatMap(({ device, target, legs, userTaskOpen }) => {
+      if (userTaskOpen) return [];
       const existing = snapshot.settings.objectivesByDeviceId[device.id];
       const rate = this.fittedHeatingRate(snapshot, device);
       if (rate === null && legs[0].link.atMs - snapshot.nowMs > UNLEARNED_LEAD_MS
@@ -226,17 +232,36 @@ export class ModePreparationDevicePlanner {
       if (!eligible.has(deviceId)) this.allocations.delete(deviceId);
     }
     return candidates.flatMap(({ deviceId, deviceName, legs }) => {
-      const allocation = this.allocations.get(deviceId);
       const [first, ...remaining] = legs;
-      if (!allocation || !first || !sameLegOccurrence(allocation.link, first.link)) return [];
+      if (!first) return [];
+      const allocation = this.allocations.get(deviceId);
+      const planned = allocation && sameLegOccurrence(allocation.link, first.link)
+        ? allocation : this.retainedLeg(snapshot, deviceId, first, acceptedLegs?.get(deviceId));
+      if (!planned) return [];
       const ceilingC = Math.max(...legs.map(({ milestoneTargetC }) => milestoneTargetC));
       return [{
         deviceId, deviceName,
         legs: [{
-          ...first, targetC: Math.min(ceilingC, Math.max(first.targetC, allocation.targetC)), atRisk: allocation.atRisk,
+          ...first, targetC: Math.min(ceilingC, Math.max(first.targetC, planned.targetC)), atRisk: planned.atRisk,
         }, ...remaining],
       }];
     });
+  }
+
+  /**
+   * Keep a leg already written for this occurrence until the device's own turn
+   * plans it again, so a restart or a pending turn never retires a running leg.
+   */
+  private retainedLeg(
+    snapshot: TaskEvaluationSnapshot,
+    deviceId: string,
+    first: ModePreparationLeg,
+    accepted: ModePreparationLeg | undefined,
+  ): { targetC: number; atRisk: boolean } | undefined {
+    const current = snapshot.settings.objectivesByDeviceId[deviceId];
+    if (!samePreparationLeg(current, first.link)) return undefined;
+    const atRisk = accepted !== undefined && sameLegOccurrence(accepted.link, first.link) && accepted.atRisk === true;
+    return { targetC: current.targetTemperatureC, atRisk };
   }
 
   private eligibleDevices(input: ModePreparationPlanningInput): EligibleDevice[] {
@@ -244,14 +269,14 @@ export class ModePreparationDevicePlanner {
     const byId = new Map(devices.map((device) => [device.id, device.targets]));
     return snapshot.devices.flatMap<EligibleDevice>((device) => {
       const existing = snapshot.settings.objectivesByDeviceId[device.id];
-      if ((isUserObjective(existing) && isSmartTaskOpen(existing, snapshot.nowMs))
-        || !supportsPreparation(device, this.readers) || !canSetTemperature(device.id)) return [];
+      if (!supportsPreparation(device, this.readers) || !canSetTemperature(device.id)) return [];
+      const userTaskOpen = isUserObjective(existing) && isSmartTaskOpen(existing, snapshot.nowMs);
       const target = getPrimaryTargetCapability(byId.get(device.id));
       const current = targets[mode]?.[device.id];
       if (target === null || current === undefined) return [];
       const fromC = normalizeTargetCapabilityValue({ target, value: current });
       const [first, ...later] = resolveMilestones(device.id, target, links, fromC, targets, snapshot.nowMs);
-      return first ? [{ device, target, fromC, legs: [first, ...later] }] : [];
+      return first ? [{ device, target, fromC, legs: [first, ...later], userTaskOpen }] : [];
     });
   }
 
