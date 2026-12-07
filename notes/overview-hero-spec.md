@@ -399,12 +399,12 @@ Priority order (first matching condition wins):
    The safe pace is always available on a measured cycle (`meta.softLimitKw` is
    required), so this variant always names it. Two more-specific variants win over the
    safe-pace clause when they describe the whole limited set: all limited
-   devices smart-task waiting → `Waiting for cheaper hours before running
+   devices smart-task waiting → `Waiting for scheduled times before running
    2 devices.` (blended comma-join when only some are). A device held by a
-   smart task that reached its target is never counted as waiting for cheaper
-   hours: alone it reads `Holding 1 device until its smart task’s ready-by
-   time.`, and beside cheaper-hours holds the counts are joined (`Smart tasks
-   are holding 2 devices, 1 waiting for cheaper hours, 1 held until a smart
+   smart task that reached its target is never counted as waiting for scheduled
+   times: alone it reads `Holding 1 device until its smart task’s ready-by
+   time.`, and beside other scheduled holds the counts are joined (`Smart tasks
+   are holding 2 devices, 1 waiting for scheduled times, 1 held until a smart
    task’s ready-by time.`). When devices held for power sit beside task holds,
    the blend names their constraint too: `Holding back 4 devices, 1 held until
    a smart task’s ready-by time, 3 to stay within today’s budget.` when today's

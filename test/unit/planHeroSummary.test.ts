@@ -537,7 +537,7 @@ describe('buildDecisionSentence', () => {
       limitedCount: 1,
       deferredObjectiveAvoidCount: 1,
     }))).toEqual({
-      text: 'Waiting for cheaper hours before running 1 device.',
+      text: 'Waiting for scheduled times before running 1 device.',
       positive: true,
     });
   });
@@ -546,10 +546,10 @@ describe('buildDecisionSentence', () => {
     expect(buildDecisionSentence(baseline({
       limitedCount: 3,
       deferredObjectiveAvoidCount: 1,
-    })).text).toBe('Holding back 3 devices, 1 waiting for cheaper hours, 2 so the house stays under 12.0 kW.');
+    })).text).toBe('Holding back 3 devices, 1 waiting for scheduled times, 2 so the house stays under 12.0 kW.');
   });
 
-  it('never says a done smart task is waiting for cheaper hours', () => {
+  it('never says a done smart task is waiting for scheduled times', () => {
     expect(buildDecisionSentence(baseline({
       limitedCount: 1,
       smartTaskDoneCount: 1,
@@ -562,7 +562,7 @@ describe('buildDecisionSentence', () => {
       deferredObjectiveAvoidCount: 1,
       smartTaskDoneCount: 1,
     }))).toEqual({
-      text: 'Smart tasks are holding 2 devices, 1 waiting for cheaper hours, 1 held until a smart task’s ready-by time.',
+      text: 'Smart tasks are holding 2 devices, 1 waiting for scheduled times, 1 held until a smart task’s ready-by time.',
       positive: true,
     });
     expect(buildDecisionSentence(baseline({
@@ -586,7 +586,7 @@ describe('buildDecisionSentence', () => {
       deferredObjectiveAvoidCount: 1,
       smartTaskDoneCount: 1,
       safePaceKw: null,
-    })).text).toBe('Holding back 3 devices, 1 waiting for cheaper hours, 1 held until a smart task’s ready-by time.');
+    })).text).toBe('Holding back 3 devices, 1 waiting for scheduled times, 1 held until a smart task’s ready-by time.');
   });
 
   it('says a device waiting for solar surplus is waiting, never held back, when no limit is in force', () => {
@@ -601,7 +601,7 @@ describe('buildDecisionSentence', () => {
       deferredObjectiveAvoidCount: 1,
       safePaceKw: null,
     }))).toEqual({
-      text: '2 devices are waiting for solar surplus. Waiting for cheaper hours before running 1 device.',
+      text: '2 devices are waiting for solar surplus. Waiting for scheduled times before running 1 device.',
       positive: true,
     });
   });
@@ -649,7 +649,7 @@ describe('buildDecisionSentence', () => {
       limitedCount: 1,
       deferredObjectiveAvoidCount: 1,
       dailyBudgetLimitedCount: 1,
-    })).text).toBe('Waiting for cheaper hours before running 1 device.');
+    })).text).toBe('Waiting for scheduled times before running 1 device.');
   });
 });
 
