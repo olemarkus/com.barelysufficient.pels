@@ -207,6 +207,44 @@ describe('continuous battery execution decisions', () => {
       expect(result.levers.a.setpointW).toBe(0);
     });
 
+    it('keeps settled cover while a scheduled peer reduces its discharge', () => {
+      const covering = battery({ continuousPlan: cover, signedPowerW: -1000, observedAtMs: NOW }, 'a');
+      const peer = battery({
+        signedPowerW: -1000, observedAtMs: NOW, deliveryCeilingW: 500,
+        continuousPlan: { reason: 'supply_house', setpointW: -500, validUntilMs: cover.validUntilMs, storesSurplus: false },
+      }, 'b');
+      const result = decideStorageRelief([covering, peer], buildMeasuredPower({ drawKw: 1.1, sampledAtMs: NOW }),
+        {}, offers(['a', 'b']), NOW, 0);
+
+      expect(result.levers.b.setpointW).toBe(-500);
+      expect(result.levers.a.setpointW).toBe(-1000);
+    });
+
+    it.each(['missing', 'absent'])('does not replace an unread peer’s unsettled discharge when %s', (carrier) => {
+      const peer = battery({ continuousPlan: cover }, 'b');
+      const first = decideStorageRelief([peer], importing, {}, offers(['b']), NOW, 0);
+      const covering = battery({ continuousPlan: cover }, 'a');
+      const missing = { ...peer, storage: {
+        reading: 'missing', handBackDeferred: false, claimHeld: true, admissible: true,
+      } } as const;
+      const devices = carrier === 'missing' ? [covering, missing] : [covering];
+      const stopped = decideStorageRelief(devices, importing, first.levers, offers(['a', 'b']), NOW + 1000, 0);
+      const waiting = decideStorageRelief(devices, importing, stopped.levers, offers(['a', 'b']), NOW + 2000, 0);
+
+      expect(stopped.levers.b.setpointW).toBe(0);
+      expect(stopped.levers.a.setpointW).toBe(0);
+      expect(waiting.levers.a.setpointW).toBe(0);
+
+      // A claimed battery may be missing even before the planner has a hold
+      // for it (for example after a restart).
+      const recovering = decideStorageRelief([covering, missing], importing, {}, offers(['a', 'b']), NOW, 0);
+      expect(recovering.levers.a.setpointW).toBe(0);
+
+      const returned = decideStorageRelief([covering, battery({}, 'b')], importing, waiting.levers,
+        offers(['a', 'b']), NOW + 3000, 0);
+      expect(returned.levers.a.setpointW).toBe(-1000);
+    });
+
     it('waits for an earlier positive actuator delta and ignores a target already on the meter', () => {
       const covering = battery({ continuousPlan: cover }, 'a');
       const peer = battery({}, 'b');

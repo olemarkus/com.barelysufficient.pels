@@ -129,6 +129,18 @@ describe('continuous battery plan across several batteries', () => {
     expect(planned(owner.read('first'))[0]).toMatchObject({ reason: 'hold_energy', storesSurplus: false });
   });
 
+  it('values spare solar from the stock left when the planned household discharge is displaced', () => {
+    const periods = [
+      period(0, { importPrice: 1.2, exportPrice: 0.4, householdDemandKWh: 1 }),
+      period(1, { importPrice: 0.9, householdDemandKWh: 1 }),
+    ];
+    const { owner } = fleet({ first: ready(battery({ storedEnergyKWh: 1, terminalValuePerKWh: 0.1 }), periods) }, ['first']);
+
+    expect(planned(owner.read('first'))[0]).toMatchObject({
+      reason: 'supply_house', batteryPowerKW: -1, storesSurplus: false,
+    });
+  });
+
   it('keeps energy while import is negative and stores measured surplus when export costs money', () => {
     const periods = [period(0, { importPrice: -0.2, exportPrice: -0.1, householdDemandKWh: 0, maxChargeKW: 0 })];
     const { owner } = fleet({ first: ready(battery(), periods) }, ['first']);
