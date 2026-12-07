@@ -13,7 +13,7 @@ import {
 import type { SmartTaskHomeScope } from '../../packages/contracts/src/smartTaskHomeScope';
 import type { CreateSmartTaskCandidateDevicesRead } from '../../packages/contracts/src/widgetHostApi';
 import type { ObjectiveDeviceExclusion } from '../../lib/objectives/deferredObjectives/deviceExclusion';
-import { requireDeviceDiagnosticsService } from './contextGuards';
+import { requireDeviceDiagnosticsService, requirePlanService } from './contextGuards';
 
 // The smart-task scope rules live in `lib/objectives/deferredObjectives/smartTaskHomeScope.ts`.
 // Membership is wired at startup and cleared at teardown; outside that window
@@ -83,12 +83,12 @@ export const readCreateSmartTaskCandidateDevices = (
   readModeTargetC: (deviceId: string) => number | null,
 ): CreateSmartTaskCandidateDevicesRead => {
   const membership = ctx.homeMembership;
-  return membership
-    ? readCreateSmartTaskCandidates(
-      membership, ctx.getPlanInputSnapshot('smart_task_eligibility'), readModeTargetC, ctx.homey.settings,
-      ctx.planService?.readChargingPhaseControl.bind(ctx.planService),
-    )
-    : { state: 'unavailable' };
+  if (!membership) return { state: 'unavailable' };
+  const planService = requirePlanService(ctx);
+  return readCreateSmartTaskCandidates(
+    membership, ctx.getPlanInputSnapshot('smart_task_eligibility'), readModeTargetC, ctx.homey.settings,
+    (deviceId) => planService.readChargingPhaseControl(deviceId),
+  );
 };
 
 // The smart-task scope a held-back widget row is shown under, or null for a

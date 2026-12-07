@@ -76,7 +76,7 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
   devices: readonly T[],
   readModeTargetC: (deviceId: string) => number | null,
   store: ObjectiveSettingsStore,
-  readChargingPhaseControl?: (deviceId: string) => ChargingPhaseRead,
+  readChargingPhaseControl: (deviceId: string) => ChargingPhaseRead,
 ): CreateSmartTaskCandidateDevicesRead => {
   if (membership.isMainHomeActuationFenced()) return { state: 'unavailable' };
   const meterSources = membership.getConfiguredMeterSources();
@@ -96,7 +96,7 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
       .map((device) => ({
         ...withSmartTaskTemperatureIntent(device, readModeTargetC),
         rescue: roster.settings.objectivesByDeviceId[device.id]?.rescue,
-        ...(readChargingPhaseControl ? { chargingPhaseControl: readChargingPhaseControl(device.id) } : {}),
+        chargingPhaseControl: readChargingPhaseControl(device.id),
       })),
   };
 };
