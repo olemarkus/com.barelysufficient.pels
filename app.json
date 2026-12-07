@@ -1038,6 +1038,48 @@
       },
       {
         "title": {
+          "en": "Mode preparation finished"
+        },
+        "hint": {
+          "en": "Runs when the scheduled switch to the destination mode succeeds after preparation started."
+        },
+        "tokens": [
+          {
+            "name": "mode",
+            "type": "string",
+            "title": {
+              "en": "Operating mode"
+            },
+            "example": {
+              "en": "Home"
+            }
+          }
+        ],
+        "id": "mode_preparation_finished"
+      },
+      {
+        "title": {
+          "en": "Mode preparation started"
+        },
+        "hint": {
+          "en": "Runs when PELS first plans to use the destination mode's temperature early for a heater in Main."
+        },
+        "tokens": [
+          {
+            "name": "mode",
+            "type": "string",
+            "title": {
+              "en": "Operating mode"
+            },
+            "example": {
+              "en": "Home"
+            }
+          }
+        ],
+        "id": "mode_preparation_started"
+      },
+      {
+        "title": {
           "en": "Operating mode changed to"
         },
         "titleFormatted": {
@@ -1638,6 +1680,33 @@
           "en": "Use this to check if PELS is currently managing the selected device."
         },
         "id": "is_device_managed"
+      },
+      {
+        "title": {
+          "en": "PELS is getting ready for a mode"
+        },
+        "titleFormatted": {
+          "en": "PELS is getting ready for [[mode]]"
+        },
+        "hint": {
+          "en": "Matches while at least one heater in Main is using the selected mode's temperature ahead of the mode change."
+        },
+        "args": [
+          {
+            "name": "mode",
+            "type": "autocomplete",
+            "title": {
+              "en": "Mode"
+            },
+            "placeholder": {
+              "en": "Choose a mode"
+            },
+            "example": {
+              "en": "Home"
+            }
+          }
+        ],
+        "id": "is_preparing_operating_mode"
       },
       {
         "title": {

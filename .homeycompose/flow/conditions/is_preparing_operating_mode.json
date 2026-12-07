@@ -1,0 +1,26 @@
+{
+  "title": {
+    "en": "PELS is getting ready for a mode"
+  },
+  "titleFormatted": {
+    "en": "PELS is getting ready for [[mode]]"
+  },
+  "hint": {
+    "en": "Matches while at least one heater in Main is using the selected mode's temperature ahead of the mode change."
+  },
+  "args": [
+    {
+      "name": "mode",
+      "type": "autocomplete",
+      "title": {
+        "en": "Mode"
+      },
+      "placeholder": {
+        "en": "Choose a mode"
+      },
+      "example": {
+        "en": "Home"
+      }
+    }
+  ]
+}

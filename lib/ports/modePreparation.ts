@@ -1,6 +1,9 @@
 /** The mode action selected by the schedule owner, in Homey's local time. */
 export type ModePreparationOccurrence = { scheduleId: string; mode: string; at: string; atMs: number };
 
+/** Notification for a preparation window that started or handed off to the scheduled mode. */
+export type NotifyModePreparation = (occurrence: ModePreparationOccurrence) => void;
+
 /** A failed read can continue an accepted occurrence for devices already preparing. */
 export type ModePreparationRead = ModePreparationOccurrence | 'unavailable' | undefined;
 

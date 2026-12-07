@@ -45,12 +45,16 @@ function register(entries: ScheduleEntry[] = [entry(modeSchedule()), entry(taskS
     definitions, lookup, write, listModes: () => snapshot.modes, prepareModeBy,
   };
   const getTaskDevices = vi.fn(() => [waterHeater()]);
-  registerScheduleFlowCards(mockHomeyInstance as unknown as FlowHomeyLike, owner, getTaskDevices);
+  const resolveModeName = (mode: string) => mode === 'Bedtime' ? 'Night' : mode;
+  const isPreparingMode = vi.fn((mode: string) => mode === 'Night');
+  registerScheduleFlowCards(
+    mockHomeyInstance as unknown as FlowHomeyLike, owner, getTaskDevices, resolveModeName, isPreparingMode,
+  );
   const run = (id: string, args: unknown = {}) => mockHomeyInstance.flow._actionCardListeners[id](args);
   const autocomplete = (id: string, arg: string, query = '') => (
     mockHomeyInstance.flow._actionCardAutocompleteListeners[id][arg](query)
   );
-  return { snapshot, definitions, lookup, write, run, autocomplete, getTaskDevices, prepareModeBy };
+  return { snapshot, definitions, lookup, write, run, autocomplete, getTaskDevices, prepareModeBy, isPreparingMode };
 }
 
 describe('schedule Flow cards', () => {
@@ -67,6 +71,20 @@ describe('schedule Flow cards', () => {
 
     await expect(run('prepare_operating_mode', { mode: { id: 'Night' }, ready_by: ' 07:30 ' })).resolves.toBe(true);
     expect(prepareModeBy).toHaveBeenCalledExactlyOnceWith('Night', '07:30');
+  });
+
+  it('checks the preparation condition for the selected mode, including renamed modes', async () => {
+    const { isPreparingMode, write } = register();
+    const id = 'is_preparing_operating_mode';
+    const condition = mockHomeyInstance.flow._conditionCardListeners[id];
+    const autocomplete = mockHomeyInstance.flow._conditionCardAutocompleteListeners[id].mode;
+
+    await expect(autocomplete('nig')).resolves.toEqual([{ id: 'Night', name: 'Night' }]);
+    await expect(condition({ mode: {} })).rejects.toThrow('Select a mode');
+    expect(isPreparingMode).not.toHaveBeenCalled();
+    await expect(condition({ mode: { id: 'Bedtime' } })).resolves.toBe(true);
+    await expect(condition({ mode: 'Home' })).resolves.toBe(false);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('can select a mode schedule when the task-device read is unavailable', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ModePreparationRead } from '../../lib/ports/modePreparation';
 import { ModePreparationResolver } from '../../lib/thermostat/modePreparation';
 import { resolveModePreparationLeadMs } from '../../lib/objectives/deferredObjectives/modePreparationLead';
@@ -42,6 +42,7 @@ const fixture = () => {
   let leadScale = 1;
   let read: ModePreparationRead = occurrence;
   let previewDevices: PlanInputDevice[] = [];
+  const onStarted = vi.fn();
   const preparation = new ModePreparationResolver({
     occurrence: () => read,
     readDevice: (id) => previewDevices.find((device) => device.id === id),
@@ -58,14 +59,14 @@ const fixture = () => {
       return tasks.has(id) ? 'open' : 'none';
     },
     leadMs: (device, fromC, targetC) => resolveModePreparationLeadMs(tracker, device, fromC, targetC) * leadScale,
-  });
+  }, onStarted);
   const setpoints = fixtureTemperatureSetpoints({
     getOperatingMode: () => mode,
     getModeDeviceTargets: () => targets,
     getPreparedModeTargets: preparation.getPreparedModeTargets,
     getTemporaryTemperatureC: (id) => overrides.has(id) ? 19 : null,
   });
-  return { preparation, setpoints, tasks, failedTaskReads, overrides, external,
+  return { preparation, onStarted, setpoints, tasks, failedTaskReads, overrides, external,
     setPreviewDevices: (devices: PlanInputDevice[]) => { previewDevices = devices; },
     setOccurrence: (next: ModePreparationRead) => { read = next; },
     refineLead: (scale: number) => { leadScale = scale; },
@@ -110,6 +111,63 @@ describe('scheduled mode preparation', () => {
     f.switchMode();
     expect(f.setpoints(devices).get('slow')).toMatchObject({ keepC: 21 });
     expect(f.setpoints(devices).get('slow')?.modePreparation).toBeUndefined();
+  });
+
+  it('announces the first heater in each preparation window', () => {
+    const f = fixture();
+    const devices = [heater('slow', 17), heater('fast', 17)];
+    f.setPreviewDevices(devices);
+    f.setRemaining(4);
+    f.setpoints(devices);
+    f.setRemaining(3);
+    f.preparation.preview(occurrence);
+    expect(f.onStarted).not.toHaveBeenCalled();
+
+    f.setpoints(devices);
+    expect(f.onStarted).toHaveBeenCalledExactlyOnceWith(occurrence);
+    expect(f.preparation.startedFor(occurrence)).toBe(true);
+
+    f.setRemaining(1);
+    f.setpoints(devices);
+    f.setOccurrence('unavailable');
+    f.setpoints(devices);
+    expect(f.onStarted).toHaveBeenCalledTimes(1);
+
+    const replacement = { ...occurrence, atMs: occurrence.atMs + 60_000 };
+    expect(f.preparation.startedFor(replacement)).toBe(false);
+    f.setOccurrence(replacement);
+    f.setpoints(devices);
+    expect(f.onStarted).toHaveBeenCalledTimes(2);
+    expect(f.onStarted).toHaveBeenLastCalledWith(replacement);
+  });
+
+  it('reports the destination while a started heater still qualifies', () => {
+    const f = fixture();
+    const devices = [heater('slow', 17), heater('fast', 17)];
+    f.setPreviewDevices(devices);
+    f.setRemaining(1);
+    expect(f.preparation.isPreparingMode('Home')).toBe(false);
+
+    f.setpoints(devices);
+    expect(f.preparation.isPreparingMode('Home')).toBe(true);
+
+    f.overrides.add('slow');
+    expect(f.preparation.isPreparingMode('Home')).toBe(true);
+    f.tasks.add('fast');
+    expect(f.preparation.isPreparingMode('Home')).toBe(false);
+    f.failedTaskReads.add('fast');
+    expect(f.preparation.isPreparingMode('Home')).toBe(false);
+
+    f.overrides.clear();
+    f.setOccurrence({ ...occurrence, atMs: occurrence.atMs + HOUR_MS });
+    expect(f.preparation.isPreparingMode('Home')).toBe(false);
+    f.setOccurrence(undefined);
+    expect(f.preparation.isPreparingMode('Home')).toBe(false);
+
+    f.setOccurrence('unavailable');
+    expect(f.preparation.isPreparingMode('Home')).toBe(true);
+    f.setRemaining(-2 / 60);
+    expect(f.preparation.isPreparingMode('Home')).toBe(false);
   });
 
   it('leaves an open task and a temperature override in charge of their devices', () => {
