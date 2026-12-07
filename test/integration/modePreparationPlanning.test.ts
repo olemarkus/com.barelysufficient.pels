@@ -463,6 +463,15 @@ describe('price-aware mode preparation', () => {
     expect(planner.plan(input, 'before')).toEqual([]);
   });
 
+  it('never caps an earlier leg with a lower later target', () => {
+    const lowerLater = { Night: { preparation: 19 }, Home: { preparation: 23 }, Office: { preparation: 21 } };
+    for (const [night, gap] of [[1, 100], [100, 1]] as const) {
+      const [device] = plan(new ModePreparationDevicePlanner(readers(night, gap)), snapshot(), 'before', lowerLater);
+      expect(device?.legs.map(({ targetC, milestoneTargetC }) => [targetC, milestoneTargetC]))
+        .toEqual([[23, 23], [21, 21]]);
+    }
+  });
+
   it('revises unearned carryover on real price changes and keeps legs before a missing target', () => {
     const before = readers(1, 100);
     const after = readers(100, 1);
