@@ -829,6 +829,7 @@ describe('decoration controller: resolveDeviceExclusion dep threading', () => {
       getPowerTracker: () => ({ lastTimestamp: NOW_MS }),
       getPriceOptimizationEnabled: () => true,
       buildPriceHorizon: () => [],
+      getGrossBackgroundKwh: () => undefined,
       getCapacitySettings: () => capacityOnlyPowerLimits(10),
       resolveDeviceExclusion,
       getDeferredObjectiveActivePlans: createEmptyActivePlans,

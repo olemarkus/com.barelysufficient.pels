@@ -291,18 +291,8 @@ function resolveTomorrowOutlook(
 } | null {
   const tomorrowKey = shiftDateKey(todayKey, 1);
   const stored = reusableStoredSuggestion(input.state.latestSuggestion, tomorrowKey);
-  // `!= null` (loose) for the persisted-optional fields: a JSON round-trip can
-  // store `null`, and a strict `!== undefined` would let that null leak into a
-  // `number` (tempMin/Max) or `boolean` (coldEvening) field.
-  const resolved: ResolvedOutlook | null = stored
-    ? {
-      meanTempC: stored.forecastMeanTempC,
-      source: stored.forecastSource,
-      ...(stored.tempMinC != null ? { tempMinC: stored.tempMinC } : {}),
-      ...(stored.tempMaxC != null ? { tempMaxC: stored.tempMaxC } : {}),
-      ...(stored.coldEveningSuspected != null ? { coldEveningSuspected: stored.coldEveningSuspected } : {}),
-      result: stored,
-    }
+  const resolved = stored
+    ? outlookFromStoredSuggestion(stored)
     : recomputeTomorrowSuggestion(input, fit, tomorrowKey);
   if (!resolved) return null;
 
@@ -348,6 +338,18 @@ function resolveTomorrowOutlook(
         ? { coldEveningSuspected: resolved.coldEveningSuspected } : {}),
     },
     forecastStatus: resolveForecastStatusFromSource(resolved.source),
+  };
+}
+
+// Persisted optionals may round-trip as null; only present values reach the readout.
+function outlookFromStoredSuggestion(stored: EnergySignatureSuggestion): ResolvedOutlook {
+  return {
+    meanTempC: stored.forecastMeanTempC,
+    source: stored.forecastSource,
+    ...(stored.tempMinC != null ? { tempMinC: stored.tempMinC } : {}),
+    ...(stored.tempMaxC != null ? { tempMaxC: stored.tempMaxC } : {}),
+    ...(stored.coldEveningSuspected != null ? { coldEveningSuspected: stored.coldEveningSuspected } : {}),
+    result: stored,
   };
 }
 
