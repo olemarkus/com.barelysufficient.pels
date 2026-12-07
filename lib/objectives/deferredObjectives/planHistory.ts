@@ -279,8 +279,9 @@ export class DeferredObjectivePlanHistoryRecorder {
       return;
     }
     if (existing) {
+      this.bookHeldDraw(existing.deviceId, nowMs, key);
       const reason = existing.deadlineAtMs <= nowMs ? 'deadline_passed' : 'replaced';
-      this.finalizeInProgress(key, existing, nowMs, reason);
+      this.finalizeInProgress(key, this.inProgress.get(key) ?? existing, nowMs, reason);
     }
     const restored = this.findRestoredRun(diag, key, nowMs);
     // Begin tracking on first sight of a future-dated deadline, regardless of status. The
@@ -465,18 +466,18 @@ export class DeferredObjectivePlanHistoryRecorder {
     }
   }
 
-  // A finalize the user triggers lands between ticks: the draw the last tick saw
-  // still holds up to it. (`bookDelivery` caps the stretch at each deadline.)
-  private bookHeldDraw(deviceId: string, nowMs: number): void {
+  // A replacement can land between ticks. The prior draw holds until the
+  // replacement, capped at each run's deadline.
+  private bookHeldDraw(deviceId: string, nowMs: number, runKey?: InProgressKey): void {
     const previous = this.lastDeliveryTickByDeviceId.get(deviceId);
     if (previous && this.deps.coversDeliveryInterval?.(deviceId, previous.atMs) !== false) {
-      this.bookDelivery(deviceId, previous, nowMs);
+      this.bookDelivery(deviceId, previous, nowMs, runKey);
     }
   }
 
-  private bookDelivery(deviceId: string, from: DeliveryTick, toMs: number): void {
+  private bookDelivery(deviceId: string, from: DeliveryTick, toMs: number, runKey?: InProgressKey): void {
     for (const [key, record] of this.inProgress) {
-      if (record.deviceId !== deviceId) continue;
+      if (record.deviceId !== deviceId || (runKey !== undefined && key !== runKey)) continue;
       const startMs = Math.max(from.atMs, record.startedAtMs);
       const endMs = Math.min(toMs, record.deadlineAtMs);
       if (endMs <= startMs) continue;
