@@ -15,9 +15,9 @@ Use this setup when you have solar panels and a home battery paired with Homey, 
 
 ## What PELS needs from your battery
 
-The battery's Homey app must let Homey set how much the battery charges and discharges, and offer a Homey or API control mode. Sessy, Marstek Venus, Anker SOLIX, Zinvolt, AlphaESS, SOLARWATT and SolarEdge (through its Modbus app) are examples of batteries whose apps work this way.
+The battery's Homey app must let Homey set how much the battery charges and discharges, and offer a Homey or API control mode. Sessy, Marstek Venus, Anker SOLIX, Zinvolt, AlphaESS, SOLARWATT and SolarEdge (through its Modbus driver) are examples of batteries whose apps work this way.
 
-A Sessy needs its local login in the Sessy Homey app, so PELS can switch it to API control.
+A Sessy needs the local connection in control mode in the Sessy Homey app (with its dongle S/N and password), so PELS can set its Control Mode to HOMEY.
 
 A Marstek Venus paired with the Marstek Battery Connector app (its local connection), a Sigenergy system, a Zendure SolarFlow paired with the local Zendure app, and a Huawei LUNA2000 paired with the FusionSolar app over Modbus take commands only through their app's own Flow action cards. PELS runs those cards with a Homey API key with **Flow** permission, the same key built-in charger current uses:
 
@@ -72,7 +72,7 @@ If you change the battery's mode in its own app while PELS holds it, PELS takes 
 | `Limited · Charging` · `Waiting to charge faster` | PELS capped the battery's charge. Charging can increase as the house has room. |
 | `Selling to grid` · `Selling stored energy while export pays more` | With **Plan charging with PELS** and **Sell stored energy when profitable** on, the battery sells stored energy: it discharges and your meter shows export. While the house still uses all of it, the card reads `Supplying`. |
 | `Waiting` | PELS is keeping the battery idle until it has power to store or a reason to discharge. |
-| `Own mode` · `PELS can only watch it: its app does not accept control` | The battery's app refused PELS (for example a Sessy on its cloud login). PELS tries again after six hours or when PELS restarts. |
+| `Own mode` · `PELS can only watch it: its app does not accept control` | The battery's app refused PELS (for example a Sessy added through the Sessy portal login). PELS tries again after six hours or when PELS restarts. |
 | `Own mode` · `PELS can only watch it: its app does not give Homey control` | The battery's app offers Homey no power setting or Homey/API mode PELS can use, so PELS reads the battery and never controls it. |
 | `Own mode` · `PELS control is off: its own app is in charge` | **Let PELS control this battery** is off for the battery. |
 

@@ -14,8 +14,8 @@ For most supported chargers PELS controls charging through the charger's Homey a
 | Charger (Homey app) | How PELS controls it |
 | --- | --- |
 | **Easee** (Easee) | Directly, no key or Flow. See the [Easee guide](/easee-ev-charger). |
-| **Alfen** (Alfen, or Alfen Pro-line/ACE) | Directly in whole amps from 6 A, no key or Flow. |
-| **Peblar** (Peblar EV Charger by Kyle Michiels) | Sets the live charge limit directly in whole amps from 6 A, no key or Flow. |
+| **Alfen** (Alfen, or Alfen Eve Single / ACE EV Charger) | Directly in whole amps from 6 A, no key or Flow. |
+| **Peblar** (Peblar EV Charger) | Sets the live charge limit directly in whole amps from 6 A, no key or Flow. |
 | **Peblar** (Peblar) | Sets the charger's charge limit directly in whole amps from 6 A, no key or Flow. PELS starts and stops charging with the charger's charging switch. The charger keeps the last charge limit PELS set. |
 | **Enua** (Enua) | Directly through the charger's charging power, in whole amps from 6 A, no key or Flow. PELS converts amps to watts from the charger's grid type. |
 | **Zaptec** (Zaptec) | Directly, without an API key, including shared current when all chargers on an installation are managed and each has **Power-limit control** or **Only PELS starts this device** enabled. Update the Zaptec app if writable control is unavailable, or keep using a Flow. See the [Zaptec guide](/zaptec-ev-charger). |
@@ -24,10 +24,10 @@ For most supported chargers PELS controls charging through the charger's Homey a
 | **Wallbox** (Wallbox Charger) | Directly, with a Homey API key under **Setup → Charging current**. |
 | **WARP Charger** (WARP Charger) | Directly, with a Homey API key under **Setup → Charging current**. Keep **Current limit** shown on the charger's device in Homey: PELS reads the charger's current from it. |
 | **amina S** (amina) | Directly, with a Homey API key under **Setup → Charging current**. PELS starts and stops charging with the charger's on/off switch. |
-| **go-e Charger** (go-e Charger) | Directly, with a Homey API key under **Setup → Charging current**. PELS starts and stops charging with the charger's **Charging Allowed** switch. Set the maximum current no higher than your cable allows: the charger caps the current at the cable's rating. |
+| **go-e Charger** (go-e Charger) | Directly, with a Homey API key under **Setup → Charging current**. PELS starts and stops charging with the charger's **Charging Allowed** switch. Set the maximum current no higher than your cable allows: the go-e app lowers a higher current to the cable's rating. |
 | **KEBA P20 and P30** (Keba) | Directly, with a Homey API key under **Setup → Charging current**. PELS starts and stops charging with the charger's **Turn on charger** switch. The KEBA P40 has no such switch in the app, so PELS does not list it. |
 | **OCPP 1.6 chargers** (OCPP Server) | Directly through the charger's charging power, in whole amps from 6 A, no key or Flow. PELS reads the charger's phases from the app's phases setting, and starts and stops charging with the charger's charging switch. |
-| **Victron EV Charging Station** (Victron Energy) | Directly, with a Homey API key under **Setup → Charging current**. Keep the charger in Manual mode in the Victron app: in Auto mode PELS does not control it, and its card says `Set the charger to Manual in the Victron app`. |
+| **Victron EV Charger** (Victron Energy) | Directly, with a Homey API key under **Setup → Charging current**. Keep the charger in Manual mode in the Victron app: in Auto mode PELS does not control it, and its card says `Set the charger to Manual in the Victron app`. |
 | **Smappee EV Wall** (Smappee) | Starts and stops charging through the charging mode: it pauses the charger and resumes it in standard charging. The app offers no current control. |
 | **Zappi** (myenergi) | Starts and stops charging. The Zappi charges in the charge mode you chose in the myenergi app. |
 | Another charger whose Homey app lets Homey set its charging power and publishes a power range for it | Directly through that power setting, no key or Flow. The device page offers **Automatic** with that range. |
@@ -37,7 +37,7 @@ A Homey API key with **Flow** permission is created with [Homey's API-key guide]
 
 If one of your Flows already sets the charger's current, PELS keeps that Flow working and leaves built-in control off or paused, because PELS cannot stop a Flow and the two would override each other. To switch, remove the Flow's current-setting action and choose **Check again**. Keep unrelated Flows, such as battery reporting.
 
-When PELS controls an **Alfen Pro-line/ACE**, leave **Energy meter device ID** empty in the charger settings, disable any **Update grid current measurement** Flow for the charger, and leave the Alfen app's solar charging off. Restart the Alfen app after disabling the Flow so it stops using the earlier meter input.
+When PELS controls an **Alfen Eve Single / ACE**, leave **Energy meter device ID** empty in the charger settings, disable any **Update grid current measurement** Flow for the charger, and leave the Alfen app's solar charging off. Restart the Alfen app after disabling the Flow so it stops using the earlier meter input.
 
 ## Before You Begin
 

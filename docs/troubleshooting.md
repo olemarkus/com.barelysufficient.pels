@@ -285,11 +285,12 @@ Check these, in order:
   keeps its own mode; PELS uses batteries in the Main home.
 - **Simulation mode is on.** PELS leaves every battery in its own mode while
   simulating (Settings → Simulation mode).
-- **A Sessy signed in with its cloud login.** PELS needs the local login in the
-  Sessy Homey app to switch the battery to API control. Its card then reads
-  "PELS can only watch it: its app does not accept control". Switch the battery
-  to its local login in that app; PELS tries again after six hours or when it
-  restarts.
+- **A Sessy added through the Sessy portal login.** PELS needs the Sessy
+  Homey app's local connection in control mode (with the dongle S/N and
+  password) to set the battery's Control Mode to HOMEY. Its card then reads
+  "PELS can only watch it: its app does not accept control". Add the battery
+  again with the local setup in control mode; PELS tries again after six hours
+  or when it restarts.
 - **No Homey API key for a battery controlled through its app's Flow cards.**
   A Marstek Venus on the Marstek Battery Connector app, a Sigenergy system, a
   Zendure SolarFlow on the local Zendure app, a Huawei LUNA2000 on the
@@ -311,7 +312,7 @@ Check these, in order:
   API mode. Sessy, Marstek Venus, Anker SOLIX, Zinvolt, AlphaESS, SOLARWATT and SolarEdge
   are examples of batteries whose apps do. Without one,
   the battery's card reads "PELS can only watch it: its app does not give
-  Homey control" and offers no Power-limit control. A Zendure on the Zendure
+  Homey control" and the device page has no **Let PELS control this battery** switch. A Zendure on the Zendure
   cloud app reports no battery power, and a LUNA2000 through EMMA or the
   FusionSolar cloud offers no charge or discharge power control, so PELS
   watches these.
