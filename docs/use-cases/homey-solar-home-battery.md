@@ -56,7 +56,7 @@ PELS can reduce battery charging from the grid or use available battery power be
   <figcaption>The battery's device page: Managed by PELS, Let PELS control this battery and its place in the priority order.</figcaption>
 </figure>
 
-- **Managed by PELS** is the battery's main switch. Turn it off and PELS hands the battery back to its own mode and leaves it there until you turn it on again.
+- **Managed by PELS** is the battery's main switch. Turn it off and PELS stops commanding the battery until you turn it on again. The battery keeps its last setting, so set its mode in its own app.
 - **Let PELS control this battery** is on by default for a battery PELS can drive. Turn it off and PELS never takes the battery over: it never caps its charge, never calls on it to hold your limit and never steers its charge for your solar, so its own app stays in charge. PELS still reads its power and charge level and shows it on the Overview. The **Enable power-limit control for device** and **Disable power-limit control for device** Flow cards work on the battery too, so a Flow can decide when the battery may hold your limit.
 - **Priority** shows the battery's place in the current mode, for example `9 of 9 in Home`, and **Reorder** moves it.
 - A battery PELS can only watch has no **Let PELS control this battery** switch and no **Priority** row. Its card says why instead: `PELS can only watch it: its app does not accept control`, or `PELS can only watch it: its app does not give Homey control` for a battery whose app gives Homey no power setting or Homey/API mode PELS can use. The **Enable power-limit control for device** Flow card skips it.
@@ -74,18 +74,19 @@ If you change the battery's mode in its own app while PELS holds it, PELS takes 
 | `Waiting` | PELS is keeping the battery idle until it has power to store or a reason to discharge. |
 | `Own mode` · `PELS can only watch it: its app does not accept control` | The battery's app refused PELS (for example a Sessy added through the Sessy portal login). PELS tries again after six hours or when PELS restarts. |
 | `Own mode` · `PELS can only watch it: its app does not give Homey control` | The battery's app offers Homey no power setting or Homey/API mode PELS can use, so PELS reads the battery and never controls it. |
-| `Own mode` · `PELS control is off: its own app is in charge` | **Let PELS control this battery** is off for the battery. |
+| `Own mode` · `PELS control is off: set its mode in its own app` | **Let PELS control this battery** is off for the battery. |
 
-The fact line shows how full the battery is, such as `62 % charged`. While PELS holds the battery, its own app shows Homey or API mode. That is PELS at work, and the mode you chose returns when PELS hands it back.
+The fact line shows how full the battery is, such as `62 % charged`. While PELS holds the battery, its own app shows Homey or API mode. That is PELS at work. When PELS stops, set the mode you want in the battery's own app.
 
-## When PELS hands the battery back
+## When PELS stops commanding the battery
 
-- **When you turn off Managed by PELS or Let PELS control this battery.** The battery returns to its own mode.
-- **If the meter stops reporting or the battery stops responding.** PELS gives control back.
+- **When you turn off Managed by PELS or Let PELS control this battery.** PELS sends nothing more. The battery keeps its last setting, so set its mode in its own app.
+- **If the battery stops responding.** PELS stops commanding it and tries again later. A battery that moves the wrong way gets 0 W first.
+- **If the meter stops reporting while a limit is on.** PELS sets the battery to 0 W and sends nothing more until readings return.
 
-After a restart, PELS can resume control from new meter readings. If the meter stays silent, PELS gives control back.
+After a restart, PELS resumes control from new meter readings.
 
-If you uninstall PELS while it holds the battery, switch the battery's mode back in its own app.
+If you uninstall PELS while it holds the battery, set the battery's mode in its own app.
 
 ## Set it up
 

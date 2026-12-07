@@ -183,17 +183,19 @@ describe('home battery relief (SDK-boundary e2e)', () => {
     expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
   });
 
-  it('hands the battery back when the meter goes silent', async () => {
+  it('sets the battery to 0 W once when the meter goes silent under a limit, and leaves it in Homey mode', async () => {
     const home = await startHome({ houseW: 4500, following: true });
     await home.advance(6);
     expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
+    const before = writesTo(home.put, BATTERY).length;
 
     home.setMeterReporting(false);
     await home.advance(66);
 
-    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('anti_feed');
-    expect(home.events.find((event) => event.event === 'battery_storage_released'))
-      .toMatchObject({ deviceId: BATTERY, reason: 'meter_silent' });
+    const after = writesTo(home.put, BATTERY).slice(before);
+    expect(after).toEqual([['target_power', 0]]);
+    expect(home.battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
+    expect(home.events.some((event) => event.event === 'battery_storage_released')).toBe(false);
   });
 
   it('keeps the battery under PELS control at idle once the peak passes', async () => {

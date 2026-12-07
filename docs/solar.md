@@ -200,13 +200,13 @@ If panels belong to both Main and another meter area, the aggregate solar foreca
   <figcaption>The battery's device page.</figcaption>
 </figure>
 
-- **Managed by PELS** is the battery's main switch. Off, PELS hands the battery back and leaves it alone.
-- **Let PELS control this battery** is on by default for a battery PELS can drive. Off, PELS never takes the battery over: no charge cap, no call on it for your limit, and no steering of its charge for your solar. Its own app stays in charge, PELS still counts its power and charge level, and its card reads `PELS control is off: its own app is in charge`. The **Enable power-limit control for device** and **Disable power-limit control for device** Flow cards work on batteries too.
+- **Managed by PELS** is the battery's main switch. Off, PELS stops commanding the battery and leaves it alone. The battery keeps its last setting until you set its mode in its own app.
+- **Let PELS control this battery** is on by default for a battery PELS can drive. Off, PELS never takes the battery over: no charge cap, no call on it for your limit, and no steering of its charge for your solar. PELS still counts its power and charge level, and its card reads `PELS control is off: set its mode in its own app`: the battery keeps its last setting until you do. The **Enable power-limit control for device** and **Disable power-limit control for device** Flow cards work on batteries too.
 - **Priority** shows the battery's place in the current mode, and **Reorder** moves it.
 
 If you change the battery's mode in its own app while PELS holds it, PELS takes that as your decision: it turns **Managed by PELS** off for that battery, says so on its device page and in the device list, and leaves it alone until you turn it on again.
 
-PELS also hands the battery back at once if your meter stops reporting or the battery stops responding, and after a restart PELS resumes control for eligible batteries once meter readings return. If the meter stays silent, it hands the battery back. If you uninstall PELS while it holds the battery, switch the battery's mode back in its own app. A battery in a [meter area](/meter-areas) keeps its own mode, and Simulation mode leaves every battery in its own mode too.
+PELS also stops commanding a battery that stops responding. A battery that moves the wrong way gets 0 W first. If your meter stops reporting while a limit is on, PELS sets the battery to 0 W and sends nothing more until readings return; with no limit on, it leaves the battery as it is. After a restart PELS resumes control for eligible batteries once meter readings return. If you uninstall PELS while it holds the battery, set the battery's mode in its own app. A battery in a [meter area](/meter-areas) is never commanded, and Simulation mode stops PELS commanding batteries too.
 
 ## Export pricing
 

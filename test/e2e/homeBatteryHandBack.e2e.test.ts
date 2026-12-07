@@ -1,4 +1,4 @@
-// SDK-boundary e2e for home-battery hand-back. Nothing internal is mocked: a
+// SDK-boundary e2e for how PELS stops driving a home battery. Nothing internal is mocked: a
 // claim record a previous run left enters as a persisted Homey setting, the
 // battery enters through the real device API, the opt-out as the owner's
 // settings write, and what is asserted is what PELS writes back through the
@@ -18,10 +18,10 @@ import {
 
 const BATTERY = 'home-battery';
 const CLAIM_KEY = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}${BATTERY}`;
-/** Past the boot adoption deadline, s: a restored claim the plan never adopts is handed back then. */
+/** Past the boot adoption deadline, s: a restored claim the plan never adopts is dropped then. */
 const ADOPTION_DEADLINE_S = 11 * 60;
 
-type LoggedEvent = { event?: string; deviceId?: string; reason?: string; failure?: string };
+type LoggedEvent = { event?: string; deviceId?: string; reason?: string };
 
 const batteryWrites = (put: { mock: { calls: unknown[][] } }): Array<[string, unknown]> => put.mock.calls
   .filter(([path]) => typeof path === 'string' && path.startsWith(`manager/devices/device/${BATTERY}/capability/`))
@@ -71,7 +71,7 @@ const startApp = async (): Promise<{ put: ReturnType<typeof vi.spyOn>; events: L
   return { put, events };
 };
 
-describe('home battery hand-back (SDK-boundary e2e)', () => {
+describe('home battery stop (SDK-boundary e2e)', () => {
   beforeEach(() => {
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'clearImmediate', 'performance'],
@@ -86,42 +86,39 @@ describe('home battery hand-back (SDK-boundary e2e)', () => {
     vi.useRealTimers();
   });
 
-  it('holds a claim left by a crashed run for adoption, and hands it back once the meter stays silent past the deadline', async () => {
+  it('holds a claim left by a crashed run for adoption, and stops driving it without a write once the meter stays silent past the deadline', async () => {
     const battery = buildSetpointBatteryDevice({ id: BATTERY, claimValue: 'homey', targetPowerW: -2000 });
     setMockDrivers({ batteries: new MockDriver('batteries', [battery]) });
     seedSettings();
 
     const { put, events } = await startApp();
     await vi.advanceTimersByTimeAsync(9 * 60_000);
-    expect(batteryWrites(put)).toEqual([]);
     expect(mockHomeyInstance.settings.get(CLAIM_KEY)).not.toBeNull();
 
     await advanceUntil(() => mockHomeyInstance.settings.get(CLAIM_KEY) === null, ADOPTION_DEADLINE_S);
 
-    expect(batteryWrites(put)).toEqual([['target_power', 0], ['target_power_mode', 'anti_feed']]);
-    expect(battery.getActualCapabilityValue('target_power_mode')).toBe('anti_feed');
-    expect(events.find((event) => event.event === 'battery_control_released'))
+    expect(batteryWrites(put)).toEqual([]);
+    expect(battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
+    expect(events.find((event) => event.event === 'battery_control_stopped'))
       .toMatchObject({ deviceId: BATTERY, reason: 'boot_recovery' });
   });
 
-  it('hands back a claimed battery the owner opts out of control', async () => {
+  it('stops driving a claimed battery the owner opts out of control, without a write', async () => {
     const battery = buildSetpointBatteryDevice({ id: BATTERY, claimValue: 'homey', targetPowerW: -2000 });
-    // The boot hand-back fails: the battery refuses the zero setpoint.
-    battery.configureCapabilityBehavior('target_power', { onApiWrite: { accept: false } });
     setMockDrivers({ batteries: new MockDriver('batteries', [battery]) });
     seedSettings();
 
     const { put, events } = await startApp();
-    await advanceUntil(() => events.some((event) => event.event === 'battery_control_release_failed'), ADOPTION_DEADLINE_S);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(mockHomeyInstance.settings.get(CLAIM_KEY)).not.toBeNull();
+    const before = batteryWrites(put).length;
 
-    // The battery answers again, and the owner turns PELS's control of it off.
-    battery.clearCapabilityBehavior('target_power');
     mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: false });
     await drainUntil(() => mockHomeyInstance.settings.get(CLAIM_KEY) === null);
 
-    expect(batteryWrites(put).slice(-2)).toEqual([['target_power', 0], ['target_power_mode', 'anti_feed']]);
-    expect(events.find((event) => event.event === 'battery_control_released'))
+    expect(batteryWrites(put).slice(before)).toEqual([]);
+    expect(battery.getActualCapabilityValue('target_power_mode')).toBe('homey');
+    expect(events.find((event) => event.event === 'battery_control_stopped'))
       .toMatchObject({ deviceId: BATTERY, reason: 'opted_out' });
   });
 });

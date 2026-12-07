@@ -1269,7 +1269,7 @@ keeps the word for what PELS holds it to do.
 | Reason in its own mode (a battery PELS can drive) | `Waiting for PELS to take control` |
 | Reason while a battery PELS can drive left a setpoint unanswered, through the back-off and the re-probe, until it answers one (any hold but Power-limit control off, whose own line stays) | `Did not follow PELS's request: trying again later` |
 | The same, while its app reports running a mode of its own (a Sigenergy plant in its own EMS) | `Did not follow PELS's request: its app runs AI mode` (the mode as its app names it) |
-| Reason in its own mode, control switch off (PELS never takes it over: no charge cap, no discharge, no surplus claim) | `PELS control is off: its own app is in charge` |
+| Reason in its own mode, control switch off (PELS never takes it over: no charge cap, no discharge, no surplus claim) | `PELS control is off: set its mode in its own app` |
 | Reason in its own mode, its app rejected PELS's claim (a Sessy on its cloud login), for 6 h, or until PELS restarts or its controls change | `PELS can only watch it: its app does not accept control` |
 | Reason in its own mode, a battery PELS cannot claim (no usable signed power setpoint, or no Homey/API mode to switch to) | `PELS can only watch it: its app does not give Homey control` |
 | Reason in its own mode, a battery PELS drives through its app's Flow actions whose app lists its readings and fills none | `PELS can only watch it: its app reports no readings from the battery` |

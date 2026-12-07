@@ -128,6 +128,8 @@ export const resolveSetpointHold = (
   nowMs: number,
 ): SetpointHold => {
   const { setpointW } = decision;
+  // No later plan repeats it: a hold would drop it.
+  if (decision.failClosed) return SEND;
   const writeHold = resolveWriteHold(inForce, pacing, nowMs);
   if (writeHold) return writeHold;
   const scheduled = inForce.scheduled || decision.scheduleAuthority !== undefined;

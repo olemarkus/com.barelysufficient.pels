@@ -63,7 +63,7 @@ export function HomeyApiKeySetup(props: HomeyApiKeySetupProps) {
     </div>
     {access.configured && confirmRemoval && <div class="pels-notice-warning" role="group" aria-label="Remove API key">
       <p>Removing this key stops PELS from controlling the batteries, cars and chargers that use it.
-        PELS first tries to hand batteries back to their app.</p>
+        Batteries keep their last setting: set their mode in their own app.</p>
       <div class="form__actions">
         <MdOutlinedButton disabled={busy} onClick={() => setConfirmRemoval(false)}>Cancel</MdOutlinedButton>
         <MdFilledButton disabled={busy} onClick={async () => {

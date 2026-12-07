@@ -1,4 +1,4 @@
-// Claim and hand-back through the battery owner, actuator and transport.
+// Claim, stop and price-only hand-back through the battery owner, actuator and transport.
 // The SDK seam is simulated and specs send capability reports explicitly.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Homey from 'homey';
@@ -85,7 +85,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
   return { device, owner, settings, writes, command, transport, put, sdkPut };
 };
 
-describe('home battery claim and hand-back through the real transport', () => {
+describe('home battery claim, stop and hand-back through the real transport', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(Date.now() + 60_000);
@@ -98,7 +98,7 @@ describe('home battery claim and hand-back through the real transport', () => {
     vi.useRealTimers();
   });
 
-  it('finishes an in-flight claim before handing back an opted-out battery', async () => {
+  it('finishes an in-flight claim, then stops commanding an opted-out battery without a write', async () => {
     const { device, owner, settings, writes, command, put, sdkPut } = await setup();
     let finish!: () => void;
     put.mockImplementationOnce(async (path, body) => {
@@ -111,15 +111,12 @@ describe('home battery claim and hand-back through the real transport', () => {
     finish();
     await pending;
     await vi.advanceTimersByTimeAsync(0);
-    expect(writes()).toEqual([
-      ['target_power_mode', 'homey'], ['target_power', 1500],
-      ['target_power', 0], ['target_power_mode', 'anti_feed'],
-    ]);
-    expect(device.getActualCapabilityValue('target_power_mode')).toBe('anti_feed');
+    expect(writes()).toEqual([['target_power_mode', 'homey'], ['target_power', 1500]]);
+    expect(device.getActualCapabilityValue('target_power_mode')).toBe('homey');
     expect(settings.get(CLAIM_KEY)).toBeNull();
   });
 
-  it('hands back an opted-out battery whose claim echo never arrived: setpoint 0, then the pre-claim value', async () => {
+  it('stops commanding a battery opted out through the Managed map: it keeps its last setpoint', async () => {
     const { device, owner, settings, writes, command } = await setup();
 
     await command(1500);
@@ -128,47 +125,22 @@ describe('home battery claim and hand-back through the real transport', () => {
     owner.applyControlSettings();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(writes()).toEqual([
-      ['target_power_mode', 'homey'], ['target_power', 1500],
-      ['target_power', 0], ['target_power_mode', 'anti_feed'],
-    ]);
-    expect(device.getActualCapabilityValue('target_power_mode')).toBe('anti_feed');
+    expect(writes()).toEqual([['target_power_mode', 'homey'], ['target_power', 1500]]);
+    expect(device.getActualCapabilityValue('target_power')).toBe(1500);
     expect(settings.get(CLAIM_KEY)).toBeNull();
-  });
-
-  it('hands back a claimed battery the owner opts out, after a failed first attempt is retried', async () => {
-    const { device, owner, settings, writes, command } = await setup();
-    await command(-800);
-
-    device.configureCapabilityBehavior('target_power', { onApiWrite: { accept: false } });
-    settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: false });
-    owner.applyControlSettings();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(settings.get(CLAIM_KEY)).not.toBeNull();
     expect(owner.admitClaim(BATTERY)).toEqual({ status: 'refused', reason: 'control_disabled' });
-
-    device.clearCapabilityBehavior('target_power');
-    vi.setSystemTime(Date.now() + 60_000);
-    owner.onSnapshotCommitted({ entries: [] });
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(writes().slice(-2)).toEqual([['target_power', 0], ['target_power_mode', 'anti_feed']]);
-    expect(settings.get(CLAIM_KEY)).toBeNull();
   });
 
-  it('keeps a battery turned Managed off on the realtime feed while its hand-back is pending', async () => {
-    const { device, owner, settings, command, transport } = await setup();
+  it('keeps reading a battery turned Managed off on the realtime feed', async () => {
+    const { owner, settings, command, transport } = await setup();
     await command(-800);
 
-    device.configureCapabilityBehavior('target_power', { onApiWrite: { accept: false } });
     settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: false });
     owner.applyControlSettings();
     await vi.advanceTimersByTimeAsync(0);
     expect(owner.isManaged(BATTERY)).toBe(false);
-    expect(settings.get(CLAIM_KEY)).not.toBeNull();
 
-    // The owner changes the mode in the battery's own app: the snapshot must
-    // see it, or the pending hand-back would act on a claim long gone.
+    // The owner changes the mode in the battery's own app: the snapshot still sees it.
     await emitCapability(BATTERY, 'target_power_mode', 'manual');
     expect(transport.getSnapshotByDeviceId(BATTERY)?.batteryClaim?.value).toBe('manual');
   });
@@ -282,9 +254,9 @@ describe('home battery claim and hand-back through the real transport', () => {
     expect(active.settings.get(CLAIM_KEY)).toBeNull();
   });
 
-  it('hands a Zinvolt back after its accepted claim is followed by a failed setpoint and an Inactive report', async () => {
+  it('stops commanding a Zinvolt without a write when its first setpoint after an accepted claim fails', async () => {
     const device = buildZinvoltBatteryDevice({ id: BATTERY, mode: 'SELF_USE' });
-    const { owner, transport, settings, writes, command, put, sdkPut } = await setup(device);
+    const { owner, settings, writes, command, put, sdkPut } = await setup(device);
     const failedSetpoint = new HomeyRequestTimeoutError('PUT', 'target_power');
     put.mockImplementation(async (path, body) => {
       const value = (body as { value?: unknown } | undefined)?.value;
@@ -293,25 +265,17 @@ describe('home battery claim and hand-back through the real transport', () => {
         await emitCapability(BATTERY, 'target_power_mode', 'INACTIVE');
         throw failedSetpoint;
       }
-      if (path.endsWith('/target_power') && value === 0) {
-        expect(settings.get(CLAIM_KEY)).toMatchObject({ previousValue: 'SELF_USE', releasePending: true });
-        expect(transport.getSnapshotByDeviceId(BATTERY)?.batteryClaim?.value).toBe('INACTIVE');
-      }
       return sdkPut(path, body);
     });
     await expect(command(-800)).rejects.toBe(failedSetpoint);
     await vi.advanceTimersByTimeAsync(0);
-    expect(writes()).toEqual([
-      ['target_power_mode', 'homey'], ['target_power', -800],
-      ['target_power', 0], ['target_power_mode', 'SELF_USE'],
-    ]);
+    expect(writes()).toEqual([['target_power_mode', 'homey'], ['target_power', -800]]);
+    expect(settings.get(CLAIM_KEY)).toBeNull();
 
     vi.setSystemTime(Date.now() + CONTROL_COMMAND_CONFIRMATION_MS);
     owner.onSnapshotCommitted({ entries: [] });
     expect(owner.isManaged(BATTERY)).toBe(true);
     expect(owner.wasTakenOver(BATTERY)).toBe(false);
-    expect(device.getActualCapabilityValue('target_power_mode')).toBe('SELF_USE');
-    expect(settings.get(CLAIM_KEY)).toBeNull();
   });
 
   it('holds a Zinvolt at 0 W without its app reading Inactive, and still reads an owner\'s Inactive as a takeover', async () => {

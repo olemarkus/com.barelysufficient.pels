@@ -26,6 +26,20 @@ A `capability` binding states:
 - **zeroSetpointW**: what PELS writes for a 0 W setpoint, `0` unless the app
   reads an exact 0 as one of its own modes. A hand-back always writes an exact 0.
 
+## When PELS stops driving a battery
+
+PELS stops commanding a battery it may no longer drive and drops its claim
+record (`lib/battery/batteryStop.ts`). It writes nothing when the owner turns
+Managed or **Let PELS control this battery** off, when the Homey API key is
+removed, in capacity simulation, for a battery that does not answer, one whose
+reading is gone or one that left the plan, and for a claim a restart cannot
+adopt. A battery that moved the wrong way gets one 0 W first. On a silent
+meter with a limit on, the fail-closed pass sets each battery PELS can read to
+0 W once; with no limit on, it leaves them as they are. Only a meterless
+price-only home still returns the battery to its own mode (the hand-back
+below) between schedule commands. Most bindings keep the last command once
+PELS stops sending; expiring app-action commands lapse.
+
 An `app_actions` binding is for a battery whose Homey app offers control only
 through its own Flow action cards. PELS runs those cards with the owner's
 Homey API key (see "App-action bindings" below). It states:
@@ -206,13 +220,10 @@ remove once the key is saved (`batteryUsesHomeyApiKey` on the device list).
   The inventory is read when a full device read shows such a battery, again
   after an hour, and a minute after a failed read, a failed run, or a read
   that lacked one of a bound battery's cards.
-- **Removing the key.** The settings UI's Remove key first hands back every
-  battery PELS holds through its app's actions, on the key that is still
-  saved, and claims none of them meanwhile
-  (`BatteryControlOwner.handBackBeforeHomeyApiKeyRemoval`). If one whose
-  hand-back could run is still held, the key is kept and the page says so: a
-  battery whose app holds a command until the next would otherwise run PELS's
-  last command on with nothing left to hand it back.
+- **Removing the key.** The settings UI's Remove key stops PELS driving every
+  battery that runs on the key, without a write, and then removes it
+  (`BatteryControlOwner.handBackBeforeHomeyApiKeyRemoval`). Such a battery
+  keeps PELS's last command until the owner sets its mode in its own app.
 - **No claim to observe.** The app reports nothing PELS could read as a claim.
   The battery control owner treats PELS's own claim record
   (`{ handBack: 'app_actions', target, claimedAtMs }`) as the claim: written before the

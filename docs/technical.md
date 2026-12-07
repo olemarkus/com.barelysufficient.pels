@@ -227,12 +227,12 @@ daily budget pace binds, the battery's turn can reduce charging down to idle.
 Scheduled discharge follows the continuous battery plan.
 
 - **Credit while the battery settles.** A battery needs a moment to follow a new setpoint. For up to **30 seconds** after PELS caps a charge or raises a discharge, the relief it asked for counts as already delivered, so PELS does not limit extra devices for power that is on its way.
-- **No credit for a battery that does not follow.** Once those 30 seconds pass, a limit the battery has not followed counts for nothing: PELS stops asking it for more and limits the next devices as it would without a battery. A battery that keeps ignoring PELS is handed back. An empty battery delivers nothing, so PELS moves on in the same way.
+- **No credit for a battery that does not follow.** Once those 30 seconds pass, a limit the battery has not followed counts for nothing: PELS stops asking it for more and limits the next devices as it would without a battery. PELS stops commanding a battery that keeps ignoring it and tries again later. An empty battery delivers nothing, so PELS moves on in the same way.
 - **Resuming after a limit.** The battery resumes in priority order under the normal cooldown, meter-settling and available-power checks. It steps its discharge down first, and the power it is still supplying stays reserved. PELS then resumes managed battery operation.
-- **Restart record.** Before first switching a battery to its Homey or API mode, PELS saves the previous mode. After a restart, PELS can reuse a compatible recorded claim when meter readings resume. The record also lets PELS restore the previous mode when control is turned off or safe operation is no longer possible.
-- **Let PELS control this battery** (a load's **Power-limit control**). On by default. Off, PELS never takes the battery over: it is no limiting candidate and no surplus consumer, any hold PELS has on it is handed back at once, and its charge counts as household load. Its discharge still stays out of the solar surplus, and while **Managed by PELS** is on PELS still reads it and shows it on the Overview. The **Enable/Disable power-limit control for device** Flow cards set it like any device's.
+- **Restart record.** PELS records which batteries it drives. After a restart, PELS can reuse a compatible recorded claim when meter readings resume. 
+- **Let PELS control this battery** (a load's **Power-limit control**). On by default. Off, PELS never takes the battery over: it is no limiting candidate and no surplus consumer, PELS stops commanding it at once, and its charge counts as household load. Its discharge still stays out of the solar surplus, and while **Managed by PELS** is on PELS still reads it and shows it on the Overview. The **Enable/Disable power-limit control for device** Flow cards set it like any device's.
 
-Grid charging counts toward the peak demand target and the daily budget like any load. On a meter outage the one-time fail-closed pass hands the battery back instead of raising its discharge, and Simulation mode hands it back too.
+Grid charging counts toward the peak demand target and the daily budget like any load. On a meter outage with a limit on, the one-time fail-closed pass sets the battery to 0 W instead of raising its discharge. Simulation mode stops PELS commanding batteries.
 
 ---
 
