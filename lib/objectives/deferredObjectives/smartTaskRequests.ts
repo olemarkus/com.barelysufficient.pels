@@ -16,9 +16,9 @@ import type {
 import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
 import type { ObjectiveDeviceSource } from '../types';
 import { gateCandidateExtraPermissions } from './limitGrantGate';
-import { hasOpenDeferredObjective, readDeferredObjectiveRoster, readObjectiveForDeviceState } from './objectiveStore';
+import { hasOpenDeferredObjective, readDeferredObjectiveRoster } from './objectiveStore';
 import {
-  clearObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
+  cancelUserObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
   type CreateObjectiveWriteOutcome, type DeferredObjectiveDeviceWriteDeps, type ObjectiveWriteOutcome,
 } from './objectiveWrite';
 import { buildUnavailableDeferredObjectivePlanEstimate, previewDeferredObjectivePlan } from './planPreview';
@@ -215,13 +215,11 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     if (!this.source.getPlanHistoryRecorder() || !this.source.getActivePlanRecorder()) {
       return { ok: false, reason: 'unavailable' };
     }
-    const read = readObjectiveForDeviceState(this.source.store, deviceId);
-    if (read.state === 'none' || (read.state === 'present' && read.entry.preparation)) {
-      return { ok: false, reason: 'task_not_found' };
-    }
-    clearObjectiveForDevice(this.source.openWrite(this.source.getNow().getTime()), {
+    const result = cancelUserObjectiveForDevice(this.source.openWrite(this.source.getNow().getTime()), {
       deviceId, deviceName: this.source.getDeviceConfiguration().get(deviceId)?.name ?? null,
     });
+    if (result === 'unavailable') return { ok: false, reason: 'unavailable' };
+    if (result === 'not_found') return { ok: false, reason: 'task_not_found' };
     this.source.status.forgetDevice(deviceId);
     this.source.hoursRemaining.forgetDevice(deviceId);
     return { ok: true };

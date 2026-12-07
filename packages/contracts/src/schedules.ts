@@ -42,6 +42,7 @@ export type ModePreparationPlanDevice = {
   name: string;
   fromC: number;
   targetC: number;
+  atRisk?: true;
 } & (
   | { state: 'estimated'; startAtMs: number }
   | { state: 'awaiting_booking' | 'waiting_to_start' | 'preparing' | 'smart_task'

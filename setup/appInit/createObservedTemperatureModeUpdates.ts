@@ -8,7 +8,7 @@ import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
 import type { AppServiceWiringDeps } from '../appServiceWiring';
 import type { MainHomeScope } from '../homeRuntime/homeScope';
 import { bindPreparedTemperatureAuthorization } from './modePreparationRuntime';
-export { bindPreparationTakeover } from './modePreparationRuntime';
+export { bindPreparationObjectiveWrites } from './modePreparationRuntime';
 
 export function createObservedTemperatureModeUpdates(
   ctx: AppContext,

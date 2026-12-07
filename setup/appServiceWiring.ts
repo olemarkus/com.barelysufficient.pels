@@ -1,5 +1,5 @@
 import {
-  bindMainObservedTemperatureModeUpdates, bindPreparationTakeover, type createObservedTemperatureModeUpdates,
+  bindMainObservedTemperatureModeUpdates, bindPreparationObjectiveWrites, type createObservedTemperatureModeUpdates,
 } from './appInit/createObservedTemperatureModeUpdates';
 import type { bindTemperatureSetpoints } from './appInit/temperatureSetpointsSeam';
 import type { ControlContestRecording } from '../lib/ports/controlContest';
@@ -208,7 +208,7 @@ export class AppServiceWiring {
     );
   }
 
-  readonly recordPreparationTakeover = bindPreparationTakeover(() => this.deps.handles);
+  readonly preparationObjectiveWrites = bindPreparationObjectiveWrites(() => this.deps.handles);
 
   /** `reports`: the app's problem-report service, which also sends the reports the owner turned on. */
   async runInit(reports: Pick<SupportReportService, 'sendDaily' | 'sendOnEvent'>): Promise<void> {

@@ -232,12 +232,8 @@ function registerClearDeadlineCard(deps: FlowCardDeps): void {
     const deviceId = getDeviceIdFromFlowArg(payload?.device);
     if (!deviceId) throw new Error('Device must be provided.');
     const entry = deps.getDeferredObjectiveSettings().objectivesByDeviceId[deviceId];
-    if (entry?.preparation) return true;
-    const deviceName = entry ? await resolveDeviceName(deps, deviceId) : null;
-    if (entry && deps.getDeferredObjectiveSettings().objectivesByDeviceId[deviceId]?.preparation) return true;
-    // Device-scoped op unsets this device's own settings key plus runs the
-    // shared notify/flush chokepoint. A per-key unset cannot drop a
-    // sibling task, so there is no refusal branch.
+    const deviceName = isUserObjective(entry) ? await resolveDeviceName(deps, deviceId) : null;
+    // Resolve visibility in the write owner after the device-name lookup.
     deps.clearDeferredObjectiveForDevice({ deviceId, deviceName });
     // Flow-card-only side effects of forgetting a task: drop the live status bus
     // / hours-tracker memory so lifecycle-only surfaces do not keep stale state.

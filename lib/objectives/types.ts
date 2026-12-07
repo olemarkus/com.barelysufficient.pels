@@ -195,12 +195,16 @@ export function withPermittedChargingEnvelopes<T extends ObjectiveDeviceSource>(
  * in `.dependency-cruiser.cjs`). Both key on the presence of the producer-resolved
  * `currentDrawKw`, so they cannot disagree.
  */
+export const isMeteredObjectiveDevice = <T extends ObjectiveDeviceSource>(
+  device: T,
+): device is T & Pick<ObjectiveDeviceInput, 'currentDrawKw'> => (
+  'currentDrawKw' in device && typeof device.currentDrawKw === 'number'
+);
+
 export const selectObjectiveDevices = <T extends ObjectiveDeviceSource>(
   devices: readonly T[],
 ): Array<T & Pick<ObjectiveDeviceInput, 'currentDrawKw'>> => (
-  devices.filter((device): device is T & Pick<ObjectiveDeviceInput, 'currentDrawKw'> => (
-    'currentDrawKw' in device && typeof device.currentDrawKw === 'number'
-  ))
+  devices.filter(isMeteredObjectiveDevice<T>)
 );
 
 /** Resolve the device's task capabilities from metering, control and planning input. */

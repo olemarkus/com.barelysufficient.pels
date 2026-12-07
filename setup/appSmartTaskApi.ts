@@ -14,7 +14,7 @@ export type AppSmartTaskApi = SmartTaskRequests<PlanInputSnapshotDevice>;
 export const createAppSmartTaskApi = (
   ctx: AppContext,
   evaluation: TaskEvaluationSource,
-  recordTakeover?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
+  preparationWrites?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ): AppSmartTaskApi => (
   new SmartTaskRequests<PlanInputSnapshotDevice>({
     findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
@@ -26,7 +26,7 @@ export const createAppSmartTaskApi = (
     getNow: () => ctx.getNow(),
     getActivePlanRecorder: () => ctx.deferredObjectiveActivePlanRecorder,
     getPlanHistoryRecorder: () => ctx.deferredObjectivePlanHistoryRecorder,
-    openWrite: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs, recordTakeover),
+    openWrite: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs, preparationWrites),
     getDeviceConfiguration: () => ctx.deviceConfiguration,
     status: ctx.deferredObjectiveStatusBus,
     hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,

@@ -270,6 +270,7 @@ const buildDeps = (overrides: {
   isDeviceInMainHome?: (deviceId: string) => boolean;
   hasMainHomeSmartTaskAuthority?: (deviceId: string) => boolean;
   resolveDeviceHomeScope?: (deviceId: string) => SmartTaskHomeScope;
+  clearPreparationDisplacedUser?: Parameters<typeof clearUserObjectiveForDevice>[0]['clearPreparationDisplacedUser'];
   recorders?: MockRecorders;
   structuredError?: ReturnType<typeof vi.fn>;
 }): { deps: FlowCardDeps; mock: ReturnType<typeof createMockHomey>; recorders: MockRecorders } => {
@@ -286,6 +287,7 @@ const buildDeps = (overrides: {
     readCurrentTaskEvaluation: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => (
       inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective))
     ),
+    clearPreparationDisplacedUser: overrides.clearPreparationDisplacedUser,
     ...(overrides.resolveDeviceHomeScope
       ? { resolveDeviceHomeScope: overrides.resolveDeviceHomeScope }
       : {}),
@@ -425,9 +427,22 @@ describe('deadline objective flow cards', () => {
     expect(readObjective(mock.settings, 'meter-1')).toBeUndefined();
   });
 
-  it('clear_deadline keeps a listed key whose task identity cannot be read', async () => {
+  it('clear_deadline removes a listed unreadable key when no preparation owns it', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
+      clearPreparationDisplacedUser: () => 'none',
+    });
+    const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
+    mock.settings.set(key, undefined);
+    registerDeadlineObjectiveCards(deps);
+    await expect(mock.actions.get('clear_deadline')!.run!({ device: 'heater-1' })).resolves.toBe(true);
+    expect(mock.settings.has(key)).toBe(false);
+  });
+
+  it('clear_deadline keeps a listed unreadable key when preparation may own it', async () => {
+    const { deps, mock } = buildDeps({
+      snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
+      clearPreparationDisplacedUser: () => 'unavailable',
     });
     mock.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`, undefined);
     registerDeadlineObjectiveCards(deps);

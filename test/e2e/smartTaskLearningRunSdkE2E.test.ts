@@ -72,6 +72,7 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
     seedSettings();
     const settings = mockHomeyInstance.settings;
     if (source === 'mode preparation') {
+      vi.setSystemTime(DAY_MS + 15 * HOUR_MS - 5 * 60_000);
       settings.unset(`deferred_objective.${THERMOSTAT_ID}`);
       settings.set(OPERATING_MODE_SETTING, 'Night');
       settings.set('temperature_control_modes', { [THERMOSTAT_ID]: 'update_mode' });
@@ -107,8 +108,13 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
       await drainPending();
     }
 
-    expect(writes).toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(TASK_TARGET_C));
     if (source === 'mode preparation') {
+      expect(settings.get(`deferred_objective.${THERMOSTAT_ID}`)).toBeFalsy();
+      expect(writes).not.toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(TASK_TARGET_C));
+      for (let minute = 0; minute < 5; minute += 1) {
+        await vi.advanceTimersByTimeAsync(60_000);
+        await drainPending();
+      }
       expect(settings.get(`deferred_objective.${THERMOSTAT_ID}`)).toMatchObject({
         preparation: { scheduleId: 'afternoon', mode: 'Home' },
       });
@@ -117,5 +123,6 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
         Night: { [THERMOSTAT_ID]: MODE_TARGET_C }, Home: { [THERMOSTAT_ID]: TASK_TARGET_C },
       });
     }
+    expect(writes).toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(TASK_TARGET_C));
   });
 });

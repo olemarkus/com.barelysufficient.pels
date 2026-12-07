@@ -1,33 +1,39 @@
 import type {
-  DeferredObjectivePreparationOrigin, DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
+  DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { isSmartTaskOpen } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { getLogger } from '../../logging/logger';
 import {
   MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink, type ModePreparationChainRead,
-  type ModePreparationDevicePlan, type ModePreparationOccurrence, type ModePreparationOccurrenceState,
-  type ModePreparationPreviewParticipant, type ModePreparationReadinessTarget,
+  type ModePreparationDevicePlan, type ModePreparationLeg, type ModePreparationOccurrence,
+  type ModePreparationOccurrenceState, type ModePreparationPreviewParticipant, type ModePreparationReadinessTarget,
 } from '../../ports/modePreparation';
 import { sameJson } from '../../store/jsonRowTable';
 import { normalizeError } from '../../utils/errorUtils';
 import { samePreparationOrigin } from './activePlanSignature';
 import type {
-  ModePreparationChainState, ModePreparationLifecycleStore, ModePreparationParticipant,
+  ModePreparationChainState, ModePreparationLifecycleStore, ModePreparationParticipant, ModePreparationRecoveredTask,
 } from './modePreparationLifecycleStore';
-import { isUserObjective, readDeferredObjectiveRoster, readObjectiveForDeviceState } from './objectiveStore';
-import { reconcilePreparationObjective, type DeferredObjectiveDeviceWriteDeps } from './objectiveWrite';
+import {
+  isUserObjective, readDeferredObjectiveRoster, readObjectiveForDeviceState, type ObjectiveForDeviceRead,
+} from './objectiveStore';
+import {
+  reconcilePreparationObjective, type DeferredObjectiveDeviceWriteDeps, type PreparedObjectiveTakeover,
+} from './objectiveWrite';
 
 export type ModePreparationLifecycleDeps = {
   store: ModePreparationLifecycleStore;
   readChain: () => ModePreparationChainRead;
   readOccurrence: (link: ModePreparationChainLink) => ModePreparationOccurrenceState;
   plan: (
-    links: readonly ModePreparationChainLink[], nowMs: number,
+    links: readonly ModePreparationChainLink[], nowMs: number, acceptedLegs?: ReadonlyMap<string, ModePreparationLeg>,
   ) => readonly ModePreparationDevicePlan[] | 'unavailable';
   objectiveWrites: (nowMs: number) => DeferredObjectiveDeviceWriteDeps;
 };
 
 const logger = getLogger('deferred_objectives');
+
+type ArchivedParticipant = Pick<ModePreparationParticipant, 'deviceId' | 'deviceName' | 'displacedUser'>;
 
 const originOf = (link: ModePreparationChainLink): DeferredObjectivePreparationOrigin => ({
   scheduleId: link.scheduleId, occurrenceKey: link.occurrenceKey, atMs: link.atMs, mode: link.mode,
@@ -65,27 +71,52 @@ const retainAnchor = (
 export class ModePreparationLifecycle {
   private activeLinks: readonly ModePreparationChainLink[] = [];
   private failedTakeovers: { anchor: ModePreparationChainLink; devices: Set<string> } | undefined;
+  private uncertainTakeovers: { anchor: ModePreparationChainLink; devices: Set<string> } | undefined;
   private nextTakeoverPruneAtMs = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly deps: ModePreparationLifecycleDeps) {}
 
   isCurrent = (origin: DeferredObjectivePreparationOrigin): boolean => this.activeLinks.some((link) => (
-    link.occurrenceKey === origin.occurrenceKey && sameOccurrence(link, origin)
+    link.prepare && link.occurrenceKey === origin.occurrenceKey && sameOccurrence(link, origin)
   ));
 
-  recordUserTakeover = (
+  prepareUserTakeover = (
     deviceId: string, nowMs: number, previousEntry: DeferredObjectiveSettingsEntry | undefined,
-  ): DeferredObjectiveRescuePermissions | undefined => {
-    const chain = this.deps.store.read();
-    if (!chain || nowMs >= chain.endsAtMs) return undefined;
+  ): PreparedObjectiveTakeover | undefined => {
+    const read = this.deps.store.read();
+    if (read.kind !== 'accepted' || nowMs >= read.chain.endsAtMs) return undefined;
+    const { chain } = read;
     const participant = chain.participants.find((entry) => entry.deviceId === deviceId);
     if (participant === undefined) return undefined;
+    const rescue = samePreparationOrigin(previousEntry?.preparation, originOf(participant.leg.link))
+      ? participant.displacedUser?.rescue : undefined;
+    return {
+      ...(rescue ? { rescue } : {}),
+      commit: () => this.commitUserTakeover(chain, deviceId),
+      rememberUncertain: () => this.rememberUncertainTakeover(chain.anchor, deviceId),
+    };
+  };
+
+  clearDisplacedUser = (deviceId: string, slot: ObjectiveForDeviceRead): 'cleared' | 'none' | 'unavailable' => {
     try {
-      this.markTakeover(chain, deviceId);
+      const read = this.deps.store.read();
+      if (read.kind === 'damaged') return 'unavailable';
+      if (read.kind === 'empty') return 'none';
+      const { chain } = read;
+      const participant = chain.participants.find((entry) => entry.deviceId === deviceId);
+      if (!participant) return 'none';
+      if (slot.state === 'unavailable') return 'unavailable';
+      if (slot.state !== 'present' || !participant.displacedUser
+        || !samePreparationOrigin(slot.entry.preparation, originOf(participant.leg.link))) return 'none';
+      const { displacedUser: _cleared, ...retained } = participant;
+      this.deps.store.save({
+        ...chain, participants: chain.participants.map((entry) => entry === participant ? retained : entry),
+      });
+      return 'cleared';
     } catch (error) {
-      logger.error({ event: 'mode_preparation_takeover_record_failed', deviceId, err: normalizeError(error) });
+      logger.error({ event: 'mode_preparation_displaced_clear_failed', deviceId, err: normalizeError(error) });
+      return 'unavailable';
     }
-    return previousEntry?.preparation === undefined ? undefined : participant.displacedUser?.rescue;
   };
 
   readReadinessTargets(occurrence: ModePreparationOccurrence): readonly ModePreparationReadinessTarget[] {
@@ -100,10 +131,27 @@ export class ModePreparationLifecycle {
     }));
   }
 
+  readBlockedPreviewDevices(occurrence: ModePreparationOccurrence, nowMs: number): ReadonlySet<string> | 'unavailable' {
+    try {
+      const projected = this.deps.readChain();
+      const stored = this.deps.store.read();
+      if (projected === 'unavailable' || stored.kind === 'damaged') return 'unavailable';
+      if (stored.kind === 'empty' || nowMs >= stored.chain.endsAtMs) return new Set();
+      const { chain } = stored;
+      const links = projected.filter((link) => link.atMs > nowMs && link.atMs <= chain.endsAtMs - SCHEDULE_CATCH_UP_MS);
+      return retainAnchor(chain, links) && links.some((link) => link.prepare && sameOccurrence(link, occurrence))
+        ? this.takeovers(chain.anchor) : new Set();
+    } catch (error) {
+      logger.error({ event: 'mode_preparation_preview_takeovers_unavailable', err: normalizeError(error) });
+      return 'unavailable';
+    }
+  }
+
   private readAcceptedParticipants(occurrence: ModePreparationOccurrence): readonly ModePreparationParticipant[] {
     try {
-      const chain = this.deps.store.read();
-      if (!chain) return [];
+      const stored = this.deps.store.read();
+      if (stored.kind !== 'accepted') return [];
+      const { chain } = stored;
       const takeovers = this.takeovers(chain.anchor);
       const { store } = this.deps.objectiveWrites(occurrence.atMs);
       return chain.participants.filter(({ deviceId, leg }) => {
@@ -131,27 +179,78 @@ export class ModePreparationLifecycle {
     if (nowMs >= this.nextTakeoverPruneAtMs) {
       this.nextTakeoverPruneAtMs = this.deps.store.pruneTakeovers(nowMs) ?? Number.POSITIVE_INFINITY;
     }
+    const stored = this.deps.store.read();
+    if (stored.kind === 'damaged') {
+      return this.recoverDamagedChain(stored.recoverableParticipants, nowMs);
+    }
     const projected = this.deps.readChain();
     if (projected === 'unavailable') return false;
-    const previous = this.deps.store.read();
+    const previous = stored.kind === 'accepted' ? stored.chain : undefined;
     if (!previous && projected.length === 0) return false;
+    return this.reconcileSchedule(projected, previous, nowMs);
+  }
+
+  private recoverDamagedChain(
+    participants: readonly ModePreparationRecoveredTask[], nowMs: number,
+  ): boolean {
+    this.activeLinks = [];
     const writes = this.deps.objectiveWrites(nowMs);
     const roster = readDeferredObjectiveRoster(writes.store);
     if (roster.status !== 'resolved') return false;
     const objectives = roster.settings.objectivesByDeviceId;
+    const recovered = participants.filter(({ deviceId, origin }) => (
+      samePreparationOrigin(objectives[deviceId]?.preparation, origin)
+    ));
+    return this.retireChain(recovered, writes, objectives);
+  }
+
+  private reconcileSchedule(
+    projected: readonly ModePreparationChainLink[], previous: ModePreparationChainState | undefined, nowMs: number,
+  ): boolean {
+    const writes = this.deps.objectiveWrites(nowMs);
+    const roster = readDeferredObjectiveRoster(writes.store);
+    if (roster.status !== 'resolved') return false;
+    const objectives = roster.settings.objectivesByDeviceId;
+    if (previous) {
+      this.retryUserTakeovers(previous);
+      this.recordObservedTakeovers(previous, objectives);
+    }
     if (this.waitingForOccurrence(previous, objectives, nowMs)) return false;
     const upcoming = projected.filter((link) => link.atMs > nowMs).map(canonicalLink);
-    this.activeLinks = upcoming;
     if (previous && (nowMs >= previous.endsAtMs || !retainAnchor(previous, upcoming))) {
-      return this.retireChain(previous, writes, objectives);
+      this.activeLinks = [];
+      return this.retireChain(previous.participants, writes, objectives);
     }
     const chain = previous ?? this.startChain(upcoming);
-    if (!chain) return this.retireObjectives(writes, objectives);
+    if (!chain) {
+      this.activeLinks = [];
+      return this.retireObjectives(writes, objectives);
+    }
     const links = upcoming.filter((link) => link.atMs <= chain.endsAtMs - SCHEDULE_CATCH_UP_MS);
-    const plans = this.deps.plan(links, nowMs);
+    // Retain previously accepted legs on an allocation read gap, while
+    // honoring a confirmed schedule removal independently of price data.
+    this.activeLinks = this.activeLinks.filter((active) => (
+      links.some((link) => link.prepare && sameOccurrence(link, active))
+    ));
+    const acceptedLegs = previous && new Map(previous.participants.map(({ deviceId, leg }) => [deviceId, leg]));
+    const plans = this.deps.plan(links, nowMs, acceptedLegs);
     if (plans === 'unavailable') return false;
     const next = { ...chain, links };
-    return this.updateParticipants(next, previous, writes, objectives, plans);
+    const changed = this.updateParticipants(next, previous, writes, objectives, plans);
+    this.activeLinks = links;
+    return changed;
+  }
+
+  private recordObservedTakeovers(
+    chain: ModePreparationChainState, objectives: Record<string, DeferredObjectiveSettingsEntry>,
+  ): void {
+    const marked = this.takeovers(chain.anchor);
+    for (const { deviceId, displacedUser } of chain.participants) {
+      const current = objectives[deviceId];
+      if (isUserObjective(current) && !sameJson(current, displacedUser) && !marked.has(deviceId)) {
+        this.markTakeover(chain, deviceId);
+      }
+    }
   }
 
   private startChain(links: readonly ModePreparationChainLink[]): ModePreparationChainState | undefined {
@@ -244,7 +343,7 @@ export class ModePreparationLifecycle {
   private retireObjectives(
     writes: DeferredObjectiveDeviceWriteDeps,
     objectives: Record<string, DeferredObjectiveSettingsEntry>,
-    participants: readonly ModePreparationParticipant[] = [],
+    participants: readonly ArchivedParticipant[] = [],
     keep: ReadonlySet<string> = new Set(),
   ): boolean {
     let changed = false;
@@ -262,24 +361,57 @@ export class ModePreparationLifecycle {
   }
 
   private retireChain(
-    chain: ModePreparationChainState,
+    participants: readonly ArchivedParticipant[],
     writes: DeferredObjectiveDeviceWriteDeps,
     objectives: Record<string, DeferredObjectiveSettingsEntry>,
   ): boolean {
-    const changed = this.retireObjectives(writes, objectives, chain.participants);
+    const changed = this.retireObjectives(writes, objectives, participants);
     // A refused slot can be unreadable, not empty. Keep the displaced task
     // snapshot until the prep slot has actually been retired.
     const after = readDeferredObjectiveRoster(writes.store);
     if (after.status === 'resolved' && Object.values(after.settings.objectivesByDeviceId).every(
       (entry) => entry.preparation === undefined,
-    )) this.deps.store.clear();
+    )) {
+      try {
+        this.deps.store.clear();
+      } catch (error) {
+        logger.error({ event: 'mode_preparation_chain_clear_failed', err: normalizeError(error) });
+      }
+    }
     return changed;
   }
 
   private takeovers(anchor: ModePreparationChainLink): ReadonlySet<string> {
     const durable = this.deps.store.readTakeovers(anchor);
     const failed = this.failedTakeovers;
-    return failed && sameOccurrence(anchor, failed.anchor) ? new Set([...durable, ...failed.devices]) : durable;
+    const uncertain = this.uncertainTakeovers;
+    return new Set([
+      ...durable,
+      ...(failed && sameOccurrence(anchor, failed.anchor) ? failed.devices : []),
+      ...(uncertain && sameOccurrence(anchor, uncertain.anchor) ? uncertain.devices : []),
+    ]);
+  }
+
+  private commitUserTakeover(chain: ModePreparationChainState, deviceId: string): void {
+    try {
+      this.markTakeover(chain, deviceId);
+    } catch (error) {
+      logger.error({ event: 'mode_preparation_takeover_record_failed', deviceId, err: normalizeError(error) });
+    }
+  }
+
+  private rememberUncertainTakeover(anchor: ModePreparationChainLink, deviceId: string): void {
+    const prior = this.uncertainTakeovers;
+    if (prior && sameOccurrence(anchor, prior.anchor)) prior.devices.add(deviceId);
+    else this.uncertainTakeovers = { anchor, devices: new Set([deviceId]) };
+  }
+
+  /** Called with a trusted roster, before any durable participant can be retired. */
+  private retryUserTakeovers(chain: ModePreparationChainState): void {
+    this.uncertainTakeovers = undefined;
+    const failed = this.failedTakeovers;
+    if (!failed || !sameOccurrence(chain.anchor, failed.anchor)) return;
+    for (const deviceId of failed.devices) this.markTakeover(chain, deviceId);
   }
 
   private markTakeover(chain: ModePreparationChainState, deviceId: string): void {
@@ -287,7 +419,7 @@ export class ModePreparationLifecycle {
     try {
       this.deps.store.recordTakeover(chain.anchor, deviceId, chain.endsAtMs);
       this.nextTakeoverPruneAtMs = Math.min(this.nextTakeoverPruneAtMs, chain.endsAtMs);
-      failed?.devices.delete(deviceId);
+      if (failed && sameOccurrence(chain.anchor, failed.anchor)) failed.devices.delete(deviceId);
     } catch (error) {
       if (!failed || !sameOccurrence(chain.anchor, failed.anchor)) {
         this.failedTakeovers = { anchor: chain.anchor, devices: new Set([deviceId]) };

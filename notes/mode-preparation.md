@@ -30,9 +30,15 @@ The calculation assumes heat carries forward between intervals. Live observation
 can prompt a top-up. A deadline can still be at risk when there is too little time,
 power or budget.
 
+Until PELS has learned the heater's rate, it opens the preparation task two hours
+before the deadline and includes any higher target from a later milestone. The task
+learns from the resulting heating, and the full target may take longer than two hours.
+
 Only the active leg can raise the setpoint. Outside its claimed intervals the heater
 follows the current mode and its ordinary temperature policy. Preparation has no rescue
-permissions, budget exemption or extra control authority. In Main's price-only mode,
+permissions, budget exemption or extra control authority. The active leg books
+capacity at the device's regular priority. Later legs book capacity when they open.
+In Main's price-only mode,
 a heater follows price-only preparation if it already has temperature price control.
 
 Heaters without a power reading, and heaters with price optimization off, use fixed-start

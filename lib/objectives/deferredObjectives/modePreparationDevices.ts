@@ -1,30 +1,37 @@
 import type { TargetCapabilitySnapshot } from '../../../packages/contracts/src/types';
 import type {
-  DeferredObjectiveTemperatureSettingsEntry,
+  DeferredObjectiveSettingsEntry, DeferredObjectiveTemperatureSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { DeferredObjectiveActivePlansV2 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import type {
+  DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlansV2, DeferredObjectiveActivePlanStatusV1,
+} from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ModePreparationPlanDevice } from '../../../packages/contracts/src/schedules';
 import {
   getPrimaryTargetCapability, normalizeTargetCapabilityValue,
 } from '../../../packages/shared-domain/src/targetCapabilities';
 import type {
   ModePreparationChainLink, ModePreparationDevicePlan, ModePreparationLeg,
-  ModePreparationOccurrence, ModePreparationReadiness, ModePreparationReadinessTarget,
+  ModePreparationOccurrence, ModePreparationPreviewParticipant,
+  ModePreparationReadiness, ModePreparationReadinessTarget,
 } from '../../ports/modePreparation';
-import type { ObjectiveDeviceInput } from '../types';
+import type { DeviceObjectiveProfile, ObjectiveDeviceInput } from '../types';
+import { resolveObjectiveProfileSubject } from '../profileLadder';
 import { SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
 import { isSmartTaskOpen } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import type { ModePriorityOrder } from '../../../packages/shared-domain/src/settings/modePriorities';
+import { samePreparationOrigin } from './activePlanSignature';
 import { resolveModePreparationTarget } from './modePreparationPlanning';
 import { isUserObjective } from './objectiveStore';
+import { selectLearnedRate } from './profileEnergyResolution';
 import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 
 const HOUR_MS = 3_600_000;
+const UNLEARNED_LEAD_MS = 2 * HOUR_MS;
+const MATERIAL_RATE_CHANGE = 0.15;
 
-export const allowsModePreparationTemperature = (
-  operating: { mode: string } | null | undefined,
-  priceEnrolled: boolean,
-): boolean => operating !== null && (operating?.mode !== 'price_only' || priceEnrolled);
+const preparationRisk = (atRisk: boolean, planStatus?: DeferredObjectiveActivePlanStatusV1): { atRisk?: true } => (
+  atRisk || planStatus === 'at_risk' || planStatus === 'cannot_meet' ? { atRisk: true } : {}
+);
 
 export const readModePreparationReadiness = (
   targets: readonly ModePreparationReadinessTarget[],
@@ -38,25 +45,26 @@ export const readModePreparationReadiness = (
 });
 
 export const readSmartModePreparationPreview = (
-  participants: readonly (ModePreparationReadinessTarget & { deviceName: string })[],
+  participants: readonly ModePreparationPreviewParticipant[],
   occurrence: ModePreparationOccurrence,
   plans: DeferredObjectiveActivePlansV2,
   modeTargets: Readonly<Record<string, number>>,
   nowMs: number,
 ): ModePreparationPlanDevice[] => participants.flatMap<ModePreparationPlanDevice>((participant) => {
-  const { deviceId, deviceName, targetC } = participant;
+  const { deviceId, deviceName, targetC, atRisk } = participant;
   const fromC = modeTargets[deviceId];
   if (fromC === undefined) return [];
   const row = { deviceId, name: deviceName, fromC, targetC };
+  const pending = { ...row, ...preparationRisk(atRisk), state: 'awaiting_booking' as const };
   const plan = plans.plansByDeviceId[deviceId];
-  if (plan?.preparation?.scheduleId !== occurrence.scheduleId || plan.deadlineAtMs !== occurrence.atMs) {
-    return [{ ...row, state: 'awaiting_booking' }];
-  }
+  if (plan?.preparation?.scheduleId !== occurrence.scheduleId || plan.deadlineAtMs !== occurrence.atMs
+    || plan.preparation.mode !== occurrence.mode || plan.pending) return [pending];
+  const plannedRow = { ...row, ...preparationRisk(atRisk, plan.latest?.planStatus) };
   const slot = plan.latest?.hours.find((hour) => hour.endsAtMs > nowMs && hour.plannedKWh > 0);
-  if (!slot) return [{ ...row, state: 'awaiting_booking' }];
+  if (!slot) return [{ ...plannedRow, state: 'awaiting_booking' }];
   return slot.startsAtMs > nowMs
-    ? [{ ...row, state: 'estimated', startAtMs: slot.startsAtMs }]
-    : [{ ...row, state: 'preparing' }];
+    ? [{ ...plannedRow, state: 'estimated', startAtMs: slot.startsAtMs }]
+    : [{ ...plannedRow, state: 'preparing' }];
 });
 
 type ModeTemperatureTargets = Readonly<Record<string, Readonly<Record<string, number>>>>;
@@ -65,26 +73,61 @@ export type ModePreparationModeReads = {
   modeTargets(): ModeTemperatureTargets;
 };
 type TemperatureDeviceTargets = { id: string; targets: TargetCapabilitySnapshot[] };
-type Candidate = ModePreparationDevicePlan & { target: TargetCapabilitySnapshot; key: string };
-type Allocation = {
-  key: string; link: ModePreparationChainLink; targetC: number; atRisk: boolean; retryAtMs?: number;
+export type ModePreparationPlanningInput = {
+  snapshot: TaskEvaluationSnapshot;
+  devices: readonly TemperatureDeviceTargets[];
+  links: readonly ModePreparationChainLink[];
+  mode: string;
+  targets: ModeTemperatureTargets;
+  canSetTemperature(id: string): boolean;
 };
+
+type EligibleDevice = {
+  device: ObjectiveDeviceInput & { currentTemperature: number };
+  target: TargetCapabilitySnapshot;
+  fromC: number;
+  legs: readonly [ModePreparationLeg, ...ModePreparationLeg[]];
+};
+type Candidate = ModePreparationDevicePlan & {
+  target: TargetCapabilitySnapshot; key: string; currentTemperature: number; rate: number | null;
+};
+type Allocation = {
+  key: string; link: ModePreparationChainLink; targetC: number; atRisk: boolean;
+  rate: number | null; retryAtMs?: number;
+};
+
+const sameLegOccurrence = (left: ModePreparationChainLink, right: ModePreparationChainLink): boolean => (
+  left.scheduleId === right.scheduleId && left.atMs === right.atMs && left.mode === right.mode
+  && left.occurrenceKey === right.occurrenceKey
+);
+
+const reservationIdentity = (plan: DeferredObjectiveActivePlanV1): unknown => [
+  plan.deviceId, plan.deadlineAtMs, plan.liveCompletion.kind === 'satisfied',
+  plan.latest?.reservationSegments?.filter((segment) => segment.plannedKWh > 0).map((segment) => [
+    segment.startMs, segment.endMs, segment.plannedKWh, segment.plannedAdmissionPowerKw,
+  ]) ?? plan.latest?.hours.filter((hour) => hour.plannedKWh > 0).map((hour) => [
+    hour.startsAtMs, hour.endsAtMs, hour.coversFromMs, hour.plannedKWh, hour.plannedAdmissionPowerKw,
+  ]),
+];
+
+const isMaterialRateChange = (previous: number | null, current: number | null): boolean => (
+  previous === null || current === null
+    ? previous !== current : Math.abs(current - previous) / previous >= MATERIAL_RATE_CHANGE
+);
 
 function resolveMilestones(
   deviceId: string,
   target: TargetCapabilitySnapshot,
   links: readonly ModePreparationChainLink[],
-  mode: string,
+  fromC: number,
   targets: ModeTemperatureTargets,
   nowMs: number,
 ): ModePreparationLeg[] {
-  const current = targets[mode]?.[deviceId];
-  if (current === undefined) return [];
-  let lowest = normalizeTargetCapabilityValue({ target, value: current });
+  let lowest = fromC;
   const legs: ModePreparationLeg[] = [];
   for (const link of links) {
     const value = targets[link.mode]?.[deviceId];
-    if (value === undefined) return [];
+    if (value === undefined) break;
     const targetC = normalizeTargetCapabilityValue({ target, value });
     if (link.prepare && link.atMs > nowMs && targetC > lowest) {
       // eslint-disable-next-line functional/immutable-data -- The accumulator is owned by this projection.
@@ -97,56 +140,74 @@ function resolveMilestones(
 
 const supportsPreparation = (
   device: ObjectiveDeviceInput, readers: TaskEvaluationReaders,
-): boolean => device.deviceType === 'temperature' && device.thermalDirection === 'heating'
+): device is ObjectiveDeviceInput & { currentTemperature: number } => (
+  device.deviceType === 'temperature' && device.thermalDirection === 'heating'
   && device.control.managed && device.control.commandAuthority
-  && device.currentTemperature !== undefined && readers.resolveDeviceExclusion(device.id) === null;
+  && device.currentTemperature !== undefined && readers.resolveDeviceExclusion(device.id) === null
+);
+
+const originFor = ({ scheduleId, occurrenceKey, atMs, mode }: ModePreparationChainLink) => ({
+  scheduleId, occurrenceKey, atMs, mode,
+});
+
+const samePreparationLeg = (
+  entry: DeferredObjectiveSettingsEntry | undefined, link: ModePreparationChainLink,
+): entry is DeferredObjectiveTemperatureSettingsEntry => (
+  entry?.kind === 'temperature' && entry.enabled && samePreparationOrigin(entry.preparation, originFor(link))
+);
 
 const makeObjective = (leg: ModePreparationLeg): DeferredObjectiveTemperatureSettingsEntry => ({
   enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: leg.targetC,
   deadlineAtMs: leg.link.atMs,
-  preparation: {
-    scheduleId: leg.link.scheduleId, occurrenceKey: leg.link.occurrenceKey,
-    atMs: leg.link.atMs, mode: leg.link.mode,
-  },
+  preparation: originFor(leg.link),
 });
 
 /** Revisit one device per clock turn. The active plan itself remains owned by the task recorder. */
 export class ModePreparationDevicePlanner {
   private readonly allocations = new Map<string, Allocation>();
+  private readonly fittedRates = new WeakMap<DeviceObjectiveProfile, number | null>();
 
   constructor(private readonly readers: TaskEvaluationReaders) {}
 
+  /** Show eligible devices the clock has yet to enroll without requesting a quote. */
+  preview(
+    input: ModePreparationPlanningInput,
+    occurrence: ModePreparationOccurrence,
+    hidden: ReadonlySet<string>,
+  ): readonly ModePreparationPlanDevice[] {
+    if (!input.snapshot.priceOptimizationEnabled) return [];
+    return this.eligibleDevices(input).flatMap<ModePreparationPlanDevice>(({ device, fromC, legs: [first] }) => {
+      const { link, milestoneTargetC } = first;
+      if (hidden.has(device.id) || link.scheduleId !== occurrence.scheduleId
+        || link.atMs !== occurrence.atMs || link.mode !== occurrence.mode) return [];
+      return [{ deviceId: device.id, name: device.name, fromC, targetC: milestoneTargetC, state: 'awaiting_booking' }];
+    });
+  }
+
   plan(
-    snapshot: TaskEvaluationSnapshot,
-    devices: readonly TemperatureDeviceTargets[],
-    links: readonly ModePreparationChainLink[],
-    mode: string,
-    targets: ModeTemperatureTargets,
-    canSetTemperature: (id: string) => boolean,
+    input: ModePreparationPlanningInput,
     priceRevision: string | undefined,
+    acceptedLegs?: ReadonlyMap<string, ModePreparationLeg>,
   ): readonly ModePreparationDevicePlan[] {
+    const { snapshot } = input;
     if (!snapshot.priceOptimizationEnabled) return [];
     const pricesAndCapacity = this.horizonKey(snapshot, priceRevision);
     const priorities = this.readers.getPrioritiesForDevices(snapshot.devices.map(({ id }) => id));
-    const candidates = snapshot.devices.flatMap((device) => {
+    const candidates = this.eligibleDevices(input).flatMap(({ device, target, legs }) => {
       const existing = snapshot.settings.objectivesByDeviceId[device.id];
-      if ((isUserObjective(existing) && isSmartTaskOpen(existing, snapshot.nowMs))
-        || !supportsPreparation(device, this.readers) || !canSetTemperature(device.id)) return [];
-      const target = getPrimaryTargetCapability(devices.find(({ id }) => id === device.id)?.targets);
-      if (target === null) return [];
-      const legs = resolveMilestones(device.id, target, links, mode, targets, snapshot.nowMs);
-      if (legs.length === 0) return [];
-      const profile = snapshot.powerTracker.objectiveProfiles?.[device.id]?.updatedAtMs;
+      const rate = this.fittedHeatingRate(snapshot, device);
+      if (rate === null && legs[0].link.atMs - snapshot.nowMs > UNLEARNED_LEAD_MS
+        && !samePreparationLeg(existing, legs[0].link)) return [];
       const priority = priorities.getPriority(device.id);
       const higherPlans = Object.values(snapshot.activePlans.plansByDeviceId)
         .filter((plan) => priorities.getPriority(plan.deviceId) < priority)
-        .map((plan) => [plan.deviceId, plan.latest?.revision, plan.deadlineAtMs]);
+        .map(reservationIdentity);
       return [{
-        deviceId: device.id, deviceName: device.name, legs, target,
-        key: JSON.stringify([pricesAndCapacity, profile, higherPlans, legs]),
+        deviceId: device.id, deviceName: device.name, legs, target, rate, currentTemperature: device.currentTemperature,
+        key: JSON.stringify([pricesAndCapacity, priority, higherPlans, legs]),
       }];
     });
-    this.planTurn(snapshot, candidates, priorities);
+    this.planTurn(snapshot, candidates, priorities, acceptedLegs);
     const eligible = new Set(candidates.map(({ deviceId }) => deviceId));
     for (const deviceId of this.allocations.keys()) {
       if (!eligible.has(deviceId)) this.allocations.delete(deviceId);
@@ -154,47 +215,101 @@ export class ModePreparationDevicePlanner {
     return candidates.flatMap(({ deviceId, deviceName, legs }) => {
       const allocation = this.allocations.get(deviceId);
       const [first, ...remaining] = legs;
-      if (!allocation || !first || allocation.link.scheduleId !== first.link.scheduleId
-        || allocation.link.occurrenceKey !== first.link.occurrenceKey) return [];
+      if (!allocation || !first || !sameLegOccurrence(allocation.link, first.link)) return [];
+      const ceilingC = Math.max(...legs.map(({ milestoneTargetC }) => milestoneTargetC));
       return [{
         deviceId, deviceName,
         legs: [{
-          ...first, targetC: Math.max(first.targetC, allocation.targetC), atRisk: allocation.atRisk,
+          ...first, targetC: Math.min(ceilingC, Math.max(first.targetC, allocation.targetC)), atRisk: allocation.atRisk,
         }, ...remaining],
       }];
     });
   }
 
-  private planTurn(snapshot: TaskEvaluationSnapshot, candidates: readonly Candidate[], order: ModePriorityOrder): void {
+  private eligibleDevices(input: ModePreparationPlanningInput): EligibleDevice[] {
+    const { snapshot, devices, links, mode, targets, canSetTemperature } = input;
+    const byId = new Map(devices.map((device) => [device.id, device.targets]));
+    return snapshot.devices.flatMap<EligibleDevice>((device) => {
+      const existing = snapshot.settings.objectivesByDeviceId[device.id];
+      if ((isUserObjective(existing) && isSmartTaskOpen(existing, snapshot.nowMs))
+        || !supportsPreparation(device, this.readers) || !canSetTemperature(device.id)) return [];
+      const target = getPrimaryTargetCapability(byId.get(device.id));
+      const current = targets[mode]?.[device.id];
+      if (target === null || current === undefined) return [];
+      const fromC = normalizeTargetCapabilityValue({ target, value: current });
+      const [first, ...later] = resolveMilestones(device.id, target, links, fromC, targets, snapshot.nowMs);
+      return first ? [{ device, target, fromC, legs: [first, ...later] }] : [];
+    });
+  }
+
+  private fittedHeatingRate(snapshot: TaskEvaluationSnapshot, device: ObjectiveDeviceInput): number | null {
+    const profile = snapshot.powerTracker.objectiveProfiles?.[device.id];
+    if (!profile) return null;
+    const cached = this.fittedRates.get(profile);
+    if (cached !== undefined) return cached;
+    const rate = selectLearnedRate(
+      snapshot.powerTracker, resolveObjectiveProfileSubject(device), 'increasing',
+    )?.kwhPerUnit.mean ?? null;
+    this.fittedRates.set(profile, rate);
+    return rate;
+  }
+
+  private planTurn(
+    snapshot: TaskEvaluationSnapshot,
+    candidates: readonly Candidate[],
+    order: ModePriorityOrder,
+    acceptedLegs: ReadonlyMap<string, ModePreparationLeg> | undefined,
+  ): void {
     const waiting = candidates.filter((candidate) => {
       const allocation = this.allocations.get(candidate.deviceId);
-      return allocation?.key !== candidate.key || (allocation.retryAtMs ?? Infinity) <= snapshot.nowMs;
+      return !allocation || allocation.key !== candidate.key || (allocation.retryAtMs ?? Infinity) <= snapshot.nowMs
+        || isMaterialRateChange(allocation.rate, candidate.rate);
     });
     if (waiting.length === 0) return;
     let selected = waiting[0]!;
     for (const candidate of waiting.slice(1)) {
       if (order.getPriority(candidate.deviceId) < order.getPriority(selected.deviceId)) selected = candidate;
     }
-    const { deviceId, key, target, legs } = selected;
+    const { deviceId, key, target, legs, rate } = selected;
     const [first, ...later] = legs;
     if (!first) return;
     const entry = makeObjective(first);
+    const earned = this.earnedTarget(snapshot, selected, first, acceptedLegs?.get(deviceId));
     const result = resolveModePreparationTarget(snapshot, this.readers, deviceId, entry, later.map((leg) => ({
       deadlineAtMs: leg.link.atMs, targetTemperatureC: leg.milestoneTargetC,
-    })), target);
+    })), target, earned);
     if (result.kind === 'planned') {
       this.allocations.set(deviceId, {
-        key, link: first.link, targetC: result.targetTemperatureC, atRisk: result.atRisk,
+        key, link: first.link, targetC: result.targetTemperatureC, atRisk: result.atRisk, rate,
       });
       return;
     }
     const current = snapshot.settings.objectivesByDeviceId[deviceId];
-    const retained = current?.kind === 'temperature' && current.preparation?.scheduleId === first.link.scheduleId
-      && current.preparation.occurrenceKey === first.link.occurrenceKey ? current.targetTemperatureC : undefined;
+    const retained = samePreparationLeg(current, first.link) ? current.targetTemperatureC : undefined;
     this.allocations.set(deviceId, {
-      key, link: first.link, targetC: retained ?? Math.max(...legs.map((leg) => leg.targetC)), atRisk: true,
+      key, link: first.link, targetC: retained ?? first.targetC, atRisk: true, rate,
       retryAtMs: snapshot.nowMs + 2 * 60_000,
     });
+  }
+
+  private earnedTarget(
+    snapshot: TaskEvaluationSnapshot,
+    candidate: Candidate,
+    first: ModePreparationLeg,
+    accepted: ModePreparationLeg | undefined,
+  ): number | undefined {
+    const current = snapshot.settings.objectivesByDeviceId[candidate.deviceId];
+    if (!samePreparationLeg(current, first.link)) return undefined;
+    const previous = this.allocations.get(candidate.deviceId);
+    const inMemory = previous && sameLegOccurrence(previous.link, first.link)
+      && previous.targetC === current.targetTemperatureC;
+    const durable = accepted && sameLegOccurrence(accepted.link, first.link)
+      && accepted.milestoneTargetC === first.milestoneTargetC
+      && accepted.targetC === current.targetTemperatureC;
+    if (!inMemory && !durable) return undefined;
+    const toleranceC = (candidate.target.step ?? 0) / 2;
+    return candidate.currentTemperature + toleranceC >= current.targetTemperatureC
+      ? current.targetTemperatureC : undefined;
   }
 
   private horizonKey(snapshot: TaskEvaluationSnapshot, priceRevision: string | undefined): string {
