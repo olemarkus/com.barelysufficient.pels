@@ -690,6 +690,16 @@ describe('holdPendingShedDecision', () => {
     expect(held.shedStepTargets.get('ev')).toBe('14a');
   });
 
+  it('lowers a held command to a new maximum without banking extra relief', () => {
+    const device = charger({ maximumStepId: '12a' });
+    const pending = pendingFor(chargerLatch(), [device]);
+    const candidate = steppedCandidate({ maximumStepId: '12a' });
+    const held = holdPendingShedDecision([candidate], pending, reason);
+    expect(held.shedStepTargets.get('ev')).toBe('12a');
+    expect(pending.latch.stepTargets.get('ev')?.stepId).toBe('14a');
+    expect(pending.totalKw).toBeCloseTo(CREDITED_KW);
+  });
+
   it('keeps a charger at its own step when it already sits below the decided rung', () => {
     const candidate = steppedCandidate({ selectedStepId: '12a' }, { fromStepId: '12a' });
 
