@@ -4387,7 +4387,11 @@ describe('stepped-load shed invariant', () => {
     expect(result.planDevices.find(({ id }) => id === 'relay')).toMatchObject({ plannedState: 'shed' });
   });
 
-  it('allows an off stepped restore to swap out a lower-priority active device', () => {
+  it.each([
+    { posture: 'ordinary restore swaps', usesAvailablePower: undefined, headroom: 1.3, outcome: 'swap' },
+    { posture: 'available-power restore waits', usesAvailablePower: true, headroom: 1.3, outcome: 'wait' },
+    { posture: 'available-power restore fits', usesAvailablePower: true, headroom: 2, outcome: 'admit' },
+  ] as const)('off stepped device $posture', ({ usesAvailablePower, headroom, outcome }) => {
     const state = createPlanEngineState();
     const result = applyRestorePlan({
       planDevices: [
@@ -4400,7 +4404,7 @@ describe('stepped-load shed invariant', () => {
           boostActive: false,
           selectedStepId: 'off',
           desiredStepId: undefined,
-          currentDrawKw: 0,
+          currentDrawKw: 0, usesAvailablePower,
         }),
         buildPlanDevice({
           id: 'lower-priority',
@@ -4413,7 +4417,7 @@ describe('stepped-load shed invariant', () => {
           measuredPowerKw: 1, expectedPowerKw: 1,
         }),
       ],
-      ...buildContext({ headroomRaw: 1.3, headroom: 1.3 }),
+      ...buildContext({ headroomRaw: headroom, headroom }),
       state,
       sheddingActive: false,
       deps: restoreDeps(123),
@@ -4421,6 +4425,18 @@ describe('stepped-load shed invariant', () => {
 
     const steppedDev = result.planDevices.find((d) => d.id === 'dev-step');
     const swappedOut = result.planDevices.find((d) => d.id === 'lower-priority');
+    if (outcome !== 'swap') {
+      expect(swappedOut?.plannedState).toBe('keep');
+      expect(state.swapLedger.reservationFor('dev-step')).toBeUndefined();
+      if (outcome === 'wait') {
+        expect(steppedDev?.reason?.code).toBe(PLAN_REASON_CODES.insufficientHeadroom);
+        expect(result.restoredOneThisCycle).toBe(false);
+      } else {
+        expect(steppedDev?.desiredStepId).toBe('low');
+        expect(result.restoredOneThisCycle).toBe(true);
+      }
+      return;
+    }
     expect(steppedDev?.plannedState).toBe('shed');
     expect(steppedDev?.desiredStepId).toBeUndefined();
     expect(steppedDev?.reason?.code).toBe(PLAN_REASON_CODES.swapPending);
