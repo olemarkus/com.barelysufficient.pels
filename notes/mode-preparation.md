@@ -10,6 +10,7 @@ PELS starts with the earliest eligible mode schedule within six hours. It can pr
 across another scheduled mode change if the later schedule's condition accepts both
 the current mode and every earlier destination on the way. A schedule with preparation
 off still counts as an intervening mode change. It adds no preparation deadline.
+Two schedules at the same time end the chain there, because either could run.
 Pausing mode schedules also pauses preparation.
 
 Preparation applies to managed heating devices in Main with standing command authority
@@ -28,7 +29,8 @@ earlier one when the later gap is tight or the earlier hours are cheaper. PELS r
 the temporary target for that earlier leg while keeping each mode's saved target.
 The calculation assumes heat carries forward between intervals. Live observations
 can prompt a top-up. A deadline can still be at risk when there is too little time,
-power or budget.
+power or budget. Without future prices the leg aims for its own mode's target, marked at
+risk, and PELS tries again a few minutes later.
 
 Until PELS has learned the heater's rate, it opens the preparation task two hours
 before the deadline and includes any higher target from a later milestone. The task
