@@ -76,6 +76,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
       endMs: START_MS + (index + 1) * QUARTER_MS,
       price: 1, moneyPrice: 1,
     })),
+    getGrossBackgroundKwh: () => undefined,
     getCapacitySettings: () => capacityOnlyPowerLimits(10),
     getDeferredObjectiveActivePlans: createEmptyActivePlans,
     resolveDeviceExclusion: noDeviceExclusion,

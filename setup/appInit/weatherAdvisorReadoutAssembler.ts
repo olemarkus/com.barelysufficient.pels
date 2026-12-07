@@ -23,7 +23,8 @@ type DailyBudgetService = NonNullable<AppContext['dailyBudgetService']>;
  */
 export async function assembleWeatherAdvisorReadout(
   ctx: Pick<AppContext,
-    'homey' | 'getNow' | 'getTimeZone' | 'getCapacityScalars' | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'>,
+    'homey' | 'getNow' | 'getTimeZone' | 'getCapacityScalars'
+    | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'>,
   collector: WeatherCollector,
   dailyBudget: DailyBudgetService,
 ): Promise<WeatherAdvisorReadout> {

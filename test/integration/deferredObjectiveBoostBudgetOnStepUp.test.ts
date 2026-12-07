@@ -285,6 +285,7 @@ const runCycleAtHour = async (hour: number): Promise<CycleResult> => {
     getPowerTracker: () => powerTracker,
     getPriceOptimizationEnabled: () => true,
     buildPriceHorizon: (start, deadline) => priceHorizonFromStore(buildCombinedPrices(), start, deadline),
+    getGrossBackgroundKwh: () => undefined,
     getCapacitySettings: () => ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: LIMIT_KW, marginKw: 0, periodMinutes: 60 }),
     getDeferredObjectiveActivePlans: createEmptyActivePlans,
     resolveDeviceExclusion: noDeviceExclusion,

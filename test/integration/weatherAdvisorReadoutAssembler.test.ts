@@ -19,11 +19,13 @@ describe('assembleWeatherAdvisorReadout', () => {
 
     const context = partialDouble<Pick<
       AppContext,
-      'homey' | 'getNow' | 'getTimeZone' | 'getCapacityScalars'
+      'homey' | 'getNow' | 'getTimeZone' | 'getCapacityScalars' | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'
     >>({
       homey: appHomey,
       getNow: () => new Date('2026-09-28T12:00:00.000Z'),
       getTimeZone: () => 'UTC',
+      getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
+      capacitySettingsStore: partialDouble<AppContext['capacitySettingsStore']>({ tariffSchedule: () => undefined }),
       getCapacityScalars: () => ({
         capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5,
         periodMinutes: 60, dryRun: false, followMonthPeak: false,

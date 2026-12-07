@@ -196,6 +196,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
         getPowerTracker: () => powerTracker,
         buildPriceHorizon: priceHorizon, getPriceOptimizationEnabled: () => true,
         getDeferredObjectiveActivePlans: () => active.getActivePlansSnapshot(),
+        getGrossBackgroundKwh: () => undefined,
         getCapacitySettings: () => capacityOnlyPowerLimits(2),
         getPrioritiesForDevices: priorities,
         resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
