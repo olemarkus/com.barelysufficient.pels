@@ -63,7 +63,8 @@ export const reportAppliedPermissions = (
 ): Pick<DeferredObjectiveDiagnostic,
   'budgetExemptApplied' | 'limitLowerPriorityApplied' | 'pauseLowerPriorityApplied'> => ({
   budgetExemptApplied: evaluation.permissions.budgetExempt
-    && evaluation.planning.kind === 'allocated' && evaluation.planning.plan.currentHourClaim === 'claimed',
+    && evaluation.planning.kind === 'allocated' && evaluation.planning.plan.currentHourClaim === 'claimed'
+    && evaluation.planning.plan.runsOnAvailablePower !== true,
   limitLowerPriorityApplied: evaluation.permissions.limitLowerPriority,
   pauseLowerPriorityApplied: evaluation.permissions.pauseLowerPriority,
 });

@@ -35,7 +35,8 @@ export type TaskEvaluation = {
   targetControl:
     | { kind: 'none' }
     | { kind: 'temperature'; value: number }
-    | { kind: 'battery_hold'; hold: HeldChargeTarget };
+    | { kind: 'battery_hold'; hold: HeldChargeTarget }
+    | { kind: 'departure_power' };
 };
 
 /** A task holds no rescue permission: unset, or its obligation is met. */

@@ -182,6 +182,41 @@ describe('charger car picker', () => {
     await vi.waitFor(() => expect(field.value).toBe('70'));
   });
 
+  it('loads, saves and clears the charger’s opt-in for departure power', async () => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="device-detail-ev-smart-task-settings" hidden>
+        <md-switch id="device-detail-ev-departure-power"></md-switch>
+      </div>
+    `);
+    const { state } = await import('../src/ui/state.ts');
+    state.managedMap = { 'charger-1': true };
+    const saved = { 'charger-1': { pauseOnBatteryDischarge: true }, 'car-1': { usableBatteryKWh: 72 } };
+    getSettingFresh.mockResolvedValue(saved);
+    const { initEvSmartTaskSettings, renderEvSmartTaskSettings, resetEvSmartTaskSettings } = await import(
+      '../src/ui/deviceDetail/evSmartTaskSettings.ts'
+    );
+    initEvSmartTaskSettings({ getCurrentDetailDeviceId: () => 'charger-1' });
+    const toggle = document.querySelector<HTMLElement & { selected: boolean }>('#device-detail-ev-departure-power');
+    if (!toggle) throw new Error('Missing departure power switch');
+    await renderEvSmartTaskSettings(charger());
+    expect(toggle.selected).toBe(false);
+
+    toggle.selected = true;
+    toggle.dispatchEvent(new Event('change'));
+    const optedIn = { ...saved, 'charger-1': { ...saved['charger-1'], departurePower: true } };
+    await vi.waitFor(() => expect(setSetting).toHaveBeenLastCalledWith('ev_smart_task_settings', optedIn));
+
+    getSettingFresh.mockResolvedValue(optedIn);
+    resetEvSmartTaskSettings();
+    toggle.selected = false;
+    await renderEvSmartTaskSettings(charger());
+    expect(toggle.selected).toBe(true);
+
+    toggle.selected = false;
+    toggle.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(setSetting).toHaveBeenLastCalledWith('ev_smart_task_settings', saved));
+  });
+
   it('offers the backend-resolved eligible cars without repeating eligibility checks', async () => {
     const { renderCarAssociation } = await import('../src/ui/deviceDetail/carAssociation.ts');
     renderCarAssociation(charger());

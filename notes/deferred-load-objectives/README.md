@@ -472,7 +472,10 @@ it is meaningfully cheaper than the dearest hour carrying energy, or when the ta
 that falls short is not enough: a stepped thermal task's floor routinely does while the task finishes
 by climbing (`step_power`) or is short only by estimate padding (`estimate`). A booked hour the forecast left no room for carries 0 kWh. Same-band hours are not
 booked: on a flat price curve that would claim every hour of the horizon. The deadline reserve is
-booked only when it carries energy.
+booked only when it carries energy. During the final hour before the ready-by time, an unfinished
+task can use available power in a released interval. This applies to fresh and saved allocations
+with known progress. The live admission carries no budget exemption, boost or startup reserve.
+The forecast retains its booked energy.
 
 The saved plan's `hours` are the bookings, and `plannedKWh` is what each promises, possibly 0.
 Readers of scheduled operation (duration, first start, revision log, preview and
@@ -1041,6 +1044,14 @@ What happens after the deadline depends on the per-device Power-limit control se
   (`test/e2e/deferredObjectiveSatisfiedReleaseSdkE2E.test.ts`). At the deadline the lifecycle
   clock's `handleDeferredDeadlineReached` (`setup/appInit/deferredObjectiveLifecycle.ts`) converges
   the fallback and disarms the task.
+
+### Power for scheduled preheating
+
+A managed charger can opt in to available power during the final hour of a completed
+battery-level task. The car runs its own preheating schedule. A known car charge limit above
+its current battery level keeps the charger paused. When the car does not report its charge
+limit, the owner sets it in the car. Unknown battery level holds, household limits and the
+home battery discharge pause still apply.
 
 ### The car's own charge limit
 

@@ -1,6 +1,8 @@
+import { isInDeadlineReserve } from './deadline';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import type { DeferredObjectiveProgressResolution } from './diagnosticProgress';
+import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectiveHorizonPlan } from './types';
 import { resolveTaskCompletion } from './taskCompletion';
 import { inactiveTaskEvaluation, type TaskEvaluation } from './taskEvaluation';
@@ -66,3 +68,23 @@ export const buildAllocatedTaskEvaluation = (
   ...buildUnallocatedTaskEvaluation(deviceId, objective, progress),
   planning: { kind: 'allocated', plan },
 });
+
+// Before the deadline, a released interval can still contribute on spare power.
+// Keep the settled allocation and its future bookings as the forecast.
+export const withDeadlineRecovery = (
+  diagnostic: DeferredObjectiveDiagnostic, nowMs: number,
+): DeferredObjectiveDiagnostic => {
+  const { evaluation } = diagnostic;
+  if (evaluation.completion.kind !== 'unmet' || evaluation.planning.kind !== 'allocated'
+    || !isInDeadlineReserve(nowMs, evaluation.deadlineAtMs)) return diagnostic;
+  const { plan } = evaluation.planning;
+  if (plan.currentHourClaim !== 'released' || plan.status === 'invalid' || plan.status === 'satisfied') {
+    return diagnostic;
+  }
+  const recoveryPlan = { ...plan, currentHourClaim: 'claimed', runsOnAvailablePower: true } as const;
+  return {
+    ...diagnostic,
+    horizonPlan: recoveryPlan,
+    evaluation: { ...evaluation, planning: { kind: 'allocated', plan: recoveryPlan } },
+  };
+};

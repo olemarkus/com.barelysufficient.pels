@@ -370,14 +370,14 @@ describe('a smart-task hour the forecast left no room in (SDK-boundary e2e)', ()
     const { cycles, finalTempC } = runScenario(NEARLY_WARM_START_C);
     const unbooked = unbookedOf(cycles);
 
-    it('gives the same zero-share hours up, now that it can', () => {
+    it('releases unneeded zero-share hours before the deadline reserve', () => {
       // Identical budget shares and prices to the scenario above. The ONLY thing
       // that changed is whether the task can finish without those hours.
-      expect(unbooked.length, summarise(cycles)).toBeGreaterThan(0);
-      expect(
-        [...new Set(unbooked.map((c) => c.kind))],
-        `a covered task must release the hours it does not need.\n${summarise(cycles)}`,
-      ).toEqual(['idle']);
+      const reserveHour = Math.floor((resolveDeadline() - DAY) / HOUR_MS) - 1;
+      const earlier = unbooked.filter((c) => c.hod < reserveHour);
+      expect(earlier.length, summarise(cycles)).toBeGreaterThan(0);
+      expect([...new Set(earlier.map((c) => c.kind))], summarise(cycles)).toEqual(['idle']);
+      expect(unbooked.some((c) => c.hod === reserveHour && c.kind === 'planned'), summarise(cycles)).toBe(true);
     });
 
     it('leaves only the cheapest hours carrying load', () => {

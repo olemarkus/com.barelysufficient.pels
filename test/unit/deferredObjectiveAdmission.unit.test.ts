@@ -368,6 +368,26 @@ describe('applyDeferredObjectiveAdmission', () => {
     expect(applied.devices[0].chargeTargetHold).toEqual(batteryHold.hold);
   });
 
+  it('allows departure power through a shared charger while preserving the unknown-level hold', () => {
+    const diagnostic = buildDiagnostic({ deviceId: 'ev1', objectiveKind: 'ev_soc', ...satisfiedUnbooked });
+    const device = buildEvDevice({
+      id: 'ev1', controllable: true, controlModel: 'binary_power',
+      controlAdapter: {
+        kind: 'capability_adapter', activationRequired: false, activationEnabled: false,
+        chargingInstallation: { id: 'installation', mainId: 'ev2', memberIds: ['ev2', 'ev1'] },
+      },
+    });
+    const evaluations = [{ ...diagnostic.evaluation, targetControl: { kind: 'departure_power' } as const }];
+    expect(applyDeferredObjectiveAdmission(evaluations, [device]).get('ev1')).toMatchObject({
+      kind: 'planned', usesAvailablePower: true, releaseIntent: 'binary_restore',
+      engageBoost: false, reservesStartupPower: false, budgetExempt: false,
+    });
+    const awaitingLevel = { ...device, chargeTargetHold: { kind: 'awaiting_level' } as const };
+    expect(applyDeferredObjectiveAdmission(evaluations, [awaitingLevel]).get('ev1')).toMatchObject({
+      kind: 'hold_charge_target', hold: { kind: 'awaiting_level' }, budgetExempt: false,
+    });
+  });
+
   it('releases a satisfied cap-off heater through its configured posture', () => {
     const diagnostic = buildDiagnostic({ deviceId: 'heater1', ...satisfiedUnbooked });
     const device = buildEvDevice({ id: 'heater1', controllable: false });

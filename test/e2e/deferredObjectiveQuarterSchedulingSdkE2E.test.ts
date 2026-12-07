@@ -49,6 +49,7 @@ const buildDevice = (
   nowMs: number,
   isEvCharger: boolean,
   percent: number,
+  carChargeLimitPercent?: number,
 ): MeteredPlanInputDevice & { thermalDirection: 'heating' } => (
   withBinaryDiscriminant(withMaterializedEvPlugState(withFixtureResidualKw({
     id: DEVICE_ID,
@@ -75,7 +76,10 @@ const buildDevice = (
     evChargingState: 'plugged_in_paused',
     lastFreshDataMs: nowMs,
     ...(kind === 'temperature' ? { currentTemperature: 40 } : {}),
-    ...(kind === 'ev_soc' ? { stateOfCharge: stateOfChargeFixture({ percent, observedAtMs: nowMs }) } : {}),
+    ...(kind === 'ev_soc' ? { stateOfCharge: stateOfChargeFixture({
+      percent, observedAtMs: nowMs,
+      ...(carChargeLimitPercent === undefined ? {} : { carId: 'car', carChargeLimitPercent }),
+    }) } : {}),
   }))) as MeteredPlanInputDevice & { thermalDirection: 'heating' }
 );
 
@@ -103,6 +107,8 @@ const createScenario = (
 ) => {
   let preferContinuousCharging = false;
   let percent = 40;
+  let departurePower = false;
+  let carChargeLimitPercent: number | undefined;
   const cache = createInMemoryPriceCache();
   const service = new PriceService(
     mockHomeyInstance as unknown as Homey.App['homey'],
@@ -149,10 +155,11 @@ const createScenario = (
   const cycle = (minutes: number) => {
     const nowMs = START_MS + minutes * MINUTE_MS;
     vi.setSystemTime(nowMs);
-    const device = buildDevice(kind, nowMs, isEvCharger, percent);
+    const device = buildDevice(kind, nowMs, isEvCharger, percent, carChargeLimitPercent);
     energyTracker.observe([device], settings, nowMs);
     const diagnostics = buildFixtureDiagnostics({
       prefersContinuousCharging: () => preferContinuousCharging,
+      evSmartTaskSettings: () => departurePower ? { departurePower: true } : undefined,
       hasSolarProduction: false,
       resolveDeviceExclusion: noDeviceExclusion,
       getStallClassification: noStallEvidence,
@@ -184,6 +191,8 @@ const createScenario = (
     cycle,
     setSmoothing: (enabled: boolean) => { preferContinuousCharging = enabled; },
     setPercent: (value: number) => { percent = value; },
+    setDeparturePower: (enabled: boolean) => { departurePower = enabled; },
+    setCarChargeLimit: (limit: number) => { carChargeLimitPercent = limit; },
     publishPrices,
     clearPrices: () => { cache.write(FLOW_PRICES_TODAY, null); },
     restart: () => {
@@ -297,6 +306,47 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     expect(settled.saved?.latest?.revision).toBeGreaterThan(original?.revision ?? 0);
     expect(settled.saved?.latest?.revisedAtMs).toBe(START_MS + 58 * MINUTE_MS);
     expect(scenario.cycle(59).saved?.latest?.revision).toBe(settled.saved?.latest?.revision);
+  });
+
+  it('recovers an unfinished task in the final hour using spare power through a price gap and restart', () => {
+    const scenario = createScenario('energy');
+    const first = scenario.cycle(0);
+    expect(first.saved?.latest?.hours.every((hour) => hour.endsAtMs < DEADLINE_MS - 60 * MINUTE_MS)).toBe(true);
+    scenario.clearPrices();
+    scenario.restart();
+    expect(scenario.cycle(119.99).decision?.kind).not.toBe('planned');
+    const recovery = scenario.cycle(120);
+    expect(recovery.diagnostic?.horizonPlan).toMatchObject({
+      frozenRead: true, currentHourClaim: 'claimed', runsOnAvailablePower: true,
+    });
+    expect(recovery.decision).toMatchObject({
+      kind: 'planned', usesAvailablePower: true, budgetExempt: false,
+      engageBoost: false, reservesStartupPower: false,
+    });
+    expect(recovery.saved?.latest?.hours).toEqual(first.saved?.latest?.hours);
+    expect(scenario.cycle(180).decision?.kind).not.toBe('planned');
+  });
+
+  it('offers an opted-in completed EV task spare power only before its deadline', () => {
+    const scenario = createScenario('ev_soc');
+    scenario.cycle(0);
+    scenario.setPercent(42);
+    scenario.setDeparturePower(true);
+    expect(scenario.cycle(119.99).decision?.kind).toBe('hold_charge_target');
+    scenario.setDeparturePower(false);
+    expect(scenario.cycle(120).decision?.kind).toBe('hold_charge_target');
+    scenario.setDeparturePower(true);
+    const departure = scenario.cycle(120);
+    expect(departure.diagnostic?.evaluation.completion.kind).toBe('target_reached');
+    expect(departure.decision).toMatchObject({
+      kind: 'planned', usesAvailablePower: true, budgetExempt: false,
+      engageBoost: false, reservesStartupPower: false,
+    });
+    scenario.setCarChargeLimit(80);
+    expect(scenario.cycle(121).decision?.kind).toBe('hold_charge_target');
+    scenario.setCarChargeLimit(42);
+    expect(scenario.cycle(122).decision?.kind).toBe('planned');
+    expect(scenario.cycle(180).decision?.kind).not.toBe('planned');
   });
 
   it('keeps the saved quarter boundaries when the native source temporarily disappears', () => {

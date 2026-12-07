@@ -1,3 +1,4 @@
+import { DEADLINE_RESERVE_MS } from './deadline';
 import { reportAppliedPermissions } from './completionDiagnostic';
 import { buildAllocatedTaskEvaluation, buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
 import type { PowerTrackerState } from '../../power/tracker';
@@ -74,7 +75,6 @@ export const buildHorizonUnavailableDiagnostic = (
 
 // The allocator keeps the last hour before the deadline as its reserve
 // (`rescueReplan.ts`); the latest start leaves the same room.
-const LATEST_START_RESERVE_MS = 60 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
 
 /**
@@ -104,7 +104,7 @@ export const withAwaitingPricesPlanning = (
   if (evaluation.progress.kind !== 'known') return diagnostic;
   if (energyNeededKWh === null || planningSpeedKw === null) return diagnostic;
   const runMs = (energyNeededKWh / planningSpeedKw) * MS_PER_HOUR;
-  const latestStartMs = evaluation.deadlineAtMs - LATEST_START_RESERVE_MS - runMs;
+  const latestStartMs = evaluation.deadlineAtMs - DEADLINE_RESERVE_MS - runMs;
   return {
     ...diagnostic,
     evaluation: {
