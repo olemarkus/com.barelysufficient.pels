@@ -825,6 +825,7 @@
     if (params.pricesShortOfDeadline) {
       return `Waiting for tomorrow\u2019s prices through ${params.deadlineTime}.`;
     }
+    if (params.departureScheduling) return "PELS prioritized charging closer to your ready-by time.";
     if (params.plannedWindowCheaperThanNow) {
       return `Cheaper than now \u2014 starts at ${params.firstPlannedTime}.`;
     }
