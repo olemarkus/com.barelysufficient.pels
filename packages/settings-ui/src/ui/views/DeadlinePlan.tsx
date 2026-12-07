@@ -952,7 +952,7 @@ const TrajectoryChart = ({ payload, selectedHourMs, onSelect }: {
 // = the default readout for the current period.
 const ScheduleQuestionCards = ({ payload }: { payload: DeadlinePlanPayload }) => {
   const [selected, setSelected] = useState<number | null>(null);
-  const hours = payload.timeline.hours;
+  const { hours, departureWindow } = payload.timeline;
   const effectiveIndex = selected !== null && selected >= 0 && selected < hours.length
     ? selected : payload.timeline.nowIndex;
   const hour = effectiveIndex === null ? undefined : hours[effectiveIndex];
@@ -980,7 +980,7 @@ const ScheduleQuestionCards = ({ payload }: { payload: DeadlinePlanPayload }) =>
           </div>
           {hours.length > 0 && <div class="deadline-readout__secondary">{readoutSecondary}</div>}
         </div>
-        <DepartureScheduleCaption window={payload.timeline.departureWindow} />
+        <DepartureScheduleCaption window={departureWindow} hasMarkers={hours.some((hour) => hour.departureTail)} />
         {payload.timeline.cheapestHoursCaption && (
           <p class="deadline-horizon-caption pels-card-supporting">{payload.timeline.cheapestHoursCaption}</p>
         )}

@@ -60,6 +60,12 @@ export type ResolvedObjectiveContext = {
   nowMs: number;
 };
 
+// The split horizon aligns visible periods to the reserved window's start.
+export const isInDepartureWindow = (ctx: ResolvedObjectiveContext, hour: HorizonHour): boolean => {
+  const tail = ctx.activePlan?.departureTail;
+  return tail?.kind === 'scheduled' && hour.endMs > tail.startsAtMs && hour.startsAtMs < ctx.deadlineAtMs;
+};
+
 // A smart task the live page can draw: a committed revision, a current reading
 // and either priced periods or planned work on available power.
 export type ObjectivePayloadReady = {

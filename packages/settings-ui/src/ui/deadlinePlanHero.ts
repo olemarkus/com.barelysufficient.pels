@@ -29,6 +29,7 @@ import {
 } from '../../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import {
+  isInDepartureWindow,
   type DeadlinePlanSchedule,
   type HorizonHour,
   type ObjectivePayloadReady,
@@ -353,9 +354,14 @@ const resolveFiniteNumber = (value: number | null | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
 );
 
-const resolveQueuedTiming = (input: ObjectivePayloadReady, schedule: DeadlinePlanSchedule) => {
+const resolveQueuedTiming = (
+  input: ObjectivePayloadReady,
+  schedule: DeadlinePlanSchedule,
+  pricedStart: HorizonHour | undefined,
+) => {
   const { objective, nowMs } = input.ctx;
   if (objective.kind === 'ev_soc' && objective.departureMode === 'latest') return 'departure';
+  if (pricedStart && isInDepartureWindow(input.ctx, pricedStart)) return 'departure';
   return resolvePlannedWindowCheaperThanNow(input.hours, schedule.currentChargeByStartMs, nowMs)
     ? 'cheaper' : 'scheduled';
 };
@@ -370,8 +376,10 @@ const resolveHeroScheduleHeadline = (
   const { currentChargeByStartMs, labels, planStatus } = schedule;
   const partialPriceSchedule = activePlan.latest.partialPriceSchedule;
   const fallbackStartAtMs = partialPriceSchedule?.fallbackStartsAtMs;
+  // Elapsed bookings remain on the chart, including the earlier charge for a saved final window.
+  const skipElapsed = partialPriceSchedule !== undefined || activePlan.departureTail?.kind === 'scheduled';
   const pricedStart = input.hours.find((hour) => currentChargeByStartMs.has(hour.startsAtMs)
-    && (partialPriceSchedule === undefined || hour.endMs > nowMs));
+    && (!skipElapsed || hour.endMs > nowMs));
   const firstChargingHour = fallbackStartAtMs !== undefined
     && (pricedStart === undefined || fallbackStartAtMs < pricedStart.startsAtMs)
     ? { startsAtMs: fallbackStartAtMs } : pricedStart;
@@ -386,7 +394,7 @@ const resolveHeroScheduleHeadline = (
       isCannotMeetStatus(planStatus),
       deadlineAtMs,
       resolveFiniteNumber(activePlan.latest.computedFromPricesUpTo),
-      resolveQueuedTiming(input, schedule),
+      resolveQueuedTiming(input, schedule, pricedStart),
     ),
   };
 };
