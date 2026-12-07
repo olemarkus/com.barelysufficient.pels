@@ -70,10 +70,14 @@ type DeferredObjectiveSettingsEntryBase = {
  * One member per kind, so the kind picks the target column and a target of the
  * wrong unit does not type.
  */
+export type EvDepartureMode = 'ordinary' | 'latest' | 'preheat';
+
 export type DeferredObjectiveEvSocGoal = {
   kind: 'ev_soc';
   enforcement: DeferredObjectiveEnforcement;
   targetPercent: number;
+  /** Absent preserves traditional price-first charging. */
+  departureMode?: EvDepartureMode;
 };
 
 export type DeferredObjectiveTemperatureGoal = {

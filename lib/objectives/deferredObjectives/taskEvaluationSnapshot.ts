@@ -26,7 +26,11 @@ export const buildTaskEvaluationSnapshot = (
     const carId = device.associatedCar?.carId;
     const carCapacity = carId === undefined ? undefined : source.evSmartTaskSettings(carId)?.usableBatteryKWh;
     const usableEvBatteryKWh = carCapacity ?? source.evSmartTaskSettings(device.id)?.usableBatteryKWh;
-    return usableEvBatteryKWh === undefined ? device : { ...device, usableEvBatteryKWh };
+    return {
+      ...device,
+      ...(usableEvBatteryKWh === undefined ? {} : { usableEvBatteryKWh }),
+      ...(source.getChargingPhaseControl ? { chargingPhaseControl: source.getChargingPhaseControl(device.id) } : {}),
+    };
   });
   if (lane.kind !== 'preview') {
     source.allocationRoster.observe(

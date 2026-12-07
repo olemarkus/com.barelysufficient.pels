@@ -53,6 +53,13 @@ export type SmartTaskEditLanePorts = SmartTaskLanePorts<SmartTaskEditLaneHost> &
   store: ObjectiveSettingsStore;
 };
 
+const withExistingDepartureMode = (
+  request: import('../../../packages/contracts/src/smartTaskEdit').SmartTaskCandidateRequest,
+  entry: DeferredObjectiveSettingsEntry,
+): typeof request => request.kind === 'ev_soc' && entry.kind === 'ev_soc' && request.departureMode === undefined
+  ? { ...request, departureMode: entry.departureMode ?? 'ordinary' }
+  : request;
+
 const previewReject = (reason: SettingsUiSmartTaskRejectReason): SettingsUiSmartTaskPreviewResponse => ({
   ok: false,
   reason,
@@ -129,7 +136,9 @@ export const previewSmartTaskEdit = (
   // including a permission the user just switched off, which tightens the plan.
   // (Merging the standing set over the requested one here, as an earlier shape
   // did, made the two disagree the moment a toggle changed.)
-  const candidate = buildValidSmartTaskCandidate(request, deadlineAtMs, gate.entry.rescue);
+  const candidate = buildValidSmartTaskCandidate(
+    withExistingDepartureMode(request, gate.entry), deadlineAtMs, gate.entry.rescue,
+  );
   if (!candidate) return previewReject('invalid_candidate');
   const estimate = host.previewDeferredObjectivePlan(request.deviceId, candidate);
   return {
@@ -172,7 +181,9 @@ export const updateSmartTask = (
   // merges the request over the task's standing permissions per key, so an
   // unmentioned one survives, a `true` keeps its existing mode rather than being
   // upgraded to `'always'`, and a `false` revokes.
-  const candidate = buildValidSmartTaskCandidate(request, deadline.deadlineAtMs, gate.entry.rescue);
+  const candidate = buildValidSmartTaskCandidate(
+    withExistingDepartureMode(request, gate.entry), deadline.deadlineAtMs, gate.entry.rescue,
+  );
   if (!candidate) return updateReject('invalid_candidate');
   // A revision keeps the run's trusted origin; request bodies cannot supply one.
   const candidateWithSource = gate.entry.scheduleSource

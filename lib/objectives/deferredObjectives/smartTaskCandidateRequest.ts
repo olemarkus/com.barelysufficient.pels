@@ -43,6 +43,12 @@ const isObjectiveKind = (value: unknown): value is DeferredObjectiveSettingsKind
 // malformed field; the deeper range/eligibility validation happens in the app
 // methods (via the shared normalizer + device-kind check), so this only guards
 // against structurally-invalid input reaching them.
+function validCandidateOptions(candidate: Partial<SmartTaskCandidateRequest>): boolean {
+  const validDepartureMode = candidate.departureMode === undefined || (candidate.kind === 'ev_soc'
+    && ['ordinary', 'latest', 'preheat'].includes(candidate.departureMode));
+  return validDepartureMode && permissionsAreWellFormed(candidate);
+}
+
 export const parseSmartTaskCandidateRequest = (body: unknown): SmartTaskCandidateRequest | null => {
   if (!isUnknownRecord(body)) return null;
   const candidate = body as Partial<SmartTaskCandidateRequest>;
@@ -69,13 +75,15 @@ export const parseSmartTaskCandidateRequest = (body: unknown): SmartTaskCandidat
   // whole request instead, the same way a bad `kind`/`target` does. Eligibility
   // for limit-lower-priority is re-gated server-side against the device, so a
   // tampered `true` here can never persist a permission the device can't honour.
-  if (!permissionsAreWellFormed(candidate)) return null;
+  if (!validCandidateOptions(candidate)) return null;
+  const { departureMode } = candidate;
   return {
     deviceId,
     kind: candidate.kind,
     target: candidate.target,
     readyByLocalTime,
     deadlineAtMs,
+    ...(departureMode !== undefined ? { departureMode } : {}),
     exemptFromBudget: readPermission(candidate.exemptFromBudget),
     limitLowerPriorityDevices: readPermission(candidate.limitLowerPriorityDevices),
     pauseLowerPriorityDevices: readPermission(candidate.pauseLowerPriorityDevices),
@@ -234,7 +242,10 @@ export const buildValidSmartTaskCandidate = (
 ): DeferredObjectivePlanPreviewCandidate | null => {
   const base = buildSmartTaskCandidateBase(request.kind, request.target, deadlineAtMs);
   const rescue = buildCandidateRescue(request, standingRescue, grantMode);
-  const candidate: DeferredObjectivePlanPreviewCandidate = rescue ? { ...base, rescue } : base;
+  const candidate: DeferredObjectivePlanPreviewCandidate = {
+    ...base, ...(rescue ? { rescue } : {}),
+    ...(base.kind === 'ev_soc' && request.departureMode !== undefined ? { departureMode: request.departureMode } : {}),
+  };
   return normalizeDeferredObjectiveSettingsEntry({ ...candidate, enabled: true }) ? candidate : null;
 };
 

@@ -65,6 +65,7 @@ type StaticReason = Extract<
   | { code: typeof PLAN_REASON_CODES.meterSilent }
   | { code: typeof PLAN_REASON_CODES.meterSilentHold }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveAvoid }
+  | { code: typeof PLAN_REASON_CODES.deferredObjectiveDeparture }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveSatisfied }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveBatteryDischarge }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveWaitingForPlan }
@@ -101,6 +102,7 @@ const STATIC_REASON_CODES = new Set<string>([
   PLAN_REASON_CODES.meterSilent,
   PLAN_REASON_CODES.meterSilentHold,
   PLAN_REASON_CODES.deferredObjectiveAvoid,
+  PLAN_REASON_CODES.deferredObjectiveDeparture,
   PLAN_REASON_CODES.deferredObjectiveSatisfied,
   PLAN_REASON_CODES.deferredObjectiveBatteryDischarge,
   PLAN_REASON_CODES.deferredObjectiveWaitingForPlan,
@@ -129,6 +131,7 @@ const STATIC_REASON_TEXT: Record<StaticReason['code'], string> = {
   [PLAN_REASON_CODES.meterSilent]: 'shed while the meter is silent',
   [PLAN_REASON_CODES.meterSilentHold]: 'left as is while the meter is silent',
   [PLAN_REASON_CODES.deferredObjectiveAvoid]: 'waiting for cheaper hours',
+  [PLAN_REASON_CODES.deferredObjectiveDeparture]: 'waiting for departure charging',
   [PLAN_REASON_CODES.deferredObjectiveWaitingForPlan]: 'waiting for a plan',
   [PLAN_REASON_CODES.deferredObjectiveSatisfied]: 'smart task done, held until its ready-by time',
   [PLAN_REASON_CODES.deferredObjectiveBatteryDischarge]: 'home battery supplying power',
@@ -499,6 +502,7 @@ const STATIC_REASON_USER_TEXT: Record<StaticReason['code'], string> = {
   // again. Its state word is its own (on or off), never `Limited`.
   [PLAN_REASON_CODES.meterSilentHold]: PLAN_STATE_METER_SILENT_STATUS,
   [PLAN_REASON_CODES.deferredObjectiveAvoid]: PLAN_STATE_DEFERRED_OBJECTIVE_AVOID_STATUS,
+  [PLAN_REASON_CODES.deferredObjectiveDeparture]: 'Waiting for departure charging',
   [PLAN_REASON_CODES.deferredObjectiveWaitingForPlan]: PLAN_STATE_DEFERRED_OBJECTIVE_WAITING_FOR_PLAN_STATUS,
   [PLAN_REASON_CODES.deferredObjectiveSatisfied]: PLAN_STATE_DEFERRED_OBJECTIVE_SATISFIED_STATUS,
   [PLAN_REASON_CODES.deferredObjectiveBatteryDischarge]: PLAN_STATE_DEFERRED_OBJECTIVE_BATTERY_DISCHARGE_STATUS,

@@ -16,10 +16,11 @@ import {
   type DeferredObjectivePolicyHorizonResult,
 } from './policyHorizon';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { DeferredObjectiveHorizonPlan } from './types';
+import type { DeferredObjectiveHorizonPlan, DeferredObjectiveStep } from './types';
+import { shouldPreserveFrozenDeparture } from './departureTail';
 import type { OrderedDeferredObjective } from './priorityAllocation';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
-import type { ObjectiveProgressDirectionRead } from '../../objectives/types';
+import type { ObjectiveDeviceInput, ObjectiveProgressDirectionRead } from '../../objectives/types';
 import {
   buildKnownEnergyFields,
   mergeProgressFields,
@@ -90,6 +91,7 @@ const resolveFrozenReadInputs = (
     // already rejected legacy/corrupt shapes without a latest revision, so the
     // frozen path never falls back to the commitment floor for control data.
     hours: latest.hours,
+    ...(activePlan.departureTail ? { departureTail: activePlan.departureTail } : {}),
     drawWindows: resolveDrawWindows(latest, objective.deadlineAtMs),
     ...(latest.partialPriceSchedule === undefined ? {} : { partialPriceSchedule: latest.partialPriceSchedule }),
   };
@@ -184,3 +186,16 @@ export const buildFrozenDiagnostic = (
     horizonPlan,
   };
 };
+
+
+/** Preserve a settled allocation when a fresh ladder or adapter is unavailable. */
+export function resolveServedFrozenRead(
+  liveStepsUnavailable: boolean,
+  frozenFallback: FrozenReadInputs | null,
+  replan: boolean,
+  device: ObjectiveDeviceInput,
+  steps: DeferredObjectiveStep[],
+): FrozenReadInputs | null {
+  const departureUnavailable = shouldPreserveFrozenDeparture(frozenFallback?.departureTail, device, steps);
+  return !replan || liveStepsUnavailable || departureUnavailable ? frozenFallback : null;
+}

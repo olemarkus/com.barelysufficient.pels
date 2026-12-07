@@ -58,6 +58,7 @@ const SHED_REASON_RULES: readonly ReasonCodeRule[] = [
   { code: PLAN_REASON_CODES.hourlyBudget },
   { code: PLAN_REASON_CODES.dailyBudget },
   { code: PLAN_REASON_CODES.deferredObjectiveAvoid },
+  { code: PLAN_REASON_CODES.deferredObjectiveDeparture },
   { code: PLAN_REASON_CODES.deferredObjectiveSatisfied },
   { code: PLAN_REASON_CODES.deferredObjectiveBatteryDischarge },
   { code: PLAN_REASON_CODES.awaitingSolarSurplus },

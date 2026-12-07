@@ -10,6 +10,7 @@ export type PlanStarvationPauseReason =
   | 'keep'
   | 'inactive'
   | 'deferred_objective_avoid'
+  | 'deferred_objective_departure'
   | 'deferred_objective_satisfied'
   | 'deferred_objective_battery_discharge'
   | 'deferred_objective_waiting_for_plan'
@@ -186,6 +187,7 @@ const PAUSE_SUPPRESSION_REASONS: Partial<Record<PlanReasonCode, PlanStarvationPa
   // baseline IS off, waiting for export. Both keep an attributed pause reason rather than
   // falling through to the `unknown_suppression_reason` catch-all in planDiagnostics.
   [PLAN_REASON_CODES.deferredObjectiveAvoid]: 'deferred_objective_avoid',
+  [PLAN_REASON_CODES.deferredObjectiveDeparture]: 'deferred_objective_departure',
   [PLAN_REASON_CODES.deferredObjectiveSatisfied]: 'deferred_objective_satisfied',
   [PLAN_REASON_CODES.deferredObjectiveBatteryDischarge]: 'deferred_objective_battery_discharge',
   [PLAN_REASON_CODES.deferredObjectiveWaitingForPlan]: 'deferred_objective_waiting_for_plan',
@@ -210,6 +212,7 @@ const PAUSE_SUPPRESSION_REASONS: Partial<Record<PlanReasonCode, PlanStarvationPa
 /** The device's own smart task holds it: waiting for cheaper hours, or done until its ready-by time. */
 export const isSmartTaskHoldReason = (reason: DeviceReason): boolean => (
   reason.code === PLAN_REASON_CODES.deferredObjectiveAvoid
+  || reason.code === PLAN_REASON_CODES.deferredObjectiveDeparture
   || reason.code === PLAN_REASON_CODES.deferredObjectiveSatisfied
   || reason.code === PLAN_REASON_CODES.deferredObjectiveBatteryDischarge
   || reason.code === PLAN_REASON_CODES.deferredObjectiveWaitingForPlan

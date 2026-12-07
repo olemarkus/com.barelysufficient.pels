@@ -34,6 +34,7 @@ export type SmartTaskCandidateDevice = SmartTaskCandidateGoal & {
   deviceId: string;
   deviceName: string;
   otherGoals: SmartTaskCandidateGoal[];
+  supportsDeparturePreheat?: true;
   // The picker family, from what the device is rather than the goal it is
   // offered: a charger offered an amount of energy is still an EV charger
   // (`resolveSmartTaskDeviceGroup`).
@@ -76,6 +77,7 @@ export type SmartTaskCandidateRequest = {
   kind: DeferredObjectiveSettingsKind;
   target: number;
   readyByLocalTime: string;
+  departureMode?: import('./deferredObjectiveSettings.js').EvDepartureMode;
   // The absolute deadline the PREVIEW resolved and showed the user, echoed back
   // on create so the persisted task matches exactly what the preview promised.
   // Optional: absent for direct API callers (no preview step), in which case

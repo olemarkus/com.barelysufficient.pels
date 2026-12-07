@@ -26,7 +26,7 @@ import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeliveredEnergyReader } from './energyDelivery';
 import { resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
-import { resolveActiveCommittedPlan } from './resolveCommittedHours';
+import { resolveActiveCommittedPlan, resolveDepartureTailForTask } from './resolveCommittedHours';
 import { isAheadOfHourMilestone } from './trajectoryMilestone';
 import {
   resolveObjectiveProgress,
@@ -38,7 +38,9 @@ import {
   type DeferredObjectivePolicyHorizonInputs,
   type DeferredObjectivePriorityReservation,
 } from './policyHorizon';
-import { resolveHorizonPlanWithRescue } from './rescueReplan';
+import {
+  resolveHorizonPlanWithRescue, resolveDepartureTailInput, withDepartureTailExecution,
+} from './rescueReplan';
 import type {
   DeferredObjectiveSettingsEntry,
   DeferredObjectiveRoster,
@@ -73,7 +75,7 @@ import {
   ZERO_ENERGY_RESOLUTION,
 } from './diagnosticFields';
 import {
-  buildTaskAllocationPolicyHorizon,
+  buildTaskAllocationPolicyHorizon, resolveServedFrozenRead,
   buildFrozenDiagnostic,
   resolveDeadlineBoundFrozenReadInputs,
 } from './frozenDiagnostic';
@@ -171,6 +173,7 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   /** The phase owner's future permission, independent of its currently observed physical ladder. */
   getChargingPhaseEnvelopes: (nowMs: number) => ReadonlyMap<string,
     readonly import('../../../packages/planner-types/src/chargingPhases').ChargingPhaseEnvelope[]>;
+  getChargingPhaseControl?: (deviceId: string) => NonNullable<ObjectiveDeviceInput['chargingPhaseControl']>;
   allocationRoster: TaskAllocationRoster;
   getTimeZone: () => string;
   getThermalDirection: (deviceId: string) => ThermalDirection;
@@ -534,18 +537,6 @@ const buildDeferredObjectiveDiagnostic = (
   );
 };
 
-// Which frozen read (if any) this cycle serves. Normal path: the caller's replan
-// decision serves the commitment unless it re-plans. Step-gap degradation: a
-// committed task whose live step ladder is missing serves its commitment even on a
-// replan-due cycle, because re-planning without steps is impossible. Null ⇒ fresh
-// path (or, when steps are missing with no commitment to serve, the caller
-// resolves `unknown`).
-const resolveServedFrozenRead = (
-  liveStepsUnavailable: boolean,
-  frozenFallback: FrozenReadInputs | null,
-  replan: boolean,
-): FrozenReadInputs | null => (!replan || liveStepsUnavailable ? frozenFallback : null);
-
 const buildDiagnosticWithPolicyHorizon = (
   snapshot: TaskEvaluationSnapshot,
   task: ScheduledDeferredObjective & { device: ObjectiveDeviceInput },
@@ -600,7 +591,7 @@ const buildDiagnosticWithPolicyHorizon = (
   // Only a task with no commitment to serve (bootstrap/new objective) still
   // resolves `unknown`.
   const liveStepsUnavailable = profileEnergy.energyNeededKWh > 0 && steps.length === 0;
-  const effectiveFrozenRead = resolveServedFrozenRead(liveStepsUnavailable, frozenFallback, replan);
+  const effectiveFrozenRead = resolveServedFrozenRead(liveStepsUnavailable, frozenFallback, replan, device, steps);
   if (liveStepsUnavailable && !effectiveFrozenRead) {
     return unknownWithProgress('objective_missing_charge_rate', buildKnownEnergyFields({ objective, profileEnergy }));
   }
@@ -648,17 +639,21 @@ const buildDiagnosticWithPolicyHorizon = (
       nowMs, task, effectiveFrozenRead, profileEnergy, aheadOfHourMilestone, steps,
     );
     return buildFrozenDiagnostic(
-      task, base, progress, profileEnergy, effectiveFrozenRead, frozenPlan, liveStepsUnavailable,
+      task, base, progress, profileEnergy, effectiveFrozenRead,
+      withDepartureTailExecution(frozenPlan, device, progress, profileEnergy, steps), liveStepsUnavailable,
     );
   }
   if (!replan) return buildWaitingForPlanDiagnostic(base, objective, progress, 'unchanged');
   // Only allocation needs policy buckets. Frozen serving (including a live step
   // gap on a planning turn) and unknown diagnostics need no reservation mapping.
   const policyHorizon = buildTaskAllocationPolicyHorizon(progress, horizonInputs);
+  const tail = resolveDepartureTailForTask(deviceId, objective, progress.progressDirection, snapshot.activePlans);
   const horizonPlan = resolveHorizonPlanWithRescue(
-    task, profileEnergy, steps, activeCommittedPlan, aheadOfHourMilestone, policyHorizon, horizonInputs,
+    { ...task, departure: resolveDepartureTailInput(objective, device, progress, powerTracker, steps, tail) },
+    profileEnergy, steps, activeCommittedPlan, aheadOfHourMilestone, policyHorizon, horizonInputs,
   );
   return buildFreshDiagnostic(
-    task, base, progress, profileEnergy, policyHorizon, horizonPlan, horizonInputs.priceHorizon,
+    task, base, progress, profileEnergy, policyHorizon,
+    withDepartureTailExecution(horizonPlan, device, progress, profileEnergy, steps), horizonInputs.priceHorizon,
   );
 };

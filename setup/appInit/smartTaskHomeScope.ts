@@ -86,6 +86,7 @@ export const readCreateSmartTaskCandidateDevices = (
   return membership
     ? readCreateSmartTaskCandidates(
       membership, ctx.getPlanInputSnapshot('smart_task_eligibility'), readModeTargetC, ctx.homey.settings,
+      ctx.planService?.readChargingPhaseControl.bind(ctx.planService),
     )
     : { state: 'unavailable' };
 };

@@ -182,6 +182,7 @@ type BaseDeferredObjectiveDiagnostic = {
   // Planning-affecting rescue permissions participate in the active-plan signature
   // so permission edits invalidate stale committed schedules.
   rescue?: DeferredObjectiveRescuePermissions;
+  departureMode?: import('../../../packages/contracts/src/deferredObjectiveSettings').EvDepartureMode;
   horizonBucketCount: number;
   expectedStepId: string | null;
   // The live step ladder was unavailable this cycle and the diagnostic was served

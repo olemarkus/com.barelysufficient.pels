@@ -27,7 +27,13 @@ export const setSmartTaskDeadline = (
   deviceId: string,
   deviceName: string | null,
   entry: DeferredObjectiveSettingsEntry,
-): ObjectiveWriteOutcome => port.upsertDeferredObjectiveForDevice(deviceId, deviceName, entry);
+): ObjectiveWriteOutcome => {
+  const prior = port.getDeferredObjectiveSettings().objectivesByDeviceId[deviceId];
+  const retained = entry.kind === 'ev_soc' && prior?.kind === 'ev_soc'
+    && entry.departureMode === undefined && prior.departureMode !== undefined
+    ? { ...entry, departureMode: prior.departureMode } : entry;
+  return port.upsertDeferredObjectiveForDevice(deviceId, deviceName, retained);
+};
 
 // This command owns one permission; the other permissions keep their standing modes.
 const withRescuePermission = (

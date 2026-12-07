@@ -341,7 +341,13 @@ export type DeferredObjectiveLiveCompletion =
   | { kind: 'device_idle' }
   | { kind: 'unmet'; status: 'on_track' | 'at_risk' | 'cannot_meet' };
 
+/** The initial departure-tail decision. A failed or lost commitment never re-arms in this task. */
+export type DeferredObjectiveDepartureTail =
+  | { kind: 'scheduled' | 'lost'; startsAtMs: number; targetBeforePercent: number }
+  | { kind: 'fallback' };
+
 export type DeferredObjectiveActivePlanV1 = {
+  departureTail?: DeferredObjectiveDepartureTail;
   liveCompletion: DeferredObjectiveLiveCompletion;
   deviceId: string;
   deviceName: string | null;

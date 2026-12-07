@@ -43,7 +43,7 @@ export type ResolveEvBatteryStrategy = (devices: PlanInputDevice[], booking: EvT
  * `task_done`: the task reached its target and holds the device until its
  * ready-by time. Defined here for the same reason as `DeferredReleaseIntent`.
  */
-export type DeferredHoldCause = 'cheaper_hours' | 'task_done' | 'battery_discharging';
+export type DeferredHoldCause = 'cheaper_hours' | 'task_done' | 'battery_discharging' | 'departure_wait' | 'departure_interim';
 
 /**
  * The per-cycle planner context the smart-task controller needs to decorate the

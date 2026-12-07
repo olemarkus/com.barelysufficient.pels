@@ -1,3 +1,6 @@
+import { planDepartureTail } from './departureTail';
+export { resolveDepartureTailInput, withDepartureTailExecution } from './departureTail';
+import type { DeferredObjectiveHorizonInput } from './types';
 import { DEADLINE_RESERVE_MS } from './deadline';
 import { planDeferredObjectiveHorizon } from './horizonPlanner';
 import {
@@ -52,7 +55,7 @@ export const resolveHorizonPlanWithRescue = (
   policyHorizon: Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>,
   horizonInputs: DeferredObjectivePolicyHorizonInputs,
 ): DeferredObjectiveHorizonPlan => {
-  const { deviceId, objective } = task;
+  const { deviceId, objective, departure } = task;
   const commitment = activeCommitment?.commitmentHours;
   // `fullyReserved` resolved here, at the rescue boundary that already owns
   // rescue-permission interpretation. Three conjuncts:
@@ -78,7 +81,8 @@ export const resolveHorizonPlanWithRescue = (
   const planForBuckets = (
     buckets: ResolvedHorizonBuckets,
   ): DeferredObjectiveHorizonPlan => {
-    const plan = planDeferredObjectiveHorizon({
+    const latest = objective.kind === 'ev_soc' && objective.departureMode === 'latest';
+    const allocationInput: DeferredObjectiveHorizonInput = {
       nowMs: horizonInputs.nowMs,
       objective: {
         id: `${deviceId}:${objective.kind}`,
@@ -89,6 +93,7 @@ export const resolveHorizonPlanWithRescue = (
         fullyReserved,
         deadlineAtMs: objective.deadlineAtMs,
         deadlineMarginMs: DEADLINE_RESERVE_MS,
+        ...(latest ? { allocationOrder: 'latest' as const } : {}),
       },
       steps,
       buckets,
@@ -97,8 +102,10 @@ export const resolveHorizonPlanWithRescue = (
         ? { kind: 'uncommitted' }
         : { kind: 'committed', hours: commitment },
       aheadOfHourMilestone,
-    });
-    const pricedPlan = task.prefersContinuousCharging
+    };
+    const plan = departure === undefined ? planDeferredObjectiveHorizon(allocationInput)
+      : planDepartureTail(allocationInput, departure);
+    const pricedPlan = task.prefersContinuousCharging && !latest && departure === undefined
       ? smoothEvChargingPlan(plan, steps, horizonInputs.priceHorizon, commitment)
       : plan;
     if (!isPartial || pricedPlan.status === 'satisfied' || pricedPlan.status === 'invalid') return pricedPlan;

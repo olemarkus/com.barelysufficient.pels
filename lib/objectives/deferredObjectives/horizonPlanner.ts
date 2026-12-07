@@ -108,20 +108,21 @@ export const planDeferredObjectiveHorizon = (
   const stepForBucket: StepForBucket = (bucket) => (
     resolveStepForBucket(bucket, activeSteps, fullyReserved, input.powerLimit)
   );
-  const allocation = resolveAllocation(stepForBucket, buckets, input.commitment, energyNeededKWh, epsilonKWh);
+  const latest = input.objective.allocationOrder === 'latest';
+  const allocation = resolveAllocation(stepForBucket, buckets, input.commitment, energyNeededKWh, epsilonKWh, latest);
   const floorFeasibility = resolveFloorFeasibility(
     activeSteps,
     buckets,
     input.commitment,
     energyNeededKWh,
-    epsilonKWh,
     allocation.unplannedUsefulEnergyKWh,
     stepForBucket,
+    latest,
   );
   const currentBucket = allocation.plannedBuckets.find((bucket) => bucket.current);
   const currentHourFacts: DeferredObjectiveCurrentHourFacts = {
     aheadOfHourMilestone: input.aheadOfHourMilestone,
-    cheaperHourAhead: currentBucket !== undefined
+    cheaperHourAhead: !latest && currentBucket !== undefined
       && hasCheaperEnergyHourAhead(allocation.plannedBuckets, currentBucket, epsilonKWh),
     coldStartFeasible: resolveColdStartFeasible(
       input.objective.kind,
@@ -149,15 +150,15 @@ const resolveFloorFeasibility = (
   buckets: NormalizedBucket[],
   commitment: DeferredObjectiveHorizonInput['commitment'],
   energyNeededKWh: number,
-  epsilonKWh: number,
   floorUnplannedKWh: number,
   stepForBucket: StepForBucket,
+  latest: boolean,
 ): FloorFeasibility => {
   const climbedBand = resolveClimbedBandFeasibility(
-    activeSteps, buckets, commitment, energyNeededKWh, epsilonKWh, floorUnplannedKWh, stepForBucket,
+    activeSteps, buckets, commitment, energyNeededKWh, floorUnplannedKWh, stepForBucket, latest,
   );
   const budgetRole = resolveBudgetBoundFeasibility(
-    activeSteps, buckets, commitment, energyNeededKWh, epsilonKWh, floorUnplannedKWh, climbedBand,
+    activeSteps, buckets, commitment, energyNeededKWh, floorUnplannedKWh, climbedBand, latest,
   );
   return { feasibleOnClimbedBand: climbedBand.feasible, budgetRole };
 };
@@ -176,6 +177,7 @@ const resolveAllocation = (
   commitment: DeferredObjectiveHorizonInput['commitment'],
   energyNeededKWh: number,
   epsilonKWh: number,
+  latest: boolean,
 ): BucketAllocationResult => {
   // Branch on commitment kind, not hours.length. An active commitment
   // with zero allocated hours (e.g. a previously stored `cannot_meet` plan)
@@ -187,10 +189,10 @@ const resolveAllocation = (
       stepForBucket,
       energyNeededKWh,
       epsilonKWh,
-      commitment.hours,
+      commitment.hours, latest,
     );
   }
-  return allocateEnergyToBuckets(buckets, stepForBucket, energyNeededKWh, epsilonKWh);
+  return allocateEnergyToBuckets(buckets, stepForBucket, energyNeededKWh, epsilonKWh, latest);
 };
 
 // A floor-step shortfall is not necessarily a miss: the executor climbs to
@@ -220,7 +222,6 @@ const resolveClimbedBandFeasibility = (
   buckets: NormalizedBucket[],
   commitment: DeferredObjectiveHorizonInput['commitment'],
   energyNeededKWh: number,
-  epsilonKWh: number,
   floorUnplannedKWh: number,
   // Per-bucket floor step resolver used by the floor pass. With per-bucket
   // promotion, different buckets land at different steps; the probe runs
@@ -228,7 +229,9 @@ const resolveClimbedBandFeasibility = (
   // the feasibility upper bound the executor could actually reach there. The
   // probe is skipped when no bucket would gain capacity by climbing.
   stepForBucket: StepForBucket,
+  latest: boolean,
 ): ClimbedBandProbe => {
+  const epsilonKWh = ENERGY_EPSILON_KWH;
   // Climbing gains nothing here, so the floor pass IS the capped-climbed result.
   const climbChangesNothing = { feasible: false, cappedUnplannedKWh: floorUnplannedKWh };
   if (floorUnplannedKWh <= epsilonKWh) return climbChangesNothing;
@@ -253,7 +256,7 @@ const resolveClimbedBandFeasibility = (
     buckets,
     commitment,
     energyNeededKWh,
-    epsilonKWh,
+    epsilonKWh, latest,
   );
   const cappedUnplannedKWh = climbed.unplannedUsefulEnergyKWh;
   return { feasible: cappedUnplannedKWh <= epsilonKWh, cappedUnplannedKWh };
@@ -334,10 +337,11 @@ const resolveBudgetBoundFeasibility = (
   buckets: NormalizedBucket[],
   commitment: DeferredObjectiveHorizonInput['commitment'],
   energyNeededKWh: number,
-  epsilonKWh: number,
   floorUnplannedKWh: number,
   climbedBand: ClimbedBandProbe,
+  latest: boolean,
 ): BudgetShortfallRole => {
+  const epsilonKWh = ENERGY_EPSILON_KWH;
   // No shortfall, or climbing within the budget already fits — neither is a
   // budget-bound classification.
   if (floorUnplannedKWh <= epsilonKWh || climbedBand.feasible) {
@@ -356,7 +360,7 @@ const resolveBudgetBoundFeasibility = (
     uncappedBuckets,
     commitment,
     energyNeededKWh,
-    epsilonKWh,
+    epsilonKWh, latest,
   );
   if (uncapped.unplannedUsefulEnergyKWh <= epsilonKWh) return 'sole';
   // Uncapping planned strictly more and STILL missed: the budget is not the whole
@@ -382,8 +386,13 @@ const buildPlanFromAllocation = (
     allocation, ENERGY_EPSILON_KWH, floorFeasibility.feasibleOnClimbedBand, budgetRole, varianceMarginKWh,
   );
   const floorShortfallCause = resolveFloorShortfallCause(statusResult.statusDetail);
-  const plannedBuckets = bookBuckets(allocation.plannedBuckets, needsEveryHour(floorShortfallCause))
-    .map((bucket) => ({ ...bucket, keepCharging: false }));
+  const allNeeded = needsEveryHour(floorShortfallCause);
+  const bookings = input.objective.allocationOrder === 'latest'
+    ? allocation.plannedBuckets.map((bucket) => ({ ...bucket,
+      booked: bucket.plannedUsefulEnergyKWh > 0 || (!bucket.reserve && allNeeded),
+    }))
+    : bookBuckets(allocation.plannedBuckets, allNeeded);
+  const plannedBuckets = bookings.map((bucket) => ({ ...bucket, keepCharging: false }));
   const currentBucket = resolveCurrentBucketPlan(plannedBuckets, steps, ENERGY_EPSILON_KWH);
 
   return {
@@ -404,6 +413,7 @@ const buildPlanFromAllocation = (
     currentBucket,
     plannedBuckets,
     usesDeadlineReserve: allocation.usesDeadlineReserve,
+    ...(input.objective.allocationOrder === 'latest' ? { departureHold: 'waiting' as const } : {}),
     currentHourFacts,
     // The cause is the same signal the recorder persists onto the revision, so the
     // frozen mid-hour read replays exactly this verdict instead of recomputing one.

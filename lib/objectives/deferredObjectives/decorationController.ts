@@ -64,7 +64,8 @@ type PreparationTemperatureClaim = TaskIntervalClaim & {
  */
 const chargerMayRun = (decision: DeferredAdmissionDecision, device: PlanInputDevice): boolean => (
   decision.kind === 'planned'
-  || (decision.kind === 'idle' && decision.holdCause === 'cheaper_hours' && followsSurplusWhileWaiting(device))
+  || (decision.kind === 'idle' && (decision.holdCause === 'cheaper_hours' || decision.holdCause === 'departure_wait')
+    && followsSurplusWhileWaiting(device))
 );
 
 /**
@@ -436,7 +437,8 @@ const resolveAdmittedDeviceIds = (
   const admitted = new Set<string>();
   for (const [deviceId, decision] of decisions) {
     if (decision.kind === 'planned' || (decision.kind === 'idle'
-      && (decision.holdCause === 'battery_discharging' || !surplusFollowers.has(deviceId)))) {
+      && (decision.holdCause === 'battery_discharging' || decision.holdCause === 'departure_interim'
+        || !surplusFollowers.has(deviceId)))) {
       admitted.add(deviceId);
     }
   }

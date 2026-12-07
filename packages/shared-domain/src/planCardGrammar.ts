@@ -91,6 +91,7 @@ const HOLD_REASON_CODES: ReadonlySet<string> = new Set([
   PLAN_REASON_CODES.meterSilent,
   PLAN_REASON_CODES.shedInvariant,
   PLAN_REASON_CODES.deferredObjectiveAvoid,
+  PLAN_REASON_CODES.deferredObjectiveDeparture,
   PLAN_REASON_CODES.deferredObjectiveSatisfied,
   PLAN_REASON_CODES.deferredObjectiveBatteryDischarge,
   PLAN_REASON_CODES.deferredObjectiveWaitingForPlan,
