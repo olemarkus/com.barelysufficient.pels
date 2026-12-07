@@ -46,9 +46,13 @@ type TaskIntervalClaim = {
   endsAtMs: number;
 };
 
+const hasAdmittedBooking = (decision: DeferredAdmissionDecision | undefined): boolean => (
+  decision?.kind === 'planned' && decision.usesAvailablePower !== true
+);
+
 /**
  * Whether the task lets its charger run this cycle, so battery discharge can pause
- * it: a booked interval, or a released one where the charger follows solar surplus.
+ * it. This includes unbooked runs on spare power or solar surplus.
  */
 const chargerMayRun = (decision: DeferredAdmissionDecision, device: PlanInputDevice): boolean => (
   decision.kind === 'planned'
@@ -133,7 +137,7 @@ export class DeferredObjectiveDecorationController {
     // every cycle; only the write rides the clock. See the carve-out note.
     const admitted = this.withoutSuspendedDevices(applyDeferredObjectiveAdmission(evaluations, devices));
     const evTaskBooking: EvTaskBooking = devices
-      .some(device => isEvDevice(device) && admitted.get(device.id)?.kind === 'planned') ? 'booked' : 'not_booked';
+      .some(device => isEvDevice(device) && hasAdmittedBooking(admitted.get(device.id))) ? 'booked' : 'not_booked';
     const battery = resolveBatteryStrategy(devices, evTaskBooking);
     const homeBatteryDischarging = batteryDischargeExceedsDeadband(
       input.storageDischargeObservations, battery.dischargeStopsForEv,
@@ -148,7 +152,7 @@ export class DeferredObjectiveDecorationController {
       chargeTargetTaskHoldIds: new Set([...decisions].filter(([, decision]) => decision.kind === 'hold_charge_target')
         .map(([id]) => id)),
       bookedPowerKwByDeviceId: new Map(reports.flatMap(({ evaluation }) => {
-        if (decisions.get(evaluation.deviceId)?.kind !== 'planned'
+        if (!hasAdmittedBooking(decisions.get(evaluation.deviceId))
           || evaluation.planning.kind !== 'allocated') return [];
         const { plan } = evaluation.planning;
         const bucket = plan.plannedBuckets.find(entry => entry.id === plan.currentBucket?.bucketId);
@@ -280,7 +284,7 @@ function resolveChargingPhaseRequirements(
 ): ReadonlyMap<string, ChargingPhaseTaskRequirement> {
   const requirements = new Map<string, ChargingPhaseTaskRequirement>();
   for (const { evaluation } of reports) {
-    if (decisions.get(evaluation.deviceId)?.kind !== 'planned' || evaluation.planning.kind !== 'allocated') continue;
+    if (!hasAdmittedBooking(decisions.get(evaluation.deviceId)) || evaluation.planning.kind !== 'allocated') continue;
     const { plan } = evaluation.planning;
     if (!plan.currentBucket || plan.currentBucket.plannedUsefulEnergyKWh <= 0) continue;
     const permitted = envelopes.get(evaluation.deviceId);
