@@ -2369,6 +2369,25 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       costDisplay: { unit: 'SEK', divisor: 1 },
     }));
 
+    it('books held draw to the outgoing preparation when the diagnostic origin changes', () => {
+      const persisted = buildPersistDeps();
+      const deps = { ...persisted.deps, getMeteredPricePeriods: () => quarterPrices(0, [2]) };
+      const deadlineAtMs = 6 * HOUR_MS;
+      const preparation = {
+        scheduleId: 'morning', occurrenceKey: '1970-01-01|06:00', atMs: deadlineAtMs, mode: 'Home',
+      };
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
+      tick(recorder, 0, deadlineAtMs, 2, { preparation });
+      tick(recorder, 30_000, deadlineAtMs, 0);
+      recorder.flushIfDirty();
+
+      const [previous] = persisted.saved()!.entries;
+      expect(previous).toMatchObject({ preparation, outcome: 'replaced' });
+      expect(previous?.deliveredKWh).toBeCloseTo(1 / 60, 6);
+      expect(previous?.totalCost).toBeCloseTo(1 / 30, 6);
+      expect(persisted.savedMeteredDelivery()).toEqual([expect.objectContaining({ deliveredKWh: 0 })]);
+    });
+
     it('keeps unfinished preparation delivery when a user takes over after restart', () => {
       const persisted = buildPersistDeps();
       const deps = { ...persisted.deps, getMeteredPricePeriods: () => quarterPrices(0, [2]) };

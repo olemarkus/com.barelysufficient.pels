@@ -16,9 +16,7 @@ import type {
 import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
 import type { ObjectiveDeviceSource } from '../types';
 import { gateCandidateExtraPermissions } from './limitGrantGate';
-import {
-  hasOpenDeferredObjective, objectiveAbsenceIsTrustworthy, readDeferredObjectiveRoster, readObjectiveForDevice,
-} from './objectiveStore';
+import { hasOpenDeferredObjective, readDeferredObjectiveRoster, readObjectiveForDeviceState } from './objectiveStore';
 import {
   clearObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
   type CreateObjectiveWriteOutcome, type DeferredObjectiveDeviceWriteDeps, type ObjectiveWriteOutcome,
@@ -217,10 +215,9 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     if (!this.source.getPlanHistoryRecorder() || !this.source.getActivePlanRecorder()) {
       return { ok: false, reason: 'unavailable' };
     }
-    if (readObjectiveForDevice(this.source.store, deviceId)?.preparation
-      || objectiveAbsenceIsTrustworthy(this.source.store, deviceId)) {
-      return { ok: false, reason: 'task_not_found' };
-    }
+    const read = readObjectiveForDeviceState(this.source.store, deviceId);
+    if (read.state === 'unavailable') return { ok: false, reason: 'unavailable' };
+    if (read.state === 'none' || read.entry.preparation) return { ok: false, reason: 'task_not_found' };
     clearObjectiveForDevice(this.source.openWrite(this.source.getNow().getTime()), {
       deviceId, deviceName: this.source.getDeviceConfiguration().get(deviceId)?.name ?? null,
     });

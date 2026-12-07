@@ -15,7 +15,7 @@ import { createInertEnergyDelivery, noReservationSuppression } from '../helpers/
  * dependencies in the invariant tests, are stubbed; the app instance and both
  * collaborators are real.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetMockHomey } from '../mocks/homey';
 
 import type {
@@ -28,6 +28,7 @@ import type {
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { DeviceConfigurationStore } from '../../lib/device/deviceConfiguration';
+import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 
 const DEVICE_ID = 'dev-1';
 
@@ -103,6 +104,7 @@ const buildAppWithRecorders = (options: {
   });
   app.deferredObjectivePlanHistoryRecorder = partialDouble<MyApp['deferredObjectivePlanHistoryRecorder']>({
     getHistorySnapshot: () => options.history as DeferredObjectivePlanHistoryV7,
+    getUserHistoryEntries: () => options.history?.entries ?? [],
     getInProgressTrajectory: () => null,
     isReservationSuppressed: noReservationSuppression,
     hasObservedTask: () => false,
@@ -177,6 +179,24 @@ describe('AppSmartTaskApi boot-window invariants', () => {
     planService: { getOperatingMode: () => readHomeOperatingMode(app.homey.settings),
       getPlanDevices: () => [], getStallEvidence: () => undefined,
       readChargingPhaseEnvelopes: () => new Map() },
+  });
+
+  it('defers cancellation while a stored preparation task cannot be read', () => {
+    const app = buildAppWithRecorders();
+    const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`;
+    const deadlineAtMs = Date.now() + 60_000;
+    const preparation = { scheduleId: 'morning', occurrenceKey: '2026-01-01|06:00', atMs: deadlineAtMs, mode: 'Home' };
+    const entry = { kind: 'temperature', enabled: true, enforcement: 'soft',
+      targetTemperatureC: 21, deadlineAtMs, preparation };
+    app.homey.settings.set(key, entry);
+    const get = vi.spyOn(app.homey.settings, 'get').mockImplementationOnce(() => undefined);
+    try {
+      expect(app.cancelDeferredObjective(DEVICE_ID)).toEqual({ ok: false, reason: 'unavailable' });
+    } finally {
+      get.mockRestore();
+    }
+    expect(app.homey.settings.get(key)).toEqual(entry);
+    expect(app.cancelDeferredObjective(DEVICE_ID)).toEqual({ ok: false, reason: 'task_not_found' });
   });
 
   it.each(['deferredObjectiveActivePlanRecorder', 'deferredObjectivePlanHistoryRecorder'] as const)(
