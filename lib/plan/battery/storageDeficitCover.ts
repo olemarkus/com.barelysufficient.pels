@@ -26,6 +26,11 @@ function hasUncertainCharge(storage: ObservedStorageInput, sampledAtMs: number):
   return !isStorageSetpointAnswered(storage, sampledAtMs);
 }
 
+function hasUncertainDischarge(storage: ObservedStorageInput, sampledAtMs: number): boolean {
+  const { sent } = storage;
+  return sent.kind === 'sent' && sent.setpointW < 0 && !isStorageSetpointAnswered(storage, sampledAtMs);
+}
+
 function mayChargeThisCycle(
   storage: ObservedStorageInput,
   previous: StorageLeverState | undefined,
@@ -47,7 +52,7 @@ function mayChargeThisCycle(
 export class StorageDeficitCover {
   readonly hadDischarge: boolean;
   private readonly hasCoverPermission: boolean;
-  private readonly chargeMayBeOnMeter: boolean;
+  private chargeMayBeOnMeter: boolean;
   private readonly unaccountedDischarges = new Set<string>();
   private pendingImportIncrease = false;
   private exportRoom: PhaseRoomAxis = PHASE_ROOM_OFF;
@@ -71,15 +76,20 @@ export class StorageDeficitCover {
       return;
     }
     let chargeMayBeOnMeter = previous.some(({ setpointW }) => setpointW > 0);
+    // Until a fresh observation or the unread-claim release, an outstanding
+    // target may still arrive. A locally stopped unread lever also has no answer.
+    const unobserved = new Set(Object.keys(levers));
     for (const device of devices) {
       if (!hasStorageInput(device)) continue;
       const { storage } = device;
       if (storage.reading === 'watched') chargeMayBeOnMeter ||= storage.signedPowerW > 0;
+      if (storage.reading === 'missing') unobserved.add(device.id);
       if (storage.reading !== 'observed') continue;
+      unobserved.delete(device.id);
       chargeMayBeOnMeter ||= mayChargeThisCycle(storage, levers[device.id], offers.get(device.id), balance, nowMs);
-      if (storage.sent.kind === 'sent' && storage.sent.setpointW < 0
-        && !isStorageSetpointAnswered(storage, balance.sampledAtMs)) this.unaccountedDischarges.add(device.id);
+      if (hasUncertainDischarge(storage, balance.sampledAtMs)) this.unaccountedDischarges.add(device.id);
     }
+    for (const deviceId of unobserved) this.unaccountedDischarges.add(deviceId);
     this.chargeMayBeOnMeter = chargeMayBeOnMeter;
     this.exportRoom = phase.kind === 'off' ? PHASE_ROOM_OFF : { kind: 'on', roomKw: {
       L1: phaseExportRoomKw(phase, 'L1') ?? 0,
@@ -95,7 +105,7 @@ export class StorageDeficitCover {
     footprint: PhaseFootprint,
   ): number {
     const economicCeilingW = economicDeficitCeilingW(storage, this.nowMs);
-    if (this.chargeMayBeOnMeter || this.pendingImportIncrease || economicCeilingW <= 0) return 0;
+    if (this.chargeMayBeOnMeter || economicCeilingW <= 0) return 0;
     const { sampledAtMs } = this.balance;
     const observedDischargeW = storage.observedAtMs <= sampledAtMs
       ? Math.min(ownDischargeWOf(storage), Math.max(0, -meterStoragePowerW(storage, sampledAtMs))) : 0;
@@ -104,7 +114,8 @@ export class StorageDeficitCover {
     const sentW = storage.sent.kind === 'sent' ? storage.sent.setpointW : 0;
     const underwayW = Math.max(0, -(previous?.setpointW ?? sentW));
     const settledCeilingW = this.unaccountedDischarges.size > 0 ? underwayW : Infinity;
-    return Math.min(storage.deliveryCeilingW, phaseCeilingW, settledCeilingW, economicCeilingW);
+    const withdrawalCeilingW = this.pendingImportIncrease ? observedDischargeW : Infinity;
+    return Math.min(storage.deliveryCeilingW, phaseCeilingW, settledCeilingW, withdrawalCeilingW, economicCeilingW);
   }
 
   /** Earlier targets already spend phase export room. A cut request leaves its pending discharge unresolved. */
@@ -113,8 +124,12 @@ export class StorageDeficitCover {
   ): void {
     if (!this.hasCoverPermission) return;
     if (changeW < 0) this.exportRoom = spendPhaseRoom(this.exportRoom, footprint, -changeW / 1000);
-    // Both a discharge cut and a charge increase can raise import after this sample.
-    if (changeW > 0) this.pendingImportIncrease = true;
+    if (changeW > 0) {
+      // A cut cannot fund a raise until measured, but existing cover can stay.
+      // A positive target would have us supplying another battery's charge.
+      this.pendingImportIncrease = true;
+      if (expectedW > 0) this.chargeMayBeOnMeter = true;
+    }
     if (storage.sent.kind === 'sent' && expectedW <= storage.sent.setpointW) {
       this.unaccountedDischarges.delete(deviceId);
     }

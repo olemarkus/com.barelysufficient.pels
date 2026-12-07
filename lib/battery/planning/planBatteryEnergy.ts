@@ -239,7 +239,9 @@ export function priceActiveBatteryPeriod(
 
   const { battery } = horizon;
   const { grid, extra, gridStepKWh } = energyStates(battery);
-  const energy = active.energyAfterKWh;
+  // Measured export has already displaced a scheduled discharge. Value the
+  // additional charge from the stock that is still in the battery.
+  const energy = Math.max(active.energyBeforeKWh, active.energyAfterKWh);
   const states = [...grid, ...extra].sort((left, right) => left - right);
   const costs = remainingEnergyCosts(horizon);
   const efficiency = Math.sqrt(battery.roundTripEfficiency);
