@@ -26,13 +26,18 @@ export type HomeBatteryClaimRead = { kind: 'unreported' } | HomeBatteryClaimObse
 export type BatteryCommandKeepAlive = { kind: 'none' } | { kind: 'resend'; everyMs: number };
 
 /**
- * How soon a battery takes a new setpoint. `unpaced` takes each one as the
- * plan decides it. `paced` is a battery whose app asks for few control writes:
- * a setpoint that raises grid import (less discharge, more charge) waits until
- * `importRaisingIntervalMs` after the last setpoint sent. One that lowers grid
- * import always goes at once: the plan counts on it to hold a limit.
+ * How soon a battery takes a new setpoint, beyond what the storage lane holds
+ * back for every battery. `unpaced` adds nothing. `paced` is a battery whose
+ * app asks for few control writes: a setpoint that raises grid import (less
+ * discharge, more charge) waits until `importRaisingIntervalMs` after the
+ * last setpoint sent, and any new setpoint waits `minimumIntervalMs` after the
+ * last command, a keep-alive included, for an app that cannot take two in
+ * quick succession. A setpoint that lowers grid import waits for nothing else:
+ * the plan counts on it to hold a limit.
  */
-export type BatteryCommandPacing = { kind: 'unpaced' } | { kind: 'paced'; importRaisingIntervalMs: number };
+export type BatteryCommandPacing =
+  | { kind: 'unpaced' }
+  | { kind: 'paced'; importRaisingIntervalMs: number; minimumIntervalMs: number };
 
 /**
  * A device as the battery control owner reads it, resolved by the device

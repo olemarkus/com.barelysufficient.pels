@@ -72,7 +72,7 @@ const FRONIUS_BINDING: HomeBatteryActionBinding = {
   noReadingsCause: 'no_readings',
   appUri: `homey:app:${FRONIUS_APP_ID}`,
   commandLifetime: () => ({ kind: 'persistent' }),
-  commandPacing: { kind: 'paced', importRaisingIntervalMs: IMPORT_RAISING_INTERVAL_MS },
+  commandPacing: { kind: 'paced', importRaisingIntervalMs: IMPORT_RAISING_INTERVAL_MS, minimumIntervalMs: 0 },
   resolve: (device) => {
     const maxW = readMaxPowerW(device);
     if (maxW === undefined) return { kind: 'unavailable', reasonCode: 'battery_max_power_unknown' };

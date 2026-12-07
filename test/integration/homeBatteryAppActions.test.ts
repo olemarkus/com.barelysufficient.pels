@@ -137,13 +137,16 @@ describe('home battery app actions', () => {
     expect(transport.readBatteryControl('venus')).toEqual({
       kind: 'app_actions',
       target: MARSTEK_CONTROL.target,
-      forcedLeases: { charge: { quantumMs: 1000, maximumMs: 300_000 }, discharge: { quantumMs: 1000, maximumMs: 300_000 } },
+      forcedLeases: { charge: { quantumMs: 1000, maximumMs: 900_000 }, discharge: { quantumMs: 1000, maximumMs: 900_000 } },
       range: { minW: -2500, maxW: 2500, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
-      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' },
+      keepAliveFor: expect.any(Function),
+      pacing: { kind: 'paced', importRaisingIntervalMs: 30_000, minimumIntervalMs: 5_000 },
+      controlMode: { kind: 'unreported' },
     });
-    // A third of the app's 300 s passive countdown, whatever the command.
-    const resend = { kind: 'resend', everyMs: 100_000 };
-    expect(keepAlives(transport, 'venus')).toEqual([resend, resend, resend]);
+    // A third of the app's passive countdown: 15 minutes for a charge or a
+    // discharge, an hour for a 0 W hold, so a held 0 W goes out three times an hour.
+    const resend = { kind: 'resend', everyMs: 300_000 };
+    expect(keepAlives(transport, 'venus')).toEqual([resend, resend, { kind: 'resend', everyMs: 1_200_000 }]);
   });
 
   it('commands and hands back a Marstek through its app cards, in the app\'s sign', async () => {
@@ -156,7 +159,7 @@ describe('home battery app actions', () => {
     expect(runs()).toEqual([
       ['venus', {
         ownerUri: MARSTEK_APP, cardId: `${MARSTEK_APP}:marstek_passive_mode`,
-        args: { device: { id: 'venus' }, power: -1500, seconds: 300 },
+        args: { device: { id: 'venus' }, power: -1500, seconds: 900 },
       }],
       ['venus', { ownerUri: MARSTEK_APP, cardId: `${MARSTEK_APP}:marstek_auto_mode`, args: { device: { id: 'venus' } } }],
     ]);
@@ -769,7 +772,7 @@ describe('home battery app actions', () => {
       kind: 'app_actions',
       target: FRONIUS_CONTROL.target,
       range: { minW: -4800, maxW: 4800, stepW: 300, excludeMinW: 0, excludeMaxW: 0 },
-      keepAliveFor: expect.any(Function), pacing: { kind: 'paced', importRaisingIntervalMs: 300_000 }, controlMode: { kind: 'unreported' },
+      keepAliveFor: expect.any(Function), pacing: { kind: 'paced', importRaisingIntervalMs: 300_000, minimumIntervalMs: 0 }, controlMode: { kind: 'unreported' },
     });
     const holds = { kind: 'none' };
     expect(keepAlives(transport, 'gen24')).toEqual([holds, holds, holds]);

@@ -31,14 +31,33 @@
  *   `KEEP_ALIVE_RETRY_MS` later rather than a whole interval later, so with
  *   re-sends at a third of the app's countdown, a failed one still has
  *   several tries before the countdown runs out.
+ * - **Holding back.** Batteries answer a setpoint after half a minute or
+ *   more, and the plan follows a meter that moves every few seconds, so a
+ *   battery sent every new decision is sent setpoints it never gets to
+ *   answer. A setpoint that raises grid import (less discharge or more charge
+ *   than the one in force) is held back: it waits until the one in
+ *   force has its verdict or its confirmation window ends
+ *   (`CONTROL_COMMAND_CONFIRMATION_MS`), so a battery that stops short is
+ *   judged and its ceiling learned rather than its setpoint replaced first.
+ *   One that turns the battery back, a discharge stopped or a charge started
+ *   right after the one in force
+ *   started a discharge or stopped a charge, also waits until that one has
+ *   held for `DIRECTION_DWELL_MS`. A setpoint within the setpoint tolerance
+ *   (`storageSetpointToleranceW`) of the one in force, on the same side of
+ *   0 W, is the same command: it is not sent, either way, before the next
+ *   keep-alive. Any other setpoint that lowers grid import goes at once:
+ *   shedding credits a discharge increase before the battery delivers it, so
+ *   one held back would be credit for a command never sent. A price
+ *   schedule's setpoints (`scheduleAuthority`) keep their timing, the
+ *   schedule's leases bound them. The plan keeps deciding a held setpoint and
+ *   it goes out when due.
  * - **Pacing.** A battery whose app asks for few control writes (`pacing` reads
- *   `paced`) takes a setpoint that raises grid import, less discharge or more
- *   charge than the one in force, only once its interval has passed since the
- *   last setpoint sent. The plan keeps deciding it and it goes out when due.
- *   A setpoint that lowers grid import goes at once: shedding credits a
- *   discharge increase before the battery delivers it, so one held back would
- *   be credit for a command never sent. The first setpoint and a release are
- *   never paced.
+ *   `paced`) also takes a setpoint that raises grid import only once its
+ *   interval has passed since the last setpoint sent, and any new setpoint
+ *   only once its minimum interval has passed since the last command. After a
+ *   failed write, every battery waits out the retry delay before a new
+ *   setpoint too, so an app that stopped answering is not sent one write per
+ *   plan. The first setpoint and a release are never held back.
  * - **Release.** A release decision hands the battery back through its owner
  *   (`releaseClaim`), which restores the claim value it recorded. Capacity
  *   simulation dispatches nothing, and the planner decides nothing for a
@@ -81,7 +100,7 @@
  */
 import { BatteryPriceDispatch } from './batteryPriceDispatch';
 import type { Actuator } from '../actuator/deviceActuator';
-import { getDebugEmitter, getLogger } from '../logging/logger';
+import { getLogger } from '../logging/logger';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../ports/controlCommandConfirmation';
 import type {
   BatteryCommandKeepAlive, BatteryControlOwner, BatteryLeverRead, BatterySetpointOutcome,
@@ -99,12 +118,14 @@ import {
 } from '../planContract/storageDecision';
 import { normalizeError } from '../utils/errorUtils';
 import {
-  afterFailedSend, hasSetpointProgress, isKeepAlive, nextKeepAliveAtMs, NO_FAILED_SEND, sendRetry,
+  logSetpointHeld, resolveSetpointHold, turnsTowardExport, type SetpointHold,
+} from './batteryCommandHold';
+import {
+  afterFailedSend, hasSetpointProgress, isKeepAlive, isResendDue, nextKeepAliveAtMs, NO_FAILED_SEND, sendRetry,
   type FailedSendRetry, type SentBatterySetpoint,
 } from './batteryCommandRetry';
 
 const logger = getLogger('executor/battery');
-const emitBatteryDebug = getDebugEmitter('executor/battery', 'plan');
 
 /**
  * How long a setpoint waits for the battery to answer, ms: past it, a setpoint
@@ -169,7 +190,13 @@ type StorageCommandRecord = FailedSendRetry & SentBatterySetpoint & {
   keepAliveDueAtMs: number;
   /** First unanswered send: replacement decisions cannot postpone failure forever. */
   unansweredSinceMs: number;
-  /** The decided setpoint pacing last held back behind this one, already logged; null when none was. */
+  /** When the last command for this setpoint went out, a keep-alive included. */
+  lastCommandAtMs: number;
+  /** Whether a price schedule decided it (`scheduleAuthority`): its timing is the schedule's. */
+  scheduled: boolean;
+  /** Whether it started a discharge or stopped a charge, so turning back waits for `DIRECTION_DWELL_MS`. */
+  turnedTowardExport: boolean;
+  /** The decided setpoint last held back behind this one, already logged; null when none was. */
   heldSetpointW: number | null;
   phase: CommandPhase;
 };
@@ -229,24 +256,6 @@ const isBlockedVerdict = (control: SetpointLever): boolean => (
  * re-send interval, any other setpoint first, then doubling (`afterFailedSend`).
  */
 export const KEEP_ALIVE_RETRY_MS = 20_000;
-
-/** Whether the setpoint in force is due to be sent again: its keep-alive, or a retry after a failed write. */
-const isResendDue = (record: StorageCommandRecord, control: SetpointLever, nowMs: number): boolean => (
-  nowMs >= record.retryAtMs
-  || (control.keepAliveFor(record.setpointW).kind === 'resend' && nowMs >= record.keepAliveDueAtMs)
-);
-
-/**
- * Whether a new setpoint waits for the battery's pacing: one that raises grid
- * import over the setpoint in force (PELS's sign: a higher setpoint charges
- * more or discharges less), sooner than the battery's interval after it.
- */
-const isHeldByPacing = (
-  record: StorageCommandRecord, setpointW: number, control: SetpointLever, nowMs: number,
-): boolean => (
-  control.pacing.kind === 'paced' && setpointW > record.setpointW
-  && nowMs - record.issuedAtMs < control.pacing.importRaisingIntervalMs
-);
 
 const resolveSignSample = (batteryDeltaW: number, meterDeltaW: number): SignSample => {
   if (Math.abs(meterDeltaW) < Math.abs(batteryDeltaW) * SIGN_CHECK_MIN_METER_SHARE) return 'none';
@@ -382,38 +391,41 @@ export class BatteryExecutor {
       && control.response.reportsSetpoint(decision.setpointW)) return 'no_drift';
     const record = this.commands.get(device.id);
     if (record === undefined) return control;
-    return this.hasRecordedDrift(device, record, decision.setpointW, control) ? control : 'no_drift';
+    return this.hasRecordedDrift(device, record, decision, control) ? control : 'no_drift';
   }
 
-  /** A setpoint in force drifts when the decision moved past pacing, or its keep-alive is due. */
+  /**
+   * A setpoint in force drifts when the decision moved past what holds it
+   * back, or its keep-alive is due. A decision within its tolerance goes out
+   * only with that keep-alive.
+   */
   private hasRecordedDrift(
-    device: StorageDecidedDevice, record: StorageCommandRecord, setpointW: number, control: SetpointLever,
+    device: StorageDecidedDevice, record: StorageCommandRecord, decision: SetpointDecision, control: SetpointLever,
   ): boolean {
     const nowMs = Date.now();
-    if (record.setpointW === setpointW) return control.claimHeld && isResendDue(record, control, nowMs);
-    if (!isHeldByPacing(record, setpointW, control, nowMs)) return true;
-    this.notePacingHold(device, record, setpointW, control);
+    const resendDue = (): boolean => control.claimHeld && isResendDue(record, control.keepAliveFor, nowMs);
+    if (record.setpointW === decision.setpointW) return resendDue();
+    const hold = resolveSetpointHold(record, decision, control.pacing, nowMs);
+    if (hold.kind === 'send') return true;
+    if (hold.kind === 'within_tolerance') return resendDue();
+    this.noteHold(device, record, decision.setpointW, hold);
     return false;
   }
 
   /**
-   * Say that pacing holds a decided setpoint back, once per held setpoint: the
-   * plan keeps deciding it every cycle until it is due. The next command sent
+   * Say that a decided setpoint is held back, once per held setpoint: the plan
+   * keeps deciding it every cycle until it is due. The next command sent
    * starts a new record, which has held nothing yet.
    */
-  private notePacingHold(
-    device: StorageDecidedDevice, record: StorageCommandRecord, setpointW: number, control: SetpointLever,
+  private noteHold(
+    device: StorageDecidedDevice,
+    record: StorageCommandRecord,
+    setpointW: number,
+    hold: Extract<SetpointHold, { kind: 'held' }>,
   ): void {
-    if (control.pacing.kind !== 'paced' || record.heldSetpointW === setpointW) return;
+    if (record.heldSetpointW === setpointW) return;
     this.commands.set(device.id, { ...record, heldSetpointW: setpointW });
-    emitBatteryDebug({
-      event: 'battery_storage_setpoint_paced',
-      deviceId: device.id,
-      deviceName: device.name,
-      decidedSetpointW: setpointW,
-      inForceSetpointW: record.setpointW,
-      nextCommandDueAtMs: record.issuedAtMs + control.pacing.importRaisingIntervalMs,
-    });
+    logSetpointHeld(device, record.setpointW, setpointW, hold);
   }
 
   private async sendSetpoint(
@@ -431,7 +443,7 @@ export class BatteryExecutor {
         const sentAtMs = Date.now();
         const grant = this.priceDispatch.reserve(device.id, decision, control, this.commands.get(device.id), sentAtMs);
         if (!grant) return 'skipped';
-        if (keepAlive) this.recordKeepAlive(device.id, nextKeepAliveAtMs(grant.keepAlive, sentAtMs));
+        if (keepAlive) this.recordKeepAlive(device.id, nextKeepAliveAtMs(grant.keepAlive, sentAtMs), sentAtMs);
         else this.recordSent(device.id, decision, baseline, sentAtMs, grant.keepAlive);
         const sent = await this.priceDispatch.run(device.id, decision, () => this.actuator.apply({
           kind: 'storage_power', deviceId: device.id, setpointW: decision.setpointW, control: controlBinding,
@@ -516,9 +528,11 @@ export class BatteryExecutor {
    * at the next rebuild, and brought forward when it failed. Its verification
    * stays.
    */
-  private recordKeepAlive(deviceId: string, dueAtMs: number): void {
+  private recordKeepAlive(deviceId: string, dueAtMs: number, nowMs: number): void {
     const record = this.commands.get(deviceId);
-    if (record !== undefined) this.commands.set(deviceId, { ...record, keepAliveDueAtMs: dueAtMs });
+    if (record !== undefined) {
+      this.commands.set(deviceId, { ...record, keepAliveDueAtMs: dueAtMs, lastCommandAtMs: nowMs });
+    }
   }
 
   /** The whole-home meter's latched reading, or `unavailable` when none is latched. */
@@ -543,10 +557,13 @@ export class BatteryExecutor {
       setpointW: decision.setpointW,
       stepW: decision.stepW,
       issuedAtMs: nowMs,
+      lastCommandAtMs: nowMs,
+      scheduled: decision.scheduleAuthority !== undefined,
+      turnedTowardExport: unanswered !== undefined && turnsTowardExport(unanswered.setpointW, decision.setpointW),
       keepAliveDueAtMs: nextKeepAliveAtMs(keepAlive, nowMs),
       unansweredSinceMs: unanswered?.phase.kind === 'pending' && !hasSetpointProgress(unanswered, power)
         ? unanswered.unansweredSinceMs : nowMs,
-      ...sendRetry(unanswered, decision.setpointW),
+      ...sendRetry(unanswered),
       startSignedW: power.signedW,
       heldSetpointW: null,
       phase: {
