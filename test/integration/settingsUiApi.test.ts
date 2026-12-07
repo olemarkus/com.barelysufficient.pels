@@ -378,6 +378,7 @@ describe('settingsUiApi', () => {
         state: 'resolved',
         scalars: { limitKw: 12, marginKw: 0.5, periodMinutes: 60, dryRun: false, followMonthPeak: false },
       },
+      capacityTariff: { kind: 'none' },
       hardCapConfiguration: { state: 'resolved', configured: false },
       // No solarpanel-class device in the fixture candidates.
       hasManagedSolarDevice: false,
@@ -749,6 +750,7 @@ describe('settingsUiApi', () => {
         state: 'resolved',
         scalars: { limitKw: 12, marginKw: 0.5, periodMinutes: 60, dryRun: false, followMonthPeak: false },
       },
+      capacityTariff: { kind: 'none' },
       hardCapConfiguration: { state: 'resolved', configured: false },
       // No solarpanel-class device in the fixture candidates.
       hasManagedSolarDevice: false,
