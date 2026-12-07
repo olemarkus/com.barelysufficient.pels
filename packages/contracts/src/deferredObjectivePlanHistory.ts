@@ -4,7 +4,7 @@ import type {
   DeferredObjectivePlanInterval,
   DeferredObjectiveActivePlanStatusV1,
 } from './deferredObjectiveActivePlans.js';
-import type { DeferredObjectiveSettingsKind } from './deferredObjectiveSettings.js';
+import type { DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsKind } from './deferredObjectiveSettings.js';
 
 export type DeferredObjectivePlanOutcome =
   | 'met'
@@ -397,6 +397,7 @@ export type DeferredObjectivePlanHistoryRecord = Omit<
   // Recorded task identity: a charger can run either an energy or battery task.
   // Absent only on compact records written before kind was retained.
   objectiveKind?: DeferredObjectiveSettingsKind;
+  preparation?: DeferredObjectivePreparationOrigin;
   deliveryExplanation: TaskDeliveryExplanation;
   targetValue: number | null;
   startProgressValue: number | null;

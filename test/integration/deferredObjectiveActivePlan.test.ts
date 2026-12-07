@@ -218,6 +218,33 @@ const buildPersistDeps = (initial?: DeferredObjectiveActivePlansV2): {
 };
 
 describe('DeferredObjectiveActivePlanRecorder', () => {
+  it('keeps preparation revisions private and starts a fresh plan for a matching user goal', () => {
+    const onRevisionWritten = vi.fn();
+    const recorder = new DeferredObjectiveActivePlanRecorder({ ...buildPersistDeps().deps, onRevisionWritten });
+    const seed = buildSeed();
+    const preparation = {
+      scheduleId: 'morning',
+      occurrenceKey: '1970-01-01|06:00',
+      atMs: seed.deadlineAtMs,
+      mode: 'Home',
+    };
+    recorder.markPending({ ...seed, preparation }, HOUR_MS);
+    recorder.observe([makeDiag({ ...seed, preparation })], HOUR_MS + 30_000);
+    expect(planOf(recorder, seed.deviceId)).toMatchObject({ preparation, pending: false });
+    expect(onRevisionWritten).not.toHaveBeenCalled();
+
+    recorder.markPending(seed, HOUR_MS + 60_000);
+    expect(planOf(recorder, seed.deviceId)).toMatchObject({ pending: true, latest: null });
+    expect(planOf(recorder, seed.deviceId)?.preparation).toBeUndefined();
+    expect(onRevisionWritten).not.toHaveBeenCalled();
+
+    recorder.observe([makeDiag(seed)], HOUR_MS + 90_000);
+    expect(onRevisionWritten).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      eventType: 'revision_written',
+      previousWasPending: true,
+    }));
+  });
+
   it.each([false, true])('preserves Waiting across a persisted price pause (edit=%s)', (edit) => {
     const persist = buildPersistDeps();
     const onRevisionWritten = vi.fn();

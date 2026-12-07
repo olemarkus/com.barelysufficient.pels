@@ -24,6 +24,9 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { toPlanHistoryRecord } from '../../../packages/shared-domain/src/deferredPlanHistoryResolvedView';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
+import {
+  normalizeDeferredObjectivePreparationOrigin,
+} from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 
 // v7 records explicit schedule, booking and contribution interval ends. Legacy
 // history keeps its measured cost and hourly geometry; v3-v5 additionally mark
@@ -285,6 +288,7 @@ const hasValidIdentity = (v: Record<string, unknown>): boolean => (
   typeof v.deviceId === 'string'
     && (v.deviceName === null || typeof v.deviceName === 'string')
     && isObjectiveKind(v.objectiveKind)
+    && v.preparation === undefined
 );
 
 const hasValidTargets = (v: Record<string, unknown>): boolean => (
@@ -391,7 +395,9 @@ const hasValidDeviceIdleOutcome = (v: Record<string, unknown>): boolean => (
   )
 );
 
-const isPlanHistoryRecord = (value: unknown): value is DeferredObjectivePlanHistoryRecord => {
+const isPlanHistoryRecord = (
+  value: unknown,
+): value is Omit<DeferredObjectivePlanHistoryRecord, 'preparation'> & { preparation?: unknown } => {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
   if (!hasValidRecordValues(v)) return false;
@@ -407,13 +413,19 @@ const isPlanHistoryRecord = (value: unknown): value is DeferredObjectivePlanHist
 // `revisionSnapshot.kwhPerUnitMean`) are all optional, so v3 entries
 // satisfy the legacy validator. v3/v4 → v5 also compacts the kind-split values
 // while retaining every validated optional extension.
-const upgradeCompactRecord = (record: DeferredObjectivePlanHistoryRecord): DeferredObjectivePlanHistoryRecord => (
-  toPlanHistoryRecord({
+const upgradeCompactRecord = (
+  entry: Omit<DeferredObjectivePlanHistoryRecord, 'preparation'> & { preparation?: unknown },
+): DeferredObjectivePlanHistoryRecord | null => {
+  const { preparation: rawPreparation, ...record } = entry;
+  const preparation = normalizeDeferredObjectivePreparationOrigin(rawPreparation);
+  if (rawPreparation !== undefined && (!preparation || preparation.atMs !== record.deadlineAtMs)) return null;
+  return toPlanHistoryRecord({
     ...record,
+    ...(preparation ? { preparation } : {}),
     deliveryExplanation: 'deliveryExplanation' in record
       ? record.deliveryExplanation : { kind: 'legacy_unrecorded' },
-  })
-);
+  });
+};
 const lacksDeliveryExplanation = (entry: unknown): boolean => (
   !entry || typeof entry !== 'object' || !('deliveryExplanation' in entry)
 );
@@ -439,7 +451,8 @@ const normalizeV3OrV4 = (entries: unknown[]): DeferredObjectivePlanHistoryRecord
   const normalized: DeferredObjectivePlanHistoryRecord[] = [];
   for (const entry of entries) {
     if (isPlanHistoryRecord(entry)) {
-      normalized.push(upgradeCompactRecord(entry));
+      const record = upgradeCompactRecord(entry);
+      if (record) normalized.push(record);
       continue;
     }
     if (isPlanHistoryEntry(entry)) normalized.push(toPlanHistoryRecord(entry));

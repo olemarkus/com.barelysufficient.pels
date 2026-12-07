@@ -38,14 +38,18 @@ import type {
   DeferredObjectivePlanRevisionWrittenEvent,
 } from './planRevisionBus';
 import type { DeferredObjectiveReportedStatus } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DeferredObjectiveRescuePermissions } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
   buildReservationSegmentsFromHorizonPlan,
   resolveProjectedFinishAtMs,
 } from './activePlanSchedule';
 import { roundKWh } from './activePlanMath';
 import { buildObjectiveSignature, compareObjectiveSignatures } from './activePlanSignature';
-import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type {
+  DeferredObjectivePreparationOrigin,
+  DeferredObjectiveRescuePermissions,
+  DeferredObjectiveSettingsKind,
+} from '../../../packages/contracts/src/deferredObjectiveSettings';
+import { resolveEffectivePlanStatus } from '../../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import { isTaskSatisfied } from './taskCompletion';
 
 // Settled Flow status follows operational completion. A forecast below allocation
@@ -72,6 +76,7 @@ export type ActivePlanFlowCardSeed = {
   deadlineAtMs: number;
   enforcement: 'soft' | 'hard';
   rescue?: DeferredObjectiveRescuePermissions;
+  preparation?: DeferredObjectivePreparationOrigin;
 };
 
 // The event a written revision publishes, or null when neither its allocation
@@ -93,6 +98,7 @@ export const resolvePublicRevisionWrittenEvent = (
   /** The status it publicly has after this cycle. */
   effectivePlanStatus: DeferredObjectiveReportedStatus,
 ): DeferredObjectivePlanRevisionWrittenEvent | null => {
+  if (diag.preparation) return null;
   const publicStatusChanged = previousEffectivePlanStatus !== effectivePlanStatus;
   if (!allocationChanged && !publicStatusChanged) return null;
   return {
@@ -111,6 +117,18 @@ export const resolvePublicRevisionWrittenEvent = (
   };
 };
 
+export const resolveFirstPublicRevisionEvent = (
+  diag: DeferredObjectiveDiagnostic,
+  previous: DeferredObjectiveActivePlanV1 | undefined,
+  written: DeferredObjectiveActivePlanV1,
+  revision: DeferredObjectiveActivePlanRevisionV1,
+): DeferredObjectivePlanRevisionWrittenEvent | null => {
+  if (!previous || (!previous.pending && previous.latest !== null)) return null;
+  return resolvePublicRevisionWrittenEvent(
+    diag, previous, revision, revision.reason, false, null, resolveEffectivePlanStatus(revision.planStatus, written),
+  );
+};
+
 export const buildSignatureFromDiagnostic = (diag: DeferredObjectiveDiagnostic): string | null => {
   if (diag.deadlineAtMs === null) return null;
   return buildObjectiveSignature({
@@ -120,6 +138,7 @@ export const buildSignatureFromDiagnostic = (diag: DeferredObjectiveDiagnostic):
     enforcement: diag.enforcement,
     progressDirection: diag.progressDirection,
     rescue: diag.rescue,
+    preparation: diag.preparation,
   });
 };
 
@@ -134,6 +153,7 @@ export const createPlanFromSeed = (seed: ActivePlanFlowCardSeed, nowMs: number):
   deviceId: seed.deviceId,
   deviceName: seed.deviceName,
   objectiveKind: seed.objectiveKind,
+  ...(seed.preparation ? { preparation: seed.preparation } : {}),
   targetValue: seed.targetValue,
   deadlineAtMs: seed.deadlineAtMs,
   startedAtMs: nowMs,
@@ -148,6 +168,7 @@ export const createPlanFromSeed = (seed: ActivePlanFlowCardSeed, nowMs: number):
     // this placeholder is replaced before it can become a committed plan.
     progressDirection: 'unknown',
     rescue: seed.rescue,
+    preparation: seed.preparation,
   }),
   original: null,
   latest: null,
@@ -282,6 +303,7 @@ export const createPlanFromDiagnostic = (
     deviceId: diag.deviceId,
     deviceName: diag.deviceName ?? null,
     objectiveKind: diag.objectiveKind,
+    ...(diag.preparation ? { preparation: diag.preparation } : {}),
     targetValue: diag.targetValue,
     deadlineAtMs: diag.deadlineAtMs as number,
     startedAtMs: nowMs,

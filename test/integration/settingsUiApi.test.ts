@@ -8,6 +8,7 @@ import type { ProjectedObservedDeviceState } from '../../packages/contracts/src/
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import {
   buildSettingsUiBootstrap,
+  getSettingsUiDeferredObjectiveSettingsPayload,
   getSettingsUiDeviceDiagnosticsPayload,
   getSettingsUiDeviceLogPayload,
   getSettingsUiDevicesPayload,
@@ -507,17 +508,27 @@ describe('settingsUiApi', () => {
       .toEqual({ state: 'unavailable', reason: 'no_status_recorded' });
   });
 
-  it('serves the smart tasks assembled from the per-device keys', async () => {
-    const objective = { enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 21, deadlineAtMs: 9_999_999_999_999 };
+  it('serves the user tasks from the per-device keys on bootstrap and reload', async () => {
+    const objective = {
+      enabled: true, kind: 'temperature', enforcement: 'soft',
+      targetTemperatureC: 21, deadlineAtMs: Date.UTC(2026, 0, 1, 7),
+    };
     const homey = createHomey({
       settings: {
         'deferred_objective.heater-1': objective,
+        'deferred_objective.heater-2': {
+          ...objective,
+          preparation: {
+            scheduleId: 'morning', occurrenceKey: '2026-01-01|07:00', atMs: objective.deadlineAtMs, mode: 'Home',
+          },
+        },
       },
     });
 
-    const result = await buildSettingsUiBootstrap({ homey: homey as never });
-
-    expect(result.deferredObjectives).toEqual({ objectivesByDeviceId: { 'heater-1': objective } });
+    const context = { homey: homey as never };
+    const roster = { objectivesByDeviceId: { 'heater-1': objective } };
+    expect((await buildSettingsUiBootstrap(context)).deferredObjectives).toEqual(roster);
+    expect(getSettingsUiDeferredObjectiveSettingsPayload(context)).toEqual(roster);
   });
 
   it('returns refreshed devices from the app wrapper', async () => {

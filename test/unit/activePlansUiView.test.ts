@@ -1,7 +1,34 @@
 import { assembleActivePlansUiView } from '../../lib/objectives/deferredObjectives/activePlansUiView';
+import { normalizeDeferredObjectiveActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import type {
   DeferredObjectiveActivePlanRevisionV1, DeferredObjectiveActivePlanV1,
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
+
+test('keeps persisted preparation plans in the recorder snapshot and out of the public view', () => {
+  const user: DeferredObjectiveActivePlanV1 = {
+    deviceId: 'user', deviceName: 'Heater', objectiveKind: 'temperature', targetValue: 20,
+    deadlineAtMs: 21_600_000, startedAtMs: 1000, pending: true, objectiveSignature: 'temperature',
+    original: null, latest: null, liveCompletion: { kind: 'unavailable' },
+  };
+  const preparation = {
+    scheduleId: 'morning',
+    occurrenceKey: '1970-01-01|06:00',
+    atMs: user.deadlineAtMs,
+    mode: 'Home',
+  };
+  const snapshot = normalizeDeferredObjectiveActivePlans({
+    version: 2,
+    plansByDeviceId: {
+      user,
+      heater: { ...user, deviceId: 'heater', preparation },
+      malformed: { ...user, deviceId: 'malformed', preparation: { mode: 'Home' } },
+    },
+  });
+  expect(snapshot.plansByDeviceId.heater?.preparation).toEqual(preparation);
+  expect(snapshot.plansByDeviceId.malformed).toBeUndefined();
+  const publicView = assembleActivePlansUiView(snapshot, undefined, () => 0, () => false);
+  expect(Object.keys(publicView.plansByDeviceId)).toEqual(['user']);
+});
 
 test.each([true, false])('publishes live continuity only while preferred (%s)', (enabled) => {
   const hours: DeferredObjectiveActivePlanRevisionV1['hours'] = [

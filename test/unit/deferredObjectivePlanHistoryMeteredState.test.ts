@@ -5,6 +5,7 @@ import {
   isPersistedMeteredDeliveryState,
   type MeteredRunCommitment,
   migrateMeteredDeliveryState,
+  parsePersistedMeteredDeliveryState,
   type PersistedMeteredDeliveryState,
 } from '../../lib/objectives/deferredObjectives/planHistoryMeteredState';
 
@@ -25,6 +26,14 @@ const state = (overrides: Partial<PersistedMeteredDeliveryState> = {}): Persiste
   hourlyContributions: [],
   hourStartBookings: [{ atMs: 0, endsAtMs: (0) + HOUR_MS, bookedKWh: 2 }, { atMs: HOUR_MS, endsAtMs: (HOUR_MS) + HOUR_MS, bookedKWh: 0 }],
   ...overrides,
+});
+
+it('canonicalizes preparation provenance at the restore boundary', () => {
+  const preparation = { scheduleId: 'morning', occurrenceKey: '1970-01-01|06:00', atMs: 6 * HOUR_MS, mode: 'Home' };
+  const raw = { ...state(), preparation: { ...preparation, mode: ' Home ', extra: 'discard' } };
+
+  expect(parsePersistedMeteredDeliveryState(raw)?.preparation).toEqual(preparation);
+  expect(parsePersistedMeteredDeliveryState({ ...raw, deadlineAtMs: 7 * HOUR_MS })).toBeUndefined();
 });
 
 describe('isPersistedMeteredDeliveryState hour-start bookings', () => {

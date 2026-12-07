@@ -21,7 +21,9 @@ import type { ActivePlanPersistDeps } from './activePlanRevisionBuild';
 export const effectivePlanStatusOf = (
   plan: DeferredObjectiveActivePlanV1,
 ): DeferredObjectiveReportedStatus | null => {
-  if (plan.latest === null || isSmartTaskPricePaused(plan) || isWaitingForSmartTaskPlan(plan)) return null;
+  if (plan.preparation || plan.latest === null || isSmartTaskPricePaused(plan) || isWaitingForSmartTaskPlan(plan)) {
+    return null;
+  }
   return resolveEffectivePlanStatus(plan.latest.planStatus, plan);
 };
 
@@ -44,7 +46,7 @@ export const publishOverlayOnlyStatusChange = (
   previousEffective: DeferredObjectiveReportedStatus | null,
 ): void => {
   const latest = plan.latest;
-  if (latest === null || isSmartTaskPricePaused(plan)) return;
+  if (plan.preparation || latest === null || isSmartTaskPricePaused(plan)) return;
   const after = effectivePlanStatusOf(plan);
   if (after === previousEffective) return;
   if (after === null) {

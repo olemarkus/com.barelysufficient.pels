@@ -28,7 +28,7 @@ export const assembleActivePlansUiView = (
   prefersContinuousCharging: (deviceId: string) => boolean,
 ): ResolvedDeferredObjectiveActivePlansV2 => {
   const plansByDeviceId = Object.fromEntries(
-    Object.entries(snapshot.plansByDeviceId).map(([deviceId, plan]) => {
+    Object.entries(snapshot.plansByDeviceId).filter(([, plan]) => !plan?.preparation).map(([deviceId, plan]) => {
       // Defensive: pass a null/absent plan through untouched — resolving it (or
       // spreading it) would synthesize a bogus partial object. The contract
       // types plans as non-null, but the consuming widget already guards for

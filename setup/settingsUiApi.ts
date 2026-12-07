@@ -17,7 +17,7 @@ import {
   SettingsUiHomeScopeAdapter,
   type ResolvedSubHomeScope,
 } from './settingsUiHomeScope';
-import { readAllObjectives } from '../lib/objectives/deferredObjectives/objectiveStore';
+import { readUserObjectiveRoster } from '../lib/objectives/deferredObjectives/objectiveStore';
 import type { DeferredObjectiveRoster } from '../packages/contracts/src/deferredObjectiveSettings';
 import { readPelsHost, type PelsHost } from '../lib/app/pelsHost';
 import type {
@@ -442,7 +442,7 @@ export const buildSettingsUiBootstrap = async ({ homey }: ApiContext): Promise<S
   return {
     settings: readSettingsUiBootstrapSettings(homey.settings),
     dailyBudget: host ? host.getDailyBudgetUiPayload() : NOT_READY_DAILY_BUDGET,
-    deferredObjectives: readAllObjectives(homey.settings),
+    deferredObjectives: readUserObjectiveRoster(homey.settings),
     deferredObjectiveActivePlans: host ? host.getDeferredObjectiveActivePlansUiPayload() : null,
     plan: getSettingsUiPlan(homey),
     power: host ? getSettingsUiPower(host) : NOT_READY_POWER_PAYLOAD,
@@ -705,7 +705,7 @@ export const getSettingsUiDeferredObjectivePlanHistoryPayload = (
 // The same roster `buildSettingsUiBootstrap` serves.
 export const getSettingsUiDeferredObjectiveSettingsPayload = (
   { homey }: ApiContext,
-): DeferredObjectiveRoster => readAllObjectives(homey.settings);
+): DeferredObjectiveRoster => readUserObjectiveRoster(homey.settings);
 
 // 1-line delegation to the app's readout assembler; `inactive` when the app is
 // not wired (restart window) or the feature flag is off.

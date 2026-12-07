@@ -16,7 +16,9 @@ import type {
 import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
 import type { ObjectiveDeviceSource } from '../types';
 import { gateCandidateExtraPermissions } from './limitGrantGate';
-import { hasOpenDeferredObjective, objectiveAbsenceIsTrustworthy, readDeferredObjectiveRoster } from './objectiveStore';
+import {
+  hasOpenDeferredObjective, objectiveAbsenceIsTrustworthy, readDeferredObjectiveRoster, readObjectiveForDevice,
+} from './objectiveStore';
 import {
   clearObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
   type CreateObjectiveWriteOutcome, type DeferredObjectiveDeviceWriteDeps, type ObjectiveWriteOutcome,
@@ -215,7 +217,8 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     if (!this.source.getPlanHistoryRecorder() || !this.source.getActivePlanRecorder()) {
       return { ok: false, reason: 'unavailable' };
     }
-    if (objectiveAbsenceIsTrustworthy(this.source.store, deviceId)) {
+    if (readObjectiveForDevice(this.source.store, deviceId)?.preparation
+      || objectiveAbsenceIsTrustworthy(this.source.store, deviceId)) {
       return { ok: false, reason: 'task_not_found' };
     }
     clearObjectiveForDevice(this.source.openWrite(this.source.getNow().getTime()), {

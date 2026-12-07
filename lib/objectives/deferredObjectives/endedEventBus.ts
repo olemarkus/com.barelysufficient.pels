@@ -81,9 +81,8 @@ export const toPublicOutcome = (
 export const buildEndedEventFromEntry = (
   entry: ResolvedDeferredObjectivePlanHistoryEntry,
 ): DeferredObjectiveEndedEvent | null => {
-  // Backfill entries describe deadlines that elapsed before PELS observed
-  // them — firing a Flow trigger retroactively would be surprising.
-  if (entry.discoveredFrom === 'backfill') return null;
+  // Only observed user tasks announce an ending through the public Flow.
+  if (entry.preparation !== undefined || entry.discoveredFrom === 'backfill') return null;
   const publicOutcome = toPublicOutcome(entry.outcome);
   if (publicOutcome === null) return null;
   return {

@@ -6,6 +6,7 @@ import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { TaskEvaluation } from './taskEvaluation';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
+import { samePreparationOrigin } from './activePlanSignature';
 
 export type DeferredObjectiveChangeInput = {
   deviceId: string;
@@ -26,6 +27,7 @@ const objectivesMatch = (
 ): boolean => {
   if (a.kind !== b.kind) return false;
   if (a.deadlineAtMs !== b.deadlineAtMs) return false;
+  if (!samePreparationOrigin(a.preparation, b.preparation)) return false;
   if (a.kind === 'temperature' && b.kind === 'temperature') {
     return a.targetTemperatureC === b.targetTemperatureC && a.enforcement === b.enforcement;
   }
@@ -50,6 +52,7 @@ const seedFromEntry = (
   deadlineAtMs: entry.deadlineAtMs,
   enforcement: entry.enforcement,
   ...(entry.rescue ? { rescue: entry.rescue } : {}),
+  ...(entry.preparation ? { preparation: entry.preparation } : {}),
 });
 
 /**

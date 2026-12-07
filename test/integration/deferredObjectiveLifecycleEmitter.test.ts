@@ -474,4 +474,43 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
       },
     ]);
   });
+
+  it('keeps preparation off the status and hours buses and publishes for its same-deadline successor', () => {
+    const deadlineAtMs = NOW_MS + 3 * HOUR_MS;
+    const task = { enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 21, deadlineAtMs } as const;
+    const preparation = {
+      scheduleId: 'evening', occurrenceKey: '2026-01-01|20:00', atMs: deadlineAtMs, mode: 'Home',
+    };
+    const heater = {
+      id: 'heater', name: 'Office heater', deviceType: 'temperature', isEvCharger: false,
+      controlModel: 'temperature_target', control: { managed: true, commandAuthority: true },
+      currentDrawKw: 2, expectedPowerKw: 2, expectedPowerSource: 'manual',
+      currentTemperature: 17, objectiveSessionInactive: false, waitingForCarAssociation: false,
+    } satisfies ObjectiveDeviceSource & { currentDrawKw: number };
+    let settings: DeferredObjectiveRoster = { objectivesByDeviceId: { heater: { ...task, preparation } } };
+    const statusBus = createDeferredObjectiveStatusBus();
+    const hoursRemainingBus = createDeferredObjectiveHoursRemainingBus();
+    const crossing = vi.fn();
+    const observeDeferredObjectivePlanHistory = vi.fn();
+    hoursRemainingBus.onCrossing(crossing);
+    const emitter = new DeferredObjectiveLifecycleEmitter(buildDeps({
+      getDeferredObjectiveSettings: () => settings,
+      getDevices: () => [heater],
+      deferredObjectiveStatusBus: statusBus,
+      deferredObjectiveHoursRemainingBus: hoursRemainingBus,
+      observeDeferredObjectivePlanHistory,
+    }));
+
+    emitter.tick(NOW_MS);
+    expect(observeDeferredObjectivePlanHistory.mock.calls[0]?.[0]).toMatchObject([{ deviceId: 'heater', preparation }]);
+    expect(statusBus.getCurrent('heater')).toBeNull();
+    expect(crossing).not.toHaveBeenCalled();
+
+    settings = { objectivesByDeviceId: { heater: task } };
+    emitter.tick(NOW_MS + 30_000);
+    expect(statusBus.getCurrent('heater')).not.toBeNull();
+    expect(crossing).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      deviceId: 'heater', previousHoursRemaining: null,
+    }));
+  });
 });

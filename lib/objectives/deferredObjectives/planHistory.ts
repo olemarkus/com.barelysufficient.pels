@@ -52,6 +52,8 @@ import type { PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import { captureHourStartBooking } from './planHistoryHourStartBookings';
 import { mergeSavedRun, restoreCompletedRun, toPersistedMeteredDeliveryState } from './planHistoryMeteredRun';
 import { isBudgetOnlyMiss } from './budgetOnlyMiss';
+import { samePreparationOrigin } from './activePlanSignature';
+import { capPlanHistoryEntries, mergeRecoveredEntries } from './planHistoryEntries';
 
 // The recorder's debug events, on the `deferred_objectives` topic. One
 // `deferred_objective_history_finalized` event per observation entry as it
@@ -60,12 +62,6 @@ import { isBudgetOnlyMiss } from './budgetOnlyMiss';
 // telemetry that lets us count how many `missed` runs were genuine capacity
 // misses versus shaky-estimate / conservative-planning false alarms.
 const emitObjectiveDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
-
-// Cap the rolling buffer. One deferred objective produces at most one entry per deadline run
-// (per-day for HH:mm objectives), so 30 entries covers ~one month of history per device for a
-// single-device household and shorter spans for multi-device homes. Bounded JSON size keeps
-// startup reads cheap on Homey Pro.
-export const HISTORY_ENTRY_CAP = 30;
 
 // If a previously-tracked diagnostic stops appearing for this long while its deadline is still
 // in the future, treat the run as abandoned (settings disabled, device removed, evaluator
@@ -123,10 +119,7 @@ export type PlanHistoryPersistDeps = {
     history: DeferredObjectivePlanHistoryV7,
     meteredDeliveryStates: readonly PersistedMeteredDeliveryState[],
   ) => boolean;
-  // Optional bus the recorder publishes ended events to as runs finalize. The
-  // recorder filters by `discoveredFrom === 'observation'` and public outcome
-  // (`met`/`missed`/`abandoned`) before publishing — backfill and replaced
-  // entries never reach the bus.
+  // The recorder publishes actionable endings from observed user tasks.
   endedBus: DeferredObjectiveEndedBus;
   // Native import-price periods overlapping the requested window. Gaps stay
   // absent so delivered energy can be retained without inventing its cost.
@@ -186,7 +179,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   // per device), so the first matching record wins.
   getInProgressTrajectory(deviceId: string): DeferredObjectiveActivePlanTrajectory | null {
     for (const record of this.inProgress.values()) {
-      if (record.deviceId !== deviceId) continue;
+      if (record.deviceId !== deviceId || record.preparation !== undefined) continue;
       return {
         startProgressValue: record.startProgressValue,
         progressSamples: drainProgressSamples(record.progressSamples),
@@ -215,7 +208,8 @@ export class DeferredObjectivePlanHistoryRecorder {
       const key = buildKey(diag.evaluation.deviceId, diag.evaluation.deadlineAtMs);
       seenKeys.add(key);
       const previous = this.inProgress.get(key);
-      const previousAtMs = previous ? lastObservedAtMs(previous) : nowMs;
+      const previousAtMs = previous && samePreparationOrigin(previous.preparation, diag.preparation)
+        ? lastObservedAtMs(previous) : nowMs;
       this.observeDiagnostic(diag, key, nowMs, activePlans);
       this.observeDeliveryEvidence(diag, key, nowMs, previousAtMs);
     }
@@ -268,8 +262,9 @@ export class DeferredObjectivePlanHistoryRecorder {
     const existing = this.inProgress.get(key);
     const plan = findPlanForRecord(activePlans, {
       deviceId: diag.evaluation.deviceId, deadlineAtMs: diag.evaluation.deadlineAtMs,
+      preparation: diag.preparation,
     });
-    if (existing) {
+    if (existing && samePreparationOrigin(existing.preparation, diag.preparation)) {
       const horizonStatus = rawHorizonStatus(diag);
       const plannable = isPlannableStatus(horizonStatus) || isSatisfiedStatus(horizonStatus);
       // Plannable diagnostics roll forward progress + planning flags. Unknown/invalid still
@@ -283,12 +278,16 @@ export class DeferredObjectivePlanHistoryRecorder {
       this.storeWithHourStartBooking(key, current, plan, nowMs);
       return;
     }
+    if (existing) {
+      const reason = existing.deadlineAtMs <= nowMs ? 'deadline_passed' : 'replaced';
+      this.finalizeInProgress(key, existing, nowMs, reason);
+    }
+    const restored = this.findRestoredRun(diag, key, nowMs);
     // Begin tracking on first sight of a future-dated deadline, regardless of status. The
     // deadline event is the recorded thing; observation quality is captured separately via
     // observedIntervals + progress nullability. A stale deadline starts no new record, but a
     // restored metered run must be reconstructed and finalized so its saved delivery survives.
     if (diag.evaluation.deadlineAtMs <= nowMs) {
-      const restored = this.restoredMeteredDeliveryByKey.get(key);
       if (restored === undefined) return;
       const recovered = startRecord(diag, nowMs, plan);
       if (recovered === null) return;
@@ -302,7 +301,6 @@ export class DeferredObjectivePlanHistoryRecorder {
     }
     let next = startRecord(diag, nowMs, plan);
     if (!next) return;
-    const restored = this.restoredMeteredDeliveryByKey.get(key);
     if (restored !== undefined) {
       next = mergeSavedRun(next, restored, diag.evaluation);
     }
@@ -312,6 +310,25 @@ export class DeferredObjectivePlanHistoryRecorder {
     // hour the run already recorded keeps that hour's saved booking.
     this.storeWithHourStartBooking(key, next, plan, nowMs);
     this.restoredMeteredDeliveryByKey.delete(key);
+  }
+
+  private findRestoredRun(
+    diag: DeferredObjectiveDiagnostic, key: InProgressKey, nowMs: number,
+  ): PersistedMeteredDeliveryState | undefined {
+    const saved = this.restoredMeteredDeliveryByKey.get(key);
+    if (saved === undefined || samePreparationOrigin(saved.preparation, diag.preparation)) return saved;
+    this.finalizeReplacedSavedRun(saved, nowMs);
+    this.restoredMeteredDeliveryByKey.delete(key);
+    return undefined;
+  }
+
+  private finalizeReplacedSavedRun(saved: PersistedMeteredDeliveryState, nowMs: number): void {
+    const completed = restoreCompletedRun(saved);
+    if (completed !== null) {
+      const reason = saved.deadlineAtMs <= nowMs ? 'deadline_passed' : 'replaced';
+      this.pushObservedEntry(finalizeRecord(completed, nowMs, reason));
+    }
+    this.dirty = true;
   }
 
   // Store a run's record after recording the current hour's booking. A newly
@@ -339,13 +356,14 @@ export class DeferredObjectivePlanHistoryRecorder {
   ): void {
     if (configs.length === 0 || toMs <= fromMs) return;
     const existingKeys = new Set<InProgressKey>(
-      this.entries.map((entry) => buildKey(entry.deviceId, entry.deadlineAtMs)),
+      this.getUserHistoryEntries().map((entry) => buildKey(entry.deviceId, entry.deadlineAtMs)),
     );
     for (const config of configs) {
       if (config.deadlineAtMs <= fromMs || config.deadlineAtMs > toMs) continue;
       const key = buildKey(config.deviceId, config.deadlineAtMs);
       if (existingKeys.has(key)) continue;
-      if (this.restoredMeteredDeliveryByKey.has(key)) continue;
+      const restored = this.restoredMeteredDeliveryByKey.get(key);
+      if (restored !== undefined && restored.preparation === undefined) continue;
       existingKeys.add(key);
       this.pushRecord(synthesizeBackfillEntry(config));
     }
@@ -354,9 +372,13 @@ export class DeferredObjectivePlanHistoryRecorder {
   /** Exact observed obligation, independent of whether allocation was possible. */
   hasObservedTask(deviceId: string, objective: DeferredObjectiveSettingsEntry): boolean {
     const key = buildKey(deviceId, objective.deadlineAtMs);
-    const observed = this.inProgress.get(key) ?? this.restoredMeteredDeliveryByKey.get(key)?.completion;
+    const current = this.inProgress.get(key);
+    const restored = this.restoredMeteredDeliveryByKey.get(key);
+    const observed = current ?? restored?.completion;
+    const preparation = current === undefined ? restored?.preparation : current.preparation;
     return observed !== undefined && observed.objectiveKind === objective.kind
-      && observed.targetValue === resolveObjectiveTargetValue(objective);
+      && observed.targetValue === resolveObjectiveTargetValue(objective)
+      && samePreparationOrigin(preparation, objective.preparation);
   }
 
   private restoreCompletedRunsForFinalization(deviceId: string, deadlineThroughMs: number): void {
@@ -564,10 +586,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   }
 
   private trimEntries(): void {
-    this.entries.sort((a, b) => a.finalizedAtMs - b.finalizedAtMs);
-    if (this.entries.length > HISTORY_ENTRY_CAP) {
-      this.entries = this.entries.slice(this.entries.length - HISTORY_ENTRY_CAP);
-    }
+    this.entries = capPlanHistoryEntries(this.entries);
   }
 
   flushIfDirty(): boolean {
@@ -593,6 +612,10 @@ export class DeferredObjectivePlanHistoryRecorder {
     };
   }
 
+  getUserHistoryEntries(): DeferredObjectivePlanHistoryRecord[] {
+    return this.entries.filter((entry) => entry.preparation === undefined);
+  }
+
   // Finalized runs that missed their deadline because of the daily budget
   // alone (`budgetOnlyMiss.ts`). The daily-budget correction reads these as
   // budget damage; the recorder answers because it owns the delivery evidence.
@@ -610,8 +633,10 @@ export class DeferredObjectivePlanHistoryRecorder {
       const active = this.inProgress.get(key);
       if (active === undefined) {
         this.restoreDeliveryState(state);
-      } else {
+      } else if (samePreparationOrigin(active.preparation, state.preparation)) {
         this.inProgress.set(key, mergeSavedRun(active, state, null));
+      } else {
+        this.finalizeReplacedSavedRun(state, active.startedAtMs);
       }
     }
     this.trimEntries();
@@ -624,31 +649,3 @@ export class DeferredObjectivePlanHistoryRecorder {
     return [...restored, ...active];
   }
 }
-
-/* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-const mergeRecoveredEntries = (
-  durable: readonly DeferredObjectivePlanHistoryRecord[],
-  local: readonly DeferredObjectivePlanHistoryRecord[],
-): DeferredObjectivePlanHistoryRecord[] => {
-  const merged = durable.slice();
-  const durableIds = new Set(durable.map((entry) => entry.id));
-  for (const entry of local) {
-    if (durableIds.has(entry.id)) continue;
-    const key = buildKey(entry.deviceId, entry.deadlineAtMs);
-    const existingIndex = merged.findIndex(
-      (candidate) => buildKey(candidate.deviceId, candidate.deadlineAtMs) === key,
-    );
-    const existing = existingIndex < 0 ? undefined : merged[existingIndex];
-    if (existing === undefined) {
-      merged.push(entry);
-      continue;
-    }
-    if (existing.discoveredFrom === 'backfill' && entry.discoveredFrom === 'observation') {
-      merged[existingIndex] = entry;
-      continue;
-    }
-    if (entry.discoveredFrom === 'observation') merged.push(entry);
-  }
-  return merged;
-};
-/* eslint-enable functional/immutable-data */

@@ -2,6 +2,7 @@ import type {
   DeferredObjectiveEnergyGoal,
   DeferredObjectiveEvSocGoal,
   DeferredObjectiveGoal,
+  DeferredObjectivePreparationOrigin,
   DeferredObjectiveRescueMode,
   DeferredObjectiveRescuePermissions,
   DeferredObjectiveScheduleSource,
@@ -10,6 +11,7 @@ import type {
   DeferredObjectiveTemperatureGoal,
 } from '../../../contracts/src/deferredObjectiveSettings';
 import { isUnknownRecord } from '../recordGuards';
+import { isScheduleDate, isScheduleId } from './schedules';
 
 export const createEmptyDeferredObjectiveRoster = (): DeferredObjectiveRoster => ({
   objectivesByDeviceId: {},
@@ -44,9 +46,7 @@ const normalizeGoal = (entry: Record<string, unknown>): DeferredObjectiveGoal | 
   }
 };
 
-const normalizeEntryBase = (raw: unknown): DeferredObjectiveSettingsEntry | null => {
-  if (!isUnknownRecord(raw)) return null;
-  const entry = raw;
+const normalizeEntryBase = (entry: Record<string, unknown>): DeferredObjectiveSettingsEntry | null => {
   if (typeof entry.enabled !== 'boolean') return null;
   if (!isValidDeadlineAtMs(entry.deadlineAtMs)) return null;
   const goal = normalizeGoal(entry);
@@ -56,13 +56,31 @@ const normalizeEntryBase = (raw: unknown): DeferredObjectiveSettingsEntry | null
 export const normalizeDeferredObjectiveSettingsEntry = (
   raw: unknown,
 ): DeferredObjectiveSettingsEntry | null => {
+  if (!isUnknownRecord(raw)) return null;
   const base = normalizeEntryBase(raw);
   if (!base) return null;
-  const source = (raw as { scheduleSource?: unknown }).scheduleSource;
-  const scheduleSource = normalizeScheduleSource(source);
+  if (Object.prototype.hasOwnProperty.call(raw, 'preparation')) {
+    const preparation = normalizeDeferredObjectivePreparationOrigin(raw.preparation);
+    if (!preparation || base.kind !== 'temperature' || preparation.atMs !== base.deadlineAtMs
+      || Object.prototype.hasOwnProperty.call(raw, 'scheduleSource')) return null;
+    return { ...base, preparation };
+  }
+  const scheduleSource = normalizeScheduleSource(raw.scheduleSource);
   if (Object.prototype.hasOwnProperty.call(raw, 'scheduleSource') && !scheduleSource) return null;
-  const rescue = normalizeRescuePermissions((raw as { rescue?: unknown }).rescue);
+  const rescue = normalizeRescuePermissions(raw.rescue);
   return { ...base, ...(rescue ? { rescue } : {}), ...(scheduleSource ? { scheduleSource } : {}) };
+};
+
+export const normalizeDeferredObjectivePreparationOrigin = (
+  raw: unknown,
+): DeferredObjectivePreparationOrigin | null => {
+  if (!isUnknownRecord(raw)) return null;
+  const { scheduleId, occurrenceKey, atMs, mode } = raw;
+  if (!isScheduleId(scheduleId) || typeof mode !== 'string' || !mode.trim()
+    || typeof occurrenceKey !== 'string' || !/\|(?:[01]\d|2[0-3]):[0-5]\d$/.test(occurrenceKey)
+    || occurrenceKey.length !== 16 || !isScheduleDate(occurrenceKey.slice(0, 10))
+    || !isValidDeadlineAtMs(atMs)) return null;
+  return { scheduleId, occurrenceKey, atMs, mode: mode.trim() };
 };
 
 const normalizeScheduleSource = (raw: unknown): DeferredObjectiveScheduleSource | null => {

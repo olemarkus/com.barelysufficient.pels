@@ -6,6 +6,7 @@ import type {
   PriceHorizonEntry,
 } from './policyHorizon';
 import type {
+  DeferredObjectivePreparationOrigin,
   DeferredObjectiveRescuePermissions,
   DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -76,6 +77,7 @@ export type DeferredObjectiveDiagnosticReasonCode =
   | 'objective_stalled_device_capped';
 
 type BaseDeferredObjectiveDiagnostic = {
+  preparation?: DeferredObjectivePreparationOrigin;
   evaluation: TaskEvaluation;
   deviceId: string;
   // Whether progress toward this task moves up or down. Resolved at the

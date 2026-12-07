@@ -10,7 +10,12 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { isCostDisplay, isHourStartBooking, isMetReason, isProgressDirection } from './planHistorySettings';
-import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type {
+  DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsKind,
+} from '../../../packages/contracts/src/deferredObjectiveSettings';
+import {
+  normalizeDeferredObjectivePreparationOrigin,
+} from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import type { ObjectiveProgressDirectionRead } from '../types';
 
 /**
@@ -45,6 +50,7 @@ export type PersistedMeteredDeliveryState = {
   commitment: MeteredRunCommitment;
   deviceId: string;
   deadlineAtMs: number;
+  preparation?: DeferredObjectivePreparationOrigin;
   startedAtMs: number;
   // The run's first trusted progress reading, or null when none was trusted
   // before the save. After a restart it stays the run's start reading.
@@ -158,9 +164,9 @@ const hasValidDeliveryEvidence = (candidate: Record<string, unknown>): boolean =
     && isCommitment(candidate.commitment)
 );
 
-export const isPersistedMeteredDeliveryState = (
+const isMeteredDeliveryStateBase = (
   value: unknown,
-): value is PersistedMeteredDeliveryState => {
+): value is Omit<PersistedMeteredDeliveryState, 'preparation'> & { preparation?: unknown } => {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
   return candidate.version === 1
@@ -175,3 +181,15 @@ export const isPersistedMeteredDeliveryState = (
     && typeof candidate.deliveryPriceComplete === 'boolean'
     && hasValidHourLists(candidate);
 };
+
+export const parsePersistedMeteredDeliveryState = (raw: unknown): PersistedMeteredDeliveryState | undefined => {
+  if (!isMeteredDeliveryStateBase(raw)) return undefined;
+  const { preparation: rawPreparation, ...state } = raw;
+  if (rawPreparation === undefined) return state;
+  const preparation = normalizeDeferredObjectivePreparationOrigin(rawPreparation);
+  return preparation && preparation.atMs === state.deadlineAtMs ? { ...state, preparation } : undefined;
+};
+
+export const isPersistedMeteredDeliveryState = (raw: unknown): raw is PersistedMeteredDeliveryState => (
+  parsePersistedMeteredDeliveryState(raw) !== undefined
+);

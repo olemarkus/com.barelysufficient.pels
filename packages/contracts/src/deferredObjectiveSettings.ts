@@ -49,11 +49,20 @@ export type DeferredObjectiveScheduleSource = {
   name: string;
 };
 
+/** The scheduled mode occurrence a preparation task must be ready for. */
+export type DeferredObjectivePreparationOrigin = {
+  scheduleId: string;
+  occurrenceKey: string;
+  atMs: number;
+  mode: string;
+};
+
 type DeferredObjectiveSettingsEntryBase = {
   enabled: boolean;
   deadlineAtMs: number;
   rescue?: DeferredObjectiveRescuePermissions;
   scheduleSource?: DeferredObjectiveScheduleSource;
+  preparation?: DeferredObjectivePreparationOrigin;
 };
 
 /**
