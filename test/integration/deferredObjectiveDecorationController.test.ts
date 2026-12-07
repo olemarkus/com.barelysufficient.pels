@@ -411,7 +411,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       expect(running.evTaskBooking).toBe('not_booked');
       expect(running.admittedDevices[1]).toBe(storage);
       expect(running.drivingDeviceIds.has(device.id)).toBe(true);
-      expect(running.bookedPowerKwByDeviceId.has(device.id)).toBe(false);
+      expect(running.bookedPowerKwByDeviceId).toEqual(new Map());
 
       const paused = decorate(false);
       expect(paused.admittedDevices[0].deferredHold).toBe('battery_pause');
