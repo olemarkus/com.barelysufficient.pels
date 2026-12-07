@@ -50,7 +50,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import { captureHourStartBooking } from './planHistoryHourStartBookings';
-import { mergeSavedRun, toPersistedMeteredDeliveryState } from './planHistoryMeteredRun';
+import { mergeSavedRun, restoreCompletedRun, toPersistedMeteredDeliveryState } from './planHistoryMeteredRun';
 import { isBudgetOnlyMiss } from './budgetOnlyMiss';
 
 // The recorder's debug events, on the `deferred_objectives` topic. One
@@ -293,7 +293,7 @@ export class DeferredObjectivePlanHistoryRecorder {
       const recovered = startRecord(diag, nowMs, plan);
       if (recovered === null) return;
       this.pushObservedEntry(finalizeRecord(
-        mergeSavedRun(recovered, restored),
+        mergeSavedRun(recovered, restored, diag.evaluation),
         nowMs,
         'deadline_passed',
       ));
@@ -304,7 +304,7 @@ export class DeferredObjectivePlanHistoryRecorder {
     if (!next) return;
     const restored = this.restoredMeteredDeliveryByKey.get(key);
     if (restored !== undefined) {
-      next = mergeSavedRun(next, restored);
+      next = mergeSavedRun(next, restored, diag.evaluation);
     }
     // The evaluator excludes prior-task thermal evidence until this exact
     // obligation has been observed. History consumes that resolved completion.
@@ -359,6 +359,16 @@ export class DeferredObjectivePlanHistoryRecorder {
       && observed.targetValue === resolveObjectiveTargetValue(objective);
   }
 
+  private restoreCompletedRunsForFinalization(deviceId: string, deadlineThroughMs: number): void {
+    for (const [key, state] of this.restoredMeteredDeliveryByKey) {
+      if (state.deviceId !== deviceId || state.deadlineAtMs > deadlineThroughMs) continue;
+      const record = restoreCompletedRun(state);
+      if (record === null) continue;
+      this.restoredMeteredDeliveryByKey.delete(key);
+      this.inProgress.set(key, record);
+    }
+  }
+
   /**
    * Finalize any in-progress run for this device because the user changed or cleared the
    * objective. A still-satisfied run records `met`; otherwise `'replaced'` is for a new
@@ -374,8 +384,13 @@ export class DeferredObjectivePlanHistoryRecorder {
     deviceId: string, nowMs: number, reason: 'replaced' | 'abandoned', evaluation?: TaskEvaluation,
   ): void {
     this.bookHeldDraw(deviceId, nowMs);
+    this.restoreCompletedRunsForFinalization(deviceId, Number.POSITIVE_INFINITY);
     for (const [key, record] of this.inProgress) {
       if (record.deviceId !== deviceId) continue;
+      if (record.deadlineAtMs <= nowMs) {
+        this.finalizeInProgress(key, record, nowMs, 'deadline_passed');
+        continue;
+      }
       // A prior run can survive an unreadable settings clear until the grace sweep.
       // The new reading belongs only to the obligation captured before this write.
       const matchesEvaluation = evaluation !== undefined && record.deadlineAtMs === evaluation.deadlineAtMs
@@ -402,6 +417,7 @@ export class DeferredObjectivePlanHistoryRecorder {
    */
   finalizeElapsedDeadline(deviceId: string, nowMs: number): void {
     this.bookHeldDraw(deviceId, nowMs);
+    this.restoreCompletedRunsForFinalization(deviceId, nowMs);
     for (const [key, record] of this.inProgress) {
       if (record.deviceId !== deviceId) continue;
       if (record.deadlineAtMs > nowMs) continue;
@@ -595,7 +611,7 @@ export class DeferredObjectivePlanHistoryRecorder {
       if (active === undefined) {
         this.restoreDeliveryState(state);
       } else {
-        this.inProgress.set(key, mergeSavedRun(active, state));
+        this.inProgress.set(key, mergeSavedRun(active, state, null));
       }
     }
     this.trimEntries();
