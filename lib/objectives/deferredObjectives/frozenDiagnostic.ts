@@ -1,3 +1,4 @@
+import { isInDeadlineReserve } from './deadline';
 import { reportAppliedPermissions } from './completionDiagnostic';
 import { buildAllocatedTaskEvaluation } from './taskEvaluationProducer';
 import type {
@@ -118,7 +119,10 @@ export const resolveDeadlineBoundFrozenReadInputs = (
   keepElapsedSchedule = false,
 ): FrozenReadInputs | null => (
   objective.deadlineAtMs > nowMs
-    ? resolveFrozenReadInputs(deviceId, objective, progressDirection, nowMs, activePlans, keepElapsedSchedule)
+    ? resolveFrozenReadInputs(
+      deviceId, objective, progressDirection, nowMs, activePlans,
+      keepElapsedSchedule || isInDeadlineReserve(nowMs, objective.deadlineAtMs),
+    )
     : null
 );
 

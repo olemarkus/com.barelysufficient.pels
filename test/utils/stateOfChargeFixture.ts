@@ -36,9 +36,10 @@ export const stateOfChargeFixture = (params: {
   invalidatedAtMs?: number;
   /** Present = the level was read off this car; absent = the charger reported it. */
   carId?: string;
+  carChargeLimitPercent?: number;
 }): DeviceStateOfChargeSnapshot => {
   const {
-    percent, unavailable, observedAtMs, capabilityId, carId, ...session
+    percent, unavailable, observedAtMs, capabilityId, carId, carChargeLimitPercent, ...session
   } = params;
   // Every report is dated (the producer's rule, and the type's); a caller that
   // does not care when gets the placeholder.
@@ -47,9 +48,11 @@ export const stateOfChargeFixture = (params: {
     ...session,
     report: { percent, observedAtMs: stamp },
     capabilityId: capabilityId ?? 'measure_battery',
-    source: carId === undefined ? { kind: 'charger' } : { kind: 'car', carId, chargeLimitPercent: null },
+    source: carId === undefined
+      ? { kind: 'charger' } : { kind: 'car', carId, chargeLimitPercent: carChargeLimitPercent ?? null },
     level: unavailable === undefined
-      ? { kind: 'known', percent, observedAtMs: stamp ?? UNSTATED_OBSERVED_AT_MS, carId: carId ?? null }
+      ? { kind: 'known', percent, observedAtMs: stamp, carId: carId ?? null,
+        ...(carId !== undefined && carChargeLimitPercent !== undefined ? { carChargeLimitPercent } : {}) }
       : { kind: 'unavailable', reasonCode: unavailable },
   };
 };

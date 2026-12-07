@@ -1,3 +1,4 @@
+import { DEADLINE_RESERVE_MS } from './deadline';
 import { planDeferredObjectiveHorizon } from './horizonPlanner';
 import {
   buildDeferredObjectivePolicyHorizon,
@@ -18,7 +19,6 @@ import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelectio
 // allocates into the primary window (now → deadline − reserve) first and only dips
 // into the reserve hour when every earlier hour is fully booked; crossing into the
 // reserve flips the diagnostic to `at_risk` so users get actionable warning time.
-const DEFAULT_DEADLINE_RESERVE_MS = 60 * 60 * 1000;
 
 type ResolvedHorizonBuckets = Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>['buckets'];
 
@@ -88,7 +88,7 @@ export const resolveHorizonPlanWithRescue = (
         energyExpectedKWh: profileEnergy.energyExpectedKWh ?? undefined,
         fullyReserved,
         deadlineAtMs: objective.deadlineAtMs,
-        deadlineMarginMs: DEFAULT_DEADLINE_RESERVE_MS,
+        deadlineMarginMs: DEADLINE_RESERVE_MS,
       },
       steps,
       buckets,

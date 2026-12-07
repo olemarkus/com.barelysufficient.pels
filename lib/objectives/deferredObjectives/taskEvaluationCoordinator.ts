@@ -2,7 +2,7 @@ import type { EvSmartTaskSettings } from '../../../packages/shared-domain/src/se
 import type { TaskAllocationRoster, TaskAllocationRosterSnapshot } from './taskAllocationRoster';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import {
-  buildLearningTaskEvaluation, buildUnallocatedTaskEvaluation, taskPermissionsForObjective,
+  buildLearningTaskEvaluation, buildUnallocatedTaskEvaluation, taskPermissionsForObjective, withDeadlineRecovery,
 } from './taskEvaluationProducer';
 import {
   completionFromEvaluation, reportAppliedPermissions, withAcceptedCompletion, withPlanningPermissions,
@@ -63,7 +63,7 @@ import {
   type DeferredObjectiveDiagnosticReasonCode,
 } from './diagnosticTypes';
 import {
-  applySatisfiedTaskControl, buildBatteryLevelWaitDiagnostic, resolveBatteryLevelWaitReason,
+  allowsDeparturePower, applySatisfiedTaskControl, buildBatteryLevelWaitDiagnostic, resolveBatteryLevelWaitReason,
   buildDiagnosticBase, buildWaitingForPlanDiagnostic,
   buildKnownEnergyFields,
   mergeProgressFields,
@@ -329,7 +329,12 @@ export const buildDeferredObjectiveTaskResults = (
     const acceptedCompletion = completionFromEvaluation(
       evaluation, readers.getStallClassification, readers.hasObservedTask(deviceId, objective),
     );
-    const evaluationResult = withAcceptedCompletion(evaluation, acceptedCompletion);
+    const recovered = withDeadlineRecovery({
+      ...coordinated,
+      evaluation: withAcceptedCompletion(evaluation, acceptedCompletion),
+      completion: acceptedCompletion,
+    }, nowMs);
+    const evaluationResult = recovered.evaluation;
     const reservationSuppressed = suppressesReservations(evaluationResult, task, readers);
     const holdsBookings = holdsItsBookings(task, acceptedCompletion, reservationSuppressed);
     const governs = holdsBookings && governsItsDevice(task, evaluationResult, nowMs);
@@ -351,10 +356,8 @@ export const buildDeferredObjectiveTaskResults = (
     return {
       evaluation: evaluationResult,
       diagnostic: {
-        ...coordinated,
+        ...recovered,
         ...reportAppliedPermissions(evaluationResult),
-        evaluation: evaluationResult,
-        completion: acceptedCompletion,
       },
     };
   });
@@ -448,7 +451,10 @@ const buildDeferredObjectiveDiagnostic = (
     // A satisfied task governs its device until the deadline, but the task is
     // price-dependent: with price optimization off it governs nothing, exactly as
     // an unmet task goes inactive below. It still reports its satisfaction.
-    return applySatisfiedTaskControl(satisfied, objective, snapshot.priceOptimizationEnabled, nowMs);
+    return applySatisfiedTaskControl(
+      satisfied, objective, snapshot.priceOptimizationEnabled, nowMs,
+      allowsDeparturePower(task.device, readers.evSmartTaskSettings(deviceId)),
+    );
   }
 
   // A task the observer accepted near its target is satisfied: it keeps the hours

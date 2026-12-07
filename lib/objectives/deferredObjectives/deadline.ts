@@ -8,6 +8,12 @@ import {
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
+export const DEADLINE_RESERVE_MS = HOUR_MS;
+
+export const isInDeadlineReserve = (nowMs: number, deadlineAtMs: number): boolean => (
+  nowMs >= deadlineAtMs - DEADLINE_RESERVE_MS && nowMs < deadlineAtMs
+);
+
 // A wall-clock date and time in the deadline's time zone.
 type LocalDateTime = {
   year: number;

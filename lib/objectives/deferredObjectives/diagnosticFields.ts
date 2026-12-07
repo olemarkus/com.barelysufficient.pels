@@ -1,3 +1,5 @@
+import type { EvSmartTaskSettings } from '../../../packages/shared-domain/src/settings/evSmartTaskSettings';
+import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 import { buildUnallocatedTaskEvaluation, taskPermissionsForObjective } from './taskEvaluationProducer';
 import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 import type { PowerTrackerState } from '../../power/tracker';
@@ -12,7 +14,7 @@ import {
   type ObjectiveProgressDirectionRead,
 } from '../../objectives/types';
 import { resolveObjectiveProfileSubject, type ObjectiveProfileSubject } from '../profileLadder';
-import { formatDeadlineLocalTime } from './deadline';
+import { formatDeadlineLocalTime, isInDeadlineReserve } from './deadline';
 import { resolvePlanningSpeedKw } from './planningSpeed';
 import { resolveReachableTargetValue, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
 import type { DeferredObjectiveKind } from './types';
@@ -251,16 +253,32 @@ export const buildBatteryLevelWaitDiagnostic = (
   return withUnavailableTrajectory({ ...base, evaluation, completion: evaluation.completion }, reasonCode);
 };
 
+export const allowsDeparturePower = (
+  device: ObjectiveDeviceInput,
+  settings: EvSmartTaskSettings | undefined,
+): boolean => {
+  const level = device.stateOfCharge?.level;
+  return settings?.departurePower === true && isEvDevice(device) && level?.kind === 'known'
+    && (level.carChargeLimitPercent === undefined || level.carChargeLimitPercent <= level.percent);
+};
+
 export const applySatisfiedTaskControl = (
   diagnostic: DeferredObjectiveDiagnostic,
   objective: DeferredObjectiveSettingsEntry,
   priceOptimizationEnabled: boolean,
   nowMs: number,
+  departurePower = false,
 ): DeferredObjectiveDiagnostic => {
   if (!priceOptimizationEnabled) {
     return { ...diagnostic, evaluation: { ...diagnostic.evaluation, planning: { kind: 'inactive' } } };
   }
   if (objective.kind !== 'ev_soc' || objective.deadlineAtMs <= nowMs) return diagnostic;
+  if (departurePower && isInDeadlineReserve(nowMs, objective.deadlineAtMs)) {
+    return {
+      ...diagnostic,
+      evaluation: { ...diagnostic.evaluation, targetControl: { kind: 'departure_power' } },
+    };
+  }
   return {
     ...diagnostic,
     evaluation: {

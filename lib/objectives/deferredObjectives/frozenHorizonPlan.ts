@@ -1,3 +1,4 @@
+import { DEADLINE_RESERVE_MS } from './deadline';
 import type {
   DeferredObjectiveActivePlanFloorShortfallCause,
   DeferredObjectivePlanInterval,
@@ -21,10 +22,6 @@ import type {
 } from './types';
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
-// Metadata-only deadline reserve for the frozen plan (matches rescueReplan's
-// `DEFAULT_DEADLINE_RESERVE_MS`); used for `planningEndMs`/`horizonEndMs`, which no
-// frozen-path consumer reads. The `:58` settle recomputes the authoritative plan.
-const FROZEN_DEADLINE_RESERVE_MS = 60 * 60 * 1000;
 const FROZEN_EPSILON_KWH = 0.001;
 
 // Frozen mid-hour metadata sourced from the coherent active committed-plan view.
@@ -226,8 +223,8 @@ export const buildFrozenHorizonPlan = (
     budgetContributedToShortfall: frozenRead.budgetContributedToShortfall,
     horizonStartMs: nowMs,
     horizonEndMs: deadlineAtMs,
-    planningEndMs: Math.max(nowMs, deadlineAtMs - FROZEN_DEADLINE_RESERVE_MS),
-    deadlineMarginMs: FROZEN_DEADLINE_RESERVE_MS,
+    planningEndMs: Math.max(nowMs, deadlineAtMs - DEADLINE_RESERVE_MS),
+    deadlineMarginMs: DEADLINE_RESERVE_MS,
     energyNeededKWh,
     plannedUsefulEnergyKWh,
     // Shortfall estimate from frozen state (live buffered need minus the committed

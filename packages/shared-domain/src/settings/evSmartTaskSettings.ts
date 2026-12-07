@@ -5,6 +5,7 @@ export const EV_SMART_TASK_SETTINGS = 'ev_smart_task_settings';
 export type EvSmartTaskSettings = {
   usableBatteryKWh?: number;
   pauseOnBatteryDischarge?: true;
+  departurePower?: true;
 };
 
 export const isUsableEvBatteryCapacity = (value: unknown): value is number => (
@@ -16,10 +17,12 @@ export const normalizeEvSmartTaskSettings = (value: unknown): Record<string, EvS
     const settings = asUnknownRecord(raw);
     const capacity = settings?.usableBatteryKWh;
     const pause = settings?.pauseOnBatteryDischarge === true;
-    if (!isUsableEvBatteryCapacity(capacity) && !pause) return [];
+    const departurePower = settings?.departurePower === true;
+    if (!isUsableEvBatteryCapacity(capacity) && !pause && !departurePower) return [];
     return [[id, {
       ...(isUsableEvBatteryCapacity(capacity) ? { usableBatteryKWh: capacity } : {}),
       ...(pause ? { pauseOnBatteryDischarge: true as const } : {}),
+      ...(departurePower ? { departurePower: true as const } : {}),
     }]];
   }))
 );
