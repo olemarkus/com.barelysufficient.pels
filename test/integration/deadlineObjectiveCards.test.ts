@@ -312,7 +312,7 @@ const buildDeps = (overrides: {
     setExpectedOverride: () => false,
     storeFlowPriceData: () => ({ dateKey: '', storedCount: 0, missingHours: [] }),
     upsertDeferredObjectiveForDevice: ((deviceId, deviceName, entry, rescue) => (
-      upsertObjectiveForDevice(buildWriteDeps(), deviceId, deviceName, entry, rescue)
+      upsertObjectiveForDevice(buildWriteDeps(), deviceId, deviceName, entry, rescue, 'preserve')
     )) satisfies FlowCardDeps['upsertDeferredObjectiveForDevice'],
     clearDeferredObjectiveForDevice: (params: Parameters<typeof clearUserObjectiveForDevice>[1]) => (
       clearUserObjectiveForDevice(buildWriteDeps(), params)
@@ -501,6 +501,32 @@ describe('deadline objective flow cards', () => {
       targetPercent: 80,
       deadlineAtMs: HH_MM_TO_UTC_MS(6, 30),
     });
+  });
+
+  it('preserves an existing departure preference on an EV deadline command', async () => {
+    const { deps, mock } = buildDeps({
+      snapshot: [buildDevice({ id: 'ev-1', name: 'Charger', deviceClass: 'evcharger' })],
+    });
+    registerDeadlineObjectiveCards(deps);
+    const card = mock.actions.get('set_ev_charge_deadline')!;
+    await deps.upsertDeferredObjectiveForDevice('ev-1', 'Charger', {
+      enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 70,
+      deadlineAtMs: HH_MM_TO_UTC_MS(6, 30), departureMode: 'latest',
+    });
+    await card.run!({ device: { id: 'ev-1' }, target_percent: 80, ready_by: '07:00' });
+    expect(readObjective(mock.settings, 'ev-1')).toMatchObject({ departureMode: 'latest', targetPercent: 80 });
+  });
+
+  it('returns a retryable EV deadline write refusal on an unreadable key list', async () => {
+    const { deps, mock } = buildDeps({
+      snapshot: [buildDevice({ id: 'ev-1', name: 'Charger', deviceClass: 'evcharger' })],
+    });
+    mock.homey.settings.getKeys = () => { throw new Error('settings unavailable'); };
+    registerDeadlineObjectiveCards(deps);
+    const card = mock.actions.get('set_ev_charge_deadline')!;
+    await expect(card.run!({ device: 'ev-1', target_percent: 80, ready_by: '07:00' }))
+      .rejects.toThrow(/try again/i);
+    expect(readObjective(mock.settings, 'ev-1')).toBeUndefined();
   });
 
   it('ignores any stray enforcement arg and persists soft enforcement', async () => {
