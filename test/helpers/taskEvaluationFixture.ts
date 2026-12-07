@@ -17,7 +17,6 @@ export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot, 'allocationRost
   devices: readonly (ObjectiveDeviceInput
     | (ObjectiveDeviceSource & Pick<ObjectiveDeviceInput, 'currentDrawKw' | 'thermalDirection'>))[];
   prefersContinuousCharging?: TaskEvaluationReaders['prefersContinuousCharging'];
-  evSmartTaskSettings?: TaskEvaluationReaders['evSmartTaskSettings'];
   // Omitted: a roster that has seen nothing, as on a fresh runtime.
   allocationRosterOwner?: TaskAllocationRoster;
   // Set: evaluate as the preview of this candidate rather than a live lane.
@@ -29,7 +28,6 @@ const splitFixture = (
 ): [TaskEvaluationSnapshot, TaskEvaluationReaders, TaskEvaluationLane] => {
   const {
     prefersContinuousCharging = () => false,
-    evSmartTaskSettings = () => undefined,
     buildPriceHorizon,
     getPrioritiesForDevices,
     resolveDeviceExclusion,
@@ -53,7 +51,7 @@ const splitFixture = (
   return [
     { priceBasis: 'planning', ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs) },
     {
-      evSmartTaskSettings,
+      evSmartTaskSettings: () => undefined,
       prefersContinuousCharging,
       buildPriceHorizon,
       getPrioritiesForDevices,
