@@ -2,7 +2,7 @@
 // before the rest of the app is parsed and compiled.
 import { withAppApi } from './setup/appRuntimeApi';
 import type { ScheduleService } from './lib/schedules';
-import { bindModePreparationResolver } from './setup/appInit/temperatureSetpointsSeam';
+import { bindAppModePreparation, createAppModePreparationSchedules } from './setup/appInit/modePreparationRuntime';
 import type { SchedulesResponse } from './packages/contracts/src/schedules';
 import { createHomeModeCatalog } from './lib/home/homeModeCatalog';
 import { readDeviceDiagnosticConfiguration } from './lib/diagnostics/deviceDiagnosticConfiguration';
@@ -29,8 +29,6 @@ import type { PriceCoordinator } from './lib/price/priceCoordinator';
 import type { PriceFlowTagPublisher } from './lib/price/priceFlowTags';
 import type { DailyBudgetService } from './lib/dailyBudget/dailyBudgetService';
 import {
-  readSmartTaskOpen,
-  resolveModePreparationLeadMs,
   createDeferredObjectiveEndedBus,
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectiveHoursRemainingTracker,
@@ -77,7 +75,6 @@ import type { SubHomeMeters } from './lib/home/homeMeters';
 import { AppSnapshotHelpers, createTargetPowerReachabilityAppWiring } from './setup/appSnapshotHelpers';
 import { createFlowBackedDeviceState } from './setup/flowBackedCardAccess';
 import { createAppSmartTaskApi } from './setup/appSmartTaskApi';
-import { createAppSchedules } from './setup/appSchedules';
 import { AppSmartTaskPayloads } from './setup/appSmartTaskPayloads';
 import { createHomeRebuildRuntime } from './lib/plan/rebuildScheduler/homeRebuildRuntime';
 import { BuiltInControlFlowConflicts } from './lib/device/builtInControlFlowConflicts';
@@ -593,17 +590,15 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     return this.runtime.homeRuntimeRegistry;
   }
 
-  private readonly modePreparation = bindModePreparationResolver(
+  private readonly modePreparation = bindAppModePreparation(
     this.ctx, { currentMode: this.getHomeOperatingMode, modeTargets: this.homeModeCatalog.getModeDeviceTargets },
-    () => this.scheduleService?.readModePreparation(),
+    () => this.scheduleService,
     (deviceId) => {
       const device = this.getRuntimeDevice(deviceId);
       return device && filterDevicesForHome(this.ctx.homeMembership, [device], MAIN_HOME_ID)[0];
     },
-    () => filterDevicesForHome(this.ctx.homeMembership, this.getPlanInputSnapshot('runtime_control'), MAIN_HOME_ID), {
-      smartTaskState: (deviceId) => readSmartTaskOpen(this.homey.settings, deviceId, this.getNow().getTime()),
-      leadMs: (device, fromC, targetC) => resolveModePreparationLeadMs(this.powerTracker, device, fromC, targetC),
-    });
+    () => filterDevicesForHome(this.ctx.homeMembership, this.getPlanInputSnapshot('runtime_control'), MAIN_HOME_ID),
+  );
   public readonly deyeDischargeHold = createDeyeDischargeHold(this.homey.settings);
 
   // Boot/teardown orchestration + per-service construction.
@@ -640,7 +635,9 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // Smart-task (deferred-objective) preview/create/cancel/rescue + history
   // payload bodies. Declared after `serviceWiring`, which builds the main
   // home's evaluation source the preview shares with the live lanes.
-  protected readonly smartTaskApi = createAppSmartTaskApi(this.ctx, this.serviceWiring.taskEvaluationSource);
+  protected readonly smartTaskApi = createAppSmartTaskApi(
+    this.ctx, this.serviceWiring.taskEvaluationSource, this.serviceWiring.recordPreparationTakeover,
+  );
 
   private scheduleService?: ScheduleService;
 
@@ -655,9 +652,12 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private readonly scheduleSettingsChanged = (key: string): void => { this.scheduleService?.onSettingsChanged(key); };
 
   protected startSchedules(): void {
-    const schedules = createAppSchedules(this, this.homeModeCatalog, this.modePreparation.preview,
-      (occurrence) => this.modePreparation.result(this.planService.getPlanDevices(), occurrence));
+    const { schedules, lifecycle } = createAppModePreparationSchedules(
+      this.ctx, this.homeModeCatalog, this.modePreparation, this.serviceWiring.taskEvaluationSource,
+      this.serviceWiring.recordPreparationTakeover,
+    );
     this.scheduleService = schedules;
+    this.runtime.modePreparationLifecycle = lifecycle;
     for (const owner of [this.norwayMonthlyCapacity, this.powerHistoryRecovery]) owner.attach(this.homey.settings);
     this.homey.settings.on('set', this.scheduleSettingsChanged);
     this.homey.settings.on('unset', this.scheduleSettingsChanged);
@@ -670,6 +670,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     this.homey.settings.removeListener('set', this.scheduleSettingsChanged);
     this.homey.settings.removeListener('unset', this.scheduleSettingsChanged);
     await this.scheduleService?.stop();
+    this.runtime.modePreparationLifecycle = undefined;
   }
 
   public readonly observedTemperatureModeUpdates = this.serviceWiring.createObservedTemperatureModeUpdates();

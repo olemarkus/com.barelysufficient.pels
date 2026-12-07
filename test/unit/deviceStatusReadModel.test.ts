@@ -709,6 +709,11 @@ describe('mode preparation reason', () => {
     expect(buildDeviceStatus(preparing(), false, 0).reason).toEqual({ text: 'Getting ready for Home at 08:05' });
   });
 
+  it('reports risk against the upcoming mode deadline', () => {
+    const device = preparing({ modePreparation: { ...modePreparation, atRisk: true } });
+    expect(buildDeviceStatus(device, false, 0).reason).toEqual({ text: 'May not be ready for Home at 08:05' });
+  });
+
   it('explains the early target on a stepped water heater card', () => {
     const device = preparing({ steppedLoad: stepped });
     const status = buildDeviceStatus({ ...device, execution: { ...device.execution,

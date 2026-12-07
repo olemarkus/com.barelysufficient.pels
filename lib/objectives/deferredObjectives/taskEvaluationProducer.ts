@@ -75,7 +75,8 @@ export const withDeadlineRecovery = (
   diagnostic: DeferredObjectiveDiagnostic, nowMs: number,
 ): DeferredObjectiveDiagnostic => {
   const { evaluation } = diagnostic;
-  if (evaluation.usesAvailablePower === true
+  // Scheduled preparation keeps ordinary mode control outside its own claims.
+  if (diagnostic.preparation !== undefined || evaluation.usesAvailablePower === true
     || evaluation.completion.kind !== 'unmet' || evaluation.planning.kind !== 'allocated'
     || !isInDeadlineReserve(nowMs, evaluation.deadlineAtMs)) return diagnostic;
   const { plan } = evaluation.planning;

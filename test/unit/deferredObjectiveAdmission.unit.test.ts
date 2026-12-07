@@ -7,6 +7,7 @@ import {
   buildDeferredDemandDeviceIds,
 } from '../../lib/objectives/deferredObjectives/admission';
 import { resolveDeferredHoldCauses } from '../../lib/objectives/deferredObjectives/decorationController';
+import { resolveModePreparationAdmission } from '../../lib/objectives/deferredObjectives/modePreparationAdmission';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives';
 import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives';
 import type { PlanInputDevice, BinaryControlDiscriminantProbe } from '../../lib/plan/planTypes';
@@ -109,6 +110,52 @@ const buildHorizonPlan = (overrides: Partial<DeferredObjectiveHorizonPlan> = {})
   // describe a plan the producers cannot emit.
   currentHourClaim: 'claimed',
   ...overrides,
+});
+
+describe('mode preparation admission', () => {
+  const nowMs = Date.UTC(2026, 4, 11, 6);
+  const atMs = Date.UTC(2026, 4, 11, 7);
+  const preparation = { scheduleId: 'morning', occurrenceKey: '2026-05-11|07:00', atMs, mode: 'Home' };
+  const heater = buildEvDevice({
+    id: 'heater', isEvCharger: false, deviceType: 'temperature', controlModel: 'binary_power',
+    commandAuthority: true, startPolicyInForce: 'pels_only',
+  });
+
+  it('claims only a preparation setpoint in the booked interval', () => {
+    const diagnostic = buildDiagnostic({
+      deviceId: 'heater', preparation,
+      horizonPlan: buildHorizonPlan({
+        plannedBuckets: [{
+          id: 'b0', sourceBucketId: 'b0', startMs: nowMs, endMs: atMs,
+          durationHours: 1, price: 10, reserve: false, current: true,
+          usefulEnergyCapacityKWh: 1.5, plannedUsefulEnergyKWh: 1.5, keepCharging: false, booked: true,
+        }],
+      }),
+      budgetExemptApplied: true, limitLowerPriorityApplied: true, pauseLowerPriorityApplied: true,
+    });
+    const admission = resolveModePreparationAdmission({ diagnostic, evaluation: diagnostic.evaluation }, heater, nowMs);
+    expect(admission?.claimEndsAtMs).toBe(atMs);
+
+    expect(admission?.decision).toEqual({
+      kind: 'mode_preparation', budgetExempt: false,
+      temperature: { kind: 'claimed', target: { mode: 'Home', at: '07:00', targetC: 65 } },
+    });
+    const result = applyDeferredAdmissionToInput([heater], new Map([[heater.id, admission!.decision]]));
+    expect(result.devices[0]).toEqual({ ...heater, modePreparationTemperature: admission!.decision.temperature });
+    expect(result.forceShedSet.size + result.lentAuthorityDeviceIds.size + result.externalOffHoldLiftedDeviceIds.size).toBe(0);
+    expect(resolveModePreparationAdmission({ diagnostic, evaluation: diagnostic.evaluation }, {
+      ...heater, externalOffHoldActive: true,
+    }, nowMs)).toBeUndefined();
+  });
+
+  it('keeps the ordinary device posture after preparation releases an interval', () => {
+    const diagnostic = buildDiagnostic({
+      deviceId: 'heater', preparation,
+      horizonPlan: buildHorizonPlan({ currentHourClaim: 'released', currentBucket: null }),
+    });
+    const report = { diagnostic, evaluation: diagnostic.evaluation };
+    expect(resolveModePreparationAdmission(report, heater, nowMs)).toBeUndefined();
+  });
 });
 
 describe('applyDeferredObjectiveAdmission', () => {

@@ -1,5 +1,23 @@
 import type { DeferredObjectivePlanHistoryRecord } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
+import type {
+  DeferredObjectiveActivePlanTrajectory,
+} from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { samePreparationOrigin } from './activePlanSignature';
+import type { InProgressRecord } from './planHistoryInProgressState';
+import { drainProgressSamples } from './planHistoryV4Helpers';
+
+export const readUserTaskTrajectory = (
+  entries: Iterable<InProgressRecord>, deviceId: string,
+): DeferredObjectiveActivePlanTrajectory | null => {
+  for (const record of entries) {
+    if (record.deviceId !== deviceId || record.preparation !== undefined) continue;
+    return {
+      startProgressValue: record.startProgressValue,
+      progressSamples: drainProgressSamples(record.progressSamples),
+    };
+  }
+  return null;
+};
 
 // Preparation can run every day across several devices. Keep its support
 // history bounded separately so it cannot evict the user's Smart task history.

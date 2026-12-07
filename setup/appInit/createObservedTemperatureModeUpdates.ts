@@ -5,6 +5,10 @@ import type { HomeRuntimeRegistry } from '../homeRuntime/homeRuntimeRegistry';
 import { bindSmartTaskInProgressRead } from './smartTaskHomeScope';
 import { resolveHomeIdForModeCatalogSeed } from '../homeRuntime/homeOperatingMode';
 import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
+import type { AppServiceWiringDeps } from '../appServiceWiring';
+import type { MainHomeScope } from '../homeRuntime/homeScope';
+import { bindPreparedTemperatureAuthorization } from './modePreparationRuntime';
+export { bindPreparationTakeover } from './modePreparationRuntime';
 
 export function createObservedTemperatureModeUpdates(
   ctx: AppContext,
@@ -26,5 +30,18 @@ export function createObservedTemperatureModeUpdates(
     readPreparedTemperatureC,
     bindSmartTaskInProgressRead(ctx),
     (deviceId) => resolveHomeIdForModeCatalogSeed(ctx, deviceId),
+  );
+}
+
+export function bindMainObservedTemperatureModeUpdates(
+  deps: AppServiceWiringDeps,
+  scope: MainHomeScope,
+  isDeviceLimited: (deviceId: string) => boolean,
+): ObservedTemperatureModeUpdates {
+  return createObservedTemperatureModeUpdates(
+    deps.ctx, deps.resolveOperatingModeForDevice, () => deps.handles.homeRuntimeRegistry?.getLiveBundles() ?? [],
+    isDeviceLimited, bindPreparedTemperatureAuthorization(
+      deps.ctx, scope.readPreparedTemperatureC, deps.readPreparedTemperatureC,
+    ),
   );
 }

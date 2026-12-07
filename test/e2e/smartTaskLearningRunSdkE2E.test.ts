@@ -68,8 +68,22 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
     vi.useRealTimers();
   });
 
-  it('heats toward the task target instead of holding the mode target', async () => {
+  it.each(['user task', 'mode preparation'])('heats toward the target during %s', async (source) => {
     seedSettings();
+    const settings = mockHomeyInstance.settings;
+    if (source === 'mode preparation') {
+      settings.unset(`deferred_objective.${THERMOSTAT_ID}`);
+      settings.set(OPERATING_MODE_SETTING, 'Night');
+      settings.set('temperature_control_modes', { [THERMOSTAT_ID]: 'update_mode' });
+      settings.set('mode_device_targets', {
+        Night: { [THERMOSTAT_ID]: MODE_TARGET_C }, Home: { [THERMOSTAT_ID]: TASK_TARGET_C },
+      });
+      settings.set('schedule.afternoon', {
+        id: 'afternoon', name: 'Afternoon', enabled: true, at: '17:00',
+        repeat: { type: 'once', date: '2026-11-14' }, condition: { type: 'include', modes: ['Night'] },
+        action: { type: 'mode', mode: 'Home', prepare: true },
+      });
+    }
     const thermostat = new MockDevice(THERMOSTAT_ID, 'Thermostat living room',
       ['onoff', 'measure_power', 'measure_temperature', 'target_temperature'], 'thermostat');
     thermostat.setCapabilityMetadata('target_temperature', { min: 4, max: 40, step: 0.5 });
@@ -94,5 +108,14 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
     }
 
     expect(writes).toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(TASK_TARGET_C));
+    if (source === 'mode preparation') {
+      expect(settings.get(`deferred_objective.${THERMOSTAT_ID}`)).toMatchObject({
+        preparation: { scheduleId: 'afternoon', mode: 'Home' },
+      });
+      expect(settings.get(OPERATING_MODE_SETTING)).toBe('Night');
+      expect(settings.get('mode_device_targets')).toEqual({
+        Night: { [THERMOSTAT_ID]: MODE_TARGET_C }, Home: { [THERMOSTAT_ID]: TASK_TARGET_C },
+      });
+    }
   });
 });

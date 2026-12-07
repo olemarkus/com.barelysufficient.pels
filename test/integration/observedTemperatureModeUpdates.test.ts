@@ -161,6 +161,17 @@ describe('observation-origin mode edits', () => {
     expect(settings.get(key)).toEqual({ Home: { heater: 22, other: 19 }, Away: { heater: 15 } });
   });
 
+  it('allows a manual hold to start while a preparation target is being commanded', () => {
+    const { settings, key, service, readPreparedC } = start();
+    settings.set('temperature_control_modes', { heater: 'hold_until_change' });
+    readPreparedC.mockReturnValue(26);
+    service.accept(adjustment);
+    expect(service.hasManualTemperatureHold('heater')).toBe(true);
+    expect(service.allowsTarget('heater', 26, 'plan')).toBe(false);
+    expect(service.allowsTarget('heater', 22, 'plan')).toBe(true);
+    expect(settings.get(key)).toEqual({ Home: { heater: 23.5, other: 19 }, Away: { heater: 15 } });
+  });
+
   it('holds the last good policy through transient settings failures', () => {
     const { service, settings } = start();
     expect(service.allowsAutomaticAdjustments('heater')).toBe(false);

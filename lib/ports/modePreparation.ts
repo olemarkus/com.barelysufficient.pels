@@ -9,6 +9,31 @@ export type ModePreparationChainLink = ModePreparationOccurrence & { occurrenceK
 /** An empty chain is a successful read with no matching occurrences. */
 export type ModePreparationChainRead = readonly ModePreparationChainLink[] | 'unavailable';
 
+export type ModePreparationReadiness = { ready: number; total: number };
+
+/** Settled means consumed, regardless of whether the mode change succeeded. */
+export type ModePreparationOccurrenceState = 'pending' | 'settled' | 'lapsed' | 'unavailable';
+
+export type ModePreparationLeg = {
+  link: ModePreparationChainLink;
+  targetC: number;
+  milestoneTargetC: number;
+  atRisk?: boolean;
+};
+
+export type ModePreparationDevicePlan = {
+  deviceId: string;
+  deviceName: string;
+  legs: readonly ModePreparationLeg[];
+};
+
+export type ModePreparationReadinessTarget = { deviceId: string; targetC: number };
+
+export type ModePreparationPreviewParticipant = ModePreparationReadinessTarget & {
+  deviceName: string;
+  atRisk: boolean;
+};
+
 /** A pending occurrence may still run within this much time after its scheduled instant. */
 export const SCHEDULE_CATCH_UP_MS = 120_000;
 

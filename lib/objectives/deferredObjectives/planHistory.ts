@@ -1,6 +1,8 @@
 import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type { TaskEvaluation } from './taskEvaluation';
-import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type {
+  DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsEntry,
+} from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import {
   EMPTY_DELIVERY_EVIDENCE, activeDeliveryCause, observeTaskDelivery, resolveTaskDeliveryFacts, restoreEnergyTaskIdle,
@@ -29,7 +31,6 @@ import { buildEndedEventFromEntry, type DeferredObjectiveEndedBus } from './ende
 import {
   appendHourlyContribution,
   buildFinalizedAttributionEvent,
-  drainProgressSamples,
 } from './planHistoryV4Helpers';
 import {
   buildKey,
@@ -53,7 +54,7 @@ import { captureHourStartBooking } from './planHistoryHourStartBookings';
 import { mergeSavedRun, restoreRecordedRun, toPersistedMeteredDeliveryState } from './planHistoryMeteredRun';
 import { isBudgetOnlyMiss } from './budgetOnlyMiss';
 import { samePreparationOrigin } from './activePlanSignature';
-import { capPlanHistoryEntries, mergeRecoveredEntries } from './planHistoryEntries';
+import { capPlanHistoryEntries, mergeRecoveredEntries, readUserTaskTrajectory } from './planHistoryEntries';
 
 // The recorder's debug events, on the `deferred_objectives` topic. One
 // `deferred_objective_history_finalized` event per observation entry as it
@@ -178,24 +179,22 @@ export class DeferredObjectivePlanHistoryRecorder {
   // run is open for the device; a device has at most one open run (one objective
   // per device), so the first matching record wins.
   getInProgressTrajectory(deviceId: string): DeferredObjectiveActivePlanTrajectory | null {
-    for (const record of this.inProgress.values()) {
-      if (record.deviceId !== deviceId || record.preparation !== undefined) continue;
-      return {
-        startProgressValue: record.startProgressValue,
-        progressSamples: drainProgressSamples(record.progressSamples),
-      };
-    }
-    return null;
+    return readUserTaskTrajectory(this.inProgress.values(), deviceId);
   }
 
-  isReservationSuppressed = (deviceId: string, deadlineAtMs: number): boolean =>
-    this.getDeliveryEvidence(deviceId, deadlineAtMs).nonDelivery.kind === 'confirmed';
+  isReservationSuppressed = (
+    deviceId: string, deadlineAtMs: number, origin?: DeferredObjectivePreparationOrigin,
+  ): boolean =>
+    this.getDeliveryEvidence(deviceId, deadlineAtMs, origin).nonDelivery.kind === 'confirmed';
 
-  getDeliveryEvidence = (deviceId: string, deadlineAtMs: number): TaskDeliveryEvidence => (
-    this.inProgress.get(buildKey(deviceId, deadlineAtMs))?.deliveryEvidence
-    ?? this.restoredMeteredDeliveryByKey.get(buildKey(deviceId, deadlineAtMs))?.deliveryEvidence
-    ?? EMPTY_DELIVERY_EVIDENCE
-  );
+  getDeliveryEvidence = (
+    deviceId: string, deadlineAtMs: number, origin?: DeferredObjectivePreparationOrigin,
+  ): TaskDeliveryEvidence => {
+    const key = buildKey(deviceId, deadlineAtMs);
+    const record = this.inProgress.get(key) ?? this.restoredMeteredDeliveryByKey.get(key);
+    return record && samePreparationOrigin(record.preparation, origin)
+      ? record.deliveryEvidence : EMPTY_DELIVERY_EVIDENCE;
+  };
 
   observe(
     diagnostics: readonly DeferredObjectiveDiagnostic[],

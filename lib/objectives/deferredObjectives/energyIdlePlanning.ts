@@ -158,6 +158,7 @@ export const preserveOtherTaskBookings = (
   snapshot: TaskEvaluationSnapshot, tasks: readonly OrderedDeferredObjective[],
   isSuppressed: TaskReservationReader, read: EnergyTaskIdleReader | undefined,
 ): DeferredObjectivePriorityReservation[] => tasks
-  .filter((task) => task.reservationEligible && !isSuppressed(task.deviceId, task.objective.deadlineAtMs)
+  .filter((task) => task.reservationEligible
+    && !isSuppressed(task.deviceId, task.objective.deadlineAtMs, task.objective.preparation)
     && resolveEnergyIdlePlanning(task, snapshot, read, false) !== 'available_power')
   .flatMap((task) => reserveExistingTaskBookings(snapshot, task));

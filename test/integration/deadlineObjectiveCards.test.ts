@@ -5,7 +5,7 @@ import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/de
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { registerDeadlineObjectiveCards } from '../../flowCards/deadlineObjectiveCards';
 import {
-  clearObjectiveForDevice,
+  clearUserObjectiveForDevice,
   createDeferredObjectiveEndedBus,
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectiveHoursRemainingTracker,
@@ -312,8 +312,8 @@ const buildDeps = (overrides: {
     upsertDeferredObjectiveForDevice: ((deviceId, deviceName, entry, rescue) => (
       upsertObjectiveForDevice(buildWriteDeps(), deviceId, deviceName, entry, rescue)
     )) satisfies FlowCardDeps['upsertDeferredObjectiveForDevice'],
-    clearDeferredObjectiveForDevice: (params: Parameters<typeof clearObjectiveForDevice>[1]) => (
-      clearObjectiveForDevice(buildWriteDeps(), params)
+    clearDeferredObjectiveForDevice: (params: Parameters<typeof clearUserObjectiveForDevice>[1]) => (
+      clearUserObjectiveForDevice(buildWriteDeps(), params)
     ),
     evaluateHeadroomForDevice: vi.fn<() => HeadroomForDeviceDecision>(),
     getCombinedHourlyPrices: () => null,
@@ -425,15 +425,15 @@ describe('deadline objective flow cards', () => {
     expect(readObjective(mock.settings, 'meter-1')).toBeUndefined();
   });
 
-  it('clear_deadline still clears a listed key whose value does not read back', async () => {
+  it('clear_deadline keeps a listed key whose task identity cannot be read', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
     });
     mock.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`, undefined);
     registerDeadlineObjectiveCards(deps);
     const card = mock.actions.get('clear_deadline')!;
-    await card.run!({ device: 'heater-1' });
-    expect(mock.settings.has(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`)).toBe(false);
+    await expect(card.run!({ device: 'heater-1' })).rejects.toThrow('The Smart task could not be read.');
+    expect(mock.settings.has(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`)).toBe(true);
   });
 
   it('keeps preparation tasks out of deadline conditions and clear actions', async () => {

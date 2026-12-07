@@ -121,6 +121,7 @@ describe('Heatpump capacity control (SDK-boundary e2e)', () => {
     const device = await buildHeatpumpDevice(17, 500);
     setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
     enableCapacity(10);
+    mockHomeyInstance.settings.set('price_optimization_enabled', false);
     mockHomeyInstance.settings.set('operating_mode', 'Night');
     mockHomeyInstance.settings.set('temperature_control_modes', { 'heatpump-a': 'update_mode' });
     mockHomeyInstance.settings.set('mode_device_targets', { Night: { 'heatpump-a': 17 }, Home: { 'heatpump-a': 22 } });

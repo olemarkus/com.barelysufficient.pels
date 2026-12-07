@@ -440,7 +440,7 @@ const resolveSegmentUsefulEnergyCapKWh = (
   return maxUsefulEnergyKWh * (segmentDurationMs / originalDurationMs);
 };
 
-const sortBucketsForAllocation = (
+export const sortBucketsForAllocation = (
   buckets: NormalizedBucket[],
 ): NormalizedBucket[] => {
   // Resolve the price anchor (set min positive price) ONCE for the whole sort so
@@ -494,7 +494,7 @@ const compareReserve = (
 //     available (`undefined`); a value of 0 caps the hour at 0 kWh, which
 //     is the right behavior when the producer's forecast says the
 //     hard-cap room is fully consumed.
-const resolveBucketStepCapacityKWh = (
+export const resolveBucketStepCapacityKWh = (
   bucket: NormalizedBucket,
   step: DeferredObjectiveStep,
 ): number => {

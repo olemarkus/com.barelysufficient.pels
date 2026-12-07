@@ -53,7 +53,7 @@ export const bindModePreparationResolver = (
   occurrence: ModePreparationReads['occurrence'],
   runtimeDevice: (deviceId: string) => PlanInputSnapshotDevice | undefined,
   runtimeDevices: () => readonly PlanInputSnapshotDevice[],
-  objectives: Pick<ModePreparationReads, 'smartTaskState' | 'leadMs'>,
+  objectives: Pick<ModePreparationReads, 'smartTaskState' | 'leadMs' | 'usesFixedStart' | 'readChain'>,
 ): ModePreparationResolver => new ModePreparationResolver({
   ...modes,
   ...objectives,

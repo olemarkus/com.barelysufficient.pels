@@ -27,10 +27,12 @@ import {
   type TaskEvaluationReport,
   type TaskEvaluationSource,
 } from './diagnosticsBridge';
+import type { TaskEvaluation } from './taskEvaluation';
 import { buildSmartTaskCycleRecord, type SmartTaskCycleRecord } from './smartTaskCycleRecord';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { getDebugEmitter } from '../../logging/logger';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
+import { resolveModePreparationAdmission, type ModePreparationAdmission } from './modePreparationAdmission';
 import type { ChargingPhaseEnvelope } from '../../../packages/planner-types/src/chargingPhases';
 
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
@@ -49,6 +51,12 @@ type TaskIntervalClaim = {
 const hasAdmittedBooking = (decision: DeferredAdmissionDecision | undefined): boolean => (
   decision?.kind === 'planned' && decision.usesAvailablePower !== true
 );
+
+type PreparationTemperatureClaim = TaskIntervalClaim & {
+  targetC: number;
+  revisedAtMs: number | undefined;
+  pending: boolean | undefined;
+};
 
 /**
  * Whether the task lets its charger run this cycle, so battery discharge can pause
@@ -110,6 +118,7 @@ export class DeferredObjectiveDecorationController {
   private latestCycles: ReadonlyMap<string, SmartTaskCycleRecord> = new Map();
   private batteryPauses: ReadonlyMap<string, TaskIntervalClaim> = new Map();
   private budgetExemptClaims: ReadonlyMap<string, TaskIntervalClaim> = new Map();
+  private preparationClaims: ReadonlyMap<string, PreparationTemperatureClaim> = new Map();
 
   constructor(
     private readonly source: TaskEvaluationSource,
@@ -129,13 +138,26 @@ export class DeferredObjectiveDecorationController {
     const { devices, dailyBudgetSnapshot, nowTs } = input;
     const settings = this.getDeferredObjectiveSettings();
     const reports = this.evaluate(devices, dailyBudgetSnapshot, nowTs, settings);
-    const evaluations = reports.map((report) => report.evaluation);
+    const evaluations: TaskEvaluation[] = [];
+    const preparation = new Map<string, ModePreparationAdmission>();
+    for (const report of reports) {
+      if (!report.diagnostic.preparation) {
+        evaluations.push(report.evaluation);
+        continue;
+      }
+      if (this.source.isCurrentPreparation?.(report.diagnostic.preparation) === false) continue;
+      const { deviceId } = report.evaluation;
+      const resolved = resolveModePreparationAdmission(report, devices.find((device) => device.id === deviceId), nowTs);
+      if (resolved) preparation.set(deviceId, resolved);
+    }
     // The active-plan RECORD (revisions) is written on the lifecycle clock
     // (`DeferredObjectiveLifecycleEmitter`), not here. This stage only READS the
     // committed plan (via the diagnostics build above, which consults
     // `resolveCommittedHours`) to decorate the device inputs — reading is free
     // every cycle; only the write rides the clock. See the carve-out note.
-    const admitted = this.withoutSuspendedDevices(applyDeferredObjectiveAdmission(evaluations, devices));
+    const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
+    for (const [id, { decision }] of preparation) taskDecisions.set(id, decision);
+    const admitted = this.withoutSuspendedDevices(taskDecisions);
     const evTaskBooking: EvTaskBooking = devices
       .some(device => isEvDevice(device) && hasAdmittedBooking(admitted.get(device.id))) ? 'booked' : 'not_booked';
     const battery = resolveBatteryStrategy(devices, evTaskBooking);
@@ -148,6 +170,7 @@ export class DeferredObjectiveDecorationController {
     const admission = applyDeferredAdmissionToInput(battery.devices, decisions);
     this.latestCycles = recordCycles(reports, decisions, nowTs, this.latestCycles);
     this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs);
+    this.preparationClaims = this.recordPreparationClaims(preparation, decisions, settings, nowTs);
     return {
       chargeTargetTaskHoldIds: new Set([...decisions].filter(([, decision]) => decision.kind === 'hold_charge_target')
         .map(([id]) => id)),
@@ -228,6 +251,50 @@ export class DeferredObjectiveDecorationController {
   /** The latest cycle's decision for the device's task; `undefined` with no live task. */
   public readLatestCycle(deviceId: string): SmartTaskCycleRecord | undefined {
     return this.latestCycles.get(deviceId);
+  }
+
+  /** Only the current objective and allocation may authorize its claimed setpoint. */
+  public readPreparedTemperatureC(deviceId: string, nowMs: number): number | null {
+    const claim = this.preparationClaims.get(deviceId);
+    if (!claim || nowMs < claim.startsAtMs || nowMs >= claim.endsAtMs
+      || this.isTemporaryTemperatureActive(deviceId) || !this.source.getPriceOptimizationEnabled()) return null;
+    if (!this.matchesActivePreparation(deviceId, claim.taskSignature)) return null;
+    const plan = this.source.getDeferredObjectiveActivePlans().plansByDeviceId[deviceId];
+    return plan?.latest?.revisedAtMs === claim.revisedAtMs && plan?.pending === claim.pending ? claim.targetC : null;
+  }
+
+  private matchesActivePreparation(deviceId: string, signature: string): boolean {
+    const task = this.getDeferredObjectiveSettings()?.objectivesByDeviceId[deviceId];
+    return Boolean(task?.enabled && task.preparation
+      && this.source.isCurrentPreparation?.(task.preparation) !== false
+      && buildObjectiveSignatureForEntry(task, 'unknown') === signature);
+  }
+
+  private recordPreparationClaims(
+    preparation: ReadonlyMap<string, ModePreparationAdmission>,
+    decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
+    settings: DeferredObjectiveRoster | undefined,
+    nowMs: number,
+  ): ReadonlyMap<string, PreparationTemperatureClaim> {
+    const claims = new Map<string, PreparationTemperatureClaim>();
+    let activePlans: ReturnType<TaskEvaluationSource['getDeferredObjectiveActivePlans']> | undefined;
+    for (const [deviceId, { claimEndsAtMs }] of preparation) {
+      const decision = decisions.get(deviceId);
+      const task = settings?.objectivesByDeviceId[deviceId];
+      if (decision?.kind !== 'mode_preparation' || decision.temperature.kind !== 'claimed'
+        || claimEndsAtMs === undefined || !task) continue;
+      activePlans ??= this.source.getDeferredObjectiveActivePlans();
+      const plan = activePlans.plansByDeviceId[deviceId];
+      claims.set(deviceId, {
+        taskSignature: buildObjectiveSignatureForEntry(task, 'unknown'),
+        startsAtMs: nowMs,
+        endsAtMs: claimEndsAtMs,
+        targetC: decision.temperature.target.targetC,
+        revisedAtMs: plan?.latest?.revisedAtMs,
+        pending: plan?.pending,
+      });
+    }
+    return claims;
   }
 
   /**

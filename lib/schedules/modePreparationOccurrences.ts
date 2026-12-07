@@ -17,6 +17,12 @@ export const resolveModeCondition = (
   ? condition
   : { ...condition, modes: [...new Set(condition.modes.map(resolveName))] };
 
+export const resolveScheduleModes = (schedule: Schedule, resolveName: (mode: string) => string): Schedule => ({
+  ...schedule,
+  condition: resolveModeCondition(schedule.condition, resolveName),
+  action: isModeSchedule(schedule) ? { ...schedule.action, mode: resolveName(schedule.action.mode) } : schedule.action,
+});
+
 export type ScheduledModeOccurrence = { schedule: ModeSchedule; occurrence: ScheduleOccurrence };
 
 export const orderedModeOccurrences = (

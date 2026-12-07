@@ -9,6 +9,7 @@ import {
 } from './deferredRecorders';
 import { resolveSmartTaskDeviceExclusion } from './smartTaskHomeScope';
 import { readScheduledPowerLimits } from './scheduledPowerLimits';
+import type { AppRuntimeHandles } from '../appRuntimeHandles';
 
 /**
  * The one binding of what the main home's smart-task evaluations read. The
@@ -22,7 +23,9 @@ import { readScheduledPowerLimits } from './scheduledPowerLimits';
 export const buildTaskEvaluationSource = (
   ctx: AppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
+  handles?: Pick<AppRuntimeHandles, 'modePreparationLifecycle'>,
 ): TaskEvaluationSource => ({
+  isCurrentPreparation: (origin) => handles?.modePreparationLifecycle?.isCurrent(origin) ?? false,
   getOperatingMode: () => getMainDecisionMode(ctx),
   getChargingPhaseEnvelopes: (_nowMs) => requirePlanService(ctx).readChargingPhaseEnvelopes(),
   allocationRoster: new TaskAllocationRoster(() => ctx.getNow()),
@@ -58,8 +61,8 @@ export const buildTaskEvaluationSource = (
   getDeliveredEnergyKWh: (deviceId, deadlineAtMs) => (
     requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh(deviceId, deadlineAtMs)
   ),
-  isReservationSuppressed: (deviceId, deadlineAtMs) => (
-    requireDeferredObjectivePlanHistoryRecorder(ctx).isReservationSuppressed(deviceId, deadlineAtMs)
+  isReservationSuppressed: (...args) => (
+    requireDeferredObjectivePlanHistoryRecorder(ctx).isReservationSuppressed(...args)
   ),
   getEnergyIdleState: (deviceId, deadlineAtMs) => (
     requireDeferredObjectivePlanHistoryRecorder(ctx).getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle

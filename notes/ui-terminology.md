@@ -3180,9 +3180,9 @@ A mode schedule offers **Have devices ready by then** with the help text
 `Heaters with a higher temperature in the new mode start early, so they reach
 it by this time.` Its schedule row adds `Prepare devices` to the mode action and,
 while the schedule is on, a **View plan** button that opens Smart tasks. While a
-device uses the early mode target, its reason can read `Getting ready for Home at
-08:00`, on thermostat and stepped water heater cards alike. A power-limit or hold
-reason takes precedence. The schedule's last result can read `Mode changed. 5 of 6
+device is preparing, its thermostat or stepped water heater card can read
+`Getting ready for Home at 08:00` or `May not be ready for Home at 08:00`. A power-limit
+or hold reason takes precedence. The schedule's last result can read `Mode changed. 5 of 6
 devices were ready.` A single device reads `The device was ready.` or `The device
 was below its target.`
 
@@ -3193,8 +3193,9 @@ heater shows a status line and `Night 17.0 °C → Home 21.0 °C`:
 
 - `Starts heating around 04:30` (a date is added when the start falls on an
   earlier day than the mode change)
+- `Waiting for a heating plan`
 - `Starts heating now`
-- `Using the Home temperature now`
+- `Getting ready for Home`
 - `Its Smart task comes first`, with **View Smart task**
 - `Its temperature override comes first`, with **Open device**
 - `Waits until PELS can check its Smart tasks`

@@ -266,6 +266,7 @@ export type HomeScope = {
  */
 export type MainHomeScope = HomeScope & {
   readSmartTaskCycle: (deviceId: string) => SmartTaskCycleRecord | undefined;
+  readPreparedTemperatureC: (deviceId: string, nowMs: number) => number | null;
   readTaskBudgetExemptDeviceIds: (nowMs: number) => ReadonlySet<string>;
 };
 
@@ -368,6 +369,7 @@ export function buildMainHomeScope(
       deferredObjectiveController, batteryEvHold, readHomeDevices,
     ),
     readSmartTaskCycle: (deviceId) => deferredObjectiveController.readLatestCycle(deviceId),
+    readPreparedTemperatureC: (id, nowMs) => deferredObjectiveController.readPreparedTemperatureC(id, nowMs),
     readTaskBudgetExemptDeviceIds: (nowMs) => deferredObjectiveController.readBudgetExemptDeviceIds(nowMs),
     syncLivePlanStateAfterTargetActuation: (source) => ctx.syncLivePlanStateAfterTargetActuation(source),
     // UI / side-effect singletons — the EXACT ctx reads `createPlanService`

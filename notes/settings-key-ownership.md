@@ -600,6 +600,12 @@ a mode change; it never holds a mode, cancels an existing task, or
 replaces an open task or an override already in force. Task definitions snapshot their Extra permissions and each
 created task carries its source schedule ID/name independently of later edits.
 
+Mode preparation stores its accepted chain and its per-device handoff state in the userdata
+`mode_preparation_chain` table. The objective owner records user takeovers in
+`mode_preparation_takeovers` before replacing a preparation task. A takeover expires with
+its chain. Preparation uses an optional occurrence origin on the existing
+`deferred_objective.<deviceId>` entry.
+
 The Settings UI owns `setup_intent`, one optional preference per Homey. It
 orders and labels the guided setup choices. The runtime does not read it, and
 saving it does not select a device or change a control setting.

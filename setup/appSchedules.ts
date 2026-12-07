@@ -18,9 +18,12 @@ export const createAppSchedules = (
   modes: ScheduledModeCatalog,
   previewPreparation: ScheduleRuntimePort['previewPreparation'],
   preparationResult: ScheduleRuntimePort['preparationResult'],
+  recordTakeover?: Parameters<typeof createScheduledSmartTaskHost>[2],
 ): ScheduleService => {
   const listTaskDevices = () => requireScheduledTaskCandidates(ctx.getCreateSmartTaskCandidateDevices());
-  const executor = new ScheduleActionExecutor(createScheduledSmartTaskHost(ctx, listTaskDevices), ctx.homey.clock);
+  const executor = new ScheduleActionExecutor(
+    createScheduledSmartTaskHost(ctx, listTaskDevices, recordTakeover), ctx.homey.clock,
+  );
   const schedules = new ScheduleService({
     settings: ctx.homey.settings, clock: ctx.homey.clock, timers: ctx.timers,
     receipts: createScheduleReceiptStore(ctx.getUserdataDatabase()),

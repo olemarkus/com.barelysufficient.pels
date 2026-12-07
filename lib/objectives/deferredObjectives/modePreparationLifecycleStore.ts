@@ -1,0 +1,120 @@
+import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
+import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
+import {
+  normalizeDeferredObjectivePreparationOrigin, normalizeDeferredObjectiveSettingsEntry,
+} from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
+import {
+  MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink, type ModePreparationLeg,
+} from '../../ports/modePreparation';
+import { parseJsonRow } from '../../store/jsonRowTable';
+import type { UserdataDatabase } from '../../store/userdataDatabase';
+
+export type ModePreparationParticipant = {
+  deviceId: string;
+  deviceName: string;
+  leg: ModePreparationLeg;
+  displacedUser?: DeferredObjectiveSettingsEntry;
+};
+
+export type ModePreparationChainState = {
+  anchor: ModePreparationChainLink;
+  endsAtMs: number;
+  links: readonly ModePreparationChainLink[];
+  participants: readonly ModePreparationParticipant[];
+};
+
+export type ModePreparationLifecycleStore = {
+  read(): ModePreparationChainState | undefined;
+  save(chain: ModePreparationChainState): void;
+  clear(): void;
+  readTakeovers(anchor: ModePreparationChainLink): ReadonlySet<string>;
+  recordTakeover(anchor: ModePreparationChainLink, deviceId: string, endsAtMs: number): void;
+  pruneTakeovers(nowMs: number): number | undefined;
+};
+
+const parseLink = (raw: unknown): ModePreparationChainLink | undefined => {
+  if (!isUnknownRecord(raw) || typeof raw.at !== 'string' || typeof raw.prepare !== 'boolean') return undefined;
+  const origin = normalizeDeferredObjectivePreparationOrigin(raw);
+  if (origin === null || raw.at !== origin.occurrenceKey.slice(11)) return undefined;
+  return { ...origin, at: raw.at, prepare: raw.prepare };
+};
+
+const parseLeg = (raw: unknown): ModePreparationLeg | undefined => {
+  if (!isUnknownRecord(raw) || !isFiniteNumber(raw.targetC) || !isFiniteNumber(raw.milestoneTargetC)) return undefined;
+  const link = parseLink(raw.link);
+  if (!link?.prepare) return undefined;
+  const atRisk = raw.atRisk === true;
+  return { link, targetC: raw.targetC, milestoneTargetC: raw.milestoneTargetC, ...(atRisk ? { atRisk } : {}) };
+};
+
+const parseParticipant = (raw: unknown): ModePreparationParticipant | undefined => {
+  if (!isUnknownRecord(raw) || typeof raw.deviceId !== 'string' || !raw.deviceId) return undefined;
+  if (typeof raw.deviceName !== 'string') return undefined;
+  const leg = parseLeg(raw.leg);
+  if (!leg) return undefined;
+  const displacedUser = normalizeDeferredObjectiveSettingsEntry(raw.displacedUser);
+  if (raw.displacedUser !== undefined && (!displacedUser || displacedUser.enabled || displacedUser.preparation)) {
+    return undefined;
+  }
+  return { deviceId: raw.deviceId, deviceName: raw.deviceName, leg, ...(displacedUser ? { displacedUser } : {}) };
+};
+
+const parseChain = (raw: unknown): ModePreparationChainState | undefined => {
+  if (!isUnknownRecord(raw) || !isFiniteNumber(raw.endsAtMs) || !Array.isArray(raw.links)
+    || !Array.isArray(raw.participants)) return undefined;
+  const anchor = parseLink(raw.anchor);
+  if (!anchor || raw.endsAtMs < anchor.atMs
+    || raw.endsAtMs > anchor.atMs + MAX_MODE_PREPARATION_LEAD_MS + SCHEDULE_CATCH_UP_MS) return undefined;
+  const links = raw.links.map(parseLink);
+  const participants = raw.participants.map(parseParticipant);
+  if (!links.every((link) => link !== undefined) || !participants.every((participant) => participant !== undefined)) {
+    return undefined;
+  }
+  return { anchor, links, participants, endsAtMs: raw.endsAtMs };
+};
+
+const anchorKey = (anchor: ModePreparationChainLink): string => JSON.stringify([
+  anchor.scheduleId, anchor.occurrenceKey, anchor.atMs, anchor.mode,
+]);
+
+export const createModePreparationLifecycleStore = (db: UserdataDatabase): ModePreparationLifecycleStore => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS mode_preparation_chain (
+      id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS mode_preparation_takeovers (
+      anchor TEXT NOT NULL, device_id TEXT NOT NULL, expires_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (anchor, device_id)
+    ) WITHOUT ROWID;
+  `);
+  const read = db.prepare('SELECT state FROM mode_preparation_chain WHERE id = 1');
+  const save = db.prepare('INSERT INTO mode_preparation_chain (id, state) VALUES (1, ?) '
+    + 'ON CONFLICT (id) DO UPDATE SET state = excluded.state');
+  const clear = db.prepare('DELETE FROM mode_preparation_chain WHERE id = 1');
+  const takeovers = db.prepare('SELECT device_id FROM mode_preparation_takeovers WHERE anchor = ?');
+  const mark = db.prepare('INSERT OR IGNORE INTO mode_preparation_takeovers (anchor, device_id, expires_at_ms) '
+    + 'VALUES (?, ?, ?)');
+  const prune = db.prepare('DELETE FROM mode_preparation_takeovers WHERE expires_at_ms <= ?');
+  const nextExpiry = db.prepare('SELECT MIN(expires_at_ms) AS expires_at_ms FROM mode_preparation_takeovers');
+  return {
+    read: () => {
+      const row = read.get();
+      if (row === undefined) return undefined;
+      const chain = typeof row.state === 'string' ? parseChain(parseJsonRow(row.state)) : undefined;
+      if (!chain) throw new Error('Mode preparation chain is unavailable');
+      return chain;
+    },
+    save: (chain) => { save.run(JSON.stringify(chain)); },
+    clear: () => { clear.run(); },
+    readTakeovers: (anchor) => new Set(takeovers.all(anchorKey(anchor)).flatMap(({ device_id: id }) => (
+      typeof id === 'string' ? [id] : []
+    ))),
+    recordTakeover: (anchor, deviceId, endsAtMs) => { mark.run(anchorKey(anchor), deviceId, endsAtMs); },
+    pruneTakeovers: (nowMs) => {
+      prune.run(nowMs);
+      const expiresAtMs = nextExpiry.get()?.expires_at_ms;
+      return isFiniteNumber(expiresAtMs) ? expiresAtMs : undefined;
+    },
+  };
+};

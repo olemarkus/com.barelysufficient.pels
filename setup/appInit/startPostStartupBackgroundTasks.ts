@@ -98,7 +98,9 @@ export const startPostStartupBackgroundTasks = (
   // eslint-disable-next-line functional/immutable-data, no-param-reassign
   ctx.canContributeCurtailmentSurplus = () => curtailment.canContributeSurplus();
   backgroundTasks.startDeferredObjectiveLifecycleClock(
-    createDeferredObjectiveLifecycleEmitter(ctx, taskEvaluationSource),
+    createDeferredObjectiveLifecycleEmitter(
+      ctx, taskEvaluationSource, (nowMs) => handles.modePreparationLifecycle?.tick(nowMs) ?? false,
+    ),
   );
   ctx.builtInControlFlowConflicts.runBackgroundScan();
   timers.registerInterval('nativeWiringRequery', setInterval(
