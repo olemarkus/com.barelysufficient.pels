@@ -222,6 +222,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const onRevisionWritten = vi.fn();
     const recorder = new DeferredObjectiveActivePlanRecorder({ ...buildPersistDeps().deps, onRevisionWritten });
     const seed = buildSeed();
+    const { deviceId, deadlineAtMs, targetValue } = seed;
+    const diagnostic = { deviceId, deadlineAtMs, targetValue };
     const preparation = {
       scheduleId: 'morning',
       occurrenceKey: '1970-01-01|06:00',
@@ -229,7 +231,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       mode: 'Home',
     };
     recorder.markPending({ ...seed, preparation }, HOUR_MS);
-    recorder.observe([makeDiag({ ...seed, preparation })], HOUR_MS + 30_000);
+    recorder.observe([makeDiag({ ...diagnostic, preparation })], HOUR_MS + 30_000);
     expect(planOf(recorder, seed.deviceId)).toMatchObject({ preparation, pending: false });
     expect(onRevisionWritten).not.toHaveBeenCalled();
 
@@ -238,7 +240,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(planOf(recorder, seed.deviceId)?.preparation).toBeUndefined();
     expect(onRevisionWritten).not.toHaveBeenCalled();
 
-    recorder.observe([makeDiag(seed)], HOUR_MS + 90_000);
+    recorder.observe([makeDiag(diagnostic)], HOUR_MS + 90_000);
     expect(onRevisionWritten).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       eventType: 'revision_written',
       previousWasPending: true,

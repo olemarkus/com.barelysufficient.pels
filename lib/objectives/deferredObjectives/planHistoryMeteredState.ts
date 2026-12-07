@@ -44,6 +44,10 @@ type MeteredRunCompletion = {
   finalProgressDirection: ObjectiveProgressDirectionRead;
 };
 
+type MeteredPreparationProgress = Pick<
+  MeteredRunCompletion, 'targetValue' | 'finalProgressValue' | 'finalProgressDirection'
+>;
+
 export type PersistedMeteredDeliveryState = {
   version: 1;
   deliveryEvidence: TaskDeliveryEvidence;
@@ -51,6 +55,7 @@ export type PersistedMeteredDeliveryState = {
   deviceId: string;
   deadlineAtMs: number;
   preparation?: DeferredObjectivePreparationOrigin;
+  preparationProgress?: MeteredPreparationProgress;
   startedAtMs: number;
   // The run's first trusted progress reading, or null when none was trusted
   // before the save. After a restart it stays the run's start reading.
@@ -86,6 +91,14 @@ const isCompletion = (completion: unknown, row: Record<string, unknown>): boolea
     && isFiniteNumber(value.targetValue)
     && isCompletionTime(value.metAtMs, row)
     && (value.metReason === null || isMetReason(value.metReason))
+    && (value.finalProgressValue === null || isFiniteNumber(value.finalProgressValue))
+    && isProgressDirection(value.finalProgressDirection);
+};
+
+const isPreparationProgress = (raw: unknown): raw is MeteredPreparationProgress => {
+  if (!raw || typeof raw !== 'object') return false;
+  const value = raw as Record<string, unknown>;
+  return isFiniteNumber(value.targetValue)
     && (value.finalProgressValue === null || isFiniteNumber(value.finalProgressValue))
     && isProgressDirection(value.finalProgressDirection);
 };
@@ -185,6 +198,8 @@ const isMeteredDeliveryStateBase = (
 export const parsePersistedMeteredDeliveryState = (raw: unknown): PersistedMeteredDeliveryState | undefined => {
   if (!isMeteredDeliveryStateBase(raw)) return undefined;
   const { preparation: rawPreparation, ...state } = raw;
+  if (state.preparationProgress !== undefined
+    && (rawPreparation === undefined || !isPreparationProgress(state.preparationProgress))) return undefined;
   if (rawPreparation === undefined) return state;
   const preparation = normalizeDeferredObjectivePreparationOrigin(rawPreparation);
   return preparation && preparation.atMs === state.deadlineAtMs ? { ...state, preparation } : undefined;
