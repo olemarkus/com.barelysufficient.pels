@@ -65,7 +65,7 @@ async function startApp() {
   };
   expect(await readBattery()).toMatchObject({ controllable: true, available: true });
   return {
-    battery, put, putSpy, readBattery,
+    battery, car, put, putSpy, readBattery,
     setHomePower: (watts: number) => { homePowerW = watts; },
   };
 }
@@ -199,5 +199,39 @@ describe('Tesla charging at the Homey boundary', () => {
     await drainUntilCalledWith(putSpy, CHARGING_WRITE, pelsCapabilityWrite(false));
     expect(battery.getActualCapabilityValue('charging_on')).toBe(false);
     expect(mockHomeyInstance.settings.getKeys()).not.toContain(holdKey);
+  });
+
+  // Field report (3.54.x): a start PELS deferred never came, because the
+  // paused car fell asleep and PELS refused to command an asleep car. The
+  // Tesla app wakes the car to send a command, so the start must go out.
+  it('starts a car that fell asleep while PELS held it off', async () => {
+    const { battery, car, put, putSpy, readBattery, setHomePower } = await startApp();
+    putSpy.mockImplementation(async (path, body) => {
+      if (path === CHARGING_WRITE && body && typeof body === 'object' && 'value' in body && body.value === false) {
+        battery.setActualCapabilityValue('charging_state', 'Stopped', { emitCapabilityEvent: true });
+        battery.setActualCapabilityValue('measure_charge_power', 0, { emitCapabilityEvent: true });
+      }
+      return put(path, body);
+    });
+    setHomePower(13_000);
+    await vi.advanceTimersByTimeAsync(90_000);
+    await drainUntilCalledWith(putSpy, CHARGING_WRITE, pelsCapabilityWrite(false));
+
+    car.setActualCapabilityValue('car_state', 'asleep', { emitCapabilityEvent: true });
+    setHomePower(500);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(await readBattery()).toMatchObject({ available: true, controllable: true });
+    await drainUntilCalledWith(putSpy, CHARGING_WRITE, pelsCapabilityWrite(true));
+  });
+
+  it('sends nothing to a car that is offline', async () => {
+    const { battery, car, putSpy, readBattery, setHomePower } = await startApp();
+    reportStop(battery, 'Stopped');
+    car.setActualCapabilityValue('car_state', 'offline', { emitCapabilityEvent: true });
+    putSpy.mockClear();
+    setHomePower(500);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(putSpy.mock.calls.filter(([path]) => path === CHARGING_WRITE)).toEqual([]);
+    expect((await readBattery())?.status).toMatchObject({ kind: 'idle', reason: { text: 'The car is offline' } });
   });
 });

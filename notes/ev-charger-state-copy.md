@@ -147,7 +147,7 @@ reading since a trust gap (`Waiting for Homey to report this device`), reads
 | Unresolved charging state | **Idle** | `The car has not reported its charging state`, or `The car is preparing to charge` for `Calibrating` |
 | No AC cable | **Idle** · plug state | `No AC charging cable is connected` |
 | DC charging | **Manual** | `The car is on a DC charger` |
-| Car asleep or offline | **Idle** · plug state | `The car is asleep or offline` |
+| Car offline | **Idle** · plug state | `The car is offline` |
 | Car driving / not in Park | **Idle** · plug state | `The car is driving` / `The car is not in Park` |
 | Coordinates away from home | **Manual** | `The car is not at home` |
 | Homey's location not set | **Manual** | `Set your Homey’s location so PELS can tell when the car is home` |
