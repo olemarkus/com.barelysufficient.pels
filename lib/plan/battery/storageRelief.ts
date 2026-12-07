@@ -94,7 +94,7 @@ import type {
   StorageBalance, StorageRelief, StorageStateSummary,
 } from './storageReliefTypes';
 import {
-  resolveClaimReason, summarizeHold, toSetpointDecision,
+  keepUnreadLever, resolveClaimReason, summarizeHold, toSetpointDecision,
 } from './storageHold';
 import {
   baselineCoverW, baselineLever, baselineSolarChargeW, continuousLever,
@@ -104,6 +104,7 @@ import {
   expectedStoragePowerW, meterStoragePowerW, paceChargeRaiseW, stampRaises, storagePowerBasisW,
   storageDischargeOnMeterW,
 } from './storagePowerBasis';
+import { economicDeficitCeilingW, StorageDeficitCover } from './storageDeficitCover';
 export type { StorageRelief, StorageStateSummary } from './storageReliefTypes';
 export { summarizeHold } from './storageHold';
 
@@ -329,7 +330,7 @@ class StorageReliefCycle {
     private readonly nowTs: number,
     /** In simulation, last: what held batteries would deliver (or, charging, draw) that the reading misses. */
     private phaseRoom: PhaseRoomAxis, private readonly simulatedUndeliveredW: number,
-    private physicalRoom: LimitHeadroom, private readonly hadDischarge: boolean,
+    private physicalRoom: LimitHeadroom, private readonly deficitCover: StorageDeficitCover,
   ) {}
 
   private release(
@@ -388,7 +389,7 @@ class StorageReliefCycle {
     // The charge bound already debited the positive charging share on its phases.
     const newChargeKw = Math.max(0, next.setpointW - ownChargeWOf(storage)) / 1000;
     this.physicalRoom = spendLimitHeadroom(this.physicalRoom, newChargeKw);
-    return this.recordObservedHold(deviceId, storage, next, withdrawalKw);
+    return this.recordObservedHold(deviceId, storage, next, withdrawalKw, footprint);
   }
 
   /** The hold as the battery's ceilings and phase room bound it, stamped against the previous one. */
@@ -412,6 +413,7 @@ class StorageReliefCycle {
 
   private recordObservedHold(
     deviceId: string, storage: ObservedStorageInput, next: StorageLeverState, withdrawalKw: number,
+    footprint: PhaseFootprint,
   ): StorageStateSummary {
     this.levers[deviceId] = next;
     const nextDischargeW = -next.setpointW;
@@ -419,6 +421,7 @@ class StorageReliefCycle {
     const { sampledAtMs } = this.balance;
     const expectedW = expectedStoragePowerW(storage, next.setpointW, sampledAtMs);
     const changeW = expectedW - meterStoragePowerW(storage, sampledAtMs);
+    this.deficitCover.record(deviceId, storage, footprint, expectedW, changeW);
     const headroomDebitW = Math.max(0, changeW);
     const creditW = resolveCreditW(storage, next, this.nowTs);
     this.balance = {
@@ -472,7 +475,9 @@ class StorageReliefCycle {
     const lever = keepUnreadLever(previous, sinceMs);
     if (lever.setpointW !== previous.setpointW) {
       if (carrier !== 'absent') this.reserveWithdrawal(footprint, heldDischargeW / 1000);
-      logger.warn({ event: 'storage_relief_unread_sale_stopped', ...event });
+      const stopped = previous.deficitCover === true ? 'storage_relief_unread_deficit_cover_stopped'
+        : 'storage_relief_unread_sale_stopped';
+      logger.warn({ event: stopped, ...event });
     }
     this.levers[deviceId] = lever;
     return {
@@ -534,8 +539,10 @@ class StorageReliefCycle {
       return keepLimitLever(storage, previous, room, this.nowTs);
     }
     if (storage.continuousPlan !== undefined && storage.continuousPlan.validUntilMs > this.nowTs) {
-      const lever = continuousLever(storage, previous, this.balance, offer, this.nowTs);
-      return { kind: 'hold', lever: this.hadDischarge ? deferGridChargeIncrease(storage, lever, offer) : lever };
+      const ceilingW = this.deficitCover.ceilingW(storage, previous, footprint);
+      const lever = continuousLever(storage, previous, this.balance, offer, this.nowTs, ceilingW);
+      const target = this.deficitCover.hadDischarge ? deferGridChargeIncrease(storage, lever, offer) : lever;
+      return { kind: 'hold', lever: target };
     }
     const chargeW = offer.baselineChargeW
       ?? baselineSolarChargeW(storage, previous, offer, this.balance.headroomW, this.balance.sampledAtMs, this.nowTs);
@@ -543,20 +550,6 @@ class StorageReliefCycle {
     return { kind: 'hold', lever: baselineLever(storage, previous, setpointW, this.nowTs) };
   }
 }
-
-/**
- * The hold an unread battery keeps. A selling hold's discharge was bounded
- * only by the house's measured draw plus the export ceiling; with no battery
- * reading that bound is gone, so it steps to 0 W and waits rather than resend
- * a sale for the whole missing-input window. Every other hold is kept as it was.
- */
-const keepUnreadLever = (previous: StorageLeverState, sinceMs: number): StorageLeverState => {
-  const reading = { kind: 'unread' as const, sinceMs };
-  if (previous.purpose !== 'continuous' || previous.continuousReason !== 'export_energy') {
-    return { ...previous, reading };
-  }
-  return { ...previous, setpointW: 0, continuousReason: 'hold_energy', reading };
-};
 
 /** How the state log names a battery this cycle could not read. */
 const toUnreadReading = (carrier: UnreadCarrier): 'missing' | 'absent' => (carrier === 'absent' ? 'absent' : 'missing');
@@ -577,12 +570,15 @@ export function decideStorageRelief(
   simulatedUndeliveredW: number,
   physicalRoom: LimitHeadroom,
 ): StorageRelief {
-  const cycle = new StorageReliefCycle({
+  const balance = {
     headroomW: power.headroom.kind === 'off' ? null : Math.max(0, power.headroom.kw * 1000 + simulatedUndeliveredW),
     netImportW: power.drawKw * 1000 - simulatedUndeliveredW,
     sampledAtMs: power.sampledAtMs,
-  }, offers, nowTs, resolvePhaseRoomAxis(power.phase), simulatedUndeliveredW, physicalRoom,
-  Object.values(levers).some(({ setpointW }) => setpointW < 0));
+  };
+  const deficitCover = new StorageDeficitCover(devices, levers, offers, balance, nowTs, power.phase);
+  const cycle = new StorageReliefCycle(
+    balance, offers, nowTs, resolvePhaseRoomAxis(power.phase), simulatedUndeliveredW, physicalRoom, deficitCover,
+  );
   const batteries = devices.filter(hasStorageLeverInput);
   for (const device of batteries) {
     if (device.storage.reading !== 'observed') continue;
@@ -599,7 +595,11 @@ export function decideStorageRelief(
       return leftRank - rightRank || compareDeviceIdAsc(right, left);
     });
   const recoveringIds = new Set(recovering.map(({ id }) => id));
-  const ordered = batteries.filter(({ id }) => !recoveringIds.has(id)).sort(compareHousePriority).concat(recovering);
+  const routine = batteries.filter(({ id }) => !recoveringIds.has(id)).sort(compareHousePriority);
+  // On measured import, unforecast cover takes what remains after scheduled supply.
+  const cover = (device: typeof routine[number]) => power.drawKw > 0 && device.storage.reading === 'observed'
+    && economicDeficitCeilingW(device.storage, nowTs) > 0;
+  const ordered = routine.filter(device => !cover(device)).concat(recovering, routine.filter(cover));
   const seen = new Set(batteries.map(({ id }) => id));
   for (const [deviceId, previous] of Object.entries(levers)) {
     if (seen.has(deviceId)) continue;

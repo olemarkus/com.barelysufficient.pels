@@ -302,7 +302,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
   const context: AppContext & HomeModePriorityDevices = {
     readContinuousBatteryPlan: () => ({ status: 'disabled', config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
     hasEnabledContinuousBatteryPlan: () => false,
-    forecastBatteryBackgroundKWh: () => undefined,
+    forecastBatteryBackground: () => undefined,
     batterySolarScope: { mainDevices: () => [], allDevices: () => [] },
     getTaskPricePeriodsForUi: () => [],
     deviceManager: partialDouble<NonNullable<AppContext['deviceManager']>>({

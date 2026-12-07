@@ -2,7 +2,7 @@ import { planPriceOnlyBattery } from './priceOnlyBatterySchedule';
 import type { BatteryEnergyPeriod } from '../../packages/contracts/src/batteryPlan';
 import type { ContinuousBatteryPlanConfig } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
-import type { TaskReservationSource } from '../ports/taskReservations';
+import type { TaskReservationsRead, TaskReservationSource } from '../ports/taskReservations';
 import type { PriceTimeline, PriceTimelinePeriod, PriceTimelineRead } from '../../packages/contracts/src/priceTimeline';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import type { BatteryControlOwner } from '../ports/batteryControlOwner';
@@ -12,6 +12,7 @@ import type {
   ContinuousBatteryPlanSource,
 } from '../ports/continuousBatteryPlan';
 import { reservationEnergy, reservationPowerKW } from './batteryTaskReservations';
+import type { BatteryBackgroundForecast } from './batteryDemandForecast';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -34,7 +35,7 @@ export type ContinuousBatteryHorizonSources = {
   solarScope: BatterySolarScopeSource;
   /** The selected solar forecast source's hourly generation. */
   getSolarForecast(): { forecast(hourStarts: readonly number[]): readonly { generationKwh: number }[] };
-  getBackgroundKWh(hourStartMs: number): number | undefined;
+  getBackgroundForecast(hourStartMs: number): BatteryBackgroundForecast | undefined;
 };
 
 /** The forecast's gross background excludes batteries and managed loads. Standing managed
@@ -168,7 +169,8 @@ type WaitingHorizon = Extract<ContinuousBatteryHorizonRead, { kind: 'waiting' }>
 type PeriodRead = {
   kind: 'ready'; periods: ContinuousBatteryEnergyHorizon['periods']; exportPricing: ContinuousBatteryExportPricing;
 } | WaitingHorizon;
-type HourRead = { kind: 'ready'; backgroundKWh: number; solarKWh: number } | WaitingHorizon;
+type ReadyHour = { kind: 'ready'; background: BatteryBackgroundForecast; solarKWh: number };
+type HourRead = ReadyHour | WaitingHorizon;
 
 function priceCuts(
   startMs: number,
@@ -215,21 +217,70 @@ function* priceSpans(
   }
 }
 
+/** Effective billed time, including the part of the first price still ahead. */
+function medianImportPrice(spans: readonly PriceSpan[]): number | undefined {
+  const duration = (span: PriceSpan) => span.endsAtMs - span.startsAtMs;
+  const halfwayMs = spans.reduce((total, span) => total + duration(span), 0) / 2;
+  let elapsedMs = 0;
+  for (const span of [...spans].sort((a, b) => a.price.importPrice - b.price.importPrice)) {
+    elapsedMs += duration(span);
+    if (elapsedMs >= halfwayMs) return span.price.importPrice;
+  }
+  return undefined;
+}
+
 function readHour(
   sources: ContinuousBatteryHorizonSources,
   hourStartMs: number,
-  solarByHour: Map<number, number | undefined>,
   solarPresent: boolean,
 ): HourRead {
-  const backgroundKWh = sources.getBackgroundKWh(hourStartMs);
-  if (backgroundKWh === undefined) return { kind: 'waiting', reason: 'background_unavailable' };
-  if (!solarPresent) return { kind: 'ready', backgroundKWh, solarKWh: 0 };
-  if (!solarByHour.has(hourStartMs)) {
-    solarByHour.set(hourStartMs, sources.getSolarForecast().forecast([hourStartMs])[0]?.generationKwh);
-  }
-  const solarKWh = solarByHour.get(hourStartMs);
+  const background = sources.getBackgroundForecast(hourStartMs);
+  if (background === undefined) return { kind: 'waiting', reason: 'background_unavailable' };
+  if (!solarPresent) return { kind: 'ready', background, solarKWh: 0 };
+  const solarKWh = sources.getSolarForecast().forecast([hourStartMs])[0]?.generationKwh;
   if (solarKWh === undefined) return { kind: 'waiting', reason: 'forecast_unavailable' };
-  return { kind: 'ready', backgroundKWh, solarKWh };
+  return { kind: 'ready', background, solarKWh };
+}
+
+function buildEnergyPeriod(
+  span: PriceSpan,
+  hour: ReadyHour,
+  tasks: Extract<TaskReservationsRead, { kind: 'ready' }>,
+  standingKW: number,
+  planningCeiling: number | null,
+  hardwareChargeKW: number,
+  useHigherForecast: boolean,
+): BatteryEnergyPeriod {
+  const durationMs = span.endsAtMs - span.startsAtMs;
+  const fraction = durationMs / HOUR_MS;
+  const scheduledKWh = reservationEnergy(tasks.energy, span.startsAtMs, span.endsAtMs);
+  const reservedKW = reservationPowerKW(tasks.admission, span.startsAtMs, span.endsAtMs);
+  const otherManagedDemandKWh = standingKW * fraction + scheduledKWh;
+  const { meanKWh, positiveErrorKWh } = hour.background;
+  const chargeRoomKW = planningCeiling === null ? hardwareChargeKW
+    : planningCeiling + hour.solarKWh - meanKWh - standingKW - reservedKW;
+  // Extra background fits after both booked admission and expected
+  // commitments, without changing the physical limits sent to the solve.
+  const forecastRoomKW = planningCeiling === null ? hardwareChargeKW
+    : chargeRoomKW - Math.max(0, scheduledKWh / fraction - reservedKW);
+  const extraBackgroundDemandKWh = useHigherForecast
+    ? Math.max(0, Math.min(positiveErrorKWh, forecastRoomKW)) * fraction : 0;
+  return {
+    startsAtMs: span.startsAtMs,
+    durationMs,
+    importPrice: span.price.importPrice,
+    // No quote values solar export at 0 for household planning. The horizon
+    // reports incomplete quotes separately, so this never authorizes sales.
+    exportPrice: span.price.exportPrice ?? 0,
+    householdDemandKWh: meanKWh * fraction,
+    ...(extraBackgroundDemandKWh > 0 ? { extraBackgroundDemandKWh } : {}),
+    otherManagedDemandKWh,
+    solarKWh: hour.solarKWh * fraction,
+    gridImportLimitKW: planningCeiling ?? meanKWh + otherManagedDemandKWh / fraction + hardwareChargeKW,
+    maxChargeKW: Math.max(0, chargeRoomKW),
+    otherStorageKWh: 0,
+    laterSupplyKW: 0,
+  };
 }
 
 function buildEnergyPeriods(
@@ -247,46 +298,27 @@ function buildEnergyPeriods(
   const standingKW = standingManagedKW(devices, tasks.taskDeviceIds);
   const reservationBounds = [...tasks.energy, ...tasks.admission];
   const ceiling = sources.getPlanningCeiling(nowMs);
-  const solarByHour = new Map<number, number | undefined>();
+  const spans = [...priceSpans(prices.periods, nowMs, reservationBounds, ceiling.changesAtMs)];
+  const medianPrice = medianImportPrice(spans);
+  if (medianPrice === undefined) return { kind: 'waiting', reason: 'prices_unavailable' };
+  const forecastsByHour = new Map<number, ReadyHour>();
   let periods: BatteryEnergyPeriod[] = [];
   let exportPricing: ContinuousBatteryExportPricing = 'complete';
-  for (const span of priceSpans(prices.periods, nowMs, reservationBounds, ceiling.changesAtMs)) {
+  for (const span of spans) {
     const planningCeiling = ceiling.at(span.startsAtMs);
     const hourStartMs = Math.floor(span.startsAtMs / HOUR_MS) * HOUR_MS;
-    const hour = readHour(sources, hourStartMs, solarByHour, solarScope === 'main');
+    const hour = forecastsByHour.get(hourStartMs) ?? readHour(sources, hourStartMs, solarScope === 'main');
     if (hour.kind === 'waiting') return hour;
+    forecastsByHour.set(hourStartMs, hour);
     // A home without an export price still gets a plan: its unquoted solar
     // export is worth 0 to it, so the plan keeps solar it can store.
     if (span.price.exportPrice === undefined) {
       if (hour.solarKWh > 0) exportPricing = 'unpriced_solar';
       else if (exportPricing === 'complete') exportPricing = 'incomplete';
     }
-    const durationMs = span.endsAtMs - span.startsAtMs;
-    const fraction = durationMs / HOUR_MS;
-    const otherManagedDemandKWh = standingKW * fraction
-      + reservationEnergy(tasks.energy, span.startsAtMs, span.endsAtMs);
-    const reservedKW = reservationPowerKW(tasks.admission, span.startsAtMs, span.endsAtMs);
-    const chargeRoomKW = planningCeiling === null ? hardwareChargeKW
-      : planningCeiling + hour.solarKWh - hour.backgroundKWh - standingKW - reservedKW;
-    periods = periods.concat({
-      startsAtMs: span.startsAtMs,
-      durationMs,
-      importPrice: span.price.importPrice,
-      // No quote: household planning values this period's export at 0. Without
-      // solar it exports nothing, so the zero cannot affect its objective; with
-      // solar it stores what it can rather than export for nothing. It never
-      // authorizes selling: an absent quote leaves the horizon short of
-      // `complete`, and selling waits for complete quotes.
-      exportPrice: span.price.exportPrice ?? 0,
-      householdDemandKWh: hour.backgroundKWh * fraction,
-      otherManagedDemandKWh,
-      solarKWh: hour.solarKWh * fraction,
-      gridImportLimitKW: planningCeiling
-        ?? hour.backgroundKWh + otherManagedDemandKWh / fraction + hardwareChargeKW,
-      maxChargeKW: Math.max(0, chargeRoomKW),
-      otherStorageKWh: 0,
-      laterSupplyKW: 0,
-    });
+    periods = periods.concat(buildEnergyPeriod(
+      span, hour, tasks, standingKW, planningCeiling, hardwareChargeKW, span.price.importPrice > medianPrice,
+    ));
   }
   const [firstPeriod, ...remainingPeriods] = periods;
   if (firstPeriod === undefined) return { kind: 'waiting', reason: 'prices_unavailable' };

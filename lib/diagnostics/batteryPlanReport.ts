@@ -20,6 +20,10 @@ export type BatteryPlanReport = {
     batteryPowerKW: number;
     reason: string;
     storesSurplus: boolean;
+    plannedHouseholdDemandKWh?: number;
+    storedEnergyValue?: { additionalPerKWh?: number; retainedPerKWh?: number };
+    deficitDischargeCeilingW?: number;
+    surplusChargeCeilingW?: number;
   };
 };
 
@@ -48,6 +52,16 @@ export function reportBatteryPlan(read: ContinuousBatteryPlanRead, capturedAtMs:
         batteryPowerKW: current.batteryPowerKW,
         reason: current.reason,
         storesSurplus: current.storesSurplus,
+        ...(current.plannedHouseholdDemandKWh === undefined ? {} : {
+          plannedHouseholdDemandKWh: current.plannedHouseholdDemandKWh,
+        }),
+        ...(current.storedEnergyValue === undefined ? {} : { storedEnergyValue: current.storedEnergyValue }),
+        ...(current.deficitDischargeCeilingW === undefined ? {} : {
+          deficitDischargeCeilingW: current.deficitDischargeCeilingW,
+        }),
+        ...(current.surplusChargeCeilingW === undefined ? {} : {
+          surplusChargeCeilingW: current.surplusChargeCeilingW,
+        }),
       },
     }),
   };

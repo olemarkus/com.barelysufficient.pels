@@ -49,6 +49,8 @@ export type BatteryEnergyPeriod = {
   exportPrice: number;
   /** Gross house demand excluding both the battery and managed commitments. */
   householdDemandKWh: number;
+  /** The learned upside for an expensive period, before the battery owner chooses its demand forecast. */
+  extraBackgroundDemandKWh?: number;
   /** Already allocated managed commitments, including EV smart tasks. */
   otherManagedDemandKWh: number;
   solarKWh: number;
@@ -105,12 +107,20 @@ export type BatteryEnergyPlanPeriod = {
   exportRevenue: number;
   wearCost: number;
   reason: BatteryEnergyReason;
+  /** Background demand used by the active plan, before managed loads and solar. */
+  plannedHouseholdDemandKWh?: number;
+  /** Monetary value of the next usable DC kWh at the end of the active period. */
+  storedEnergyValue?: { additionalPerKWh?: number; retainedPerKWh?: number };
+  /** Optional cover priced by the owner, limited to economically dispatchable AC energy over one hour. */
+  deficitDischargeCeilingW?: number;
+  /** Optional extra solar storage, limited to its economically useful AC energy over one hour. */
+  surplusChargeCeilingW?: number;
   /**
    * Whether solar the forecast did not expect is worth storing in this period:
-   * its export earns nothing, or less than the plan's value of the energy it
-   * would store (`BatteryEnergyModel.terminalValuePerKWh` after charging
-   * loss). Live control charges measured export into the battery in a supply
-   * or hold period only when this holds.
+   * keeping the energy after charging loss is worth more than the export
+   * credit. Live control charges measured export into the battery in a supply
+   * or hold period only when the plan authorizes it. Without a current
+   * marginal comparison the horizon's terminal value supplies the policy.
    */
   storesSurplus: boolean;
 };

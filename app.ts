@@ -57,6 +57,7 @@ import type { AppContext, StartupBootstrapConfig } from './lib/app/appContext';
 import type { PelsHost } from './lib/app/pelsHost';
 import { createCapacitySettingsReloader, createCapacitySettingsStore } from './lib/power/capacitySettingsStore';
 import { BatteryManagedSettings } from './lib/battery/batteryControlSettings';
+import type { BatteryBackgroundForecast } from './lib/battery/batteryDemandForecast';
 import { createBatteryMeterLearningForApp } from './setup/appInit/batteryMeterLearning';
 import type { BatterySolarScopeSource } from './lib/battery/batterySolarScope';
 import type {
@@ -311,7 +312,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     (deviceId) => this.observer.getThermalDirection(deviceId), () => this.getTimeZone(),
     () => this.runtime.backgroundCollectors?.weatherCollector.getCurrentOutdoorTemperatureC());
 
-  public forecastBatteryBackgroundKWh(hourStartMs: number): number | undefined {
+  public forecastBatteryBackground(hourStartMs: number): BatteryBackgroundForecast | undefined {
     return this.batteryLearning.demand.forecast(hourStartMs);
   }
 

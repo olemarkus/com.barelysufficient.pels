@@ -1,6 +1,7 @@
 import { storageSurplusFixture as resolveStorageSurplus } from '../helpers/storageSurplusFixture';
 import { describe, expect, it } from 'vitest';
 import { decideStorageReliefFixture as decideStorageRelief } from '../helpers/storageReliefFixture';
+import { StorageDeficitCover } from '../../lib/plan/battery/storageDeficitCover';
 import { resumeStorageAfterLimit, applyStorageLimits, simulateFollowedHolds } from '../../lib/plan/battery/storageLimit';
 import { buildStorageCandidate, resolveStorageSpend } from '../../lib/plan/shedding/storageCandidate';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
@@ -132,6 +133,130 @@ describe('continuous battery execution decisions', () => {
     expect(decideStorageRelief([reserved], power, {}, offers(), NOW, 0).batteries[0].setpointW).toBe(0);
   });
 
+  describe('measured deficit in a hold period', () => {
+    const cover = {
+      reason: 'hold_energy', setpointW: 0, validUntilMs: NOW + 60_000, storesSurplus: false, deficitDischargeCeilingW: 2000,
+    } as const;
+    const importing = buildMeasuredPower({ drawKw: 1.1 });
+
+    it('covers only measured import and keeps the hold otherwise', () => {
+      const device = battery({ continuousPlan: cover, deliveryCeilingW: 625 });
+      const result = decideStorageRelief([device], importing, {}, offers(), NOW, 0);
+      expect(result.batteries[0]).toMatchObject({ setpointW: -625, claim: 'plan_supply' });
+      expect(result.levers.battery.continuousReason).toBe('supply_house');
+      expect(decideStorageRelief([device], buildMeasuredPower({ drawKw: 0.2 }), {}, offers(), NOW, 0)
+        .batteries[0]).toMatchObject({ setpointW: 0, claim: 'plan_wait' });
+      expect(decideStorageRelief([device], buildMeasuredPower({ drawKw: -1 }), {}, offers(), NOW, 0)
+        .batteries[0]).toMatchObject({ setpointW: 0, claim: 'plan_wait' });
+    });
+
+    it('bounds measured deficit cover by the owner’s economic discharge ceiling', () => {
+      const device = battery({ continuousPlan: { ...cover, deficitDischargeCeilingW: 375 } });
+      const result = decideStorageRelief([device], importing, {}, offers(), NOW, 0);
+      expect(result.batteries[0]).toMatchObject({ setpointW: -375, claim: 'plan_supply' });
+    });
+
+    it('supplies only the import left by a scheduled battery, even if the hold has higher priority', () => {
+      const hold = { ...battery({ continuousPlan: cover }, 'hold'), priority: 1 };
+      const plan = { ...battery({
+        continuousPlan: { reason: 'supply_house', setpointW: -500, validUntilMs: cover.validUntilMs, storesSurplus: false },
+        deliveryCeilingW: 500,
+      }, 'scheduled'), priority: 2 };
+      const result = decideStorageRelief([hold, plan], importing, {}, offers(['hold', 'scheduled']), NOW, 0);
+      expect(result.levers.scheduled.setpointW).toBe(-500);
+      expect(result.levers.hold.setpointW).toBe(-500);
+    });
+
+    it('waits while another battery is charging, has a pending charge or is scheduled to start', () => {
+      const covering = battery({ continuousPlan: cover }, 'a');
+      const otherBatteries = [
+        battery({ signedPowerW: 400 }, 'b'),
+        battery({ sent: sentAt(400, NOW - 1000) }, 'b'),
+        battery({ continuousPlan: { reason: 'charge_grid', setpointW: 400, validUntilMs: NOW + 60_000 } }, 'b'),
+      ];
+      for (const other of otherBatteries) {
+        const result = decideStorageRelief([covering, other], importing, {}, offers(['a', 'b']), NOW, 0);
+        expect(result.levers.a.setpointW).toBe(0);
+      }
+    });
+
+    it('waits when a later battery can start storing solar during the same cycle', () => {
+      const covering = battery({ continuousPlan: cover }, 'a');
+      const storing = battery({}, 'b');
+      const solar = offers(['a', 'b']);
+      solar.set('b', { availableW: 600, addedBackW: 0, belowW: 0, demandAbove: 'none' });
+      const result = decideStorageRelief([covering, storing], importing, {}, solar, NOW, 0);
+      expect(result.levers.b.setpointW).toBe(500);
+      expect(result.levers.a.setpointW).toBe(0);
+    });
+
+    it('does not replace a pending discharge while a cut is on its way', () => {
+      const covering = battery({ continuousPlan: cover }, 'a');
+      const stopping = battery({ sent: sentAt(-1000, NOW - 5000) }, 'b');
+      const result = decideStorageRelief([covering, stopping], importing, {}, offers(['a', 'b']), NOW, 0);
+      expect(result.levers.b.setpointW).toBe(0);
+      expect(result.levers.a.setpointW).toBe(0);
+    });
+
+    it('does not spend import the meter will show only after another battery stops discharging', () => {
+      const covering = battery({ continuousPlan: cover }, 'a');
+      const stopping = battery({ signedPowerW: -1000 }, 'b');
+      const fromMeter = buildMeasuredPower({ drawKw: 0.1 });
+      const result = decideStorageRelief([covering, stopping], fromMeter, {}, offers(['a', 'b']), NOW, 0);
+      expect(result.levers.b.setpointW).toBe(0);
+      expect(result.levers.a.setpointW).toBe(0);
+    });
+
+    it('waits for an earlier positive actuator delta and ignores a target already on the meter', () => {
+      const covering = battery({ continuousPlan: cover }, 'a');
+      const peer = battery({}, 'b');
+      const footprint = { kind: 'unknown' } as const;
+      const stage = new StorageDeficitCover(
+        [covering, peer], {}, offers(['a', 'b']),
+        { headroomW: 1000, netImportW: 1100, sampledAtMs: NOW }, NOW, { kind: 'off' },
+      );
+      stage.record(peer.id, peer.storage, footprint, 500, 0);
+      expect(stage.ceilingW(covering.storage, undefined, footprint)).toBe(2000);
+
+      stage.record(peer.id, peer.storage, footprint, 500, 500);
+      expect(stage.ceilingW(covering.storage, undefined, footprint)).toBe(0);
+    });
+
+    it.each([-1, 0])('keeps solar charging in priority order with net power of %s kW', (drawKw) => {
+      const first = { ...battery({ continuousPlan: { ...cover, storesSurplus: true } }, 'a'), priority: 1 };
+      const second = { ...battery({}, 'b'), priority: 2 };
+      const solar = offers(['a', 'b']);
+      for (const id of solar.keys()) solar.set(id, { availableW: 1000, addedBackW: 0, belowW: 0, demandAbove: 'none' });
+      const power = buildMeasuredPower({ drawKw, headroomKw: 0.65 });
+      const result = decideStorageRelief([first, second], power, {}, solar, NOW, 0);
+      expect(result.levers.a.setpointW).toBe(550);
+      expect(result.levers.b.setpointW).toBe(0);
+    });
+
+    it('does not start covering on a phase with no export room', () => {
+      const device = { ...battery({ continuousPlan: cover }), phaseFootprint: { kind: 'single', phase: 'L1' } } as const;
+      const power = buildMeasuredPower({
+        drawKw: 2,
+        phase: { kind: 'on', phases: [
+          { phase: 'L1', drawKw: -2, targetKw: 2, roomKw: 4, breached: false, exportBreached: false, exportExcessKw: 0 },
+          { phase: 'L2', drawKw: 2, targetKw: 3, roomKw: 1, breached: false, exportBreached: false, exportExcessKw: 0 },
+          { phase: 'L3', drawKw: 2, targetKw: 3, roomKw: 1, breached: false, exportBreached: false, exportExcessKw: 0 },
+        ] },
+      });
+      expect(decideStorageRelief([device], power, {}, offers(), NOW, 0).levers.battery.setpointW).toBe(0);
+    });
+
+    it('stops a measured-deficit discharge when the battery becomes unread', () => {
+      const device = battery({ continuousPlan: cover });
+      const first = decideStorageRelief([device], importing, {}, offers(), NOW, 0);
+      const missing = { ...device, storage: {
+        reading: 'missing', handBackDeferred: false, claimHeld: true, admissible: true,
+      } } as const;
+      const result = decideStorageRelief([missing], importing, first.levers, offers(), NOW + 1000, 0);
+      expect(result.batteries[0]).toMatchObject({ setpointW: 0, claim: 'plan_wait', withheldW: 1000 });
+    });
+  });
+
   describe('measured export in a supply or hold period', () => {
     const supply = (storesSurplus: boolean, setpointW = -2500) => (
       { setpointW, validUntilMs: NOW + 60_000, reason: 'supply_house' as const, storesSurplus }
@@ -147,6 +272,15 @@ describe('continuous battery execution decisions', () => {
       expect(result.levers.battery.continuousReason).toBe('supply_house');
       const hold = battery({ continuousPlan: { setpointW: 0, validUntilMs: NOW + 60_000, reason: 'hold_energy', storesSurplus: true } });
       expect(decideStorageRelief([hold], exporting, {}, offer(1000), NOW, 0).batteries[0].setpointW).toBe(900);
+    });
+
+    it('bounds unforecast solar charging by the owner’s economic charge ceiling', () => {
+      const hold = {
+        setpointW: 0, validUntilMs: NOW + 60_000, reason: 'hold_energy' as const,
+        storesSurplus: true, surplusChargeCeilingW: 375,
+      };
+      const result = decideStorageRelief([battery({ continuousPlan: hold })], exporting, {}, offer(1000), NOW, 0);
+      expect(result.batteries[0]).toMatchObject({ setpointW: 375, claim: 'plan_solar' });
     });
 
     it('keeps storing what it already charges once the meter no longer shows it', () => {

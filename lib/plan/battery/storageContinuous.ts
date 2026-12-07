@@ -109,7 +109,7 @@ const heldChargeW = (
  * raise. Under the deadband it is 0 W, too little to tell from noise. The next
  * plan replans from the level the battery reaches.
  */
-const absorbedExportW = (
+export const absorbedExportW = (
   storage: ObservedStorageInput,
   plan: ContinuousStoragePlan,
   offer: StorageSurplusOffer,
@@ -118,9 +118,16 @@ const absorbedExportW = (
   if (plan.reason !== 'supply_house' && plan.reason !== 'hold_energy' && plan.reason !== 'hold_for_ev') return 0;
   if (!plan.storesSurplus) return 0;
   const offeredW = offeredChargeW(heldChargeW(storage, offer), offer, marginW);
-  const absorbW = Math.min(storage.chargeCeilingW, offeredW - offer.belowW);
+  const absorbW = Math.min(storage.chargeCeilingW, offeredW - offer.belowW, plan.surplusChargeCeilingW ?? Infinity);
   return absorbW < deadbandWFor(storage) ? 0 : absorbW;
 };
+
+/** A meter-following mode can cover a measured deficit only when its full output fits. */
+function deficitDischargeW(storage: ObservedStorageInput, roomW: number): number {
+  const modeW = Math.max(0, -storage.range.minW);
+  const dischargeW = storage.canSetDischargePower ? roomW : modeW;
+  return dischargeW <= roomW && dischargeW >= deadbandWFor(storage) ? dischargeW : 0;
+}
 
 export const continuousLever = (
   storage: ObservedStorageInput,
@@ -128,14 +135,17 @@ export const continuousLever = (
   balance: StorageBalance,
   offer: StorageSurplusOffer,
   nowTs: number,
+  deficitCeilingW: number,
 ): StorageLeverState => {
   const plan = storage.continuousPlan;
   if (plan === undefined) throw new Error('A continuous hold requires a battery plan');
   const marginW = drawMarginWFor(storage);
   const dischargeRoomW = coverDischargeW(storage, previous, balance, exportAllowanceW(plan));
-  const plannedW = plan.setpointW < 0
+  const deficitW = deficitDischargeW(storage, Math.min(deficitCeilingW, dischargeRoomW));
+  const scheduledW = plan.setpointW < 0
     ? -Math.min(plannedDischargeW(plan), storage.deliveryCeilingW, dischargeRoomW)
     : Math.min(plan.setpointW, storage.chargeCeilingW);
+  const plannedW = deficitW > 0 ? -deficitW : scheduledW;
   // The offer counts the battery's own discharge out of the export, so there
   // is something to store only once the house needs no supply.
   const absorbW = plannedW <= 0 ? absorbedExportW(storage, plan, offer, marginW) : 0;
@@ -152,12 +162,14 @@ export const continuousLever = (
     ? Math.min(desiredW, roomCeilingW, solarCeilingW)
     : desiredW;
   const setpointW = floorStorageSetpointW(Math.max(-storage.deliveryCeilingW, boundedW), storage.range);
-  const hold = startContinuousLever(storage, previous, setpointW, nowTs);
-  return {
-    ...hold,
-    continuousReason: plan.reason,
+  const hold = {
+    ...startContinuousLever(storage, previous, setpointW, nowTs),
     ...dischargeCredit(storage, previous, setpointW, nowTs),
   };
+  if (deficitW > 0 && setpointW < 0) {
+    return { ...hold, continuousReason: 'supply_house', deficitCover: true };
+  }
+  return { ...hold, continuousReason: plan.reason };
 };
 
 /** Keep measured charging and the ranked solar share while deferring an increase from the grid. */

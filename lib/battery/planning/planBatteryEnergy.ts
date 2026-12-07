@@ -8,7 +8,8 @@ import type {
   BatteryPriceExportPolicy,
 } from '../../../packages/contracts/src/batteryPlan';
 import {
-  batteryEnergyFlow, chargeLimitKW, deferredImportKWh, ENERGY_EPSILON_KWH, ENERGY_INTERVALS, periodNetDemandKWh,
+  batteryAcTransitionKWh, batteryEnergyFlow, chargeLimitKW, deferredImportKWh,
+  ENERGY_EPSILON_KWH, ENERGY_INTERVALS, periodNetDemandKWh,
 } from './batteryEnergyFlow';
 
 type PlannedBatteryEnergy = Extract<BatteryEnergyPlan, { status: 'planned' }>;
@@ -77,14 +78,28 @@ const energyStates = (battery: BatteryEnergyModel): EnergyStates => {
  * work; this is a work-budget guard, not a wall-time guarantee.
  */
 export function estimateBatteryEnergyTransitions(horizon: BatteryEnergyHorizon): number {
+  return estimateTransitions(horizon, { kind: 'unbounded_direction' });
+}
+
+export function estimateActiveValueTransitions(horizon: BatteryEnergyHorizon): number {
+  return estimateTransitions({ ...horizon, periods: horizon.periods.slice(1) }, HOUSEHOLD_ONLY);
+}
+
+function estimateTransitions(
+  horizon: BatteryEnergyHorizon,
+  policy: BatteryEnergyExportPolicy | { kind: 'unbounded_direction' },
+): number {
   const { battery } = horizon;
   const states = energyStates(battery);
   const originCount = states.grid.length + states.extra.length;
   const efficiency = Math.sqrt(battery.roundTripEfficiency);
   return horizon.periods.reduce((total, period) => {
     const hours = period.durationMs / 3_600_000;
-    const chargeKWh = Math.max(0, Math.min(battery.maxChargeKW, period.maxChargeKW)) * hours * efficiency;
-    const dischargeKWh = Math.max(0, battery.maxDischargeKW) * hours / efficiency;
+    const room = policy.kind === 'unbounded_direction'
+      ? { chargeKWh: Infinity, dischargeKWh: Infinity } : periodEnergyRoom(period, policy);
+    const chargeKWh = Math.min(room.chargeKWh, Math.max(0, Math.min(battery.maxChargeKW, period.maxChargeKW)) * hours)
+      * efficiency;
+    const dischargeKWh = Math.min(room.dischargeKWh, Math.max(0, battery.maxDischargeKW) * hours) / efficiency;
     // reachableStates pads both ends by one state. An off-grid origin may
     // require one further rounded state, in addition to the inclusive end.
     const gridTargets = Math.min(
@@ -94,25 +109,38 @@ export function estimateBatteryEnergyTransitions(horizon: BatteryEnergyHorizon):
   }, 0);
 }
 
-/**
- * The states one period can reach from `beforeKWh`: a band of the grid wide
- * enough for its charge and discharge power, plus the extra states. The band
- * only skips states `batteryEnergyFlow` would reject on power alone; it still
- * judges every state it visits, in the same order as the full set.
- */
+/** Broad AC bounds common to all starting states in a period. */
+function periodEnergyRoom(period: BatteryEnergyPeriod, policy: BatteryEnergyExportPolicy) {
+  const hours = period.durationMs / 3_600_000;
+  const netDemand = periodNetDemandKWh(period);
+  const exportKWh = policy.kind === 'price_export' && period.exportPrice > 0 ? policy.netExportCeilingKW * hours : 0;
+  return {
+    chargeKWh: period.otherStorageKWh < -ENERGY_EPSILON_KWH
+      ? 0 : Math.max(0, period.gridImportLimitKW * hours - netDemand),
+    dischargeKWh: period.otherStorageKWh > ENERGY_EPSILON_KWH ? 0 : Math.max(0, netDemand + exportKWh),
+  };
+}
+
+/** Visit the reachable portion of the grid in its original order. The final
+ * transition check still owns feasibility. The band only rules out states
+ * outside power, import, household demand and export bounds. */
 function* reachableStates(
   battery: BatteryEnergyModel,
   period: BatteryEnergyPeriod,
   states: EnergyStates,
+  room: ReturnType<typeof periodEnergyRoom>,
   beforeKWh: number,
 ): Generator<number> {
   const hours = period.durationMs / 3_600_000;
   const efficiency = Math.sqrt(battery.roundTripEfficiency);
-  const chargeKWh = chargeLimitKW(battery, period, beforeKWh) * hours * efficiency;
-  const dischargeKWh = Math.max(0, battery.maxDischargeKW) * hours / efficiency;
+  const chargeKWh = Math.min(room.chargeKWh, chargeLimitKW(battery, period, beforeKWh) * hours) * efficiency;
+  const dischargeKWh = Math.min(room.dischargeKWh, Math.max(0, battery.maxDischargeKW) * hours) / efficiency;
   const first = Math.max(0, Math.floor((beforeKWh - dischargeKWh) / states.gridStepKWh) - 1);
   const last = Math.min(states.grid.length - 1, Math.ceil((beforeKWh + chargeKWh) / states.gridStepKWh) + 1);
-  for (const state of states.grid.slice(first, last + 1)) yield state;
+  for (let index = first; index <= last; index += 1) {
+    const state = states.grid[index];
+    if (state !== undefined) yield state;
+  }
   yield* states.extra;
 }
 
@@ -121,6 +149,131 @@ const energyValue = (battery: BatteryEnergyModel, energyKWh: number): number => 
 );
 
 const periodCost = (flow: BatteryEnergyPlanPeriod): number => flow.importCost - flow.exportRevenue + flow.wearCost;
+
+type SuffixCost = { money: number; deferredKWh: number };
+
+const HOUSEHOLD_ONLY = { kind: 'household_only' } as const;
+
+function precedingCosts(
+  battery: BatteryEnergyModel,
+  period: BatteryEnergyPeriod,
+  states: EnergyStates,
+  costs: ReadonlyMap<number, SuffixCost>,
+  deferredCost: number,
+): Map<number, SuffixCost> {
+  const prior = new Map<number, SuffixCost>();
+  const room = periodEnergyRoom(period, HOUSEHOLD_ONLY);
+  const netDemand = periodNetDemandKWh(period);
+  for (const before of [...states.grid, ...states.extra]) {
+    let bestRank = Infinity;
+    let bestMoney = Infinity;
+    let bestDeferredKWh = 0;
+    for (const after of reachableStates(battery, period, states, room, before)) {
+      const tail = costs.get(after);
+      if (tail === undefined) continue;
+      const ac = batteryAcTransitionKWh(battery, period, before, after, HOUSEHOLD_ONLY);
+      if (ac === false) continue;
+      const grid = netDemand + ac;
+      const imported = Math.max(0, grid);
+      const bill = imported * period.importPrice - Math.max(0, -grid) * period.exportPrice;
+      const money = bill + Math.max(0, -ac) * battery.wearCostPerKWh + tail.money;
+      const deferredKWh = deferredImportKWh(period, imported) + tail.deferredKWh;
+      const rank = money + deferredKWh * deferredCost;
+      if (rank >= bestRank) continue;
+      bestRank = rank;
+      bestMoney = money;
+      bestDeferredKWh = deferredKWh;
+    }
+    if (bestRank !== Infinity) prior.set(before, { money: bestMoney, deferredKWh: bestDeferredKWh });
+  }
+  return prior;
+}
+
+/** Cost of the remaining route from each represented state at the end of the active period. */
+function remainingEnergyCosts(horizon: BatteryEnergyHorizon): ReadonlyMap<number, SuffixCost> {
+  const { battery, periods } = horizon;
+  const states = energyStates(battery);
+  const deferredCost = deferredImportCostPerKWh(horizon);
+  let costs = new Map([...states.grid, ...states.extra].map(
+    energy => [energy, { money: -energyValue(battery, energy), deferredKWh: 0 }],
+  ));
+  for (const period of periods.slice(1).reverse()) {
+    costs = precedingCosts(battery, period, states, costs, deferredCost);
+  }
+  return costs;
+}
+
+/** Follow adjacent feasible states only while the live trade pays. A useful
+ * first step does not make it worthwhile to cross the next price breakpoint.
+ * Deferred import is held fixed so capacity penalties cannot look like prices. */
+function energyTrade(
+  costs: ReadonlyMap<number, SuffixCost>, energies: readonly number[],
+  fromKWh: number, stepKWh: number, pays: (value: number) => boolean,
+): { marginalValue: number | undefined; availableKWh: number } {
+  let previousKWh = fromKWh;
+  let marginalValue: number | undefined;
+  for (const nextKWh of energies) {
+    const delta = nextKWh - previousKWh;
+    if (Math.abs(delta) < stepKWh / 2) continue;
+    const previous = costs.get(previousKWh);
+    const next = costs.get(nextKWh);
+    if (previous === undefined || next === undefined
+      || Math.abs(next.deferredKWh - previous.deferredKWh) > ENERGY_EPSILON_KWH) break;
+    const value = (previous.money - next.money) / delta;
+    marginalValue ??= value;
+    if (!pays(value)) break;
+    previousKWh = nextKWh;
+  }
+  return { marginalValue, availableKWh: Math.abs(previousKWh - fromKWh) };
+}
+
+/** Only the active period is actionable. Budgeting remains with the fleet
+ * owner, so several batteries share a bound on this second sweep. */
+export function priceActiveBatteryPeriod(
+  horizon: BatteryEnergyHorizon,
+  plan: PlannedBatteryEnergy,
+): PlannedBatteryEnergy {
+  const [period] = horizon.periods;
+  const [active, ...future] = plan.periods;
+  if (period === undefined || active === undefined) return plan;
+
+  const { battery } = horizon;
+  const { grid, extra, gridStepKWh } = energyStates(battery);
+  const energy = active.energyAfterKWh;
+  const states = [...grid, ...extra].sort((left, right) => left - right);
+  const costs = remainingEnergyCosts(horizon);
+  const efficiency = Math.sqrt(battery.roundTripEfficiency);
+  const avoidedCost = (period.importPrice - battery.wearCostPerKWh) * efficiency;
+  const addition = energyTrade(costs, states.filter(state => state > energy), energy, gridStepKWh,
+    value => value * efficiency - period.exportPrice > COST_COMPARISON_TOLERANCE);
+  const retention = energyTrade(
+    costs, states.filter(state => state < energy && state >= battery.minimumEnergyKWh).reverse(), energy, gridStepKWh,
+    value => avoidedCost > 0 && avoidedCost - value > COST_COMPARISON_TOLERANCE,
+  );
+  const additional = addition.marginalValue;
+  const retained = retention.marginalValue;
+  // A staged fleet or charge taper may make the value curve discontinuous.
+  // In that case retain the original policy rather than pricing a live trade.
+  if (additional !== undefined && retained !== undefined && additional > retained + COST_COMPARISON_TOLERANCE) {
+    return plan;
+  }
+  if (additional === undefined && retained === undefined) return plan;
+  const pricedSolar = period.exportPrice > 0 && additional !== undefined;
+  const suppliesDeficit = active.reason === 'hold_energy' && retention.availableKWh > ENERGY_EPSILON_KWH;
+  const pricedPeriod = {
+    ...active,
+    storesSurplus: pricedSolar ? addition.availableKWh > ENERGY_EPSILON_KWH : active.storesSurplus,
+    // Convert the available DC energy to a one-hour AC power ceiling, just as
+    // reserve cover does. A stale level and a shrinking period cannot spend it sooner.
+    ...(pricedSolar ? { surplusChargeCeilingW: 1000 * addition.availableKWh / efficiency } : {}),
+    ...(suppliesDeficit ? { deficitDischargeCeilingW: 1000 * retention.availableKWh * efficiency } : {}),
+    storedEnergyValue: {
+      ...(additional === undefined ? {} : { additionalPerKWh: additional }),
+      ...(retained === undefined ? {} : { retainedPerKWh: retained }),
+    },
+  };
+  return { ...plan, periods: [pricedPeriod, ...future] };
+}
 
 /**
  * The route cost of a kWh of import left above a period's limit for later
@@ -150,8 +303,9 @@ function advancePeriod(
   deferredCostPerKWh: number,
 ): ReadonlyMap<number, Route> {
   const next = new Map<number, Route>();
+  const room = periodEnergyRoom(period, exportPolicy);
   for (const before of current.values()) {
-    for (const afterKWh of reachableStates(battery, period, states, before.energyKWh)) {
+    for (const afterKWh of reachableStates(battery, period, states, room, before.energyKWh)) {
       const flow = batteryEnergyFlow(battery, period, before.energyKWh, afterKWh, exportPolicy);
       if (flow === false) continue;
       // Only a period later batteries can cover carries the penalty, so a
@@ -225,7 +379,7 @@ function materializePlan(battery: BatteryEnergyModel, terminal: Route): PlannedB
  * that returns an explicit outcome rather than fabricating a battery action.
  */
 export function planBatteryEnergy(horizon: BatteryEnergyHorizon): BatteryEnergyPlan {
-  const frontier = buildFrontier(horizon, { kind: 'household_only' });
+  const frontier = buildFrontier(horizon, HOUSEHOLD_ONLY);
   return frontier.status === 'infeasible'
     ? frontier
     : materializePlan(horizon.battery, chooseTerminal(horizon.battery, frontier.routes));

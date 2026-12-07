@@ -216,6 +216,8 @@ export type StorageLeverState = {
   purpose: 'limit' | 'continuous';
   /** Present on the continuous strategy's own holds. */
   continuousReason?: ContinuousStoragePlan['reason'];
+  /** This discharge covered an unforecast import during an economic hold. */
+  deficitCover?: true;
   /** The routine solar/idle policy is active instead of an economic period. */
   baseline?: true;
   /**

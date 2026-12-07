@@ -27,6 +27,19 @@ export const startContinuousLever = (
   reading: { kind: 'read' },
 });
 
+/**
+ * A sale or unforecast cover needs the battery's own reading to work out its
+ * share of the meter's draw. Stop those requests while unread.
+ */
+export function keepUnreadLever(previous: StorageLeverState, sinceMs: number): StorageLeverState {
+  const reading = { kind: 'unread' as const, sinceMs };
+  const requiresReading = previous.continuousReason === 'export_energy' || previous.deficitCover === true;
+  if (previous.purpose !== 'continuous' || !requiresReading) {
+    return { ...previous, reading };
+  }
+  return { ...previous, setpointW: 0, continuousReason: 'hold_energy', deficitCover: undefined, reading };
+}
+
 /** Why the plan holds the battery this cycle, for the state log and the overview. */
 export const resolveClaimReason = (lever: StorageLeverState): StorageClaimReason => {
   if (lever.purpose === 'limit') return lever.setpointW < 0 ? 'relief' : 'charge_limit';

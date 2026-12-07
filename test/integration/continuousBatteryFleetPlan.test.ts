@@ -72,6 +72,119 @@ const planned = (read: ContinuousBatteryPlanRead) => {
 };
 
 describe('continuous battery plan across several batteries', () => {
+  it.each([
+    { wear: 0, storesSurplus: true },
+    { wear: 0.04, storesSurplus: false },
+  ])('values unforecast solar against later household demand with $wear wear', ({ wear, storesSurplus }) => {
+    const periods = [
+      period(0, { importPrice: 0.53, exportPrice: 0.53, householdDemandKWh: 0, maxChargeKW: 0 }),
+      period(1, { importPrice: 0.61, exportPrice: 0.61, householdDemandKWh: 1 }),
+      period(2, { importPrice: 0.20, exportPrice: 0.20, householdDemandKWh: 0 }),
+    ];
+    const { owner } = fleet({ first: ready(battery({
+      storedEnergyKWh: 0, roundTripEfficiency: 0.9, wearCostPerKWh: wear, terminalValuePerKWh: 0.18,
+    }), periods) }, ['first']);
+
+    expect(planned(owner.read('first'))[0]).toMatchObject({
+      reason: 'hold_energy', storesSurplus,
+      storedEnergyValue: { additionalPerKWh: expect.closeTo((0.61 - wear) * Math.sqrt(0.9), 9) },
+    });
+  });
+
+  it('allows an unscheduled evening deficit only when retaining its energy is worth less', () => {
+    const periods = [
+      period(0, { importPrice: 0.8, householdDemandKWh: 0 }),
+      period(1, { importPrice: 0.3, householdDemandKWh: 1 }),
+    ];
+    const model = battery({ storedEnergyKWh: 2 });
+    const { owner } = fleet({ first: ready(model, periods), second: ready(model, periods) }, ['first', 'second']);
+
+    for (const id of ['first', 'second']) {
+      expect(planned(owner.read(id))[0]).toMatchObject({
+        reason: 'hold_energy', deficitDischargeCeilingW: expect.any(Number),
+      });
+    }
+  });
+
+  it('limits a live deficit to the stock the next expensive period does not need', () => {
+    const periods = [
+      period(0, { importPrice: 0.6, householdDemandKWh: 0 }),
+      period(1, { importPrice: 1, householdDemandKWh: 1 }),
+    ];
+    const model = battery({ storedEnergyKWh: 1.1, terminalValuePerKWh: 0.2 });
+    const { owner } = fleet({ first: ready(model, periods) }, ['first']);
+
+    expect(planned(owner.read('first'))[0]).toMatchObject({
+      reason: 'hold_energy', deficitDischargeCeilingW: expect.closeTo(100, 9),
+    });
+  });
+
+  it('exports when the planned stock already covers the evening', () => {
+    const periods = [
+      period(0, { importPrice: 0.4, exportPrice: 0.4, householdDemandKWh: 0 }),
+      period(1, { importPrice: 0.9, householdDemandKWh: 1 }),
+    ];
+    const { owner } = fleet({ first: ready(battery({ storedEnergyKWh: 2, terminalValuePerKWh: 0.3 }), periods) }, ['first']);
+
+    expect(planned(owner.read('first'))[0]).toMatchObject({ reason: 'hold_energy', storesSurplus: false });
+  });
+
+  it('keeps energy while import is negative and stores measured surplus when export costs money', () => {
+    const periods = [period(0, { importPrice: -0.2, exportPrice: -0.1, householdDemandKWh: 0, maxChargeKW: 0 })];
+    const { owner } = fleet({ first: ready(battery(), periods) }, ['first']);
+    const [active] = planned(owner.read('first'));
+
+    expect(active).toMatchObject({ reason: 'hold_energy', storesSurplus: true });
+    expect(active.deficitDischargeCeilingW).toBeUndefined();
+  });
+
+  it('keeps a hold at flat prices after valuing stored energy', () => {
+    const periods = [0, 1].map(index => period(index, { importPrice: 0.4, exportPrice: 0.4, householdDemandKWh: 0 }));
+    const { owner } = fleet({ first: ready(battery({ terminalValuePerKWh: 0.4 }), periods) }, ['first']);
+    const [active] = planned(owner.read('first'));
+
+    expect(active).toMatchObject({ reason: 'hold_energy', storesSurplus: false });
+    expect(active.deficitDischargeCeilingW).toBeUndefined();
+  });
+
+  it('keeps taking unpriced measured surplus when extra stock has zero forecast value', () => {
+    const periods = [period(0, { importPrice: 0, exportPrice: 0, householdDemandKWh: 0 })];
+    const { owner } = fleet({ first: ready(battery(), periods) }, ['first']);
+    expect(planned(owner.read('first'))[0]).toMatchObject({ reason: 'hold_energy', storesSurplus: true });
+  });
+
+  it('uses the higher forecast for all batteries when it fits the power limit', () => {
+    const model = battery({ storedEnergyKWh: 2, maxChargeKW: 0, maxDischargeKW: 0.5 });
+    const peak = period(0, { importPrice: 0.9, householdDemandKWh: 0.4, extraBackgroundDemandKWh: 0.4 });
+    const input = ready(model, [peak]);
+    const { owner } = fleet({ first: input, second: input }, ['first', 'second']);
+
+    expect(planned(owner.read('first'))[0]).toMatchObject({ plannedHouseholdDemandKWh: 0.8, batteryPowerKW: -0.5 });
+    expect(planned(owner.read('second'))[0]).toMatchObject({
+      plannedHouseholdDemandKWh: 0.8, batteryPowerKW: expect.closeTo(-0.3, 9),
+    });
+  });
+
+  it('uses the mean for the entire fleet if there is a hard capacity shortfall later', () => {
+    const model = battery({ storedEnergyKWh: 1, maxChargeKW: 0, maxDischargeKW: 0.5 });
+    const periods = [
+      period(0, { importPrice: 0.9, householdDemandKWh: 0.4, extraBackgroundDemandKWh: 0.4 }),
+      period(1, { importPrice: 1, householdDemandKWh: 1.8, gridImportLimitKW: 1 }),
+    ];
+    const input = ready(model, periods);
+    const { owner } = fleet({ first: input, second: input }, ['first', 'second']);
+
+    expect(planned(owner.read('first'))[0]).toMatchObject({ plannedHouseholdDemandKWh: 0.4, batteryPowerKW: -0.4 });
+    expect(planned(owner.read('second'))[0]).toMatchObject({ plannedHouseholdDemandKWh: 0.4, batteryPowerKW: 0 });
+  });
+
+  it.each([0.7, 1])('limits the higher forecast to the remaining grid room from %s kWh', (householdDemandKWh) => {
+    const peak = period(0, { gridImportLimitKW: 1, householdDemandKWh, extraBackgroundDemandKWh: 0.8 });
+    const { owner } = fleet({ first: ready(battery(), [peak]) }, ['first']);
+
+    expect(planned(owner.read('first'))[0]).toMatchObject({ plannedHouseholdDemandKWh: 1 });
+  });
+
   it('supplies the house once: a later battery covers only what the earlier one left', () => {
     const periods = [period(0)];
     const { owner } = fleet({ first: ready(battery(), periods), second: ready(battery(), periods) }, ['first', 'second']);

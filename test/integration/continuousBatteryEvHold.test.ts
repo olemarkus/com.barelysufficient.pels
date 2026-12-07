@@ -34,6 +34,38 @@ describe('continuous battery EV hold', () => {
     expect(unbooked.dischargeStopsForEv).toEqual(new Set(['supply', 'export']));
   });
 
+  it('pauses measured-deficit discharge while still storing spare solar', () => {
+    const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
+    const cover = {
+      reason: 'hold_energy', setpointW: 0, validUntilMs: 120_000,
+      storesSurplus: true, deficitDischargeCeilingW: 2000, surplusChargeCeilingW: 500,
+    } as const;
+    const devices = [scheduledBattery('battery', cover)];
+    const charging = owner.resolve(devices, 'not_booked', 'charging', 1000);
+    expect(charging.dischargeStopsForEv).toEqual(new Set(['battery']));
+    expect(charging.devices[0]).toMatchObject({ storage: {
+      continuousPlan: {
+        reason: 'hold_for_ev', setpointW: 0, validUntilMs: 120_000, storesSurplus: true, surplusChargeCeilingW: 500,
+      },
+    } });
+    expect(charging.devices[0]).not.toHaveProperty('storage.continuousPlan.deficitDischargeCeilingW');
+  });
+
+  it('treats an expired measured-deficit period as unplanned during a booked EV charge', () => {
+    const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
+    const expired = {
+      reason: 'hold_energy', setpointW: 0, validUntilMs: 1000, storesSurplus: true,
+      deficitDischargeCeilingW: 2000, surplusChargeCeilingW: 500,
+    } as const;
+    const devices = [scheduledBattery('battery', expired)];
+
+    const device = owner.resolve(devices, 'booked', 'quiet', 1000).devices[0];
+    expect(device).toMatchObject({ storage: {
+      continuousPlan: { reason: 'hold_for_ev', setpointW: 0, validUntilMs: 31_000, storesSurplus: true },
+    } });
+    expect(device).not.toHaveProperty('storage.continuousPlan.deficitDischargeCeilingW');
+  });
+
   it('bridges interruptions for 30 seconds from the first measured quiet cycle', () => {
     const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
     const devices = [scheduledBattery('battery', supply)];

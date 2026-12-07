@@ -1,6 +1,7 @@
 import type { SettingsUiTaskPricePeriod } from '../../packages/contracts/src/settingsUi/prices';
 import type { AcceptedFlowConflictSlice } from '../flowApi/acceptedFlowConflictStore';
 import type { BatterySolarScopeSource } from '../battery/batterySolarScope';
+import type { BatteryBackgroundForecast } from '../battery/batteryDemandForecast';
 import type {
   ContinuousBatteryPlanRead,
 } from '../../packages/contracts/src/continuousBatteryPlan';
@@ -356,7 +357,7 @@ export type AppContext = {
   // the status union's own `unknown` member, so no consumer holds a nullable.
   getPvForecastSourceUiStatus: () => PvForecastSourceUiStatus;
   /** Battery-neutral background forecast; no prediction before the first accepted observation. */
-  forecastBatteryBackgroundKWh: (hourStartMs: number) => number | undefined;
+  forecastBatteryBackground: (hourStartMs: number) => BatteryBackgroundForecast | undefined;
   readonly batterySolarScope: BatterySolarScopeSource;
   /** Why a Homey-priced home has no prices, for the settings UI to explain. */
   getHomeyPriceFormulaUiStatus: () => HomeyPriceFormulaUiStatus;
