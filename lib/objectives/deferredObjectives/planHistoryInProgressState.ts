@@ -94,6 +94,9 @@ export type InProgressRecord = Omit<
   // row's `progressDirection`.
   finalProgressDirection: ObjectiveProgressDirectionRead;
   satisfied: boolean;
+  // Local observations since this record began. A late settings recovery must
+  // not resurrect a completion that a trusted reading has already reopened.
+  trustedUnmetSinceStart: boolean;
   // `null` for target-reached / in-flight; `'stalled'` once the idle
   // classifier promoted the run. Retained while completion remains accepted.
   metReason: DeferredObjectivePlanMetReason | null;
@@ -288,6 +291,11 @@ const resolveCommitment = (diag: DeferredObjectiveDiagnostic): InProgressCommitm
   return kwh === null ? { kind: 'learning' } : { kind: 'known', kwh };
 };
 
+const isTrustedUnmet = (evaluation: TaskEvaluation): boolean => (
+  evaluation.progress.kind === 'known'
+    && (evaluation.completion.kind === 'unmet' || evaluation.completion.kind === 'device_idle')
+);
+
 export const startRecord = (
   diag: DeferredObjectiveDiagnostic,
   nowMs: number,
@@ -321,6 +329,7 @@ export const startRecord = (
     usedDeadlineReserve: usesDeadlineReserve(diag),
     observedIntervals: [{ fromMs: nowMs, toMs: nowMs }],
     satisfied: currentlySatisfied,
+    trustedUnmetSinceStart: isTrustedUnmet(diag.evaluation),
     metReason: metAtCarLimit ? 'observed_limit' : null,
     // Seed `originalPlan` with the richer of `plan.original` / `plan.latest`
     // so a recorder picking up mid-run after the planner has already expanded
@@ -523,6 +532,7 @@ const computeMergedMetState = (
   nowMs: number,
 ): {
   satisfied: boolean;
+  trustedUnmetSinceStart: boolean;
   metAtMs: number | null;
   metReason: DeferredObjectivePlanMetReason | null;
   finalProgressValue: number | null;
@@ -540,6 +550,7 @@ const computeMergedMetState = (
     ? evaluation.progress.direction : record.finalProgressDirection;
   return {
     satisfied: currentlySatisfied,
+    trustedUnmetSinceStart: record.trustedUnmetSinceStart || isTrustedUnmet(evaluation),
     metAtMs: currentlySatisfied ? (record.metAtMs ?? nowMs) : null,
     metReason: resolveMetReason(acceptedNearTarget, metAtCarLimit, preservedMetReason),
     finalProgressValue: preservePlateau ? record.finalProgressValue : currentValue,
@@ -564,6 +575,7 @@ export const mergeRecord = (
     usedDeadlineReserve: record.usedDeadlineReserve || usesDeadlineReserve(diag),
     observedIntervals: extendIntervals(record.observedIntervals, nowMs),
     satisfied: merged.satisfied,
+    trustedUnmetSinceStart: merged.trustedUnmetSinceStart,
     metAtMs: merged.metAtMs,
     metReason: merged.metReason,
     progressSamples: recordProgressSample(record.progressSamples, diag.evaluation, nowMs),

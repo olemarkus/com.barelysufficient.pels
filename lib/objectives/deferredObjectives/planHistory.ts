@@ -353,9 +353,10 @@ export class DeferredObjectivePlanHistoryRecorder {
 
   /** Exact observed obligation, independent of whether allocation was possible. */
   hasObservedTask(deviceId: string, objective: DeferredObjectiveSettingsEntry): boolean {
-    const record = this.inProgress.get(buildKey(deviceId, objective.deadlineAtMs));
-    return record !== undefined && record.objectiveKind === objective.kind
-      && record.targetValue === resolveObjectiveTargetValue(objective);
+    const key = buildKey(deviceId, objective.deadlineAtMs);
+    const observed = this.inProgress.get(key) ?? this.restoredMeteredDeliveryByKey.get(key)?.completion;
+    return observed !== undefined && observed.objectiveKind === objective.kind
+      && observed.targetValue === resolveObjectiveTargetValue(objective);
   }
 
   /**

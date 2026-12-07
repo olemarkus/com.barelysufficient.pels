@@ -52,6 +52,16 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
   },
   commitment: toPersistedCommitment(record),
   startProgressValue: record.startProgressValue,
+  ...(record.metAtMs === null ? {} : {
+    completion: {
+      objectiveKind: record.objectiveKind,
+      targetValue: record.targetValue,
+      metAtMs: record.metAtMs,
+      metReason: record.metReason,
+      finalProgressValue: record.finalProgressValue,
+      finalProgressDirection: record.finalProgressDirection,
+    },
+  }),
   deliveredKWh: record.deliveredKWh,
   totalCost: record.totalCost,
   costDisplay: record.costDisplay,
@@ -59,6 +69,25 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
   hourlyContributions: record.hourlyContributions.slice(),
   hourStartBookings: record.hourStartBookings.slice(),
 });
+
+const restoreCompletion = (
+  record: InProgressRecord,
+  state: PersistedMeteredDeliveryState,
+): Partial<Pick<InProgressRecord,
+  'satisfied' | 'metAtMs' | 'metReason' | 'finalProgressValue' | 'finalProgressDirection'
+>> => {
+  const saved = state.completion;
+  if (saved === undefined || record.trustedUnmetSinceStart
+    || saved.targetValue !== record.targetValue || saved.objectiveKind !== record.objectiveKind) return {};
+  return {
+    satisfied: true,
+    metAtMs: saved.metAtMs,
+    metReason: record.satisfied ? record.metReason : saved.metReason,
+    finalProgressValue: record.finalProgressValue ?? saved.finalProgressValue,
+    finalProgressDirection: record.finalProgressDirection === 'unknown'
+      ? saved.finalProgressDirection : record.finalProgressDirection,
+  };
+};
 
 // Merges a saved run into the live record for the same task. The saved values
 // win where both sides hold one: the run's start, its start reading, its
@@ -75,6 +104,7 @@ export const mergeSavedRun = (
   const energyIdle = restoreEnergyTaskIdle(state.deliveryEvidence.energyIdle);
   return {
     ...record,
+    ...restoreCompletion(record, state),
     startedAtMs: Math.min(record.startedAtMs, state.startedAtMs),
     // The run began where it stood before the restart, not at the first
     // reading after it. A run saved before any trusted reading keeps the

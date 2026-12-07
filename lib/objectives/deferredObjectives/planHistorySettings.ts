@@ -44,7 +44,7 @@ const isOutcome = (value: unknown): value is DeferredObjectivePlanOutcome => (
     || value === 'unknown'
 );
 
-const isMetReason = (value: unknown): value is DeferredObjectivePlanMetReason => (
+export const isMetReason = (value: unknown): value is DeferredObjectivePlanMetReason => (
   value === 'stalled' || value === 'stalled_device_capped' || value === 'observed_limit'
 );
 
@@ -74,7 +74,7 @@ const isPlanStatus = (value: unknown): value is DeferredObjectiveActivePlanStatu
     || value === 'satisfied'
 );
 
-const isProgressDirection = (value: unknown): boolean => (
+export const isProgressDirection = (value: unknown): boolean => (
   value === 'increasing' || value === 'decreasing' || value === 'unknown'
 );
 
