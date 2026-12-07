@@ -6,10 +6,11 @@ export type ContestedValue = number | boolean | string;
 
 /**
  * A device whose setting keeps reading another value after PELS set it, as the
- * executor's `ControlContestRecord` answers it: from the round that brings its
- * rounds within the last hour to the threshold until its latest round is an
- * hour old. It says what PELS measured, not who moved the setting: Homey does
- * not say.
+ * executor's `ControlContestRecord` answers it: its latest contest, from the
+ * round that brings its rounds within an hour to the threshold until its
+ * latest round is a day old, so a contest that ran overnight still reads in
+ * the morning. It says what PELS measured, not who moved the setting: Homey
+ * does not say.
  */
 export type ContestedControl = {
   setting: ContestedSetting;
@@ -17,7 +18,7 @@ export type ContestedControl = {
   commanded: ContestedValue;
   /** What the device reported instead in the latest round. */
   observed: ContestedValue;
-  /** Rounds within the last hour: at least one, while the contest runs. */
+  /** Rounds in this contest, from `sinceMs` to `lastAtMs`: at least the threshold. */
   count: number;
   /**
    * When this contest began: the first of the rounds that reached the
@@ -25,6 +26,8 @@ export type ContestedControl = {
    * on the same device has a later one.
    */
   sinceMs: number;
+  /** The latest round. Each round comes within an hour of the one before it. */
+  lastAtMs: number;
 };
 
 /** Present on a listed device only while it is contested. */

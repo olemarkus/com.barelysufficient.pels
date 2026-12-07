@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ContestedSetting } from '../../packages/contracts/src/controlContest';
 import type { ControlValue } from '../../lib/ports/controlContest';
-import { CONTEST_WINDOW_MS } from '../../lib/executor/controlContest';
+import { CONTEST_SHOWN_MS } from '../../lib/executor/controlContest';
 import { controlContestsForTest } from '../helpers/controlContests';
 
 const MINUTE_MS = 60_000;
@@ -29,7 +29,7 @@ describe('ControlContestRecord', () => {
   it('counts a setting the device keeps reporting away from four times in an hour, and reports it once', () => {
     const { contests, journalled } = contestRounds(5);
     expect(contests.contestedControl(DEVICE, 50 * MINUTE_MS)).toEqual({
-      setting: 'temperature', commanded: 5, observed: 22, count: 5, sinceMs: 10 * MINUTE_MS,
+      setting: 'temperature', commanded: 5, observed: 22, count: 5, sinceMs: 10 * MINUTE_MS, lastAtMs: 50 * MINUTE_MS,
     });
     expect(journalled).toHaveLength(1);
     expect(journalled[0]).toEqual({
@@ -65,7 +65,7 @@ describe('ControlContestRecord', () => {
       contests.commandSent(sent(retry * 10 * MINUTE_MS, 5));
     }
     expect(contests.contestedControl(DEVICE, 40 * MINUTE_MS)).toEqual({
-      setting: 'temperature', commanded: 5, observed: 7, count: 4, sinceMs: 10 * MINUTE_MS,
+      setting: 'temperature', commanded: 5, observed: 7, count: 4, sinceMs: 10 * MINUTE_MS, lastAtMs: 40 * MINUTE_MS,
     });
   });
 
@@ -110,7 +110,7 @@ describe('ControlContestRecord', () => {
       contests.commandSent(sent(round * MINUTE_MS, false, 'on_off'));
     }
     expect(contests.contestedControl(DEVICE, 4 * MINUTE_MS)).toEqual({
-      setting: 'on_off', commanded: false, observed: true, count: 4, sinceMs: MINUTE_MS,
+      setting: 'on_off', commanded: false, observed: true, count: 4, sinceMs: MINUTE_MS, lastAtMs: 4 * MINUTE_MS,
     });
   });
 
@@ -169,15 +169,50 @@ describe('ControlContestRecord', () => {
     expect(contests.contestedControl(DEVICE, 4 * MINUTE_MS)).toBeUndefined();
   });
 
-  it('keeps a contest until its latest round is an hour old', () => {
+  it('shows a contest for a day after its latest round', () => {
     // Rounds at 15, 30, 45 and 60 minutes, then the device keeps PELS's value.
     const { contests } = contestRounds(4, 22, 15 * MINUTE_MS);
-    expect(contests.contestedControl(DEVICE, 60 * MINUTE_MS)?.count).toBe(4);
-    expect(contests.contestedControl(DEVICE, 15 * MINUTE_MS + CONTEST_WINDOW_MS)).toEqual({
-      setting: 'temperature', commanded: 5, observed: 22, count: 3, sinceMs: 15 * MINUTE_MS,
+    const contest = {
+      setting: 'temperature', commanded: 5, observed: 22, count: 4, sinceMs: 15 * MINUTE_MS, lastAtMs: 60 * MINUTE_MS,
+    };
+    expect(contests.contestedControl(DEVICE, 60 * MINUTE_MS)).toEqual(contest);
+    expect(contests.contestedControl(DEVICE, 60 * MINUTE_MS + CONTEST_SHOWN_MS - 1)).toEqual(contest);
+    expect(contests.contestedControl(DEVICE, 60 * MINUTE_MS + CONTEST_SHOWN_MS)).toBeUndefined();
+  });
+
+  it('still explains in the morning a night schedule PELS set back every 18 minutes', () => {
+    // A schedule sets the thermostat back from 23:00 to 06:48; PELS sets it again each time.
+    const NIGHT_MS = 23 * 60 * MINUTE_MS;
+    const { contests } = controlContestsForTest();
+    contests.commandSent(sent(NIGHT_MS - MINUTE_MS, 24));
+    let lastAtMs = 0;
+    for (let atMs = NIGHT_MS; atMs <= NIGHT_MS + (7 * 60 + 48) * MINUTE_MS; atMs += 18 * MINUTE_MS) {
+      contests.controlReported(reported(atMs, 21));
+      lastAtMs = atMs + 20_000;
+      contests.commandSent(sent(lastAtMs, 24));
+    }
+    // 09:00 the next morning.
+    expect(contests.contestedControl(DEVICE, NIGHT_MS + 10 * 60 * MINUTE_MS)).toEqual({
+      setting: 'temperature', commanded: 24, observed: 21, count: 27, sinceMs: NIGHT_MS + 20_000, lastAtMs,
     });
-    expect(contests.contestedControl(DEVICE, 60 * MINUTE_MS + CONTEST_WINDOW_MS - 1)?.count).toBe(1);
-    expect(contests.contestedControl(DEVICE, 60 * MINUTE_MS + CONTEST_WINDOW_MS)).toBeUndefined();
+  });
+
+  it('keeps the last contest shown while rounds below the threshold follow it, and replaces it with a new one', () => {
+    const { contests } = contestRounds(4, 22, 15 * MINUTE_MS);
+    // Two hours later, two rounds: too few for a contest of their own.
+    const later = 3 * 60 * MINUTE_MS;
+    for (let round = 0; round < 2; round += 1) {
+      contests.controlReported(reported(later + round * 10 * MINUTE_MS, 23));
+      contests.commandSent(sent(later + round * 10 * MINUTE_MS + 1_000, 5));
+    }
+    expect(contests.contestedControl(DEVICE, later + 20 * MINUTE_MS))
+      .toMatchObject({ observed: 22, count: 4, sinceMs: 15 * MINUTE_MS, lastAtMs: 60 * MINUTE_MS });
+    for (let round = 2; round < 4; round += 1) {
+      contests.controlReported(reported(later + round * 10 * MINUTE_MS, 23));
+      contests.commandSent(sent(later + round * 10 * MINUTE_MS + 1_000, 5));
+    }
+    expect(contests.contestedControl(DEVICE, later + 40 * MINUTE_MS))
+      .toMatchObject({ observed: 23, count: 4, sinceMs: later + 1_000, lastAtMs: later + 30 * MINUTE_MS + 1_000 });
   });
 
   it.each([15, 16])('keeps one contest, shown throughout, for a device that reports another value every %i minutes', (

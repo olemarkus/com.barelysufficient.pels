@@ -23,6 +23,12 @@ import type { HomeId } from '../utils/settingsKeys';
  */
 export const CONTEST_THRESHOLD = 4;
 export const CONTEST_WINDOW_MS = 60 * 60 * 1000;
+/**
+ * How long the settings UI shows a contest after its latest round. A schedule
+ * that moves a thermostat every night stops being a running contest by
+ * morning; the owner still needs to read what happened then.
+ */
+export const CONTEST_SHOWN_MS = 24 * 60 * 60 * 1000;
 /** The rounds the journalled event carries, newest last. */
 const CONTEST_EVENT_MAX_ROUNDS = 8;
 const SETTINGS: readonly ContestedSetting[] = ['temperature', 'on_off', 'level', 'charging_phases'];
@@ -43,6 +49,14 @@ type StandingCommand = {
 type ContestRound = {
   atMs: number;
   setting: ContestedSetting;
+  commanded: ControlValue;
+  observed: ControlValue;
+};
+/** One setting's latest contest: from the round that reached the threshold to its latest round. */
+type Contest = {
+  sinceMs: number;
+  lastAtMs: number;
+  count: number;
   commanded: ControlValue;
   observed: ControlValue;
 };
@@ -70,11 +84,13 @@ const settingKey = (deviceId: string, setting: ContestedSetting): string => `${d
  *   is not contesting anything.
  *
  * When one setting has {@link CONTEST_THRESHOLD} rounds within
- * {@link CONTEST_WINDOW_MS}, the device is contested, and it stays contested,
+ * {@link CONTEST_WINDOW_MS}, the device is contested, and the contest runs,
  * with the same start, until that setting's latest round is
  * {@link CONTEST_WINDOW_MS} old: a device that reports another value every 15
  * minutes keeps one contest running, rather than one that ends and starts
- * again as its first rounds age out. The first time in a window it records
+ * again as its first rounds age out. The settings UI reads the latest contest
+ * for {@link CONTEST_SHOWN_MS} after its last round, so one that ran overnight
+ * is still explained in the morning. The first time in a window it records
  * `device_control_contested` in the structured log and the device journal, so
  * the owner's event reports
  * (`lib/diagnostics/eventReportSchedule.ts`) can send a report while the
@@ -89,11 +105,11 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
   private readonly commands = new Map<string, StandingCommand>();
   private readonly rounds = new Map<string, ContestRound[]>();
   /**
-   * When each setting's contest began: the first of the rounds that reached
-   * the threshold. The contest runs while its latest round is within the
-   * window; a round after that starts afresh.
+   * Each setting's latest contest. It runs while its latest round is within
+   * the window; a round after that counts towards a new one, which replaces it
+   * once it reaches the threshold.
    */
-  private readonly contestSinceMs = new Map<string, number>();
+  private readonly contests = new Map<string, Contest>();
   private readonly reportedAtMs = new Map<string, number>();
 
   constructor(
@@ -134,26 +150,17 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
   }
 
   /**
-   * The device's contest at `nowMs`: of its settings whose contest still runs,
-   * the one with the most rounds in the window, with the values of the latest
-   * round and when that contest began.
+   * The device's contest to show at `nowMs`: of its settings' latest contests
+   * whose last round is under {@link CONTEST_SHOWN_MS} old, the one with the
+   * latest round, with that round's values.
    */
   contestedControl(deviceId: string, nowMs: number): ContestedControl | undefined {
     let contested: ContestedControl | undefined;
     for (const setting of SETTINGS) {
-      const rounds = this.roundsWithin(deviceId, setting, nowMs);
-      const latest = rounds[rounds.length - 1];
-      const sinceMs = this.contestSinceMs.get(settingKey(deviceId, setting));
-      // With no round left in the window, the contest has ended.
-      if (!latest || sinceMs === undefined) continue;
-      if (contested && contested.count >= rounds.length) continue;
-      contested = {
-        setting,
-        commanded: latest.commanded,
-        observed: latest.observed,
-        count: rounds.length,
-        sinceMs,
-      };
+      const contest = this.contests.get(settingKey(deviceId, setting));
+      if (!contest || nowMs - contest.lastAtMs >= CONTEST_SHOWN_MS) continue;
+      if (contested && contested.lastAtMs >= contest.lastAtMs) continue;
+      contested = { setting, ...contest };
     }
     return contested;
   }
@@ -171,9 +178,13 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     this.rounds.set(key, rounds);
     // `rounds` ends with `round`, so its head is always present.
     const firstAtMs = (rounds[0] ?? round).atMs;
-    const running = earlier.length > 0 && this.contestSinceMs.has(key);
-    if (!running && rounds.length >= CONTEST_THRESHOLD) this.contestSinceMs.set(key, firstAtMs);
-    else if (!running) this.contestSinceMs.delete(key);
+    const latest = this.contests.get(key);
+    const values = { lastAtMs: round.atMs, commanded: round.commanded, observed: round.observed };
+    if (latest && round.atMs - latest.lastAtMs < CONTEST_WINDOW_MS) {
+      this.contests.set(key, { ...latest, ...values, count: latest.count + 1 });
+    } else if (rounds.length >= CONTEST_THRESHOLD) {
+      this.contests.set(key, { sinceMs: firstAtMs, count: rounds.length, ...values });
+    }
     if (rounds.length < CONTEST_THRESHOLD) return;
     const lastAtMs = this.reportedAtMs.get(sent.deviceId);
     if (lastAtMs !== undefined && sent.atMs - lastAtMs < CONTEST_WINDOW_MS) return;

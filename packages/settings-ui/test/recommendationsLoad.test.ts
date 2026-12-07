@@ -190,7 +190,7 @@ beforeEach(() => {
 describe('recommendation loading', () => {
   it('shares persisted conflict acknowledgements with Overview and keeps a failed write visible', async () => {
     const heater = device({
-      controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs: 1000 },
+      controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs: 1000, lastAtMs: 61_000 },
     });
     const recommendations = await loadSubject([heater]);
     const { resolveOverviewControlWarnings } = await import('../src/ui/overviewControlWarnings.ts');
@@ -232,7 +232,7 @@ describe('recommendation loading', () => {
 
   it('keeps a warning visible when another session has acknowledged a different episode', async () => {
     const recommendations = await loadSubject([device({
-      controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs: 2000 },
+      controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs: 2000, lastAtMs: 62_000 },
     })]);
     const id = 'control-contest:device-1';
     getSetting.mockResolvedValue({ [id]: 1000 });

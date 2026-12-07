@@ -11,7 +11,7 @@ import { buildOverviewDeviceRows } from '../src/ui/overviewDeviceRows.ts';
 const device = (sinceMs = 1000): SettingsUiDeviceListItem => withDescriptorIdentity({
   id: 'heater', name: 'Hall heater', managed: true, available: true, targets: [],
   expectedPowerKw: 1, expectedPowerSource: 'default',
-  controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs },
+  controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs, lastAtMs: sinceMs + 60_000 },
 });
 
 const resolvedRoster = (devices: readonly SettingsUiDeviceListItem[]) => ({
