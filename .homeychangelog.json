@@ -970,5 +970,8 @@
   },
   "3.55.2": {
     "en": "Philips fan heaters on the Philips Air app now show up under Devices as heaters, so PELS can turn them off to stay under your limit and back on when there is room. Before, they could only be found through \"Find another device\".\n\nThe EV charger page now describes correctly how a car's location links it to a charger."
+  },
+  "3.55.3": {
+    "en": "A Tesla that falls asleep while PELS has paused its charging now starts again when PELS resumes it, as Tesla Car & Energy wakes the car to take the command. Before, the start waited until the car woke by itself.\n\nWhen a device keeps changing back after PELS sets it, for example a thermostat with its own night schedule, the warning on its device page now stays for a day and says when it happened. For a thermostat it also points to \"Keep until the next change\". The user guide has been corrected in several places to match the app."
   }
 }
