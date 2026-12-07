@@ -1,5 +1,6 @@
 import type { TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { withAcceptedCompletion } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
+import { withDeadlineRecovery } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { resolvedTrajectoryStatus } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import {
   applyDeferredAdmissionToInput,
@@ -148,13 +149,21 @@ describe('mode preparation admission', () => {
     }, nowMs)).toBeUndefined();
   });
 
-  it('keeps the ordinary device posture after preparation releases an interval', () => {
+  it('keeps the ordinary device posture in a released final-hour preparation interval', () => {
     const diagnostic = buildDiagnostic({
       deviceId: 'heater', preparation,
       horizonPlan: buildHorizonPlan({ currentHourClaim: 'released', currentBucket: null }),
     });
+    expect(withDeadlineRecovery(diagnostic, nowMs)).toBe(diagnostic);
     const report = { diagnostic, evaluation: diagnostic.evaluation };
     expect(resolveModePreparationAdmission(report, heater, nowMs)).toBeUndefined();
+    const userTask = buildDiagnostic({
+      deviceId: 'heater',
+      horizonPlan: buildHorizonPlan({ currentHourClaim: 'released', currentBucket: null }),
+    });
+    expect(withDeadlineRecovery(userTask, nowMs).evaluation.planning).toMatchObject({
+      kind: 'allocated', plan: { currentHourClaim: 'claimed', runsOnAvailablePower: true },
+    });
   });
 });
 
