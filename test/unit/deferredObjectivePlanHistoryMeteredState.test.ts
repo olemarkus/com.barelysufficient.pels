@@ -119,6 +119,29 @@ describe('migrateMeteredDeliveryState commitment and start progress', () => {
   });
 });
 
+describe('metered delivery completion snapshot', () => {
+  const completion = {
+    objectiveKind: 'temperature' as const, targetValue: 65,
+    metAtMs: HOUR_MS, metReason: 'stalled' as const, finalProgressValue: 62,
+    finalProgressDirection: 'increasing' as const,
+  };
+
+  it('accepts legacy rows and round-trips a valid completion', () => {
+    expect(isPersistedMeteredDeliveryState(state())).toBe(true);
+    const current = state({ completion });
+    expect(isPersistedMeteredDeliveryState(current)).toBe(true);
+    expect(migrateMeteredDeliveryState(current)).toEqual(current);
+  });
+
+  it.each([Number.NaN, -1, 7 * HOUR_MS])('drops invalid completion time %s without losing delivery', (metAtMs) => {
+    const current = state({ deliveredKWh: 4, completion: { ...completion, metAtMs } });
+    expect(isPersistedMeteredDeliveryState(current)).toBe(false);
+    const migrated = migrateMeteredDeliveryState(current);
+    expect(isPersistedMeteredDeliveryState(migrated)).toBe(true);
+    expect(migrated).toEqual(state({ deliveredKWh: 4 }));
+  });
+});
+
 describe('metered delivery interval migration', () => {
   it('upgrades an unversioned hourly row without changing its energy or paid cost', () => {
     const { version: _version, ...current } = state();

@@ -6,9 +6,12 @@ import type {
   DeferredObjectivePlanHistoryCostDisplay,
   DeferredObjectivePlanHistoryHourStartBooking,
   DeferredObjectivePlanHistoryHourlyContribution,
+  DeferredObjectivePlanMetReason,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
-import { isCostDisplay, isHourStartBooking } from './planHistorySettings';
+import { isCostDisplay, isHourStartBooking, isMetReason, isProgressDirection } from './planHistorySettings';
+import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type { ObjectiveProgressDirectionRead } from '../types';
 
 /**
  * What the run set out to need, as saved with its in-progress delivery.
@@ -25,6 +28,17 @@ export type MeteredRunCommitment =
   | { kind: 'unknown' }
   | { kind: 'learning'; startProgressValue: number };
 
+// The last accepted completion of this exact obligation. An unavailable read
+// after restart must not replace its time, reason or trusted reading.
+type MeteredRunCompletion = {
+  objectiveKind: DeferredObjectiveSettingsKind;
+  targetValue: number;
+  metAtMs: number;
+  metReason: DeferredObjectivePlanMetReason | null;
+  finalProgressValue: number | null;
+  finalProgressDirection: ObjectiveProgressDirectionRead;
+};
+
 export type PersistedMeteredDeliveryState = {
   version: 1;
   deliveryEvidence: TaskDeliveryEvidence;
@@ -35,6 +49,7 @@ export type PersistedMeteredDeliveryState = {
   // The run's first trusted progress reading, or null when none was trusted
   // before the save. After a restart it stays the run's start reading.
   startProgressValue: number | null;
+  completion?: MeteredRunCompletion;
   deliveredKWh: number;
   totalCost: number;
   costDisplay: DeferredObjectivePlanHistoryCostDisplay | null;
@@ -53,6 +68,22 @@ const isCommitment = (value: unknown): value is MeteredRunCommitment => {
     || (candidate.kind === 'known' && isFiniteNumber(candidate.kwh) && candidate.kwh >= 0);
 };
 
+const isCompletionTime = (value: unknown, row: Record<string, unknown>): boolean => (
+  isFiniteNumber(value) && isFiniteNumber(row.startedAtMs) && isFiniteNumber(row.deadlineAtMs)
+    && value >= row.startedAtMs && value <= row.deadlineAtMs
+);
+
+const isCompletion = (completion: unknown, row: Record<string, unknown>): boolean => {
+  if (!completion || typeof completion !== 'object') return false;
+  const value = completion as Record<string, unknown>;
+  return (value.objectiveKind === 'temperature' || value.objectiveKind === 'ev_soc' || value.objectiveKind === 'energy')
+    && isFiniteNumber(value.targetValue)
+    && isCompletionTime(value.metAtMs, row)
+    && (value.metReason === null || isMetReason(value.metReason))
+    && (value.finalProgressValue === null || isFiniteNumber(value.finalProgressValue))
+    && isProgressDirection(value.finalProgressDirection);
+};
+
 /**
  * Upgrade rows saved before a field existed without throwing away their
  * measured delivery: no commitment reads as unknown, no delivery evidence as
@@ -69,16 +100,22 @@ const isCommitment = (value: unknown): value is MeteredRunCommitment => {
  * records from its first hour.
  */
 export const migrateMeteredDeliveryState = (raw: unknown): unknown => {
-  if (!raw || typeof raw !== 'object' || 'version' in raw) return raw;
+  if (!raw || typeof raw !== 'object') return raw;
+  const row = raw as Record<string, unknown>;
+  // A corrupt completion must not discard otherwise usable metered delivery.
+  const { completion, ...rest } = row;
+  const normalized = completion === undefined || isCompletion(completion, row) ? row : rest;
+  if ('version' in normalized) return normalized;
   return {
-    ...raw,
+    ...normalized,
     version: 1,
-    ...('commitment' in raw ? {} : { commitment: { kind: 'unknown' } }),
-    ...('deliveryEvidence' in raw ? {} : { deliveryEvidence: LEGACY_DELIVERY_EVIDENCE }),
-    ...('startProgressValue' in raw ? {} : { startProgressValue: null }),
-    hourStartBookings: 'hourStartBookings' in raw ? migrateLegacyHistoryIntervals(raw.hourStartBookings) : [],
-    ...('hourlyContributions' in raw
-      ? { hourlyContributions: migrateLegacyHistoryIntervals(raw.hourlyContributions) } : {}),
+    ...('commitment' in normalized ? {} : { commitment: { kind: 'unknown' } }),
+    ...('deliveryEvidence' in normalized ? {} : { deliveryEvidence: LEGACY_DELIVERY_EVIDENCE }),
+    ...('startProgressValue' in normalized ? {} : { startProgressValue: null }),
+    hourStartBookings: 'hourStartBookings' in normalized
+      ? migrateLegacyHistoryIntervals(normalized.hourStartBookings) : [],
+    ...('hourlyContributions' in normalized
+      ? { hourlyContributions: migrateLegacyHistoryIntervals(normalized.hourlyContributions) } : {}),
   };
 };
 
@@ -106,6 +143,7 @@ const hasValidRunWindow = (candidate: Record<string, unknown>): boolean => (
   isFiniteNumber(candidate.deadlineAtMs)
     && isFiniteNumber(candidate.startedAtMs)
     && (candidate.startProgressValue === null || isFiniteNumber(candidate.startProgressValue))
+    && (candidate.completion === undefined || isCompletion(candidate.completion, candidate))
 );
 
 // Both per-hour lists; the bookings share the finalized entry's guard.

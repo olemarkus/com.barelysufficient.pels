@@ -2,6 +2,7 @@ import type { MeteredPricePeriod } from '../../packages/planner-types/src/priceH
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
+import { completionFromEvaluation } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { inertPlanHistoryDeps } from '../helpers/deferredObjectiveWiringFixtures';
 import type { DeferredObjectiveStallClassificationReader } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
@@ -376,6 +377,127 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     expect(entry.outcome).toBe('met');
     expect(entry.metAtMs).toBe(5 * HOUR_MS);
     expect(entry.finalProgressValue).toBe(66);
+  });
+
+  describe('restoring completion history', () => {
+    const deadlineAtMs = 6 * HOUR_MS;
+    const plans = createEmptyActivePlans();
+    const observeTemperature = (
+      recorder: DeferredObjectivePlanHistoryRecorder,
+      atMs: number,
+      currentTemperatureC: number | null,
+      targetTemperatureC = 65,
+      completion?: TaskEvaluation['completion'],
+    ): void => recorder.observe([makeDiag({
+      deviceId: 'dev', deadlineAtMs, currentTemperatureC, targetTemperatureC,
+      ...(completion === undefined ? {} : { completion }),
+    })], atMs, plans);
+    const saveCompletedRun = (stalled = false): ReturnType<typeof buildPersistDeps> => {
+      const persisted = buildPersistDeps();
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      observeTemperature(recorder, 0, 50);
+      observeTemperature(recorder, HOUR_MS, stalled ? 62 : 65, 65,
+        stalled ? { kind: 'accepted_near_target' } : undefined);
+      expect(recorder.flushIfDirty()).toBe(true);
+      return persisted;
+    };
+    const finish = (
+      recorder: DeferredObjectivePlanHistoryRecorder,
+      persisted: ReturnType<typeof buildPersistDeps>,
+    ): DeferredObjectivePlanHistoryRecord => {
+      recorder.observe([], deadlineAtMs, plans);
+      recorder.flushIfDirty();
+      return persisted.saved()!.entries[0]!;
+    };
+
+    it('keeps the earlier completion time when the first restored reading is satisfied', () => {
+      const persisted = saveCompletedRun();
+      expect(persisted.savedMeteredDelivery()[0]?.completion?.metAtMs).toBe(HOUR_MS);
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      observeTemperature(recorder, 4 * HOUR_MS, 66);
+      expect(finish(recorder, persisted)).toMatchObject({
+        outcome: 'met', metAtMs: HOUR_MS, finalProgressValue: 66,
+      });
+    });
+
+    it('restores a completion through unavailable startup readings', () => {
+      const persisted = saveCompletedRun(true);
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      observeTemperature(recorder, 4 * HOUR_MS, null);
+      observeTemperature(recorder, 5 * HOUR_MS, null);
+      expect(finish(recorder, persisted)).toMatchObject({
+        outcome: 'met', metAtMs: HOUR_MS, metReason: 'stalled', finalProgressValue: 62,
+      });
+    });
+
+    it('lets the live observer confirm the same accepted plateau on the first restored tick', () => {
+      const persisted = saveCompletedRun(true);
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      const diag = makeDiag({ deviceId: 'dev', deadlineAtMs, currentTemperatureC: 62 });
+      const objective = {
+        kind: 'temperature' as const, enabled: true, enforcement: 'soft' as const,
+        targetTemperatureC: 65, deadlineAtMs,
+      };
+      expect(recorder.hasObservedTask('dev', { ...objective, targetTemperatureC: 64 })).toBe(false);
+      const completion = completionFromEvaluation(diag.evaluation, () => ({
+        classification: 'near_target_idle', classifiedAgainstTargetValue: 65, temperatureGapC: 3,
+      }), recorder.hasObservedTask('dev', objective));
+      expect(completion.kind).toBe('accepted_near_target');
+      observeTemperature(recorder, 4 * HOUR_MS, 62, 65, completion);
+      expect(finish(recorder, persisted)).toMatchObject({
+        outcome: 'met', metAtMs: HOUR_MS, metReason: 'stalled', finalProgressValue: 62,
+      });
+    });
+
+    it('clears a restored completion when a trusted reading reopens the task', () => {
+      const persisted = saveCompletedRun(true);
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      observeTemperature(recorder, 4 * HOUR_MS, 55);
+      recorder.flushIfDirty();
+      expect(persisted.savedMeteredDelivery()[0]?.completion).toBeUndefined();
+      observeTemperature(recorder, 5 * HOUR_MS, 65);
+      expect(finish(recorder, persisted)).toMatchObject({
+        outcome: 'met', metAtMs: 5 * HOUR_MS,
+      });
+    });
+
+    it('does not restore completion for a replacement goal at the same deadline', () => {
+      const persisted = saveCompletedRun();
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      observeTemperature(recorder, 4 * HOUR_MS, 65, 60);
+      expect(finish(recorder, persisted)).toMatchObject({
+        outcome: 'met', targetValue: 60, metAtMs: 4 * HOUR_MS,
+      });
+    });
+
+    it('restores the saved time when the first diagnostic arrives after the deadline', () => {
+      const persisted = saveCompletedRun();
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      observeTemperature(recorder, deadlineAtMs + 1000, 65);
+      recorder.flushIfDirty();
+      expect(persisted.saved()!.entries[0]).toMatchObject({
+        outcome: 'met', metAtMs: HOUR_MS,
+      });
+    });
+
+    it.each([false, true])('merges late persistence recovery (trusted regression: %s)', (regressed) => {
+      const persisted = saveCompletedRun();
+      let recovered = false;
+      const recorder = new DeferredObjectivePlanHistoryRecorder({
+        ...persisted.deps,
+        load: () => recovered
+          ? persisted.deps.load()
+          : { snapshot: { version: 7, entries: [] }, persistenceSafe: false, meteredDeliveryStates: [] },
+      });
+      observeTemperature(recorder, 3 * HOUR_MS, null);
+      observeTemperature(recorder, 4 * HOUR_MS, regressed ? 60 : 65);
+      observeTemperature(recorder, 5 * HOUR_MS, 65);
+      recovered = true;
+      recorder.flushIfDirty();
+      expect(finish(recorder, persisted)).toMatchObject({
+        outcome: 'met', metAtMs: regressed ? 5 * HOUR_MS : HOUR_MS,
+      });
+    });
   });
 
   it('records an energy run in kWh', () => {
