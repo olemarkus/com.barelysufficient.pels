@@ -190,7 +190,8 @@ export const upsertObjectiveForDevice = (
   deviceName: string | null,
   entry: DeferredObjectiveSettingsEntry,
   rescue: 'preserve' | 'replace' = 'preserve',
-): ObjectiveWriteOutcome => writeObjective(deps, deviceId, deviceName, entry, rescue, 'replace');
+  departure: DeparturePreferencePolicy = 'replace',
+): ObjectiveWriteOutcome => writeObjective(deps, deviceId, deviceName, entry, rescue, 'replace', departure);
 
 /**
  * Create a device's deferred objective, refusing while the device has an OPEN
@@ -205,7 +206,7 @@ export const createObjectiveForDevice = (
   deviceName: string | null,
   entry: DeferredObjectiveSettingsEntry,
   rescue: 'preserve' | 'replace',
-): CreateObjectiveWriteOutcome => writeObjective(deps, deviceId, deviceName, entry, rescue, 'refuse');
+): CreateObjectiveWriteOutcome => writeObjective(deps, deviceId, deviceName, entry, rescue, 'refuse', 'replace');
 
 const refuseForHomeScope = (
   deps: DeferredObjectiveDeviceWriteDeps,
@@ -219,16 +220,29 @@ const refuseForHomeScope = (
 };
 
 type RescuePolicy = 'preserve' | 'replace';
+type DeparturePreferencePolicy = 'preserve' | 'replace';
+
+function retainDeparturePreference(
+  entry: DeferredObjectiveSettingsEntry,
+  previous: DeferredObjectiveSettingsEntry | undefined,
+  policy: DeparturePreferencePolicy,
+): DeferredObjectiveSettingsEntry {
+  if (policy !== 'preserve' || entry.kind !== 'ev_soc' || previous?.kind !== 'ev_soc'
+    || entry.departureMode !== undefined || previous.departureMode === undefined) return entry;
+  return { ...entry, departureMode: previous.departureMode };
+}
 
 // One body for both writes; only `'refuse'` can answer `open_task_exists`, and
 // the overloads say so, so an upsert's outcome never carries it.
 function writeObjective(
   deps: DeferredObjectiveDeviceWriteDeps, deviceId: string, deviceName: string | null,
   entry: DeferredObjectiveSettingsEntry, rescuePolicy: RescuePolicy, openTask: 'replace',
+  departurePolicy: DeparturePreferencePolicy,
 ): ObjectiveWriteOutcome;
 function writeObjective(
   deps: DeferredObjectiveDeviceWriteDeps, deviceId: string, deviceName: string | null,
   entry: DeferredObjectiveSettingsEntry, rescuePolicy: RescuePolicy, openTask: 'refuse',
+  departurePolicy: DeparturePreferencePolicy,
 ): CreateObjectiveWriteOutcome;
 function writeObjective(
   deps: DeferredObjectiveDeviceWriteDeps,
@@ -237,6 +251,7 @@ function writeObjective(
   entry: DeferredObjectiveSettingsEntry,
   rescuePolicy: RescuePolicy,
   openTask: 'replace' | 'refuse',
+  departurePolicy: DeparturePreferencePolicy,
 ): CreateObjectiveWriteOutcome {
   // v1 scope gate FIRST: a sub-home device's rejection is a hard, honest "not
   // available here", never the transient retry framing the guards below map to.
@@ -262,12 +277,13 @@ function writeObjective(
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
   const takeover = entry.preparation === undefined ? preparePreparationTakeover(deps, deviceId, prevEntry) : undefined;
   const savedRescue = prevEntry?.rescue ?? takeover?.rescue;
-  const nextEntry: DeferredObjectiveSettingsEntry = rescuePolicy === 'preserve'
+  const withRescue: DeferredObjectiveSettingsEntry = rescuePolicy === 'preserve'
     && entry.rescue === undefined
     && savedRescue !== undefined
     ? { ...entry, rescue: savedRescue }
     : entry;
 
+  const nextEntry = retainDeparturePreference(withRescue, prevEntry, departurePolicy);
   persistReplacement(deps.store, deviceId, nextEntry, takeover);
   notifyAndFlush(deps, { deviceId, deviceName, prevEntry, nextEntry, nowMs: deps.nowMs, previousEvaluation });
   return { persisted: true };
