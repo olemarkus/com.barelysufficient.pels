@@ -4,7 +4,7 @@ import type {
 import { isSmartTaskOpen } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { getLogger } from '../../logging/logger';
 import {
-  SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink, type ModePreparationChainRead,
+  MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink, type ModePreparationChainRead,
   type ModePreparationDevicePlan, type ModePreparationOccurrence, type ModePreparationOccurrenceState,
   type ModePreparationPreviewParticipant, type ModePreparationReadinessTarget,
 } from '../../ports/modePreparation';
@@ -156,9 +156,10 @@ export class ModePreparationLifecycle {
 
   private startChain(links: readonly ModePreparationChainLink[]): ModePreparationChainState | undefined {
     const anchor = links[0];
-    const last = links.at(-1);
-    if (!anchor || !last || !links.some((link) => link.prepare)) return undefined;
-    return { anchor, links, endsAtMs: last.atMs + SCHEDULE_CATCH_UP_MS, participants: [] };
+    if (!anchor || !links.some((link) => link.prepare)) return undefined;
+    return {
+      anchor, links, endsAtMs: anchor.atMs + MAX_MODE_PREPARATION_LEAD_MS + SCHEDULE_CATCH_UP_MS, participants: [],
+    };
   }
 
   private waitingForOccurrence(
