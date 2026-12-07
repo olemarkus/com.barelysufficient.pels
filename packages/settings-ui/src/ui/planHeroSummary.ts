@@ -319,14 +319,12 @@ export type DecisionSentenceInput = {
   safePaceKw: number | null;
   capacityPeriodMinutes: CapacityPeriodMinutes;
   jobs: MainHomeJobs;
-  // Subset of `limitedCount` whose hold is attributed to a smart task waiting
-  // for cheaper hours (reason code `deferredObjectiveAvoid`). When the whole
-  // limited set falls into this bucket, the decision sentence frames the
-  // hold as the user's price-aware plan instead of a capacity defense.
+  // Subset of `limitedCount` waiting on a smart task's schedule rather than
+  // held by a household limit. Includes both price and departure scheduling.
   deferredObjectiveAvoidCount?: number;
   // Subset of `limitedCount` held by a smart task that reached its target, until
   // its ready-by time (reason code `deferredObjectiveSatisfied`). Task-owned like
-  // the cheaper-hours bucket, but never "waiting for cheaper hours".
+  // the scheduled-times bucket, but never waiting for the task to start.
   smartTaskDoneCount?: number;
   // Subset of `limitedCount` held off by its own "on solar surplus" posture
   // (reason code `awaitingSolarSurplus`). No limit holds these: freeing grid
@@ -402,7 +400,7 @@ const formatSolarWaitingSentence = (count: number): string => (
 );
 
 const formatTaskHoldClauses = (avoidCount: number, doneCount: number): string => [
-  ...(avoidCount > 0 ? [`${avoidCount} waiting for cheaper hours`] : []),
+  ...(avoidCount > 0 ? [`${avoidCount} waiting for scheduled times`] : []),
   ...(doneCount > 0 ? [`${doneCount} held until a smart task’s ready-by time`] : []),
 ].join(', ');
 
@@ -418,7 +416,7 @@ const formatPowerHoldClause = (input: DecisionSentenceInput): string => {
 };
 
 // The smart-task rungs of the ladder below: devices their own tasks hold, either
-// waiting for cheaper hours or done and held until the ready-by time.
+// waiting for scheduled times or done and held until the ready-by time.
 const resolveSmartTaskHoldSentence = (input: DecisionSentenceInput): DecisionSentenceResult | null => {
   const avoidCount = input.deferredObjectiveAvoidCount ?? 0;
   const doneCount = input.smartTaskDoneCount ?? 0;
@@ -446,7 +444,7 @@ const resolveAllTaskHeldSentence = (avoidCount: number, doneCount: number): stri
   const taskCount = avoidCount + doneCount;
   if (taskCount === 0) return null;
   const devicesText = formatDevices(taskCount);
-  if (doneCount === 0) return `Waiting for cheaper hours before running ${devicesText}.`;
+  if (doneCount === 0) return `Waiting for scheduled times before running ${devicesText}.`;
   if (avoidCount === 0) {
     const holder = taskCount === 1 ? 'its smart task’s ready-by time' : 'their smart tasks’ ready-by times';
     return `Holding ${devicesText} until ${holder}.`;
@@ -461,7 +459,7 @@ const resolveAllTaskHeldSentence = (avoidCount: number, doneCount: number): stri
 // Precedence (highest first):
 //   - All limited devices are held by their smart tasks or wait for solar
 //     surplus → calm framing ("1 device is waiting for solar surplus.",
-//     "Waiting for cheaper hours", the ready-by hold for a done task, or
+//     "Waiting for scheduled times", the ready-by hold for a done task, or
 //     several counted). positive: true. No limit holds these, so "Holding back"
 //     never names them alone.
 //   - Some limited devices are held that way → blended comma-join.

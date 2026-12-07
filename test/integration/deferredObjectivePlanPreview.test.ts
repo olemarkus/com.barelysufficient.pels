@@ -812,6 +812,40 @@ describe('previewDeferredObjectivePlan', () => {
     expect(estimate.costUnit).not.toMatch(/\/kwh/i);
   });
 
+  it('previews the later primary hours for an EV departure preference', () => {
+    const ctx: PreviewContext = {
+      device: buildEvDevice(), powerTracker: buildEvPowerTracker(), dailyBudgetSnapshot: buildSnapshot(),
+      priceOptimizationEnabled: true, capacitySettings: { limitKw: 10, marginKw: 0 },
+    };
+    const ordinary = runPreview({ deviceId: 'ev-1', candidate: evCandidate(), ctx });
+    const latest = runPreview({ deviceId: 'ev-1', candidate: evCandidate({ departureMode: 'latest' }), ctx });
+    expect(latest.status).toBe('on_track');
+    expect(latest.scheduledHours[0]?.startsAtMs).toBeGreaterThan(ordinary.scheduledHours[0]?.startsAtMs ?? Infinity);
+  });
+
+  it('previews a credible minimum-current window for a compatible charger', () => {
+    const device = buildEvDevice();
+    const ctx: PreviewContext = {
+      device: {
+        ...device,
+        controlAdapter: { kind: 'capability_adapter', currentControl: 'built_in',
+          activationRequired: false, activationEnabled: true },
+        steppedLoadProfile: { steps: [
+          { id: 'off', planningPowerW: 0, planningCurrentA: 0 },
+          { id: '6a', planningPowerW: 1380, planningCurrentA: 6 },
+          { id: '16a', planningPowerW: 3680, planningCurrentA: 16 },
+        ] },
+      } as ObjectivePlanDeviceFixture,
+      powerTracker: buildEvPowerTracker(), dailyBudgetSnapshot: buildSnapshot(),
+      priceOptimizationEnabled: true, capacitySettings: { limitKw: 10, marginKw: 0 },
+    };
+    const estimate = runPreview({ deviceId: device.id, candidate: evCandidate({ departureMode: 'preheat' }), ctx });
+    expect(estimate.status).toBe('on_track');
+    expect(estimate.departureTail).toMatchObject({
+      kind: 'scheduled', startsAtMs: DEADLINE_FAR_MS - HOUR_MS,
+    });
+  });
+
   it('emits an hourly priceSeries across the window, aligned with scheduled hours, labelled with the rate unit', () => {
     const prices = [
       10, 9, 8, 7, 6, 5, 6, 7, 8, 12, 16, 20,

@@ -180,6 +180,7 @@ const withEnabled = (
       enforcement: candidate.enforcement,
       targetPercent: candidate.targetPercent,
       deadlineAtMs: candidate.deadlineAtMs,
+      ...(candidate.departureMode ? { departureMode: candidate.departureMode } : {}),
       ...(candidate.rescue ? { rescue: candidate.rescue } : {}),
     };
   }
