@@ -16,6 +16,7 @@ test('shows mode preparation beside Smart tasks without delaying the task list',
         { deviceId: 'dev_heatpump', name: 'Heat pump', fromC: 17, targetC: 21, state: 'smart_task' },
         { deviceId: 'bedroom', name: 'Bedroom heater', fromC: 17, targetC: 20, state: 'override' },
         { deviceId: 'hall', name: 'Hall heater', fromC: 18, targetC: 22, state: 'preparing' },
+        { deviceId: 'office', name: 'Office heater', fromC: 17, targetC: 20, state: 'awaiting_booking' },
       ],
     };
     const schedules: SchedulesSnapshot = {
@@ -65,7 +66,8 @@ test('shows mode preparation beside Smart tasks without delaying the task list',
   await expect(plan).toContainText('Night 17.0 °C → Home 21.0 °C');
   await expect(plan).toContainText('Its Smart task comes first');
   await expect(plan).toContainText('Its temperature override comes first');
-  await expect(plan).toContainText('Using the Home temperature now');
+  await expect(plan.getByRole('article').filter({ hasText: 'Hall heater' })).toContainText('Getting ready for Home');
+  await expect(plan.getByRole('article').filter({ hasText: 'Office heater' })).toContainText('Waiting for a heating plan');
   await expect(plan.getByRole('button', { name: 'Open Bedroom heater' })).toBeVisible();
   expect(await plan.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await plan.screenshot({ path: testInfo.outputPath('mode-preparation-320.png') });
@@ -118,6 +120,6 @@ test('a prepared mode schedule row opens its plan', async ({ page }) => {
   await expect(row).toContainText('Set mode to Home · Prepare devices');
   await row.getByRole('button', { name: 'View plan' }).click();
   const panel = page.getByRole('region', { name: 'Getting ready for Home' });
-  await expect(panel).toContainText('No heater needs to start early.');
+  await expect(panel).toContainText('No heating plan to show yet.');
   await expect(panel).toContainText('its Home temperature is higher than its Night temperature');
 });

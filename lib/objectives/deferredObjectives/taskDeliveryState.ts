@@ -1,3 +1,5 @@
+import type { DeferredObjectivePreparationOrigin } from '../../../packages/contracts/src/deferredObjectiveSettings';
+
 /**
  * Runtime delivery state has no diagnostic reasons or device-specific constraints.
  *
@@ -19,7 +21,9 @@ export type TaskNonDeliveryState =
   | { kind: 'confirmed'; sinceMs: number }
   | { kind: 'stopped'; sinceMs: number }
   | { kind: 'rechecking'; sinceMs: number };
-export type TaskReservationReader = (deviceId: string, deadlineAtMs: number) => boolean;
+export type TaskReservationReader = (
+  deviceId: string, deadlineAtMs: number, origin?: DeferredObjectivePreparationOrigin,
+) => boolean;
 export type TaskControlState = 'permitted' | 'restricted' | 'pending' | 'failed' | 'uncontrolled';
 export type TaskDeliveryInput = {
   obligation: 'claimed' | 'inactive' | 'deferred' | 'satisfied' | 'expired';

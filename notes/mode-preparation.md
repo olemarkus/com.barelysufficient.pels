@@ -1,69 +1,67 @@
 # Mode preparation
 
-A mode schedule can have its heating devices ready when the new mode starts. For
-example, schedule Home for 08:00 and turn on **Have devices ready by then**.
-Each eligible device gets its own start time. The mode still changes at 08:00.
+A mode schedule can have heating devices ready when the new mode starts. Schedule Home
+for 08:00 and turn on **Have devices ready by then**. Preparation can start earlier. The
+mode still changes at 08:00.
 
-## Eligibility and timing
+## Which schedules and devices take part
 
-The earliest eligible mode schedule governs. Preparation cannot run across an
-intervening eligible mode schedule. The schedule must be on, its mode must
-exist, and its condition must match the current mode. Pausing mode schedules
-also pauses preparation.
+PELS starts with the earliest eligible mode schedule within six hours. It can prepare
+across another scheduled mode change if the later schedule's condition accepts both
+the current mode and every earlier destination on the way. A schedule with preparation
+off still counts as an intervening mode change. It adds no preparation deadline.
+Pausing mode schedules also pauses preparation.
 
-Preparation applies to managed heating devices in Main with standing command
-authority, an observed temperature, and saved targets in both modes, with a higher destination target.
-Targets are normalized to the device's capability before comparison. Devices
-set to **Keep the new temperature** and devices in separately metered areas
-follow their ordinary policies. A temperature override or an open Smart task
-takes precedence while it is active.
+Preparation applies to managed heating devices in Main with standing command authority
+and saved targets in the relevant modes. A higher target creates a milestone at its
+mode change. Targets are normalized to the heater's supported range and step. A user
+Smart task takes precedence. If it replaces preparation, the heater stays out of the
+rest of that chain even if the user task ends first. A temperature override or
+manual hold takes precedence while active, and preparation can resume when it ends.
 
-Start time is the mode change time minus the device's estimated lead. Use the
-learned heating energy from the current mode target to the next target divided
-by the Smart task planning speed, plus 30 minutes, capped at six hours. When a
-learned estimate or planning speed is unavailable, use two hours. The calculation
-uses the current mode target so an observed temperature rising during preparation
-doesn't move its start time. A device starting below the current target can
-need more time. After the first plan uses the early target, PELS remembers the
-start for the occurrence so refinements to the learned profile cannot stop it
-again. After a restart, PELS recalculates the lead from its current profile.
+## How heating is scheduled
 
-Once a device starts, the planner uses its destination mode target as its base.
-Per-device price and solar adjustments, priority, daily budget and power limits
-apply as usual. Preparation grants no extra control authority, reservations or
-budget exemptions. The current mode still sets device priorities until the
-switch. A prepared room can arrive late.
+For a heater with a power reading and price optimization on, PELS plans preparation
+as a soft temperature Smart task. It uses the heater's learned rate, forecast capacity,
+daily budget and price intervals. Energy for a later milestone can land before an
+earlier one when the later gap is tight or the earlier hours are cheaper. PELS raises
+the temporary target for that earlier leg while keeping each mode's saved target.
+The calculation assumes heat carries forward between intervals. Live observations
+can prompt a top-up. A deadline can still be at risk when there is too little time,
+power or budget.
 
-## Plan on Smart tasks
+Only the active leg can raise the setpoint. Outside its claimed intervals the heater
+follows the current mode and its ordinary temperature policy. Preparation has no rescue
+permissions, budget exemption or extra control authority. In Main's price-only mode,
+a heater follows price-only preparation if it already has temperature price control.
 
-The **Getting ready for Home** panel shows the next eligible mode change and when
-each heater is estimated to start heating. An open Smart task or temperature
-override shows what comes first now. The panel links to the Smart task, the
-device and the mode schedule; a mode schedule row with preparation on links back
-with **View plan**.
-
-The estimates use current mode targets and the same heating lead as preparation.
-An intervening mode change can alter which targets apply. Available power and the
-daily budget still determine when a device can heat.
+Heaters without a power reading, and heaters with price optimization off, use fixed-start
+preparation. They start at the deadline minus the learned lead, with two hours as the
+fallback when PELS cannot estimate the lead. They can also prepare for a later target
+across an eligible intervening mode change.
 
 ## Handoff and reporting
 
-The schedule owner resolves the occurrence with the same condition, conflict and
-receipt rules as the mode action. The preparation survives a late tick within
-the existing catch-up window. The schedule writes its consumption receipt and
-changes mode through the usual action. Preparation takes effect on the next
-meter-driven plan. It adds no timer or rebuild trigger.
+The schedule still changes mode through the ordinary schedule action. When the action
+is resolved, PELS checks the actual mode and queues the next leg. The device follows
+ordinary current-mode control while it waits for that leg's first plan. The planner
+gives one device a fresh allocation per 30-second lifecycle tick, so several heaters
+can take several ticks to hand off. On restart PELS checks the schedule receipts, the
+actual mode and any user takeover before continuing. A schedule receipt prevents
+replaying a mode action.
 
-The thermostat owner resolves the early target. Under **Save as current mode
-target**, the write fence allows that target and an external setpoint change
-during preparation does not replace the current mode's saved preference.
-Use a temperature override to set a different target during preparation.
+Under **Save as current mode target**, preparation can write its temporary target. An
+external setpoint change during active preparation follows the existing save policy.
+Use a temperature override to set a different target for now.
 
-The device card, thermostat or stepped water heater, can read **Getting ready for Home at 08:00**. At the schedule
-trigger, PELS counts participating devices that report at least their target
-minus 0.5 °C. The last result can read **Mode changed. 5 of 6 devices were
-ready.** The stored result describes what PELS observed when running the
-schedule. Preparation uses the existing schedule settings and route.
+The **Getting ready for Home** panel shows the next mode change and the available
+preparation plan. Preparation tasks stay out of the user Smart task list, history,
+and Smart task Flow events. The device card can read **Getting ready for Home at 08:00**.
+
+When a schedule runs, PELS counts devices that report at least their scheduled
+milestone target minus 0.5 °C. The last result can read **Mode changed. 5 of 6 devices
+were ready.** It describes the temperature PELS observed before applying the mode
+change.
 
 ## Starting from a Flow
 

@@ -131,7 +131,12 @@ export const emitDeferredObjectiveLifecycleTransitions = (
 ): Set<string> => {
   const { onDeadlineReached, onFallbackInactive } = hooks;
   const seen = new Set<string>();
+  const preparationDevices = new Set<string>();
   for (const diagnostic of diagnostics) {
+    if (diagnostic.preparation) {
+      preparationDevices.add(diagnostic.deviceId);
+      continue;
+    }
     seen.add(diagnostic.deviceId);
     const deadlineAtMs = diagnostic.deadlineAtMs;
     if (deadlineAtMs !== null && nowMs >= deadlineAtMs) {
@@ -141,7 +146,7 @@ export const emitDeferredObjectiveLifecycleTransitions = (
     }
   }
   for (const known of knownDeviceIds) {
-    if (!seen.has(known)) onFallbackInactive?.(known);
+    if (!seen.has(known) && !preparationDevices.has(known)) onFallbackInactive?.(known);
   }
   return seen;
 };

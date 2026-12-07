@@ -44,6 +44,7 @@ export {
 export {
   upsertObjectiveForDevice,
   clearObjectiveForDevice,
+  clearUserObjectiveForDevice,
   type DeferredObjectiveDeviceWriteDeps,
   type ObjectiveWriteOutcome,
 } from './objectiveWrite';

@@ -4,6 +4,7 @@ import type { HomeRuntimeRegistry } from './homeRuntime/homeRuntimeRegistry';
 import type { createHomeCapacityGuard } from './homeRuntime/createHomeCapacityGuard';
 import type { BackgroundCollectors } from './appInit/startBackgroundCollectors';
 import type { LogTailRecorder } from '../lib/diagnostics/logTailRecorder';
+import type { ModePreparationLifecycle } from '../lib/objectives/deferredObjectives/modePreparationLifecycle';
 
 /**
  * Handles to the services ordered startup constructs, held by `PelsApp` — the
@@ -27,4 +28,5 @@ export type AppRuntimeHandles = {
    * the power pipeline and the uninit sweep are all wired before it.
    */
   backgroundCollectors?: BackgroundCollectors;
+  modePreparationLifecycle?: ModePreparationLifecycle;
 };

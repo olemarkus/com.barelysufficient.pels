@@ -146,8 +146,9 @@ function resolveUnansweredStepLine(device: DeviceStatusInput, dryRun: boolean): 
 // A power-limit or hold line describes the device first; preparation only explains an otherwise
 // unexplained mode-preparation target.
 function resolveModePreparationLine(device: DeviceStatusInput, dryRun: boolean, held: boolean): string | null {
-  if (!device.modePreparation || dryRun || held || device.execution.externalOffHeld) return null;
-  return `Getting ready for ${device.modePreparation.mode} at ${device.modePreparation.at}`;
+  const preparation = device.modePreparation;
+  if (!preparation || dryRun || held || device.execution.externalOffHeld) return null;
+  return `${preparation.atRisk ? 'May not be ready' : 'Getting ready'} for ${preparation.mode} at ${preparation.at}`;
 }
 
 function resolveReason(device: DeviceStatusInput, dryRun: boolean, powerPredatesSwitchOff: boolean): string | null {

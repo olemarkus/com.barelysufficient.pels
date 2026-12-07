@@ -233,6 +233,34 @@ describe('schedule owner', () => {
     expect(service.read().entries[0]?.lastResult).toBe('Mode changed. 1 of 2 devices were ready.');
   });
 
+  it('keeps a consumed preparation occurrence pending until its live action settles', async () => {
+    const f = fixture();
+    f.values.set('schedule.morning', { ...modeSchedule(), action: { type: 'mode', mode: 'Home', prepare: true } });
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    f.execute.mockImplementation(async () => pending);
+    const service = f.create();
+    service.start();
+    const chain = service.readModePreparationChain();
+    const first = chain === 'unavailable' ? undefined : chain[0];
+    if (!first) throw new Error('Expected a preparation occurrence');
+    expect(service.readModePreparationOccurrence(first)).toBe('pending');
+    f.setNow('2026-10-28T09:00:10Z');
+    const tick = service.tick();
+    try {
+      expect(f.receipts.get('morning')?.localOccurrence).toBe(first.occurrenceKey);
+      expect(service.readModePreparationOccurrence(first)).toBe('pending');
+    } finally {
+      finish();
+      await tick;
+    }
+    expect(service.readModePreparationOccurrence(first)).toBe('settled');
+    await service.stop();
+    const restarted = f.create();
+    restarted.start();
+    expect(restarted.readModePreparationOccurrence(first)).toBe('settled');
+  });
+
   it.each(['Night', 'Office'])('stops the preparation chain at a condition that only accepts %s', (mode) => {
     const f = fixture();
     f.port.listModes = () => ['Night', 'Home', 'Office'];

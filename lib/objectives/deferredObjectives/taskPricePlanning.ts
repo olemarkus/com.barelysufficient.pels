@@ -8,6 +8,7 @@ import { taskReplanRequested, type TaskAllocationMode } from './taskPlanningTurn
 import {
   resolveDeadlineAwarePolicyHorizonReason, resolveKnownPriceCoverageEnd,
   type DeferredObjectivePolicyHorizonInputs, type DeferredObjectivePriorityReservation,
+  type PriceHorizonEntry,
 } from './policyHorizon';
 
 export const buildTaskPolicyHorizonInputs = (
@@ -21,19 +22,30 @@ export const buildTaskPolicyHorizonInputs = (
   const { nowMs } = snapshot;
   const { deadlineAtMs } = task.objective;
   const serving = allocation === 'serve' || allocation === 'serve_idle';
-  return {
-    nowMs,
-    deadlineAtMs,
-    priceOptimizationEnabled: snapshot.priceOptimizationEnabled,
-    priceHorizon: serving && frozenRead ? [] : readers.buildPriceHorizon(nowMs, deadlineAtMs, snapshot.priceBasis),
-    dailyBudgetSnapshot: snapshot.dailyBudgetSnapshot,
-    powerLimits: snapshot.powerLimits,
-    hasSolarProduction: snapshot.hasSolarProduction,
-    exemptFromBudget: false,
-    higherPriorityReservations,
-    higherPriorityUnbookedPowerKw: task.higherPriorityUnbookedPowerKw,
-  };
+  return buildPolicyHorizonInputs(
+    snapshot, task, higherPriorityReservations, deadlineAtMs,
+    serving && frozenRead ? [] : readers.buildPriceHorizon(nowMs, deadlineAtMs, snapshot.priceBasis),
+  );
 };
+
+export const buildPolicyHorizonInputs = (
+  snapshot: TaskEvaluationSnapshot,
+  task: CoordinatedDeferredObjective,
+  higherPriorityReservations: readonly DeferredObjectivePriorityReservation[],
+  deadlineAtMs: number,
+  priceHorizon: PriceHorizonEntry[],
+): DeferredObjectivePolicyHorizonInputs => ({
+  nowMs: snapshot.nowMs,
+  deadlineAtMs,
+  priceOptimizationEnabled: snapshot.priceOptimizationEnabled,
+  priceHorizon,
+  dailyBudgetSnapshot: snapshot.dailyBudgetSnapshot,
+  powerLimits: snapshot.powerLimits,
+  hasSolarProduction: snapshot.hasSolarProduction,
+  exemptFromBudget: false,
+  higherPriorityReservations,
+  higherPriorityUnbookedPowerKw: task.higherPriorityUnbookedPowerKw,
+});
 
 const hasExpandedCoverage = (
   latest: DeferredObjectiveActivePlanRevisionV1 | null | undefined,

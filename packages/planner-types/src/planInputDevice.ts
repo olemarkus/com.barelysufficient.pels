@@ -13,6 +13,7 @@ import type {
   TargetPowerSteppedLoadConfig,
 } from '../../contracts/src/types.js';
 import type { ChargingDrawPhases, PhaseFootprint } from './phaseFootprint.js';
+import type { ModePreparationTemperaturePosture } from './temperatureSetpoints.js';
 
 
 /**
@@ -630,6 +631,7 @@ export type PlanInputDeviceBase = {
    * task the field is absent and the override drops out.
    */
   deadlineFloorTargetC?: number;
+  modePreparationTemperature?: ModePreparationTemperaturePosture;
   /**
    * What PELS is permitted to do with this device — see {@link DeviceControlPosture}.
    *

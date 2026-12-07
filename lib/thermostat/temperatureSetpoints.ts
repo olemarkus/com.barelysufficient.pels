@@ -178,6 +178,21 @@ function resolveTemperaturePreference(
   return { device, config, hasPriceControl, storedTemporaryC, manualTemperatureHold };
 }
 
+function resolvePreparationSetpoints(
+  posture: TemperatureInputDevice['modePreparationTemperature'],
+  fixedTarget: PreparedModeTarget | undefined,
+  overrideC: number | undefined,
+) {
+  const available = overrideC === undefined;
+  const smart = available ? posture : undefined;
+  const fixed = available && !smart ? fixedTarget : undefined;
+  return {
+    fixedTargetC: fixed?.targetC,
+    modePreparation: smart?.target ?? fixed,
+    preparationFloorC: smart?.kind === 'claimed' ? smart.target.targetC : undefined,
+  };
+}
+
 function resolveOwnerTemperatureIntent(
   preference: ReturnType<typeof resolveTemperaturePreference>,
   intent: BuildIntent,
@@ -198,8 +213,10 @@ function resolveOwnerTemperatureIntent(
   const storedIntendedC = intent.modeTargets[device.id];
   const modeIntendedC = typeof storedIntendedC === 'number' ? storedIntendedC : device.currentTarget;
   const overrideC = temporaryC ?? manualTemperatureHold?.targetC;
-  const modePreparation = overrideC === undefined ? preparedTarget : undefined;
-  const intendedC = overrideC ?? modePreparation?.targetC ?? modeIntendedC;
+  const { fixedTargetC, modePreparation, preparationFloorC } = resolvePreparationSetpoints(
+    device.modePreparationTemperature, preparedTarget, overrideC,
+  );
+  const intendedC = overrideC ?? fixedTargetC ?? modeIntendedC;
   const desiredC = overrideC === undefined && hasPriceControl
     ? applyPriceShift(intendedC, config, intent.priceLevel, direction)
     : intendedC;
@@ -208,6 +225,7 @@ function resolveOwnerTemperatureIntent(
     desiredC,
     surplusLiftC: overrideC === undefined ? config.surplusLiftC : 0,
     modePreparation,
+    preparationFloorC,
     manualTemperatureHold,
     temporaryTemperatureActive: temporaryC !== null,
   };
@@ -223,10 +241,11 @@ function resolveDeviceSetpoints(
   const direction = reads.getThermalDirection(device.id);
   const target = getPrimaryTargetCapability(device.targets);
   const {
-    intendedC, desiredC, surplusLiftC, modePreparation, manualTemperatureHold, temporaryTemperatureActive,
+    intendedC, desiredC, surplusLiftC, modePreparation, preparationFloorC,
+    manualTemperatureHold, temporaryTemperatureActive,
   } = resolveOwnerTemperatureIntent(preference, intent, preparedTarget, direction, target);
   // An active smart task holds the device's setpoint at least at the task's target.
-  const floorC = device.deadlineFloorTargetC;
+  const floorC = preparationFloorC ?? device.deadlineFloorTargetC;
   const withFloor = (setpointC: number): number => (
     typeof floorC === 'number' ? moreDemandingSetpoint(direction, setpointC, floorC) : setpointC
   );
@@ -238,11 +257,12 @@ function resolveDeviceSetpoints(
     target,
     value: withFloor(resolveSurplusRawC(direction, surplusLiftC, intendedC, desiredC)),
   });
-  const targetStepC = resolveTargetStepC(device, intendedC);
+  const activeIntendedC = preparationFloorC === undefined ? intendedC : withFloor(intendedC);
+  const targetStepC = resolveTargetStepC(device, activeIntendedC);
   // Half a step: keeps float quantization from reading an equal command as short.
   const toleranceC = targetStepC / 2;
   const asksLessThanIntended = (setpointC: number): boolean => (
-    demandShortfallC(direction, setpointC, intendedC) > toleranceC
+    demandShortfallC(direction, setpointC, activeIntendedC) > toleranceC
   );
   const configured = reads.getShedBehavior(device.id);
   const resolveSetpointShed = (limitC: number): ResolvedShedBehavior => ({
@@ -255,7 +275,7 @@ function resolveDeviceSetpoints(
     ? resolveSetpointShed(normalizeTargetCapabilityValue({ target, value: configured.temperature }))
     : configured;
   return {
-    intendedC,
+    intendedC: activeIntendedC,
     ...(modePreparation ? { modePreparation } : {}),
     ...(manualTemperatureHold ? { manualTemperatureHold } : {}),
     desiredC,

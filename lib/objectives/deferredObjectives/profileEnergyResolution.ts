@@ -305,6 +305,24 @@ const resolveDirectionProfile = (
   return undefined;
 };
 
+/** Freeze one learned heating curve while comparing multiple cumulative targets. */
+export const resolveLearnedHeatingEnergy = (
+  powerTracker: PowerTrackerState,
+  subject: ObjectiveProfileSubject,
+  temperatureC: number,
+): ((targetC: number) => Pick<Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>,
+  'energyNeededKWh' | 'energyExpectedKWh'>) | null => {
+  const rate = selectLearnedRate(powerTracker, subject, 'increasing');
+  if (!rate) return null;
+  return (targetC) => {
+    const remainingUnits = targetC - temperatureC;
+    if (remainingUnits <= 0) return { energyNeededKWh: 0, energyExpectedKWh: 0 };
+    return buildLearnedResolution(
+      rate.directionProfile, rate.kwhPerUnit, remainingUnits, temperatureC, 'increasing', BUFFER_K_SOFT,
+    );
+  };
+};
+
 const buildLearnedResolution = (
   profile: Pick<DeviceObjectiveProfile, 'bands'> | undefined,
   kWhPerUnit: ObjectiveProfileStat,

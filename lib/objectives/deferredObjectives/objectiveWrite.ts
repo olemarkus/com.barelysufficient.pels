@@ -8,14 +8,22 @@ import {
   isUserObjective,
   objectiveAbsenceIsTrustworthy,
   readObjectiveForDevice,
+  readObjectiveForDeviceState,
   writeObjectiveForDevice,
+  type ObjectiveForDeviceRead,
   type ObjectiveSettingsStore,
 } from './objectiveStore';
-import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import { isSmartTaskOpen } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
-import { getDebugEmitter } from '../../logging/logger';
+import type {
+  DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
+} from '../../../packages/contracts/src/deferredObjectiveSettings';
+import {
+  isSmartTaskOpen, normalizeDeferredObjectiveSettingsEntry,
+} from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
+import { getDebugEmitter, getLogger } from '../../logging/logger';
 import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTaskHomeScope';
 import type { CurrentTaskEvaluationReader } from './currentTaskEvaluation';
+import { normalizeError } from '../../utils/errorUtils';
+import { sameJson } from '../../store/jsonRowTable';
 
 // ─── Device-scoped operations (per-device-key storage) ───────────────────────
 //
@@ -66,6 +74,9 @@ export type DeferredObjectiveDeviceWriteDeps = {
   // Clearing is deliberately NOT gated — a user must always be able to clear a
   // task whose device was later moved to a sub-home.
   resolveDeviceHomeScope?: (deviceId: string) => SmartTaskHomeScope;
+  recordPreparationTakeover?: (
+    deviceId: string, nowMs: number, previousEntry: DeferredObjectiveSettingsEntry | undefined,
+  ) => DeferredObjectiveRescuePermissions | undefined;
 };
 
 /** Capture against the old settings before a write can replace its obligation. */
@@ -79,6 +90,18 @@ const readPreviousEvaluation = (
 };
 
 const emitObjectiveDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
+const logger = getLogger('deferred_objectives');
+
+const recordPreparationTakeover = (
+  deps: DeferredObjectiveDeviceWriteDeps, deviceId: string, previousEntry: DeferredObjectiveSettingsEntry | undefined,
+): DeferredObjectiveRescuePermissions | undefined => {
+  try {
+    return deps.recordPreparationTakeover?.(deviceId, deps.nowMs, previousEntry);
+  } catch (error) {
+    logger.error({ event: 'mode_preparation_takeover_record_failed', deviceId, err: normalizeError(error) });
+    return undefined;
+  }
+};
 
 // Emit a topic-gated debug breadcrumb for a refused write and return the
 // outcome. A refusal is a self-healing transient (the guards leave persisted
@@ -198,13 +221,16 @@ function writeObjective(
   }
   // Preserve a standing rescue permission unless the caller is authoritative
   // about rescue or the new entry already sets its own.
+  const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
+  const displacedRescue = entry.preparation === undefined
+    ? recordPreparationTakeover(deps, deviceId, prevEntry) : undefined;
+  const savedRescue = prevEntry?.rescue ?? displacedRescue;
   const nextEntry: DeferredObjectiveSettingsEntry = rescuePolicy === 'preserve'
     && entry.rescue === undefined
-    && prevEntry?.rescue !== undefined
-    ? { ...entry, rescue: prevEntry.rescue }
+    && savedRescue !== undefined
+    ? { ...entry, rescue: savedRescue }
     : entry;
 
-  const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
   writeObjectiveForDevice(deps.store, deviceId, nextEntry);
   notifyAndFlush(deps, { deviceId, deviceName, prevEntry, nextEntry, nowMs: deps.nowMs, previousEvaluation });
   return { persisted: true };
@@ -232,4 +258,52 @@ export const clearObjectiveForDevice = (
   notifyAndFlush(deps, {
     deviceId, deviceName, prevEntry, nextEntry: undefined, nowMs: deps.nowMs, previousEvaluation,
   });
+};
+
+export const clearUserObjectiveForDevice = (
+  deps: DeferredObjectiveDeviceWriteDeps,
+  params: Parameters<typeof clearObjectiveForDevice>[1],
+): void => {
+  const slot = readObjectiveForDeviceState(deps.store, params.deviceId);
+  if (slot.state === 'unavailable') throw new Error('The Smart task could not be read. Try again.');
+  if (slot.state === 'present' && isUserObjective(slot.entry)) clearObjectiveForDevice(deps, params);
+};
+
+/** A planned transition is conditional on the same trusted slot it was computed from. */
+type PreparationObjectiveChange = {
+  deviceId: string;
+  deviceName: string | null;
+  expected: Exclude<ObjectiveForDeviceRead, { state: 'unavailable' }>;
+  nextEntry: DeferredObjectiveSettingsEntry | undefined;
+};
+
+const allowsPreparationTransition = (
+  deps: DeferredObjectiveDeviceWriteDeps,
+  deviceId: string,
+  previous: DeferredObjectiveSettingsEntry | undefined,
+  next: DeferredObjectiveSettingsEntry | undefined,
+): boolean => {
+  if (next?.preparation === undefined) return previous?.preparation !== undefined && next?.enabled !== true;
+  if (isUserObjective(previous) && isSmartTaskOpen(previous, deps.nowMs)) return false;
+  return refuseForHomeScope(deps, deviceId) === null;
+};
+
+export const reconcilePreparationObjective = (
+  deps: DeferredObjectiveDeviceWriteDeps,
+  { deviceId, deviceName, expected, nextEntry }: PreparationObjectiveChange,
+): 'written' | 'unchanged' | 'refused' => {
+  const current = readObjectiveForDeviceState(deps.store, deviceId);
+  if (current.state === 'unavailable' || !sameJson(current, expected)) return 'refused';
+  const prevEntry = current.state === 'present' ? current.entry : undefined;
+  const normalized = normalizeDeferredObjectiveSettingsEntry(nextEntry) ?? undefined;
+  if (nextEntry !== undefined && normalized === undefined) return 'refused';
+  if (sameJson(prevEntry, normalized)) return 'unchanged';
+  if (!allowsPreparationTransition(deps, deviceId, prevEntry, normalized)) return 'refused';
+  const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
+  if (normalized === undefined) clearObjectiveKey(deps.store, deviceId);
+  else writeObjectiveForDevice(deps.store, deviceId, normalized);
+  notifyAndFlush(deps, {
+    deviceId, deviceName, prevEntry, nextEntry: normalized, nowMs: deps.nowMs, previousEvaluation,
+  });
+  return 'written';
 };

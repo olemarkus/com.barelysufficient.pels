@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ModePreparationRead } from '../../lib/ports/modePreparation';
+import type { ModePreparationChainLink, ModePreparationRead } from '../../lib/ports/modePreparation';
 import { ModePreparationResolver } from '../../lib/thermostat/modePreparation';
 import { resolveModePreparationLeadMs } from '../../lib/objectives/deferredObjectives/modePreparationLead';
 import type {
@@ -7,6 +7,7 @@ import type {
 } from '../../packages/planner-types/src/planInputDevice';
 import { partialDouble } from '../helpers/partialDouble';
 import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { PriceLevel } from '../../lib/price/priceLevels';
 
 const HOUR_MS = 3_600_000;
 const occurrence = { scheduleId: 'morning', mode: 'Home', at: '08:00', atMs: 8 * HOUR_MS };
@@ -32,23 +33,26 @@ const targets = {
   Home: { slow: 21, fast: 21, cooler: 20, lower: 17 },
 };
 
-const fixture = () => {
+const fixture = (modeTargets: Readonly<Record<string, Readonly<Record<string, number>>>> = targets, links?: readonly ModePreparationChainLink[]) => {
   let now = 0;
   let mode = 'Night';
   const tasks = new Set<string>();
   const failedTaskReads = new Set<string>();
   const overrides = new Set<string>();
   const external = new Set<string>();
+  const smartPreparation = new Set<string>();
   let leadScale = 1;
   let read: ModePreparationRead = occurrence;
   let previewDevices: PlanInputDevice[] = [];
   const preparation = new ModePreparationResolver({
     occurrence: () => read,
+    ...(links ? { readChain: () => links } : {}),
     readDevice: (id) => previewDevices.find((device) => device.id === id),
     readPreviewDevices: () => previewDevices,
+    usesFixedStart: (device) => !smartPreparation.has(device.id),
     nowMs: () => now,
     currentMode: () => mode,
-    modeTargets: () => targets,
+    modeTargets: () => modeTargets,
     thermalDirection: (id) => id === 'cooler' ? 'cooling' : 'heating',
     canSetTemperature: (id) => !external.has(id),
     temporaryTemperatureC: (id) => overrides.has(id) ? 19 : null,
@@ -61,11 +65,11 @@ const fixture = () => {
   });
   const setpoints = fixtureTemperatureSetpoints({
     getOperatingMode: () => mode,
-    getModeDeviceTargets: () => targets,
+    getModeDeviceTargets: () => modeTargets,
     getPreparedModeTargets: preparation.getPreparedModeTargets,
     getTemporaryTemperatureC: (id) => overrides.has(id) ? 19 : null,
   });
-  return { preparation, setpoints, tasks, failedTaskReads, overrides, external,
+  return { preparation, setpoints, tasks, failedTaskReads, overrides, external, smartPreparation,
     setPreviewDevices: (devices: PlanInputDevice[]) => { previewDevices = devices; },
     setOccurrence: (next: ModePreparationRead) => { read = next; },
     refineLead: (scale: number) => { leadScale = scale; },
@@ -75,6 +79,65 @@ const fixture = () => {
 };
 
 describe('scheduled mode preparation', () => {
+  it('raises only the claimed setpoint, with ordinary price behavior and manual holds outside that claim', () => {
+    const target = { targetC: 21, at: '08:00', mode: 'Home' };
+    const base = heater('slow', 17);
+    const claimed: MeteredHeater = { ...base, modePreparationTemperature: { kind: 'claimed', target } };
+    const atRisk: MeteredHeater = {
+      ...base, modePreparationTemperature: { kind: 'unclaimed_at_risk', target: { ...target, atRisk: true } },
+    };
+    const reads = {
+      getOperatingMode: () => 'Night',
+      getModeDeviceTargets: () => targets,
+      getPriceOptimizationEnabled: () => true,
+      getCurrentHourPriceLevel: () => PriceLevel.EXPENSIVE,
+      getPriceOptimizationSettings: () => ({
+        slow: { enabled: true, cheapDelta: 0, expensiveDelta: -1, surplusWilling: false, surplusDelta: 0 },
+      }),
+    };
+    const setpoints = fixtureTemperatureSetpoints(reads);
+    expect(setpoints([claimed]).get('slow')).toMatchObject({ keepC: 21, modePreparation: target });
+    expect(setpoints([atRisk]).get('slow')).toMatchObject({ keepC: 16, modePreparation: { atRisk: true } });
+    const manual = fixtureTemperatureSetpoints({
+      ...reads,
+      beginManualTemperaturePlan: () => () => ({
+        targetC: 19, releasesOnPriceLevelChange: true, releasesOnSmartTask: true,
+      }),
+    })([claimed]).get('slow');
+    expect(manual).toMatchObject({ keepC: 19 });
+    expect(manual?.modePreparation).toBeUndefined();
+  });
+
+  it('leaves a device routed to Smart preparation out of fixed-start targets, preview, and readiness', () => {
+    const f = fixture();
+    const reading = heater('slow', 21);
+    f.setRemaining(1);
+    f.setPreviewDevices([reading]);
+    f.smartPreparation.add('slow');
+    expect(f.setpoints([reading]).get('slow')?.keepC).toBe(17);
+    expect(f.preparation.preview(occurrence)).toEqual([]);
+    expect(f.preparation.readiness([reading], occurrence)).toEqual({ ready: 0, total: 0 });
+  });
+
+  it('starts a later fixed leg before a flat mode change and checks readiness against the original milestone', () => {
+    const office = { scheduleId: 'office', mode: 'Office', at: '09:30', atMs: 9.5 * HOUR_MS };
+    const f = fixture({
+      Night: { slow: 19, fast: 17 },
+      Home: { slow: 21, fast: 17 },
+      Office: { slow: 23, fast: 21 },
+    }, [
+      { ...occurrence, occurrenceKey: '2026-05-11|08:00', prepare: true },
+      { ...office, occurrenceKey: '2026-05-11|09:30', prepare: true },
+    ]);
+    f.setRemaining(0.25);
+    const { currentDrawKw: _slowDraw, ...slow } = heater('slow', 21);
+    const { currentDrawKw: _fastDraw, ...fast } = heater('fast', 17);
+    const readings = [slow, fast];
+    expect(f.setpoints(readings).get('slow')).toMatchObject({ keepC: 23, modePreparation: { mode: 'Home' } });
+    expect(f.setpoints(readings).get('fast')).toMatchObject({ keepC: 21, modePreparation: { mode: 'Office' } });
+    expect(f.preparation.readiness(readings, occurrence)).toEqual({ ready: 1, total: 1 });
+  });
+
   it('starts each heater on its own lead and keeps the destination target as rooms warm', () => {
     const f = fixture();
     const devices = [heater('slow', 17), heater('fast', 17), heater('cooler', 24), heater('lower', 21)];

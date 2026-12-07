@@ -29,7 +29,7 @@ import type {
   DeferredObjectiveStep,
 } from './types';
 
-const ENERGY_EPSILON_KWH = 0.001;
+export const ENERGY_EPSILON_KWH = 0.001;
 type NonEmptyObjectiveSteps = [DeferredObjectiveStep, ...DeferredObjectiveStep[]];
 
 // Top rung of a non-empty ladder. The tuple guarantees the head exists but not
@@ -41,8 +41,8 @@ const topObjectiveStep = (steps: NonEmptyObjectiveSteps): DeferredObjectiveStep 
 
 // The rungs live admission can let run under the house's power limits. Only an
 // instantaneous ceiling (the grid import target) removes rungs; order is kept.
-const admitUnderPowerLimit = (
-  steps: NonEmptyObjectiveSteps,
+export const admitUnderPowerLimit = (
+  steps: DeferredObjectiveStep[],
   powerLimit: DeferredObjectivePowerLimit,
 ): DeferredObjectiveStep[] => {
   if (powerLimit.kind === 'unlimited' || powerLimit.admissionCeilingKw === null) return steps;

@@ -15,7 +15,7 @@ import {
   isSmartTaskDeviceInMainHome,
 } from './smartTaskHomeScope';
 import {
-  clearObjectiveForDevice,
+  clearUserObjectiveForDevice,
   readSmartTaskInProgress,
 } from '../../lib/objectives/deferredObjectives';
 import { createSmartTaskCommandPort } from '../appSmartTaskCommands';
@@ -31,6 +31,7 @@ export function registerAppFlowCards(
   getCurrentOperatingMode: () => string,
   listDeviceTargetModes: FlowCardDeps['listDeviceTargetModes'],
   setDeviceModeTarget: FlowCardDeps['setDeviceModeTarget'],
+  recordTakeover?: Parameters<typeof createSmartTaskCommandPort>[1],
 ): void {
   registerFlowCards({
     homey: requireFlowHomey(ctx),
@@ -83,8 +84,8 @@ export function registerAppFlowCards(
     setExpectedOverride: (deviceId, kw) => ctx.flowBacked.setExpectedOverride(deviceId, kw),
     storeFlowPriceData: (kind, raw) => requirePriceCoordinator(ctx).storeFlowPriceData(kind, raw),
     // Flow and scheduled commands share the hardened per-device write and its recorder notifications.
-    ...createSmartTaskCommandPort(ctx),
-    clearDeferredObjectiveForDevice: (params) => clearObjectiveForDevice(
+    ...createSmartTaskCommandPort(ctx, recordTakeover),
+    clearDeferredObjectiveForDevice: (params) => clearUserObjectiveForDevice(
       buildDeferredObjectiveDeviceWriteDeps(ctx, ctx.getNow().getTime()),
       params,
     ),

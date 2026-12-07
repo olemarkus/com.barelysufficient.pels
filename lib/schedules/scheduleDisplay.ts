@@ -1,9 +1,48 @@
-import { scheduleInstant } from './scheduleTime';
-import type { ModePreparationPlan, ModePreparationPlanDevice, Schedule } from '../../packages/contracts/src/schedules';
-import type { ModePreparationOccurrence } from '../ports/modePreparation';
+import { nextScheduleOccurrence, scheduleInstant } from './scheduleTime';
+import type {
+  ModePreparationPlan, ModePreparationPlanDevice, Schedule, ScheduleEntry,
+} from '../../packages/contracts/src/schedules';
+import type { SettingsUiSmartTaskDevicesResponse } from '../../packages/contracts/src/smartTaskEdit';
+import { scheduleConflictOnDate, scheduleEligibilityReason } from '../../packages/shared-domain/src/settings/schedules';
+import type { ModePreparationOccurrence, ModePreparationReadiness } from '../ports/modePreparation';
+import type { ScheduleReceiptStore } from './scheduleReceipts';
 import {
-  isModeSchedule, toModePreparationOccurrence, type ScheduledModeOccurrence,
+  isModeSchedule, resolveScheduleModes, toModePreparationOccurrence, type ScheduledModeOccurrence,
 } from './modePreparationOccurrences';
+
+/** The accepted catalog generation for a complete settings projection. */
+export type ScheduleCatalog = { modes: string[]; taskDevices: SettingsUiSmartTaskDevicesResponse };
+
+type ScheduleDisplayReads = {
+  clock: { getTimezone(): string };
+  receipts: Pick<ScheduleReceiptStore, 'read'>;
+  getNowMs(): number;
+  resolveModeName(mode: string): string;
+};
+
+const PAUSED_REASONS: Record<Schedule['action']['type'], string> = {
+  mode: 'Scheduled mode changes are off',
+  task: 'Scheduled Smart tasks for this device are off',
+  override: 'Scheduled overrides for this device are off',
+};
+
+const modeReferences = (
+  schedule: Schedule, modes: readonly string[], resolveName: (mode: string) => string,
+): ScheduleEntry['modeReferences'] => {
+  const conditions = schedule.condition.type === 'any' ? [] : schedule.condition.modes;
+  const names = isModeSchedule(schedule) ? [...conditions, schedule.action.mode] : conditions;
+  return [...new Set(names)].flatMap((stored) => {
+    const resolved = resolveName(stored);
+    return stored !== resolved && modes.includes(resolved) ? [{ stored, resolved }] : [];
+  });
+};
+
+const catalogEligibility = (schedule: Schedule, catalog: ScheduleCatalog): string => {
+  if (isModeSchedule(schedule)) return scheduleEligibilityReason(schedule, catalog.modes, []);
+  return catalog.taskDevices.state === 'ready'
+    ? scheduleEligibilityReason(schedule, catalog.modes, catalog.taskDevices.devices)
+    : 'Device details are temporarily unavailable. Try again.';
+};
 
 // Results stored by earlier versions read "Skipped: …" and "Could not run: …", and the
 // two successes had no full stop. A row reads them in today's wording, so its
@@ -30,6 +69,35 @@ export const occurrenceLabel = (localOccurrence: string, timeZone: string): stri
   const [date, at] = localOccurrence.split('|');
   const atMs = date && at ? scheduleInstant(date, at, timeZone) : undefined;
   return atMs === undefined ? '' : formatScheduleTime(atMs, timeZone);
+};
+
+export const projectScheduleEntry = (
+  schedule: Schedule,
+  catalog: ScheduleCatalog,
+  schedules: Iterable<Schedule>,
+  groupPaused: boolean,
+  port: ScheduleDisplayReads,
+): ScheduleEntry => {
+  const now = port.getNowMs();
+  const timeZone = port.clock.getTimezone();
+  const receipt = port.receipts.read(schedule.id);
+  const resolveName = (mode: string): string => port.resolveModeName(mode);
+  const base = {
+    schedule: structuredClone(schedule), modeReferences: modeReferences(schedule, catalog.modes, resolveName),
+    nextAtMs: null, nextLabel: '', lastResult: receipt ? currentResultWording(receipt.lastResult) : '',
+    lastLabel: receipt ? occurrenceLabel(receipt.localOccurrence, timeZone) : '',
+  };
+  if (!schedule.enabled) return { ...base, state: 'off', reason: 'No future triggers' };
+  const next = nextScheduleOccurrence(schedule, now, timeZone, receipt?.localOccurrence);
+  const invalid = catalogEligibility(resolveScheduleModes(schedule, resolveName), catalog);
+  const conflict = next !== undefined && scheduleConflictOnDate(schedule, [...schedules], next.key.slice(0, 10));
+  if (invalid || conflict) {
+    const reason = invalid || 'Another enabled schedule has the same time and target.';
+    return { ...base, state: 'invalid', reason };
+  }
+  if (!next) return { ...base, state: 'finished', reason: 'No future triggers' };
+  if (groupPaused) return { ...base, state: 'paused', reason: PAUSED_REASONS[schedule.action.type] };
+  return { ...base, state: 'on', reason: '', nextAtMs: next.atMs, nextLabel: formatScheduleTime(next.atMs, timeZone) };
 };
 
 export const projectModePreparation = (
@@ -70,4 +138,15 @@ export const preparationPreviewAvailability = (
     return { state: 'waiting', reason: 'Turn on a mode schedule that has devices ready to see its plan.' };
   }
   return running ? undefined : preparationPreviewUnavailable;
+};
+
+export const formatModePreparationReadiness = (
+  fixedStart: ModePreparationReadiness,
+  smartTasks: ModePreparationReadiness,
+): string => {
+  const total = fixedStart.total + smartTasks.total;
+  const ready = fixedStart.ready + smartTasks.ready;
+  if (total === 0) return '';
+  if (total === 1) return ready ? 'The device was ready.' : 'The device was below its target.';
+  return `${ready} of ${total} devices were ready.`;
 };

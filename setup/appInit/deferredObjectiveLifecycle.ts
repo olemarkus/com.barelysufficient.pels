@@ -6,7 +6,7 @@ import {
   resolveSmartTaskHomeScope,
 } from './smartTaskHomeScope';
 import {
-  DeferredObjectiveLifecycleEmitter,
+  DeferredObjectiveLifecycleEmitter, type DeferredObjectiveLifecycleEmitterDeps,
 } from '../../lib/objectives/deferredObjectives/lifecycleEmitter';
 import {
   createTrustedDeferredObjectiveSettingsReader,
@@ -187,10 +187,12 @@ export const handleDeferredDeadlineReached = (
 export function createDeferredObjectiveLifecycleEmitter(
   ctx: AppContext,
   taskEvaluationSource: TaskEvaluationSource,
+  reconcileModePreparation?: DeferredObjectiveLifecycleEmitterDeps['reconcileModePreparation'],
 ): DeferredObjectiveLifecycleEmitter {
   const readTrustedObjectiveSettings = createTrustedDeferredObjectiveSettingsReader(ctx.homey.settings);
   return new DeferredObjectiveLifecycleEmitter({
     source: taskEvaluationSource,
+    reconcileModePreparation,
     getDeferredObjectiveSettings: readTrustedObjectiveSettings,
     getDevices: () => requirePlanService(ctx).getPlanDevices(),
     getDailyBudgetSnapshot: () => ctx.dailyBudgetService?.getSnapshot() ?? null,
@@ -215,8 +217,6 @@ export function createDeferredObjectiveLifecycleEmitter(
       recorder.flushIfDirty();
     },
     energyDelivery: requireDeferredObjectiveEnergyDelivery(ctx),
-    getDeliveryEvidence: (deviceId, deadlineAtMs) => (
-      requireDeferredObjectivePlanHistoryRecorder(ctx).getDeliveryEvidence(deviceId, deadlineAtMs)
-    ),
+    getDeliveryEvidence: (...args) => requireDeferredObjectivePlanHistoryRecorder(ctx).getDeliveryEvidence(...args),
   });
 }

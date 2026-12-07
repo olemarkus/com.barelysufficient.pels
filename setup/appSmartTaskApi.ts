@@ -11,7 +11,11 @@ export type SmartTaskWriteResult = WidgetObjectiveWriteResult;
 export type AppSmartTaskApi = SmartTaskRequests<PlanInputSnapshotDevice>;
 
 /** Bind live owner reads; the objectives service owns preview and write decisions. */
-export const createAppSmartTaskApi = (ctx: AppContext, evaluation: TaskEvaluationSource): AppSmartTaskApi => (
+export const createAppSmartTaskApi = (
+  ctx: AppContext,
+  evaluation: TaskEvaluationSource,
+  recordTakeover?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
+): AppSmartTaskApi => (
   new SmartTaskRequests<PlanInputSnapshotDevice>({
     findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
       .find((entry) => entry.id === deviceId),
@@ -22,7 +26,7 @@ export const createAppSmartTaskApi = (ctx: AppContext, evaluation: TaskEvaluatio
     getNow: () => ctx.getNow(),
     getActivePlanRecorder: () => ctx.deferredObjectiveActivePlanRecorder,
     getPlanHistoryRecorder: () => ctx.deferredObjectivePlanHistoryRecorder,
-    openWrite: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs),
+    openWrite: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs, recordTakeover),
     getDeviceConfiguration: () => ctx.deviceConfiguration,
     status: ctx.deferredObjectiveStatusBus,
     hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,

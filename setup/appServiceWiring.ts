@@ -1,4 +1,6 @@
-import { createObservedTemperatureModeUpdates } from './appInit/createObservedTemperatureModeUpdates';
+import {
+  bindMainObservedTemperatureModeUpdates, bindPreparationTakeover, type createObservedTemperatureModeUpdates,
+} from './appInit/createObservedTemperatureModeUpdates';
 import type { bindTemperatureSetpoints } from './appInit/temperatureSetpointsSeam';
 import type { ControlContestRecording } from '../lib/ports/controlContest';
 import type { TeardownRegistry } from '../lib/utils/teardownRegistry';
@@ -176,7 +178,7 @@ export class AppServiceWiring {
 
   constructor(private readonly deps: AppServiceWiringDeps) {
     const { ctx } = deps;
-    this.taskEvaluationSource = buildTaskEvaluationSource(ctx, deps.getPrioritiesForDevices);
+    this.taskEvaluationSource = buildTaskEvaluationSource(ctx, deps.getPrioritiesForDevices, deps.handles);
     this.mainHomeScope = buildMainHomeScope(
       deps.ctx, this.taskEvaluationSource, deps.getPrioritiesForDevices, deps.getHomeOperatingMode,
       deps.getModeDeviceTargets, deps.shutdown,
@@ -201,14 +203,12 @@ export class AppServiceWiring {
   }
 
   createObservedTemperatureModeUpdates() {
-    return createObservedTemperatureModeUpdates(
-      this.deps.ctx,
-      this.deps.resolveOperatingModeForDevice,
-      () => this.deps.handles.homeRuntimeRegistry?.getLiveBundles() ?? [],
-      (deviceId) => this.isDeviceLimitedInOwningHome(deviceId),
-      this.deps.readPreparedTemperatureC,
+    return bindMainObservedTemperatureModeUpdates(
+      this.deps, this.mainHomeScope, (id) => this.isDeviceLimitedInOwningHome(id),
     );
   }
+
+  readonly recordPreparationTakeover = bindPreparationTakeover(() => this.deps.handles);
 
   /** `reports`: the app's problem-report service, which also sends the reports the owner turned on. */
   async runInit(reports: Pick<SupportReportService, 'sendDaily' | 'sendOnEvent'>): Promise<void> {

@@ -66,6 +66,7 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
   // of the main planning lane, and keeps an excluded task out of the
   // priority-allocation roster so it cannot shrink the runnable tasks' shares.
   source: TaskEvaluationSource;
+  reconcileModePreparation?: (nowMs: number) => boolean;
   getDeferredObjectiveSettings: () => DeferredObjectiveRoster | undefined;
   /** Live device inputs (the same source the plan loop reads via getPlanDevices). */
   getDevices: () => ObjectiveDeviceSource[];
@@ -129,8 +130,9 @@ export class DeferredObjectiveLifecycleEmitter {
 
   /** Evaluate the lifecycle at `nowMs` and emit/observe its facts. Pure side-effects. */
   tick(nowMs: number): boolean {
+    const preparationChanged = this.deps.reconcileModePreparation?.(nowMs) ?? false;
     const settings = this.deps.getDeferredObjectiveSettings();
-    if (!settings) return false;
+    if (!settings) return preparationChanged;
 
     // The snapshot reads the active-plan recorder ONCE per tick; its
     // `activePlans` serves the diagnostics build and the plan-history observe.
@@ -141,7 +143,7 @@ export class DeferredObjectiveLifecycleEmitter {
     // SDK call).
     const { source } = this.deps;
     const operating = source.getOperatingMode?.();
-    if (operating === null) return false;
+    if (operating === null) return preparationChanged;
     const lane = { kind: 'scheduled' as const, turns: this.planningTurns };
     const snapshot = buildTaskEvaluationSnapshot(
       source, nowMs, this.deps.getDevices(), settings,
@@ -190,6 +192,6 @@ export class DeferredObjectiveLifecycleEmitter {
       nowMs,
       this.deps.deferredObjectiveHoursRemainingBus,
     );
-    return diagnostics.length > 0;
+    return diagnostics.length > 0 || preparationChanged;
   }
 }

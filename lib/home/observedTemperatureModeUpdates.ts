@@ -288,7 +288,7 @@ export class ObservedTemperatureModeUpdates {
     }
     const mode = read.modes[deviceId];
     if (mode !== 'update_mode' && mode !== 'hold_until_change') return;
-    const skipped = this.skipReason(deviceId);
+    const skipped = this.skipReason(deviceId, mode);
     if (skipped !== null) {
       logger.info({ event: skipped, policy: mode, ...adjustment });
       return;
@@ -324,12 +324,12 @@ export class ObservedTemperatureModeUpdates {
   }
 
   /** Active control takes precedence over adopting a manual change. */
-  private skipReason(deviceId: string): string | null {
+  private skipReason(deviceId: string, mode: 'update_mode' | 'hold_until_change'): string | null {
     if (this.isLimited(deviceId)) return 'observed_temperature_mode_update_skipped_while_limited';
     if (this.readTemporaryTemperatureC(deviceId) !== null) {
       return 'observed_temperature_mode_update_skipped_while_overridden';
     }
-    if (this.readPreparedTemperatureC(deviceId) !== null) {
+    if (mode === 'update_mode' && this.readPreparedTemperatureC(deviceId) !== null) {
       return 'observed_temperature_mode_update_skipped_while_preparing_mode';
     }
     return null;

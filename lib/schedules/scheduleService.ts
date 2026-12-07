@@ -2,13 +2,11 @@ import type {
   ModePreparationPlan, ModePreparationPlanDevice,
   Schedule, ScheduleCommand, ScheduleControls, ScheduleEntry, SchedulesSnapshot,
 } from '../../packages/contracts/src/schedules';
-import type {
-  SettingsUiSmartTaskDevicesResponse, SmartTaskCandidateDevice,
-} from '../../packages/contracts/src/smartTaskEdit';
+import type { SmartTaskCandidateDevice } from '../../packages/contracts/src/smartTaskEdit';
 import {
   MAX_SCHEDULES, SCHEDULE_ELIGIBILITY_REASONS, forScheduleAction, isScheduleDeletion, isScheduleId, parseSchedule,
   parseScheduleCommand, scheduleActionDeviceId, scheduleConflict, scheduleConflictOnDate, scheduleEligibilityIssue,
-  scheduleEligibilityReason, type ScheduleEligibilityIssue,
+  type ScheduleEligibilityIssue,
 } from '../../packages/shared-domain/src/settings/schedules';
 import { getDateKeyInTimeZone, shiftDateKey } from '../../packages/shared-domain/src/utils/dateUtils';
 import type { SettingsPort } from '../ports/homeyRuntime';
@@ -16,19 +14,20 @@ import { getLogger } from '../logging/logger';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import {
-  currentResultWording, formatScheduleTime, occurrenceLabel, preparationPreviewAvailability,
-  preparationPreviewUnavailable, projectModePreparation,
+  preparationPreviewAvailability, preparationPreviewUnavailable, projectModePreparation, projectScheduleEntry,
+  type ScheduleCatalog,
 } from './scheduleDisplay';
 import { ScheduleSkip } from './scheduleSkip';
 import type { ScheduleReceipt, ScheduleReceiptStore } from './scheduleReceipts';
 import { dueScheduleOccurrence, nextScheduleOccurrence, scheduleInstant } from './scheduleTime';
 import {
-  MAX_MODE_PREPARATION_LEAD_MS, type ModePreparationChainRead,
-  type ModePreparationOccurrence, type ModePreparationRead,
+  MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink,
+  type ModePreparationChainRead, type ModePreparationOccurrence, type ModePreparationOccurrenceState,
+  type ModePreparationRead,
 } from '../ports/modePreparation';
 import {
   buildModePreparationChain, firstMatchingModeOccurrence, isModeSchedule, matchesMode,
-  orderedModeOccurrences, resolveModeCondition, toModePreparationOccurrence,
+  orderedModeOccurrences, resolveScheduleModes, toModePreparationOccurrence,
   type ModeSchedule, type ScheduledModeOccurrence,
 } from './modePreparationOccurrences';
 
@@ -46,17 +45,9 @@ const ELIGIBILITY_SKIP_RESULTS: Record<ScheduleEligibilityIssue, string> = {
   target_out_of_range: 'Skipped because the target was outside the device’s range.',
 };
 
-const PAUSED_REASONS: Record<Schedule['action']['type'], string> = {
-  mode: 'Scheduled mode changes are off',
-  task: 'Scheduled Smart tasks for this device are off',
-  override: 'Scheduled overrides for this device are off',
-};
 const SUCCESS_RESULTS: Record<Schedule['action']['type'], string> = {
   mode: 'Mode changed.', task: 'Smart task created.', override: 'Override started.',
 };
-
-/** One catalog generation for a complete settings projection. */
-type ScheduleCatalog = { modes: string[]; taskDevices: SettingsUiSmartTaskDevicesResponse };
 
 /** Complete runtime collaborators; the owner resolves every SDK/config read before execution. */
 export type ScheduleRuntimePort = {
@@ -91,6 +82,8 @@ export class ScheduleService {
   private controls: ScheduleControls = { modeChangesEnabled: true, disabledTaskDeviceIds: [] };
   private readonly armedAt = new Map<string, number>();
   private readonly preparationReceipts = new Map<string, string>();
+  private executingModeOccurrence?: { scheduleId: string; occurrenceKey: string };
+  private configurationTrusted = false;
   private lastCheckAt = 0;
   private latestTickAt = 0;
   private ticking = false;
@@ -118,6 +111,7 @@ export class ScheduleService {
       logger.error({ event: 'schedule_stop_drain_failed', err: error });
     }
     this.preparationReceipts.clear();
+    this.configurationTrusted = false;
     this.lastCheckAt = 0;
     this.latestTickAt = 0;
   }
@@ -132,7 +126,15 @@ export class ScheduleService {
   private load(): void {
     if (this.loading) return;
     this.loading = true;
-    try { this.loadConfiguration(); } finally { this.loading = false; }
+    try {
+      this.loadConfiguration();
+      this.configurationTrusted = true;
+    } catch (error) {
+      this.configurationTrusted = false;
+      throw error;
+    } finally {
+      this.loading = false;
+    }
   }
 
   private loadConfiguration(): void {
@@ -232,7 +234,11 @@ export class ScheduleService {
   }
 
   private entry(schedule: Schedule, catalog: ScheduleCatalog): ScheduleEntry {
-    try { return this.projectEntry(schedule, catalog); } catch (error) {
+    try {
+      return projectScheduleEntry(
+        schedule, catalog, this.schedules.values(), groupPaused(schedule, this.controls), this.port,
+      );
+    } catch (error) {
       logger.error({ event: 'schedule_entry_unavailable', scheduleId: schedule.id, err: error });
       return {
         schedule: structuredClone(schedule), modeReferences: [],
@@ -240,33 +246,6 @@ export class ScheduleService {
         reason: 'Schedule details are temporarily unavailable. Try again.',
       };
     }
-  }
-
-  private projectEntry(schedule: Schedule, catalog: ScheduleCatalog): ScheduleEntry {
-    const now = this.port.getNowMs();
-    const timeZone = this.port.clock.getTimezone();
-    const receipt = this.port.receipts.read(schedule.id);
-    const base = {
-      schedule: structuredClone(schedule), modeReferences: this.modeReferences(schedule, catalog.modes),
-      nextAtMs: null, nextLabel: '', lastResult: receipt ? currentResultWording(receipt.lastResult) : '',
-      lastLabel: receipt ? occurrenceLabel(receipt.localOccurrence, timeZone) : '',
-    };
-    if (!schedule.enabled) return { ...base, state: 'off', reason: 'No future triggers' };
-    const next = nextScheduleOccurrence(schedule, now, timeZone, receipt?.localOccurrence);
-    const invalid = this.catalogEligibility(this.resolveModes(schedule), catalog);
-    const conflict = next !== undefined
-      && scheduleConflictOnDate(schedule, [...this.schedules.values()], next.key.slice(0, 10));
-    if (invalid || conflict) {
-      const reason = invalid || 'Another enabled schedule has the same time and target.';
-      return { ...base, state: 'invalid', reason };
-    }
-    if (!next) return { ...base, state: 'finished', reason: 'No future triggers' };
-    if (groupPaused(schedule, this.controls)) return {
-      ...base, state: 'paused', reason: PAUSED_REASONS[schedule.action.type],
-    };
-    return {
-      ...base, state: 'on', reason: '', nextAtMs: next.atMs, nextLabel: formatScheduleTime(next.atMs, timeZone),
-    };
   }
 
   write(raw: unknown): void {
@@ -291,26 +270,7 @@ export class ScheduleService {
   }
 
   private resolveModes(schedule: Schedule): Schedule {
-    const condition = resolveModeCondition(schedule.condition, (mode) => this.port.resolveModeName(mode));
-    const action = schedule.action.type === 'mode'
-      ? { ...schedule.action, mode: this.port.resolveModeName(schedule.action.mode) } : schedule.action;
-    return { ...schedule, condition, action };
-  }
-
-  private modeReferences(schedule: Schedule, modes: readonly string[]): ScheduleEntry['modeReferences'] {
-    const names = schedule.condition.type === 'any' ? [] : [...schedule.condition.modes];
-    if (schedule.action.type === 'mode') names.push(schedule.action.mode);
-    return [...new Set(names)].flatMap((stored) => {
-      const resolved = this.port.resolveModeName(stored);
-      return stored !== resolved && modes.includes(resolved) ? [{ stored, resolved }] : [];
-    });
-  }
-
-  private catalogEligibility(schedule: Schedule, catalog: ScheduleCatalog): string {
-    if (schedule.action.type === 'mode') return scheduleEligibilityReason(schedule, catalog.modes, []);
-    return catalog.taskDevices.state === 'ready'
-      ? scheduleEligibilityReason(schedule, catalog.modes, catalog.taskDevices.devices)
-      : 'Device details are temporarily unavailable. Try again.';
+    return resolveScheduleModes(schedule, (mode) => this.port.resolveModeName(mode));
   }
 
   private eligibility(schedule: Schedule): ScheduleEligibilityIssue | null {
@@ -387,10 +347,35 @@ export class ScheduleService {
   }
 
   readModePreparationChain(): ModePreparationChainRead {
-    if (!this.running) return 'unavailable';
+    if (!this.running || !this.configurationTrusted) return 'unavailable';
     return this.readPreparation((actions) => actions.length === 0 ? [] : buildModePreparationChain(
       actions, this.port.currentMode(), (mode) => this.port.resolveModeName(mode),
     )) ?? [];
+  }
+
+  readModePreparationOccurrence(link: ModePreparationChainLink): ModePreparationOccurrenceState {
+    const now = this.port.getNowMs();
+    if (!this.running || !this.configurationTrusted || now < this.latestTickAt) return 'unavailable';
+    try {
+      const executing = this.executingModeOccurrence;
+      if (executing?.scheduleId === link.scheduleId && executing.occurrenceKey === link.occurrenceKey) return 'pending';
+      if (this.readPreparationReceipt(link.scheduleId) >= link.occurrenceKey) return 'settled';
+      const since = Math.max(this.lastCheckAt, this.armedAt.get(link.scheduleId) ?? now, now - SCHEDULE_CATCH_UP_MS);
+      if (link.atMs <= since) return 'lapsed';
+      return this.matchesPreparationLink(link) ? 'pending' : 'lapsed';
+    } catch (error) {
+      logger.error({ event: 'schedule_preparation_occurrence_unavailable', err: error });
+      return 'unavailable';
+    }
+  }
+
+  private matchesPreparationLink(link: ModePreparationChainLink): boolean {
+    const schedule = this.schedules.get(link.scheduleId);
+    if (!this.controls.modeChangesEnabled || !schedule?.enabled || !isModeSchedule(schedule)) return false;
+    if (Boolean(schedule.action.prepare) !== link.prepare) return false;
+    if (this.port.resolveModeName(schedule.action.mode) !== link.mode) return false;
+    const occurrence = nextScheduleOccurrence(schedule, link.atMs - 1, this.port.clock.getTimezone());
+    return occurrence?.key === link.occurrenceKey && occurrence.atMs === link.atMs;
   }
 
   private readPreparationPlan(): ModePreparationPlan {
@@ -482,8 +467,15 @@ export class ScheduleService {
     this.port.receipts.write(schedule.id, consumed);
     this.preparationReceipts.delete(schedule.id);
     if (lastResult) return;
-    const result = await this.execute(schedule, occurrence.atMs, preparation);
-    this.finalize(schedule, consumed, result);
+    if (isModeSchedule(schedule)) {
+      this.executingModeOccurrence = { scheduleId: schedule.id, occurrenceKey: occurrence.key };
+    }
+    try {
+      const result = await this.execute(schedule, occurrence.atMs, preparation);
+      this.finalize(schedule, consumed, result);
+    } finally {
+      this.executingModeOccurrence = undefined;
+    }
   }
 
   private finalize(schedule: Schedule, consumed: ScheduleReceipt, result: string): void {

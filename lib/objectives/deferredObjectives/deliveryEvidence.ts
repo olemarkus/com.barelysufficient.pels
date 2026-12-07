@@ -3,13 +3,16 @@ import type {
   TaskDeliveryControl, TaskDeliveryEvidence, TaskDeliveryInterval,
 } from '../../../packages/contracts/src/taskDelivery';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
+import type { DeferredObjectivePreparationOrigin } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
   DELIVERY_EPSILON_KWH, isTaskDeviceStopped, isUsefulTaskDraw, MAX_CONTIGUOUS_DELIVERY_TICK_MS,
   observeTaskNonDelivery, restoreTaskNonDelivery,
 } from './taskDeliveryState';
 import { isTaskSatisfied } from './taskCompletion';
 
-export type TaskDeliveryReader = (deviceId: string, deadlineAtMs: number) => TaskDeliveryEvidence;
+export type TaskDeliveryReader = (
+  deviceId: string, deadlineAtMs: number, origin?: DeferredObjectivePreparationOrigin,
+) => TaskDeliveryEvidence;
 export const EMPTY_DELIVERY_EVIDENCE = {
   explanation: { kind: 'recorded', primary: { kind: 'clear' }, contributors: [], intervals: [] },
   nonDelivery: { kind: 'none' },
@@ -302,7 +305,7 @@ export const reportTaskDeliveryStatus = (
 ): DeferredObjectiveDiagnostic => {
   if (diagnostic.deadlineAtMs === null || diagnostic.trajectory.kind !== 'resolved') return diagnostic;
   if (diagnostic.trajectory.status === 'satisfied' || diagnostic.trajectory.status === 'invalid') return diagnostic;
-  const evidence = read(diagnostic.deviceId, diagnostic.deadlineAtMs);
+  const evidence = read(diagnostic.deviceId, diagnostic.deadlineAtMs, diagnostic.preparation);
   const cause = resolveDeliveryRiskCause(evidence);
   if (hasAcceptedIdle(evidence.energyIdle) && cause !== 'device_limit' && cause !== 'device_schedule'
     && diagnostic.energyIdleEligible && diagnostic.evaluation.completion.kind === 'unmet') {

@@ -2,6 +2,7 @@ import type { HeldChargeTarget, PlanInputDevice } from '../../../packages/planne
 import type {
   DeferredHoldCause, DeferredReleaseIntent,
 } from '../../../packages/planner-types/src/deferredDecoration';
+import type { ModePreparationTemperaturePosture } from '../../../packages/planner-types/src/temperatureSetpoints';
 import { isTaskSatisfied } from './taskCompletion';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
@@ -12,6 +13,12 @@ export type DeferredAdmissionDecision = (
   | { kind: 'inactive'; budgetExempt: boolean; releaseIntent?: never }
   | { kind: 'waiting'; budgetExempt: false; releaseIntent?: never }
   | { kind: 'hold_charge_target'; hold: HeldChargeTarget; budgetExempt: false; releaseIntent?: never }
+  | {
+    kind: 'mode_preparation';
+    temperature: ModePreparationTemperaturePosture;
+    budgetExempt: false;
+    releaseIntent?: never;
+  }
   | {
       kind: 'planned';
       budgetExempt: boolean;
@@ -450,6 +457,9 @@ export const applyDeferredAdmissionToInput = (
   const transformed = devices.map((heldOrFree) => {
     const decision = decisions.get(heldOrFree.id);
     if (!decision) return heldOrFree;
+    if (decision.kind === 'mode_preparation') {
+      return { ...heldOrFree, modePreparationTemperature: decision.temperature };
+    }
     const liftsHold = liftsExternalOffHold(decision, heldOrFree);
     if (liftsHold) externalOffHoldLiftedDeviceIds.add(heldOrFree.id);
     const device = liftsHold ? withoutExternalOffHold(heldOrFree) : heldOrFree;

@@ -162,6 +162,9 @@ export type TaskEvaluationReaders = {
 // create-task preview all evaluate through it, so they differ only in the
 // per-cycle inputs they hand `buildTaskEvaluationSnapshot`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
+  isCurrentPreparation?: (
+    origin: import('../../../packages/contracts/src/deferredObjectiveSettings').DeferredObjectivePreparationOrigin,
+  ) => boolean;
   getNativeTaskPriceRevision?: () => string;
   getOperatingMode?: () => import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingModeState | null;
   /** The phase owner's future permission, independent of its currently observed physical ladder. */
@@ -190,14 +193,21 @@ export type TaskEvaluationLane =
   | { kind: 'live' }
   | { kind: 'serving' }
   | { kind: 'scheduled'; turns: TaskPlanningTurns }
-  | { kind: 'preview'; candidateDeviceId: string };
+  | { kind: 'preview'; candidateDeviceId: string; observeReservations?: (
+    task: CoordinatedDeferredObjective, reservations: readonly DeferredObjectivePriorityReservation[],
+  ) => void };
 
 export const LIVE_LANE: TaskEvaluationLane = { kind: 'live' };
 export const SERVING_LANE: TaskEvaluationLane = { kind: 'serving' };
 
-const isPreviewCandidate = (lane: TaskEvaluationLane, deviceId: string): boolean => (
-  lane.kind === 'preview' && lane.candidateDeviceId === deviceId
-);
+const reportPreviewCandidate = (
+  lane: TaskEvaluationLane, task: CoordinatedDeferredObjective,
+  reservations: readonly DeferredObjectivePriorityReservation[],
+): boolean => {
+  if (lane.kind !== 'preview' || lane.candidateDeviceId !== task.deviceId) return false;
+  lane.observeReservations?.(task, reservations);
+  return true;
+};
 
 // A task holds its bookings against the tasks below while it may reserve, has not
 // been accepted as finished at its target, and its reservations are not
@@ -214,7 +224,7 @@ const suppressesReservations = (
   task: OrderedDeferredObjective,
   readers: TaskEvaluationReaders,
 ): boolean => evaluation.usesAvailablePower === true
-  || readers.isReservationSuppressed(task.deviceId, task.objective.deadlineAtMs);
+  || readers.isReservationSuppressed(task.deviceId, task.objective.deadlineAtMs, task.objective.preparation);
 
 // A task that no longer governs its device reaches the tasks below as the
 // device's maximum step, not also as the bookings it settled. Only a device with
@@ -296,7 +306,7 @@ export const buildDeferredObjectiveTaskResults = (
     const forceFreshAllocation = shouldForceFreshAllocation(
       higherTaskBootstrapped,
       latestSignature === undefined && reservations.length > 0,
-      isPreviewCandidate(lane, deviceId),
+      reportPreviewCandidate(lane, task, reservations),
     );
     const allocation = resolveTaskAllocationMode(bounded, hasTurn, context.needsTurn, forceFreshAllocation);
     const diagnostic = resolveTaskAllocationDiagnostic(
