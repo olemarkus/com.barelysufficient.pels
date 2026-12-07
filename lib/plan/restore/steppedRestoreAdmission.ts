@@ -201,7 +201,7 @@ function canUseSwapForSteppedRestore(
   nextStep: SteppedLoadStep,
   lowestNonZeroStep: SteppedLoadStep | null,
 ): boolean {
-  if (lowestNonZeroStep === null) return false;
+  if (dev.usesAvailablePower === true || lowestNonZeroStep === null) return false;
   if (isOffSteppedRestoreCandidate(dev) && nextStep.id === lowestNonZeroStep.id) return true;
   // Pausing a running lower-priority device to feed a boosted one is only worth
   // it if the boosted device will actually take the load. That used to be a
