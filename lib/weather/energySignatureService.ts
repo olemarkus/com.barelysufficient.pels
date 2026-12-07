@@ -7,8 +7,7 @@ import type {
 } from '../../packages/contracts/src/weatherAdvisorTypes';
 import { fitEnergySignature } from '../../packages/shared-domain/src/energySignature/energySignature';
 import { suggestDailyBudgetKwh } from './suggestDailyBudget';
-import { planningPowerCeiling } from '../../packages/shared-domain/src/settings/powerLimits';
-import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import type { PlanningPowerCeilingRead } from '../ports/planningCeilingSchedule';
 import {
   getDateKeyInTimeZone,
   getDateKeyStartMs,
@@ -45,10 +44,9 @@ export type EnergySignatureServiceDeps = {
   getNowMs: () => number;
   getTimeZone: () => string;
   /**
-   * The live power-limit settings; the suggestion stays subordinate to their
-   * planning ceiling (`planningPowerCeiling`), resolved here.
+   * The power owner's configured planning ceiling over the target day.
    */
-  getPowerLimitSettings: () => PowerLimitSettings;
+  getPlanningPowerCeiling: PlanningPowerCeilingRead;
   logger: PinoLogger;
 };
 
@@ -83,8 +81,7 @@ export function computeEnergySignatureUpdate(
     ? buildSuggestion({
       fit,
       forecast,
-      planningCeilingKw: planningPowerCeiling(deps.getPowerLimitSettings(),
-        getDateKeyStartMs(forecast.targetDateKey, deps.getTimeZone()))?.kw,
+      getPlanningPowerCeiling: deps.getPlanningPowerCeiling,
       budgetPressure: state.budgetPressure,
       timeZone: deps.getTimeZone(),
       nowMs,
@@ -140,17 +137,18 @@ export function computeEnergySignatureUpdate(
 function buildSuggestion(params: {
   fit: EnergySignatureFit;
   forecast: ResolvedComingDay;
-  /** `undefined` when no power limit is enabled: nothing clamps the suggestion. */
-  planningCeilingKw: number | undefined;
+  getPlanningPowerCeiling: PlanningPowerCeilingRead;
   budgetPressure: WeatherHistoryState['budgetPressure'];
   timeZone: string;
   nowMs: number;
 }): EnergySignatureSuggestion {
   const {
-    fit, forecast, planningCeilingKw, budgetPressure, timeZone, nowMs,
+    fit, forecast, getPlanningPowerCeiling, budgetPressure, timeZone, nowMs,
   } = params;
   const targetDayStartMs = getDateKeyStartMs(forecast.targetDateKey, timeZone);
-  const capacityDayHours = (getNextLocalDayStartUtcMs(targetDayStartMs, timeZone) - targetDayStartMs) / HOUR_MS;
+  const targetDayEndMs = getNextLocalDayStartUtcMs(targetDayStartMs, timeZone);
+  const capacityDayHours = (targetDayEndMs - targetDayStartMs) / HOUR_MS;
+  const planningCeilingKw = getPlanningPowerCeiling(targetDayStartMs, targetDayEndMs)?.kw;
   return {
     targetDateKey: forecast.targetDateKey,
     forecastMeanTempC: forecast.meanTempC,

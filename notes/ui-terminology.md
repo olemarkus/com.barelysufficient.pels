@@ -3089,8 +3089,9 @@ in force now, Setup & recommendations shows a recommendation
 - It never suggests raising the peak demand target or names a cap figure to move to: the cap
   is the owner's tariff step (§ "Peak demand target is a capacity-period ceiling").
 - Changing the peak demand target starts a new record, and the dismissal is kept per cap, so
-  a later run of days under another cap shows it again. With Peak demand target off it
-  does not show.
+  a later run of days under another cap shows it again. With Peak demand target off
+  or a time-dependent tariff selected it does not show; this recommendation
+  compares history against one ordinary target.
 
 ### Car battery recommendations
 

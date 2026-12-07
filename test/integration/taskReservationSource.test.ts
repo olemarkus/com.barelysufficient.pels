@@ -18,8 +18,9 @@ import { partialDouble } from '../helpers/partialDouble';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { reviewedContextSignature } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { fixturePlanningTurnContext } from '../helpers/taskAllocationContext';
-import { committedPriorityReservations, orderDeferredObjectives } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import { committedPriorityReservations, orderDeferredObjectives, withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
+import type { ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { noDeviceExclusion } from '../helpers/deferredObjectiveWiringFixtures';
 
 const HOUR_MS = 3_600_000;
@@ -196,6 +197,47 @@ describe('objective-owned battery task reservations', () => {
       .toEqual({ kind: 'waiting' });
   });
 
+  it('rejects reservations from a changed or deselected tariff until their next planning turn', () => {
+    const selected: ScheduledPowerLimits = {
+      ...limits,
+      tariffSchedule: { fingerprint: 'initial-static', at: () => 5, transitions: () => [] },
+    };
+    const ordered = orderDeferredObjectives(roster(), new Map([[device.id, device]]),
+      () => false, new TaskAllocationRoster(() => new Date(NOW)).read(NOW),
+      active(), createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
+    const signed = withTaskAllocationContexts(ordered, active(), 0, undefined, selected)[0];
+    if (!signed) throw new Error('Expected task context');
+    const plans = active(plan({ allocationContextSignature: signed.planningContextSignature }));
+    let current = selected;
+    const read = new ObjectiveTaskReservationSource({
+      ...reservationReaders(plans), getCapacitySettings: () => current,
+    }, () => roster(), () => [device], (input) => input);
+    expect(read.read(NOW, ids).kind).toBe('ready');
+
+    current = { ...selected, tariffSchedule: { fingerprint: 'changed-static', at: () => 3, transitions: () => [] } };
+    expect(read.read(NOW + 30_000, ids)).toEqual({ kind: 'waiting' });
+    current = limits;
+    expect(read.read(NOW + 30_000, ids)).toEqual({ kind: 'waiting' });
+  });
+
+  it('ignores configured tariffs in price-only Main when reading compatible reservations', () => {
+    const ordered = orderDeferredObjectives(roster(), new Map([[device.id, device]]),
+      () => false, new TaskAllocationRoster(() => new Date(NOW)).read(NOW),
+      active(), createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
+    const signed = withTaskAllocationContexts(ordered, active(), 2, 'price-only-revision')[0];
+    if (!signed) throw new Error('Expected task context');
+    const plans = active(plan({ allocationContextSignature: signed.planningContextSignature }));
+    const read = new ObjectiveTaskReservationSource({
+      ...reservationReaders(plans),
+      getCapacitySettings: () => ({
+        ...limits, tariffSchedule: { fingerprint: 'installed-tariff', at: () => 1, transitions: () => [] },
+      }),
+      getOperatingMode: () => ({ mode: 'price_only', generation: 2 }),
+      getNativeTaskPriceRevision: () => 'price-only-revision',
+    }, () => roster(), () => [device], (input) => input);
+    expect(read.read(NOW, ids).kind).toBe('ready');
+  });
+
   it('does not spend bookings while the task is explicitly waiting for a plan', () => {
     const queued = { ...plan(), diagnosticReasonCode: 'objective_waiting_for_plan' as const };
     expect(source(active(queued)).read(NOW, ids)).toEqual({ kind: 'waiting' });
@@ -289,7 +331,7 @@ describe('objective-owned battery task reservations', () => {
         chargeCeiling: { everyLevelW: 5000, taper: [], planningTaper: [] }, deliveryCeilingW: 5000,
         claimEngaged: false, claimHeld: false, handBackDeferred: false, verdict: 'responding', sent: { kind: 'none' as const }, keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, ownModeBalancesMeter: false, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' },
       }) }),
-      isBatteryPowerLimitEnabled: () => true, getPlanningCeiling: () => ({ changesAtMs: null, at: () => limits.limitKw }),
+      isBatteryPowerLimitEnabled: () => true, getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => limits.limitKw }),
       getPrioritiesForDevices: () => ({ getPriority: () => 1 }),
       taskReservations: source(), solarScope: { mainDevices: () => [], allDevices: () => [] },
       getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),

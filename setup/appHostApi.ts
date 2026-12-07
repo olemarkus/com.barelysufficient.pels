@@ -206,6 +206,7 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   public readHeldPowerLimits = (): HeldPowerLimitSettings => resolveHeldPowerLimits(
     this.norwayCapacityChoice.applyTo(this.getCapacityScalars(), Date.now()),
     this.getCurrentMonthCapacityPeak(),
+    this.context.capacitySettingsStore.tariffSchedule(this.getCapacityScalars()),
   );
 
   /** Main's month peak: its tracker against its selected meter's own peak. */

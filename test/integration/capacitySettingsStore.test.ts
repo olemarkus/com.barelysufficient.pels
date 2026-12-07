@@ -20,6 +20,7 @@ import {
   CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES,
   CAPACITY_FOLLOW_MONTH_PEAK,
+  CAPACITY_TARIFF,
   MAIN_HOME_ID,
 } from '../../lib/utils/settingsKeys';
 import { MockSettings } from '../mocks/homey';
@@ -32,6 +33,38 @@ const resolvedValue = (read: CapacityScalarSettingsRead): CapacityScalarSettings
 };
 
 describe('createCapacitySettingsStore', () => {
+  it('selects hourly tariff control without changing the ordinary target or other policies on disk', () => {
+    const settings = new MockSettings();
+    settings.set(CAPACITY_LIMIT_KW, 9);
+    settings.set(CAPACITY_PERIOD_MINUTES, 15);
+    settings.set(CAPACITY_FOLLOW_MONTH_PEAK, true);
+    const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
+    const selection = { kind: 'goteborg', productCode: 'GN6KW', chargeableLimitKw: 3 };
+    settings.set(CAPACITY_TARIFF, selection);
+    const scalars = resolvedValue(store.read());
+    expect(scalars).toMatchObject({ limitKw: 9, periodMinutes: 60, followMonthPeak: false, capacityTariff: selection });
+    expect(store.tariffSchedule(scalars)?.at(Date.parse('2027-01-01T01:00:00+01:00'))).toBe(3);
+    expect(settings.get(CAPACITY_PERIOD_MINUTES)).toBe(15);
+    expect(settings.get(CAPACITY_FOLLOW_MONTH_PEAK)).toBe(true);
+    settings.set(CAPACITY_TARIFF, { kind: 'none' });
+    expect(resolvedValue(store.read())).toMatchObject({ limitKw: 9, periodMinutes: 15, followMonthPeak: true });
+    expect(resolvedValue(store.read()).capacityTariff).toBeUndefined();
+  });
+
+  it('keeps an accepted tariff when a listed selection is temporarily unreadable', () => {
+    const settings = new MockSettings();
+    const selection = { kind: 'goteborg', productCode: 'GN10KW', chargeableLimitKw: 3 };
+    settings.set(CAPACITY_TARIFF, selection);
+    const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
+    store.read();
+    settings.set(CAPACITY_TARIFF, null);
+    expect(store.read()).toMatchObject({
+      state: 'retained', value: { periodMinutes: 60, followMonthPeak: false, capacityTariff: selection },
+    });
+    expect(createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback).read()).toEqual({ state: 'unavailable' });
+  });
+
+
   it.each([
     [null, 17.25, 'main_fuse'],
     [10, 10, 'grid_import_limit'],

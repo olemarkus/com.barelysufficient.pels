@@ -20,6 +20,7 @@ import {
 } from '../../lib/utils/settingsKeys';
 import type { WeatherHistoryState } from '../../packages/contracts/src/weatherAdvisorTypes';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
+import { configuredCeilingRead } from '../helpers/configuredCeilingRead';
 
 // Integration seam: a settings write dispatched through the real
 // createSettingsHandler must reach the real collector (real history-store
@@ -130,7 +131,7 @@ const buildHarness = (
     onDailyBudgetAutoApplied: () => undefined,
     recordBudgetDecision: () => undefined,
     readBudgetDecisions: () => [],
-    getPowerLimitSettings: () => capacityOnlyPowerLimits(5),
+    getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(5)),
     getSettings: () => buildWeatherAdvisorSettings({ settings: homey.settings }),
     readMeterScopeSignature: () => readWholeHomeMeterScopeSignature(homeyCast),
     readMainMeterSelection: () => readMainMeterSelection(homey.settings),

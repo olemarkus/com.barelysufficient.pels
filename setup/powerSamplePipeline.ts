@@ -355,7 +355,8 @@ export class PowerSamplePipeline {
       // on it so an unwinnable state rides the max-interval cadence instead of
       // burning ~1.4 s of CPU on every power sample (Homey's cpuwarn watchdog).
       const publishedMeta = latestPublishedPlan?.plan.meta;
-      const capacitySettings = configuredPowerLimits(this.deps.getHeldPowerLimits());
+      const heldLimits = this.deps.getHeldPowerLimits();
+      const capacitySettings = configuredPowerLimits(heldLimits, nowMs);
       await recordPowerSampleForApp({
         currentPowerW,
         generationW,
@@ -363,6 +364,7 @@ export class PowerSamplePipeline {
         ...(request.importCounter === undefined ? {} : { importCounter: request.importCounter }),
         nowMs,
         capacitySettings,
+        tariffSchedule: heldLimits.tariffSchedule,
         timeZone: this.deps.getTimeZone(),
         getDeviceSurfaces: () => this.deps.getDeviceSurfaces(),
         readTaskBudgetExemptDeviceIds: (atMs) => this.deps.readTaskBudgetExemptDeviceIds(atMs),

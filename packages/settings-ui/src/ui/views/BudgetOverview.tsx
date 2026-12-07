@@ -50,7 +50,8 @@ import type { AllocationWarning } from '../dailyBudgetAllocationWarning.ts';
 import type { PriceLevelChip } from '../../../../shared-domain/src/priceLevelChips.ts';
 import { priceRateLabelToAmountUnit } from '../../../../shared-domain/src/price/priceUnitLabel.ts';
 import { usableCapacityKw } from '../../../../shared-domain/src/capacityAllowance.ts';
-import { formatRecommendedMaxHint } from '../dailyBudgetWarningStrings.ts';
+import { budgetTargetCopy, recommendedDailyMaxHint } from '../budgetLimitSummary.ts';
+import type { DailyBudgetPowerLimitCeiling } from '../../../../contracts/src/dailyBudgetTypes.ts';
 import type { PowerLimitCeiling } from '../../../../contracts/src/capacitySettings.ts';
 import type { PowerLimitFormView } from '../powerLimitControls.ts';
 import { WEATHER_INSIGHT_TITLE } from '../../../../shared-domain/src/weatherInsightCopy.ts';
@@ -166,6 +167,9 @@ export type BudgetAdjustData = {
    * limit on or a value unreadable: no recommendation then.
    */
   planningCeiling: PowerLimitCeiling | null;
+  dayHours: number | null;
+  /** For a selected time-dependent tariff, use the runtime's integrated daily ceiling (if available). */
+  scheduledDailyCeiling?: DailyBudgetPowerLimitCeiling | null;
 };
 
 export type BudgetOverviewProps = {
@@ -726,10 +730,8 @@ const BudgetAdjustView = ({
     : null;
   // Sized from the planning ceiling, not the hard cap alone: with Capacity limit
   // off, or a lower grid import limit, the hard cap is not what caps the day.
-  const { planningCeiling } = adjust;
-  const recommendedMax = planningCeiling !== null && planningCeiling.kw > 0
-    ? { limit: planningCeiling.limit, kWh: Math.min(MAX_DAILY_BUDGET_KWH, planningCeiling.kw * 24) }
-    : null;
+  const recommendedMaxHint = recommendedDailyMaxHint(adjust.planningCeiling, adjust.scheduledDailyCeiling, adjust.dayHours);
+  const targetCopy = budgetTargetCopy(adjust.scheduledDailyCeiling !== undefined);
   const reserveValueText = `${reserveLabelFor(draft.controlledWeight)} reserve`;
   const flexibilityValueText = `${flexibilityLabelFor(draft.priceFlexShare)} flexibility`;
   const comparisonRows = candidate ? computeComparison(active, candidate) : [];
@@ -783,11 +785,7 @@ const BudgetAdjustView = ({
               <FieldHint>
                 The selected day's energy plan.
                 <span class="field__hint-range">{` Range ${MIN_DAILY_BUDGET_KWH}–${MAX_DAILY_BUDGET_KWH} kWh.`}</span>
-                {recommendedMax !== null && recommendedMax.kWh < MAX_DAILY_BUDGET_KWH ? (
-                  <span class="field__hint-range">
-                    {formatRecommendedMaxHint(recommendedMax.limit, formatKWh(recommendedMax.kWh, 1))}
-                  </span>
-                ) : null}
+                {recommendedMaxHint && <span class="field__hint-range">{recommendedMaxHint}</span>}
               </FieldHint>
             </span>
             <MdDecimalField
@@ -974,9 +972,9 @@ const BudgetAdjustView = ({
                 late in an under-used period. One phrasing on both pages. */}
             {showCapacity && hourStartPaceKw !== null ? (
               <div class="settings-result" role="group">
-                <span class="settings-result__label">PELS starts each period with a reduction threshold of</span>
+                <span class="settings-result__label">{targetCopy.thresholdLabel}</span>
                 <strong class="settings-result__value">{formatKw(hourStartPaceKw)}</strong>
-                <span class="settings-result__note">The threshold starts at your target minus the safety margin and adjusts as the period progresses.</span>
+                <span class="settings-result__note">{targetCopy.thresholdNote}</span>
               </div>
             ) : null}
             {showCapacity && hourStartPaceKw === null ? (
@@ -995,7 +993,7 @@ const BudgetAdjustView = ({
             {showCapacity ? (
               <>
                 <div class="budget-setting-row">
-                  <span class="budget-setting-row__label">Peak demand target</span>
+                  <span class="budget-setting-row__label">{targetCopy.label}</span>
                   <span class="budget-setting-row__value">{formatFormKw(form?.limitKw)}</span>
                 </div>
                 <div class="budget-setting-row">

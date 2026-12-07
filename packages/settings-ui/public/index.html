@@ -759,12 +759,48 @@
         </label>
         <div id="settings-capacity-fields" class="form-grid">
         <div class="field">
+          <span class="field__label pels-text-settings-label" id="settings-capacity-tariff-label">Peak demand tariff</span>
+          <md-filled-select id="settings-capacity-tariff" aria-label="Peak demand tariff" disabled>
+            <md-select-option value="none" selected><div slot="headline">None</div></md-select-option>
+            <md-select-option value="goteborg"><div slot="headline">Göteborg Energi</div></md-select-option>
+          </md-filled-select>
+          <small class="field__hint" id="settings-capacity-tariff-hint">Choose a tariff to use a lower target during the hours when measured peaks are chargeable.</small>
+        </div>
+        <div class="form-grid" id="settings-capacity-tariff-fields" hidden>
+          <div class="field">
+            <span class="field__label pels-text-settings-label">Contracted product</span>
+            <md-filled-select id="settings-capacity-tariff-product" aria-label="Contracted product">
+              <md-select-option value="unchosen" selected disabled><div slot="headline">Choose a product</div></md-select-option>
+              <md-select-option value="GN6KW"><div slot="headline">GN6KW · 6 kW</div></md-select-option>
+              <md-select-option value="GN10KW"><div slot="headline">GN10KW · 10 kW</div></md-select-option>
+              <md-select-option value="GN14KW"><div slot="headline">GN14KW · 14 kW</div></md-select-option>
+              <md-select-option value="GN43KW"><div slot="headline">GN43KW · 43 kW</div></md-select-option>
+            </md-filled-select>
+          </div>
+          <label class="field">
+            <span class="field__label pels-text-settings-label">Target during chargeable hours</span>
+            <md-filled-text-field id="settings-capacity-tariff-target" type="text" inputmode="decimal" autocomplete="off" suffix-text="kW" aria-label="Target during chargeable hours"></md-filled-text-field>
+            <small class="field__hint">During chargeable hours PELS uses the lower of this value and Target. Your contracted product limits both.</small>
+          </label>
+        </div>
+        <div class="field" id="settings-capacity-tariff-save-row" hidden>
+          <div class="form__actions">
+            <md-filled-button type="button" id="settings-capacity-tariff-save" disabled>Save tariff</md-filled-button>
+          </div>
+        </div>
+        <div class="settings-result" id="settings-capacity-tariff-status" role="group" aria-labelledby="settings-capacity-tariff-status-label" hidden>
+          <span class="settings-result__label" id="settings-capacity-tariff-status-label">Current effective target</span>
+          <strong class="settings-result__value" id="settings-capacity-tariff-current"></strong>
+          <span class="settings-result__note" id="settings-capacity-tariff-next"></span>
+          <span class="settings-result__note" id="settings-capacity-tariff-coverage"></span>
+        </div>
+        <div class="field">
           <span class="field__label pels-text-settings-label" id="settings-capacity-period-label">Averaging period</span>
           <md-filled-select id="settings-capacity-period" name="settings_capacity_period" aria-label="Averaging period">
             <md-select-option value="60" selected><div slot="headline">Hourly average</div></md-select-option>
             <md-select-option value="15"><div slot="headline">15-minute average</div></md-select-option>
           </md-filled-select>
-          <small class="field__hint">Choose the period your grid tariff uses to measure peak power.</small>
+          <small class="field__hint" id="settings-capacity-period-hint">Choose the period your grid tariff uses to measure peak power.</small>
         </div>
         <label class="field">
           <span class="field__label pels-text-settings-label" id="settings-capacity-limit-label">Target</span>

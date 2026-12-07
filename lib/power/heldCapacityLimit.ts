@@ -1,13 +1,15 @@
 import type {
   CapacityScalarSettings,
   HardCapSource,
+  PowerLimitCeiling,
   PowerLimitSettings,
 } from '../../packages/contracts/src/capacitySettings';
+import type { PlanningCeilingSchedule } from '../ports/planningCeilingSchedule';
 import type { PowerTrackerState } from './trackerTypes';
 import { resolveCurrentMonthCapacityPeak, type CapacityMonthPeak } from './capacityPeak';
 import type { MeterMonthlyPeak } from './meterMonthlyPeak';
 import { nextCapacityMonthStartMs } from './capacityQuarterTracking';
-import { resolvePlanningCeilingKw } from './capacityModel';
+import { resolvePlanningCeilingKw, resolvePlanningPowerCeiling } from './capacityModel';
 import { capacityLimitKwAt } from '../../packages/shared-domain/src/settings/powerLimits';
 
 export type { HardCapSource } from '../../packages/contracts/src/capacitySettings';
@@ -20,12 +22,13 @@ export type { HardCapSource } from '../../packages/contracts/src/capacitySetting
  *
  * Only live control reads these (the plan builder, the capacity guard, the
  * power sample throttle and the plan's meta). Smart-task and battery horizons
- * use a dated override through month-end. Daily budget, budget prices, weather,
- * and the hourly budget the tracker records use the configured cap.
+ * read the schedule. The Belgian month peak does not rewrite the historical
+ * configured cap; tariff history instead uses the target applicable to each hour.
  */
 export type HeldPowerLimitSettings = PowerLimitSettings & {
   hardCapSource: HardCapSource;
   configuredLimitKw: number;
+  tariffSchedule?: TariffCapacitySchedule;
 };
 
 const canFollowMonthPeak = (settings: CapacityScalarSettings): boolean => (
@@ -42,8 +45,15 @@ const canFollowMonthPeak = (settings: CapacityScalarSettings): boolean => (
 export function resolveHeldPowerLimits(
   scalars: CapacityScalarSettings,
   peak: CapacityMonthPeak,
+  tariffSchedule?: TariffCapacitySchedule,
+  atMs = Date.now(),
 ): HeldPowerLimitSettings {
   const { dryRun: _dryRun, followMonthPeak: _followMonthPeak, ...settings } = scalars;
+  if (tariffSchedule) {
+    const { monthlyCapacityChoice: _choice, ...ordinary } = settings;
+    return { ...ordinary, periodMinutes: 60, limitKw: tariffSchedule.at(atMs),
+      hardCapSource: 'configured', configuredLimitKw: settings.limitKw, tariffSchedule };
+  }
   const follows = canFollowMonthPeak(scalars) && peak.state === 'recorded' && peak.peakKw > settings.limitKw;
   return follows
     ? { ...settings, limitKw: peak.peakKw, hardCapSource: 'month_peak', configuredLimitKw: settings.limitKw }
@@ -54,13 +64,21 @@ export function resolveHeldPowerLimits(
  * The configured settings behind held limits: what the tracker records the
  * hourly budget against, whatever cap live control holds.
  */
-export const configuredPowerLimits = (held: HeldPowerLimitSettings): PowerLimitSettings => {
-  const { hardCapSource: _hardCapSource, configuredLimitKw, ...settings } = held;
-  return { ...settings, limitKw: configuredLimitKw };
+export const configuredPowerLimits = (held: HeldPowerLimitSettings, atMs = Date.now()): PowerLimitSettings => {
+  const { hardCapSource: _hardCapSource, configuredLimitKw, tariffSchedule, ...settings } = held;
+  return { ...settings, limitKw: tariffSchedule?.at(atMs) ?? configuredLimitKw };
 };
 
-/** Configured limits with a higher hard cap available until the local month ends. */
+/** An immutable tariff calendar and configured target, with conservative coverage fallback. */
+export type TariffCapacitySchedule = {
+  at: (atMs: number) => number;
+  transitions: (startMs: number, endMs: number) => number[];
+  fingerprint: string;
+};
+
+/** Configured limits with a dated capacity policy. */
 export type ScheduledPowerLimits = PowerLimitSettings & {
+  tariffSchedule?: TariffCapacitySchedule;
   monthPeak?: { limitKw: number; endsAtMs: number };
 };
 
@@ -69,8 +87,13 @@ export function resolveScheduledPowerLimits(
   readMonthPeak: (nowMs: number) => CapacityMonthPeak,
   timeZone: string,
   nowMs: number,
+  tariffSchedule?: TariffCapacitySchedule,
 ): ScheduledPowerLimits {
   const { dryRun: _dryRun, followMonthPeak: _followMonthPeak, ...configured } = scalars;
+  if (tariffSchedule) {
+    const { monthlyCapacityChoice: _choice, ...ordinary } = configured;
+    return { ...ordinary, periodMinutes: 60, tariffSchedule };
+  }
   if (!canFollowMonthPeak(scalars)) return configured;
   const held = resolveHeldPowerLimits(scalars, readMonthPeak(nowMs));
   if (held.hardCapSource === 'configured') return configured;
@@ -84,28 +107,70 @@ export function powerLimitsAt(
   limits: ScheduledPowerLimits,
   atMs: number,
 ): Omit<PowerLimitSettings, 'monthlyCapacityChoice'> {
-  const { monthPeak, monthlyCapacityChoice, ...settings } = limits;
+  const { monthPeak, monthlyCapacityChoice, tariffSchedule, ...settings } = limits;
+  if (tariffSchedule) return { ...settings, limitKw: tariffSchedule.at(atMs) };
   // An explicit monthly capacity choice (hourly periods only) and a held month peak (15-minute only) never coincide.
   if (monthlyCapacityChoice) return { ...settings, limitKw: capacityLimitKwAt(limits, atMs) };
   return monthPeak && atMs < monthPeak.endsAtMs ? { ...settings, limitKw: monthPeak.limitKw } : settings;
 }
 
-/** A ceiling read with the boundary that can split a price interval. */
-export function planningCeilingSchedule(limits: ScheduledPowerLimits): {
-  changesAtMs: number | null;
-  at: (atMs: number) => number | null;
-} {
-  const { monthPeak, monthlyCapacityChoice: choice } = limits;
-  if (choice) {
-    return { changesAtMs: choice.endsAtMs, at: (atMs) => resolvePlanningCeilingKw(powerLimitsAt(limits, atMs)) };
+function transitionCandidates(limits: ScheduledPowerLimits, startMs: number, endMs: number): number[] {
+  if (limits.tariffSchedule) return limits.tariffSchedule.transitions(startMs, endMs);
+  if (limits.monthlyCapacityChoice) {
+    return [limits.monthlyCapacityChoice.startsAtMs, limits.monthlyCapacityChoice.endsAtMs];
   }
-  const configuredKw = resolvePlanningCeilingKw(limits);
-  if (!monthPeak) return { changesAtMs: null, at: () => configuredKw };
-  const heldKw = resolvePlanningCeilingKw({ ...limits, limitKw: monthPeak.limitKw });
-  if (heldKw === configuredKw) return { changesAtMs: null, at: () => configuredKw };
+  return limits.monthPeak ? [limits.monthPeak.endsAtMs] : [];
+}
+
+/** Actual capacity within one planning interval, as an average rate. */
+export function planningPowerCeilingOver(
+  limits: ScheduledPowerLimits, startMs: number, endMs: number,
+): PowerLimitCeiling | null {
+  const first = resolvePlanningPowerCeiling(powerLimitsAt(limits, startMs), startMs);
+  if (first === null) return null;
+  const cuts = planningCeilingSchedule(limits).transitions(startMs, endMs);
+  if (cuts.length === 0) return first;
+  let cursor = startMs;
+  let current = first;
+  let weightedKw = 0;
+  let capacityBinds = first.limit === 'capacity';
+  for (const boundary of cuts) {
+    weightedKw += current.kw * (boundary - cursor) / (endMs - startMs);
+    const next = resolvePlanningPowerCeiling(powerLimitsAt(limits, boundary), boundary);
+    // The schedule changes targets, never which limit switches are enabled.
+    if (next === null) throw new Error('Enabled power limits changed within a schedule');
+    current = next;
+    capacityBinds ||= current.limit === 'capacity';
+    cursor = boundary;
+  }
+  weightedKw += current.kw * (endMs - cursor) / (endMs - startMs);
+  return { limit: capacityBinds ? 'capacity' : 'grid', kw: weightedKw };
+}
+
+/** Daily budget and its weather advice do not follow a Belgian billed peak. */
+export function configuredPlanningPowerCeilingOver(
+  limits: ScheduledPowerLimits, startMs: number, endMs: number,
+): PowerLimitCeiling | null {
+  const { monthPeak: _heldMonthPeak, ...configured } = limits;
+  return planningPowerCeilingOver(configured, startMs, endMs);
+}
+
+/** A ceiling read and all effective transitions strictly inside an interval. */
+export function planningCeilingSchedule(limits: ScheduledPowerLimits): PlanningCeilingSchedule {
+  const at = (atMs: number) => resolvePlanningCeilingKw(powerLimitsAt(limits, atMs));
   return {
-    changesAtMs: monthPeak.endsAtMs,
-    at: (atMs) => atMs < monthPeak.endsAtMs ? heldKw : configuredKw,
+    at,
+    fingerprint: limits.tariffSchedule
+      ? JSON.stringify([
+        limits.tariffSchedule.fingerprint, limits.capacityEnabled, limits.marginKw, limits.gridImportLimitKw,
+      ])
+      : undefined,
+    transitions: (startMs: number, endMs: number): number[] => {
+      const candidates = transitionCandidates(limits, startMs, endMs);
+      return [...new Set(candidates)]
+        .filter((ms) => ms > startMs && ms < endMs && at(ms - 1) !== at(ms))
+        .sort((a, b) => a - b);
+    },
   };
 }
 

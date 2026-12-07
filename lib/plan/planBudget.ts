@@ -36,6 +36,7 @@ import type { DeferredDecorationBundle } from '../../packages/planner-types/src/
 import type { CapacityPlanLimit } from './planContext';
 import type { DrainStart } from './capacityDrainStart';
 import type { DailySoftLimitBucket } from './planDailyBudgetWindow';
+import { planningPowerCeilingOver, type ScheduledPowerLimits } from '../power/heldCapacityLimit';
 import type { DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 
 // Daily pacing retains its divisor floor; it has no period-end drain ceiling.
@@ -81,11 +82,19 @@ function drainShare(minutesRemaining: number): number {
  */
 export function isDailyBudgetBelowPlanningCeiling(
   snapshot: DailyBudgetUiPayload | null,
-  settings: PowerLimitSettings,
+  settings: ScheduledPowerLimits,
 ): boolean {
   if (snapshot === null) return false;
   const day = snapshot.days[snapshot.todayKey];
   if (day === undefined || !day.budget.enabled) return false;
+  if (settings.tariffSchedule) {
+    let dailyCapacity = 0;
+    for (const start of day.buckets.startUtc) {
+      const startMs = Date.parse(start);
+      dailyCapacity += planningPowerCeilingOver(settings, startMs, startMs + 3_600_000)?.kw ?? Number.POSITIVE_INFINITY;
+    }
+    return day.budget.dailyBudgetKWh < dailyCapacity;
+  }
   const ceilingKw = resolvePlanningCeilingKw(settings);
   return ceilingKw === null || day.budget.dailyBudgetKWh < ceilingKw * day.buckets.startUtc.length;
 }
@@ -98,7 +107,7 @@ export function isDailyBudgetBelowPlanningCeiling(
  * above the sustainable rate (`notes/capacity-periods.md` § "Control rule").
  */
 export function computeDynamicSoftLimit(
-  capacitySettings: CapacitySettings,
+  capacitySettings: CapacitySettings & Pick<ScheduledPowerLimits, 'tariffSchedule'>,
   powerTracker: PowerTrackerState,
   nowMs: number,
   /** Where this hour's drain falls from (`CapacityDrainStart`); read only inside the window. */
@@ -146,10 +155,15 @@ export function computeDynamicSoftLimit(
   }
   // Scaled from the minute the drain started, so a drain first seen after :50
   // (a restart inside the window) also opens at the house's draw.
-  const excessKw = Math.max(0, drainStart.drawKw - sustainableRateKw);
+  const nextHourMs = (Math.floor(nowMs / 3600000) + 1) * 3600000;
+  const nextHourRateKw = capacitySettings.tariffSchedule
+    ? resolveUsableCapacityKw({ ...capacitySettings, limitKw: capacitySettings.tariffSchedule.at(nextHourMs) })
+    : sustainableRateKw;
+  const drainTargetKw = Math.min(sustainableRateKw, nextHourRateKw);
+  const excessKw = Math.max(0, drainStart.drawKw - drainTargetKw);
   const startShare = drainShare(drainStart.minutesRemaining);
   const shareLeft = startShare > 0 ? Math.min(1, drainShare(periodContext.minutesRemaining) / startShare) : 0;
-  const drainCeilingKw = sustainableRateKw + excessKw * shareLeft;
+  const drainCeilingKw = drainTargetKw + excessKw * shareLeft;
   const allowedKw = Math.min(burstRateKw, drainCeilingKw);
 
   // The remaining allowance is a period fact used for exhaustion and display.

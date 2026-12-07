@@ -21,6 +21,7 @@ import {
   CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES,
   CAPACITY_FOLLOW_MONTH_PEAK,
+  CAPACITY_TARIFF,
   CONTROLLABLE_DEVICES,
   DEVICE_CONTROL_PROFILES,
   DEVICE_POWER_SOURCES,
@@ -493,6 +494,7 @@ function buildCapacitySettingsHandlers(deps: SettingsHandlerDeps): SettingsHandl
     [CAPACITY_MARGIN_KW]: async () => handleCapacityLimitChange(deps),
     [CAPACITY_PERIOD_MINUTES]: async () => handleCapacityLimitChange(deps),
     [CAPACITY_FOLLOW_MONTH_PEAK]: async () => handleCapacityLimitChange(deps),
+    [CAPACITY_TARIFF]: async () => handleCapacityLimitChange(deps),
     [CAPACITY_DRY_RUN]: async () => {
       deps.loadCapacitySettings();
       await rebuildPlanFromSettings(deps, 'capacity_dry_run');

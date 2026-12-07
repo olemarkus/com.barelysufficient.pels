@@ -253,7 +253,7 @@ describe('daily budget state helpers', () => {
 
     expect(snapshot.state.allocationPressure?.powerLimitCeiling).toEqual({
       limit: 'capacity',
-      maxFittingDailyBudgetKWh: 48,
+      maxFittingDailyBudgetKWh: 8,
     });
   });
 
@@ -279,7 +279,7 @@ describe('daily budget state helpers', () => {
 
     expect(snapshot.state.allocationPressure?.powerLimitCeiling).toEqual({
       limit: 'grid',
-      maxFittingDailyBudgetKWh: 168,
+      maxFittingDailyBudgetKWh: 28,
     });
   });
 

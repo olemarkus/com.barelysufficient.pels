@@ -62,6 +62,7 @@ export const budgetOverviewProps = (
         capacityEnabled: true, gridImportEnabled: false, limitKw: 12, marginKw: 1, gridImportLimitKw: null,
       },
       planningCeiling: { limit: 'capacity', kw: 11 },
+      dayHours: 24,
     },
     allocationWarning: null,
     priceLevelChip: null,

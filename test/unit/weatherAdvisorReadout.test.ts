@@ -11,6 +11,7 @@ import {
 } from '../../lib/weather/weatherAdvisorReadout';
 import { shiftDateKey } from '../../packages/shared-domain/src/utils/dateUtils';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
+import { configuredCeilingRead } from '../helpers/configuredCeilingRead';
 
 // 2026-06-11 12:00 UTC; the test timezone is UTC so dateKeys stay literal.
 const NOW_MS = Date.UTC(2026, 5, 11, 12, 0, 0);
@@ -75,7 +76,7 @@ const baseInput = (overrides: Partial<WeatherAdvisorReadoutInput> = {}): Weather
   state: { records: recentDays(30) },
   backfillRunning: false,
   // No power limit unless a case enables one: nothing caps the suggestion.
-  powerLimitSettings: powerLimits({ enabled: false, limitKw: 10, marginKw: 0 }, null),
+  getPlanningPowerCeiling: configuredCeilingRead(powerLimits({ enabled: false, limitKw: 10, marginKw: 0 }, null)),
   metLocationMissing: false,
   nowMs: NOW_MS,
   timeZone: 'UTC',
@@ -399,17 +400,36 @@ describe('buildWeatherAdvisorReadout', () => {
         budgetPressureKwh: 0, computedAtMs: nowMs,
       },
     }, {
-      nowMs, timeZone: 'Europe/Oslo', powerLimitSettings: {
+      nowMs, timeZone: 'Europe/Oslo', getPlanningPowerCeiling: configuredCeilingRead({
         ...capacityOnlyPowerLimits(1), monthlyCapacityChoice: { startsAtMs: Date.parse('2026-10-31T23:00:00Z'), endsAtMs: Date.parse('2026-11-30T23:00:00Z'), limitKw: 10 },
-      },
+      }),
     }));
     expect(payload?.suggestion?.cappedByPowerLimit).toBe('capacity');
+  });
+
+  it('caps tomorrow’s weather advice against the integrated tariff day', () => {
+    const startMs = Date.parse(`${TOMORROW}T00:00:00Z`);
+    const changesAtMs = startMs + 13 * 3_600_000;
+    const ceiling = configuredCeilingRead({
+      ...capacityOnlyPowerLimits(9),
+      tariffSchedule: {
+        fingerprint: 'synthetic-calendar',
+        at: (atMs) => atMs < changesAtMs ? 3 : 9,
+        transitions: (start, end) => changesAtMs > start && changesAtMs < end ? [changesAtMs] : [],
+      },
+    });
+    const payload = payloadFor(withState(
+      { records: recentDays(30), latestFit: fit({ model: 'uncorrelated', medianDayKwh: 200 }) },
+      { getPlanningPowerCeiling: ceiling },
+    ));
+    expect(payload?.suggestion?.cappedByPowerLimit).toBe('capacity');
+    expect(payload?.suggestion?.kwh).toBeCloseTo(13 * 3 + 11 * 9);
   });
 
   it('marks the suggestion as capacity-capped when expected demand exceeds cap × 24h', () => {
     const payload = payloadFor(withState(
       { records: recentDays(30), latestFit: fit() },
-      { powerLimitSettings: capacityOnlyPowerLimits(1), currentDailyBudgetKwh: 20 },
+      { getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(1)), currentDailyBudgetKwh: 20 },
     ));
     // Prediction (~29 kWh) > cap × 24 (24 kWh) → genuinely over-cap.
     expect(payload?.suggestion?.cappedByPowerLimit).toBe('capacity');
@@ -422,7 +442,7 @@ describe('buildWeatherAdvisorReadout', () => {
     // but tomorrow's predicted demand (8 kWh, uncorrelated) fits — so not over-cap.
     const payload = payloadFor(withState(
       { records: recentDays(30), latestFit: fit({ model: 'uncorrelated', medianDayKwh: 8 }) },
-      { powerLimitSettings: capacityOnlyPowerLimits(0.5) },
+      { getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(0.5)) },
     ));
     expect(payload?.prediction?.kwh).toBeLessThan(12);
     expect(payload?.suggestion?.cappedByPowerLimit).toBeNull();
@@ -431,7 +451,7 @@ describe('buildWeatherAdvisorReadout', () => {
   it('caps nothing and flags no limit at a switched-off hard cap when no power limit is enabled', () => {
     const payload = payloadFor(withState(
       { records: recentDays(30), latestFit: fit() },
-      { powerLimitSettings: powerLimits({ enabled: false, limitKw: 1, marginKw: 0 }, null), currentDailyBudgetKwh: 20 },
+      { getPlanningPowerCeiling: configuredCeilingRead(powerLimits({ enabled: false, limitKw: 1, marginKw: 0 }, null)), currentDailyBudgetKwh: 20 },
     ));
     // Prediction (~29 kWh) is above the hidden 1 kW hard cap × 24, but that cap shapes nothing.
     expect(payload?.suggestion?.cappedByPowerLimit).toBeNull();
@@ -442,7 +462,7 @@ describe('buildWeatherAdvisorReadout', () => {
     // Capacity limit off; a grid limit targeting 1 kW (24 kWh a day) sets the ceiling.
     const payload = payloadFor(withState(
       { records: recentDays(30), latestFit: fit() },
-      { powerLimitSettings: powerLimits({ enabled: false, limitKw: 10, marginKw: 0 }, 1 / 0.95) },
+      { getPlanningPowerCeiling: configuredCeilingRead(powerLimits({ enabled: false, limitKw: 10, marginKw: 0 }, 1 / 0.95)) },
     ));
     expect(payload?.suggestion?.cappedByPowerLimit).toBe('grid');
     expect(payload?.suggestion?.kwh).toBeLessThanOrEqual(24 + 1e-6);
@@ -452,7 +472,7 @@ describe('buildWeatherAdvisorReadout', () => {
     // A 10 kW hard cap does not bind; the grid limit targeting 1 kW does.
     const payload = payloadFor(withState(
       { records: recentDays(30), latestFit: fit() },
-      { powerLimitSettings: powerLimits({ enabled: true, limitKw: 10, marginKw: 0 }, 1 / 0.95) },
+      { getPlanningPowerCeiling: configuredCeilingRead(powerLimits({ enabled: true, limitKw: 10, marginKw: 0 }, 1 / 0.95)) },
     ));
     expect(payload?.suggestion?.cappedByPowerLimit).toBe('grid');
   });

@@ -22,6 +22,10 @@ const scriptedStore = (reads: CapacityScalarSettingsRead[]) => {
     readHardCapConfiguration: () => ({ state: 'resolved', configured: true }),
     mainFuse: () => ({ kind: 'off' }),
     gridImportCeiling: () => ({ kind: 'off' }),
+    tariffSchedule: () => undefined,
+    tariffStatus: () => ({ kind: 'none' }),
+    startTariffRefresh: vi.fn(),
+    stopTariffRefresh: vi.fn(),
   };
   return store;
 };

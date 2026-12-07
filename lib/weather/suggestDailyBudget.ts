@@ -28,7 +28,7 @@ import {
  * 4. Floor at the 5th percentile of observed days — never suggest below what the
  *    home has demonstrably used.
  * 5. Clamp to the daily-budget setting bounds and (when a power limit is
- *    enabled) the planning ceiling × the target local day's 23/24/25 hours.
+ *    enabled) the average planning ceiling × the target local day's 23/24/25 hours.
  *    The planning ceiling is hard cap minus safety margin with only Capacity
  *    limit on, the grid import target with only Grid import limit on, the lower
  *    of the two with both (`planningPowerCeiling`).

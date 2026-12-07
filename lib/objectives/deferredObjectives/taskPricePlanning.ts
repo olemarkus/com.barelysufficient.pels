@@ -40,6 +40,7 @@ export const buildPolicyHorizonInputs = (
   priceOptimizationEnabled: snapshot.priceOptimizationEnabled,
   priceHorizon,
   dailyBudgetSnapshot: snapshot.dailyBudgetSnapshot,
+  tariffBackground: snapshot.tariffBackground,
   powerLimits: snapshot.powerLimits,
   hasSolarProduction: snapshot.hasSolarProduction,
   exemptFromBudget: false,

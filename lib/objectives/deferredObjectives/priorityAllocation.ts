@@ -28,6 +28,7 @@ import type { DeferredObjectiveStep } from './types';
 import { resolveActiveCommittedPlan } from './resolveCommittedHours';
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { isTaskSatisfied } from './taskCompletion';
+import { taskCapacityFingerprint, TARIFF_CAPACITY_CONTEXT } from './taskCapacityContext';
 
 const HOUR_MS = 60 * 60 * 1000;
 const EPSILON_KWH = 0.001;
@@ -193,10 +194,14 @@ export type ContextualDeferredObjective = OrderedDeferredObjective & {
 export const withTaskAllocationContexts = (
   ordered: readonly OrderedDeferredObjective[],
   activePlans: DeferredObjectiveActivePlansV2,
-  operatingGeneration = 0, nativePriceRevision?: string,
+  operatingGeneration = 0, nativePriceRevision?: string, powerLimits?: ScheduledPowerLimits,
 ): ContextualDeferredObjective[] => {
   // Bookings from a previous operating mode must settle against the new constraints.
   let roster = operatingGeneration ? `[${JSON.stringify([operatingGeneration, nativePriceRevision])},` : '[';
+  const capacityFingerprint = powerLimits && taskCapacityFingerprint(powerLimits);
+  if (capacityFingerprint !== undefined) {
+    roster += `${JSON.stringify([TARIFF_CAPACITY_CONTEXT, capacityFingerprint])},`;
+  }
   let quotedRoster = JSON.stringify(roster).slice(0, -1);
   let higherClaims = '[';
   return ordered.map((task, index) => {
@@ -283,10 +288,15 @@ const reservationsFromHours = (
   exemptFromBudget: boolean,
   deadlineAtMs: number,
 ): DeferredObjectivePriorityReservation[] => {
-  const { at: ceilingAt } = planningCeilingSchedule(powerLimits);
+  const ceiling = planningCeilingSchedule(powerLimits);
   return hours.flatMap((hour) => {
     if (hour.plannedKWh <= 0) return [];
     const startsAtMs = hour.coversFromMs ?? hour.startsAtMs;
+    const ceilingCandidates = [startsAtMs, ...ceiling.transitions(startsAtMs, Math.min(hour.endsAtMs, deadlineAtMs))]
+      .flatMap((startMs) => {
+        const kw = ceiling.at(startMs);
+        return kw === null ? [] : [kw];
+      });
     return [{
       deviceId,
       topologyKey: `legacy:${hour.startsAtMs}:${hour.energySegments.map((segment) => (
@@ -297,8 +307,9 @@ const reservationsFromHours = (
       admissionPowerKw: resolveLegacyAdmissionPowerKw(
         hour,
         device,
-        // The booking may occupy any part of its span, so use the ceiling at the start of its coverage.
-        ceilingAt(startsAtMs),
+        // A legacy booking may occupy any part of its span; reserve the
+        // greatest possible draw when its actual ladder is unavailable.
+        ceilingCandidates.length > 0 ? Math.max(...ceilingCandidates) : null,
         deadlineAtMs,
       ),
       exemptFromBudget,
@@ -420,7 +431,7 @@ export const buildPriorityReservations = (
         objectiveKind: objective.kind,
         thermalDirection: device?.thermalDirection ?? 'unknown',
       }),
-    activePlans,
+    activePlans, powerLimits,
   );
   const exemptFromBudget = evaluation.permissions.budgetExempt;
   if (evaluation.planning.kind === 'allocated' && evaluation.planning.plan.frozenRead !== true) {

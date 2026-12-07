@@ -356,8 +356,9 @@ export class ModePreparationDevicePlanner {
     deadlineAtMs: number,
   ): string {
     const settledHour = Math.floor((snapshot.nowMs + HOUR_MS - SCHEDULE_SETTLE_OFFSET_MS) / HOUR_MS);
+    const { tariffSchedule, ...powerLimits } = snapshot.powerLimits;
     return JSON.stringify([
-      settledHour, priceRevision, snapshot.powerLimits,
+      settledHour, priceRevision, powerLimits, tariffSchedule?.fingerprint, snapshot.tariffBackground,
       budgetHorizonSignature(snapshot.dailyBudgetSnapshot, snapshot.nowMs, deadlineAtMs),
     ]);
   }

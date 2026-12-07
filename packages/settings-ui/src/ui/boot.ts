@@ -2,6 +2,7 @@ import { loadEvSmartTaskSettings } from './deviceDetail/evSmartTaskSettings.ts';
 import { scrollSettingsAnchorWhenVisible } from './settingsAnchor.ts';
 import { initPowerHistoryRecovery } from './powerHistoryRecovery.ts';
 import { loadEvCarCurrentLimits, loadEvChargerCurrentLimits } from './deviceDetail/chargingCurrentLimits.tsx';
+import { initCapacityTariffControls } from './capacityTariffControls.ts';
 import { bindMainFuseControls } from './mainFuseControls.ts';
 import { initAreaSimulationBannerNavigation } from './simulationBannerNavigation.ts';
 import { openSetupReview, initSetupJourney, retrySetupPathReads } from './setupJourney.ts';
@@ -44,6 +45,7 @@ import {
   applyBootstrapSettings,
   callApi,
   getSetting,
+  invalidateApiCache,
   primeApiCache,
   setSetting,
   waitForHomey,
@@ -266,12 +268,17 @@ const initPowerLimitSwitchHandlers = (): void => {
 
 const initLimitsAndSimulationHandlers = () => {
   initPowerLimitSwitchHandlers();
+  initCapacityTariffControls(async () => {
+    invalidateApiCache(SETTINGS_UI_POWER_PATH);
+    await loadCapacitySettings();
+  });
   settingsCapacityLimitInput?.addEventListener('input', refreshLimitsValidationHints);
   settingsCapacityMarginInput?.addEventListener('input', refreshLimitsValidationHints);
   settingsCapacityLimitInput?.addEventListener('change', () => autoSaveSettingsLimits());
   settingsCapacityMarginInput?.addEventListener('change', () => autoSaveSettingsLimits());
   settingsCapacityPeriodSelect?.addEventListener('change', () => {
     const period = settingsCapacityPeriodSelect?.value;
+    if (settingsCapacityPeriodSelect?.disabled) return;
     if (period !== '15' && period !== '60') return;
     void saveCapacityPeriodSettings(period === '15' ? 15 : 60)
       .catch((error) => showToastError(error, 'Could not save the averaging period.'));

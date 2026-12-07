@@ -1,4 +1,4 @@
-import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import type { PlanningPowerCeilingRead } from '../ports/planningCeilingSchedule';
 import type { BudgetAdviceDecision } from '../../packages/contracts/src/budgetDiagnostics';
 import type { Logger as PinoLogger } from 'pino';
 import type { MainMeterSelection } from '../../packages/contracts/src/mainMeterSelection';
@@ -48,11 +48,10 @@ export type WeatherCollectorDeps = {
    */
   getAppliedDailyBudgetKwh: () => number | undefined;
   /**
-   * The live power-limit settings. The planning ceiling the budget-pressure loop
-   * carries under is resolved from them in this domain
-   * (`planningPowerCeiling`), not in the wiring.
+   * The power owner's configured planning ceiling over the target day.
+   * The pressure loop and suggestion share that interval read.
    */
-  getPowerLimitSettings: () => PowerLimitSettings;
+  getPlanningPowerCeiling: PlanningPowerCeilingRead;
   getSettings: () => WeatherAdvisorSettings;
   /**
    * Resolved fingerprint of the whole-home metering arrangement, composed by

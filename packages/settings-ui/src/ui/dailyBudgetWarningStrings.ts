@@ -36,11 +36,13 @@ export const formatDailyBudgetAllocationWarningBody = (
 
 // The daily budget field's recommended maximum: the planning ceiling over a day,
 // named by the limit that sets it. The hard cap keeps its established
-// "safe pace × 24h" gloss (the Limits page shows that period-start pace); the grid
+// "safe pace × [day length]" gloss (the Limits page shows that period-start pace); the grid
 // import limit is not a safe pace, so it is named outright. With no power limit
 // enabled there is no ceiling and no recommendation.
-export const formatRecommendedMaxHint = (limit: PowerLimitAxis, maxKWhText: string): string => (
+export const formatRecommendedMaxHint = (
+  limit: PowerLimitAxis, maxKWhText: string, dayHours: number,
+): string => (
   limit === 'capacity'
-    ? ` Recommended up to ${maxKWhText} (safe pace × 24h).`
+    ? ` Recommended up to ${maxKWhText} (safe pace × ${dayHours}h).`
     : ` Recommended up to ${maxKWhText}, what your grid import limit allows in a day.`
 );

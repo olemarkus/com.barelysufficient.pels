@@ -13,6 +13,7 @@ import type {
 } from '../ports/continuousBatteryPlan';
 import { reservationEnergy, reservationPowerKW } from './batteryTaskReservations';
 import type { BatteryBackgroundForecast } from './batteryDemandForecast';
+import type { PlanningCeilingSchedule } from '../ports/planningCeilingSchedule';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -30,7 +31,7 @@ export type ContinuousBatteryHorizonSources = {
   /** The home's planned devices in the owner's order (`HomeModeCatalog.getPrioritiesForDevices`). */
   getPrioritiesForDevices(deviceIds: readonly string[]): { getPriority(deviceId: string): number };
   getPriceTimeline(): PriceTimelineRead;
-  getPlanningCeiling(nowMs: number): { changesAtMs: number | null; at: (atMs: number) => number | null };
+  getPlanningCeiling(nowMs: number): PlanningCeilingSchedule;
   taskReservations: TaskReservationSource;
   solarScope: BatterySolarScopeSource;
   /** The selected solar forecast source's hourly generation. */
@@ -111,7 +112,11 @@ function readHorizons(
     } else {
       reads.set(battery.deviceId, {
         kind: 'ready',
-        horizon: { battery: batteryModel(battery, periodRead.periods), periods: periodRead.periods },
+        horizon: {
+          battery: batteryModel(battery, periodRead.periods), periods: periodRead.periods,
+          ...(periodRead.capacityScheduleFingerprint === undefined ? {}
+            : { capacityScheduleFingerprint: periodRead.capacityScheduleFingerprint }),
+        },
         priceUnit: prices.priceUnit,
         exportPricing: periodRead.exportPricing,
       });
@@ -168,6 +173,7 @@ type PriceSpan = { price: PriceTimelinePeriod; startsAtMs: number; endsAtMs: num
 type WaitingHorizon = Extract<ContinuousBatteryHorizonRead, { kind: 'waiting' }>;
 type PeriodRead = {
   kind: 'ready'; periods: ContinuousBatteryEnergyHorizon['periods']; exportPricing: ContinuousBatteryExportPricing;
+  capacityScheduleFingerprint?: string;
 } | WaitingHorizon;
 type ReadyHour = { kind: 'ready'; background: BatteryBackgroundForecast; solarKWh: number };
 type HourRead = ReadyHour | WaitingHorizon;
@@ -176,12 +182,9 @@ function priceCuts(
   startMs: number,
   endMs: number,
   reservations: readonly { startMs: number; endMs: number }[],
-  ceilingChangeAtMs: number | null,
+  transitions: PlanningCeilingSchedule['transitions'],
 ): number[] {
-  const boundaries = new Set([startMs, endMs]);
-  if (ceilingChangeAtMs !== null && ceilingChangeAtMs > startMs && ceilingChangeAtMs < endMs) {
-    boundaries.add(ceilingChangeAtMs);
-  }
+  const boundaries = new Set([startMs, endMs, ...transitions(startMs, endMs)]);
   for (let hour = (Math.floor(startMs / HOUR_MS) + 1) * HOUR_MS; hour < endMs; hour += HOUR_MS) {
     boundaries.add(hour);
   }
@@ -196,7 +199,7 @@ function* priceSpans(
   prices: readonly PriceTimelinePeriod[],
   nowMs: number,
   reservations: readonly { startMs: number; endMs: number }[],
-  ceilingChangeAtMs: number | null,
+  transitions: PlanningCeilingSchedule['transitions'],
 ): Generator<PriceSpan> {
   let cursor = nowMs;
   let count = 0;
@@ -207,7 +210,7 @@ function* priceSpans(
     const startMs = Math.max(nowMs, publishedStart);
     if (startMs > cursor || count >= 192) return;
     let fromMs = startMs;
-    for (const toMs of priceCuts(startMs, endMs, reservations, ceilingChangeAtMs).slice(1)) {
+    for (const toMs of priceCuts(startMs, endMs, reservations, transitions).slice(1)) {
       if (count >= 192) return;
       yield { price, startsAtMs: fromMs, endsAtMs: toMs };
       count += 1;
@@ -298,7 +301,7 @@ function buildEnergyPeriods(
   const standingKW = standingManagedKW(devices, tasks.taskDeviceIds);
   const reservationBounds = [...tasks.energy, ...tasks.admission];
   const ceiling = sources.getPlanningCeiling(nowMs);
-  const spans = [...priceSpans(prices.periods, nowMs, reservationBounds, ceiling.changesAtMs)];
+  const spans = [...priceSpans(prices.periods, nowMs, reservationBounds, ceiling.transitions)];
   const medianPrice = medianImportPrice(spans);
   if (medianPrice === undefined) return { kind: 'waiting', reason: 'prices_unavailable' };
   const forecastsByHour = new Map<number, ReadyHour>();
@@ -322,5 +325,8 @@ function buildEnergyPeriods(
   }
   const [firstPeriod, ...remainingPeriods] = periods;
   if (firstPeriod === undefined) return { kind: 'waiting', reason: 'prices_unavailable' };
-  return { kind: 'ready', periods: [firstPeriod, ...remainingPeriods], exportPricing };
+  return {
+    kind: 'ready', periods: [firstPeriod, ...remainingPeriods], exportPricing,
+    capacityScheduleFingerprint: ceiling.fingerprint,
+  };
 }

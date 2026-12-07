@@ -1,6 +1,7 @@
 import type {
   NorwayMonthlyCapacityRead, NorwayCapacityChoiceState, NorwayCapacityChoiceOutcome,
 } from '../norwayMonthlyCapacity.js';
+import type { CapacityTariffStatus } from '../capacityTariff.js';
 import type { CapacityScalarSettings } from '../capacitySettings.js';
 import type { DailyBudgetUiRead } from '../dailyBudgetTypes.js';
 import type { SettingsUiHomeScope } from '../homeScopedRead.js';
@@ -184,6 +185,7 @@ export type SettingsUiHardCapShortfall = {
 export type SettingsUiPowerPayload = {
   powerHistoryRecovery?: PowerHistoryRecoveryRead;
   norwayMonthlyCapacity?: NorwayMonthlyCapacityRead;
+  capacityTariff?: CapacityTariffStatus;
   norwayMonthlyCapacityChoice?: NorwayCapacityChoiceState;
   norwayMonthlyCapacityOutcome?: NorwayCapacityChoiceOutcome;
   /**

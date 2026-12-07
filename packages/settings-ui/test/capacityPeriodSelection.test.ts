@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  writeCapacityOffSetting, writeCapacityPeriodSetting, type CurrentCapacitySettings,
+  writeCapacityOffSetting, writeCapacityPeriodSetting, writeLimitsSettings, type CurrentCapacitySettings,
 } from '../src/ui/capacitySettingsPersistence.ts';
 import type { CapacityScalarSettings } from '../../contracts/src/capacitySettings.ts';
 import { setSetting } from '../src/ui/homey.ts';
@@ -10,7 +10,7 @@ vi.mock('../src/ui/homey.ts', () => ({ getSetting: vi.fn(), setSetting: vi.fn().
 const unchosen: CurrentCapacitySettings = {
   limit: undefined, margin: undefined, dryRun: true, periodMinutes: undefined,
   capacityEnabled: undefined, gridImportEnabled: undefined, gridImportLimitKw: undefined, mainFuseSupply: undefined, mainFuseAmps: undefined,
-  followMonthPeak: undefined,
+  followMonthPeak: undefined, capacityTariff: undefined,
 };
 
 describe('explicit capacity-period selection', () => {
@@ -48,5 +48,18 @@ describe('explicit Capacity limit off', () => {
   it('reports a failed write instead of treating the limit as off', async () => {
     vi.mocked(setSetting).mockRejectedValueOnce(new Error('offline'));
     await expect(writeCapacityOffSetting(running)).rejects.toThrow('offline');
+  });
+});
+
+describe('tariff averaging policy', () => {
+  it('does not overwrite the ordinary averaging-period choice when saving other limits', async () => {
+    const selected: CapacityScalarSettings = {
+      capacityEnabled: true, gridImportLimitKw: null, limitKw: 9, marginKw: 0.2,
+      dryRun: true, periodMinutes: 60, followMonthPeak: false,
+      capacityTariff: { kind: 'goteborg', productCode: 'GN10KW', chargeableLimitKw: 3 },
+    };
+    const stored = { ...unchosen, limit: 9, margin: 0.2, periodMinutes: 15 };
+    await writeLimitsSettings(stored, selected, { ...selected, limitKw: 8 });
+    expect(vi.mocked(setSetting).mock.calls).toEqual([['capacity_limit_kw', 8]]);
   });
 });

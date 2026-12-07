@@ -26,6 +26,7 @@ import type { AppContext } from '../../lib/app/appContext';
 import { isCapacityShortfallAlertActive } from '../../lib/plan/planBudget';
 import type { PlanService } from '../../lib/plan/planService';
 import CapacityGuard from '../../lib/power/capacityGuard';
+import { configuredPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { normalizeError } from '../../lib/utils/errorUtils';
 import { createCapacityShortfallAlertDispatch } from '../../lib/power/capacityShortfallAlertDispatch';
 import { CapacityShortfallSideEffectGate } from '../../lib/power/capacityShortfallSideEffectGate';
@@ -141,7 +142,7 @@ export const createHomeCapacityGuard = (
     guard.shortfallLog.bindStore({
       get: () => ctx.homey.settings.get(HARD_CAP_SHORTFALLS),
       set: (entries) => ctx.homey.settings.set(HARD_CAP_SHORTFALLS, entries),
-    }, () => scope.getCapacitySettings().configuredLimitKw);
+    }, (atMs) => configuredPowerLimits(scope.getCapacitySettings(), atMs).limitKw);
   }
   return { guard, shortfallSideEffectGate };
 };

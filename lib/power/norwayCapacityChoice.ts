@@ -1,3 +1,5 @@
+import { CAPACITY_TARIFF } from '../utils/settingsKeys';
+import { resolveCapacityTariffSelection } from '../../packages/shared-domain/src/settings/capacityTariff';
 import { norwayMonthKey, norwayMonthWindowMs } from './norwayMonthlyCapacityHistory';
 import type { NorwayCapacityTariffRead } from '../../packages/contracts/src/norwayCapacityTariff';
 import type { SettingsPort } from '../ports/homeyRuntime';
@@ -77,6 +79,10 @@ export class NorwayCapacityChoice {
   }
 
   onSettingChanged(key: string): void {
+    if (key === CAPACITY_TARIFF && resolveCapacityTariffSelection(this.settings.get(key))?.kind === 'goteborg') {
+      this.cancel();
+      return;
+    }
     if (!CONFIGURATION_KEYS.includes(key) || this.saved.choice.state !== 'active') return;
     const raw = this.settings.get(key);
     if (key === 'capacity_limit_kw' && raw === this.saved.choice.normalLimitKw) return;
@@ -87,7 +93,9 @@ export class NorwayCapacityChoice {
 
   readState(scalars: CapacityScalarSettings, atMs: number): NorwayCapacityChoiceState {
     const { choice } = this.saved;
-    if (choice.state !== 'active' || choice.offer.monthKey !== norwayMonthKey(atMs)) return { state: 'normal' };
+    if (scalars.capacityTariff || choice.state !== 'active' || choice.offer.monthKey !== norwayMonthKey(atMs)) {
+      return { state: 'normal' };
+    }
     return this.readChoice(scalars);
   }
 
@@ -159,7 +167,7 @@ export class NorwayCapacityChoice {
     const matches = offer !== null && current.monthKey === norwayMonthKey(nowMs) && current.monthKey === offer.monthKey
       && current.tariffIdentity === offer.tariffIdentity && current.limitKw === offer.limitKw
       && current.revision === offer.revision;
-    if (!matches || !scalars.capacityEnabled || scalars.periodMinutes !== 60) {
+    if (!matches || scalars.capacityTariff || !scalars.capacityEnabled || scalars.periodMinutes !== 60) {
       this.save({ ...this.saved, outcome: {
         state: 'rejected', requestId: request.id, message: 'The capacity advice changed. Review the latest suggestion.',
       } });

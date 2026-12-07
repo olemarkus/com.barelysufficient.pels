@@ -2,6 +2,7 @@ import type { Logger as PinoLogger } from 'pino';
 import { performBudgetAutoApply } from '../../lib/weather/weatherAutoApply';
 import type { WeatherHistoryState } from '../../packages/contracts/src/weatherAdvisorTypes';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
+import { configuredCeilingRead } from '../helpers/configuredCeilingRead';
 
 const NOW_MS = 1_700_000_000_000;
 const logger = { info: vi.fn() } as unknown as PinoLogger;
@@ -21,7 +22,7 @@ const deps = (over: Partial<Parameters<typeof performBudgetAutoApply>[1]> = {}) 
   getAppliedDailyBudgetKwh: (): number | undefined => undefined,
   onDailyBudgetAutoApplied: vi.fn(),
   recordBudgetDecision: vi.fn(),
-  getPowerLimitSettings: () => capacityOnlyPowerLimits(10),
+  getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(10)),
   getTimeZone: () => 'UTC',
   logger,
   ...over,
@@ -211,7 +212,7 @@ describe('recorded sustainable daily ceiling', () => {
       }), deps({
         recordBudgetDecision, getNowMs: () => Date.parse('2026-12-01T00:00:00Z'),
         getTimeZone: () => 'Europe/Oslo',
-        getPowerLimitSettings: () => ({
+        getPlanningPowerCeiling: configuredCeilingRead({
           ...capacityOnlyPowerLimits(5), monthlyCapacityChoice: { startsAtMs: Date.parse('2026-10-31T23:00:00Z'), endsAtMs: Date.parse('2026-11-30T23:00:00Z'), limitKw: 9.9 },
         }),
       }));
@@ -223,22 +224,39 @@ describe('recorded sustainable daily ceiling', () => {
     const recordBudgetDecision = vi.fn();
     performBudgetAutoApply(baseState({
       latestSuggestion: { ...baseState().latestSuggestion!, targetDateKey: dateKey },
-    }), deps({ recordBudgetDecision, getTimeZone: () => 'Europe/Oslo', getPowerLimitSettings: () => capacityOnlyPowerLimits(4.7) }));
+    }), deps({ recordBudgetDecision, getTimeZone: () => 'Europe/Oslo', getPlanningPowerCeiling: configuredCeilingRead(capacityOnlyPowerLimits(4.7)) }));
     expect(recordBudgetDecision.mock.calls[0][0].sustainableDailyCeilingKwh).toBeCloseTo(4.7 * hours);
+  });
+
+  it('records the sustainable capacity across a tariff day, not the ordinary target', () => {
+    const recordBudgetDecision = vi.fn();
+    const transition = Date.parse('2026-01-11T13:00:00Z');
+    performBudgetAutoApply(baseState(), deps({
+      recordBudgetDecision,
+      getPlanningPowerCeiling: configuredCeilingRead({
+        ...capacityOnlyPowerLimits(9),
+        tariffSchedule: {
+          fingerprint: 'fixture',
+          at: (atMs) => atMs < transition ? 3 : 9,
+          transitions: (start, end) => transition > start && transition < end ? [transition] : [],
+        },
+      }),
+    }));
+    expect(recordBudgetDecision.mock.calls[0][0].sustainableDailyCeilingKwh).toBeCloseTo(13 * 3 + 11 * 9);
   });
 
   it('records the grid import target with Capacity limit off, and no ceiling only with no limit at all', () => {
     const recordGrid = vi.fn();
     performBudgetAutoApply(baseState(), deps({
       recordBudgetDecision: recordGrid,
-      getPowerLimitSettings: () => powerLimits({ enabled: false, limitKw: 5, marginKw: 0.2 }, 10),
+      getPlanningPowerCeiling: configuredCeilingRead(powerLimits({ enabled: false, limitKw: 5, marginKw: 0.2 }, 10)),
     }));
     expect(recordGrid.mock.calls[0][0].sustainableDailyCeilingKwh).toBeCloseTo(9.5 * 24);
 
     const recordNone = vi.fn();
     performBudgetAutoApply(baseState(), deps({
       recordBudgetDecision: recordNone,
-      getPowerLimitSettings: () => powerLimits({ enabled: false, limitKw: 5, marginKw: 0.2 }, null),
+      getPlanningPowerCeiling: configuredCeilingRead(powerLimits({ enabled: false, limitKw: 5, marginKw: 0.2 }, null)),
     }));
     expect(recordNone.mock.calls[0][0].sustainableDailyCeilingKwh).toBeNull();
   });

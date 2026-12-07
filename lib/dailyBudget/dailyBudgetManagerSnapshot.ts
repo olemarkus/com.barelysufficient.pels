@@ -1,4 +1,4 @@
-import type { PowerLimitCeiling } from '../../packages/contracts/src/capacitySettings';
+import type { DailyCapacityCeiling } from './dailyBudgetCapacity';
 import { buildPlanBreakdown } from './dailyBudgetBreakdown';
 import {
   buildDailyBudgetSnapshot,
@@ -42,7 +42,7 @@ export function buildSnapshotAndLogDebug(params: {
   context: DayContext;
   defaultProfile: number[];
   confidenceDebug?: ConfidenceDebug;
-  planningCeiling: PowerLimitCeiling | null;
+  planningCeiling: DailyCapacityCeiling;
   priceOptimizationEnabled: boolean;
 }): DailyBudgetDayPayload {
   const {
