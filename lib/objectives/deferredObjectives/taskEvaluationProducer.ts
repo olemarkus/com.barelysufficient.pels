@@ -80,6 +80,7 @@ export const withDeadlineRecovery = (
     || evaluation.completion.kind !== 'unmet' || evaluation.planning.kind !== 'allocated'
     || !isInDeadlineReserve(nowMs, evaluation.deadlineAtMs)) return diagnostic;
   const { plan } = evaluation.planning;
+  if (plan.departureHold === 'interim') return diagnostic;
   if (plan.currentHourClaim !== 'released' || plan.status === 'invalid' || plan.status === 'satisfied') {
     return diagnostic;
   }

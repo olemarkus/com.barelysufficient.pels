@@ -55,6 +55,7 @@ export type FrozenReadInputs = {
   // fresh allocation did and nowhere else in the hour.
   drawWindows: readonly FrozenDrawWindow[];
   partialPriceSchedule?: DeferredObjectivePartialPriceSchedule;
+  departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;
 };
 
 export type FrozenDrawWindow = { startMs: number; endMs: number; plannedKWh: number };
@@ -150,6 +151,16 @@ const buildFrozenPlannedBuckets = (
 //     cheaper window?" is the allocator's `:58` call, recorded in the committed
 //     current-hour kWh (0 ⇒ deferred). The frozen read just delivers up to whatever
 //     the commitment booked (current hour 0 ⇒ idle).
+function frozenDepartureFields(
+  objective: ScheduledDeferredObjective['objective'], frozenRead: FrozenReadInputs,
+): Pick<DeferredObjectiveHorizonPlan, 'departureHold' | 'departureTail'> {
+  return {
+    ...(objective.kind === 'ev_soc' && objective.departureMode === 'latest'
+      ? { departureHold: 'waiting' as const } : {}),
+    ...(frozenRead.departureTail ? { departureTail: frozenRead.departureTail } : {}),
+  };
+}
+
 export const buildFrozenHorizonPlan = (
   nowMs: number,
   task: Pick<ScheduledDeferredObjective, 'deviceId' | 'objective' | 'prefersContinuousCharging'>,
@@ -201,9 +212,10 @@ export const buildFrozenHorizonPlan = (
     }
     : null;
 
+  const departure = frozenDepartureFields(objective, frozenRead);
   const currentHourFacts = {
     aheadOfHourMilestone,
-    cheaperHourAhead: currentHour?.cheaperHourAhead === true,
+    cheaperHourAhead: departure.departureHold !== 'waiting' && currentHour?.cheaperHourAhead === true,
     coldStartFeasible: false,
   };
 
@@ -250,6 +262,7 @@ export const buildFrozenHorizonPlan = (
     // Declares "no new allocation here" to the recorder — see the field doc on
     // `DeferredObjectiveHorizonPlan`.
     frozenRead: true,
+    ...departure,
   };
   if (frozenRead.partialPriceSchedule === undefined) return plan;
   const served = servePartialPriceSchedule(plan, frozenRead.partialPriceSchedule, frozenRead.floorShortfallCause);

@@ -576,6 +576,8 @@ function resolvePostureHoldReasonAdoption(
 
 const DEFERRED_HOLD_REASON_CODE = {
   cheaper_hours: PLAN_REASON_CODES.deferredObjectiveAvoid,
+  departure_wait: PLAN_REASON_CODES.deferredObjectiveDeparture,
+  departure_interim: PLAN_REASON_CODES.deferredObjectiveDeparture,
   task_done: PLAN_REASON_CODES.deferredObjectiveSatisfied,
   battery_discharging: PLAN_REASON_CODES.deferredObjectiveBatteryDischarge,
 } as const satisfies Record<DeferredHoldCause, string>;

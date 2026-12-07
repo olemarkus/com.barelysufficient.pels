@@ -1,6 +1,7 @@
 import { readDeferredObjectiveRoster, type ObjectiveSettingsStore } from './objectiveStore';
 import type { HomeMembershipPort } from '../../home/membership';
 import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTaskHomeScope';
+import type { ChargingPhaseRead } from '../../../packages/contracts/src/chargingPhases';
 import type { CreateSmartTaskCandidateDevicesRead } from '../../../packages/contracts/src/widgetHostApi';
 import { selectMeteredSnapshots } from '../../ports/meteredSnapshots';
 import { MAIN_HOME_ID } from '../../utils/settingsKeys';
@@ -75,6 +76,7 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
   devices: readonly T[],
   readModeTargetC: (deviceId: string) => number | null,
   store: ObjectiveSettingsStore,
+  readChargingPhaseControl?: (deviceId: string) => ChargingPhaseRead,
 ): CreateSmartTaskCandidateDevicesRead => {
   if (membership.isMainHomeActuationFenced()) return { state: 'unavailable' };
   const meterSources = membership.getConfiguredMeterSources();
@@ -94,6 +96,7 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
       .map((device) => ({
         ...withSmartTaskTemperatureIntent(device, readModeTargetC),
         rescue: roster.settings.objectivesByDeviceId[device.id]?.rescue,
+        ...(readChargingPhaseControl ? { chargingPhaseControl: readChargingPhaseControl(device.id) } : {}),
       })),
   };
 };

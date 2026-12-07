@@ -95,12 +95,13 @@ export const allocateEnergyToBuckets = (
   stepForBucket: StepForBucket,
   energyNeededKWh: number,
   epsilonKWh: number,
+  latest = false,
 ): BucketAllocationResult => {
   const plannedByBucketId = new Map<string, number>();
   let remainingKWh = Math.max(0, energyNeededKWh);
   let plannedUsefulEnergyKWh = 0;
   let usesDeadlineReserve = false;
-  const allocationOrder = sortBucketsForAllocation(buckets);
+  const allocationOrder = sortBucketsForAllocation(buckets, latest);
 
   for (const bucket of allocationOrder) {
     if (remainingKWh <= epsilonKWh) break;
@@ -145,6 +146,7 @@ export const allocateCommittedEnergyToBuckets = (
   energyNeededKWh: number,
   epsilonKWh: number,
   committedHours: readonly DeferredObjectiveCommittedInterval[],
+  latest = false,
 ): BucketAllocationResult => {
   const committedIntervals = committedHours.filter(hasPlannedEnergy);
   const plannedByBucketId = new Map<string, number>();
@@ -152,7 +154,7 @@ export const allocateCommittedEnergyToBuckets = (
   let plannedUsefulEnergyKWh = 0;
   let usesDeadlineReserve = false;
   const splitBuckets = splitAtCommitmentBoundaries(buckets, committedIntervals);
-  const bucketsByTime = sortBucketsByTime(splitBuckets);
+  const bucketsByTime = latest ? sortBucketsForAllocation(splitBuckets, true) : sortBucketsByTime(splitBuckets);
 
   for (const bucket of bucketsByTime) {
     if (remainingKWh <= epsilonKWh) break;
@@ -186,7 +188,7 @@ export const allocateCommittedEnergyToBuckets = (
   //        Expansion adds the missing hours; commitment grows on persist.
   if (remainingKWh > epsilonKWh) {
     const expansion = expandCommittedAllocation(
-      splitBuckets, stepForBucket, epsilonKWh, remainingKWh, plannedByBucketId, committedHours,
+      splitBuckets, stepForBucket, epsilonKWh, remainingKWh, plannedByBucketId, committedHours, latest,
     );
     plannedUsefulEnergyKWh += expansion.plannedUsefulEnergyKWh;
     remainingKWh = expansion.remainingKWh;
@@ -249,6 +251,7 @@ const expandCommittedAllocation = (
   residualKWh: number,
   plannedByBucketId: Map<string, number>,
   committedHours: readonly DeferredObjectiveCommittedInterval[],
+  latest: boolean,
 ): {
   plannedUsefulEnergyKWh: number;
   remainingKWh: number;
@@ -258,7 +261,7 @@ const expandCommittedAllocation = (
   let plannedUsefulEnergyKWh = 0;
   let usesDeadlineReserve = false;
   const committedIntervals = committedHours.filter(hasPlannedEnergy);
-  for (const bucket of sortBucketsForAllocation(buckets)) {
+  for (const bucket of sortBucketsForAllocation(buckets, latest)) {
     if (remainingKWh <= epsilonKWh) break;
     if (plannedByBucketId.has(bucket.id)) continue;
     // Skip any bucket whose hour was part of the original commitment —
@@ -442,7 +445,9 @@ const resolveSegmentUsefulEnergyCapKWh = (
 
 export const sortBucketsForAllocation = (
   buckets: NormalizedBucket[],
+  latest = false,
 ): NormalizedBucket[] => {
+  if (latest) return [...buckets].sort((a, b) => compareReserve(a, b) || compareBucketsByTime(b, a));
   // Resolve the price anchor (set min positive price) ONCE for the whole sort so
   // every bucket bands against the same reference — that keeps `priceFillBand` a
   // pure function of price within the sort, so the induced order stays a

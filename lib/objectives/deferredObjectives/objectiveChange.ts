@@ -32,7 +32,8 @@ const objectivesMatch = (
     return a.targetTemperatureC === b.targetTemperatureC && a.enforcement === b.enforcement;
   }
   if (a.kind === 'ev_soc' && b.kind === 'ev_soc') {
-    return a.targetPercent === b.targetPercent && a.enforcement === b.enforcement;
+    return a.targetPercent === b.targetPercent && a.enforcement === b.enforcement
+      && (a.departureMode ?? 'ordinary') === (b.departureMode ?? 'ordinary');
   }
   if (a.kind === 'energy' && b.kind === 'energy') {
     return a.targetEnergyKWh === b.targetEnergyKWh;
@@ -52,6 +53,7 @@ const seedFromEntry = (
   deadlineAtMs: entry.deadlineAtMs,
   enforcement: entry.enforcement,
   ...(entry.rescue ? { rescue: entry.rescue } : {}),
+  ...(entry.kind === 'ev_soc' && entry.departureMode ? { departureMode: entry.departureMode } : {}),
   ...(entry.preparation ? { preparation: entry.preparation } : {}),
 });
 

@@ -10,6 +10,25 @@ import type { ObjectiveProgressDirectionRead } from '../../objectives/types';
 export type ResolvedActiveCommittedPlan = {
   commitmentHours: DeferredObjectivePlanInterval[];
   latest: DeferredObjectiveActivePlanRevisionV1;
+  departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;
+};
+
+/**
+ * A rescue permission change may invalidate ordinary energy bookings. It does
+ * not invalidate the expressly reserved battery range or departure window.
+ */
+export const resolveDepartureTailForTask = (
+  deviceId: string,
+  objective: DeferredObjectiveSettingsEntry,
+  progressDirection: ObjectiveProgressDirectionRead,
+  activePlans: DeferredObjectiveActivePlansV2,
+): ResolvedActiveCommittedPlan['departureTail'] => {
+  const plan = activePlans.plansByDeviceId[deviceId];
+  if (objective.kind !== 'ev_soc' || objective.departureMode !== 'preheat'
+    || !plan?.departureTail) return undefined;
+  const diff = compareObjectiveSignatures(plan.objectiveSignature,
+    buildObjectiveSignatureForEntry(objective, progressDirection));
+  return !diff.changed || diff.rescueOnly ? plan.departureTail : undefined;
 };
 
 // Returns the coherent active-plan view runtime consumers are allowed to use for
@@ -33,6 +52,7 @@ export const resolveActiveCommittedPlan = (
   return {
     commitmentHours: plan.commitment.hours,
     latest: plan.latest,
+    ...(plan.departureTail ? { departureTail: plan.departureTail } : {}),
   };
 };
 

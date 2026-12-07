@@ -8,6 +8,7 @@ import type {
   DeferredObjectiveActivePlanStatusV1,
   DeferredObjectiveActivePlanV1,
   DeferredObjectiveActivePlansV2,
+  DeferredObjectiveDepartureTail,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
@@ -345,12 +346,15 @@ const isOptionalCarChargeLimit = (value: unknown): boolean => {
 // `normalizeDeferredObjectiveActivePlans` moves to `targetValue` once.
 // The guard does not check the three target fields; `readStoredTargetValue`
 // reads them from the raw record, so they stay `unknown` here.
-type StoredActivePlan = Omit<DeferredObjectiveActivePlanV1, 'targetValue' | 'liveCompletion' | 'preparation'> & {
+type StoredActivePlan = Omit<
+  DeferredObjectiveActivePlanV1, 'targetValue' | 'liveCompletion' | 'preparation' | 'departureTail'
+> & {
   liveCompletion?: DeferredObjectiveActivePlanV1['liveCompletion'];
   targetValue?: unknown;
   targetTemperatureC?: unknown;
   targetPercent?: unknown;
   preparation?: unknown;
+  departureTail?: unknown;
 };
 
 const readStoredTargetValue = (v: Record<string, unknown>): number | undefined => {
@@ -362,6 +366,17 @@ const readStoredTargetValue = (v: Record<string, unknown>): number | undefined =
 const isOptionalPricePausePreviousStatus = (value: unknown): boolean => (
   value === undefined || value === null || value === 'device_idle' || isPlanStatus(value)
 );
+
+const hasValidDepartureTail = (plan: Record<string, unknown>): boolean => {
+  const tail = plan.departureTail;
+  if (tail === undefined) return true;
+  if (plan.objectiveKind !== 'ev_soc' || !tail || typeof tail !== 'object') return false;
+  const value = tail as Record<string, unknown>;
+  return value.kind === 'fallback' || ((value.kind === 'scheduled' || value.kind === 'lost')
+    && isFiniteNumber(value.startsAtMs) && isFiniteNumber(plan.deadlineAtMs)
+    && value.startsAtMs < plan.deadlineAtMs && value.startsAtMs >= 0
+    && isFiniteNumber(value.targetBeforePercent) && value.targetBeforePercent >= 0 && value.targetBeforePercent < 100);
+};
 
 const isActivePlan = (value: unknown): value is StoredActivePlan => {
   if (!value || typeof value !== 'object') return false;
@@ -436,8 +451,20 @@ const normalizeChargingRevision = (
   revision: DeferredObjectiveActivePlanRevisionV1,
 ): DeferredObjectiveActivePlanRevisionV1 => ({ ...revision, hours: normalizeChargingIntervals(revision.hours) });
 
+function resolveLoadedDepartureTail(
+  plan: StoredActivePlan, rawDepartureTail: unknown,
+): DeferredObjectiveDepartureTail | undefined {
+  // Malformed optional data must neither discard the valid ordinary
+  // commitment nor re-arm a terminal promise after restart.
+  if (rawDepartureTail === undefined || plan.objectiveKind !== 'ev_soc') return undefined;
+  if (hasValidDepartureTail(plan)) return rawDepartureTail as DeferredObjectiveDepartureTail;
+  return { kind: 'fallback' };
+}
+
 const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | undefined => {
-  const { targetTemperatureC: _legacyC, targetPercent: _legacyPercent, preparation: rawPreparation, ...current } = plan;
+  const { targetTemperatureC: _legacyC, targetPercent: _legacyPercent, preparation: rawPreparation,
+    departureTail: rawDepartureTail, ...current } = plan;
+  const departureTail = resolveLoadedDepartureTail(plan, rawDepartureTail);
   const targetValue = readStoredTargetValue(plan);
   if (targetValue === undefined) return undefined;
   const preparation = normalizeDeferredObjectivePreparationOrigin(rawPreparation);
@@ -446,6 +473,7 @@ const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | u
   return {
     ...stripRetiredDiagnosticReasonCode(current),
     ...(preparation ? { preparation } : {}),
+    ...(departureTail ? { departureTail } : {}),
     // The permitted-idle window cannot be verified across app downtime.
     liveCompletion: plan.liveCompletion?.kind === 'device_idle'
       ? { kind: 'unmet', status: 'at_risk' }

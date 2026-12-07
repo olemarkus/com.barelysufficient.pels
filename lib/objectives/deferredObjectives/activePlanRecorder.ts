@@ -74,7 +74,7 @@ import {
   samePreparationOrigin,
 } from './activePlanSignature';
 import {
-  buildRevision,
+  buildRevision, departureTailField, resolveInitialDepartureFallback, withDepartureTailOverlay,
   buildSignatureFromDiagnostic,
   createPlanFromDiagnostic,
   createPlanFromSeed,
@@ -269,7 +269,8 @@ export class DeferredObjectiveActivePlanRecorder {
     // recovery against its retained verdict because pause has no public token.
     const previousEffective = previousEffectivePlanStatusOf(current);
     const committed = this.backfillCommitmentIfMissing(current, signature, nowMs);
-    const backfilled = this.storeOverlay(committed, withDiagnosticOverlay(committed, diag));
+    const withTail = withDepartureTailOverlay(committed, diag);
+    const backfilled = this.storeOverlay(committed, withDiagnosticOverlay(withTail, diag));
     // End-of-hour settle gate: a replan revision settles at most once per clock
     // hour (at/after :58); a user objective edit bypasses it. The planner's
     // per-cycle admission is unaffected — only the persisted RECORD is
@@ -367,21 +368,27 @@ export class DeferredObjectiveActivePlanRecorder {
       const diagnosticReasonCode = resolveDiagnosticReasonCode(diag, existing.diagnosticReasonCode);
       const carChargeLimit = resolveCarChargeLimitOverlay(diag, existing.carChargeLimit);
       const liveCompletion = resolveLiveCompletion(diag);
-      if (
-        existing.pendingReason !== pendingReason
+      const departureTail = existing.departureTail ?? resolveInitialDepartureFallback(diag);
+      if (departureTail !== existing.departureTail
+        || existing.pendingReason !== pendingReason
         || existing.diagnosticReasonCode !== diagnosticReasonCode
         || !sameCarChargeLimit(existing.carChargeLimit, carChargeLimit)
         || !sameLiveCompletion(existing.liveCompletion, liveCompletion)
       ) {
         this.plans[diag.deviceId] = withCarChargeLimit(
-          withDiagnosticReasonCode({ ...existing, pendingReason, liveCompletion }, diagnosticReasonCode),
+          withDiagnosticReasonCode({ ...existing, pendingReason, liveCompletion,
+            ...departureTailField(departureTail),
+          }, diagnosticReasonCode),
           carChargeLimit,
         );
         this.dirty = true;
       }
       return;
     }
-    const created = createPlanFromDiagnostic(diag, signature, nowMs);
+    const departureTail = resolveInitialDepartureFallback(diag);
+    const created = { ...createPlanFromDiagnostic(diag, signature, nowMs),
+      ...departureTailField(departureTail),
+    };
     this.plans[diag.deviceId] = created;
     this.dirty = true;
     this.emit({
@@ -424,6 +431,7 @@ export class DeferredObjectiveActivePlanRecorder {
       pending: false,
       liveCompletion: resolveLiveCompletion(diag),
       objectiveSignature: signature,
+      ...departureTailField(diag.horizonPlan?.departureTail),
       commitment: {
         committedAtMs: nowMs,
         hours,
@@ -617,6 +625,7 @@ export class DeferredObjectiveActivePlanRecorder {
       initialPlanningSpeedKw: _droppedSnapshotSpeed,
       initialEstimatedDurationText: _droppedSnapshotDurationText,
       initialKwhPerUnit: _droppedInitialRate,
+      departureTail: _droppedDepartureTail,
       ...currentWithoutSnapshot
     } = current;
     this.plans[diag.deviceId] = {
@@ -625,6 +634,7 @@ export class DeferredObjectiveActivePlanRecorder {
       objectiveKind: diag.objectiveKind,
       targetValue: diag.targetValue,
       objectiveSignature: signature,
+      ...departureTailField(horizonPlan.departureTail),
       // Persist the merged `effectiveHours` as the commitment when the
       // schedule has changed (i.e. expansion added one or more new hours).
       // `committedAtMs` advances to nowMs on each grow so consumers can

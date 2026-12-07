@@ -125,6 +125,7 @@ const STARVATION_REASON_LABELS: Record<StarvationReason, string> = {
   invalid_observation: 'Observation invalid',
   sample_gap: 'Fresh observation missing',
   deferred_objective_avoid: PLAN_STATE_DEFERRED_OBJECTIVE_AVOID_STATUS,
+  deferred_objective_departure: 'Waiting for departure charging',
   deferred_objective_satisfied: PLAN_STATE_DEFERRED_OBJECTIVE_SATISFIED_STATUS,
   deferred_objective_battery_discharge: PLAN_STATE_DEFERRED_OBJECTIVE_BATTERY_DISCHARGE_STATUS,
   deferred_objective_waiting_for_plan: PLAN_STATE_DEFERRED_OBJECTIVE_WAITING_FOR_PLAN_STATUS,

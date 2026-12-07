@@ -119,6 +119,8 @@ export type DeferredObjective = {
   fullyReserved: boolean;
   deadlineAtMs: number;
   deadlineMarginMs: number;
+  /** Book the latest feasible primary intervals before using the safety reserve. */
+  allocationOrder?: 'latest';
 };
 
 /**
@@ -365,4 +367,7 @@ export type DeferredObjectiveHorizonPlan = {
   // revision from it (`isFrozenServedDiagnostic` gates the settle). Fresh
   // (allocator-run) plans omit it. Optional/back-compat: absent ⇒ fresh.
   frozenRead?: true;
+  departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;
+  departureHold?: 'interim' | 'waiting';
+  maximumStepId?: string;
 };

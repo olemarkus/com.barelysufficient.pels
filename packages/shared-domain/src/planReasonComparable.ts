@@ -117,6 +117,7 @@ const CODE_ONLY_REASONS = new Set<PlanReasonCode>([
   PLAN_REASON_CODES.meterSilent,
   PLAN_REASON_CODES.meterSilentHold,
   PLAN_REASON_CODES.deferredObjectiveAvoid,
+  PLAN_REASON_CODES.deferredObjectiveDeparture,
   PLAN_REASON_CODES.deferredObjectiveSatisfied,
   PLAN_REASON_CODES.deferredObjectiveBatteryDischarge,
   PLAN_REASON_CODES.deferredObjectiveWaitingForPlan,
@@ -146,6 +147,7 @@ type CodeOnlyReason = Extract<
   | { code: typeof PLAN_REASON_CODES.meterSilent }
   | { code: typeof PLAN_REASON_CODES.meterSilentHold }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveAvoid }
+  | { code: typeof PLAN_REASON_CODES.deferredObjectiveDeparture }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveSatisfied }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveBatteryDischarge }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveWaitingForPlan }

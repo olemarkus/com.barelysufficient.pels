@@ -108,6 +108,12 @@ export const mergeProgressFields = (
 
 // The diagnostic of a task whose progress is not resolved (yet): its progress
 // fields are empty, and the trajectory builders fill them in once it is.
+function departureModeField(
+  objective: DeferredObjectiveSettingsEntry,
+): Pick<BaseDeferredObjectiveDiagnostic, 'departureMode'> {
+  return objective.kind === 'ev_soc' && objective.departureMode ? { departureMode: objective.departureMode } : {};
+}
+
 export const buildDiagnosticBase = (
   deviceId: string,
   // `undefined` when the device is missing from this tick's roster.
@@ -138,6 +144,7 @@ export const buildDiagnosticBase = (
     objectiveId: `${deviceId}:${objective.kind}`,
     enforcement: objective.enforcement,
     ...(objective.rescue ? { rescue: objective.rescue } : {}),
+    ...departureModeField(objective),
     ...(objective.preparation ? { preparation: objective.preparation } : {}),
     trajectory: { kind: 'unavailable', reasonCode: 'objective_progress_stale' },
     reasonCode: 'objective_progress_stale',

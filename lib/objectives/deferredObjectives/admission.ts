@@ -28,6 +28,7 @@ export type DeferredAdmissionDecision = (
       // engageBoost — it reserves power, it does not escalate this device or shed anyone.
       reservesStartupPower: boolean;
       deadlineFloorTargetC?: number;
+      maximumStepId?: string;
       releaseIntent?: 'binary_restore';
     }
   | {
@@ -127,6 +128,39 @@ const resolveDecision = (
   return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device);
 };
 
+function resolveReleasedDecision(
+  evaluation: TaskEvaluation, horizonPlan: DeferredObjectiveHorizonPlan, device: PlanInputDevice | undefined,
+): DeferredAdmissionDecision {
+  // Released bucket: hold the device in its configured release posture. Besides
+  // genuine idle hours (nothing booked here and nothing left to deliver), the claim
+  // resolver (`resolveCurrentHourClaim`) also releases a booked hour for price
+  // deferral (the device is already at/above this hour's trajectory milestone and
+  // a later booked hour is cheaper) or cold-start release (a cold thermostat's whole
+  // need fits the cheaper hours). This is a live per-cycle control decision on the
+  // admission path; the clock-driven recorder is insulated, so no revision is
+  // written (the device's idling re-books the cheaper hours at the next :58 settle).
+  //
+  // A satisfied task holds its device the same way: an hour it did not book runs
+  // nothing until the deadline (owner ruling 2026-10-17).
+  //
+  // Binary-controlled devices (cap-on or cap-off): always release the binary control.
+  // A device with authority of its own is ALSO held off through the planner
+  // (`resolveDeferredHold`), so the plan's shed and this release agree: the smart task's
+  // whole point is not to run outside planned hours.
+  //
+  // Non-binary cap-off: emit shed_release once so the configured shedBehavior fires. Cap-on
+  // non-binary gets no release intent — emitting shed_release there would race the
+  // planner's own decisions — and is held off through the planner instead
+  // (`resolveDeferredHold`, `deferredHold`).
+  const releaseIntent = resolveReleaseIntent(usesBinaryReleaseControl(device), device);
+  const waitingCause = horizonPlan.departureHold === 'waiting' ? 'departure_wait' : 'cheaper_hours';
+  const holdCause: DeferredHoldCause = isTaskSatisfied(evaluation.completion) ? 'task_done' : waitingCause;
+  return {
+    kind: 'idle', budgetExempt: false, holdCause, ...resolveTaskTargetFloor(evaluation),
+    ...(releaseIntent ? { releaseIntent } : {}),
+  };
+}
+
 const resolveAllocatedDecision = (
   evaluation: TaskEvaluation,
   horizonPlan: DeferredObjectiveHorizonPlan,
@@ -134,44 +168,25 @@ const resolveAllocatedDecision = (
 ): DeferredAdmissionDecision => {
   const releasesViaBinary = usesBinaryReleaseControl(device);
   const floor = resolveTaskTargetFloor(evaluation);
+  const maximumStep = horizonPlan.maximumStepId === undefined ? {} : { maximumStepId: horizonPlan.maximumStepId };
+  if (horizonPlan.departureHold === 'interim' && !isTaskSatisfied(evaluation.completion)) {
+    return {
+      kind: 'idle', budgetExempt: false, holdCause: 'departure_interim',
+      ...floor,
+      ...(releasesViaBinary ? { releaseIntent: 'binary_release' as const } : {}),
+    };
+  }
   if (horizonPlan.runsOnAvailablePower === true && !isTaskSatisfied(evaluation.completion)) {
     return {
       kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false,
-      usesAvailablePower: true, ...floor,
+      usesAvailablePower: true, ...floor, ...maximumStep,
       ...(releasesViaBinary ? { releaseIntent: 'binary_restore' as const } : {}),
     };
   }
   // The producer resolved the claim this hour carries (`resolveCurrentHourClaim`);
   // admission maps it 1:1 and adds only the release ROUTING, which is a
   // device-modality question the producer cannot answer.
-  if (horizonPlan.currentHourClaim === 'released') {
-    // Released bucket: hold the device in its configured release posture. Besides
-    // genuine idle hours (nothing booked here and nothing left to deliver), the claim
-    // resolver (`resolveCurrentHourClaim`) also releases a booked hour for price
-    // deferral (the device is already at/above this hour's trajectory milestone and
-    // a later booked hour is cheaper) or cold-start release (a cold thermostat's whole
-    // need fits the cheaper hours). This is a live per-cycle control decision on the
-    // admission path; the clock-driven recorder is insulated, so no revision is
-    // written (the device's idling re-books the cheaper hours at the next :58 settle).
-    //
-    // A satisfied task holds its device the same way: an hour it did not book runs
-    // nothing until the deadline (owner ruling 2026-10-17).
-    //
-    // Binary-controlled devices (cap-on or cap-off): always release the binary control.
-    // A device with authority of its own is ALSO held off through the planner
-    // (`resolveDeferredHold`), so the plan's shed and this release agree: the smart task's
-    // whole point is not to run outside planned hours.
-    //
-    // Non-binary cap-off: emit shed_release once so the configured shedBehavior fires. Cap-on
-    // non-binary gets no release intent — emitting shed_release there would race the
-    // planner's own decisions — and is held off through the planner instead
-    // (`resolveDeferredHold`, `deferredHold`).
-    const releaseIntent = resolveReleaseIntent(releasesViaBinary, device);
-    const holdCause: DeferredHoldCause = isTaskSatisfied(evaluation.completion) ? 'task_done' : 'cheaper_hours';
-    return {
-      kind: 'idle', budgetExempt: false, holdCause, ...floor, ...(releaseIntent ? { releaseIntent } : {}),
-    };
-  }
+  if (horizonPlan.currentHourClaim === 'released') return resolveReleasedDecision(evaluation, horizonPlan, device);
   // A satisfied task keeps the hours it booked, as top-ups that promise nothing.
   // It holds no rescue permission (the coordinator strips them on acceptance,
   // `withAcceptedCompletion`), so nothing below escalates for it.
@@ -189,7 +204,7 @@ const resolveAllocatedDecision = (
     budgetExempt: evaluation.permissions.budgetExempt,
     engageBoost: evaluation.permissions.limitLowerPriority && promisesEnergy,
     reservesStartupPower: evaluation.permissions.pauseLowerPriority && promisesEnergy,
-    ...floor,
+    ...floor, ...maximumStep,
     ...(releasesViaBinary ? { releaseIntent: 'binary_restore' as const } : {}),
   };
 };
@@ -304,6 +319,9 @@ const resolveDeferredHold = (
   device: PlanInputDevice,
 ): PlanInputDevice['deferredHold'] => {
   if (decision.kind !== 'idle') return undefined;
+  if (decision.holdCause === 'departure_interim') {
+    return device.control.commandAuthority || contributesCommandAuthority(decision, device) ? 'off' : undefined;
+  }
   if (decision.holdCause === 'battery_discharging') {
     const canPause = device.control.commandAuthority || contributesCommandAuthority(decision, device);
     return canPause ? 'battery_pause' : undefined;
@@ -438,6 +456,25 @@ const decorateChargeTargetHold = (
     : device
 );
 
+function finishAdmissionDecoration(
+  decision: Exclude<DeferredAdmissionDecision, { kind: 'mode_preparation' | 'waiting' | 'hold_charge_target' }>,
+  device: PlanInputDevice,
+  override: boolean,
+  deferredHold: PlanInputDevice['deferredHold'],
+): PlanInputDevice {
+  const deadlineFloorTargetC = decision.kind === 'inactive' ? undefined : decision.deadlineFloorTargetC;
+  const claims = resolveHourClaims(decision, device);
+  const maximumStepId = decision.kind === 'planned' ? decision.maximumStepId : undefined;
+  if (!override && !deferredHold && deadlineFloorTargetC === undefined && !claimsAnything(claims)
+    && maximumStepId === undefined) return device;
+  return {
+    ...device,
+    ...buildAdmissionDecoration(device, override, claims, deadlineFloorTargetC),
+    ...(deferredHold ? { deferredHold } : {}),
+    ...(maximumStepId !== undefined ? { maximumStepId } : {}),
+  };
+}
+
 // Translate an active deferred objective into a temporary capacity-control-on signal for the
 // shedding/restore pipeline. The shedding and restore modules stay agnostic of objectives:
 // they only see a managed device and (for idle hours) a seeded shed-set entry. The task's
@@ -469,17 +506,9 @@ export const applyDeferredAdmissionToInput = (
     if (decision.kind === 'hold_charge_target') {
       return decorateChargeTargetHold(device, decision.hold, override);
     }
-    const deadlineFloorTargetC = decision.kind === 'inactive' ? undefined : decision.deadlineFloorTargetC;
-    const hasDeadlineFloor = typeof deadlineFloorTargetC === 'number';
     const deferredHold = resolveDeferredHold(decision, device);
     if (deferredHold) forceShedSet.add(device.id);
-    const claims = resolveHourClaims(decision, device);
-    if (!override && !deferredHold && !hasDeadlineFloor && !claimsAnything(claims)) return device;
-    return {
-      ...device,
-      ...buildAdmissionDecoration(device, override, claims, deadlineFloorTargetC),
-      ...(deferredHold ? { deferredHold } : {}),
-    };
+    return finishAdmissionDecoration(decision, device, override, deferredHold);
   });
   return {
     devices: transformed, forceShedSet, lentAuthorityDeviceIds, externalOffHoldLiftedDeviceIds,

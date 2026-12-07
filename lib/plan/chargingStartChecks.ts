@@ -15,6 +15,7 @@ const CHARGING_ALLOWED = 'Charging allowed by PELS';
 
 const POLICY_HOLDS = new Set<DevicePlanDevice['reason']['code']>([
   CODE.deferredObjectiveAvoid,
+  CODE.deferredObjectiveDeparture,
   CODE.deferredObjectiveWaitingForPlan,
   CODE.awaitingSolarSurplus,
   CODE.awaitingPelsStart,

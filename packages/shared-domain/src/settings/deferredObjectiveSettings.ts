@@ -22,7 +22,9 @@ export const createEmptyDeferredObjectiveRoster = (): DeferredObjectiveRoster =>
 const normalizeEvSocGoal = (entry: Record<string, unknown>): DeferredObjectiveEvSocGoal | null => {
   if (entry.enforcement !== 'soft' && entry.enforcement !== 'hard') return null;
   if (!isValidTargetPercent(entry.targetPercent)) return null;
-  return { kind: 'ev_soc', enforcement: entry.enforcement, targetPercent: entry.targetPercent };
+  const { departureMode } = entry;
+  return { kind: 'ev_soc', enforcement: entry.enforcement, targetPercent: entry.targetPercent,
+    ...(departureMode === 'latest' || departureMode === 'preheat' ? { departureMode } : {}) };
 };
 
 const normalizeTemperatureGoal = (entry: Record<string, unknown>): DeferredObjectiveTemperatureGoal | null => {

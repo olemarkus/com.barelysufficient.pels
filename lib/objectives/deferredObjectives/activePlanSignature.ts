@@ -16,6 +16,7 @@ type ObjectiveSignatureParams = {
   progressDirection: ObjectiveProgressDirectionRead;
   rescue?: DeferredObjectiveRescuePermissions;
   preparation?: DeferredObjectivePreparationOrigin;
+  departureMode?: import('../../../packages/contracts/src/deferredObjectiveSettings').EvDepartureMode;
 };
 
 // Tuple-shape of `buildRescueSignatureSegment`'s output. Kept as a tagged tuple
@@ -66,7 +67,9 @@ export const buildObjectiveSignature = (params: ObjectiveSignatureParams): strin
   const task = preparation
     ? [...base, ['preparation', preparation.scheduleId, preparation.occurrenceKey, preparation.atMs, preparation.mode]]
     : base;
-  return JSON.stringify(rescue ? [...task, rescue] : task);
+  const withDeparture = params.departureMode && params.departureMode !== 'ordinary'
+    ? [...task, ['departure', params.departureMode]] : task;
+  return JSON.stringify(rescue ? [...withDeparture, rescue] : withDeparture);
 };
 
 export const samePreparationOrigin = (
@@ -88,6 +91,7 @@ export const buildObjectiveSignatureForEntry = (
     progressDirection,
     rescue: objective.rescue,
     preparation: objective.preparation,
+    departureMode: objective.kind === 'ev_soc' ? objective.departureMode : undefined,
   })
 );
 
@@ -132,7 +136,7 @@ const parseObjectiveSignature = (signature: string): ParsedObjectiveSignature =>
   // legacy direction when comparing against the first direction-aware read.
   // An energy task's signature carries its kWh target as a seventh field, after
   // the direction; it belongs to the base.
-  const hasDirection = (taskParts.length === 6 || taskParts.length === 7)
+  const hasDirection = taskParts.length >= 6
     && (taskParts[5] === 'increasing' || taskParts[5] === 'decreasing' || taskParts[5] === 'unknown');
   const baseParts = hasDirection ? [...signatureParts.slice(0, 5), ...signatureParts.slice(6)] : signatureParts;
   const direction = hasDirection ? String(taskParts[5]) : 'increasing';

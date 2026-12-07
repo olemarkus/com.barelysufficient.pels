@@ -55,7 +55,10 @@ export type CoordinatedDeferredObjective = OrderedDeferredObjective & {
 };
 
 /** Task scheduling policy resolved once for both fresh allocation and frozen serving. */
-export type ScheduledDeferredObjective = CoordinatedDeferredObjective & { prefersContinuousCharging: boolean };
+export type ScheduledDeferredObjective = CoordinatedDeferredObjective & {
+  prefersContinuousCharging: boolean;
+  departure?: import('./departureTail').DepartureTailInput;
+};
 
 /** One priority walk's ordinary load, before the task currently being evaluated. */
 export class HigherRankedLoad {

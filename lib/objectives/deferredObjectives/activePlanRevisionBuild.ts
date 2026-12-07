@@ -77,6 +77,7 @@ export type ActivePlanFlowCardSeed = {
   enforcement: 'soft' | 'hard';
   rescue?: DeferredObjectiveRescuePermissions;
   preparation?: DeferredObjectivePreparationOrigin;
+  departureMode?: import('../../../packages/contracts/src/deferredObjectiveSettings').EvDepartureMode;
 };
 
 // The event a written revision publishes, or null when neither its allocation
@@ -139,6 +140,7 @@ export const buildSignatureFromDiagnostic = (diag: DeferredObjectiveDiagnostic):
     progressDirection: diag.progressDirection,
     rescue: diag.rescue,
     preparation: diag.preparation,
+    departureMode: diag.departureMode,
   });
 };
 
@@ -169,6 +171,7 @@ export const createPlanFromSeed = (seed: ActivePlanFlowCardSeed, nowMs: number):
     progressDirection: 'unknown',
     rescue: seed.rescue,
     preparation: seed.preparation,
+    departureMode: seed.departureMode,
   }),
   original: null,
   latest: null,
@@ -665,3 +668,23 @@ export const resolveCommitment = (
   }
   return previous;
 };
+
+export function resolveInitialDepartureFallback(diag: DeferredObjectiveDiagnostic) {
+  return diag.departureMode === 'preheat' && diag.reasonCode === 'objective_missing_price_horizon'
+    ? { kind: 'fallback' as const } : undefined;
+}
+
+export function withDepartureTailOverlay(
+  plan: DeferredObjectiveActivePlanV1, diag: DeferredObjectiveDiagnostic,
+): DeferredObjectiveActivePlanV1 {
+  const next = diag.horizonPlan?.departureTail;
+  if (!next || plan.departureTail?.kind === next.kind) return plan;
+  if (plan.departureTail?.kind === 'scheduled' && next.kind === 'lost') return { ...plan, departureTail: next };
+  return plan;
+}
+
+export function departureTailField(
+  tail: DeferredObjectiveActivePlanV1['departureTail'],
+): Pick<DeferredObjectiveActivePlanV1, 'departureTail'> {
+  return tail === undefined ? {} : { departureTail: tail };
+}

@@ -1,3 +1,6 @@
+import { planDepartureTail, type DepartureTailInput } from '../../lib/objectives/deferredObjectives/departureTail';
+import { ZERO_ENERGY_RESOLUTION } from '../../lib/objectives/deferredObjectives/diagnosticFields';
+import type { DeferredObjectiveHorizonInput } from '../../lib/objectives/deferredObjectives/types';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives';
 import { resolveDeferredObjectivePowerLimit } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { CAPACITY_ONLY_HORIZON_LIMIT, powerLimits } from '../helpers/powerLimitSettings';
@@ -1963,5 +1966,54 @@ describe('booking hours for a task that finishes by climbing', () => {
     expect(plan.statusDetail).toBe('feasible_above_floor');
     expect(plan.currentBucket?.booked).toBe(false);
     expect(plan.currentHourClaim).toBe('released');
+  });
+});
+
+
+describe('EV departure allocation', () => {
+  const low = { id: '6a', usefulPowerKw: 1.38, admissionPowerKw: 1.38 };
+  const high = { id: '16a', usefulPowerKw: 3.68, admissionPowerKw: 3.68 };
+  const input: DeferredObjectiveHorizonInput = {
+    nowMs: NOW_MS,
+    objective: objective({ deadlineAtMs: NOW_MS + 20 * HOUR_MS, deadlineMarginMs: HOUR_MS, energyNeededKWh: 25 }),
+    steps: [low, high],
+    buckets: Array.from({ length: 20 }, (_, hour) => bucket(hour, hour < 18 ? 'preferred' : 'avoid', {
+      reservedHeadroomKw: 10,
+    })),
+    powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
+    commitment: { kind: 'uncommitted' },
+    aheadOfHourMilestone: false,
+  };
+  const request: DepartureTailInput = {
+    prior: undefined,
+    step: low,
+    remainingUnits: 50,
+    currentValue: 40,
+    candidates: [
+      { targetBeforePercent: 88, energy: { ...ZERO_ENERGY_RESOLUTION, energyNeededKWh: 1, energyExpectedKWh: 1, reasonCode: null } },
+    ],
+  };
+
+  it('books the terminal SoC range separately at minimum current without consuming the ordinary reserve verdict', () => {
+    const plan = planDepartureTail(input, request);
+    expect(plan.departureTail).toEqual({
+      kind: 'scheduled', startsAtMs: NOW_MS + 19 * HOUR_MS, targetBeforePercent: 88,
+    });
+    expect(plan.plannedUsefulEnergyKWh).toBeCloseTo(25);
+    expect(plan.usesDeadlineReserve).toBe(false);
+    expect(plan.status).toBe('on_track');
+    const final = plan.plannedBuckets.find((entry) => entry.startMs === NOW_MS + 19 * HOUR_MS);
+    expect(final).toMatchObject({ plannedUsefulEnergyKWh: 1, plannedAdmissionPowerKw: low.admissionPowerKw });
+    expect(plannedBySourceBucket(plan.plannedBuckets, 'h18')).toBe(0);
+  });
+
+  it('falls back to ordinary charging when the terminal headroom is unknown', () => {
+    const buckets = input.buckets.map((entry, index) => index === 19
+      ? { ...entry, reservedHeadroomKw: undefined } : entry);
+    const plan = planDepartureTail({ ...input, buckets }, request);
+    expect(plan.departureTail).toEqual({ kind: 'fallback' });
+    expect(plan.plannedUsefulEnergyKWh).toBeCloseTo(25);
+    expect(planDepartureTail(input, { ...request, prior: plan.departureTail, candidates: [] }).departureTail)
+      .toEqual({ kind: 'fallback' });
   });
 });

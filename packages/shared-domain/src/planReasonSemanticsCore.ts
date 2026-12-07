@@ -43,6 +43,7 @@ export const PLAN_REASON_CODES = {
   // never `shed`; no detail, so it is byte-stable across plan cycles.
   meterSilentHold: 'meter_silent_hold',
   deferredObjectiveAvoid: 'deferred_objective_avoid',
+  deferredObjectiveDeparture: 'deferred_objective_departure',
   deferredObjectiveWaitingForPlan: 'deferred_objective_waiting_for_plan',
   // The device's smart task has reached its target and holds the device in the
   // hours it did not book until the ready-by time. No detail, like
@@ -265,6 +266,7 @@ export type DeviceReason =
   | { code: typeof PLAN_REASON_CODES.meterSilent }
   | { code: typeof PLAN_REASON_CODES.meterSilentHold }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveAvoid }
+  | { code: typeof PLAN_REASON_CODES.deferredObjectiveDeparture }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveSatisfied }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveBatteryDischarge }
   | { code: typeof PLAN_REASON_CODES.deferredObjectiveWaitingForPlan }

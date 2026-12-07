@@ -34,6 +34,7 @@ export type DeviceDiagnosticsStarvationPauseReason =
   | 'invalid_observation'
   | 'sample_gap'
   | 'deferred_objective_avoid'
+  | 'deferred_objective_departure'
   | 'deferred_objective_satisfied'
   | 'deferred_objective_battery_discharge'
   | 'deferred_objective_waiting_for_plan'

@@ -57,14 +57,15 @@ export type SmartTaskTemperatureObservation = TemperatureObservation & { intende
  * not carry.
  */
 export type CreateSmartTaskCandidateDevice = ObservedDeviceState
-  & { temperature?: SmartTaskTemperatureObservation; rescue?: DeferredObjectiveRescuePermissions }
+  & { temperature?: SmartTaskTemperatureObservation; rescue?: DeferredObjectiveRescuePermissions;
+    chargingPhaseControl?: import('./chargingPhases.js').ChargingPhaseRead }
   & StateOfChargeObservedProbe
   // The plug state picks a charger's creation goal (`resolveSmartTaskCreationKind`).
   & EvObservedProbe
   // Energy goals need the host's direct power observation, not just the picker default.
   & MeasuredPowerObservedProbe
   & SteppedLoadDescriptorProbe
-  & Pick<DeviceDescriptor, 'isEvCharger' | 'binaryControllable' | 'controlModel'>
+  & Pick<DeviceDescriptor, 'isEvCharger' | 'binaryControllable' | 'controlModel' | 'controlAdapter'>
   & Pick<SteppedLoadDecoration, 'temperatureControlDisabled' | 'temperatureAdjustmentsDisabled'>;
 
 export type CreateSmartTaskCandidateDevicesRead =

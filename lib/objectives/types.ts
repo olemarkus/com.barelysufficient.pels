@@ -81,6 +81,8 @@ export type ObjectiveDeviceInput = {
   associatedCar?: PlanInputDeviceBase['associatedCar'];
   /** Future permissions set admission geometry. A sole matching live rung supplies learned delivery. */
   permittedChargingEnvelopes?: readonly ChargingPhaseEnvelope[];
+  controlAdapter?: PlanInputDeviceBase['controlAdapter'];
+  chargingPhaseControl?: import('../../packages/contracts/src/chargingPhases').ChargingPhaseRead;
   id: string;
   name: string;
   // Both are read only through the shared kind predicates — `isEvDevice` and
