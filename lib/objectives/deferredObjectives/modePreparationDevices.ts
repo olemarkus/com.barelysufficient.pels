@@ -9,6 +9,7 @@ import type { ModePreparationPlanDevice } from '../../../packages/contracts/src/
 import {
   getPrimaryTargetCapability, normalizeTargetCapabilityValue,
 } from '../../../packages/shared-domain/src/targetCapabilities';
+import { isTemperatureControlDevice } from '../../../packages/shared-domain/src/temperatureDeviceKind';
 import type {
   ModePreparationChainLink, ModePreparationDevicePlan, ModePreparationLeg,
   ModePreparationOccurrence, ModePreparationPreviewParticipant,
@@ -141,7 +142,7 @@ function resolveMilestones(
 const supportsPreparation = (
   device: ObjectiveDeviceInput, readers: TaskEvaluationReaders,
 ): device is ObjectiveDeviceInput & { currentTemperature: number } => (
-  device.deviceType === 'temperature' && device.thermalDirection === 'heating'
+  isTemperatureControlDevice(device) && device.thermalDirection === 'heating'
   && device.control.managed && device.control.commandAuthority
   && device.currentTemperature !== undefined && readers.resolveDeviceExclusion(device.id) === null
 );
