@@ -266,6 +266,7 @@ type SteppedKeepDevice = Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIde
   currentState?: string;
   currentOn?: boolean;
   plannedState?: string;
+  maximumStepId?: string;
 };
 
 /**
@@ -276,7 +277,7 @@ type SteppedKeepDevice = Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIde
  * per stepped device per build. The executor, which holds a plan device that
  * already carries both, uses the two-argument form.
  */
-export const resolveSteppedKeepDesiredStepIdFor = (
+const resolveUncappedKeepStepId = (
   device: SteppedKeepDevice,
   plannedState: string | undefined,
   desiredStepId: string | undefined,
@@ -343,6 +344,43 @@ export const resolveSteppedKeepDesiredStepIdFor = (
   return clampToSurplusCeiling(profile, clampToLowestActiveWhenFairnessLimited(
     profile, selectedStep.id, lowestActiveStep, fairnessLimited,
   ), surplusCeilingStepId);
+};
+
+export const resolveSteppedKeepDesiredStepIdFor = (
+  device: SteppedKeepDevice,
+  plannedState: string | undefined,
+  desiredStepId: string | undefined,
+  fairnessLimited: boolean,
+  boostActive: boolean,
+  surplusCeilingStepId: string | undefined,
+): string | undefined => {
+  const ordinary = resolveUncappedKeepStepId(
+    device, plannedState, desiredStepId, fairnessLimited, boostActive, surplusCeilingStepId,
+  );
+  const profile = getSteppedLoadProfileForDevice(device);
+  if (!profile || plannedState !== 'keep') return ordinary;
+  return clampToSurplusCeiling(profile, ordinary, device.maximumStepId);
+};
+
+/** The highest rung admission may offer, without narrowing the observed ladder. */
+export const resolveHighestPermittedStep = (
+  device: Pick<SteppedPlanDevice, 'steppedLoadProfile' | 'maximumStepId'>,
+): SteppedLoadStep | null => device.maximumStepId === undefined
+  ? getSteppedLoadHighestStep(device.steppedLoadProfile)
+  : getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
+
+export const clampStepToMaximum = (
+  device: { steppedLoadProfile: SteppedLoadProfile; maximumStepId?: string },
+  step: SteppedLoadStep | null,
+): SteppedLoadStep | null => {
+  const maximum = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
+  return step && maximum && step.planningPowerW > maximum.planningPowerW ? maximum : step;
+};
+
+export const resolveMaximumStepKw = (device: StepCapableDevice & { maximumStepId?: string }): number | undefined => {
+  if (!device.maximumStepId || !isSteppedLoadDevice(device)) return undefined;
+  const step = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
+  return step ? step.planningPowerW / 1000 : undefined;
 };
 
 export const resolveSteppedKeepDesiredStepId = (
@@ -440,7 +478,7 @@ export const resolveHighestStepWithinKw = (
 
 export const getSteppedLoadNextRestoreStep = (
   device: Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIdentityFields
-  & { currentState?: string; currentOn?: boolean },
+  & Pick<PlanInputDevice, 'maximumStepId'> & { currentState?: string; currentOn?: boolean },
 ) => {
   const profile = getSteppedLoadProfileForDevice(device);
   if (!profile) return null;
@@ -454,7 +492,7 @@ export const getSteppedLoadNextRestoreStep = (
     return getSteppedLoadRestoreStep(profile);
   }
 
-  const highestStepId = getSteppedLoadHighestStep(profile)?.id;
+  const highestStepId = device.maximumStepId ?? getSteppedLoadHighestStep(profile)?.id;
   return getSteppedLoadNextHigherStep(profile, device.selectedStepId, highestStepId);
 };
 

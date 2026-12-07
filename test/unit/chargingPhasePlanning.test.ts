@@ -64,6 +64,13 @@ describe('phase alternative admission', () => {
     expect(chooseChargingPhaseOperation(read, unconstrained())?.decision.target.phases).toBe(1);
   });
 
+  it('does not admit a phase alternative above a hard power ceiling', () => {
+    const read = candidate(1, 6, true);
+    expect(chooseChargingPhaseOperation(read, { ...unconstrained(), maximumKw: 3.68 })).toBeUndefined();
+    expect(chooseChargingPhaseOperation(read, { ...unconstrained(), maximumKw: 4.14 })?.decision.target.totalKw)
+      .toBeCloseTo(4.14);
+  });
+
   it('checks the new footprint before choosing three phases', () => {
     const admission = unconstrained();
     admission.axes.phase = { kind: 'on', roomKw: { L1: 8, L2: 0.1, L3: 8 } };

@@ -50,6 +50,13 @@ describe('surplus tracking ceiling — keep path', () => {
     }), false, false, 'max')).toBe('low');
   });
 
+  it('enforces a hard maximum even with boost, and composes with surplus', () => {
+    const capped = keepDevice({ maximumStepId: 'medium' });
+    expect(keepDesiredStepIdUnder(capped, false, true, 'low')).toBe('medium');
+    expect(keepDesiredStepIdUnder(capped, false, false, 'low')).toBe('low');
+    expect(resolveSteppedKeepDesiredStepId(capped)).toBe('medium');
+  });
+
   it('is a no-op for a device with no allocation', () => {
     expect(resolveSteppedKeepDesiredStepId(keepDevice())).toBe('max');
   });

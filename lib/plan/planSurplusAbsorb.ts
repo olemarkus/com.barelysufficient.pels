@@ -31,7 +31,7 @@ import {
   getSteppedLoadLowestActiveStep,
   getSteppedLoadStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
-import { isSteppedLoadDevice } from './planSteppedLoad';
+import { isSteppedLoadDevice, resolveMaximumStepKw, clampStepToMaximum } from './planSteppedLoad';
 import { resolveHighestSurplusStepWithinKw, surplusDrawShare, surplusStepKw } from './surplusStepPricing';
 import type { ChargingDrawPhases } from '../../packages/planner-types/src/phaseFootprint';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
@@ -612,8 +612,8 @@ function resolveTrackingRung(
 ): SteppedLoadStep {
   // What the pool would buy from scratch, reserve included.
   const affordable = isSteppedLoadDevice(dev)
-    ? resolveHighestSurplusStepWithinKw(dev.steppedLoadProfile, poolKw - SURPLUS_ABSORB_RESERVE_KW, drawPhases)
-    : null;
+    ? resolveHighestSurplusStepWithinKw(dev.steppedLoadProfile, poolKw - SURPLUS_ABSORB_RESERVE_KW,
+      drawPhases, dev.maximumStepId) : null;
   const held = resolveHeldStep(dev, state);
   if (held && surplusStepKw(held, drawPhases) <= poolKw) {
     // The held rung is still covered on the bare pool, so keep it — and move
@@ -635,7 +635,7 @@ const resolveHeldStep = (
 ): SteppedLoadStep | undefined => {
   const heldId = resolveSurplusCeilingStepId(state, dev.id);
   if (heldId === undefined || !isSteppedLoadDevice(dev)) return undefined;
-  return getSteppedLoadStep(dev.steppedLoadProfile, heldId) ?? undefined;
+  return clampStepToMaximum(dev, getSteppedLoadStep(dev.steppedLoadProfile, heldId)) ?? undefined;
 };
 
 /**
@@ -901,13 +901,12 @@ function claimForChargingPhase(
   dev: MeteredPlanInputDevice, state: PlanEngineState, poolKw: number, measuredKw: number,
   room: PhaseRoomAxis, nowTs: number,
 ): SurplusClaim | undefined {
+  const phases = state.chargingPhaseCycle;
   const proposal = dev.surplusTracking
-    ? state.chargingPhaseCycle.chooseSurplus(dev.id, poolKw - SURPLUS_ABSORB_RESERVE_KW, room)
-    : undefined;
-  if ((!proposal && !state.chargingPhaseCycle.hasReservation(dev.id)) || !isSteppedLoadDevice(dev)) return undefined;
+    ? phases.chooseSurplus(dev.id, poolKw - SURPLUS_ABSORB_RESERVE_KW, room, resolveMaximumStepKw(dev)) : undefined;
+  if ((!proposal && !phases.hasReservation(dev.id)) || !isSteppedLoadDevice(dev)) return undefined;
   const floor = getSteppedLoadLowestActiveStep(dev.steppedLoadProfile);
   if (!floor) return undefined;
-  const phases = state.chargingPhaseCycle;
   const targetKw = proposal?.decision.target.totalKw
     ?? phases.continuationTargetKw(dev.id) ?? floor.planningPowerW / 1000;
   const availableKw = phases.availableSolarKw(dev.id, poolKw);

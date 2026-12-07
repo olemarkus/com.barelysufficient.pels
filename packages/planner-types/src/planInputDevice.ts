@@ -609,6 +609,10 @@ export type PlanInputDeviceBase = {
   // device's own boost config/threshold, so the escalation/shedding machinery claims capacity
   // from lower-priority devices.
   forceBoostActive?: boolean;
+  /** Hard admission ceiling for a stepped device. When present, names an active
+   * rung in this cycle's full ladder, resolved by the producer. Not a shed or
+   * boost decision; absence means ordinary unrestricted admission. */
+  maximumStepId?: string;
   /**
    * This device may hold back the power it needs to reach its LOWEST ACTIVE STEP from the
    * admission of lower-priority devices, so cycling loads cannot nibble away the contiguous

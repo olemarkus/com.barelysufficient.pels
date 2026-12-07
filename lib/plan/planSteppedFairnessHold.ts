@@ -1,10 +1,9 @@
 import type { DevicePlanDevice, SteppedFairnessHold, SteppedPlanDevice } from './planTypes';
-import { isSteppedLoadDevice } from './planSteppedLoad';
+import { isSteppedLoadDevice, resolveHighestPermittedStep } from './planSteppedLoad';
 import { countFairnessLimitedDevices } from './restore/coordination';
 import type { ShedDecisions } from './shedDecisions';
 import { isSteppedFairnessPowerHoldReason } from './steppedFairness';
 import {
-  getSteppedLoadHighestStep,
   getSteppedLoadLowestActiveStep,
   isSteppedLoadOffStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
@@ -57,7 +56,7 @@ const resolveSteppedFairnessHold = (
   if (!isSteppedFairnessPowerHoldReason(device.reason.code)
     && !FAIRNESS_EXPLAINS_OTHER_REASON_CODES.has(device.reason.code)) return null;
   const lowest = getSteppedLoadLowestActiveStep(device.steppedLoadProfile);
-  const highest = getSteppedLoadHighestStep(device.steppedLoadProfile);
+  const highest = resolveHighestPermittedStep(device);
   if (!lowest || !highest || lowest.id === highest.id || device.desiredStepId !== lowest.id) return null;
   // Keep the same count as the restore refusal when this cycle recorded one.
   const limitedDeviceCount = device.reason.code === PLAN_REASON_CODES.shedInvariant

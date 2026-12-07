@@ -280,6 +280,7 @@ export function buildBasePlanDevice(inputs: BasePlanDeviceInputs): DevicePlanDev
     plannedState,
     reportedStepId: dev.reportedStepId,
     desiredStepId: effectiveDesiredStepId,
+    maximumStepId: dev.maximumStepId,
     previousStepId: dev.previousStepId,
     lastDesiredStepId: dev.desiredStepId,
     lastStepCommandIssuedAt: dev.lastStepCommandIssuedAt,
@@ -399,7 +400,8 @@ function resolveHoldDecisions(
     && (isStartPolicyHoldShed(dev, shedReasons) || isChargeTargetHoldShed(dev, shedReasons)
       || isCarCurrentRangeHoldShed(dev, shedReasons)
       || isDeferredHoldShed(dev, shedReasons) || surplusHoldShed))
-    || isSurplusCeilingReduction(inputs, decision);
+    || isSurplusCeilingReduction(inputs, decision)
+    || isMaximumStepReduction(inputs, decision);
   const chargeTargetHeld = resolveHeldChargeTarget(dev);
   return {
     ...(isStartPolicyHeldDevice(dev) ? { startPolicyHoldActive: true as const } : {}),
@@ -409,6 +411,13 @@ function resolveHoldDecisions(
     ...(holdOnly ? { nonCapacityHoldShed: true as const } : {}),
     ...(dev.waitingForTaskPlan ? { waitingForTaskPlan: true as const } : {}),
   };
+}
+
+function isMaximumStepReduction(inputs: BasePlanDeviceInputs, decision: PlannedDeviceDecision): boolean {
+  const { dev, sheddingPlan } = inputs;
+  return decision.plannedState === 'keep' && dev.maximumStepId !== undefined
+    && isSteppedLoadDevice(dev) && !sheddingPlan.shedReasons.has(dev.id)
+    && isSteppedLoadStepBelow(dev, dev.maximumStepId, dev.selectedStepId);
 }
 
 function isSurplusCeilingReduction(inputs: BasePlanDeviceInputs, decision: PlannedDeviceDecision): boolean {

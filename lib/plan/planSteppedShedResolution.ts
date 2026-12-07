@@ -12,6 +12,7 @@ import {
   getSteppedLoadLowestActiveStep,
   getSteppedLoadLowestStep,
   getSteppedLoadOffStep,
+  getSteppedLoadStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 
 /**
@@ -115,7 +116,9 @@ export function resolveSteppedShedTargetStep(
   if (shedAction === 'set_step' && isSteppedRecoveryLimited(device, devices, state)) {
     return getSteppedLoadLowestActiveStep(device.steppedLoadProfile);
   }
-  return getSteppedLoadShedTargetStep(device, shedAction, resolveSteppedShedCurrentDesiredStepId(device));
+  const target = getSteppedLoadShedTargetStep(device, shedAction, resolveSteppedShedCurrentDesiredStepId(device));
+  const maximum = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
+  return target && maximum && target.planningPowerW > maximum.planningPowerW ? maximum : target;
 }
 
 function resolveSteppedShedCurrentDesiredStepId(dev: PlanInputDevice): string | undefined {

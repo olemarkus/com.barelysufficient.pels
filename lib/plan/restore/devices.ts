@@ -11,7 +11,7 @@ import type {
 import { isMeteredPlanDevice } from '../planMeteredDevice';
 import { isBinaryPlanDevice } from '../planBinaryDevice';
 import { compareDeviceIdAsc, sortByPriorityAsc, sortByPriorityDesc } from '../planSort';
-import { isSteppedLoadDevice } from '../planSteppedLoad';
+import { isSteppedLoadDevice, isSteppedLoadStepBelow } from '../planSteppedLoad';
 import { buildChargeTargetHoldReason } from '../shedding/chargeTargetHold';
 import { resolveShedLever } from '../shedding/shedLever';
 import type { TemperatureSetpointsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
@@ -176,7 +176,9 @@ export function isSteppedRestoreCandidate(
   return observedState === 'off'
     || (
       observedState === 'on'
-      && device.selectedStepId !== getSteppedLoadHighestStep(device.steppedLoadProfile)?.id
+      && (device.maximumStepId !== undefined
+        ? isSteppedLoadStepBelow(device, device.selectedStepId, device.maximumStepId)
+        : device.selectedStepId !== getSteppedLoadHighestStep(device.steppedLoadProfile)?.id)
     );
 }
 

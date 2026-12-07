@@ -10,6 +10,8 @@ import type { RestoreHeadroomAxes } from './restore/headroomLedger';
 import type { PhaseRoomAxis } from './phase/phaseRoom';
 import { computeRestoreBufferKw } from './restore/accounting';
 import type { DevicePlanDevice } from './planTypes';
+import { isSteppedLoadDevice } from './planSteppedLoad';
+import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { getDebugEmitter } from '../logging/logger';
 
 const debug = getDebugEmitter('plan', 'plan');
@@ -49,6 +51,7 @@ export type ChargingPhaseAdmission = {
   budgetExempt: boolean;
   /** Absolute solar allocation; absent for ordinary capacity admission. */
   solarKw?: number;
+  maximumKw?: number;
   requirement?: ChargingPhaseTaskRequirement;
   /** Already debited at the start of this cycle, not a second power grant. */
   reserved?: ChargingPhaseReservation;
@@ -112,7 +115,8 @@ function highestAffordablePoint(
   // eslint-disable-next-line functional/immutable-data -- Sorts this new candidate list.
   currents.sort((a, b) => b - a);
   return currents.map((amps) => chargingPhasePoint(envelope, amps)).find((point) => (
-    (admission.solarKw === undefined || point.totalKw <= admission.solarKw + EPSILON_KW)
+    (admission.maximumKw === undefined || point.totalKw <= admission.maximumKw + EPSILON_KW)
+    && (admission.solarKw === undefined || point.totalKw <= admission.solarKw + EPSILON_KW)
     && debitFits(additionalDebit(point, candidate.observed, admission.reserved), admission)
   ));
 }
@@ -230,10 +234,13 @@ export class ChargingPhasePlanningCycle {
     return enabled.length > 0 ? Math.min(...enabled) : null;
   }
 
-  chooseRestore(deviceId: string, budgetExempt: boolean): AdmittedChargingPhaseOperation | undefined {
+  chooseRestore(
+    deviceId: string, budgetExempt: boolean, maximumKw?: number,
+  ): AdmittedChargingPhaseOperation | undefined {
     const axes = this.restoreOffers.get(deviceId);
     const chosen = axes ? this.choose(deviceId, {
-      axes, budgetExempt, solarKw: this.solarOffers.get(deviceId), requirement: this.requirements.get(deviceId),
+      axes, budgetExempt, maximumKw, solarKw: this.solarOffers.get(deviceId),
+      requirement: this.requirements.get(deviceId),
       reserved: this.reservations.get(deviceId),
     }) : undefined;
     if (this.byId.has(deviceId)) debug({ event: 'charging_phase_admission', deviceId,
@@ -242,7 +249,9 @@ export class ChargingPhasePlanningCycle {
     return chosen;
   }
 
-  chooseSurplus(deviceId: string, poolKw: number, room: PhaseRoomAxis): AdmittedChargingPhaseOperation | undefined {
+  chooseSurplus(
+    deviceId: string, poolKw: number, room: PhaseRoomAxis, maximumKw?: number,
+  ): AdmittedChargingPhaseOperation | undefined {
     const candidate = this.byId.get(deviceId);
     if (!candidate) {
       debug({ event: 'charging_phase_solar', deviceId, candidate: false });
@@ -254,7 +263,7 @@ export class ChargingPhasePlanningCycle {
     const solarKw = this.availableSolarKw(deviceId, poolKw);
     const chosen = chooseChargingPhaseOperation(candidate, {
       axes: { capacity: { kind: 'off' }, grid: { kind: 'off' }, budget: { kind: 'off' }, phase: room },
-      budgetExempt: false, solarKw, reserved,
+      budgetExempt: false, solarKw, reserved, maximumKw,
     });
     // Solar reserves at its priority turn; execution still requires the ordinary restore gates.
     if (chosen) this.solarOffers.set(deviceId, solarKw);
@@ -284,10 +293,16 @@ export class ChargingPhasePlanningCycle {
       device.control.commandAuthority && device.available !== false
       && !device.externalOffHoldActive && !heldIds.has(device.id)
     )).map((device) => device.id));
+    const maxima = new Map(devices.flatMap((device) => {
+      if (!isSteppedLoadDevice(device)) return [];
+      const maximum = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
+      return maximum ? [[device.id, maximum.planningPowerW / 1000] as const] : [];
+    }));
     const controls = [
       ...this.read.continuations,
       ...[...this.selected.values()].map((entry) => entry.decision),
-    ].filter((decision) => allowed.has(decision.deviceId));
+    ].filter((decision) => allowed.has(decision.deviceId)
+      && decision.target.totalKw <= (maxima.get(decision.deviceId) ?? Infinity) + EPSILON_KW);
     for (const [deviceId, choice] of this.selected) debug({ event: 'charging_phase_decision', deviceId,
       decision: choice.decision.kind, targetPhases: choice.decision.target.phases,
       admitted: allowed.has(deviceId), held: heldIds.has(deviceId) });

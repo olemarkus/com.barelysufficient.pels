@@ -79,11 +79,14 @@ function decidePricePlan(
     if (!isSteppedLoadDevice(row) || row.plannedState !== 'keep' || !row.commandableNow
       || (!decoration.drivingDeviceIds.has(row.id) && !sharedCurrentWriters.has(row.id))) return row;
     const kw = bookedPower.get(row.id);
+    const maximum = row.steppedLoadProfile.steps.find(step => step.id === row.maximumStepId);
+
     // The observer already narrowed this ladder to the charger and car limits. An
     // unpriced learning hour uses its lowest active setting.
     let desired = getSteppedLoadLowestActiveStep(row.steppedLoadProfile);
     if (kw !== undefined) {
       for (const step of row.steppedLoadProfile.steps) {
+        if (maximum && step.planningPowerW > maximum.planningPowerW) continue;
         if (step.planningPowerW > (desired?.planningPowerW ?? 0) && step.planningPowerW <= kw * 1000 + 1) {
           desired = step;
         }

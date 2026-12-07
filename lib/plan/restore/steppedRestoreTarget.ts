@@ -111,6 +111,8 @@ function admitStepUnderSurplusCeiling(
   nextStep: SteppedLoadStep | null,
 ): SteppedLoadStep | null {
   if (!nextStep) return null;
+  const maximum = getSteppedLoadStep(dev.steppedLoadProfile, dev.maximumStepId);
+  if (maximum && nextStep.planningPowerW > maximum.planningPowerW) return null;
   if (!dev.surplusTracking || dev.boostActive) return nextStep;
   const ceilingStepId = resolveSurplusCeilingStepId(state, dev.id);
   if (ceilingStepId === undefined) return nextStep;

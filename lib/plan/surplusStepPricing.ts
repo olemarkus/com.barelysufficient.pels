@@ -1,6 +1,8 @@
 import type { ChargingDrawPhases } from '../../packages/planner-types/src/phaseFootprint';
 import type { SteppedLoadProfile, SteppedLoadStep } from '../../packages/contracts/src/types';
-import { isSteppedLoadOffStep, sortSteppedLoadSteps } from '../../packages/shared-domain/src/deviceControlProfiles';
+import {
+  getSteppedLoadStep, isSteppedLoadOffStep, sortSteppedLoadSteps,
+} from '../../packages/shared-domain/src/deviceControlProfiles';
 import { resolveOperatingChargingPhases, resolveStepChargingPhases } from '../phaseFootprint/chargingPhaseFootprints';
 import type { MeteredPlanInputDevice } from './planTypes';
 import { isSteppedLoadDevice } from './planSteppedLoad';
@@ -35,11 +37,14 @@ export function resolveHighestSurplusStepWithinKw(
   profile: SteppedLoadProfile,
   budgetKw: number,
   drawPhases: ChargingDrawPhases,
+  maximumStepId?: string,
 ): SteppedLoadStep | null {
   if (!Number.isFinite(budgetKw)) return null;
+  const maximum = getSteppedLoadStep(profile, maximumStepId);
   let best: SteppedLoadStep | null = null;
   for (const step of sortSteppedLoadSteps(profile.steps)) {
     if (isSteppedLoadOffStep(profile, step.id) || step.planningPowerW <= 0) continue;
+    if (maximum && step.planningPowerW > maximum.planningPowerW) continue;
     if (surplusStepKw(step, drawPhases) > budgetKw) continue;
     if (best === null || step.planningPowerW > best.planningPowerW) best = step;
   }

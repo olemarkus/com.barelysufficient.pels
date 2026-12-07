@@ -5,7 +5,7 @@ import { canAdmitWithinBatch, recordBatchAdmission } from './batch';
 import type { RestoreCycle, RestoreLoopState } from './types';
 import { chargingPhaseAdmissionDebit } from '../chargingPhasePlanning';
 import type { ChargingPhasePlanningCycle } from '../chargingPhasePlanning';
-import { isSteppedLoadDevice } from '../planSteppedLoad';
+import { isSteppedLoadDevice, resolveMaximumStepKw } from '../planSteppedLoad';
 import { isMeteredPlanDevice } from '../planMeteredDevice';
 import { isOffSteppedRestoreCandidate, type RestoreCandidate } from './devices';
 import { applySteppedDeviceGates } from './steppedRestoreGates';
@@ -48,7 +48,7 @@ export function tryPlanChargingPhaseRestore(
 ): RestoreLoopState | undefined {
   const phases = cycle.state.chargingPhaseCycle;
   if (!hasPhaseRestoreOffer(device, phases)) return undefined;
-  const chosen = phases.chooseRestore(device.id, device.budgetExempt);
+  const chosen = phases.chooseRestore(device.id, device.budgetExempt, resolveMaximumStepKw(device));
   if (!chosen) return undefined;
   const neededKw = chargingPhaseAdmissionDebit(chosen.debit).totalKw;
   // A 1p→3p operation can add nothing on the old single phase. Its old-footprint scalar
