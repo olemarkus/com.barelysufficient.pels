@@ -11,6 +11,7 @@ import {
   resolveSmartTaskStartPolicyRecommendations,
   type SetupRecommendation,
 } from '../src/ui/recommendationsModel.ts';
+import { setHomeyClient } from '../src/ui/homey.ts';
 import { state } from '../src/ui/state.ts';
 import type { EvCarAssociations, EvObservedFields } from '../../contracts/src/types.ts';
 import type { SettingsUiRecommendationCar } from '../../contracts/src/settingsUi/carLink.ts';
@@ -279,40 +280,70 @@ describe('setup recommendations', () => {
       + 'Set a higher limit if it should stay warmer while limited, or dismiss this to keep 10 °C.');
   });
 
-  it('warns about a device that keeps reporting another value after PELS sets it, with both values', () => {
-    const recommendations = resolve([
-      device({
-        id: 'mill',
-        name: 'Gang nede ovn',
-        controlContest: { setting: 'temperature', commanded: 4.5, observed: 5, count: 6, sinceMs: 0 },
-      }),
-      device({
-        id: 'plug',
-        name: 'Ovn stue',
-        controlContest: { setting: 'on_off', commanded: false, observed: true, count: 4, sinceMs: 0 },
-      }),
-      device({ id: 'calm', name: 'Bad nede' }),
-    ]).filter(({ id }) => id.startsWith('control-contest:'));
-    expect(recommendations).toEqual([
-      expect.objectContaining({
-        id: 'control-contest:mill',
-        category: 'warning',
-        title: "Gang nede ovn doesn't keep PELS's changes",
-        body: '6 times in the last hour, PELS set Gang nede ovn to 4.5 °C and Gang nede ovn then reported 5 °C. '
-          + 'The device may not accept 4.5 °C, or a Flow, another app or a schedule may set it. '
-          + 'Change the temperature PELS uses for Gang nede ovn, turn off what sets it, '
-          + 'or turn off Managed by PELS for it.',
-        actionLabel: 'Open device',
-        target: { kind: 'device', deviceId: 'mill', focus: 'control-contest' },
-      }),
-      expect.objectContaining({
-        id: 'control-contest:plug',
-        title: "Ovn stue doesn't keep PELS's changes",
-        body: '4 times in the last hour, PELS turned Ovn stue off and Ovn stue then reported on. '
-          + "Check for a Flow, another app, a schedule or the device's own app that turns it on, "
-          + 'or turn off Managed by PELS for it.',
-      }),
-    ]);
+  describe('a device that keeps reporting another value after PELS sets it', () => {
+    // 23:53 to 06:48 in Oslo, overnight.
+    const SINCE_MS = Date.UTC(2026, 11, 6, 22, 53);
+    const LAST_AT_MS = Date.UTC(2026, 11, 7, 5, 48);
+    beforeEach(() => {
+      setHomeyClient({ clock: { getTimezone: () => 'Europe/Oslo' } } as unknown as Parameters<typeof setHomeyClient>[0]);
+    });
+    afterEach(() => {
+      setHomeyClient(null);
+    });
+
+    it('warns with both values and when it happened', () => {
+      const recommendations = resolve([
+        device({
+          id: 'mill',
+          name: 'Termostat',
+          controlContest: {
+            setting: 'temperature', commanded: 24, observed: 21, count: 21, sinceMs: SINCE_MS, lastAtMs: LAST_AT_MS,
+          },
+        }),
+        device({
+          id: 'plug',
+          name: 'Ovn stue',
+          controlContest: {
+            setting: 'on_off', commanded: false, observed: true, count: 4, sinceMs: SINCE_MS, lastAtMs: LAST_AT_MS,
+          },
+        }),
+        device({ id: 'calm', name: 'Bad nede' }),
+      ]).filter(({ id }) => id.startsWith('control-contest:'));
+      expect(recommendations).toEqual([
+        expect.objectContaining({
+          id: 'control-contest:plug',
+          title: "Ovn stue doesn't keep PELS's changes",
+          body: 'Between 23:53 and 06:48, Ovn stue turned on 4 times after PELS turned it off. '
+            + "Check for a Flow, another app, a schedule or the device's own app that turns it on, "
+            + 'or turn off Managed by PELS for it.',
+        }),
+        expect.objectContaining({
+          id: 'control-contest:mill',
+          category: 'warning',
+          title: "Termostat doesn't keep PELS's changes",
+          body: 'Between 23:53 and 06:48, Termostat reported another temperature 21 times after PELS set it to 24 °C, '
+            + 'most recently 21 °C. '
+            + 'The device may not accept 24 °C, or a schedule, a Flow or another app may set it. '
+            + 'If a schedule sets it, choose Keep until the next change under '
+            + 'When the temperature changes outside PELS. '
+            + 'Otherwise change the temperature PELS uses for Termostat, turn off what sets it, '
+            + 'or turn off Managed by PELS for it.',
+          actionLabel: 'Open device',
+          target: { kind: 'device', deviceId: 'mill', focus: 'control-contest' },
+        }),
+      ]);
+    });
+
+    it('dates the start of a contest that ran for a day or longer', () => {
+      const [recommendation] = resolve([device({
+        id: 'mill', name: 'Termostat',
+        controlContest: {
+          setting: 'temperature', commanded: 24, observed: 21, count: 90,
+          sinceMs: LAST_AT_MS - 2 * 24 * 60 * 60_000, lastAtMs: LAST_AT_MS,
+        },
+      })]).filter(({ id }) => id.startsWith('control-contest:'));
+      expect(recommendation?.body).toMatch(/^Between 5 Dec, 06:48 and 06:48, Termostat reported /);
+    });
   });
 
   it('hides a dismissed contest, and shows a later contest on the same device again', () => {
@@ -320,7 +351,7 @@ describe('setup recommendations', () => {
       device({
         id: 'mill',
         name: 'Gang nede ovn',
-        controlContest: { setting: 'temperature', commanded: 4.5, observed: 5, count, sinceMs },
+        controlContest: { setting: 'temperature', commanded: 4.5, observed: 5, count, sinceMs, lastAtMs: sinceMs + 60 * 60_000 },
       }),
     ]).filter(({ id }) => id.startsWith('control-contest:'));
     const [dismissed] = contestOf(1_700_000_000_000, 4);
@@ -342,15 +373,6 @@ describe('setup recommendations', () => {
       card('warning', 'warning'), card('optional-b', 'optional'),
     ], {});
     expect(active.map(({ id }) => id)).toEqual(['warning', 'optional-a', 'recommended', 'optional-b']);
-  });
-
-  it('says once for a contest down to its last round in the hour', () => {
-    const [recommendation] = resolve([device({
-      id: 'mill', name: 'Gang nede ovn',
-      controlContest: { setting: 'temperature', commanded: 4.5, observed: 5, count: 1, sinceMs: 1 },
-    })]).filter(({ id }) => id.startsWith('control-contest:'));
-    expect(recommendation?.body)
-      .toMatch(/^Once in the last hour, PELS set Gang nede ovn to 4.5 °C and Gang nede ovn then reported 5 °C\. /);
   });
 
   it('does not recommend built-in control for devices without an available switch', () => {

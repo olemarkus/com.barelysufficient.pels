@@ -13,7 +13,7 @@ const mount = document.createElement('div');
 const [recommendation] = resolveControlContestRecommendations([withDescriptorIdentity<SettingsUiDeviceListItem>({
   id: 'heater', name: 'Hall heater', managed: true, available: true, targets: [],
   expectedPowerKw: 1, expectedPowerSource: 'default',
-  controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs: 1000 },
+  controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs: 1000, lastAtMs: 61_000 },
 })]);
 
 let showDialog: MockInstance;

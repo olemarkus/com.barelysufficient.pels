@@ -119,6 +119,7 @@ describe('Drift breaker (SDK-boundary e2e)', () => {
 
     expect((await deviceFromUi()).controlContest).toEqual({
       setting: 'temperature', commanded: LIMITED_C, observed: 23, count: 4, sinceMs: expect.any(Number),
+      lastAtMs: expect.any(Number),
     });
     const journal = createDeviceEventStore(app.getUserdataDatabase()).read([DEVICE_ID], 0, Date.now());
     expect(journal.filter(({ event }) => event === 'device_control_contested')).toEqual([

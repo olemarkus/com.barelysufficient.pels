@@ -993,17 +993,22 @@ or promise that it has stopped drawing.
 
 The device page notice above **Managed by PELS** and its recommendation share one
 title, `{device} doesn't keep PELS's changes`, and a body that states what PELS
-measured: `{count} times in the last hour, PELS set {device} to {value} and {device}
-then reported {value}.` (on/off: `PELS turned {device} off and {device} then reported
-on.`; a level names no values). Homey does not say who set a value, so the body
-never claims a cause: for a temperature it says `The device may not accept {value},
-or a Flow, another app or a schedule may set it.`, and it ends with what the owner
-can do, ending with turning off **Managed by PELS**. Never write "something outside
-PELS" or name one cause as fact. Source: `packages/settings-ui/src/ui/controlContestCopy.ts`.
-Both stay until the device has kept its settings for an hour, however its rounds
-fall in that time, so `{count} times` reads `Once` when one round is left in the
-hour. Dismissing the recommendation hides that contest while it runs; a later
-contest on the same device shows again. In Setup & recommendations its card
+measured: `Between {start} and {last}, {device} reported another temperature
+{count} times after PELS set it to {value}, most recently {value}.` (on/off:
+`{device} turned on {count} times after PELS turned it off.`; a level or phase
+setting names no values). The times are clock times in the Homey's time zone;
+a contest that ran for a day or more also dates its start (`6 Dec, 23:53`).
+Homey does not say who set a value, so the body never claims a cause: for a
+temperature it says `The device may not accept {value}, or a schedule, a Flow or
+another app may set it.`, then `If a schedule sets it, choose Keep until the next
+change under When the temperature changes outside PELS.`, and it ends with what
+the owner can do, ending with turning off **Managed by PELS**. Never write
+"something outside PELS" or name one cause as fact. Source:
+`packages/settings-ui/src/ui/controlContestCopy.ts`.
+Both stay for a day after the device last moved the setting, so a contest that
+ran overnight is still explained in the morning. Dismissing the recommendation
+hides that contest while it is shown; a later contest on the same device shows
+again. In Setup & recommendations its card
 carries an amber `Warning` chip instead of `Recommended` and is listed before
 the other cards; the Overview banner counts it among its recommendations.
 

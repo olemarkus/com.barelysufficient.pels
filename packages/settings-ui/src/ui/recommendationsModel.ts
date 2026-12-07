@@ -467,8 +467,8 @@ export const resolveBatteryApiKeyRecommendations = (
 
 /**
  * A managed device that keeps reporting another value after PELS sets it.
- * Present only while the runtime reports the contest, so it leaves once the
- * device keeps its settings for an hour. The caller passes managed devices
+ * Present only while the runtime reports the contest, so it leaves a day
+ * after the device last moved a setting PELS made. The caller passes managed devices
  * only (`recommendations.ts`): a device the owner let go is no longer PELS's
  * to contest. Its version is when the contest began: dismissing it hides this
  * contest, and a later one shows again.
