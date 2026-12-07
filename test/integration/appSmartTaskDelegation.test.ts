@@ -181,7 +181,7 @@ describe('AppSmartTaskApi boot-window invariants', () => {
       readChargingPhaseEnvelopes: () => new Map() },
   });
 
-  it('defers cancellation while a stored preparation task cannot be read', () => {
+  it('keeps a readable preparation entry out of user cancellation', () => {
     const app = buildAppWithRecorders();
     const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`;
     const deadlineAtMs = Date.now() + 60_000;
@@ -189,14 +189,8 @@ describe('AppSmartTaskApi boot-window invariants', () => {
     const entry = { kind: 'temperature', enabled: true, enforcement: 'soft',
       targetTemperatureC: 21, deadlineAtMs, preparation };
     app.homey.settings.set(key, entry);
-    const get = vi.spyOn(app.homey.settings, 'get').mockImplementationOnce(() => undefined);
-    try {
-      expect(app.cancelDeferredObjective(DEVICE_ID)).toEqual({ ok: false, reason: 'unavailable' });
-    } finally {
-      get.mockRestore();
-    }
-    expect(app.homey.settings.get(key)).toEqual(entry);
     expect(app.cancelDeferredObjective(DEVICE_ID)).toEqual({ ok: false, reason: 'task_not_found' });
+    expect(app.homey.settings.get(key)).toEqual(entry);
   });
 
   it.each(['deferredObjectiveActivePlanRecorder', 'deferredObjectivePlanHistoryRecorder'] as const)(

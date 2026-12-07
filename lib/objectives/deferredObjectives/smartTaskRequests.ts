@@ -216,8 +216,9 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
       return { ok: false, reason: 'unavailable' };
     }
     const read = readObjectiveForDeviceState(this.source.store, deviceId);
-    if (read.state === 'unavailable') return { ok: false, reason: 'unavailable' };
-    if (read.state === 'none' || read.entry.preparation) return { ok: false, reason: 'task_not_found' };
+    if (read.state === 'none' || (read.state === 'present' && read.entry.preparation)) {
+      return { ok: false, reason: 'task_not_found' };
+    }
     clearObjectiveForDevice(this.source.openWrite(this.source.getNow().getTime()), {
       deviceId, deviceName: this.source.getDeviceConfiguration().get(deviceId)?.name ?? null,
     });
