@@ -84,6 +84,15 @@ export type ChargerPhasePresetsRead =
   | { state: 'resolved'; presets: ChargerPhasePresets }
   | { state: 'unavailable' };
 
+export type DeviceTemperatureSensor = {
+  id: string;
+  name: string;
+  available: boolean;
+  temperatureC: number;
+  /** Homey dates value changes, so this timestamp is for display only. */
+  temperatureChangedAtMs?: number;
+};
+
 export type DevicePowerSetupEntry = {
   id: string;
   name: string;
@@ -113,24 +122,19 @@ export type DevicePowerSetupEntry = {
     measuredPowerW?: number;
   }[];
   /**
-   * The sensors this device can use, present only for an on/off device without
-   * a setpoint of its own (and for one that already has a sensor).
+   * Present only for an on/off device without a setpoint of its own or a device
+   * that already has a sensor. Choices come from its home's catalog.
    */
   temperatureSource?: {
     /** The room sensor PELS runs this on/off device on as a thermostat; null for none. */
     sourceId: string | null;
-    sensors: {
-      id: string;
-      name: string;
-      available: boolean;
-      temperatureC: number;
-      /** Homey dates value changes, so this timestamp is for display only. */
-      temperatureChangedAtMs?: number;
-    }[];
   };
 };
 
-export type DevicePowerSetupRead = { devices: DevicePowerSetupEntry[] };
+export type DevicePowerSetupRead = {
+  devices: DevicePowerSetupEntry[];
+  temperatureSensorsByHome: Readonly<Record<string, readonly DeviceTemperatureSensor[]>>;
+};
 
 export type SettingsUiDevicesPayload = {
   /** Generic device setup inventory, separate from the controllable roster. */

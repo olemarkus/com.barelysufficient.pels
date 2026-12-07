@@ -1,4 +1,4 @@
-import type { DevicePowerSetupEntry } from '../../../contracts/src/settingsUi/devices.ts';
+import type { DevicePowerSetupRead, DeviceTemperatureSensor } from '../../../contracts/src/settingsUi/devices.ts';
 import { DEVICE_TEMPERATURE_SOURCES } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import {
   readDeviceTemperatureSources, type DeviceTemperatureSources,
@@ -20,21 +20,18 @@ const formatTemperature = (value: number): string => `${value.toLocaleString(und
   minimumFractionDigits: 1, maximumFractionDigits: 1,
 })} °C`;
 
-type Sensor = NonNullable<DevicePowerSetupEntry['temperatureSource']>['sensors'][number];
-
-const sensorLabel = (sensor: Sensor): string => {
+const sensorLabel = (sensor: DeviceTemperatureSensor): string => {
   const name = formatDisplayDeviceName(sensor.name);
   if (!sensor.available) return `${name} (unavailable)`;
   return `${name} (${formatTemperature(sensor.temperatureC)})`;
 };
 
 /** What the field says under the chosen sensor. */
-export function temperatureSourceHelp(entry: DevicePowerSetupEntry, selected: string): string {
+export function temperatureSourceHelp(sensor: DeviceTemperatureSensor | undefined, selected: string): string {
   if (!selected) {
     return 'Choose a sensor to let PELS run this device as a thermostat. It turns the device on below the target '
       + 'temperature and off at it.';
   }
-  const sensor = entry.temperatureSource?.sensors.find(({ id }) => id === selected);
   if (!sensor) return 'The chosen sensor is no longer in Homey. PELS keeps the device off. Choose another sensor.';
   const name = formatDisplayDeviceName(sensor.name);
   if (!sensor.available) return `${name} is unavailable. PELS keeps the device off until it reports again.`;
@@ -64,6 +61,12 @@ export function withTemperatureSource(
   return valid;
 }
 
+function readHomeSensors(
+  catalog: DevicePowerSetupRead['temperatureSensorsByHome'], homeId: string | null,
+): readonly DeviceTemperatureSensor[] {
+  return homeId !== null && Object.prototype.hasOwnProperty.call(catalog, homeId) ? (catalog[homeId] ?? []) : [];
+}
+
 class TemperatureSourceForm {
   private deviceId = '';
   private draft: string | undefined;
@@ -75,7 +78,7 @@ class TemperatureSourceForm {
     private readonly select: Select,
     private readonly help: HTMLElement,
     private readonly save: Button,
-    private readonly readEntry: (id: string) => DevicePowerSetupEntry | undefined,
+    private readonly readSetup: () => DevicePowerSetupRead,
     private readonly refresh: () => Promise<unknown>,
   ) {
     select.addEventListener('change', () => {
@@ -94,7 +97,8 @@ class TemperatureSourceForm {
   }
 
   render(): void {
-    const entry = this.readEntry(this.deviceId);
+    const { devices, temperatureSensorsByHome } = this.readSetup();
+    const entry = devices.find(({ id }) => id === this.deviceId);
     this.root.hidden = !entry?.temperatureSource;
     // The field is all its section holds.
     const section = this.root.closest<HTMLElement>('section');
@@ -102,10 +106,12 @@ class TemperatureSourceForm {
     if (!entry?.temperatureSource) return;
     const accepted = entry.temperatureSource.sourceId ?? '';
     const selected = this.draft ?? accepted;
+    const sensors = readHomeSensors(temperatureSensorsByHome, entry.homeId).filter(({ id }) => id !== entry.id);
+    const sensor = sensors.find(({ id }) => id === selected);
     const options = [
       { value: NONE, label: 'None' },
-      ...entry.temperatureSource.sensors.map((sensor) => ({ value: sensor.id, label: sensorLabel(sensor) })),
-      ...(selected && !entry.temperatureSource.sensors.some(({ id }) => id === selected)
+      ...sensors.map((sensor) => ({ value: sensor.id, label: sensorLabel(sensor) })),
+      ...(selected && !sensor
         ? [{ value: selected, label: 'Sensor no longer in Homey' }] : []),
     ];
     const signature = JSON.stringify(options);
@@ -116,12 +122,12 @@ class TemperatureSourceForm {
     const value = selected || NONE;
     if (this.select.value !== value) this.select.value = value;
     this.select.disabled = this.saving;
-    this.help.textContent = temperatureSourceHelp(entry, selected);
+    this.help.textContent = temperatureSourceHelp(sensor, selected);
     this.save.disabled = this.saving || selected === accepted;
   }
 
   private async submit(): Promise<void> {
-    const entry = this.readEntry(this.deviceId);
+    const entry = this.readSetup().devices.find(({ id }) => id === this.deviceId);
     if (!entry || this.saving || this.draft === undefined) return;
     const deviceId = entry.id;
     const sensorId = this.draft;
@@ -149,7 +155,7 @@ class TemperatureSourceForm {
 let form: TemperatureSourceForm | undefined;
 
 function formFor(
-  readEntry: (id: string) => DevicePowerSetupEntry | undefined, refresh: () => Promise<unknown>,
+  readSetup: () => DevicePowerSetupRead, refresh: () => Promise<unknown>,
 ): TemperatureSourceForm | undefined {
   if (form?.root.isConnected) return form;
   const root = document.getElementById('device-detail-temperature-source-field');
@@ -157,17 +163,17 @@ function formFor(
   const help = document.getElementById('device-detail-temperature-source-help');
   const save = document.getElementById('device-detail-temperature-source-save') as Button | null;
   if (!root || !select || !help || !save) return undefined;
-  form = new TemperatureSourceForm(root, select, help, save, readEntry, refresh);
+  form = new TemperatureSourceForm(root, select, help, save, readSetup, refresh);
   return form;
 }
 
 /** Show the room sensor field for the device whose page is open. */
 export function renderDeviceTemperatureSetup(
   deviceId: string | undefined,
-  readEntry: (id: string) => DevicePowerSetupEntry | undefined,
+  readSetup: () => DevicePowerSetupRead,
   refresh: () => Promise<unknown>,
 ): void {
-  formFor(readEntry, refresh)?.show(deviceId);
+  formFor(readSetup, refresh)?.show(deviceId);
 }
 
 /** Re-render after the setup read changed. */

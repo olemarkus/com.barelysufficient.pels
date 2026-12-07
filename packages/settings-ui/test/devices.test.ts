@@ -88,7 +88,7 @@ describe('devices render — redesign shell', () => {
     const { state } = await import('../src/ui/state.ts');
     const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
     state.initialLoadComplete = true;
-    acceptDevicePowerSetup({ devices: [{
+    acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [{
       id: 'relay', name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, sources: [],
       lastResortMaximumW: 4500, lastResortAvailable: true, defaultBinarySwitchAvailable: true,
     }] });
@@ -122,7 +122,7 @@ describe('devices render — redesign shell', () => {
     state.initialLoadComplete = true;
     state.managedMap = { heater: true };
     const base = { homeId: 'main', configured: true, sourceId: null, sourceReady: true, usedBy: null, sources: [] };
-    acceptDevicePowerSetup({ devices: [
+    acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [
       { ...base, id: 'relay', name: 'Relay', lastResortAvailable: true, defaultBinarySwitchAvailable: true },
       { ...base, id: 'heater', name: 'Heater', sourceId: 'gone', sourceReady: false },
     ] });

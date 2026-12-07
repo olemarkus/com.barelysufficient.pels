@@ -184,7 +184,7 @@ export class ExternalDevicePower {
     throw new Error('Device control is unavailable for the configured power source.');
   }
 
-  readSetup(): DevicePowerSetupRead {
+  readSetup(): Pick<DevicePowerSetupRead, 'devices'> {
     const inventory = [...this.inventory.getLastAcceptedRawDevicesById().values()];
     const sockets = inventory.filter(supportsSocketPower);
     const homes = new Map(inventory.map((device) => [

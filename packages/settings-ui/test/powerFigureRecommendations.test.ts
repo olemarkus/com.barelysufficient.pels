@@ -82,7 +82,7 @@ describe('last-resort maximum recommendation', () => {
   const relay = device(undefined, {
     id: 'relay', name: 'Floor heating relay', powerCapable: false, binaryControllable: true, capabilities: ['onoff'],
   });
-  const setup = (lastResortAvailable: boolean, lastResortMaximumW?: number) => acceptDevicePowerSetup({ devices: [{
+  const setup = (lastResortAvailable: boolean, lastResortMaximumW?: number) => acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [{
     id: 'relay', name: 'Floor heating relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false,
     usedBy: null, sources: [], lastResortAvailable, defaultBinarySwitchAvailable: true, lastResortMaximumW,
   }] });
