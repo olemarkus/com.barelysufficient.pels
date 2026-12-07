@@ -95,14 +95,16 @@ export const splitHorizonAtBookings = (
   hours: HorizonHour[],
   plan: ResolvedDeferredObjectiveActivePlanV1,
 ): HorizonHour[] => {
+  const tail = plan.departureTail;
   const boundaries = [
     ...(plan.original?.hours ?? []),
     ...(plan.latest?.hours ?? []),
     ...(plan.latest?.partialPriceSchedule?.fallbackWindows ?? []),
   ].flatMap((booking) => [booking.coversFromMs ?? booking.startsAtMs, booking.endsAtMs]);
+  const splitPoints = tail?.kind === 'scheduled' ? [...boundaries, tail.startsAtMs] : boundaries;
   return hours.flatMap((hour) => {
     const cuts = [...new Set([hour.startsAtMs, hour.endMs,
-      ...boundaries.filter((atMs) => atMs > hour.startsAtMs && atMs < hour.endMs)])].sort((a, b) => a - b);
+      ...splitPoints.filter((atMs) => atMs > hour.startsAtMs && atMs < hour.endMs)])].sort((a, b) => a - b);
     return cuts.slice(0, -1).map((startsAtMs, index) => ({ ...hour, startsAtMs, endMs: cuts[index + 1]! }));
   });
 };

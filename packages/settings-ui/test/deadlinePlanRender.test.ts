@@ -90,6 +90,26 @@ afterEach(() => {
 });
 
 describe('DeadlinePlan pending branch', () => {
+  it('shows the reserved window without claiming charging is active', () => {
+    const mount = mountIntoBody();
+    const departureWindow = 'Final low-current window reserved 16:00–17:00.';
+    renderDeadlinePlan(mount, {
+      status: 'pending',
+      pending: { ...buildPendingPayload(), departureWindow },
+    });
+    expect(mount.querySelector('.pels-notice-info')?.textContent).toBe(departureWindow);
+  });
+
+  it('shows the final-charge fallback even when the schedule cannot be drawn', () => {
+    const mount = mountIntoBody();
+    const departureFallback = 'No final low-current window fits. PELS uses its usual price-based schedule.';
+    renderDeadlinePlan(mount, {
+      status: 'pending',
+      pending: { ...buildPendingPayload(), departureFallback },
+    });
+    expect(mount.querySelector('.pels-notice-warning')?.textContent).toBe(departureFallback);
+  });
+
   it('renders only the pending hero when no history has been fetched yet', () => {
     const mount = mountIntoBody();
     renderDeadlinePlan(mount, {
@@ -172,6 +192,7 @@ describe('DeadlinePlan pending branch', () => {
         onClose: vi.fn(),
         onReadyByInput: vi.fn(),
         onTargetInput: vi.fn(),
+        onDepartureModeChange: vi.fn(),
         onPermissionToggle: vi.fn(),
         onSave: vi.fn(),
         onClear,
@@ -241,6 +262,7 @@ describe('DeadlinePlan pending branch', () => {
         onClose: vi.fn(),
         onReadyByInput: vi.fn(),
         onTargetInput: vi.fn(),
+        onDepartureModeChange: vi.fn(),
         onPermissionToggle,
         onSave: vi.fn(),
         onClear: vi.fn(),
@@ -490,6 +512,7 @@ describe('DeadlinePlan after-task card', () => {
         onClose: vi.fn(),
         onReadyByInput: vi.fn(),
         onTargetInput: vi.fn(),
+        onDepartureModeChange: vi.fn(),
         onPermissionToggle: vi.fn(),
         onSave: vi.fn(),
         onClear,

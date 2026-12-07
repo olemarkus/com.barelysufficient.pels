@@ -52,6 +52,7 @@ export type DeadlineHeadlineReasonResolverParams = {
   // "Cheaper than now" sentence can never contradict the bars. False when the
   // comparison can't be made (no planned hours, no current-hour price).
   plannedWindowCheaperThanNow: boolean;
+  departureScheduling?: boolean;
 };
 
 // Returns null when none of the three primary cases apply (e.g. price-aware
@@ -159,6 +160,7 @@ const resolveQueuedHeadlineReason: DeadlineHeadlineReasonResolver = (params) => 
   if (params.pricesShortOfDeadline) {
     return `Waiting for tomorrow’s prices through ${params.deadlineTime}.`;
   }
+  if (params.departureScheduling) return 'PELS prioritized charging closer to your ready-by time.';
   // "Cheaper than now" is a verifiable claim, so it only renders when the
   // producer-resolved price comparison proves it — the schedule chart sits
   // directly below this line and would otherwise show the disproof (the

@@ -164,6 +164,37 @@ describe('smartTaskEdit controller', () => {
     expect(verdict).not.toContain('not enough usable time');
   });
 
+  it('omits an untouched departure mode and explicitly clears it with ordinary', async () => {
+    const calls: ApiCall[] = [];
+    await installHomey((call) => {
+      calls.push(call);
+      return call.uri === SETTINGS_UI_SMART_TASK_PREVIEW_PATH
+        ? { ...okPreview, deadlineAtMs: BASELINE_DEADLINE_AT_MS }
+        : { ok: true };
+    });
+    const controller = await loadController();
+    controller.openSmartTaskEditor({
+      ...CONTEXT, kind: 'ev_soc', unit: '%', max: 100,
+      departure: { baselineMode: 'preheat', supportsPreheat: false },
+    });
+    controller.setSmartTaskEditTarget('68');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(calls.at(-1)!.body).not.toHaveProperty('departureMode');
+    controller.setSmartTaskEditTarget('65');
+    controller.setSmartTaskEditDepartureMode('ordinary');
+    expect(controller.getSmartTaskEditSnapshot()).toMatchObject({ dirty: true, draft: { departureMode: 'ordinary' } });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(calls.at(-1)).toMatchObject({
+      uri: SETTINGS_UI_SMART_TASK_PREVIEW_PATH, body: { departureMode: 'ordinary' },
+    });
+    const saved = controller.submitSmartTaskUpdate();
+    await vi.runAllTimersAsync();
+    await saved;
+    expect(calls.find((call) => call.uri === SETTINGS_UI_SMART_TASK_UPDATE_PATH)?.body).toMatchObject({
+      departureMode: 'ordinary', deadlineAtMs: BASELINE_DEADLINE_AT_MS,
+    });
+  });
+
   it('reverting the draft mid-preview returns busy to idle (no stuck "Updating estimate…")', async () => {
     let resolvePreview: ((value: unknown) => void) | null = null;
     await installHomey((call) => {

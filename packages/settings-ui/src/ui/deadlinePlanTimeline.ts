@@ -17,6 +17,7 @@ import {
   PLANNING_PRICE_REASON_LINE,
   planningPriceDivergesFromImport,
 } from '../../../shared-domain/src/price/planningPrice.ts';
+import { DEPARTURE_PERIOD_LINE, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import { formatDeadlineFull, formatHourLabel } from './deadlinePlanFormatters.ts';
 import { buildChargeByStartMs } from './deadlinePlanHourMaps.ts';
 import { withInlinePriceUnit } from './priceUnit.ts';
@@ -41,6 +42,21 @@ export const resolveActualDeviceKwh = (
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : null;
 };
 
+// Device energy is tracked hourly. A prorated quarter is an estimate, not
+// a measured observation, so only an exact tracked hour gets that label.
+const resolveDisplayedPeriodKwh = (input: ObjectivePayloadReady, hour: HorizonHour): number | null => (
+  hour.startsAtMs % 3_600_000 === 0
+    && hour.endMs - hour.startsAtMs === 3_600_000
+    && input.ctx.activePlan.startedAtMs <= hour.startsAtMs
+    ? resolveActualPeriodKwh(input, hour) : null
+);
+
+const isDepartureBooking = (ctx: ObjectivePayloadReady['ctx'], hour: HorizonHour, bookedKwh: number): boolean => {
+  const tail = ctx.activePlan.departureTail;
+  return tail?.kind === 'scheduled' && bookedKwh > 0
+    && hour.endMs > tail.startsAtMs && hour.startsAtMs < ctx.deadlineAtMs;
+};
+
 export const buildTimeline = (
   input: ObjectivePayloadReady,
   schedule: DeadlinePlanSchedule,
@@ -48,7 +64,8 @@ export const buildTimeline = (
   const { ctx, hours: horizon, costDisplay, priceUnitLabel } = input;
   const { nowMs, deadlineAtMs } = ctx;
   const { labels, originalChargeByStartMs, currentChargeByStartMs } = schedule;
-  const { latest } = ctx.activePlan;
+  const { latest, departureTail } = ctx.activePlan;
+  const scheduledTail = departureTail?.kind === 'scheduled' ? departureTail : undefined;
   const deviceIdle = schedule.planStatus === 'device_idle';
   const ariaLabel = `Smart task schedule for ${formatDisplayDeviceName(ctx.device.name)}`;
   const currentIndex = horizon.findIndex((hour) => nowMs >= hour.startsAtMs && nowMs < hour.endMs);
@@ -77,17 +94,14 @@ export const buildTimeline = (
     const displayPrice = hour.planningPrice / Math.max(1, costDisplay.divisor);
     const hourChanged = Math.abs(originalKwh - currentKwh) > 0.001;
     const planned = currentKwh + availablePowerKwh > 0;
-    // Device energy is tracked hourly. A prorated quarter is an estimate, not
-    // a measured observation, so only an exact tracked hour gets that label.
-    const measuredKwh = hour.startsAtMs % 3_600_000 === 0
-      && hour.endMs - hour.startsAtMs === 3_600_000
-      && input.ctx.activePlan.startedAtMs <= hour.startsAtMs
-      ? resolveActualPeriodKwh(input, hour) : null;
+    const measuredKwh = resolveDisplayedPeriodKwh(input, hour);
     const revisionLine = hourChanged ? (labels.revisionReasonTooltipLine[latest.reason] ?? null) : null;
     const inContinuousRun = currentKwh > 0 && continuousBookings.some((booking) => (
       (booking.coversFromMs ?? booking.startsAtMs) < hour.endMs && booking.endsAtMs > hour.startsAtMs
     ));
+    const inDepartureTail = isDepartureBooking(ctx, hour, currentKwh);
     const readoutNotes = [
+      inDepartureTail ? DEPARTURE_PERIOD_LINE : null,
       inContinuousRun ? CONTINUOUS_CHARGING_READOUT : null,
       availablePowerKwh > 0 ? AVAILABLE_POWER_READOUT : null,
       revisionLine,
@@ -99,6 +113,7 @@ export const buildTimeline = (
       price: formatPrice(displayPrice),
       priceValue: displayPrice,
       planned,
+      ...(inDepartureTail ? { departureTail: true as const } : {}),
       changed: hourChanged,
       readout: {
         primary: formatSmartTaskHourReadoutPrimary(
@@ -120,6 +135,8 @@ export const buildTimeline = (
     nowIndex,
     nowAxisX: nowMs,
     deadlineAxisX: deadlineAtMs,
+    departureWindow: hours.some((hour) => hour.departureTail)
+      ? resolveDepartureWindow(scheduledTail, deadlineAtMs) : undefined,
     deadlineMarkLabel: `${DEADLINE_MARKER_WORD} ${formatDeadlineFull(deadlineAtMs)}`,
     // Count priced commitments here. Available-power work was planned
     // independently of the price, even when it overlaps a priced period.

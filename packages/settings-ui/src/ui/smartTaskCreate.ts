@@ -15,6 +15,7 @@ import {
   CREATE_SMART_TASK_WIDGET_COPY,
   resolveCreateSmartTaskRejectCopy,
 } from '../../../shared-domain/src/smartTaskCopy/createEditCopy.ts';
+import type { EvDepartureMode } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import { dispatchOpenDeviceDetail } from './cardActivation.ts';
 import { buildDeadlineEditHref, buildDeadlineHref, followDeadlineHref } from './deadlineUrls.ts';
 import {
@@ -62,6 +63,7 @@ export type SmartTaskCreateOrigin =
 export type SmartTaskCreateDraft = {
   goal: string;
   readyBy: string;
+  departureMode?: EvDepartureMode;
   permissions: SmartTaskEditPermissions;
 };
 
@@ -150,6 +152,7 @@ const goToOpenTask = (deviceId: string): void => {
 const initialDraft = (device: SmartTaskCandidateDevice): SmartTaskCreateDraft => ({
   goal: String(device.defaultGoal),
   readyBy: DEFAULT_READY_BY,
+  ...(device.kind === 'ev_soc' ? { departureMode: 'ordinary' as const } : {}),
   permissions: { exemptFromBudget: false, limitLowerPriorityDevices: false, pauseLowerPriorityDevices: false },
 });
 
@@ -266,6 +269,12 @@ const updateDraft = (patch: Partial<SmartTaskCreateDraft>): void => {
 
 export const setSmartTaskCreateGoal = (goal: string): void => updateDraft({ goal });
 export const setSmartTaskCreateReadyBy = (readyBy: string): void => updateDraft({ readyBy });
+export const setSmartTaskCreateDepartureMode = (departureMode: EvDepartureMode): void => {
+  const step = snapshot?.step;
+  if (step?.kind !== 'compose' || step.device.kind !== 'ev_soc') return;
+  if (departureMode === 'preheat' && !step.device.supportsDeparturePreheat) return;
+  updateDraft({ departureMode });
+};
 export const setSmartTaskCreatePermission = (key: SmartTaskEditPermissionKey, value: boolean): void => {
   const s = snapshot;
   if (!s || s.step.kind !== 'compose') return;
@@ -284,6 +293,8 @@ const buildRequest = (
     kind: device.kind,
     target,
     readyByLocalTime: draft.readyBy,
+    ...(device.kind === 'ev_soc' && draft.departureMode && draft.departureMode !== 'ordinary'
+      ? { departureMode: draft.departureMode } : {}),
     ...draft.permissions,
   };
 };

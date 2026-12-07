@@ -1572,6 +1572,23 @@ itself signals approximation — no narrating sentence sits beneath it.
 
 Rule: a temperature device must never render the words *charge*, *charging*, or *EV* in user-facing text.
 
+### EV departure charging
+
+Battery-level Smart tasks offer **When to charge**. **Cheapest times** uses the
+usual price-based schedule. **Close to ready-by** prefers later times and is
+available on on/off chargers. Compatible chargers also offer **Final charge
+near ready-by**. It reserves a small final charge at low current. The form tells
+owners to turn on preheating in the car separately.
+
+Show the reserved final low-current window in the preview, task list, and
+task detail, even while the schedule chart is unavailable. Dashed borders
+and the period readout identify its booked periods. When
+no window fits, show `No final low-current window fits. PELS uses its usual
+price-based schedule.` in the preview, task list, and task detail. When a
+previously scheduled window no longer fits, the detail and list explain that
+the final low-current window no longer fits. Keep the feasibility verdict
+visible alongside the notice.
+
 ### Smart task goal for a charger with no battery level
 
 A charger that is plugged in while PELS has no battery level for the car is offered an energy task

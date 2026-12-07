@@ -114,6 +114,19 @@ const devices: (TargetDeviceSnapshot & TemperatureObservedProbe & ObservedStateO
 ]);
 
 describe('resolveDeadlinesListCards', () => {
+  it.each([
+    [{ kind: 'fallback' }, 'No final low-current window fits'],
+    [{ kind: 'scheduled', startsAtMs: T0 + 11 * HOUR_MS, targetBeforePercent: 77 }, 'Final low-current window reserved'],
+  ] as const)('carries the departure outcome %j beside the task status', (departureTail, line) => {
+    const cards = resolveDeadlinesListCards(
+      buildActivePlans([buildPlan({ deviceId: 'dev_b', objectiveKind: 'ev_soc', targetValue: 80, departureTail })]),
+      buildObjectiveSettings({ dev_b: enabledEvEntry }),
+      devices,
+      T0,
+    );
+    expect(cards[0]?.departureSummary).toContain(line);
+  });
+
   it('returns an empty list when no plans exist', () => {
     const cards = resolveDeadlinesListCards(
       { version: 2, plansByDeviceId: {} },

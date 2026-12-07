@@ -12,7 +12,7 @@ import type {
   DeferredObjectiveActivePlanV1,
   ResolvedDeferredObjectiveActivePlansV2,
 } from '../../contracts/src/deferredObjectiveActivePlans.ts';
-import type { DeferredObjectiveRoster } from '../../contracts/src/deferredObjectiveSettings.ts';
+import type { DeferredObjectiveRoster, EvDepartureMode } from '../../contracts/src/deferredObjectiveSettings.ts';
 import { deadlineLabels } from '../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
 import { SMART_TASK_LIST_STATUS_CHIP_VARIANT } from '../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import { resolveSmartTaskLiveCause } from '../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
@@ -266,13 +266,16 @@ const heaterObjectiveSettings = (deadline: Date, targetTemperatureC: number): De
 });
 
 // The roster for one soft smart task on the EV.
-const evObjectiveSettings = (deadline: Date, targetPercent: number): DeferredObjectiveRoster => ({
+const evObjectiveSettings = (
+  deadline: Date, targetPercent: number, departureMode?: EvDepartureMode,
+): DeferredObjectiveRoster => ({
   objectivesByDeviceId: {
     ev: {
       enabled: true,
       kind: 'ev_soc',
       enforcement: 'soft',
       targetPercent,
+      ...(departureMode ? { departureMode } : {}),
       deadlineAtMs: deadline.getTime(),
     },
   },
@@ -316,6 +319,68 @@ const evDevices = (fields: Partial<PlanPageDevice>): PlanPageDevice[] => withDes
   targets: [{ id: 'target_state_of_charge', unit: '%', min: 0, max: 100, step: 1 }],
   ...fields,
 }]);
+
+describe('EV departure detail', () => {
+  const now = new Date(2026, 0, 1, 13, 0);
+  const deadline = atLocalHour(now, 4);
+  const tailStart = atLocalHour(now, 3);
+  const activePlan = {
+    ...buildHeaterActivePlan({ now, deadline, plannedHourOffsets: [1, 3], plannedKWhPerHour: 1.5 }),
+    deviceId: 'ev', objectiveKind: 'ev_soc' as const, targetValue: 80,
+  };
+  const devices = evDevices({ stateOfCharge: stateOfChargeFixture({ percent: 65 }), planningPowerKw: 7 });
+  const prices = pricesPayload(hourlyPrices(now, [1, 2, 3, 4]));
+  const scheduledPlan = {
+    ...activePlan, departureTail: { kind: 'scheduled' as const, startsAtMs: tailStart.getTime(), targetBeforePercent: 77 },
+  };
+
+  it('marks only the booked final window and keeps the price explanation for the earlier charge', () => {
+    const payload = expectReady(resolveRenderInput({
+      bootstrap: buildBootstrap(evObjectiveSettings(deadline, 80, 'preheat'), scheduledPlan),
+      deviceId: 'ev', devices, nowMs: now.getTime(), prices,
+    }));
+    expect(payload.hero.headlineReason).toContain('cheapest times');
+    expect(payload.timeline.departureWindow).toContain('Final low-current window reserved 16:00–17:00');
+    const marked = payload.timeline.hours.filter((hour) => hour.departureTail);
+    expect(marked.map((hour) => hour.startsAtMs)).toEqual([tailStart.getTime()]);
+    expect(marked[0]?.readout.secondary).toContain('Final low-current charge');
+  });
+
+  it('explains a latest-first schedule as a ready-by choice', () => {
+    const payload = expectReady(resolveRenderInput({
+      bootstrap: buildBootstrap(evObjectiveSettings(deadline, 80, 'latest'), activePlan),
+      deviceId: 'ev', devices, nowMs: now.getTime(), prices,
+    }));
+    expect(payload.hero.headlineReason).toBe('PELS prioritized charging closer to your ready-by time.');
+  });
+
+  it('keeps the reserved window when the chart has no prices or no live reading', () => {
+    const input = {
+      bootstrap: buildBootstrap(evObjectiveSettings(deadline, 80, 'preheat'), scheduledPlan),
+      deviceId: 'ev', devices, nowMs: now.getTime(), prices,
+    };
+    const departureWindow = expect.stringContaining('Final low-current window reserved 16:00–17:00');
+    expect(resolveRenderInput({ ...input, prices: pricesPayload({ prices: [] }) }))
+      .toMatchObject({ status: 'pending', pending: { departureWindow } });
+    expect(resolveRenderInput({ ...input, devices: evDevices({ planningPowerKw: 7 }) }))
+      .toMatchObject({ status: 'unavailable', departureWindow });
+  });
+
+  it('keeps the fallback visible when prices are missing and when the schedule is ready', () => {
+    const bootstrap = buildBootstrap(evObjectiveSettings(deadline, 80, 'preheat'), {
+      ...activePlan, departureTail: { kind: 'fallback' },
+    });
+    const input = { bootstrap, deviceId: 'ev', devices, nowMs: now.getTime() };
+    const pending = resolveRenderInput({ ...input, prices: pricesPayload({ prices: [] }) });
+    expect(pending).toMatchObject({ status: 'pending', pending: {
+      departureFallback: expect.stringContaining('No final low-current window fits'),
+    } });
+    const ready = expectReady(resolveRenderInput({ ...input, prices: pricesPayload(hourlyPrices(now, [1, 2, 3, 4])) }));
+    expect(ready.departureFallback).toContain('No final low-current window fits');
+    expect(ready.timeline.departureWindow).toBeUndefined();
+    expect(ready.timeline.hours.some((hour) => hour.departureTail)).toBe(false);
+  });
+});
 
 describe('deadline plan page payload', () => {
   it('resolves cooling progress and draws the planned trajectory downward', () => {
@@ -3345,7 +3410,7 @@ describe('resolveQueuedHeadlineReason', () => {
       true,
       deadlineAtMs,
       deadlineAtMs,
-      true,
+      'cheaper',
     )).toBeNull();
   });
 
@@ -3358,7 +3423,7 @@ describe('resolveQueuedHeadlineReason', () => {
       false,
       deadlineAtMs,
       deadlineAtMs,
-      true,
+      'cheaper',
     )).toBeNull();
   });
 
@@ -3371,7 +3436,7 @@ describe('resolveQueuedHeadlineReason', () => {
       false,
       deadlineAtMs,
       deadlineAtMs - 60 * 60 * 1000,
-      true,
+      'cheaper',
     );
     expect(out).toMatch(/Waiting for tomorrow.s prices/);
   });
@@ -3385,7 +3450,7 @@ describe('resolveQueuedHeadlineReason', () => {
       false,
       deadlineAtMs,
       deadlineAtMs,
-      true,
+      'cheaper',
     );
     expect(out).toMatch(/^Cheaper than now — starts at \d{2}:\d{2}\.$/);
   });
@@ -3403,7 +3468,7 @@ describe('resolveQueuedHeadlineReason', () => {
       false,
       deadlineAtMs,
       deadlineAtMs,
-      false,
+      'scheduled',
     );
     expect(out).toMatch(
       /^Scheduled for the cheapest times it can use — starts at \d{2}:\d{2}\.$/,

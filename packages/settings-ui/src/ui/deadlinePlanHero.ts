@@ -191,7 +191,7 @@ export const resolveQueuedHeadlineReason = (
   cannotMeet: boolean,
   deadlineAtMs: number,
   computedFromPricesUpTo: number | null,
-  plannedWindowCheaperThanNow: boolean,
+  timing: 'scheduled' | 'cheaper' | 'departure',
 ): string | null => {
   if (cannotMeet) return null;
   if (!firstChargingHour) return null;
@@ -200,7 +200,8 @@ export const resolveQueuedHeadlineReason = (
     firstPlannedTime: formatHourLabel(firstChargingHour.startsAtMs),
     pricesShortOfDeadline: computedFromPricesUpTo === null || computedFromPricesUpTo < deadlineAtMs,
     deadlineTime: formatHourLabel(deadlineAtMs),
-    plannedWindowCheaperThanNow,
+    plannedWindowCheaperThanNow: timing === 'cheaper',
+    departureScheduling: timing === 'departure',
   });
 };
 
@@ -352,6 +353,13 @@ const resolveFiniteNumber = (value: number | null | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
 );
 
+const resolveQueuedTiming = (input: ObjectivePayloadReady, schedule: DeadlinePlanSchedule) => {
+  const { objective, nowMs } = input.ctx;
+  if (objective.kind === 'ev_soc' && objective.departureMode === 'latest') return 'departure';
+  return resolvePlannedWindowCheaperThanNow(input.hours, schedule.currentChargeByStartMs, nowMs)
+    ? 'cheaper' : 'scheduled';
+};
+
 const resolveHeroScheduleHeadline = (
   input: ObjectivePayloadReady,
   schedule: DeadlinePlanSchedule,
@@ -378,7 +386,7 @@ const resolveHeroScheduleHeadline = (
       isCannotMeetStatus(planStatus),
       deadlineAtMs,
       resolveFiniteNumber(activePlan.latest.computedFromPricesUpTo),
-      resolvePlannedWindowCheaperThanNow(input.hours, currentChargeByStartMs, nowMs),
+      resolveQueuedTiming(input, schedule),
     ),
   };
 };

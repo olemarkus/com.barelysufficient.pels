@@ -187,6 +187,35 @@ describe('New smart task flow', () => {
     expect(navigatedTo).toEqual(['./?page=deadline-plan&deviceId=heater']);
   });
 
+  it('carries a supported departure mode through preview and create and shows the fallback', async () => {
+    const charger: SmartTaskCandidateDevice = {
+      ...HEATER, deviceId: 'ev', kind: 'ev_soc', group: 'ev_charger',
+      unitSymbol: '%', goalMin: 1, goalMax: 100, goalStep: 1, supportsDeparturePreheat: true,
+    };
+    answer({
+      [SETTINGS_UI_SMART_TASK_DEVICES_PATH]: { state: 'ready', devices: [charger] },
+      [SETTINGS_UI_SMART_TASK_CREATE_PREVIEW_PATH]: {
+        ...PREVIEW, estimate: { ...PREVIEW.estimate, departureTail: { kind: 'fallback' } },
+      },
+      [SETTINGS_UI_SMART_TASK_CREATE_PATH]: { ok: true },
+    });
+    controller.openSmartTaskCreate({ kind: 'device', deviceId: 'ev', sourceTab: 'devices' });
+    await flush();
+    controller.setSmartTaskCreateDepartureMode('preheat');
+    await controller.requestSmartTaskCreatePreview();
+    expect(callApiMock).toHaveBeenLastCalledWith('POST', SETTINGS_UI_SMART_TASK_CREATE_PREVIEW_PATH,
+      expect.objectContaining({ departureMode: 'preheat' }));
+    expect(step()).toMatchObject({ preview: { departureNotice: {
+      tone: 'warn', line: expect.stringContaining('No final low-current window fits'),
+    } } });
+    controller.backFromSmartTaskCreate();
+    expect(step()).toMatchObject({ draft: { departureMode: 'preheat' } });
+    await controller.requestSmartTaskCreatePreview();
+    await controller.submitSmartTaskCreate();
+    expect(callApiMock).toHaveBeenLastCalledWith('POST', SETTINGS_UI_SMART_TASK_CREATE_PATH,
+      expect.objectContaining({ departureMode: 'preheat', deadlineAtMs: PREVIEW.deadlineAtMs }));
+  });
+
   it('returns to the device page it was opened from', async () => {
     answer({ [SETTINGS_UI_SMART_TASK_DEVICES_PATH]: { state: 'ready', devices: [HEATER] } });
     const opened = vi.fn();
