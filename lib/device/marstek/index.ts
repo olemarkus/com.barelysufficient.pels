@@ -27,9 +27,20 @@ import { projectGridSideBatteryPower, routeGridSideBatteryPowerReport } from './
  * its Manual-mode `power` "Watt (negative = charge)" and its store
  * description states negative passive power.
  *
- * `seconds` is a countdown: the command lasts that long. PELS sends 300 s
- * and declares that lifetime, so the storage lane sends the setpoint in
- * force again before it runs out.
+ * `seconds` is a countdown: the command lasts that long, and the storage
+ * lane sends the setpoint in force again at a third of it. A battery whose
+ * countdown runs out stays in Passive mode at 0 W; it does not return to
+ * Auto. So a 0 W hold gets an hour (`MARSTEK_HOLD_SECONDS`, sent again every
+ * 20 minutes), and a charge or discharge 15 minutes
+ * (`MARSTEK_PASSIVE_SECONDS`): long enough to keep the writes few, short
+ * enough that a battery PELS stops driving does not keep charging or
+ * discharging for long.
+ *
+ * The app's API takes few writes: it gets stuck when it is sent many, and two
+ * commands within seconds can crash it. So a new setpoint waits at least
+ * `MARSTEK_MIN_COMMAND_INTERVAL_MS` after the last command, and one that
+ * raises grid import waits `MARSTEK_IMPORT_RAISING_INTERVAL_MS`
+ * (`commandPacing`).
  *
  * Range: the app declares none. ±2500 W is the Venus's own range as
  * `com.kaoh.marstek`, the other Marstek app, declares it on the same hardware
@@ -58,8 +69,19 @@ const MARSTEK_LOCAL_DRIVER_ID = 'marstek-venus';
 const MARSTEK_WATCH_ONLY_DRIVER_IDS = ['marstek-venus-ble', 'marstek-venus-cloud'] as const;
 const MARSTEK_DRIVER_IDS = [MARSTEK_LOCAL_DRIVER_ID, ...MARSTEK_WATCH_ONLY_DRIVER_IDS] as const;
 
-/** How long one passive command lasts, s: the Open API's own example countdown. */
-export const MARSTEK_PASSIVE_SECONDS = 300;
+/** How long a charge or discharge command lasts, s (a multiple of the card's 60 s step). */
+export const MARSTEK_PASSIVE_SECONDS = 900;
+/** How long a 0 W hold lasts, s: the battery stays in Passive at 0 W when it runs out anyway. */
+export const MARSTEK_HOLD_SECONDS = 3600;
+/** The least time between two commands to one battery, ms. */
+const MARSTEK_MIN_COMMAND_INTERVAL_MS = 5_000;
+/** How long a setpoint that raises grid import waits after the last setpoint sent, ms. */
+const MARSTEK_IMPORT_RAISING_INTERVAL_MS = 30_000;
+
+/** The countdown a passive command for `setpointW` (either sign) carries, s. */
+const passiveSecondsFor = (setpointW: number): number => (
+  setpointW === 0 ? MARSTEK_HOLD_SECONDS : MARSTEK_PASSIVE_SECONDS
+);
 
 const MARSTEK_RANGE_W = 2500;
 
@@ -75,7 +97,7 @@ const marstekActions = (deviceId: string): HomeBatteryActions => ({
     deviceId,
     actionId: 'marstek_passive_mode',
     args: { power: setpointW === 0 ? 0 : -setpointW,
-      seconds: leaseMs === undefined ? MARSTEK_PASSIVE_SECONDS : leaseMs / 1000 },
+      seconds: leaseMs === undefined ? passiveSecondsFor(setpointW) : leaseMs / 1000 },
   }],
 });
 
@@ -84,8 +106,12 @@ const MARSTEK_BINDING: HomeBatteryActionBinding = {
   appUri: `homey:app:${MARSTEK_CONNECTOR_APP_ID}`,
   // The local driver reads the battery over its Local API, and reports nothing while that API is off.
   noReadingsCause: 'local_api_off',
-  commandLifetime: () => ({ kind: 'expires', lifetimeMs: MARSTEK_PASSIVE_SECONDS * 1000 }),
-  commandPacing: { kind: 'unpaced' },
+  commandLifetime: (setpointW) => ({ kind: 'expires', lifetimeMs: passiveSecondsFor(setpointW) * 1000 }),
+  commandPacing: {
+    kind: 'paced',
+    importRaisingIntervalMs: MARSTEK_IMPORT_RAISING_INTERVAL_MS,
+    minimumIntervalMs: MARSTEK_MIN_COMMAND_INTERVAL_MS,
+  },
   resolveTarget: (device) => ({
     kind: 'resolved', target: { appUri: `homey:app:${MARSTEK_CONNECTOR_APP_ID}`, deviceId: device.id },
   }),

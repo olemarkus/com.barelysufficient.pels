@@ -5,6 +5,7 @@
 import {
   BatteryExecutor, KEEP_ALIVE_RETRY_MS, VERIFICATION_MAX_WAIT_MS, VERIFICATION_RESPONSE_WAIT_MS,
 } from '../../lib/executor/batteryExecutor';
+import { DIRECTION_DWELL_MS } from '../../lib/executor/batteryCommandHold';
 import type { StorageDecidedDevice } from '../../lib/planContract/storageDecision';
 import { BatteryVerificationLedger, DELIVERY_CEILING_TTL_MS } from '../../lib/battery/batteryVerification';
 import type {
@@ -40,6 +41,10 @@ const decided = (storageDecision: StorageDecision): StorageDecidedDevice => (
 );
 
 const setpoint = (setpointW: number): StorageDecidedDevice => decided({ kind: 'setpoint', setpointW, stepW: 5 });
+
+const sentSetpoints = (apply: { mock: { calls: [DeviceCommand][] } }): (number | undefined)[] => (
+  apply.mock.calls.map(([command]) => (command.kind === 'storage_power' ? command.setpointW : undefined))
+);
 
 const buildLane = () => {
   const ledger = new BatteryVerificationLedger();
@@ -122,6 +127,7 @@ const buildLane = () => {
   const at = (afterMs: number) => vi.setSystemTime(new Date(START_MS + afterMs));
   return {
     lane,
+    at,
     recordRestore,
     owner,
     owned,
@@ -236,7 +242,7 @@ describe('battery storage lane', () => {
   it('holds back a paced battery\'s import-raising setpoint until its interval has passed', async () => {
     const debug = captureDebugTopic('plan');
     const { lane, apply, send, owned } = buildLane();
-    owned.pacing = { kind: 'paced', importRaisingIntervalMs: 300_000 };
+    owned.pacing = { kind: 'paced', importRaisingIntervalMs: 300_000, minimumIntervalMs: 0 };
     // The first setpoint is never paced.
     expect(await send(-1500, 0)).toBe(true);
     // Less discharge raises grid import: it waits, and the plan keeps deciding it.
@@ -264,11 +270,104 @@ describe('battery storage lane', () => {
     ]);
   });
 
-  it('sends an unpaced battery every new setpoint as it is decided', async () => {
+  it('sends more discharge at once, and less only once the battery answered or its window ended', async () => {
+    const debug = captureDebugTopic('plan');
+    const { apply, send, read } = buildLane();
+    await send(-1000, 0);
+    // More discharge lowers grid import: at once, before any answer.
+    expect(await send(-1600, 5_000)).toBe(true);
+    // Less discharge waits for the answer to the one in force.
+    expect(await send(-1000, 20_000)).toBe(false);
+    expect(await send(-1000, 50_000)).toBe(false);
+    // Unanswered, it goes once the confirmation window has ended.
+    expect(await send(-1000, 4_000 + CONTROL_COMMAND_CONFIRMATION_MS)).toBe(false);
+    expect(await send(-1000, 5_000 + CONTROL_COMMAND_CONFIRMATION_MS)).toBe(true);
+    // Confirmed, the next one goes at once.
+    read(-1000, 3000, 100_000);
+    expect(await send(-600, 101_000)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([-1000, -1600, -1000, -600]);
+    expect(debug.findEvents('battery_storage_setpoint_paced')).toEqual([expect.objectContaining({
+      decidedSetpointW: -1000, inForceSetpointW: -1600, heldBy: 'answer',
+      nextCommandDueAtMs: START_MS + 5_000 + CONTROL_COMMAND_CONFIRMATION_MS,
+    })]);
+  });
+
+  it('sends no new setpoint to a covering battery while the house wanders within the tolerance', async () => {
+    const { apply, send, read } = buildLane();
+    await send(-1000, 0);
+    read(-1000, 3000, 30_000);
+    // A meter wandering by up to 140 W around a 1 kW draw moves the plan's cover by as much.
+    for (const [index, setpointW] of [-1140, -870, -1100, -900, -1050, -950].entries()) {
+      expect(await send(setpointW, 40_000 + index * 10_000)).toBe(false);
+    }
+    // A 600 W step goes once; nothing more until the battery answers it.
+    expect(await send(-1600, 120_000)).toBe(true);
+    expect(await send(-1400, 125_000)).toBe(false);
+    expect(await send(-1000, 140_000)).toBe(false);
+    expect(sentSetpoints(apply)).toEqual([-1000, -1600]);
+  });
+
+  it('keeps a discharge it just started for the dwell before a load around the deadband stops it', async () => {
+    const { apply, send, read } = buildLane();
+    await send(0, 0);
+    read(0, 3000, 20_000);
+    // Starting a discharge lowers grid import: at once.
+    expect(await send(-210, 30_000)).toBe(true);
+    read(-210, 3000, 50_000);
+    // Answered, but stopping it waits until it has held for the dwell.
+    expect(await send(0, 60_000)).toBe(false);
+    expect(await send(-210, 90_000)).toBe(false);
+    expect(await send(0, 120_000)).toBe(false);
+    expect(await send(0, 30_000 + DIRECTION_DWELL_MS)).toBe(true);
+    // A stop is no turn toward export: the next start goes at once, and its stop waits again.
+    expect(await send(-210, 40_000 + DIRECTION_DWELL_MS)).toBe(true);
+    read(-210, 3000, 60_000 + DIRECTION_DWELL_MS);
+    expect(await send(0, 70_000 + DIRECTION_DWELL_MS)).toBe(false);
+    expect(sentSetpoints(apply)).toEqual([0, -210, 0, -210]);
+  });
+
+  it('starts a planned charge after a hold or a discharge it did not just turn to', async () => {
+    const { apply, send, read } = buildLane();
+    await send(0, 0);
+    read(0, 3000, 20_000);
+    expect(await send(1500, 30_000)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([0, 1500]);
+  });
+
+  it('keeps a price schedule\'s setpoints on the schedule\'s timing', async () => {
+    const { apply, lane, at } = buildLane();
+    const scheduled = (setpointW: number) => decided({ kind: 'setpoint', setpointW, stepW: 5, scheduleAuthority: 'plan-1' });
+    at(0);
+    await lane.apply(scheduled(-1500));
+    at(5_000);
+    expect(await lane.apply(scheduled(0))).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([-1500, 0]);
+  });
+
+  it('waits out the retry delay before any new setpoint to a battery whose writes fail', async () => {
     const { apply, send } = buildLane();
-    await send(-1500, 0);
-    expect(await send(-1200, 1_000)).toBe(true);
-    expect(apply).toHaveBeenCalledTimes(2);
+    apply.mockRejectedValue(new Error('timeout'));
+    await send(-1000, 0);
+    // A new setpoint each cycle while the app does not answer: no write before the retry is due.
+    expect(await send(-1300, 5_000)).toBe(false);
+    expect(await send(-700, 10_000)).toBe(false);
+    expect(await send(-700, 20_000)).toBe(false);
+    // The delay doubles across setpoints: 40 s after the second failure.
+    expect(await send(-1300, 30_000)).toBe(false);
+    expect(await send(-1300, 59_000)).toBe(false);
+    expect(await send(-1300, 60_000)).toBe(false);
+    expect(apply).toHaveBeenCalledTimes(3);
+    expect(sentSetpoints(apply)).toEqual([-1000, -700, -1300]);
+  });
+
+  it('spaces any two commands to a battery that cannot take them in quick succession', async () => {
+    const { apply, send, owned } = buildLane();
+    owned.pacing = { kind: 'paced', importRaisingIntervalMs: 30_000, minimumIntervalMs: 5_000 };
+    await send(-1000, 0);
+    // More discharge three seconds later still waits for the spacing.
+    expect(await send(-1600, 3_000)).toBe(false);
+    expect(await send(-1600, 5_000)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([-1000, -1600]);
   });
 
   it('counts a battery report received before the write promise resolves', async () => {
@@ -591,8 +690,10 @@ describe('battery storage lane', () => {
     setLevel(88);
     await send(0, laterMs - 30_000);
     read(0, 3000, laterMs - 20_000);
-    await send(2500, laterMs);
-    read(1200, 4200, laterMs + CONTROL_COMMAND_CONFIRMATION_MS);
+    // A charge after the hold waits until the hold has had its dwell.
+    const chargeAtMs = laterMs - 30_000 + DIRECTION_DWELL_MS;
+    expect(await send(2500, chargeAtMs)).toBe(true);
+    read(1200, 4200, chargeAtMs + CONTROL_COMMAND_CONFIRMATION_MS);
     expect(ceiling().planningTaper).toEqual([{ fromPercent: 85, ceilingW: 1200 }]);
   });
 

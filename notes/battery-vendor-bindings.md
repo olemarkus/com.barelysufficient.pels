@@ -234,6 +234,15 @@ remove once the key is saved (`batteryUsesHomeyApiKey` on the device list).
   below the actuator seam keeps a battery PELS should release. When the meter
   goes silent the plan stops, nothing is re-sent, and the app's countdown
   returns the battery to its own mode.
+- **Holding back.** For every battery, the storage lane sends a new setpoint
+  that raises grid import only once the one in force has its verdict or 90 s
+  have passed, does not turn a battery back to idle or charge within 2 minutes
+  of starting a discharge or stopping a charge (`DIRECTION_DWELL_MS`), treats a
+  setpoint within the setpoint tolerance as the one in force, and after a
+  failed write waits out the doubling retry delay before any new setpoint. A
+  setpoint that lowers grid import goes at once. An app that asks for few
+  writes adds its own spacing (`commandPacing`,
+  `lib/executor/batteryCommandHold.ts`).
 
 ## Batteries and their bindings
 
@@ -243,7 +252,7 @@ remove once the key is saved (`batteryUsesHomeyApiKey` on the device list).
 | Sessy (`nl.sessy`) | claim `control_strategy` = `POWER_STRATEGY_API`, rejection = `app_refuses_control`; range defaults -1800/+2200 W | `lib/device/sessy/` |
 | Anker SOLIX (`com.anker.solix` 1.1.0, driver `battery`) | standard claim; `setpointSign` -1 | `lib/device/anker/` |
 | Zinvolt (`com.zinvolt` 1.2.1, drivers `base`, `core`, `power`) | standard claim; `zeroSetpointW` 10; hand-back zero reports `INACTIVE` | `lib/device/zinvolt/` |
-| Marstek Venus (Marstek Battery Connector, `com.niewold.marstek` 0.9.1, driver `marstek-venus`) | app actions: `marstek_passive_mode` (`power` W, negative charges; `seconds` 300) to command, `marstek_auto_mode` to hand back; expires after 300 s; ±2500 W | `lib/device/marstek/` |
+| Marstek Venus (Marstek Battery Connector, `com.niewold.marstek` 0.9.1, driver `marstek-venus`) | app actions: `marstek_passive_mode` (`power` W, negative charges; `seconds` 900, 3600 for 0 W) to command, `marstek_auto_mode` to hand back; expires after its countdown; 5 s between commands, 30 s before an import raise; ±2500 W | `lib/device/marstek/` |
 | Sigenergy (`com.sigenergy` 0.6.6, driver `battery`, cards on the `plant`) | app actions on the plant, kW: charge `force_charge_from_grid`; discharge `set_ess_max_discharge_power` then mode 6; hold mode 1 (Standby); hand back `set_remote_ems` off, then both limits removed; persistent; range from the plant's rated powers | `lib/device/sigenergy/` |
 | Zendure SolarFlow 2400 AC / 800 Pro (local Zendure app, `com.tweakers.zendure` 1.0.16, driver `zendure`) | app actions: `set-power` (`power` W, ±2400, positive discharges) to command and hold 0 W; hand back `set-power` 0 (the app's idle; it has no own mode); a charge expires (90 s), a discharge and the hold persist | `lib/device/zendure/` |
 | Huawei LUNA2000 (`com.huawei.fusionsolar` 1.3.9, driver `luna2000_modbus`) | app actions, unsigned W on a 100 W grid: charge and 0 W hold `luna2000_start_force_charge_duration`, discharge `luna2000_start_force_discharge_duration`, each for 10 minutes; hand back `luna2000_stop_force_charge_discharge`; expires after 10 min; range from the battery's max charge and discharge power settings | `lib/device/huawei/` |
@@ -278,8 +287,14 @@ back. During ordinary control, an owner choosing `INACTIVE` still takes over.
 `target_power`, only readings; its passive-mode card sets a power for a
 countdown (`cd_time`). The power is negative to charge and positive to
 discharge, the device's convention, so the binding sends PELS's charge as a
-negative power. PELS sends a 300 s countdown and sends the
-command again every 100 s. The hand-back is the app's Auto mode, the battery's
+negative power. The app's API takes few writes: owners report it getting
+stuck under many commands, and two commands within seconds can crash it. A
+countdown that runs out leaves the battery in Passive at 0 W, not in Auto. So
+PELS sends a charge or discharge with a 900 s countdown (sent again every
+5 minutes) and a 0 W hold with a 3600 s countdown (sent again every
+20 minutes), leaves at least 5 s between any two commands, and sends a
+setpoint that raises grid import no sooner than 30 s after the last
+(`commandPacing`). The hand-back is the app's Auto mode, the battery's
 own self-consumption. The Bluetooth and cloud drivers take no power setpoint
 (the app's store page: Bluetooth sets only an on/off work mode; the cloud
 driver offers no cards), so the adapter binds both `watch_only` with reason

@@ -23,16 +23,13 @@ export type FailedSendRetry = {
 export const NO_FAILED_SEND: FailedSendRetry = { retryAtMs: Number.POSITIVE_INFINITY, failedSends: 0, landed: true };
 
 /**
- * The retry state a new write of `setpointW` starts with: a retry of the same
- * setpoint that never went out keeps its failures, for the doubling delay.
+ * The retry state a new write starts with: it keeps the failures in a row
+ * before it, whatever setpoint they were for, so a battery whose app stopped
+ * answering waits ever longer between writes (`afterFailedSend`) however the
+ * plan's setpoint moves. Its own write is not retried while it is out.
  */
-export const sendRetry = (
-  previous: (FailedSendRetry & { setpointW: number }) | undefined,
-  setpointW: number,
-): FailedSendRetry => (
-  previous !== undefined && !previous.landed && previous.setpointW === setpointW
-    ? { retryAtMs: previous.retryAtMs, failedSends: previous.failedSends, landed: false }
-    : { retryAtMs: Number.POSITIVE_INFINITY, failedSends: 0, landed: false }
+export const sendRetry = (previous: FailedSendRetry | undefined): FailedSendRetry => (
+  { retryAtMs: Number.POSITIVE_INFINITY, failedSends: previous?.failedSends ?? 0, landed: false }
 );
 
 /** A re-send of the setpoint in force, which went out before: a keep-alive, not a new send. */
@@ -40,6 +37,16 @@ export const isKeepAlive = (
   previous: (FailedSendRetry & { setpointW: number }) | undefined,
   setpointW: number,
 ): boolean => previous?.setpointW === setpointW && previous.landed;
+
+/** Whether the setpoint in force is due to be sent again: its keep-alive, or a retry after a failed write. */
+export const isResendDue = (
+  record: FailedSendRetry & { setpointW: number; keepAliveDueAtMs: number },
+  keepAliveFor: (setpointW: number) => BatteryCommandKeepAlive,
+  nowMs: number,
+): boolean => (
+  nowMs >= record.retryAtMs
+  || (keepAliveFor(record.setpointW).kind === 'resend' && nowMs >= record.keepAliveDueAtMs)
+);
 
 /** The first wait before a failed setpoint is sent again, ms; it doubles with each failure after it. */
 const FIRST_RETRY_DELAY_MS = 20_000;

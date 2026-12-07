@@ -26,22 +26,30 @@ const resolved = (battery: HomeyDeviceLike, devices: readonly HomeyDeviceLike[])
 describe('Marstek Venus Connector binding', () => {
   const venus = device('venus', 'homey:app:com.niewold.marstek:marstek-venus');
 
-  it('commands passive mode with the app\'s sign, negative charging, for the 300 s it declares', () => {
+  it('commands passive mode with the app\'s sign, negative charging, for 15 minutes, a 0 W hold for an hour', () => {
     const binding = actionBinding(venus);
     expect(binding.appUri).toBe('homey:app:com.niewold.marstek');
-    for (const setpointW of [1200, -800, 0]) {
-      expect(binding.commandLifetime(setpointW)).toEqual({ kind: 'expires', lifetimeMs: 300_000 });
+    for (const setpointW of [1200, -800]) {
+      expect(binding.commandLifetime(setpointW)).toEqual({ kind: 'expires', lifetimeMs: 900_000 });
     }
+    expect(binding.commandLifetime(0)).toEqual({ kind: 'expires', lifetimeMs: 3_600_000 });
     const actions = resolved(venus, [venus]);
     expect(actions.range).toEqual({ minW: -2500, maxW: 2500, stepW: 1, excludeMinW: 0, excludeMaxW: 0 });
     expect(actions.command(1200)).toEqual([
-      { deviceId: 'venus', actionId: 'marstek_passive_mode', args: { power: -1200, seconds: 300 } },
+      { deviceId: 'venus', actionId: 'marstek_passive_mode', args: { power: -1200, seconds: 900 } },
     ]);
     expect(actions.command(-800)).toEqual([
-      { deviceId: 'venus', actionId: 'marstek_passive_mode', args: { power: 800, seconds: 300 } },
+      { deviceId: 'venus', actionId: 'marstek_passive_mode', args: { power: 800, seconds: 900 } },
     ]);
     const [hold] = actions.command(0);
     expect(Object.is(hold?.args.power, 0)).toBe(true);
+    expect(hold?.args.seconds).toBe(3600);
+  });
+
+  it('asks for few writes: 5 s between any two commands, 30 s before one that raises grid import', () => {
+    expect(actionBinding(venus).commandPacing).toEqual({
+      kind: 'paced', importRaisingIntervalMs: 30_000, minimumIntervalMs: 5_000,
+    });
   });
 
   it('hands back to the battery\'s own Auto mode', () => {
@@ -336,7 +344,7 @@ describe('Fronius GEN24 binding (Fronius Control app)', () => {
   it('holds each command until the next, and paces the ones that raise grid import by five minutes', () => {
     const binding = actionBinding(gen24(5));
     for (const setpointW of [1200, -900, 0]) expect(binding.commandLifetime(setpointW)).toEqual({ kind: 'persistent' });
-    expect(binding.commandPacing).toEqual({ kind: 'paced', importRaisingIntervalMs: 300_000 });
+    expect(binding.commandPacing).toEqual({ kind: 'paced', importRaisingIntervalMs: 300_000, minimumIntervalMs: 0 });
   });
 
   it('hands back by resetting the battery control', () => {
@@ -353,9 +361,9 @@ describe('Fronius GEN24 binding (Fronius Control app)', () => {
     }
   });
 
-  it('leaves every other card-driven battery unpaced', () => {
+  it('leaves the other card-driven batteries but the Marstek unpaced', () => {
     for (const driverId of [
-      'homey:app:com.niewold.marstek:marstek-venus', 'homey:app:com.sigenergy:battery',
+      'homey:app:com.sigenergy:battery',
       'homey:app:com.tweakers.zendure:zendure', 'homey:app:com.msd.inverter.solax:solax_modbus_battery',
     ]) {
       expect(actionBinding(device('other', driverId)).commandPacing).toEqual({ kind: 'unpaced' });
