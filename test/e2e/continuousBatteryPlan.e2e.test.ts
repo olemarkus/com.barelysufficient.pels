@@ -446,7 +446,7 @@ describe('continuous battery plan through the Homey SDK', () => {
     // The battery reports a temporary pause. Its target remains a request,
     // and the next meter sample must let charging land before reducing PV.
     home.battery.setActualCapabilityValue('measure_power', 0);
-    await api.ui_refresh_devices(context());
+    await settleWithClock(api.ui_refresh_devices(context()));
     mockHomeyInstance.settings.set('inverter_curtailment_devices', { pv: true });
     // No curtailment while the battery reads the pause.
     await home.advance(1);
