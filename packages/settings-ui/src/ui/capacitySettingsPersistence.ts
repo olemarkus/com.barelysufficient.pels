@@ -9,7 +9,7 @@ import {
   assertCapacityFollowMonthPeakWrite,
   resolveCapacityFollowMonthPeakSetting,
 } from '../../../shared-domain/src/settings/capacityFollowMonthPeak.ts';
-import type { CapacityScalarSettings, MainFuse } from '../../../contracts/src/capacitySettings.ts';
+import type { CapacityScalarSettings, MainFuse, PowerLimitSettings } from '../../../contracts/src/capacitySettings.ts';
 import {
   CAPACITY_DRY_RUN,
   CAPACITY_ENABLED,
@@ -199,4 +199,24 @@ export const writeFollowMonthPeakSetting = async (
  */
 export const writeCapacityOffSetting = async (stored: CapacityScalarSettings): Promise<void> => {
   if (stored.capacityEnabled) await setSetting(CAPACITY_ENABLED, false);
+};
+
+export type CapacitySettingsCommand =
+  | ({ kind: 'limits'; mainFuse: MainFuse } & PowerLimitSettings)
+  | { kind: 'simulation'; dryRun: boolean }
+  | { kind: 'period'; periodMinutes: 15 | 60 }
+  | { kind: 'follow-month-peak'; followMonthPeak: boolean }
+  | { kind: 'capacity-off' };
+
+export const writeCapacityCommand = async (
+  command: CapacitySettingsCommand,
+  current: CurrentCapacitySettings,
+  stored: CapacityScalarSettings,
+  resolved: CapacityScalarSettings,
+): Promise<void> => {
+  if (command.kind === 'limits') await writeLimitsAndFuseSettings(current, stored, resolved, command.mainFuse);
+  else if (command.kind === 'period') await writeCapacityPeriodSetting(current, resolved.periodMinutes);
+  else if (command.kind === 'capacity-off') await writeCapacityOffSetting(stored);
+  else if (command.kind === 'follow-month-peak') await writeFollowMonthPeakSetting(stored, resolved.followMonthPeak);
+  else await writeSimulationSetting(current, resolved.dryRun);
 };

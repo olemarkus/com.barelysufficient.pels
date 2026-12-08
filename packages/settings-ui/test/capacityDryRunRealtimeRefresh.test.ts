@@ -6,14 +6,16 @@ import { setHomeyClient } from '../src/ui/homey.ts';
 import { initRealtimeListeners } from '../src/ui/realtime.ts';
 import { registerPlanSurfaceRenderer } from '../src/ui/planSurfaceRefresh.ts';
 import { state } from '../src/ui/state.ts';
+import { isBelgianHomeOnHourlyPeriod, publishSetupMarket } from '../src/ui/setupPathFacts.ts';
 import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES,
+  CAPACITY_TARIFF,
   POWER_SOURCE,
 } from '../../shared-domain/src/settings/settingsKeys.ts';
-import { loadCapacitySettings, saveSimulationModeSettings } from '../src/ui/capacity.ts';
+import { loadCapacitySettings, saveCapacityPeriodSettings, saveSimulationModeSettings } from '../src/ui/capacity.ts';
 
 vi.mock('../src/ui/toast.ts', () => ({
   ERROR_DURATION_MS: 6000,
@@ -125,6 +127,23 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
     await saveSimulationModeSettings(false);
 
     expect(homey.set).not.toHaveBeenCalledWith(CAPACITY_PERIOD_MINUTES, expect.anything(), expect.any(Function));
+  });
+
+  it.each([15, 60] as const)('rejects a stale period action (%i) after a tariff is saved', async (period) => {
+    setup(true, true, {
+      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+      periodMinutes: 60, dryRun: true, followMonthPeak: false,
+    });
+    publishSetupMarket({ state: 'resolved', country: 'BE' });
+    await loadCapacitySettings();
+    expect(isBelgianHomeOnHourlyPeriod()).toBe(true);
+    // Another view saves a tariff before this view receives the settings event.
+    homey.__settingsStore[CAPACITY_TARIFF] = {
+      kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3,
+    };
+    await expect(saveCapacityPeriodSettings(period)).rejects.toThrow('Peak-hours tariffs use hourly averages.');
+    expect(homey.set).not.toHaveBeenCalledWith(CAPACITY_PERIOD_MINUTES, expect.anything(), expect.any(Function));
+    expect(isBelgianHomeOnHourlyPeriod()).toBe(false);
   });
 
   it('re-renders when simulation flips off in another WebView', async () => {
