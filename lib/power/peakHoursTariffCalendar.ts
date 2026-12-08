@@ -1,34 +1,27 @@
 import type { ActiveCapacityTariffSelection } from '../../packages/contracts/src/capacityTariff';
 import { peakHoursTargetKw } from '../../packages/shared-domain/src/settings/capacityTariff';
-import { getDateKeyStartMs, getZonedParts, isCalendarDateKey } from '../../packages/shared-domain/src/utils/dateUtils';
+import { getDateKeyStartMs, isCalendarDateKey } from '../../packages/shared-domain/src/utils/dateUtils';
 import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import { createHash } from 'node:crypto';
+import {
+  compilePeakDaySegments, contains, hasPeakDay, isPeakHour, peakDayBoundarySources, SWEDISH_TIME_ZONE,
+  type ActivePeriod, type CalendarPattern, type DateWindow, type PricedPeakComponent, type PeakDaySegment,
+} from './peakHoursDayPrices';
+import { describePeakDays } from './peakHoursTariffDescription';
 
 const HOUR_MS = 3_600_000;
-const SWEDISH_TIME_ZONE = 'Europe/Stockholm';
 // Some providers publish multi-year versions. Bound pathological validity
 // periods without assuming annual versions.
 const MAX_VERSION_MS = 10 * 366 * 24 * HOUR_MS;
 const MAX_VERSIONS_PER_NAME = 16;
 
-type DateWindow = { fromMs: number; toMs: number };
-type CalendarPattern =
-  | { frequency: 'weekly'; days: number[] }
-  | { frequency: 'dated'; dates: string[]; holidays: boolean };
-type ActivePeriod = {
-  fromHour: number;
-  toHour: number;
-  include: CalendarPattern[];
-  exclude: CalendarPattern[];
-};
-type PeakWindow = DateWindow & { periods: ActivePeriod[] };
 type TariffVersionIdentity = DateWindow & {
   companyOrgNo: string;
   tariffName: string;
 };
 /** One dated provider version; unsupported versions never grant ordinary capacity. */
 export type PeakHoursTariffVersion = TariffVersionIdentity & (
-  | { state: 'supported'; windows: PeakWindow[] }
+  | { state: 'supported'; segments: PeakDaySegment[] }
   | { state: 'unsupported' }
 );
 type SupportedVersion = Extract<PeakHoursTariffVersion, { state: 'supported' }>;
@@ -123,19 +116,19 @@ function parseActivePeriod(raw: unknown, patterns: Map<string, Record<string, un
   const period = record(raw);
   const fromHour = hour(period.fromIncluding);
   const toHour = hour(period.toExcluding) || 24;
-  // Midnight-to-midnight denotes the full day. An overnight interval whose
-  // date anchor is ambiguous must not grant extra capacity.
-  if (fromHour >= toHour) throw new Error('Unsupported overnight window');
   const refs = record(period.calendarPatternReferences);
   const include = patternReferences(refs.include, patterns);
   const exclude = patternReferences(refs.exclude, patterns);
+  // Overnight rates need two daily intervals: a wrapped interval has an ambiguous date.
+  if (fromHour >= toHour) throw new Error('Unsupported overnight window');
   return { fromHour, toHour, include, exclude };
 }
 
 function parseActivePeriods(raw: unknown, patterns: Map<string, Record<string, unknown>>): ActivePeriod[] {
-  // A non-recurring peak component is the all-day base charge, not a windowed peak.
-  if (raw === undefined || raw === null) return [];
-  return list(raw).flatMap((entry) => {
+  // Without recurring periods, the component applies throughout its validity.
+  const recurringPeriods = raw === undefined || raw === null ? [] : list(raw);
+  if (recurringPeriods.length === 0) return [{ fromHour: 0, toHour: 24, include: [], exclude: [] }];
+  return recurringPeriods.flatMap((entry) => {
     const recurring = record(entry);
     string(recurring.reference);
     if (recurring.frequency !== 'P1D' && recurring.frequency !== 'P1W') throw new Error('Unsupported recurrence');
@@ -149,35 +142,34 @@ const nonNegativeNumber = (value: unknown): value is number => (
   typeof value === 'number' && Number.isFinite(value) && value >= 0
 );
 
-function isPositiveStaticCharge(raw: unknown): boolean {
+function staticCharge(raw: unknown): number {
   const { priceIncVat, priceExVat, currency } = record(raw);
   if (currency !== 'SEK' || !nonNegativeNumber(priceExVat)
     || (priceIncVat !== undefined && (!nonNegativeNumber(priceIncVat) || (priceIncVat > 0) !== (priceExVat > 0)))) {
     throw new Error('Invalid peak charge');
   }
-  return priceExVat > 0;
+  return priceExVat;
 }
 
 function parseComponent(
   raw: unknown, patterns: Map<string, Record<string, unknown>>,
-): PeakWindow | null {
+): PricedPeakComponent {
   const component = record(raw);
   if (component.type !== 'peak') throw new Error('Unsupported non-static power component');
   const validity = dateWindow(component.validPeriod);
-  const positive = isPositiveStaticCharge(component.price);
-  const periods = parseActivePeriods(component.recurringPeriods, patterns)
-    .filter((period) => period.fromHour !== 0 || period.toHour !== 24);
-  // The policy follows the union of positive, non-full-day windows. Base
-  // charges and zero-rate windows do not define those hours; peak counting
-  // and averaging metadata for a base component are irrelevant.
-  if (!positive || !periods.length) return null;
-  const identification = record(component.peakIdentificationSettings);
-  // Older API versions can omit the unit; the explicit hourly peak duration
-  // still establishes the settlement window. Reject a contradictory unit.
-  if ((component.unit !== undefined && component.unit !== 'kW') || identification.peakDuration !== 'PT1H') {
+  const priceExVat = staticCharge(component.price);
+  const periods = parseActivePeriods(component.recurringPeriods, patterns);
+  const windowed = periods.some((period) => period.fromHour !== 0 || period.toHour !== 24);
+  const identification = component.peakIdentificationSettings === undefined
+    ? undefined : record(component.peakIdentificationSettings);
+  // A non-hourly rate is not comparable to an hourly rate. Some all-day base
+  // charges omit settlement metadata; the constant price is still usable.
+  if ((component.unit !== undefined && component.unit !== 'kW')
+    || (identification !== undefined && identification.peakDuration !== 'PT1H')
+    || (windowed && priceExVat > 0 && identification === undefined)) {
     throw new Error('Unsupported peak settlement');
   }
-  return { ...validity, periods };
+  return { ...validity, periods, priceExVat };
 }
 
 function parseVersion(
@@ -188,15 +180,14 @@ function parseVersion(
       throw new Error('Unsupported tariff calendar');
     }
     const components = tariff.powerPrice === undefined ? [] : list(record(tariff.powerPrice).components);
-    const windows = components.map((component) => parseComponent(component, patterns))
-      .filter((window): window is PeakWindow => window !== null)
-      .map((window) => ({
-        fromMs: Math.max(window.fromMs, identity.fromMs),
-        toMs: Math.min(window.toMs, identity.toMs),
-        periods: window.periods,
+    const priced = components.map((component) => parseComponent(component, patterns))
+      .map((component) => ({
+        ...component,
+        fromMs: Math.max(component.fromMs, identity.fromMs),
+        toMs: Math.min(component.toMs, identity.toMs),
       }))
-      .filter((window) => window.fromMs < window.toMs);
-    return { ...identity, state: 'supported', windows };
+      .filter((component) => component.fromMs < component.toMs);
+    return { ...identity, state: 'supported', segments: compilePeakDaySegments(identity, priced) };
   } catch {
     // Do not interpret a newer but unsupported version as ordinary capacity.
     return { ...identity, state: 'unsupported' };
@@ -230,46 +221,10 @@ export function parsePeakHoursTariffCatalogue(
   return versions.sort((a, b) => a.tariffName.localeCompare(b.tariffName) || a.fromMs - b.fromMs);
 }
 
-/** Proof of unconditional weekly coverage: explicit dated exclusions cannot
- * establish coverage, and explicit dated inclusions add no guaranteed weekday. */
-function coversWeeklyHour(period: ActivePeriod, day: number, hourOfDay: number): boolean {
-  if (hourOfDay < period.fromHour || hourOfDay >= period.toHour) return false;
-  const includesDay = period.include.length === 0
-    || period.include.some((pattern) => pattern.frequency === 'weekly' && pattern.days.includes(day));
-  const excludesDay = period.exclude.some((pattern) => pattern.frequency === 'weekly'
-    ? pattern.days.includes(day) : pattern.dates.length > 0);
-  return includesDay && !excludesDay;
-}
-
-function coversEveryWeeklyHour(periods: readonly ActivePeriod[]): boolean {
-  for (let day = 1; day <= 7; day += 1) {
-    for (let hourOfDay = 0; hourOfDay < 24; hourOfDay += 1) {
-      if (!periods.some((period) => coversWeeklyHour(period, day, hourOfDay))) return false;
-    }
-  }
-  return true;
-}
-
-/** Sufficient proof, not a guess based on relative prices. Split where the
- * component set changes, then prove all 168 weekday/hour combinations in each
- * remaining span instead of walking the years (including both DST occurrences).
- * Dated exceptions may prevent proof but can never hide a real ordinary hour. */
-function coversEveryHour(version: SupportedVersion, atMs = version.fromMs): boolean {
-  const startMs = Math.max(version.fromMs, atMs);
-  if (startMs >= version.toMs) return false;
-  const starts = new Set([startMs, ...version.windows.flatMap((window) => [window.fromMs, window.toMs])
-    .filter((boundary) => boundary > startMs && boundary < version.toMs)]);
-  return [...starts].every((start) => {
-    const periods = version.windows.filter((window) => contains(window, start)).flatMap((window) => window.periods);
-    return coversEveryWeeklyHour(periods);
-  });
-}
-
-/** Offer current/future windowed versions that are not provably peak at every hour. */
+/** Offer current and future versions with at least one day of higher-priced hours. */
 export function selectablePeakHoursTariffNames(versions: readonly PeakHoursTariffVersion[], atMs: number): string[] {
   return [...new Set(versions.filter((version) => version.state === 'supported' && version.toMs > atMs
-    && version.windows.length > 0 && !coversEveryHour(version, atMs))
-    .map((version) => version.tariffName))];
+    && hasPeakDay(version.segments, atMs)).map((version) => version.tariffName))];
 }
 
 const CACHE_FORMAT = 'peak-hours-calendar-v1';
@@ -299,122 +254,23 @@ export const peakHoursTariffCatalogueMark = (versions: readonly PeakHoursTariffV
   createHash('sha256').update(JSON.stringify(versions)).digest('hex')
 );
 
-const contains = (window: DateWindow, atMs: number): boolean => window.fromMs <= atMs && atMs < window.toMs;
-
-function tariffClockDate(atMs: number): Date {
-  const parts = getZonedParts(new Date(atMs), SWEDISH_TIME_ZONE);
-  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second));
-}
-
-const matchPattern = (pattern: CalendarPattern, clockDate: Date): boolean => (
-  pattern.frequency === 'weekly'
-    ? pattern.days.includes(clockDate.getUTCDay() || 7)
-    : pattern.dates.includes(clockDate.toISOString().slice(0, 10))
-);
-
-function matchActivePeriod(period: ActivePeriod, clockDate: Date): boolean {
-  return clockDate.getUTCHours() >= period.fromHour && clockDate.getUTCHours() < period.toHour
-    && (period.include.length === 0 || period.include.some((pattern) => matchPattern(pattern, clockDate)))
-    && !period.exclude.some((pattern) => matchPattern(pattern, clockDate));
-}
-
 function supportedAt(versions: readonly PeakHoursTariffVersion[], atMs: number): SupportedVersion | undefined {
   const candidates = versions.filter((version) => contains(version, atMs));
   const [candidate] = candidates;
   return candidates.length === 1 && candidate?.state === 'supported' ? candidate : undefined;
 }
 
-function isPeakHour(version: SupportedVersion, atMs: number): boolean {
-  const windows = version.windows.filter((window) => contains(window, atMs));
-  if (!windows.length) return false;
-  const clockDate = tariffClockDate(atMs);
-  return windows.some((window) => window.periods.some((period) => matchActivePeriod(period, clockDate)));
-}
-
 const nextHour = (atMs: number): number => (Math.floor(atMs / HOUR_MS) + 1) * HOUR_MS;
 const point = (atMs: number): DateWindow => ({ fromMs: atMs, toMs: atMs });
 
-/** Candidate boundaries may be scanned only within actual peak windows; long
+/** Candidate boundaries may be scanned only within segments with peak hours; long
  * off-season spans and absent/unsupported years need no per-hour work. */
 function boundarySources(versions: readonly PeakHoursTariffVersion[]): DateWindow[] {
   // eslint-disable-next-line functional/immutable-data -- Sort freshly constructed transition candidates.
   return versions.flatMap((version) => [
     point(version.fromMs), point(version.toMs),
-    ...(version.state === 'supported' && !coversEveryHour(version) ? version.windows : []),
+    ...(version.state === 'supported' ? peakDayBoundarySources(version.segments) : []),
   ]).sort((a, b) => a.fromMs - b.fromMs);
-}
-
-const formatHour = (value: number): string => `${String(value % 24).padStart(2, '0')}:00`;
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const WEEKDAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-function describeWeekdays(period: ActivePeriod): string {
-  if (period.include.some((pattern) => pattern.frequency === 'dated')) return 'published calendar days';
-  const included = period.include.length === 0
-    ? [1, 2, 3, 4, 5, 6, 7]
-    : period.include.flatMap((pattern) => pattern.frequency === 'weekly' ? pattern.days : []);
-  const excluded = period.exclude.flatMap((pattern) => pattern.frequency === 'weekly' ? pattern.days : []);
-  const days = [...new Set(included)].filter((day) => !excluded.includes(day)).sort();
-  if (days.length === 7) return 'daily';
-  if (days.join(',') === '1,2,3,4,5') return 'weekdays';
-  if (days.join(',') === '6,7') return 'weekends';
-  return days.length > 0 ? days.map((day) => WEEKDAY_NAMES[day - 1]).join(', ') : 'published calendar days';
-}
-
-function describeExclusions(period: ActivePeriod): string {
-  const dated = period.exclude.filter((pattern) => pattern.frequency === 'dated');
-  if (!dated.length) return '';
-  return dated.every((pattern) => pattern.holidays) ? 'except published holidays' : 'except published exclusions';
-}
-
-function wholeMonths(window: DateWindow): number[] | undefined {
-  const from = tariffClockDate(window.fromMs);
-  const to = tariffClockDate(window.toMs);
-  if (from.getUTCDate() !== 1 || to.getUTCDate() !== 1) return undefined;
-  const first = from.getUTCFullYear() * 12 + from.getUTCMonth();
-  const last = to.getUTCFullYear() * 12 + to.getUTCMonth();
-  return Array.from({ length: Math.min(12, last - first) }, (_, index) => (first + index) % 12);
-}
-
-function describeMonths(months: readonly number[]): string {
-  if (!months.length || months.length === 12) return '';
-  const start = months.find((month) => !months.includes((month + 11) % 12));
-  if (start === undefined) return '';
-  const contiguous = Array.from({ length: months.length }, (_, index) => (start + index) % 12);
-  if (contiguous.every((month) => months.includes(month))) {
-    const last = contiguous[contiguous.length - 1] ?? start;
-    return last === start ? String(MONTH_NAMES[start]) : `${MONTH_NAMES[start]}–${MONTH_NAMES[last]}`;
-  }
-  return [...months].sort((a, b) => a - b).map((month) => MONTH_NAMES[month]).join(', ');
-}
-
-type DescribedPeakRule = { hours: string; exceptions: string; months: number[] | undefined };
-
-function describeRuleGroup(rules: readonly DescribedPeakRule[]): string {
-  const [first] = rules;
-  if (!first) throw new Error('Peak rule group cannot be empty');
-  const wholeMonthWindows = rules.every((rule) => rule.months !== undefined);
-  const months = wholeMonthWindows
-    ? describeMonths([...new Set(rules.flatMap((rule) => rule.months ?? []))]) : 'published dates';
-  const exception = first.exceptions ? `; ${first.exceptions}` : '';
-  return `${first.hours}${months ? `, ${months}` : ''} (Swedish local time${exception})`;
-}
-
-function describePeakWindows(version: SupportedVersion): string {
-  if (!version.windows.length) return 'No peak hours in the published version.';
-  if (coversEveryHour(version)) return 'Peak hours apply throughout the published calendar.';
-  const rules = version.windows.flatMap((window) => window.periods.map((period) => ({
-    hours: `${formatHour(period.fromHour)}–${formatHour(period.toHour)} ${describeWeekdays(period)}`,
-    exceptions: describeExclusions(period),
-    months: wholeMonths(window),
-  })));
-  const groupKey = (rule: DescribedPeakRule): string => JSON.stringify([rule.hours, rule.exceptions]);
-  const keys = [...new Set(rules.map(groupKey))];
-  const descriptions = keys.slice(0, 4).map((key) => (
-    describeRuleGroup(rules.filter((rule) => groupKey(rule) === key))
-  ));
-  if (keys.length > descriptions.length) return `${descriptions.join('; ')}; additional published windows apply.`;
-  return descriptions.join('; ');
 }
 
 /** Immutable effective hard targets under one selected provider calendar. */
@@ -443,7 +299,7 @@ export class PeakHoursTariffSchedule implements TariffCapacitySchedule {
 
   at = (atMs: number): number => {
     const version = supportedAt(this.versions, atMs);
-    return version && !isPeakHour(version, atMs) ? this.ordinaryLimitKw : this.peakLimitKw;
+    return version && !isPeakHour(version.segments, atMs) ? this.ordinaryLimitKw : this.peakLimitKw;
   };
 
   private *boundaries(startMs: number, endMs: number): Generator<number> {
@@ -489,6 +345,6 @@ export class PeakHoursTariffSchedule implements TariffCapacitySchedule {
 
   peakHoursDescription(atMs: number): string | null {
     const version = supportedAt(this.versions, atMs);
-    return version ? describePeakWindows(version) : null;
+    return version ? describePeakDays(version.segments) : null;
   }
 }

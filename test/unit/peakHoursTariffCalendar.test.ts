@@ -9,6 +9,7 @@ import {
 import {
   BORAS_TEST_COMPANY_ORG_NO, BORAS_TEST_TARIFF_NAME, borasTariffFixture,
   HEM_TEST_COMPANY_ORG_NO, HEM_TEST_TARIFF_NAME, hemTariffFixture,
+  TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME, TEKNISKA_STANDARD_NAME, tekniskaTariffFixture,
 } from '../helpers/peakHoursTariffFixture';
 
 const ms = Date.parse;
@@ -138,7 +139,7 @@ describe('local Swedish clock provider calendars', () => {
     ]);
   });
 
-  it('unions overlapping positive non-full-day windows regardless of zero-charge windows', () => {
+  it('adds overlapping peak charges against a zero-price daily minimum', () => {
     const base = goteborgTariffFixture();
     const component = base.tariffs[0].powerPrice.components[3];
     const extra = {
@@ -155,6 +156,167 @@ describe('local Swedish clock provider calendars', () => {
     const schedule = goteborgSchedule(base);
     expect(schedule.at(ms('2026-12-07T20:30:00+01:00'))).toBe(3);
     expect(schedule.at(ms('2026-12-07T22:00:00+01:00'))).toBe(9);
+  });
+});
+
+describe('relative daily peak prices', () => {
+  it.each([
+    ['2026-01-10T05:59:59+01:00', 9],
+    ['2026-01-10T06:00:00+01:00', 3],
+    ['2026-01-10T22:59:59+01:00', 3],
+    ['2026-01-10T23:00:00+01:00', 9],
+    ['2026-07-01T05:59:59+02:00', 9],
+    ['2026-07-01T06:00:00+02:00', 3],
+    ['2026-07-01T22:59:59+02:00', 3],
+    ['2026-07-01T23:00:00+02:00', 9],
+  ])('Tekniska alternativ: %s uses %s kW', (date, limitKw) => {
+    const calendar = makeSchedule(tekniskaTariffFixture(), TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME);
+    expect(calendar.at(ms(date))).toBe(limitKw);
+  });
+
+  it('offers only Tekniska alternativ and describes its derived daytime peak hours year-round', () => {
+    const fixture = tekniskaTariffFixture();
+    const now = ms('2026-07-01T12:00:00+02:00');
+    const versions = parsePeakHoursTariffCatalogue(fixture, TEKNISKA_TEST_COMPANY_ORG_NO);
+    expect(selectablePeakHoursTariffNames(versions, now)).toEqual([TEKNISKA_ALTERNATIV_NAME]);
+    const alternativ = makeSchedule(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME);
+    expect(alternativ.peakHoursDescription(now)).toBe('06:00–23:00 daily (Swedish local time)');
+    expect(alternativ.transitions(ms('2026-06-30T22:00:00+02:00'), ms('2026-07-02T01:00:00+02:00')))
+      .toEqual([
+        ms('2026-06-30T23:00:00+02:00'),
+        ms('2026-07-01T06:00:00+02:00'),
+        ms('2026-07-01T23:00:00+02:00'),
+      ]);
+    const standard = makeSchedule(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_STANDARD_NAME);
+    expect(standard.at(ms('2026-01-10T12:00:00+01:00'))).toBe(9);
+    expect(standard.at(now)).toBe(9);
+    expect(standard.peakHoursDescription(now)).toBe('No peak hours in the published version.');
+    expect(standard.transitions(ms('2026-03-31T22:00:00+02:00'), ms('2026-04-01T03:00:00+02:00')))
+      .toEqual([]);
+  });
+
+  it('keeps Borås selectable with the daytime surcharge added to its all-day base', () => {
+    const fixture = borasTariffFixture();
+    const versions = parsePeakHoursTariffCatalogue(fixture, BORAS_TEST_COMPANY_ORG_NO);
+    const now = ms('2026-12-07T12:00:00+01:00');
+    expect(selectablePeakHoursTariffNames(versions, now)).toEqual([BORAS_TEST_TARIFF_NAME]);
+    const schedule = borasSchedule();
+    expect(schedule.at(ms('2026-12-07T06:59:59+01:00'))).toBe(9);
+    expect(schedule.at(ms('2026-12-07T07:00:00+01:00'))).toBe(3);
+    expect(schedule.at(ms('2026-12-07T18:00:00+01:00'))).toBe(9);
+  });
+
+  it('compares the sum of all active components, including different totals on an all-priced day', () => {
+    const fixture = tekniskaTariffFixture();
+    const tariff = fixture.tariffs[0];
+    const [day, night] = tariff.powerPrice.components;
+    // Day is 1 + 2, night is 2; no individual daytime component exceeds the night price.
+    tariff.powerPrice.components = [
+      { ...day, validPeriod: tariff.validPeriod, price: { currency: 'SEK', priceExVat: 1 } },
+      { ...day, validPeriod: tariff.validPeriod, price: { currency: 'SEK', priceExVat: 2 } },
+      { ...night, validPeriod: tariff.validPeriod, price: { currency: 'SEK', priceExVat: 2 } },
+    ];
+    const schedule = makeSchedule(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME);
+    expect(schedule.at(ms('2026-03-30T07:00:00+02:00'))).toBe(3);
+    expect(schedule.at(ms('2026-03-30T23:00:00+02:00'))).toBe(9);
+    // The split daytime charges now equal the night price; every hour is ordinary.
+    tariff.powerPrice.components[0].price.priceExVat = 0.1;
+    tariff.powerPrice.components[1].price.priceExVat = 0.2;
+    tariff.powerPrice.components[2].price.priceExVat = 0.3;
+    // Multiple matching windows of one component still contribute that component only once.
+    tariff.powerPrice.components[0].recurringPeriods = [{
+      reference: 'day', frequency: 'P1D',
+      activePeriods: [
+        { fromIncluding: '06:00:00', toExcluding: '23:00:00', calendarPatternReferences: { include: [], exclude: [] } },
+        { fromIncluding: '10:00:00', toExcluding: '12:00:00', calendarPatternReferences: { include: [], exclude: [] } },
+      ],
+    }];
+    const equal = makeSchedule(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME);
+    expect(equal.at(ms('2026-03-30T07:00:00+02:00'))).toBe(9);
+    expect(equal.at(ms('2026-03-30T11:00:00+02:00'))).toBe(9);
+    expect(equal.at(ms('2026-03-30T23:00:00+02:00'))).toBe(9);
+    expect(equal.peakHoursDescription(ms('2026-03-30T07:00:00+02:00')))
+      .toBe('No peak hours in the published version.');
+  });
+
+  it('uses the actual hours of the short spring DST day to establish its cheapest price', () => {
+    const fixture = tekniskaTariffFixture();
+    const tariff = fixture.tariffs[0];
+    const [day] = tariff.powerPrice.components;
+    tariff.powerPrice.components = [{
+      ...day,
+      validPeriod: tariff.validPeriod,
+      recurringPeriods: [{
+        reference: 'main', frequency: 'P1D',
+        activePeriods: [
+          { fromIncluding: '00:00:00', toExcluding: '02:00:00', calendarPatternReferences: { include: [], exclude: [] } },
+          { fromIncluding: '03:00:00', toExcluding: '00:00:00', calendarPatternReferences: { include: [], exclude: [] } },
+        ],
+      }],
+    }];
+    const schedule = makeSchedule(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME);
+    expect(schedule.at(ms('2026-03-28T12:00:00+01:00'))).toBe(3);
+    expect(schedule.at(ms('2026-03-28T02:00:00+01:00'))).toBe(9);
+    expect(schedule.at(ms('2026-03-29T00:00:00+01:00'))).toBe(9);
+    expect(schedule.at(ms('2026-03-29T12:00:00+02:00'))).toBe(9);
+    expect(schedule.at(ms('2026-03-30T12:00:00+02:00'))).toBe(3);
+    expect(schedule.at(ms('2026-10-25T02:00:00+02:00'))).toBe(9);
+    expect(schedule.at(ms('2026-10-25T02:00:00+01:00'))).toBe(9);
+    expect(schedule.transitions(ms('2026-03-28T23:00:00+01:00'), ms('2026-03-30T01:00:00+02:00')))
+      .toEqual([ms('2026-03-29T00:00:00+01:00'), ms('2026-03-30T00:00:00+02:00')]);
+    expect(schedule.transitions(ms('2026-10-25T00:00:00+02:00'), ms('2026-10-26T00:00:00+01:00')))
+      .toEqual([ms('2026-10-25T02:00:00+02:00'), ms('2026-10-25T03:00:00+01:00')]);
+  });
+
+  it('does not offer a tariff whose only priced peak hour is absent on the short DST day', () => {
+    const fixture = tekniskaTariffFixture();
+    const tariff = fixture.tariffs[0];
+    const validity = { fromIncluding: '2026-03-29', toExcluding: '2026-03-30' };
+    tariff.validPeriod = validity;
+    tariff.powerPrice.components = [{
+      ...tariff.powerPrice.components[0],
+      validPeriod: validity,
+      recurringPeriods: [{
+        reference: 'main', frequency: 'P1D',
+        activePeriods: [{
+          fromIncluding: '02:00:00', toExcluding: '03:00:00',
+          calendarPatternReferences: { include: [], exclude: [] },
+        }],
+      }],
+    }];
+    const now = ms('2026-03-29T00:00:00+01:00');
+    const versions = parsePeakHoursTariffCatalogue(fixture, TEKNISKA_TEST_COMPANY_ORG_NO);
+    expect(selectablePeakHoursTariffNames(versions, now)).toEqual([]);
+    const schedule = makeSchedule(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME);
+    expect(schedule.at(now)).toBe(9);
+    expect(schedule.peakHoursDescription(now)).toBe('No peak hours in the published version.');
+  });
+
+  it('offers a tariff with only one published peak date and finds its transition across quiet months', () => {
+    const fixture = goteborgTariffFixture();
+    fixture.calendarPatterns.push({
+      reference: 'special', frequency: 'P1Y', days: [], dates: ['2026-12-08'],
+    });
+    const tariff = fixture.tariffs[0];
+    const component = tariff.powerPrice.components[0];
+    tariff.powerPrice.components = [{
+      ...component, validPeriod: tariff.validPeriod,
+      recurringPeriods: [{
+        reference: 'main', frequency: 'P1D', activePeriods: [{
+          fromIncluding: '07:00:00', toExcluding: '20:00:00',
+          calendarPatternReferences: { include: ['special'], exclude: [] },
+        }],
+      }],
+    }];
+    const now = ms('2026-01-01T00:00:00+01:00');
+    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO);
+    expect(selectablePeakHoursTariffNames(versions, now)).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
+    expect(selectablePeakHoursTariffNames(versions, ms('2026-12-09T00:00:00+01:00'))).toEqual([]);
+    const calendar = goteborgSchedule(fixture);
+    expect(calendar.nextTransition(now)).toEqual({ atMs: ms('2026-12-08T07:00:00+01:00'), limitKw: 3 });
+    expect(calendar.peakHoursDescription(now)).toBe('07:00–20:00 on published dates (Swedish local time)');
+    expect(calendar.at(ms('2026-12-08T12:00:00+01:00'))).toBe(3);
+    expect(calendar.at(ms('2026-12-09T12:00:00+01:00'))).toBe(9);
   });
 });
 
@@ -245,7 +407,7 @@ describe('validated tariff name, coverage and selection', () => {
     expect(selectablePeakHoursTariffNames(versions, expiry)).toEqual([]);
   });
 
-  it('hides a continuous positive day/night partition but retains selectable holidays', () => {
+  it('hides a uniformly priced day/night partition even when some whole days are exempt', () => {
     const fixture = goteborgTariffFixture();
     const tariff = fixture.tariffs[0];
     const positive = tariff.powerPrice.components[0];
@@ -266,20 +428,21 @@ describe('validated tariff name, coverage and selection', () => {
     const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO);
     expect(selectablePeakHoursTariffNames(versions, now)).toEqual([]);
     const continuous = goteborgSchedule(fixture);
-    expect(continuous.nextTransition(now)).toBeNull();
-    expect(continuous.peakHoursDescription(now)).toBe('Peak hours apply throughout the published calendar.');
-    // A dated exemption gives a real ordinary window and prevents the proof.
+    expect(continuous.at(now)).toBe(9);
+    expect(continuous.nextTransition(now)).toEqual({ atMs: ms('2027-01-01T00:00:00+01:00'), limitKw: 3 });
+    expect(continuous.peakHoursDescription(now)).toBe('No peak hours in the published version.');
+    // Exempting an entire date changes the daily price, but creates no relative peak hours.
     for (const period of tariff.powerPrice.components[0].recurringPeriods[0].activePeriods) {
       period.calendarPatternReferences.exclude.push('holidays');
     }
     const withHoliday = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO);
-    expect(selectablePeakHoursTariffNames(withHoliday, now)).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
+    expect(selectablePeakHoursTariffNames(withHoliday, now)).toEqual([]);
     const calendar = goteborgSchedule(fixture);
     expect(calendar.at(ms('2026-12-24T12:00:00+01:00'))).toBe(9);
-    expect(calendar.peakHoursDescription(now)).toContain('06:00–23:00');
+    expect(calendar.peakHoursDescription(now)).toBe('No peak hours in the published version.');
   });
 
-  it('does not offer a version when its remaining component spans are all-hour', () => {
+  it('does not offer a version when its remaining component spans have constant daily prices', () => {
     const fixture = goteborgTariffFixture();
     const tariff = fixture.tariffs[0];
     const positive = tariff.powerPrice.components[0];

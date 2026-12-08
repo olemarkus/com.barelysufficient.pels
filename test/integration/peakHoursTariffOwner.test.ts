@@ -327,6 +327,31 @@ describe('Swedish peak-hours tariff owner', () => {
     owner.stop();
   });
 
+  it('invalidates future capacity when only prices change which hours are peak', async () => {
+    const settings = new MockSettings();
+    const initial = goteborgTariffFixture();
+    const sameHours = goteborgTariffFixture();
+    sameHours.tariffs[0].powerPrice.components[3].price = { currency: 'SEK', priceExVat: 2, priceIncVat: 2.5 };
+    const equalHours = goteborgTariffFixture();
+    equalHours.tariffs[0].powerPrice.components[4].price = { currency: 'SEK', priceExVat: 1, priceIncVat: 1.25 };
+    const fetch = vi.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce(sameHours).mockResolvedValue(equalHours);
+    const { owner } = ownerFor(settings, fetch);
+    const { changed, start } = configure(owner);
+    start();
+    await vi.advanceTimersByTimeAsync(0);
+    const future = Date.parse('2026-12-09T12:00:00+01:00');
+    const fingerprint = owner.schedule(SCALARS)?.fingerprint;
+    expect(owner.schedule(SCALARS)?.at(future)).toBe(3);
+    await vi.advanceTimersByTimeAsync(sixHours);
+    expect(owner.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
+    expect(changed).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(sixHours);
+    expect(owner.schedule(SCALARS)?.fingerprint).not.toBe(fingerprint);
+    expect(owner.schedule(SCALARS)?.at(future)).toBe(9);
+    expect(changed).toHaveBeenCalledTimes(2);
+    owner.stop();
+  });
+
   it('takes newly published valid versions without changing the selected name', async () => {
     const settings = new MockSettings();
     const firstYear = goteborgTariffFixture();
