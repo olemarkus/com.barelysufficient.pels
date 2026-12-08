@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  norgesprisTargetText,
   resolveNorwayChoices,
   resolvePriceSetupStatus,
   resolvePriceSourceAssumption,
@@ -49,6 +50,16 @@ const statusOf = (
     flowToday: null, flowTomorrow: null, combinedPrices: null,
   })
 );
+
+describe('Norgespris target copy', () => {
+  it('shows the rate that applies to the requested date', () => {
+    const choices = resolveNorwayChoices(readOf({ scheme: 'norway', basis: CHOSEN }));
+    expect(norgesprisTargetText(choices, Date.parse('2026-12-31T22:00:00.000Z')))
+      .toContain('50 øre/kWh (including VAT)');
+    expect(norgesprisTargetText(choices, Date.parse('2026-12-31T23:00:00.000Z')))
+      .toContain('56.25 øre/kWh (including VAT)');
+  });
+});
 
 describe('resolvePriceSourceAssumption', () => {
   it('says why PELS picked the source the owner never chose', () => {

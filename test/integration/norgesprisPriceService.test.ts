@@ -7,7 +7,7 @@ import { createPriceDataStore } from '../../lib/price/priceDataStore';
 import { createInMemoryPriceCache } from '../helpers/priceCacheForTests';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 import {
-  CONSUMPTION_TAX_STANDARD_EX_VAT,
+  CONSUMPTION_TAX_STANDARD_2026_EX_VAT,
   VAT_MULTIPLIER_STANDARD,
 } from '../../lib/price/priceComponents';
 import {
@@ -18,17 +18,17 @@ import { PRICE_SCHEME } from '../../lib/utils/settingsKeys';
 import {
   NORGESPRIS_CABIN_MONTHLY_CAP_KWH,
   NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH,
-  NORGESPRIS_TARGET_EX_VAT,
 } from '../../lib/price/norwayPriceDefaults';
 import { noHomeyEnergyPrices, noHomeyWebApi } from '../helpers/homeyWebApiStub';
 import { testLogger } from '../utils/testLogger';
 
 const SPOT_PRICE_EX_VAT = 160;
 const GRID_TARIFF_EX_VAT = 28;
-const NORGESPRIS_TARGET_INC_VAT_STANDARD = NORGESPRIS_TARGET_EX_VAT * VAT_MULTIPLIER_STANDARD;
+const NORGESPRIS_TARGET_EX_VAT_2026 = 40;
+const NORGESPRIS_TARGET_INC_VAT_STANDARD = NORGESPRIS_TARGET_EX_VAT_2026 * VAT_MULTIPLIER_STANDARD;
 
 const buildExpectedBaseTotalIncVat = (): number => (
-  (SPOT_PRICE_EX_VAT + GRID_TARIFF_EX_VAT + CONSUMPTION_TAX_STANDARD_EX_VAT)
+  (SPOT_PRICE_EX_VAT + GRID_TARIFF_EX_VAT + CONSUMPTION_TAX_STANDARD_2026_EX_VAT)
   * VAT_MULTIPLIER_STANDARD
 );
 
@@ -339,7 +339,65 @@ describe('Norway norgespris pricing', () => {
     });
 
     const [firstPrice] = createService().getCombinedHourlyPrices();
-    expect(firstPrice.norgesprisAdjustment).toBeCloseTo(NORGESPRIS_TARGET_EX_VAT - SPOT_PRICE_EX_VAT, 2);
+    expect(firstPrice.norgesprisAdjustment).toBeCloseTo(NORGESPRIS_TARGET_EX_VAT_2026 - SPOT_PRICE_EX_VAT, 2);
+  });
+
+  it('applies each year\'s policy to its own price hours across the new-year boundary', () => {
+    const now = new Date('2027-01-02T12:00:00.000Z');
+    vi.useFakeTimers().setSystemTime(now);
+    const decemberHour = new Date('2026-12-31T22:00:00.000Z');
+    const januaryHour = new Date('2026-12-31T23:00:00.000Z');
+    const spotPrices = [decemberHour, januaryHour].map((hour) => ({
+      startsAt: hour.toISOString(), spotPriceExVat: 160, currency: 'NOK',
+    }));
+
+    setNorwayNorgesprisSettings({ now, monthUsageKwh: 0, spotPrices });
+    const prices = createService().getCombinedHourlyPrices();
+    expect(prices[0]?.norgesprisAdjustment).toBeCloseTo((40 - 160) * 1.25, 2);
+    expect(prices[1]?.norgesprisAdjustment).toBeCloseTo((45 - 160) * 1.25, 2);
+
+    resetMockHomey();
+    priceCache = createInMemoryPriceCache();
+    setNorwayNorgesprisSettings({ now, monthUsageKwh: 0, norwayPriceModel: 'stromstotte', spotPrices: [
+      { ...spotPrices[0]!, spotPriceExVat: 78 },
+      { ...spotPrices[1]!, spotPriceExVat: 78 },
+    ] });
+    const supportedPrices = createService().getCombinedHourlyPrices();
+    expect(supportedPrices[0]?.electricitySupport).toBeCloseTo(0.9 * 1.25, 2);
+    expect(supportedPrices[0]?.consumptionTaxExVat).toBe(7.13);
+    expect(supportedPrices[1]?.electricitySupport).toBe(0);
+    expect(supportedPrices[1]?.consumptionTaxExVat).toBe(7.32);
+  });
+
+  it('uses 2027 rates for next-day prices published before New Year', () => {
+    const now = new Date('2026-12-31T22:30:00.000Z');
+    vi.useFakeTimers().setSystemTime(now);
+    const decemberHour = new Date('2026-12-31T22:00:00.000Z');
+    const januaryHour = new Date('2026-12-31T23:00:00.000Z');
+    setNorwayNorgesprisSettings({
+      now,
+      monthUsageKwh: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1,
+      lastPowerW: 2000,
+      usageSource: 'buckets',
+      usageBucketIso: now.toISOString(),
+      spotPrices: [decemberHour, januaryHour].map((hour) => ({
+        startsAt: hour.toISOString(), spotPriceExVat: 160, currency: 'NOK',
+      })),
+    });
+    priceCache.write('grid_tariff', [
+      { dateKey: '2026-12-31', time: 23, energyFeeExVat: GRID_TARIFF_EX_VAT },
+      { dateKey: '2027-01-01', time: 0, energyFeeExVat: GRID_TARIFF_EX_VAT },
+    ]);
+
+    const prices = createService().getCombinedHourlyPrices();
+    const december = prices.find((entry) => entry.startsAt === decemberHour.toISOString());
+    const january = prices.find((entry) => entry.startsAt === januaryHour.toISOString());
+    expect(december?.norgesprisAdjustment).toBeCloseTo(-75, 2);
+    expect(december?.consumptionTaxExVat).toBe(7.13);
+    expect(december?.totalPrice).toBeCloseTo(168.9125, 4);
+    expect(january?.norgesprisAdjustment).toBeCloseTo(-143.75, 2);
+    expect(january?.consumptionTaxExVat).toBe(7.32);
+    expect(january?.totalPrice).toBeCloseTo(100.4, 4);
   });
 
   it('omits norgespris adjustment fields when strømstøtte model is active', () => {

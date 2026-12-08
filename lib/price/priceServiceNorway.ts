@@ -6,7 +6,7 @@ import {
   getDateKeyInTimeZone,
   getZonedParts,
 } from '../../packages/shared-domain/src/utils/dateUtils';
-import { getNorgesprisTarget } from '../../packages/shared-domain/src/price/norwayPrice';
+import { getNorgesprisTarget, getVatMultiplier } from '../../packages/shared-domain/src/price/norwayPrice';
 import { NORWAY_PRICE_MODEL } from '../utils/settingsKeys';
 import {
   DEFAULT_NORGESPRIS_HOURLY_USAGE_ESTIMATE_KWH,
@@ -271,9 +271,6 @@ export const buildCombinedHourlyPricesNorway = (params: {
     timeZone = 'UTC',
   } = params;
 
-  const rules = getRegionalPricingRules(priceArea, countyCode);
-  const vatMultiplier = rules.vatMultiplier;
-  const providerSurchargeExVat = providerSurchargeIncVat / vatMultiplier;
   const normalizedTimeZone = typeof timeZone === 'string' && timeZone.trim() ? timeZone : 'UTC';
   const norgesprisEnabled = norwayPriceModel === 'norgespris';
   const monthlyCapKwh = getNorgesprisMonthlyCapForTariffGroup(tariffGroup);
@@ -281,13 +278,10 @@ export const buildCombinedHourlyPricesNorway = (params: {
   const validHourlyUsageEstimateKwh = Number.isFinite(hourlyUsageEstimateKwh) && hourlyUsageEstimateKwh > 0
     ? hourlyUsageEstimateKwh
     : DEFAULT_NORGESPRIS_HOURLY_USAGE_ESTIMATE_KWH;
-  const norgesprisTargetIncVat = getNorgesprisTarget(vatMultiplier);
-
+  const vatMultiplier = getVatMultiplier(priceArea);
   const normalizedSpotList = normalizeSpotList(spotPrices, normalizedTimeZone);
-  const gridTariffByDay = buildGridTariffByDay({
-    gridTariffData,
-    vatMultiplier,
-  });
+  const providerSurchargeExVat = providerSurchargeIncVat / vatMultiplier;
+  const gridTariffByDay = buildGridTariffByDay({ gridTariffData, vatMultiplier });
   const effectiveNow = Number.isFinite(now.getTime()) ? now : new Date();
   const currentHourStartMs = getCurrentHourStartMs(effectiveNow);
   const resolvedCurrentMonthKey = resolveCurrentMonthKey({
@@ -303,12 +297,12 @@ export const buildCombinedHourlyPricesNorway = (params: {
 
   return normalizedSpotList.reduce<CombinedHourlyPrice[]>((prices, { spot, timeInfo }) => {
     const { hour, dateKey, monthKey, startsAtMs } = timeInfo;
+    const rules = getRegionalPricingRules(priceArea, countyCode, startsAtMs);
     const spotPriceExVat = resolveSpotPriceExVat(spot, vatMultiplier);
     const gridTariffExVat = resolveGridTariffForDay(gridTariffByDay, dateKey)?.get(hour) || 0;
-    const consumptionTaxExVat = rules.consumptionTaxExVat;
-    // No separate Enova fee: the energy component NVE serves ex VAT already
-    // carries it (BKK, Lnett, Midtnett and Elvia price lists, 2026).
-    const totalExVat = spotPriceExVat + gridTariffExVat + providerSurchargeExVat + consumptionTaxExVat;
+    // No separate Enova fee: Fri Nettleie rates include PELS's fee, while NVE
+    // energy-fee rates already include it.
+    const totalExVat = spotPriceExVat + gridTariffExVat + providerSurchargeExVat + rules.consumptionTaxExVat;
     const vatAmount = totalExVat * (vatMultiplier - 1);
     const spotPriceIncVat = spotPriceExVat * vatMultiplier;
 
@@ -319,6 +313,7 @@ export const buildCombinedHourlyPricesNorway = (params: {
     let totalPrice = totalExVat * vatMultiplier;
 
     if (norgesprisEnabled) {
+      const norgesprisTargetIncVat = getNorgesprisTarget(vatMultiplier, startsAtMs);
       const isHistoricalHour = Number.isFinite(startsAtMs) && startsAtMs < currentHourStartMs;
       const remainingNorgesprisKwh = getRemainingCap({
         remainingByMonth: remainingNorgesprisCapByMonth,
@@ -362,7 +357,7 @@ export const buildCombinedHourlyPricesNorway = (params: {
       spotPriceExVat,
       gridTariffExVat,
       providerSurchargeExVat,
-      consumptionTaxExVat,
+      consumptionTaxExVat: rules.consumptionTaxExVat,
       vatMultiplier,
       vatAmount,
       electricitySupportExVat,
