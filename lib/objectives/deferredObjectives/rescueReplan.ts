@@ -105,8 +105,8 @@ export const resolveHorizonPlanWithRescue = (
     };
     const plan = departure === undefined ? planDeferredObjectiveHorizon(allocationInput)
       : planDepartureTail(allocationInput, departure);
-    const pricedPlan = task.prefersContinuousCharging && !latest && departure === undefined
-      ? smoothEvChargingPlan(plan, steps, horizonInputs.priceHorizon, commitment)
+    const pricedPlan = task.prefersContinuousCharging
+      ? smoothEvChargingPlan(plan, steps, horizonInputs.priceHorizon, commitment, task.chargingContinuityAllowance)
       : plan;
     if (!isPartial || pricedPlan.status === 'satisfied' || pricedPlan.status === 'invalid') return pricedPlan;
     const ceilingKw = powerLimit.kind === 'limited' ? powerLimit.admissionCeilingKw : null;

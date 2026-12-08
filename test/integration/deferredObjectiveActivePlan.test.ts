@@ -1741,6 +1741,35 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(plan.latest?.reason).toBe('prices_arrived');
   });
 
+  it('keeps the original charging continuity cost through a committed revision and restart', () => {
+    const persist = buildPersistDeps();
+    const recorder = new DeferredObjectiveActivePlanRecorder(persist.deps);
+    const task = {
+      deviceId: 'ev', deadlineAtMs: 6 * HOUR_MS, objectiveKind: 'ev_soc' as const,
+      objectiveId: 'ev:ev_soc', targetTemperatureC: null, currentTemperatureC: null,
+      targetPercent: 80, currentPercent: 60, targetValue: 80,
+      kwhPerUnitAcceptedSamples: 8, kwhPerUnitLastAcceptedAtMs: HOUR_MS,
+    };
+    const chargingContinuity = { breaksAvoided: 1, extraCost: 0.4, priceUnit: 'kr' };
+    const hours = [makeBucket(2 * HOUR_MS, 1.5, { keepCharging: true })];
+    recorder.observe([makeDiag({ ...task, horizonPlan: makeHorizon(hours, { chargingContinuity }) })], HOUR_MS);
+    expect(planOf(recorder, 'ev')?.latest?.chargingContinuity).toEqual(chargingContinuity);
+
+    recorder.observe([makeDiag({
+      ...task, horizonPlan: makeHorizon([...hours, makeBucket(3 * HOUR_MS, 1.5)]),
+    })], HOUR_MS + SETTLE_OFFSET_MS);
+    recorder.flushIfDirty();
+
+    const restored = normalizeDeferredObjectiveActivePlans(JSON.parse(JSON.stringify(persist.saved())));
+    expect(restored.plansByDeviceId.ev?.original?.chargingContinuity).toEqual(chargingContinuity);
+    expect(restored.plansByDeviceId.ev?.latest).toMatchObject({ revision: 2, chargingContinuity });
+
+    const restarted = new DeferredObjectiveActivePlanRecorder(buildPersistDeps(restored).deps);
+    restarted.observe([makeDiag({ ...task, targetPercent: 85, targetValue: 85 })], 2 * HOUR_MS);
+    expect(planOf(restarted, 'ev')?.latest?.reason).toBe('objective_changed');
+    expect(planOf(restarted, 'ev')?.latest?.chargingContinuity).toBeUndefined();
+  });
+
   it('logs each replan into a most-recent-first history capped at 20 entries', () => {
     // Persistence contract for batch 4's smart-task revision history panel:
     // every revision write prepends the prior `latest` onto the `history`
@@ -4116,6 +4145,20 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       objectiveSignature: 'sig',
       original: { ...baseRevision, reason: 'flow_card', ...revisionOverrides },
       latest: { ...baseRevision, reason: 'flow_card', ...revisionOverrides },
+    });
+
+    it.each([
+      [{ breaksAvoided: 2, extraCost: -0.4, priceUnit: 'kr' }, true],
+      [{ breaksAvoided: 0, extraCost: 0, priceUnit: 'kr' }, false],
+      [{ breaksAvoided: 1, extraCost: Number.NaN, priceUnit: 'kr' }, false],
+      [{ breaksAvoided: 1, extraCost: 0, priceUnit: 42 }, false],
+    ])('normalizes continuity cost independently of the commitment (%j)', (chargingContinuity, valid) => {
+      const restored = normalizeDeferredObjectiveActivePlans({
+        version: 1, plansByDeviceId: { dev: basePlan({ chargingContinuity }) },
+      }).plansByDeviceId.dev;
+      expect(restored?.original?.hours).toEqual(baseRevision.hours);
+      expect(restored?.original?.chargingContinuity).toEqual(valid ? chargingContinuity : undefined);
+      expect(restored?.latest?.chargingContinuity).toEqual(valid ? chargingContinuity : undefined);
     });
 
     it('requires new evidence before publishing provisional idle after restart', () => {

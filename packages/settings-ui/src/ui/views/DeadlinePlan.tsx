@@ -239,6 +239,7 @@ export type DeadlinePlanPayload = {
     // Null when no scheduled duration or price unit is available.
     cheapestHoursCaption: string | null;
     departureWindow?: string;
+    continuityCaption?: string;
     // The registered `using your solar` reason line, present only when a
     // prosumer's per-hour PLANNING price (what the schedule chart + readout
     // show) visibly diverges from the import money price (what the hero's
@@ -981,15 +982,14 @@ const ScheduleQuestionCards = ({ payload }: { payload: DeadlinePlanPayload }) =>
           {hours.length > 0 && <div class="deadline-readout__secondary">{readoutSecondary}</div>}
         </div>
         <DepartureScheduleCaption window={departureWindow} hasMarkers={hours.some((hour) => hour.departureTail)} />
-        {payload.timeline.cheapestHoursCaption && (
-          <p class="deadline-horizon-caption pels-card-supporting">{payload.timeline.cheapestHoursCaption}</p>
-        )}
-        {hours.length > 0 && (
-          <p class="deadline-horizon-caption pels-card-supporting">{SMART_TASK_SCHEDULE_CHART_KEY}</p>
-        )}
-        {payload.timeline.planningPriceNote && (
-          <p class="deadline-horizon-caption pels-card-supporting">{payload.timeline.planningPriceNote}</p>
-        )}
+        {[
+          payload.timeline.cheapestHoursCaption,
+          hours.length > 0 ? SMART_TASK_SCHEDULE_CHART_KEY : null,
+          payload.timeline.continuityCaption,
+          payload.timeline.planningPriceNote,
+        ].filter(Boolean).map((caption) => (
+          <p key={caption} class="deadline-horizon-caption pels-card-supporting">{caption}</p>
+        ))}
       </section>
       <section
         class="pels-surface-card budget-redesign-card deadline-horizon-card"

@@ -394,6 +394,52 @@ const sameAdmissionAllocation = (
   return true;
 };
 
+const bookingStart = (hour: DeferredObjectivePlanInterval): number => hour.coversFromMs ?? hour.startsAtMs;
+
+// Only release an unneeded suffix. If a forecast left a hole in the
+// still-needed part of the run, the ordinary commitment floor keeps it booked.
+const releasableJoinedSuffixes = (
+  diag: DeferredObjectiveDiagnostic,
+  committed: readonly DeferredObjectivePlanInterval[],
+  live: readonly DeferredObjectivePlanInterval[],
+  nowMs: number,
+): DeferredObjectivePlanInterval[] => {
+  const plan = diag.evaluation.planning.kind === 'allocated' ? diag.evaluation.planning.plan : null;
+  if (plan?.status !== 'on_track' || plan.usesDeadlineReserve || plan.unplannedUsefulEnergyKWh > PLANNED_EPSILON_KWH) {
+    return [];
+  }
+
+  const marked = committed.filter((hour) => hour.keepCharging === true && hour.plannedKWh > 0);
+  const allocated = hoursWithPlannedEnergy(live);
+  return scheduleCoverage(marked).flatMap((run) => {
+    let lastAllocatedEnd = run.startsAtMs;
+    for (const hour of allocated) {
+      if (bookingStart(hour) < run.endsAtMs) lastAllocatedEnd = Math.max(lastAllocatedEnd, hour.endsAtMs);
+    }
+    const suffix = marked.filter((hour) => bookingStart(hour) >= lastAllocatedEnd
+      && bookingStart(hour) > nowMs && hour.endsAtMs <= run.endsAtMs);
+    let releaseFrom = lastAllocatedEnd;
+    for (const hour of suffix) {
+      if (!hasUsableEmptyCoverage(plan, hour)) releaseFrom = Math.max(releaseFrom, hour.endsAtMs);
+    }
+    return suffix.filter((hour) => bookingStart(hour) >= releaseFrom);
+  });
+};
+
+const hasUsableEmptyCoverage = (
+  plan: DeferredObjectiveHorizonPlan,
+  hour: DeferredObjectivePlanInterval,
+): boolean => {
+  let edge = bookingStart(hour);
+  for (const bucket of plan.plannedBuckets) {
+    if (bucket.endMs <= edge) continue;
+    if (bucket.startMs > edge || bucket.plannedUsefulEnergyKWh > 0 || bucket.usefulEnergyCapacityKWh <= 0) return false;
+    edge = bucket.endMs;
+    if (edge >= hour.endsAtMs) return true;
+  }
+  return false;
+};
+
 export const resolveCoordinatedScheduleUpdate = (
   diag: DeferredObjectiveDiagnostic,
   objectiveChanged: boolean,
@@ -416,9 +462,15 @@ export const resolveCoordinatedScheduleUpdate = (
   const replacedHours = preservesElapsedHours
     ? [...latest.hours.filter((hour) => hour.endsAtMs <= nowMs), ...liveHours]
     : liveHours;
+  const released = replaceCommitment ? [] : releasableJoinedSuffixes(diag, committedHours, liveHours, nowMs);
+  const releasable = new Set(released);
+  const retained = committedHours.filter((hour) => !releasable.has(hour));
+  const trimmedLive = liveHours.filter((hour) => hour.plannedKWh > 0 || !released.some((suffix) => (
+    bookingStart(suffix) <= bookingStart(hour) && suffix.endsAtMs >= hour.endsAtMs
+  )));
   const mergedHours = replaceCommitment
     ? replacedHours
-    : mergeHoursPreservingCommitment(committedHours, liveHours, nowMs);
+    : mergeHoursPreservingCommitment(retained, trimmedLive, nowMs);
   const effectiveHours = stampCheaperHourAhead(
     stampUnitMilestones(mergedHours, diag, nowMs, replaceCommitment ? [] : committedHours),
     diag,

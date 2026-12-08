@@ -6,31 +6,38 @@ import { resolveFloorShortfallCause } from './floorShortfallCause';
 import { buildDeferredObjectivePolicyBucketPrices } from './policyHorizon';
 import { hasCheaperEnergyHourAhead } from './priceBand';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelection';
+import type { ChargingContinuityAllowance } from './priorityAllocation';
 import type { DeferredObjectiveHorizonPlan, DeferredObjectivePlannedBucket, DeferredObjectiveStep } from './types';
 
-const MAX_GAP_MS = 15 * 60_000;
-const MAX_COST_PREMIUM = 0.05;
 const ENERGY_EPSILON_KWH = 0.001;
 const ROUNDING_EPSILON = 1e-9;
 
+const AUTOMATIC: ChargingContinuityAllowance = { kind: 'automatic', costDisplay: { unit: '', divisor: 1 } };
+
 type ChargingRun = { first: number; last: number };
 type PlanCost = { money: number; planning: number };
+type PricedBucket = DeferredObjectivePlannedBucket & { moneyPrice: number; price: number };
+type JoinCandidate = { first: number; span: PricedBucket[]; cost: PlanCost };
 
 const chargingRuns = (buckets: readonly DeferredObjectivePlannedBucket[]): ChargingRun[] => {
   const runs: ChargingRun[] = [];
+  /* eslint-disable functional/immutable-data -- Local run accumulator. */
   for (const [index, bucket] of buckets.entries()) {
-    if (!bucket.booked) continue;
+    if (bucket.plannedUsefulEnergyKWh <= 0) continue;
     const previous = runs.at(-1);
     if (previous && previous.last === index - 1 && buckets[previous.last]?.endMs === bucket.startMs) {
-      // eslint-disable-next-line functional/immutable-data -- Local run accumulator.
       previous.last = index;
     } else {
-      // eslint-disable-next-line functional/immutable-data -- Local run accumulator.
       runs.push({ first: index, last: index });
     }
   }
+  /* eslint-enable functional/immutable-data */
   return runs;
 };
+
+const energyBooked = (buckets: readonly DeferredObjectivePlannedBucket[]): number => buckets.reduce(
+  (sum, bucket) => sum + bucket.plannedUsefulEnergyKWh, 0,
+);
 
 const planCost = (
   buckets: readonly DeferredObjectivePlannedBucket[],
@@ -48,103 +55,168 @@ const planCost = (
   return { money, planning };
 };
 
-const withinCostBound = (candidate: number, baseline: number): boolean => (
-  candidate <= baseline + Math.max(0, baseline) * MAX_COST_PREMIUM
+const pricedSpanCost = (span: readonly PricedBucket[]): PlanCost => ({
+  money: span.reduce((sum, bucket) => sum + bucket.plannedUsefulEnergyKWh * bucket.moneyPrice, 0),
+  planning: span.reduce((sum, bucket) => sum + bucket.plannedUsefulEnergyKWh * bucket.price, 0),
+});
+
+const withinCostBound = (candidate: number, baseline: number, allowance: number): boolean => (
+  candidate <= baseline + allowance
     + ROUNDING_EPSILON * Math.max(Math.abs(baseline), Math.abs(candidate))
 );
 
-const runStep = (
+const pricedSpan = (
   buckets: readonly DeferredObjectivePlannedBucket[],
-  run: ChargingRun,
-  steps: readonly DeferredObjectiveStep[],
-): DeferredObjectiveStep | undefined => {
-  const first = buckets[run.first];
-  if (!first || first.plannedUsefulEnergyKWh <= 0) return undefined;
-  const matching = steps.filter((step) => step.admissionPowerKw === first.plannedAdmissionPowerKw);
-  if (matching.length !== 1) return undefined;
-  return buckets.slice(run.first, run.last + 1).every((bucket) => (
-    bucket.plannedUsefulEnergyKWh > 0 && bucket.plannedAdmissionPowerKw === first.plannedAdmissionPowerKw
-  )) ? matching[0] : undefined;
+  moneyPrices: ReadonlyMap<string, number>,
+): PricedBucket[] | undefined => {
+  const span = buckets.flatMap((bucket, index): PricedBucket[] => {
+    const moneyPrice = moneyPrices.get(bucket.sourceBucketId);
+    if (bucket.reserve || (index > 0 && bucket.startMs !== buckets[index - 1]?.endMs)
+      || moneyPrice === undefined || bucket.price === null) return [];
+    return [{ ...bucket, moneyPrice, price: bucket.price }];
+  });
+  return span.length === buckets.length ? span : undefined;
 };
 
-const gapCanRun = (
-  buckets: readonly DeferredObjectivePlannedBucket[],
-  left: ChargingRun,
-  right: ChargingRun,
-  step: DeferredObjectiveStep,
-  nativeQuarterIds: ReadonlySet<string>,
-): boolean => {
-  const before = buckets[left.last];
-  const after = buckets[right.first];
-  if (!before || !after || after.startMs - before.endMs > MAX_GAP_MS || right.first <= left.last + 1) return false;
-  let endMs = before.endMs;
-  for (const bucket of buckets.slice(left.last + 1, right.first)) {
-    const neededKWh = step.usefulPowerKw * bucket.durationHours;
-    if (!nativeQuarterIds.has(bucket.sourceBucketId) || bucket.startMs !== endMs || bucket.reserve || neededKWh <= 0
-      || neededKWh > bucket.usefulEnergyCapacityKWh + ROUNDING_EPSILON) return false;
-    endMs = bucket.endMs;
-  }
-  return endMs === after.startMs;
+const fullStepEnergy = (bucket: PricedBucket, step: DeferredObjectiveStep): number => {
+  const neededKWh = step.usefulPowerKw * bucket.durationHours;
+  return bucket.availableStepId === step.id && neededKWh <= bucket.usefulEnergyCapacityKWh + ROUNDING_EPSILON
+    ? neededKWh : 0;
 };
+
+const bookEnergy = (bucket: PricedBucket, admissionPowerKw: number | undefined, plannedKWh: number): PricedBucket => ({
+  ...bucket,
+  plannedUsefulEnergyKWh: plannedKWh,
+  plannedAdmissionPowerKw: plannedKWh > 0 ? admissionPowerKw : 0,
+  booked: plannedKWh > 0,
+  keepCharging: plannedKWh > 0,
+});
 
 const bridgeRuns = (
-  buckets: readonly DeferredObjectivePlannedBucket[],
-  left: ChargingRun,
-  right: ChargingRun,
+  span: readonly PricedBucket[],
+  leftLength: number,
+  rightStart: number,
   step: DeferredObjectiveStep,
-): DeferredObjectivePlannedBucket[] | undefined => {
-  const bridged = buckets.map((bucket) => ({ ...bucket }));
-  let transferredKWh = 0;
-  for (const bucket of bridged.slice(left.last + 1, right.first)) {
-    const energyKWh = step.usefulPowerKw * bucket.durationHours;
-    transferredKWh += energyKWh;
-    // eslint-disable-next-line functional/immutable-data -- Mutating the candidate's own buckets.
-    Object.assign(bucket, {
-      plannedUsefulEnergyKWh: energyKWh, plannedAdmissionPowerKw: step.admissionPowerKw, booked: true,
-    });
+): PricedBucket[] | undefined => {
+  if (span.slice(leftLength).some((bucket) => bucket.current)) return undefined;
+  const gap = span.slice(leftLength, rightStart);
+  const gapEnergy = gap.map((bucket) => fullStepEnergy(bucket, step));
+  if (gapEnergy.length === 0 || gapEnergy.some((kWh) => kWh === 0)) return undefined;
+
+  const left = span.slice(0, leftLength);
+  const right = span.slice(rightStart);
+  if ([...left, ...right].some((bucket) => bucket.availableStepId !== step.id)) {
+    return undefined;
   }
-  for (let index = right.last; index >= right.first && transferredKWh > 0; index -= 1) {
-    const bucket = bridged[index];
-    if (!bucket) continue;
-    const movedKWh = Math.min(transferredKWh, bucket.plannedUsefulEnergyKWh);
-    transferredKWh -= movedKWh;
-    const remainingKWh = bucket.plannedUsefulEnergyKWh - movedKWh;
-    // eslint-disable-next-line functional/immutable-data -- Mutating the candidate's own buckets.
-    Object.assign(bucket, { plannedUsefulEnergyKWh: remainingKWh,
-      plannedAdmissionPowerKw: remainingKWh > 0 ? step.admissionPowerKw : 0,
-      booked: remainingKWh > 0, keepCharging: false });
-  }
-  if (transferredKWh > ROUNDING_EPSILON) return undefined;
-  for (const bucket of bridged.slice(left.first, right.last + 1)) {
-    // eslint-disable-next-line functional/immutable-data -- Mark only the resulting run, not removed donors.
-    bucket.keepCharging = bucket.booked;
-  }
-  return bridged;
+
+  // Fill the gap and reclaim its energy from the donor run's end.
+  let remaining = energyBooked(right) - gapEnergy.reduce((sum, kWh) => sum + kWh, 0);
+  if (remaining < -ROUNDING_EPSILON) return undefined;
+  return [
+    ...left.map((bucket) => ({ ...bucket, keepCharging: true })),
+    ...gap.map((bucket, index) => bookEnergy(bucket, step.admissionPowerKw, gapEnergy[index] ?? 0)),
+    ...right.map((bucket) => {
+      const plannedKWh = remaining > ROUNDING_EPSILON ? Math.min(remaining, bucket.plannedUsefulEnergyKWh) : 0;
+      remaining -= plannedKWh;
+      return bookEnergy(bucket, bucket.plannedAdmissionPowerKw, plannedKWh);
+    }),
+  ];
 };
 
-const findImprovement = (
-  buckets: DeferredObjectivePlannedBucket[],
-  steps: DeferredObjectiveStep[],
+const slideRun = (
+  span: readonly PricedBucket[],
+  offset: number,
+  energyKWh: number,
+  step: DeferredObjectiveStep,
+): PricedBucket[] | undefined => {
+  let remaining = energyKWh;
+  const candidate: PricedBucket[] = [];
+  for (const [index, bucket] of span.entries()) {
+    if (index < offset || remaining <= ROUNDING_EPSILON) {
+      // eslint-disable-next-line functional/immutable-data -- Local candidate accumulator.
+      candidate.push(bucket.plannedUsefulEnergyKWh > 0 ? bookEnergy(bucket, 0, 0) : bucket);
+      continue;
+    }
+    const capacity = fullStepEnergy(bucket, step);
+    if (capacity <= 0) return undefined;
+    const plannedKWh = Math.min(remaining, capacity);
+    remaining -= plannedKWh;
+    // eslint-disable-next-line functional/immutable-data -- Local candidate accumulator.
+    candidate.push(bookEnergy(bucket, step.admissionPowerKw, plannedKWh));
+  }
+  return remaining <= ROUNDING_EPSILON ? candidate : undefined;
+};
+
+function* spanJoins(
+  span: readonly PricedBucket[],
+  leftLength: number,
+  rightStart: number,
+  steps: ReadonlyMap<string, DeferredObjectiveStep>,
+): Generator<PricedBucket[]> {
+  const bridgeStep = steps.get(span[0]?.availableStepId ?? '');
+  const bridge = bridgeStep && bridgeRuns(span, leftLength, rightStart, bridgeStep);
+  if (bridge) yield bridge;
+  if (span.some((bucket) => bucket.current)) return;
+  const energyKWh = energyBooked(span);
+  for (const [offset, bucket] of span.entries()) {
+    const step = steps.get(bucket.availableStepId ?? '');
+    const slide = step && slideRun(span, offset, energyKWh, step);
+    if (slide) yield slide;
+  }
+}
+
+function* joinCandidates(
+  buckets: readonly DeferredObjectivePlannedBucket[],
+  steps: ReadonlyMap<string, DeferredObjectiveStep>,
   moneyPrices: ReadonlyMap<string, number>,
-  baseline: PlanCost,
-  nativeQuarterIds: ReadonlySet<string>,
-): DeferredObjectivePlannedBucket[] | undefined => {
+  fixedRunStartMs: number,
+): Generator<Omit<JoinCandidate, 'cost'> & { previous: PlanCost }> {
   const runs = chargingRuns(buckets);
-  for (let index = 0; index < runs.length - 1; index += 1) {
-    const left = runs[index];
+  for (const [index, left] of runs.entries()) {
     const right = runs[index + 1];
-    if (!left || !right) continue;
-    const step = runStep(buckets, left, steps);
-    if (!step || runStep(buckets, right, steps)?.id !== step.id
-      || !gapCanRun(buckets, left, right, step, nativeQuarterIds)) continue;
-    const candidate = bridgeRuns(buckets, left, right, step);
-    if (!candidate || chargingRuns(candidate).length >= runs.length) continue;
-    const cost = planCost(candidate, moneyPrices);
-    if (cost && withinCostBound(cost.money, baseline.money) && withinCostBound(cost.planning, baseline.planning)) {
-      return candidate;
+    if (!right) return;
+    const original = pricedSpan(buckets.slice(left.first, right.last + 1), moneyPrices);
+    if (!original) continue;
+    const previous = pricedSpanCost(original);
+    for (const span of spanJoins(original, left.last - left.first + 1, right.first - left.first, steps)) {
+      // A join must remove a break from the whole schedule. Moving the gap
+      // to the edge of a fixed tail already touching the main run removes none.
+      if (original.at(-1)?.endMs === fixedRunStartMs && span.at(-1)?.plannedUsefulEnergyKWh === 0) continue;
+      yield { first: left.first, span, previous };
     }
   }
-  return undefined;
+}
+
+const comparePrice = (left: number, right: number): number => (
+  Math.abs(left - right) <= ROUNDING_EPSILON * Math.max(Math.abs(left), Math.abs(right)) ? 0 : left - right
+);
+
+const compareCandidate = (left: JoinCandidate, right: JoinCandidate): number => (
+  comparePrice(left.cost.planning, right.cost.planning)
+  || comparePrice(left.cost.money, right.cost.money)
+  || (left.span.find((bucket) => bucket.keepCharging)?.startMs ?? 0)
+    - (right.span.find((bucket) => bucket.keepCharging)?.startMs ?? 0)
+);
+
+const findImprovement = (
+  candidates: ReturnType<typeof joinCandidates>,
+  current: PlanCost,
+  baseline: PlanCost,
+  allowance: number,
+): JoinCandidate | undefined => {
+  let best: JoinCandidate | undefined;
+  for (const { first, span, previous } of candidates) {
+    const next = pricedSpanCost(span);
+    const cost = {
+      money: current.money + (next.money - previous.money),
+      planning: current.planning + (next.planning - previous.planning),
+    };
+    if (!withinCostBound(cost.money, baseline.money, allowance)
+      || !withinCostBound(cost.planning, baseline.planning, allowance)) continue;
+    const candidate = { first, span, cost };
+    if (!best || compareCandidate(candidate, best) < 0) best = candidate;
+  }
+  return best;
 };
 
 const refreshPlan = (
@@ -181,29 +253,53 @@ const replayCommittedRuns = (
   return refreshPlan(plan, plannedBuckets, steps);
 };
 
-/** Fresh EV bookings prefer fewer starts within one cumulative 5% money and planning-value allowance. */
+const nextBookedStart = (buckets: readonly DeferredObjectivePlannedBucket[], fromMs: number): number => (
+  buckets.find((bucket) => bucket.startMs >= fromMs && bucket.plannedUsefulEnergyKWh > 0)?.startMs
+    ?? Number.POSITIVE_INFINITY
+);
+
+/** Prefer fewer EV starts after fresh allocation, without rebooking committed energy. */
 export const smoothEvChargingPlan = (
   plan: DeferredObjectiveHorizonPlan,
   steps: DeferredObjectiveStep[],
   priceHorizon: readonly PriceHorizonEntry[],
   commitment: DeferredObjectivePlanInterval[] | undefined,
+  allowance: ChargingContinuityAllowance = AUTOMATIC,
 ): DeferredObjectiveHorizonPlan => {
   if (commitment !== undefined) return replayCommittedRuns(plan, steps, commitment);
   if (plan.unplannedUsefulEnergyKWh > ENERGY_EPSILON_KWH || plan.usesDeadlineReserve
     || plan.status !== 'on_track') return plan;
-  const nativeQuarterIds = new Set(priceHorizon
-    .filter((period) => period.endMs - period.startMs === MAX_GAP_MS)
-    .map((period) => new Date(period.startMs).toISOString()));
-  if (nativeQuarterIds.size === 0) return plan;
+  const tailStartMs = plan.departureTail?.kind === 'scheduled'
+    ? plan.departureTail.startsAtMs : Number.POSITIVE_INFINITY;
+  const main = plan.plannedBuckets.filter((bucket) => bucket.endMs <= tailStartMs);
+  const fixedRunStartMs = nextBookedStart(plan.plannedBuckets, tailStartMs);
   const moneyPrices = buildDeferredObjectivePolicyBucketPrices(priceHorizon);
-  const baseline = planCost(plan.plannedBuckets, moneyPrices);
-  if (!baseline) return plan;
-  const activeSteps = getActiveObjectiveSteps(normalizeObjectiveSteps(steps));
-  let buckets = plan.plannedBuckets;
-  let next = findImprovement(buckets, activeSteps, moneyPrices, baseline, nativeQuarterIds);
-  while (next) {
-    buckets = next;
-    next = findImprovement(buckets, activeSteps, moneyPrices, baseline, nativeQuarterIds);
+  const baseline = planCost(main, moneyPrices);
+  const energyKWh = energyBooked(main);
+  if (!baseline || energyKWh <= 0) return plan;
+  const { costDisplay } = allowance;
+  const perBreak = allowance.kind === 'manual'
+    ? allowance.maxExtraCostPerBreak * costDisplay.divisor
+    : Math.max(0, baseline.money / energyKWh);
+  const activeSteps = new Map(getActiveObjectiveSteps(normalizeObjectiveSteps(steps)).map((step) => [step.id, step]));
+  let buckets = main;
+  let cost = baseline;
+  let breaksAvoided = 0;
+  for (;;) {
+    const candidates = joinCandidates(buckets, activeSteps, moneyPrices, fixedRunStartMs);
+    const next = findImprovement(candidates, cost, baseline, perBreak * (breaksAvoided + 1));
+    if (!next) break;
+    buckets = buckets.slice(0, next.first).concat(
+      next.span.map(({ moneyPrice: _price, ...bucket }) => bucket),
+      buckets.slice(next.first + next.span.length),
+    );
+    cost = next.cost;
+    breaksAvoided += 1;
   }
-  return buckets === plan.plannedBuckets ? plan : refreshPlan(plan, buckets, steps);
+  if (breaksAvoided === 0) return plan;
+  return {
+    ...refreshPlan(plan, [...buckets, ...plan.plannedBuckets.slice(main.length)], steps),
+    chargingContinuity: { breaksAvoided, extraCost: (cost.money - baseline.money) / costDisplay.divisor,
+      priceUnit: costDisplay.unit },
+  };
 };

@@ -270,9 +270,9 @@ const PURGED_MAPS: readonly PurgedMap[] = [
   ),
   purgedMap(
     EV_CHARGING_SESSION_SMOOTHING,
-    (value) => isEvChargingSessionSmoothingSettings(value) ? normalizeEvChargingSessionSmoothingSettings(value) : null,
+    (value) => isEvChargingSessionSmoothingSettings(value) ? value : null,
     () => state.evChargingSessionSmoothingSettings,
-    (map) => { state.evChargingSessionSmoothingSettings = map; },
+    (map) => { state.evChargingSessionSmoothingSettings = normalizeEvChargingSessionSmoothingSettings(map); },
     removeDeviceIdsFromRecord,
   ),
   purgedRecord(

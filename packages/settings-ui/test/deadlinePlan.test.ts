@@ -2415,7 +2415,12 @@ describe('deadline plan page payload', () => {
     }
   });
 
-  it.each([true, false])('explains a continuous charging run from the published marker (%s)', (enabled) => {
+  it.each([
+    [true, { breaksAvoided: 2, extraCost: 0.4, priceUnit: 'kr' }, 'The joined plan avoided 2 charging breaks for 0.40 kr extra.'],
+    [true, { breaksAvoided: 1, extraCost: 0, priceUnit: 'kr' }, 'The joined plan avoided 1 charging break at no extra cost.'],
+    [true, { breaksAvoided: 1, extraCost: -0.1, priceUnit: 'EUR' }, 'The joined plan avoided 1 charging break and saved 0.10 EUR.'],
+    [false, undefined, undefined],
+  ] as const)('explains continuous charging (%s, %j)', (enabled, continuity, caption) => {
     const nowMs = Date.UTC(2026, 0, 1, 13);
     const atMinute = (minute: number) => nowMs + minute * 60_000;
     const deadlineAtMs = atMinute(75);
@@ -2431,6 +2436,7 @@ describe('deadline plan page payload', () => {
     };
     const latest: DeferredObjectiveActivePlanRevisionV1 = {
       ...original, revision: 2, revisedAtMs: nowMs + 100, reason: 'prices_revised',
+      ...(continuity ? { chargingContinuity: continuity } : {}),
       hours: [
         { startsAtMs: nowMs, coversFromMs: atMinute(5), endsAtMs: atMinute(45), plannedKWh: 0.8, ...(enabled ? { keepCharging: true } : {}) },
         { startsAtMs: atMinute(45), endsAtMs: atMinute(60), plannedKWh: 0.3 },
@@ -2454,7 +2460,8 @@ describe('deadline plan page payload', () => {
       },
     }));
 
-    const note = 'Part of a run planned to avoid a short charging break';
+    expect(payload.timeline.continuityCaption).toBe(caption);
+    const note = 'Part of a run planned to avoid charging breaks';
     const revision = 'Updated as new prices arrived';
     expect(payload.timeline.hours.map((hour) => [hour.startsAtMs, hour.planned, hour.readout.secondary])).toEqual([
       [nowMs, false, null],

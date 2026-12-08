@@ -84,33 +84,31 @@ Device-presence evidence and the shared reservation-grace policy are described i
 ## Optional EV charging continuity
 
 `ev_charging_session_smoothing` is a per-charger opt-in, off by default. The
-device settings owner supplies a narrow reader to task evaluation; the preference
-does not belong to planner device input. Evaluation resolves it once alongside
-EV identity, for both fresh and frozen serving, including energy tasks on EVs.
+device settings owner supplies a narrow reader to task evaluation. The
+preference applies across Smart task creation paths and works with hourly and
+quarter-hour prices.
 
-`evChargingSessionSmoothing.ts` transforms complete, fresh, non-reserve plans
-after ordinary booking. It fills gaps of at most 15 minutes at the neighbouring
-run's guaranteed useful rate, within the gap's existing capacity, and transfers
-the same energy from the following run's tail. Only candidates with fewer booked
-runs are accepted. Import-money cost and solar-adjusted planning value each stay
-within 5% of the original complete plan, cumulatively; nonpositive baselines
-permit no increase. Ambiguous or differing charging rungs, insufficient capacity
-and unavailable prices leave the original schedule in place. Short gaps normally
-arise from quarter-hour prices. New bridges require a native 15-minute source
-period; hourly prices split by reservations do not qualify. The toggle is hidden
-without 15-minute pricing, while its saved choice is retained.
-This prefers scheduled continuity, not an uninterrupted
-physical minimum runtime.
+`evChargingSessionSmoothing.ts` processes complete, on-track main plans after
+ordinary fresh booking. It can fill a gap at the charging rate and transfer
+equal energy from the end of the following run, or slide the runs into one
+feasible block at a single charging step. Candidates must preserve booked
+energy, available capacity and the deadline. Current intervals, in-progress
+runs, the deadline reserve and fixed departure runs are protected. Future
+long-trip charging can use the same fixed-run boundary.
+
+Import-money cost and solar-adjusted planning value each stay within the
+allowance per avoided break, measured cumulatively against the original
+booking. Automatic values each avoided break at 1 kWh of the original main
+booking's energy-weighted average import price, floored at zero. Manual
+amounts use the home's money unit. The cost comparison for the joined plan is
+preserved through committed replans for the plan detail.
 
 The chosen run carries `keepCharging` intent, separately from the truthful
 `cheaperHourAhead` fact. Bookings persist the intent and frozen serving resolves
-it against the current preference. It suppresses discretionary price deferral,
-never task completion or physical protection. Committed replans move no energy;
-they replay the marker by covered interval and retain previous opportunistic
-bookings without adding new zero-energy bookings merely because a bridge is
-pricier. A task that needs every available period still claims those periods.
-Disabling permits ordinary deferral on the next evaluation; enabling again can
-restore continuity for a schedule originally created with the setting on.
+it against the current preference. Capacity protection, completion, and
+rescue retain precedence. When a committed run needs less energy, it shrinks
+from its end. Committed replans replay the marker without seeking new joins.
+A task that needs every available period still claims those periods.
 
 ## Current Baseline
 

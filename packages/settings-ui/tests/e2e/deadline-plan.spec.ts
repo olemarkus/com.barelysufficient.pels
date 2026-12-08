@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from './fixtures/test';
+import { expect, injectHomeyHostCss, test, type Locator, type Page } from './fixtures/test';
 import type { DeferredObjectiveSettingsEntry } from '../../../contracts/src/deferredObjectiveSettings.ts';
 
 type DeadlinePlanStubWindow = Window & {
@@ -90,6 +90,43 @@ test.describe('Deadline plan', () => {
     await expect(panel.locator('.deadline-trajectory-chart svg')).toBeVisible();
     // Trajectory stateline answers the card's question in one sentence.
     await expect(panel.locator('.deadline-stateline')).toBeVisible();
+    await expectNoPageOverflow(page);
+  });
+
+  test('shows the charging continuity cost at 320px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await injectHomeyHostCss(page);
+    await page.addInitScript(() => {
+      const deviceId = 'dev_zaptec';
+      const hourMs = 3_600_000;
+      const startedAtMs = Date.now();
+      const startsAtMs = Math.ceil(startedAtMs / hourMs) * hourMs;
+      const deadlineAtMs = startsAtMs + 6 * hourMs;
+      const revision = {
+        revision: 1, revisedAtMs: startedAtMs, computedFromPricesUpTo: deadlineAtMs, reason: 'flow_card',
+        hours: [{ startsAtMs, endsAtMs: startsAtMs + 2 * hourMs, plannedKWh: 6, keepCharging: true }],
+        energyNeededKWh: 6, planStatus: 'on_track',
+        chargingContinuity: { breaksAvoided: 2, extraCost: 0.4, priceUnit: 'kr' },
+      };
+      (window as typeof window & { __PELS_HOMEY_STUB__?: unknown }).__PELS_HOMEY_STUB__ = {
+        settings: {
+          'deferred_objective.dev_zaptec': {
+            enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 6, deadlineAtMs,
+          },
+          ev_charging_session_smoothing: { [deviceId]: true },
+        },
+        deferredObjectiveActivePlans: { version: 2, plansByDeviceId: {
+          [deviceId]: {
+            deviceId, deviceName: 'Zaptec Go', objectiveKind: 'energy', targetValue: 6, deliveredKWh: 0, deadlineAtMs,
+            startedAtMs, pending: false, objectiveSignature: 'ev-task', original: revision, latest: revision,
+            liveCompletion: { kind: 'unmet', status: 'on_track' },
+          },
+        } },
+      };
+    });
+    await page.goto('/?page=deadline-plan&deviceId=dev_zaptec', { waitUntil: 'domcontentloaded' });
+
+    await expect(deadlinePanel(page).getByText('The joined plan avoided 2 charging breaks for 0.40 kr extra.')).toBeVisible();
     await expectNoPageOverflow(page);
   });
 

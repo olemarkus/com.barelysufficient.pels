@@ -9,12 +9,14 @@ import type {
   DeferredObjectiveActivePlanV1,
   DeferredObjectiveActivePlansV2,
   DeferredObjectiveDepartureTail,
+  DeferredObjectiveChargingContinuity,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
   normalizeDeferredObjectiveActivePlansShape,
 } from '../../../packages/shared-domain/src/deferredObjectiveActivePlanShape';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
+import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import {
   normalizeDeferredObjectivePreparationOrigin,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
@@ -447,9 +449,19 @@ const normalizeChargingIntervals = (hours: DeferredObjectivePlanInterval[]): Def
   })
 );
 
+const isChargingContinuity = (value: unknown): value is DeferredObjectiveChargingContinuity => (
+  isUnknownRecord(value)
+    && isFiniteNumber(value.breaksAvoided) && Number.isSafeInteger(value.breaksAvoided) && value.breaksAvoided > 0
+    && isFiniteNumber(value.extraCost) && typeof value.priceUnit === 'string'
+);
+
 const normalizeChargingRevision = (
-  revision: DeferredObjectiveActivePlanRevisionV1,
-): DeferredObjectiveActivePlanRevisionV1 => ({ ...revision, hours: normalizeChargingIntervals(revision.hours) });
+  { chargingContinuity, ...revision }: DeferredObjectiveActivePlanRevisionV1,
+): DeferredObjectiveActivePlanRevisionV1 => ({
+  ...revision,
+  hours: normalizeChargingIntervals(revision.hours),
+  ...(isChargingContinuity(chargingContinuity) ? { chargingContinuity } : {}),
+});
 
 function resolveLoadedDepartureTail(
   plan: StoredActivePlan, rawDepartureTail: unknown,

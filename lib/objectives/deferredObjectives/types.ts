@@ -1,5 +1,5 @@
 import type {
-  DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
+  DeferredObjectiveChargingContinuity, DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 
 export type DeferredObjectiveEnforcement = 'soft' | 'hard';
@@ -290,6 +290,8 @@ export type DeferredObjectiveAllocatedBucket = {
   usefulEnergyCapacityKWh: number;
   plannedUsefulEnergyKWh: number;
   plannedAdmissionPowerKw?: number;
+  /** The step the allocator selected for this interval, even when unbooked. */
+  availableStepId?: string;
 };
 
 export type DeferredObjectivePlannedBucket = DeferredObjectiveAllocatedBucket & {
@@ -375,6 +377,7 @@ export type DeferredObjectiveHorizonPlan = {
   // (allocator-run) plans omit it. Optional/back-compat: absent ⇒ fresh.
   frozenRead?: true;
   departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;
+  chargingContinuity?: DeferredObjectiveChargingContinuity;
   departureHold?: 'interim' | 'waiting';
   maximumStepId?: string;
 };
