@@ -12,7 +12,7 @@ editLink: false
     <p class="landing-kicker">For Homey Pro</p>
     <h1 class="landing-title">Intelligent, automatic power management for Homey Pro.</h1>
     <p class="landing-app-type">Homey app for Homey Pro</p>
-    <p class="landing-lead">PELS watches your total power usage and turns down heaters, water tanks, ventilation, and EV charging before you hit your capacity limit. The moment there is room again, it brings them back in priority order. It plans Smart tasks around deadlines and shifts flexible load into the cheapest hours of the day, automatically, every hour, without you watching the meter. With solar panels, PELS shares spare solar in your priority order. It uses available battery power to hold your power limit before turning down other devices.</p>
+    <p class="landing-lead">PELS watches your total power usage and turns down heaters, water tanks, ventilation, and EV charging before you hit your capacity limit. The moment there is room again, it brings them back in priority order. It plans Smart tasks around deadlines and shifts flexible load into the cheapest hours of the day, automatically, every hour, without you watching the meter. With solar panels, PELS shares spare solar in your priority order. It uses available battery power to hold your power limit before turning down other devices. No P1, HAN or other whole-home meter? PELS still plans heating, hot water, EV charging and home batteries around electricity prices.</p>
     <div class="landing-actions">
       <a class="VPButton brand" href="https://homey.app/a/com.barelysufficient.pels">Get the app on the Homey App Store</a>
       <a class="VPButton alt" href="#start-by-problem">See if PELS fits your home</a>
@@ -110,7 +110,7 @@ editLink: false
 
   ### Use Homey Energy, Tibber Pulse, an AMS/HAN or P1 meter reader, or Flow data as input
 
-  Price features need a price source. Power limits, daily budgets and solar surplus control need whole-home power. Homey Energy can provide both in many setups; Flow data can be used when you already have another meter or price source.
+  Price features need a price source and work without a meter. Choose **Start with electricity prices** in setup. Power limits, daily budgets and solar surplus control need whole-home power. Homey Energy can provide both in many setups; Flow data can be used when you already have another meter or price source.
 
   [Using Homey Energy](./homey-energy.md) · [Getting Started](./getting-started.md) · [Price tags in Flow & HomeyScript](./price-tags.md)
 

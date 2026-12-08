@@ -94,6 +94,8 @@ You normally need:
 - a price source if you want cheap-hour charging
 - configured priorities in PELS
 
+Without a whole-home meter, PELS can still charge the car in the cheapest hours with a Smart task, but cannot hold a power limit.
+
 With reliable whole-home power data in Homey, PELS keeps EV charging inside your limit hour after hour — no surprise capacity steps on the next bill.
 
 ## Supported chargers and Flows
