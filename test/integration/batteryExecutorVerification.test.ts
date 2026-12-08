@@ -5,7 +5,7 @@
 import {
   BatteryExecutor, KEEP_ALIVE_RETRY_MS, VERIFICATION_MAX_WAIT_MS, VERIFICATION_RESPONSE_WAIT_MS,
 } from '../../lib/executor/batteryExecutor';
-import { DIRECTION_DWELL_MS } from '../../lib/executor/batteryCommandHold';
+import { DIRECTION_DWELL_MS, OWN_MODE_DWELL_MS } from '../../lib/executor/batteryCommandHold';
 import type { StorageDecidedDevice } from '../../lib/planContract/storageDecision';
 import { BatteryVerificationLedger, DELIVERY_CEILING_TTL_MS } from '../../lib/battery/batteryVerification';
 import type {
@@ -207,21 +207,23 @@ describe('battery storage lane', () => {
     vi.useRealTimers();
   });
 
-  it('enters Auto at command spacing and never verifies or renews Auto as a setpoint', async () => {
+  it('enters Auto once the setpoint in force is answered and never verifies or renews Auto as a setpoint', async () => {
     const { lane, at, apply, enableOwnMode, observeMode, send, read, verdict } = buildLane();
     enableOwnMode();
     observeMode('passive', -1_000);
     expect(await send(-2_000, 0)).toBe(true);
 
-    at(4_999);
-    expect(await lane.apply(OWN_MODE)).toBe(false);
     at(5_000);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    at(CONTROL_COMMAND_CONFIRMATION_MS - 1);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    at(CONTROL_COMMAND_CONFIRMATION_MS);
     expect(await lane.apply(OWN_MODE)).toBe(true);
     expect(apply.mock.calls[1]?.[0]).toEqual({
       kind: 'storage_own_mode', deviceId: BATTERY, control: MARSTEK_CONTROL,
     });
-    observeMode('auto', 6_000);
-    read(-700, 100, 6_000);
+    observeMode('auto', CONTROL_COMMAND_CONFIRMATION_MS + 1_000);
+    read(-700, 100, CONTROL_COMMAND_CONFIRMATION_MS + 1_000);
     expect(lane.hasDrift(OWN_MODE)).toBe(false);
     read(1_800, 0, 500_000);
     expect(await lane.apply(OWN_MODE)).toBe(false);
@@ -229,25 +231,53 @@ describe('battery storage lane', () => {
     expect(verdict()).toBe('unverified');
   });
 
-  it('returns to a Passive idle setpoint after spacing and rejects a stale Auto reading on re-entry', async () => {
-    const { lane, at, apply, enableOwnMode, observeMode, send, tick } = buildLane();
+  it('holds each switch between Auto and Passive for the mode dwell and rejects a stale Auto reading on re-entry', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode, send, read } = buildLane();
     enableOwnMode();
     expect(await lane.apply(OWN_MODE)).toBe(true);
     observeMode('auto', 1_000);
-    tick(0, 1_000);
-    expect(await send(0, 4_999)).toBe(false);
-    expect(await send(0, 5_000)).toBe(true);
+    // Auto covers the house: an idle setpoint would raise grid import.
+    read(-700, 0, 1_000);
+    expect(await send(0, 5_000)).toBe(false);
+    expect(await send(0, OWN_MODE_DWELL_MS - 1)).toBe(false);
+    expect(await send(0, OWN_MODE_DWELL_MS)).toBe(true);
 
     // Homey has not refreshed battery_mode since the Passive command.
-    at(10_000);
+    at(OWN_MODE_DWELL_MS + 10_000);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    at(2 * OWN_MODE_DWELL_MS - 1);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    at(2 * OWN_MODE_DWELL_MS);
     expect(await lane.apply(OWN_MODE)).toBe(true);
     expect(apply.mock.calls.map(([command]) => command.kind)).toEqual([
       'storage_own_mode', 'storage_power', 'storage_own_mode',
     ]);
-    tick(0, 10_000 + CONTROL_COMMAND_CONFIRMATION_MS + 20_000);
+    read(-700, 0, 2 * OWN_MODE_DWELL_MS + CONTROL_COMMAND_CONFIRMATION_MS + 20_000);
     // The successful action restored Auto before Homey reported Passive.
     expect(await lane.apply(OWN_MODE)).toBe(false);
     expect(apply).toHaveBeenCalledTimes(3);
+  });
+
+  it('leaves Auto after spacing alone for a setpoint that lowers grid import', async () => {
+    const { lane, apply, enableOwnMode, observeMode, send, read } = buildLane();
+    enableOwnMode();
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    observeMode('auto', 1_000);
+    read(1_000, 0, 1_000);
+    expect(await send(0, 4_999)).toBe(false);
+    expect(await send(0, 5_000)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([undefined, 0]);
+  });
+
+  it('leaves Auto at once for a fail-closed setpoint', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode, read } = buildLane();
+    enableOwnMode();
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    observeMode('auto', 1_000);
+    read(-700, 0, 1_000);
+    at(2_000);
+    expect(await lane.apply(decided({ kind: 'setpoint', setpointW: 0, stepW: 5, failClosed: true }))).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([undefined, 0]);
   });
 
   it('requires fresh power before judging the first setpoint after Auto', async () => {
