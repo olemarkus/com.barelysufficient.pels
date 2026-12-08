@@ -5,14 +5,12 @@ import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import { createHash } from 'node:crypto';
 
 const HOUR_MS = 3_600_000;
-const SWEDISH_STANDARD_OFFSET_MS = HOUR_MS;
 const SWEDISH_TIME_ZONE = 'Europe/Stockholm';
 // Some providers publish multi-year versions. Bound pathological validity
 // periods without assuming annual versions.
 const MAX_VERSION_MS = 10 * 366 * 24 * HOUR_MS;
 const MAX_VERSIONS_PER_NAME = 16;
 
-export type PeakHoursTariffClock = 'standard' | 'local';
 type DateWindow = { fromMs: number; toMs: number };
 type CalendarPattern =
   | { frequency: 'weekly'; days: number[] }
@@ -27,7 +25,6 @@ type PeakWindow = DateWindow & { periods: ActivePeriod[] };
 type TariffVersionIdentity = DateWindow & {
   companyOrgNo: string;
   tariffName: string;
-  clock: PeakHoursTariffClock;
 };
 /** One dated provider version; unsupported versions never grant ordinary capacity. */
 export type PeakHoursTariffVersion = TariffVersionIdentity & (
@@ -58,20 +55,18 @@ const dateKey = (raw: unknown): string => {
   return raw;
 };
 
-function startOfDate(raw: unknown, clock: PeakHoursTariffClock): number {
+function startOfDate(raw: unknown): number {
   const key = dateKey(raw);
   // Modern electricity tariffs use modern hourly Swedish clocks. Earlier
   // civil calendars need not share today's hour-aligned offset.
   if (key < '1970-01-01') throw new Error('Unsupported historical calendar date');
-  return clock === 'standard'
-    ? Date.parse(`${key}T00:00:00+01:00`)
-    : getDateKeyStartMs(key, SWEDISH_TIME_ZONE);
+  return getDateKeyStartMs(key, SWEDISH_TIME_ZONE);
 }
 
-function dateWindow(raw: unknown, clock: PeakHoursTariffClock): DateWindow {
+function dateWindow(raw: unknown): DateWindow {
   const period = record(raw);
-  const fromMs = startOfDate(period.fromIncluding, clock);
-  const toMs = startOfDate(period.toExcluding, clock);
+  const fromMs = startOfDate(period.fromIncluding);
+  const toMs = startOfDate(period.toExcluding);
   if (fromMs >= toMs || fromMs % HOUR_MS !== 0 || toMs % HOUR_MS !== 0) {
     throw new Error('Invalid hourly validity period');
   }
@@ -164,11 +159,11 @@ function isPositiveStaticCharge(raw: unknown): boolean {
 }
 
 function parseComponent(
-  raw: unknown, patterns: Map<string, Record<string, unknown>>, clock: PeakHoursTariffClock,
+  raw: unknown, patterns: Map<string, Record<string, unknown>>,
 ): PeakWindow | null {
   const component = record(raw);
   if (component.type !== 'peak') throw new Error('Unsupported non-static power component');
-  const validity = dateWindow(component.validPeriod, clock);
+  const validity = dateWindow(component.validPeriod);
   const positive = isPositiveStaticCharge(component.price);
   const periods = parseActivePeriods(component.recurringPeriods, patterns)
     .filter((period) => period.fromHour !== 0 || period.toHour !== 24);
@@ -193,7 +188,7 @@ function parseVersion(
       throw new Error('Unsupported tariff calendar');
     }
     const components = tariff.powerPrice === undefined ? [] : list(record(tariff.powerPrice).components);
-    const windows = components.map((component) => parseComponent(component, patterns, identity.clock))
+    const windows = components.map((component) => parseComponent(component, patterns))
       .filter((window): window is PeakWindow => window !== null)
       .map((window) => ({
         fromMs: Math.max(window.fromMs, identity.fromMs),
@@ -214,7 +209,7 @@ const hasTariffName = (value: unknown): value is string => (
 
 /** Validate the selected network company's consumption versions; shared endpoints may serve other companies. */
 export function parsePeakHoursTariffCatalogue(
-  raw: unknown, companyOrgNo: string, clock: PeakHoursTariffClock,
+  raw: unknown, companyOrgNo: string,
 ): PeakHoursTariffVersion[] {
   const catalogue = record(raw);
   const patterns = indexPatterns(catalogue.calendarPatterns);
@@ -228,7 +223,7 @@ export function parsePeakHoursTariffCatalogue(
     if (count > MAX_VERSIONS_PER_NAME) throw new Error('Too many versions for a tariff name');
     counts.set(tariffName, count);
     return parseVersion(tariff, {
-      ...dateWindow(tariff.validPeriod, clock), companyOrgNo, tariffName, clock,
+      ...dateWindow(tariff.validPeriod), companyOrgNo, tariffName,
     }, patterns);
   });
   // eslint-disable-next-line functional/immutable-data -- Sort the local parser result.
@@ -306,8 +301,7 @@ export const peakHoursTariffCatalogueMark = (versions: readonly PeakHoursTariffV
 
 const contains = (window: DateWindow, atMs: number): boolean => window.fromMs <= atMs && atMs < window.toMs;
 
-function tariffClockDate(atMs: number, clock: PeakHoursTariffClock): Date {
-  if (clock === 'standard') return new Date(atMs + SWEDISH_STANDARD_OFFSET_MS);
+function tariffClockDate(atMs: number): Date {
   const parts = getZonedParts(new Date(atMs), SWEDISH_TIME_ZONE);
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second));
 }
@@ -333,7 +327,7 @@ function supportedAt(versions: readonly PeakHoursTariffVersion[], atMs: number):
 function isPeakHour(version: SupportedVersion, atMs: number): boolean {
   const windows = version.windows.filter((window) => contains(window, atMs));
   if (!windows.length) return false;
-  const clockDate = tariffClockDate(atMs, version.clock);
+  const clockDate = tariffClockDate(atMs);
   return windows.some((window) => window.periods.some((period) => matchActivePeriod(period, clockDate)));
 }
 
@@ -373,9 +367,9 @@ function describeExclusions(period: ActivePeriod): string {
   return dated.every((pattern) => pattern.holidays) ? 'except published holidays' : 'except published exclusions';
 }
 
-function wholeMonths(window: DateWindow, clock: PeakHoursTariffClock): number[] | undefined {
-  const from = tariffClockDate(window.fromMs, clock);
-  const to = tariffClockDate(window.toMs, clock);
+function wholeMonths(window: DateWindow): number[] | undefined {
+  const from = tariffClockDate(window.fromMs);
+  const to = tariffClockDate(window.toMs);
   if (from.getUTCDate() !== 1 || to.getUTCDate() !== 1) return undefined;
   const first = from.getUTCFullYear() * 12 + from.getUTCMonth();
   const last = to.getUTCFullYear() * 12 + to.getUTCMonth();
@@ -396,15 +390,14 @@ function describeMonths(months: readonly number[]): string {
 
 type DescribedPeakRule = { hours: string; exceptions: string; months: number[] | undefined };
 
-function describeRuleGroup(rules: readonly DescribedPeakRule[], clock: PeakHoursTariffClock): string {
+function describeRuleGroup(rules: readonly DescribedPeakRule[]): string {
   const [first] = rules;
   if (!first) throw new Error('Peak rule group cannot be empty');
   const wholeMonthWindows = rules.every((rule) => rule.months !== undefined);
   const months = wholeMonthWindows
     ? describeMonths([...new Set(rules.flatMap((rule) => rule.months ?? []))]) : 'published dates';
   const exception = first.exceptions ? `; ${first.exceptions}` : '';
-  const clockLabel = clock === 'standard' ? 'Swedish standard time, UTC+1' : 'Swedish local time';
-  return `${first.hours}${months ? `, ${months}` : ''} (${clockLabel}${exception})`;
+  return `${first.hours}${months ? `, ${months}` : ''} (Swedish local time${exception})`;
 }
 
 function describePeakWindows(version: SupportedVersion): string {
@@ -413,12 +406,12 @@ function describePeakWindows(version: SupportedVersion): string {
   const rules = version.windows.flatMap((window) => window.periods.map((period) => ({
     hours: `${formatHour(period.fromHour)}–${formatHour(period.toHour)} ${describeWeekdays(period)}`,
     exceptions: describeExclusions(period),
-    months: wholeMonths(window, version.clock),
+    months: wholeMonths(window),
   })));
   const groupKey = (rule: DescribedPeakRule): string => JSON.stringify([rule.hours, rule.exceptions]);
   const keys = [...new Set(rules.map(groupKey))];
   const descriptions = keys.slice(0, 4).map((key) => (
-    describeRuleGroup(rules.filter((rule) => groupKey(rule) === key), version.clock)
+    describeRuleGroup(rules.filter((rule) => groupKey(rule) === key))
   ));
   if (keys.length > descriptions.length) return `${descriptions.join('; ')}; additional published windows apply.`;
   return descriptions.join('; ');

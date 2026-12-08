@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PeakHoursTariffOwner } from '../../lib/power/peakHoursTariffOwner';
+import { projectPeakHoursTariffCache } from '../../lib/power/peakHoursTariffCalendar';
 import { PEAK_HOURS_DIRECTORY_URL } from '../../lib/power/peakHoursTariffDirectory';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import type { SettingsUiHubMarketRead } from '../../packages/contracts/src/settingsUi/webApp';
@@ -24,7 +25,7 @@ const overnight = Date.parse('2026-12-07T22:00:00+01:00');
 const sixHours = 6 * 3_600_000;
 const retry = 15 * 60_000;
 const saved = (catalogue = goteborgTariffFixture()) => ({
-  companyOrgNo: ORG, tariffName: NAME, clock: 'standard', catalogue,
+  companyOrgNo: ORG, tariffName: NAME, catalogue,
 });
 const ownerFor = (
   settings: MockSettings,
@@ -190,13 +191,34 @@ describe('Swedish peak-hours tariff owner', () => {
     expect(other.status(different, now)).toMatchObject({ tariffNameListed: null });
   });
 
-  it('resolves the restored Göteborg clock by stable organization identity', () => {
+  it.each(['standard', 'local', null])('restores a legacy cache with clock %s using Stockholm time', async (clock) => {
     const settings = new MockSettings();
-    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), clock: 'local' });
-    const { owner } = ownerFor(settings, async () => goteborgTariffFixture());
-    configure(owner);
-    // The public standard-time window ends at 21:00 in summer time.
-    expect(owner.schedule(SCALARS)?.at(Date.parse('2026-03-30T20:30:00+02:00'))).toBe(3);
+    const catalogue = projectPeakHoursTariffCache(goteborgTariffFixture(), ORG, NAME);
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, clock });
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(goteborgTariffFixture());
+    const { owner } = ownerFor(settings, fetch);
+    const { changed, start } = configure(owner);
+    expect(owner.schedule(SCALARS)?.at(Date.parse('2026-03-30T07:30:00+02:00'))).toBe(3);
+    expect(owner.schedule(SCALARS)?.at(Date.parse('2026-03-30T20:30:00+02:00'))).toBe(9);
+    const fingerprint = owner.schedule(SCALARS)?.fingerprint;
+    const set = vi.spyOn(settings, 'set');
+    start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(set).not.toHaveBeenCalled();
+    expect(owner.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
+    await vi.advanceTimersByTimeAsync(retry);
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toHaveProperty('clock');
+    expect(owner.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
+    expect(changed).not.toHaveBeenCalled();
+    owner.stop();
+
+    const restart = ownerFor(settings, async () => goteborgTariffFixture()).owner;
+    configure(restart).start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(restart.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
+    expect(set).toHaveBeenCalledTimes(1);
+    restart.stop();
   });
 
   it('does not fetch in an unknown or confirmed non-Swedish market', async () => {

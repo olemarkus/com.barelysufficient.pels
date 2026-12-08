@@ -104,7 +104,7 @@ For a Main home in Sweden with a metered connection and a supported tariff:
 
 This gives you 3 kW during peak hours and 9 kW at other times. During peak hours PELS uses the lower of your two targets. PELS shows the published peak hours, current effective target and the next change. A selected tariff uses hourly averages. Grid import limit and Main fuse apply independently.
 
-PELS follows the published calendar, including Göteborg Energi's fixed standard-time windows, which shift one hour later on the local clock during summer time. It downloads calendar versions automatically and keeps the last validated versions if a refresh fails. The calendar coverage readout shows how far ahead the data is known. If coverage is missing, including beyond the last published version, PELS applies the lower target and automatically uses newly published valid versions when available.
+PELS follows the published calendar in Swedish local time, including the change to summer time. It downloads calendar versions automatically and keeps the last validated versions if a refresh fails. The calendar coverage readout shows how far ahead the data is known. If coverage is missing, including beyond the last published version, PELS applies the lower target and automatically uses newly published valid versions when available.
 
 Smart tasks plan around the changes in available power and account for learned background usage even when **Daily budget** is off. Selecting the tariff does not enable Daily budget, change your electricity price source or create Smart tasks for your ordinary devices. The **Set capacity limit** Flow card changes only the ordinary Target.
 

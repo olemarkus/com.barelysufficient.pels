@@ -72,9 +72,7 @@ whose daily windows cover less than a full day. All-day components and zero-pric
 windows do not establish peak hours. The choices exclude expired-only calendars and
 versions whose positive windows provably cover every hour. Validity periods, recurring calendar
 patterns and published holiday exclusions determine whether a window is active.
-Göteborg Energi's stable directory identity carries its published fixed Swedish
-standard-time (UTC+1) exception, including during summer time. Other companies
-use the declared Stockholm time zone.
+All companies use the catalogue's declared Europe/Stockholm time zone.
 Outside peak windows a supported version permits the ordinary target; during
 peak hours, unsupported or uncovered periods it applies the lower of the ordinary
 and peak-hours targets. Calendar expiry or an unpublished successor never grants

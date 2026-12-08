@@ -16,9 +16,9 @@ describe('Swedish tariff directory boundary', () => {
     const result = parsePeakHoursDirectory([renamed, company, other]);
     expect([...result.values()]).toEqual([
       { companyOrgNo: company.companyOrgNo, companyName: renamed.companyName,
-        catalogueUrl: 'https://api.provider.example/gridtariff/v0/tariffs/', clock: 'standard' },
+        catalogueUrl: 'https://api.provider.example/gridtariff/v0/tariffs/' },
       { companyOrgNo: other.companyOrgNo, companyName: other.companyName,
-        catalogueUrl: 'https://api.local-grid.example/public/tariffs/', clock: 'local' },
+        catalogueUrl: 'https://api.local-grid.example/public/tariffs/' },
     ]);
     expect(parsePeakHoursDirectory([company, other, { ...company, apiUrl: 'https://other.example' }]).has(company.companyOrgNo))
       .toBe(false);

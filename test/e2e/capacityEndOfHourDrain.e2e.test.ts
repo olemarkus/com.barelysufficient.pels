@@ -319,7 +319,7 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
       });
       mockHomeyInstance.settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, {
         companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO, tariffName: GOTEBORG_TEST_TARIFF_NAME,
-        clock: 'standard', catalogue,
+        catalogue,
       });
       const directory = [{
         companyName: 'Göteborg Energi Nät AB', companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO,

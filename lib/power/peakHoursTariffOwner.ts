@@ -13,10 +13,10 @@ import { normalizeError } from '../utils/errorUtils';
 import {
   PeakHoursTariffSchedule, isProjectedPeakHoursTariffCache, parsePeakHoursTariffCatalogue,
   peakHoursTariffCatalogueMark, projectPeakHoursTariffCache, selectablePeakHoursTariffNames,
-  type PeakHoursTariffClock, type PeakHoursTariffVersion,
+  type PeakHoursTariffVersion,
 } from './peakHoursTariffCalendar';
 import {
-  parsePeakHoursDirectory, peakHoursCompanyClock, PEAK_HOURS_DIRECTORY_URL,
+  parsePeakHoursDirectory, PEAK_HOURS_DIRECTORY_URL,
   type PeakHoursCompany, type PeakHoursFetchJson,
 } from './peakHoursTariffDirectory';
 
@@ -35,7 +35,6 @@ type Directory = ReadonlyMap<string, PeakHoursCompany>;
 type CompanyCalendar = {
   kind: 'catalogue';
   companyOrgNo: string;
-  clock: PeakHoursTariffClock;
   versions: PeakHoursTariffVersion[];
   mark: string;
   catalogue: unknown;
@@ -63,10 +62,10 @@ const unavailable = (reason: 'market' | 'directory' | 'company'): CapacityTariff
   { kind: 'unavailable', reason }
 );
 
-function parseCompanyCalendar(raw: unknown, companyOrgNo: string, clock: PeakHoursTariffClock): CompanyCalendar {
-  const versions = parsePeakHoursTariffCatalogue(raw, companyOrgNo, clock);
+function parseCompanyCalendar(raw: unknown, companyOrgNo: string): CompanyCalendar {
+  const versions = parsePeakHoursTariffCatalogue(raw, companyOrgNo);
   return {
-    kind: 'catalogue', companyOrgNo, clock, versions,
+    kind: 'catalogue', companyOrgNo, versions,
     mark: peakHoursTariffCatalogueMark(versions),
     catalogue: projectPeakHoursTariffCache(raw, companyOrgNo),
   };
@@ -82,7 +81,7 @@ function calendarForSelection(calendar: SelectedCalendar, selection: Selection):
 }
 
 function companyMatches(value: CompanyRead | undefined, company: PeakHoursCompany): value is CompanyRead {
-  return value?.catalogueUrl === company.catalogueUrl && value.clock === company.clock;
+  return value?.catalogueUrl === company.catalogueUrl;
 }
 
 function cacheFresh(fetchedAtMs: number): boolean {
@@ -206,7 +205,7 @@ export class PeakHoursTariffOwner {
   private async readCompany(company: PeakHoursCompany): Promise<CompanyRead | undefined> {
     const prior = this.companies.get(company.companyOrgNo);
     if (companyMatches(prior, company) && cacheFresh(prior.fetchedAtMs)) return prior;
-    const key = JSON.stringify([company.companyOrgNo, company.catalogueUrl, company.clock]);
+    const key = JSON.stringify([company.companyOrgNo, company.catalogueUrl]);
     const held = this.companyReads.get(key);
     if (held) return held;
     const read = this.fetchCompany(company);
@@ -218,7 +217,7 @@ export class PeakHoursTariffOwner {
   private async fetchCompany(company: PeakHoursCompany): Promise<CompanyRead | undefined> {
     try {
       const raw = await this.ports.fetchJson(company.catalogueUrl);
-      const calendar = parseCompanyCalendar(raw, company.companyOrgNo, company.clock);
+      const calendar = parseCompanyCalendar(raw, company.companyOrgNo);
       const value: CompanyRead = { ...calendar, catalogueUrl: company.catalogueUrl, fetchedAtMs: Date.now() };
       this.cacheCompany(value);
       return value;
@@ -331,13 +330,13 @@ export class PeakHoursTariffOwner {
       this.persistedMark = 'directory_removed';
       return;
     }
-    if (raw.clock !== 'standard' && raw.clock !== 'local') throw new Error('Invalid cached settlement clock');
-    const clock = peakHoursCompanyClock(selection.companyOrgNo);
     const calendar = calendarForSelection(
-      parseCompanyCalendar(raw.catalogue, selection.companyOrgNo, clock), selection,
+      parseCompanyCalendar(raw.catalogue, selection.companyOrgNo), selection,
     );
     this.selectedCache = { identity, value: calendar };
-    if (raw.clock === clock && isProjectedPeakHoursTariffCache(raw.catalogue)) this.persistedMark = calendar.mark;
+    if (!Object.hasOwn(raw, 'clock') && isProjectedPeakHoursTariffCache(raw.catalogue)) {
+      this.persistedMark = calendar.mark;
+    }
     this.scheduleCache = undefined;
   }
 
@@ -389,7 +388,7 @@ export class PeakHoursTariffOwner {
       this.settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, {
         companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName,
         ...(calendar.kind === 'directory_removed' ? { kind: 'directory_removed' }
-          : { clock: calendar.clock, catalogue: calendar.catalogue }),
+          : { catalogue: calendar.catalogue }),
       });
       this.persistedMark = calendar.mark;
       return true;
