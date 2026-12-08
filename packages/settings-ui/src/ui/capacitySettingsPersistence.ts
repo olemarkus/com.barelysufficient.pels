@@ -99,7 +99,7 @@ export const resolveCapacityScalars = (
   ) ?? fallback;
   const tariff = resolveCapacityTariffSelection(current.capacityTariff) ?? fallback.capacityTariff;
   return {
-    ...(tariff?.kind === 'goteborg' && { capacityTariff: tariff }),
+    ...(tariff?.kind === 'peakHours' && { capacityTariff: tariff }),
     capacityEnabled: controls.capacityEnabled,
     gridImportLimitKw: controls.gridImportLimitKw,
     limitKw: isFiniteNumber(current.limit) ? current.limit : fallback.limitKw,

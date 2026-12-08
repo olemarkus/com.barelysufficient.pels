@@ -39,9 +39,10 @@ import {
   OVERSHOOT_BEHAVIORS,
 } from '../../lib/utils/settingsKeys';
 import { drainUntil } from '../utils/asyncDrain';
-import { GOTEBORG_TARIFF_CATALOGUE_CACHE } from '../../packages/shared-domain/src/settings/settingsKeys';
-import { goteborgTariffFixture } from '../helpers/goteborgTariffFixture';
-import { partialDouble } from '../helpers/partialDouble';
+import { CAPACITY_TARIFF_CATALOGUE_CACHE } from '../../packages/shared-domain/src/settings/settingsKeys';
+import {
+  goteborgTariffFixture, GOTEBORG_TEST_COMPANY_ORG_NO, GOTEBORG_TEST_TARIFF_NAME,
+} from '../helpers/goteborgTariffFixture';
 
 const cap = (deviceId: string, capability: string) =>
   `manager/devices/device/${deviceId}/capability/${capability}`;
@@ -114,9 +115,10 @@ const computeFleetPowerW = async (devices: Map<string, MockDevice>): Promise<num
 
 // Stub the SDK wire path (`manager/energy/live`) so the real query path runs; the
 // reported total is recomputed from live commanded device state on each poll.
-const reportHomePower = (totalW: () => Promise<number>) => {
+const reportHomePower = (totalW: () => Promise<number>, country?: string) => {
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
   vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
+    if (path === 'manager/system' && country) return { country };
     if (path === 'manager/energy/live') {
       return { items: [{ type: 'cumulative', id: 'meter-main', values: { W: await totalW() } }] };
     }
@@ -311,13 +313,31 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
     mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, tariff ? 9 : SUSTAINABLE_KW);
     if (tariff) {
       const catalogue = goteborgTariffFixture();
-      mockHomeyInstance.settings.set(CAPACITY_TARIFF, { kind: 'goteborg', productCode: 'GN10KW', chargeableLimitKw: 3 });
-      mockHomeyInstance.settings.set(GOTEBORG_TARIFF_CATALOGUE_CACHE, catalogue);
+      mockHomeyInstance.settings.set(CAPACITY_TARIFF, {
+        kind: 'peakHours', companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO,
+        tariffName: GOTEBORG_TEST_TARIFF_NAME, peakLimitKw: 3,
+      });
+      mockHomeyInstance.settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, {
+        companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO, tariffName: GOTEBORG_TEST_TARIFF_NAME,
+        clock: 'standard', catalogue,
+      });
+      const directory = [{
+        companyName: 'Göteborg Energi Nät AB', companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO,
+        apiUrl: 'https://tariff.example.com/v0',
+        meteringPointIdFrom: '735999144000000000', meteringPointIdTo: '735999144999999999',
+      }];
       const originalFetch = globalThis.fetch;
-      vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => (
-        String(input) === 'https://api.goteborgenergi.cloud/gridtariff/v0/tariffs/'
-          ? Promise.resolve(partialDouble<Awaited<ReturnType<typeof fetch>>>({ ok: true, json: async () => catalogue })) : originalFetch(input, init)
-      ));
+      vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+        if (String(input) === 'https://eltariff.se/tariffcatalogue/all') {
+          // eslint-disable-next-line n/no-unsupported-features/node-builtins -- The test runner provides the Fetch Response stream.
+          return Promise.resolve(new Response(JSON.stringify(directory)));
+        }
+        if (String(input) === 'https://tariff.example.com/v0/tariffs/') {
+          // eslint-disable-next-line n/no-unsupported-features/node-builtins -- The test runner provides the Fetch Response stream.
+          return Promise.resolve(new Response(JSON.stringify(catalogue)));
+        }
+        return originalFetch(input, init);
+      });
     }
     mockHomeyInstance.settings.set(CAPACITY_MARGIN_KW, 0);
     mockHomeyInstance.settings.set(CAPACITY_DRY_RUN, false);
@@ -327,7 +347,7 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
     mockHomeyInstance.settings.set('capacity_priorities', { Home: { solo: 1 } });
     mockHomeyInstance.settings.set(OVERSHOOT_BEHAVIORS, { solo: { action: 'turn_off' } });
 
-    reportHomePower(async () => ((await device.getCapabilityValue('onoff')) === true ? 8000 : 0));
+    reportHomePower(async () => ((await device.getCapabilityValue('onoff')) === true ? 8000 : 0), tariff ? 'SE' : undefined);
     putSpy = vi.spyOn(mockHomeyInstance.api, 'put');
 
     const app = createApp();

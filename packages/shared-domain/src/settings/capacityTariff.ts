@@ -1,31 +1,25 @@
-import type { CapacityTariffSelection, GoteborgProductCode } from '../../../contracts/src/capacityTariff';
+import type {
+  ActiveCapacityTariffSelection, CapacityTariffSelection,
+} from '../../../contracts/src/capacityTariff';
 import { isFiniteNumber } from '../numberGuards';
+import { isUnknownRecord } from '../recordGuards';
 
-export const GOTEBORG_PRODUCT_CEILINGS_KW: Readonly<Record<GoteborgProductCode, number>> = {
-  GN6KW: 6,
-  GN10KW: 10,
-  GN14KW: 14,
-  GN43KW: 43,
-};
-
-export const isGoteborgProductCode = (value: unknown): value is GoteborgProductCode => (
-  typeof value === 'string' && Object.hasOwn(GOTEBORG_PRODUCT_CEILINGS_KW, value)
+export const isTariffCompanyOrgNo = (value: unknown): value is string => (
+  typeof value === 'string' && /^\d{6}-\d{4}$/.test(value)
 );
 
 /** Missing/malformed settings do not constitute a new selection. */
 export const resolveCapacityTariffSelection = (raw: unknown): CapacityTariffSelection | null => {
-  if (typeof raw !== 'object' || raw === null || !('kind' in raw)) return null;
-  if (raw.kind === 'none') return { kind: 'none' };
-  if (raw.kind !== 'goteborg' || !('productCode' in raw) || !isGoteborgProductCode(raw.productCode)
-    || !('chargeableLimitKw' in raw) || !isFiniteNumber(raw.chargeableLimitKw)
-    || raw.chargeableLimitKw <= 0 || raw.chargeableLimitKw > 1000) return null;
-  return { kind: 'goteborg', productCode: raw.productCode, chargeableLimitKw: raw.chargeableLimitKw };
+  if (!isUnknownRecord(raw)) return null;
+  const { kind, companyOrgNo, tariffName, peakLimitKw } = raw;
+  if (kind === 'none') return { kind };
+  if (kind !== 'peakHours' || !isTariffCompanyOrgNo(companyOrgNo)
+    || typeof tariffName !== 'string' || tariffName.trim().length === 0 || tariffName.length > 300
+    || !isFiniteNumber(peakLimitKw) || peakLimitKw <= 0 || peakLimitKw > 1000) return null;
+  return { kind, companyOrgNo, tariffName, peakLimitKw };
 };
 
-/** The target during chargeable hours (and wherever coverage is missing). */
-export const goteborgChargeableTargetKw = (
-  ordinaryTargetKw: number,
-  selection: Extract<CapacityTariffSelection, { kind: 'goteborg' }>,
-): number => Math.min(
-  ordinaryTargetKw, selection.chargeableLimitKw, GOTEBORG_PRODUCT_CEILINGS_KW[selection.productCode],
-);
+/** The lower target applies during peak hours and wherever coverage is missing. */
+export const peakHoursTargetKw = (
+  ordinaryTargetKw: number, selection: ActiveCapacityTariffSelection,
+): number => Math.min(ordinaryTargetKw, selection.peakLimitKw);

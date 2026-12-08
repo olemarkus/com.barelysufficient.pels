@@ -1,5 +1,3 @@
-import { CAPACITY_TARIFF } from '../utils/settingsKeys';
-import { resolveCapacityTariffSelection } from '../../packages/shared-domain/src/settings/capacityTariff';
 import { norwayMonthKey, norwayMonthWindowMs } from './norwayMonthlyCapacityHistory';
 import type { NorwayCapacityTariffRead } from '../../packages/contracts/src/norwayCapacityTariff';
 import type { SettingsPort } from '../ports/homeyRuntime';
@@ -79,10 +77,6 @@ export class NorwayCapacityChoice {
   }
 
   onSettingChanged(key: string): void {
-    if (key === CAPACITY_TARIFF && resolveCapacityTariffSelection(this.settings.get(key))?.kind === 'goteborg') {
-      this.cancel();
-      return;
-    }
     if (!CONFIGURATION_KEYS.includes(key) || this.saved.choice.state !== 'active') return;
     const raw = this.settings.get(key);
     if (key === 'capacity_limit_kw' && raw === this.saved.choice.normalLimitKw) return;

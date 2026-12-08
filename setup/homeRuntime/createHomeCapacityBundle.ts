@@ -403,7 +403,7 @@ export function createHomeCapacityBundle(
   // The store is constructed ONCE per bundle and is the ONLY capacity source
   // for this scope; its last-good fallback is the runtime's own seed (never
   // Main's live snapshot).
-  const capacityStore = createCapacitySettingsStore(ctx.homey.settings, homeId, runtime.getCapacityScalars);
+  const capacityStore = createCapacitySettingsStore(ctx.homey.settings, homeId, runtime.getCapacityScalars, null);
   const initialCapacityRead = capacityStore.read();
   if (initialCapacityRead.state !== 'unavailable') runtime.setCapacityScalars(initialCapacityRead.value);
 

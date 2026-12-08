@@ -112,14 +112,15 @@ in Belgium has it written on once (`lib/power/capacityMarketDefault.ts`), which 
 writes Main's `capacity_period_minutes` to 15 when the owner has not written it.
 `capacity_tariff` is the Main home's explicit tariff policy, parsed by
 `packages/shared-domain/src/settings/capacityTariff.ts`. The settings UI writes
-the whole selection (none, or Göteborg Energi product code and chargeable-hours
-target); never written means none. The capacity settings store retains accepted
-selection on a malformed read and resolves hourly control while selected, without
-changing the ordinary target or the saved period and month-peak switch.
-`goteborg_tariff_catalogue_cache` belongs only to
-`lib/power/goteborgTariffOwner.ts`; it restores and validates catalogue data and
-writes only changed accepted static calendar data on refresh. The browser reads resolved status through
-`/ui_power`, not the cache.
+the whole selection (none, or company organisation number, tariff name and
+peak-hours target); never written means none. The capacity settings store retains
+accepted selection on a malformed read and resolves hourly control while
+selected, without changing the ordinary target or the saved period and month-peak
+switch. `capacity_tariff_catalogue_cache` belongs only to
+`lib/power/peakHoursTariffOwner.ts`; it restores and validates identity-scoped
+calendar data and writes only changed accepted data on refresh. The browser reads
+resolved status and explicitly requests company/tariff options through `/ui_power`.
+
 
 `power_history_recovery_request` is the browser's explicit UUID-only command to
 the power-history recovery owner. The owner reads the selected Main meter's

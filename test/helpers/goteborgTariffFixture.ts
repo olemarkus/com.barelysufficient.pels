@@ -1,5 +1,10 @@
+export const GOTEBORG_TEST_COMPANY_ORG_NO = '556379-2729';
+export const GOTEBORG_TEST_TARIFF_NAME = 'Synthetic Göteborg capacity';
+
 /** Synthetic calendar in the public provider's schema. Dates and amounts are test inputs, not a tariff snapshot. */
-export const goteborgTariffFixture = (year = 2026, productCode = 'GN10KW', startsAt = '07:00:00') => {
+export const goteborgTariffFixture = (
+  year = 2026, tariffName = GOTEBORG_TEST_TARIFF_NAME, startsAt = '07:00:00',
+) => {
   const validity = (fromIncluding: string, toExcluding: string) => ({ fromIncluding, toExcluding });
   const window = (fromIncluding: string, toExcluding: string, include: string[], exclude: string[] = []) => ({
     fromIncluding, toExcluding, calendarPatternReferences: { include, exclude },
@@ -26,8 +31,8 @@ export const goteborgTariffFixture = (year = 2026, productCode = 'GN10KW', start
       { reference: 'holidays', frequency: 'P1Y', days: [], dates: [`${year}-12-24`, `${year}-12-25`] },
     ],
     tariffs: [{
-      companyOrgNo: '556379-2729', direction: 'consumption', timeZone: 'Europe/Stockholm', billingPeriod: 'P1M',
-      product: productCode, validPeriod: validity(`${year}-01-01`, `${year + 1}-01-01`),
+      companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO, direction: 'consumption', timeZone: 'Europe/Stockholm', billingPeriod: 'P1M',
+      name: tariffName, product: 'synthetic-goteborg-product', validPeriod: validity(`${year}-01-01`, `${year + 1}-01-01`),
       powerPrice: {
         components: [
           ...winter(`${year}-01-01`, `${year}-04-01`),

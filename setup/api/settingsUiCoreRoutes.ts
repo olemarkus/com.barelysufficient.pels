@@ -13,6 +13,7 @@ import { refreshSettingsUiFlowConflicts } from '../settingsUiFlowConflictApi';
 import { defineRoutes, type ApiContext } from './defineRoutes';
 import { SettingsUiHomeScopeAdapter } from '../settingsUiHomeScope';
 import { readPelsHost } from '../../lib/app/pelsHost';
+import type { SettingsUiPowerPayload } from '../../packages/contracts/src/settingsUi/power';
 import type { SettingsUiDevicesPayload } from '../../packages/contracts/src/settingsUi/devices';
 
 type DevicesReadContext = ApiContext & { query?: unknown };
@@ -30,6 +31,20 @@ const devicesRead = ({ homey, query }: DevicesReadContext): SettingsUiDevicesPay
   return getSettingsUiDevicesPayload({ homey, query });
 };
 
+// Passive reads (including bootstrap and scoped Usage) keep their historical
+// payload and never start catalogue discovery. Only the exact Main query asks.
+const powerRead = async ({ homey, query }: DevicesReadContext): Promise<SettingsUiPowerPayload> => {
+  const options = SettingsUiHomeScopeAdapter.parseTariffOptions(query);
+  if (!options || SettingsUiHomeScopeAdapter.parseRequestedScope(query).state !== 'whole_home') {
+    return getSettingsUiPowerPayload({ homey, query });
+  }
+  const host = readPelsHost(homey);
+  const capacityTariffCatalogue = host
+    ? await host.capacitySettingsStore.readTariffOptions(options.kind === 'company' ? options.companyOrgNo : undefined)
+    : { kind: 'unavailable', reason: 'market' } as const;
+  return { ...getSettingsUiPowerPayload({ homey, query }), capacityTariffCatalogue };
+};
+
 const coreRoutes = defineRoutes({
   ui_bootstrap: ({ homey }: ApiContext) => buildSettingsUiBootstrap({ homey }),
   // The three `?homeId=`-aware reads. The app-API transport hands every handler
@@ -38,7 +53,7 @@ const coreRoutes = defineRoutes({
   // complete classification of the raw bag, so this layer only forwards it.
   ui_devices: devicesRead,
   ui_plan: ({ homey, query }: ApiContext & { query?: unknown }) => getSettingsUiPlanPayload({ homey, query }),
-  ui_power: ({ homey, query }: ApiContext & { query?: unknown }) => getSettingsUiPowerPayload({ homey, query }),
+  ui_power: powerRead,
   ui_device_diagnostics: ({ homey }: ApiContext) => getSettingsUiDeviceDiagnosticsPayload({ homey }),
   ui_device_log: ({ homey }: ApiContext) => getSettingsUiDeviceLogPayload({ homey }),
   ui_refresh_devices: ({ homey }: ApiContext) => refreshSettingsUiDevices({ homey }),

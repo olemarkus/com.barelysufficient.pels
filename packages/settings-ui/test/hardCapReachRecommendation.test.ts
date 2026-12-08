@@ -90,7 +90,7 @@ describe('resolveHardCapReachRecommendations', () => {
 
   it('does not attribute a dated tariff\'s shortfalls to one ordinary target', () => {
     expect(resolveHardCapReachRecommendations(facts(onDays([0, 1, 2]), {
-      capacityTariff: { kind: 'goteborg', productCode: 'GN10KW', chargeableLimitKw: 3 },
+      capacityTariff: { kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3 },
     }), NOW, TZ)).toEqual([]);
   });
 
