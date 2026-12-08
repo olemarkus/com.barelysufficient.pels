@@ -2752,6 +2752,9 @@ describe('Dry run mode', () => {
   beforeEach(() => {
     resetMockHomey();
     vi.clearAllTimers();
+    // The ordinary pace and its rebuild must see the same instant, outside
+    // the end-of-hour drain and timed-run start windows.
+    pinClockAtMinute(45);
   });
 
   afterEach(async () => {
