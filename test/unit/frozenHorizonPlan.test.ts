@@ -27,7 +27,7 @@ const build = (overrides: {
   nowMs?: number;
 }) => buildFrozenHorizonPlan(
   overrides.nowMs ?? NOW_MS,
-  { deviceId: 'dev', prefersContinuousCharging: false, objective: partialDouble<DeferredObjectiveSettingsEntry>({
+  { deviceId: 'dev', chargingContinuity: { kind: 'off' }, objective: partialDouble<DeferredObjectiveSettingsEntry>({
     kind: overrides.objectiveKind ?? 'temperature',
     enforcement: 'soft',
     deadlineAtMs: NOW_MS + 6 * HOUR_MS,

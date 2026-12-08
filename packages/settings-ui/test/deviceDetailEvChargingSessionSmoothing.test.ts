@@ -121,6 +121,8 @@ describe('per-charger charging session smoothing opt-in', () => {
     expect(allowanceRow().hidden).toBe(false);
     expect(allowance().getAttribute('placeholder')).toBe('Automatic');
     expect(allowance().getAttribute('suffix-text')).toBe('kr');
+    expect(document.querySelector('#device-detail-charging-break-allowance .field__hint')?.textContent)
+      .toContain('1 kWh at the plan’s average price');
   });
 
   it('allows opting in even when the price read fails', async () => {

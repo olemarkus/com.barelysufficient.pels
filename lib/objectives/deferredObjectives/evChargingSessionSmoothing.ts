@@ -12,8 +12,6 @@ import type { DeferredObjectiveHorizonPlan, DeferredObjectivePlannedBucket, Defe
 const ENERGY_EPSILON_KWH = 0.001;
 const ROUNDING_EPSILON = 1e-9;
 
-const AUTOMATIC: ChargingContinuityAllowance = { kind: 'automatic', costDisplay: { unit: '', divisor: 1 } };
-
 type ChargingRun = { first: number; last: number };
 type PlanCost = { money: number; planning: number };
 type PricedBucket = DeferredObjectivePlannedBucket & { moneyPrice: number; price: number };
@@ -264,7 +262,7 @@ export const smoothEvChargingPlan = (
   steps: DeferredObjectiveStep[],
   priceHorizon: readonly PriceHorizonEntry[],
   commitment: DeferredObjectivePlanInterval[] | undefined,
-  allowance: ChargingContinuityAllowance = AUTOMATIC,
+  allowance: ChargingContinuityAllowance,
 ): DeferredObjectiveHorizonPlan => {
   if (commitment !== undefined) return replayCommittedRuns(plan, steps, commitment);
   if (plan.unplannedUsefulEnergyKWh > ENERGY_EPSILON_KWH || plan.usesDeadlineReserve

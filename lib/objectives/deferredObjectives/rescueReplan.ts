@@ -55,7 +55,7 @@ export const resolveHorizonPlanWithRescue = (
   policyHorizon: Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>,
   horizonInputs: DeferredObjectivePolicyHorizonInputs,
 ): DeferredObjectiveHorizonPlan => {
-  const { deviceId, objective, departure } = task;
+  const { deviceId, objective, departure, chargingContinuity } = task;
   const commitment = activeCommitment?.commitmentHours;
   // `fullyReserved` resolved here, at the rescue boundary that already owns
   // rescue-permission interpretation. Three conjuncts:
@@ -105,9 +105,8 @@ export const resolveHorizonPlanWithRescue = (
     };
     const plan = departure === undefined ? planDeferredObjectiveHorizon(allocationInput)
       : planDepartureTail(allocationInput, departure);
-    const pricedPlan = task.prefersContinuousCharging
-      ? smoothEvChargingPlan(plan, steps, horizonInputs.priceHorizon, commitment, task.chargingContinuityAllowance)
-      : plan;
+    const pricedPlan = chargingContinuity.kind === 'off'
+      ? plan : smoothEvChargingPlan(plan, steps, horizonInputs.priceHorizon, commitment, chargingContinuity);
     if (!isPartial || pricedPlan.status === 'satisfied' || pricedPlan.status === 'invalid') return pricedPlan;
     const ceilingKw = powerLimit.kind === 'limited' ? powerLimit.admissionCeilingKw : null;
     const slowest = getActiveObjectiveSteps(normalizeObjectiveSteps(steps))

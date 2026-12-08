@@ -52,6 +52,9 @@ for (const width of [320, 480]) {
         await expect(field).toBeVisible();
         const input = field.locator('input');
         await expect(input).toHaveAttribute('placeholder', 'Automatic');
+        const allowanceRow = row.locator('#device-detail-charging-break-allowance');
+        await expect(allowanceRow.getByText('1 kWh at the plan’s average price')).toBeVisible();
+        expect(await allowanceRow.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
         await expect(page.locator('#toast.show')).toBeHidden();
         await row.screenshot({ path: `${captureOutputDir('pels-ev-smoothing')}/${width}-${mobile ? 'dark' : 'light'}.png` });
         await input.fill('0,25');

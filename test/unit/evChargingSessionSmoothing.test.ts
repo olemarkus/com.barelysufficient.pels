@@ -19,6 +19,8 @@ const START_MS = Date.UTC(2026, 10, 14, 0);
 const QUARTER_MS = 15 * 60_000;
 const HOUR_MS = 4 * QUARTER_MS;
 
+const AUTOMATIC: ChargingContinuityAllowance = { kind: 'automatic', costDisplay: { unit: 'kr', divisor: 1 } };
+
 const manual = (maxExtraCostPerBreak: number): ChargingContinuityAllowance => ({
   kind: 'manual', maxExtraCostPerBreak, costDisplay: { unit: 'kr', divisor: 1 },
 });
@@ -69,7 +71,7 @@ const scenario = (
   const plan = planDeferredObjectiveHorizon(input);
   return {
     plan, steps, priceHorizon, input,
-    smooth: (commitment?: DeferredObjectivePlanInterval[], allowance?: ChargingContinuityAllowance) => (
+    smooth: (commitment?: DeferredObjectivePlanInterval[], allowance: ChargingContinuityAllowance = AUTOMATIC) => (
       smoothEvChargingPlan(plan, steps, priceHorizon, commitment, allowance)
     ),
   };
@@ -112,7 +114,14 @@ describe('EV scheduled charging session smoothing', () => {
     expect(energy(smoothed)).toBe(8);
     expect(smoothed.chargingContinuity?.extraCost).toBeCloseTo(0.4, 12);
     expect(smoothed.chargingContinuity).toMatchObject({ breaksAvoided: 1, priceUnit: 'kr' });
-    expect(fixture.smooth(undefined, manual(0.39))).toBe(fixture.plan);
+  });
+
+  it('keeps two hourly runs when the extra cost exceeds the manual allowance', () => {
+    const fixture = scenario([10, 1, 0.99, 1.2, 1, 1], { durationMs: HOUR_MS, energyKWh: 8 });
+    const unchanged = fixture.smooth(undefined, manual(0.39));
+    expect(bookedQuarters(unchanged)).toEqual([4, 8, 16, 20]);
+    expect(runCount(unchanged)).toBe(2);
+    expect(unchanged.chargingContinuity).toBeUndefined();
   });
 
   it('keeps the planner rung when the supplied physical ladder is not sorted', () => {
@@ -190,7 +199,7 @@ describe('EV scheduled charging session smoothing', () => {
     const [first, gap, last] = fixture.plan.plannedBuckets;
     if (!first || !gap || !last) throw new Error('Missing fixture buckets');
     const plan = { ...fixture.plan, plannedBuckets: [first, { ...gap, price: 0 }, last] };
-    const joined = smoothEvChargingPlan(plan, fixture.steps, fixture.priceHorizon, undefined);
+    const joined = smoothEvChargingPlan(plan, fixture.steps, fixture.priceHorizon, undefined, AUTOMATIC);
     expect(bookedQuarters(joined)).toEqual([0, 1]);
     expect(joined.chargingContinuity?.extraCost).toBeCloseTo(-0.5, 12);
   });
@@ -209,8 +218,17 @@ describe('EV scheduled charging session smoothing', () => {
   it('enforces the combined price premium against the original bookings', () => {
     // Either pair can join for 0.12. A three-interval run needs 0.47,
     // which exceeds the combined 0.32 allowed for two breaks.
-    const fixture = scenario([1, 1.24, 1.7, 1, 1.24, 1.7, 1], { energyKWh: 1.5, nowMs: START_MS - 1 });
-    const smoothed = fixture.smooth(undefined, manual(0.16));
+    const prices = [1, 1.24, 1.7, 1, 1.24, 1.7, 1];
+    const allowance = manual(0.16);
+    for (const pairPrices of [prices.slice(0, 4), prices.slice(3)]) {
+      const pair = scenario(pairPrices, { nowMs: START_MS - 1 });
+      expect(runCount(pair.plan)).toBe(2);
+      const joined = pair.smooth(undefined, allowance);
+      expect(runCount(joined)).toBe(1);
+      expect(joined.chargingContinuity?.extraCost).toBeCloseTo(0.12, 12);
+    }
+    const fixture = scenario(prices, { energyKWh: 1.5, nowMs: START_MS - 1 });
+    const smoothed = fixture.smooth(undefined, allowance);
     expect(runCount(smoothed)).toBe(2);
     expect(bookedQuarters(smoothed)).toEqual([0, 1, 6]);
     expect(energy(smoothed)).toBeCloseTo(energy(fixture.plan), 12);
@@ -224,7 +242,7 @@ describe('EV scheduled charging session smoothing', () => {
   it('retains the original plan when a gap price is unavailable', () => {
     const fixture = scenario([1, 1.08, 1]);
     const missingGap = fixture.priceHorizon.filter((_, index) => index !== 1);
-    expect(smoothEvChargingPlan(fixture.plan, fixture.steps, missingGap, undefined)).toEqual(fixture.plan);
+    expect(smoothEvChargingPlan(fixture.plan, fixture.steps, missingGap, undefined, AUTOMATIC)).toEqual(fixture.plan);
   });
 
   it('slides across a three-hour gap when the donor cannot supply a bridge', () => {
@@ -246,7 +264,7 @@ describe('EV scheduled charging session smoothing', () => {
     expect(tail?.plannedUsefulEnergyKWh).toBe(0.5);
     const plan: DeferredObjectiveHorizonPlan = { ...fixture.plan,
       departureTail: { kind: 'scheduled', startsAtMs: START_MS + 4 * QUARTER_MS, targetBeforePercent: 75 } };
-    const smoothed = smoothEvChargingPlan(plan, fixture.steps, fixture.priceHorizon, undefined);
+    const smoothed = smoothEvChargingPlan(plan, fixture.steps, fixture.priceHorizon, undefined, AUTOMATIC);
 
     expect(bookedQuarters(smoothed)).toEqual([0, 1, 4]);
     expect(smoothed.plannedBuckets[4]).toBe(tail);
@@ -257,14 +275,22 @@ describe('EV scheduled charging session smoothing', () => {
     const fixture = scenario([1, 1.08, 1, 1], { energyKWh: 1.5 });
     const plan: DeferredObjectiveHorizonPlan = { ...fixture.plan,
       departureTail: { kind: 'scheduled', startsAtMs: START_MS + 3 * QUARTER_MS, targetBeforePercent: 75 } };
-    expect(smoothEvChargingPlan(plan, fixture.steps, fixture.priceHorizon, undefined)).toBe(plan);
+    expect(smoothEvChargingPlan(plan, fixture.steps, fixture.priceHorizon, undefined, AUTOMATIC)).toBe(plan);
   });
 
-  it('does not bridge when the gap cannot carry the full charging rung', () => {
-    const fixture = scenario([1, 1.08, 1], {
-      bucketOverrides: { 1: { maxUsefulEnergyKWh: 0.25 } },
+  it('keeps two future runs when the gap has less house capacity than the charging step needs', () => {
+    const prices = [1, 1.08, 1];
+    const nowMs = START_MS - 1;
+    const allowance = manual(1);
+    expect(runCount(scenario(prices, { nowMs }).smooth(undefined, allowance))).toBe(1);
+    const fixture = scenario(prices, { nowMs, bucketOverrides: { 1: { reservedHeadroomKw: 1 } } });
+
+    expect(fixture.plan.plannedBuckets[1]).toMatchObject({
+      current: false, availableStepId: 'charge', usefulEnergyCapacityKWh: 0.25,
     });
-    expect(fixture.smooth()).toEqual(fixture.plan);
+    const unchanged = fixture.smooth(undefined, allowance);
+    expect(runCount(unchanged)).toBe(2);
+    expect(bookedQuarters(unchanged)).toEqual([0, 2]);
   });
 
   it('does not join runs that reserve different charging rungs', () => {
@@ -323,7 +349,7 @@ describe('EV scheduled charging session smoothing', () => {
       objective: { ...fixture.input.objective, energyNeededKWh: 1, allocationOrder: 'latest' },
       commitment: { kind: 'committed', hours: commitment },
     });
-    const replayed = smoothEvChargingPlan(replanned, fixture.steps, fixture.priceHorizon, commitment);
+    const replayed = smoothEvChargingPlan(replanned, fixture.steps, fixture.priceHorizon, commitment, AUTOMATIC);
 
     expect(replayed.plannedBuckets.filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
       .map((bucket) => (bucket.startMs - START_MS) / QUARTER_MS)).toEqual([0, 1]);
@@ -346,7 +372,7 @@ describe('EV scheduled charging session smoothing', () => {
     }));
     const plan = smoothEvChargingPlan(planDeferredObjectiveHorizon({
       ...fixture.input, commitment: { kind: 'committed', hours: commitment },
-    }), fixture.steps, fixture.priceHorizon, commitment);
+    }), fixture.steps, fixture.priceHorizon, commitment, AUTOMATIC);
     const evaluation = inactiveTaskEvaluation('ev', fixture.input.objective.deadlineAtMs, 60);
     evaluation.planning = { kind: 'allocated', plan };
     const diag = partialDouble<DeferredObjectiveDiagnostic>({ evaluation });
@@ -372,7 +398,7 @@ describe('EV scheduled charging session smoothing', () => {
       ...fixture.input, commitment: { kind: 'committed', hours: commitment },
     });
     expect(replanned.plannedBuckets[2]).toMatchObject({ booked: true, plannedUsefulEnergyKWh: 0 });
-    const replayed = smoothEvChargingPlan(replanned, fixture.steps, fixture.priceHorizon, commitment);
+    const replayed = smoothEvChargingPlan(replanned, fixture.steps, fixture.priceHorizon, commitment, AUTOMATIC);
 
     expect(bookedQuarters(replayed)).toEqual([0, 1]);
     expect(energy(replayed)).toBeCloseTo(energy(selected), 12);

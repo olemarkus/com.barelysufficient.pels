@@ -69,7 +69,7 @@ it.each(['temperature', 'ev_soc', 'energy'] as const)('replays quarter boundarie
   };
   const at = (offset: number) => buildFrozenHorizonPlan(
     START + offset,
-    { deviceId: 'task', objective: task, prefersContinuousCharging: false },
+    { deviceId: 'task', objective: task, chargingContinuity: { kind: 'off' } },
     frozen,
     { energyNeededKWh: 2, energyExpectedKWh: 2 },
     false,

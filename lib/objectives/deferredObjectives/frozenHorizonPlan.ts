@@ -163,7 +163,7 @@ function frozenDepartureFields(
 
 export const buildFrozenHorizonPlan = (
   nowMs: number,
-  task: Pick<ScheduledDeferredObjective, 'deviceId' | 'objective' | 'prefersContinuousCharging'>,
+  task: Pick<ScheduledDeferredObjective, 'deviceId' | 'objective' | 'chargingContinuity'>,
   frozenRead: FrozenReadInputs,
   energy: Pick<
     Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>, 'energyNeededKWh' | 'energyExpectedKWh'
@@ -171,7 +171,8 @@ export const buildFrozenHorizonPlan = (
   aheadOfHourMilestone: boolean,
   steps: DeferredObjectiveStep[],
 ): DeferredObjectiveHorizonPlan => {
-  const { deviceId, objective, prefersContinuousCharging } = task;
+  const { deviceId, objective, chargingContinuity } = task;
+  const prefersContinuousCharging = chargingContinuity.kind !== 'off';
   const { deadlineAtMs } = objective;
   const { energyNeededKWh, energyExpectedKWh } = energy;
   // Every saved hour is a booking; its kWh is what it promises, possibly 0.

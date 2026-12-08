@@ -65,10 +65,11 @@ export type ChargingContinuityAllowance = (
   | { kind: 'manual'; maxExtraCostPerBreak: number }
 ) & { costDisplay: { unit: string; divisor: number } };
 
+export type ChargingContinuityPolicy = { kind: 'off' } | ChargingContinuityAllowance;
+
 /** Task scheduling policy resolved once for both fresh allocation and frozen serving. */
 export type ScheduledDeferredObjective = CoordinatedDeferredObjective & {
-  prefersContinuousCharging: boolean;
-  chargingContinuityAllowance?: ChargingContinuityAllowance;
+  chargingContinuity: ChargingContinuityPolicy;
   departure?: import('./departureTail').DepartureTailInput;
 };
 
@@ -77,13 +78,12 @@ export const withChargingContinuity = <Task extends CoordinatedDeferredObjective
   preference: EvChargingSessionSmoothingPreference | false,
   readCostDisplay: (() => ChargingContinuityAllowance['costDisplay']) | undefined,
 ): Task & ScheduledDeferredObjective => {
-  if (preference === false) return { ...task, prefersContinuousCharging: false };
+  if (preference === false) return { ...task, chargingContinuity: { kind: 'off' } };
   const costDisplay = readCostDisplay?.() ?? { unit: '', divisor: 1 };
   const amount = resolveEvChargingManualAllowance(preference, costDisplay.unit);
   return {
     ...task,
-    prefersContinuousCharging: true,
-    chargingContinuityAllowance: amount === undefined
+    chargingContinuity: amount === undefined
       ? { kind: 'automatic', costDisplay }
       : { kind: 'manual', maxExtraCostPerBreak: amount, costDisplay },
   };
