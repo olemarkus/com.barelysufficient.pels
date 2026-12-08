@@ -50,7 +50,7 @@ type FleetMemo = {
  * period. Each match compares against the inputs the plan was made from, so
  * drift cannot accumulate unseen; the age only bounds how long a quiet plan runs.
  */
-const PLAN_MEMO_MAX_AGE_MS = 30_000;
+const PLAN_MEMO_MAX_AGE_MS = 5 * 60_000;
 /** Extra suffix work shared by all ready batteries in one rebuild. */
 const MAX_ACTIVE_VALUE_TRANSITIONS = 6_000_000;
 const emitDebug = getDebugEmitter('battery', 'price');

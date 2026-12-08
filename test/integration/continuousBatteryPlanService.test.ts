@@ -133,12 +133,21 @@ describe('continuous battery plan owner', () => {
     const capture = captureDebugTopic('plan');
     const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
     let nowMs = NOW;
-    const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({ ...source, getNowMs: () => nowMs }));
-    owner.read('battery');
+    let storedEnergyKWh = horizon.battery.storedEnergyKWh;
+    const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({
+      getNowMs: () => nowMs,
+      readHorizon: () => ({
+        kind: 'ready', exportPricing: 'complete', priceUnit: 'EUR/kWh',
+        horizon: { ...horizon, battery: { ...horizon.battery, storedEnergyKWh } },
+      }),
+    }));
+    const first = owner.read('battery');
     nowMs += 31_000;
-    owner.read('battery');
+    storedEnergyKWh += 0.1;
+    expect(owner.read('battery')).not.toBe(first);
     expect(capture.findEvents('battery_export_shadow_evaluated')).toHaveLength(1);
     nowMs = NOW + 300_000;
+    storedEnergyKWh += 0.1;
     owner.read('battery');
     expect(capture.findEvents('battery_export_shadow_evaluated')).toHaveLength(2);
     nowMs = NOW - 1;
@@ -389,11 +398,13 @@ describe('continuous battery plan owner', () => {
     managedKWh = 0.4;
     const replanned = owner.read('battery');
     expect(replanned).not.toBe(first);
-    // The replan at 15 s ages out after its own 30 s, whatever the draw.
-    nowMs = NOW + 15_000 + 30_000;
+    // The replan at 15 s ages out after its own five minutes.
+    nowMs = NOW + 15_000 + 5 * 60_000 - 1;
     managedKWh = 0.45;
+    expect(owner.read('battery')).toBe(replanned);
+    nowMs += 1;
     expect(owner.read('battery')).not.toBe(replanned);
-    expect(readings).toBe(6);
+    expect(readings).toBe(7);
   });
 
   it('strictly rejects malformed capacity, reserve, efficiency, price unit and wear', () => {
