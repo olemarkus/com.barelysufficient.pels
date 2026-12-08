@@ -3,10 +3,17 @@ import type {
   SmartTaskWriteRejectReason,
 } from '../../../packages/contracts/src/smartTaskEdit';
 import type { CreateSmartTaskHostApi } from '../../../packages/contracts/src/widgetHostApi';
+import type {
+  DeferredObjectivePlanPreviewEstimate,
+} from '../../../packages/contracts/src/deferredObjectivePlanPreview';
 import {
+  formatLocalHHMM,
   formatScheduledHoursWindow,
   formatSmartTaskDeadlineLong,
 } from '../../../packages/shared-domain/src/smartTaskDeadlineFormat';
+import {
+  resolveDepartureNotice, type DepartureNotice,
+} from '../../../packages/shared-domain/src/smartTaskCopy/departureCopy';
 import {
   buildValidSmartTaskCandidate,
   mapSmartTaskAppReason,
@@ -39,7 +46,7 @@ export type SmartTaskWidgetCreateHost = Pick<
 export type SmartTaskWidgetLanePorts<Host> = SmartTaskLanePorts<Host>;
 
 export type SmartTaskWidgetPreviewResult =
-  | Extract<SettingsUiSmartTaskPreviewResponse, { ok: true }>
+  | (Extract<SettingsUiSmartTaskPreviewResponse, { ok: true }> & { departureNotice?: DepartureNotice })
   | { ok: false; reason: SmartTaskWriteRejectReason };
 
 export type SmartTaskWidgetCreateResult =
@@ -50,6 +57,18 @@ const reject = (reason: SmartTaskWriteRejectReason): { ok: false; reason: SmartT
   ok: false,
   reason,
 });
+
+const widgetDepartureNotice = (
+  estimate: DeferredObjectivePlanPreviewEstimate,
+  deadlineAtMs: number,
+  timeZone: string,
+): DepartureNotice | undefined => {
+  const notice = resolveDepartureNotice(
+    estimate.departureTail, deadlineAtMs, (time) => formatLocalHHMM(time, timeZone),
+  );
+  if (notice || estimate.status === 'satisfied' || estimate.status === 'invalid') return notice;
+  return { line: 'Final low-current window is not yet reserved.', tone: 'info' };
+};
 
 /** Preview a widget task. Read-only. */
 export const previewWidgetSmartTask = (
@@ -75,6 +94,9 @@ export const previewWidgetSmartTask = (
   const candidate = buildValidSmartTaskCandidate(request, deadlineAtMs, device.rescue, 'always');
   if (!candidate) return reject('invalid_candidate');
   const estimate = host.previewDeferredObjectivePlan(request.deviceId, candidate);
+  const departureNotice = request.departureMode === 'preheat'
+    ? widgetDepartureNotice(estimate, deadlineAtMs, timeZone)
+    : undefined;
   return {
     ok: true,
     deadlineAtMs,
@@ -83,6 +105,7 @@ export const previewWidgetSmartTask = (
     // agrees with deadlineLabel; the widget displays it verbatim (no client TZ math).
     scheduledWindowLabel: formatScheduledHoursWindow(estimate.scheduledHours, timeZone),
     estimate,
+    ...(departureNotice ? { departureNotice } : {}),
   };
 };
 

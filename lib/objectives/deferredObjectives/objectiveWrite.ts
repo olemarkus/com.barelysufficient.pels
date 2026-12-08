@@ -220,7 +220,7 @@ const refuseForHomeScope = (
 };
 
 type RescuePolicy = 'preserve' | 'replace';
-type DeparturePreferencePolicy = 'preserve' | 'replace';
+export type DeparturePreferencePolicy = 'preserve' | 'replace';
 
 function retainDeparturePreference(
   entry: DeferredObjectiveSettingsEntry,

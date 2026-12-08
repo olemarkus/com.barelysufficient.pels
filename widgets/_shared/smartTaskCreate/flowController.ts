@@ -172,16 +172,21 @@ export const createSmartTaskCreateFlow = (
     }
   };
 
+  const handleInput = (event: Event): void => {
+    if (view !== null) setView(editedInputView(view, event.target, targets));
+  };
+  // Some widget WebViews commit native selects without an input event.
+  targets.departureSelect.addEventListener('change', handleInput);
+
   return {
     open: (device) => enterView(flowStartView(device)),
     isOpen: () => view !== null,
     currentStep: () => view?.kind ?? null,
     handleClick,
-    handleInput: (event) => {
-      if (view !== null) setView(editedInputView(view, event.target, targets));
-    },
+    handleInput,
     destroy: () => {
       destroyed = true;
+      targets.departureSelect.removeEventListener('change', handleInput);
       if (flashTimer !== null) widgetWindow.clearTimeout(flashTimer);
       flashTimer = null;
     },

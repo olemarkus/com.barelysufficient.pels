@@ -108,17 +108,21 @@ describe('create smart task widget browser', () => {
 
   describe('editable task inputs', () => {
     const enter = (selector: string, value: string): void => {
-      const input = document.querySelector(selector) as HTMLInputElement;
+      const input = document.querySelector(selector) as HTMLInputElement | HTMLSelectElement;
       input.value = value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
     };
 
-    const connect = async (calls: { path: string; body: unknown }[]): Promise<void> => {
+    const connect = async (
+      calls: { path: string; body: unknown }[],
+      device = DEVICE_A,
+      preview: CreateSmartTaskPreviewResponse = OK_PREVIEW,
+    ): Promise<void> => {
       const homey: WidgetHomey = {
         api: async (method, path, body) => {
-          if (method === 'GET') return { state: 'ready', devices: [DEVICE_A] };
+          if (method === 'GET') return { state: 'ready', devices: [device] };
           calls.push({ path, body });
-          return path === '/preview' ? OK_PREVIEW : { ok: true };
+          return path === '/preview' ? preview : { ok: true };
         },
       };
       install();
@@ -130,6 +134,7 @@ describe('create smart task widget browser', () => {
     test('custom goal and time survive preview, editing and creation with the previewed deadline', async () => {
       const calls: { path: string; body: unknown }[] = [];
       await connect(calls);
+      expect(document.querySelector('[data-departure-field]')?.hasAttribute('hidden')).toBe(true);
       enter('[data-goal-value]', '67.5');
       enter('[data-ready-by-input]', '06:45');
       expect(document.querySelector('[data-ready-by-echo]')?.textContent).toContain('06:45');
@@ -149,6 +154,80 @@ describe('create smart task widget browser', () => {
       expect(calls[2]).toMatchObject({ path: '/create', body: {
         target: 67.5, readyByLocalTime: '06:45', deadlineAtMs: OK_PREVIEW.deadlineAtMs,
       } });
+    });
+
+    test('shows no charging preference for an energy task on a compatible charger', async () => {
+      const energyGoal = { ...EV_DEVICE, kind: 'energy', unitSymbol: 'kWh', offersQuickTargets: false,
+        supportsDeparturePreheat: true };
+      const calls: { path: string; body: unknown }[] = [];
+      await connect(calls, energyGoal);
+      expect(document.querySelector('[data-departure-field]')?.hasAttribute('hidden')).toBe(true);
+      click('[data-preview-btn]');
+      await flushPromises();
+      expect(calls[0]?.body).not.toHaveProperty('departureMode');
+    });
+
+    test('carries the final charging preference through preview, edit and create', async () => {
+      const calls: { path: string; body: unknown }[] = [];
+      const device = { ...EV_DEVICE, offersQuickTargets: false, supportsDeparturePreheat: true };
+      const deadlineAtMs = Date.parse('2026-12-09T06:00:00Z');
+      const hourMs = 3_600_000;
+      const startsAtMs = deadlineAtMs - hourMs;
+      const tailAtMs = deadlineAtMs - hourMs / 4;
+      const line = 'Final low-current window reserved 06:45–07:00.';
+      await connect(calls, device, {
+        ...OK_PREVIEW, deadlineAtMs, departureNotice: { line, tone: 'info' },
+        estimate: { ...OK_PREVIEW.estimate,
+          scheduledHours: [{ startsAtMs, endsAtMs: deadlineAtMs, plannedKWh: 2 }],
+          departureTail: { kind: 'scheduled', startsAtMs: tailAtMs, targetBeforePercent: 78 },
+          priceSeries: [
+            { startsAtMs: startsAtMs - hourMs, endsAtMs: startsAtMs, price: 1 },
+            { startsAtMs, endsAtMs: deadlineAtMs, price: 2 },
+          ],
+        },
+      });
+      const field = document.querySelector('[data-departure-field]') as HTMLElement;
+      const select = document.querySelector('[data-departure-select]') as HTMLSelectElement;
+      expect(field.hidden).toBe(false);
+      expect(select.labels?.[0]?.textContent).toBe('When to charge');
+      expect([...select.options].map((option) => option.textContent)).toEqual([
+        'Cheapest times', 'Close to ready-by', 'Final charge near ready-by',
+      ]);
+      expect(select.value).toBe('ordinary');
+      enter('[data-departure-select]', 'preheat');
+      expect(document.querySelector('[data-departure-hint]')?.textContent).toContain('Turn on preheating in your car separately.');
+      click('[data-preview-btn]');
+      await flushPromises();
+      expect(calls[0]).toMatchObject({ path: '/preview', body: { departureMode: 'preheat' } });
+      expect(document.querySelector('[data-preview-departure]')?.textContent).toBe(line);
+      expect(document.querySelector('[data-preview-cost-subtext]')?.hasAttribute('hidden')).toBe(true);
+      expect(document.querySelector('[data-preview-chart-departure]')?.hasAttribute('hidden')).toBe(false);
+      expect(document.querySelector('.pchart__departure')?.getAttribute('width')).toBe('57.5');
+      for (const label of document.querySelectorAll('.pchart__axis')) {
+        expect(label.textContent).toMatch(/^\d{2}:\d{2}$/);
+      }
+      click('[data-preview-edit]');
+      expect(select.value).toBe('preheat');
+      click('[data-preview-btn]');
+      await flushPromises();
+      click('[data-create-btn]');
+      await flushPromises();
+      expect(calls[2]).toMatchObject({ path: '/create', body: { departureMode: 'preheat', deadlineAtMs } });
+    });
+
+    test('shows fallback beside feasibility when a final charging window does not fit', async () => {
+      const device = { ...EV_DEVICE, offersQuickTargets: false, supportsDeparturePreheat: true };
+      const line = 'No final low-current window fits. PELS uses its usual price-based schedule.';
+      await connect([], device, {
+        ...OK_PREVIEW, departureNotice: { line, tone: 'warn' },
+        estimate: { ...OK_PREVIEW.estimate, status: 'cannot_meet', departureTail: { kind: 'fallback' } },
+      });
+      enter('[data-departure-select]', 'preheat');
+      click('[data-preview-btn]');
+      await flushPromises();
+      expect(document.querySelector('[data-preview-chart]')?.hasAttribute('hidden')).toBe(true);
+      expect(document.querySelector('[data-preview-departure]')?.textContent).toBe(line);
+      expect(document.querySelector('[data-preview-feasibility]')?.hasAttribute('hidden')).toBe(false);
     });
 
     test.each(['', '90', '65.25'])('invalid goal %s cannot send a preview or silently use the last goal', async (goal) => {
@@ -908,6 +987,16 @@ describe('create smart task widget quick targets', () => {
     // Not the box's 01:30: a bare time resolves to its next occurrence, which
     // may be a day earlier than the box's deadline.
     expect((document.querySelector('[data-ready-by-input]') as HTMLInputElement).value).toBe('07:00');
+    const departure = document.querySelector('[data-departure-select]') as HTMLSelectElement;
+    expect([...departure.options].map((option) => option.value)).toEqual(['ordinary', 'latest']);
+    departure.value = 'latest';
+    departure.dispatchEvent(new Event('change', { bubbles: true }));
+    click('[data-preview-btn]');
+    await flushPromises();
+    expect(calls[1]).toMatchObject({ path: '/preview', body: { departureMode: 'latest' } });
+    expect(document.querySelector('[data-preview-departure]')?.textContent).toBe('Close to ready-by');
+    click('[data-preview-edit]');
+    expect(departure.value).toBe('latest');
     click('[data-compose-back]');
     expect(document.getElementById('widget-root')?.dataset.view).toBe('quick');
     expect(document.querySelector('[data-quick-index="1"]')?.getAttribute('aria-pressed')).toBe('true');

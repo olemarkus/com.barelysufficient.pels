@@ -7,6 +7,7 @@ import type {
   SmartTaskCandidateRequest,
   SmartTaskWriteRejectReason,
 } from '../../../packages/contracts/src/smartTaskEdit';
+import type { DepartureNotice } from '../../../packages/shared-domain/src/smartTaskCopy/departureCopy';
 
 // The wire shapes of the smart-task creation flow, shared by every widget that
 // creates a task (New smart task, Device). Each of those widgets serves the
@@ -37,6 +38,8 @@ export type CreateSmartTaskPreviewResponse = {
   // drift into the phone's timezone when it differs from the Homey one (the
   // deadlineLabel is likewise server-formatted — they must agree).
   scheduledWindowLabel: string | null;
+  /** Planner's final-charge result, with any reserved times formatted in the Homey timezone. */
+  departureNotice?: DepartureNotice;
   estimate: DeferredObjectivePlanPreviewEstimate;
 } | {
   ok: false;

@@ -72,6 +72,7 @@ const heaterCandidate: CreateSmartTaskDevice = {
 const chargerCandidate: CreateSmartTaskDevice = {
   deviceId: 'ev', deviceName: 'Garage charger', kind: 'ev_soc', group: 'ev_charger', unitSymbol: '%',
   goalMin: 1, goalMax: 100, goalStep: 1, defaultGoal: 80, currentValue: null,
+  supportsDeparturePreheat: true,
   supportsLimitLowerPriority: true, offersQuickTargets: false, otherGoals: [],
 };
 

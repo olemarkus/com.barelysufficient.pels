@@ -43,6 +43,17 @@ describe('schedule local occurrences', () => {
       exemptFromBudget: 'false' } } })).toThrow();
   });
 
+  it.each([
+    { kind: 'ev_soc', departureMode: 'unknown' },
+    { kind: 'ev_soc', departureMode: null },
+    { kind: 'temperature', departureMode: 'latest' },
+    { kind: 'energy', departureMode: 'ordinary' },
+  ])('rejects a charging preference of $departureMode on a $kind schedule', ({ kind, departureMode }) => {
+    const task = { deviceId: 'car', kind, target: 80, readyByLocalTime: '07:00', departureMode };
+    expect(() => parseSchedule({ ...weekly(), action: { type: 'task', task } }))
+      .toThrow('Invalid Smart task charging preference');
+  });
+
   it('detects weekly and one-off collisions, while separate task devices can share a time', () => {
     const first = weekly('22:00');
     const second: Schedule = { ...first, id: 'other', repeat: { type: 'once', date: '2026-10-28' } };

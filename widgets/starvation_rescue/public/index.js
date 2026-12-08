@@ -1083,7 +1083,7 @@
     const span = max + pad - lo;
     return (price) => PLOT.bottom - (price - lo) / span * PLOT_HEIGHT;
   };
-  var hourLabel = (startsAtMs) => new Date(startsAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  var hourLabel = (startsAtMs) => new Date(startsAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   var buildStepPath = (periods, xScale, yScale) => {
     let path = "";
     let previousEnd = null;
@@ -1099,7 +1099,33 @@
     }
     return path.trim();
   };
-  var renderPreviewChart = (container, { priceSeries, scheduledHours }) => {
+  var appendBookedBands = (svg, bands, xScale, departureWindow) => {
+    const doc = svg.ownerDocument;
+    for (const run of bands) {
+      const x = xScale(run.fromMs);
+      svg.appendChild(createSvg(doc, "rect", {
+        class: "pchart__band",
+        x,
+        y: PLOT.top,
+        width: Math.max(0, xScale(run.toMs) - x),
+        height: PLOT_HEIGHT,
+        rx: 3
+      }));
+      if (!departureWindow) continue;
+      const fromMs = Math.max(run.fromMs, departureWindow.startsAtMs);
+      const toMs = Math.min(run.toMs, departureWindow.endsAtMs);
+      if (toMs <= fromMs) continue;
+      svg.appendChild(createSvg(doc, "rect", {
+        class: "pchart__departure",
+        x: xScale(fromMs),
+        y: PLOT.top,
+        width: xScale(toMs) - xScale(fromMs),
+        height: PLOT_HEIGHT,
+        rx: 3
+      }));
+    }
+  };
+  var renderPreviewChart = (container, { priceSeries, scheduledHours, departureWindow }) => {
     const doc = container.ownerDocument;
     clearChildren(container);
     const count = priceSeries.length;
@@ -1116,18 +1142,7 @@
       preserveAspectRatio: "none",
       role: "img"
     });
-    for (const run of bands) {
-      const x1 = xScale(run.fromMs);
-      const x2 = xScale(run.toMs);
-      svg.appendChild(createSvg(doc, "rect", {
-        class: "pchart__band",
-        x: x1,
-        y: PLOT.top,
-        width: Math.max(0, x2 - x1),
-        height: PLOT_HEIGHT,
-        rx: 3
-      }));
-    }
+    appendBookedBands(svg, bands, xScale, departureWindow);
     const stepPath = buildStepPath(priceSeries, xScale, yScale);
     if (stepPath) svg.appendChild(createSvg(doc, "path", { class: "pchart__line", d: stepPath }));
     for (const period of scheduledHours) {

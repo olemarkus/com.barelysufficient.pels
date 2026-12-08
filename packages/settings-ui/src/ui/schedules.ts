@@ -217,7 +217,9 @@ export const changeScheduleDraft = (patch: Partial<ScheduleDraft>): void => {
   if (!view.editor || view.busy) return;
   const nameSet = view.editor.nameSet || patch.name !== undefined;
   const timeSet = view.editor.timeSet || patch.at !== undefined;
-  const next = { ...view.editor.draft, ...patch };
+  const previous = view.editor.draft;
+  const next = { ...previous, ...patch };
+  if (next.deviceId !== previous.deviceId || next.taskKind !== previous.taskKind) next.departureMode = 'ordinary';
   // A name or time the owner has not set follows the action, device and mode.
   const schedules = view.read ? pendingSchedules(view.read) : [];
   const draft = withOverrideEnd({

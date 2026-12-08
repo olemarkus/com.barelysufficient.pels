@@ -520,6 +520,25 @@
       }))
     }
   };
+  var PREVIEW_FINAL_CHARGE_START_MS = PREVIEW_RESPONSE.deadlineAtMs - HOUR_MS / 2;
+  var PREVIEW_FINAL_CHARGE_RESPONSE = {
+    ...PREVIEW_RESPONSE,
+    scheduledWindowLabel: "02:00\u201304:00, 06:30\u201307:00",
+    departureNotice: { line: "Final low-current window reserved 06:30\u201307:00.", tone: "info" },
+    estimate: {
+      ...PREVIEW_RESPONSE.estimate,
+      departureTail: { kind: "scheduled", startsAtMs: PREVIEW_FINAL_CHARGE_START_MS, targetBeforePercent: 78 },
+      scheduledHours: [...PREVIEW_RESPONSE.estimate.scheduledHours, {
+        startsAtMs: PREVIEW_FINAL_CHARGE_START_MS,
+        endsAtMs: PREVIEW_RESPONSE.deadlineAtMs,
+        plannedKWh: 0.7
+      }],
+      projectedFinishAtMs: PREVIEW_RESPONSE.deadlineAtMs,
+      energyEstimateKWh: 4.7,
+      energyExpectedKWh: 4.3,
+      costEstimate: 4.95
+    }
+  };
   var PREVIEW_QUICK_TARGETS = {
     state: "ready",
     targets: [[65, "20:00", "19:30"], [70, "21:00", "20:20"], [75, "21:30", "21:10"], [80, "22:30", "22:00"]].map(([target, by, likely], index) => ({
@@ -533,7 +552,7 @@
   };
   var PREVIEW_CLIENT = {
     quickTargets: async () => PREVIEW_QUICK_TARGETS,
-    preview: async () => PREVIEW_RESPONSE,
+    preview: async (request) => request.departureMode === "preheat" ? PREVIEW_FINAL_CHARGE_RESPONSE : PREVIEW_RESPONSE,
     create: async () => ({ ok: true })
   };
   var createSmartTaskCreateClient = (getHomey, usePreviewData, reporter) => {
@@ -813,6 +832,22 @@
     ifYouSavePrefix: "If you save:",
     ifYouSaveRunsWord: "runs"
   };
+
+  // packages/shared-domain/src/smartTaskCopy/departureCopy.ts
+  var EV_DEPARTURE_MODE_LABEL = "When to charge";
+  var EV_DEPARTURE_MODE_OPTIONS = [
+    ["ordinary", "Cheapest times"],
+    ["latest", "Close to ready-by"],
+    ["preheat", "Final charge near ready-by"]
+  ];
+  var getEvDepartureModeHint = (mode, supportsPreheat) => {
+    if (mode === "latest") return "Uses later charging times when they can meet the goal.";
+    if (mode === "preheat") {
+      return supportsPreheat ? "Reserves a small final charge at low current. Turn on preheating in your car separately." : "This charger cannot schedule a final low-current charge right now.";
+    }
+    return null;
+  };
+  var DEPARTURE_PERIOD_LINE = "Final low-current charge";
 
   // packages/shared-domain/src/smartTaskDeadlineFormat.ts
   var HOUR_MS2 = 60 * 60 * 1e3;
@@ -1405,7 +1440,7 @@
     const span = max + pad - lo;
     return (price) => PLOT.bottom - (price - lo) / span * PLOT_HEIGHT;
   };
-  var hourLabel = (startsAtMs) => new Date(startsAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  var hourLabel = (startsAtMs) => new Date(startsAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   var buildStepPath = (periods, xScale, yScale) => {
     let path = "";
     let previousEnd = null;
@@ -1421,7 +1456,33 @@
     }
     return path.trim();
   };
-  var renderPreviewChart = (container, { priceSeries, scheduledHours }) => {
+  var appendBookedBands = (svg, bands, xScale, departureWindow) => {
+    const doc = svg.ownerDocument;
+    for (const run of bands) {
+      const x = xScale(run.fromMs);
+      svg.appendChild(createSvg(doc, "rect", {
+        class: "pchart__band",
+        x,
+        y: PLOT.top,
+        width: Math.max(0, xScale(run.toMs) - x),
+        height: PLOT_HEIGHT,
+        rx: 3
+      }));
+      if (!departureWindow) continue;
+      const fromMs = Math.max(run.fromMs, departureWindow.startsAtMs);
+      const toMs = Math.min(run.toMs, departureWindow.endsAtMs);
+      if (toMs <= fromMs) continue;
+      svg.appendChild(createSvg(doc, "rect", {
+        class: "pchart__departure",
+        x: xScale(fromMs),
+        y: PLOT.top,
+        width: xScale(toMs) - xScale(fromMs),
+        height: PLOT_HEIGHT,
+        rx: 3
+      }));
+    }
+  };
+  var renderPreviewChart = (container, { priceSeries, scheduledHours, departureWindow }) => {
     const doc = container.ownerDocument;
     clearChildren(container);
     const count = priceSeries.length;
@@ -1438,18 +1499,7 @@
       preserveAspectRatio: "none",
       role: "img"
     });
-    for (const run of bands) {
-      const x1 = xScale(run.fromMs);
-      const x2 = xScale(run.toMs);
-      svg.appendChild(createSvg(doc, "rect", {
-        class: "pchart__band",
-        x: x1,
-        y: PLOT.top,
-        width: Math.max(0, x2 - x1),
-        height: PLOT_HEIGHT,
-        rx: 3
-      }));
-    }
+    appendBookedBands(svg, bands, xScale, departureWindow);
     const stepPath = buildStepPath(priceSeries, xScale, yScale);
     if (stepPath) svg.appendChild(createSvg(doc, "path", { class: "pchart__line", d: stepPath }));
     for (const period of scheduledHours) {
@@ -1566,6 +1616,25 @@
     permReserveInput.checked = view.pauseLowerPriorityDevices;
     setVisible(extraPermsDisclosure, !permBudgetToggle.hidden || !permLimitToggle.hidden || !permReserveToggle.hidden);
   };
+  var renderDepartureField = (targets, { device, departureMode }) => {
+    const { departureField, departureLabel, departureSelect, departureHint } = targets;
+    const visible = device.kind === "ev_soc";
+    setVisible(departureField, visible);
+    if (!visible) return;
+    const supportsPreheat = device.supportsDeparturePreheat === true;
+    const options = EV_DEPARTURE_MODE_OPTIONS.filter(([mode]) => mode !== "preheat" || supportsPreheat);
+    departureLabel.textContent = EV_DEPARTURE_MODE_LABEL;
+    if (departureSelect.options.length !== options.length) {
+      departureSelect.replaceChildren(...options.map(([mode, label]) => {
+        const option = departureSelect.ownerDocument.createElement("option");
+        option.value = mode;
+        option.textContent = label;
+        return option;
+      }));
+    }
+    departureSelect.value = departureMode;
+    setLine(departureHint, getEvDepartureModeHint(departureMode, supportsPreheat));
+  };
   var renderCompose = (targets, view) => {
     const { device, goal, readyByLocalTime } = view;
     const { composeTitle, goalLabel, goalValueEl, goalContextEl, goalDecBtn, goalIncBtn } = targets;
@@ -1574,6 +1643,7 @@
     goalLabel.textContent = C.goalLabel;
     readyByLabel.textContent = C.readyByLabel;
     previewBtn.textContent = C.previewButton;
+    renderDepartureField(targets, view);
     renderExtraPermissions(targets, view);
     composeTitle.textContent = device.deviceName;
     goalValueEl.min = String(device.goalMin);
@@ -1668,27 +1738,40 @@
   };
   var hasScheduledHours = (response) => response.estimate.scheduledHours.length > 0;
   var canCreateFromPreview = (response) => response.ok && response.estimate.status !== "invalid" && (response.estimate.status !== "unavailable" || response.estimate.unavailableReason === "invalid_session");
-  var renderOkPreview = (targets, response) => {
-    const { previewChartPriceEl, previewChartScheduledEl } = targets;
-    const scheduled = hasScheduledHours(response);
+  var renderPreviewSchedule = (targets, response) => {
+    const { previewChartPriceEl, previewChartScheduledEl, previewChartDepartureEl } = targets;
+    const { departureTail: tail, priceSeries, scheduledHours } = response.estimate;
+    const departureWindow = tail?.kind === "scheduled" ? { startsAtMs: tail.startsAtMs, endsAtMs: response.deadlineAtMs } : void 0;
+    const charted = scheduledHours.length > 0 && priceSeries !== void 0 && renderPreviewChart(targets.previewChartEl, { priceSeries, scheduledHours, departureWindow });
+    setVisible(targets.previewChartEl, charted);
+    setVisible(targets.previewChartLegendEl, charted);
+    previewChartPriceEl.textContent = C.chartPrice;
+    previewChartScheduledEl.textContent = C.chartScheduled;
+    setLine(previewChartDepartureEl, charted && departureWindow ? DEPARTURE_PERIOD_LINE : null);
+    setLine(targets.previewWhenEl, response.scheduledWindowLabel ? `${C.scheduledLabel} ${response.scheduledWindowLabel}` : null);
+    return charted;
+  };
+  var renderPreviewDeparture = (targets, { departureNotice }, departureMode) => {
+    const { previewDepartureEl } = targets;
+    const departureLabel = EV_DEPARTURE_MODE_OPTIONS.find(([mode]) => mode === departureMode)?.[1];
+    setLine(
+      previewDepartureEl,
+      departureMode === "ordinary" ? null : departureNotice?.line ?? departureLabel ?? null
+    );
+    previewDepartureEl.dataset.tone = departureNotice?.tone ?? "info";
+  };
+  var renderOkPreview = (targets, response, departureMode) => {
     const estimated = response.estimate.status !== "unavailable";
-    const costLine = scheduled ? formatPreviewCostLine(response.estimate) : null;
+    const costLine = hasScheduledHours(response) ? formatPreviewCostLine(response.estimate) : null;
     const verdictLine = resolveSmartTaskPreviewStatusCopy(response.estimate);
     setLine(targets.previewFeasibilityEl, estimated ? verdictLine : null);
     setLine(targets.previewCostEl, costLine);
     setLine(
       targets.previewCostSubtextEl,
-      costLine !== null ? formatCheapestHoursSubtext(response.deadlineLabel) : null
+      costLine !== null && departureMode === "ordinary" ? formatCheapestHoursSubtext(response.deadlineLabel) : null
     );
-    const charted = scheduled && response.estimate.priceSeries !== void 0 && renderPreviewChart(targets.previewChartEl, {
-      priceSeries: response.estimate.priceSeries,
-      scheduledHours: response.estimate.scheduledHours
-    });
-    setVisible(targets.previewChartEl, charted);
-    setVisible(targets.previewChartLegendEl, charted);
-    previewChartPriceEl.textContent = C.chartPrice;
-    previewChartScheduledEl.textContent = C.chartScheduled;
-    setLine(targets.previewWhenEl, response.scheduledWindowLabel ? `${C.scheduledLabel} ${response.scheduledWindowLabel}` : null);
+    const charted = renderPreviewSchedule(targets, response);
+    renderPreviewDeparture(targets, response, departureMode);
     setLine(
       targets.previewEnergyEl,
       estimated && !charted ? formatPreviewEnergyLine(response.estimate, C.energyLabel) : null
@@ -1703,6 +1786,7 @@
     hide(targets.previewChartEl);
     hide(targets.previewChartLegendEl);
     hide(targets.previewWhenEl);
+    hide(targets.previewDepartureEl);
     hide(targets.previewEnergyEl);
     hide(targets.previewUnavailableEl);
     hide(targets.previewCaveatEl);
@@ -1728,7 +1812,7 @@
       createBtn.disabled = true;
       return;
     }
-    renderOkPreview(targets, response);
+    renderOkPreview(targets, response, view.departureMode);
     setLine(targets.previewErrorEl, error);
     createBtn.disabled = submitting || !canCreateFromPreview(response);
   };
@@ -1765,6 +1849,7 @@
     // than the box's deadline, so it opens at the default ready-by instead.
     goal: start?.target ?? device.defaultGoal,
     readyByLocalTime: CREATE_SMART_TASK_DEFAULT_READY_BY,
+    departureMode: "ordinary",
     // Extra permissions always start off — a fresh device choice never inherits a
     // prior task's opt-ins.
     exemptFromBudget: false,
@@ -1807,6 +1892,7 @@
         origin: view.origin,
         goal: view.goal,
         readyByLocalTime: view.readyByLocalTime,
+        departureMode: view.departureMode,
         // Keep the opt-in extra permissions when stepping back to edit the goal.
         exemptFromBudget: view.exemptFromBudget,
         limitLowerPriorityDevices: view.limitLowerPriorityDevices,
@@ -1820,6 +1906,7 @@
     kind: source.device.kind,
     target: source.goal,
     readyByLocalTime: source.readyByLocalTime,
+    ...source.device.kind === "ev_soc" && source.departureMode !== "ordinary" ? { departureMode: source.departureMode } : {},
     ...deadlineAtMs === void 0 ? {} : { deadlineAtMs },
     ...source.exemptFromBudget ? { exemptFromBudget: true } : {},
     ...source.limitLowerPriorityDevices ? { limitLowerPriorityDevices: true } : {},
@@ -1839,6 +1926,13 @@
       return { ...view, goal: Number.isFinite(value) ? value : null };
     }
     if (target === targets.readyByInput) return { ...view, readyByLocalTime: targets.readyByInput.value };
+    if (target === targets.departureSelect && view.device.kind === "ev_soc") {
+      const mode = targets.departureSelect.value;
+      if (mode === view.departureMode) return view;
+      if (mode === "ordinary" || mode === "latest" || mode === "preheat" && view.device.supportsDeparturePreheat) {
+        return { ...view, departureMode: mode };
+      }
+    }
     return view;
   };
   var quickLoadingView = (device) => ({ kind: "quick", device, quick: { kind: "loading" }, submitting: false, error: null });
@@ -2023,16 +2117,19 @@
           assertUnhandledClick(action);
       }
     };
+    const handleInput = (event) => {
+      if (view !== null) setView(editedInputView(view, event.target, targets));
+    };
+    targets.departureSelect.addEventListener("change", handleInput);
     return {
       open: (device) => enterView(flowStartView(device)),
       isOpen: () => view !== null,
       currentStep: () => view?.kind ?? null,
       handleClick,
-      handleInput: (event) => {
-        if (view !== null) setView(editedInputView(view, event.target, targets));
-      },
+      handleInput,
       destroy: () => {
         destroyed = true;
+        targets.departureSelect.removeEventListener("change", handleInput);
         if (flashTimer !== null) widgetWindow.clearTimeout(flashTimer);
         flashTimer = null;
       }
@@ -2056,6 +2153,9 @@
     goalCarLimitEl: "[data-goal-car-limit]",
     readyByLabel: "[data-ready-by-label]",
     readyByEchoEl: "[data-ready-by-echo]",
+    departureField: "[data-departure-field]",
+    departureLabel: "[data-departure-label]",
+    departureHint: "[data-departure-hint]",
     composeErrorEl: "[data-compose-error]",
     extraPermsDisclosure: "[data-extra-perms]",
     extraPermsTitle: "[data-extra-perms-title]",
@@ -2076,12 +2176,14 @@
     previewChartLegendEl: "[data-preview-chart-legend]",
     previewChartPriceEl: "[data-preview-chart-price]",
     previewChartScheduledEl: "[data-preview-chart-scheduled]",
+    previewChartDepartureEl: "[data-preview-chart-departure]",
     previewWarningHintEl: "[data-preview-warning-hint]",
     previewFeasibilityEl: "[data-preview-feasibility]",
     previewCostEl: "[data-preview-cost]",
     previewCostSubtextEl: "[data-preview-cost-subtext]",
     previewChartEl: "[data-preview-chart]",
     previewWhenEl: "[data-preview-when]",
+    previewDepartureEl: "[data-preview-departure]",
     previewEnergyEl: "[data-preview-energy]",
     previewCaveatEl: "[data-preview-caveat]",
     previewUnavailableEl: "[data-preview-unavailable]",
@@ -2111,13 +2213,14 @@
   var queryAll = (d, selectors) => Object.fromEntries(Object.entries(selectors).map(([key, selector]) => [key, d.querySelector(selector)]));
   var resolveFlowTargets = (d) => {
     const quickTargetTemplate = d.getElementById("quick-target-template");
+    const departureSelect = d.querySelector("[data-departure-select]");
     const elements = queryAll(d, FLOW_ELEMENTS);
     const buttons = queryAll(d, FLOW_BUTTONS);
     const inputs = queryAll(d, FLOW_INPUTS);
-    if (!(quickTargetTemplate instanceof HTMLTemplateElement) || Object.values(elements).some((el) => !(el instanceof HTMLElement)) || Object.values(buttons).some((el) => !(el instanceof HTMLButtonElement)) || Object.values(inputs).some((el) => !(el instanceof HTMLInputElement))) {
+    if (!(quickTargetTemplate instanceof HTMLTemplateElement) || !(departureSelect instanceof HTMLSelectElement) || Object.values(elements).some((el) => !(el instanceof HTMLElement)) || Object.values(buttons).some((el) => !(el instanceof HTMLButtonElement)) || Object.values(inputs).some((el) => !(el instanceof HTMLInputElement))) {
       return null;
     }
-    return { quickTargetTemplate, ...elements, ...buttons, ...inputs };
+    return { quickTargetTemplate, departureSelect, ...elements, ...buttons, ...inputs };
   };
 
   // widgets/device/src/public/previewPayloads.ts
@@ -2223,6 +2326,7 @@
     goalStep: 1,
     defaultGoal: 80,
     currentValue: null,
+    supportsDeparturePreheat: true,
     supportsLimitLowerPriority: true,
     offersQuickTargets: false,
     otherGoals: []

@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import type { ScheduleEntry } from '../../../../contracts/src/schedules.ts';
 import { resolveSmartTaskCandidateGoal } from '../../../../shared-domain/src/smartTaskCandidateGoal.ts';
 import { formatSmartTaskGoalRangeHint } from '../../../../shared-domain/src/smartTaskCopy/createEditCopy.ts';
+import { EV_DEPARTURE_MODE_OPTIONS } from '../../../../shared-domain/src/smartTaskCopy/departureCopy.ts';
 import {
   formatGrantedRescuePermissionsLine,
   SMART_TASK_EXTRA_PERMISSION_HINTS,
@@ -19,6 +20,7 @@ import {
 import type { SchedulesViewSnapshot } from '../schedulesTypes.ts';
 import { SegmentedControl } from './SegmentedControl.tsx';
 import { SmartTaskPermissionRow } from './DeadlinePlan.tsx';
+import { EvDepartureModeField } from './EvDepartureModeField.tsx';
 import { ArrowBackIcon, ExpandMoreIcon } from './icons.tsx';
 import {
   MdDecimalField,
@@ -92,7 +94,10 @@ const actionSummary = (entry: ScheduleEntry, snapshot: SchedulesViewSnapshot): s
   }
   const { task } = schedule.action;
   const unit = scheduleTaskUnit(task.kind);
-  return `${name} · ${task.target} ${unit} · Ready by ${task.readyByLocalTime}`;
+  const departureLabel = task.kind === 'ev_soc'
+    ? EV_DEPARTURE_MODE_OPTIONS.find(([mode]) => mode === (task.departureMode ?? 'ordinary'))?.[1]
+    : undefined;
+  return `${name} · ${task.target} ${unit} · Ready by ${task.readyByLocalTime}${departureLabel ? ` · ${departureLabel}` : ''}`;
 };
 
 const ScheduleRow = ({ entry, view }: { entry: ScheduleEntry; view: View }) => {
@@ -323,6 +328,9 @@ const TaskFields = ({ draft, view }: { draft: ScheduleDraft; view: View }) => {
           <input type="time" class="smart-task-edit__time-input" value={draft.readyBy} disabled={disabled}
             onInput={(event) => actions.onDraftChange({ readyBy: inputValue(event) })} />
         </label>
+        {draft.taskKind === 'ev_soc' && <EvDepartureModeField mode={draft.departureMode}
+          supportsPreheat={device?.supportsDeparturePreheat === true} disabled={disabled}
+          onChange={(departureMode) => actions.onDraftChange({ departureMode })} />}
         <p class="pels-card-supporting">The task is created at {draft.at}, ready by {draft.readyBy} {scheduleReadyByDay(draft.at, draft.readyBy)}. PELS chooses when the device runs.</p>
         <div class="smart-task-edit__permissions-block">
           <details class="smart-task-edit__permissions" {...(initiallyOpen ? { open: true } : {})}>

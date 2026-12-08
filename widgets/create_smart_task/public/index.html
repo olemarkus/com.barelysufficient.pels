@@ -65,6 +65,12 @@
           <input id="task-ready-by" class="time-input" type="time" required data-ready-by-input>
         </div>
         <p class="ready-by-echo" data-ready-by-echo hidden></p>
+        <div class="field" data-departure-field hidden>
+          <label class="field__label" data-departure-label for="task-departure-mode">When to charge</label>
+          <select id="task-departure-mode" class="departure-select" data-departure-select
+                  aria-describedby="task-departure-hint"></select>
+          <p id="task-departure-hint" class="goal-context" data-departure-hint hidden></p>
+        </div>
         <p class="compose-error" data-compose-error hidden></p>
         <!-- Optional, collapsed, OFF by default. Native <details> = an accessible
              keyboard-operable disclosure with no JS needed for the expand. -->
@@ -113,12 +119,14 @@
           <p class="preview-line preview-line--feasibility" data-preview-feasibility hidden></p>
           <p class="preview-line" data-preview-warning-hint hidden></p>
           <p class="preview-line preview-line--when" data-preview-when hidden></p>
+          <p class="preview-line" data-preview-departure hidden></p>
           <p class="preview-line preview-line--cost" data-preview-cost hidden></p>
           <p class="preview-line preview-line--cost-subtext" data-preview-cost-subtext hidden></p>
           <div class="preview-chart" data-preview-chart hidden></div>
           <div class="chart-legend" data-preview-chart-legend hidden>
             <span class="chart-legend__price" data-preview-chart-price></span>
             <span class="chart-legend__scheduled" data-preview-chart-scheduled></span>
+            <span class="chart-legend__departure" data-preview-chart-departure hidden></span>
           </div>
           <p class="preview-line preview-line--energy" data-preview-energy hidden></p>
           <p class="preview-line preview-line--unavailable" data-preview-unavailable hidden></p>

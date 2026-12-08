@@ -1,3 +1,4 @@
+import type { EvDepartureMode } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type {
   CreateSmartTaskDevice,
   CreateSmartTaskPreviewResponse,
@@ -32,6 +33,7 @@ export type FlowView =
     // A cleared input stays a draft; preview requires a valid numeric goal.
     goal: number | null;
     readyByLocalTime: string;
+    departureMode: EvDepartureMode;
     // Opt-in "Extra permissions", default off and carried through
     // compose → preview → create so the user's choice survives a re-render and
     // the preview/create reflect it. `limitLowerPriorityDevices` is only
@@ -46,6 +48,7 @@ export type FlowView =
     origin: ComposeOrigin;
     goal: number;
     readyByLocalTime: string;
+    departureMode: EvDepartureMode;
     exemptFromBudget: boolean;
     limitLowerPriorityDevices: boolean;
     pauseLowerPriorityDevices: boolean;
@@ -57,7 +60,7 @@ export type FlowView =
 
 // The flow's own markup: the four step sections and the quick-target template.
 // Each widget that hosts the flow carries the identical markup
-// (`test/unit/smartTaskCreateFlowMarkup.test.ts` holds them equal).
+// (`test/unit/smartTaskSharedMarkup.test.ts` holds them equal).
 export type FlowTargets = {
   // Quick targets
   quickView: HTMLElement;
@@ -86,6 +89,10 @@ export type FlowTargets = {
   readyByLabel: HTMLElement;
   readyByInput: HTMLInputElement;
   readyByEchoEl: HTMLElement;
+  departureField: HTMLElement;
+  departureLabel: HTMLElement;
+  departureSelect: HTMLSelectElement;
+  departureHint: HTMLElement;
   composeErrorEl: HTMLElement;
   // Extra permissions disclosure
   extraPermsDisclosure: HTMLElement;
@@ -113,12 +120,14 @@ export type FlowTargets = {
   previewChartLegendEl: HTMLElement;
   previewChartPriceEl: HTMLElement;
   previewChartScheduledEl: HTMLElement;
+  previewChartDepartureEl: HTMLElement;
   previewWarningHintEl: HTMLElement;
   previewFeasibilityEl: HTMLElement;
   previewCostEl: HTMLElement;
   previewCostSubtextEl: HTMLElement;
   previewChartEl: HTMLElement;
   previewWhenEl: HTMLElement;
+  previewDepartureEl: HTMLElement;
   previewEnergyEl: HTMLElement;
   previewCaveatEl: HTMLElement;
   previewUnavailableEl: HTMLElement;
@@ -146,6 +155,9 @@ const FLOW_ELEMENTS = {
   goalCarLimitEl: '[data-goal-car-limit]',
   readyByLabel: '[data-ready-by-label]',
   readyByEchoEl: '[data-ready-by-echo]',
+  departureField: '[data-departure-field]',
+  departureLabel: '[data-departure-label]',
+  departureHint: '[data-departure-hint]',
   composeErrorEl: '[data-compose-error]',
   extraPermsDisclosure: '[data-extra-perms]',
   extraPermsTitle: '[data-extra-perms-title]',
@@ -166,12 +178,14 @@ const FLOW_ELEMENTS = {
   previewChartLegendEl: '[data-preview-chart-legend]',
   previewChartPriceEl: '[data-preview-chart-price]',
   previewChartScheduledEl: '[data-preview-chart-scheduled]',
+  previewChartDepartureEl: '[data-preview-chart-departure]',
   previewWarningHintEl: '[data-preview-warning-hint]',
   previewFeasibilityEl: '[data-preview-feasibility]',
   previewCostEl: '[data-preview-cost]',
   previewCostSubtextEl: '[data-preview-cost-subtext]',
   previewChartEl: '[data-preview-chart]',
   previewWhenEl: '[data-preview-when]',
+  previewDepartureEl: '[data-preview-departure]',
   previewEnergyEl: '[data-preview-energy]',
   previewCaveatEl: '[data-preview-caveat]',
   previewUnavailableEl: '[data-preview-unavailable]',
@@ -208,16 +222,18 @@ const queryAll = (d: Document, selectors: Record<string, string>): Record<string
 /** The flow's elements in `d`, or null when any is missing from the markup. */
 export const resolveFlowTargets = (d: Document): FlowTargets | null => {
   const quickTargetTemplate = d.getElementById('quick-target-template');
+  const departureSelect = d.querySelector('[data-departure-select]');
   const elements = queryAll(d, FLOW_ELEMENTS);
   const buttons = queryAll(d, FLOW_BUTTONS);
   const inputs = queryAll(d, FLOW_INPUTS);
   if (
     !(quickTargetTemplate instanceof HTMLTemplateElement)
+    || !(departureSelect instanceof HTMLSelectElement)
     || Object.values(elements).some((el) => !(el instanceof HTMLElement))
     || Object.values(buttons).some((el) => !(el instanceof HTMLButtonElement))
     || Object.values(inputs).some((el) => !(el instanceof HTMLInputElement))
   ) {
     return null;
   }
-  return { quickTargetTemplate, ...elements, ...buttons, ...inputs } as FlowTargets;
+  return { quickTargetTemplate, departureSelect, ...elements, ...buttons, ...inputs } as FlowTargets;
 };

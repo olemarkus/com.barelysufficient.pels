@@ -4,7 +4,7 @@ import type {
   DeferredObjectiveRoster,
   DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { ObjectiveWriteOutcome } from './objectiveWrite';
+import type { DeparturePreferencePolicy, ObjectiveWriteOutcome } from './objectiveWrite';
 import { isUserObjective } from './objectiveStore';
 
 /** The task store and device-scoped write shared by Flow and scheduled commands. */
@@ -15,19 +15,24 @@ export type SmartTaskCommandPort = {
     deviceName: string | null,
     entry: DeferredObjectiveSettingsEntry,
     rescue?: 'preserve' | 'replace',
+    departure?: DeparturePreferencePolicy,
   ): ObjectiveWriteOutcome;
 };
 
 export type SmartTaskPermissionWriteOutcome = ObjectiveWriteOutcome
   | { persisted: false; reason: 'no_task' };
 
-/** A deadline command replaces the goal and keeps the task's standing permissions. */
+/**
+ * A deadline command replaces the goal and keeps the task's standing permissions.
+ * Scheduled tasks use the schedule's departure preference for each occurrence.
+ */
 export const setSmartTaskDeadline = (
   port: SmartTaskCommandPort,
   deviceId: string,
   deviceName: string | null,
   entry: DeferredObjectiveSettingsEntry,
-): ObjectiveWriteOutcome => port.upsertDeferredObjectiveForDevice(deviceId, deviceName, entry);
+  departure: DeparturePreferencePolicy = 'preserve',
+): ObjectiveWriteOutcome => port.upsertDeferredObjectiveForDevice(deviceId, deviceName, entry, 'preserve', departure);
 
 // This command owns one permission; the other permissions keep their standing modes.
 const withRescuePermission = (

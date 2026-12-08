@@ -10,10 +10,11 @@ export const createSmartTaskCommandPort = (
   ctx: AppContext, preparationWrites?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ): SmartTaskCommandPort => ({
   getDeferredObjectiveSettings: () => readAllObjectives(ctx.homey.settings),
-  upsertDeferredObjectiveForDevice: (deviceId, deviceName, entry, rescue) => upsertObjectiveForDevice(
-    buildDeferredObjectiveDeviceWriteDeps(ctx, ctx.getNow().getTime(), preparationWrites),
-    deviceId, deviceName, entry, rescue, 'preserve',
-  ),
+  upsertDeferredObjectiveForDevice: (deviceId, deviceName, entry, rescue, departure = 'preserve') =>
+    upsertObjectiveForDevice(
+      buildDeferredObjectiveDeviceWriteDeps(ctx, ctx.getNow().getTime(), preparationWrites),
+      deviceId, deviceName, entry, rescue, departure,
+    ),
 });
 
 export const createScheduledSmartTaskHost = (

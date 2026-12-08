@@ -268,14 +268,18 @@ describe('createDeferredObjective (app)', () => {
       expect.objectContaining({ deviceId: 'ev-1', kind: 'energy', offersQuickTargets: true }),
     ]));
 
-    const result = app.createDeferredObjective('ev-1', {
+    const candidate = {
       kind: 'ev_soc',
       enforcement: 'soft',
       targetPercent: 80,
       deadlineAtMs: Date.now() + 6 * 60 * 60 * 1000,
-    });
-    expect(result).toEqual({ ok: true });
-    expect(readStored().objectivesByDeviceId['ev-1']).toMatchObject({ enabled: true, kind: 'ev_soc' });
+    } as const;
+    for (const departureMode of ['latest', 'preheat'] as const) {
+      expect(app.createDeferredObjective('ev-1', { ...candidate, departureMode }, 'replace')).toEqual({ ok: true });
+      expect(readStored().objectivesByDeviceId['ev-1']).toMatchObject({ enabled: true, kind: 'ev_soc', departureMode });
+    }
+    expect(app.createDeferredObjective('ev-1', candidate, 'replace')).toEqual({ ok: true });
+    expect(readStored().objectivesByDeviceId['ev-1']).not.toHaveProperty('departureMode');
     await app.onUninit?.();
   });
 

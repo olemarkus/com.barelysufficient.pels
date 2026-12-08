@@ -75,6 +75,24 @@ const PREVIEW_RESPONSE: CreateSmartTaskPreviewResponse = {
   },
 };
 
+const PREVIEW_FINAL_CHARGE_START_MS = PREVIEW_RESPONSE.deadlineAtMs - HOUR_MS / 2;
+const PREVIEW_FINAL_CHARGE_RESPONSE: CreateSmartTaskPreviewResponse = {
+  ...PREVIEW_RESPONSE,
+  scheduledWindowLabel: '02:00–04:00, 06:30–07:00',
+  departureNotice: { line: 'Final low-current window reserved 06:30–07:00.', tone: 'info' },
+  estimate: {
+    ...PREVIEW_RESPONSE.estimate,
+    departureTail: { kind: 'scheduled', startsAtMs: PREVIEW_FINAL_CHARGE_START_MS, targetBeforePercent: 78 },
+    scheduledHours: [...PREVIEW_RESPONSE.estimate.scheduledHours, {
+      startsAtMs: PREVIEW_FINAL_CHARGE_START_MS, endsAtMs: PREVIEW_RESPONSE.deadlineAtMs, plannedKWh: 0.7,
+    }],
+    projectedFinishAtMs: PREVIEW_RESPONSE.deadlineAtMs,
+    energyEstimateKWh: 4.7,
+    energyExpectedKWh: 4.3,
+    costEstimate: 4.95,
+  },
+};
+
 // Demo quick targets for `?preview=1`, timed to the fictional evening above.
 const PREVIEW_QUICK_TARGETS: CreateSmartTaskQuickTargetsResponse = {
   state: 'ready',
@@ -91,7 +109,7 @@ const PREVIEW_QUICK_TARGETS: CreateSmartTaskQuickTargetsResponse = {
 
 const PREVIEW_CLIENT: SmartTaskCreateClient = {
   quickTargets: async () => PREVIEW_QUICK_TARGETS,
-  preview: async () => PREVIEW_RESPONSE,
+  preview: async (request) => request.departureMode === 'preheat' ? PREVIEW_FINAL_CHARGE_RESPONSE : PREVIEW_RESPONSE,
   create: async () => ({ ok: true }),
 };
 
