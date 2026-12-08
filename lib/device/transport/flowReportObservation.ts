@@ -3,6 +3,7 @@ import type { FlowReportedCapabilityEntry, FlowReportedCapabilityId } from './fl
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { mergeDeviceUpdateObservations, retainUnreadHomeyEnergyPower } from './observationMerge';
 import { formatBinaryState } from './managerRealtimeSupport';
+import { stateOfChargeLevelsDiffer } from './stateOfChargeLevel';
 
 /**
  * A Flow report changes the effective view of one device without acquiring a
@@ -81,7 +82,9 @@ function reportContributed(
     previous: TransportDeviceSnapshot,
     next: TransportDeviceSnapshot,
 ): boolean {
-    if (capabilityId === 'measure_battery' && next.stateOfCharge?.source.kind !== 'charger') return false;
+    if (capabilityId === 'measure_battery' && next.stateOfCharge?.source.kind !== 'charger') {
+        return stateOfChargeLevelsDiffer(previous.stateOfCharge?.level, next.stateOfCharge?.level);
+    }
     return next.flowBackedCapabilityIds?.includes(capabilityId) === true
         || previous.evChargingState !== next.evChargingState
         || previous.evChargingStateObservedAtMs !== next.evChargingStateObservedAtMs;
