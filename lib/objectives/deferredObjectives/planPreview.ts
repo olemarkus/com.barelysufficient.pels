@@ -218,14 +218,6 @@ const isThermalObservationGap = (diag: DeferredObjectiveDiagnostic): boolean => 
     || diag.reasonCode === 'objective_missing_charge_rate')
 );
 
-function unavailableDepartureTail(
-  candidate: DeferredObjectivePlanPreviewCandidate, diag: DeferredObjectiveDiagnostic,
-): Pick<DeferredObjectivePlanPreviewEstimate, 'departureTail'> {
-  return candidate.kind === 'ev_soc' && candidate.departureMode === 'preheat'
-    && diag.reasonCode === 'objective_missing_price_horizon'
-    ? { departureTail: { kind: 'fallback' } } : {};
-}
-
 const buildEstimateFromDiagnostic = (
   diag: DeferredObjectiveDiagnostic,
   snapshot: TaskEvaluationSnapshot,
@@ -247,10 +239,7 @@ const buildEstimateFromDiagnostic = (
   // tag it so the UI can say "PELS must observe this device first" instead of
   // falsely blaming prices.
   if (!diag.horizonPlan) {
-    return {
-      ...buildUnavailableDeferredObjectivePlanEstimate(resolvePreviewUnavailableReason(diag)), ...granted,
-      ...unavailableDepartureTail(candidate, diag),
-    };
+    return { ...buildUnavailableDeferredObjectivePlanEstimate(resolvePreviewUnavailableReason(diag)), ...granted };
   }
   // The hours the device is planned to run; a 0 kWh booking promises nothing to show.
   const scheduledHours: DeferredObjectivePlanPreviewInterval[] = hoursWithPlannedEnergy(
