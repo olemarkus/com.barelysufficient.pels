@@ -78,7 +78,7 @@ for (const market of ['NL', 'BE'] as const) {
     const question = page.locator('#setup-review-root');
     const solar = 'Use spare solar';
     const battery = 'Coordinate my home battery';
-    const quarterHour = 'Limit quarter-hour peaks';
+    const quarterHour = 'Limit power peaks';
     const heating = 'Heat in the cheapest hours';
     const prices = 'Schedule devices for cheaper electricity';
     await expect(question.locator('md-outlined-button')).toHaveText([
@@ -570,7 +570,19 @@ test('Flemish period advice changes only the period and respects dismissal', asy
   await expect(page.locator('#settings-capacity-monthly-peak')).toContainText('No completed quarter yet');
 });
 
-test('the quarter-hour setup goal shows the measured peak and retries a cap save independently', async ({ page }, testInfo) => {
+test('the power peaks goal outside Belgium keeps the hourly average without a 15-minute offer', async ({ page }) => {
+  await seed(page, 'NO', false, false, null, { setup_intent: 'quarter-hour' });
+  await page.goto('/?page=settings/devices&setup=devices');
+  await choosePump(page);
+  await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
+  const header = page.locator('#limits-panel .setup-journey');
+  await expect(header.getByRole('button', { name: /^Keep / })).toBeVisible();
+  await expect(header).not.toContainText('15-minute');
+  await expect(header.getByRole('button', { name: 'Use 15-minute average', exact: true })).toHaveCount(0);
+  expect(await stored(page, 'capacity_period_minutes')).not.toBe(15);
+});
+
+test('the power peaks goal in Belgium offers the 15-minute average, shows the measured peak and retries a cap save independently', async ({ page }, testInfo) => {
   await seed(page, 'BE', false, false, null, {
     setup_intent: 'quarter-hour', capacity_follow_month_peak: true,
     ui_current_month_quarter_peak_kw: 11.2, ui_current_month_quarter_peak_source: 'meter',
@@ -579,7 +591,7 @@ test('the quarter-hour setup goal shows the measured peak and retries a cap save
   await choosePump(page);
   await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
   const header = page.locator('#limits-panel .setup-journey');
-  await expect(header).toContainText('If your tariff charges for your highest 15-minute average');
+  await expect(header).toContainText('In Flanders? Use the 15-minute average for measured peaks.');
   await header.getByRole('button', { name: 'Use 15-minute average', exact: true }).click();
   await expect.poll(() => stored(page, 'capacity_period_minutes')).toBe(15);
   const peak = page.locator('#settings-capacity-monthly-peak');

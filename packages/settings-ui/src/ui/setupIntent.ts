@@ -7,12 +7,15 @@ export const SETUP_INTENT_CHANGED = 'pels:setup-intent-changed';
 const INTENTS = ['heating', 'prices', 'solar', 'battery', 'quarter-hour', 'general'] as const;
 export type SetupIntent = typeof INTENTS[number];
 
+// `quarter-hour` is the stored id of the peak goal. Its label names no period:
+// the averaging period is a Limits setting, and hourly and 15-minute tariffs
+// both lead here.
 export const SETUP_INTENT_LABELS: Record<SetupIntent, string> = {
   heating: 'Heat in the cheapest hours',
   prices: 'Schedule devices for cheaper electricity',
   solar: 'Use spare solar',
   battery: 'Coordinate my home battery',
-  'quarter-hour': 'Limit quarter-hour peaks',
+  'quarter-hour': 'Limit power peaks',
   general: 'Continue with general setup',
 };
 
