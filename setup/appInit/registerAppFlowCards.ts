@@ -75,6 +75,7 @@ export function registerAppFlowCards(
     ),
     refreshSnapshot: (options) => ctx.refreshTargetDevicesSnapshot(options),
     getHomeyDevicesForFlow: () => ctx.flowBacked.getHomeyDevicesForFlow(),
+    getHomeyDeviceForFlow: (deviceId) => ctx.flowBacked.getHomeyDeviceForFlow(deviceId),
     reportFlowBackedCapability: (deviceId, capabilityId, value) => (
       ctx.flowBacked.reportFlowBackedCapability(deviceId, capabilityId, value)
     ),

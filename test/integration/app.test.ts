@@ -3624,7 +3624,6 @@ describe('periodic snapshot refresh scheduling', () => {
       kind: 'noop',
       valueChanged: false,
       freshnessAdvanced: false,
-      refreshSnapshot: false,
     });
     expect(settingsSetSpy).not.toHaveBeenCalled();
     expect(app['flowReportedCapabilities']).toEqual({
@@ -3634,8 +3633,10 @@ describe('periodic snapshot refresh scheduling', () => {
     });
   });
 
-  it('requests snapshot refresh when flow-backed control state changes', async () => {
+  it('projects a changed flow-backed control state through transport', async () => {
     const app = createApp();
+    const reprojectFlowReport = vi.fn();
+    app.deviceManager = deviceTransportDouble({ getSnapshot: () => [], reprojectFlowReport });
     const reportedAt = Date.parse('2026-03-20T09:05:00Z');
     app['flowReportedCapabilities'] = {};
 
@@ -3645,12 +3646,14 @@ describe('periodic snapshot refresh scheduling', () => {
       kind: 'state_changed',
       valueChanged: true,
       freshnessAdvanced: true,
-      refreshSnapshot: true,
     });
+    expect(reprojectFlowReport).toHaveBeenCalledWith('dev-1', 'onoff', { value: true, source: 'flow', reportedAt });
   });
 
-  it('requests snapshot refresh when flow-backed EV state of charge changes', async () => {
+  it('projects a changed flow-backed EV state of charge through transport', async () => {
     const app = createApp();
+    const reprojectFlowReport = vi.fn();
+    app.deviceManager = deviceTransportDouble({ getSnapshot: () => [], reprojectFlowReport });
     const reportedAt = Date.parse('2026-03-20T09:05:00Z');
     app['flowReportedCapabilities'] = {
       'ev-1': {
@@ -3664,8 +3667,8 @@ describe('periodic snapshot refresh scheduling', () => {
       kind: 'state_changed',
       valueChanged: true,
       freshnessAdvanced: true,
-      refreshSnapshot: true,
     });
+    expect(reprojectFlowReport).toHaveBeenCalledWith('ev-1', 'measure_battery', { value: 63, source: 'flow', reportedAt });
   });
 
   it('stores EV state of charge under the charger id', async () => {
@@ -3699,7 +3702,6 @@ describe('periodic snapshot refresh scheduling', () => {
       kind: 'freshness_only',
       valueChanged: false,
       freshnessAdvanced: true,
-      refreshSnapshot: false,
     });
     expect(settingsSetSpy).toHaveBeenCalledWith(
       'flow_reported_device_capabilities',
@@ -3741,7 +3743,6 @@ describe('periodic snapshot refresh scheduling', () => {
       kind: 'freshness_only',
       valueChanged: false,
       freshnessAdvanced: true,
-      refreshSnapshot: false,
     });
     expect(snapshot[0].stateOfCharge).toEqual(expect.objectContaining({
       report: { percent: 32, observedAtMs: nextReportedAt },
@@ -3779,7 +3780,6 @@ describe('periodic snapshot refresh scheduling', () => {
       kind: 'freshness_only',
       valueChanged: false,
       freshnessAdvanced: true,
-      refreshSnapshot: false,
     });
     expect(snapshot[0].stateOfCharge).toEqual(expect.objectContaining({
       report: { percent: 32, observedAtMs: previousReportedAt },
@@ -3818,7 +3818,6 @@ describe('periodic snapshot refresh scheduling', () => {
       kind: 'freshness_only',
       valueChanged: false,
       freshnessAdvanced: true,
-      refreshSnapshot: false,
     });
     expect(settingsSetSpy).not.toHaveBeenCalled();
     expect(app['flowReportedCapabilities']).toEqual({
@@ -3941,7 +3940,6 @@ describe('periodic snapshot refresh scheduling', () => {
       kind: 'freshness_only',
       valueChanged: false,
       freshnessAdvanced: true,
-      refreshSnapshot: false,
     });
     expect(settingsSetSpy).not.toHaveBeenCalled();
     expect(app['flowReportedCapabilities']).toEqual({

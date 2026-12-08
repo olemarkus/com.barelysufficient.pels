@@ -108,11 +108,7 @@ async function handleEvSocCardRun(deps: FlowCardDeps, args: unknown): Promise<bo
   const { chargerDeviceId, percent } = parseEvSocCardArgs(args);
   const charger = await requireEvChargerSnapshot(deps, chargerDeviceId);
   const observedAtMs = Date.now();
-  const reportOutcome = deps.reportFlowBackedCapability(chargerDeviceId, 'measure_battery', percent);
-
-  if (reportOutcome.refreshSnapshot) {
-    await deps.refreshSnapshot({ emitFlowBackedRefresh: false });
-  }
+  deps.reportFlowBackedCapability(chargerDeviceId, 'measure_battery', percent);
 
   const updatedCharger = await getBestEffortEvChargerSnapshot(deps, chargerDeviceId);
   deps.getStructuredLogger('devices').info(buildEvSocLogPayload(charger, updatedCharger, percent, observedAtMs));

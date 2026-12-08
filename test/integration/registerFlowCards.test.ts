@@ -71,7 +71,6 @@ const stateChangedOutcome = (
   kind: 'state_changed',
   valueChanged: true,
   freshnessAdvanced: true,
-  refreshSnapshot: true,
   ...overrides,
 });
 
@@ -139,6 +138,7 @@ const buildDeps = (overrides: Partial<FlowCardDeps> = {}) => {
     normalizeTemperatureTarget: vi.fn((_deviceId: string, temperatureC: number) => temperatureC),
     refreshSnapshot: vi.fn().mockResolvedValue(undefined),
     getHomeyDevicesForFlow: vi.fn().mockResolvedValue([]),
+    getHomeyDeviceForFlow: vi.fn().mockResolvedValue(undefined),
     reportFlowBackedCapability: vi.fn(() => stateChangedOutcome()),
     reportSteppedLoadActualStep: vi.fn((): ReportSteppedLoadActualStepResult => 'changed'),
     setExpectedOverride: vi.fn(() => false),
@@ -967,7 +967,7 @@ describe('registerFlowCards', () => {
     })).resolves.toBe(true);
 
     expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('ev-1', 'measure_battery', 42);
-    expect(deps.refreshSnapshot).toHaveBeenCalledWith({ emitFlowBackedRefresh: false });
+    expect(deps.refreshSnapshot).not.toHaveBeenCalled();
     expect(structuredInfo).toHaveBeenCalledWith(expect.objectContaining({
       event: 'ev_soc_reported',
       chargerDeviceId: 'ev-1',
@@ -1008,7 +1008,7 @@ describe('registerFlowCards', () => {
     expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('ev-1', 'measure_battery', 42);
   });
 
-  it('records an EV charger battery report and refreshes the snapshot', async () => {
+  it('records an EV charger battery report without refreshing the snapshot', async () => {
     const { deps, actionListeners } = buildDeps({
       getSnapshot: vi.fn()
         .mockResolvedValueOnce([
@@ -1036,7 +1036,7 @@ describe('registerFlowCards', () => {
     })).resolves.toBe(true);
 
     expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('ev-1', 'measure_battery', 39);
-    expect(deps.refreshSnapshot).toHaveBeenCalled();
+    expect(deps.refreshSnapshot).not.toHaveBeenCalled();
   });
 
   it('rejects EV charger battery reports outside 0-100 or non-numeric input', async () => {
@@ -1875,11 +1875,10 @@ describe('registerFlowCards', () => {
         kind: 'noop',
         valueChanged: false,
         freshnessAdvanced: false,
-        refreshSnapshot: false,
       })),
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
+      getHomeyDeviceForFlow: vi.fn().mockResolvedValue(projectFlowInventoryDevice(
         { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Relay', class: 'socket', capabilities: ['onoff'] },
-      ].map(projectFlowInventoryDevice)),
+      )),
     });
 
     registerFlowCards(deps);
@@ -1889,8 +1888,9 @@ describe('registerFlowCards', () => {
       state: 'on',
     })).resolves.toBe(true);
 
-    expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
+    expect(deps.getHomeyDevicesForFlow).not.toHaveBeenCalled();
     expect(deps.refreshSnapshot).not.toHaveBeenCalled();
+    expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     expect(deps.structuredLog?.info).toHaveBeenCalledWith(expect.objectContaining({
       event: 'flow_backed_capability_report_native_overlap',
       sourceCardId: 'report_flow_backed_device_onoff',
@@ -1907,9 +1907,9 @@ describe('registerFlowCards', () => {
 
   it('parses EV car connection autocomplete values as boolean flow reports', async () => {
     const { deps, actionListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
+      getHomeyDeviceForFlow: vi.fn().mockResolvedValue(projectFlowInventoryDevice(
         { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Wallbox', class: 'evcharger', capabilities: ['evcharger_charging', 'alarm_generic.car_connected'] },
-      ].map(projectFlowInventoryDevice)),
+      )),
     });
 
     registerFlowCards(deps);
@@ -1919,6 +1919,8 @@ describe('registerFlowCards', () => {
       state: { id: 'connected', name: 'Connected' },
     })).resolves.toBe(true);
 
+    expect(deps.getHomeyDevicesForFlow).not.toHaveBeenCalled();
+    expect(deps.refreshSnapshot).not.toHaveBeenCalled();
     expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('dev-1', 'alarm_generic.car_connected', true);
     expect(deps.structuredLog?.info).toHaveBeenCalledWith(expect.objectContaining({
       event: 'flow_backed_capability_reported',
@@ -1933,9 +1935,9 @@ describe('registerFlowCards', () => {
 
   it('parses EV resumable autocomplete values as boolean flow reports', async () => {
     const { deps, actionListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
+      getHomeyDeviceForFlow: vi.fn().mockResolvedValue(projectFlowInventoryDevice(
         { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Wallbox', class: 'evcharger', capabilities: ['evcharger_charging'] },
-      ].map(projectFlowInventoryDevice)),
+      )),
     });
 
     registerFlowCards(deps);
@@ -1945,6 +1947,8 @@ describe('registerFlowCards', () => {
       state: { id: 'yes', name: 'Yes' },
     })).resolves.toBe(true);
 
+    expect(deps.getHomeyDevicesForFlow).not.toHaveBeenCalled();
+    expect(deps.refreshSnapshot).not.toHaveBeenCalled();
     expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('dev-1', 'pels_evcharger_resumable', true);
     expect(deps.structuredLog?.info).toHaveBeenCalledWith(expect.objectContaining({
       event: 'flow_backed_capability_reported',
@@ -2107,9 +2111,9 @@ describe('registerFlowCards', () => {
 
   it('rejects unsupported devices even if a crafted id is passed to a flow-backed action card', async () => {
     const { deps, actionListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
+      getHomeyDeviceForFlow: vi.fn().mockResolvedValue(projectFlowInventoryDevice(
         { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Thermostat', class: 'heater', capabilities: ['target_temperature', 'measure_temperature'] },
-      ].map(projectFlowInventoryDevice)),
+      )),
     });
 
     registerFlowCards(deps);

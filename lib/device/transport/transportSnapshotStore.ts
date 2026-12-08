@@ -43,7 +43,7 @@ export class TransportSnapshotStore {
   private readonly realtimeSwitchReads = new Map<string, number>();
   private latestRawDevices: HomeyDeviceLike[] = [];
   private latestRawDevicePositions = new Map<string, number>();
-  private homeyDeviceIds: ReadonlySet<string> | undefined;
+  private homeyDeviceIds: Set<string> | undefined;
   /** The tracked devices' native step channels, built from the raw devices above. */
   readonly nativeSteppedAdapters = new NativeSteppedLoadCommandAdapters();
 
@@ -177,9 +177,17 @@ export class TransportSnapshotStore {
     if (index !== undefined) this.latestRawDevices[index] = device;
   }
 
+  /** A scoped discovery succeeded for a device outside the last full read. */
+  rememberNewRawDevice(device: HomeyDeviceLike): void {
+    if (this.getLastAcceptedRawDevice(device.id)) return;
+    this.latestRawDevicePositions.set(device.id, this.latestRawDevices.length);
+    this.latestRawDevices.push(device);
+    this.homeyDeviceIds?.add(device.id);
+  }
+
   /**
    * Every device in Homey's last full device list, readable or not, and every
-   * view read from one: the inventory a device is truly gone from. Empty before
+   * view read from one, plus successful scoped discoveries. Empty before
    * the first full list.
    */
   getHomeyDeviceIds(): ReadonlySet<string> {

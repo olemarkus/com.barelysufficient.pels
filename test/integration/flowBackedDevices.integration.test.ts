@@ -1,6 +1,6 @@
 import { createApp, cleanupApps, getTransportSnapshotForTests } from '../utils/appTestUtils';
 import { mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
-import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
+import type { TargetDeviceSnapshot, EvObservedProbe, MeasuredPowerObservedProbe } from '../../packages/contracts/src/types';
 import { FLOW_REPORTED_DEVICE_CAPABILITIES } from '../../lib/utils/settingsKeys';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
@@ -76,7 +76,7 @@ const buildEvApiDevice = (overrides?: Partial<{
   settings: {},
 });
 
-function getSnapshot(): TargetDeviceSnapshot[] {
+function getSnapshot(): (TargetDeviceSnapshot & EvObservedProbe & MeasuredPowerObservedProbe)[] {
   // The TRANSPORT's snapshot: these specs assert admission AND the parse's own
   // `binaryCapabilityId`, which the plan-input view no longer carries (stage 6
   // of the snapshot decomposition). Admission is identical through either.
@@ -116,7 +116,7 @@ describe('Flow-backed device support', () => {
   });
 
   it('admits binary devices only after reported onoff when native power exists', async () => {
-    vi.spyOn(mockHomeyInstance.api, 'get').mockResolvedValue({
+    const get = vi.spyOn(mockHomeyInstance.api, 'get').mockResolvedValue({
       'binary-1': buildBinaryApiDevice({
         capabilities: ['measure_power'],
         measurePower: 1200,
@@ -128,7 +128,9 @@ describe('Flow-backed device support', () => {
 
     expect(getSnapshot().find((device) => device.id === 'binary-1')).toBeUndefined();
 
+    get.mockClear();
     await runAction('report_flow_backed_device_onoff', { device: 'binary-1', state: 'on' });
+    expect(get.mock.calls.filter(([path]) => String(path).startsWith('manager/devices/device'))).toEqual([]);
     const entry = getSnapshot().find((device) => device.id === 'binary-1');
     expect(entry).toEqual(expect.objectContaining({
       id: 'binary-1',
@@ -138,6 +140,44 @@ describe('Flow-backed device support', () => {
       binaryCapabilityId: 'onoff',
       canSetControl: true,
     }));
+  });
+
+  it('admits a newly discovered Flow target using one scoped Homey read', async () => {
+    const rawDevice = buildBinaryApiDevice({
+      capabilities: ['measure_power'], measurePower: 1200,
+    });
+    const get = vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path) => {
+      if (path === 'manager/devices/device/binary-1') return rawDevice;
+      return {};
+    });
+    const app = createApp();
+    await app.onInit();
+    get.mockClear();
+
+    await runAction('report_flow_backed_device_onoff', { device: 'binary-1', state: 'on' });
+
+    expect(get.mock.calls.filter(([path]) => String(path).startsWith('manager/devices/device')))
+      .toEqual([['manager/devices/device/binary-1']]);
+    expect(getSnapshot().find((device) => device.id === 'binary-1')).toEqual(expect.objectContaining({
+      flowBacked: true, binaryControl: { on: true }, measuredPowerKw: 1.2,
+    }));
+  });
+
+  it('treats a Flow-reported outside off as a capability observation', async () => {
+    vi.spyOn(mockHomeyInstance.api, 'get').mockResolvedValue({
+      'binary-1': buildBinaryApiDevice({ capabilities: ['measure_power'], measurePower: 1200 }),
+    });
+    mockHomeyInstance.settings.set('managed_devices', { 'binary-1': true });
+    mockHomeyInstance.settings.set('controllable_devices', { 'binary-1': true });
+    mockHomeyInstance.settings.set('respect_external_off_devices', { 'binary-1': true });
+    const app = createApp();
+    await app.onInit();
+    await runAction('report_flow_backed_device_onoff', { device: 'binary-1', state: 'on' });
+
+    await runAction('report_flow_backed_device_onoff', { device: 'binary-1', state: 'off' });
+
+    expect(mockHomeyInstance.settings.get('external_off_hold.binary-1')).toBe(true);
+    expect(app.observer.getObservedState('binary-1')).toEqual(expect.objectContaining({ binaryControl: { on: false } }));
   });
 
   it('ignores flow reports for capabilities already present natively', async () => {
@@ -318,7 +358,7 @@ describe('Flow-backed device support', () => {
   });
 
   it('updates stored flow-backed state over time while power remains native', async () => {
-    vi.spyOn(mockHomeyInstance.api, 'get').mockResolvedValue({
+    const get = vi.spyOn(mockHomeyInstance.api, 'get').mockResolvedValue({
       'binary-1': buildBinaryApiDevice({
         capabilities: ['measure_power'],
         measurePower: 1200,
@@ -338,7 +378,9 @@ describe('Flow-backed device support', () => {
       measuredPowerKw: 1.2,
     }));
 
+    get.mockClear();
     await runAction('report_flow_backed_device_onoff', { device: 'binary-1', state: 'off' });
+    expect(get.mock.calls.filter(([path]) => String(path).startsWith('manager/devices/device'))).toEqual([]);
 
     entry = getSnapshot().find((device) => device.id === 'binary-1');
     expect(entry).toEqual(expect.objectContaining({
@@ -370,6 +412,73 @@ describe('Flow-backed device support', () => {
       measuredPowerKw: 0.2,
     }));
     expect(getSnapshot().find((device) => device.id === 'binary-1')?.flowBacked).toBeUndefined();
+  });
+
+  it('publishes changed EV battery reports to the observer without a device read', async () => {
+    const native = buildEvApiDevice({
+      capabilities: ['evcharger_charging', 'evcharger_charging_state', 'measure_power'],
+      evchargerChargingState: 'plugged_in',
+    });
+    const get = vi.spyOn(mockHomeyInstance.api, 'get').mockResolvedValue({
+      'ev-1': {
+        ...native,
+        capabilitiesObj: {
+          ...native.capabilitiesObj,
+          measure_power: { id: 'measure_power', value: 0, lastUpdated: nowIso() },
+        },
+      },
+    });
+    mockHomeyInstance.settings.set('managed_devices', { 'ev-1': true });
+    const app = createApp();
+    await app.onInit();
+    await app.refreshTargetDevicesSnapshot();
+
+    const prior = getSnapshot().find((device) => device.id === 'ev-1');
+    expect(prior).toBeDefined();
+    get.mockClear();
+    await runAction('report_evcharger_battery_level', { device: 'ev-1', battery_percent: 42 });
+    await runAction('report_evcharger_battery_level', { device: 'ev-1', battery_percent: 43 });
+
+    expect(get.mock.calls.filter(([path]) => String(path).startsWith('manager/devices/device'))).toEqual([]);
+    expect(app.observer.getObservedStateOfCharge('ev-1')).toEqual(expect.objectContaining({
+      kind: 'observed',
+      value: { level: expect.objectContaining({ kind: 'known', percent: 43 }) },
+    }));
+    expect(getSnapshot().find((device) => device.id === 'ev-1')).toEqual(expect.objectContaining({
+      measuredPowerObservedAtMs: prior?.measuredPowerObservedAtMs,
+      evChargingStateObservedAtMs: prior?.evChargingStateObservedAtMs,
+    }));
+  });
+
+  it('does not replace a native EV battery reading with a Flow report', async () => {
+    const native = buildEvApiDevice({
+      capabilities: ['evcharger_charging', 'evcharger_charging_state', 'measure_power', 'measure_battery'],
+      evchargerChargingState: 'plugged_in',
+    });
+    const get = vi.spyOn(mockHomeyInstance.api, 'get').mockResolvedValue({
+      'ev-1': {
+        ...native,
+        capabilitiesObj: {
+          ...native.capabilitiesObj,
+          measure_power: { id: 'measure_power', value: 0, lastUpdated: nowIso() },
+          measure_battery: { id: 'measure_battery', value: 62, lastUpdated: nowIso() },
+        },
+      },
+    });
+    mockHomeyInstance.settings.set('managed_devices', { 'ev-1': true });
+    const app = createApp();
+    await app.onInit();
+    await app.refreshTargetDevicesSnapshot();
+    const prior = app.observer.getObservedStateOfCharge('ev-1');
+    expect(prior).toEqual(expect.objectContaining({
+      kind: 'observed',
+      value: { level: expect.objectContaining({ kind: 'known', percent: 62 }) },
+    }));
+    get.mockClear();
+    await runAction('report_evcharger_battery_level', { device: 'ev-1', battery_percent: 43 });
+
+    expect(get.mock.calls.filter(([path]) => String(path).startsWith('manager/devices/device'))).toEqual([]);
+    expect(app.observer.getObservedStateOfCharge('ev-1')).toEqual(prior);
   });
 
   it('does not admit EV charging reports without native power support', async () => {

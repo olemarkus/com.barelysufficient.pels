@@ -394,6 +394,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       getFlowReportedDeviceIds: vi.fn(() => []),
       reportFlowBackedCapability: vi.fn(() => defaultFlowBackedCapabilityReportOutcome),
       getHomeyDevicesForFlow: vi.fn(async () => []),
+      getHomeyDeviceForFlow: vi.fn(async () => undefined),
       emitFlowBackedRefreshRequests: vi.fn(async () => undefined),
       powerFigureChecks: partialDouble<FlowBackedDeviceState['powerFigureChecks']>({
         recordSoleSwitchOffFall: vi.fn(), read: vi.fn(() => undefined), readAll: vi.fn(() => []),
@@ -620,5 +621,4 @@ export function createInitializedAppContextMock(options: AppContextMockOptions =
     kind: 'state_changed',
     valueChanged: true,
     freshnessAdvanced: true,
-    refreshSnapshot: true,
   };

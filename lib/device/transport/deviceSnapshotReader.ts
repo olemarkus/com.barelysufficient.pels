@@ -4,7 +4,6 @@ import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import type { ChargingCurrentControl, ChargingCurrentParseRead } from '../chargingCurrentControl';
 import type { ChargingPhaseTransport } from '../chargingPhaseTransport';
 import type { HomeBatteryAppActions } from '../homeBatteryAppActions';
-import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
 import type { HomeyDeviceLike, Logger } from '../../utils/types';
 import type { LiveDevicePowerWatts } from '../managerEnergy';
 import type { RetainedPowerPersistence } from '../retainedPowerPersistence';
@@ -77,7 +76,7 @@ export class DeviceSnapshotReader {
     read: HomeyDeviceLike,
     now: number,
     livePowerWByDeviceId: LiveDevicePowerWatts,
-  ): TargetDeviceSnapshot | null {
+  ): TransportDeviceSnapshot | null {
     if (getDeviceAdapter(read).retainsPlugObservation(read)) {
       return this.retainBlockedDevice(read, 'runtime') ?? null;
     }
