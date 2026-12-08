@@ -23,7 +23,7 @@ describe('saved tariff calendar recommendations', () => {
     const recommendations = resolveCapacityTariffRecommendations(read, true, true);
     expect(recommendations).toEqual([expect.objectContaining({
       category: 'recommendation', title: notice?.title, body: notice?.body,
-      actionLabel: 'Review tariff', target: { kind: 'panel', panelId: 'limits' },
+      actionLabel: 'Review tariff', target: { kind: 'panel', panelId: 'electricity-prices' },
     })]);
     expect(groupSetupRecommendations(recommendations, {}).active.filter((entry) => !entry.waitsOnPage)).toHaveLength(1);
   });

@@ -296,6 +296,7 @@ describe('Power by the Hour price service', () => {
     homey: mockHomeyInstance as never,
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
     priceDataStore: createPriceDataStore(mockHomeyInstance.settings, priceCache),
+    readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
     getTimeZone: () => timeZone,
     usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),

@@ -1,15 +1,20 @@
 import {
-  CAPACITY_TARIFF_DRAFT_CHANGED, formatTariffContinueLabel, hasBlockingTariffDraft, prepareTariffDraftForContinue,
+  CAPACITY_TARIFF_DRAFT_CHANGED, hasBlockingTariffDraft, prepareTariffDraftForContinue,
 } from './capacityTariffControls.ts';
 import type { SettingsUiPhaseLoad } from '../../../contracts/src/settingsUi/power.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
+import {
+  markOptionalSetupVisit, optionalLimitsComeNext, optionalSwedishPricesComeNext,
+  peakHoursComeNext, setupContinueLabel,
+} from './setupOptionalVisits.ts';
 import { initOperatingModeSettings } from './operatingModeSettings.ts';
 import { isMainPriceOnly } from './operatingMode.ts';
 import { getChosenWholeHomeMeterName, WHOLE_HOME_METER_CHANGED } from './homeyEnergyMeter.ts';
 import { settingsCapacityLimitInput, settingsPowerSourceSelect } from './dom.ts';
 import { h, render } from 'preact';
-import { CHARGING_SETUP_UPDATED, FINISH_CHARGING_SETUP, VEHICLE_CHARGING_SETUP_HINT,
-  vehicleChargingConsentMissing } from './chargingSetupFacts.ts';
+import {
+  CHARGING_SETUP_UPDATED, FINISH_CHARGING_SETUP, VEHICLE_CHARGING_SETUP_HINT, vehicleChargingConsentMissing,
+} from './chargingSetupFacts.ts';
 import { dispatchOpenDeviceDetail } from './cardActivation.ts';
 import {
   hasOpenSmartTask, resolveHomeHasSolar, resolveSolarSurplusPending,
@@ -81,7 +86,6 @@ let setupPhaseLoad: SettingsUiPhaseLoad = { state: 'none' };
 let goalsShown = false;
 let prioritiesShown = false;
 // The optional home limits offers appear once per visit.
-let limitsShown = false;
 // Whether this visit came from the simulation banner with setup unfinished.
 // Only then is someone looking for the way out of simulation; guided setup
 // itself keeps to its steps. Never persisted.
@@ -114,10 +118,11 @@ const navigateStep = (step: SetupStep): void => {
 export const openSetupReview = (): void => {
   selectHomeScope(MAIN_HOME_ID);
   const path = readSetupReview();
-  const next = path && nextSetupStep(path);
+  const next = path ? nextSetupStep(path) : undefined;
   simulationExitOffered = Boolean(next);
-  if (next) navigateStep(next);
-  else if (peakHoursComesNext(path)) showTab('limits', 'hardCap');
+  if (optionalSwedishPricesComeNext(path, next)) showTab('electricity-prices', 'prices');
+  else if (next) navigateStep(next);
+  else if (peakHoursComeNext(path)) showTab('limits', 'hardCap');
   else showTab('setup-review', 'review');
 };
 
@@ -148,14 +153,6 @@ const goalsComeNext = (): boolean => {
   return choices.state === 'ready' && (choices.hasActions || choices.devices.some(({ battery }) => battery !== null));
 };
 
-const optionalLimitsComeNext = (path: SetupPath): boolean => {
-  if (peakHoursComesNext(path)) return true;
-  const step = currentStep();
-  return !limitsShown && path.offersMainFuse && (step === 'power' || step === 'devices');
-};
-
-const peakHoursComesNext = (path: SetupPath | null): boolean => !limitsShown && path?.offersPeakHours === true;
-
 const resolvePriorityFraming = () => resolveSetupPriorityFraming(readSetupLimitsInForce(), resolveHomeHasSolar());
 
 const prioritiesComeNext = (): boolean => {
@@ -172,7 +169,9 @@ const continueSetup = (): void => {
     prepareTariffDraftForContinue();
     if (currentStep() === 'priorities') prioritiesShown = true;
     const next = nextSetupStep(review);
-    if ((!next || next.id === 'prices') && optionalLimitsComeNext(review)) showTab('limits', 'hardCap');
+    const beforePrices = next?.id === 'prices' && !review.pricesBeforeLimits;
+    if (optionalSwedishPricesComeNext(review, next)) showTab('electricity-prices', 'prices');
+    else if ((!next || beforePrices) && optionalLimitsComeNext(review, currentStep())) showTab('limits', 'hardCap');
     else if (next) navigateStep(next);
     else if (goalsComeNext()) openSetupGoals();
     else if (prioritiesComeNext()) showTab('modes', 'priorities');
@@ -251,13 +250,10 @@ const readReviewDevices = (): SetupReviewDevice[] => {
 // Solar control on its way: the review and `Choose what PELS does` say so.
 const solarPending = (): boolean => !isMainPriceOnly() && resolveSolarSurplusPending();
 
-const solarPendingNote = (): string => resolveSolarSurplusPendingNote(usesFlowMeter());
-
-const resolveReviewSolarNote = (devices: readonly SetupReviewDevice[]): string | null => {
-  if (!solarPending()) return null;
-  return devices.some((device) => state.priceOptimizationSettings[device.id]?.surplusWilling)
-    ? null : solarPendingNote();
-};
+const resolveReviewSolarNote = (devices: readonly SetupReviewDevice[]): string | null => (
+  solarPending() && !devices.some((device) => state.priceOptimizationSettings[device.id]?.surplusWilling)
+    ? resolveSolarSurplusPendingNote(usesFlowMeter()) : null
+);
 
 const paintReview = (): void => {
   const root = document.getElementById('setup-review-root');
@@ -351,10 +347,8 @@ const setupFinished = (path: SetupPath | null): boolean => (
   path !== null && !nextSetupStep(path) && !path.simulating
 );
 
-const continueLabel = (path: SetupPath | null): string => formatTariffContinueLabel(
-  path !== null && !nextSetupStep(path) && !optionalLimitsComeNext(path)
-    && !goalsComeNext() && !prioritiesComeNext()
-    ? 'Review setup' : 'Continue',
+const continueLabel = (path: SetupPath | null): string => setupContinueLabel(
+  path, path ? nextSetupStep(path) : undefined, currentStep(), goalsComeNext() || prioritiesComeNext(),
 );
 
 const simulationExitStep = (path: SetupPath | null): string | null => {
@@ -457,7 +451,7 @@ const paintJourney = (): void => {
   const root = mountHeader(PANEL_BY_STEP[step]);
   if (!root) return;
   const path = readSetupReview();
-  if (step === 'hardCap' && path !== null) limitsShown = true;
+  markOptionalSetupVisit(step, path);
   root.hidden = false;
   root.parentElement!.dataset.setupJourneyPanel = step;
   render(h(SetupJourneyHeader, headerProps(step, path)), root);

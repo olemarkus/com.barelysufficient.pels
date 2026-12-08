@@ -1,7 +1,7 @@
 import type { SettingsUiCapacityScalarsRead } from '../../../contracts/src/settingsUi/power.ts';
 import { resolvePowerLimitSettings } from '../../../shared-domain/src/settings/powerLimits.ts';
 import { isCapacityPeriodMinutes } from '../../../shared-domain/src/settings/capacityPeriod.ts';
-import { resolveCapacityTariffSelection } from '../../../shared-domain/src/settings/capacityTariff.ts';
+import { resolveActiveCapacityTariffSelection } from '../../../shared-domain/src/settings/capacityTariff.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 
 /**
@@ -18,7 +18,7 @@ export const classifyCapacityScalarsRead = (value: unknown): SettingsUiCapacityS
     limitKw, marginKw, periodMinutes, dryRun, capacityEnabled, gridImportLimitKw, followMonthPeak,
   } = value.scalars;
   const capacityTariff = value.scalars.capacityTariff === undefined
-    ? { kind: 'none' } as const : resolveCapacityTariffSelection(value.scalars.capacityTariff);
+    ? undefined : resolveActiveCapacityTariffSelection(value.scalars.capacityTariff);
   const controls = resolvePowerLimitSettings(capacityEnabled, gridImportLimitKw !== null, gridImportLimitKw);
   if (
     typeof limitKw !== 'number' || !Number.isFinite(limitKw)
@@ -31,7 +31,7 @@ export const classifyCapacityScalarsRead = (value: unknown): SettingsUiCapacityS
     state: 'resolved',
     scalars: {
       limitKw, marginKw, periodMinutes, dryRun, followMonthPeak, ...controls,
-      ...(capacityTariff.kind === 'peakHours' && { capacityTariff }),
+      ...(capacityTariff && { capacityTariff }),
     },
   };
 };

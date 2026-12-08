@@ -90,8 +90,10 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     deviceControlSettings: deviceControlSettingsFixture(),
     capacitySettingsStore: {
       mainFuse: () => ({ kind: 'off' }), tariffStatus: () => ({ kind: 'none' }),
-      readTariffOptions: async () => ({ kind: 'unavailable', reason: 'market' }),
     } as unknown as PelsHost['capacitySettingsStore'],
+    gridTariffOwner: {
+      readOptions: async () => ({ kind: 'unavailable', reason: 'directory' }),
+    } as unknown as PelsHost['gridTariffOwner'],
     getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
     getPriceSourcePayloadsForUi: () => NO_PRICE_SOURCE_PAYLOADS,
     getPvForecastSourceUiStatus: () => ({ kind: 'unknown' }),

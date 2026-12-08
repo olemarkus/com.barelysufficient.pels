@@ -12,7 +12,6 @@ import {
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES,
-  CAPACITY_TARIFF,
   POWER_SOURCE,
 } from '../../shared-domain/src/settings/settingsKeys.ts';
 import { loadCapacitySettings, saveCapacityPeriodSettings, saveSimulationModeSettings } from '../src/ui/capacity.ts';
@@ -130,15 +129,16 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
   });
 
   it.each([15, 60] as const)('rejects a stale period action (%i) after a tariff is saved', async (period) => {
-    setup(true, true, {
+    const runtimeScalars: CapacityScalarSettings = {
       capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
       periodMinutes: 60, dryRun: true, followMonthPeak: false,
-    });
+    };
+    setup(true, true, runtimeScalars);
     publishSetupMarket({ state: 'resolved', country: 'BE' });
     await loadCapacitySettings();
     expect(isBelgianHomeOnHourlyPeriod()).toBe(true);
     // Another view saves a tariff before this view receives the settings event.
-    homey.__settingsStore[CAPACITY_TARIFF] = {
+    runtimeScalars.capacityTariff = {
       kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3,
     };
     await expect(saveCapacityPeriodSettings(period)).rejects.toThrow('Peak-hours tariffs use hourly averages.');

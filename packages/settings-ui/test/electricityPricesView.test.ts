@@ -1188,9 +1188,10 @@ describe('ElectricityPricesView, Homey Energy without prices', () => {
 
 describe('ElectricityPricesView, source order by hub location', () => {
   it.each([
-    [{ state: 'resolved', country: 'NL' }, ['homey', 'powerhour', 'flow', 'norway']],
-    [{ state: 'resolved', country: 'NO' }, ['norway', 'homey', 'powerhour', 'flow']],
-    [{ state: 'unavailable' }, ['homey', 'powerhour', 'flow', 'norway']],
+    [{ state: 'resolved', country: 'NL' }, ['homey', 'powerhour', 'flow', 'norway', 'sweden']],
+    [{ state: 'resolved', country: 'NO' }, ['norway', 'homey', 'powerhour', 'flow', 'sweden']],
+    [{ state: 'resolved', country: 'SE' }, ['sweden', 'homey', 'powerhour', 'flow', 'norway']],
+    [{ state: 'unavailable' }, ['homey', 'powerhour', 'flow', 'norway', 'sweden']],
   ] as const)('orders options for %j without changing the selected source', (market, expected) => {
     const mount = document.createElement('div');
     document.body.appendChild(mount);

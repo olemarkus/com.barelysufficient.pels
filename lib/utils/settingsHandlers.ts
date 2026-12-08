@@ -46,6 +46,9 @@ import {
   EXPORT_PRICE_SOURCE,
   EXPORT_SPOT_FACTOR,
   NORWAY_PRICE_MODEL,
+  SWEDEN_TARIFF,
+  SWEDEN_PRICE_AREA,
+  SWEDEN_PROVIDER_SURCHARGE,
   HOMES_CONFIG,
   isHomeScopableBaseKey,
   MAIN_HOME_ID,
@@ -87,6 +90,7 @@ export type PriceServiceLike = {
 export type SettingsHandlerDeps = {
   homey: HomeyRuntime;
   loadCapacitySettings: () => void;
+  syncGridTariffSelection: () => void;
   /**
    * Every Main-home settings write, by key, before the write dedupe and the
    * key's handler: the capacity owner opens a fresh retry window for a carried
@@ -538,6 +542,7 @@ function buildPriceSettingsHandlers(deps: SettingsHandlerDeps): SettingsHandlerM
       }
     },
     [PRICE_SCHEME]: async () => {
+      deps.syncGridTariffSelection();
       // A new source has nothing mirrored yet — on Homey Energy that means the
       // owner's price formula and, if they price export from Homey, its feed-in
       // terms. Rebuilding alone would leave the home unpriced until the next
@@ -545,6 +550,17 @@ function buildPriceSettingsHandlers(deps: SettingsHandlerDeps): SettingsHandlerM
       await deps.priceService.refreshSpotPrices(true);
       await refreshPriceDerivedState(deps);
     },
+    [SWEDEN_TARIFF]: async () => {
+      deps.syncGridTariffSelection();
+      await refreshPriceDerivedState(deps);
+    },
+    [SWEDEN_PRICE_AREA]: async () => {
+      // Discard the previous area's prices before waiting for its replacement.
+      await refreshPriceDerivedState(deps);
+      await deps.priceService.refreshSpotPrices(true);
+      await refreshPriceDerivedState(deps);
+    },
+    [SWEDEN_PROVIDER_SURCHARGE]: async () => refreshPriceDerivedState(deps),
     [POWERHOUR_DEVICE_ID]: async () => {
       // A different device is a different bidding zone, so the stored days are
       // another home's prices until the source has read the new one. Fetch

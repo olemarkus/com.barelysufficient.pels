@@ -58,6 +58,16 @@ describe('classifyCountyLookup', () => {
 });
 
 describe('classifyHomeyEnergyZone', () => {
+  it('uses Sweden areas from either Homey source and reports conflicts', () => {
+    const userConfigured = { zoneName: 'SE-SE3', zoneCountryKey: 'SE' };
+    const autoConfigured = { zoneName: 'SE4', zoneCountryKey: 'SE' };
+    expect(classifyHomeyEnergyZone({ userConfigured }, 'SE')).toEqual({ kind: 'from_homey_energy', area: 'SE3' });
+    expect(classifyHomeyEnergyZone({ userConfigured, autoConfigured }, 'SE')).toEqual({
+      kind: 'conflict', homeyEnergyArea: 'SE3', locationArea: 'SE4',
+    });
+    expect(classifyHomeyEnergyZone({ userConfigured }, 'NO')).toEqual({ kind: 'none' });
+  });
+
   it('preserves both Norwegian zones when the configured and location-derived zones disagree', () => {
     expect(classifyHomeyEnergyZone({
       userConfigured: { zoneName: 'NO-NO3', zoneCountryKey: 'NO' },

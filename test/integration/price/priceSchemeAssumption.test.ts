@@ -20,6 +20,7 @@ const createCoordinator = (readHubMarket: () => Promise<SettingsUiHubMarketRead>
     homey: mockHomeyInstance as never,
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
     priceDataStore: createPriceDataStore(mockHomeyInstance.settings, createInMemoryPriceCache()),
+    readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
     getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
     usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),

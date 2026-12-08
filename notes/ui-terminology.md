@@ -3437,3 +3437,14 @@ handles temperature?** names the device and lists the actual consequences. **Can
 selection unchanged; **Save choice** saves it. Selecting **Return to mode target**
 or **Keep until the next change** skips the confirmation. A toast alone is
 insufficient for approving a control change.
+
+### Swedish electricity prices and peak hours
+
+Under Electricity prices, use **Sweden (spot + grid tariff)**, **Grid company**,
+**Tariff**, **Price area** and **Supplier markup** (SEK/kWh including VAT).
+The tariff's energy charges include its published energy tax. Uncovered periods
+have no combined price and lead to a recommendation to review Electricity prices.
+Under Limits & safety, offer **Lower target in peak hours** when the selected
+Swedish tariff has peak hours. **Target** applies outside them and **Peak hours target**
+applies during them. Show the derived hours, effective target and coverage, and
+explain that the lower target applies if the calendar runs out.

@@ -18,12 +18,13 @@ export type PvForecastSourceSetting = 'auto' | 'homey_energy' | 'learned';
  * side can invent its own reading of the same bytes.
  *
  * - `norway` — Norwegian spot plus the whole cost stack PELS itemises itself.
+ * - `sweden` — Swedish spot plus the selected grid tariff and supplier markup.
  * - `flow` — hourly totals the owner feeds in through a Flow action.
  * - `homey` — Homey Energy's day-ahead prices, through the owner's formula.
  * - `powerhour` — the prices the Power by the Hour app already holds, read
  *   directly from it over Homey's app-to-app API.
  */
-export type PriceSchemeSetting = 'norway' | 'flow' | 'homey' | 'powerhour';
+export type PriceSchemeSetting = 'norway' | 'sweden' | 'flow' | 'homey' | 'powerhour';
 
 /**
  * The provenance the runtime selector reports: `activeSource` is what actually
@@ -175,11 +176,29 @@ export type NorwayPriceSetup = {
   readonly priceArea: PriceSettingChoice<string>;
 };
 
+export type SwedenPriceArea = 'SE1' | 'SE2' | 'SE3' | 'SE4';
+
+export type SwedenTariffSelection = { companyOrgNo: string; tariffName?: string };
+
+export type SwedenPriceStatus = {
+  kind: 'area_missing' | 'tariff_missing' | 'tariff_loading' | 'tariff_removed'
+    | 'tariff_uncovered' | 'spot_unavailable' | 'settings_unavailable' | 'ready';
+  coverageEndsAtMs?: number;
+};
+
+export type SwedenPriceSetup = {
+  priceArea: SwedenPriceArea | null;
+  tariff: SwedenTariffSelection | null;
+  providerSurcharge: number | null;
+  status: SwedenPriceStatus;
+};
+
 /** Which prices PELS is running on, and which of them the owner actually chose. */
 export type PriceSetup = {
   readonly unavailableReason?: 'monthly_usage_required';
   readonly source: ResolvedPriceScheme;
   readonly norway: NorwayPriceSetup;
+  readonly sweden?: SwedenPriceSetup;
 };
 
 export type PriceSetupRead =
@@ -218,6 +237,7 @@ export type NorwayPriceSetupSuggestion = {
  * installed, enabled and running; `none`: no answer to go on).
  */
 export type PriceSetupSuggestion = NorwayPriceSetupSuggestion & {
+  readonly swedenPriceArea?: NorwayPriceSetupSuggestion['priceArea'];
   readonly powerhour:
     | { readonly kind: 'has_price_device' }
     | { readonly kind: 'no_price_device' }

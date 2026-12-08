@@ -40,7 +40,7 @@ const powerRead = async ({ homey, query }: DevicesReadContext): Promise<Settings
   }
   const host = readPelsHost(homey);
   const capacityTariffCatalogue = host
-    ? await host.capacitySettingsStore.readTariffOptions(options.kind === 'company' ? options.companyOrgNo : undefined)
+    ? await host.gridTariffOwner.readOptions(options.kind === 'company' ? options.companyOrgNo : undefined)
     : { kind: 'unavailable', reason: 'market' } as const;
   return { ...getSettingsUiPowerPayload({ homey, query }), capacityTariffCatalogue };
 };

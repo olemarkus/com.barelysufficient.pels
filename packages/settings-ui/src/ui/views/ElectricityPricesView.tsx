@@ -33,6 +33,10 @@ import {
   MdSwitch,
 } from './materialWebJSX.tsx';
 import { InverterCurtailmentSettings, type InverterCurtailmentSettingsProps } from './InverterCurtailmentSettings.tsx';
+import { SOURCE_NAMES, orderedPriceSources } from '../priceSourcePresentation.ts';
+import { SwedenPriceSection } from './SwedenPriceSection.tsx';
+import type { SwedenPriceSectionProps } from '../swedenPriceSettings.ts';
+import { hasNativeSpot } from '../../../../shared-domain/src/settings/exportPriceSchemeChange.ts';
 import { AppBar } from './AppBar.tsx';
 import { ExpandMoreIcon } from './icons.tsx';
 import {
@@ -121,6 +125,7 @@ export type ElectricityPricesViewProps = {
   /** Remount local disclosure state when the owner opens this page again. */
   priceSetupVisit?: number;
   market: SettingsUiHubMarketRead;
+  sweden?: SwedenPriceSectionProps;
   config: PriceConfigState;
   handlers: ElectricityPricesHandlers;
   gridCompanyOptions: GridCompanyOption[];
@@ -490,6 +495,7 @@ const schemeNote = (scheme: PriceScheme, hasGridCompany: boolean): string | null
       + 'source for; feed today and tomorrow prices via PELS flow actions. If they '
       + 'come from Power by the Hour, pick that source instead. It needs no Flow.';
   }
+  if (scheme === 'sweden') return 'Uses Swedish spot prices, your grid tariff and your supplier’s markup.';
   if (scheme === 'homey') {
     return 'Uses the prices Homey Energy shows, including any fees you added there.';
   }
@@ -794,14 +800,6 @@ const NorwaySection = (props: ElectricityPricesViewProps) => {
   </>;
 };
 
-// The source as the Keep button names it, and as the hint above it does.
-const SOURCE_NAMES: Record<PriceScheme, { short: string; inSentence: string }> = {
-  norway: { short: 'Norway', inSentence: 'the Norway source' },
-  flow: { short: 'Flow', inSentence: 'Flow' },
-  homey: { short: 'Homey Energy', inSentence: 'Homey Energy' },
-  powerhour: { short: 'Power by the Hour', inSentence: 'Power by the Hour' },
-};
-
 type AssumptionReason = Extract<PriceSourceAssumption, { kind: 'assumed' }>['reason'];
 
 // Without the hub's location PELS stays on the source every home had before
@@ -923,19 +921,6 @@ const resolveSourceStatusLines = (props: ElectricityPricesViewProps): SourceStat
   };
 };
 
-const PRICE_SOURCE_OPTIONS = [
-  { value: 'homey', label: 'Homey Energy (dynamic prices)' },
-  { value: 'powerhour', label: 'Power by the Hour (app)' },
-  { value: 'flow', label: 'Flow (prices from a Flow card)' },
-  { value: 'norway', label: 'Norway (spot + grid tariff)' },
-] as const;
-
-const orderedPriceSources = (market: SettingsUiHubMarketRead) => (
-  market.state === 'resolved' && market.country === 'NO'
-    ? [PRICE_SOURCE_OPTIONS[3], ...PRICE_SOURCE_OPTIONS.slice(0, 3)]
-    : PRICE_SOURCE_OPTIONS
-);
-
 const SourceForm = (props: ElectricityPricesViewProps) => {
   const { config, handlers } = props;
   const note = schemeNote(config.priceScheme, config.organizationNumber !== '');
@@ -960,7 +945,11 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
           id="price-source-select"
           aria-label="Price source"
           value={config.priceScheme}
-          onChange={(e) => handlers.onSchemeChange(normalizePriceSchemeSelection(readValue(e)))}
+          onChange={(event) => {
+            const next = normalizePriceSchemeSelection(readValue(event));
+            if (config.priceScheme === 'sweden') (event.currentTarget as HTMLInputElement).value = config.priceScheme;
+            handlers.onSchemeChange(next);
+          }}
         >
           {orderedPriceSources(props.market).map((source) => (
             <MdSelectOption key={source.value} value={source.value} displayText={source.label} typeaheadText={source.label}>
@@ -997,6 +986,7 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
       )}
 
       {isNorway && <NorwaySection key={props.priceSetupVisit} {...props} />}
+      {config.priceScheme === 'sweden' && props.sweden && <SwedenPriceSection {...props.sweden} />}
 
       {!isFlow && (
         <div class="form__actions">
@@ -1121,7 +1111,7 @@ const ExportPriceForm = ({ config, handlers, inverterControl }: ElectricityPrice
   // write) yields NO export price at all (lib/price/exportPrice.ts) — never
   // mask it as a working 0: surface the real value, keep the field editable,
   // and tell the user the repair (set it to 0 — an explicit user write).
-  const hasSpotPrice = priceScheme === 'norway';
+  const hasSpotPrice = hasNativeSpot(priceScheme);
   const staleSpotShare = !hasSpotPrice && exportSpotFactor !== 0;
   const shareEditable = hasSpotPrice || staleSpotShare;
   // A choice exists only on a price source that publishes a feed-in price of
@@ -1326,6 +1316,7 @@ const minDiffUnitProps = (config: PriceConfigState): { 'suffix-text'?: string } 
     && config.priceSetup.setup.source.scheme === config.priceScheme;
   let unit = '';
   if (config.priceScheme === 'norway') unit = 'øre/kWh';
+  if (config.priceScheme === 'sweden') unit = 'SEK/kWh';
   else if (summary.state === 'ready' && describesShownSource) unit = resolvePriceWidgetAxisUnit(summary.priceUnit);
   return unit === '' ? {} : { 'suffix-text': unit };
 };

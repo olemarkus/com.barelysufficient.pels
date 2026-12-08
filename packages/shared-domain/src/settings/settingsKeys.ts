@@ -127,6 +127,9 @@ export const DAILY_BUDGET_PRICE_FLEX_SHARE = 'daily_budget_price_flex_share';
 export const DAILY_BUDGET_RESET = 'daily_budget_reset';
 export const DEBUG_LOGGING_TOPICS = 'debug_logging_topics';
 export const PRICE_SCHEME = 'price_scheme';
+export const SWEDEN_PRICE_AREA = 'sweden_price_area';
+export const SWEDEN_TARIFF = 'sweden_tariff';
+export const SWEDEN_PROVIDER_SURCHARGE = 'sweden_provider_surcharge';
 // Which PV-generation forecast feeds planning: 'auto' (prefer Homey Energy's
 // solar forecast when it has useful data, else the learned model) |
 // 'homey_energy' | 'learned'. Absence/junk reads as 'auto'

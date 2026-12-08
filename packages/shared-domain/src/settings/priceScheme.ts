@@ -31,7 +31,7 @@ import type { PriceSchemeSetting } from '../../../contracts/src/settingsUi/price
 /**
  * Read policy: RECOGNISE OR DEFAULT.
  *
- * A flat union with nothing to sanitize partially — a value is one of the four
+ * A flat union with nothing to sanitize partially — a value is recognised
  * or it is not. A recognised value is the owner's choice.
  *
  * Absence is not a choice, and which source is in force then is not this
@@ -46,7 +46,7 @@ import type { PriceSchemeSetting } from '../../../contracts/src/settingsUi/price
  * and it is deliberately not this function.
  */
 export const isPriceSchemeSetting = (value: unknown): value is PriceSchemeSetting => (
-  value === 'norway' || value === 'flow' || value === 'homey' || value === 'powerhour'
+  value === 'norway' || value === 'sweden' || value === 'flow' || value === 'homey' || value === 'powerhour'
 );
 
 export const readPriceSchemeSetting = (value: unknown): PriceSchemeSetting => (

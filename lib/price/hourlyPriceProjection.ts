@@ -3,6 +3,7 @@ import type { CombinedHourlyPrice } from './priceTypes';
 import type { FlowPricePeriod } from '../../packages/shared-domain/src/price/flowPriceUtils';
 
 const HOUR_MINUTES = 60;
+type HourCoverage = 'partial' | 'complete';
 
 /**
  * One hour-long period per local hour the series covers.
@@ -13,7 +14,8 @@ const HOUR_MINUTES = 60;
  * it. For four equal quarters that is their plain mean, which is exactly what an
  * hourly zone would have published for the same hour. The weighting carries the
  * honest answer when an hour is unevenly covered, and an hour with no periods at
- * all is absent rather than guessed.
+ * all is absent. Callers that need a price for every minute can require complete
+ * hours so an unknown native period does not turn into a known hourly cost.
  *
  * Bucketing is by the period's start instant, so a DST day's repeated or missing
  * clock hour lands on the right bucket rather than colliding on the clock hour.
@@ -28,6 +30,7 @@ const HOUR_MINUTES = 60;
 export const toHourlyPeriods = (
   periods: FlowPricePeriod[],
   timeZone: string,
+  coverage: HourCoverage = 'partial',
 ): FlowPricePeriod[] => {
   const buckets = new Map<number, {
     weighted: number;
@@ -52,7 +55,7 @@ export const toHourlyPeriods = (
   }
 
   return [...buckets.entries()]
-    .filter(([, bucket]) => bucket.minutes > 0)
+    .filter(([, bucket]) => coverage === 'complete' ? bucket.minutes === HOUR_MINUTES : bucket.minutes > 0)
     .sort(([left], [right]) => left - right)
     .map(([hourStartMs, bucket]) => ({
       startsAt: new Date(hourStartMs).toISOString(),
@@ -83,8 +86,9 @@ export const toHourlyPeriods = (
 export const toHourlyPrices = (
   periods: FlowPricePeriod[],
   timeZone: string,
+  coverage: HourCoverage = 'partial',
 ): CombinedHourlyPrice[] => (
-  toHourlyPeriods(periods, timeZone).map(({ startsAt, totalPrice, exportPrice }) => ({
+  toHourlyPeriods(periods, timeZone, coverage).map(({ startsAt, totalPrice, exportPrice }) => ({
     startsAt,
     totalPrice,
     ...(typeof exportPrice === 'number' ? { exportPrice } : {}),

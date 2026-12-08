@@ -4,14 +4,10 @@ import {
   POWERHOUR_PRICES_TODAY, POWERHOUR_PRICES_TOMORROW, PRICE_THRESHOLD_PERCENT, PRICE_MIN_DIFF_ORE,
 } from '../utils/settingsKeys';
 import type {
-  PriceLevelSummaryRead, ResolvedPriceScheme, SettingsUiTaskPricePeriod,
+  PriceLevelSummaryRead, ResolvedPriceScheme, SettingsUiTaskPricePeriod, SwedenPriceSetup,
 } from '../../packages/contracts/src/settingsUi/prices';
 import type { SettingsUiHubMarketRead } from '../../packages/contracts/src/settingsUi/webApp';
-import {
-  addDays,
-  getSpotPriceCacheDecision,
-  getSpotPriceDates,
-} from './priceServiceUtils';
+import { refreshNorwaySpotPrices } from './priceServiceUtils';
 import { DEFAULT_PERIOD_MINUTES } from '../../packages/shared-domain/src/price/flowPriceUtils';
 import { dropClearedGridCompanyTariff } from './gridTariffUtils';
 import { refreshGridTariff } from './gridTariffRefresh';
@@ -55,7 +51,11 @@ import {
 } from './pricePlanningSeries';
 import { buildPriceTimeline } from './priceTimeline';
 import { summarizePriceLevels } from './priceLevelSummary';
-import { fetchSpotPricesForDate } from './spotPriceFetch';
+import {
+  keepsSwedenCombinedPrices, projectSwedenPriceHours, SwedenPriceSource, SWEDEN_PRICE_UNIT,
+  swedenCombinedIdentityMatches, swedenCombinedProvenance,
+} from './priceServiceSweden';
+import type { ReadSwedishGridCharges } from './swedenGridCharges';
 import {
   resolveCurrentPricePeriodLevel,
   resolvePriceLevelChangesWithin,
@@ -101,10 +101,18 @@ export default class PriceService {
     private readonly homeyWebApiGet: HomeyWebApiGet,
   ) {
     this.priceSchemeResolver = new PriceSchemeResolver(homey.settings, priceDataStore);
-    this.planningSeries = new ReusedPlanningSeries(homey.settings, priceDataStore, getPowerTracker, getTimeZone);
+    this.swedenPrices = new SwedenPriceSource(homey.settings, priceDataStore);
+    this.planningSeries = new ReusedPlanningSeries(
+      homey.settings, priceDataStore, getPowerTracker, getTimeZone, (now) => this.swedenPrices.readPlanningInputs(now),
+    );
   }
 
   private readonly priceSchemeResolver: PriceSchemeResolver;
+  private readonly swedenPrices: SwedenPriceSource;
+
+  connectSwedishGridCharges(read: ReadSwedishGridCharges): void { this.swedenPrices.connectGridCharges(read); }
+  awaitsSwedenNextDayPrices(): boolean { return this.swedenPrices.awaitsNextDay(); }
+  getSwedenPriceSetup(): SwedenPriceSetup { return this.swedenPrices.resolve().setup; }
 
   private onCombinedPricesUpdated?: (result: 'changed' | 'unchanged') => void;
   setOnCombinedPricesUpdated(listener: NonNullable<PriceService['onCombinedPricesUpdated']>): void {
@@ -163,6 +171,7 @@ export default class PriceService {
   getPriceUnitLabel(): string {
     const scheme = this.getPriceScheme();
     if (scheme === 'norway') return 'øre/kWh';
+    if (scheme === 'sweden') return SWEDEN_PRICE_UNIT;
     if (scheme === 'homey') return this.currencyLabel(this.priceDataStore.readHomeyPricesCurrency());
     if (scheme === 'powerhour') return this.currencyLabel(this.priceDataStore.readPowerhourCurrency());
     return 'price units';
@@ -173,40 +182,11 @@ export default class PriceService {
     return currency ?? 'price units';
   }
 
-  private shouldUseSpotPriceCache(params: {
-    forceRefresh: boolean;
-    cachedArea: unknown;
-    priceArea: string;
-    today: Date;
-    dates: { todayStr: string; tomorrowStr: string };
-  }): boolean {
-    const { forceRefresh, cachedArea, priceArea, today, dates } = params;
-    if (forceRefresh) return false;
-    const existingPrices = this.priceDataStore.readSpotPrices() as Array<{ startsAt?: string }> | null;
-    const cacheDecision = getSpotPriceCacheDecision({
-      cachedArea,
-      priceArea,
-      existingPrices,
-      dates,
-      now: today,
-    });
-    if (cacheDecision.areaChanged) {
-      emitPriceDebug({ event: 'spot_price_area_changed', fromArea: cachedArea, toArea: priceArea });
-    }
-    if (cacheDecision.useCache) {
-      emitPriceDebug({ event: 'spot_price_cache_used', entryCount: existingPrices?.length ?? 0 });
-      this.updateCombinedPrices();
-      return true;
-    }
-    if (cacheDecision.shouldFetchTomorrow) {
-      emitPriceDebug({ event: 'spot_price_refresh_for_tomorrow' });
-    }
-    return false;
-  }
   async refreshSpotPrices(
     forceRefresh = false, authority: PowerhourAuthority = () => 'initial', read?: PowerhourRead,
   ): Promise<PowerhourRetry> {
     const scheme = this.getPriceScheme();
+    this.retireInactiveSwedenPrices(scheme);
     if (scheme === 'flow') {
       emitPriceDebug({ event: 'spot_price_refresh_skipped', reason: 'flow_scheme_active' });
       return 'none';
@@ -218,43 +198,33 @@ export default class PriceService {
     if (scheme === 'powerhour') {
       return this.refreshPowerhourPrices(authority, read);
     }
-    const priceArea = this.norwaySchemeSettings.priceArea;
-    const cachedArea = this.priceDataStore.readSpotPriceArea();
-    const today = new Date();
-    const dates = getSpotPriceDates(today);
-
-    if (this.shouldUseSpotPriceCache({
-      forceRefresh,
-      cachedArea,
-      priceArea,
-      today,
-      dates,
-    })) {
+    if (scheme === 'sweden') {
+      await this.refreshSwedenSpotPrices(forceRefresh, authority);
       return 'none';
     }
-
-    const todayPrices = await fetchSpotPricesForDate({
-      date: today,
-      priceArea,
-      errorLog: this.sinks.errorLog,
-    });
-    const tomorrowPrices = await fetchSpotPricesForDate({
-      date: addDays(today, 1),
-      priceArea,
-      errorLog: this.sinks.errorLog,
-    });
-    const allPrices = [...todayPrices, ...tomorrowPrices];
-    if (allPrices.length === 0) {
-      this.sinks.structuredLog.info({ event: 'spot_prices_no_data' });
-      return 'none';
-    }
-    if (this.norwaySchemeSettings.priceArea !== priceArea) return 'none';
-    this.priceDataStore.writeSpotPrices(allPrices);
-    this.priceDataStore.writeSpotPriceArea(priceArea);
-    this.sinks.structuredLog.info({ event: 'spot_prices_stored', priceCount: allPrices.length, priceArea });
-    this.updateCombinedPrices();
+    if (await refreshNorwaySpotPrices(forceRefresh, () => this.norwaySchemeSettings.priceArea,
+      this.priceDataStore, this.sinks)) this.updateCombinedPrices();
     return 'none';
   }
+  /** Withdraw Swedish prices before refreshing any replacement source. */
+  retireInactiveSwedenPrices(scheme = this.getPriceScheme()): void {
+    if (scheme !== 'sweden' && !keepsSwedenCombinedPrices(null, this.priceDataStore.readCombinedRaw())) {
+      this.updateCombinedPrices('invalidate');
+    }
+  }
+
+  private async refreshSwedenSpotPrices(forceRefresh: boolean, authority: PowerhourAuthority): Promise<void> {
+    const sweden = this.swedenPrices.resolve();
+    // Retire a different source or selection before the network can block.
+    const previous = this.priceDataStore.readCombinedRaw();
+    if (!swedenCombinedIdentityMatches(sweden, previous) || sweden.setup.status.kind === 'tariff_removed') {
+      this.updateCombinedPrices('invalidate');
+    }
+    if (sweden.setup.priceArea === null) return;
+    const canAccept = () => authority() !== 'overtaken' && this.getPriceScheme() === 'sweden';
+    if (await this.swedenPrices.refresh(forceRefresh, canAccept)) this.updateCombinedPrices();
+  }
+
   async refreshGridTariffData(forceRefresh = false): Promise<void> {
     if (this.getPriceScheme() !== 'norway') {
       emitPriceDebug({ event: 'grid_tariff_refresh_skipped', reason: 'non_norway_scheme' });
@@ -287,15 +257,9 @@ export default class PriceService {
   updateCombinedPrices(previousPrices: 'retain' | 'invalidate' = 'retain'): void {
     const now = new Date();
     const timeZone = this.getTimeZone();
-    const payload = buildCombinedPricePayload({
-      combined: this.getCombinedHourlyPrices(),
-      priceScheme: this.getPriceScheme(),
-      priceUnit: this.getPriceUnitLabel(),
-      thresholdPercent: this.getNumberSetting(PRICE_THRESHOLD_PERCENT, 25),
-      minDiffOre: this.getNumberSetting(PRICE_MIN_DIFF_ORE, 0),
-      now,
-      timeZone,
-    });
+    const scheme = this.getPriceScheme();
+    const sweden = scheme === 'sweden' ? this.swedenPrices.resolve(now) : null;
+    const payload = this.buildCombinedPricesPayload(scheme, sweden, now, timeZone);
     const existingPayload = this.priceDataStore.readCombinedRaw();
     // Data safety: never replace still-valid prices with an empty rebuild. A
     // missing/transiently-unreadable/invalid raw flow slot makes the rebuild
@@ -306,8 +270,9 @@ export default class PriceService {
     // price formula is unknown or unevaluable HAS no prices, and keeping the
     // cache would leave every persisted consumer spending against prices built
     // from a formula that no longer applies.
-    const homeyPrices = this.getPriceScheme() === 'homey' ? this.resolveHomeyPricePeriods() : null;
-    const retainCache = previousPrices === 'retain' && !this.needsMonthlyUsage();
+    const homeyPrices = scheme === 'homey' ? this.resolveHomeyPricePeriods() : null;
+    const retainCache = previousPrices === 'retain' && !this.needsMonthlyUsage()
+      && keepsSwedenCombinedPrices(sweden, existingPayload);
     if (retainCache && keepsPersistedPrices(homeyPrices, this.sinks, () => (
       combinedRebuildLostActionableEntries(existingPayload, payload, now, timeZone)
     ))) {
@@ -330,6 +295,23 @@ export default class PriceService {
     this.onCombinedPricesUpdated?.('changed');
   }
 
+  private buildCombinedPricesPayload(
+    scheme: PriceScheme, sweden: ReturnType<SwedenPriceSource['resolve']> | null, now: Date, timeZone: string,
+  ) {
+    return {
+      ...buildCombinedPricePayload({
+        combined: sweden ? this.getSwedenHourlyPrices(sweden.periods) : this.getCombinedHourlyPrices(),
+        priceScheme: scheme,
+        priceUnit: this.getPriceUnitLabel(),
+        thresholdPercent: this.getNumberSetting(PRICE_THRESHOLD_PERCENT, 25),
+        minDiffOre: this.getNumberSetting(PRICE_MIN_DIFF_ORE, 0),
+        now,
+        timeZone,
+      }),
+      ...swedenCombinedProvenance(sweden),
+    };
+  }
+
   /**
    * Rebuilt on every call, deliberately. Memoizing this is DECIDED AGAINST as
    * specified: an invalidation-based cache is unsafe while `price_area`,
@@ -344,11 +326,18 @@ export default class PriceService {
    * leaving it is about two builds (~50 ms) per rebuild.
    */
   getCombinedHourlyPrices(): CombinedHourlyPrice[] {
+    if (this.getPriceScheme() === 'sweden') return this.getSwedenHourlyPrices(this.swedenPrices.resolve().periods);
     // Export (feed-in) pricing is kept separate from the import scheme and applied
     // scheme-independently to the import series — see `applyExportPrices`. The
     // planning price (budgetPrice) is then derived on top from the injected forecast
     // surplus — see `applyBudgetPrices` (no-op for non-prosumers).
     return this.withExportAndPlanningPrices(this.buildImportHourlyPrices());
+  }
+
+  private getSwedenHourlyPrices(periods: CombinedPricePeriod[]): CombinedHourlyPrice[] {
+    return projectSwedenPriceHours(
+      periods, this.resolveExportConfig(), this.meteredBudgetPriceInputs(), this.getTimeZone(),
+    );
   }
 
   /**
@@ -464,6 +453,7 @@ export default class PriceService {
       return this.getPricePeriodsFromPayloads(FLOW_PRICES_TODAY, FLOW_PRICES_TOMORROW, 'Flow prices');
     }
     if (scheme === 'homey') return this.resolveHomeyPricePeriods().periods;
+    if (scheme === 'sweden') return this.swedenPrices.resolve().periods;
     if (scheme === 'powerhour') {
       return resolvePowerhourSeries(
         this.getPricePeriodsFromPayloads(POWERHOUR_PRICES_TODAY, POWERHOUR_PRICES_TOMORROW, 'Power by the Hour prices'),

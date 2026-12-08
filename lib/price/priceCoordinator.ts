@@ -56,16 +56,9 @@ import type {
 import type {
   PriceOptimizationConfigMapRead, PriceOptimizationSetupRead,
 } from '../../packages/contracts/src/priceOptimizationSettings';
-import type { PriceDataStore } from './priceDataStore';
+import { readPriceSourcePayloads, type PriceDataStore } from './priceDataStore';
+import type { ReadSwedishGridCharges } from './swedenGridCharges';
 import { createCombinedPricesReader, type CombinedPricesReader } from './combinedPricesReader';
-import {
-  FLOW_PRICES_TODAY,
-  FLOW_PRICES_TOMORROW,
-  HOMEY_PRICES_TODAY,
-  HOMEY_PRICES_TOMORROW,
-  POWERHOUR_PRICES_TODAY,
-  POWERHOUR_PRICES_TOMORROW,
-} from '../utils/settingsKeys';
 import { startRuntimeSpan } from '../utils/runtimeTrace';
 import { getNextLocalDayStartUtcMs } from '../../packages/shared-domain/src/utils/dateUtils';
 import { normalizeError } from '../utils/errorUtils';
@@ -91,6 +84,7 @@ export type PriceCoordinatorDeps = {
   homey: { settings: SettingsPort; api: ApiPort };
   priceOptimizationSettingsStore: PriceOptimizationSettingsStore;
   priceDataStore: PriceDataStore;
+  readSwedishGridCharges: ReadSwedishGridCharges;
   getTimeZone: () => string;
   /** The Main home's live power tracker, for the Norgespris usage estimates. */
   getPowerTracker: () => PowerTrackerReadout;
@@ -114,22 +108,6 @@ export type PriceCoordinatorDeps = {
   onPricePeriod?: () => void;
   flow?: Pick<FlowPort, 'getTriggerCard'>;
 };
-
-/**
- * The payload-fed sources' stored day payloads and currencies, for the settings
- * UI. They live in the userdata price cache, so the UI reaches them through the
- * app rather than through a settings key.
- */
-const readPriceSourcePayloads = (store: PriceDataStore): SettingsUiPriceSourcePayloads => ({
-  flowToday: store.readFlowPayload(FLOW_PRICES_TODAY),
-  flowTomorrow: store.readFlowPayload(FLOW_PRICES_TOMORROW),
-  homeyCurrency: store.readHomeyPricesCurrency(),
-  homeyToday: store.readFlowPayload(HOMEY_PRICES_TODAY),
-  homeyTomorrow: store.readFlowPayload(HOMEY_PRICES_TOMORROW),
-  powerhourCurrency: store.readPowerhourCurrency(),
-  powerhourToday: store.readFlowPayload(POWERHOUR_PRICES_TODAY),
-  powerhourTomorrow: store.readFlowPayload(POWERHOUR_PRICES_TOMORROW),
-});
 
 export class PriceCoordinator {
   private lastGoodHourPriceLevel: PriceLevel = PriceLevel.UNKNOWN;
@@ -180,6 +158,7 @@ export class PriceCoordinator {
       () => tariffPowerTracker(deps.usesHouseholdMeter(), deps.getPowerTracker()),
       deps.homeyWebApiGet,
     );
+    this.priceService.connectSwedishGridCharges(deps.readSwedishGridCharges);
     if (deps.flow) {
       this.priceLevelFlow = new PriceLevelFlowPublisher(
         deps.flow, (nowMs) => this.priceService.getPriceLevelSchedule(nowMs), deps.onPricePeriod,
@@ -215,6 +194,9 @@ export class PriceCoordinator {
 
   readPriceSetup(): PriceSetupRead {
     const read = readPriceSetup(this.deps.homey.settings, this.priceService.getResolvedPriceScheme());
+    if (read.state === 'resolved' && read.setup.source.scheme === 'sweden') {
+      return { state: 'resolved', setup: { ...read.setup, sweden: this.priceService.getSwedenPriceSetup() } };
+    }
     if (read.state === 'resolved' && this.priceService.needsMonthlyUsage()) {
       return { state: 'resolved', setup: { ...read.setup, unavailableReason: 'monthly_usage_required' } };
     }
@@ -237,13 +219,15 @@ export class PriceCoordinator {
     const read = this.readPriceSetup();
     if (read.state !== 'resolved') return { ...NO_NORWAY_PRICE_SETUP_SUGGESTION, powerhour: NO_POWERHOUR };
     const { scheme } = read.setup.source;
-    const [norway, powerhour] = await Promise.all([
+    const [norway, powerhour, swedenPriceArea] = await Promise.all([
       scheme === 'norway'
         ? this.norwayPriceSetupSuggester.suggest(read.setup.norway)
         : NO_NORWAY_PRICE_SETUP_SUGGESTION,
       scheme === 'homey' ? this.probePowerhourPriceDevice() : NO_POWERHOUR,
+      scheme === 'sweden' && read.setup.sweden?.priceArea === null
+        ? this.norwayPriceSetupSuggester.suggestSwedenArea() : undefined,
     ]);
-    return { ...norway, powerhour };
+    return { ...norway, powerhour, ...(swedenPriceArea === undefined ? {} : { swedenPriceArea }) };
   }
 
   // A local app-to-app read: Power by the Hour answers from the Homey itself.
@@ -313,7 +297,7 @@ export class PriceCoordinator {
       clearInterval(this.nextDayRetryInterval);
     }
     this.nextDayRetryInterval = setInterval(() => {
-      if (!this.awaitsHomeyNextDayPrices()) return;
+      if (!this.awaitsNextDayPrices()) return;
       this.refreshSpotPrices().catch(() => {});
     }, NEXT_DAY_RETRY_INTERVAL_MS);
     // If the app boots after local midnight, the rotation scheduled below only fires at the
@@ -329,8 +313,10 @@ export class PriceCoordinator {
     this.scheduleNextMidnightRotation();
   }
 
-  private awaitsHomeyNextDayPrices(): boolean {
-    if (this.priceService.getPriceScheme() !== 'homey') return false;
+  private awaitsNextDayPrices(): boolean {
+    const scheme = this.priceService.getPriceScheme();
+    if (scheme === 'sweden') return this.priceService.awaitsSwedenNextDayPrices();
+    if (scheme !== 'homey') return false;
     return isHomeyNextDayOutstanding({
       info: buildHomeyEnergyDateInfo(this.deps.getTimeZone()),
       readCachedPayload: (key) => this.deps.priceDataStore.readFlowPayload(key),
@@ -367,6 +353,7 @@ export class PriceCoordinator {
   }
 
   async refreshSpotPrices(forceRefresh = false): Promise<void> {
+    this.priceService.retireInactiveSwedenPrices();
     this.clearPowerhourRecovery();
     await this.runSpotRefresh(forceRefresh, 'initial');
   }

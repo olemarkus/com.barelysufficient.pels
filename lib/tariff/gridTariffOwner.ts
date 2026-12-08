@@ -1,42 +1,43 @@
-import type {
-  ActiveCapacityTariffSelection, CapacityTariffCatalogueRead, CapacityTariffStatus,
-} from '../../packages/contracts/src/capacityTariff';
-import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
-import type { SettingsUiHubMarketRead } from '../../packages/contracts/src/settingsUi/webApp';
+import type { CapacityTariffCatalogueRead } from '../../packages/contracts/src/capacityTariff';
+import { readSwedenTariffSelection } from '../../packages/shared-domain/src/settings/swedenPrice';
+import { isPriceSchemeSetting } from '../../packages/shared-domain/src/settings/priceScheme';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import { getLogger } from '../logging/logger';
-import { CAPACITY_TARIFF_CATALOGUE_CACHE } from '../utils/settingsKeys';
+import { CAPACITY_TARIFF_CATALOGUE_CACHE, PRICE_SCHEME, SWEDEN_TARIFF } from '../utils/settingsKeys';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { normalizeError } from '../utils/errorUtils';
 import {
-  PeakHoursTariffSchedule, isProjectedPeakHoursTariffCache, parsePeakHoursTariffCatalogue,
-  peakHoursTariffCatalogueMark, projectPeakHoursTariffCache, selectablePeakHoursTariffNames,
-  type PeakHoursTariffVersion,
-} from './peakHoursTariffCalendar';
+  isProjectedGridTariffCache, parseGridTariffCatalogue,
+  gridTariffMarks, projectGridTariffCache, selectableGridTariffs,
+  type GridTariffMarks, type GridTariffVersion,
+} from './gridTariffCalendar';
 import {
-  parsePeakHoursDirectory, PEAK_HOURS_DIRECTORY_URL,
-  type PeakHoursCompany, type PeakHoursDirectory, type PeakHoursFetchJson,
-} from './peakHoursTariffDirectory';
+  parseGridTariffDirectory, GRID_TARIFF_DIRECTORY_URL,
+  type GridCompany, type GridTariffDirectory, type GridTariffFetchJson,
+} from './gridTariffDirectory';
+import { readEnergyRate, type GridTariffEnergyRate } from './gridTariffEnergyRates';
 
 const TIMER_KEY = 'peakHoursTariffRefresh';
+const SELECTION_RETRY_KEY = 'gridTariffSelectionRetry';
+const SETTINGS_RETRY_MS = 5_000;
 const REFRESH_MS = 6 * 3_600_000;
 const RETRY_MS = 15 * 60_000;
 // The Homey app-API request must settle before its own transport timeout.
 // Only the caller's wait expires; shared catalogue fetches continue.
 const OPTIONS_READ_TIMEOUT_MS = 9_000;
 const MAX_CACHED_COMPANIES = 2;
-const logger = getLogger('power/peak-hours-tariff');
+const logger = getLogger('tariff/sweden');
 
-type Selection = ActiveCapacityTariffSelection;
-type Market = 'unknown' | 'sweden' | 'other';
-type Directory = PeakHoursDirectory;
+export type GridTariffIdentity = { companyOrgNo: string; tariffName: string };
+type Selection = GridTariffIdentity;
+type Directory = GridTariffDirectory;
 type CompanyCalendar = {
   kind: 'catalogue';
   companyOrgNo: string;
-  versions: PeakHoursTariffVersion[];
-  mark: string;
+  versions: GridTariffVersion[];
+  marks: GridTariffMarks;
   catalogue: unknown;
   fetchedAtMs?: number;
 };
@@ -49,15 +50,21 @@ type RemovedCompany = {
 };
 type SelectedCalendar = CompanyCalendar | RemovedCompany;
 type SelectedCache = { identity: string; value: SelectedCalendar; restoredFromSettings?: true };
-type TariffChange = 'market' | 'calendar';
+export type GridTariffChange = { power?: true; energy?: true };
+export type SelectedGridTariffRead =
+  | { kind: 'not_selected' }
+  | { kind: 'loading' | 'removed'; identity: GridTariffIdentity }
+  | { kind: 'calendar'; identity: GridTariffIdentity; versions: readonly GridTariffVersion[]; marks: GridTariffMarks };
 
-export type PeakHoursTariffPorts = {
-  readHubMarket: () => Promise<SettingsUiHubMarketRead>;
-  fetchJson: PeakHoursFetchJson;
-};
+export type GridTariffEnergyRead =
+  | { kind: 'unavailable'; reason: 'not_selected' }
+  | { kind: 'unavailable'; reason: 'loading' | 'removed'; identity: string }
+  | { kind: 'calendar'; identity: string; fingerprint: string;
+      rateAt(startMs: number, endMs: number): GridTariffEnergyRate | undefined };
 
-const identityOf = (selection: Selection | undefined): string | undefined => selection
-  ? JSON.stringify([selection.companyOrgNo, selection.tariffName]) : undefined;
+export type GridTariffPorts = { fetchJson: GridTariffFetchJson };
+
+const identityOf = (selection: Selection): string => JSON.stringify([selection.companyOrgNo, selection.tariffName]);
 
 const unavailable = (reason: 'market' | 'directory' | 'company'): CapacityTariffCatalogueRead => (
   { kind: 'unavailable', reason }
@@ -66,11 +73,11 @@ const unavailable = (reason: 'market' | 'directory' | 'company'): CapacityTariff
 function parseCompanyCalendar(
   raw: unknown, companyOrgNo: string, source: 'fetch' | 'restore',
 ): CompanyCalendar {
-  const versions = parsePeakHoursTariffCatalogue(raw, companyOrgNo, source);
+  const versions = parseGridTariffCatalogue(raw, companyOrgNo, source);
   return {
     kind: 'catalogue', companyOrgNo, versions,
-    mark: peakHoursTariffCatalogueMark(versions),
-    catalogue: projectPeakHoursTariffCache(raw, companyOrgNo),
+    marks: gridTariffMarks(versions),
+    catalogue: projectGridTariffCache(raw, companyOrgNo),
   };
 }
 
@@ -78,12 +85,16 @@ function calendarForSelection(calendar: SelectedCalendar, selection: Selection):
   if (calendar.kind === 'directory_removed') return calendar;
   const versions = calendar.versions.filter((version) => version.tariffName === selection.tariffName);
   return {
-    ...calendar, versions, mark: peakHoursTariffCatalogueMark(versions),
-    catalogue: projectPeakHoursTariffCache(calendar.catalogue, selection.companyOrgNo, selection.tariffName),
+    ...calendar, versions, marks: gridTariffMarks(versions),
+    catalogue: projectGridTariffCache(calendar.catalogue, selection.companyOrgNo, selection.tariffName),
   };
 }
 
-function companyMatches(value: CompanyRead | undefined, company: PeakHoursCompany): value is CompanyRead {
+const selectedMark = (calendar: SelectedCalendar): string => (
+  calendar.kind === 'directory_removed' ? calendar.mark : JSON.stringify(calendar.marks)
+);
+
+function companyMatches(value: CompanyRead | undefined, company: GridCompany): value is CompanyRead {
   return value?.catalogueUrl === company.catalogueUrl;
 }
 
@@ -103,9 +114,7 @@ function matchesIdentity(raw: unknown, selection: Selection): raw is Record<stri
 
 /** Main's discovered directory, admitted company calendars, and one selected
  * policy. Only the selected identity is restored/persisted across restarts. */
-export class PeakHoursTariffOwner {
-  private market: Market = 'unknown';
-  private marketRead?: Promise<Market>;
+export class GridTariffOwner {
   private directory?: { value: Directory; fetchedAtMs: number };
   private directoryRead?: Promise<Directory | undefined>;
   private readonly companies = new Map<string, CompanyRead>();
@@ -120,21 +129,56 @@ export class PeakHoursTariffOwner {
   private restoreAttempted = false;
   private generation = 0;
   private timers?: TimerRegistry;
-  private onChanged?: (change: TariffChange) => void;
-  private readScalars?: () => CapacityScalarSettings;
-  private scheduleCache?: { key: string; schedule: PeakHoursTariffSchedule };
-  private statusCache?: {
-    schedule: PeakHoursTariffSchedule; hour: number; listed: boolean | null; status: CapacityTariffStatus;
-  };
+  private onChanged?: (change: GridTariffChange) => void;
 
-  constructor(private readonly settings: SettingsPort, private readonly ports: PeakHoursTariffPorts) {}
+  constructor(private readonly settings: SettingsPort, private readonly ports: GridTariffPorts) {}
 
-  /** An unknown market carries the saved selection; a confirmed other market
-   * returns ordinary control until a Swedish market read says otherwise. */
-  appliesToMarket(): boolean { return this.market !== 'other'; }
+  /** Only an explicit saved Swedish source selects this catalogue. Missing
+   * keys are real absence; listed malformed reads retain the accepted choice. */
+  syncSelection(): void {
+    try {
+      const keys = readSettingsKeyList(this.settings);
+      if (keys.status !== 'resolved') {
+        this.retrySelection();
+        return;
+      }
+      const scheme = this.settings.get(PRICE_SCHEME);
+      if (keys.keys.includes(PRICE_SCHEME) && !isPriceSchemeSetting(scheme)) {
+        this.retrySelection();
+        return;
+      }
+      const raw = keys.keys.includes(SWEDEN_TARIFF) ? this.settings.get(SWEDEN_TARIFF) : undefined;
+      const selected = readSwedenTariffSelection(raw);
+      if (keys.keys.includes(SWEDEN_TARIFF) && !selected) {
+        this.retrySelection();
+        return;
+      }
+      this.timers?.clear(SELECTION_RETRY_KEY);
+      if (!selected?.tariffName) {
+        this.clearSelection();
+        return;
+      }
+      const identity = { companyOrgNo: selected.companyOrgNo, tariffName: selected.tariffName };
+      this.updateSelection(scheme === 'sweden' ? identity : undefined);
+    } catch (error) {
+      logger.warn({ event: 'grid_tariff_selection_read_failed', err: normalizeError(error) });
+      this.retrySelection();
+    }
+  }
 
-  updateSelection(selection: Selection | undefined): void {
-    const identity = identityOf(selection);
+  private retrySelection(): void {
+    if (!this.timers) return;
+    const timer = setTimeout(() => {
+      const before = this.selectionIdentity;
+      this.syncSelection();
+      if (before !== this.selectionIdentity) this.onChanged?.({ power: true, energy: true });
+    }, SETTINGS_RETRY_MS);
+    timer.unref();
+    this.timers.registerTimeout(SELECTION_RETRY_KEY, timer);
+  }
+
+  private updateSelection(selection: Selection | undefined): void {
+    const identity = selection && identityOf(selection);
     this.selection = selection;
     if (identity === this.selectionIdentity) return;
     this.selectionIdentity = identity;
@@ -146,7 +190,6 @@ export class PeakHoursTariffOwner {
     this.cacheCleared = false;
     this.restored = false;
     this.restoreAttempted = false;
-    this.scheduleCache = undefined;
     if (!selection || identity === undefined) {
       this.trimCompanies();
       return;
@@ -159,7 +202,7 @@ export class PeakHoursTariffOwner {
   }
 
   /** Called only for an accepted none setting, never a fallback scalar block. */
-  clearSelection(): void {
+  private clearSelection(): void {
     this.updateSelection(undefined);
     if (this.cacheCleared) return;
     // Mark before unsetting so synchronous settings events cannot re-enter.
@@ -171,44 +214,23 @@ export class PeakHoursTariffOwner {
     } catch (error) {
       this.cacheCleared = false;
       logger.warn({ event: 'peak_hours_tariff_cache_clear_failed', err: normalizeError(error) });
+      this.retrySelection();
     }
   }
 
-  start(
-    timers: TimerRegistry, readScalars: () => CapacityScalarSettings, onChanged: (change: TariffChange) => void,
-  ): void {
+  start(timers: TimerRegistry, onChanged: (change: GridTariffChange) => void): void {
     this.timers = timers;
-    this.readScalars = readScalars;
     this.onChanged = onChanged;
-    if (!this.selection) this.updateSelection(readScalars().capacityTariff);
-    else this.scheduleRefresh(0);
+    this.syncSelection();
+    this.scheduleRefresh(0);
   }
 
   stop(): void {
     this.generation += 1;
     this.timers?.clear(TIMER_KEY);
+    this.timers?.clear(SELECTION_RETRY_KEY);
     this.timers = undefined;
-    this.readScalars = undefined;
     this.onChanged = undefined;
-  }
-
-  private async refreshMarket(): Promise<Market> {
-    if (this.marketRead) return this.marketRead;
-    const read = this.readMarket();
-    this.marketRead = read;
-    try { return await read; }
-    finally { if (this.marketRead === read) this.marketRead = undefined; }
-  }
-
-  private async readMarket(): Promise<Market> {
-    let read: SettingsUiHubMarketRead;
-    try { read = await this.ports.readHubMarket(); }
-    catch { return this.market; }
-    if (read.state !== 'resolved') return this.market;
-    const before = this.appliesToMarket();
-    this.market = read.country === 'SE' ? 'sweden' : 'other';
-    if (this.selection && before !== this.appliesToMarket()) this.onChanged?.('market');
-    return this.market;
   }
 
   private async readDirectory(): Promise<Directory | undefined> {
@@ -222,7 +244,7 @@ export class PeakHoursTariffOwner {
 
   private async fetchDirectory(): Promise<Directory | undefined> {
     try {
-      const value = parsePeakHoursDirectory(await this.ports.fetchJson(PEAK_HOURS_DIRECTORY_URL));
+      const value = parseGridTariffDirectory(await this.ports.fetchJson(GRID_TARIFF_DIRECTORY_URL));
       this.directory = { value, fetchedAtMs: Date.now() };
       return value;
     } catch (error) {
@@ -231,7 +253,7 @@ export class PeakHoursTariffOwner {
     }
   }
 
-  private async readCompany(company: PeakHoursCompany): Promise<CompanyRead | undefined> {
+  private async readCompany(company: GridCompany): Promise<CompanyRead | undefined> {
     const prior = this.companies.get(company.companyOrgNo);
     if (companyMatches(prior, company) && refreshDelay(prior.fetchedAtMs) > 0) return prior;
     const key = JSON.stringify([company.companyOrgNo, company.catalogueUrl]);
@@ -243,7 +265,7 @@ export class PeakHoursTariffOwner {
     finally { this.companyReads.delete(key); }
   }
 
-  private async fetchCompany(company: PeakHoursCompany): Promise<CompanyRead | undefined> {
+  private async fetchCompany(company: GridCompany): Promise<CompanyRead | undefined> {
     try {
       const raw = await this.ports.fetchJson(company.catalogueUrl);
       const calendar = parseCompanyCalendar(raw, company.companyOrgNo, 'fetch');
@@ -298,9 +320,7 @@ export class PeakHoursTariffOwner {
 
   private async discoverOptions(companyOrgNo?: string): Promise<CapacityTariffCatalogueRead> {
     const generation = this.generation;
-    if (await this.refreshMarket() !== 'sweden') return unavailable('market');
     const directory = await this.readDirectory();
-    if (this.market !== 'sweden') return unavailable('market');
     if (!directory) return unavailable('directory');
     if (companyOrgNo) return this.readCompanyOptions(companyOrgNo, directory, generation);
     return {
@@ -312,7 +332,7 @@ export class PeakHoursTariffOwner {
 
   private selectedCompanyReadIsCurrent(companyOrgNo: string, generation: number): boolean {
     return generation === this.generation && this.selection?.companyOrgNo === companyOrgNo
-      && this.timers !== undefined && this.market === 'sweden';
+      && this.timers !== undefined;
   }
 
   private async readCompanyOptions(
@@ -328,12 +348,11 @@ export class PeakHoursTariffOwner {
       return unavailable('company');
     }
     const calendar = await this.readCompany(company);
-    if (this.market !== 'sweden') return unavailable('market');
     if (!calendar) return unavailable('company');
     if (this.selectedCompanyReadIsCurrent(companyOrgNo, generation)) this.acceptSelected(calendar);
     return {
       kind: 'company', companyOrgNo,
-      tariffs: selectablePeakHoursTariffNames(calendar.versions, Date.now()).map((tariffName) => ({ tariffName })),
+      tariffs: selectableGridTariffs(calendar.versions, Date.now()),
     };
   }
 
@@ -361,17 +380,16 @@ export class PeakHoursTariffOwner {
       this.persistedMark = 'directory_removed';
       return;
     }
-    const projected = isProjectedPeakHoursTariffCache(raw.catalogue);
+    const projected = isProjectedGridTariffCache(raw.catalogue);
     const fetchedAtMs = projected ? readFetchedAtMs(raw.fetchedAtMs) : undefined;
     const calendar = calendarForSelection(
       { ...parseCompanyCalendar(raw.catalogue, selection.companyOrgNo, 'restore'), fetchedAtMs }, selection,
     );
     this.selectedCache = { identity, value: calendar, restoredFromSettings: true };
     if (!Object.hasOwn(raw, 'clock') && projected) {
-      this.persistedMark = calendar.mark;
+      this.persistedMark = selectedMark(calendar);
       this.persistedFetchedAtMs = fetchedAtMs;
     }
-    this.scheduleCache = undefined;
   }
 
   private calendarFor(selection: Selection): SelectedCalendar | undefined {
@@ -384,48 +402,36 @@ export class PeakHoursTariffOwner {
     return undefined;
   }
 
-  schedule(scalars: CapacityScalarSettings): PeakHoursTariffSchedule | undefined {
-    const selection = scalars.capacityTariff;
-    if (!selection || !this.appliesToMarket()) return undefined;
-    const calendar = this.calendarFor(selection);
-    const key = JSON.stringify([selection, scalars.limitKw, calendar?.mark]);
-    if (this.scheduleCache?.key === key) return this.scheduleCache.schedule;
-    const schedule = new PeakHoursTariffSchedule(calendar?.versions ?? [], selection, scalars.limitKw);
-    this.scheduleCache = { key, schedule };
-    return schedule;
+  readSelected(): SelectedGridTariffRead {
+    const identity = this.selection;
+    if (!identity) return { kind: 'not_selected' };
+    const calendar = this.calendarFor(identity);
+    if (!calendar) return { kind: 'loading', identity };
+    if (calendar.kind === 'directory_removed') return { kind: 'removed', identity };
+    return { kind: 'calendar', identity, versions: calendar.versions, marks: calendar.marks };
   }
 
-  status(scalars: CapacityScalarSettings, atMs: number): CapacityTariffStatus {
-    const selection = scalars.capacityTariff;
-    const schedule = this.schedule(scalars);
-    if (!selection || !schedule) return { kind: 'none' };
-    const calendar = this.calendarFor(selection);
-    const listed = calendar
-      ? selectablePeakHoursTariffNames(calendar.versions, atMs).includes(selection.tariffName)
-      : null;
-    const hour = Math.floor(atMs / 3_600_000);
-    const cached = this.statusCache;
-    if (cached?.schedule === schedule && cached.hour === hour && cached.listed === listed) return cached.status;
-    const status: CapacityTariffStatus = {
-      kind: 'peakHours', selection,
-      currentLimitKw: schedule.at(atMs), nextTransition: schedule.nextTransition(atMs),
-      coverage: schedule.coverage(atMs),
-      peakHoursDescription: schedule.peakHoursDescription(atMs), tariffNameListed: listed,
+  readEnergyRates(): GridTariffEnergyRead {
+    const read = this.readSelected();
+    if (read.kind === 'not_selected') return { kind: 'unavailable', reason: 'not_selected' };
+    const identity = identityOf(read.identity);
+    if (read.kind !== 'calendar') return { kind: 'unavailable', reason: read.kind, identity };
+    return {
+      kind: 'calendar', identity, fingerprint: read.marks.energy,
+      rateAt: (startMs, endMs) => readEnergyRate(read.versions, startMs, endMs),
     };
-    this.statusCache = { schedule, hour, listed, status };
-    return status;
   }
 
   private persistSelected(calendar: SelectedCalendar, selection: Selection): boolean {
     const fetchedAtMs = calendar.kind === 'catalogue' ? calendar.fetchedAtMs : undefined;
-    if (this.persistedMark === calendar.mark && this.persistedFetchedAtMs === fetchedAtMs) return true;
+    if (this.persistedMark === selectedMark(calendar) && this.persistedFetchedAtMs === fetchedAtMs) return true;
     try {
       this.settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, {
         companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName,
         ...(calendar.kind === 'directory_removed' ? { kind: 'directory_removed' }
           : { catalogue: calendar.catalogue, fetchedAtMs }),
       });
-      this.persistedMark = calendar.mark;
+      this.persistedMark = selectedMark(calendar);
       this.persistedFetchedAtMs = fetchedAtMs;
       return true;
     } catch (error) {
@@ -434,21 +440,30 @@ export class PeakHoursTariffOwner {
     }
   }
 
-  private selectedFingerprint(): string | undefined {
-    const scalars = this.readScalars?.();
-    return scalars ? this.schedule(scalars)?.fingerprint : undefined;
+  private selectedMarks(): GridTariffMarks {
+    const current = this.selectedCache?.value;
+    if (current?.kind === 'catalogue') return current.marks;
+    const state = current?.kind ?? 'loading';
+    return { power: state, energy: state };
+  }
+
+  private notifyChanged(before: GridTariffMarks): void {
+    const after = this.selectedMarks();
+    const power = before.power !== after.power;
+    const energy = before.energy !== after.energy;
+    if (power || energy) this.onChanged?.({ ...(power ? { power: true } : {}), ...(energy ? { energy: true } : {}) });
   }
 
   private acceptSelected(calendar: SelectedCalendar): boolean {
     const selection = this.selection;
     const identity = this.selectionIdentity;
     if (!selection || !identity || calendar.companyOrgNo !== selection.companyOrgNo) return false;
-    const before = this.selectedFingerprint();
+    const before = this.selectedMarks();
     const selected = calendarForSelection(calendar, selection);
     this.selectedCache = { identity, value: selected };
     this.restored = true;
     const persisted = this.persistSelected(selected, selection);
-    if (before !== this.selectedFingerprint()) this.onChanged?.('calendar');
+    this.notifyChanged(before);
     return persisted;
   }
 
@@ -476,9 +491,9 @@ export class PeakHoursTariffOwner {
     if (generation !== this.generation || !selection) return;
     let delay = RETRY_MS;
     try {
-      const beforeRestore = this.selectedFingerprint();
+      const beforeRestore = this.selectedMarks();
       this.restore();
-      if (beforeRestore !== this.selectedFingerprint()) this.onChanged?.('calendar');
+      this.notifyChanged(beforeRestore);
       delay = await this.refreshSelected(selection, generation);
     } catch (error) {
       logger.warn({ event: 'peak_hours_tariff_refresh_failed', err: normalizeError(error) });
@@ -504,7 +519,7 @@ export class PeakHoursTariffOwner {
 
   private async refreshSelected(selection: Selection, generation: number): Promise<number> {
     const companyOrgNo = selection.companyOrgNo;
-    if (await this.refreshMarket() !== 'sweden' || !this.selectedCompanyReadIsCurrent(companyOrgNo, generation)) {
+    if (!this.selectedCompanyReadIsCurrent(companyOrgNo, generation)) {
       return RETRY_MS;
     }
     const bootDelay = this.restoredRefreshDelay();

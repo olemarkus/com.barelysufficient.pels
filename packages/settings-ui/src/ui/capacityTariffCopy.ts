@@ -47,7 +47,7 @@ export const resolveCapacityTariffNotice = (
 ): CapacityTariffNotice | null => {
   if (status?.kind !== 'peakHours') return null;
   const kw = formatHardCapKw(status.currentLimitKw);
-  const remedy = 'Choose another tariff or turn off Lower target in peak hours.';
+  const remedy = 'Choose another tariff in Electricity prices or turn off Lower target in peak hours.';
   const target = fresh ? `The effective peak demand target is ${kw} now.`
     : `The last known effective peak demand target was ${kw}.`;
   if (status.coverage.kind === 'uncovered') {

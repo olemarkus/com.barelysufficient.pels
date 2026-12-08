@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PeakHoursTariffOwner } from '../../lib/power/peakHoursTariffOwner';
-import { projectPeakHoursTariffCache } from '../../lib/power/peakHoursTariffCalendar';
-import { PEAK_HOURS_DIRECTORY_URL } from '../../lib/power/peakHoursTariffDirectory';
+import { GridTariffOwner, type GridTariffChange } from '../../lib/tariff/gridTariffOwner';
+import { PeakHoursTariffPolicy } from '../../lib/power/peakHoursTariffPolicy';
+import type { ActiveCapacityTariffSelection } from '../../packages/contracts/src/capacityTariff';
+import { projectGridTariffCache } from '../../lib/tariff/gridTariffCalendar';
+import { GRID_TARIFF_DIRECTORY_URL, type GridTariffFetchJson } from '../../lib/tariff/gridTariffDirectory';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
-import type { SettingsUiHubMarketRead } from '../../packages/contracts/src/settingsUi/webApp';
-import { CAPACITY_TARIFF_CATALOGUE_CACHE } from '../../lib/utils/settingsKeys';
+import { CAPACITY_TARIFF_CATALOGUE_CACHE, PRICE_SCHEME, SWEDEN_TARIFF } from '../../lib/utils/settingsKeys';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import { MockSettings } from '../mocks/homey';
 import { goteborgTariffFixture, GOTEBORG_TEST_COMPANY_ORG_NO, GOTEBORG_TEST_TARIFF_NAME } from '../helpers/goteborgTariffFixture';
@@ -14,7 +15,6 @@ const NAME = GOTEBORG_TEST_TARIFF_NAME;
 const BASE = 'https://api.provider.example/gridtariff/v0';
 const URL = `${BASE}/tariffs/`;
 const DIRECTORY = [{ companyOrgNo: ORG, companyName: 'Göteborg Energi Nät AB', apiUrl: BASE }];
-const SWEDEN: SettingsUiHubMarketRead = { state: 'resolved', country: 'SE' };
 const SCALARS: CapacityScalarSettings = {
   capacityEnabled: true, gridImportLimitKw: null,
   limitKw: 9, marginKw: 0.3, periodMinutes: 60, dryRun: false, followMonthPeak: false,
@@ -27,21 +27,54 @@ const retry = 15 * 60_000;
 const saved = (catalogue = goteborgTariffFixture()) => ({
   companyOrgNo: ORG, tariffName: NAME, catalogue,
 });
+class TariffHarness {
+  readonly grid: GridTariffOwner;
+  private readonly policy: PeakHoursTariffPolicy;
+
+  constructor(private readonly settings: MockSettings, fetchJson: GridTariffFetchJson) {
+    this.grid = new GridTariffOwner(settings, { fetchJson });
+    this.policy = new PeakHoursTariffPolicy(() => this.grid.readSelected());
+  }
+
+  updateSelection(selection: ActiveCapacityTariffSelection | undefined): void {
+    if (!selection) {
+      this.clearSelection();
+      return;
+    }
+    const identity = { companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName };
+    if (this.settings.get(PRICE_SCHEME) !== 'sweden') this.settings.set(PRICE_SCHEME, 'sweden');
+    if (JSON.stringify(this.settings.get(SWEDEN_TARIFF)) !== JSON.stringify(identity)) {
+      this.settings.set(SWEDEN_TARIFF, identity);
+    }
+    this.grid.syncSelection();
+  }
+
+  clearSelection(): void {
+    if (this.settings.getKeys().includes(SWEDEN_TARIFF)) this.settings.unset(SWEDEN_TARIFF);
+    this.grid.syncSelection();
+  }
+
+  start(timers: TimerRegistry, changed: (change: GridTariffChange) => void) { this.grid.start(timers, changed); }
+  stop() { this.grid.stop(); }
+  schedule(scalars: CapacityScalarSettings) { return this.policy.schedule(scalars); }
+  status(scalars: CapacityScalarSettings, atMs: number) { return this.policy.status(scalars, atMs); }
+  readOptions(companyOrgNo?: string) { return this.grid.readOptions(companyOrgNo); }
+}
+
 const ownerFor = (
   settings: MockSettings,
   fetchCompany: () => Promise<unknown>,
-  readMarket: () => Promise<SettingsUiHubMarketRead> = async () => SWEDEN,
   fetchDirectory: () => Promise<unknown> = async () => DIRECTORY,
 ) => {
-  const fetchJson = vi.fn((url: string) => url === PEAK_HOURS_DIRECTORY_URL ? fetchDirectory() : fetchCompany());
-  const owner = new PeakHoursTariffOwner(settings, { readHubMarket: readMarket, fetchJson });
+  const fetchJson = vi.fn((url: string) => url === GRID_TARIFF_DIRECTORY_URL ? fetchDirectory() : fetchCompany());
+  const owner = new TariffHarness(settings, fetchJson);
   return { owner, fetchJson };
 };
-const configure = (owner: PeakHoursTariffOwner, scalars = SCALARS) => {
+const configure = (owner: TariffHarness, scalars = SCALARS) => {
   owner.updateSelection(scalars.capacityTariff);
   const timers = new TimerRegistry();
   const changed = vi.fn();
-  const start = () => owner.start(timers, () => scalars, changed);
+  const start = () => owner.start(timers, changed);
   return { timers, changed, start };
 };
 
@@ -55,26 +88,26 @@ describe('Swedish peak-hours tariff owner', () => {
     const { capacityTariff: _selection, ...ordinary } = SCALARS;
     const timers = new TimerRegistry();
     const changed = vi.fn();
-    owner.start(timers, () => ordinary, changed);
+    owner.start(timers, changed);
     await vi.advanceTimersByTimeAsync(0);
     expect(owner.status(ordinary, now)).toEqual({ kind: 'none' });
     expect(fetchJson).not.toHaveBeenCalled();
     expect(await owner.readOptions()).toEqual({
       kind: 'directory', companies: [{ companyOrgNo: ORG, companyName: 'Göteborg Energi Nät AB' }],
     });
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL]]);
     const options = await Promise.all([owner.readOptions(ORG), owner.readOptions(ORG)]);
     expect(options).toEqual([0, 1].map(() => ({
-      kind: 'company', companyOrgNo: ORG, tariffs: [{ tariffName: NAME }],
+      kind: 'company', companyOrgNo: ORG, tariffs: [{ tariffName: NAME, hasPeakHours: true }],
     })));
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
     owner.stop();
     const { start } = configure(owner);
     start();
     expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
     await vi.advanceTimersByTimeAsync(0);
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({ companyOrgNo: ORG, tariffName: NAME });
     owner.stop();
   });
@@ -88,9 +121,9 @@ describe('Swedish peak-hours tariff owner', () => {
     await vi.advanceTimersByTimeAsync(0);
     const options = owner.readOptions(ORG);
     release(goteborgTariffFixture());
-    expect(await options).toEqual({ kind: 'company', companyOrgNo: ORG, tariffs: [{ tariffName: NAME }] });
+    expect(await options).toEqual({ kind: 'company', companyOrgNo: ORG, tariffs: [{ tariffName: NAME, hasPeakHours: true }] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
     owner.stop();
   });
@@ -102,24 +135,24 @@ describe('Swedish peak-hours tariff owner', () => {
     const result = owner.readOptions(ORG);
     await vi.advanceTimersByTimeAsync(9_000);
     expect(await result).toEqual({ kind: 'unavailable', reason: 'company' });
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     release(goteborgTariffFixture());
     await vi.advanceTimersByTimeAsync(0);
     expect(await owner.readOptions(ORG)).toEqual({
-      kind: 'company', companyOrgNo: ORG, tariffs: [{ tariffName: NAME }],
+      kind: 'company', companyOrgNo: ORG, tariffs: [{ tariffName: NAME, hasPeakHours: true }],
     });
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
   });
 
   it('re-evaluates offered names as their last version expires, even while the fetch cache is fresh', async () => {
     vi.setSystemTime(Date.parse('2026-12-31T23:30:00+01:00'));
     const { owner, fetchJson } = ownerFor(new MockSettings(), async () => goteborgTariffFixture());
     expect(await owner.readOptions(ORG)).toEqual({
-      kind: 'company', companyOrgNo: ORG, tariffs: [{ tariffName: NAME }],
+      kind: 'company', companyOrgNo: ORG, tariffs: [{ tariffName: NAME, hasPeakHours: true }],
     });
     vi.setSystemTime(Date.parse('2027-01-01T00:30:00+01:00'));
     expect(await owner.readOptions(ORG)).toEqual({ kind: 'company', companyOrgNo: ORG, tariffs: [] });
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
   });
 
   it('never installs a calendar or persists for an identity replaced while its fetch is in flight', async () => {
@@ -129,18 +162,18 @@ describe('Swedish peak-hours tariff owner', () => {
     let release: (raw: unknown) => void = () => undefined;
     const pending = new Promise<unknown>((resolve) => { release = resolve; });
     const fetchJson = vi.fn((url: string) => {
-      if (url === PEAK_HOURS_DIRECTORY_URL) return Promise.resolve([
+      if (url === GRID_TARIFF_DIRECTORY_URL) return Promise.resolve([
         ...DIRECTORY, { companyOrgNo: secondOrg, companyName: 'Second company', apiUrl: secondBase },
       ]);
       if (url === URL) return pending;
       return Promise.resolve({ tariffs: [], calendarPatterns: [] });
     });
-    const owner = new PeakHoursTariffOwner(settings, { readHubMarket: async () => SWEDEN, fetchJson });
+    const owner = new TariffHarness(settings, fetchJson);
     let scalars = SCALARS;
     const timers = new TimerRegistry();
     const changed = vi.fn();
     owner.updateSelection(scalars.capacityTariff);
-    owner.start(timers, () => scalars, changed);
+    owner.start(timers, changed);
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchJson).toHaveBeenCalledWith(URL);
     scalars = { ...SCALARS, capacityTariff: {
@@ -208,17 +241,15 @@ describe('Swedish peak-hours tariff owner', () => {
 
     const hour = 3_600_000;
     await vi.advanceTimersByTimeAsync(hour);
-    const market = vi.fn<() => Promise<SettingsUiHubMarketRead>>().mockResolvedValue(SWEDEN);
-    const { owner: restart, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture(), market);
+    const { owner: restart, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
     const { changed, start } = configure(restart);
     const fingerprint = restart.schedule(SCALARS)?.fingerprint;
     start();
     await vi.advanceTimersByTimeAsync(sixHours - hour - 1);
-    expect(market).toHaveBeenCalled();
     expect(fetchJson).not.toHaveBeenCalled();
     expect(restart.schedule(SCALARS)?.at(overnight)).toBe(9);
     await vi.advanceTimersByTimeAsync(1);
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({ fetchedAtMs: fetchedAtMs + sixHours });
     expect(restart.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
     expect(changed).not.toHaveBeenCalled();
@@ -228,7 +259,7 @@ describe('Swedish peak-hours tariff owner', () => {
   it('does not expose a restored selected projection as the full company tariff list', async () => {
     const settings = new MockSettings();
     const raw = goteborgTariffFixture();
-    const catalogue = projectPeakHoursTariffCache(raw, ORG, NAME);
+    const catalogue = projectGridTariffCache(raw, ORG, NAME);
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: now });
     const other = goteborgTariffFixture(2026, 'Another tariff').tariffs[0];
     const { owner, fetchJson } = ownerFor(settings, async () => ({ ...raw, tariffs: [...raw.tariffs, other] }));
@@ -236,21 +267,21 @@ describe('Swedish peak-hours tariff owner', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchJson).not.toHaveBeenCalled();
     expect(await owner.readOptions(ORG)).toMatchObject({
-      kind: 'company', tariffs: expect.arrayContaining([{ tariffName: NAME }, { tariffName: 'Another tariff' }]),
+      kind: 'company', tariffs: expect.arrayContaining([{ tariffName: NAME, hasPeakHours: true }, { tariffName: 'Another tariff', hasPeakHours: true }]),
     });
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     owner.stop();
   });
 
   it.each([now - sixHours, now + 1, NaN])('treats stale or invalid cache time %s as a refresh due', async (fetchedAtMs) => {
     const settings = new MockSettings();
-    const catalogue = projectPeakHoursTariffCache(goteborgTariffFixture(), ORG, NAME);
+    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs });
     const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
     configure(owner).start();
     expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
     await vi.advanceTimersByTimeAsync(0);
-    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({ fetchedAtMs: now });
     owner.stop();
   });
@@ -278,16 +309,18 @@ describe('Swedish peak-hours tariff owner', () => {
   it('clears an orphan only after an accepted none selection, retrying a failed unset', () => {
     const settings = new MockSettings();
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, saved());
-    const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('unavailable'); });
-    const { capacityTariff: _selection, ...ordinary } = SCALARS;
+    settings.set(PRICE_SCHEME, 'sweden');
+    settings.set(SWEDEN_TARIFF, null);
     const { owner } = ownerFor(settings, async () => goteborgTariffFixture());
-    owner.start(new TimerRegistry(), () => ordinary, vi.fn());
+    owner.start(new TimerRegistry(), vi.fn());
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
-    owner.clearSelection();
+    settings.unset(SWEDEN_TARIFF);
+    const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('unavailable'); });
+    owner.grid.syncSelection();
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
-    owner.clearSelection();
+    owner.grid.syncSelection();
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
-    owner.clearSelection();
+    owner.grid.syncSelection();
     expect(unset).toHaveBeenCalledTimes(2);
     owner.stop();
   });
@@ -313,7 +346,7 @@ describe('Swedish peak-hours tariff owner', () => {
 
   it.each(['standard', 'local', null])('restores a legacy cache with clock %s using Stockholm time', async (clock) => {
     const settings = new MockSettings();
-    const catalogue = projectPeakHoursTariffCache(goteborgTariffFixture(), ORG, NAME);
+    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, clock });
     const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(goteborgTariffFixture());
     const { owner } = ownerFor(settings, fetch);
@@ -341,34 +374,93 @@ describe('Swedish peak-hours tariff owner', () => {
     restart.stop();
   });
 
-  it('does not fetch in an unknown or confirmed non-Swedish market', async () => {
+  it('refreshes a legacy power-only cache immediately and adds energy without changing the capacity schedule', async () => {
     const settings = new MockSettings();
-    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, saved());
-    const market = vi.fn<() => Promise<SettingsUiHubMarketRead>>().mockResolvedValue({ state: 'unavailable' });
-    const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture(), market);
+    const projected = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
+    const tariffs = projected.tariffs.map(({ energyPrice: _energyPrice, ...tariff }) => tariff);
+    const catalogue = { ...projected, cacheFormat: 'peak-hours-calendar-v1', tariffs };
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: Date.now() });
+    const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
     const { changed, start } = configure(owner);
-    expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
+    const fingerprint = owner.schedule(SCALARS)?.fingerprint;
+    const before = owner.grid.readEnergyRates();
+    expect(before.kind === 'calendar' && before.rateAt(now, now + 3_600_000)).toBeUndefined();
     start();
     await vi.advanceTimersByTimeAsync(0);
+    expect(fetchJson).toHaveBeenCalledWith(URL);
+    expect(owner.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ energy: true });
+    const after = owner.grid.readEnergyRates();
+    expect(after.kind === 'calendar' && after.rateAt(now, now + 3_600_000)?.priceIncVat).toBeCloseTo(0.75);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({
+      catalogue: { cacheFormat: 'swedish-tariff-calendar-v2' },
+    });
+    owner.stop();
+  });
+
+  it('recovers a listed price selection that misses the initial setting event', async () => {
+    const settings = new MockSettings();
+    const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
+    owner.start(new TimerRegistry(), vi.fn());
+    settings.set(PRICE_SCHEME, 'sweden');
+    settings.set(SWEDEN_TARIFF, { companyOrgNo: ORG, tariffName: NAME });
+    const get = settings.get.bind(settings);
+    vi.spyOn(settings, 'get').mockImplementationOnce((key) => key === PRICE_SCHEME ? null : get(key));
+    owner.grid.syncSelection();
+    expect(fetchJson).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5_001);
+    expect(fetchJson).toHaveBeenCalledWith(URL);
+    expect(owner.grid.readEnergyRates().kind).toBe('calendar');
+    owner.stop();
+  });
+
+  it('does not activate an expressly peakless tariff merely because a lower target was saved', async () => {
+    const fixture = goteborgTariffFixture();
+    const { powerPrice: _power, ...tariff } = fixture.tariffs[0];
+    const settings = new MockSettings();
+    const { owner } = ownerFor(settings, async () => ({ ...fixture, tariffs: [tariff] }));
+    configure(owner).start();
+    await vi.advanceTimersByTimeAsync(0);
+    const policy = new PeakHoursTariffPolicy(() => owner.grid.readSelected());
+    expect(policy.resolveSelection({ kind: 'peakHours', peakLimitKw: 3 })).toBeUndefined();
+    owner.stop();
+  });
+
+  it('starts only for an explicit Swedish source and retains the saved tariff on source switch', async () => {
+    const settings = new MockSettings();
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, saved());
+    settings.set(SWEDEN_TARIFF, { companyOrgNo: ORG, tariffName: NAME });
+    settings.set(PRICE_SCHEME, 'homey');
+    const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
+    owner.start(new TimerRegistry(), vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(owner.schedule(SCALARS)).toBeUndefined();
+    expect(fetchJson).not.toHaveBeenCalled();
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
+    settings.set(PRICE_SCHEME, 'sweden');
+    owner.grid.syncSelection();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
-    expect(await owner.readOptions()).toEqual({ kind: 'unavailable', reason: 'market' });
-    expect(fetchJson).not.toHaveBeenCalled();
-    market.mockResolvedValue({ state: 'resolved', country: 'NO' });
-    await vi.advanceTimersByTimeAsync(retry);
+    settings.set(PRICE_SCHEME, 'homey');
+    owner.grid.syncSelection();
+    await vi.advanceTimersByTimeAsync(sixHours);
     expect(owner.schedule(SCALARS)).toBeUndefined();
-    expect(changed).toHaveBeenCalledWith('market');
-    expect(fetchJson).not.toHaveBeenCalled();
-    market.mockResolvedValue({ state: 'unavailable' });
-    expect(await owner.readOptions(ORG)).toEqual({ kind: 'unavailable', reason: 'market' });
-    expect(owner.schedule(SCALARS)).toBeUndefined();
-    expect(fetchJson).not.toHaveBeenCalled();
+    expect(owner.grid.readEnergyRates()).toEqual({ kind: 'unavailable', reason: 'not_selected' });
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
     owner.stop();
   });
 
   it('heals a listed cache read after startup even while the network stays offline', async () => {
     const settings = new MockSettings();
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, saved());
-    vi.spyOn(settings, 'get').mockReturnValueOnce(null);
+    const get = settings.get.bind(settings);
+    let missCache = true;
+    vi.spyOn(settings, 'get').mockImplementation((key) => {
+      if (key === CAPACITY_TARIFF_CATALOGUE_CACHE && missCache) { missCache = false; return null; }
+      return get(key);
+    });
     const { owner } = ownerFor(settings, async () => { throw new Error('offline'); });
     const { changed, start } = configure(owner);
     expect(owner.schedule(SCALARS)?.at(overnight)).toBe(3);
@@ -382,7 +474,7 @@ describe('Swedish peak-hours tariff owner', () => {
   it('extends freshness on unchanged successful reads without invalidating the schedule', async () => {
     const settings = new MockSettings();
     const cacheEvents = vi.fn();
-    settings.on('set', cacheEvents);
+    settings.on('set', (key) => { if (key === CAPACITY_TARIFF_CATALOGUE_CACHE) cacheEvents(key); });
     const catalogue = goteborgTariffFixture();
     const other = goteborgTariffFixture(2026, 'Another tariff').tariffs[0];
     const fetch = vi.fn().mockResolvedValueOnce({ ...catalogue, tariffs: [...catalogue.tariffs, other] })
@@ -414,7 +506,7 @@ describe('Swedish peak-hours tariff owner', () => {
     const settings = new MockSettings();
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, saved());
     const cacheEvents = vi.fn();
-    settings.on('set', cacheEvents);
+    settings.on('set', (key) => { if (key === CAPACITY_TARIFF_CATALOGUE_CACHE) cacheEvents(key); });
     const { owner } = ownerFor(settings, async () => goteborgTariffFixture());
     const { changed, start } = configure(owner);
     const prior = owner.schedule(SCALARS)?.fingerprint;
@@ -434,9 +526,9 @@ describe('Swedish peak-hours tariff owner', () => {
 
   it('retries persisting unchanged accepted data after a failed cache write', async () => {
     const settings = new MockSettings();
-    const set = vi.spyOn(settings, 'set').mockImplementationOnce(() => { throw new Error('unavailable'); });
     const { owner } = ownerFor(settings, async () => goteborgTariffFixture());
     const { changed, start } = configure(owner);
+    const set = vi.spyOn(settings, 'set').mockImplementationOnce(() => { throw new Error('unavailable'); });
     start();
     await vi.advanceTimersByTimeAsync(0);
     expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
@@ -512,7 +604,7 @@ describe('Swedish peak-hours tariff owner', () => {
       companyOrgNo: '123456-7890', companyName: 'Second company', apiUrl: 'https://second.example',
     }];
     const directory = vi.fn().mockResolvedValueOnce(DIRECTORY).mockResolvedValue(conflicted);
-    const { owner } = ownerFor(settings, async () => goteborgTariffFixture(), undefined, directory);
+    const { owner } = ownerFor(settings, async () => goteborgTariffFixture(), directory);
     configure(owner).start();
     await vi.advanceTimersByTimeAsync(0);
     const accepted = settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE);
@@ -527,7 +619,7 @@ describe('Swedish peak-hours tariff owner', () => {
     const settings = new MockSettings();
     const directory = vi.fn().mockResolvedValueOnce(DIRECTORY).mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce([]).mockResolvedValue(DIRECTORY);
-    const { owner } = ownerFor(settings, async () => goteborgTariffFixture(), undefined, directory);
+    const { owner } = ownerFor(settings, async () => goteborgTariffFixture(), directory);
     const { start } = configure(owner);
     start();
     await vi.advanceTimersByTimeAsync(0);

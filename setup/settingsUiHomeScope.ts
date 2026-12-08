@@ -35,7 +35,7 @@ import { isValidSubHomeId } from '../lib/home/homeConfig';
 import type { HomeId } from '../lib/utils/settingsKeys';
 import { isListedWholeHomeDevice } from '../lib/home/wholeHomeDeviceListing';
 import type { PelsHost } from '../lib/app/pelsHost';
-import { isTariffCompanyOrgNo } from '../packages/shared-domain/src/settings/capacityTariff';
+import { isTariffCompanyOrgNo } from '../packages/shared-domain/src/settings/swedenPrice';
 import { MODE_PREPARATION_QUERY_PARAM } from '../packages/shared-domain/src/settings/schedules';
 import { SETTINGS_UI_HOME_ID_QUERY_PARAM } from '../packages/shared-domain/src/settingsUiHomeIdQuery';
 

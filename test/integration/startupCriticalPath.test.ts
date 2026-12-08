@@ -83,6 +83,22 @@ const buildContext = () => {
 };
 
 describe('startup critical path perf guardrails', () => {
+  it('connects tariff refresh before price refresh and recombines both consumers on changes', async () => {
+    const { ctx, startPriceRefresh } = buildContext();
+    const startTariff = vi.mocked(ctx.gridTariffOwner.start);
+    await startAppServices(ctx);
+    expect(startTariff).toHaveBeenCalledTimes(1);
+    expect(startTariff.mock.invocationCallOrder[0]).toBeLessThan(startPriceRefresh.mock.invocationCallOrder[0]);
+    const [, changed] = startTariff.mock.calls[0];
+    vi.mocked(ctx.loadCapacitySettings).mockClear();
+    vi.mocked(ctx.priceCoordinator.updateCombinedPrices).mockClear();
+    vi.mocked(ctx.dailyBudgetService.updateState).mockClear();
+    changed({ power: true, energy: true });
+    expect(ctx.loadCapacitySettings).toHaveBeenCalledTimes(1);
+    expect(ctx.priceCoordinator.updateCombinedPrices).toHaveBeenCalledTimes(1);
+    expect(ctx.dailyBudgetService.updateState).toHaveBeenCalledTimes(1);
+  });
+
   it('runs baseline startup hooks', async () => {
     const params = buildContext();
     await startAppServices(params.ctx);

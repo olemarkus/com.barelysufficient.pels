@@ -7,7 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCapacitySettingsStore as createStore, scheduleCapacitySettingsReadRetry } from '../../lib/power/capacitySettingsStore';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
-import { PeakHoursTariffOwner } from '../../lib/power/peakHoursTariffOwner';
+import { GridTariffOwner } from '../../lib/tariff/gridTariffOwner';
+import { PeakHoursTariffPolicy } from '../../lib/power/peakHoursTariffPolicy';
 import type { CapacityScalarSettingsRead } from '../../lib/power/capacitySettingsStore';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import {
@@ -22,17 +23,20 @@ import {
   CAPACITY_PERIOD_MINUTES,
   CAPACITY_FOLLOW_MONTH_PEAK,
   CAPACITY_TARIFF,
-  CAPACITY_TARIFF_CATALOGUE_CACHE,
+  PRICE_SCHEME,
+  SWEDEN_TARIFF,
   MAIN_HOME_ID,
 } from '../../lib/utils/settingsKeys';
 import { MockSettings } from '../mocks/homey';
 
 const createCapacitySettingsStore = (
   settings: MockSettings, homeId: string, lastGood: () => CapacityScalarSettings,
-) => createStore(settings, homeId, lastGood, homeId === MAIN_HOME_ID ? new PeakHoursTariffOwner(settings, {
-  readHubMarket: async () => ({ state: 'unavailable' }),
-  fetchJson: async () => { throw new Error('No catalogue fetch expected'); },
-}) : null);
+) => {
+  const owner = new GridTariffOwner(settings, { fetchJson: async () => { throw new Error('No catalogue fetch expected'); } });
+  owner.syncSelection();
+  return createStore(settings, homeId, lastGood, homeId === MAIN_HOME_ID
+    ? new PeakHoursTariffPolicy(() => owner.readSelected()) : null);
+};
 
 const fallback = (): CapacityScalarSettings => ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5, dryRun: false, periodMinutes: 60, followMonthPeak: false });
 const resolvedValue = (read: CapacityScalarSettingsRead): CapacityScalarSettings => {
@@ -42,35 +46,35 @@ const resolvedValue = (read: CapacityScalarSettingsRead): CapacityScalarSettings
 };
 
 describe('createCapacitySettingsStore', () => {
+  const identity = { companyOrgNo: '556379-2729', tariffName: 'Synthetic tariff' };
+  const policy = { kind: 'peakHours', peakLimitKw: 3 };
+  const selection = { ...identity, ...policy };
+  const chooseSweden = (settings: MockSettings) => {
+    settings.set(PRICE_SCHEME, 'sweden');
+    settings.set(SWEDEN_TARIFF, identity);
+    settings.set(CAPACITY_TARIFF, policy);
+  };
+
   it('selects hourly tariff control without changing the ordinary target or other policies on disk', () => {
     const settings = new MockSettings();
     settings.set(CAPACITY_LIMIT_KW, 9);
     settings.set(CAPACITY_PERIOD_MINUTES, 15);
     settings.set(CAPACITY_FOLLOW_MONTH_PEAK, true);
+    chooseSweden(settings);
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
-    const selection = { kind: 'peakHours', companyOrgNo: '556379-2729', tariffName: 'Synthetic tariff', peakLimitKw: 3 };
-    settings.set(CAPACITY_TARIFF, selection);
     const scalars = resolvedValue(store.read());
     expect(scalars).toMatchObject({ limitKw: 9, periodMinutes: 60, followMonthPeak: false, capacityTariff: selection });
     expect(store.tariffSchedule(scalars)?.at(Date.parse('2027-01-01T01:00:00+01:00'))).toBe(3);
     expect(settings.get(CAPACITY_PERIOD_MINUTES)).toBe(15);
     expect(settings.get(CAPACITY_FOLLOW_MONTH_PEAK)).toBe(true);
-    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName });
     settings.set(CAPACITY_TARIFF, { kind: 'none' });
-    const unset = vi.spyOn(settings, 'unset');
     expect(resolvedValue(store.read())).toMatchObject({ limitKw: 9, periodMinutes: 15, followMonthPeak: true });
-    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
     expect(resolvedValue(store.read()).capacityTariff).toBeUndefined();
-    expect(unset).toHaveBeenCalledExactlyOnceWith(CAPACITY_TARIFF_CATALOGUE_CACHE);
   });
 
-  it('keeps an accepted tariff when a listed selection is temporarily unreadable', () => {
+  it('keeps an accepted tariff when a listed capacity policy is temporarily unreadable', () => {
     const settings = new MockSettings();
-    const selection = { kind: 'peakHours', companyOrgNo: '556379-2729', tariffName: 'Synthetic tariff', peakLimitKw: 3 };
-    settings.set(CAPACITY_TARIFF, selection);
-    const cache = { companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName, kind: 'directory_removed' };
-    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, cache);
-    const unset = vi.spyOn(settings, 'unset');
+    chooseSweden(settings);
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
     store.read();
     settings.set(CAPACITY_TARIFF, null);
@@ -78,48 +82,23 @@ describe('createCapacitySettingsStore', () => {
       state: 'retained', value: { periodMinutes: 60, followMonthPeak: false, capacityTariff: selection },
     });
     expect(createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback).read()).toEqual({ state: 'unavailable' });
-    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toEqual(cache);
-    expect(unset).not.toHaveBeenCalled();
   });
 
-
-  it('removes an orphaned tariff cache once when the selection key is absent at boot', () => {
+  it('restores ordinary policies when Sweden price source is no longer selected', () => {
     const settings = new MockSettings();
-    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { kind: 'directory_removed' });
-    const unset = vi.spyOn(settings, 'unset');
-    const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
-    expect(resolvedValue(store.read()).capacityTariff).toBeUndefined();
-    expect(resolvedValue(store.read()).capacityTariff).toBeUndefined();
-    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
-    expect(unset).toHaveBeenCalledExactlyOnceWith(CAPACITY_TARIFF_CATALOGUE_CACHE);
-  });
-
-  it('uses saved complete selection while market is unknown, then restores ordinary policies on confirmed non-SE', async () => {
-    vi.useFakeTimers();
-    try {
-      const settings = new MockSettings();
-      const selection = { kind: 'peakHours', companyOrgNo: '556379-2729', tariffName: 'Synthetic tariff', peakLimitKw: 3 };
-      settings.set(CAPACITY_TARIFF, selection);
-      settings.set(CAPACITY_PERIOD_MINUTES, 15);
-      settings.set(CAPACITY_FOLLOW_MONTH_PEAK, true);
-      const owner = new PeakHoursTariffOwner(settings, {
-        readHubMarket: async () => ({ state: 'resolved', country: 'BE' }),
-        fetchJson: async () => { throw new Error('No catalogue fetch expected'); },
-      });
-      let current = fallback();
-      const store = createStore(settings, MAIN_HOME_ID, () => current, owner);
-      current = resolvedValue(store.read());
-      expect(current).toMatchObject({ capacityTariff: selection, periodMinutes: 60, followMonthPeak: false });
-      const timers = new TimerRegistry();
-      store.startTariffRefresh(timers, () => { current = resolvedValue(store.read()); });
-      await vi.advanceTimersByTimeAsync(0);
-      expect(current.capacityTariff).toBeUndefined();
-      expect(current).toMatchObject({ periodMinutes: 15, followMonthPeak: true });
-      expect(settings.get(CAPACITY_TARIFF)).toEqual(selection);
-      store.stopTariffRefresh();
-    } finally {
-      vi.useRealTimers();
-    }
+    chooseSweden(settings);
+    settings.set(CAPACITY_PERIOD_MINUTES, 15);
+    settings.set(CAPACITY_FOLLOW_MONTH_PEAK, true);
+    const owner = new GridTariffOwner(settings, { fetchJson: async () => { throw new Error('No catalogue fetch expected'); } });
+    owner.syncSelection();
+    const store = createStore(settings, MAIN_HOME_ID, fallback, new PeakHoursTariffPolicy(() => owner.readSelected()));
+    expect(resolvedValue(store.read())).toMatchObject({ capacityTariff: selection, periodMinutes: 60, followMonthPeak: false });
+    settings.unset(PRICE_SCHEME);
+    owner.syncSelection();
+    const current = resolvedValue(store.read());
+    expect(current.capacityTariff).toBeUndefined();
+    expect(current).toMatchObject({ periodMinutes: 15, followMonthPeak: true });
+    expect(settings.get(CAPACITY_TARIFF)).toEqual(policy);
   });
 
   it('never activates a tariff from an incomplete or malformed settings write', () => {

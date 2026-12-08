@@ -37,6 +37,8 @@ import {
   CAPACITY_TARIFF,
   OPERATING_MODE_SETTING,
   OVERSHOOT_BEHAVIORS,
+  PRICE_SCHEME,
+  SWEDEN_TARIFF,
 } from '../../lib/utils/settingsKeys';
 import { drainUntil } from '../utils/asyncDrain';
 import { CAPACITY_TARIFF_CATALOGUE_CACHE } from '../../packages/shared-domain/src/settings/settingsKeys';
@@ -313,10 +315,11 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
     mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, tariff ? 9 : SUSTAINABLE_KW);
     if (tariff) {
       const catalogue = goteborgTariffFixture();
-      mockHomeyInstance.settings.set(CAPACITY_TARIFF, {
-        kind: 'peakHours', companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO,
-        tariffName: GOTEBORG_TEST_TARIFF_NAME, peakLimitKw: 3,
+      mockHomeyInstance.settings.set(PRICE_SCHEME, 'sweden');
+      mockHomeyInstance.settings.set(SWEDEN_TARIFF, {
+        companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO, tariffName: GOTEBORG_TEST_TARIFF_NAME,
       });
+      mockHomeyInstance.settings.set(CAPACITY_TARIFF, { kind: 'peakHours', peakLimitKw: 3 });
       mockHomeyInstance.settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, {
         companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO, tariffName: GOTEBORG_TEST_TARIFF_NAME,
         catalogue,

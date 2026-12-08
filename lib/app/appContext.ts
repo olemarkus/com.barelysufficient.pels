@@ -9,6 +9,7 @@ import type { FlowCapabilityWrites } from '../flowApi/userFlows';
 import type { ObservedTemperatureModeUpdates } from '../home/observedTemperatureModeUpdates';
 import type { DeviceControlSettings } from '../device/deviceControlSettings';
 import type { TrackerStore } from '../power/trackerStore';
+import type { GridTariffOwner } from '../tariff/gridTariffOwner';
 import type { CapacitySettingsStore } from '../power/capacitySettingsStore';
 import type { CapacityMonthPeak } from '../power/capacityPeak';
 import type { CapacityScalarSettings, PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
@@ -145,6 +146,7 @@ export type AppContext = {
   emitPowerTrackerPersisted: (homeId: string) => void;
   /** SDK-bound Main-home capacity reader, constructed once at the composition root. */
   capacitySettingsStore: CapacitySettingsStore;
+  gridTariffOwner: GridTariffOwner;
   loadCapacitySettings: () => void;
   /**
    * An explicit write of a settings key landed, ahead of the settings handler's

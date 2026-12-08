@@ -136,6 +136,11 @@ export async function startAppServices(ctx: InitializedAppContext): Promise<void
   appContext.snapshotHelpers.startPeriodicSnapshotRefresh();
   appContext.homeyEnergyHelpers.start();
   appContext.generationPollSource.start();
+  appContext.gridTariffOwner.start(appContext.timers, (change) => {
+    if (change.power) appContext.loadCapacitySettings();
+    if (change.energy) priceCoordinator.updateCombinedPrices();
+    dailyBudgetService.updateState({ forcePlanRebuild: true, persistReason: 'manual' });
+  });
   priceCoordinator.startPriceRefresh();
   appContext.deviceManager.meterInventory.expectBootstrap();
   const bootstrapSnapshotAndPlan = async (): Promise<void> => {

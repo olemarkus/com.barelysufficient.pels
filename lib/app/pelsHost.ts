@@ -73,6 +73,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'getCapacityScalars'
   | 'capacityGuard'
   | 'capacitySettingsStore'
+  | 'gridTariffOwner'
   | 'deviceControlSettings'
   | 'getCurrentMonthCapacityPeak'
   | 'getPriceSourcePayloadsForUi'

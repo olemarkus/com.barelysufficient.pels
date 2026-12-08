@@ -154,6 +154,7 @@ export class ReusedPlanningSeries {
     private readonly store: ImportSeriesStore,
     private readonly getPowerTracker: () => TariffPowerRead,
     private readonly getTimeZone: () => string,
+    private readonly readSwedenInputs: (now: Date) => unknown[],
   ) {}
 
   /**
@@ -174,10 +175,12 @@ export class ReusedPlanningSeries {
   ): PlanningPricePeriods {
     const timeZone = this.getTimeZone();
     const now = new Date();
+    const importInputs = scheme === 'sweden' ? this.readSwedenInputs(now)
+      : readImportSeriesInputs(scheme, this.settings, this.store, this.getPowerTracker(), timeZone, now);
     const seriesInputs = [
       scheme, timeZone, getDateKeyInTimeZone(now, timeZone),
       exportConfig.enabled, exportConfig.spotFactorPercent, exportConfig.fixedInclVat,
-      ...readImportSeriesInputs(scheme, this.settings, this.store, this.getPowerTracker(), timeZone, now),
+      ...importInputs,
     ];
     const { held } = this;
     if (held !== null

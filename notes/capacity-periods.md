@@ -64,14 +64,14 @@ on the Flow source has no meter peak.
 ## Time-dependent targets
 
 The Main home's selected peak-hours tariff policy selects hourly control instead
-of the monthly choice or quarter-hour month-peak hold. The power owner discovers
+of the monthly choice or quarter-hour month-peak hold. The Swedish price source selects the tariff. The shared tariff owner discovers
 Swedish grid companies through the public Eltariff catalogue and fetches the
 selected company's tariffs. Tariff names identify successive versions within a
 company. The power owner sums the prices of every active peak component for each
 hour, including components that apply all day. An hour is a peak hour when its
 summed price exceeds the minimum summed price of the same local day. Days whose
-hours all have the same total price have no peak hours. The choices include
-tariffs with at least one peak hour in the current or future supported calendar.
+hours all have the same total price have no peak hours. The lower-target option is available for selected tariffs with at least one peak
+hour in the current or future supported calendar.
 Validity periods, recurring calendar patterns and published holiday exclusions
 determine component activity. All companies use the catalogue's declared
 Europe/Stockholm time zone, and the daily comparison uses the hours that actually
@@ -84,10 +84,10 @@ its original validity periods.
 
 The same dated target feeds live control, historical hourly capacity budgets
 and planning consumers; the safety margin and grid import/fuse ceilings remain
-independent. Electricity prices are a separate source.
+independent. The same tariff selection supplies the Swedish source's per-kWh energy charges.
 
 Task and battery allocations include the stable tariff schedule identity. Known
 transitions do not change that identity; a new calendar or a changed effective
 target (including the ordinary target set by a Flow) can replace affected
 future allocations. Weather budget advice and solar-aware planning prices
-read the same dated targets without selecting a different price source.
+read the same dated targets.

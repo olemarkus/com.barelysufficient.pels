@@ -18,7 +18,7 @@ export const resolveCapacityTariffRecommendations = (
     title: notice.title,
     body: notice.body,
     actionLabel: 'Review tariff',
-    target: { kind: 'panel', panelId: 'limits' },
+    target: { kind: 'panel', panelId: 'electricity-prices' },
   }];
 };
 

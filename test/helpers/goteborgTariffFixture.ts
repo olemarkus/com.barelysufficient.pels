@@ -33,6 +33,15 @@ export const goteborgTariffFixture = (
     tariffs: [{
       companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO, direction: 'consumption', timeZone: 'Europe/Stockholm', billingPeriod: 'P1M',
       name: tariffName, product: 'synthetic-goteborg-product', validPeriod: validity(`${year}-01-01`, `${year + 1}-01-01`),
+      energyPrice: {
+        components: [{
+          type: 'fixed', unit: 'kWh', validPeriod: validity(`${year}-01-01`, `${year + 1}-01-01`),
+          price: { currency: 'SEK', priceExVat: 0.2, priceIncVat: 0.25 },
+        }, {
+          type: 'fixed', unit: 'kWh', validPeriod: validity(`${year}-01-01`, `${year + 1}-01-01`),
+          price: { currency: 'SEK', priceExVat: 0.4, priceIncVat: 0.5 },
+        }],
+      },
       powerPrice: {
         components: [
           ...winter(`${year}-01-01`, `${year}-04-01`),

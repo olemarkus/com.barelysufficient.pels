@@ -80,7 +80,7 @@ const resolvePriceSource = (scheme: unknown): DeadlinePendingPriceSource => {
   // `powerhour` is managed for the same reason `homey` is: PELS fetches it
   // itself on a schedule, so prices going missing is PELS's own problem to
   // report — not, as with `flow`, a flow the owner has to go and fix.
-  if (scheme === 'norway' || scheme === 'homey' || scheme === 'powerhour') return 'managed';
+  if (scheme === 'norway' || scheme === 'sweden' || scheme === 'homey' || scheme === 'powerhour') return 'managed';
   return 'unknown';
 };
 

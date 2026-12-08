@@ -784,29 +784,15 @@
               <small class="field__hint" id="settings-capacity-tariff-hint">Use a lower target during your grid tariff's peak hours.</small>
             </span>
           </label>
-          <div class="form-grid" id="settings-capacity-tariff-fields" hidden>
-            <div class="field">
-              <span class="field__label pels-text-settings-label">Grid company</span>
-              <md-filled-select id="settings-capacity-tariff-company" aria-label="Grid company" disabled></md-filled-select>
-              <small class="field__hint" id="settings-capacity-tariff-company-hint" role="status" hidden></small>
-              <md-text-button type="button" id="settings-capacity-tariff-company-retry" hidden>Retry grid companies</md-text-button>
-            </div>
-            <div class="field" id="settings-capacity-tariff-name-row" hidden>
-              <span class="field__label pels-text-settings-label">Tariff</span>
-              <md-filled-select id="settings-capacity-tariff-name" aria-label="Tariff" disabled></md-filled-select>
-              <small class="field__hint" id="settings-capacity-tariff-name-hint" role="status" hidden></small>
-              <md-text-button type="button" id="settings-capacity-tariff-name-retry" hidden>Retry tariffs</md-text-button>
-            </div>
-            <label class="field" id="settings-capacity-tariff-target-row" hidden>
-              <span class="field__label pels-text-settings-label">Peak hours target</span>
-              <md-filled-text-field id="settings-capacity-tariff-target" type="text" inputmode="decimal" autocomplete="off" suffix-text="kW" aria-label="Peak hours target"></md-filled-text-field>
-              <small class="field__hint">Applies during your tariff’s peak hours. PELS uses the lower of the two targets.</small>
-            </label>
-          </div>
+          <label class="field" id="settings-capacity-tariff-target-row" hidden>
+            <span class="field__label pels-text-settings-label">Peak hours target</span>
+            <md-filled-text-field id="settings-capacity-tariff-target" type="text" inputmode="decimal" autocomplete="off" suffix-text="kW" aria-label="Peak hours target"></md-filled-text-field>
+            <small class="field__hint">Applies during your tariff’s peak hours. PELS uses the lower of the two targets.</small>
+          </label>
           <div class="field" id="settings-capacity-tariff-save-row" hidden>
             <small class="field__hint">Save to apply your changes. The current target stays in use until then.</small>
             <div class="form__actions">
-              <md-filled-button type="button" id="settings-capacity-tariff-save" disabled>Save tariff</md-filled-button>
+              <md-filled-button type="button" id="settings-capacity-tariff-save" disabled>Save peak hours target</md-filled-button>
             </div>
           </div>
           <div class="settings-result" id="settings-capacity-tariff-status" role="group" aria-labelledby="settings-capacity-tariff-status-label" hidden>
@@ -1071,6 +1057,16 @@
     </section>
 
     <section class="card panel hidden settings-detail-panel" id="electricity-prices-panel" data-panel="electricity-prices">
+      <md-dialog id="sweden-price-source-confirm">
+        <div slot="headline">Change price source?</div>
+        <form slot="content" id="sweden-price-source-confirm-form" method="dialog">
+          <p class="pels-text-body">Switching away from Swedish prices turns off Lower target in peak hours. Your ordinary target then applies.</p>
+        </form>
+        <div slot="actions">
+          <md-text-button form="sweden-price-source-confirm-form" value="cancel">Cancel</md-text-button>
+          <md-text-button form="sweden-price-source-confirm-form" value="confirm">Change price source</md-text-button>
+        </div>
+      </md-dialog>
       <div id="electricity-prices-surface"></div>
     </section>
 

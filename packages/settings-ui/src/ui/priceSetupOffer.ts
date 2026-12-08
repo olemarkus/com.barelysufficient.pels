@@ -8,6 +8,7 @@ import { callApi } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { gridCompanies } from './gridCompanies.ts';
 import { isPriceArea } from './priceSettingsPersistence.ts';
+import { isSwedenPriceArea } from '../../../shared-domain/src/settings/swedenPrice.ts';
 import { asUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 
 const ORGANIZATION_NUMBER = /^\d{9}$/;
@@ -55,6 +56,18 @@ const parsePriceArea = (value: unknown): PriceSetupSuggestion['priceArea'] => {
   return { kind: 'none' };
 };
 
+const parseSwedenArea = (value: unknown): PriceSetupSuggestion['swedenPriceArea'] => {
+  const area = asUnknownRecord(value);
+  if (area?.kind === 'from_homey_energy' && isSwedenPriceArea(area.area)) {
+    return { kind: 'from_homey_energy', area: area.area };
+  }
+  if (area?.kind === 'conflict' && isSwedenPriceArea(area.homeyEnergyArea)
+    && isSwedenPriceArea(area.locationArea) && area.homeyEnergyArea !== area.locationArea) {
+    return { kind: 'conflict', homeyEnergyArea: area.homeyEnergyArea, locationArea: area.locationArea };
+  }
+  return undefined;
+};
+
 const parsePowerhour = (value: unknown): PriceSetupSuggestion['powerhour'] => {
   const kind = asUnknownRecord(value)?.kind;
   return kind === 'has_price_device' || kind === 'no_price_device' || kind === 'app_unavailable'
@@ -68,11 +81,13 @@ const parsePowerhour = (value: unknown): PriceSetupSuggestion['powerhour'] => {
  */
 export const parsePriceSetupSuggestion = (value: unknown): PriceSetupSuggestion => {
   const read = asUnknownRecord(value);
+  const swedenPriceArea = parseSwedenArea(read?.swedenPriceArea);
   return read
     ? {
       gridCompany: parseGridCompany(read.gridCompany),
       priceArea: parsePriceArea(read.priceArea),
       powerhour: parsePowerhour(read.powerhour),
+      ...(swedenPriceArea && { swedenPriceArea }),
     }
     : NO_SUGGESTION;
 };
@@ -134,6 +149,7 @@ export const priceSetupNeedsSuggestion = (read: PriceSetupRead): boolean => {
   if (read.state !== 'resolved') return false;
   const { source } = read.setup;
   if (source.scheme === 'homey') return true;
+  if (source.scheme === 'sweden') return read.setup.sweden?.priceArea === null;
   if (read.setup.source.scheme !== 'norway') return false;
   const { norway } = read.setup;
   return norway.gridCompany.kind === 'none' || !norway.priceArea.chosen;
