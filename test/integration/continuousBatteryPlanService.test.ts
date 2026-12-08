@@ -246,6 +246,121 @@ describe('continuous battery plan owner', () => {
     expect(owner.read('battery')).toEqual({ status: 'waiting', config, reason: 'forecast_unavailable' });
   });
 
+  it.each([
+    { beforeKW: 0.99, afterKW: 1.01, beforeW: 0, afterW: 25 },
+    { beforeKW: 1.02, afterKW: 1.04, beforeW: 25, afterW: 50 },
+  ])(
+    'adjusts capacity preparation when future demand moves from $beforeKW to $afterKW kW',
+    ({ beforeKW, afterKW, beforeW, afterW }) => {
+      const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
+      const current = { ...horizon.periods[0], gridImportLimitKW: 1, importPrice: 0.4 };
+      let futureDemandKWh = beforeKW;
+      let nowMs = NOW;
+      const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({
+        getNowMs: () => nowMs,
+        readHorizon: () => ({
+          kind: 'ready', exportPricing: 'complete', priceUnit: 'EUR/kWh',
+          horizon: {
+            battery: {
+              ...horizon.battery, capacityKWh: 5, storedEnergyKWh: 0.5, minimumEnergyKWh: 0.5,
+              roundTripEfficiency: 1, terminalValuePerKWh: 0,
+            },
+            periods: [current, {
+              ...current, startsAtMs: NOW + 3_600_000, importPrice: 0.2, householdDemandKWh: futureDemandKWh,
+            }],
+          },
+        }),
+      }));
+
+      const plannedChargeW = () => {
+        const read = owner.read('battery');
+        if (read.status !== 'planned') throw new Error('Expected capacity plan');
+        return Math.round(read.plan.periods[0].batteryPowerKW * 1000);
+      };
+      expect(plannedChargeW()).toBe(beforeW);
+      futureDemandKWh = afterKW;
+      nowMs += 10_000;
+      expect(plannedChargeW()).toBe(afterW);
+    },
+  );
+
+  it('reuses a plan while the background forecast drifts within its tolerance, in every period', () => {
+    const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
+    let nowMs = NOW;
+    let backgroundKWh = 0.5;
+    let reads = 0;
+    const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({
+      getNowMs: () => nowMs,
+      readHorizon: () => {
+        reads += 1;
+        const active = { ...horizon.periods[0], householdDemandKWh: backgroundKWh };
+        return {
+          kind: 'ready', exportPricing: 'complete', priceUnit: 'EUR/kWh',
+          horizon: { ...horizon, periods: [active, { ...active, startsAtMs: NOW + 3_600_000 }] },
+        };
+      },
+    }));
+    const first = owner.read('battery');
+    expect(first.status).toBe('planned');
+    // A running-average forecast moves a little on every reading, in the
+    // current period and in every later one it fills from recent demand.
+    for (const [stepMs, kWh] of [[10_000, 0.505], [20_000, 0.49], [29_999, 0.52]] as const) {
+      nowMs = NOW + stepMs;
+      backgroundKWh = kWh;
+      expect(owner.read('battery')).toBe(first);
+    }
+    backgroundKWh = 0.53;
+    expect(owner.read('battery')).not.toBe(first);
+    expect(reads).toBe(5);
+  });
+
+  it('reuses an economic charge at the import limit when holding is feasible throughout the horizon', () => {
+    const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
+    const current = { ...horizon.periods[0], gridImportLimitKW: 1, importPrice: 0.1 };
+    let demandKWh = 0.5;
+    const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({
+      getNowMs: () => NOW,
+      readHorizon: () => ({
+        kind: 'ready', exportPricing: 'complete', priceUnit: 'EUR/kWh',
+        horizon: {
+          battery: { ...horizon.battery, capacityKWh: 5, storedEnergyKWh: 2, roundTripEfficiency: 1 },
+          periods: [
+            { ...current, householdDemandKWh: demandKWh, maxChargeKW: 1 - demandKWh },
+            { ...current, startsAtMs: NOW + 3_600_000, importPrice: 0.4, householdDemandKWh: 0.9 },
+          ],
+        },
+      }),
+    }));
+    const first = owner.read('battery');
+    if (first.status !== 'planned') throw new Error('Expected battery plan');
+    expect(Math.round(first.plan.periods[0].batteryPowerKW * 1000)).toBe(500);
+    demandKWh = 0.51;
+    expect(owner.read('battery')).toBe(first);
+  });
+
+  it('reuses a plan near the limit when only the current period gets shorter', () => {
+    const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
+    let nowMs = NOW;
+    const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({
+      getNowMs: () => nowMs,
+      readHorizon: () => {
+        const durationMs = NOW + 3_600_000 - nowMs;
+        return {
+          kind: 'ready', exportPricing: 'complete', priceUnit: 'EUR/kWh',
+          horizon: { ...horizon, periods: [{
+            ...horizon.periods[0], startsAtMs: nowMs, durationMs, gridImportLimitKW: 1,
+            householdDemandKWh: 0.99 * (durationMs / 3_600_000),
+          }] },
+        };
+      },
+    }));
+
+    const first = owner.read('battery');
+    expect(first.status).toBe('planned');
+    nowMs += 12_624;
+    expect(owner.read('battery')).toBe(first);
+  });
+
   it('reuses a plan while live device draw moves within its tolerance', () => {
     const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
     let nowMs = NOW;
@@ -275,7 +390,7 @@ describe('continuous battery plan owner', () => {
     const replanned = owner.read('battery');
     expect(replanned).not.toBe(first);
     // The replan at 15 s ages out after its own 30 s, whatever the draw.
-    nowMs = NOW + 46_000;
+    nowMs = NOW + 15_000 + 30_000;
     managedKWh = 0.45;
     expect(owner.read('battery')).not.toBe(replanned);
     expect(readings).toBe(6);

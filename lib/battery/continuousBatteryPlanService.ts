@@ -44,6 +44,12 @@ type FleetMemo = {
   validUntilMs: number;
   reads: ReadonlyMap<string, ContinuousBatteryPlanRead>;
 };
+/**
+ * A plan made from inputs that still match (exactly, or within the tolerances
+ * below) is reused for at most this long, and never past the end of its first
+ * period. Each match compares against the inputs the plan was made from, so
+ * drift cannot accumulate unseen; the age only bounds how long a quiet plan runs.
+ */
 const PLAN_MEMO_MAX_AGE_MS = 30_000;
 /** Extra suffix work shared by all ready batteries in one rebuild. */
 const MAX_ACTIVE_VALUE_TRANSITIONS = 6_000_000;
@@ -68,16 +74,33 @@ const standingOf = (read: ContinuousBatteryPlanRead): ReadStanding => (
  * in between. Without it every reading replanned the whole horizon.
  */
 const LIVE_POWER_TOLERANCE_KW = 0.25;
+/**
+ * The household background forecast is a running average that moves on every
+ * meter reading, in every period it fills from recent demand. Compared exactly,
+ * every reading replanned the whole fleet. A plan stays valid while each
+ * period's forecast stays within this of the one it was made from, provided
+ * holding still leaves room in every period before and after the move. Near
+ * the limit the forecast must match exactly so the plan prepares enough
+ * energy. Economic charging is capped separately by measured headroom.
+ */
+const FORECAST_TOLERANCE_KW = 0.025;
+// Allow for movement in both the mean and the modeled upside.
+const FORECAST_HEADROOM_KW = 2 * FORECAST_TOLERANCE_KW;
 
-/** The inputs a plan was made from: exact economics and energy, and the live power rates it tolerates. */
-type PlanInputs = { exact: string; livePowerKW: number[] };
+/**
+ * The inputs a plan was made from: exact economics and energy, the live power
+ * rates and the background forecast it tolerates, and each period's room under
+ * its import limit before battery charging.
+ */
+type PlanInputs = { exact: string; livePowerKW: number[]; forecastKW: number[]; roomKW: number[] };
 
 const toKW = (energyKWh: number, durationMs: number): number => energyKWh * 3_600_000 / durationMs;
 
 /** Passage through a partial period alone does not change its economic inputs.
  * Preserve power rates and end boundaries, so a quiet battery can reuse a plan
- * for at most 30 seconds; any SoC, forecast, task, price or reserve change
- * invalidates it, and live power within the tolerance does not. */
+ * for at most `PLAN_MEMO_MAX_AGE_MS`; any SoC, solar forecast, task, price or
+ * reserve change invalidates it, and live power and background forecast within
+ * their tolerances do not. */
 const planInputs = (input: ReadyHorizon, config: ContinuousBatteryPlanConfig): PlanInputs => {
   const { battery, periods } = input.horizon;
   const { maxChargeKW, ...exactBattery } = battery;
@@ -89,18 +112,29 @@ const planInputs = (input: ReadyHorizon, config: ContinuousBatteryPlanConfig): P
       exportPricing: input.exportPricing,
       battery: exactBattery,
       capacityScheduleFingerprint: input.horizon.capacityScheduleFingerprint,
+      // Whether the fleet plans on the higher forecast changes the solve itself.
+      backgroundForecastRoom: hasBackgroundForecastRoom(input),
       periods: periods.map(period => ({
         endMs: period.startsAtMs + period.durationMs,
         importPrice: period.importPrice,
         exportPrice: period.exportPrice,
-        backgroundKW: Number(toKW(period.householdDemandKWh, period.durationMs).toFixed(8)),
-        backgroundUpsideKW: Number(toKW(period.extraBackgroundDemandKWh ?? 0, period.durationMs).toFixed(8)),
         solarKW: Number(toKW(period.solarKWh, period.durationMs).toFixed(8)),
       })),
     }),
     livePowerKW: [maxChargeKW, ...periods.flatMap(period => [
       toKW(period.otherManagedDemandKWh, period.durationMs), period.gridImportLimitKW, period.maxChargeKW,
     ])],
+    // Rounded: a rate rebuilt from a shrinking partial period's energy differs
+    // in its last bits, which would defeat the exact comparison near the limit.
+    forecastKW: periods.flatMap(period => [
+      Number(toKW(period.householdDemandKWh, period.durationMs).toFixed(8)),
+      Number(toKW(period.extraBackgroundDemandKWh ?? 0, period.durationMs).toFixed(8)),
+    ]),
+    roomKW: periods.map(period => period.gridImportLimitKW - toKW(
+      period.householdDemandKWh + (period.extraBackgroundDemandKWh ?? 0) + period.otherManagedDemandKWh
+        - period.solarKWh,
+      period.durationMs,
+    )),
   };
 };
 
@@ -193,12 +227,29 @@ function hasBackgroundForecastRoom(input: ReadyHorizon): boolean {
   ));
 }
 
-const withinTolerance = (made: PlanInputs, current: PlanInputs): boolean => (
-  made.exact === current.exact && made.livePowerKW.length === current.livePowerKW.length
-  && made.livePowerKW.every((kw, index) => {
-    const now = current.livePowerKW[index];
-    return now !== undefined && Math.abs(kw - now) < LIVE_POWER_TOLERANCE_KW;
+const allWithin = (made: readonly number[], current: readonly number[], toleranceKW: number): boolean => (
+  made.length === current.length && made.every((kw, index) => {
+    const now = current[index];
+    return now !== undefined && Math.abs(kw - now) < toleranceKW;
   })
+);
+
+const hasClearRoom = (roomKW: readonly number[]): boolean => (
+  roomKW.every(kw => kw >= FORECAST_HEADROOM_KW)
+);
+
+const forecastMatches = (made: PlanInputs, current: PlanInputs): boolean => (
+  made.forecastKW.length === current.forecastKW.length
+  && made.forecastKW.every((kw, index) => kw === current.forecastKW[index])
+) || (
+  allWithin(made.forecastKW, current.forecastKW, FORECAST_TOLERANCE_KW)
+  && hasClearRoom(made.roomKW) && hasClearRoom(current.roomKW)
+);
+
+const withinTolerance = (made: PlanInputs, current: PlanInputs): boolean => (
+  made.exact === current.exact
+  && allWithin(made.livePowerKW, current.livePowerKW, LIVE_POWER_TOLERANCE_KW)
+  && forecastMatches(made, current)
 );
 
 /**
@@ -310,10 +361,10 @@ export class ContinuousBatteryPlanService {
 
   /**
    * Every enabled battery's read. Every consumed input participates: current
-   * SoC, partial period, prices and forecasts must match exactly. Live device
-   * draw, task reservations and the charge room and import limit they leave
-   * may move within the tolerance, for at most the memo's age; storage rules
-   * cap each command by live headroom. One fleet entry; no revision history.
+   * SoC, period boundaries, prices and solar forecasts must match exactly.
+   * Live power inputs may move within their tolerance, and background demand
+   * may drift while holding leaves room throughout the horizon. Storage rules
+   * cap each command by live headroom. One fleet entry with bounded age.
    */
   private fleetReads(
     configs: ContinuousBatteryPlanConfigs, nowMs: number,
@@ -335,8 +386,10 @@ export class ContinuousBatteryPlanService {
         : { deviceId, exportUnsupported, inputs: planInputs(horizon, config) };
     });
     const previous = this.fleet;
-    if (previous !== undefined && sameInputs(previous.inputs, inputs) && nowMs >= previous.atMs
-      && nowMs - previous.atMs < PLAN_MEMO_MAX_AGE_MS && nowMs < previous.validUntilMs) return previous.reads;
+    if (previous !== undefined && sameInputs(previous.inputs, inputs)
+      && nowMs >= previous.atMs && nowMs - previous.atMs < PLAN_MEMO_MAX_AGE_MS && nowMs < previous.validUntilMs) {
+      return previous.reads;
+    }
     const reads = this.planFleet(batteries, horizons, nowMs);
     const firstReady = [...horizons.values()].find(horizon => horizon.kind === 'ready');
     this.fleet = {
