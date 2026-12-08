@@ -73,9 +73,12 @@ change.
 
 ## Starting from a Flow
 
-**Prepare operating mode** creates a one-off mode schedule named **Mode
-preparation from Flow**. Each successful run replaces the previous request in
-that schedule. Ordinary mode schedules still apply. A ready-by time uses
+**Prepare operating mode** creates a one-off mode schedule with **Have devices
+ready by then** on, named after the destination mode (**Home from Flow**). It
+behaves exactly like a mode schedule saved in **Schedules**: requests for
+different modes coexist and chain like any other mode schedules. A repeat for
+the same mode and day replaces that request. A later Flow request removes
+finished requests from earlier days. Ordinary mode schedules still apply. A ready-by time uses
 Homey's local clock and rolls to tomorrow if today's occurrence has passed or
 does not exist. During a repeated hour, only the first occurrence is used. If
 tomorrow's time does not exist, the Flow reports an error.

@@ -3195,7 +3195,9 @@ in force now, Setup & recommendations shows a recommendation
 A mode schedule offers **Have devices ready by then** with the help text
 `Heaters with a higher temperature in the new mode start early, so they reach
 it by this time.` Its schedule row adds `Prepare devices` to the mode action and,
-while the schedule is on, a **View plan** button that opens Smart tasks. While a
+while the schedule is on, a **View plan** button that opens Smart tasks. A
+schedule created by the **Prepare operating mode** Flow card is named after its
+destination mode, such as `Home from Flow`; its row shows the date and time. While a
 device is preparing, its thermostat or stepped water heater card can read
 `Getting ready for Home at 08:00` or `May not be ready for Home at 08:00`. A power-limit
 or hold reason takes precedence. The schedule's last result can read `Mode changed. 5 of 6

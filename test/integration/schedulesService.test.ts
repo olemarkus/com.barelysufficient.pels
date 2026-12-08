@@ -141,7 +141,7 @@ describe('schedule owner', () => {
     service.prepareModeBy('Home', time);
 
     expect(service.read(true).preparationPlan).toMatchObject({
-      state: 'ready', scheduleName: 'Mode preparation from Flow', destinationMode: 'Home', atMs: Date.parse(at),
+      state: 'ready', scheduleName: 'Home from Flow', destinationMode: 'Home', atMs: Date.parse(at),
     });
   });
 
@@ -154,7 +154,7 @@ describe('schedule owner', () => {
     expect(service.definitions()).toEqual([]);
   });
 
-  it('checks mode eligibility and schedule conflicts before replacing the Flow request', () => {
+  it('checks mode eligibility and schedule conflicts before saving a Flow request', () => {
     const f = fixture();
     const service = f.create();
     service.write({ type: 'save', schedule: modeSchedule() });
@@ -166,34 +166,51 @@ describe('schedule owner', () => {
     expect(service.definitions()).toEqual(accepted);
   });
 
-  it('reuses the Flow request during an in-flight occurrence and executes the replacement once', async () => {
+  it('keeps Flow requests for different modes, as two schedules would', async () => {
     const f = fixture();
     const service = f.create();
     service.start();
+    service.prepareModeBy('Night', '10:30');
     service.prepareModeBy('Home', '10:00');
-    const original = service.definitions()[0];
-    f.execute.mockImplementationOnce(async () => {
-      f.setMode('Home');
-      service.prepareModeBy('Night', '10:02');
+    expect(service.definitions().map(({ name, at, repeat }) => ({ name, at, repeat }))).toEqual([
+      { name: 'Night from Flow', at: '10:30', repeat: { type: 'once', date: '2026-10-28' } },
+      { name: 'Home from Flow', at: '10:00', repeat: { type: 'once', date: '2026-10-28' } },
+    ]);
+    f.execute.mockImplementation(async (schedule) => {
+      if (schedule.action.type === 'mode') f.setMode(schedule.action.mode);
     });
+    f.setMode('Night');
 
     f.setNow('2026-10-28T09:00:10Z');
     await service.tick();
-    expect(service.definitions()).toEqual([{
-      ...original, at: '10:02', action: { type: 'mode', mode: 'Night', prepare: true },
-    }]);
-    expect(f.receipts.get(original.id)).toMatchObject({ localOccurrence: '2026-10-28|10:00' });
-    expect(service.read(true).preparationPlan).toMatchObject({
-      state: 'ready', currentMode: 'Home', destinationMode: 'Night', atMs: Date.parse('2026-10-28T09:02:00Z'),
-    });
+    f.setNow('2026-10-28T09:30:10Z');
+    await service.tick();
+    expect(f.execute.mock.calls.map(([schedule]) => schedule.name)).toEqual(['Home from Flow', 'Night from Flow']);
+  });
 
-    f.setNow('2026-10-28T09:02:10Z');
-    await service.tick();
-    await service.tick();
-    expect(f.execute).toHaveBeenCalledTimes(2);
-    expect(f.receipts.get(original.id)).toMatchObject({
-      localOccurrence: '2026-10-28|10:02', lastResult: 'Mode changed.',
+  it('moves the Flow request for the same mode and day instead of adding another', () => {
+    const f = fixture();
+    const service = f.create();
+    service.prepareModeBy('Home', '10:00');
+    service.prepareModeBy('Home', '10:20');
+    expect(service.definitions()).toMatchObject([{ name: 'Home from Flow', at: '10:20' }]);
+  });
+
+  it('removes Flow requests from earlier days when a Flow arms a new one', () => {
+    const f = fixture();
+    f.values.set('schedule.5f7c0330-fee9-4c97-89e5-4225140fe063', {
+      id: '5f7c0330-fee9-4c97-89e5-4225140fe063', name: 'Mode preparation from Flow', enabled: true, at: '06:00',
+      repeat: { type: 'once', date: '2026-10-27' }, condition: { type: 'any' },
+      action: { type: 'mode', mode: 'Home', prepare: true },
     });
+    f.setNow('2026-10-27T04:00:00Z');
+    const service = f.create();
+    service.prepareModeBy('Night', '06:30');
+    service.write({ type: 'save', schedule: { ...modeSchedule('kept'), repeat: { type: 'once', date: '2026-10-27' }, at: '07:00' } });
+
+    f.setNow('2026-10-28T08:00:00Z');
+    service.prepareModeBy('Home', '10:00');
+    expect(service.definitions().map(({ name }) => name).sort()).toEqual(['Home from Flow', 'Morning at home']);
   });
 
   it('honors the mode schedule pause when a Flow arms preparation', async () => {

@@ -119,7 +119,7 @@ The device-aware available-power condition includes built-in hysteresis after re
 
 For a fixed time, choose **Settings > Schedules > New schedule > Mode**. Use **Set operating mode** in a Flow to switch modes immediately.
 
-Use **Prepare operating mode** when a Homey event should schedule a mode change with a ready-by time. For example, when you start your trip home, have **Home** ready by 18:00. The **Getting ready for** panel on **Smart tasks** (for example **Getting ready for Home**) shows the plan as soon as it applies. Each run replaces the previous Flow request, including any edits made in **Schedules**. You can also pause or delete the request there.
+Use **Prepare operating mode** when a Homey event should schedule a mode change with a ready-by time. For example, when you start your trip home, have **Home** ready by 18:00. The **Getting ready for** panel on **Smart tasks** (for example **Getting ready for Home**) shows the plan as soon as it applies. Each run creates a one-off mode schedule named after the mode, such as **Home from Flow**, so requests for different modes both run. A new run for the same mode and day moves that request to the new time and replaces any edits made in **Schedules**. You can pause or delete a request there.
 
 ### Temperature changes from a Flow
 

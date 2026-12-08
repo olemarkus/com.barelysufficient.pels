@@ -17,6 +17,7 @@ import {
   preparationPreviewAvailability, preparationPreviewUnavailable, projectModePreparation, projectScheduleEntry,
   type ScheduleCatalog,
 } from './scheduleDisplay';
+import { flowModePreparationSchedule, isExpiredFlowModePreparation } from './flowModePreparation';
 import { ScheduleSkip } from './scheduleSkip';
 import type { ScheduleReceipt, ScheduleReceiptStore } from './scheduleReceipts';
 import { dueScheduleOccurrence, nextScheduleOccurrence, scheduleInstant } from './scheduleTime';
@@ -34,8 +35,6 @@ import {
 export const SCHEDULE_PREFIX = 'schedule.';
 export const SCHEDULE_MODES_ENABLED = 'schedule_modes_enabled';
 export const SCHEDULE_TASK_ENABLED_PREFIX = 'schedule_task_enabled.';
-// Reuse one schedule across Flow runs, including its durable occurrence receipt.
-const FLOW_MODE_PREPARATION_ID = '5f7c0330-fee9-4c97-89e5-4225140fe063';
 const logger = getLogger('schedules');
 // What an occurrence records when its schedule could not run as saved.
 const ELIGIBILITY_SKIP_RESULTS: Record<ScheduleEligibilityIssue, string> = {
@@ -195,18 +194,23 @@ export class ScheduleService {
     return this.port.listModes();
   }
 
-  /** Arm one future mode change and replace the previous request from a Flow. */
+  /**
+   * Arm one future mode change from a Flow. Each destination mode and day keeps its own one-off
+   * schedule, so requests for different modes coexist and a repeat for the same mode moves it.
+   * Flow requests from earlier days are removed with the write.
+   */
   prepareModeBy(mode: string, readyBy: string): void {
+    this.load();
     const now = this.port.getNowMs();
     const timeZone = this.port.clock.getTimezone();
     const today = getDateKeyInTimeZone(new Date(now), timeZone);
     const todayAt = scheduleInstant(today, readyBy, timeZone);
     const date = todayAt !== undefined && todayAt > now ? today : shiftDateKey(today, 1);
-    this.write({ type: 'save', schedule: {
-      id: FLOW_MODE_PREPARATION_ID, name: 'Mode preparation from Flow', enabled: true, at: readyBy,
-      repeat: { type: 'once', date }, condition: { type: 'any' },
-      action: { type: 'mode', mode, prepare: true },
-    } });
+    const expired = [...this.schedules.values()].filter((schedule) => isExpiredFlowModePreparation(schedule, today));
+    this.write({
+      type: 'save', schedule: flowModePreparationSchedule(mode, this.port.resolveModeName(mode), readyBy, date),
+    });
+    for (const schedule of expired) this.write({ type: 'delete', id: schedule.id });
   }
 
   read(includeModePreparation = false): SchedulesSnapshot {
