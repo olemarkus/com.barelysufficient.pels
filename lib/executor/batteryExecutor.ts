@@ -399,9 +399,10 @@ export class BatteryExecutor {
       return 'no_drift';
     }
     const servesTrade = pausesOwnTrade || this.ownMode.hasPendingPeerTrade(device, peers);
-    const hold = resolveOwnModeExitHold(
-      record, decision, this.readBatteryPower(device.id)?.signedW, servesTrade, control.pacing, Date.now(),
-    );
+    // Only a reading from after the Auto command says what Auto is doing.
+    const power = this.readBatteryPower(device.id);
+    const autoPowerW = power !== undefined && power.observedAtMs > record.lastCommandAtMs ? power.signedW : undefined;
+    const hold = resolveOwnModeExitHold(record, decision, autoPowerW, servesTrade, control.pacing, Date.now());
     return hold.kind === 'send' ? control : 'no_drift';
   }
 
@@ -453,7 +454,8 @@ export class BatteryExecutor {
         return false;
       }
       if (outcome.setpointW === 'skipped') {
-        if (previous?.kind === 'own_mode') this.commands.set(device.id, previous);
+        // Keep what was in force, its Auto exit and dwell included.
+        if (previous !== undefined) this.commands.set(device.id, previous);
         else this.commands.delete(device.id);
         return false;
       }
