@@ -1,9 +1,11 @@
 import { isIP } from 'node:net';
 import { isTariffCompanyOrgNo } from '../../packages/shared-domain/src/settings/capacityTariff';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
+import { getLogger } from '../logging/logger';
 
 export const PEAK_HOURS_DIRECTORY_URL = 'https://eltariff.se/tariffcatalogue/all';
 const MAX_DIRECTORY_ENTRIES = 2_000;
+const logger = getLogger('power/peak-hours-tariff');
 export type PeakHoursCompany = {
   companyOrgNo: string;
   companyName: string;
@@ -39,23 +41,37 @@ function parseCompany(entry: unknown): PeakHoursCompany | undefined {
 
 /** The metering area ranges in the directory duplicate companies. Accept only
  * coherent identities and never let a conflicting URL become an arbitrary fetch. */
-export function parsePeakHoursDirectory(raw: unknown): ReadonlyMap<string, PeakHoursCompany> {
+export type PeakHoursDirectory = {
+  companies: ReadonlyMap<string, PeakHoursCompany>;
+  unavailableCompanyOrgNos: ReadonlySet<string>;
+};
+
+export function parsePeakHoursDirectory(raw: unknown): PeakHoursDirectory {
   if (!Array.isArray(raw) || raw.length > MAX_DIRECTORY_ENTRIES) throw new Error('Invalid tariff directory');
   const companies = new Map<string, PeakHoursCompany>();
+  // Resolve identifiable entries as unavailable until a coherent mapping is admitted.
+  const unavailableCompanyOrgNos = new Set(raw.filter(isUnknownRecord)
+    .map((entry) => entry.companyOrgNo).filter(isTariffCompanyOrgNo));
   const conflicting = new Set<string>();
+  let skippedEntries = 0;
   for (const entry of raw) {
     const company = parseCompany(entry);
-    if (!company) continue;
-    const prior = companies.get(company.companyOrgNo);
-    if (prior) {
-      if (prior.catalogueUrl !== company.catalogueUrl) conflicting.add(company.companyOrgNo);
+    if (!company) {
+      skippedEntries += 1;
       continue;
     }
-    companies.set(company.companyOrgNo, company);
+    const prior = companies.get(company.companyOrgNo);
+    if (!prior) companies.set(company.companyOrgNo, company);
+    else if (prior.catalogueUrl !== company.catalogueUrl) conflicting.add(company.companyOrgNo);
   }
+  // One valid mapping is enough, unless another valid mapping conflicts with it.
   for (const id of conflicting) companies.delete(id);
+  for (const id of companies.keys()) unavailableCompanyOrgNos.delete(id);
   if (raw.length > 0 && companies.size === 0) throw new Error('No supported tariff companies in directory');
-  return companies;
+  if (skippedEntries || conflicting.size) {
+    logger.warn({ event: 'peak_hours_directory_rows_skipped', skippedEntries, conflictingCompanies: conflicting.size });
+  }
+  return { companies, unavailableCompanyOrgNos };
 }
 
 export type PeakHoursFetchJson = (url: string) => Promise<unknown>;
@@ -88,6 +104,9 @@ export async function fetchPeakHoursTariffJson(url: string): Promise<unknown> {
     redirect: 'error',
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw new Error(`Tariff catalogue returned HTTP ${response.status}`);
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`Tariff catalogue returned HTTP ${response.status}`);
+  }
   return JSON.parse(await readBoundedText(response)) as unknown;
 }

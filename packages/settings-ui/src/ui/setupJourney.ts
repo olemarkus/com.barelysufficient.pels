@@ -1,4 +1,6 @@
-import { hasPendingCapacityTariffDraft } from './capacityTariffControls.ts';
+import {
+  CAPACITY_TARIFF_DRAFT_CHANGED, formatTariffContinueLabel, hasBlockingTariffDraft, prepareTariffDraftForContinue,
+} from './capacityTariffControls.ts';
 import type { SettingsUiPhaseLoad } from '../../../contracts/src/settingsUi/power.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
 import { initOperatingModeSettings } from './operatingModeSettings.ts';
@@ -21,9 +23,8 @@ import {
   readSetupReview, readSetupMarket, onSetupPathChange, notifySetupPathChange, readSetupLimitsInForce,
   isSetupDeviceLimitable, readUnchosenSetupHardCap,
 } from './setupPathFacts.ts';
-import type { SetupStep, SetupPath } from './setupPathModel.ts';
 import { resolveSetupPriorityFraming, setupPriorityDetail, setupPriorityTitle } from './setupPriorityStep.ts';
-import { isMainFuseMarket, nextSetupStep } from './setupPathModel.ts';
+import { isMainFuseMarket, nextSetupStep, type SetupStep, type SetupPath } from './setupPathModel.ts';
 import {
   currentSetupJourney, setupSavePending, waitForSetupSaves, type SetupJourneyStep,
   acknowledgeSetupSaveFailures, TARIFF_DRAFT_ERROR,
@@ -60,9 +61,7 @@ import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDevic
 import { readSetupQuarterHourAdvice } from './setupQuarterHourAdvice.ts';
 import { resolveSetupGoalChoices } from './setupGoals.ts';
 import { setupGoalsHeaderDetail } from './setupGoalsRender.ts';
-import {
-  loadSetupIntent, readSetupIntent, SETUP_INTENT_CHANGED, SETUP_INTENT_LABELS,
-} from './setupIntent.ts';
+import { loadSetupIntent, readSetupIntent, SETUP_INTENT_CHANGED, SETUP_INTENT_LABELS } from './setupIntent.ts';
 import { paintSetupIntentQuestion, saveAndContinueSetupIntent } from './setupIntentNavigation.ts';
 import { followsPrices, readMainHomeManagedDevices } from './mainHomeDevices.ts';
 import { isHomeBatteryClassKey } from '../../../shared-domain/src/batteryOrSolarRole.ts';
@@ -170,7 +169,7 @@ const continueSetup = (): void => {
   void runAction(async () => {
     const review = readSetupReview();
     if (!review) throw new Error('Setup could not be read. Return to setup and try again.');
-    if (hasPendingCapacityTariffDraft()) throw new Error(TARIFF_DRAFT_ERROR);
+    prepareTariffDraftForContinue();
     if (currentStep() === 'priorities') prioritiesShown = true;
     const next = nextSetupStep(review);
     if ((!next || next.id === 'prices') && optionalLimitsComeNext(review)) showTab('limits', 'hardCap');
@@ -352,10 +351,10 @@ const setupFinished = (path: SetupPath | null): boolean => (
   path !== null && !nextSetupStep(path) && !path.simulating
 );
 
-const continueLabel = (path: SetupPath | null): string => (
+const continueLabel = (path: SetupPath | null): string => formatTariffContinueLabel(
   path !== null && !nextSetupStep(path) && !optionalLimitsComeNext(path)
     && !goalsComeNext() && !prioritiesComeNext()
-    ? 'Review setup' : 'Continue'
+    ? 'Review setup' : 'Continue',
 );
 
 const simulationExitStep = (path: SetupPath | null): string | null => {
@@ -465,7 +464,7 @@ const paintJourney = (): void => {
 };
 
 const repaintJourney = (): void => {
-  if (error === TARIFF_DRAFT_ERROR && !hasPendingCapacityTariffDraft()) error = null;
+  if (error === TARIFF_DRAFT_ERROR && !hasBlockingTariffDraft()) error = null;
   paintJourney();
   const step = currentStep();
   if (step === 'goals' || step === 'devices') renderDevices(state.latestDevices);
@@ -538,6 +537,7 @@ export const initSetupJourney = (): void => {
   // A save starting or ending, or a setup fact arriving, changes what the page
   // offers and whether its controls are busy, not only its header.
   document.addEventListener('pels:setup-save', repaintJourney);
+  document.addEventListener(CAPACITY_TARIFF_DRAFT_CHANGED, repaintJourney);
   document.addEventListener('pels:recommendations-updated', paintJourney);
   document.addEventListener('modes-loaded', () => { notifySetupPathChange(); paintJourney(); });
   document.addEventListener('devices-updated', () => {

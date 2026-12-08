@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   PeakHoursTariffSchedule, parsePeakHoursTariffCatalogue, selectablePeakHoursTariffNames,
   projectPeakHoursTariffCache,
@@ -11,11 +11,12 @@ import {
   HEM_TEST_COMPANY_ORG_NO, HEM_TEST_TARIFF_NAME, hemTariffFixture,
   TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME, TEKNISKA_STANDARD_NAME, tekniskaTariffFixture,
 } from '../helpers/peakHoursTariffFixture';
+import { captureLogger } from '../utils/loggerCapture';
 
 const ms = Date.parse;
 const makeSchedule = (raw: unknown, companyOrgNo: string, tariffName: string) => (
   new PeakHoursTariffSchedule(
-    parsePeakHoursTariffCatalogue(raw, companyOrgNo),
+    parsePeakHoursTariffCatalogue(raw, companyOrgNo, 'fetch'),
     { kind: 'peakHours', companyOrgNo, tariffName, peakLimitKw: 3 },
     9,
   )
@@ -177,7 +178,7 @@ describe('relative daily peak prices', () => {
   it('offers only Tekniska alternativ and describes its derived daytime peak hours year-round', () => {
     const fixture = tekniskaTariffFixture();
     const now = ms('2026-07-01T12:00:00+02:00');
-    const versions = parsePeakHoursTariffCatalogue(fixture, TEKNISKA_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, now)).toEqual([TEKNISKA_ALTERNATIV_NAME]);
     const alternativ = makeSchedule(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME);
     expect(alternativ.peakHoursDescription(now)).toBe('06:00–23:00 daily (Swedish local time)');
@@ -197,7 +198,7 @@ describe('relative daily peak prices', () => {
 
   it('keeps Borås selectable with the daytime surcharge added to its all-day base', () => {
     const fixture = borasTariffFixture();
-    const versions = parsePeakHoursTariffCatalogue(fixture, BORAS_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(fixture, BORAS_TEST_COMPANY_ORG_NO, 'fetch');
     const now = ms('2026-12-07T12:00:00+01:00');
     expect(selectablePeakHoursTariffNames(versions, now)).toEqual([BORAS_TEST_TARIFF_NAME]);
     const schedule = borasSchedule();
@@ -285,7 +286,7 @@ describe('relative daily peak prices', () => {
       }],
     }];
     const now = ms('2026-03-29T00:00:00+01:00');
-    const versions = parsePeakHoursTariffCatalogue(fixture, TEKNISKA_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, now)).toEqual([]);
     const schedule = makeSchedule(fixture, TEKNISKA_TEST_COMPANY_ORG_NO, TEKNISKA_ALTERNATIV_NAME);
     expect(schedule.at(now)).toBe(9);
@@ -309,7 +310,7 @@ describe('relative daily peak prices', () => {
       }],
     }];
     const now = ms('2026-01-01T00:00:00+01:00');
-    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, now)).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
     expect(selectablePeakHoursTariffNames(versions, ms('2026-12-09T00:00:00+01:00'))).toEqual([]);
     const calendar = goteborgSchedule(fixture);
@@ -395,12 +396,12 @@ describe('validated tariff name, coverage and selection', () => {
       powerPrice: { components: [original.powerPrice.components[1]] },
     };
     fixture.tariffs.push(dynamic, flat);
-    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, ms('2026-12-07T12:00:00+01:00'))).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
   });
 
   it('does not offer names whose only qualifying versions have expired', () => {
-    const versions = parsePeakHoursTariffCatalogue(goteborgTariffFixture(), GOTEBORG_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(goteborgTariffFixture(), GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch');
     const beforeExpiry = ms('2026-12-31T23:59:59+01:00');
     const expiry = ms('2027-01-01T00:00:00+01:00');
     expect(selectablePeakHoursTariffNames(versions, beforeExpiry)).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
@@ -425,7 +426,7 @@ describe('validated tariff name, coverage and selection', () => {
       }],
     }];
     const now = ms('2026-12-07T12:00:00+01:00');
-    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, now)).toEqual([]);
     const continuous = goteborgSchedule(fixture);
     expect(continuous.at(now)).toBe(9);
@@ -435,7 +436,7 @@ describe('validated tariff name, coverage and selection', () => {
     for (const period of tariff.powerPrice.components[0].recurringPeriods[0].activePeriods) {
       period.calendarPatternReferences.exclude.push('holidays');
     }
-    const withHoliday = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO);
+    const withHoliday = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(withHoliday, now)).toEqual([]);
     const calendar = goteborgSchedule(fixture);
     expect(calendar.at(ms('2026-12-24T12:00:00+01:00'))).toBe(9);
@@ -460,7 +461,7 @@ describe('validated tariff name, coverage and selection', () => {
         }],
       },
     ];
-    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(fixture, GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, ms('2026-03-01T00:00:00+01:00')))
       .toEqual([GOTEBORG_TEST_TARIFF_NAME]);
     expect(selectablePeakHoursTariffNames(versions, ms('2026-04-01T00:00:00+01:00'))).toEqual([]);
@@ -473,7 +474,7 @@ describe('validated tariff name, coverage and selection', () => {
       { ...original, companyOrgNo: BORAS_TEST_COMPANY_ORG_NO, name: 'Other company' },
       { ...original, direction: 'production', name: 'Production' },
     );
-    const versions = parsePeakHoursTariffCatalogue(catalogue, GOTEBORG_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(catalogue, GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, ms('2026-12-07T12:00:00+01:00'))).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
   });
 
@@ -484,7 +485,7 @@ describe('validated tariff name, coverage and selection', () => {
       ...firstYear,
       tariffs: [...firstYear.tariffs, { ...secondYear.tariffs[0], product: 'different-code', id: 'new-uuid' }],
     };
-    const versions = parsePeakHoursTariffCatalogue(providerCatalogue, GOTEBORG_TEST_COMPANY_ORG_NO);
+    const versions = parsePeakHoursTariffCatalogue(providerCatalogue, GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, ms('2026-12-07T12:00:00+01:00'))).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
     const original = goteborgSchedule(providerCatalogue);
     const restored = goteborgSchedule(projectPeakHoursTariffCache(providerCatalogue,
@@ -515,5 +516,114 @@ describe('validated tariff name, coverage and selection', () => {
     calendar.at(ms('2026-12-07T21:00:00+01:00'));
     expect(calendar.fingerprint).toBe(identity);
     expect(goteborgSchedule().fingerprint).toBe(identity);
+  });
+});
+
+
+describe('graceful provider catalogue admission', () => {
+  const orgNo = GOTEBORG_TEST_COMPANY_ORG_NO;
+  const now = ms('2026-12-07T19:00:00+01:00');
+
+  it('skips malformed rows and patterns, preserves valid versions, and projects the same calendar for restore', () => {
+    const capture = captureLogger('info');
+    onTestFinished(() => capture.restore());
+    const fixture = goteborgTariffFixture();
+    const original = fixture.tariffs[0];
+    const raw = {
+      calendarPatterns: [
+        ...fixture.calendarPatterns,
+        null,
+        { reference: 'unused', frequency: 'P1W', days: [0] },
+      ],
+      tariffs: [
+        null, [], { companyOrgNo: orgNo },
+        { ...original, validPeriod: { fromIncluding: 'invalid', toExcluding: '2027-01-01' } },
+        { companyOrgNo: BORAS_TEST_COMPANY_ORG_NO }, // unrelated company row
+        original,
+        { ...original, name: 'Unsupported but dated', powerPrice: null },
+      ],
+    };
+    const versions = parsePeakHoursTariffCatalogue(raw, orgNo, 'fetch');
+    expect(versions).toHaveLength(2);
+    expect(selectablePeakHoursTariffNames(versions, now)).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
+    expect(versions.find((version) => version.tariffName === 'Unsupported but dated')).toMatchObject({
+      state: 'unsupported', fromMs: ms('2026-01-01T00:00:00+01:00'), toMs: ms('2027-01-01T00:00:00+01:00'),
+    });
+    expect(capture.findEvents('peak_hours_catalogue_rows_skipped')).toEqual([
+      expect.objectContaining({
+        companyOrgNo: orgNo, skippedRows: 4, skippedPatterns: 2, ambiguousPatterns: 0,
+        unsupportedVersions: 1, droppedNames: 0,
+      }),
+    ]);
+    const projected = projectPeakHoursTariffCache(raw, orgNo);
+    expect(projected.tariffs).toHaveLength(2);
+    expect(parsePeakHoursTariffCatalogue(projected, orgNo, 'restore')).toEqual(versions);
+    expect(capture.findEvents('peak_hours_catalogue_rows_skipped')).toHaveLength(1);
+  });
+
+  it('quarantines an ambiguous reference even after a third copy and withholds overlapping unsupported coverage', () => {
+    const fixture = goteborgTariffFixture();
+    const overlap = goteborgTariffFixture();
+    overlap.tariffs[0].validPeriod = { fromIncluding: '2026-12-08', toExcluding: '2026-12-09' };
+    overlap.tariffs[0].powerPrice.components[3].recurringPeriods[0].activePeriods[0]
+      .calendarPatternReferences.include = ['ambiguous'];
+    const invalid = goteborgTariffFixture(2026, 'Broken pattern reference');
+    invalid.tariffs[0].powerPrice.components[3].recurringPeriods[0].activePeriods[0]
+      .calendarPatternReferences.include = ['broken'];
+    const capture = captureLogger('info');
+    onTestFinished(() => capture.restore());
+    const raw = {
+      calendarPatterns: [
+        ...fixture.calendarPatterns,
+        { reference: 'ambiguous', frequency: 'P1W', days: [1] },
+        { reference: 'ambiguous', frequency: 'P1W', days: [2] },
+        { reference: 'ambiguous', frequency: 'P1W', days: [3] },
+        { reference: 'broken', frequency: 'invalid' },
+      ],
+      tariffs: [...fixture.tariffs, ...overlap.tariffs, ...invalid.tariffs],
+    };
+    const calendar = goteborgSchedule(raw);
+    expect(calendar.at(ms('2026-12-07T23:00:00+01:00'))).toBe(9);
+    expect(calendar.coverage(ms('2026-12-08T23:00:00+01:00'))).toEqual({ kind: 'uncovered' });
+    expect(calendar.at(ms('2026-12-08T23:00:00+01:00'))).toBe(3);
+    expect(calendar.at(ms('2026-12-09T06:00:00+01:00'))).toBe(9);
+    expect(capture.findEvent('peak_hours_catalogue_rows_skipped')).toMatchObject({
+      ambiguousPatterns: 1, skippedPatterns: 1, unsupportedVersions: 2,
+    });
+  });
+
+  it('drops only an over-limit name rather than selecting an arbitrary subset of its versions', () => {
+    const capture = captureLogger('info');
+    onTestFinished(() => capture.restore());
+    const fixture = goteborgTariffFixture();
+    const sibling = goteborgTariffFixture(2026, 'Sibling');
+    const raw = {
+      ...fixture,
+      tariffs: [...Array.from({ length: 17 }, () => fixture.tariffs[0]), ...sibling.tariffs],
+    };
+    const versions = parsePeakHoursTariffCatalogue(raw, orgNo, 'fetch');
+    expect(selectablePeakHoursTariffNames(versions, now)).toEqual(['Sibling']);
+    expect(capture.findEvent('peak_hours_catalogue_rows_skipped')).toMatchObject({ droppedNames: 1 });
+    const projected = projectPeakHoursTariffCache(raw, orgNo, GOTEBORG_TEST_TARIFF_NAME);
+    expect(projected.tariffs).toEqual([]);
+    expect(parsePeakHoursTariffCatalogue(projected, orgNo, 'restore')).toEqual([]);
+  });
+
+  it('accepts an omitted calendar pattern list and genuine empty or shared-company catalogue results', () => {
+    const { tariffs } = tekniskaTariffFixture();
+    const versions = parsePeakHoursTariffCatalogue({ tariffs }, TEKNISKA_TEST_COMPANY_ORG_NO, 'fetch');
+    expect(selectablePeakHoursTariffNames(versions, now)).toEqual([TEKNISKA_ALTERNATIV_NAME]);
+    expect(parsePeakHoursTariffCatalogue({ tariffs: [] }, orgNo, 'fetch')).toEqual([]);
+    expect(parsePeakHoursTariffCatalogue({ tariffs: [{ companyOrgNo: BORAS_TEST_COMPANY_ORG_NO }] }, orgNo, 'fetch')).toEqual([]);
+    expect(parsePeakHoursTariffCatalogue({ tariffs: [{ companyOrgNo: orgNo, direction: 'production' }] }, orgNo, 'fetch'))
+      .toEqual([]);
+  });
+
+  it.each([
+    { raw: null }, { raw: [] }, { raw: {} }, { raw: { tariffs: {} } },
+    { raw: { tariffs: [], calendarPatterns: null } }, { raw: { tariffs: [null, 1, {}] } },
+    { raw: { tariffs: [{ companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO }] } },
+  ])('rejects an unreadable catalogue or fully malformed body: $raw', ({ raw }) => {
+    expect(() => parsePeakHoursTariffCatalogue(raw, orgNo, 'fetch')).toThrow();
   });
 });

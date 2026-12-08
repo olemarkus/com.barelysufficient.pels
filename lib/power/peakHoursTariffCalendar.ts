@@ -1,5 +1,7 @@
 import type { ActiveCapacityTariffSelection } from '../../packages/contracts/src/capacityTariff';
-import { peakHoursTargetKw } from '../../packages/shared-domain/src/settings/capacityTariff';
+import { isTariffCompanyOrgNo, peakHoursTargetKw } from '../../packages/shared-domain/src/settings/capacityTariff';
+import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
+import { getLogger } from '../logging/logger';
 import { getDateKeyStartMs, isCalendarDateKey } from '../../packages/shared-domain/src/utils/dateUtils';
 import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import { createHash } from 'node:crypto';
@@ -14,6 +16,7 @@ const HOUR_MS = 3_600_000;
 // periods without assuming annual versions.
 const MAX_VERSION_MS = 10 * 366 * 24 * HOUR_MS;
 const MAX_VERSIONS_PER_NAME = 16;
+const logger = getLogger('power/peak-hours-tariff');
 
 type TariffVersionIdentity = DateWindow & {
   companyOrgNo: string;
@@ -27,8 +30,8 @@ export type PeakHoursTariffVersion = TariffVersionIdentity & (
 type SupportedVersion = Extract<PeakHoursTariffVersion, { state: 'supported' }>;
 
 const record = (raw: unknown): Record<string, unknown> => {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('Expected an object');
-  return raw as Record<string, unknown>;
+  if (!isUnknownRecord(raw)) throw new Error('Expected an object');
+  return raw;
 };
 
 const list = (raw: unknown): unknown[] => {
@@ -72,15 +75,30 @@ const hour = (raw: unknown): number => {
   return Number(value.slice(0, 2));
 };
 
-function indexPatterns(raw: unknown): Map<string, Record<string, unknown>> {
-  const patterns = new Map<string, Record<string, unknown>>();
-  for (const unknownPattern of list(raw)) {
-    const pattern = record(unknownPattern);
-    const reference = string(pattern.reference);
-    if (patterns.has(reference)) throw new Error('Duplicate calendar pattern');
-    patterns.set(reference, pattern);
+function indexPatterns(raw: unknown) {
+  const patterns = new Map<string, CalendarPattern>();
+  const seen = new Set<string>();
+  const ambiguous = new Set<string>();
+  let skippedPatterns = 0;
+  for (const entry of optionalList(raw)) {
+    if (!isUnknownRecord(entry) || typeof entry.reference !== 'string' || !entry.reference.trim()) {
+      skippedPatterns += 1;
+      continue;
+    }
+    const reference = entry.reference;
+    if (seen.has(reference)) {
+      ambiguous.add(reference);
+      patterns.delete(reference);
+      continue;
+    }
+    seen.add(reference);
+    try {
+      patterns.set(reference, parsePattern(entry));
+    } catch {
+      skippedPatterns += 1;
+    }
   }
-  return patterns;
+  return { patterns, skippedPatterns, ambiguousPatterns: ambiguous.size };
 }
 
 function parsePattern(pattern: Record<string, unknown>): CalendarPattern {
@@ -104,15 +122,15 @@ function parsePattern(pattern: Record<string, unknown>): CalendarPattern {
   throw new Error('Unsupported calendar pattern');
 }
 
-function patternReferences(raw: unknown, patterns: Map<string, Record<string, unknown>>): CalendarPattern[] {
+function patternReferences(raw: unknown, patterns: Map<string, CalendarPattern>): CalendarPattern[] {
   return optionalList(raw).map((entry) => {
     const result = patterns.get(string(entry));
     if (!result) throw new Error('Unknown calendar reference');
-    return parsePattern(result);
+    return result;
   });
 }
 
-function parseActivePeriod(raw: unknown, patterns: Map<string, Record<string, unknown>>): ActivePeriod {
+function parseActivePeriod(raw: unknown, patterns: Map<string, CalendarPattern>): ActivePeriod {
   const period = record(raw);
   const fromHour = hour(period.fromIncluding);
   const toHour = hour(period.toExcluding) || 24;
@@ -124,7 +142,7 @@ function parseActivePeriod(raw: unknown, patterns: Map<string, Record<string, un
   return { fromHour, toHour, include, exclude };
 }
 
-function parseActivePeriods(raw: unknown, patterns: Map<string, Record<string, unknown>>): ActivePeriod[] {
+function parseActivePeriods(raw: unknown, patterns: Map<string, CalendarPattern>): ActivePeriod[] {
   // Without recurring periods, the component applies throughout its validity.
   const recurringPeriods = raw === undefined || raw === null ? [] : list(raw);
   if (recurringPeriods.length === 0) return [{ fromHour: 0, toHour: 24, include: [], exclude: [] }];
@@ -152,7 +170,7 @@ function staticCharge(raw: unknown): number {
 }
 
 function parseComponent(
-  raw: unknown, patterns: Map<string, Record<string, unknown>>,
+  raw: unknown, patterns: Map<string, CalendarPattern>,
 ): PricedPeakComponent {
   const component = record(raw);
   if (component.type !== 'peak') throw new Error('Unsupported non-static power component');
@@ -173,7 +191,7 @@ function parseComponent(
 }
 
 function parseVersion(
-  tariff: Record<string, unknown>, identity: TariffVersionIdentity, patterns: Map<string, Record<string, unknown>>,
+  tariff: Record<string, unknown>, identity: TariffVersionIdentity, patterns: Map<string, CalendarPattern>,
 ): PeakHoursTariffVersion {
   try {
     if (tariff.timeZone !== SWEDISH_TIME_ZONE || identity.toMs - identity.fromMs > MAX_VERSION_MS) {
@@ -198,25 +216,85 @@ const hasTariffName = (value: unknown): value is string => (
   typeof value === 'string' && value.trim().length > 0 && value.length <= 300
 );
 
+type AdmittedTariffRow = { tariff: Record<string, unknown>; identity: TariffVersionIdentity };
+type TariffRowRead =
+  | { kind: 'unidentifiable' | 'unrelated' | 'malformed' }
+  | { kind: 'dated'; row: AdmittedTariffRow };
+
+function readTariffRow(raw: unknown, companyOrgNo: string): TariffRowRead {
+  if (!isUnknownRecord(raw) || !isTariffCompanyOrgNo(raw.companyOrgNo)) return { kind: 'unidentifiable' };
+  // Shared endpoints include other companies, and production is intentionally ignored.
+  if (raw.companyOrgNo !== companyOrgNo || raw.direction === 'production') return { kind: 'unrelated' };
+  if (raw.direction !== 'consumption' || !hasTariffName(raw.name)) return { kind: 'malformed' };
+  try {
+    const identity = { ...dateWindow(raw.validPeriod), companyOrgNo, tariffName: raw.name };
+    return { kind: 'dated', row: { tariff: raw, identity } };
+  } catch {
+    // Without dates this row cannot establish an applicable or overlapping version.
+    return { kind: 'malformed' };
+  }
+}
+
+function addTariffRow(
+  row: AdmittedTariffRow, byName: Map<string, AdmittedTariffRow[]>, dropped: Set<string>,
+): void {
+  const { tariffName } = row.identity;
+  if (dropped.has(tariffName)) return;
+  const versions = byName.get(tariffName) ?? [];
+  if (versions.length >= MAX_VERSIONS_PER_NAME) {
+    // A truncated set could silently omit the applicable or overlapping version.
+    dropped.add(tariffName);
+    byName.delete(tariffName);
+    return;
+  }
+  byName.set(tariffName, [...versions, row]);
+}
+
+/** Isolate unreadable rows and bound each distinct name independently. The same
+ * admission runs before cache projection, so offline restores see the same rows. */
+function admitTariffRows(raw: unknown, companyOrgNo: string) {
+  const entries = list(raw);
+  const byName = new Map<string, AdmittedTariffRow[]>();
+  const dropped = new Set<string>();
+  let recognizableRows = 0;
+  let skippedRows = 0;
+  let malformedOwnRows = 0;
+  let datedOwnRows = 0;
+  for (const entry of entries) {
+    const parsed = readTariffRow(entry, companyOrgNo);
+    if (parsed.kind !== 'unidentifiable') recognizableRows += 1;
+    if (parsed.kind === 'unrelated') continue;
+    if (parsed.kind === 'dated') {
+      datedOwnRows += 1;
+      addTariffRow(parsed.row, byName, dropped);
+      continue;
+    }
+    skippedRows += 1;
+    if (parsed.kind === 'malformed') malformedOwnRows += 1;
+  }
+  // A fully unreadable nonempty response is a fetch failure, not an empty catalogue.
+  if ((entries.length > 0 && recognizableRows === 0) || (malformedOwnRows > 0 && datedOwnRows === 0)) {
+    throw new Error('Unreadable tariff versions');
+  }
+  return { rows: [...byName.values()].flat(), skippedRows, droppedNames: dropped.size };
+}
+
 /** Validate the selected network company's consumption versions; shared endpoints may serve other companies. */
 export function parsePeakHoursTariffCatalogue(
-  raw: unknown, companyOrgNo: string,
+  raw: unknown, companyOrgNo: string, source: 'fetch' | 'restore',
 ): PeakHoursTariffVersion[] {
   const catalogue = record(raw);
-  const patterns = indexPatterns(catalogue.calendarPatterns);
-  const tariffs = list(catalogue.tariffs).map(record).filter((tariff) => (
-    tariff.companyOrgNo === companyOrgNo && tariff.direction === 'consumption' && hasTariffName(tariff.name)
-  ));
-  const counts = new Map<string, number>();
-  const versions = tariffs.map((tariff) => {
-    const tariffName = string(tariff.name);
-    const count = (counts.get(tariffName) ?? 0) + 1;
-    if (count > MAX_VERSIONS_PER_NAME) throw new Error('Too many versions for a tariff name');
-    counts.set(tariffName, count);
-    return parseVersion(tariff, {
-      ...dateWindow(tariff.validPeriod), companyOrgNo, tariffName,
-    }, patterns);
-  });
+  const { patterns, skippedPatterns, ambiguousPatterns } = indexPatterns(catalogue.calendarPatterns);
+  const { rows, skippedRows, droppedNames } = admitTariffRows(catalogue.tariffs, companyOrgNo);
+  const versions = rows.map(({ tariff, identity }) => parseVersion(tariff, identity, patterns));
+  const unsupportedVersions = versions.filter((version) => version.state === 'unsupported').length;
+  const skipped = skippedPatterns || ambiguousPatterns || skippedRows || droppedNames || unsupportedVersions;
+  if (source === 'fetch' && skipped) {
+    logger.warn({
+      event: 'peak_hours_catalogue_rows_skipped', companyOrgNo,
+      skippedPatterns, ambiguousPatterns, skippedRows, droppedNames, unsupportedVersions,
+    });
+  }
   // eslint-disable-next-line functional/immutable-data -- Sort the local parser result.
   return versions.sort((a, b) => a.tariffName.localeCompare(b.tariffName) || a.fromMs - b.fromMs);
 }
@@ -232,10 +310,9 @@ const CACHE_FORMAT = 'peak-hours-calendar-v1';
 /** The provider-shaped cache needs only the selected company's calendar fields. */
 export function projectPeakHoursTariffCache(raw: unknown, companyOrgNo: string, tariffName?: string) {
   const catalogue = record(raw);
-  const tariffs = list(catalogue.tariffs).map(record)
-    .filter((tariff) => tariff.companyOrgNo === companyOrgNo && tariff.direction === 'consumption'
-      && (tariffName === undefined || tariff.name === tariffName))
-    .map((tariff) => ({
+  const tariffs = admitTariffRows(catalogue.tariffs, companyOrgNo).rows
+    .filter(({ identity }) => tariffName === undefined || identity.tariffName === tariffName)
+    .map(({ tariff }) => ({
       companyOrgNo: tariff.companyOrgNo,
       direction: tariff.direction,
       timeZone: tariff.timeZone,
@@ -243,7 +320,7 @@ export function projectPeakHoursTariffCache(raw: unknown, companyOrgNo: string, 
       validPeriod: tariff.validPeriod,
       powerPrice: tariff.powerPrice,
     }));
-  return { cacheFormat: CACHE_FORMAT, tariffs, calendarPatterns: catalogue.calendarPatterns };
+  return { cacheFormat: CACHE_FORMAT, tariffs, calendarPatterns: optionalList(catalogue.calendarPatterns) };
 }
 
 export const isProjectedPeakHoursTariffCache = (raw: unknown): boolean => (

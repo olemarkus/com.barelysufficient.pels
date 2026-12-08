@@ -17,7 +17,7 @@ import {
 } from './peakHoursTariffCalendar';
 import {
   parsePeakHoursDirectory, PEAK_HOURS_DIRECTORY_URL,
-  type PeakHoursCompany, type PeakHoursFetchJson,
+  type PeakHoursCompany, type PeakHoursDirectory, type PeakHoursFetchJson,
 } from './peakHoursTariffDirectory';
 
 const TIMER_KEY = 'peakHoursTariffRefresh';
@@ -31,13 +31,14 @@ const logger = getLogger('power/peak-hours-tariff');
 
 type Selection = ActiveCapacityTariffSelection;
 type Market = 'unknown' | 'sweden' | 'other';
-type Directory = ReadonlyMap<string, PeakHoursCompany>;
+type Directory = PeakHoursDirectory;
 type CompanyCalendar = {
   kind: 'catalogue';
   companyOrgNo: string;
   versions: PeakHoursTariffVersion[];
   mark: string;
   catalogue: unknown;
+  fetchedAtMs?: number;
 };
 type CompanyRead = CompanyCalendar & { catalogueUrl: string; fetchedAtMs: number };
 type RemovedCompany = {
@@ -47,7 +48,7 @@ type RemovedCompany = {
   mark: 'directory_removed';
 };
 type SelectedCalendar = CompanyCalendar | RemovedCompany;
-type SelectedCache = { identity: string; value: SelectedCalendar };
+type SelectedCache = { identity: string; value: SelectedCalendar; restoredFromSettings?: true };
 type TariffChange = 'market' | 'calendar';
 
 export type PeakHoursTariffPorts = {
@@ -62,8 +63,10 @@ const unavailable = (reason: 'market' | 'directory' | 'company'): CapacityTariff
   { kind: 'unavailable', reason }
 );
 
-function parseCompanyCalendar(raw: unknown, companyOrgNo: string): CompanyCalendar {
-  const versions = parsePeakHoursTariffCatalogue(raw, companyOrgNo);
+function parseCompanyCalendar(
+  raw: unknown, companyOrgNo: string, source: 'fetch' | 'restore',
+): CompanyCalendar {
+  const versions = parsePeakHoursTariffCatalogue(raw, companyOrgNo, source);
   return {
     kind: 'catalogue', companyOrgNo, versions,
     mark: peakHoursTariffCatalogueMark(versions),
@@ -84,8 +87,14 @@ function companyMatches(value: CompanyRead | undefined, company: PeakHoursCompan
   return value?.catalogueUrl === company.catalogueUrl;
 }
 
-function cacheFresh(fetchedAtMs: number): boolean {
-  return Date.now() - fetchedAtMs < REFRESH_MS;
+function refreshDelay(fetchedAtMs: number | undefined, ttl = REFRESH_MS): number {
+  if (fetchedAtMs === undefined) return 0;
+  const age = Date.now() - fetchedAtMs;
+  return age >= 0 ? Math.max(0, ttl - age) : 0;
+}
+
+function readFetchedAtMs(raw: unknown): number | undefined {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 && raw <= Date.now() ? raw : undefined;
 }
 
 function matchesIdentity(raw: unknown, selection: Selection): raw is Record<string, unknown> {
@@ -105,6 +114,8 @@ export class PeakHoursTariffOwner {
   private selectionIdentity?: string;
   private selectedCache?: SelectedCache;
   private persistedMark?: string;
+  private persistedFetchedAtMs?: number;
+  private cacheCleared = false;
   private restored = false;
   private restoreAttempted = false;
   private generation = 0;
@@ -131,6 +142,8 @@ export class PeakHoursTariffOwner {
     this.timers?.clear(TIMER_KEY);
     this.selectedCache = undefined;
     this.persistedMark = undefined;
+    this.persistedFetchedAtMs = undefined;
+    this.cacheCleared = false;
     this.restored = false;
     this.restoreAttempted = false;
     this.scheduleCache = undefined;
@@ -143,6 +156,22 @@ export class PeakHoursTariffOwner {
     if (known) this.selectedCache = { identity, value: calendarForSelection(known, selection) };
     this.trimCompanies();
     this.scheduleRefresh(0);
+  }
+
+  /** Called only for an accepted none setting, never a fallback scalar block. */
+  clearSelection(): void {
+    this.updateSelection(undefined);
+    if (this.cacheCleared) return;
+    // Mark before unsetting so synchronous settings events cannot re-enter.
+    this.cacheCleared = true;
+    try {
+      const keys = readSettingsKeyList(this.settings);
+      if (keys.status === 'unavailable') throw new Error('Tariff cache key list unavailable');
+      if (keys.keys.includes(CAPACITY_TARIFF_CATALOGUE_CACHE)) this.settings.unset(CAPACITY_TARIFF_CATALOGUE_CACHE);
+    } catch (error) {
+      this.cacheCleared = false;
+      logger.warn({ event: 'peak_hours_tariff_cache_clear_failed', err: normalizeError(error) });
+    }
   }
 
   start(
@@ -204,7 +233,7 @@ export class PeakHoursTariffOwner {
 
   private async readCompany(company: PeakHoursCompany): Promise<CompanyRead | undefined> {
     const prior = this.companies.get(company.companyOrgNo);
-    if (companyMatches(prior, company) && cacheFresh(prior.fetchedAtMs)) return prior;
+    if (companyMatches(prior, company) && refreshDelay(prior.fetchedAtMs) > 0) return prior;
     const key = JSON.stringify([company.companyOrgNo, company.catalogueUrl]);
     const held = this.companyReads.get(key);
     if (held) return held;
@@ -217,7 +246,7 @@ export class PeakHoursTariffOwner {
   private async fetchCompany(company: PeakHoursCompany): Promise<CompanyRead | undefined> {
     try {
       const raw = await this.ports.fetchJson(company.catalogueUrl);
-      const calendar = parseCompanyCalendar(raw, company.companyOrgNo);
+      const calendar = parseCompanyCalendar(raw, company.companyOrgNo, 'fetch');
       const value: CompanyRead = { ...calendar, catalogueUrl: company.catalogueUrl, fetchedAtMs: Date.now() };
       this.cacheCompany(value);
       return value;
@@ -245,12 +274,13 @@ export class PeakHoursTariffOwner {
     }
   }
 
-  private directoryFresh(): boolean {
-    if (!this.directory) return false;
-    const selectedMissing = this.selection && !this.directory.value.has(this.selection.companyOrgNo);
-    const ttl = selectedMissing ? RETRY_MS : REFRESH_MS;
-    return Date.now() - this.directory.fetchedAtMs < ttl;
+  private directoryRefreshDelay(): number {
+    if (!this.directory) return 0;
+    const selectedMissing = this.selection && !this.directory.value.companies.has(this.selection.companyOrgNo);
+    return refreshDelay(this.directory.fetchedAtMs, selectedMissing ? RETRY_MS : REFRESH_MS);
   }
+
+  private directoryFresh(): boolean { return this.directoryRefreshDelay() > 0; }
 
   /** Discovery is deliberately lazy. Passive power/status reads never call this. */
   async readOptions(companyOrgNo?: string): Promise<CapacityTariffCatalogueRead> {
@@ -274,7 +304,7 @@ export class PeakHoursTariffOwner {
     if (!directory) return unavailable('directory');
     if (companyOrgNo) return this.readCompanyOptions(companyOrgNo, directory, generation);
     return {
-      kind: 'directory', companies: [...directory.values()].map(({ companyOrgNo: id, companyName }) => (
+      kind: 'directory', companies: [...directory.companies.values()].map(({ companyOrgNo: id, companyName }) => (
         { companyOrgNo: id, companyName }
       )).sort((a, b) => a.companyName.localeCompare(b.companyName)),
     };
@@ -288,9 +318,10 @@ export class PeakHoursTariffOwner {
   private async readCompanyOptions(
     companyOrgNo: string, directory: Directory, generation: number,
   ): Promise<CapacityTariffCatalogueRead> {
-    const company = directory.get(companyOrgNo);
+    const company = directory.companies.get(companyOrgNo);
     if (!company) {
-      if (this.selectedCompanyReadIsCurrent(companyOrgNo, generation) && this.directoryFresh()) {
+      if (this.selectedCompanyReadIsCurrent(companyOrgNo, generation)
+        && this.directoryConfirmsRemoval(directory, companyOrgNo)) {
         this.revokeSelected(companyOrgNo);
         this.scheduleRefresh(RETRY_MS);
       }
@@ -330,12 +361,15 @@ export class PeakHoursTariffOwner {
       this.persistedMark = 'directory_removed';
       return;
     }
+    const projected = isProjectedPeakHoursTariffCache(raw.catalogue);
+    const fetchedAtMs = projected ? readFetchedAtMs(raw.fetchedAtMs) : undefined;
     const calendar = calendarForSelection(
-      parseCompanyCalendar(raw.catalogue, selection.companyOrgNo), selection,
+      { ...parseCompanyCalendar(raw.catalogue, selection.companyOrgNo, 'restore'), fetchedAtMs }, selection,
     );
-    this.selectedCache = { identity, value: calendar };
-    if (!Object.hasOwn(raw, 'clock') && isProjectedPeakHoursTariffCache(raw.catalogue)) {
+    this.selectedCache = { identity, value: calendar, restoredFromSettings: true };
+    if (!Object.hasOwn(raw, 'clock') && projected) {
       this.persistedMark = calendar.mark;
+      this.persistedFetchedAtMs = fetchedAtMs;
     }
     this.scheduleCache = undefined;
   }
@@ -383,14 +417,16 @@ export class PeakHoursTariffOwner {
   }
 
   private persistSelected(calendar: SelectedCalendar, selection: Selection): boolean {
-    if (this.persistedMark === calendar.mark) return true;
+    const fetchedAtMs = calendar.kind === 'catalogue' ? calendar.fetchedAtMs : undefined;
+    if (this.persistedMark === calendar.mark && this.persistedFetchedAtMs === fetchedAtMs) return true;
     try {
       this.settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, {
         companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName,
         ...(calendar.kind === 'directory_removed' ? { kind: 'directory_removed' }
-          : { catalogue: calendar.catalogue }),
+          : { catalogue: calendar.catalogue, fetchedAtMs }),
       });
       this.persistedMark = calendar.mark;
+      this.persistedFetchedAtMs = fetchedAtMs;
       return true;
     } catch (error) {
       logger.warn({ event: 'peak_hours_tariff_persist_failed', err: normalizeError(error) });
@@ -451,16 +487,33 @@ export class PeakHoursTariffOwner {
     }
   }
 
+  private restoredRefreshDelay(): number {
+    // A selected projection can postpone boot refresh without pretending to
+    // contain the full company's options for an interactive discovery read.
+    const restored = this.selectedCache;
+    return restored?.restoredFromSettings && restored.value.kind === 'catalogue'
+      ? refreshDelay(restored.value.fetchedAtMs) : 0;
+  }
+
+  private directoryConfirmsRemoval(directory: Directory | undefined, companyOrgNo: string): boolean {
+    // An ambiguous mapping or a failed directory read cannot revoke a usable
+    // calendar. An existing removal marker may be retried if its write failed.
+    return directory !== undefined && !directory.unavailableCompanyOrgNos.has(companyOrgNo)
+      && (this.directoryFresh() || this.selectedCache?.value.kind === 'directory_removed');
+  }
+
   private async refreshSelected(selection: Selection, generation: number): Promise<number> {
     const companyOrgNo = selection.companyOrgNo;
     if (await this.refreshMarket() !== 'sweden' || !this.selectedCompanyReadIsCurrent(companyOrgNo, generation)) {
       return RETRY_MS;
     }
+    const bootDelay = this.restoredRefreshDelay();
+    if (bootDelay > 0) return bootDelay;
     const directory = await this.readDirectory();
     if (!this.selectedCompanyReadIsCurrent(companyOrgNo, generation)) return RETRY_MS;
-    const company = directory?.get(companyOrgNo);
+    const company = directory?.companies.get(companyOrgNo);
     if (!company) {
-      if (directory && (this.directoryFresh() || this.selectedCache?.value.kind === 'directory_removed')) {
+      if (this.directoryConfirmsRemoval(directory, companyOrgNo)) {
         this.revokeSelected(companyOrgNo);
       }
       return RETRY_MS;
@@ -469,7 +522,8 @@ export class PeakHoursTariffOwner {
     if (!calendar || !this.selectedCompanyReadIsCurrent(companyOrgNo, generation)) {
       return RETRY_MS;
     }
-    return this.acceptSelected(calendar) && cacheFresh(calendar.fetchedAtMs) && this.directoryFresh()
-      ? REFRESH_MS : RETRY_MS;
+    const persisted = this.acceptSelected(calendar);
+    const delay = Math.min(refreshDelay(calendar.fetchedAtMs), this.directoryRefreshDelay());
+    return persisted && delay > 0 ? delay : RETRY_MS;
   }
 }

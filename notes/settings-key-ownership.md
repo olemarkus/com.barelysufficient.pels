@@ -118,7 +118,9 @@ accepted selection on a malformed read and resolves hourly control while
 selected, without changing the ordinary target or the saved period and month-peak
 switch. `capacity_tariff_catalogue_cache` belongs only to
 `lib/power/peakHoursTariffOwner.ts`; it restores and validates identity-scoped
-calendar data and writes only changed accepted data on refresh. The browser reads
+calendar data and records the time of the last successful catalogue fetch.
+This lets a restart reuse a fresh cache for the remainder of its six-hour
+refresh interval. The owner removes the cache on an accepted selection of none. The browser reads
 resolved status and explicitly requests company/tariff options through `/ui_power`.
 
 

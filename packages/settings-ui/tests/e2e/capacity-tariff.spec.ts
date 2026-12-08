@@ -1,20 +1,30 @@
 import { expect, renderTest as test, type Page } from './fixtures/test';
 import type { StubWindow } from './stubWindow';
 import type { SettingsUiPowerPayload } from '../../../contracts/src/settingsUi/power';
-import type { ActiveCapacityTariffSelection } from '../../../contracts/src/capacityTariff';
+import type { ActiveCapacityTariffSelection, CapacityTariffStatus } from '../../../contracts/src/capacityTariff';
 
 const NOW = Date.parse('2026-12-07T18:00:00Z');
 const selection: ActiveCapacityTariffSelection = {
   kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Residential hourly peaks', peakLimitKw: 3,
 };
 
-const seedTariff = async (page: Page, active = true, country = 'SE', capacityEnabled = true): Promise<void> => {
+type TariffSeedOptions = {
+  directory?: 'retry' | 'unavailable' | 'empty';
+  company?: 'retry' | 'unavailable' | 'empty';
+  secondCompanyUnavailable?: boolean;
+  status?: Partial<Omit<Extract<CapacityTariffStatus, { kind: 'peakHours' }>, 'kind' | 'selection'>>;
+};
+
+const seedTariff = async (
+  page: Page, active = true, country = 'SE', capacityEnabled = true, options: TariffSeedOptions = {},
+): Promise<void> => {
   const activeStatus = {
     kind: 'peakHours', selection, currentLimitKw: 3,
     nextTransition: { atMs: Date.parse('2026-12-07T20:00:00Z'), limitKw: 9 },
     coverage: { kind: 'covered', endsAtMs: Date.parse('2027-01-01T00:00:00Z') },
     peakHoursDescription: 'Weekdays, 07:00–20:00',
     tariffNameListed: true,
+    ...options.status,
   } as const;
   const payload: SettingsUiPowerPayload = {
     tracker: {},
@@ -33,7 +43,9 @@ const seedTariff = async (page: Page, active = true, country = 'SE', capacityEna
     },
     capacityTariff: active ? activeStatus : { kind: 'none' },
   };
-  await page.addInitScript(({ selected, power, enabled, market, capacityOn, activeStatus }) => {
+  await page.addInitScript(({ selected, power, enabled, market, capacityOn, activeStatus, options }) => {
+    let directoryReads = 0;
+    let companyReads = 0;
     (window as unknown as StubWindow).__PELS_HOMEY_STUB__ = {
       settings: {
         ui_hub_market_country: market, capacity_enabled: capacityOn,
@@ -66,19 +78,33 @@ const seedTariff = async (page: Page, active = true, country = 'SE', capacityEna
               capacityTariff: applied ? activeStatus : { kind: 'none' },
             };
           }
-          return {
-            capacityTariffCatalogue: read.companyOrgNo ? {
-              kind: 'company', companyOrgNo: selected.companyOrgNo,
-              tariffs: [{ tariffName: selected.tariffName }],
-            } : {
-              kind: 'directory', companies: [{ companyOrgNo: selected.companyOrgNo, companyName: 'Example Grid' }],
-            },
-          };
+          if (read.companyOrgNo) {
+            companyReads += 1;
+            if (options.company === 'unavailable' || (options.company === 'retry' && companyReads === 1)
+              || (options.secondCompanyUnavailable && read.companyOrgNo !== selected.companyOrgNo)) {
+              return { capacityTariffCatalogue: { kind: 'unavailable', reason: 'company' } };
+            }
+            return { capacityTariffCatalogue: {
+              kind: 'company', companyOrgNo: read.companyOrgNo,
+              tariffs: options.company === 'empty' ? [] : [{ tariffName: selected.tariffName }],
+            } };
+          }
+          directoryReads += 1;
+          if (options.directory === 'unavailable' || (options.directory === 'retry' && directoryReads === 1)) {
+            return { capacityTariffCatalogue: { kind: 'unavailable', reason: 'directory' } };
+          }
+          const companies = [{ companyOrgNo: selected.companyOrgNo, companyName: 'Example Grid' }];
+          if (options.secondCompanyUnavailable) {
+            companies.push({ companyOrgNo: '234567-8901', companyName: 'Second grid company' });
+          }
+          return { capacityTariffCatalogue: {
+            kind: 'directory', companies: options.directory === 'empty' ? [] : companies,
+          } };
         },
       },
     };
   }, { selected: selection, power: payload, enabled: active, market: country,
-    capacityOn: capacityEnabled, activeStatus });
+    capacityOn: capacityEnabled, activeStatus, options });
 };
 
 const openLimits = async (page: Page) => {
@@ -156,6 +182,88 @@ test('discovers dependent Swedish tariff choices only when the lower-target swit
   await expect.poll(stored).toEqual(selection);
 });
 
+test('retries unavailable tariff lists without leaving Limits & safety', async ({ page }) => {
+  await seedTariff(page, false, 'SE', true, { directory: 'retry', company: 'retry' });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const panel = await openLimits(page);
+  await panel.getByRole('switch', { name: 'Lower target in peak hours' }).click();
+  const retryDirectory = panel.getByRole('button', { name: 'Retry grid companies' });
+  await expect(panel.locator('#settings-capacity-tariff-company-hint')).toContainText('Grid company list unavailable');
+  await expect(retryDirectory).toBeVisible();
+  await retryDirectory.click();
+  const company = panel.locator('#settings-capacity-tariff-company');
+  await expect(company).toHaveJSProperty('disabled', false);
+  await expect(retryDirectory).toBeHidden();
+  await company.click();
+  await company.locator(`md-select-option[value="${selection.companyOrgNo}"]`).click();
+
+  const retryTariffs = panel.getByRole('button', { name: 'Retry tariffs' });
+  await expect(panel.locator('#settings-capacity-tariff-name-hint')).toContainText('Tariff list unavailable');
+  await expect(retryTariffs).toBeVisible();
+  await retryTariffs.click();
+  const tariff = panel.locator('#settings-capacity-tariff-name');
+  await expect(tariff).toHaveJSProperty('disabled', false);
+  await expect(retryTariffs).toBeHidden();
+  await tariff.click();
+  await tariff.locator(`md-select-option[value="${selection.tariffName}"]`).click();
+  await panel.getByRole('textbox', { name: 'Peak hours target', exact: true }).fill('3');
+  await panel.getByRole('button', { name: 'Save tariff' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
+    .getSetting('capacity_tariff'))).toEqual(selection);
+});
+
+test('guided Limits setup can continue with the ordinary target when the grid catalogue is unavailable', async ({ page }) => {
+  await seedTariff(page, false, 'SE', true, { directory: 'unavailable' });
+  await page.goto('/?page=settings/limits&setup=hardCap');
+  const panel = page.locator('#limits-panel');
+  const toggle = panel.getByRole('switch', { name: 'Lower target in peak hours' });
+  await toggle.click();
+  await expect(panel.locator('#settings-capacity-tariff-company-hint')).toContainText('Grid company list unavailable');
+  await expect(panel.getByRole('button', { name: 'Retry grid companies' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Save tariff' })).toBeDisabled();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await panel.locator('.setup-journey').getByRole('button', { name: 'Continue with ordinary target' }).click();
+  await expect(page).not.toHaveURL(/setup=hardCap/);
+  expect(await page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
+    .getSetting('capacity_tariff'))).toEqual({ kind: 'none' });
+});
+
+test('guided Limits setup continues with the ordinary target when a tariff list is empty', async ({ page }) => {
+  await seedTariff(page, false, 'SE', true, { company: 'empty' });
+  await page.goto('/?page=settings/limits&setup=hardCap');
+  const panel = page.locator('#limits-panel');
+  await panel.getByRole('switch', { name: 'Lower target in peak hours' }).click();
+  const company = panel.locator('#settings-capacity-tariff-company');
+  await expect(company).toHaveJSProperty('disabled', false);
+  await company.click();
+  await company.locator(`md-select-option[value="${selection.companyOrgNo}"]`).click();
+  await expect(panel.locator('#settings-capacity-tariff-name-hint'))
+    .toContainText('No tariff with peak hours is available');
+  await expect(panel.locator('#settings-capacity-tariff-name')).toHaveJSProperty('disabled', true);
+  await expect(panel.getByRole('button', { name: 'Retry tariffs' })).toBeHidden();
+  await panel.locator('.setup-journey').getByRole('button', { name: 'Continue with ordinary target' }).click();
+  await expect(page).not.toHaveURL(/setup=hardCap/);
+  expect(await page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
+    .getSetting('capacity_tariff'))).toEqual({ kind: 'none' });
+});
+
+test('guided Limits setup can keep its saved tariff after a replacement list fails', async ({ page }) => {
+  await seedTariff(page, true, 'SE', true, { secondCompanyUnavailable: true });
+  await page.goto('/?page=settings/limits&setup=hardCap');
+  const panel = page.locator('#limits-panel');
+  const company = panel.locator('#settings-capacity-tariff-company');
+  await expect(company).toHaveJSProperty('disabled', false);
+  await company.click();
+  await company.locator('md-select-option[value="234567-8901"]').click();
+  await expect(panel.locator('#settings-capacity-tariff-name-hint')).toContainText('Tariff list unavailable');
+  await panel.locator('.setup-journey').getByRole('button', { name: 'Continue with saved tariff' }).click();
+  await expect(page).not.toHaveURL(/setup=hardCap/);
+  expect(await page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
+    .getSetting('capacity_tariff'))).toEqual(selection);
+});
+
 test('does not show or discover the peak-hours section for a non-Swedish Main home', async ({ page }) => {
   await seedTariff(page, false, 'NO');
   await page.goto('/', { waitUntil: 'domcontentloaded' });
@@ -201,4 +309,25 @@ test('Overview shows the held peak-hours target and next change', async ({ page 
   await seedTariff(page);
   await page.goto('/');
   await expect(page.locator('#overview-panel .plan-hero:visible')).toContainText('Peak hours · 3 kW hourly average. Until 20:00, then 9 kW.');
+});
+
+
+test('a saved missing calendar counts as an Overview recommendation and opens the Limits notice', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await seedTariff(page, true, 'SE', true, {
+    status: { coverage: { kind: 'uncovered' }, nextTransition: null, tariffNameListed: false, peakHoursDescription: null },
+  });
+  await page.goto('/');
+  const banner = page.locator('#setup-recommendations-banner-root');
+  await expect(banner).toContainText(/\d+ recommendation/);
+  await banner.getByRole('button', { name: 'Review', exact: true }).click();
+  const card = page.locator('#setup-recommendations-root .setup-recommendation-card', {
+    hasText: 'Peak-hours calendar unavailable',
+  });
+  await expect(card).toContainText('PELS uses the lower target of 3 kW');
+  await expect(card).toContainText('Choose another tariff or turn off Lower target in peak hours.');
+  await card.getByRole('button', { name: 'Review tariff' }).click();
+  const notice = page.locator('#settings-capacity-tariff-listing');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('PELS uses the lower target of 3 kW');
 });

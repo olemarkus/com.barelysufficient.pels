@@ -788,12 +788,14 @@
             <div class="field">
               <span class="field__label pels-text-settings-label">Grid company</span>
               <md-filled-select id="settings-capacity-tariff-company" aria-label="Grid company" disabled></md-filled-select>
-              <small class="field__hint" id="settings-capacity-tariff-company-hint" hidden></small>
+              <small class="field__hint" id="settings-capacity-tariff-company-hint" role="status" hidden></small>
+              <md-text-button type="button" id="settings-capacity-tariff-company-retry" hidden>Retry grid companies</md-text-button>
             </div>
             <div class="field" id="settings-capacity-tariff-name-row" hidden>
               <span class="field__label pels-text-settings-label">Tariff</span>
               <md-filled-select id="settings-capacity-tariff-name" aria-label="Tariff" disabled></md-filled-select>
-              <small class="field__hint" id="settings-capacity-tariff-name-hint" hidden></small>
+              <small class="field__hint" id="settings-capacity-tariff-name-hint" role="status" hidden></small>
+              <md-text-button type="button" id="settings-capacity-tariff-name-retry" hidden>Retry tariffs</md-text-button>
             </div>
             <label class="field" id="settings-capacity-tariff-target-row" hidden>
               <span class="field__label pels-text-settings-label">Peak hours target</span>
@@ -813,7 +815,7 @@
             <span class="settings-result__note" id="settings-capacity-tariff-next"></span>
             <span class="settings-result__note" id="settings-capacity-tariff-peak-hours" hidden></span>
             <span class="settings-result__note" id="settings-capacity-tariff-coverage"></span>
-            <span class="settings-result__note" id="settings-capacity-tariff-listing" hidden></span>
+            <span class="field__hint field__hint--alert" id="settings-capacity-tariff-listing" role="status" hidden></span>
           </div>
         </div>
         <div class="field">
