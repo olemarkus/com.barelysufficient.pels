@@ -94,7 +94,8 @@ abstract class AppRuntimeApi extends Base {
   public async onInit(): Promise<void> {
     await this.serviceWiring.runInit(this.supportReports);
     this.startSchedules();
-    this.context.capacitySettingsStore.startTariffRefresh(this.timers, () => {
+    this.context.capacitySettingsStore.startTariffRefresh(this.timers, (change) => {
+      if (change === 'market') this.loadCapacitySettings();
       requireDailyBudgetService(this.context).updateState({ forcePlanRebuild: true, persistReason: 'manual' });
     });
     await notifySetupOnce(this.homey.settings, this.homey.notifications);

@@ -354,6 +354,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       gridImportCeiling: () => ({ kind: 'off' }),
       tariffSchedule: () => undefined,
       tariffStatus: () => ({ kind: 'none' }),
+      readTariffOptions: async () => ({ kind: 'unavailable', reason: 'market' }),
       startTariffRefresh: vi.fn(),
       stopTariffRefresh: vi.fn(),
     },

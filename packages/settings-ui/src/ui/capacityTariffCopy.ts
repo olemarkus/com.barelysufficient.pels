@@ -2,10 +2,10 @@ import type { CapacityTariffStatus } from '../../../contracts/src/capacityTariff
 import { formatSmartTaskDeadlineLong } from '../../../shared-domain/src/smartTaskDeadlineFormat.ts';
 import { formatHardCapKw } from './monthPeakHoldCopy.ts';
 
-type GoteborgTariffStatus = Extract<CapacityTariffStatus, { kind: 'goteborg' }>;
+type PeakHoursTariffStatus = Extract<CapacityTariffStatus, { kind: 'peakHours' }>;
 
 export const formatTariffNextTransition = (
-  status: GoteborgTariffStatus,
+  status: PeakHoursTariffStatus,
   nowMs: number,
   timeZone: string,
 ): string => {
@@ -14,7 +14,7 @@ export const formatTariffNextTransition = (
   return `Until ${at}, then ${formatHardCapKw(status.nextTransition.limitKw)}.`;
 };
 
-export const formatTariffCoverage = (status: GoteborgTariffStatus, timeZone: string): string => {
+export const formatTariffCoverage = (status: PeakHoursTariffStatus, timeZone: string): string => {
   if (status.coverage.kind === 'uncovered') {
     return 'Calendar unavailable for this period. PELS applies the lower target whenever calendar coverage is missing.';
   }

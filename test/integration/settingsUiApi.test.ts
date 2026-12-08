@@ -24,6 +24,7 @@ import {
   refreshSettingsUiPrices,
   resetSettingsUiPowerStats,
 } from '../../setup/settingsUiApi';
+import { settingsUiCoreRoutes } from '../../setup/api/settingsUiCoreRoutes';
 import { refreshSettingsUiFlowConflicts } from '../../setup/settingsUiFlowConflictApi';
 import { SETTINGS_UI_BOOTSTRAP_KEYS } from '../../lib/utils/settingsUiBootstrapKeys';
 import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
@@ -453,6 +454,26 @@ describe('settingsUiApi', () => {
     expect(getSettingsUiPowerPayload({ homey: homey as never }).hardCapConfiguration).toEqual({
       state: 'resolved', configured: false,
     });
+  });
+
+  it('requests tariff options only through the exact unscoped Main power query', async () => {
+    const homey = createHomey();
+    const readTariffOptions = vi.fn().mockResolvedValue({ kind: 'directory', companies: [] });
+    homey.app.capacitySettingsStore.readTariffOptions = readTariffOptions;
+    for (const query of [undefined, {}, { capacityTariffs: ['options'] }, { capacityTariffs: 'options', companyOrgNo: ['123'] },
+      { homeId: 'main', capacityTariffs: 'options' }, { homeId: 'h_area1', capacityTariffs: 'options' }]) {
+      const payload = await settingsUiCoreRoutes.ui_power({ homey: homey as never, query });
+      expect(payload).not.toHaveProperty('capacityTariffCatalogue');
+    }
+    expect(readTariffOptions).not.toHaveBeenCalled();
+    const directory = await settingsUiCoreRoutes.ui_power({ homey: homey as never, query: { capacityTariffs: 'options' } });
+    expect(readTariffOptions).toHaveBeenLastCalledWith(undefined);
+    expect(directory.capacityTariffCatalogue).toEqual({ kind: 'directory', companies: [] });
+    const companyOrgNo = '556379-2729';
+    readTariffOptions.mockResolvedValueOnce({ kind: 'company', companyOrgNo, tariffs: [{ tariffName: 'Synthetic' }] });
+    const company = await settingsUiCoreRoutes.ui_power({ homey: homey as never, query: { capacityTariffs: 'options', companyOrgNo } });
+    expect(readTariffOptions).toHaveBeenLastCalledWith(companyOrgNo);
+    expect(company.capacityTariffCatalogue).toEqual({ kind: 'company', companyOrgNo, tariffs: [{ tariffName: 'Synthetic' }] });
   });
 
   it('serves authoritative Main hard-cap provenance independently of the running scalars', () => {

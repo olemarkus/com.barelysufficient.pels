@@ -1,4 +1,4 @@
-import type { CapacityTariffSelection } from './capacityTariff.js';
+import type { ActiveCapacityTariffSelection } from './capacityTariff.js';
 
 /** The billing window whose average import power the hard cap protects. */
 export type CapacityPeriodMinutes = 15 | 60;
@@ -15,7 +15,7 @@ export type PowerLimitSettings = CapacitySettings & {
   /** Explicit monthly choice on forward reads, in force over [startsAtMs, endsAtMs); limitKw stays the normal limit. */
   monthlyCapacityChoice?: { readonly startsAtMs: number; readonly endsAtMs: number; readonly limitKw: number };
   /** Explicit Main-home time-differentiated tariff; absent for ordinary capacity control. */
-  capacityTariff?: Extract<CapacityTariffSelection, { kind: 'goteborg' }>;
+  capacityTariff?: ActiveCapacityTariffSelection;
   capacityEnabled: boolean;
   /** Signed net grid import is constrained when this is non-null. */
   gridImportLimitKw: number | null;

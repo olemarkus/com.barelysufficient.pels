@@ -35,6 +35,7 @@ import { isValidSubHomeId } from '../lib/home/homeConfig';
 import type { HomeId } from '../lib/utils/settingsKeys';
 import { isListedWholeHomeDevice } from '../lib/home/wholeHomeDeviceListing';
 import type { PelsHost } from '../lib/app/pelsHost';
+import { isTariffCompanyOrgNo } from '../packages/shared-domain/src/settings/capacityTariff';
 import { MODE_PREPARATION_QUERY_PARAM } from '../packages/shared-domain/src/settings/schedules';
 import { SETTINGS_UI_HOME_ID_QUERY_PARAM } from '../packages/shared-domain/src/settingsUiHomeIdQuery';
 
@@ -105,6 +106,15 @@ export class SettingsUiHomeScopeAdapter {
     const record = asQueryRecord(query);
     return record !== null && Object.hasOwn(record, MODE_PREPARATION_QUERY_PARAM)
       && record[MODE_PREPARATION_QUERY_PARAM] === 'next';
+  }
+
+  public static parseTariffOptions(
+    query: unknown,
+  ): { kind: 'directory' } | { kind: 'company'; companyOrgNo: string } | null {
+    const record = asQueryRecord(query);
+    if (!record || !Object.hasOwn(record, 'capacityTariffs') || record.capacityTariffs !== 'options') return null;
+    if (!Object.hasOwn(record, 'companyOrgNo')) return { kind: 'directory' };
+    return isTariffCompanyOrgNo(record.companyOrgNo) ? { kind: 'company', companyOrgNo: record.companyOrgNo } : null;
   }
 
   /**

@@ -87,24 +87,24 @@ In metered homes, this page sets your peak demand target, grid import limit, mai
 | --- | --- |
 | **Grid import limit** | Turn on to keep whole-home net import from the grid under a level you choose, in kW. PELS starts reducing loads near 95% of it and brings them back in priority order when power is available again. It reads the latest meter reading, so a short overshoot is possible while the meter updates and devices respond. It is not a circuit breaker. |
 | **Peak demand target** | Turn on when your grid tariff charges for your highest hourly or 15-minute average power. Turn it off if your grid charges do not depend on measured peaks, as in the Netherlands, where the capacity tariff is a fixed charge by connection size, or in France, where it depends on your subscribed power (enter it under **Main fuse**). A new install starts with it on in Norway and Belgium and off everywhere else. |
-| **Peak demand tariff** | **None** (default) uses the normal target. Choose **Göteborg Energi** to set different targets for chargeable and other hours. |
+| **Lower target in peak hours** | In Sweden, turn on to use a lower target during your grid tariff’s peak hours. Off by default. |
 | **Averaging period** | **Hourly average** for hourly tariffs; **15-minute average** for quarter-hour peak tariffs, such as Belgium's capacity tariff. A new install in Belgium starts on the 15-minute average. |
 | **Target (kW)** | The average grid import you aim to stay below in each selected period. Choose the peak or tariff step you want to protect. |
 | **Safety margin (kW)** | A buffer below your target that gives PELS time to react. |
 | **Power source** | Where whole-home power readings come from: **Flow card** or **Power meter** (read through Homey Energy). |
 | **Whole-home meter** | Shown with the Power meter source. Which meter whole-home power readings come from. PELS always reads one named meter: when the only whole-home meter Homey lists is marked **Tracks total home energy consumption** and no Flow has ever sent PELS readings, PELS picks it on its own shortly after starting; otherwise choose it here. A selection does not need Homey's **Tracks total home energy consumption** marking. The list shows whole-home meters rather than every power-using device, so an EV charger or smart plug won't appear; a meter you chose earlier stays selectable even if it no longer appears. |
 
-**Time-dependent peak demand target (Göteborg Energi)**
+**Lower target in peak hours**
 
-For a Main home with a metered connection and a supported Göteborg Energi tariff:
+For a Main home in Sweden with a metered connection and a supported tariff:
 
-1. Turn on **Peak demand target** in **Limits & safety** and select **Göteborg Energi** under **Peak demand tariff**.
-2. Choose the **Contracted product** listed on your tariff: GN6KW, GN10KW, GN14KW or GN43KW.
-3. Set your ordinary **Target** (for example, 9 kW) and **Target during chargeable hours** (for example, 3 kW). Select **Save tariff**. Keep the **Safety margin** below the lower effective target.
+1. Turn on **Peak demand target** in **Limits & safety**, then turn on **Lower target in peak hours**.
+2. Choose your **Grid company** and **Tariff** from the public Eltariff catalogue. Tariffs with published peak-hour windows and periods outside those windows are available for selection.
+3. Set your ordinary **Target** (for example, 9 kW) and **Peak hours target** (for example, 3 kW). Save the selection. Keep the **Safety margin** below both targets.
 
-With a 10 kW contract, this example gives you 3 kW during chargeable hours and 9 kW at other times. During chargeable hours PELS uses the lower of your two targets. Both are capped by the contracted product, so a 6 kW contract gives at most 6 kW at other times. PELS shows the current effective target and when it next changes. Choosing Göteborg Energi uses hourly averages in place of the other peak demand tariff policies. Grid import limit and Main fuse still apply independently.
+This gives you 3 kW during peak hours and 9 kW at other times. During peak hours PELS uses the lower of your two targets. PELS shows the published peak hours, current effective target and the next change. A selected tariff uses hourly averages. Grid import limit and Main fuse apply independently.
 
-PELS uses Göteborg Energi's published calendar, including its standard-time rule: chargeable hours shift one hour later on the local clock during summer time. It downloads calendar versions automatically and keeps the last validated versions if a refresh fails. **Calendar available until** identifies the end of known coverage. If calendar coverage is missing, including beyond the last published version, PELS applies the lower target; it automatically uses newly published valid versions when available.
+PELS follows the published calendar, including Göteborg Energi's fixed standard-time windows, which shift one hour later on the local clock during summer time. It downloads calendar versions automatically and keeps the last validated versions if a refresh fails. The calendar coverage readout shows how far ahead the data is known. If coverage is missing, including beyond the last published version, PELS applies the lower target and automatically uses newly published valid versions when available.
 
 Smart tasks plan around the changes in available power and account for learned background usage even when **Daily budget** is off. Selecting the tariff does not enable Daily budget, change your electricity price source or create Smart tasks for your ordinary devices. The **Set capacity limit** Flow card changes only the ordinary Target.
 

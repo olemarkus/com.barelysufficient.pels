@@ -31,7 +31,7 @@ import {
   settingsCapacityKeepButton,
   type MdFilledTextFieldElement,
 } from './dom.ts';
-import { goteborgChargeableTargetKw } from '../../../shared-domain/src/settings/capacityTariff.ts';
+import { peakHoursTargetKw } from '../../../shared-domain/src/settings/capacityTariff.ts';
 import { TARIFF_SAFE_PACE_COPY } from './capacityTariffCopy.ts';
 import type { CapacityTariffStatus } from '../../../contracts/src/capacityTariff.ts';
 import {
@@ -58,7 +58,7 @@ const renderSafePaceSummary = (scalars: CapacityScalarSettings, hold: MonthPeakH
   // The value element carries only the loud accent value so the two surfaces
   // never contradict. While this month's peak holds, the words around it say so.
   const tariff = getShownCapacityTariffStatus();
-  const applied = tariff?.kind === 'goteborg';
+  const applied = tariff?.kind === 'peakHours';
   if (applied && !isCapacityTariffStatusFresh()) {
     if (settingsCapacityReactionLabel) settingsCapacityReactionLabel.textContent = 'Reduction threshold unavailable';
     if (settingsCapacityReactionHint) settingsCapacityReactionHint.textContent = '—';
@@ -78,7 +78,7 @@ const renderSafePaceSummary = (scalars: CapacityScalarSettings, hold: MonthPeakH
 const renderMonthPeakHold = (): void => {
   if (shownScalars === null) return;
   const { limitKw, periodMinutes, followMonthPeak, capacityEnabled } = shownScalars;
-  const tariffSelected = getShownCapacityTariffStatus()?.kind === 'goteborg';
+  const tariffSelected = getShownCapacityTariffStatus()?.kind === 'peakHours';
   const { hold, stateLine } = resolveMonthPeakReadout(
     limitKw, periodMinutes, followMonthPeak && !tariffSelected, shownCapacityPeak,
   );
@@ -120,7 +120,7 @@ export const syncHardCapChoice = (configured: boolean, scalars: CapacityScalarSe
   if (settingsCapacityChoiceText) {
     // All three ways out, so the line never contradicts a setup step that
     // explains why this home can turn the limit off.
-    const tariffSelected = getShownCapacityTariffStatus()?.kind === 'goteborg';
+    const tariffSelected = getShownCapacityTariffStatus()?.kind === 'peakHours';
     const current = tariffSelected ? `Ordinary target is ${limit}.` : `PELS uses ${limit}.`;
     settingsCapacityChoiceText.textContent = `Not chosen yet. ${current} `
       + `Set the level you want to stay under, keep ${limit}, or turn off Peak demand target.`;
@@ -195,7 +195,7 @@ export const syncCapacityLimitControls = (scalars: CapacityScalarSettings): void
 };
 
 const syncAveragingPolicy = (scalars: CapacityScalarSettings): void => {
-  const tariffSelected = getShownCapacityTariffStatus()?.kind === 'goteborg';
+  const tariffSelected = getShownCapacityTariffStatus()?.kind === 'peakHours';
   const periodMinutes = tariffSelected ? 60 : scalars.periodMinutes;
   if (settingsCapacityPeriodSelect) {
     settingsCapacityPeriodSelect.value = String(periodMinutes);
@@ -203,7 +203,7 @@ const syncAveragingPolicy = (scalars: CapacityScalarSettings): void => {
   }
   const hint = document.getElementById('settings-capacity-period-hint');
   if (hint) hint.textContent = tariffSelected
-    ? 'Göteborg Energi measures hourly averages.'
+    ? 'PELS uses hourly averages for peak-hours tariffs.'
     : 'Choose the period your grid tariff uses to measure peak power.';
   if (settingsCapacityMonthlyPeak) settingsCapacityMonthlyPeak.hidden = periodMinutes !== 15;
   syncFollowMonthPeakControl(scalars);
@@ -214,9 +214,9 @@ export const syncCapacityTariffReadout = (
   status: CapacityTariffStatus | undefined,
   confirmSelection = true,
 ): void => {
-  const previouslySelected = getShownCapacityTariffStatus()?.kind === 'goteborg';
+  const previouslySelected = getShownCapacityTariffStatus()?.kind === 'peakHours';
   syncCapacityTariffStatus(status, confirmSelection);
-  const selected = getShownCapacityTariffStatus()?.kind === 'goteborg';
+  const selected = getShownCapacityTariffStatus()?.kind === 'peakHours';
   if (shownScalars === null || (!previouslySelected && !selected)) return;
   if (previouslySelected !== selected) syncAveragingPolicy(shownScalars);
   renderMonthPeakHold();
@@ -225,7 +225,7 @@ export const syncCapacityTariffReadout = (
 
 /** The month-peak switch, offered with the 15-minute period only. */
 export const syncFollowMonthPeakControl = (scalars: CapacityScalarSettings): void => {
-  const tariffSelected = getShownCapacityTariffStatus()?.kind === 'goteborg';
+  const tariffSelected = getShownCapacityTariffStatus()?.kind === 'peakHours';
   if (settingsCapacityFollowMonthPeakRow) {
     settingsCapacityFollowMonthPeakRow.hidden = tariffSelected || scalars.periodMinutes !== 15;
   }
@@ -254,7 +254,7 @@ const getTariffMarginError = (
   marginKw: number,
   tariff: CapacityScalarSettings['capacityTariff'],
 ): string | null => (
-  tariff !== undefined && marginKw >= goteborgChargeableTargetKw(limitKw, tariff)
+  tariff !== undefined && marginKw >= peakHoursTargetKw(limitKw, tariff)
     ? TARIFF_MARGIN_MESSAGE : null
 );
 

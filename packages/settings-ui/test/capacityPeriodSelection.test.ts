@@ -56,7 +56,7 @@ describe('tariff averaging policy', () => {
     const selected: CapacityScalarSettings = {
       capacityEnabled: true, gridImportLimitKw: null, limitKw: 9, marginKw: 0.2,
       dryRun: true, periodMinutes: 60, followMonthPeak: false,
-      capacityTariff: { kind: 'goteborg', productCode: 'GN10KW', chargeableLimitKw: 3 },
+      capacityTariff: { kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3 },
     };
     const stored = { ...unchosen, limit: 9, margin: 0.2, periodMinutes: 15 };
     await writeLimitsSettings(stored, selected, { ...selected, limitKw: 8 });

@@ -164,7 +164,7 @@ const resolveAdjustLimits = (): Pick<
 > => {
   const form = readPowerLimitFormView();
   const tariff = getShownCapacityTariffStatus();
-  const tariffActive = tariff?.kind === 'goteborg' && form?.capacityEnabled === true;
+  const tariffActive = tariff?.kind === 'peakHours' && form?.capacityEnabled === true;
   const selectedDay = resolveViewPayload(latestRenderState.payload, latestRenderState.view);
   const tariffReadFresh = isCapacityTariffStatusFresh();
   return {

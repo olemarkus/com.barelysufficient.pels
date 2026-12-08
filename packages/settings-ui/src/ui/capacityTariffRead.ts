@@ -1,20 +1,24 @@
-import type { CapacityTariffStatus } from '../../../contracts/src/capacityTariff.ts';
+import type { CapacityTariffCatalogueRead, CapacityTariffStatus } from '../../../contracts/src/capacityTariff.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
-import { resolveCapacityTariffSelection } from '../../../shared-domain/src/settings/capacityTariff.ts';
+import {
+  isTariffCompanyOrgNo, resolveCapacityTariffSelection,
+} from '../../../shared-domain/src/settings/capacityTariff.ts';
 
-type GoteborgStatus = Extract<CapacityTariffStatus, { kind: 'goteborg' }>;
+type PeakHoursStatus = Extract<CapacityTariffStatus, { kind: 'peakHours' }>;
+type Directory = Extract<CapacityTariffCatalogueRead, { kind: 'directory' }>;
+type Company = Extract<CapacityTariffCatalogueRead, { kind: 'company' }>;
 
 const isEpochMs = (value: unknown): value is number => isFiniteNumber(value) && Math.abs(value) <= 8.64e15;
 
-const classifyTransition = (value: unknown): GoteborgStatus['nextTransition'] | undefined => {
+const classifyTransition = (value: unknown): PeakHoursStatus['nextTransition'] | undefined => {
   if (value === null) return null;
   if (!isUnknownRecord(value) || !isEpochMs(value.atMs)
     || !isFiniteNumber(value.limitKw) || value.limitKw <= 0) return undefined;
   return { atMs: value.atMs, limitKw: value.limitKw };
 };
 
-const classifyCoverage = (value: unknown): GoteborgStatus['coverage'] | undefined => {
+const classifyCoverage = (value: unknown): PeakHoursStatus['coverage'] | undefined => {
   if (!isUnknownRecord(value)) return undefined;
   if (value.kind === 'uncovered') return { kind: 'uncovered' };
   if (value.kind === 'covered' && isEpochMs(value.endsAtMs)) return { kind: 'covered', endsAtMs: value.endsAtMs };
@@ -25,10 +29,60 @@ const classifyCoverage = (value: unknown): GoteborgStatus['coverage'] | undefine
 export const classifyCapacityTariffStatus = (value: unknown): CapacityTariffStatus | undefined => {
   if (!isUnknownRecord(value)) return undefined;
   if (value.kind === 'none') return { kind: 'none' };
-  if (value.kind !== 'goteborg' || !isFiniteNumber(value.currentLimitKw) || value.currentLimitKw <= 0) return undefined;
+  if (value.kind !== 'peakHours' || !isFiniteNumber(value.currentLimitKw) || value.currentLimitKw <= 0) {
+    return undefined;
+  }
   const selection = resolveCapacityTariffSelection(value.selection);
   const nextTransition = classifyTransition(value.nextTransition);
   const coverage = classifyCoverage(value.coverage);
-  if (selection?.kind !== 'goteborg' || nextTransition === undefined || coverage === undefined) return undefined;
-  return { kind: 'goteborg', selection, currentLimitKw: value.currentLimitKw, nextTransition, coverage };
+  const { peakHoursDescription, tariffNameListed } = value;
+  if (selection?.kind !== 'peakHours' || nextTransition === undefined || coverage === undefined
+    || (peakHoursDescription !== null && typeof peakHoursDescription !== 'string')
+    || (tariffNameListed !== null && typeof tariffNameListed !== 'boolean')) return undefined;
+  return {
+    kind: 'peakHours', selection, currentLimitKw: value.currentLimitKw, nextTransition, coverage,
+    peakHoursDescription, tariffNameListed,
+  };
+};
+
+const classifyDirectory = (value: unknown): Directory['companies'] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const companies: Array<Directory['companies'][number]> = [];
+  for (const item of value) {
+    if (!isUnknownRecord(item) || !isTariffCompanyOrgNo(item.companyOrgNo)
+      || typeof item.companyName !== 'string' || item.companyName.trim() === '') return undefined;
+    companies.push({ companyOrgNo: item.companyOrgNo, companyName: item.companyName });
+  }
+  return new Set(companies.map((company) => company.companyOrgNo)).size === companies.length ? companies : undefined;
+};
+
+const classifyTariffs = (value: unknown): Company['tariffs'] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const tariffs: Array<Company['tariffs'][number]> = [];
+  for (const item of value) {
+    if (!isUnknownRecord(item) || typeof item.tariffName !== 'string'
+      || item.tariffName.trim() === '' || item.tariffName.length > 300) return undefined;
+    tariffs.push({ tariffName: item.tariffName });
+  }
+  return new Set(tariffs.map((tariff) => tariff.tariffName)).size === tariffs.length ? tariffs : undefined;
+};
+
+/** Discovery is a separate, explicitly requested read; passive power reads never populate it. */
+export const classifyCapacityTariffCatalogue = (raw: unknown): CapacityTariffCatalogueRead | undefined => {
+  if (!isUnknownRecord(raw)) return undefined;
+  const value = raw.capacityTariffCatalogue;
+  if (!isUnknownRecord(value)) return undefined;
+  if (value.kind === 'unavailable') {
+    const { reason } = value;
+    if (reason === 'market' || reason === 'directory' || reason === 'company') return { kind: 'unavailable', reason };
+  }
+  if (value.kind === 'directory') {
+    const companies = classifyDirectory(value.companies);
+    if (companies !== undefined) return { kind: 'directory', companies };
+  }
+  if (value.kind === 'company' && isTariffCompanyOrgNo(value.companyOrgNo)) {
+    const tariffs = classifyTariffs(value.tariffs);
+    if (tariffs !== undefined) return { kind: 'company', companyOrgNo: value.companyOrgNo, tariffs };
+  }
+  return undefined;
 };

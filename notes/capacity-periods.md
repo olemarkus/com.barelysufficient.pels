@@ -63,18 +63,23 @@ on the Flow source has no meter peak.
 
 ## Time-dependent targets
 
-The Main home's explicit Göteborg Energi policy selects hourly control instead
-of the monthly choice or quarter-hour month-peak hold. The power owner reads
-the public catalogue at
-`https://api.goteborgenergi.cloud/gridtariff/v0/tariffs/` and caches validated
-static contracted products (GN6KW, GN10KW, GN14KW, GN43KW). The chargeable
-windows use fixed Swedish standard time (UTC+1), even during local summer
-time. The owner uses component validity, recurring periods and the published
-holiday exclusions. A zero-charge period permits the ordinary target up to the
-contract ceiling; a chargeable, unsupported or uncovered period also caps
-that target at the owner's chargeable-hours target. Calendar expiry or an
-unpublished successor never grants additional capacity. Refresh failure holds
-the last accepted catalogue within its original validity periods.
+The Main home's selected peak-hours tariff policy selects hourly control instead
+of the monthly choice or quarter-hour month-peak hold. The power owner discovers
+Swedish grid companies through the public Eltariff catalogue and fetches the
+selected company's tariffs. Tariff names identify successive versions within a
+company. Peak hours are the union of active positive-price power components
+whose daily windows cover less than a full day. All-day components and zero-price
+windows do not establish peak hours. The choices exclude expired-only calendars and
+versions whose positive windows provably cover every hour. Validity periods, recurring calendar
+patterns and published holiday exclusions determine whether a window is active.
+Göteborg Energi's stable directory identity carries its published fixed Swedish
+standard-time (UTC+1) exception, including during summer time. Other companies
+use the declared Stockholm time zone.
+Outside peak windows a supported version permits the ordinary target; during
+peak hours, unsupported or uncovered periods it applies the lower of the ordinary
+and peak-hours targets. Calendar expiry or an unpublished successor never grants
+additional capacity. Refresh failure holds the last accepted catalogue within
+its original validity periods.
 
 The same dated target feeds live control, historical hourly capacity budgets
 and planning consumers; the safety margin and grid import/fuse ceilings remain

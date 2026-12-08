@@ -31,7 +31,7 @@ export const classifyCapacityScalarsRead = (value: unknown): SettingsUiCapacityS
     state: 'resolved',
     scalars: {
       limitKw, marginKw, periodMinutes, dryRun, followMonthPeak, ...controls,
-      ...(capacityTariff.kind === 'goteborg' && { capacityTariff }),
+      ...(capacityTariff.kind === 'peakHours' && { capacityTariff }),
     },
   };
 };
