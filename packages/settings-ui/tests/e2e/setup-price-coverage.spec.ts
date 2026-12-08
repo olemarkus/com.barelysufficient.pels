@@ -210,7 +210,7 @@ test('keeping the assumed source opens Continue without the save echo', async ({
         },
         capacity_enabled: false, capacity_dry_run: true, daily_budget_enabled: false,
         homey_prices_today: { dateKey, pricesByHour: { 0: 0.21, 1: 0.2 } },
-        ui_hub_market_country: 'SE',
+        ui_hub_market_country: 'NL',
         ui_devices_has_managed_solar: false, ui_devices_has_exhibited_export: false,
         ui_devices_surplus_pool_reachable: false,
       },

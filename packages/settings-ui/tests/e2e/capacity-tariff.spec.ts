@@ -244,18 +244,29 @@ test('confirms a switch to Homey Energy and clears the scheduled target without 
   await seedTariff(page);
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   const limits = await openLimits(page);
-  await expect(limits.locator('#settings-capacity-tariff-current')).toBeVisible();
+  const status = limits.locator('#settings-capacity-tariff-status');
+  await expect(status).toBeVisible();
   const panel = await openPrices(page);
-  await chooseOption(page, '#price-source-select', 'Homey Energy (dynamic prices)');
+  await panel.getByRole('button', { name: 'Use Homey Energy', exact: true }).click();
   const confirmation = panel.locator('#sweden-price-source-confirm');
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText('Your ordinary target then applies.');
   await confirmation.getByRole('button', { name: 'Cancel' }).click();
   expect(await stored(page, 'price_scheme')).toBe('sweden');
-  await chooseOption(page, '#price-source-select', 'Homey Energy (dynamic prices)');
+  await page.evaluate(() => {
+    const { Homey } = window as unknown as StubWindow & {
+      Homey: { set: (key: string, value: unknown, callback: (error: null) => void) => void };
+    };
+    Homey.set = (key, value, callback) => {
+      Homey.__stub.setSetting(key, value);
+      callback(null);
+    };
+  });
+  await panel.getByRole('button', { name: 'Use Homey Energy', exact: true }).click();
   await confirmation.getByRole('button', { name: 'Change price source' }).click();
   await expect.poll(() => stored(page, 'price_scheme')).toBe('homey');
   expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
+  await expect(status).toHaveJSProperty('hidden', true);
   await openLimits(page);
   await expect(limits.locator('#settings-capacity-tariff-current')).toBeHidden();
   await expect(limits.getByRole('textbox', { name: 'Target', exact: true })).toHaveValue('9');
