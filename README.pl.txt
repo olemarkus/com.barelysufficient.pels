@@ -1,6 +1,6 @@
 PELS wykorzystuje nadwyżki z fotowoltaiki do ładowania auta, podgrzewania wody i ogrzewania domu. Moc ładowania reguluje tak, by zużyć więcej prądu z paneli na miejscu zamiast oddawać go do sieci.
 
-Po instalacji otwórz Homey > Więcej > Aplikacje > PELS > Ustawienia, aby dokończyć konfigurację.
+Po instalacji otwórz Homey > Więcej > Aplikacje > PELS > Ustawienia, aby dokończyć konfigurację. Bez licznika P1, HAN lub innego licznika dla całego domu wybierz Start with electricity prices: PELS zaplanuje wtedy ogrzewanie, ciepłą wodę, ładowanie samochodu elektrycznego i baterie domowe według ceny prądu, bez limitu mocy.
 
 PELS rozdziela nadwyżki między urządzenia i domowy magazyn energii według ustalonych przez Ciebie priorytetów. Obsługuje m.in. Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy i Anker SOLIX. Może też użyć zgromadzonej energii, by utrzymać pobór z sieci poniżej ustawionego limitu. Po włączeniu tej opcji PELS może sprzedawać zgromadzoną energię, gdy obniża to Twoje koszty.
 
