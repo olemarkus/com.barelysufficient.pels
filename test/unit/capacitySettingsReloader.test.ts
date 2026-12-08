@@ -24,6 +24,7 @@ const scriptedStore = (reads: CapacityScalarSettingsRead[]) => {
     gridImportCeiling: () => ({ kind: 'off' }),
     tariffSchedule: () => undefined,
     tariffStatus: () => ({ kind: 'none' }),
+    readTariffOptions: async () => ({ kind: 'unavailable', reason: 'market' }),
     startTariffRefresh: vi.fn(),
     stopTariffRefresh: vi.fn(),
   };
