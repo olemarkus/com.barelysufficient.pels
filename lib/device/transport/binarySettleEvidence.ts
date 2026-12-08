@@ -135,20 +135,23 @@ export class BinarySettleEvidenceService {
 ): void {
     const activeDeviceIds = new Set(snapshot.map((device) => device.id));
     this.observationState.retainBinarySettleEvidenceFor(activeDeviceIds);
-    for (const device of snapshot) {
+    for (const device of snapshot) this.reconcileSnapshotEntry(device);
+}
+
+    reconcileSnapshotEntry(device: TransportDeviceSnapshot): void {
         if (this.shouldClearBinarySettleEvidenceForSnapshot(device)) {
             this.clearBinarySettleEvidence(device.id);
-            delete device.binaryControlObservation;
-            continue;
+            const mutableDevice = device;
+            delete mutableDevice.binaryControlObservation;
+            return;
         }
         const evidence = device.binaryControlObservation;
         if (evidence) {
             this.applyBinarySettleEvidenceToSnapshot(device, evidence);
-            continue;
+            return;
         }
         this.applyCachedBinarySettleEvidenceToSnapshot(device);
     }
-}
     applyFromDeviceUpdate(params: {
     deviceId: string;
     device: HomeyDeviceLike;

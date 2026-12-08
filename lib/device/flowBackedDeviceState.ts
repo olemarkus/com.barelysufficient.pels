@@ -58,7 +58,6 @@ function resolveFlowBackedCapabilityReportOutcome(
       kind: 'state_changed',
       valueChanged: update.valueChanged,
       freshnessAdvanced: update.freshnessAdvanced,
-      refreshSnapshot: true,
     };
   }
   if (update.freshnessAdvanced) {
@@ -66,14 +65,12 @@ function resolveFlowBackedCapabilityReportOutcome(
       kind: 'freshness_only',
       valueChanged: false,
       freshnessAdvanced: true,
-      refreshSnapshot: false,
     };
   }
   return {
     kind: 'noop',
     valueChanged: false,
     freshnessAdvanced: false,
-    refreshSnapshot: false,
   };
 }
 
@@ -430,7 +427,6 @@ export class FlowBackedDeviceState {
         kind: 'noop',
         valueChanged: false,
         freshnessAdvanced: false,
-        refreshSnapshot: false,
       };
     }
     const update = upsertFlowReportedCapability(
@@ -439,7 +435,9 @@ export class FlowBackedDeviceState {
     if (update.stateChanged || (capabilityId === EV_SOC_CAPABILITY_ID && update.freshnessAdvanced)) {
       this.deps.persistence.saveFlowReportedCapabilities(this.deps.getFlowReportedCapabilities());
     }
-    if (!update.stateChanged && update.freshnessAdvanced) {
+    if (update.stateChanged) {
+      this.deps.getDeviceManager()?.reprojectFlowReport(deviceId, capabilityId, update.entry);
+    } else if (update.freshnessAdvanced) {
       this.syncFlowBackedObservationFreshness(deviceId, capabilityId, update.entry.reportedAt);
     }
     return resolveFlowBackedCapabilityReportOutcome(update);
@@ -495,6 +493,10 @@ export class FlowBackedDeviceState {
     // place; dispatch so the projection-fed freshness reader stays faithful
     // instead of marking the device stale until the next value change/refresh.
     transport.dispatchObservedStateForDevice(deviceId, capabilityId);
+  }
+
+  async getHomeyDeviceForFlow(deviceId: string): Promise<FlowInventoryDevice | undefined> {
+    return this.deps.getDeviceManager()?.readFlowInventoryDevice(deviceId);
   }
 
   async getHomeyDevicesForFlow(): Promise<FlowInventoryDevice[]> {

@@ -480,9 +480,7 @@ export class DeviceTransport {
     }
 
     /** Actuator preflight: writeability is resolved beside the transport binding. */
-    canTurnOnDevice(deviceId: string): boolean {
-        return this.writeService.canTurnOnDevice(deviceId);
-    }
+    canTurnOnDevice(deviceId: string): boolean { return this.writeService.canTurnOnDevice(deviceId); }
 
     /**
      * Whether the LAST committed FULL device read listed at least one raw
@@ -579,11 +577,16 @@ export class DeviceTransport {
      * zero, and sub-home samples would reach no flow-home consumer that expects
      * them.
      */
-    async readGenerationW(): Promise<LiveGenerationRead> {
-        return runFetchLiveGenerationW(this.logger);
-    }
+    async readGenerationW(): Promise<LiveGenerationRead> { return runFetchLiveGenerationW(this.logger); }
     get meterInventory() { return this.deviceSdk.meterInventory; }
     readDeviceInventory<T>(read: DeviceCollector<T>) { return this.deviceSdk.readDeviceInventory(read); }
+
+    readFlowInventoryDevice(id: string) {
+        return this.realtimeIngest.readFlowInventoryDevice(id, () => this.deviceSdk.fetchDevicesByIds([id], false));
+    }
+    reprojectFlowReport = (...args: Parameters<RealtimeIngestService['reprojectFlowReport']>): void =>
+        this.realtimeIngest.reprojectFlowReport(...args);
+
     getDebugObservedSources(deviceId: string): DeviceDebugObservedSources | null {
         return getDebugObservedSources(this.observationBridge.state.getObservationState(), deviceId);
     }

@@ -2,7 +2,6 @@ import type { BinaryControlCapabilityId } from '../packages/contracts/src/types'
 import type { FlowInventoryDevice, FlowReportedCapabilityId } from '../lib/device/transport/flowReportedCapabilities';
 import type { FlowBackedCapabilityReportOutcome } from '../lib/device/flowBackedCapabilityReport';
 import { resolveFlowAugmentedDeviceType } from '../lib/device/transport/flowReportedCapabilities';
-import { incPerfCounter } from '../lib/utils/perfCounters';
 import { readFlowDeviceArg, readFlowRawArg } from './flowArgParsers';
 import type { FlowCardDeps } from './registerFlowCards';
 
@@ -121,13 +120,6 @@ function registerBooleanCapabilityCard(
     emitFlowBackedCapabilityReportLog(
       deps, cardId, device, capabilityId, value, reportOutcome, nativeCapabilityPresent,
     );
-
-    if (!reportOutcome.refreshSnapshot) {
-      incPerfCounter('refresh_skipped_noop');
-      return true;
-    }
-
-    await deps.refreshSnapshot({ emitFlowBackedRefresh: false });
     return true;
   });
   card.registerArgumentAutocompleteListener('device', async (query: string) => (
@@ -284,8 +276,7 @@ async function requireSupportedFlowBackedDevice(
   deviceId: string,
   target: FlowBackedCardTarget,
 ): Promise<FlowInventoryDevice> {
-  const devices = await deps.getHomeyDevicesForFlow();
-  const device = devices.find((entry) => entry.id === deviceId);
+  const device = await deps.getHomeyDeviceForFlow(deviceId);
   if (!device || !isSupportedFlowBackedDevice(device, target)) {
     throw new Error('Selected device is not supported for this card.');
   }

@@ -537,7 +537,11 @@ describe('EV car-to-charger link probe (SDK-boundary e2e)', () => {
     await app.onInit();
     await pumpMinutes(2);
     await charger.setCapabilityValue('evcharger_charging_state', 'plugged_in_paused');
-    await pumpMinutes(1);
+    // This mock updates the API read, without publishing a capability event.
+    // Let the regular device poll discover the plug-in before reporting SoC.
+    await pumpMinutes(6);
+    expect(getLatestTargetSnapshotForTests().find((device) => device.id === CHARGER_ID))
+      .toMatchObject({ evChargingState: 'plugged_in_paused' });
     // How the reporting owner fed the level before selecting a car.
     const report = mockHomeyInstance.flow._actionCardListeners.report_evcharger_battery_level;
     await report({ device: CHARGER_ID, battery_percent: 70 });
