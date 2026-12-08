@@ -2788,7 +2788,9 @@ settings. No tour-completed flag is persisted.
   assigns a job or saves a limit. `Heat in the cheapest hours` lists devices
   with a temperature target first under Devices and puts Price-based control
   first on `Choose what PELS does`; it comes first everywhere except Belgium,
-  where `Limit quarter-hour peaks` leads. `Choose your setup goal` in Setup &
+  where `Limit power peaks` leads. That goal names no period: the
+  averaging period is a Limits setting, and only the Flanders question suggests
+  the 15-minute average. `Choose your setup goal` in Setup &
   recommendations opens the same question during or after setup.
 - Journey: **Connect the meter → choose one suitable device → confirm relevant
   settings → preview and activate**. Reuse the settings pages with progress,
