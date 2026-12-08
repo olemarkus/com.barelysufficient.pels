@@ -184,6 +184,7 @@ const headerProps = (overrides: Partial<SetupJourneyHeaderProps> = {}): SetupJou
   onDismissQuarterHour: vi.fn(),
   capacityOffAction: false,
   onCapacityOff: vi.fn(),
+  onEnablePeakHours: null,
   hardCapChoice: null,
   simulationExitStep: null,
   onOpenSimulation: vi.fn(),
@@ -191,6 +192,24 @@ const headerProps = (overrides: Partial<SetupJourneyHeaderProps> = {}): SetupJou
 });
 
 describe('setup journey header', () => {
+  it('makes enabling Peak demand target the primary action and Continue secondary', () => {
+    const root = mount();
+    const onEnablePeakHours = vi.fn();
+    const onContinue = vi.fn();
+    act(() => {
+      render(h(SetupJourneyHeader, headerProps({ onEnablePeakHours, onContinue, continueLabel: 'Continue' })), root);
+    });
+
+    const primary = root.querySelector<HTMLElement>('md-filled-button');
+    expect(primary?.textContent?.trim()).toBe('Turn on Peak demand target');
+    const secondary = Array.from(root.querySelectorAll<HTMLElement>('md-text-button'))
+      .find((button) => button.textContent?.trim() === 'Continue');
+    expect(secondary).toBeDefined();
+    primary?.click();
+    secondary?.click();
+    expect(onEnablePeakHours).toHaveBeenCalledOnce();
+    expect(onContinue).toHaveBeenCalledOnce();
+  });
   it('offers Back to setup and the next step while the journey is open', () => {
     const root = mount();
     act(() => { render(h(SetupJourneyHeader, headerProps()), root); });

@@ -28,7 +28,8 @@ import {
   type MdSwitchElement,
 } from './dom.ts';
 import { isValidGridImportLimitKw } from '../../../shared-domain/src/settings/powerLimits.ts';
-import { getSetting, invalidateApiCache } from './homey.ts';
+import { resolveCapacityTariffPowerRead } from './capacityTariffRead.ts';
+import { getSetting, invalidateApiCache, invalidateApiCacheForAllHomes } from './homey.ts';
 import { state } from './state.ts';
 import { getPowerReadModel } from './power.ts';
 import {
@@ -45,6 +46,7 @@ import {
   HOMES_CONFIG,
   HOMES_CONFIG_INITIALIZED,
   POWER_SOURCE,
+  PRICE_SCHEME,
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import {
   WHOLE_HOME_METER_CHANGED,
@@ -283,7 +285,7 @@ const resolveCapacitySettingsCommand = (
   };
   if (command.kind === 'period') return { ...stored, periodMinutes: command.periodMinutes };
   if (command.kind === 'follow-month-peak') return { ...stored, followMonthPeak: command.followMonthPeak };
-  if (command.kind === 'capacity-off') return { ...stored, capacityEnabled: false };
+  if (command.kind === 'capacity-enabled') return { ...stored, capacityEnabled: command.capacityEnabled };
   return { ...stored, dryRun: command.dryRun };
 };
 
@@ -293,7 +295,9 @@ type CapacityPowerRead =
 
 const readCapacityPowerModel = async (): Promise<CapacityPowerRead> => {
   try {
-    return { state: 'resolved', payload: await getPowerReadModel() };
+    const payload = await getPowerReadModel();
+    const scheme = await getSetting(PRICE_SCHEME).catch(() => undefined);
+    return { state: 'resolved', payload: resolveCapacityTariffPowerRead(payload, scheme) };
   } catch (caught) {
     await logSettingsError('Failed to load runtime capacity state', caught, 'capacity');
     return { state: 'unavailable' };
@@ -462,6 +466,11 @@ export const loadCapacitySettings = async () => {
   if (dryRunChanged) refreshPlanSurface();
 };
 
+export const refreshCapacityAfterPriceSourceChange = async (): Promise<void> => {
+  invalidateApiCacheForAllHomes(SETTINGS_UI_POWER_PATH);
+  await loadCapacitySettings();
+};
+
 const settleCapacitySave = (): void => {
   capacitySettingsSavesInFlight -= 1;
   capacitySettingsMutationRevision += 1;
@@ -484,15 +493,14 @@ const reconcileAfterFailedCapacitySave = async (): Promise<void> => {
   syncSimulationModeControl(lastGoodCapacityScalars.dryRun);
 };
 
-const readCapacityBeforePeriodSave = async (): Promise<CapacityScalarSettings> => {
+const readCapacityBeforePeriodSave = async (periodMinutes: 15 | 60): Promise<CapacityScalarSettings> => {
   invalidateApiCache(SETTINGS_UI_POWER_PATH);
   const power = await readCapacityPowerModel();
-  const read = power.state === 'resolved' ? power.payload.capacityScalars : null;
-  const scalars = read?.state === 'resolved' ? read.scalars : lastGoodCapacityScalars;
-  if (scalars.capacityTariff || (power.state === 'resolved' && power.payload.capacityTariff?.kind === 'peakHours')) {
-    await loadCapacitySettings().catch((error) => (
-      logSettingsError('Failed to refresh capacity settings', error, 'capacity')
-    ));
+  const { capacityScalars, capacityTariff } = power.state === 'resolved' ? power.payload : {};
+  const scalars = capacityScalars?.state === 'resolved' ? capacityScalars.scalars : lastGoodCapacityScalars;
+  if (periodMinutes === 15 && (scalars.capacityTariff || capacityTariff?.kind === 'peakHours')) {
+    await loadCapacitySettings().catch((error) =>
+      logSettingsError('Failed to refresh capacity settings', error, 'capacity'));
     throw new Error('Peak-hours tariffs use hourly averages.');
   }
   return scalars;
@@ -505,7 +513,7 @@ const saveCapacitySettingsCommand = async (
   capacitySettingsMutationRevision += 1;
   const current = await readCurrentCapacitySettings();
   const stored = resolveCapacityScalars(current, command.kind === 'period'
-    ? await readCapacityBeforePeriodSave() : lastGoodCapacityScalars);
+    ? await readCapacityBeforePeriodSave(command.periodMinutes) : lastGoodCapacityScalars);
   const resolved = resolveCapacitySettingsCommand(stored, command);
   validatePowerLimitSettings(resolved);
 
@@ -535,7 +543,7 @@ const saveCapacitySettingsCommand = async (
     publishSetupMainFuse(command.mainFuse.kind === 'on');
     publishHardCapRead(true, committed);
     syncCapacityLimitControls(committed);
-  } else if (command.kind === 'period' || command.kind === 'capacity-off' || command.kind === 'follow-month-peak') {
+  } else if (command.kind === 'period' || command.kind === 'capacity-enabled' || command.kind === 'follow-month-peak') {
     if (lastHardCapConfigured !== undefined) publishHardCapRead(lastHardCapConfigured, committed);
     syncCapacityLimitControls(committed);
   } else {
@@ -586,7 +594,7 @@ export const autoSaveSettingsLimits = async (): Promise<void> => {
 // One-tap setup actions: queued behind any form save, each writing only its own
 // field, so neither confirms the built-in hard cap.
 const saveCapacityFieldCommand = async (
-  command: Extract<CapacitySettingsCommand, { kind: 'period' | 'capacity-off' | 'follow-month-peak' }>,
+  command: Extract<CapacitySettingsCommand, { kind: 'period' | 'capacity-enabled' | 'follow-month-peak' }>,
   successMessage: string,
 ): Promise<void> => {
   const previous = limitsSaveQueue;
@@ -614,8 +622,9 @@ settingsCapacityFollowMonthPeakInput?.addEventListener('change', (event) => {
     .catch((error) => showToastError(error, FOLLOW_MONTH_PEAK_SAVE_FAILED_TOAST));
 });
 
-export const saveCapacityOffSettings = (): Promise<void> => (
-  saveCapacityFieldCommand({ kind: 'capacity-off' }, 'Peak demand target turned off.')
+export const saveCapacityEnabledSettings = (capacityEnabled: boolean): Promise<void> => saveCapacityFieldCommand(
+  { kind: 'capacity-enabled', capacityEnabled },
+  capacityEnabled ? 'Peak demand target turned on.' : 'Peak demand target turned off.',
 );
 
 export const saveSimulationModeSettings = async (

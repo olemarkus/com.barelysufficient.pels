@@ -1,12 +1,27 @@
 import type { CapacityTariffCatalogueRead, CapacityTariffStatus } from '../../../contracts/src/capacityTariff.ts';
+import type { SettingsUiPowerPayload } from '../../../contracts/src/settingsUi/power.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import { resolveActiveCapacityTariffSelection } from '../../../shared-domain/src/settings/capacityTariff.ts';
+import { isPriceSchemeSetting } from '../../../shared-domain/src/settings/priceScheme.ts';
 import { isTariffCompanyOrgNo } from '../../../shared-domain/src/settings/swedenPrice.ts';
 
 type PeakHoursStatus = Extract<CapacityTariffStatus, { kind: 'peakHours' }>;
 type Directory = Extract<CapacityTariffCatalogueRead, { kind: 'directory' }>;
 type Company = Extract<CapacityTariffCatalogueRead, { kind: 'company' }>;
+
+export const resolveCapacityTariffPowerRead = (
+  payload: SettingsUiPowerPayload, savedScheme: unknown,
+): SettingsUiPowerPayload => {
+  // A confirmed source change can arrive before the runtime power snapshot catches up.
+  if (!isPriceSchemeSetting(savedScheme) || savedScheme === 'sweden') return payload;
+  const runtime = payload.capacityScalars;
+  if (runtime.state === 'resolved' && runtime.scalars.capacityTariff) {
+    const { capacityTariff: _tariff, ...scalars } = runtime.scalars;
+    return { ...payload, capacityTariff: { kind: 'none' }, capacityScalars: { state: 'resolved', scalars } };
+  }
+  return { ...payload, capacityTariff: { kind: 'none' } };
+};
 
 const isEpochMs = (value: unknown): value is number => isFiniteNumber(value) && Math.abs(value) <= 8.64e15;
 

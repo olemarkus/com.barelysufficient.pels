@@ -28,7 +28,7 @@ import { gridCompanyNameOf } from './gridCompanies.ts';
 /** Why the source select shows what it does, when the owner never chose it. */
 export type PriceSourceAssumption =
   | { kind: 'none' }
-  | { kind: 'assumed'; reason: 'in_norway' | 'outside_norway' | 'location_unknown' };
+  | { kind: 'assumed'; reason: 'in_norway' | 'in_sweden' | 'outside_norway' | 'location_unknown' };
 
 /**
  * The Norway settings PELS fills in for the owner, each with the value it
@@ -67,7 +67,9 @@ export const resolvePriceSourceAssumption = (
   const { basis } = read.setup.source;
   if (basis.kind === 'chosen') return { kind: 'none' };
   if (basis.kind === 'default') return { kind: 'assumed', reason: 'location_unknown' };
-  return { kind: 'assumed', reason: basis.country === 'NO' ? 'in_norway' : 'outside_norway' };
+  if (basis.country === 'NO') return { kind: 'assumed', reason: 'in_norway' };
+  if (basis.country === 'SE') return { kind: 'assumed', reason: 'in_sweden' };
+  return { kind: 'assumed', reason: 'outside_norway' };
 };
 
 /** `unknown` without the read: the page then claims nothing it does not know. */
@@ -181,10 +183,14 @@ const SWEDEN_PRICE_STATUS_TEXT: Record<SwedenPriceSetup['status']['kind'], strin
 
 export const swedenPriceStatusText = ({ status }: SwedenPriceSetup): string => SWEDEN_PRICE_STATUS_TEXT[status.kind];
 
+export const swedenPriceSelectionSummary = ({ priceArea, tariff }: SwedenPriceSetup): string => (
+  ['Sweden', priceArea, tariff?.tariffName].filter(Boolean).join(' · ')
+);
+
 const resolveSwedenPriceStatus = (sweden: SwedenPriceSetup | undefined): PriceSetupStatus => {
   if (!sweden) return { state: 'unavailable' };
   return sweden.status.kind === 'ready'
-    ? { state: 'complete', summary: `Sweden · ${sweden.priceArea} · ${sweden.tariff?.tariffName}` }
+    ? { state: 'complete', summary: swedenPriceSelectionSummary(sweden) }
     : { state: 'open', summary: swedenPriceStatusText(sweden) };
 };
 

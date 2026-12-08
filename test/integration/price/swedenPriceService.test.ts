@@ -20,9 +20,9 @@ const FIRST_HOUR = Date.parse('2026-12-08T00:00:00+01:00');
 const QUARTER_MS = 15 * 60_000;
 const TARIFF = { companyOrgNo: '556379-2729', tariffName: 'Synthetic energy charges' };
 const IDENTITY = JSON.stringify([TARIFF.companyOrgNo, TARIFF.tariffName]);
-const rates = (priceExVat = 0.4, priceIncVat = 0.64): SwedishGridChargeRead => ({
-  kind: 'calendar', identity: IDENTITY, fingerprint: JSON.stringify([priceExVat, priceIncVat]),
-  rateAt: () => ({ priceExVat, priceIncVat }),
+const rates = (fixedPriceExVat = 0.4, fixedPriceIncVat = 0.64, spotMultiplier = 0): SwedishGridChargeRead => ({
+  kind: 'calendar', identity: IDENTITY, fingerprint: JSON.stringify([fixedPriceExVat, fixedPriceIncVat, spotMultiplier]),
+  rateAt: () => ({ fixedPriceExVat, fixedPriceIncVat, spotMultiplier }),
 });
 
 function build(readGridCharges: () => SwedishGridChargeRead = rates) {
@@ -79,6 +79,19 @@ describe('Swedish import price source', () => {
     const metered = service.getMeteredPricePeriods(FIRST_HOUR, FIRST_HOUR + 4 * QUARTER_MS);
     expect(metered).toHaveLength(4);
     expect(metered[0].costDisplay).toEqual({ unit: 'SEK', divisor: 1 });
+  });
+
+  it('adds the percentage charge on the respective net and gross spot price in each period', () => {
+    const { service, store } = build(() => rates(0.4, 0.64, 0.05));
+    store.writeSwedenSpotCache({ area: 'SE3', days: { [TODAY]: pricedDay(TODAY, (index) => index - 1) } });
+
+    const [negative, zero, positive] = service.getCombinedPricePeriods();
+    expect(negative.gridTariffExVat).toBeCloseTo(0.35);
+    expect(negative.totalPrice).toBeCloseTo(-1.25 * 1.05 + 0.64 + 0.25);
+    expect(zero.totalPrice).toBeCloseTo(0.64 + 0.25);
+    expect(positive.gridTariffExVat).toBeCloseTo(0.45);
+    expect(positive.totalExVat).toBeCloseTo(1.65);
+    expect(positive.totalPrice).toBeCloseTo(1.25 * 1.05 + 0.64 + 0.25);
   });
 
   it('keeps native holes when the grid charge is unknown, and reprices when the calendar changes', () => {

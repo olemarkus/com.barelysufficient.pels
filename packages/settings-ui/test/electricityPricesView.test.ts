@@ -1468,3 +1468,59 @@ describe('ElectricityPricesView, focused setup', () => {
     expect(onNorwayModelChange).toHaveBeenCalledWith('stromstotte');
   });
 });
+
+
+describe('ElectricityPricesView, Swedish setup', () => {
+  const market = { state: 'resolved', country: 'SE' } as const;
+
+  it('offers Swedish prices on an unchosen Swedish source and lets the owner choose Homey Energy', () => {
+    const mount = document.createElement('div');
+    const onSchemeChange = vi.fn();
+    const handlers = buildHandlers({ onSchemeChange });
+    renderElectricityPricesView(mount, buildProps({ priceScheme: 'homey' }, {
+      handlers, market, showSetupGoals: true, sourceAssumption: { kind: 'assumed', reason: 'in_sweden' },
+    }));
+    expect(mount.textContent).not.toContain('outside Norway');
+    expect(mount.querySelector('md-filled-button')?.textContent?.trim())
+      .toBe('Use Swedish spot price and your grid tariff');
+    mount.querySelector<HTMLElement>('md-filled-button')?.click();
+    expect(mount.querySelector('md-outlined-button')?.textContent?.trim()).toBe('Use Homey Energy');
+    mount.querySelector<HTMLElement>('md-outlined-button')?.click();
+    expect(onSchemeChange.mock.calls).toEqual([['sweden'], ['homey']]);
+
+    renderElectricityPricesView(mount, buildProps({ priceScheme: 'homey' }, {
+      handlers, market, showSetupGoals: true, sourceAssumption: { kind: 'none' },
+    }));
+    expect(mount.textContent).not.toContain('Use Swedish spot price and your grid tariff');
+    renderElectricityPricesView(mount, buildProps({ priceScheme: 'homey' }, {
+      handlers, showSetupGoals: true, market: { state: 'resolved', country: 'NL' },
+      sourceAssumption: { kind: 'assumed', reason: 'outside_norway' },
+    }));
+    expect(mount.textContent).toContain('Keep Homey Energy');
+    expect(mount.textContent).not.toContain('Use Swedish spot price and your grid tariff');
+  });
+
+  it('provides area hints and a way to choose Homey Energy when the company is unlisted', () => {
+    const mount = document.createElement('div');
+    const onSchemeChange = vi.fn();
+    const onArea = vi.fn();
+    renderElectricityPricesView(mount, buildProps({ priceScheme: 'sweden' }, {
+      handlers: buildHandlers({ onSchemeChange }), market, showSetupGoals: true,
+      sweden: {
+        setup: { priceArea: null, tariff: null, providerSurcharge: null, status: { kind: 'area_missing' } },
+        directory: { state: 'ready', value: { kind: 'directory', companies: [] } },
+        areaOffer: { kind: 'from_homey_energy', area: 'SE3' },
+        company: null, busy: false, onArea, onCompany: vi.fn(), onTariff: vi.fn(), onSurcharge: vi.fn(),
+        onRetryDirectory: vi.fn(), onRetryCompany: vi.fn(),
+      },
+    }));
+    expect(mount.textContent).toContain('Grid company not listed?');
+    expect(mount.textContent).toContain('set your Peak demand target in Limits & safety');
+    expect(mount.querySelector('#sweden-price-area')?.textContent).toContain('SE3 · Stockholm / Göteborg');
+    const buttons = [...mount.querySelectorAll<HTMLElement>('md-outlined-button')];
+    buttons.find((button) => button.textContent?.trim() === 'Use SE3 from Homey Energy')?.click();
+    expect(onArea).toHaveBeenCalledWith('SE3');
+    buttons.find((button) => button.textContent?.trim() === 'Use Homey Energy')?.click();
+    expect(onSchemeChange).toHaveBeenCalledWith('homey');
+  });
+});

@@ -9,9 +9,8 @@ import {
 } from './peakHoursDayPrices';
 
 const HOUR_MS = 3_600_000;
-// Some providers publish multi-year versions. Bound pathological validity
-// periods without assuming annual versions.
-const MAX_VERSION_MS = 10 * 366 * 24 * HOUR_MS;
+// Power transition searches may scan hourly within supported peak windows.
+const MAX_POWER_VERSION_MS = 10 * 366 * 24 * HOUR_MS;
 const MAX_VERSIONS_PER_NAME = 16;
 const logger = getLogger('power/peak-hours-tariff');
 
@@ -20,14 +19,17 @@ export type TariffVersionIdentity = DateWindow & {
   tariffName: string;
 };
 type PowerFacet = { state: 'supported'; segments: PeakDaySegment[] } | { state: 'unsupported' };
-export type EnergyCharge = DateWindow & {
-  periods: ActivePeriod[];
-  priceExVat: number;
-  priceIncVat: number;
-};
+export type EnergyCharge = DateWindow & { periods: ActivePeriod[] } & (
+  | { kind: 'fixed'; priceExVat: number; priceIncVat: number }
+  | { kind: 'spot'; multiplier: number }
+);
 type EnergyFacet = { state: 'supported'; charges: EnergyCharge[] } | { state: 'unsupported' };
 /** Independently supported power and per-kWh facets of one dated provider version. */
-export type GridTariffVersion = TariffVersionIdentity & { power: PowerFacet; energy: EnergyFacet };
+export type GridTariffVersion = TariffVersionIdentity & {
+  power: PowerFacet;
+  energy: EnergyFacet;
+  household: boolean;
+};
 export type PeakHoursTariffVersion = TariffVersionIdentity & PowerFacet;
 
 const record = (raw: unknown): Record<string, unknown> => {
@@ -164,9 +166,8 @@ function parseActivePeriods(
   });
 }
 
-const nonNegativeNumber = (value: unknown): value is number => (
-  typeof value === 'number' && Number.isFinite(value) && value >= 0
-);
+const finiteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const nonNegativeNumber = (value: unknown): value is number => finiteNumber(value) && value >= 0;
 
 function staticCharge(raw: unknown): number {
   const { priceIncVat, priceExVat, currency } = record(raw);
@@ -219,17 +220,28 @@ function parsePowerFacet(
   }
 }
 
-function parseEnergyComponent(raw: unknown, patterns: Map<string, CalendarPattern>): EnergyCharge {
+function parseEnergyComponent(
+  raw: unknown, patterns: Map<string, CalendarPattern>, sectionUnit: unknown,
+): EnergyCharge {
   const component = record(raw);
-  if (component.type !== 'fixed' || component.unit !== 'kWh') throw new Error('Unsupported per-kWh charge');
+  const unit = component.unit === undefined ? sectionUnit : component.unit;
+  if (unit !== 'kWh') throw new Error('Unsupported energy charge unit');
+  const validity = dateWindow(component.validPeriod);
+  const periods = parseActivePeriods(component.recurringPeriods, patterns, 15);
+  if (component.type === 'spot') {
+    const { multiplier, currency } = record(component.spotPriceSettings);
+    const hasFixedPrice = component.price !== undefined && Object.keys(record(component.price)).length > 0;
+    if (currency !== 'SEK' || !finiteNumber(multiplier) || hasFixedPrice) {
+      throw new Error('Invalid spot-based grid rate');
+    }
+    return { ...validity, periods, kind: 'spot', multiplier };
+  }
+  if (component.type !== 'fixed') throw new Error('Unsupported energy charge type');
   const { priceExVat, priceIncVat, currency } = record(component.price);
-  if (currency !== 'SEK' || typeof priceExVat !== 'number' || !Number.isFinite(priceExVat)
-    || typeof priceIncVat !== 'number' || !Number.isFinite(priceIncVat)) throw new Error('Invalid per-kWh rate');
-  return {
-    ...dateWindow(component.validPeriod),
-    periods: parseActivePeriods(component.recurringPeriods, patterns, 15),
-    priceExVat, priceIncVat,
-  };
+  if (currency !== 'SEK' || !finiteNumber(priceExVat) || !finiteNumber(priceIncVat)) {
+    throw new Error('Invalid fixed per-kWh rate');
+  }
+  return { ...validity, periods, kind: 'fixed', priceExVat, priceIncVat };
 }
 
 function parseEnergyFacet(
@@ -238,23 +250,42 @@ function parseEnergyFacet(
   try {
     // A missing energyPrice field (including a legacy cache projection) is
     // not evidence that this tariff charges nothing. An explicit empty list is.
-    const components = list(record(raw).components);
-    const charges = clipToVersion(components.map((component) => parseEnergyComponent(component, patterns)), identity);
+    const { components, unit } = record(raw);
+    const parsed = list(components).map((component) => parseEnergyComponent(component, patterns, unit));
+    const charges = clipToVersion(parsed, identity);
     return { state: 'supported', charges };
   } catch {
     return { state: 'unsupported' };
   }
 }
 
+const catalogueDescription = (value: unknown): string | undefined => (
+  typeof value === 'string' && value.length <= 1_000 ? value : undefined
+);
+
+/** The catalogue only publishes free-text connection descriptions today. Use
+ * explicit fuse sizes or household terms to order choices, without restricting them. */
+function householdConnection(text: string | undefined): boolean | undefined {
+  if (text === undefined) return undefined;
+  if (/högspänn|high voltage|tillfällig anslutning/iu.test(text)) return false;
+  const ratings = [...text.matchAll(/(?:(över|over|above|>)\s*)?\b(\d+)\s*(?:A|ampere)\b/giu)];
+  if (ratings.length) return ratings.every(([, above, amps]) => above === undefined && Number(amps) <= 63);
+  if (/lägenhet|privatkund|småhus|villa|hushåll|apartment|household/iu.test(text)) return true;
+  return undefined;
+}
+
 function parseVersion(
   tariff: Record<string, unknown>, identity: TariffVersionIdentity, patterns: Map<string, CalendarPattern>,
 ): GridTariffVersion {
-  if (tariff.timeZone !== SWEDISH_TIME_ZONE || identity.toMs - identity.fromMs > MAX_VERSION_MS) {
-    return { ...identity, power: { state: 'unsupported' }, energy: { state: 'unsupported' } };
+  const household = householdConnection(catalogueDescription(tariff.description))
+    ?? householdConnection(identity.tariffName) ?? false;
+  if (tariff.timeZone !== SWEDISH_TIME_ZONE) {
+    return { ...identity, household, power: { state: 'unsupported' }, energy: { state: 'unsupported' } };
   }
   return {
-    ...identity,
-    power: parsePowerFacet(tariff.powerPrice, identity, patterns),
+    ...identity, household,
+    power: identity.toMs - identity.fromMs <= MAX_POWER_VERSION_MS
+      ? parsePowerFacet(tariff.powerPrice, identity, patterns) : { state: 'unsupported' },
     energy: parseEnergyFacet(tariff.energyPrice, identity, patterns),
   };
 }
@@ -366,6 +397,7 @@ export function projectGridTariffCache(raw: unknown, companyOrgNo: string, tarif
       direction: tariff.direction,
       timeZone: tariff.timeZone,
       name: tariff.name,
+      description: catalogueDescription(tariff.description),
       validPeriod: tariff.validPeriod,
       powerPrice: tariff.powerPrice,
       energyPrice: tariff.energyPrice,
@@ -395,7 +427,15 @@ export function gridTariffMarks(versions: readonly GridTariffVersion[]): GridTar
 /** The source picker offers energy-capable tariffs regardless of peak policy. */
 export function selectableGridTariffs(versions: readonly GridTariffVersion[], atMs: number) {
   const peakNames = new Set(selectablePeakHoursTariffNames(versions, atMs));
-  const names = new Set(versions.filter((version) => version.energy.state === 'supported' && version.toMs > atMs)
-    .map((version) => version.tariffName));
-  return [...names].map((tariffName) => ({ tariffName, hasPeakHours: peakNames.has(tariffName) }));
+  // Versions of each name arrive date-ordered. Take the current or earliest future
+  // supported version's connection description for the ordering.
+  const options = new Map<string, boolean>();
+  for (const version of versions) {
+    if (version.energy.state === 'supported' && version.toMs > atMs && !options.has(version.tariffName)) {
+      options.set(version.tariffName, version.household);
+    }
+  }
+  return [...options].sort(([a, aHousehold], [b, bHousehold]) => (
+    Number(bHousehold) - Number(aHousehold) || a.localeCompare(b, 'sv')
+  )).map(([tariffName]) => ({ tariffName, hasPeakHours: peakNames.has(tariffName) }));
 }

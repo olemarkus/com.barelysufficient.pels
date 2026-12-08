@@ -168,7 +168,7 @@ describe('peak hours target settings', () => {
       '<div id="settings-capacity-tariff-status" hidden></div>',
       '<span id="settings-capacity-tariff-current"></span>',
       '<span id="settings-capacity-tariff-next"></span>',
-      '<span id="settings-capacity-tariff-peak-hours"></span>',
+      '<div id="settings-capacity-tariff-window" hidden><small id="settings-capacity-tariff-peak-hours"></small></div>',
       '<span id="settings-capacity-tariff-coverage"></span>',
       '<span id="settings-capacity-tariff-listing"></span>',
     ].join('');
@@ -192,13 +192,36 @@ describe('peak hours target settings', () => {
     controls.initCapacityTariffControls(async () => undefined);
     controls.syncCapacityTariffStatus({ kind: 'none' });
     expect(field('tariff-section').hidden).toBe(true);
+    field('enabled').selected = false;
     controls.syncCapacityTariffStatus(available);
     expect(field('tariff-section').hidden).toBe(false);
     expect(field('tariff-status').hidden).toBe(true);
+    expect(field('tariff-window').hidden).toBe(false);
+    expect(field('tariff-peak-hours').textContent).toBe(available.peakHoursDescription);
     expect(mocks.publishSetupPeakHoursTariffAvailable).toHaveBeenLastCalledWith(true);
     mocks.scope.selectedHomeId = 'area';
     document.dispatchEvent(new Event('pels:tab-shown'));
     expect(field('tariff-section').hidden).toBe(true);
+    expect(field('tariff-window').hidden).toBe(true);
+  });
+
+  it('opens a blank peak hours draft after Peak demand target is turned on', async () => {
+    const controls = await import('../src/ui/capacityTariffControls.ts');
+    controls.syncCapacityTariffStatus(available);
+    controls.initCapacityTariffControls(async () => undefined);
+    const input = field('tariff-target');
+    input.scrollIntoView = vi.fn();
+    input.tabIndex = -1;
+
+    controls.openPeakHoursTargetDraft();
+
+    expect(field('tariff-target-row').hidden).toBe(false);
+    expect(field('tariff-save').disabled).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(controls.prepareTariffDraftForContinue).toThrow('Save the peak-hours settings before continuing.');
+    expect(mocks.setSetting).not.toHaveBeenCalled();
+    toggle(false);
+    expect(controls.prepareTariffDraftForContinue).not.toThrow();
   });
 
   it('saves only the peak target and preserves the guided setup draft guard', async () => {

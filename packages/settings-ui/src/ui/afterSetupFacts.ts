@@ -50,7 +50,8 @@ export const resolvePriceSource = (
     return { kind: 'sweden_needs_setup', summary: swedenPriceStatusText(sweden) };
   }
   if (priceLevelSummary.state !== 'ready') {
-    return source.scheme === 'homey' && source.basis.kind === 'hub_location' && source.basis.country === 'SE'
+    return (source.scheme === 'homey' || source.scheme === 'powerhour')
+      && source.basis.kind === 'hub_location' && source.basis.country === 'SE'
       ? { kind: 'sweden_source_offered' } : { kind: 'needs_setup' };
   }
   if (source.basis.kind === 'default') return { kind: 'needs_setup' };

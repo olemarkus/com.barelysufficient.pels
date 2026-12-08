@@ -13,7 +13,7 @@ import { goteborgTariffFixture, GOTEBORG_TEST_COMPANY_ORG_NO, GOTEBORG_TEST_TARI
 const ORG = GOTEBORG_TEST_COMPANY_ORG_NO;
 const NAME = GOTEBORG_TEST_TARIFF_NAME;
 const BASE = 'https://api.provider.example/gridtariff/v0';
-const URL = `${BASE}/tariffs/`;
+const URL = `${BASE}/tariffs`;
 const DIRECTORY = [{ companyOrgNo: ORG, companyName: 'Göteborg Energi Nät AB', apiUrl: BASE }];
 const SCALARS: CapacityScalarSettings = {
   capacityEnabled: true, gridImportLimitKw: null,
@@ -181,7 +181,7 @@ describe('Swedish peak-hours tariff owner', () => {
     } };
     owner.updateSelection(scalars.capacityTariff);
     await vi.advanceTimersByTimeAsync(0);
-    expect(fetchJson).toHaveBeenCalledWith(`${secondBase}/tariffs/`);
+    expect(fetchJson).toHaveBeenCalledWith(`${secondBase}/tariffs`);
     expect(owner.schedule(scalars)?.at(overnight)).toBe(2);
     release(goteborgTariffFixture());
     await vi.advanceTimersByTimeAsync(0);
@@ -391,7 +391,7 @@ describe('Swedish peak-hours tariff owner', () => {
     expect(owner.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
     expect(changed).toHaveBeenCalledExactlyOnceWith({ energy: true });
     const after = owner.grid.readEnergyRates();
-    expect(after.kind === 'calendar' && after.rateAt(now, now + 3_600_000)?.priceIncVat).toBeCloseTo(0.75);
+    expect(after.kind === 'calendar' && after.rateAt(now, now + 3_600_000)?.fixedPriceIncVat).toBeCloseTo(0.75);
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({
       catalogue: { cacheFormat: 'swedish-tariff-calendar-v2' },
     });
@@ -464,19 +464,14 @@ describe('Swedish peak-hours tariff owner', () => {
     owner.stop();
   });
 
-  it('starts only for an explicit Swedish source and retains the saved tariff on source switch', async () => {
+  it('drops the selection and cache when the saved source leaves Sweden', async () => {
     const settings = new MockSettings();
-    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, saved());
-    settings.set(SWEDEN_TARIFF, { companyOrgNo: ORG, tariffName: NAME });
-    settings.set(PRICE_SCHEME, 'homey');
     const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
     owner.start(new TimerRegistry(), vi.fn());
     await vi.advanceTimersByTimeAsync(0);
     expect(owner.schedule(SCALARS)).toBeUndefined();
     expect(fetchJson).not.toHaveBeenCalled();
-    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
-    settings.set(PRICE_SCHEME, 'sweden');
-    owner.grid.syncSelection();
+    owner.updateSelection(SCALARS.capacityTariff);
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchJson.mock.calls).toEqual([[GRID_TARIFF_DIRECTORY_URL], [URL]]);
     expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
@@ -486,7 +481,30 @@ describe('Swedish peak-hours tariff owner', () => {
     expect(owner.schedule(SCALARS)).toBeUndefined();
     expect(owner.grid.readEnergyRates()).toEqual({ kind: 'unavailable', reason: 'not_selected' });
     expect(fetchJson).toHaveBeenCalledTimes(2);
-    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
+    expect(settings.getKeys()).not.toContain(SWEDEN_TARIFF);
+    expect(settings.getKeys()).not.toContain(CAPACITY_TARIFF_CATALOGUE_CACHE);
+    owner.stop();
+  });
+
+  it('retries failed source cleanup without reading a stale tariff choice', async () => {
+    const settings = new MockSettings();
+    const { owner } = ownerFor(settings, async () => goteborgTariffFixture());
+    configure(owner).start();
+    await vi.advanceTimersByTimeAsync(0);
+    const get = vi.spyOn(settings, 'get');
+    const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('unavailable'); });
+    settings.set(PRICE_SCHEME, 'homey');
+    owner.grid.syncSelection();
+
+    expect(owner.grid.readSelected()).toEqual({ kind: 'not_selected' });
+    expect(get).not.toHaveBeenCalledWith(SWEDEN_TARIFF);
+    expect(settings.getKeys()).toContain(CAPACITY_TARIFF_CATALOGUE_CACHE);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(settings.getKeys()).not.toContain(SWEDEN_TARIFF);
+    expect(settings.getKeys()).not.toContain(CAPACITY_TARIFF_CATALOGUE_CACHE);
+    expect(unset.mock.calls).toEqual([
+      [CAPACITY_TARIFF_CATALOGUE_CACHE], [CAPACITY_TARIFF_CATALOGUE_CACHE], [SWEDEN_TARIFF],
+    ]);
     owner.stop();
   });
 

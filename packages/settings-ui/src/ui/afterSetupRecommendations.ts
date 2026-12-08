@@ -236,9 +236,9 @@ const resolveSwedishPriceAdvice = (facts: AfterSetupFacts): SetupRecommendation[
     target: { kind: 'panel', panelId: 'electricity-prices' },
   }];
   const inSweden = facts.market.state === 'resolved' && facts.market.country === 'SE';
-  const assumedHomey = source.kind === 'sweden_source_offered' || source.kind === 'powerhour_offered'
-    || (source.kind === 'priced' && source.scheme === 'homey' && !source.chosen);
-  if (!inSweden || !assumedHomey) return [];
+  const assumedSource = source.kind === 'sweden_source_offered' || source.kind === 'powerhour_offered'
+    || (source.kind === 'priced' && (source.scheme === 'homey' || source.scheme === 'powerhour') && !source.chosen);
+  if (!inSweden || !assumedSource) return [];
   return [{
     id: 'prices:sweden-source', version: VERSION, category: 'recommendation',
     title: 'Use Swedish spot price and grid tariff',

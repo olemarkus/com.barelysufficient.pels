@@ -1,3 +1,4 @@
+import { optionalLimitsComeNext, setSwedishTariffFallbackChosen, setupContinueLabel } from '../src/ui/setupOptionalVisits.ts';
 import {
   formatSetupProgress,
   isSetupStepOpen,
@@ -24,6 +25,8 @@ const freshInstall: SetupPathFacts = {
   simulating: true,
   market: { state: 'unavailable' },
   prices: { state: 'unused' },
+  swedishPriceSetup: 'not_applicable',
+  swedishCatalogueUnavailable: false,
 };
 
 // Everything the path asks for, with simulation still on: a cautious owner who
@@ -38,6 +41,8 @@ const configuredAndSimulating: SetupPathFacts = {
   simulating: true,
   market: { state: 'unavailable' },
   prices: { state: 'unused' },
+  swedishPriceSetup: 'not_applicable',
+  swedishCatalogueUnavailable: false,
 };
 
 // An owner who manages thermostats for their price response and nothing else:
@@ -52,6 +57,8 @@ const priceOnlyOwner: SetupPathFacts = {
   simulating: false,
   market: { state: 'unavailable' },
   prices: { state: 'unused' },
+  swedishPriceSetup: 'not_applicable',
+  swedishCatalogueUnavailable: false,
 };
 
 const statuses = (facts: SetupPathFacts) => (
@@ -73,7 +80,7 @@ describe('setup path', () => {
     const facts: SetupPathFacts = {
       ...configuredAndSimulating,
       market: { state: 'resolved', country: 'SE' },
-      swedishPrices: true,
+      swedishPriceSetup: 'configured',
       peakHoursTariffAvailable: true,
       hardCap: { state: 'disabled' },
     };
@@ -96,6 +103,39 @@ describe('setup path', () => {
       '7 kW grid import limit, Peak demand target · 3 kW during peak hours · 9 kW outside peak hours'
       + ' · hourly averages · 0.2 kW safety margin',
     );
+  });
+
+  it('offers Swedish prices during metered setup without requiring a peak-power setup intent', () => {
+    const sweden: SetupPathFacts = {
+      ...configuredAndSimulating,
+      market: { state: 'resolved', country: 'SE' },
+      swedishPriceSetup: 'offered',
+      prices: { state: 'unused', summary: 'Choose prices and your Swedish grid tariff' },
+    };
+    expect(resolveSetupSteps(sweden).offersSwedishPrices).toBe('source');
+    expect(resolveSetupSteps({ ...sweden, peakPowerGoal: true }).offersSwedishPrices).toBe('peakHours');
+    expect(resolveSetupSteps({ ...sweden, swedishPriceSetup: 'not_applicable' }).offersSwedishPrices).toBeUndefined();
+  });
+
+  it('uses Continue on Prices in every market and names the ordinary target during a catalogue failure', () => {
+    const ordinary = resolveSetupSteps(configuredAndSimulating);
+    const swedish = resolveSetupSteps({
+      ...configuredAndSimulating, market: { state: 'resolved', country: 'SE' }, swedishPriceSetup: 'incomplete',
+    });
+    expect(setupContinueLabel(ordinary, undefined, 'prices', false)).toBe('Continue');
+    expect(setupContinueLabel(swedish, undefined, 'prices', false)).toBe('Continue');
+    expect(setupContinueLabel({ ...swedish, swedishCatalogueUnavailable: true }, undefined, 'prices', false))
+      .toBe('Continue with ordinary target');
+  });
+
+  it('offers Limits directly after using Homey Energy instead of an unlisted tariff', () => {
+    const path = resolveSetupSteps({
+      ...configuredAndSimulating, market: { state: 'resolved', country: 'SE' }, hardCap: { state: 'disabled' },
+    });
+    expect(optionalLimitsComeNext(path, 'prices')).toBe(false);
+    setSwedishTariffFallbackChosen(true);
+    expect(optionalLimitsComeNext(path, 'prices')).toBe(true);
+    setSwedishTariffFallbackChosen(false);
   });
 
   it('completes Limits with grid control or an explicit choice to turn both off', () => {

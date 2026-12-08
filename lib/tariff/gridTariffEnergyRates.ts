@@ -2,7 +2,7 @@ import { activePeriodAt, contains, tariffClockDate } from './peakHoursDayPrices'
 import type { EnergyCharge, GridTariffVersion } from './gridTariffCalendar';
 
 const QUARTER_MS = 15 * 60_000;
-export type GridTariffEnergyRate = { priceExVat: number; priceIncVat: number };
+export type GridTariffEnergyRate = { fixedPriceExVat: number; fixedPriceIncVat: number; spotMultiplier: number };
 
 type ActiveEnergy = { version: GridTariffVersion; charges: EnergyCharge[] };
 
@@ -33,11 +33,17 @@ export function readEnergyRate(
     if (!next || next.version !== version || next.charges.length !== charges.length
       || next.charges.some((charge, index) => charge !== charges[index])) return undefined;
   }
-  let priceExVat = 0;
-  let priceIncVat = 0;
+  let fixedPriceExVat = 0;
+  let fixedPriceIncVat = 0;
+  let spotMultiplier = 0;
   for (const charge of charges) {
-    priceExVat += charge.priceExVat;
-    priceIncVat += charge.priceIncVat;
+    if (charge.kind === 'spot') {
+      spotMultiplier += charge.multiplier;
+    } else {
+      fixedPriceExVat += charge.priceExVat;
+      fixedPriceIncVat += charge.priceIncVat;
+    }
   }
-  return Number.isFinite(priceExVat) && Number.isFinite(priceIncVat) ? { priceExVat, priceIncVat } : undefined;
+  return [fixedPriceExVat, fixedPriceIncVat, spotMultiplier].every(Number.isFinite)
+    ? { fixedPriceExVat, fixedPriceIncVat, spotMultiplier } : undefined;
 }

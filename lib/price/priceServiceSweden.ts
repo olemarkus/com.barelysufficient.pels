@@ -94,16 +94,19 @@ function priceOnePeriod(
 ): CombinedPricePeriod | null {
   const fee = grid.rateAt(spot.startsAtMs, periodEnd(spot));
   if (!fee) return null;
+  const spotIncVat = spot.spotPriceExVat * SPOT_VAT_MULTIPLIER;
+  const gridTariffExVat = fee.fixedPriceExVat + spot.spotPriceExVat * fee.spotMultiplier;
+  const gridTariffIncVat = fee.fixedPriceIncVat + spotIncVat * fee.spotMultiplier;
   const providerSurchargeExVat = markupInclVat / SPOT_VAT_MULTIPLIER;
-  const totalExVat = spot.spotPriceExVat + fee.priceExVat + providerSurchargeExVat;
-  const totalPrice = spot.spotPriceExVat * SPOT_VAT_MULTIPLIER + markupInclVat + fee.priceIncVat;
+  const totalExVat = spot.spotPriceExVat + gridTariffExVat + providerSurchargeExVat;
+  const totalPrice = spotIncVat + gridTariffIncVat + markupInclVat;
   const vatAmount = totalPrice - totalExVat;
   if (!Number.isFinite(totalPrice) || !Number.isFinite(totalExVat) || !Number.isFinite(vatAmount)) return null;
   return {
     startsAt: new Date(spot.startsAtMs).toISOString(),
     durationMinutes: spot.durationMinutes,
     spotPriceExVat: spot.spotPriceExVat,
-    gridTariffExVat: fee.priceExVat,
+    gridTariffExVat,
     providerSurchargeExVat,
     vatMultiplier: SPOT_VAT_MULTIPLIER,
     vatAmount,

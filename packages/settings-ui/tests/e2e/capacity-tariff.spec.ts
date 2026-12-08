@@ -13,7 +13,8 @@ type TariffSeedOptions = {
   company?: 'retry' | 'unavailable' | 'empty';
   unselected?: boolean;
   noPeakHours?: boolean;
-  scheme?: 'homey' | 'sweden';
+  scheme?: 'homey' | 'sweden' | 'automatic';
+  firstRun?: boolean;
   peakPowerGoal?: boolean;
   status?: Partial<Omit<Extract<CapacityTariffStatus, { kind: 'peakHours' }>, 'kind' | 'selection'>>;
 };
@@ -35,11 +36,11 @@ const seedTariff = async (
     status: { state: 'unavailable', reason: 'no_measurement' },
     phaseLoad: { state: 'none' },
     capacityPeak: { state: 'no_completed_quarter' },
-    hardCapConfiguration: { state: 'resolved', configured: true },
+    hardCapConfiguration: { state: 'resolved', configured: !options.firstRun },
     capacityScalars: {
       state: 'resolved',
       scalars: {
-        capacityEnabled, gridImportLimitKw: null, limitKw: 9, marginKw: 0.2, dryRun: true,
+        capacityEnabled, gridImportLimitKw: null, limitKw: options.firstRun ? 10 : 9, marginKw: 0.2, dryRun: true,
         periodMinutes: active ? 60 : 15, followMonthPeak: !active,
         ...(active && { capacityTariff: selection }),
       },
@@ -54,9 +55,14 @@ const seedTariff = async (
         gridCompany: { kind: 'none' }, priceArea: { kind: 'none' }, powerhour: { kind: 'none' },
         swedenPriceArea: { kind: 'from_homey_energy', area: 'SE3' },
       },
+      unsetSettings: [
+        ...(options.scheme === 'automatic' ? ['price_scheme', 'price_area', 'provider_surcharge', 'norway_price_model',
+          'nettleie_fylke', 'nettleie_orgnr', 'nettleie_tariffgruppe'] : []),
+        ...(options.firstRun ? ['capacity_limit_kw', 'capacity_margin_kw'] : []),
+      ],
       settings: {
         ui_hub_market_country: market, capacity_enabled: capacityOn,
-        price_scheme: options.scheme ?? 'sweden',
+        ...(options.scheme !== 'automatic' && { price_scheme: options.scheme ?? 'sweden' }),
         ...(options.peakPowerGoal && {
           setup_intent: 'quarter-hour',
           daily_budget_enabled: false,
@@ -74,7 +80,19 @@ const seedTariff = async (
           deviceType: 'onoff', binaryControllable: true, canSetControl: true, powerCapable: true,
           capabilities: ['onoff', 'measure_power'], targets: [], expectedPowerKw: 1,
         }],
-        managed_devices: { heater: true }, controllable_devices: { heater: true },
+        managed_devices: options.firstRun ? {} : { heater: true },
+        controllable_devices: options.firstRun ? {} : { heater: true },
+        ...(options.firstRun && {
+          capacity_dry_run: true,
+          daily_budget_enabled: false,
+          price_optimization_enabled: false,
+          price_optimization_settings: {},
+          ui_price_level_summary: {
+            state: 'ready', lines: { average: 1.5, cheapAtOrBelow: 1.25, expensiveFrom: 1.75 },
+            lowest: 1, highest: 2, hasCheap: true, hasExpensive: true, priceUnit: 'SEK/kWh',
+            suggestion: { kind: 'none' },
+          },
+        }),
         capacity_limit_kw: 9, capacity_margin_kw: 0.2, capacity_period_minutes: 15,
         capacity_follow_month_peak: true,
         capacity_tariff: enabled ? { kind: 'peakHours', peakLimitKw: selected.peakLimitKw } : { kind: 'none' },
@@ -94,6 +112,7 @@ const seedTariff = async (
             const peakLimitKw = observedSelection.peakLimitKw ?? selected.peakLimitKw;
             return {
               ...power,
+              hardCapConfiguration: { state: 'resolved', configured: typeof stub.getSetting('capacity_limit_kw') === 'number' },
               capacityScalars: { state: 'resolved', scalars: {
                 ...power.capacityScalars.scalars,
                 capacityEnabled: stub.getSetting('capacity_enabled') === true,
@@ -221,20 +240,83 @@ test('keeps the ordinary target with a tariff that has no peak hours', async ({ 
   await expect(panel.getByRole('textbox', { name: 'Target', exact: true })).toHaveValue('9');
 });
 
-test('warns before switching away from Sweden while a peak hours target is saved', async ({ page }) => {
+test('confirms a switch to Homey Energy and clears the scheduled target without reload', async ({ page }) => {
   await seedTariff(page);
   await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const limits = await openLimits(page);
+  await expect(limits.locator('#settings-capacity-tariff-current')).toBeVisible();
   const panel = await openPrices(page);
-  await chooseOption(page, '#price-source-select', 'Flow (prices from a Flow card)');
+  await chooseOption(page, '#price-source-select', 'Homey Energy (dynamic prices)');
   const confirmation = panel.locator('#sweden-price-source-confirm');
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText('Your ordinary target then applies.');
   await confirmation.getByRole('button', { name: 'Cancel' }).click();
   expect(await stored(page, 'price_scheme')).toBe('sweden');
-  await chooseOption(page, '#price-source-select', 'Flow (prices from a Flow card)');
+  await chooseOption(page, '#price-source-select', 'Homey Energy (dynamic prices)');
   await confirmation.getByRole('button', { name: 'Change price source' }).click();
-  await expect.poll(() => stored(page, 'price_scheme')).toBe('flow');
+  await expect.poll(() => stored(page, 'price_scheme')).toBe('homey');
   expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
+  await openLimits(page);
+  await expect(limits.locator('#settings-capacity-tariff-current')).toBeHidden();
+  await expect(limits.getByRole('textbox', { name: 'Target', exact: true })).toHaveValue('9');
+  await expect(limits.locator('#settings-capacity-period')).toHaveJSProperty('disabled', false);
+});
+
+test('a Swedish first run sets up prices and peak hours at 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.clock.setFixedTime(NOW);
+  await seedTariff(page, false, 'SE', false, { firstRun: true, unselected: true, scheme: 'automatic' });
+  await page.goto('/');
+  const setup = page.locator('#overview-setup-path');
+  await setup.getByText('Devices', { exact: true }).click();
+  await expect(page).toHaveURL(/setup=devices/);
+  await page.getByRole('switch', { name: 'Manage Hall heater', exact: true }).click();
+  await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await expect(page).toHaveURL(/setup=prices/);
+  const prices = page.locator('#electricity-prices-panel');
+  const priceStep = prices.locator('.setup-journey');
+  await expect(priceStep).not.toContainText('Not needed for your devices');
+  await prices.getByRole('button', { name: 'Use Swedish spot price and your grid tariff', exact: true }).click();
+  await prices.getByRole('button', { name: 'Use SE3 from Homey Energy' }).click();
+  await chooseOption(page, '#sweden-grid-company', 'Example Grid');
+  await chooseOption(page, '#sweden-grid-tariff', selection.tariffName);
+  await expect.poll(() => stored(page, 'sweden_tariff')).toEqual({
+    companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName,
+  });
+  expect(await stored(page, 'price_scheme')).toBe('sweden');
+  expect(await stored(page, 'sweden_price_area')).toBe('SE3');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await priceStep.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await expect(page).toHaveURL(/setup=hardCap/);
+  const limits = page.locator('#limits-panel');
+  const limitsStep = limits.locator('.setup-journey');
+  await expect(limits.locator('#settings-capacity-tariff-peak-hours')).toBeVisible();
+  await expect(limits.locator('#settings-capacity-tariff-peak-hours')).toHaveText('Weekdays, 07:00–20:00');
+  expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
+  await expect(limitsStep.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+  await limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true }).click();
+  await expect.poll(() => stored(page, 'capacity_enabled')).toBe(true);
+  expect(await stored(page, 'capacity_limit_kw')).toBeUndefined();
+  await limitsStep.getByRole('button', { name: 'Keep 10 kW', exact: true }).click();
+  await expect.poll(() => stored(page, 'capacity_limit_kw')).toBe(10);
+  await expect(limits.getByRole('switch', { name: 'Lower target in peak hours' })).toBeChecked();
+  expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
+  await limits.getByRole('textbox', { name: 'Peak hours target', exact: true }).fill('3');
+  await limits.getByRole('button', { name: 'Save peak hours target' }).click();
+  await expect.poll(() => stored(page, 'capacity_tariff')).toEqual({ kind: 'peakHours', peakLimitKw: 3 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+  await limitsStep.getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
+  await expect(page).toHaveURL(/setup=goals/);
+  const goals = page.locator('#devices-panel .setup-journey');
+  await expect(goals).toContainText('PELS uses your prices from Swedish spot price + grid tariff.');
+  await goals.getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
+  await expect(page).toHaveURL(/setup=review/);
+  const review = page.locator('#setup-review-root');
+  await expect(review).toContainText(`Sweden · SE3 · ${selection.tariffName}`);
+  await expect(review.getByRole('button', { name: 'Start managing', exact: true })).toBeEnabled();
 });
 
 test('guided Swedish setup can continue with the ordinary target when the catalogue is unavailable', async ({ page }) => {

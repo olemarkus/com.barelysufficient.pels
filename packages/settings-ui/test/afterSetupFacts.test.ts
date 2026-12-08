@@ -49,8 +49,8 @@ describe('where the price suggestion says prices come from', () => {
       .toEqual({ kind: 'priced', scheme: 'homey', chosen: false });
   });
 
-  it('offers the Swedish source when an assumed Homey source has no prices in Sweden', () => {
-    expect(resolvePriceSource(payload('homey', { kind: 'hub_location', country: 'SE' }, assumedNorway, {
+  it.each(['homey', 'powerhour'] as const)('offers the Swedish source when assumed %s has no prices in Sweden', (scheme) => {
+    expect(resolvePriceSource(payload(scheme, { kind: 'hub_location', country: 'SE' }, assumedNorway, {
       state: 'unavailable',
     }))).toEqual({ kind: 'sweden_source_offered' });
   });
@@ -171,6 +171,7 @@ describe('Belgian battery-only setup', () => {
     setup.publishSetupPrices({
       priceTimeline: { state: 'unavailable', reason: 'no_prices' },
       respondToPrices: false, budgetShapesByPrice: false, status: { state: 'complete', summary: 'Homey Energy' },
+      source: { scheme: 'homey', basis: { kind: 'chosen' } },
     });
     setup.publishSetupBatteryPlans({});
     await after.loadAfterSetupFacts();

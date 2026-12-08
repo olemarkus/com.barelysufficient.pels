@@ -118,6 +118,8 @@ when the chosen Swedish tariff permits the policy, without changing the ordinary
 target or the saved period and month-peak switch. `sweden_tariff` is the company
 organisation number and tariff name written by the price settings UI (a company-only
 choice is incomplete). Its reader lives in `packages/shared-domain/src/settings/swedenPrice.ts`.
+When the price source leaves Sweden, the tariff owner removes the selection and
+its persisted catalogue.
 `capacity_tariff_catalogue_cache` belongs only to `lib/tariff/gridTariffOwner.ts`.
 It restores identity-scoped energy and power calendar data and records the time of
 the last accepted catalogue fetch. The owner reuses fresh data on restart within

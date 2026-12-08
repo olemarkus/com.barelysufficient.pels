@@ -31,6 +31,7 @@ type Device = Loaded['state']['latestDevices'][number];
 const respondToPrices = (facts: Pick<Loaded['facts'], 'publishSetupPrices'>, respond: boolean) => facts.publishSetupPrices({
   priceTimeline: { state: 'unavailable', reason: 'no_prices' },
   respondToPrices: respond,
+  source: { scheme: 'homey', basis: { kind: 'chosen' } },
   budgetShapesByPrice: false,
   status: { state: 'complete', summary: 'Homey Energy' },
 });
@@ -276,6 +277,7 @@ describe('Choose what PELS does', () => {
       facts.publishSetupPrices({
         priceTimeline: { state: 'unavailable', reason: 'no_prices' },
         respondToPrices: true, budgetShapesByPrice: false,
+        source: { scheme: 'norway', basis: { kind: 'chosen' } },
         status: { state: 'open', summary: 'Choose your Norway price settings.' },
       });
       const plans = await import('../src/ui/setupBatteryPlan.ts');
@@ -309,6 +311,7 @@ describe('Choose what PELS does', () => {
       facts.publishSetupPrices({
         priceTimeline: { state: 'unavailable', reason: 'no_prices' },
         respondToPrices: true, budgetShapesByPrice: false,
+        source: { scheme: 'norway', basis: { kind: 'chosen' } },
         status: { state: 'open', summary: 'Choose your Norway price settings.' },
       });
       const plans = await import('../src/ui/setupBatteryPlan.ts');
@@ -348,6 +351,7 @@ describe('Choose what PELS does', () => {
       facts.publishSetupPrices({
         priceTimeline: { state: 'unavailable', reason: 'no_prices' },
         respondToPrices: true, budgetShapesByPrice: false,
+        source: { scheme: 'norway', basis: { kind: 'chosen' } },
         status: { state: 'open', summary: 'Choose your Norway price settings.' },
       });
       const plans = await import('../src/ui/setupBatteryPlan.ts');

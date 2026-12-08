@@ -9,7 +9,7 @@ import {
 import { getSetting } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { getPricesReadModel } from './prices.ts';
-import { resolvePriceSetupStatus } from './priceSetupStatus.ts';
+import { resolvePriceSetupStatus, swedenPriceSelectionSummary } from './priceSetupStatus.ts';
 import { publishSetupPrices, publishSetupPricesUnavailable } from './setupPathFacts.ts';
 
 let loadGeneration = 0;
@@ -31,15 +31,18 @@ export const loadSetupPrices = async (): Promise<void> => {
     const optimization = payload.priceOptimizationSetup;
     const status = resolvePriceSetupStatus(payload);
     // A read that cannot say keeps the last one that could.
-    if (optimization.state !== 'resolved' || status.state === 'unavailable') {
+    const read = payload.priceSetup;
+    if (optimization.state !== 'resolved' || read.state !== 'resolved' || status.state === 'unavailable') {
       publishSetupPricesUnavailable();
       return;
     }
+    const { source, sweden } = read.setup;
     publishSetupPrices({
       priceTimeline: payload.priceTimeline,
       respondToPrices: optimization.setup.enabled,
       budgetEnabled: readDailyBudgetEnabledSetting(budgetEnabled),
-      swedishPrices: payload.priceSetup.state === 'resolved' && payload.priceSetup.setup.source.scheme === 'sweden',
+      source,
+      ...(source.scheme === 'sweden' && sweden && { swedishSummary: swedenPriceSelectionSummary(sweden) }),
       budgetShapesByPrice: readDailyBudgetEnabledSetting(budgetEnabled)
         && readDailyBudgetPriceShapingSetting(priceShaping),
       status,

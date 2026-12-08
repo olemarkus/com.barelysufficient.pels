@@ -1148,6 +1148,7 @@
     return {
       combinedPrices: settings.combined_prices ?? null,
       priceTimeline: buildPriceTimeline(),
+      priceLevelSummary: settings.ui_price_level_summary ?? { state: 'unavailable' },
       taskPricePeriods: settings.task_price_periods ?? (
         settings.combined_prices?.prices
           ?? Object.values(settings.combined_prices?.days ?? {}).flatMap((day) => day.hours)
