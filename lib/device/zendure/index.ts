@@ -1,6 +1,6 @@
 import type { DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions } from '../deviceAdapter';
 import type { DeviceActionStep } from '../flowActionCards';
-import { isDeviceOfAppDriver } from '../homeBatteryBinding';
+import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 /*
@@ -91,6 +91,6 @@ const ZENDURE_LOCAL_BINDING: HomeBatteryActionBinding = {
  */
 export const zendureLocalAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => isDeviceOfAppDriver(device, ZENDURE_LOCAL_APP_ID, ZENDURE_LOCAL_DRIVER_ID),
+  matches: deviceOfAppDriver(ZENDURE_LOCAL_APP_ID, ZENDURE_LOCAL_DRIVER_ID),
   homeBatteryBinding: () => ZENDURE_LOCAL_BINDING,
 };

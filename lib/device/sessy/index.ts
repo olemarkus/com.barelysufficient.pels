@@ -1,5 +1,5 @@
 import type { DeviceAdapter, HomeBatteryBinding } from '../deviceAdapter';
-import { HOMEY_TARGET_POWER_DEFAULTS, isDeviceOfApp, STANDARD_HOME_BATTERY_CLAIM } from '../homeBatteryBinding';
+import { HOMEY_TARGET_POWER_DEFAULTS, deviceOfApp, STANDARD_HOME_BATTERY_CLAIM } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 /*
@@ -39,6 +39,6 @@ const SESSY_BINDING: HomeBatteryBinding = {
 
 export const sessyAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => isDeviceOfApp(device, SESSY_APP_ID),
+  matches: deviceOfApp(SESSY_APP_ID),
   homeBatteryBinding: () => SESSY_BINDING,
 };

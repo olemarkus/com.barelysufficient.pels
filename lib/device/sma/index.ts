@@ -8,7 +8,7 @@ import { plainDeviceAdapter } from '../standardDeviceAdapter';
  */
 export const smaAdapter: DeviceAdapter = {
   ...plainDeviceAdapter,
-  matches: (device) => [device.ownerUri, device.driverId]
-    .some((value) => value.toLowerCase().includes('sma.modbus')),
+  matches: (device) => device.ownerUri.toLowerCase().includes('sma.modbus')
+    || device.driverId.toLowerCase().includes('sma.modbus'),
   supportsProductionLimits: false,
 };
