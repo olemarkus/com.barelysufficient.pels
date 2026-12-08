@@ -1902,8 +1902,7 @@ describe('Price optimization', () => {
     const spotPriceExVat = spotPriceIncVat / vatMultiplier;
     const gridTariffExVat = gridTariffIncVat / vatMultiplier;
 
-    const now = new Date();
-    now.setMinutes(0, 0, 0);
+    const now = new Date('2026-06-15T10:00:00.000Z');
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
@@ -1929,16 +1928,18 @@ describe('Price optimization', () => {
       return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
     });
 
-    const app = createApp();
-    await app.onInit();
-    await flushPromises();
+    await withMockedNow(now, async () => {
+      const app = createApp();
+      await app.onInit();
+      await flushPromises();
 
-    const [firstPrice] = app.priceCoordinator.getCombinedHourlyPrices();
-    expect(firstPrice.spotPriceExVat).toBeCloseTo(160, 5);
-    expect(firstPrice.gridTariffExVat).toBeCloseTo(28, 5);
-    expect((firstPrice.consumptionTaxExVat ?? NaN) * (firstPrice.vatMultiplier ?? NaN)).toBeCloseTo(8.91, 2);
-    expect(firstPrice.electricitySupport).toBeCloseTo(93.38, 2);
-    expect(firstPrice.totalPrice).toBeCloseTo(150.54, 2);
+      const [firstPrice] = app.priceCoordinator.getCombinedHourlyPrices();
+      expect(firstPrice.spotPriceExVat).toBeCloseTo(160, 5);
+      expect(firstPrice.gridTariffExVat).toBeCloseTo(28, 5);
+      expect((firstPrice.consumptionTaxExVat ?? NaN) * (firstPrice.vatMultiplier ?? NaN)).toBeCloseTo(8.91, 2);
+      expect(firstPrice.electricitySupport).toBeCloseTo(93.38, 2);
+      expect(firstPrice.totalPrice).toBeCloseTo(150.54, 2);
+    });
   });
 
   it('persists budgetPrice end-to-end: producer → settings payload → reader → daily-budget shaping', async () => {
