@@ -104,8 +104,9 @@
 import {
   hasRecordedSetpointDrift, makeSetpointCommandRecord, readManagedDrawW, resolveSignSample,
   recordFailedSetpoint, recordSetpointKeepAlive,
-  type SetpointCommandPhase, type SetpointCommandRecord, type StorageCommandRecord,
+  type OwnModeCommandRecord, type SetpointCommandPhase, type SetpointCommandRecord, type StorageCommandRecord,
 } from './batteryCommandRecord';
+import { resolveOwnModeExitHold } from './batteryCommandHold';
 import { BatteryOwnMode } from './batteryOwnMode';
 import { BatteryPriceDispatch } from './batteryPriceDispatch';
 import type { Actuator } from '../actuator/deviceActuator';
@@ -371,6 +372,7 @@ export class BatteryExecutor {
     control: SetpointLever, peers: readonly StorageDecidedDevice[],
   ): SetpointLever | 'no_drift' {
     const record = this.commands.get(device.id);
+    if (record?.kind === 'own_mode') return this.resolveOwnModeExit(device, decision, control, record, peers);
     if (record && this.ownMode.shouldPauseTrade(device, control, peers)) {
       return this.ownMode.transitionReady(record, control, Date.now()) ? control : 'no_drift';
     }
@@ -379,12 +381,28 @@ export class BatteryExecutor {
     // claim, is the state it is in, and writing it again is not a command.
     if (!control.needsAdoption && reportsSetpointMode(control, decision.setpointW)) return 'no_drift';
     if (record === undefined) return control;
-    if (record.kind === 'own_mode' || this.ownMode.leavingNativeMode(device.id, control)
+    if (this.ownMode.leavingNativeMode(device.id, control)
       || (record.ownModeExitPreparation && decision.setpointW !== record.setpointW)) {
       // Auto has no setpoint in force. Only the write spacing still applies.
       return decision.failClosed || this.ownMode.transitionReady(record, control, Date.now()) ? control : 'no_drift';
     }
     return hasRecordedSetpointDrift(this.commands, device, record, decision, control) ? control : 'no_drift';
+  }
+
+  /** Leaving Auto takes the holds of a setpoint change, so the battery's mode cannot flip with every plan. */
+  private resolveOwnModeExit(
+    device: StorageDecidedDevice, decision: SetpointDecision, control: SetpointLever,
+    record: OwnModeCommandRecord, peers: readonly StorageDecidedDevice[],
+  ): SetpointLever | 'no_drift' {
+    const pausesOwnTrade = this.ownMode.shouldPauseTrade(device, control, peers);
+    if (!pausesOwnTrade && !control.needsAdoption && reportsSetpointMode(control, decision.setpointW)) {
+      return 'no_drift';
+    }
+    const servesTrade = pausesOwnTrade || this.ownMode.hasPendingPeerTrade(device, peers);
+    const hold = resolveOwnModeExitHold(
+      record, decision, this.readBatteryPower(device.id)?.signedW, servesTrade, control.pacing, Date.now(),
+    );
+    return hold.kind === 'send' ? control : 'no_drift';
   }
 
   private async sendSetpoint(

@@ -4,7 +4,7 @@ import type { StorageDecidedDevice } from '../planContract/storageDecision';
 import type { BatteryControlOwner, BatteryLeverRead, BatteryOwnModeOutcome } from '../ports/batteryControlOwner';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../ports/controlCommandConfirmation';
 import { normalizeError } from '../utils/errorUtils';
-import { isCommandSpacingMet } from './batteryCommandHold';
+import { isCommandSpacingMet, resolveOwnModeEntryHold } from './batteryCommandHold';
 import type {
   OwnModeCommandRecord, OwnModeExit, SetpointCommandRecord, StorageCommandRecord,
 } from './batteryCommandRecord';
@@ -26,7 +26,9 @@ export class BatteryOwnMode {
     const record = this.commands.get(deviceId);
     if (record === undefined) return true;
     if (!isCommandSpacingMet(record, control.pacing, nowMs)) return false;
-    if (record.kind === 'setpoint') return true;
+    if (record.kind === 'setpoint') {
+      return resolveOwnModeEntryHold(record, record.ownModeExit?.sentAtMs, control.pacing, nowMs).kind === 'send';
+    }
     const settled = this.settle(deviceId, record, control, nowMs);
     if (settled.phase.kind === 'pending') return nowMs >= settled.retryAtMs;
     const observation = control.ownMode;
@@ -115,6 +117,12 @@ export class BatteryOwnMode {
     const claimed = new Set(this.owner.readClaimedOwnModeDeviceIds());
     const candidates = new Set([...peers.map((peer) => peer.id), ...this.commands.keys(), ...claimed]);
     return [...candidates].some((id) => id !== device.id && this.peerStillBalancing(id, claimed.has(id)));
+  }
+
+  /** Whether another battery's grid charge or sale waits for every claimed battery to leave Auto. */
+  hasPendingPeerTrade(device: StorageDecidedDevice, peers: readonly StorageDecidedDevice[]): boolean {
+    return peers.some(({ id, storageDecision: decision }) => id !== device.id && decision.kind === 'setpoint'
+      && decision.requiresPassivePeers === true && decision.setpointW !== 0);
   }
 
   /** Auto and its exit preparation only observe write spacing, not direction dwell. */

@@ -502,6 +502,12 @@ the command for a hold, a power limit, grid charging or deliberate export.
 Grid charge and sale decisions wait for claimed Auto peers to confirm Passive.
 If several Auto batteries leave that mode for a trade, each can first hold at
 0 W before its requested power is applied.
+Switching between Auto and Passive takes the holds of a setpoint change. Leaving
+Auto for a setpoint that raises import over the battery's own power waits for
+the 30 s import-raise interval, Auto's confirmation and a two-minute mode
+dwell. Entering Auto waits for the setpoint's answer and the same dwell after
+the last exit. A fail-closed 0 W, a price schedule's setpoint and an exit a
+peer's trade waits for keep only the retry delay and the 5 s spacing.
 
 Shedding selects battery relief for a limit. The physical relief budget gives
 grid-charge reductions and available bounded discharge the first turn. Ranked

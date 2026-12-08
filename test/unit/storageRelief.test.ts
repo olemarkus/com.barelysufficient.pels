@@ -166,6 +166,28 @@ describe('storage that can balance its own meter', () => {
   const supply = { reason: 'supply_house', setpointW: -1000, storesSurplus: true, validUntilMs: NOW + 60_000 } as const;
   const native = (storage: Partial<ObservedStorageInput> = {}) => battery({ ownModeBalancesMeter: true, ...storage });
 
+  describe('while the battery is in Auto', () => {
+    const inAuto = () => native({ claimHeld: true, sent: { kind: 'own_mode', sentAtMs: NOW - 60_000 } });
+    const autoLever = { battery: lever({ ownMode: true }) };
+
+    it('sets it to 0 W once on meter silence under a limit', () => {
+      const relief = releaseStorageOnSilentMeter([inAuto()], autoLever, 'shed');
+      expect(decisionsOf(relief).get('battery')).toEqual({ kind: 'setpoint', setpointW: 0, stepW: 5, failClosed: true });
+    });
+
+    it('leaves it in Auto on meter silence with no limit on', () => {
+      expect(decisionsOf(releaseStorageOnSilentMeter([inAuto()], autoLever, 'hold')).size).toBe(0);
+    });
+
+    it('hands it back to its own mode under price-only control with no scheduled command', () => {
+      const input = inAuto();
+      const plan = buildPriceOnlyStoragePlan(
+        [buildPlanDevice({ id: input.id })], [input], createPlanEngineState(NOW), NOW,
+      );
+      expect(plan.devices[0].storageDecision).toEqual({ kind: 'release', reason: 'idle' });
+    });
+  });
+
   it('covers the house in Auto at the hardware limit without banking an undelivered setpoint', () => {
     const relief = cycle(native(), 1, {}, NOW, 3);
     expect(relief.batteries[0]).toMatchObject({

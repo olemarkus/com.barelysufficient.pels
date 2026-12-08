@@ -15,7 +15,14 @@ const emitBatteryDebug = getDebugEmitter('executor/battery', 'plan');
 export const DIRECTION_DWELL_MS = 2 * 60 * 1000;
 
 /** Why a new setpoint waits behind the one in force, and when it is due. */
-export type SetpointHoldReason = 'retry_backoff' | 'spacing' | 'pacing' | 'answer' | 'direction_dwell';
+export type SetpointHoldReason = 'retry_backoff' | 'spacing' | 'pacing' | 'answer' | 'direction_dwell' | 'mode_dwell';
+
+/**
+ * How long a switch into or out of the battery's own Auto mode holds before
+ * PELS switches it back, ms. Like the direction dwell, it keeps a house load
+ * that wanders around a decision boundary from flipping the mode every plan.
+ */
+export const OWN_MODE_DWELL_MS = DIRECTION_DWELL_MS;
 
 /**
  * Whether a decided setpoint goes out now: `send`, `within_tolerance` of the
@@ -140,6 +147,70 @@ export const resolveSetpointHold = (
   if (paced) return paced;
   return scheduled ? SEND : resolveRaiseHold(inForce, setpointW, nowMs);
 };
+
+/** The Auto command in force, as the own-mode lane recorded it. */
+export type OwnModeInForce = {
+  lastCommandAtMs: number;
+  landed?: boolean;
+  failedSends: number;
+  retryAtMs: number;
+  phase: { kind: 'pending' | 'done' };
+};
+
+/** What holds back leaving Auto for a setpoint that raises import: pacing, Auto's answer and the mode dwell. */
+const resolveOwnModeRaiseHold = (
+  inForce: OwnModeInForce, pacing: BatteryCommandPacing, nowMs: number,
+): SetpointHold => (
+  (pacing.kind === 'paced'
+    ? heldUntil('pacing', inForce.lastCommandAtMs + pacing.importRaisingIntervalMs, nowMs) : undefined)
+  ?? (inForce.landed === true && inForce.phase.kind === 'pending'
+    ? heldUntil('answer', inForce.lastCommandAtMs + CONTROL_COMMAND_CONFIRMATION_MS, nowMs) : undefined)
+  ?? heldUntil('mode_dwell', inForce.lastCommandAtMs + OWN_MODE_DWELL_MS, nowMs)
+  ?? SEND
+);
+
+/**
+ * Whether a setpoint may replace Auto now. Auto has no setpoint, so the
+ * battery's own power stands in for it: a setpoint below it lowers grid
+ * import and goes out after the retry delay and spacing, as a lower setpoint
+ * does. One that raises import also waits for the pacing interval, the Auto
+ * command's answer and the mode dwell. A price schedule's setpoint, or an exit
+ * a peer's grid charge or sale waits for (`servesTrade`), keeps the trade's
+ * timing, and a fail-closed one always goes out.
+ */
+export const resolveOwnModeExitHold = (
+  inForce: OwnModeInForce,
+  decision: Extract<StorageDecision, { kind: 'setpoint' }>,
+  autoPowerW: number | undefined,
+  servesTrade: boolean,
+  pacing: BatteryCommandPacing,
+  nowMs: number,
+): SetpointHold => {
+  if (decision.failClosed) return SEND;
+  const writeHold = (inForce.failedSends > 0 ? heldUntil('retry_backoff', inForce.retryAtMs, nowMs) : undefined)
+    ?? (pacing.kind === 'paced'
+      ? heldUntil('spacing', inForce.lastCommandAtMs + pacing.minimumIntervalMs, nowMs) : undefined);
+  if (writeHold) return writeHold;
+  if (servesTrade || decision.scheduleAuthority !== undefined) return SEND;
+  if (autoPowerW !== undefined && decision.setpointW <= autoPowerW) return SEND;
+  return resolveOwnModeRaiseHold(inForce, pacing, nowMs);
+};
+
+/**
+ * Whether Auto may replace the setpoint in force now: after the retry delay
+ * and spacing, the setpoint's answer, and the mode dwell after PELS last left
+ * Auto (`exitedAutoAtMs`).
+ */
+export const resolveOwnModeEntryHold = (
+  inForce: SetpointInForce,
+  exitedAutoAtMs: number | undefined,
+  pacing: BatteryCommandPacing,
+  nowMs: number,
+): SetpointHold => resolveWriteHold(inForce, pacing, nowMs)
+  ?? (inForce.landed && inForce.phase.kind === 'pending'
+    ? heldUntil('answer', inForce.issuedAtMs + CONTROL_COMMAND_CONFIRMATION_MS, nowMs) : undefined)
+  ?? (exitedAutoAtMs === undefined ? undefined : heldUntil('mode_dwell', exitedAutoAtMs + OWN_MODE_DWELL_MS, nowMs))
+  ?? SEND;
 
 /** Say that a decided setpoint is held back behind the one in force, and when it is due. */
 export const logSetpointHeld = (
