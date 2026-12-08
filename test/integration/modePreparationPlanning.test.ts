@@ -464,6 +464,25 @@ describe('price-aware mode preparation', () => {
     expect(planner.plan(input, 'before')).toEqual([]);
   });
 
+  it('ranks a saved Smart-task plan whose device is outside the task roster', () => {
+    const hours = [{ startsAtMs: atHour(2), endsAtMs: atHour(3), plannedKWh: 1, plannedAdmissionPowerKw: 4 }];
+    const latest: DeferredObjectiveActivePlanRevisionV1 = {
+      revision: 1, revisedAtMs: nowMs, computedFromPricesUpTo: atHour(8.5), reason: 'flow_card',
+      hours, energyNeededKWh: 6, planStatus: 'on_track',
+    };
+    const input: TaskEvaluationSnapshot = { ...snapshot(), activePlans: { version: 2, plansByDeviceId: {
+      charger: {
+        deviceId: 'charger', deviceName: 'Charger', objectiveKind: 'temperature',
+        targetValue: higherTask.targetTemperatureC, deadlineAtMs: higherTask.deadlineAtMs, startedAtMs: nowMs,
+        pending: false, liveCompletion: { kind: 'unmet', status: 'on_track' },
+        objectiveSignature: buildObjectiveSignatureForEntry(higherTask, 'increasing'),
+        commitment: { committedAtMs: nowMs, hours }, latest, original: latest,
+      },
+    } } };
+    const [device] = plan(new ModePreparationDevicePlanner(readers(1, 100)), input);
+    expect(device?.deviceId).toBe('preparation');
+  });
+
   it('never caps an earlier leg with a lower later target', () => {
     const lowerLater = { Night: { preparation: 19 }, Home: { preparation: 23 }, Office: { preparation: 21 } };
     for (const [night, gap] of [[1, 100], [100, 1]] as const) {

@@ -208,7 +208,9 @@ function unavailableStatus(snapshot: Parameters<DeviceAdapterSession['project']>
   if (!snapshot.available) {
     return { kind: 'unavailable' as const, factText: null, reasonText: 'Homey reports this device unavailable' };
   }
-  if (evidence.mode?.value === 'Auto') {
+  // Auto follows solar surplus and Scheduled its own timetable; either ignores
+  // outside start and current commands, so both ask for Manual.
+  if (evidence.mode !== undefined && evidence.mode.value !== 'Manual') {
     return { kind: 'manual' as const, factText: null, reasonText: 'Set the charger to Manual in the Victron app' };
   }
   return { kind: 'idle' as const, factText: null, reasonText: null };
