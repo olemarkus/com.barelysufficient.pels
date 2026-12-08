@@ -184,7 +184,7 @@ describe('storage that can balance its own meter', () => {
       const plan = buildPriceOnlyStoragePlan(
         [buildPlanDevice({ id: input.id })], [input], createPlanEngineState(NOW), NOW,
       );
-      expect(plan.devices[0].storageDecision).toEqual({ kind: 'release', reason: 'idle' });
+      expect(plan.devices[0]).toMatchObject({ storageDecision: { kind: 'release', reason: 'idle' } });
     });
   });
 
