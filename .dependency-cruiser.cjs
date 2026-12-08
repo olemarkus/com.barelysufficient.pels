@@ -107,7 +107,7 @@ module.exports = {
         + 'mode targets, settings, direction and shed limit arrive as reads bound by setup wiring.',
       severity: 'error',
       from: { path: '^lib/thermostat/' },
-      to: { path: '^lib/(battery|device|power|plan|dailyBudget|objectives|observer|executor|actuator|weather|solar|home)/' },
+      to: { path: '^lib/(tariff|battery|device|power|plan|dailyBudget|objectives|observer|executor|actuator|weather|solar|home)/' },
     },
     {
       name: 'no-solar-to-plan',
@@ -308,14 +308,14 @@ module.exports = {
       comment: 'Device is an SDK adapter; device may consume power (whole-home capacity/tracker types), nothing else. All other peer edges forbidden.',
       severity: 'error',
       from: { path: '^lib/device/' },
-      to: { path: '^lib/(battery|plan|price|dailyBudget|objectives|observer|executor|weather|home|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|plan|price|dailyBudget|objectives|observer|executor|weather|home|thermostat)/' },
     },
     {
       name: 'no-observer-to-peer',
       comment: 'Observer is a leaf module; consumed by plan/executor, must not consume any other peer.',
       severity: 'error',
       from: { path: '^lib/observer/' },
-      to: { path: '^lib/(battery|device|power|plan|price|dailyBudget|objectives|executor|weather|home|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|device|power|plan|price|dailyBudget|objectives|executor|weather|home|thermostat)/' },
     },
     {
       name: 'no-actuator-to-peer',
@@ -326,7 +326,7 @@ module.exports = {
         + 'notes/state-management/actuator-write-seam.md.',
       severity: 'error',
       from: { path: '^lib/actuator/' },
-      to: { path: '^lib/(battery|device|power|plan|price|dailyBudget|objectives|observer|executor|weather|home|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|device|power|plan|price|dailyBudget|objectives|observer|executor|weather|home|thermostat)/' },
     },
     {
       name: 'no-actuator-bypass',
@@ -372,11 +372,18 @@ module.exports = {
       to: { path: '^lib/battery/' },
     },
     {
+      name: 'no-tariff-to-peer',
+      comment: 'The tariff catalogue owns validated public tariff data; consumers use typed reads.',
+      severity: 'error',
+      from: { path: '^lib/tariff/' },
+      to: { path: '^lib/', pathNot: '^lib/(tariff|utils|logging|ports)/' },
+    },
+    {
       name: 'no-price-to-peer',
       comment: 'Price is a leaf (consumed by plan and dailyBudget); must not depend on other peers.',
       severity: 'error',
       from: { path: '^lib/price/' },
-      to: { path: '^lib/(battery|device|power|plan|dailyBudget|objectives|observer|executor|weather|home|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|device|power|plan|dailyBudget|objectives|observer|executor|weather|home|thermostat)/' },
     },
     {
       name: 'no-objectives-to-peer-except-power',
@@ -386,7 +393,7 @@ module.exports = {
         + 'edges forbidden.',
       severity: 'error',
       from: { path: '^lib/objectives/' },
-      to: { path: '^lib/(battery|device|plan|price|dailyBudget|observer|executor|weather|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|device|plan|price|dailyBudget|observer|executor|weather|thermostat)/' },
     },
     {
       name: 'no-weather-to-peer',
@@ -394,14 +401,14 @@ module.exports = {
         + 'import any peer domain (notably lib/power — kWh totals arrive via injected getters).',
       severity: 'error',
       from: { path: '^lib/weather/' },
-      to: { path: '^lib/(battery|device|power|plan|price|dailyBudget|objectives|observer|executor|actuator|home|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|device|power|plan|price|dailyBudget|objectives|observer|executor|actuator|home|thermostat)/' },
     },
     {
       name: 'no-dailyBudget-to-peer',
       comment: 'DailyBudget is consumed by plan; may consume power and price, must not depend on any other peer.',
       severity: 'error',
       from: { path: '^lib/dailyBudget/' },
-      to: { path: '^lib/(battery|plan|device|objectives|observer|executor|weather|home|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|plan|device|objectives|observer|executor|weather|home|thermostat)/' },
     },
     {
       name: 'no-home-to-peer',
@@ -410,7 +417,7 @@ module.exports = {
         + 'data from the caller, so it must not import any other domain peer.',
       severity: 'error',
       from: { path: '^lib/home/' },
-      to: { path: '^lib/(battery|device|power|plan|price|dailyBudget|objectives|observer|executor|actuator|weather|solar|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|device|power|plan|price|dailyBudget|objectives|observer|executor|actuator|weather|solar|thermostat)/' },
     },
     {
       name: 'no-store-to-peer',
@@ -421,7 +428,7 @@ module.exports = {
         + 'type-only edge is the same coupling and is caught in review.',
       severity: 'error',
       from: { path: '^lib/store/' },
-      to: { path: '^lib/(battery|device|power|plan|price|dailyBudget|objectives|observer|executor|actuator|weather|solar|home|app|diagnostics|flowApi|thermostat)/' },
+      to: { path: '^lib/(tariff|battery|device|power|plan|price|dailyBudget|objectives|observer|executor|actuator|weather|solar|home|app|diagnostics|flowApi|thermostat)/' },
     },
     {
       name: 'no-sqlite-outside-store',

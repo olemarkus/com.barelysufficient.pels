@@ -27,6 +27,9 @@ import {
   MANAGED_DEVICES,
   OVERSHOOT_BEHAVIORS,
   PRICE_OPTIMIZATION_SETTINGS,
+  SWEDEN_TARIFF,
+  SWEDEN_PRICE_AREA,
+  SWEDEN_PROVIDER_SURCHARGE,
   RESPECT_EXTERNAL_OFF_DEVICES,
   TEMPERATURE_CONTROL_DISABLED_DEVICES,
   WEATHER_ADVISOR_SETTINGS,
@@ -117,6 +120,29 @@ describe('createSettingsHandler', () => {
     await handler('price_scheme');
 
     expect(deps.priceService.refreshSpotPrices).toHaveBeenCalledWith(true);
+  });
+
+  it('resolves the Swedish tariff before recomputing capacity and prices', async () => {
+    const deps = buildDeps();
+    const handler = createSettingsHandler(deps);
+    await handler(SWEDEN_TARIFF);
+    expect(deps.syncGridTariffSelection).toHaveBeenCalledTimes(1);
+    expect(deps.priceService.updateCombinedPrices).toHaveBeenCalledTimes(1);
+    expect(deps.priceService.refreshSpotPrices).not.toHaveBeenCalled();
+    expect(vi.mocked(deps.syncGridTariffSelection).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(deps.priceService.updateCombinedPrices).mock.invocationCallOrder[0]);
+  });
+
+  it('recombines before fetching a new Swedish area and when the markup changes', async () => {
+    const deps = buildDeps();
+    const handler = createSettingsHandler(deps);
+    await handler(SWEDEN_PRICE_AREA);
+    expect(deps.priceService.updateCombinedPrices).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(deps.priceService.updateCombinedPrices).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(deps.priceService.refreshSpotPrices).mock.invocationCallOrder[0]);
+    await handler(SWEDEN_PROVIDER_SURCHARGE);
+    expect(deps.priceService.updateCombinedPrices).toHaveBeenCalledTimes(3);
+    expect(deps.priceService.refreshSpotPrices).toHaveBeenCalledTimes(1);
   });
 
   it('fetches Homey terms when the owner changes export price source', async () => {

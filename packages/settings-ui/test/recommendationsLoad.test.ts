@@ -59,6 +59,7 @@ vi.mock('../src/ui/logging.ts', async () => {
 });
 
 vi.mock('../src/ui/setupPathFacts.ts', () => ({
+  publishSetupPeakHoursTariffAvailable: vi.fn(),
   isBelgianHomeOnHourlyPeriod: () => false,
   hasActivePeakHoursTarget: () => activePeakHoursTarget,
   notifySetupPathChange: () => undefined,
@@ -221,7 +222,7 @@ describe('recommendation loading', () => {
         .find((button) => button.textContent?.includes('Review tariff'));
       expect(action).toBeDefined();
       (action as HTMLElement).click();
-      expect(openPanel).toHaveBeenCalledWith('limits');
+      expect(openPanel).toHaveBeenCalledWith('electricity-prices');
       syncCapacityTariffStatus({
         ...coverage, coverage: { kind: 'covered', endsAtMs: Date.now() + 3_600_000 }, tariffNameListed: true,
       });

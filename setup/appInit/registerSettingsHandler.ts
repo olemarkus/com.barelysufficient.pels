@@ -60,6 +60,10 @@ export const registerSettingsHandler = (
       requestMainAuthorityRecovery('immediate');
     },
     loadCapacitySettings: ctx.loadCapacitySettings,
+    syncGridTariffSelection: () => {
+      ctx.gridTariffOwner.syncSelection();
+      ctx.loadCapacitySettings();
+    },
     noteCapacitySettingWritten: ctx.noteCapacitySettingWritten,
     recoverCapacitySettingsAfterSkippedWrite: ctx.recoverCapacitySettingsAfterSkippedWrite,
     // The handlers name the settings SOURCE that moved; naming the trigger is

@@ -1061,7 +1061,7 @@
     let source = { scheme: 'norway', basis: { kind: 'default' } };
     const norwayKeys = ['price_area', 'provider_surcharge', 'norway_price_model',
       'nettleie_fylke', 'nettleie_orgnr', 'nettleie_tariffgruppe'];
-    if (['norway', 'flow', 'homey', 'powerhour'].includes(savedScheme)) {
+    if (['norway', 'flow', 'homey', 'powerhour', 'sweden'].includes(savedScheme)) {
       source = { scheme: savedScheme, basis: { kind: 'chosen' } };
     } else if (norwayKeys.some((key) => Object.prototype.hasOwnProperty.call(settings, key))) {
       source = { scheme: 'norway', basis: { kind: 'chosen' } };
@@ -1075,6 +1075,17 @@
       state: 'resolved',
       setup: {
         source,
+        ...(source.scheme === 'sweden' && {
+          sweden: {
+            priceArea: settings.sweden_price_area ?? null,
+            tariff: settings.sweden_tariff ?? null,
+            providerSurcharge: settings.sweden_provider_surcharge ?? 0,
+            status: settings.ui_sweden_price_status ?? {
+              kind: !settings.sweden_price_area ? 'area_missing'
+                : settings.sweden_tariff?.tariffName ? 'ready' : 'tariff_missing',
+            },
+          },
+        }),
         norway: {
           county: choice('nettleie_fylke', '03'),
           gridCompany: isUsable('nettleie_orgnr')

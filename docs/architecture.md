@@ -187,7 +187,7 @@ mutable device-state store is introduced.
 
 ## Peer DAG inside the domain layer
 
-The domain peers (`lib/device`, `lib/power`, `lib/objectives`, `lib/observer`, `lib/plan`, `lib/price`, `lib/dailyBudget`, `lib/executor`, `lib/actuator`, `lib/battery`, `lib/thermostat`, `lib/solar`, `lib/weather`, `lib/home`) are not flat. The imports between them form the directional graph below; the edges forbidden by the named cruiser rules fail the build.
+The domain peers (`lib/device`, `lib/power`, `lib/objectives`, `lib/observer`, `lib/plan`, `lib/price`, `lib/tariff`, `lib/dailyBudget`, `lib/executor`, `lib/actuator`, `lib/battery`, `lib/thermostat`, `lib/solar`, `lib/weather`, `lib/home`) are not flat. The imports between them form the directional graph below; the edges forbidden by the named cruiser rules fail the build.
 
 ```
 executor → {observer, power, planContract, diagnostics}
@@ -198,6 +198,7 @@ plan → {power, dailyBudget, price, observer, diagnostics, planContract}
 plan ↛ {objectives, executor}  (arch:grep, value and type)
 plan ↛ {battery, thermostat, solar}; plan, executor ↛ actuator values (no-actuator-bypass)
 dailyBudget → {power, price}
+power → tariff     (the selected tariff calendar; price receives rates through a port)
 thermostat → price
 device → power      (sole-meter adoption types and the whole-home plausibility check)
 device → {flowApi, planContract, phaseFootprint}
@@ -206,7 +207,7 @@ objectives → {power, home}   (home is a pure leaf; smart-task Main-home scope 
 diagnostics → {plan, power, home, device, objectives, observer, price, flowApi}
 planInput → {plan, observer, device, executor, objectives, home, battery, phaseFootprint, planContract}
 schedules → {objectives, overrides}   (never planner, device control or setup: no-schedules-to-control-or-wiring)
-leaves: power, price, observer, actuator, battery, weather, solar, home, phaseFootprint, chargingPhases
+leaves: tariff, price, observer, actuator, battery, weather, solar, home, phaseFootprint, chargingPhases
          (phase-footprint-is-a-leaf, charging-phase-control-is-a-leaf; only setup reaches chargingPhases)
 ```
 

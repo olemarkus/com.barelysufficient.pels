@@ -6,11 +6,15 @@ import type {
   PriceSettingChoice,
   PriceSetupRead,
   ResolvedPriceScheme,
+  SwedenPriceSetup,
+  SwedenPriceStatus,
 } from '../../../contracts/src/settingsUi/prices.ts';
 import {
   isPriceSchemeSetting,
   readPriceSchemeSetting,
 } from '../../../shared-domain/src/settings/priceScheme.ts';
+import { isSwedenPriceArea, readSwedenTariffSelection } from '../../../shared-domain/src/settings/swedenPrice.ts';
+import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 
 const COUNTRY_CODE = /^[A-Z]{2}$/;
@@ -61,6 +65,33 @@ const readNorway = (value: unknown): NorwayPriceSetup | null => {
   return { county, gridCompany, tariffGroup, pricingModel, priceArea };
 };
 
+const SWEDEN_STATUS_KINDS = new Set<unknown>([
+  'area_missing', 'tariff_missing', 'tariff_loading', 'tariff_removed',
+  'tariff_uncovered', 'spot_unavailable', 'settings_unavailable', 'ready',
+]);
+
+const readSwedenStatus = (raw: unknown): SwedenPriceStatus | null => {
+  if (!isUnknownRecord(raw) || !SWEDEN_STATUS_KINDS.has(raw.kind)) return null;
+  const { coverageEndsAtMs } = raw;
+  if (coverageEndsAtMs !== undefined
+    && (!isFiniteNumber(coverageEndsAtMs) || Math.abs(coverageEndsAtMs) > 8.64e15)) return null;
+  return {
+    kind: raw.kind as SwedenPriceStatus['kind'],
+    ...(coverageEndsAtMs !== undefined && { coverageEndsAtMs }),
+  };
+};
+
+const readSweden = (raw: unknown): SwedenPriceSetup | null => {
+  if (!isUnknownRecord(raw)) return null;
+  const { priceArea, providerSurcharge } = raw;
+  const tariff = readSwedenTariffSelection(raw.tariff);
+  const status = readSwedenStatus(raw.status);
+  if ((priceArea !== null && !isSwedenPriceArea(priceArea))
+    || (providerSurcharge !== null && !isFiniteNumber(providerSurcharge))
+    || (raw.tariff !== null && tariff === null) || !status) return null;
+  return { priceArea, tariff, providerSurcharge, status };
+};
+
 /**
  * Classify the Homey API bridge once; inward consumers receive only trusted
  * fields. An app that has not restarted since this field was added does not
@@ -76,7 +107,10 @@ export const classifyPriceSetupRead = (value: unknown): PriceSetupRead => {
   if (!source || !norway || (reason !== undefined && reason !== 'monthly_usage_required')) {
     return { state: 'unavailable' };
   }
-  return { state: 'resolved', setup: { source, norway, ...(reason ? { unavailableReason: reason } : {}) } };
+  const sweden = readSweden(value.setup.sweden);
+  if (source.scheme === 'sweden' && !sweden) return { state: 'unavailable' };
+  return { state: 'resolved', setup: { source, norway, ...(sweden && { sweden }),
+    ...(reason ? { unavailableReason: reason } : {}) } };
 };
 
 /**

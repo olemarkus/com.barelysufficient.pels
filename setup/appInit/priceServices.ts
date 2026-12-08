@@ -11,6 +11,7 @@ import type { AppContext } from '../../lib/app/appContext';
 import { requirePriceCoordinator } from './contextGuards';
 
 export function createPriceCoordinator(ctx: AppContext): PriceCoordinator {
+  ctx.gridTariffOwner.syncSelection();
   const priceCache = createPriceCacheStore(ctx.getUserdataDatabase());
   importLegacyPriceCaches(ctx.homey.settings, priceCache);
   const coordinator = new PriceCoordinator({
@@ -23,6 +24,7 @@ export function createPriceCoordinator(ctx: AppContext): PriceCoordinator {
     getPowerTracker: () => ctx.powerTracker,
     homeyWebApiGet: createHomeyWebApiGet(),
     readHubMarket: createHubMarketRead(),
+    readSwedishGridCharges: () => ctx.gridTariffOwner.readEnergyRates(),
     readHubLocation: readHubCoordinates,
     error: (...args: unknown[]) => ctx.error(...args),
     structuredLog: ctx.getStructuredLogger('price'),

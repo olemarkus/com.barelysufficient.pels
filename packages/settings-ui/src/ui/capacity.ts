@@ -1,3 +1,4 @@
+import { SETTINGS_UI_POWER_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { checkOperatingMode, readMainOperatingMode } from './operatingMode.ts';
 import { currentSetupJourney, trackSetupSave } from './setupJourneyState.ts';
 import {
@@ -27,7 +28,7 @@ import {
   type MdSwitchElement,
 } from './dom.ts';
 import { isValidGridImportLimitKw } from '../../../shared-domain/src/settings/powerLimits.ts';
-import { getSetting, getSettingFresh, invalidateSettingCache } from './homey.ts';
+import { getSetting, invalidateApiCache } from './homey.ts';
 import { state } from './state.ts';
 import { getPowerReadModel } from './power.ts';
 import {
@@ -39,7 +40,6 @@ import {
 } from './meterAreaPosture.ts';
 import {
   CAPACITY_DRY_RUN,
-  CAPACITY_TARIFF,
   DEBUG_LOGGING_TOPICS,
   HOMEY_ENERGY_METER_DEVICE_ID,
   HOMES_CONFIG,
@@ -484,25 +484,28 @@ const reconcileAfterFailedCapacitySave = async (): Promise<void> => {
   syncSimulationModeControl(lastGoodCapacityScalars.dryRun);
 };
 
+const readCapacityBeforePeriodSave = async (): Promise<CapacityScalarSettings> => {
+  invalidateApiCache(SETTINGS_UI_POWER_PATH);
+  const power = await readCapacityPowerModel();
+  const read = power.state === 'resolved' ? power.payload.capacityScalars : null;
+  const scalars = read?.state === 'resolved' ? read.scalars : lastGoodCapacityScalars;
+  if (scalars.capacityTariff || (power.state === 'resolved' && power.payload.capacityTariff?.kind === 'peakHours')) {
+    await loadCapacitySettings().catch((error) => (
+      logSettingsError('Failed to refresh capacity settings', error, 'capacity')
+    ));
+    throw new Error('Peak-hours tariffs use hourly averages.');
+  }
+  return scalars;
+};
+
 const saveCapacitySettingsCommand = async (
   command: CapacitySettingsCommand,
   successMessage = 'Capacity settings saved.',
 ) => {
   capacitySettingsMutationRevision += 1;
   const current = await readCurrentCapacitySettings();
-  // A recommendation rendered before a tariff was saved must not overwrite
-  // the ordinary averaging choice that will apply after the tariff is removed.
-  if (command.kind === 'period') current.capacityTariff = await getSettingFresh(CAPACITY_TARIFF);
-  const stored = resolveCapacityScalars(current, lastGoodCapacityScalars);
-  if (command.kind === 'period' && stored.capacityTariff) {
-    // This save fenced any in-flight settings refresh. Re-read and repaint the
-    // new tariff before rejecting the stale action.
-    invalidateSettingCache(CAPACITY_TARIFF);
-    await loadCapacitySettings().catch((error) => (
-      logSettingsError('Failed to refresh capacity settings', error, 'capacity')
-    ));
-    throw new Error('Peak-hours tariffs use hourly averages.');
-  }
+  const stored = resolveCapacityScalars(current, command.kind === 'period'
+    ? await readCapacityBeforePeriodSave() : lastGoodCapacityScalars);
   const resolved = resolveCapacitySettingsCommand(stored, command);
   validatePowerLimitSettings(resolved);
 

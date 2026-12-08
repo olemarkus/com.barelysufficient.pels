@@ -94,6 +94,9 @@ export type CombinedPricesV2 = {
   highThreshold: number;
   priceScheme: PriceScheme;
   priceUnit: string;
+  /** Price inputs stamped to keep only same-selection Swedish prices across a transient read gap. */
+  swedenSourceIdentity?: string;
+  swedenGridFingerprint?: string;
   thresholdPercent?: number;
   minDiffOre?: number;
   lastFetched?: string;

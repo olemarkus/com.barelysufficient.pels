@@ -15,6 +15,7 @@ import { isSmartTaskCapable, readMainHomeManagedDevices } from './mainHomeDevice
 import { loadPriceSetupSuggestion } from './priceSetupOffer.ts';
 import { readExportPriced } from './priceTimelineRead.ts';
 import { getPricesReadModel } from './prices.ts';
+import { swedenPriceStatusText } from './priceSetupStatus.ts';
 import {
   isBelgianHomeOnHourlyPeriod, isSetupDeviceLimitable, readSetupMarket, readSetupPath, readSetupRespondsToPrices,
 } from './setupPathFacts.ts';
@@ -43,8 +44,15 @@ export const resolvePriceSource = (
   payload: Pick<SettingsUiPricesPayload, 'priceSetup' | 'priceLevelSummary'>,
 ): AfterSetupPriceSource => {
   const { priceSetup, priceLevelSummary } = payload;
-  if (priceSetup.state !== 'resolved' || priceLevelSummary.state !== 'ready') return { kind: 'needs_setup' };
-  const { source, norway } = priceSetup.setup;
+  if (priceSetup.state !== 'resolved') return { kind: 'needs_setup' };
+  const { source, norway, sweden } = priceSetup.setup;
+  if (source.scheme === 'sweden' && sweden && sweden.status.kind !== 'ready') {
+    return { kind: 'sweden_needs_setup', summary: swedenPriceStatusText(sweden) };
+  }
+  if (priceLevelSummary.state !== 'ready') {
+    return source.scheme === 'homey' && source.basis.kind === 'hub_location' && source.basis.country === 'SE'
+      ? { kind: 'sweden_source_offered' } : { kind: 'needs_setup' };
+  }
   if (source.basis.kind === 'default') return { kind: 'needs_setup' };
   if (source.scheme === 'norway' && !isNorwaySetupChosen(norway)) return { kind: 'needs_setup' };
   return { kind: 'priced', scheme: source.scheme, chosen: source.basis.kind === 'chosen' };

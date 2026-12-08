@@ -60,6 +60,18 @@ const NORWAY_DEFAULT = { scheme: 'norway', basis: { kind: 'default' } };
 const ORE_EXPORT_PRICE = { [EXPORT_PRICE_ENABLED]: true, [EXPORT_FIXED]: -5 };
 
 describe('PriceSchemeResolver', () => {
+  it('offers Sweden as an explicit source without assuming it from the country', () => {
+    const market = { state: 'resolved', country: 'SE' } as const;
+    const settings = fakeSettings({});
+    const resolver = new PriceSchemeResolver(settings, fakeStore());
+    resolver.refresh(market, 'none', false);
+    expect(resolver.resolve().scheme).toBe('homey');
+    settings.set(PRICE_SCHEME, 'sweden');
+    expect(resolver.resolve()).toEqual({ scheme: 'sweden', basis: { kind: 'chosen' } });
+    resolver.refresh(NL, 'none', false);
+    expect(resolver.resolve().scheme).toBe('sweden');
+  });
+
   it('runs on the Norway source while it knows neither a choice nor the hub country', () => {
     const resolver = new PriceSchemeResolver(fakeSettings({}), fakeStore());
 

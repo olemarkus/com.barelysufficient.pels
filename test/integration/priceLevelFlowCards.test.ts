@@ -162,6 +162,7 @@ describe('Price-level publication', () => {
       homey: mockHomeyInstance,
       flow: mockHomeyInstance.flow,
       priceDataStore: priceStore,
+      readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
       priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
       getTimeZone: () => 'Europe/Oslo',
       usesHouseholdMeter: () => true,

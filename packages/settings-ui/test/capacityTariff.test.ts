@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CapacityTariffStatus } from '../../contracts/src/capacityTariff.ts';
-import type { SettingsUiHubMarketRead } from '../../contracts/src/settingsUi/webApp.ts';
 import {
   peakHoursTargetKw,
   resolveCapacityTariffSelection,
@@ -12,7 +11,6 @@ import {
 import { recommendedDailyMaxHint, resolveBudgetDayHours } from '../src/ui/budgetLimitSummary.ts';
 
 const companyOrgNo = '123456-7890';
-const secondOrgNo = '234567-8901';
 const tariffName = 'Residential hourly peaks';
 const selection = { kind: 'peakHours', companyOrgNo, tariffName, peakLimitKw: 3 } as const;
 const now = Date.parse('2026-03-30T16:00:00Z');
@@ -24,19 +22,16 @@ const status: Extract<CapacityTariffStatus, { kind: 'peakHours' }> = {
   peakHoursDescription: 'Weekdays, 08:00–21:00',
   tariffNameListed: true,
 };
-const directoryUri = '/ui_power?capacityTariffs=options';
-const companyUri = (orgNo: string): string => `${directoryUri}&companyOrgNo=${orgNo}`;
 const directory = {
   capacityTariffCatalogue: {
     kind: 'directory',
     companies: [
       { companyOrgNo, companyName: 'First grid company' },
-      { companyOrgNo: secondOrgNo, companyName: 'Second grid company' },
     ],
   },
 };
 const companyCatalogue = (orgNo: string, name: string) => ({
-  capacityTariffCatalogue: { kind: 'company', companyOrgNo: orgNo, tariffs: [{ tariffName: name }] },
+  capacityTariffCatalogue: { kind: 'company', companyOrgNo: orgNo, tariffs: [{ tariffName: name, hasPeakHours: true }] },
 });
 
 describe('Swedish peak-hours tariff settings and readout', () => {
@@ -53,10 +48,8 @@ describe('Swedish peak-hours tariff settings and readout', () => {
   });
 
   it('accepts a complete company/tariff identity and positive finite targets', () => {
-    expect(resolveCapacityTariffSelection(selection)).toEqual(selection);
+    expect(resolveCapacityTariffSelection(selection)).toEqual({ kind: 'peakHours', peakLimitKw: 3 });
     expect(resolveCapacityTariffSelection({ kind: 'none' })).toEqual({ kind: 'none' });
-    expect(resolveCapacityTariffSelection({ ...selection, companyOrgNo: 'invalid' })).toBeNull();
-    expect(resolveCapacityTariffSelection({ ...selection, tariffName: '' })).toBeNull();
     for (const peakLimitKw of [0, -1, Infinity, NaN, '3']) {
       expect(resolveCapacityTariffSelection({ ...selection, peakLimitKw })).toBeNull();
     }
@@ -116,84 +109,60 @@ describe('Swedish peak-hours tariff settings and readout', () => {
 });
 
 const mocks = vi.hoisted(() => ({
-  callApi: vi.fn<(method: string, uri: string) => Promise<unknown>>(),
   setSetting: vi.fn<(key: string, value: unknown) => Promise<void>>().mockResolvedValue(undefined),
   showToast: vi.fn(async () => undefined),
   showToastError: vi.fn(async () => undefined),
-  market: { state: 'resolved', country: 'SE' } as SettingsUiHubMarketRead,
-  marketListener: undefined as (() => void) | undefined,
   scope: { selectedHomeId: 'main' },
-  scopeListener: undefined as (() => void) | undefined,
   state: { activePanel: 'limits' },
+  publishSetupPeakHoursTariffAvailable: vi.fn(),
 }));
 vi.mock('../src/ui/homey.ts', () => ({
   getHomeyTimezone: () => 'Europe/Stockholm',
-  callApi: mocks.callApi,
   setSetting: mocks.setSetting,
 }));
 vi.mock('../src/ui/toast.ts', () => ({ showToast: mocks.showToast, showToastError: mocks.showToastError }));
 vi.mock('../src/ui/setupPathFacts.ts', () => ({
-  readSetupMarket: () => mocks.market,
-  onSetupPathChange: (listener: () => void) => { mocks.marketListener = listener; },
+  publishSetupPeakHoursTariffAvailable: mocks.publishSetupPeakHoursTariffAvailable,
 }));
 vi.mock('../src/ui/homeScope.ts', () => ({
   getHomeScope: () => mocks.scope,
-  isHomeScopeHealthy: () => true,
-  subscribeToHomeScope: (listener: () => void) => { mocks.scopeListener = listener; },
+  subscribeToHomeScope: vi.fn(),
 }));
 vi.mock('../src/ui/state.ts', () => ({ state: mocks.state }));
 
+const available: CapacityTariffStatus = {
+  kind: 'available', coverage: status.coverage, peakHoursDescription: status.peakHoursDescription, tariffNameListed: true,
+};
 const field = (suffix: string) => document.getElementById(`settings-capacity-${suffix}`) as HTMLElement & {
   value: string; selected: boolean; disabled: boolean;
 };
-const change = (suffix: string, value: string, event = 'change'): void => {
-  const element = field(suffix);
-  element.value = value;
-  element.dispatchEvent(new Event(event));
+const setTarget = (value: string): void => {
+  const input = field('tariff-target');
+  input.value = value;
+  input.dispatchEvent(new Event('input'));
 };
 const toggle = (enabled: boolean): void => {
   const element = field('tariff');
   element.selected = enabled;
   element.dispatchEvent(new Event('change'));
 };
-const selectCompany = async (orgNo = companyOrgNo): Promise<void> => {
-  await vi.waitFor(() => expect(field('tariff-company').disabled).toBe(false));
-  change('tariff-company', orgNo);
-  await vi.waitFor(() => expect(field('tariff-name').disabled).toBe(false));
-};
 
-describe('tariff form', () => {
+describe('peak hours target settings', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.spyOn(document, 'addEventListener');
-    mocks.marketListener = undefined;
-    mocks.scopeListener = undefined;
-    mocks.market = { state: 'resolved', country: 'SE' };
     mocks.scope.selectedHomeId = 'main';
     mocks.state.activePanel = 'limits';
-    mocks.callApi.mockReset().mockImplementation(async (...[, uri]) => (
-      uri === directoryUri ? directory
-        : companyCatalogue(uri === companyUri(companyOrgNo) ? companyOrgNo : secondOrgNo,
-          uri === companyUri(companyOrgNo) ? tariffName : 'Second tariff')
-    ));
     document.body.innerHTML = [
       '<div id="settings-capacity-tariff-section" hidden></div>',
       '<md-switch id="settings-capacity-tariff"></md-switch>',
       '<md-switch id="settings-capacity-enabled"></md-switch>',
       '<small id="settings-capacity-tariff-hint"></small>',
       '<span id="settings-capacity-tariff-status-label"></span>',
-      '<md-filled-select id="settings-capacity-tariff-company"></md-filled-select>',
-      '<small id="settings-capacity-tariff-company-hint"></small>',
-      '<md-text-button id="settings-capacity-tariff-company-retry" hidden></md-text-button>',
-      '<md-filled-select id="settings-capacity-tariff-name"></md-filled-select>',
-      '<small id="settings-capacity-tariff-name-hint"></small>',
-      '<md-text-button id="settings-capacity-tariff-name-retry" hidden></md-text-button>',
       '<md-filled-text-field id="settings-capacity-tariff-target"></md-filled-text-field>',
       '<md-filled-text-field id="settings-capacity-limit"></md-filled-text-field>',
       '<md-filled-text-field id="settings-capacity-margin"></md-filled-text-field>',
       '<md-filled-button id="settings-capacity-tariff-save"></md-filled-button>',
-      '<div id="settings-capacity-tariff-fields" hidden></div>',
-      '<div id="settings-capacity-tariff-name-row" hidden></div>',
       '<div id="settings-capacity-tariff-target-row" hidden></div>',
       '<div id="settings-capacity-tariff-save-row" hidden></div>',
       '<div id="settings-capacity-tariff-status" hidden></div>',
@@ -209,6 +178,7 @@ describe('tariff form', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(now);
   });
+
   afterEach(() => {
     for (const [type, listener] of vi.mocked(document.addEventListener).mock.calls) {
       if (type === 'pels:tab-shown') document.removeEventListener(type, listener);
@@ -217,248 +187,59 @@ describe('tariff form', () => {
     vi.useRealTimers();
   });
 
-  it('reads options only as needed and writes one complete selection', async () => {
+  it('offers the switch only when the runtime made the selected tariff eligible', async () => {
     const controls = await import('../src/ui/capacityTariffControls.ts');
+    controls.initCapacityTariffControls(async () => undefined);
     controls.syncCapacityTariffStatus({ kind: 'none' });
+    expect(field('tariff-section').hidden).toBe(true);
+    controls.syncCapacityTariffStatus(available);
+    expect(field('tariff-section').hidden).toBe(false);
+    expect(field('tariff-status').hidden).toBe(true);
+    expect(mocks.publishSetupPeakHoursTariffAvailable).toHaveBeenLastCalledWith(true);
+    mocks.scope.selectedHomeId = 'area';
+    document.dispatchEvent(new Event('pels:tab-shown'));
+    expect(field('tariff-section').hidden).toBe(true);
+  });
+
+  it('saves only the peak target and preserves the guided setup draft guard', async () => {
+    const controls = await import('../src/ui/capacityTariffControls.ts');
+    controls.syncCapacityTariffStatus(available);
     const refresh = vi.fn(async () => { controls.syncCapacityTariffStatus(status); });
     controls.initCapacityTariffControls(refresh);
-    expect(field('tariff-section').hidden).toBe(false);
-    expect(field('tariff').selected).toBe(false);
-    expect(field('tariff-fields').hidden).toBe(true);
-    expect(mocks.callApi).not.toHaveBeenCalled();
-
     toggle(true);
-    expect(field('tariff-fields').hidden).toBe(false);
+    expect(field('tariff-target-row').hidden).toBe(false);
     expect(field('tariff-save').disabled).toBe(true);
-    await selectCompany();
-    expect(mocks.callApi.mock.calls).toEqual([['GET', directoryUri], ['GET', companyUri(companyOrgNo)]]);
-    expect(field('tariff-save').disabled).toBe(true);
-    change('tariff-name', tariffName);
-    change('tariff-target', '3', 'input');
+    setTarget('3');
     expect(field('tariff-save').disabled).toBe(false);
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('pending');
     expect(controls.prepareTariffDraftForContinue).toThrow('Save the peak-hours settings before continuing.');
-    expect(field('tariff').selected).toBe(true);
-    expect(mocks.setSetting).not.toHaveBeenCalled();
     await controls.saveCapacityTariff(refresh);
-    expect(mocks.setSetting.mock.calls).toEqual([['capacity_tariff', selection]]);
+    expect(mocks.setSetting.mock.calls).toEqual([['capacity_tariff', { kind: 'peakHours', peakLimitKw: 3 }]]);
     expect(field('tariff-current').textContent).toBe('3 kW');
     expect(field('tariff-next').textContent).toBe('Until 21:00, then 9 kW.');
     expect(field('tariff-peak-hours').textContent).toBe(status.peakHoursDescription);
     expect(field('tariff-save-row').hidden).toBe(true);
-
-    controls.syncCapacityTariffStatus(undefined);
-    expect(field('tariff-status-label').textContent).toBe('Last known effective target');
-    expect(field('tariff-hint').textContent).toContain('unavailable');
-    expect(controls.isCapacityTariffStatusFresh()).toBe(false);
-    controls.syncCapacityTariffStatus({ kind: 'none' }, false);
-    expect(field('tariff').selected).toBe(true);
   });
 
-  it('retries unavailable directory and company reads with the same choices', async () => {
+  it('allows explicitly switching off a saved tariff during missing calendar coverage', async () => {
     const controls = await import('../src/ui/capacityTariffControls.ts');
-    controls.syncCapacityTariffStatus({ kind: 'none' });
-    controls.initCapacityTariffControls(async () => undefined);
-    mocks.callApi.mockRejectedValueOnce(new Error('directory offline'));
-    toggle(true);
-    await vi.waitFor(() => expect(field('tariff-company-retry').hidden).toBe(false));
-    expect(field('tariff-company').disabled).toBe(true);
-    expect(field('tariff-company-hint').textContent).toBe('Grid company list unavailable.');
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('discardToOrdinary');
-
-    field('tariff-company-retry').click();
-    expect(field('tariff-company-retry').hidden).toBe(true);
-    await vi.waitFor(() => expect(field('tariff-company').disabled).toBe(false));
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('pending');
-
-    mocks.callApi.mockRejectedValueOnce(new Error('company offline'));
-    change('tariff-company', companyOrgNo);
-    await vi.waitFor(() => expect(field('tariff-name-retry').hidden).toBe(false));
-    expect(field('tariff-name').disabled).toBe(true);
-    expect(field('tariff-name-hint').textContent).toBe('Tariff list unavailable.');
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('discardToOrdinary');
-    field('tariff-name-retry').click();
-    await vi.waitFor(() => expect(field('tariff-name').disabled).toBe(false));
-    expect(field('tariff-name-retry').hidden).toBe(true);
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('pending');
-    expect(mocks.callApi.mock.calls).toEqual([
-      ['GET', directoryUri], ['GET', directoryUri],
-      ['GET', companyUri(companyOrgNo)], ['GET', companyUri(companyOrgNo)],
-    ]);
-    expect(mocks.setSetting).not.toHaveBeenCalled();
-  });
-
-  it('lets setup discard an unavailable new draft without saving a tariff', async () => {
-    const controls = await import('../src/ui/capacityTariffControls.ts');
-    controls.syncCapacityTariffStatus({ kind: 'none' });
-    controls.initCapacityTariffControls(async () => undefined);
-    mocks.callApi.mockResolvedValueOnce({
-      capacityTariffCatalogue: { kind: 'unavailable', reason: 'directory' },
-    });
-    toggle(true);
-    await vi.waitFor(() => expect(controls.readCapacityTariffDraftDisposition()).toBe('discardToOrdinary'));
-    controls.prepareTariffDraftForContinue();
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('none');
-    expect(field('tariff').selected).toBe(false);
-    expect(field('tariff-fields').hidden).toBe(true);
-    expect(field('tariff-save-row').hidden).toBe(true);
-    expect(field('limit').getAttribute('aria-label')).toBe('Target');
-    expect(mocks.setSetting).not.toHaveBeenCalled();
-  });
-
-  it('keeps successful empty lists separate from unavailable lists', async () => {
-    const controls = await import('../src/ui/capacityTariffControls.ts');
-    controls.syncCapacityTariffStatus({ kind: 'none' });
-    controls.initCapacityTariffControls(async () => undefined);
-    mocks.callApi.mockResolvedValueOnce({ capacityTariffCatalogue: { kind: 'directory', companies: [] } });
-    toggle(true);
-    await vi.waitFor(() => expect(field('tariff-company-hint').textContent).toContain('No grid companies'));
-    expect(field('tariff-company').disabled).toBe(true);
-    expect(field('tariff-company-retry').hidden).toBe(true);
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('discardToOrdinary');
-    toggle(false);
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('none');
-
-    toggle(true);
-    await vi.waitFor(() => expect(field('tariff-company').disabled).toBe(false));
-    mocks.callApi.mockResolvedValueOnce({
-      capacityTariffCatalogue: { kind: 'company', companyOrgNo, tariffs: [] },
-    });
-    change('tariff-company', companyOrgNo);
-    await vi.waitFor(() => expect(field('tariff-name-hint').textContent).toContain('No tariff with peak hours'));
-    expect(field('tariff-name').disabled).toBe(true);
-    expect(field('tariff-name-retry').hidden).toBe(true);
-    expect(field('tariff-company').disabled).toBe(false);
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('discardToOrdinary');
-    controls.prepareTariffDraftForContinue();
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('none');
-    expect(mocks.setSetting).not.toHaveBeenCalled();
-  });
-
-  it('restores the saved identity when setup discards a blocked replacement', async () => {
-    const controls = await import('../src/ui/capacityTariffControls.ts');
-    controls.syncCapacityTariffStatus(status);
-    controls.initCapacityTariffControls(async () => undefined);
-    await vi.waitFor(() => expect(field('tariff-name').disabled).toBe(false));
-    mocks.callApi.mockResolvedValueOnce({
-      capacityTariffCatalogue: { kind: 'unavailable', reason: 'company' },
-    });
-    change('tariff-company', secondOrgNo);
-    await vi.waitFor(() => expect(controls.readCapacityTariffDraftDisposition()).toBe('discardToSaved'));
-    controls.prepareTariffDraftForContinue();
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('none');
-    expect(field('tariff').selected).toBe(true);
-    expect(field('tariff-company').value).toBe(companyOrgNo);
-    expect(field('tariff-name').value).toBe(tariffName);
-    expect(field('tariff-target').value).toBe('3');
-    expect(mocks.setSetting).not.toHaveBeenCalled();
-
-    toggle(false);
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('pending');
-    expect(controls.prepareTariffDraftForContinue).toThrow('Save the peak-hours settings before continuing.');
-    expect(controls.readCapacityTariffDraftDisposition()).toBe('pending');
-    expect(field('tariff').selected).toBe(false);
-    expect(mocks.setSetting).not.toHaveBeenCalled();
-  });
-
-  it('ignores an obsolete company response after choosing a different company', async () => {
-    const controls = await import('../src/ui/capacityTariffControls.ts');
-    controls.syncCapacityTariffStatus({ kind: 'none' });
-    controls.initCapacityTariffControls(async () => undefined);
-    let resolveObsolete: (value: unknown) => void = () => undefined;
-    mocks.callApi.mockImplementation(async (...[, uri]) => {
-      if (uri === directoryUri) return directory;
-      if (uri === companyUri(companyOrgNo)) return new Promise((resolve) => { resolveObsolete = resolve; });
-      return companyCatalogue(secondOrgNo, 'Second tariff');
-    });
-    toggle(true);
-    await vi.waitFor(() => expect(field('tariff-company').disabled).toBe(false));
-    change('tariff-company', companyOrgNo);
-    expect(field('tariff-name').disabled).toBe(true);
-    change('tariff-company', secondOrgNo);
-    await vi.waitFor(() => expect(field('tariff-name').disabled).toBe(false));
-    resolveObsolete(companyCatalogue(companyOrgNo, tariffName));
-    await new Promise((resolve) => { setTimeout(resolve, 0); });
-    expect(field('tariff-name').querySelector('md-select-option[value="Second tariff"]')).not.toBeNull();
-    expect(field('tariff-name').querySelector(`md-select-option[value="${tariffName}"]`)).toBeNull();
-    expect(field('tariff-save').disabled).toBe(true);
-  });
-
-  it('does not discover outside the resolved Swedish Main Limits page', async () => {
-    const controls = await import('../src/ui/capacityTariffControls.ts');
-    mocks.state.activePanel = 'overview';
-    mocks.market = { state: 'unavailable' };
-    controls.syncCapacityTariffStatus(status);
-    controls.initCapacityTariffControls(async () => undefined);
-    expect(field('tariff-section').hidden).toBe(true);
-    mocks.state.activePanel = 'limits';
-    document.dispatchEvent(new Event('pels:tab-shown'));
-    expect(field('tariff-section').hidden).toBe(true); // saved selection still does not guess the market
-    mocks.market = { state: 'resolved', country: 'NO' };
-    mocks.marketListener?.();
-    expect(field('tariff-section').hidden).toBe(true);
-    expect(mocks.callApi).not.toHaveBeenCalled();
-
-    mocks.market = { state: 'resolved', country: 'SE' };
-    mocks.scope.selectedHomeId = 'area';
-    mocks.marketListener?.();
-    expect(field('tariff-section').hidden).toBe(true);
-    expect(mocks.callApi).not.toHaveBeenCalled();
-    mocks.scope.selectedHomeId = 'main';
-    mocks.scopeListener?.();
-    await vi.waitFor(() => expect(field('tariff-name').disabled).toBe(false));
-    expect(field('tariff-section').hidden).toBe(false);
-    expect(mocks.callApi).toHaveBeenCalledTimes(2);
-
-    mocks.market = { state: 'unavailable' };
-    mocks.marketListener?.();
-    expect(field('tariff-section').hidden).toBe(false);
-    expect(field('tariff').selected).toBe(true);
-    expect(field('tariff-name').value).toBe(tariffName);
-    expect(mocks.callApi).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps a saved absent tariff visible and allows explicitly switching off', async () => {
-    const controls = await import('../src/ui/capacityTariffControls.ts');
-    controls.syncCapacityTariffStatus({ ...status, tariffNameListed: false });
-    mocks.callApi.mockResolvedValue({ capacityTariffCatalogue: { kind: 'unavailable', reason: 'company' } });
+    const uncovered = { ...status, coverage: { kind: 'uncovered' }, nextTransition: null, tariffNameListed: false } as const;
+    controls.syncCapacityTariffStatus(uncovered);
     const refresh = vi.fn(async () => { controls.syncCapacityTariffStatus({ kind: 'none' }); });
     controls.initCapacityTariffControls(refresh);
-    await vi.waitFor(() => expect(field('tariff-company-hint').textContent).toContain('unavailable'));
-    expect(field('tariff-name').value).toBe(tariffName);
-    expect(field('tariff-listing').textContent)
-      .toBe(resolveCapacityTariffNotice({ ...status, tariffNameListed: false }, true)?.body);
-    expect(field('tariff-coverage').hidden).toBe(false);
+    expect(field('tariff-listing').textContent).toBe(resolveCapacityTariffNotice(uncovered, true)?.body);
+    expect(field('tariff-coverage').hidden).toBe(true);
+    controls.syncCapacityTariffStatus(undefined);
+    expect(field('tariff-listing').textContent).toBe(resolveCapacityTariffNotice(uncovered, false)?.body);
     toggle(false);
-    expect(mocks.setSetting).not.toHaveBeenCalled();
     await controls.saveCapacityTariff(refresh);
     expect(mocks.setSetting.mock.calls).toEqual([['capacity_tariff', { kind: 'none' }]]);
   });
 
-  it('shows the uncovered notice and updates it to last known when status becomes unavailable', async () => {
-    const controls = await import('../src/ui/capacityTariffControls.ts');
-    const uncovered = {
-      ...status, coverage: { kind: 'uncovered' }, nextTransition: null, peakHoursDescription: null,
-      tariffNameListed: null,
-    } as const;
-    controls.syncCapacityTariffStatus(uncovered);
-    expect(field('tariff-listing').hidden).toBe(false);
-    expect(field('tariff-listing').textContent).toBe(resolveCapacityTariffNotice(uncovered, true)?.body);
-    expect(field('tariff-coverage').hidden).toBe(true);
-
-    controls.syncCapacityTariffStatus(undefined);
-    expect(field('tariff-listing').textContent).toBe(resolveCapacityTariffNotice(uncovered, false)?.body);
-    expect(field('tariff-listing').textContent).toContain('last known');
-    controls.syncCapacityTariffStatus(status);
-    expect(field('tariff-listing').hidden).toBe(true);
-    expect(field('tariff-coverage').hidden).toBe(false);
-  });
-
-  it('keeps an unfinished draft across a calendar refresh and rejects a too-large safety margin', async () => {
+  it('keeps a draft across calendar refresh and guards the safety margin', async () => {
     const controls = await import('../src/ui/capacityTariffControls.ts');
     controls.syncCapacityTariffStatus(status);
     controls.initCapacityTariffControls(async () => undefined);
-    change('tariff-target', '0.1', 'input');
+    setTarget('0.1');
     controls.syncCapacityTariffStatus({ ...status, nextTransition: null });
     expect(field('tariff-target').value).toBe('0.1');
     await controls.saveCapacityTariff(async () => undefined);

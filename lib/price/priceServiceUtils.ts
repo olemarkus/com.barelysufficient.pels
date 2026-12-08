@@ -1,6 +1,9 @@
 import { getDateKeyInTimeZone } from '../../packages/shared-domain/src/utils/dateUtils';
 import type { StructuredDebugEmitter } from '../logging/logger';
 import { fetchAndNormalizeGridTariff, type GridTariffSettings } from './gridTariffUtils';
+import type { PriceDataStore } from './priceDataStore';
+import { emitPriceDebug, type PriceServiceLoggingSinks } from './priceServiceLoggingSinks';
+import { fetchSpotPricesForDate } from './spotPriceFetch';
 
 type SpotPriceCacheDecisionParams = {
   cachedArea: unknown;
@@ -54,6 +57,47 @@ export const getSpotPriceCacheDecision = (params: SpotPriceCacheDecisionParams):
   const useCache = hasTodayPrices && !shouldFetchTomorrow;
   return { useCache, shouldFetchTomorrow, areaChanged };
 };
+
+const shouldUseNorwaySpotCache = (params: SpotPriceCacheDecisionParams): boolean => {
+  const { cachedArea, priceArea, existingPrices } = params;
+  const decision = getSpotPriceCacheDecision(params);
+  if (decision.areaChanged) {
+    emitPriceDebug({ event: 'spot_price_area_changed', fromArea: cachedArea, toArea: priceArea });
+  }
+  if (decision.useCache) {
+    emitPriceDebug({ event: 'spot_price_cache_used', entryCount: existingPrices?.length ?? 0 });
+  } else if (decision.shouldFetchTomorrow) {
+    emitPriceDebug({ event: 'spot_price_refresh_for_tomorrow' });
+  }
+  return decision.useCache;
+};
+
+/** Norwegian spot has its own legacy area and hourly cache. True means the
+ * caller can rebuild combined prices using a usable cached or fetched series. */
+export async function refreshNorwaySpotPrices(
+  forceRefresh: boolean, readArea: () => string, store: PriceDataStore, sinks: PriceServiceLoggingSinks,
+): Promise<boolean> {
+  const priceArea = readArea();
+  const cachedArea = store.readSpotPriceArea();
+  const today = new Date();
+  if (!forceRefresh && shouldUseNorwaySpotCache({
+    now: today, dates: getSpotPriceDates(today), priceArea, cachedArea,
+    existingPrices: store.readSpotPrices() as Array<{ startsAt?: string }> | null,
+  })) return true;
+
+  const todayPrices = await fetchSpotPricesForDate({ date: today, priceArea, errorLog: sinks.errorLog });
+  const tomorrowPrices = await fetchSpotPricesForDate({ date: addDays(today, 1), priceArea, errorLog: sinks.errorLog });
+  const allPrices = [...todayPrices, ...tomorrowPrices];
+  if (allPrices.length === 0) {
+    sinks.structuredLog.info({ event: 'spot_prices_no_data' });
+    return false;
+  }
+  if (readArea() !== priceArea) return false;
+  store.writeSpotPrices(allPrices);
+  store.writeSpotPriceArea(priceArea);
+  sinks.structuredLog.info({ event: 'spot_prices_stored', priceCount: allPrices.length, priceArea });
+  return true;
+}
 
 export const subtractMonths = (date: Date, months: number): Date => {
   const target = new Date(date);

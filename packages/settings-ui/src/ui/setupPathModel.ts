@@ -103,6 +103,9 @@ export type SetupPathFacts = {
   limitableDeviceCount: number;
   simulating: boolean;
   prices: SetupPrices;
+  swedishPrices?: boolean;
+  peakPowerGoal?: boolean;
+  peakHoursTariffAvailable?: boolean;
   /**
    * Where the hub is, from geography alone (never its language). `unavailable`
    * draws the market-neutral copy, which is always correct; a resolved market
@@ -119,6 +122,8 @@ export type SetupPath = {
   offersEvCharger: boolean;
   offersMainFuse: boolean;
   offersPeakHours?: true;
+  offersSwedishPrices?: true;
+  pricesBeforeLimits?: true;
   lede: string;
   /** Whether the path should name the simulation posture below its steps. */
   simulating: boolean;
@@ -273,9 +278,8 @@ const resolveDevicesDetail = (facts: SetupPathFacts): string => {
 };
 
 const offersPeakHours = (facts: SetupPathFacts): true | undefined => (
-  facts.market.state === 'resolved' && facts.market.country === 'SE' && facts.power.state === 'received'
+  facts.peakHoursTariffAvailable === true && facts.power.state === 'received'
     && facts.simulating && facts.limitableDeviceCount > 0
-    && resolveSetupCapacityLimit(facts.hardCap)?.peakHoursTargetKw === undefined
     ? true : undefined
 );
 
@@ -286,7 +290,7 @@ const resolveLimitsStageDetail = (facts: SetupPathFacts): string => {
   if (facts.limitableDeviceCount === 0) return 'Not needed for your devices';
   if (offersPeakHours(facts)) {
     const action = resolveSetupCapacityLimit(facts.hardCap) === null ? 'turn on Peak demand target, then set' : 'set';
-    return `${formatLimitsSummary(facts.hardCap)}. If your tariff has peak hours, ${action}`
+    return `${formatLimitsSummary(facts.hardCap)}. Your tariff has peak hours. You can ${action}`
       + ' a target for peak hours and one for outside peak hours.';
   }
   return resolveHardCapDetail(facts);
@@ -309,11 +313,20 @@ export const nextSetupStep = (path: SetupPath): SetupStep | undefined => (
   path.steps.find((step) => step.status === 'next')
 );
 
+const swedishVisits = (facts: SetupPathFacts) => {
+  const inSweden = facts.market.state === 'resolved' && facts.market.country === 'SE';
+  const pricesBeforeLimits = inSweden || facts.swedishPrices === true ? true : undefined;
+  const offersSwedishPrices = inSweden && facts.peakPowerGoal && facts.simulating && facts.limitableDeviceCount > 0
+    && facts.power.state === 'received' && resolveSetupCapacityLimit(facts.hardCap)?.peakHoursTargetKw === undefined
+    ? true : undefined;
+  return { offersSwedishPrices, pricesBeforeLimits } as const;
+};
+
 /** Keep the resolved steps available for the explicit review, even after setup closes. */
 export const resolveSetupSteps = (facts: SetupPathFacts): SetupPath => {
   const devicesChosen = facts.actionableDeviceCount > 0;
   const hardCapApplies = facts.limitableDeviceCount > 0;
-  const steps: SetupStep[] = [
+  const steps: [SetupStep, SetupStep, SetupStep, SetupStep] = [
     {
       id: 'power',
       status: facts.power.state === 'received' ? 'done' : 'later',
@@ -346,13 +359,16 @@ export const resolveSetupSteps = (facts: SetupPathFacts): SetupPath => {
     },
   ];
 
-  const firstOpen = steps.find((step) => step.status === 'later');
+  const visits = swedishVisits(facts);
+  const ordered = visits.pricesBeforeLimits ? [steps[0], steps[1], steps[3], steps[2]] : steps;
+  const firstOpen = ordered.find((step) => step.status === 'later');
   if (firstOpen) firstOpen.status = 'next';
 
   return {
-    steps,
+    steps: ordered,
     offersEvCharger: facts.unchosenBesideBatteryCount > 0,
     offersPeakHours: offersPeakHours(facts),
+    ...visits,
     offersMainFuse: facts.market.state === 'resolved' && facts.market.country === 'NL'
       && facts.simulating && hardCapApplies && facts.hardCap.state === 'disabled' && facts.mainFuseOn === false,
     doneCount: steps.filter((step) => step.status === 'done').length,

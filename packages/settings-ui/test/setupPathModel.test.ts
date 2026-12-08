@@ -73,13 +73,17 @@ describe('setup path', () => {
     const facts: SetupPathFacts = {
       ...configuredAndSimulating,
       market: { state: 'resolved', country: 'SE' },
+      swedishPrices: true,
+      peakHoursTariffAvailable: true,
       hardCap: { state: 'disabled' },
     };
     const setup = resolveSetupSteps(facts);
     expect(setup.offersPeakHours).toBe(true);
+    expect(setup.steps.map(({ id }) => id)).toEqual(['power', 'devices', 'prices', 'hardCap']);
     expect(setup.steps.find(({ id }) => id === 'hardCap')?.detail).toContain('turn on Peak demand target');
     const scheduled: SetupPathFacts = {
       ...facts,
+      peakHoursTariffAvailable: false,
       hardCap: {
         state: 'grid', limitKw: 7,
         capacity: { state: 'saved', limitKw: 9, marginKw: 0.2, periodMinutes: 60,

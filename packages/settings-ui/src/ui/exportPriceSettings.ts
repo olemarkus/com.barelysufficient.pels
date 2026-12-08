@@ -11,6 +11,7 @@ import {
   readExportPriceSourceSetting,
   type ExportPriceSourceSetting,
 } from '../../../shared-domain/src/settings/exportPriceSource.ts';
+import { isPriceSchemeSetting } from '../../../shared-domain/src/settings/priceScheme.ts';
 import { getSetting, setSetting } from './homey.ts';
 import { showToast, showToastError } from './toast.ts';
 import { logSettingsError } from './logging.ts';
@@ -99,7 +100,9 @@ export {
   resolveExportSchemeChangePlan,
   type ExportSchemeChangePlan,
 } from '../../../shared-domain/src/settings/exportPriceSchemeChange.ts';
-import type { ExportSchemeChangePlan } from '../../../shared-domain/src/settings/exportPriceSchemeChange.ts';
+import {
+  hasNativeSpot, type ExportSchemeChangePlan,
+} from '../../../shared-domain/src/settings/exportPriceSchemeChange.ts';
 
 export const EXPORT_DISABLED_ON_SCHEME_CHANGE_TOAST = 'Price settings saved. Export price turned off, because '
   + 'its units differ between price sources. Re-enter it under Electricity prices.';
@@ -232,7 +235,8 @@ export const createExportPriceHandlers = (ctx: ExportPriceHandlersContext) => {
     // Enabling there normalizes the persisted share to the fixed-tariff case
     // (0), keeping the disabled field's "only the fixed amount applies" hint
     // true.
-    const spotFactor = !enabled || previous.priceScheme === 'norway' ? previous.exportSpotFactor : 0;
+    const nativeSpot = isPriceSchemeSetting(previous.priceScheme) && hasNativeSpot(previous.priceScheme);
+    const spotFactor = !enabled || nativeSpot ? previous.exportSpotFactor : 0;
     ctx.patchState({ exportPriceEnabled: enabled, exportSpotFactor: spotFactor });
     ctx.rerender();
     let enabledWriteLanded = false;

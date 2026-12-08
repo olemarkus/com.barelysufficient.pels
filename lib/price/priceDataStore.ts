@@ -4,12 +4,15 @@ import {
   FLOW_PRICES_TODAY,
   FLOW_PRICES_TOMORROW,
   HOMEY_PRICES_CURRENCY,
+  HOMEY_PRICES_TODAY,
+  HOMEY_PRICES_TOMORROW,
   POWERHOUR_PRICES_CURRENCY,
   POWERHOUR_PRICES_DEVICE,
   POWERHOUR_PRICES_TODAY,
   POWERHOUR_PRICES_TOMORROW,
 } from '../utils/settingsKeys';
 import type { SpotPriceEntry } from './spotPriceFetch';
+import type { SwedenSpotCache } from './swedenSpotFetch';
 import {
   DEFAULT_PERIOD_MINUTES,
   type FlowPricePayload,
@@ -21,7 +24,9 @@ import type {
 } from './powerhourScheme';
 import type { CombinedPricesV2 } from './priceTypes';
 import type { SavedFriNettleieFile } from './friNettleieFetch';
-import type { ResolvedPriceScheme } from '../../packages/contracts/src/settingsUi/prices';
+import type {
+  ResolvedPriceScheme, SettingsUiPriceSourcePayloads,
+} from '../../packages/contracts/src/settingsUi/prices';
 import {
   importPendingLegacyPriceCache,
   isUsableLegacyPriceValue,
@@ -203,6 +208,8 @@ export type PriceDataStore = {
   writeSpotPrices(prices: SpotPriceEntry[]): void;
   readSpotPriceArea(): unknown;
   writeSpotPriceArea(area: string): void;
+  readSwedenSpotCache(): unknown;
+  writeSwedenSpotCache(cache: SwedenSpotCache): void;
   /** The price source last in force, so a boot whose first reads fail starts from it. */
   readPriceSchemeResolution(): unknown;
   writePriceSchemeResolution(resolution: ResolvedPriceScheme): void;
@@ -252,6 +259,8 @@ export const createPriceDataStore = (settings: SettingsPort, cache: PriceCacheSt
     writeSpotPrices: (prices) => cache.write('spot_prices', prices),
     readSpotPriceArea: () => cache.read('spot_price_area'),
     writeSpotPriceArea: (area) => cache.write('spot_price_area', area),
+    readSwedenSpotCache: () => cache.read('sweden_spot'),
+    writeSwedenSpotCache: (value) => cache.write('sweden_spot', value),
     readPriceSchemeResolution: () => cache.read('price_scheme_resolution'),
     writePriceSchemeResolution: (resolution) => cache.write('price_scheme_resolution', resolution),
     readNettleie: () => cache.read('grid_tariff'),
@@ -287,3 +296,16 @@ export const createPriceDataStore = (settings: SettingsPort, cache: PriceCacheSt
     },
   };
 };
+
+
+/** The payload-fed sources' stored day payloads and currencies for the UI. */
+export const readPriceSourcePayloads = (store: PriceDataStore): SettingsUiPriceSourcePayloads => ({
+  flowToday: store.readFlowPayload(FLOW_PRICES_TODAY),
+  flowTomorrow: store.readFlowPayload(FLOW_PRICES_TOMORROW),
+  homeyCurrency: store.readHomeyPricesCurrency(),
+  homeyToday: store.readFlowPayload(HOMEY_PRICES_TODAY),
+  homeyTomorrow: store.readFlowPayload(HOMEY_PRICES_TOMORROW),
+  powerhourCurrency: store.readPowerhourCurrency(),
+  powerhourToday: store.readFlowPayload(POWERHOUR_PRICES_TODAY),
+  powerhourTomorrow: store.readFlowPayload(POWERHOUR_PRICES_TOMORROW),
+});

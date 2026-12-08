@@ -56,7 +56,7 @@ import type { PlanRebuildScheduler } from './lib/plan/rebuildScheduler/scheduler
 import type { AppContext, StartupBootstrapConfig } from './lib/app/appContext';
 import type { PelsHost } from './lib/app/pelsHost';
 import { createCapacitySettingsReloader } from './lib/power/capacitySettingsStore';
-import { createMainCapacityStore } from './setup/appInit/createMainCapacityStore';
+import { createMainCapacityStore, createGridTariffOwner } from './setup/appInit/createMainCapacityStore';
 import { BatteryManagedSettings } from './lib/battery/batteryControlSettings';
 import { createBatteryMeterLearningForApp } from './setup/appInit/batteryMeterLearning';
 import type { BatterySolarScopeSource } from './lib/battery/batterySolarScope';
@@ -147,7 +147,8 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public capacityDryRun = true;
   /** Main's `capacity_follow_month_peak`, as the store last resolved it. */
   protected capacityFollowMonthPeak = false;
-  public readonly capacitySettingsStore = createMainCapacityStore(this.homey.settings, () => this.getCapacityScalars());
+  public readonly gridTariffOwner = createGridTariffOwner(this.homey.settings);
+  public readonly capacitySettingsStore = createMainCapacityStore(this, this.gridTariffOwner);
   public readonly deviceControlSettings = createDeviceSettings(this.homey.settings, () => this.getUserdataDatabase());
   public readonly batteryManaged = new BatteryManagedSettings(this.homey.settings);
   public readonly homeModeCatalog = createHomeModeCatalog(

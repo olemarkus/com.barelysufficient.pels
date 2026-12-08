@@ -36,7 +36,9 @@ export type AfterSetupDevice = {
 export type AfterSetupPriceSource =
   | { kind: 'priced'; scheme: PriceSchemeSetting; chosen: boolean }
   | { kind: 'powerhour_offered' }
-  | { kind: 'needs_setup' };
+  | { kind: 'needs_setup' }
+  | { kind: 'sweden_needs_setup'; summary: string }
+  | { kind: 'sweden_source_offered' };
 
 export type AfterSetupFacts = {
   setupComplete: boolean;
@@ -117,6 +119,7 @@ const resolveExportPriceQuestion = (facts: AfterSetupFacts): SetupRecommendation
 
 const PRICE_SOURCE_NAMES: Record<PriceSchemeSetting, string> = {
   norway: 'the Norway source',
+  sweden: 'Swedish spot price + grid tariff',
   homey: 'Homey Energy',
   powerhour: 'Power by the Hour',
   flow: 'your Flow',
@@ -225,6 +228,25 @@ const DIAGNOSTICS_REPORTS: SetupRecommendation = {
   waitsOnPage: true,
 };
 
+const resolveSwedishPriceAdvice = (facts: AfterSetupFacts): SetupRecommendation[] => {
+  const source = facts.priceSource;
+  if (source.kind === 'sweden_needs_setup') return [{
+    id: 'prices:sweden-needs-setup', version: VERSION, category: 'recommendation',
+    title: 'Check Swedish prices', body: source.summary, actionLabel: 'Review prices',
+    target: { kind: 'panel', panelId: 'electricity-prices' },
+  }];
+  const inSweden = facts.market.state === 'resolved' && facts.market.country === 'SE';
+  const assumedHomey = source.kind === 'sweden_source_offered' || source.kind === 'powerhour_offered'
+    || (source.kind === 'priced' && source.scheme === 'homey' && !source.chosen);
+  if (!inSweden || !assumedHomey) return [];
+  return [{
+    id: 'prices:sweden-source', version: VERSION, category: 'recommendation',
+    title: 'Use Swedish spot price and grid tariff',
+    body: 'Choose the Swedish source to include your grid tariff and supplier markup in Electricity prices.',
+    actionLabel: 'Review price sources', target: { kind: 'panel', panelId: 'electricity-prices' },
+  }];
+};
+
 /** `dismissals` are the owner's, read for the cards the one suggestion replaced. */
 export const resolveAfterSetupRecommendations = (
   facts: AfterSetupFacts,
@@ -233,7 +255,7 @@ export const resolveAfterSetupRecommendations = (
   // No cap is in force, so none can be wrong, unless PELS may limit something.
   const flanders = facts.belgianHomeOnHourlyPeriod && facts.devices.some((device) => device.limitable)
     ? [FLANDERS_PERIOD] : [];
-  const questions = [...flanders, ...resolveExportPriceQuestion(facts)];
+  const questions = [...flanders, ...resolveExportPriceQuestion(facts), ...resolveSwedishPriceAdvice(facts)];
   if (!facts.setupComplete) return questions;
   const reports = facts.dailyDiagnosticsReportOff ? [DIAGNOSTICS_REPORTS] : [];
   return [...questions, ...resolveGoalsSuggestion(facts, dismissals), ...reports];

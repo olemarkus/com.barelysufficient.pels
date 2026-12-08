@@ -42,7 +42,8 @@ const HOMEY_ENERGY_ZONE_PATH = 'manager/energy/price/electricity/dynamic/zone';
 
 const ORGANIZATION_NUMBER = /^\d{9}$/;
 const COUNTY_CODE = /^\d{2}$/;
-const NORWAY_ZONE_NAME = /^NO-(NO[1-5])$/;
+const AREA_ZONE_NAME = { NO: /^NO-(NO[1-5])$/, SE: /^(?:SE-)?(SE[1-4])$/ };
+type SupportedZoneCountry = keyof typeof AREA_ZONE_NAME;
 
 const fetchJson = async (url: string): Promise<{ status: number; body: unknown }> => {
   const response = await fetch(url, {
@@ -76,18 +77,20 @@ export const classifyCountyLookup = (status: number, body: unknown): Lookup<stri
   return typeof county === 'string' && COUNTY_CODE.test(county) ? { kind: 'found', value: county } : { kind: 'failed' };
 };
 
-const zoneArea = (zone: unknown): string | null => {
+const zoneArea = (zone: unknown, country: SupportedZoneCountry): string | null => {
   const record = asUnknownRecord(zone);
-  if (record?.zoneCountryKey !== 'NO' || typeof record.zoneName !== 'string') return null;
-  return NORWAY_ZONE_NAME.exec(record.zoneName)?.[1] ?? null;
+  if (record?.zoneCountryKey !== country || typeof record.zoneName !== 'string') return null;
+  return AREA_ZONE_NAME[country].exec(record.zoneName)?.[1] ?? null;
 };
 
-/** Preserve both Norwegian areas when the configured and location-derived zones disagree. */
-export const classifyHomeyEnergyZone = (body: unknown): SuggestedPriceArea | { kind: 'failed' } => {
+/** Preserve both areas when the configured and location-derived zones disagree. */
+export const classifyHomeyEnergyZone = (
+  body: unknown, country: SupportedZoneCountry = 'NO',
+): SuggestedPriceArea | { kind: 'failed' } => {
   const record = asUnknownRecord(body);
   if (!record) return { kind: 'failed' };
-  const homeyEnergyArea = zoneArea(record.userConfigured);
-  const locationArea = zoneArea(record.autoConfigured);
+  const homeyEnergyArea = zoneArea(record.userConfigured, country);
+  const locationArea = zoneArea(record.autoConfigured, country);
   if (homeyEnergyArea !== null && locationArea !== null && homeyEnergyArea !== locationArea) {
     return { kind: 'conflict', homeyEnergyArea, locationArea };
   }
@@ -198,9 +201,13 @@ export class NorwayPriceSetupSuggester {
     return settledAnswer(gridCompany);
   }
 
-  private async readHomeyEnergyArea(): Promise<SuggestedPriceArea> {
+  suggestSwedenArea(): Promise<SuggestedPriceArea> {
+    return this.readHomeyEnergyArea('SE');
+  }
+
+  private async readHomeyEnergyArea(country: SupportedZoneCountry = 'NO'): Promise<SuggestedPriceArea> {
     try {
-      const area = classifyHomeyEnergyZone(await this.ports.homeyWebApiGet(HOMEY_ENERGY_ZONE_PATH));
+      const area = classifyHomeyEnergyZone(await this.ports.homeyWebApiGet(HOMEY_ENERGY_ZONE_PATH), country);
       return area.kind === 'failed' ? NO_PRICE_AREA : area;
     } catch {
       return NO_PRICE_AREA;

@@ -18,7 +18,6 @@ import { state, defaultPriceOptimizationConfig, type SettingsUiDeviceView } from
 import { supportsTemperatureDevice } from './deviceUtils.ts';
 import { resolveManagedState, resolveHomeExhibitsSolar, resolveHomeHasDrivableBattery } from './state.ts';
 import { gridCompaniesForCounty } from './gridCompanies.ts';
-import { readPriceSchemeInForce, savePriceScheme } from './priceSettingsPersistence.ts';
 import { createNorwayPriceHandlers } from './norwayPriceHandlers.ts';
 import { resolvePriceAreaConflict, resolvePriceSetupOffer } from './priceSetupOffer.ts';
 import { getPricesReadModel } from './prices.ts';
@@ -28,12 +27,9 @@ import {
   resolvePriceSourceAssumption,
 } from './priceSetupStatus.ts';
 import {
-  applyExportSchemeChangePlan,
   createExportPriceHandlers,
   createExportSourceHandler,
   type ExportPriceStatePatch,
-  recoverFromSchemeChangeFailure,
-  resolveExportSchemeChangePlan,
 } from './exportPriceSettings.ts';
 import {
   readPriceConfigSettings,
@@ -65,12 +61,13 @@ import type {
   PriceConfigState,
   PriceOptDevice,
   GridCompanyOption,
-  PriceScheme,
   PvForecastSourceSetting,
 } from './priceConfigTypes.ts';
 import { resolvePvForecastSourceUiStatus } from '../../../shared-domain/src/solar/pvForecastSourceStatus.ts';
 import { EXPORT_PRICE_SOURCE_DEFAULT } from '../../../shared-domain/src/settings/exportPriceSource.ts';
 import { createPriceOptimizationToggle } from './priceOptimizationToggle.ts';
+import { SwedenPriceSettings } from './swedenPriceSettings.ts';
+import { createPriceSourceChangeHandler } from './priceSourceChange.ts';
 
 let configState: PriceConfigState = {
   optimizationEnabled: true,
@@ -134,11 +131,20 @@ const buildPriceOptDevices = (devices: SettingsUiDeviceView[]): PriceOptDevice[]
 
 const inverterControl = new InverterCurtailmentSettingsController(() => renderElectricityPrices());
 
+const swedenPrices = new SwedenPriceSettings(() => renderElectricityPrices(), () => refreshPriceConfigView());
+document.addEventListener('pels:tab-shown', (event) => {
+  const tab = (event as CustomEvent<{ tabId?: string }>).detail?.tabId;
+  if (tab !== 'electricity-prices') swedenPrices.update(false, null);
+});
+
 export const notifyInverterCurtailmentSettingChanged = (key: string): void => inverterControl.settingChanged(key);
 
 const renderElectricityPrices = () => {
   if (!electricityPricesSurface) return;
   if (configState.exportPriceEnabled) inverterControl.ensureLoaded();
+  const setup = configState.priceSetup.state === 'resolved' ? configState.priceSetup.setup : null;
+  swedenPrices.update(state.activePanel === 'electricity-prices' && configState.priceScheme === 'sweden',
+    setup?.source.scheme === 'sweden' ? setup.sweden ?? null : null);
   const props: ElectricityPricesViewProps = {
     inverterControl: inverterControl.props(),
     showSetupGoals: currentSetupJourney() === 'prices',
@@ -147,6 +153,7 @@ const renderElectricityPrices = () => {
     priceSetupVisit,
     config: configState,
     market: readSetupMarket(),
+    sweden: swedenPrices.props(configState.priceSetupSuggestion.swedenPriceArea),
     handlers: electricityPricesHandlers,
     gridCompanyOptions: getGridCompanyOptions(configState.countyCode, configState.organizationNumber),
     sourceAssumption: resolvePriceSourceAssumption(configState.priceSetup, configState.priceScheme),
@@ -270,72 +277,15 @@ const handlePowerhourDeviceChange = async (deviceId: string) => {
   }
 };
 
-const handleSchemeChange = async (scheme: PriceScheme) => {
-  // Crossing the Norway unit boundary in either direction changes what an
-  // enabled export config means — a fixed amount can't cross it (export turns
-  // off) and a spot-linked share has no spot on flow/homey (share normalizes
-  // to 0). See exportPriceSettings.ts for the full rationale.
-  // Only the scheme is patched optimistically; export state mutates strictly
-  // AFTER its follow-up write lands, so a failed save never shows a state the
-  // store does not hold.
-  const shownScheme = configState.priceScheme;
-  configState = { ...configState, priceScheme: scheme };
-  renderAll();
-  // The plan resolves against the source in force, not the optimistic UI one:
-  // the stored fixed amount's unit follows the source active when it was
-  // entered, and after a failed save the two can diverge. Without that source
-  // nothing is written, and the page goes back to the one it showed.
-  let previousScheme: PriceScheme;
-  try {
-    previousScheme = await readPriceSchemeInForce();
-  } catch (error) {
-    if (configState.priceScheme === scheme) configState = { ...configState, priceScheme: shownScheme };
-    renderAll();
-    await logSettingsError('Failed to read the price source in force', error, 'priceConfig');
-    await showToastError(error, 'Failed to save price settings. If this keeps happening, send a diagnostics report.');
-    return;
-  }
-  // The scheme save and the export follow-up cannot be atomic. Track whether
-  // the scheme write landed (`schemePersisted`); on any failure
-  // `recoverFromSchemeChangeFailure` decides how to reconcile the store +
-  // optimistic UI (roll back a landed scheme, revert a never-persisted one, and
-  // never clobber a newer selection or the export config).
-  let schemePersisted = false;
-  try {
-    // Keeping the source in force changes no unit, so it leaves the export price alone.
-    const exportPlan = previousScheme === scheme ? 'none' : resolveExportSchemeChangePlan(
-      previousScheme, scheme, configState.exportPriceEnabled, configState.exportSpotFactor, configState.exportFixed,
-    );
-    await validateAndSavePriceSettings();
-    await savePriceScheme(scheme);
-    schemePersisted = true;
-    invalidateApiCache(SETTINGS_UI_PRICES_PATH);
-    // Export follow-up write runs only after the scheme save itself landed —
-    // if it failed, the store never changed scheme and disabling/zeroing
-    // would silently degrade a live export config.
-    const { patch, toast } = await applyExportSchemeChangePlan(exportPlan);
-    configState = { ...configState, ...patch };
-    await refreshStatusInfo();
-    renderAll();
-    await showToast(toast, 'ok');
-  } catch (error) {
-    // A failed change: reconcile the store + optimistic UI (the helper guards a
-    // newer selection and never wipes the export config).
-    const rolled = await recoverFromSchemeChangeFailure({
-      scheme, currentScheme: configState.priceScheme, previousScheme, schemePersisted,
-    });
-    if (rolled) configState = { ...configState, priceScheme: previousScheme };
-    // Repaint so the view reflects the stored export config (and any rollback).
-    renderAll();
-    await logSettingsError('Failed to save price scheme', error, 'priceConfig');
-    await showToastError(error, 'Failed to save price settings. If this keeps happening, send a diagnostics report.');
-    return;
-  }
-  // The page asks for a suggestion for the source it shows, so a source picked
-  // here is asked about now, not only the next time the page opens. Outside
-  // the save above: an advisory read must never roll a saved source back.
-  await askForPriceSetupSuggestion();
-};
+const handleSchemeChange = createPriceSourceChangeHandler({
+  readConfig: () => configState,
+  patchConfig: (patch) => { configState = { ...configState, ...patch }; },
+  readPrices: () => currentPrices,
+  savePriceSettings: validateAndSavePriceSettings,
+  refresh: () => refreshStatusInfo(),
+  repaint: renderAll,
+  askForSuggestion: () => askForPriceSetupSuggestion(),
+});
 
 const handleProviderSurchargeChange = async (val: number) => {
   configState = { ...configState, providerSurcharge: val };

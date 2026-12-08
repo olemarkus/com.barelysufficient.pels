@@ -1,8 +1,10 @@
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
-import { PRICE_SCHEME } from '../utils/settingsKeys';
+import { PRICE_MIN_DIFF_ORE, PRICE_SCHEME } from '../utils/settingsKeys';
 import { isPriceSchemeSetting } from '../../packages/shared-domain/src/settings/priceScheme';
-import type { ExportSchemeChangePlan } from '../../packages/shared-domain/src/settings/exportPriceSchemeChange';
+import {
+  crossesPriceUnitBoundary, type ExportSchemeChangePlan,
+} from '../../packages/shared-domain/src/settings/exportPriceSchemeChange';
 import type { PriceSchemeBasis, ResolvedPriceScheme } from '../../packages/contracts/src/settingsUi/prices';
 import type { SettingsUiHubMarketRead } from '../../packages/contracts/src/settingsUi/webApp';
 import type { PriceDataStore } from './priceDataStore';
@@ -25,7 +27,8 @@ const NORWAY_CHOSEN: ResolvedPriceScheme = { scheme: 'norway', basis: { kind: 'c
  */
 const NORWAY_SOURCE_KEYS: readonly string[] = Object.values(NORWAY_SETTING_KEYS);
 
-type PriceSchemeStore = Pick<PriceDataStore, 'readPriceSchemeResolution' | 'writePriceSchemeResolution'>;
+type PriceSchemeStore = Pick<PriceDataStore, 'readPriceSchemeResolution' | 'writePriceSchemeResolution'>
+  & Partial<Pick<PriceDataStore, 'readHomeyPricesCurrency' | 'readPowerhourCurrency'>>;
 
 const isCountryCode = (value: unknown): value is string => typeof value === 'string' && COUNTRY_CODE.test(value);
 
@@ -188,8 +191,19 @@ export class PriceSchemeResolver {
       return NO_SWITCH;
     }
     const { resolution } = reading;
-    const settlement = settleExportPriceForSourceChange(this.settings, this.lastAccepted.scheme, resolution.scheme);
+    const previous = this.lastAccepted.scheme;
+    const next = resolution.scheme;
+    const currency = (scheme: PriceScheme) => {
+      if (scheme === 'homey') return this.store.readHomeyPricesCurrency?.();
+      if (scheme === 'powerhour') return this.store.readPowerhourCurrency?.();
+      return undefined;
+    };
+    const currencies = { previous: currency(previous), next: currency(next) };
+    const settlement = settleExportPriceForSourceChange(this.settings, previous, next, currencies);
     if (settlement.state === 'unavailable') return { kind: 'held', resolution };
+    if ((previous === 'sweden' || next === 'sweden') && crossesPriceUnitBoundary(previous, next, currencies)) {
+      this.settings.set(PRICE_MIN_DIFF_ORE, 0);
+    }
     this.accept(resolution);
     return { kind: 'switched', resolution, exportPlan: settlement.plan };
   }

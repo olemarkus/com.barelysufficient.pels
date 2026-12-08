@@ -11,7 +11,10 @@ const selection: ActiveCapacityTariffSelection = {
 type TariffSeedOptions = {
   directory?: 'retry' | 'unavailable' | 'empty';
   company?: 'retry' | 'unavailable' | 'empty';
-  secondCompanyUnavailable?: boolean;
+  unselected?: boolean;
+  noPeakHours?: boolean;
+  scheme?: 'homey' | 'sweden';
+  peakPowerGoal?: boolean;
   status?: Partial<Omit<Extract<CapacityTariffStatus, { kind: 'peakHours' }>, 'kind' | 'selection'>>;
 };
 
@@ -47,8 +50,25 @@ const seedTariff = async (
     let directoryReads = 0;
     let companyReads = 0;
     (window as unknown as StubWindow).__PELS_HOMEY_STUB__ = {
+      priceSetupSuggestion: {
+        gridCompany: { kind: 'none' }, priceArea: { kind: 'none' }, powerhour: { kind: 'none' },
+        swedenPriceArea: { kind: 'from_homey_energy', area: 'SE3' },
+      },
       settings: {
         ui_hub_market_country: market, capacity_enabled: capacityOn,
+        price_scheme: options.scheme ?? 'sweden',
+        ...(options.peakPowerGoal && {
+          setup_intent: 'quarter-hour',
+          daily_budget_enabled: false,
+          price_optimization_enabled: false,
+          price_optimization_settings: {},
+        }),
+        ...(!options.unselected && {
+          sweden_price_area: 'SE3',
+          sweden_tariff: {
+            companyOrgNo: selected.companyOrgNo, tariffName: options.noPeakHours ? 'All-day power tariff' : selected.tariffName,
+          },
+        }),
         target_devices_snapshot: [{
           id: 'heater', name: 'Hall heater', available: true, deviceClass: 'socket',
           deviceType: 'onoff', binaryControllable: true, canSetControl: true, powerCapable: true,
@@ -56,7 +76,8 @@ const seedTariff = async (
         }],
         managed_devices: { heater: true }, controllable_devices: { heater: true },
         capacity_limit_kw: 9, capacity_margin_kw: 0.2, capacity_period_minutes: 15,
-        capacity_follow_month_peak: true, capacity_tariff: enabled ? selected : { kind: 'none' },
+        capacity_follow_month_peak: true,
+        capacity_tariff: enabled ? { kind: 'peakHours', peakLimitKw: selected.peakLimitKw } : { kind: 'none' },
         plan_snapshot_meta_patch: { hardCapLimitKw: 3, configuredHardCapLimitKw: 9 },
       },
       powerPayloadOverride: power,
@@ -65,28 +86,39 @@ const seedTariff = async (
           const read = query as { capacityTariffs?: string; companyOrgNo?: string };
           if (read.capacityTariffs !== 'options') {
             const stub = (window as unknown as TariffStubWindow).Homey.__stub;
-            const observedSelection = stub.getSetting('capacity_tariff') as { kind?: string };
+            const observedSelection = stub.getSetting('capacity_tariff') as { kind?: string; peakLimitKw?: number };
+            const chosen = stub.getSetting('sweden_tariff') as { tariffName?: string } | null;
             if (power.capacityScalars.state !== 'resolved') return power;
-            const applied = observedSelection.kind === 'peakHours';
+            const eligible = stub.getSetting('price_scheme') === 'sweden' && chosen?.tariffName === selected.tariffName;
+            const applied = eligible && observedSelection.kind === 'peakHours';
+            const peakLimitKw = observedSelection.peakLimitKw ?? selected.peakLimitKw;
             return {
               ...power,
               capacityScalars: { state: 'resolved', scalars: {
                 ...power.capacityScalars.scalars,
                 capacityEnabled: stub.getSetting('capacity_enabled') === true,
-                ...(applied && { capacityTariff: selected, periodMinutes: 60, followMonthPeak: false }),
+                capacityTariff: applied ? { ...selected, peakLimitKw } : undefined,
+                periodMinutes: applied ? 60 : 15,
+                followMonthPeak: !applied,
               } },
-              capacityTariff: applied ? activeStatus : { kind: 'none' },
+              capacityTariff: applied ? { ...activeStatus, selection: { ...selected, peakLimitKw }, currentLimitKw: peakLimitKw }
+                : eligible ? {
+                  kind: 'available', coverage: activeStatus.coverage,
+                  peakHoursDescription: activeStatus.peakHoursDescription, tariffNameListed: true,
+                } : { kind: 'none' },
             };
           }
           if (read.companyOrgNo) {
             companyReads += 1;
-            if (options.company === 'unavailable' || (options.company === 'retry' && companyReads === 1)
-              || (options.secondCompanyUnavailable && read.companyOrgNo !== selected.companyOrgNo)) {
+            if (options.company === 'unavailable' || (options.company === 'retry' && companyReads === 1)) {
               return { capacityTariffCatalogue: { kind: 'unavailable', reason: 'company' } };
             }
             return { capacityTariffCatalogue: {
               kind: 'company', companyOrgNo: read.companyOrgNo,
-              tariffs: options.company === 'empty' ? [] : [{ tariffName: selected.tariffName }],
+              tariffs: options.company === 'empty' ? [] : [
+                { tariffName: selected.tariffName, hasPeakHours: true },
+                { tariffName: 'All-day power tariff', hasPeakHours: false },
+              ],
             } };
           }
           directoryReads += 1;
@@ -94,9 +126,6 @@ const seedTariff = async (
             return { capacityTariffCatalogue: { kind: 'unavailable', reason: 'directory' } };
           }
           const companies = [{ companyOrgNo: selected.companyOrgNo, companyName: 'Example Grid' }];
-          if (options.secondCompanyUnavailable) {
-            companies.push({ companyOrgNo: '234567-8901', companyName: 'Second grid company' });
-          }
           return { capacityTariffCatalogue: {
             kind: 'directory', companies: options.directory === 'empty' ? [] : companies,
           } };
@@ -115,16 +144,21 @@ const openLimits = async (page: Page) => {
   return panel;
 };
 
-const chooseTariff = async (panel: ReturnType<Page['locator']>): Promise<void> => {
-  const company = panel.locator('#settings-capacity-tariff-company');
-  await expect(company).toHaveJSProperty('disabled', false);
-  await company.click();
-  await company.locator(`md-select-option[value="${selection.companyOrgNo}"]`).click();
-  const tariff = panel.locator('#settings-capacity-tariff-name');
-  await expect(tariff).toHaveJSProperty('disabled', false);
-  await tariff.click();
-  await tariff.locator(`md-select-option[value="${selection.tariffName}"]`).click();
+const openPrices = async (page: Page) => {
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.locator('.settings-nav-card[data-settings-target="electricity-prices"]').click();
+  return page.locator('#electricity-prices-panel');
 };
+
+const chooseOption = async (page: Page, field: string, name: string): Promise<void> => {
+  const select = page.locator(field);
+  await expect(select).toHaveJSProperty('disabled', false);
+  await select.click();
+  await select.getByRole('option', { name, exact: true }).click();
+};
+
+const stored = (page: Page, key: string) => page.evaluate((selectedKey) =>
+  (window as unknown as TariffStubWindow).Homey.__stub.getSetting(selectedKey), key);
 
 test('shows the selected tariff, effective targets and missing future coverage', async ({ page }, testInfo) => {
   await page.clock.setFixedTime(NOW);
@@ -132,8 +166,8 @@ test('shows the selected tariff, effective targets and missing future coverage',
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   const panel = await openLimits(page);
   await expect(panel.getByRole('switch', { name: 'Lower target in peak hours' })).toBeChecked();
-  await expect(panel.getByRole('combobox', { name: 'Grid company' })).toBeVisible();
-  await expect(panel.getByRole('combobox', { name: 'Tariff', exact: true })).toBeVisible();
+  await expect(panel.getByRole('combobox', { name: 'Grid company' })).toHaveCount(0);
+  await expect(panel.getByRole('combobox', { name: 'Tariff', exact: true })).toHaveCount(0);
   await expect(panel.getByRole('textbox', { name: 'Peak hours target', exact: true })).toBeVisible();
   await expect(panel.getByRole('textbox', { name: 'Outside peak hours target' })).toHaveValue('9');
   // Material Web's disabled host sets the inner field's tabindex to -1;
@@ -157,122 +191,61 @@ type TariffStubWindow = Window & { Homey: { __stub: {
   getSetting: (key: string) => unknown;
 } } };
 
-test('discovers dependent Swedish tariff choices only when the lower-target switch is enabled', async ({ page }) => {
-  await seedTariff(page, false);
+test('configures a Swedish tariff in Electricity prices and its peak target in Limits', async ({ page }) => {
+  await seedTariff(page, false, 'SE', true, { unselected: true, directory: 'retry', company: 'retry' });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  const panel = await openLimits(page);
-  const enable = panel.getByRole('switch', { name: 'Lower target in peak hours' });
-  await expect(enable).toBeVisible();
-  await expect(enable).not.toBeChecked();
-  const directoryCalls = () => page.evaluate(() =>
-    (window as unknown as TariffStubWindow).Homey.__stub.getApiCallCount('GET /ui_power?capacityTariffs=options'));
-  expect(await directoryCalls()).toBe(0);
-  await enable.click();
-  await expect(panel.getByRole('textbox', { name: 'Outside peak hours target' })).toHaveValue('9');
-  await chooseTariff(panel);
-  expect(await directoryCalls()).toBe(1);
-  const save = panel.locator('#settings-capacity-tariff-save');
-  await expect(save).toHaveJSProperty('disabled', true);
-  const target = panel.getByRole('textbox', { name: 'Peak hours target', exact: true });
-  await target.fill('3');
-  await expect(save).toHaveJSProperty('disabled', false);
-  const stored = () => page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub.getSetting('capacity_tariff'));
-  expect(await stored()).toEqual({ kind: 'none' });
-  await save.click();
-  await expect.poll(stored).toEqual(selection);
-});
-
-test('retries unavailable tariff lists without leaving Limits & safety', async ({ page }) => {
-  await seedTariff(page, false, 'SE', true, { directory: 'retry', company: 'retry' });
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  const panel = await openLimits(page);
-  await panel.getByRole('switch', { name: 'Lower target in peak hours' }).click();
-  const retryDirectory = panel.getByRole('button', { name: 'Retry grid companies' });
-  await expect(panel.locator('#settings-capacity-tariff-company-hint')).toContainText('Grid company list unavailable');
-  await expect(retryDirectory).toBeVisible();
-  await retryDirectory.click();
-  const company = panel.locator('#settings-capacity-tariff-company');
-  await expect(company).toHaveJSProperty('disabled', false);
-  await expect(retryDirectory).toBeHidden();
-  await company.click();
-  await company.locator(`md-select-option[value="${selection.companyOrgNo}"]`).click();
-
-  const retryTariffs = panel.getByRole('button', { name: 'Retry tariffs' });
-  await expect(panel.locator('#settings-capacity-tariff-name-hint')).toContainText('Tariff list unavailable');
-  await expect(retryTariffs).toBeVisible();
-  await retryTariffs.click();
-  const tariff = panel.locator('#settings-capacity-tariff-name');
-  await expect(tariff).toHaveJSProperty('disabled', false);
-  await expect(retryTariffs).toBeHidden();
-  await tariff.click();
-  await tariff.locator(`md-select-option[value="${selection.tariffName}"]`).click();
-  await panel.getByRole('textbox', { name: 'Peak hours target', exact: true }).fill('3');
-  await panel.getByRole('button', { name: 'Save tariff' }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
-    .getSetting('capacity_tariff'))).toEqual(selection);
-});
-
-test('guided Limits setup can continue with the ordinary target when the grid catalogue is unavailable', async ({ page }) => {
-  await seedTariff(page, false, 'SE', true, { directory: 'unavailable' });
-  await page.goto('/?page=settings/limits&setup=hardCap');
-  const panel = page.locator('#limits-panel');
-  const toggle = panel.getByRole('switch', { name: 'Lower target in peak hours' });
-  await toggle.click();
-  await expect(panel.locator('#settings-capacity-tariff-company-hint')).toContainText('Grid company list unavailable');
-  await expect(panel.getByRole('button', { name: 'Retry grid companies' })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Save tariff' })).toBeDisabled();
-  await toggle.click();
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await panel.locator('.setup-journey').getByRole('button', { name: 'Continue with ordinary target' }).click();
-  await expect(page).not.toHaveURL(/setup=hardCap/);
-  expect(await page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
-    .getSetting('capacity_tariff'))).toEqual({ kind: 'none' });
-});
-
-test('guided Limits setup continues with the ordinary target when a tariff list is empty', async ({ page }) => {
-  await seedTariff(page, false, 'SE', true, { company: 'empty' });
-  await page.goto('/?page=settings/limits&setup=hardCap');
-  const panel = page.locator('#limits-panel');
-  await panel.getByRole('switch', { name: 'Lower target in peak hours' }).click();
-  const company = panel.locator('#settings-capacity-tariff-company');
-  await expect(company).toHaveJSProperty('disabled', false);
-  await company.click();
-  await company.locator(`md-select-option[value="${selection.companyOrgNo}"]`).click();
-  await expect(panel.locator('#settings-capacity-tariff-name-hint'))
-    .toContainText('No tariff with peak hours is available');
-  await expect(panel.locator('#settings-capacity-tariff-name')).toHaveJSProperty('disabled', true);
-  await expect(panel.getByRole('button', { name: 'Retry tariffs' })).toBeHidden();
-  await panel.locator('.setup-journey').getByRole('button', { name: 'Continue with ordinary target' }).click();
-  await expect(page).not.toHaveURL(/setup=hardCap/);
-  expect(await page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
-    .getSetting('capacity_tariff'))).toEqual({ kind: 'none' });
-});
-
-test('guided Limits setup can keep its saved tariff after a replacement list fails', async ({ page }) => {
-  await seedTariff(page, true, 'SE', true, { secondCompanyUnavailable: true });
-  await page.goto('/?page=settings/limits&setup=hardCap');
-  const panel = page.locator('#limits-panel');
-  const company = panel.locator('#settings-capacity-tariff-company');
-  await expect(company).toHaveJSProperty('disabled', false);
-  await company.click();
-  await company.locator('md-select-option[value="234567-8901"]').click();
-  await expect(panel.locator('#settings-capacity-tariff-name-hint')).toContainText('Tariff list unavailable');
-  await panel.locator('.setup-journey').getByRole('button', { name: 'Continue with saved tariff' }).click();
-  await expect(page).not.toHaveURL(/setup=hardCap/);
-  expect(await page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
-    .getSetting('capacity_tariff'))).toEqual(selection);
-});
-
-test('does not show or discover the peak-hours section for a non-Swedish Main home', async ({ page }) => {
-  await seedTariff(page, false, 'NO');
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  const panel = await openLimits(page);
-  await expect(panel.locator('#settings-capacity-period')).toBeVisible();
+  let panel = await openLimits(page);
   await expect(panel.locator('#settings-capacity-tariff-section')).toBeHidden();
-  const calls = await page.evaluate(() => (window as unknown as TariffStubWindow).Homey.__stub
-    .getApiCallCount('GET /ui_power?capacityTariffs=options'));
-  expect(calls).toBe(0);
+  panel = await openPrices(page);
+  await panel.getByRole('button', { name: 'Use SE3 from Homey Energy' }).click();
+  await expect.poll(() => stored(page, 'sweden_price_area')).toBe('SE3');
+  await panel.getByRole('button', { name: 'Retry grid companies' }).click();
+  await chooseOption(page, '#sweden-grid-company', 'Example Grid');
+  await panel.getByRole('button', { name: 'Retry tariffs' }).click();
+  await chooseOption(page, '#sweden-grid-tariff', selection.tariffName);
+  await expect.poll(() => stored(page, 'sweden_tariff')).toEqual({
+    companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName,
+  });
+  panel = await openLimits(page);
+  await panel.getByRole('switch', { name: 'Lower target in peak hours' }).click();
+  await panel.getByRole('textbox', { name: 'Peak hours target', exact: true }).fill('3');
+  await panel.getByRole('button', { name: 'Save peak hours target' }).click();
+  await expect.poll(() => stored(page, 'capacity_tariff')).toEqual({ kind: 'peakHours', peakLimitKw: 3 });
+});
+
+test('keeps the ordinary target with a tariff that has no peak hours', async ({ page }) => {
+  await seedTariff(page, false, 'SE', true, { noPeakHours: true });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const panel = await openLimits(page);
+  await expect(panel.locator('#settings-capacity-tariff-section')).toBeHidden();
+  await expect(panel.getByRole('textbox', { name: 'Target', exact: true })).toHaveValue('9');
+});
+
+test('warns before switching away from Sweden while a peak hours target is saved', async ({ page }) => {
+  await seedTariff(page);
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const panel = await openPrices(page);
+  await chooseOption(page, '#price-source-select', 'Flow (prices from a Flow card)');
+  const confirmation = panel.locator('#sweden-price-source-confirm');
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toContainText('Your ordinary target then applies.');
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  expect(await stored(page, 'price_scheme')).toBe('sweden');
+  await chooseOption(page, '#price-source-select', 'Flow (prices from a Flow card)');
+  await confirmation.getByRole('button', { name: 'Change price source' }).click();
+  await expect.poll(() => stored(page, 'price_scheme')).toBe('flow');
+  expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
+});
+
+test('guided Swedish setup can continue with the ordinary target when the catalogue is unavailable', async ({ page }) => {
+  await seedTariff(page, false, 'SE', true, { unselected: true, directory: 'unavailable', peakPowerGoal: true });
+  await page.goto('/?page=settings/electricity-prices&setup=prices');
+  const panel = page.locator('#electricity-prices-panel');
+  await expect(panel.getByRole('button', { name: 'Retry grid companies' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Continue with ordinary target' }).click();
+  await expect(page).toHaveURL(/setup=hardCap/);
+  await expect(page.locator('#settings-capacity-tariff-section')).toBeHidden();
+  expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
 });
 
 test('setup review names both scheduled hourly targets', async ({ page }) => {
@@ -284,26 +257,6 @@ test('setup review names both scheduled hourly targets', async ({ page }) => {
   );
 });
 
-test('guided Limits setup asks for both targets and warns before leaving an unsaved draft', async ({ page }) => {
-  await seedTariff(page, false, 'SE', false);
-  await page.goto('/?page=settings/limits&setup=hardCap');
-  const panel = page.locator('#limits-panel');
-  await expect(panel.locator('.setup-journey')).toContainText('turn on Peak demand target');
-  const enablePeakHours = panel.getByRole('switch', { name: 'Lower target in peak hours' });
-  await expect(enablePeakHours).toBeHidden();
-  await panel.getByRole('switch', { name: 'Peak demand target', exact: true }).click();
-  await enablePeakHours.click();
-  await expect(panel.getByRole('textbox', { name: 'Outside peak hours target' })).toHaveValue('9');
-  await panel.locator('.setup-journey').getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
-  await expect(panel.locator('.setup-journey')).toContainText('Save the peak-hours settings before continuing.');
-  await expect(page).toHaveURL(/setup=hardCap/);
-  await chooseTariff(panel);
-  await panel.getByRole('textbox', { name: 'Peak hours target', exact: true }).fill('3');
-  await panel.getByRole('button', { name: 'Save tariff' }).click();
-  await expect(panel.locator('.setup-journey')).toContainText('3 kW during peak hours');
-  await expect(panel.locator('.setup-journey')).not.toContainText('Save the peak-hours settings before continuing.');
-});
-
 test('Overview shows the held peak-hours target and next change', async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await seedTariff(page);
@@ -312,12 +265,13 @@ test('Overview shows the held peak-hours target and next change', async ({ page 
 });
 
 
-test('a saved missing calendar counts as an Overview recommendation and opens the Limits notice', async ({ page }) => {
+test('a saved missing calendar counts as an Overview recommendation and opens Electricity prices', async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await seedTariff(page, true, 'SE', true, {
     status: { coverage: { kind: 'uncovered' }, nextTransition: null, tariffNameListed: false, peakHoursDescription: null },
   });
   await page.goto('/');
+  await expect(page.locator('#overview-panel .plan-hero:visible')).toBeVisible({ timeout: 15_000 });
   const banner = page.locator('#setup-recommendations-banner-root');
   await expect(banner).toContainText(/\d+ recommendation/);
   await banner.getByRole('button', { name: 'Review', exact: true }).click();
@@ -325,9 +279,7 @@ test('a saved missing calendar counts as an Overview recommendation and opens th
     hasText: 'Peak-hours calendar unavailable',
   });
   await expect(card).toContainText('PELS uses the lower target of 3 kW');
-  await expect(card).toContainText('Choose another tariff or turn off Lower target in peak hours.');
+  await expect(card).toContainText('Choose another tariff in Electricity prices or turn off Lower target in peak hours.');
   await card.getByRole('button', { name: 'Review tariff' }).click();
-  const notice = page.locator('#settings-capacity-tariff-listing');
-  await expect(notice).toBeVisible();
-  await expect(notice).toContainText('PELS uses the lower target of 3 kW');
+  await expect(page.locator('#electricity-prices-panel')).toBeVisible();
 });

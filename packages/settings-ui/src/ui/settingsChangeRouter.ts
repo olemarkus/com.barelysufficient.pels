@@ -66,6 +66,7 @@ import {
   TEMPERATURE_CONTROL_MODES,
   POWERHOUR_DEVICE_ID,
   PRICE_SCHEME,
+  SWEDEN_PRICE_AREA, SWEDEN_PROVIDER_SURCHARGE, SWEDEN_TARIFF,
   WEATHER_ADVISOR_SETTINGS,
   PV_FORECAST_SOURCE,
   PLAN_STATUS_PUBLISHED_EVENT,
@@ -162,7 +163,7 @@ const CAPACITY_SETTINGS_KEYS = new Set([
   CAPACITY_PERIOD_MINUTES,
   CAPACITY_FOLLOW_MONTH_PEAK,
   CAPACITY_TARIFF,
-  CAPACITY_TARIFF_CATALOGUE_CACHE,
+  CAPACITY_TARIFF_CATALOGUE_CACHE, PRICE_SCHEME, SWEDEN_TARIFF,
   CAPACITY_DRY_RUN,
   POWER_SOURCE,
   HOMEY_ENERGY_METER_DEVICE_ID,
@@ -173,7 +174,7 @@ const refreshCapacitySettings = (key: string, context: 'settings.set' | 'setting
   if (!CAPACITY_SETTINGS_KEYS.has(key)) return;
   const powerLimitsChanged = [
     CAPACITY_ENABLED, GRID_IMPORT_ENABLED, GRID_IMPORT_LIMIT_KW, MAIN_FUSE_SUPPLY, MAIN_FUSE_AMPS,
-    CAPACITY_TARIFF, CAPACITY_TARIFF_CATALOGUE_CACHE,
+    CAPACITY_TARIFF, CAPACITY_TARIFF_CATALOGUE_CACHE, PRICE_SCHEME, SWEDEN_TARIFF,
   ].includes(key);
   if (key === CAPACITY_LIMIT_KW || powerLimitsChanged) invalidateApiCacheForAllHomes(SETTINGS_UI_POWER_PATH);
   if (key === CAPACITY_ENABLED || key === CAPACITY_LIMIT_KW || key === CAPACITY_FOLLOW_MONTH_PEAK) {
@@ -295,7 +296,7 @@ const refreshDailyBudgetSettings = (key: string) => {
 // The price source and the settings the runtime prices with. The prices read
 // says which of them the owner chose, so a change to any of them reloads it.
 const PRICE_SETUP_KEYS: ReadonlySet<string> = new Set([
-  PRICE_SCHEME,
+  PRICE_SCHEME, SWEDEN_TARIFF, SWEDEN_PRICE_AREA, SWEDEN_PROVIDER_SURCHARGE,
   NORWAY_PRICE_MODEL,
   POWERHOUR_DEVICE_ID,
   'price_area',

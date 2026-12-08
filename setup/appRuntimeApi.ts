@@ -94,10 +94,6 @@ abstract class AppRuntimeApi extends Base {
   public async onInit(): Promise<void> {
     await this.serviceWiring.runInit(this.supportReports);
     this.startSchedules();
-    this.context.capacitySettingsStore.startTariffRefresh(this.timers, (change) => {
-      if (change === 'market') this.loadCapacitySettings();
-      requireDailyBudgetService(this.context).updateState({ forcePlanRebuild: true, persistReason: 'manual' });
-    });
     await notifySetupOnce(this.homey.settings, this.homey.notifications);
   }
   public refreshFlowConflictsForUi(): Promise<FlowConflictRefreshResult> {
@@ -110,7 +106,7 @@ abstract class AppRuntimeApi extends Base {
     return this.builtInControlFlowConflicts.saveChargingCurrent(deviceId, body);
   }
   public async onUninit(): Promise<void> {
-    this.context.capacitySettingsStore.stopTariffRefresh();
+    this.context.gridTariffOwner.stop();
     await this.stopSchedules();
     await this.serviceWiring.runUninit();
   }

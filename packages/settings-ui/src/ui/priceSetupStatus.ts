@@ -3,6 +3,7 @@ import type {
   NorwayPriceSetup,
   PriceSchemeSetting,
   SettingsUiPricesPayload,
+  SwedenPriceSetup,
 } from '../../../contracts/src/settingsUi/prices.ts';
 import {
   getNorgesprisTarget, getVatMultiplier, VAT_MULTIPLIER_EXEMPT,
@@ -141,7 +142,7 @@ const resolveNorwayStatus = (norway: NorwayPriceSetup): PriceSetupStatus => {
   return { state: 'open', summary: `${lead}. ${tail}` };
 };
 
-const SOURCE_NAMES: Record<Exclude<PriceSchemeSetting, 'norway'>, string> = {
+const SOURCE_NAMES: Record<Exclude<PriceSchemeSetting, 'norway' | 'sweden'>, string> = {
   homey: 'Homey Energy',
   flow: 'Flow',
   powerhour: 'Power by the Hour',
@@ -167,6 +168,26 @@ const resolveNorwaySourceStatus = (norway: NorwayPriceSetup, chosen: boolean): P
     ? { state: 'open', summary: 'PELS uses the Norway source until you choose one.' } : status;
 };
 
+const SWEDEN_PRICE_STATUS_TEXT: Record<SwedenPriceSetup['status']['kind'], string> = {
+  area_missing: 'Choose your Swedish price area.',
+  tariff_missing: 'Choose your grid company and tariff to include grid charges in your prices.',
+  tariff_loading: 'Your grid tariff is unavailable. Retry tariffs in Electricity prices.',
+  tariff_removed: 'Your saved grid tariff is no longer listed. Choose another tariff.',
+  tariff_uncovered: 'Your grid tariff has no usable prices for this period. Review your tariff.',
+  spot_unavailable: 'Swedish spot prices are unavailable. Refresh prices to try again.',
+  settings_unavailable: 'Could not read Swedish price settings. Refresh prices to try again.',
+  ready: '',
+};
+
+export const swedenPriceStatusText = ({ status }: SwedenPriceSetup): string => SWEDEN_PRICE_STATUS_TEXT[status.kind];
+
+const resolveSwedenPriceStatus = (sweden: SwedenPriceSetup | undefined): PriceSetupStatus => {
+  if (!sweden) return { state: 'unavailable' };
+  return sweden.status.kind === 'ready'
+    ? { state: 'complete', summary: `Sweden · ${sweden.priceArea} · ${sweden.tariff?.tariffName}` }
+    : { state: 'open', summary: swedenPriceStatusText(sweden) };
+};
+
 export const resolvePriceSetupStatus = (
   payload: Pick<
     SettingsUiPricesPayload,
@@ -179,6 +200,7 @@ export const resolvePriceSetupStatus = (
   if (priceRequiresMonthlyUsage(read)) return { state: 'open', summary: NORGESPRIS_METER_REQUIRED };
   const { source, norway } = read.setup;
   if (source.scheme === 'norway') return resolveNorwaySourceStatus(norway, source.basis.kind === 'chosen');
+  if (source.scheme === 'sweden') return resolveSwedenPriceStatus(read.setup.sweden);
   if (source.scheme === 'homey') {
     if (!homeyEnergyHasPrices(payload)) {
       return { state: 'open', summary: 'Homey Energy has no prices for your Homey.' };

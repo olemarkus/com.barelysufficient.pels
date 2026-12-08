@@ -4,6 +4,7 @@ import { readSettingsKeyList } from '../utils/settingsKeyList';
 import {
   resolveExportSchemeChangePlan,
   type ExportSchemeChangePlan,
+  type PriceSourceCurrencies,
 } from '../../packages/shared-domain/src/settings/exportPriceSchemeChange';
 import type { CombinedPriceFields, PriceScheme } from './priceTypes';
 
@@ -81,6 +82,7 @@ export const settleExportPriceForSourceChange = (
   settings: SettingsPort,
   previousScheme: PriceScheme,
   nextScheme: PriceScheme,
+  currencies?: PriceSourceCurrencies,
 ): ExportPriceSettlement => {
   const keys = readSettingsKeyList(settings);
   if (keys.status !== 'resolved') return { state: 'unavailable' };
@@ -92,7 +94,7 @@ export const settleExportPriceForSourceChange = (
     getNumber: (key, fallback) => finiteOr(stored.get(key), fallback),
   });
   const plan = resolveExportSchemeChangePlan(
-    previousScheme, nextScheme, config.enabled, config.spotFactorPercent, config.fixedInclVat,
+    previousScheme, nextScheme, config.enabled, config.spotFactorPercent, config.fixedInclVat, currencies,
   );
   if (plan === 'disable_export') settings.set(EXPORT_PRICE_ENABLED, false);
   if (plan === 'normalize_share') settings.set(EXPORT_SPOT_FACTOR, 0);

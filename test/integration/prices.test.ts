@@ -1687,6 +1687,7 @@ describe('Price optimization', () => {
     homey: mockHomeyInstance as never,
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
     priceDataStore: createPriceDataStore(mockHomeyInstance.settings, priceCache),
+    readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
     getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
     usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),

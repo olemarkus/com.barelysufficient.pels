@@ -4,7 +4,11 @@ import { PriceCoordinator } from '../../../lib/price/priceCoordinator';
 import { createPriceOptimizationSettingsStore } from '../../../lib/price/priceOptimizationSettingsStore';
 import { createPriceDataStore } from '../../../lib/price/priceDataStore';
 import { createInMemoryPriceCache } from '../../helpers/priceCacheForTests';
-import { HOMEY_PRICES_TODAY, HOMEY_PRICES_TOMORROW, PRICE_SCHEME } from '../../../lib/utils/settingsKeys';
+import {
+  HOMEY_PRICES_TODAY, HOMEY_PRICES_TOMORROW, PRICE_SCHEME, SWEDEN_PRICE_AREA,
+} from '../../../lib/utils/settingsKeys';
+import { parseSwedenSpotDay } from '../../../lib/price/swedenSpotFetch';
+import { swedenSpotFixture, swedenSpotResponse } from '../../helpers/swedenSpotFixture';
 import { noHomeyWebApi, unknownHubMarket } from '../../helpers/homeyWebApiStub';
 import { testLogger } from '../../utils/testLogger';
 
@@ -17,6 +21,7 @@ const createCoordinator = () => new PriceCoordinator({
   homey: mockHomeyInstance as never,
   priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
   priceDataStore: createPriceDataStore(mockHomeyInstance.settings, priceCache),
+  readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
   getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
   usesHouseholdMeter: () => true,
   getPowerTracker: () => ({}),
@@ -113,5 +118,44 @@ describe('PriceCoordinator next-day retry on the Homey source', () => {
     coordinator.stop();
     vi.advanceTimersByTime(4 * HALF_HOUR_MS);
     expect(refreshSpy).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('PriceCoordinator next-day retry on the Swedish source', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('retries tomorrow after 13:00 Stockholm and stops once the published day is stored', async () => {
+    const today = '2026-03-29';
+    const tomorrow = '2026-03-30';
+    // First summer-time day: 12:15 Stockholm even though UTC is 10:15.
+    vi.useFakeTimers().setSystemTime(new Date(`${today}T10:15:00Z`));
+    priceCache = createInMemoryPriceCache();
+    resetMockHomey();
+    mockHomeyInstance.settings.set(PRICE_SCHEME, 'sweden');
+    mockHomeyInstance.settings.set(SWEDEN_PRICE_AREA, 'SE3');
+    priceCache.write('sweden_spot', { area: 'SE3', days: { [today]: parseSwedenSpotDay(swedenSpotFixture(today), today) } });
+    const request = vi.fn().mockResolvedValueOnce(swedenSpotResponse(null, 404))
+      .mockImplementation(async () => swedenSpotResponse(JSON.stringify(swedenSpotFixture(tomorrow))));
+    vi.stubGlobal('fetch', request);
+    const coordinator = createCoordinator();
+    coordinator.startPriceRefresh();
+
+    await vi.advanceTimersByTimeAsync(HALF_HOUR_MS);
+    expect(request).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(HALF_HOUR_MS);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith(expect.stringContaining('/03-30_SE3.json'), expect.any(Object));
+    await vi.advanceTimersByTimeAsync(HALF_HOUR_MS);
+    expect(request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(HALF_HOUR_MS);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(priceCache.read('sweden_spot')).toMatchObject({
+      area: 'SE3', days: { [today]: expect.any(Array), [tomorrow]: expect.any(Array) },
+    });
+    coordinator.stop();
   });
 });

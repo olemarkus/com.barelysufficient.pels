@@ -52,6 +52,12 @@ const withinHours = (period: ActivePeriod, hour: number): boolean => (
   hour >= period.fromHour && hour < period.toHour
 );
 
+/** Test an active provider period against a Stockholm wall-clock date. */
+export function activePeriodAt(period: ActivePeriod, clock: Date): boolean {
+  return periodApplies(period, clock.getUTCDay(), clock.toISOString().slice(0, 10))
+    && withinHours(period, clock.getUTCHours() + clock.getUTCMinutes() / 60);
+}
+
 /** Compare published decimal prices exactly, rather than making a floating-point
  * rounding difference into a peak hour. The coefficients are transient. */
 function decimalParts(price: number): { coefficient: bigint; exponent: number } {

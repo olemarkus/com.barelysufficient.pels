@@ -238,6 +238,15 @@ describe('createExportPriceHandlers — numeric saves', () => {
 });
 
 describe('resolveExportSchemeChangePlan', () => {
+  it('keeps unit-compatible Swedish fixed export and native spot shares', () => {
+    expect(resolveExportSchemeChangePlan('homey', 'sweden', true, 0, 0.5, { previous: 'SEK' })).toBe('none');
+    expect(resolveExportSchemeChangePlan('sweden', 'homey', true, 0, 0.5, { next: 'EUR' })).toBe('disable_export');
+    expect(resolveExportSchemeChangePlan('sweden', 'powerhour', true, 0, 0.5, { next: 'SEK' })).toBe('none');
+    expect(resolveExportSchemeChangePlan('sweden', 'norway', true, 100, -0.5)).toBe('disable_export');
+    expect(resolveExportSchemeChangePlan('norway', 'sweden', true, 100, 0)).toBe('none');
+    expect(resolveExportSchemeChangePlan('sweden', 'flow', true, 100, 0)).toBe('normalize_share');
+  });
+
   // Export on, a 90 % share of spot and a −5 fixed amount.
   const plan = (previous: PriceScheme, next: PriceScheme, enabled = true, spotFactor = 90, fixed = -5) => (
     resolveExportSchemeChangePlan(previous, next, enabled, spotFactor, fixed)

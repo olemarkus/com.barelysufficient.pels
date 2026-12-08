@@ -29,6 +29,7 @@ import {
 import { hasBatteryPriceJob } from './setupBatteryPriceSchedule.ts';
 import { isMainPriceOnly, readMainOperatingMode } from './operatingMode.ts';
 import { currentSetupJourney } from './setupJourneyState.ts';
+import { readSetupIntent, SETUP_INTENT_CHANGED } from './setupIntent.ts';
 
 /**
  * Where the setup path's facts meet.
@@ -52,6 +53,7 @@ type SetupFactsRead<T> =
 let power: SetupFactsRead<SetupPowerReadings> = { state: 'loading' };
 let hardCap: SetupFactsRead<SetupHardCap> = { state: 'loading' };
 let mainFuseOn: boolean | null = null;
+let peakHoursTariffAvailable = false;
 // Not part of the `loading` gate: `unavailable` is the market-neutral copy, which
 // is always correct, so the path never waits for this. A resolved market only
 // ever sharpens what is already on screen.
@@ -68,6 +70,7 @@ export type SetupPriceUse = {
   /** The daily budget is on and shapes toward cheaper hours. */
   budgetShapesByPrice: boolean;
   budgetEnabled?: boolean;
+  swedishPrices?: boolean;
   status: ResolvedPriceSetupStatus;
   priceTimeline: PriceTimelineRead;
 };
@@ -101,6 +104,7 @@ export const onSetupPathChange = (listener: () => void): void => {
 export const notifySetupPathChange = (): void => notify();
 
 subscribeToHomeScope(notifySetupPathChange);
+document.addEventListener(SETUP_INTENT_CHANGED, notifySetupPathChange);
 
 export const publishSetupPower = (next: SetupPowerReadings): void => {
   power = { state: 'ready', value: next };
@@ -111,6 +115,12 @@ export const publishSetupPower = (next: SetupPowerReadings): void => {
 export const publishSetupPowerUnavailable = (): void => {
   if (power.state === 'ready') return;
   power = { state: 'unavailable' };
+  notify();
+};
+
+export const publishSetupPeakHoursTariffAvailable = (available: boolean): void => {
+  if (peakHoursTariffAvailable === available) return;
+  peakHoursTariffAvailable = available;
   notify();
 };
 
@@ -322,6 +332,9 @@ const readSetupFacts = (): SetupFactsRead<SetupPathFacts> => {
     limitableDeviceCount: limitableIds.length,
     simulating: state.dryRun,
     prices: resolveSetupPrices(managedIds),
+    swedishPrices: prices.state === 'ready' && prices.value.swedishPrices === true,
+    peakHoursTariffAvailable,
+    peakPowerGoal: readSetupIntent() === 'quarter-hour',
   } };
 };
 

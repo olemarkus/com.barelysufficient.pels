@@ -62,10 +62,10 @@ import type {
   MainFuse,
 } from '../../packages/contracts/src/capacitySettings';
 import type {
-  CapacityTariffCatalogueRead, CapacityTariffSelection, CapacityTariffStatus,
+  CapacityTariffSelection, CapacityTariffStatus,
 } from '../../packages/contracts/src/capacityTariff';
 import { resolveCapacityTariffSelection } from '../../packages/shared-domain/src/settings/capacityTariff';
-import type { PeakHoursTariffOwner } from './peakHoursTariffOwner';
+import type { PeakHoursTariffPolicy } from './peakHoursTariffPolicy';
 import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import type { SettingsUiHardCapConfigurationRead } from '../../packages/contracts/src/settingsUi/power';
 import {
@@ -284,9 +284,6 @@ export type CapacitySettingsStore = {
   gridImportCeiling(): GridImportCeiling;
   tariffSchedule(scalars: CapacityScalarSettings): TariffCapacitySchedule | undefined;
   tariffStatus(scalars: CapacityScalarSettings, atMs: number): CapacityTariffStatus;
-  readTariffOptions(companyOrgNo?: string): Promise<CapacityTariffCatalogueRead>;
-  startTariffRefresh(timers: TimerRegistry, onChanged: (change: 'market' | 'calendar') => void): void;
-  stopTariffRefresh(): void;
 };
 
 const CAPACITY_SCALAR_KEYS: ReadonlySet<string> = new Set([
@@ -303,21 +300,12 @@ const CAPACITY_SCALAR_KEYS: ReadonlySet<string> = new Set([
   CAPACITY_TARIFF,
 ]);
 
-/** Selection remains stored when its location is unresolved or out of market;
- * the running scalar block exposes the effective Swedish policy only. */
-function resolveSelectedTariff(selection: CapacityTariffSelection, owner: PeakHoursTariffOwner | null) {
-  const configured = selection.kind === 'peakHours' ? selection : undefined;
-  if (configured) owner?.updateSelection(configured);
-  else owner?.clearSelection();
-  return owner?.appliesToMarket() ? configured : undefined;
-}
-
 /** Settings-backed capacity reader; setup supplies the SDK-free port and owns no interpretation. */
 export function createCapacitySettingsStore(
   settings: SettingsPort,
   homeId: HomeId,
   lastGood: () => CapacityScalarSettings,
-  tariff: PeakHoursTariffOwner | null,
+  tariff: PeakHoursTariffPolicy | null,
 ): CapacitySettingsStore {
   // What this store last handed out for each carried field; none at boot for a
   // Main-home field, which is what keeps a malformed boot read `unavailable`.
@@ -343,10 +331,6 @@ export function createCapacitySettingsStore(
     gridImportCeiling,
     tariffSchedule: (scalars) => tariff?.schedule(scalars),
     tariffStatus: (scalars, atMs) => tariff?.status(scalars, atMs) ?? { kind: 'none' },
-    readTariffOptions: (companyOrgNo) => tariff?.readOptions(companyOrgNo)
-      ?? Promise.resolve({ kind: 'unavailable', reason: 'market' }),
-    startTariffRefresh: (timers, onChanged) => tariff?.start(timers, lastGood, onChanged),
-    stopTariffRefresh: () => tariff?.stop(),
     mainFuse: () => (accepted.mainFuse.state === 'accepted' ? accepted.mainFuse.value : { kind: 'off' }),
     readHardCapConfiguration(): SettingsUiHardCapConfigurationRead {
       try {
@@ -385,7 +369,7 @@ export function createCapacitySettingsStore(
         if (!carried) return { state: 'unavailable' };
         accepted = carried;
         const { capacityEnabled, periodMinutes, followMonthPeak, capacityTariff } = carried;
-        const selectedTariff = resolveSelectedTariff(capacityTariff.value, tariff);
+        const selectedTariff = tariff?.resolveSelection(capacityTariff.value);
         const ceiling = gridImportCeiling();
         const value: CapacityScalarSettings = {
           capacityEnabled: capacityEnabled.value,

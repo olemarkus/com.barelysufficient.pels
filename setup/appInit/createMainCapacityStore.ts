@@ -1,15 +1,19 @@
 import type { SettingsPort } from '../../lib/ports/homeyRuntime';
-import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
+import type { AppContext } from '../../lib/app/appContext';
 import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
 import { createCapacitySettingsStore } from '../../lib/power/capacitySettingsStore';
-import { PeakHoursTariffOwner } from '../../lib/power/peakHoursTariffOwner';
-import { fetchPeakHoursTariffJson } from '../../lib/power/peakHoursTariffDirectory';
-import { createHubMarketRead } from './hubMarketRead';
+import { PeakHoursTariffPolicy } from '../../lib/power/peakHoursTariffPolicy';
+import { GridTariffOwner } from '../../lib/tariff/gridTariffOwner';
+import { fetchGridTariffJson } from '../../lib/tariff/gridTariffDirectory';
 
-/** Bind Main's settings and tariff owners to the hub-market and public catalogue reads. */
-export const createMainCapacityStore = (settings: SettingsPort, lastGood: () => CapacityScalarSettings) => (
-  createCapacitySettingsStore(settings, MAIN_HOME_ID, lastGood, new PeakHoursTariffOwner(
-    settings,
-    { readHubMarket: createHubMarketRead(), fetchJson: fetchPeakHoursTariffJson },
-  ))
+export const createGridTariffOwner = (settings: SettingsPort) => new GridTariffOwner(settings, {
+  fetchJson: fetchGridTariffJson,
+});
+
+/** Capacity policy consumes the same selected calendar as the price source. */
+export const createMainCapacityStore = (
+  app: Pick<AppContext, 'homey' | 'getCapacityScalars'>, tariff: GridTariffOwner,
+) => createCapacitySettingsStore(
+  app.homey.settings, MAIN_HOME_ID, () => app.getCapacityScalars(),
+  new PeakHoursTariffPolicy(() => tariff.readSelected()),
 );

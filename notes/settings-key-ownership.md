@@ -110,18 +110,20 @@ The month peak it follows includes a meter's own reported peak, which is held in
 The settings UI's switch (Main form and meter-area editor) writes it, and a new install
 in Belgium has it written on once (`lib/power/capacityMarketDefault.ts`), which also
 writes Main's `capacity_period_minutes` to 15 when the owner has not written it.
-`capacity_tariff` is the Main home's explicit tariff policy, parsed by
+`capacity_tariff` is the Main home's peak-hours target policy, parsed by
 `packages/shared-domain/src/settings/capacityTariff.ts`. The settings UI writes
-the whole selection (none, or company organisation number, tariff name and
-peak-hours target); never written means none. The capacity settings store retains
-accepted selection on a malformed read and resolves hourly control while
-selected, without changing the ordinary target or the saved period and month-peak
-switch. `capacity_tariff_catalogue_cache` belongs only to
-`lib/power/peakHoursTariffOwner.ts`; it restores and validates identity-scoped
-calendar data and records the time of the last successful catalogue fetch.
-This lets a restart reuse a fresh cache for the remainder of its six-hour
-refresh interval. The owner removes the cache on an accepted selection of none. The browser reads
-resolved status and explicitly requests company/tariff options through `/ui_power`.
+none or the peak-hours target; never written means none. The capacity settings
+store retains an accepted target on a malformed read and resolves hourly control
+when the chosen Swedish tariff permits the policy, without changing the ordinary
+target or the saved period and month-peak switch. `sweden_tariff` is the company
+organisation number and tariff name written by the price settings UI (a company-only
+choice is incomplete). Its reader lives in `packages/shared-domain/src/settings/swedenPrice.ts`.
+`capacity_tariff_catalogue_cache` belongs only to `lib/tariff/gridTariffOwner.ts`.
+It restores identity-scoped energy and power calendar data and records the time of
+the last accepted catalogue fetch. The owner reuses fresh data on restart within
+the six-hour refresh interval and removes the cache when the tariff is removed.
+The browser requests company/tariff options explicitly through `/ui_power`.
+
 
 
 `power_history_recovery_request` is the browser's explicit UUID-only command to
@@ -313,6 +315,12 @@ each other, so the union moved to contracts and the policy here first. The UI
 keeps one reading of its own and it is deliberately not this policy: the value
 of the `<select>` ELEMENT is not these bytes, so its fallback answers a
 different question.
+
+`sweden_price_area` (SE1–SE4), `sweden_provider_surcharge` (SEK/kWh including VAT),
+and `sweden_tariff` are set by the Swedish price source form. The price owner
+reads the area and markup and the tariff owner reads the tariff selection. A
+listed key whose read fails is not an accepted default. The Swedish spot prices
+are persisted in the price userdata cache, scoped to the selected area.
 
 `homey_price_formula` (owner: `lib/price/homeyPriceFormula.ts`) is a
 runtime-only key, and the interesting part is its READ policy: neither

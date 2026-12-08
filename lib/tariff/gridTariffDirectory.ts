@@ -1,12 +1,12 @@
 import { isIP } from 'node:net';
-import { isTariffCompanyOrgNo } from '../../packages/shared-domain/src/settings/capacityTariff';
+import { isTariffCompanyOrgNo } from '../../packages/shared-domain/src/settings/swedenPrice';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../logging/logger';
 
-export const PEAK_HOURS_DIRECTORY_URL = 'https://eltariff.se/tariffcatalogue/all';
+export const GRID_TARIFF_DIRECTORY_URL = 'https://eltariff.se/tariffcatalogue/all';
 const MAX_DIRECTORY_ENTRIES = 2_000;
 const logger = getLogger('power/peak-hours-tariff');
-export type PeakHoursCompany = {
+export type GridCompany = {
   companyOrgNo: string;
   companyName: string;
   catalogueUrl: string;
@@ -26,7 +26,7 @@ function catalogueUrl(raw: unknown): string | undefined {
   } catch { return undefined; }
 }
 
-function parseCompany(entry: unknown): PeakHoursCompany | undefined {
+function parseCompany(entry: unknown): GridCompany | undefined {
   if (!isUnknownRecord(entry) || !isTariffCompanyOrgNo(entry.companyOrgNo)
     || typeof entry.companyName !== 'string' || !entry.companyName.trim() || entry.companyName.length > 300) {
     return undefined;
@@ -41,14 +41,14 @@ function parseCompany(entry: unknown): PeakHoursCompany | undefined {
 
 /** The metering area ranges in the directory duplicate companies. Accept only
  * coherent identities and never let a conflicting URL become an arbitrary fetch. */
-export type PeakHoursDirectory = {
-  companies: ReadonlyMap<string, PeakHoursCompany>;
+export type GridTariffDirectory = {
+  companies: ReadonlyMap<string, GridCompany>;
   unavailableCompanyOrgNos: ReadonlySet<string>;
 };
 
-export function parsePeakHoursDirectory(raw: unknown): PeakHoursDirectory {
+export function parseGridTariffDirectory(raw: unknown): GridTariffDirectory {
   if (!Array.isArray(raw) || raw.length > MAX_DIRECTORY_ENTRIES) throw new Error('Invalid tariff directory');
-  const companies = new Map<string, PeakHoursCompany>();
+  const companies = new Map<string, GridCompany>();
   // Resolve identifiable entries as unavailable until a coherent mapping is admitted.
   const unavailableCompanyOrgNos = new Set(raw.filter(isUnknownRecord)
     .map((entry) => entry.companyOrgNo).filter(isTariffCompanyOrgNo));
@@ -74,7 +74,7 @@ export function parsePeakHoursDirectory(raw: unknown): PeakHoursDirectory {
   return { companies, unavailableCompanyOrgNos };
 }
 
-export type PeakHoursFetchJson = (url: string) => Promise<unknown>;
+export type GridTariffFetchJson = (url: string) => Promise<unknown>;
 const MAX_CATALOGUE_BYTES = 4 * 1024 * 1024;
 
 /* eslint-disable functional/immutable-data -- Bounded response stream accumulates bytes locally. */
@@ -97,7 +97,7 @@ async function readBoundedText(response: Awaited<ReturnType<typeof fetch>>): Pro
 /* eslint-enable functional/immutable-data */
 
 /** Runtime transport only: no auth/cookies, no redirects, and a finite read. */
-export async function fetchPeakHoursTariffJson(url: string): Promise<unknown> {
+export async function fetchGridTariffJson(url: string): Promise<unknown> {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
     credentials: 'omit',

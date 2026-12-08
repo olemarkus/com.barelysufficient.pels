@@ -459,7 +459,7 @@ describe('settingsUiApi', () => {
   it('requests tariff options only through the exact unscoped Main power query', async () => {
     const homey = createHomey();
     const readTariffOptions = vi.fn().mockResolvedValue({ kind: 'directory', companies: [] });
-    homey.app.capacitySettingsStore.readTariffOptions = readTariffOptions;
+    homey.app.gridTariffOwner.readOptions = readTariffOptions;
     for (const query of [undefined, {}, { capacityTariffs: ['options'] }, { capacityTariffs: 'options', companyOrgNo: ['123'] },
       { homeId: 'main', capacityTariffs: 'options' }, { homeId: 'h_area1', capacityTariffs: 'options' }]) {
       const payload = await settingsUiCoreRoutes.ui_power({ homey: homey as never, query });
@@ -470,10 +470,10 @@ describe('settingsUiApi', () => {
     expect(readTariffOptions).toHaveBeenLastCalledWith(undefined);
     expect(directory.capacityTariffCatalogue).toEqual({ kind: 'directory', companies: [] });
     const companyOrgNo = '556379-2729';
-    readTariffOptions.mockResolvedValueOnce({ kind: 'company', companyOrgNo, tariffs: [{ tariffName: 'Synthetic' }] });
+    readTariffOptions.mockResolvedValueOnce({ kind: 'company', companyOrgNo, tariffs: [{ tariffName: 'Synthetic', hasPeakHours: true }] });
     const company = await settingsUiCoreRoutes.ui_power({ homey: homey as never, query: { capacityTariffs: 'options', companyOrgNo } });
     expect(readTariffOptions).toHaveBeenLastCalledWith(companyOrgNo);
-    expect(company.capacityTariffCatalogue).toEqual({ kind: 'company', companyOrgNo, tariffs: [{ tariffName: 'Synthetic' }] });
+    expect(company.capacityTariffCatalogue).toEqual({ kind: 'company', companyOrgNo, tariffs: [{ tariffName: 'Synthetic', hasPeakHours: true }] });
   });
 
   it('serves authoritative Main hard-cap provenance independently of the running scalars', () => {

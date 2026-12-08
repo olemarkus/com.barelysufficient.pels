@@ -1,4 +1,4 @@
-import type { PeakDayException, PeakDaySegment } from './peakHoursDayPrices';
+import type { PeakDayException, PeakDaySegment } from '../tariff/peakHoursDayPrices';
 
 const formatHour = (value: number): string => `${String(value % 24).padStart(2, '0')}:00`;
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

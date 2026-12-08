@@ -53,7 +53,7 @@ const createPriceSetupSuggestionAsker = (ctx: NorwayPriceHandlersContext) => {
   return async (): Promise<void> => {
     const { priceSetup, priceScheme } = ctx.getState();
     if (!priceSetupNeedsSuggestion(priceSetup)) return;
-    if (priceScheme === 'homey') {
+    if (priceScheme === 'homey' || priceScheme === 'sweden') {
       ctx.patchState({ priceSetupSuggestion: await loadPriceSetupSuggestion() });
     } else {
       locationAnswer ??= await loadPriceSetupSuggestion();

@@ -39,6 +39,7 @@ export const loadSetupPrices = async (): Promise<void> => {
       priceTimeline: payload.priceTimeline,
       respondToPrices: optimization.setup.enabled,
       budgetEnabled: readDailyBudgetEnabledSetting(budgetEnabled),
+      swedishPrices: payload.priceSetup.state === 'resolved' && payload.priceSetup.setup.source.scheme === 'sweden',
       budgetShapesByPrice: readDailyBudgetEnabledSetting(budgetEnabled)
         && readDailyBudgetPriceShapingSetting(priceShaping),
       status,

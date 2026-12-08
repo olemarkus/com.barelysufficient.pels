@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { captureLogger } from '../utils/loggerCapture';
-import { fetchPeakHoursTariffJson, parsePeakHoursDirectory } from '../../lib/power/peakHoursTariffDirectory';
+import { fetchGridTariffJson, parseGridTariffDirectory } from '../../lib/tariff/gridTariffDirectory';
 
 const company = {
   companyOrgNo: '556379-2729', companyName: 'Göteborg Energi Nät AB',
@@ -14,14 +14,14 @@ describe('Swedish tariff directory boundary', () => {
       apiUrl: 'https://api.local-grid.example/public',
     };
     const renamed = { ...company, companyName: 'Göteborg Energy Grid' };
-    const result = parsePeakHoursDirectory([renamed, company, other]);
+    const result = parseGridTariffDirectory([renamed, company, other]);
     expect([...result.companies.values()]).toEqual([
       { companyOrgNo: company.companyOrgNo, companyName: renamed.companyName,
         catalogueUrl: 'https://api.provider.example/gridtariff/v0/tariffs/' },
       { companyOrgNo: other.companyOrgNo, companyName: other.companyName,
         catalogueUrl: 'https://api.local-grid.example/public/tariffs/' },
     ]);
-    const ambiguous = parsePeakHoursDirectory([company, other, { ...company, apiUrl: 'https://other.example' }]);
+    const ambiguous = parseGridTariffDirectory([company, other, { ...company, apiUrl: 'https://other.example' }]);
     expect(ambiguous.companies.has(company.companyOrgNo)).toBe(false);
     expect(ambiguous.unavailableCompanyOrgNos).toEqual(new Set([company.companyOrgNo]));
   });
@@ -30,7 +30,7 @@ describe('Swedish tariff directory boundary', () => {
     const capture = captureLogger('info');
     onTestFinished(() => capture.restore());
     const malformed = { companyOrgNo: '123456-7890', companyName: 'Synthetic bad mapping', apiUrl: 'not a URL' };
-    const result = parsePeakHoursDirectory([null, malformed, { ...company, apiUrl: null }, company]);
+    const result = parseGridTariffDirectory([null, malformed, { ...company, apiUrl: null }, company]);
     expect([...result.companies.keys()]).toEqual([company.companyOrgNo]);
     expect(result.unavailableCompanyOrgNos).toEqual(new Set([malformed.companyOrgNo]));
     expect(capture.findEvents('peak_hours_directory_rows_skipped')).toEqual([
@@ -39,13 +39,13 @@ describe('Swedish tariff directory boundary', () => {
   });
 
   it('accepts an explicitly empty directory but rejects an unreadable or fully malformed response', () => {
-    const empty = parsePeakHoursDirectory([]);
+    const empty = parseGridTariffDirectory([]);
     expect(empty.companies.size).toBe(0);
     expect(empty.unavailableCompanyOrgNos.size).toBe(0);
-    expect(() => parsePeakHoursDirectory(null)).toThrow();
-    expect(() => parsePeakHoursDirectory({ companies: [] })).toThrow();
-    expect(() => parsePeakHoursDirectory([null, {}])).toThrow();
-    expect(() => parsePeakHoursDirectory([company, { ...company, apiUrl: 'https://other.example' }])).toThrow();
+    expect(() => parseGridTariffDirectory(null)).toThrow();
+    expect(() => parseGridTariffDirectory({ companies: [] })).toThrow();
+    expect(() => parseGridTariffDirectory([null, {}])).toThrow();
+    expect(() => parseGridTariffDirectory([company, { ...company, apiUrl: 'https://other.example' }])).toThrow();
   });
 
   it.each([
@@ -53,7 +53,7 @@ describe('Swedish tariff directory boundary', () => {
     'https://user:pass@api.provider.example', 'https://api.provider.example:444',
     'https://api.provider.example?path=secret', 'https://api.provider.example/#part',
   ])('rejects unsafe or non-base URL %s', (apiUrl) => {
-    expect(() => parsePeakHoursDirectory([{ ...company, apiUrl }])).toThrow();
+    expect(() => parseGridTariffDirectory([{ ...company, apiUrl }])).toThrow();
   });
 });
 
@@ -73,7 +73,7 @@ describe('public tariff catalogue transport', () => {
   it('sends an unauthenticated bounded GET with no redirects', async () => {
     const fetch = vi.fn().mockResolvedValue(streamedResponse(JSON.stringify({ tariffs: [] })));
     vi.stubGlobal('fetch', fetch);
-    expect(await fetchPeakHoursTariffJson('https://api.provider.example/tariffs/')).toEqual({ tariffs: [] });
+    expect(await fetchGridTariffJson('https://api.provider.example/tariffs/')).toEqual({ tariffs: [] });
     expect(fetch).toHaveBeenCalledWith('https://api.provider.example/tariffs/', expect.objectContaining({
       headers: { Accept: 'application/json' }, credentials: 'omit', redirect: 'error', signal: expect.any(AbortSignal),
     }));
@@ -83,13 +83,13 @@ describe('public tariff catalogue transport', () => {
     const cancel = fails ? vi.fn().mockRejectedValue(new Error('cancel failed')) : vi.fn().mockResolvedValue(undefined);
     const getReader = vi.fn();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, body: { cancel, getReader } }));
-    await expect(fetchPeakHoursTariffJson('https://api.provider.example/tariffs/')).rejects.toThrow('HTTP 404');
+    await expect(fetchGridTariffJson('https://api.provider.example/tariffs/')).rejects.toThrow('HTTP 404');
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(getReader).not.toHaveBeenCalled();
   });
 
   it('rejects oversized responses before parsing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(streamedResponse('x'.repeat(4 * 1024 * 1024 + 1))));
-    await expect(fetchPeakHoursTariffJson('https://api.provider.example/tariffs/')).rejects.toThrow('response limit');
+    await expect(fetchGridTariffJson('https://api.provider.example/tariffs/')).rejects.toThrow('response limit');
   });
 });
