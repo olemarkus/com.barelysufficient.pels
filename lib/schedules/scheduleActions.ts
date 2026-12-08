@@ -21,7 +21,15 @@ import {
   setSmartTaskRescuePermission,
   type SmartTaskCommandPort,
 } from '../objectives/deferredObjectives/smartTaskCommands';
-import type { ObjectiveWriteOutcome } from '../objectives/deferredObjectives/objectiveWrite';
+import type {
+  DeparturePreferencePolicy, ObjectiveWriteOutcome,
+} from '../objectives/deferredObjectives/objectiveWrite';
+import type { EvDepartureMode } from '../../packages/contracts/src/deferredObjectiveSettings';
+
+// Like a Flow card, a schedule saved without a charging preference keeps the task's own.
+const departurePolicy = (mode: EvDepartureMode | undefined): DeparturePreferencePolicy => (
+  mode === undefined ? 'preserve' : 'replace'
+);
 
 const requireTaskWrite = (outcome: ObjectiveWriteOutcome): void => {
   if (outcome.persisted) return;
@@ -87,7 +95,9 @@ export class ScheduleActionExecutor {
     if (!entry) throw new Error('The task target is invalid.');
     const device = this.host.listTaskDevices().find((candidate) => candidate.deviceId === request.deviceId);
     if (!device) throw new Error('The device was not found.');
-    requireTaskWrite(setSmartTaskDeadline(this.host, request.deviceId, device.deviceName, entry, 'replace'));
+    requireTaskWrite(setSmartTaskDeadline(
+      this.host, request.deviceId, device.deviceName, entry, departurePolicy(request.departureMode),
+    ));
     // An unchecked permission means its Flow card did not run, so keep its standing mode.
     for (const permission of ['exemptFromBudget', 'limitLowerPriorityDevices', 'pauseLowerPriorityDevices'] as const) {
       if (request[permission]) {

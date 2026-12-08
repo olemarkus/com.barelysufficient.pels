@@ -124,6 +124,14 @@ describe('Scheduled charging preferences', () => {
     expect(actions.onDraftChange).toHaveBeenCalledWith({ departureMode: 'latest' });
   });
 
+  it('shows no charging preference for a schedule saved without one', () => {
+    const snapshot = { ...snapshotFor(chargeEntry()), devices: [CHARGER] };
+    const mount = mountView(snapshot);
+    expect(departureField(mount)?.value).toBe('');
+    paint(mount, { ...snapshot, editor: null });
+    expect(mount.querySelector('[data-schedule-id="water"]')?.textContent).not.toContain('Cheapest times');
+  });
+
   it('retains a saved final charge choice when the charger cannot currently schedule it', () => {
     const snapshot = { ...snapshotFor(chargeEntry('preheat')), devices: [CHARGER] };
     const mount = mountView(snapshot);

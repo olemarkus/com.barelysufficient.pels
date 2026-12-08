@@ -1580,6 +1580,11 @@ available on on/off chargers. Compatible chargers also offer **Final charge
 near ready-by**. It reserves a small final charge at low current. The form tells
 owners to turn on preheating in the car separately.
 
+A schedule that stores a choice, **Cheapest times** included, applies it at
+each occurrence, and its row shows the choice. A schedule saved without one
+keeps the Smart task's own preference, as a Flow card does: its row shows no
+choice and its editor leaves **When to charge** empty until the owner picks one.
+
 Show the reserved final low-current window in the preview, task list, and
 task detail, even while the schedule chart is unavailable. Dashed borders
 and the period readout identify its booked periods. When

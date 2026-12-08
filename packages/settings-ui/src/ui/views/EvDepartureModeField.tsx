@@ -6,7 +6,8 @@ import type { SmartTaskEditSnapshot } from '../smartTaskEdit.ts';
 import { MdFilledSelect, MdSelectOption } from './materialWebJSX.tsx';
 
 type EvDepartureModeFieldProps = {
-  mode: EvDepartureMode;
+  /** Null when nothing is chosen yet, as for a schedule saved without a preference. */
+  mode: EvDepartureMode | null;
   supportsPreheat: boolean;
   disabled: boolean;
   onChange: (mode: EvDepartureMode) => void;
@@ -14,10 +15,10 @@ type EvDepartureModeFieldProps = {
 
 export const EvDepartureModeField = ({ mode, supportsPreheat, disabled, onChange }: EvDepartureModeFieldProps) => {
   const options = EV_DEPARTURE_MODE_OPTIONS.filter(([id]) => id !== 'preheat' || supportsPreheat || mode === 'preheat');
-  const hint = getEvDepartureModeHint(mode, supportsPreheat);
+  const hint = mode === null ? null : getEvDepartureModeHint(mode, supportsPreheat);
   return (
     <div class="field">
-      <MdFilledSelect label={EV_DEPARTURE_MODE_LABEL} value={mode} disabled={disabled} onChange={(event: Event) => {
+      <MdFilledSelect label={EV_DEPARTURE_MODE_LABEL} value={mode ?? ''} disabled={disabled} onChange={(event: Event) => {
         const value = (event.currentTarget as HTMLElement & { value: string }).value;
         const option = options.find(([id]) => id === value);
         if (option) onChange(option[0]);

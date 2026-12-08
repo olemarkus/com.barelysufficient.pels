@@ -2,6 +2,7 @@ import type {
   Schedule, ScheduleCommand, ScheduleModeCondition, ScheduleOverrideAction,
 } from '../../../contracts/src/schedules';
 import type { SmartTaskCandidateDevice } from '../../../contracts/src/smartTaskEdit';
+import type { EvDepartureMode } from '../../../contracts/src/deferredObjectiveSettings';
 import { isUnknownRecord } from '../recordGuards';
 import { resolveSmartTaskCandidateGoal } from '../smartTaskCandidateGoal';
 import { MAX_DEVICE_OVERRIDE_MINUTES } from './deviceOverrides';
@@ -57,14 +58,15 @@ const isTaskKind = (kind: unknown): kind is SmartTaskCandidateDevice['kind'] => 
 const isLocalTime = (value: unknown): value is string => typeof value === 'string'
   && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
+// A stored preference, "Cheapest times" included, is what the schedule applies; none keeps the task's own.
 const parseDepartureMode = (
   kind: SmartTaskCandidateDevice['kind'], mode: unknown,
-): 'latest' | 'preheat' | undefined => {
+): EvDepartureMode | undefined => {
   if (mode === undefined) return undefined;
   if (kind !== 'ev_soc' || (mode !== 'ordinary' && mode !== 'latest' && mode !== 'preheat')) {
     throw new Error('Invalid Smart task charging preference');
   }
-  return mode === 'ordinary' ? undefined : mode;
+  return mode;
 };
 
 const parseTask = (task: unknown): Extract<Schedule['action'], { type: 'task' }>['task'] => {

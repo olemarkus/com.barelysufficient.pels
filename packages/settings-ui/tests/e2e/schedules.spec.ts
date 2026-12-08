@@ -35,7 +35,7 @@ const installSchedules = async (page: Page, includeCharger = false): Promise<voi
         id: 'charge', name: 'Charge overnight', enabled: true, at: '21:00',
         repeat: { type: 'weekly', days: [1, 2, 3, 4, 5, 6, 7] }, condition: { type: 'any' },
         action: { type: 'task', task: {
-          deviceId: 'charger', kind: 'ev_soc', target: 80, readyByLocalTime: '07:00',
+          deviceId: 'charger', kind: 'ev_soc', target: 80, readyByLocalTime: '07:00', departureMode: 'ordinary',
         } },
       };
     }
