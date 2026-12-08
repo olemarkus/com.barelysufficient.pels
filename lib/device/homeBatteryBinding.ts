@@ -38,28 +38,36 @@ const normalizeText = (value: unknown): string => (
 );
 
 /**
- * Whether `device` belongs to the Homey app `appId` (such as `nl.sessy`), by
+ * Build a predicate for the Homey app `appId` (such as `nl.sessy`), by
  * any of the identity fields Homey reports: the owner URI, the driver URI, or
  * a driver id under the app. An integration passes its own app id; common
  * code never calls this with one.
  */
-export const isDeviceOfApp = (device: HomeyDeviceLike, appId: string): boolean => {
+export const deviceOfApp = (appId: string): (device: HomeyDeviceLike) => boolean => {
   const ownerUri = `homey:app:${appId}`;
-  if (normalizeText(device.ownerUri) === ownerUri) return true;
-  const driverId = normalizeText(device.driverId);
-  return driverId.startsWith(`${ownerUri}:`) || driverId.startsWith(`${appId}:`);
+  const qualifiedPrefix = `${ownerUri}:`;
+  const shortPrefix = `${appId}:`;
+  return (device: HomeyDeviceLike): boolean => {
+    if (normalizeText(device.ownerUri) === ownerUri) return true;
+    const driverId = normalizeText(device.driverId);
+    return driverId.startsWith(qualifiedPrefix) || driverId.startsWith(shortPrefix);
+  };
 };
 
 /**
- * Whether `device` is one of app `appId`'s `driverId` driver (such as
+ * Build a predicate for app `appId`'s `driverId` driver (such as
  * `com.sigenergy` and `plant`), by its driver id with or without the
  * `homey:app:` prefix, or by the local driver id Homey reports beside the
  * owning app. An integration passes its own ids; common code never calls this
  * with one.
  */
-export const isDeviceOfAppDriver = (device: HomeyDeviceLike, appId: string, driverId: string): boolean => {
-  const id = normalizeText(device.driverId);
+export const deviceOfAppDriver = (appId: string, driverId: string): (device: HomeyDeviceLike) => boolean => {
   const ownerUri = `homey:app:${appId}`;
-  if (id === `${ownerUri}:${driverId}` || id === `${appId}:${driverId}`) return true;
-  return id === driverId && normalizeText(device.ownerUri) === ownerUri;
+  const qualifiedDriverId = `${ownerUri}:${driverId}`;
+  const shortDriverId = `${appId}:${driverId}`;
+  return (device: HomeyDeviceLike): boolean => {
+    const id = normalizeText(device.driverId);
+    if (id === qualifiedDriverId || id === shortDriverId) return true;
+    return id === driverId && normalizeText(device.ownerUri) === ownerUri;
+  };
 };

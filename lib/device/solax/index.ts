@@ -5,7 +5,7 @@ import type {
   HomeBatteryTargetResolution,
 } from '../deviceAdapter';
 import type { DeviceActionStep } from '../flowActionCards';
-import { isDeviceOfAppDriver } from '../homeBatteryBinding';
+import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 /*
@@ -46,16 +46,19 @@ import { standardDeviceAdapter } from '../standardDeviceAdapter';
  */
 const SOLAX_APP_ID = 'com.msd.inverter.solax';
 const BATTERY_DRIVER_ID = 'solax_modbus_battery';
+const isBatteryDriver = deviceOfAppDriver(SOLAX_APP_ID, BATTERY_DRIVER_ID);
 
 /** The inverter drivers whose battery a SolaX battery device can follow, with their RAM card suffix. */
-const INVERTER_CARD_SUFFIXES: ReadonlyMap<string, string | null> = new Map([
+const inverterDrivers = ([
   ['solax_modbus_g3', null],
   ['solax_modbus_g4', 'g4'],
   ['solax_modbus_g4_pro', 'g4_pro'],
   ['solax_modbus_x1_vast', 'x1_vast'],
   ['solax_modbus_x3_ies', 'x3_ies'],
   ['solax_modbus_x3_ultra', 'ultra'],
-]);
+] as const).map(([driverId, cardSuffix]) => ({
+  matches: deviceOfAppDriver(SOLAX_APP_ID, driverId), cardSuffix,
+}));
 
 /** RAM remote control's Push Power mode: the battery's own power. */
 const PUSH_POWER_MODE = '4';
@@ -68,8 +71,8 @@ const SOLAX_RANGE_W = 30_000;
 type SolaxInverter = { deviceId: string; cardSuffix: string | null };
 
 const findInverters = (devices: readonly HomeyDeviceLike[]): SolaxInverter[] => devices.flatMap((device) => {
-  for (const [driverId, cardSuffix] of INVERTER_CARD_SUFFIXES) {
-    if (isDeviceOfAppDriver(device, SOLAX_APP_ID, driverId)) return [{ deviceId: device.id, cardSuffix }];
+  for (const { matches, cardSuffix } of inverterDrivers) {
+    if (matches(device)) return [{ deviceId: device.id, cardSuffix }];
   }
   return [];
 });
@@ -79,7 +82,7 @@ type InverterResolution =
   | { kind: 'unavailable'; reasonCode: string };
 
 const resolveInverter = (device: HomeyDeviceLike, devices: readonly HomeyDeviceLike[]): InverterResolution => {
-  const batteries = devices.filter((other) => isDeviceOfAppDriver(other, SOLAX_APP_ID, BATTERY_DRIVER_ID));
+  const batteries = devices.filter(isBatteryDriver);
   if (batteries.some((other) => other.id !== device.id)) {
     return { kind: 'unavailable', reasonCode: 'battery_ambiguous' };
   }
@@ -141,6 +144,6 @@ const SOLAX_BINDING: HomeBatteryActionBinding = {
 
 export const solaxBatteryAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => isDeviceOfAppDriver(device, SOLAX_APP_ID, BATTERY_DRIVER_ID),
+  matches: isBatteryDriver,
   homeBatteryBinding: () => SOLAX_BINDING,
 };

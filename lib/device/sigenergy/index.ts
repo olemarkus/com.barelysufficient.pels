@@ -7,7 +7,7 @@ import type {
   HomeBatteryTargetResolution,
 } from '../deviceAdapter';
 import type { DeviceActionStep } from '../flowActionCards';
-import { isDeviceOfAppDriver } from '../homeBatteryBinding';
+import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { readFirmwareVersion } from '../firmwareVersion';
 
@@ -66,6 +66,8 @@ import { readFirmwareVersion } from '../firmwareVersion';
 const SIGENERGY_APP_ID = 'com.sigenergy';
 const BATTERY_DRIVER_ID = 'battery';
 const PLANT_DRIVER_ID = 'plant';
+const isBatteryDriver = deviceOfAppDriver(SIGENERGY_APP_ID, BATTERY_DRIVER_ID);
+const isPlantDriver = deviceOfAppDriver(SIGENERGY_APP_ID, PLANT_DRIVER_ID);
 
 const EMS_WORK_MODE_CAPABILITY = 'ems_work_mode';
 const EMS_WORK_MODE_REMOTE = 'Remote EMS';
@@ -111,14 +113,14 @@ const sigenergyActions = (plantId: string, range: HomeBatterySetpointRange): Hom
 };
 
 const findPlants = (devices: readonly HomeyDeviceLike[]): HomeyDeviceLike[] => (
-  devices.filter((device) => isDeviceOfAppDriver(device, SIGENERGY_APP_ID, PLANT_DRIVER_ID))
+  devices.filter(isPlantDriver)
 );
 
 const resolveSigenergy = (
   device: HomeyDeviceLike,
   devices: readonly HomeyDeviceLike[],
 ): HomeBatteryActionsResolution => {
-  const batteries = devices.filter((other) => isDeviceOfAppDriver(other, SIGENERGY_APP_ID, BATTERY_DRIVER_ID));
+  const batteries = devices.filter(isBatteryDriver);
   if (batteries.some((other) => other.id !== device.id)) return { kind: 'unavailable', reasonCode: 'shared_plant' };
   const plants = findPlants(devices);
   const [plant] = plants;
@@ -172,10 +174,10 @@ const SIGENERGY_BINDING: HomeBatteryActionBinding = {
 
 export const sigenergyAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => isDeviceOfAppDriver(device, SIGENERGY_APP_ID, BATTERY_DRIVER_ID),
+  matches: isBatteryDriver,
   homeBatteryBinding: () => SIGENERGY_BINDING,
   firmwareVersions: (device): Readonly<Record<string, string>> => {
-    if (!isDeviceOfAppDriver(device, SIGENERGY_APP_ID, BATTERY_DRIVER_ID)) return {};
+    if (!isBatteryDriver(device)) return {};
     const capabilityVersion = device.capabilities.includes('firmware')
       ? readFirmwareVersion(device.capabilitiesObj.firmware?.value) : undefined;
     const version = capabilityVersion ?? readFirmwareVersion(device.settings.firmware);

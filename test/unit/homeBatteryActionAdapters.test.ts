@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { getDeviceAdapter } from '../../lib/device/deviceAdapterRegistry';
 import type { HomeBatteryActionBinding, HomeBatteryActions } from '../../lib/device/deviceAdapter';
+import { deviceOfApp, deviceOfAppDriver } from '../../lib/device/homeBatteryBinding';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
@@ -23,6 +24,34 @@ const resolved = (battery: HomeyDeviceLike, devices: readonly HomeyDeviceLike[])
   return resolution.actions;
 };
 
+describe('device identity matching', () => {
+  const matchesApp = deviceOfApp('example.storage');
+  const matchesDriver = deviceOfAppDriver('example.storage', 'battery');
+
+  it.each([
+    ['', ' HOMEY:APP:EXAMPLE.STORAGE:BATTERY ', true, true],
+    ['', 'example.storage:battery', true, true],
+    [' HOMEY:APP:EXAMPLE.STORAGE ', ' BATTERY ', true, true],
+    ['homey:app:example.storage', 'meter', true, false],
+    ['homey:app:example.other', 'battery', false, false],
+    ['', 'battery', false, false],
+    ['', 'example.storage2:battery', false, false],
+    ['', 'homey:app:example.storage:battery-pro', true, false],
+  ])('matches owner %j and driver %j', (ownerUri, driverId, app, driver) => {
+    const candidate = { ...device('storage', driverId), ownerUri };
+    expect(matchesApp(candidate)).toBe(app);
+    expect(matchesDriver(candidate)).toBe(driver);
+  });
+
+  it('keeps registry precedence when two adapters claim different identity fields', () => {
+    const marstek = device('venus', 'homey:app:com.niewold.marstek:marstek-venus');
+    const overlapping = { ...marstek, ownerUri: 'homey:app:nl.sessy' };
+    const sessy = { ...device('sessy', 'battery'), ownerUri: overlapping.ownerUri };
+    expect(getDeviceAdapter(marstek)).not.toBe(getDeviceAdapter(sessy));
+    expect(getDeviceAdapter(overlapping)).toBe(getDeviceAdapter(sessy));
+  });
+});
+
 describe('Marstek Venus Connector binding', () => {
   const venus = device('venus', 'homey:app:com.niewold.marstek:marstek-venus');
 
@@ -38,6 +67,7 @@ describe('Marstek Venus Connector binding', () => {
       const target = resolved(venus, [venus]).target;
       const values = { ...venus, capabilitiesObj: { battery_mode: { value, lastUpdated: 1000 } } };
       expect(binding.ownModeBalancesMeter).toBe(true);
+      expect(getDeviceAdapter(venus).readRules(venus)).toEqual({ battery_mode: 'string' });
       expect(binding.readControlMode?.(target, [values])).toEqual(mode);
     },
   );
@@ -75,8 +105,10 @@ describe('Marstek Venus Connector binding', () => {
   it('only watches the cloud and Bluetooth drivers, naming the local driver as the one PELS controls', () => {
     for (const driver of ['marstek-venus-cloud', 'marstek-venus-ble']) {
       const watched = device(driver, `homey:app:com.niewold.marstek:${driver}`);
-      expect(getDeviceAdapter(watched).homeBatteryBinding(watched))
-        .toEqual({ kind: 'watch_only', reason: 'controlled_through_local_device' });
+      const adapter = getDeviceAdapter(watched);
+      expect(adapter.homeBatteryBinding(watched)).toEqual({ kind: 'watch_only', reason: 'controlled_through_local_device' });
+      expect(adapter.readRules(watched)).toEqual({});
+      expect(adapter.projectRead(watched)[0]).toBe(watched);
     }
   });
 });

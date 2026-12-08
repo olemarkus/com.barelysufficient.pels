@@ -2,7 +2,7 @@ import type { CapabilityRoute, DeviceAdapter, HomeBatteryBinding, HomeBatteryMod
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 import type { MeterMonthlyPeakRead } from '../../ports/homeMeterReadings';
 import type { HomeyDeviceLike } from '../../utils/types';
-import { isDeviceOfAppDriver, STANDARD_HOME_BATTERY_BINDING } from '../homeBatteryBinding';
+import { deviceOfAppDriver, STANDARD_HOME_BATTERY_BINDING } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 // HomeWizard Plug-In Batteries on the HomeWizard app (`com.homewizard` 3.20.3,
@@ -43,8 +43,8 @@ const GROUP_RENAMES: Readonly<Record<string, string>> = {
   [GROUP_CAPACITY]: GROUP_CAPACITY,
 };
 
-const isP1 = (device: HomeyDeviceLike): boolean => isDeviceOfAppDriver(device, APP_ID, P1_DRIVER);
-const isPlugInBattery = (device: HomeyDeviceLike): boolean => isDeviceOfAppDriver(device, APP_ID, BATTERY_DRIVER);
+const isP1 = deviceOfAppDriver(APP_ID, P1_DRIVER);
+const isPlugInBattery = deviceOfAppDriver(APP_ID, BATTERY_DRIVER);
 const isGroupView = (device: HomeyDeviceLike): boolean => device.id.endsWith(GROUP_SUFFIX);
 
 /** A P1 with a battery group: the app adds these only once it reports a battery. */

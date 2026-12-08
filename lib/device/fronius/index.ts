@@ -2,7 +2,7 @@ import type { HomeBatterySetpointRange } from '../../../packages/contracts/src/t
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions } from '../deviceAdapter';
 import type { DeviceActionStep } from '../flowActionCards';
-import { isDeviceOfAppDriver } from '../homeBatteryBinding';
+import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 /*
@@ -89,6 +89,6 @@ const FRONIUS_BINDING: HomeBatteryActionBinding = {
 
 export const froniusGen24Adapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => isDeviceOfAppDriver(device, FRONIUS_APP_ID, BATTERY_DRIVER_ID),
+  matches: deviceOfAppDriver(FRONIUS_APP_ID, BATTERY_DRIVER_ID),
   homeBatteryBinding: () => FRONIUS_BINDING,
 };

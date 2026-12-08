@@ -3,7 +3,7 @@ import type {
   DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryActionsResolution,
 } from '../deviceAdapter';
 import type { DeviceActionStep } from '../flowActionCards';
-import { isDeviceOfAppDriver } from '../homeBatteryBinding';
+import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 /*
@@ -102,6 +102,6 @@ const LUNA2000_BINDING: HomeBatteryActionBinding = {
 
 export const huaweiLuna2000Adapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => isDeviceOfAppDriver(device, HUAWEI_APP_ID, LUNA2000_MODBUS_DRIVER_ID),
+  matches: deviceOfAppDriver(HUAWEI_APP_ID, LUNA2000_MODBUS_DRIVER_ID),
   homeBatteryBinding: () => LUNA2000_BINDING,
 };

@@ -1,5 +1,5 @@
 import type { DeviceAdapter, HomeBatteryBinding } from '../deviceAdapter';
-import { isDeviceOfApp, STANDARD_HOME_BATTERY_BINDING } from '../homeBatteryBinding';
+import { deviceOfApp, STANDARD_HOME_BATTERY_BINDING } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { readFirmwareVersion } from '../firmwareVersion';
 
@@ -34,7 +34,7 @@ const readZinvoltFirmware = (value: unknown): string | undefined => {
 
 export const zinvoltAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => isDeviceOfApp(device, ZINVOLT_APP_ID),
+  matches: deviceOfApp(ZINVOLT_APP_ID),
   homeBatteryBinding: () => ZINVOLT_BINDING,
   firmwareVersions: (device): Readonly<Record<string, string>> => {
     const inverter = readZinvoltFirmware(device.settings.firmware_inverter);

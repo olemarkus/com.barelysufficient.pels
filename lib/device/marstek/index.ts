@@ -1,8 +1,7 @@
-import type { HomeyDeviceLike } from '../../utils/types';
 import type {
   DeviceAdapter, DeviceReadRules, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryWatchOnlyBinding,
 } from '../deviceAdapter';
-import { isDeviceOfAppDriver } from '../homeBatteryBinding';
+import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { toCapabilityTimestampMs } from '../managerControl';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { projectGridSideBatteryPower, routeGridSideBatteryPowerReport } from './gridSidePower';
@@ -69,7 +68,10 @@ const MARSTEK_LOCAL_DRIVER_ID = 'marstek-venus';
  * cards. The app controls the same battery through the local driver.
  */
 const MARSTEK_WATCH_ONLY_DRIVER_IDS = ['marstek-venus-ble', 'marstek-venus-cloud'] as const;
-const MARSTEK_DRIVER_IDS = [MARSTEK_LOCAL_DRIVER_ID, ...MARSTEK_WATCH_ONLY_DRIVER_IDS] as const;
+const isLocalDriver = deviceOfAppDriver(MARSTEK_CONNECTOR_APP_ID, MARSTEK_LOCAL_DRIVER_ID);
+const watchOnlyDrivers = MARSTEK_WATCH_ONLY_DRIVER_IDS.map((driverId) => (
+  deviceOfAppDriver(MARSTEK_CONNECTOR_APP_ID, driverId)
+));
 
 /** How long a charge or discharge command lasts, s (a multiple of the card's 60 s step). */
 export const MARSTEK_PASSIVE_SECONDS = 900;
@@ -138,15 +140,15 @@ const MARSTEK_WATCH_ONLY_BINDING: HomeBatteryWatchOnlyBinding = {
   kind: 'watch_only', reason: 'controlled_through_local_device',
 };
 
-const isLocalDriver = (device: HomeyDeviceLike): boolean => (
-  isDeviceOfAppDriver(device, MARSTEK_CONNECTOR_APP_ID, MARSTEK_LOCAL_DRIVER_ID)
-);
-
 export const marstekConnectorAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => MARSTEK_DRIVER_IDS.some((driverId) => (
-    isDeviceOfAppDriver(device, MARSTEK_CONNECTOR_APP_ID, driverId)
-  )),
+  matches: (device) => {
+    if (isLocalDriver(device)) return true;
+    for (const matches of watchOnlyDrivers) {
+      if (matches(device)) return true;
+    }
+    return false;
+  },
   readRules: (device): DeviceReadRules => isLocalDriver(device) ? { [BATTERY_MODE]: 'string' } : {},
   projectRead: (device) => [isLocalDriver(device) ? projectGridSideBatteryPower(device) : device],
   routeReport: (device, capabilityId, value) => (

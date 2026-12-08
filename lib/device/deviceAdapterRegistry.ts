@@ -75,7 +75,10 @@ const adapters: readonly DeviceAdapter[] = [
 ];
 
 export function getDeviceAdapter(device: HomeyDeviceLike): DeviceAdapter {
-  return adapters.find((adapter) => adapter.matches(device)) ?? plainDeviceAdapter;
+  for (const adapter of adapters) {
+    if (adapter.matches(device)) return adapter;
+  }
+  return plainDeviceAdapter;
 }
 
 /** Settings-only integrations have priority here and do not participate in device control. */

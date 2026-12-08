@@ -1,5 +1,5 @@
 import type { DeviceAdapter, HomeBatteryBinding } from '../deviceAdapter';
-import { isDeviceOfApp, STANDARD_HOME_BATTERY_BINDING } from '../homeBatteryBinding';
+import { deviceOfApp, STANDARD_HOME_BATTERY_BINDING } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 /*
@@ -24,6 +24,6 @@ const ANKER_SOLIX_BINDING: HomeBatteryBinding = { ...STANDARD_HOME_BATTERY_BINDI
 
 export const ankerSolixAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: (device) => isDeviceOfApp(device, ANKER_SOLIX_APP_ID),
+  matches: deviceOfApp(ANKER_SOLIX_APP_ID),
   homeBatteryBinding: () => ANKER_SOLIX_BINDING,
 };
