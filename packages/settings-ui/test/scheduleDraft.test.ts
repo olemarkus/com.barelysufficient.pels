@@ -87,9 +87,22 @@ describe('Schedule composition', () => {
     expect(draft.departureMode).toBe('ordinary');
     const built = buildScheduleFromDraft({ ...draft, departureMode }, [EV], MODES, []);
     if (!built.ok || built.schedule.action.type !== 'task') throw new Error('Expected a task schedule');
-    if (departureMode === 'ordinary') expect(built.schedule.action.task).not.toHaveProperty('departureMode');
-    else expect(built.schedule.action.task.departureMode).toBe(departureMode);
+    expect(built.schedule.action.task.departureMode).toBe(departureMode);
     expect(editScheduleDraft(built.schedule, '2026-11-02').departureMode).toBe(departureMode);
+  });
+
+  it('keeps a schedule saved without a charging preference without one, so the task keeps its own', () => {
+    const draft = createScheduleDraft(EV, 'Home', '2026-11-02', []);
+    const built = buildScheduleFromDraft(draft, [EV], MODES, []);
+    if (!built.ok || built.schedule.action.type !== 'task') throw new Error('Expected a task schedule');
+    const task = Object.fromEntries(Object.entries(built.schedule.action.task)
+      .filter(([key]) => key !== 'departureMode')) as typeof built.schedule.action.task;
+    const legacy = { ...built.schedule, action: { type: 'task' as const, task } };
+    const edited = editScheduleDraft(legacy, '2026-11-02');
+    expect(edited.departureMode).toBeNull();
+    const resaved = buildScheduleFromDraft(edited, [EV], MODES, []);
+    if (!resaved.ok || resaved.schedule.action.type !== 'task') throw new Error('Expected a task schedule');
+    expect(resaved.schedule.action.task).not.toHaveProperty('departureMode');
   });
 
   it.each([HEATER, ENERGY])('omits departure preferences from $kind tasks', (device) => {

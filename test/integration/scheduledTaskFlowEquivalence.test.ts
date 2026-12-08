@@ -235,8 +235,9 @@ describe('scheduled task and Flow command equivalence', () => {
     { choice: 'latest', previous: 'preheat', expected: 'latest' },
     { choice: 'preheat', previous: 'latest', expected: 'preheat' },
     { choice: 'ordinary', previous: 'preheat', expected: undefined },
-    { choice: undefined, previous: 'latest', expected: undefined },
-  ] as const)('applies charging preference $choice instead of $previous on the existing task', async ({
+    // Saved without a preference, as before schedules offered one: keep the task's own, as a Flow card does.
+    { choice: undefined, previous: 'latest', expected: 'latest' },
+  ] as const)('applies charging preference $choice over $previous on the existing task', async ({
     choice, previous, expected,
   }) => {
     const scheduled = fixture('ev_soc', {
@@ -252,7 +253,7 @@ describe('scheduled task and Flow command equivalence', () => {
     const saved = scheduled.service.lookup(schedule.id);
     expect(saved.action.type).toBe('task');
     if (saved.action.type !== 'task') throw new Error('Expected a task schedule');
-    expect(saved.action.task.departureMode).toBe(expected);
+    expect(saved.action.task.departureMode).toBe(choice);
 
     scheduled.service.start();
     vi.setSystemTime(OCCURRENCE_MS + 10_000);

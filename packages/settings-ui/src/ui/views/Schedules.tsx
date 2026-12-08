@@ -94,8 +94,8 @@ const actionSummary = (entry: ScheduleEntry, snapshot: SchedulesViewSnapshot): s
   }
   const { task } = schedule.action;
   const unit = scheduleTaskUnit(task.kind);
-  const departureLabel = task.kind === 'ev_soc'
-    ? EV_DEPARTURE_MODE_OPTIONS.find(([mode]) => mode === (task.departureMode ?? 'ordinary'))?.[1]
+  const departureLabel = task.kind === 'ev_soc' && task.departureMode !== undefined
+    ? EV_DEPARTURE_MODE_OPTIONS.find(([mode]) => mode === task.departureMode)?.[1]
     : undefined;
   return `${name} · ${task.target} ${unit} · Ready by ${task.readyByLocalTime}${departureLabel ? ` · ${departureLabel}` : ''}`;
 };

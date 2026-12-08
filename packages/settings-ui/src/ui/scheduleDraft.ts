@@ -46,7 +46,8 @@ export type ScheduleDraft = {
   taskKind: SmartTaskCandidateDevice['kind'] | null;
   target: string;
   readyBy: string;
-  departureMode: EvDepartureMode;
+  /** Null for a schedule saved without a preference: it keeps the Smart task's own. */
+  departureMode: EvDepartureMode | null;
   permissions: SmartTaskEditPermissions;
   /** The override's temperature and the time it ends (`HH:MM`). */
   overrideTarget: string;
@@ -188,7 +189,7 @@ const actionDraftFields = (schedule: Schedule): ActionDraftFields => {
   return {
     ...NO_ACTION_FIELDS, deviceId: task.deviceId, target: String(task.target), taskKind: task.kind,
     readyBy: task.readyByLocalTime,
-    departureMode: task.kind === 'ev_soc' ? task.departureMode ?? 'ordinary' : 'ordinary',
+    departureMode: task.kind === 'ev_soc' ? task.departureMode ?? null : 'ordinary',
     permissions: {
       exemptFromBudget: task.exemptFromBudget === true,
       limitLowerPriorityDevices: task.limitLowerPriorityDevices === true,
@@ -236,7 +237,7 @@ const taskActionFromDraft = (
       task: {
         deviceId: device.deviceId, kind: goal.kind, target, readyByLocalTime: draft.readyBy,
         ...draft.permissions,
-        ...(goal.kind === 'ev_soc' && draft.departureMode !== 'ordinary' ? { departureMode: draft.departureMode } : {}),
+        ...(goal.kind === 'ev_soc' && draft.departureMode !== null ? { departureMode: draft.departureMode } : {}),
       },
     },
   };
