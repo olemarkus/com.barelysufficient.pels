@@ -1,23 +1,13 @@
 import { isIP } from 'node:net';
 import { isTariffCompanyOrgNo } from '../../packages/shared-domain/src/settings/capacityTariff';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
-import type { PeakHoursTariffClock } from './peakHoursTariffCalendar';
 
 export const PEAK_HOURS_DIRECTORY_URL = 'https://eltariff.se/tariffcatalogue/all';
 const MAX_DIRECTORY_ENTRIES = 2_000;
-// Metadata exception, not an allowlist: this operator's published rules use
-// UTC+1 all year, identified by its stable directory identity.
-const GOTEBORG_STANDARD_TIME_ORG_NO = '556379-2729';
-
-export const peakHoursCompanyClock = (companyOrgNo: string): PeakHoursTariffClock => (
-  companyOrgNo === GOTEBORG_STANDARD_TIME_ORG_NO ? 'standard' : 'local'
-);
-
 export type PeakHoursCompany = {
   companyOrgNo: string;
   companyName: string;
   catalogueUrl: string;
-  clock: PeakHoursTariffClock;
 };
 
 function catalogueUrl(raw: unknown): string | undefined {
@@ -44,9 +34,6 @@ function parseCompany(entry: unknown): PeakHoursCompany | undefined {
   const companyName = entry.companyName.trim();
   return {
     companyOrgNo: entry.companyOrgNo, companyName, catalogueUrl: endpoint,
-    // Göteborg explicitly settles these windows in standard time year round;
-    // the API's stated Europe/Stockholm clock otherwise applies.
-    clock: peakHoursCompanyClock(entry.companyOrgNo),
   };
 }
 
