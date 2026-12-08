@@ -985,5 +985,8 @@
   },
   "3.56.0": {
     "en": "PELS now supports Swedish electricity prices: choose Sweden as the price source, your price area and your grid company's tariff, and PELS combines the spot price with the published grid charges and energy tax. With a tariff that has peak hours, you can set a lower peak demand target for those hours, and setup, Limits & safety and Overview show the target that applies now and the next change.\n\nThe setup goal is now called \"Limit power peaks\" and fits both hourly and 15-minute tariffs. A device whose on/off state is reported through a Flow card now updates as soon as the Flow reports it."
+  },
+  "3.57.0": {
+    "en": "\"Avoid charging breaks\" on an EV charger now works with hourly as well as 15-minute prices. PELS joins a Smart task's charging runs when each avoided break costs at most the amount you set, or the price of 1 kWh when left on Automatic. Power limits still apply.\n\nMode preparation no longer stops for the whole home when a Smart task plan is still saved for a charger PELS no longer controls. A Victron charger in Scheduled mode now shows that it needs to be set to Manual in the Victron app."
   }
 }
