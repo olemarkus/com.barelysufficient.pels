@@ -6,7 +6,7 @@ import {
   peakHoursTargetKw,
   resolveCapacityTariffSelection,
 } from '../../../shared-domain/src/settings/capacityTariff.ts';
-import { formatTariffCoverage, formatTariffNextTransition } from './capacityTariffCopy.ts';
+import { formatTariffCoverage, formatTariffNextTransition, resolveCapacityTariffNotice } from './capacityTariffCopy.ts';
 import {
   type MdButtonElement,
   type MdFilledSelectElement,
@@ -23,6 +23,7 @@ import { formatHardCapKw } from './monthPeakHoldCopy.ts';
 import { readSetupMarket, onSetupPathChange } from './setupPathFacts.ts';
 import { getHomeScope, isHomeScopeHealthy, subscribeToHomeScope } from './homeScope.ts';
 import { state } from './state.ts';
+import { TARIFF_DRAFT_ERROR } from './setupJourneyState.ts';
 import { CapacityTariffDiscovery } from './capacityTariffDiscovery.ts';
 import { paintTariffOptions, readTariffSelectValue } from './capacityTariffSelects.ts';
 
@@ -42,6 +43,8 @@ const saveRow = document.getElementById('settings-capacity-tariff-save-row');
 const readout = document.getElementById('settings-capacity-tariff-status');
 const hint = document.getElementById('settings-capacity-tariff-hint');
 const companyHint = document.getElementById('settings-capacity-tariff-company-hint');
+const retryDirectory = document.querySelector<MdButtonElement>('#settings-capacity-tariff-company-retry');
+const retryCompany = document.querySelector<MdButtonElement>('#settings-capacity-tariff-name-retry');
 const nameHint = document.getElementById('settings-capacity-tariff-name-hint');
 const statusLabel = document.getElementById('settings-capacity-tariff-status-label');
 const current = document.getElementById('settings-capacity-tariff-current');
@@ -66,6 +69,7 @@ let lastMarketIsSwedish: boolean | undefined;
 let discovering = false;
 const discovery = new CapacityTariffDiscovery(() => repaintDraft());
 export const CAPACITY_TARIFF_STATUS_CHANGED = 'pels-capacity-tariff-status-changed';
+export const CAPACITY_TARIFF_DRAFT_CHANGED = 'pels-capacity-tariff-draft-changed';
 
 const selectionFromStatus = (status: CapacityTariffStatus): CapacityTariffSelection => (
   status.kind === 'peakHours' ? status.selection : status
@@ -117,23 +121,26 @@ const readSelectionForSave = (): CapacityTariffSelection | null => {
 
 const paintHint = (element: HTMLElement | null, message: string): void => {
   if (!element) return;
-  element.replaceChildren(message);
+  if (element.textContent !== message) element.replaceChildren(message);
   element.toggleAttribute('hidden', message === '');
 };
 
 const directoryMessage = (): string => {
   const { state: readState, value } = discovery.directory;
-  if (readState === 'loading') return 'Loading grid companies…';
-  if (readState !== 'ready') return 'Grid company list unavailable. Reopen Limits & safety to try again.';
-  if (value.companies.length === 0) return 'No supported grid companies are listed.';
+  if (readState === 'loading') return 'Loading grid companies… You can wait or turn off Lower target in peak hours.';
+  if (readState !== 'ready') return 'Grid company list unavailable.';
+  if (value.companies.length === 0) return 'No grid companies are listed. Turn off Lower target in peak hours.';
   return '';
 };
 
 const companyMessage = (): string => {
   const read = discovery.company?.organization === draft.companyOrgNo ? discovery.company.read : null;
-  if (read?.state === 'loading') return 'Loading tariffs…';
-  if (read?.state !== 'ready') return 'Tariff list unavailable. Reopen Limits & safety to try again.';
-  if (read.value.tariffs.length === 0) return 'No supported peak-hours tariffs are listed for this company.';
+  if (read?.state === 'loading') return 'Loading tariffs… You can wait or turn off Lower target in peak hours.';
+  if (read?.state !== 'ready') return 'Tariff list unavailable.';
+  if (read.value.tariffs.length === 0) {
+    return 'No tariff with peak hours is available for this grid company. '
+      + 'Choose another grid company or turn off Lower target in peak hours.';
+  }
   return '';
 };
 
@@ -142,7 +149,13 @@ const paintCompanyOptions = (): void => {
   paintTariffOptions(company, entries.map((entry) => ({ value: entry.companyOrgNo, label: entry.companyName })),
     { value: draft.companyOrgNo, label: `Selected grid company (${draft.companyOrgNo})` },
     'Choose a grid company', repaintDraft);
-  if (company) company.disabled = saving || !discovering || discovery.directory.state !== 'ready';
+  if (company) {
+    company.disabled = saving || !discovering || discovery.directory.state !== 'ready' || entries.length === 0;
+  }
+  if (retryDirectory) {
+    retryDirectory.hidden = !discovering || discovery.directory.state !== 'unavailable';
+    retryDirectory.disabled = saving;
+  }
   paintHint(companyHint, directoryMessage());
 };
 
@@ -151,7 +164,11 @@ const paintNameOptions = (): void => {
   const entries = read?.value?.tariffs ?? [];
   paintTariffOptions(tariffName, entries.map((entry) => ({ value: entry.tariffName, label: entry.tariffName })),
     { value: draft.tariffName, label: draft.tariffName }, 'Choose a tariff', repaintDraft);
-  if (tariffName) tariffName.disabled = saving || !discovering || read?.state !== 'ready';
+  if (tariffName) tariffName.disabled = saving || !discovering || read?.state !== 'ready' || entries.length === 0;
+  if (retryCompany) {
+    retryCompany.hidden = !discovering || read?.state !== 'unavailable';
+    retryCompany.disabled = saving;
+  }
   paintHint(nameHint, companyMessage());
 };
 
@@ -161,9 +178,47 @@ const tariffDraftDirty = (): boolean => {
     && (selection === null || !selectionsEqual(selection, selectionFromStatus(shownStatus)));
 };
 
-export const hasPendingCapacityTariffDraft = (): boolean => (
-  section?.hidden === false && settingsCapacityEnabledInput?.selected === true && tariffDraftDirty()
-);
+type TariffDraftDisposition = 'none' | 'pending' | 'discardToOrdinary' | 'discardToSaved';
+
+const catalogueBlocksDraft = (): boolean => {
+  const directory = discovery.directory;
+  if (directory.state === 'unavailable') return true;
+  if (directory.state === 'ready' && (directory.value.companies.length === 0
+    || (draft.companyOrgNo && !directory.value.companies.some((entry) => entry.companyOrgNo === draft.companyOrgNo)))) {
+    return true;
+  }
+  const read = discovery.company?.organization === draft.companyOrgNo ? discovery.company.read : null;
+  return read?.state === 'unavailable' || (read?.state === 'ready' && (read.value.tariffs.length === 0
+    || (Boolean(draft.tariffName) && !read.value.tariffs.some((entry) => entry.tariffName === draft.tariffName))));
+};
+
+export const readCapacityTariffDraftDisposition = (): TariffDraftDisposition => {
+  if (section?.hidden !== false || settingsCapacityEnabledInput?.selected !== true
+    || !shownStatus || !tariffDraftDirty()) return 'none';
+  // A saved identity remains editable through catalogue failures. Only a
+  // blocked new or replacement identity may be discarded to continue setup.
+  const sameSavedIdentity = shownStatus.kind === 'peakHours'
+    && shownStatus.selection.companyOrgNo === draft.companyOrgNo
+    && shownStatus.selection.tariffName === draft.tariffName;
+  if (saving || !draft.enabled || sameSavedIdentity || !discovering || !catalogueBlocksDraft()) return 'pending';
+  return shownStatus.kind === 'peakHours' ? 'discardToSaved' : 'discardToOrdinary';
+};
+
+export const hasBlockingTariffDraft = (): boolean => readCapacityTariffDraftDisposition() === 'pending';
+
+export const formatTariffContinueLabel = (usualLabel: string): string => {
+  const disposition = readCapacityTariffDraftDisposition();
+  if (disposition === 'discardToOrdinary') return 'Continue with ordinary target';
+  return disposition === 'discardToSaved' ? 'Continue with saved tariff' : usualLabel;
+};
+
+let lastDisposition: TariffDraftDisposition = 'none';
+const notifyDraftChange = (): void => {
+  const disposition = readCapacityTariffDraftDisposition();
+  if (disposition === lastDisposition) return;
+  lastDisposition = disposition;
+  queueMicrotask(() => { document.dispatchEvent(new Event(CAPACITY_TARIFF_DRAFT_CHANGED)); });
+};
 
 const paintTargetLabel = (): void => {
   const splitTargets = section?.hidden === false && (draft.enabled || shownStatus?.kind === 'peakHours');
@@ -190,6 +245,7 @@ function repaintDraft(): void {
   if (save) save.disabled = saving || readSelectionForSave() === null;
   paintCompanyOptions();
   paintNameOptions();
+  notifyDraftChange();
 }
 
 const resetDraft = (selection: CapacityTariffSelection): void => {
@@ -200,6 +256,19 @@ const resetDraft = (selection: CapacityTariffSelection): void => {
     }
     : blankDraft();
   if (target) target.value = draft.peakLimitText;
+};
+
+/** Leave a blocked unsaved selection without changing the tariff in use. */
+export const prepareTariffDraftForContinue = (): void => {
+  const disposition = readCapacityTariffDraftDisposition();
+  if (disposition === 'pending') throw new Error(TARIFF_DRAFT_ERROR);
+  if (!shownStatus || disposition === 'none') return;
+  const previousCompany = draft.companyOrgNo;
+  resetDraft(selectionFromStatus(shownStatus));
+  if (discovering && draft.enabled && previousCompany !== draft.companyOrgNo) {
+    void discovery.loadCompany(draft.companyOrgNo);
+  }
+  syncChooserContext();
 };
 
 const isSwedishMarket = (market: SettingsUiHubMarketRead): boolean => (
@@ -227,16 +296,15 @@ const syncChooserContext = (): void => {
   repaintDraft();
 };
 
-const paintReadout = (status: CapacityTariffStatus): void => {
+const paintReadout = (status: CapacityTariffStatus, fresh: boolean): void => {
   if (readout) readout.hidden = status.kind === 'none';
   if (status.kind === 'peakHours') {
     const timeZone = getHomeyTimezone();
     if (current) current.textContent = formatHardCapKw(status.currentLimitKw);
     if (next) next.textContent = formatTariffNextTransition(status, Date.now(), timeZone);
-    if (coverage) coverage.textContent = formatTariffCoverage(status, timeZone);
+    paintHint(coverage, status.coverage.kind === 'covered' ? formatTariffCoverage(status, timeZone) : '');
     paintHint(peakHours, status.peakHoursDescription ?? '');
-    paintHint(listing, status.tariffNameListed === false
-      ? 'Your saved tariff is no longer available for selection. Review your tariff selection.' : '');
+    paintHint(listing, resolveCapacityTariffNotice(status, fresh)?.body ?? '');
   }
 };
 
@@ -247,6 +315,7 @@ export const syncCapacityTariffStatus = (
   if (status === undefined) {
     if (statusFresh) notifyStatusChange();
     showReadAvailability(false);
+    if (shownStatus) paintReadout(shownStatus, false);
     return;
   }
   const newSelection = !shownStatus || !selectionsEqual(selectionFromStatus(status), selectionFromStatus(shownStatus));
@@ -258,7 +327,7 @@ export const syncCapacityTariffStatus = (
   if (newSelection) resetDraft(selectionFromStatus(status));
   shownStatus = status;
   showReadAvailability(true);
-  paintReadout(status);
+  paintReadout(status, true);
   if (discovering && previousCompany !== draft.companyOrgNo && draft.enabled) {
     void discovery.loadCompany(draft.companyOrgNo);
   }
@@ -330,6 +399,13 @@ export const initCapacityTariffControls = (refresh: () => Promise<void>): void =
     repaintDraft();
   });
   save?.addEventListener('click', () => { void saveCapacityTariff(refresh); });
+  retryDirectory?.addEventListener('click', () => {
+    if (discovering && !saving && discovery.directory.state === 'unavailable') void discovery.loadDirectory();
+  });
+  retryCompany?.addEventListener('click', () => {
+    if (discovering && !saving && discovery.company?.organization === draft.companyOrgNo
+      && discovery.company.read.state === 'unavailable') void discovery.loadCompany(draft.companyOrgNo);
+  });
   document.addEventListener('pels:tab-shown', syncChooserContext);
   subscribeToHomeScope(syncChooserContext);
   onSetupPathChange(syncChooserContext);

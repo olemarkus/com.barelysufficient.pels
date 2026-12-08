@@ -307,7 +307,8 @@ const CAPACITY_SCALAR_KEYS: ReadonlySet<string> = new Set([
  * the running scalar block exposes the effective Swedish policy only. */
 function resolveSelectedTariff(selection: CapacityTariffSelection, owner: PeakHoursTariffOwner | null) {
   const configured = selection.kind === 'peakHours' ? selection : undefined;
-  owner?.updateSelection(configured);
+  if (configured) owner?.updateSelection(configured);
+  else owner?.clearSelection();
   return owner?.appliesToMarket() ? configured : undefined;
 }
 

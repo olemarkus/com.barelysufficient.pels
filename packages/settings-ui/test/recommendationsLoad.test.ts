@@ -23,6 +23,7 @@ const setSetting = vi.fn();
 const sleep = vi.fn().mockResolvedValue(undefined);
 const logSettingsError = vi.fn().mockResolvedValue(undefined);
 let afterSetupRead: AfterSetupFactsRead;
+let activePeakHoursTarget = false;
 let publishHomeScopeChange = (): void => {
   throw new Error('Recommendations did not subscribe to home-scope changes.');
 };
@@ -59,6 +60,7 @@ vi.mock('../src/ui/logging.ts', async () => {
 
 vi.mock('../src/ui/setupPathFacts.ts', () => ({
   isBelgianHomeOnHourlyPeriod: () => false,
+  hasActivePeakHoursTarget: () => activePeakHoursTarget,
   notifySetupPathChange: () => undefined,
   onSetupPathChange: () => undefined,
   readSetupMarket: () => ({ state: 'unavailable' }),
@@ -156,6 +158,7 @@ const SELECTED_CAR = [{ id: 'car-1', name: 'Polestar 3' }];
 beforeEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
+  activePeakHoursTarget = false;
   installSurfaces();
   sleep.mockResolvedValue(undefined);
   acknowledgeApi.mockReset();
@@ -188,6 +191,50 @@ beforeEach(() => {
 });
 
 describe('recommendation loading', () => {
+  it('counts a saved unusable tariff as a global recommendation and clears it after recovery', async () => {
+    const recommendations = await loadSubject([]);
+    const { syncCapacityTariffStatus } = await import('../src/ui/capacityTariffControls.ts');
+    activePeakHoursTarget = true;
+    afterSetupRead = { state: 'unavailable' };
+    const openPanel = vi.fn();
+    const listeners = vi.spyOn(document, 'addEventListener');
+    try {
+      recommendations.initRecommendationSurfaces({ openPanel, openDevice: vi.fn(), useQuarterHour: vi.fn() });
+      getSetting.mockResolvedValue({});
+      await recommendations.loadRecommendationDismissals();
+      const coverage = {
+        kind: 'peakHours' as const,
+        selection: { kind: 'peakHours' as const, companyOrgNo: '123456-7890', tariffName: 'Synthetic tariff', peakLimitKw: 3 },
+        currentLimitKw: 3,
+        nextTransition: null,
+        coverage: { kind: 'uncovered' as const },
+        peakHoursDescription: null,
+        tariffNameListed: false,
+      };
+      syncCapacityTariffStatus(coverage);
+      const banner = document.getElementById('setup-recommendations-banner-root');
+      const list = document.getElementById('setup-recommendations-root');
+      await vi.waitFor(() => expect(banner?.textContent).toContain('1 recommendation'));
+      expect(list?.textContent).toContain('PELS uses the lower target of 3 kW');
+      expect(document.getElementById('settings-nav-chip-recommendations')?.textContent).toBe('1');
+      const action = [...(list?.querySelectorAll('md-filled-tonal-button') ?? [])]
+        .find((button) => button.textContent?.includes('Review tariff'));
+      expect(action).toBeDefined();
+      (action as HTMLElement).click();
+      expect(openPanel).toHaveBeenCalledWith('limits');
+      syncCapacityTariffStatus({
+        ...coverage, coverage: { kind: 'covered', endsAtMs: Date.now() + 3_600_000 }, tariffNameListed: true,
+      });
+      await vi.waitFor(() => expect(banner?.textContent).toBe(''));
+      expect(list?.textContent).not.toContain('Peak-hours calendar unavailable');
+    } finally {
+      for (const [type, listener, options] of listeners.mock.calls) {
+        document.removeEventListener(type, listener, options);
+      }
+      listeners.mockRestore();
+    }
+  });
+
   it('shares persisted conflict acknowledgements with Overview and keeps a failed write visible', async () => {
     const heater = device({
       controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs: 1000, lastAtMs: 61_000 },

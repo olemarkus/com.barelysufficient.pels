@@ -22,6 +22,7 @@ import {
   CAPACITY_PERIOD_MINUTES,
   CAPACITY_FOLLOW_MONTH_PEAK,
   CAPACITY_TARIFF,
+  CAPACITY_TARIFF_CATALOGUE_CACHE,
   MAIN_HOME_ID,
 } from '../../lib/utils/settingsKeys';
 import { MockSettings } from '../mocks/homey';
@@ -54,15 +55,22 @@ describe('createCapacitySettingsStore', () => {
     expect(store.tariffSchedule(scalars)?.at(Date.parse('2027-01-01T01:00:00+01:00'))).toBe(3);
     expect(settings.get(CAPACITY_PERIOD_MINUTES)).toBe(15);
     expect(settings.get(CAPACITY_FOLLOW_MONTH_PEAK)).toBe(true);
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName });
     settings.set(CAPACITY_TARIFF, { kind: 'none' });
+    const unset = vi.spyOn(settings, 'unset');
     expect(resolvedValue(store.read())).toMatchObject({ limitKw: 9, periodMinutes: 15, followMonthPeak: true });
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
     expect(resolvedValue(store.read()).capacityTariff).toBeUndefined();
+    expect(unset).toHaveBeenCalledExactlyOnceWith(CAPACITY_TARIFF_CATALOGUE_CACHE);
   });
 
   it('keeps an accepted tariff when a listed selection is temporarily unreadable', () => {
     const settings = new MockSettings();
     const selection = { kind: 'peakHours', companyOrgNo: '556379-2729', tariffName: 'Synthetic tariff', peakLimitKw: 3 };
     settings.set(CAPACITY_TARIFF, selection);
+    const cache = { companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName, kind: 'directory_removed' };
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, cache);
+    const unset = vi.spyOn(settings, 'unset');
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
     store.read();
     settings.set(CAPACITY_TARIFF, null);
@@ -70,8 +78,21 @@ describe('createCapacitySettingsStore', () => {
       state: 'retained', value: { periodMinutes: 60, followMonthPeak: false, capacityTariff: selection },
     });
     expect(createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback).read()).toEqual({ state: 'unavailable' });
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toEqual(cache);
+    expect(unset).not.toHaveBeenCalled();
   });
 
+
+  it('removes an orphaned tariff cache once when the selection key is absent at boot', () => {
+    const settings = new MockSettings();
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { kind: 'directory_removed' });
+    const unset = vi.spyOn(settings, 'unset');
+    const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
+    expect(resolvedValue(store.read()).capacityTariff).toBeUndefined();
+    expect(resolvedValue(store.read()).capacityTariff).toBeUndefined();
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
+    expect(unset).toHaveBeenCalledExactlyOnceWith(CAPACITY_TARIFF_CATALOGUE_CACHE);
+  });
 
   it('uses saved complete selection while market is unknown, then restores ordinary policies on confirmed non-SE', async () => {
     vi.useFakeTimers();

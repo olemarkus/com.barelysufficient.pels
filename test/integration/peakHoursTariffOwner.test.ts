@@ -171,12 +171,13 @@ describe('Swedish peak-hours tariff owner', () => {
     expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
     owner.stop();
 
-    const restart = ownerFor(settings, async () => { throw new Error('offline'); }).owner;
+    const { owner: restart, fetchJson } = ownerFor(settings, async () => { throw new Error('offline'); });
     const next = configure(restart);
     expect(restart.schedule(SCALARS)?.at(overnight)).toBe(9);
     const fingerprint = restart.schedule(SCALARS)?.fingerprint;
     next.start();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(sixHours);
+    expect(fetchJson).toHaveBeenCalledWith(URL);
     expect(restart.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
     expect(next.changed).not.toHaveBeenCalled();
     expect(restart.schedule(SCALARS)?.at(Date.parse('2027-01-01T01:00:00+01:00'))).toBe(3);
@@ -189,6 +190,125 @@ describe('Swedish peak-hours tariff owner', () => {
     configure(other, different);
     expect(other.schedule(different)?.at(overnight)).toBe(3);
     expect(other.status(different, now)).toMatchObject({ tariffNameListed: null });
+  });
+
+  it('refreshes a restored projection at the remaining six-hour age, measured from successful fetch', async () => {
+    const settings = new MockSettings();
+    let release: (raw: unknown) => void = () => undefined;
+    const pending = new Promise<unknown>((resolve) => { release = resolve; });
+    const { owner } = ownerFor(settings, () => pending);
+    configure(owner).start();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    release(goteborgTariffFixture());
+    await vi.advanceTimersByTimeAsync(0);
+    const fetchedAtMs = Date.now();
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({ fetchedAtMs });
+    owner.stop();
+
+    const hour = 3_600_000;
+    await vi.advanceTimersByTimeAsync(hour);
+    const market = vi.fn<() => Promise<SettingsUiHubMarketRead>>().mockResolvedValue(SWEDEN);
+    const { owner: restart, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture(), market);
+    const { changed, start } = configure(restart);
+    const fingerprint = restart.schedule(SCALARS)?.fingerprint;
+    start();
+    await vi.advanceTimersByTimeAsync(sixHours - hour - 1);
+    expect(market).toHaveBeenCalled();
+    expect(fetchJson).not.toHaveBeenCalled();
+    expect(restart.schedule(SCALARS)?.at(overnight)).toBe(9);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({ fetchedAtMs: fetchedAtMs + sixHours });
+    expect(restart.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
+    expect(changed).not.toHaveBeenCalled();
+    restart.stop();
+  });
+
+  it('does not expose a restored selected projection as the full company tariff list', async () => {
+    const settings = new MockSettings();
+    const raw = goteborgTariffFixture();
+    const catalogue = projectPeakHoursTariffCache(raw, ORG, NAME);
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: now });
+    const other = goteborgTariffFixture(2026, 'Another tariff').tariffs[0];
+    const { owner, fetchJson } = ownerFor(settings, async () => ({ ...raw, tariffs: [...raw.tariffs, other] }));
+    configure(owner).start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchJson).not.toHaveBeenCalled();
+    expect(await owner.readOptions(ORG)).toMatchObject({
+      kind: 'company', tariffs: expect.arrayContaining([{ tariffName: NAME }, { tariffName: 'Another tariff' }]),
+    });
+    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    owner.stop();
+  });
+
+  it.each([now - sixHours, now + 1, NaN])('treats stale or invalid cache time %s as a refresh due', async (fetchedAtMs) => {
+    const settings = new MockSettings();
+    const catalogue = projectPeakHoursTariffCache(goteborgTariffFixture(), ORG, NAME);
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs });
+    const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
+    configure(owner).start();
+    expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchJson.mock.calls).toEqual([[PEAK_HOURS_DIRECTORY_URL], [URL]]);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({ fetchedAtMs: now });
+    owner.stop();
+  });
+
+  it('retains the last accepted calendar and timestamp on timeout and malformed body', async () => {
+    const settings = new MockSettings();
+    const fetch = vi.fn().mockResolvedValueOnce(goteborgTariffFixture())
+      .mockRejectedValueOnce(new Error('Timeout')).mockResolvedValue({ tariffs: 'bad body' });
+    const { owner } = ownerFor(settings, fetch);
+    const { changed, start } = configure(owner);
+    start();
+    await vi.advanceTimersByTimeAsync(0);
+    const accepted = settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE);
+    const fingerprint = owner.schedule(SCALARS)?.fingerprint;
+    await vi.advanceTimersByTimeAsync(sixHours);
+    await vi.advanceTimersByTimeAsync(retry);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toEqual(accepted);
+    expect(owner.schedule(SCALARS)?.fingerprint).toBe(fingerprint);
+    expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
+    expect(changed).toHaveBeenCalledTimes(1);
+    owner.stop();
+  });
+
+  it('clears an orphan only after an accepted none selection, retrying a failed unset', () => {
+    const settings = new MockSettings();
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, saved());
+    const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('unavailable'); });
+    const { capacityTariff: _selection, ...ordinary } = SCALARS;
+    const { owner } = ownerFor(settings, async () => goteborgTariffFixture());
+    owner.start(new TimerRegistry(), () => ordinary, vi.fn());
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
+    owner.clearSelection();
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
+    owner.clearSelection();
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
+    owner.clearSelection();
+    expect(unset).toHaveBeenCalledTimes(2);
+    owner.stop();
+  });
+
+  it('does not repopulate the cache when a selection is removed during refresh', async () => {
+    const settings = new MockSettings();
+    let release: (raw: unknown) => void = () => undefined;
+    const pending = new Promise<unknown>((resolve) => { release = resolve; });
+    const fetch = vi.fn().mockResolvedValueOnce(goteborgTariffFixture()).mockReturnValue(pending);
+    const { owner } = ownerFor(settings, fetch);
+    configure(owner).start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(sixHours);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    owner.clearSelection();
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
+    release(goteborgTariffFixture());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toBeNull();
+    owner.stop();
   });
 
   it.each(['standard', 'local', null])('restores a legacy cache with clock %s using Stockholm time', async (clock) => {
@@ -259,7 +379,7 @@ describe('Swedish peak-hours tariff owner', () => {
     owner.stop();
   });
 
-  it('does not invalidate or persist selected data on unrelated tariffs, identical refreshes or failures', async () => {
+  it('extends freshness on unchanged successful reads without invalidating the schedule', async () => {
     const settings = new MockSettings();
     const cacheEvents = vi.fn();
     settings.on('set', cacheEvents);
@@ -274,14 +394,17 @@ describe('Swedish peak-hours tariff owner', () => {
     await vi.advanceTimersByTimeAsync(0);
     const firstFingerprint = owner.schedule(SCALARS)?.fingerprint;
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({
-      companyOrgNo: ORG, tariffName: NAME, catalogue: { tariffs: [{ name: NAME }] },
+      companyOrgNo: ORG, tariffName: NAME, fetchedAtMs: now, catalogue: { tariffs: [{ name: NAME }] },
     });
     await vi.advanceTimersByTimeAsync(sixHours);
     expect(owner.schedule(SCALARS)?.fingerprint).toBe(firstFingerprint);
+    const accepted = settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE);
+    expect(accepted).toMatchObject({ fetchedAtMs: now + sixHours });
     await vi.advanceTimersByTimeAsync(sixHours);
     expect(owner.schedule(SCALARS)?.fingerprint).toBe(firstFingerprint);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toEqual(accepted);
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(cacheEvents.mock.calls).toEqual([[CAPACITY_TARIFF_CATALOGUE_CACHE]]);
+    expect(cacheEvents.mock.calls).toEqual([[CAPACITY_TARIFF_CATALOGUE_CACHE], [CAPACITY_TARIFF_CATALOGUE_CACHE]]);
     await vi.advanceTimersByTimeAsync(retry);
     expect(fetch).toHaveBeenCalledTimes(4);
     owner.stop();
@@ -321,8 +444,12 @@ describe('Swedish peak-hours tariff owner', () => {
     await vi.advanceTimersByTimeAsync(retry);
     expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).not.toBeNull();
     expect(set).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(sixHours);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({ fetchedAtMs: now });
+    await vi.advanceTimersByTimeAsync(sixHours - retry - 1);
     expect(set).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toMatchObject({ fetchedAtMs: now + sixHours });
+    expect(set).toHaveBeenCalledTimes(3);
     expect(changed).toHaveBeenCalledTimes(1);
     owner.stop();
   });
@@ -376,6 +503,23 @@ describe('Swedish peak-hours tariff owner', () => {
       kind: 'peakHours', selection: SCALARS.capacityTariff, tariffNameListed: true,
       coverage: { kind: 'covered', endsAtMs: Date.parse('2028-01-01T00:00:00+01:00') },
     });
+    owner.stop();
+  });
+
+  it('does not mistake an ambiguous directory mapping for selected company removal', async () => {
+    const settings = new MockSettings();
+    const conflicted = [...DIRECTORY, { ...DIRECTORY[0], apiUrl: 'https://ambiguous.example' }, {
+      companyOrgNo: '123456-7890', companyName: 'Second company', apiUrl: 'https://second.example',
+    }];
+    const directory = vi.fn().mockResolvedValueOnce(DIRECTORY).mockResolvedValue(conflicted);
+    const { owner } = ownerFor(settings, async () => goteborgTariffFixture(), undefined, directory);
+    configure(owner).start();
+    await vi.advanceTimersByTimeAsync(0);
+    const accepted = settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE);
+    await vi.advanceTimersByTimeAsync(sixHours);
+    expect(await owner.readOptions(ORG)).toEqual({ kind: 'unavailable', reason: 'company' });
+    expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
+    expect(settings.get(CAPACITY_TARIFF_CATALOGUE_CACHE)).toEqual(accepted);
     owner.stop();
   });
 

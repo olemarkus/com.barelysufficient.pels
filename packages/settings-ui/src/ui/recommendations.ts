@@ -34,6 +34,8 @@ import {
   type AfterSetupFactsRead,
 } from './afterSetupFacts.ts';
 import { resolveAfterSetupRecommendations } from './afterSetupRecommendations.ts';
+import { CAPACITY_TARIFF_STATUS_CHANGED } from './capacityTariffControls.ts';
+import { readCapacityTariffRecommendations } from './capacityTariffRecommendation.ts';
 import { loadHubMarket } from './hubMarket.ts';
 import { loadSetupPrices } from './setupPricesLoad.ts';
 import { formatSetupProgress } from './setupPathModel.ts';
@@ -134,11 +136,6 @@ const resolveRecommendationReadiness = (afterSetupRead: AfterSetupFactsRead): Re
   return checks.includes('loading') ? 'checking' : 'resolved';
 };
 
-const getSurfaces = (): { banner: HTMLElement | null; page: HTMLElement | null } => ({
-  banner: document.getElementById('setup-recommendations-banner-root'),
-  page: document.getElementById('setup-recommendations-root'),
-});
-
 const resolveCurrentRecommendations = (
   afterSetupRead: AfterSetupFactsRead,
   dismissals: RecommendationDismissals,
@@ -165,6 +162,7 @@ const resolveCurrentRecommendations = (
   const managed = state.latestDevices.filter((device) => state.managedMap[device.id] === true);
   const chargingAdvice = currentChargingAdvice(managed);
   return [
+    ...readCapacityTariffRecommendations(),
     ...(afterSetupRead.state === 'resolved'
       ? resolveAfterSetupRecommendations(afterSetupRead.facts, dismissals)
       : []),
@@ -320,7 +318,8 @@ const writeDismissal = async (recommendation: SetupRecommendation, dismissed: bo
 };
 
 export const refreshRecommendationSurfaces = (): void => {
-  const { banner, page } = getSurfaces();
+  const banner = document.getElementById('setup-recommendations-banner-root');
+  const page = document.getElementById('setup-recommendations-root');
   const afterSetupRead = readAfterSetupFacts();
   const hasDismissals = hasLoadedDismissals(dismissalRead);
   const coreLoaded = hasDismissals && state.devicesLoaded;
@@ -550,6 +549,7 @@ export const initRecommendationSurfaces = (
   });
   document.addEventListener('ev-car-associations-updated', loadEvSocReportersIfNeeded);
   onSetupPathChange(refreshRecommendationSurfaces);
+  document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, refreshRecommendationSurfaces);
   // The device list is one of the path's facts, and it lands without any of the
   // path's publishers being involved. Gated inside: a tick that leaves the path
   // unchanged redraws nothing.

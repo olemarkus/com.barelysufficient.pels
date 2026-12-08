@@ -10,6 +10,7 @@ import {
   isBelgianHourlySetup,
   isSetupStepOpen,
   resolvePriceOnlySetupSteps,
+  resolveSetupCapacityLimit,
   type SetupCapacityLimit,
   type SetupHardCap,
   type SetupPathState,
@@ -211,6 +212,12 @@ export const readSetupLimitsInForce = (): boolean | null => {
   if (isMainPriceOnly()) return false;
   return hardCap.state === 'ready' ? hardCap.value.state !== 'disabled' : null;
 };
+
+/** The accepted active peak-hours policy, independent of grid and fuse limits. */
+export const hasActivePeakHoursTarget = (): boolean => (
+  !isMainPriceOnly() && hardCap.state === 'ready'
+    && resolveSetupCapacityLimit(hardCap.value)?.peakHoursTargetKw !== undefined
+);
 
 /** Respond to prices, or `null` until the price settings have been read. */
 export const readSetupRespondsToPrices = (): boolean | null => (

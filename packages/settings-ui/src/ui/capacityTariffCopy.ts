@@ -39,6 +39,35 @@ export const formatTariffCoverage = (status: PeakHoursTariffStatus, timeZone: st
   return `Calendar available until ${end}. PELS applies the lower target after that unless more dates are published.`;
 };
 
+export type CapacityTariffNotice = { kind: 'uncovered' | 'unlisted'; title: string; body: string };
+
+/** Keep the consequence and remedy identical in Limits and Recommendations. */
+export const resolveCapacityTariffNotice = (
+  status: CapacityTariffStatus | undefined, fresh: boolean,
+): CapacityTariffNotice | null => {
+  if (status?.kind !== 'peakHours') return null;
+  const kw = formatHardCapKw(status.currentLimitKw);
+  const remedy = 'Choose another tariff or turn off Lower target in peak hours.';
+  const target = fresh ? `The effective peak demand target is ${kw} now.`
+    : `The last known effective peak demand target was ${kw}.`;
+  if (status.coverage.kind === 'uncovered') {
+    const reason = status.tariffNameListed === null ? 'PELS could not load a usable calendar for your saved tariff.'
+      : 'Your saved tariff has no usable calendar for this period.';
+    const consequence = fresh ? `PELS uses the lower target of ${kw} until calendar coverage is available.` : target;
+    const action = status.tariffNameListed === null
+      ? 'PELS retries automatically. Review the tariff or turn off Lower target in peak hours.' : remedy;
+    return { kind: 'uncovered', title: 'Peak-hours calendar unavailable', body: `${reason} ${consequence} ${action}` };
+  }
+  if (status.tariffNameListed === false) {
+    return {
+      kind: 'unlisted', title: 'Review your peak-hours tariff',
+      body: `Your saved tariff is no longer available for selection. ${target} `
+        + `PELS uses the lower target when calendar coverage ends. ${remedy}`,
+    };
+  }
+  return null;
+};
+
 export const TARIFF_SAFE_PACE_COPY = {
   label: 'PELS starts this hour with a reduction threshold of',
   note: 'The threshold starts at the effective target minus the safety margin and adjusts as the hour progresses.',
