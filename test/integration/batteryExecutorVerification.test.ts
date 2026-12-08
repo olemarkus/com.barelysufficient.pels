@@ -269,6 +269,35 @@ describe('battery storage lane', () => {
     expect(sentSetpoints(apply)).toEqual([undefined, 0]);
   });
 
+  it('holds an exit over a reading from before Auto or a setpoint at Auto\'s own power for the dwell', async () => {
+    const { lane, enableOwnMode, observeMode, send, read } = buildLane();
+    enableOwnMode();
+    read(0, 0, -1_000);
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    observeMode('auto', 1_000);
+    expect(await send(0, 5_000)).toBe(false);
+    read(0, 0, 6_000);
+    expect(await send(0, 7_000)).toBe(false);
+    expect(await send(0, OWN_MODE_DWELL_MS)).toBe(true);
+  });
+
+  it('keeps the dwell after leaving Auto through a later setpoint the actuator skipped', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode, send, read } = buildLane();
+    enableOwnMode();
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    observeMode('auto', 1_000);
+    read(1_000, 0, 1_000);
+    expect(await send(0, 5_000)).toBe(true);
+    observeMode('passive', 6_000);
+    read(0, 0, CONTROL_COMMAND_CONFIRMATION_MS + 10_000);
+    apply.mockResolvedValueOnce({ requested: false, reason: 'command_unavailable' });
+    expect(await send(-500, CONTROL_COMMAND_CONFIRMATION_MS + 20_000)).toBe(false);
+    at(OWN_MODE_DWELL_MS + 4_999);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    at(OWN_MODE_DWELL_MS + 5_000);
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+  });
+
   it('leaves Auto at once for a fail-closed setpoint', async () => {
     const { lane, at, apply, enableOwnMode, observeMode, read } = buildLane();
     enableOwnMode();
@@ -287,11 +316,13 @@ describe('battery storage lane', () => {
     observeMode('auto', 1_000);
     read(-1_000, 0, 1_000);
 
-    expect(await send(-1_000, 5_000)).toBe(true);
-    tick(0, 5_001);
+    // Auto's own power as a setpoint changes only the mode: it waits for the dwell.
+    expect(await send(-1_000, 5_000)).toBe(false);
+    expect(await send(-1_000, OWN_MODE_DWELL_MS)).toBe(true);
+    tick(0, OWN_MODE_DWELL_MS + 1);
     expect(verdict()).toBe('unverified');
-    observeMode('passive', 6_000);
-    read(-1_000, 0, 6_000);
+    observeMode('passive', OWN_MODE_DWELL_MS + 1_000);
+    read(-1_000, 0, OWN_MODE_DWELL_MS + 1_000);
     expect(verdict()).toBe('responding');
   });
 

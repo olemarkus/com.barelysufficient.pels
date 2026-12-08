@@ -171,8 +171,8 @@ const resolveOwnModeRaiseHold = (
 
 /**
  * Whether a setpoint may replace Auto now. Auto has no setpoint, so the
- * battery's own power stands in for it: a setpoint below it lowers grid
- * import and goes out after the retry delay and spacing, as a lower setpoint
+ * battery's own power, read after the Auto command, stands in for it: a
+ * setpoint clearly below it lowers grid import and goes out after the retry delay and spacing, as a lower setpoint
  * does. One that raises import also waits for the pacing interval, the Auto
  * command's answer and the mode dwell. A price schedule's setpoint, or an exit
  * a peer's grid charge or sale waits for (`servesTrade`), keeps the trade's
@@ -192,7 +192,9 @@ export const resolveOwnModeExitHold = (
       ? heldUntil('spacing', inForce.lastCommandAtMs + pacing.minimumIntervalMs, nowMs) : undefined);
   if (writeHold) return writeHold;
   if (servesTrade || decision.scheduleAuthority !== undefined) return SEND;
-  if (autoPowerW !== undefined && decision.setpointW <= autoPowerW) return SEND;
+  // A setpoint within tolerance of Auto's power changes nothing but the mode: it takes the dwell.
+  if (autoPowerW !== undefined
+    && decision.setpointW <= autoPowerW - storageSetpointToleranceW(autoPowerW, decision.stepW)) return SEND;
   return resolveOwnModeRaiseHold(inForce, pacing, nowMs);
 };
 
