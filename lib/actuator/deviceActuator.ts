@@ -118,6 +118,8 @@ const applyCommand = (transport: ActuatorTransport, command: DeviceCommand): Pro
       });
     case 'storage_power':
       return applyStoragePower(transport, command);
+    case 'storage_own_mode':
+      return transport.requestStorageOwnMode(command).then(() => ({ requested: true, kind: command.kind }));
     case 'storage_release':
       return applyStorageRelease(transport, command);
     default: {

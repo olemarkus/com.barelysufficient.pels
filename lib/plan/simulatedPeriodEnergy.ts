@@ -177,8 +177,18 @@ function resolveStorageReliefKw(storage: StorageRelief, inputs: readonly PlanInp
   let reliefKw = 0;
   for (const battery of storage.batteries) {
     const signedW = signedWById.get(battery.deviceId);
-    if (battery.decision.kind === 'setpoint' && signedW !== undefined) {
-      reliefKw += (signedW - battery.setpointW) / 1000;
+    const { decision } = battery;
+    switch (decision.kind) {
+      case 'setpoint':
+        if (signedW !== undefined) reliefKw += (signedW - decision.setpointW) / 1000;
+        break;
+      // A native balancing mode gives no hypothetical power to book.
+      case 'own_mode':
+      case 'release':
+      case 'none':
+        break;
+      default:
+        decision satisfies never;
     }
   }
   return reliefKw;

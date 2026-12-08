@@ -63,7 +63,7 @@ import type { PhaseFootprint } from '../../../packages/planner-types/src/phaseFo
 import type { MissingStorageInput, ObservedStorageInput } from '../../../packages/planner-types/src/planInputDevice';
 import type { SilentMeterDirective } from '../../../packages/contracts/src/meterOutage';
 import {
-  type StorageDecision, type StoragePlanKind, type StorageReleaseReason, type StorageReleaseIntent,
+  type StorageDecision, type StorageReleaseReason,
 } from '../../planContract/storageDecision';
 import { floorStorageSetpointW } from '../../utils/storageSetpoint';
 import { getLogger } from '../../logging/logger';
@@ -76,7 +76,7 @@ import type {
   StorageSurplusClaimant,
   StorageSurplusOffer,
 } from '../planSurplusAbsorb';
-import type { DevicePlanDevice, PlanInputDevice, StorageHold } from '../planTypes';
+import type { PlanInputDevice } from '../planTypes';
 import { NO_STORAGE_SHED_TERM } from '../shedding/types';
 import {
   STORAGE_RELIEF_SETTLE_WINDOW_MS,
@@ -102,12 +102,13 @@ import {
   deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
 } from './storageContinuous';
 import {
-  expectedStoragePowerW, meterStoragePowerW, paceChargeRaiseW, stampRaises, storagePowerBasisW,
+  expectedStoragePowerW, followsOwnMode, meterStoragePowerW, paceChargeRaiseW, stampRaises, storagePowerBasisW,
   storageDischargeOnMeterW,
 } from './storagePowerBasis';
 import { economicDeficitCeilingW, StorageDeficitCover } from './storageDeficitCover';
+import { followOwnMeter, hasConflictingStorageIntent } from './storageOwnMode';
 export type { StorageRelief, StorageStateSummary } from './storageReliefTypes';
-export { summarizeHold } from './storageHold';
+export { attachStorageDecisions, collectAbsentStorageReleases, summarizeHold } from './storageHold';
 
 const logger = getLogger('plan/battery');
 
@@ -176,7 +177,8 @@ const storageChargeAddBackW = (
   lever: StorageLeverState | undefined,
   signedNetW: number,
 ): number => (
-  lever === undefined ? ownModeChargeAddBackW(storage, signedNetW) : heldChargeAddBackW(storage, lever)
+  lever === undefined || followsOwnMode(storage)
+    ? ownModeChargeAddBackW(storage, signedNetW) : heldChargeAddBackW(storage, lever)
 );
 
 /**
@@ -209,7 +211,7 @@ export function resolveStorageSurplusClaimants(
         deviceId: device.id,
         priority: device.priority,
         chargeW,
-        reservedW: Math.max(chargeW, lever?.setpointW ?? 0),
+        reservedW: followsOwnMode(storage) ? chargeW : Math.max(chargeW, lever?.setpointW ?? 0),
         dischargeW: storageDischargeOnMeterW(storage, sampledAtMs),
         ...(!economic && lever?.purpose !== 'limit' ? {
           baseline: { storage, previous: lever, footprint: device.phaseFootprint },
@@ -295,7 +297,8 @@ const keepLimitLever = (
  * A selling hold earns none.
  */
 export const resolveCreditW = (storage: ObservedStorageInput, lever: StorageLeverState, nowTs: number): number => {
-  if (!storage.canSetDischargePower || !isStorageReliefCreditable(storage) || !isSettling(lever, nowTs)) return 0;
+  if (followsOwnMode(storage) || lever.ownMode === true || !storage.canSetDischargePower) return 0;
+  if (!isStorageReliefCreditable(storage) || !isSettling(lever, nowTs)) return 0;
   // A sale is no relief PELS may bank before it lands: its export creates no
   // speculative credit for shedding to spend.
   if (lever.continuousReason === 'export_energy') return 0;
@@ -360,6 +363,7 @@ class StorageReliefCycle {
     storage: ObservedStorageInput,
     previous: StorageLeverState | undefined,
     footprint: PhaseFootprint,
+    allowOwnMode: boolean,
   ): StorageStateSummary {
     const observedDischargeW = ownDischargeWOf(storage);
     if (storage.handBackDeferred && resolveStorageHoldBlock(storage) === 'holdable') {
@@ -372,7 +376,7 @@ class StorageReliefCycle {
         ...NO_DECISION, withheldW: observedDischargeW,
       };
     }
-    const step = this.resolveObservedStep(deviceId, storage, previous, footprint);
+    const step = this.resolveObservedStep(deviceId, storage, previous, footprint, allowOwnMode);
     const reservedKw = pendingLimitWithdrawalKw(storage, previous);
     if (step.kind === 'release') {
       const summary = {
@@ -398,6 +402,7 @@ class StorageReliefCycle {
     storage: ObservedStorageInput, footprint: PhaseFootprint,
     lever: StorageLeverState, previous: StorageLeverState | undefined,
   ): StorageLeverState {
+    if (lever.ownMode === true) return lever;
     const plannedW = lever.setpointW;
     const candidateW = lever.baseline === true && this.balance.headroomW !== null && plannedW > 0
       ? Math.min(plannedW, Math.max(0, meterStoragePowerW(storage, this.balance.sampledAtMs)
@@ -420,8 +425,9 @@ class StorageReliefCycle {
     const nextDischargeW = -next.setpointW;
     // Room and import move by what the battery is expected to do, from what the meter shows of it.
     const { sampledAtMs } = this.balance;
-    const expectedW = expectedStoragePowerW(storage, next.setpointW, sampledAtMs);
-    const changeW = expectedW - meterStoragePowerW(storage, sampledAtMs);
+    const expectedW = next.ownMode === true
+      ? storage.signedPowerW : expectedStoragePowerW(storage, next.setpointW, sampledAtMs);
+    const changeW = next.ownMode === true ? 0 : expectedW - meterStoragePowerW(storage, sampledAtMs);
     this.deficitCover.record(deviceId, storage, footprint, expectedW, changeW);
     const headroomDebitW = Math.max(0, changeW);
     const creditW = resolveCreditW(storage, next, this.nowTs);
@@ -476,9 +482,7 @@ class StorageReliefCycle {
     const lever = keepUnreadLever(previous, sinceMs);
     if (lever.setpointW !== previous.setpointW) {
       if (carrier !== 'absent') this.reserveWithdrawal(footprint, heldDischargeW / 1000);
-      const stopped = previous.deficitCover === true ? 'storage_relief_unread_deficit_cover_stopped'
-        : 'storage_relief_unread_sale_stopped';
-      logger.warn({ event: stopped, ...event });
+      logger.warn({ event: unreadStorageStopEvent(previous), ...event });
     }
     this.levers[deviceId] = lever;
     return {
@@ -531,6 +535,7 @@ class StorageReliefCycle {
     storage: ObservedStorageInput,
     previous: StorageLeverState | undefined,
     footprint: PhaseFootprint,
+    allowOwnMode: boolean,
   ): ObservedStep {
     const blocked = resolveStorageHoldBlock(storage);
     if (blocked !== 'holdable') return { kind: 'release', reason: blocked };
@@ -543,13 +548,32 @@ class StorageReliefCycle {
       const ceilingW = this.deficitCover.ceilingW(storage, previous, footprint);
       const lever = continuousLever(storage, previous, this.balance, offer, this.nowTs, ceilingW);
       const target = this.deficitCover.hadDischarge ? deferGridChargeIncrease(storage, lever, offer) : lever;
-      return { kind: 'hold', lever: target };
+      return { kind: 'hold', lever: allowOwnMode
+        ? this.resolveOwnMode(storage, footprint, target, offer, ceilingW) : target };
     }
     const chargeW = offer.baselineChargeW
       ?? baselineSolarChargeW(storage, previous, offer, this.balance.headroomW, this.balance.sampledAtMs, this.nowTs);
     const setpointW = chargeW > 0 ? chargeW : baselineCoverW(storage, previous, this.balance);
-    return { kind: 'hold', lever: baselineLever(storage, previous, setpointW, this.nowTs) };
+    const lever = baselineLever(storage, previous, setpointW, this.nowTs);
+    return { kind: 'hold', lever: allowOwnMode ? this.resolveOwnMode(storage, footprint, lever, offer, 0) : lever };
   }
+
+  private resolveOwnMode(
+    storage: ObservedStorageInput,
+    footprint: PhaseFootprint,
+    lever: StorageLeverState,
+    offer: StorageSurplusOffer,
+    deficitCeilingW: number,
+  ): StorageLeverState {
+    const phaseRoom = phaseRoomFor(this.phaseRoom, footprint);
+    return followOwnMeter(storage, lever, offer, this.balance, phaseRoom, deficitCeilingW);
+  }
+}
+
+function unreadStorageStopEvent(lever: StorageLeverState): string {
+  if (lever.ownMode === true) return 'storage_relief_unread_own_mode_stopped';
+  return lever.deficitCover === true
+    ? 'storage_relief_unread_deficit_cover_stopped' : 'storage_relief_unread_sale_stopped';
 }
 
 /** How the state log names a battery this cycle could not read. */
@@ -608,11 +632,12 @@ export function decideStorageRelief(
     const carrier = device === undefined ? 'absent' : 'no_input';
     cycle.record(cycle.decideUnread(deviceId, carrier, previous, device?.phaseFootprint ?? { kind: 'unknown' }));
   }
+  const allowOwnMode = !hasConflictingStorageIntent(batteries, levers, nowTs);
   for (const device of ordered) {
     const { storage } = device;
     const previous = levers[device.id];
     cycle.record(storage.reading === 'observed'
-      ? cycle.decideObserved(device.id, storage, previous, device.phaseFootprint)
+      ? cycle.decideObserved(device.id, storage, previous, device.phaseFootprint, allowOwnMode)
       : cycle.decideUnread(device.id, storage, previous, device.phaseFootprint));
   }
   return cycle.toRelief();
@@ -665,48 +690,3 @@ const silentMeterDecision = (
   return storage.reading === 'observed'
     ? { kind: 'setpoint', setpointW: 0, stepW: storage.range.stepW, failClosed: true } : STOP_ON_SILENT_METER;
 };
-
-/** Carry each battery's decision and hold onto its plan device. */
-export function attachStorageDecisions(
-  planDevices: DevicePlanDevice[],
-  relief: StorageRelief,
-): DevicePlanDevice[] {
-  if (relief.batteries.length === 0) return planDevices;
-  const byId = new Map(relief.batteries.map((battery) => [battery.deviceId, battery] as const));
-  return planDevices.map((device) => {
-    const battery = byId.get(device.id);
-    if (battery === undefined) return device;
-    const held = { ...device, storageHold: toStorageHold(battery) };
-    if (battery.decision.kind === 'none') return held;
-    const decided: DevicePlanDevice & StoragePlanKind = { ...held, storageDecision: battery.decision };
-    return decided;
-  });
-}
-
-/** Why PELS holds a battery after this cycle, or why it does not take one over, as the overview names it. */
-const toStorageHold = (battery: StorageStateSummary): StorageHold => {
-  switch (battery.claim) {
-    case 'none': return battery.powerLimitOff ? { kind: 'power_limit_off' } : { kind: 'none' };
-    case 'charge_limit': return {
-      kind: 'charge_limit',
-      heldBackKw: battery.heldBackChargeW / 1000,
-      ...(battery.exportPhase === undefined ? {} : { exportPhase: battery.exportPhase }),
-    };
-    case 'relief': return {
-      kind: 'relief', supplyKw: Math.max(0, -battery.setpointW) / 1000,
-      ...(battery.exportPhase === undefined ? {} : { exportPhase: battery.exportPhase }),
-    };
-    default: return { kind: battery.claim };
-  }
-};
-
-/** Preserve releases whose battery left the home's plan. */
-export function collectAbsentStorageReleases(
-  planDevices: readonly DevicePlanDevice[],
-  relief: StorageRelief,
-): StorageReleaseIntent[] {
-  const present = new Set(planDevices.map((device) => device.id));
-  return relief.batteries.flatMap(({ deviceId, decision }) => (
-    decision.kind === 'release' && !present.has(deviceId) ? [{ deviceId, reason: decision.reason }] : []
-  ));
-}

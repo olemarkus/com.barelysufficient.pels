@@ -15,6 +15,9 @@ import { drawMarginWFor } from './storageLadder';
 export const STORAGE_RESPONSE_WAIT_MS = 10_000;
 
 const dischargeOf = (setpointW: number): number => Math.max(0, -setpointW);
+/** Meter-following commands have no wattage for the observation to answer. */
+export const followsOwnMode = (storage: ObservedStorageInput): boolean => storage.sent.kind === 'own_mode';
+
 const chargeOf = (setpointW: number): number => Math.max(0, setpointW);
 
 /**
@@ -30,7 +33,7 @@ const chargeOf = (setpointW: number): number => Math.max(0, setpointW);
  */
 export const isStorageSetpointAnswered = (storage: ObservedStorageInput, sampledAtMs: number): boolean => {
   const { sent } = storage;
-  if (sent.kind === 'none' || !storage.canSetDischargePower) return true;
+  if (sent.kind !== 'sent' || !storage.canSetDischargePower) return true;
   if (Math.max(storage.observedAtMs, sampledAtMs) >= sent.sentAtMs + STORAGE_SETPOINT_ANSWER_WAIT_MS) return true;
   const reachedW = storageSetpointToleranceW(sent.setpointW, storage.range.stepW);
   return storage.observedAtMs >= sent.sentAtMs && Math.abs(storage.signedPowerW - sent.setpointW) <= reachedW;
@@ -60,7 +63,7 @@ export const paceChargeRaiseW = (
   setpointW: number,
   sampledAtMs: number,
 ): number => {
-  if (previous === undefined || setpointW <= 0) return setpointW;
+  if (previous === undefined || previous.ownMode === true || setpointW <= 0) return setpointW;
   if (sampledAtMs >= previous.chargeIncreasedAtMs + STORAGE_RESPONSE_WAIT_MS) return setpointW;
   return Math.min(setpointW, chargeOf(previous.setpointW));
 };
@@ -80,7 +83,7 @@ export const paceChargeRaiseW = (
  */
 export const storagePowerBasisW = (storage: ObservedStorageInput): number => {
   const { sent } = storage;
-  if (sent.kind === 'none' || !storage.canSetDischargePower) return storage.signedPowerW;
+  if (sent.kind !== 'sent' || !storage.canSetDischargePower) return storage.signedPowerW;
   return storage.observedAtMs >= sent.sentAtMs + STORAGE_RESPONSE_WAIT_MS ? storage.signedPowerW : sent.setpointW;
 };
 
@@ -109,7 +112,7 @@ export const expectedStoragePowerW = (
   sampledAtMs: number,
 ): number => {
   const { sent } = storage;
-  if (sent.kind === 'none' || !isStorageSetpointAnswered(storage, sampledAtMs)) return setpointW;
+  if (sent.kind !== 'sent' || !isStorageSetpointAnswered(storage, sampledAtMs)) return setpointW;
   const notTaken = Math.abs(storage.signedPowerW - sent.setpointW)
     > storageSetpointToleranceW(sent.setpointW, storage.range.stepW);
   const sameRequest = Math.abs(setpointW - sent.setpointW) <= storageSetpointToleranceW(sent.setpointW, 0);
@@ -123,7 +126,7 @@ export const expectedStoragePowerW = (
  */
 export const storageDischargeOnMeterW = (storage: ObservedStorageInput, sampledAtMs: number): number => {
   const { sent } = storage;
-  const pendingW = sent.kind === 'none' || isStorageSetpointAnswered(storage, sampledAtMs) ? 0 : -sent.setpointW;
+  const pendingW = sent.kind !== 'sent' || isStorageSetpointAnswered(storage, sampledAtMs) ? 0 : -sent.setpointW;
   return Math.max(0, -storage.signedPowerW, -storagePowerBasisW(storage), pendingW);
 };
 
@@ -148,7 +151,7 @@ export const coverDischargeW = (
   const coverW = Math.max(0, basisDischargeW + errorW);
   const heldDischargeW = Math.max(0, -(previous?.setpointW ?? 0));
   if (coverW <= heldDischargeW) return coverW;
-  const waiting = previous !== undefined
+  const waiting = previous !== undefined && previous.ownMode !== true
     && balance.sampledAtMs < previous.dischargeRaisedAtMs + STORAGE_RESPONSE_WAIT_MS;
   return waiting ? heldDischargeW : coverW;
 };

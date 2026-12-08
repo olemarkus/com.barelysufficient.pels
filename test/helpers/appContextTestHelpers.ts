@@ -506,6 +506,8 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     } as never,
     batteryControl: {
       admitClaim: vi.fn(() => ({ status: 'refused' as const, reason: 'not_drivable' as const })),
+      readClaimedOwnModeDeviceIds: () => [],
+      dispatchOwnMode: vi.fn(async () => ({ status: 'refused' as const, reason: 'not_drivable' as const })),
       dispatchSetpoint: vi.fn(async () => ({ status: 'refused' as const, reason: 'not_drivable' as const })),
       readStorageClaimHeld: vi.fn(() => false),
       readControl: vi.fn(() => ({ kind: 'none' as const })),
@@ -526,6 +528,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       readControlCapability: vi.fn(() => 'observe_only' as const),
       isStoredEnergyExportUnsupported: vi.fn(() => false),
       readDelivery: vi.fn(() => ({ kind: 'following' as const })),
+      readReportedOwnMode: () => undefined,
       usesHomeyApiKey: vi.fn(() => false),
       dropClaim: vi.fn(async () => undefined),
       stopBeforeHomeyApiKeyRemoval: vi.fn(async (removeKey: () => void) => { removeKey(); return 'removed' as const; }),

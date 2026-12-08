@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockHomeyInstance, resetMockHomey, setMockDrivers, MockDriver } from '../mocks/homey';
 import { createApp, cleanupApps } from '../utils/appTestUtils';
 import { drainUntil } from '../utils/asyncDrain';
-import { buildSetpointBatteryDevice } from '../helpers/homeBatteryMock';
+import { partialDouble } from '../helpers/partialDouble';
+import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
+import { HOMEY_FLOW_API_KEY } from '../../lib/device/transport/homeyActionAccess';
+import { buildMarstekConnectorBatteryDevice, buildSetpointBatteryDevice } from '../helpers/homeBatteryMock';
 import {
   BATTERY_CONTROL_DEVICES,
   CAPACITY_DRY_RUN,
@@ -83,7 +86,62 @@ describe('home battery stop (SDK-boundary e2e)', () => {
   afterEach(async () => {
     await cleanupApps();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it.each([true, false])('leaves short loads to Marstek Auto (live feed: %s)', async (liveFeed) => {
+    if (liveFeed) connectLiveFeed();
+    const battery = buildMarstekConnectorBatteryDevice({ id: BATTERY });
+    setMockDrivers({ batteries: new MockDriver('batteries', [battery]) });
+    seedSettings();
+    mockHomeyInstance.settings.unset(CLAIM_KEY);
+    mockHomeyInstance.settings.set(HOMEY_FLOW_API_KEY, 'test-flow-key');
+    mockHomeyInstance.settings.set('controllable_devices', { [BATTERY]: true });
+
+    const appUri = 'homey:app:com.niewold.marstek';
+    const autoCard = `${appUri}:marstek_auto_mode`;
+    const passiveCard = `${appUri}:marstek_passive_mode`;
+    let houseW = 500;
+    const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
+    vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
+      if (path === 'manager/flow/flowcardaction') return [autoCard, passiveCard].map((id) => ({ id }));
+      if (path === 'manager/energy/live') {
+        const batteryW = battery.getActualCapabilityValue('battery_mode') === 'auto' ? -houseW : 0;
+        battery.setActualCapabilityValue('measure_power', batteryW, { emitDeviceUpdate: false });
+        return { items: [{ type: 'cumulative', id: 'meter-main', values: { W: houseW + batteryW } }] };
+      }
+      return originalGet(path);
+    });
+
+    const commands: string[] = [];
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, options) => {
+      const path = decodeURIComponent(String(url));
+      if (options?.method === 'POST' && path.includes('/flowcardaction/')) {
+        const card = path.includes(autoCard) ? autoCard : passiveCard;
+        commands.push(card);
+        if (card === autoCard) {
+          setTimeout(() => battery.setActualCapabilityValue('battery_mode', 'auto'), 10);
+        }
+      }
+      return partialDouble<Awaited<ReturnType<typeof fetch>>>({
+        ok: true,
+        headers: partialDouble<Awaited<ReturnType<typeof fetch>>['headers']>({ get: () => 'mock-homey-id' }),
+        json: async () => options?.method === 'POST' ? { error: null } : { intersectedScopes: ['homey.flow'] },
+      });
+    }));
+
+    const app = createApp();
+    await app.onInit();
+    await advanceUntil(() => commands.includes(autoCard), 90);
+    houseW = 2400;
+    await vi.advanceTimersByTimeAsync(10_000);
+    houseW = 500;
+    await vi.advanceTimersByTimeAsync(180_000);
+
+    expect(commands).toEqual([autoCard]);
+    expect(battery.getActualCapabilityValue('battery_mode')).toBe('auto');
+    expect(mockHomeyInstance.settings.get(CLAIM_KEY)).toMatchObject({ handBack: 'app_actions' });
   });
 
   it('holds a claim left by a crashed run for adoption, and stops driving it without a write once the meter stays silent past the deadline', async () => {

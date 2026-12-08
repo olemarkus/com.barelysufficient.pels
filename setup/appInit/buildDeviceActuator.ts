@@ -101,6 +101,7 @@ export const buildDeviceActuator = (ctx: AppContext): Actuator | null => {
     requestSteppedLoadStep: transport.requestSteppedLoadStep.bind(transport),
     requestTargetPowerControlClaim: (request) => transport.requestTargetPowerControlClaim(request),
     requestStoragePower: (command) => transport.requestStoragePower(command),
+    requestStorageOwnMode: (command) => transport.requestStorageOwnMode(command),
     releaseStorageControl: (command) => transport.releaseStorageControl(command),
   };
   return createTemperatureControlFencedActuator(

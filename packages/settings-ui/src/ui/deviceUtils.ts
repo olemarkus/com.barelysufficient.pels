@@ -70,6 +70,7 @@ export type SettingsUiDeviceListItem = ObservedDeviceState
 // producer `TargetDeviceSnapshot` / `DecoratedDeviceSnapshot`; the full snapshot
 // stays structurally assignable, so callers pass unchanged.
 export type SettingsUiDeviceDetailItem = SettingsUiDeviceListItem
+  & Pick<SettingsUiDeviceSnapshot, 'batteryMode'>
   & Pick<DeviceDescriptor,
     'flowConflict' | 'automaticPowerControl' | 'pendingSteppedLoad'
   >

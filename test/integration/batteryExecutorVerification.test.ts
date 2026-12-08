@@ -32,15 +32,20 @@ import { buildPlanDevice } from '../utils/planTestUtils';
 import { captureDebugTopic } from '../utils/loggerCapture';
 
 const BATTERY = 'battery';
+const BATTERY_PEER = 'battery-peer';
 const LOAD = 'heater';
 const RANGE: HomeBatterySetpointRange = { minW: -2500, maxW: 2500, stepW: 5, excludeMinW: 0, excludeMaxW: 0 };
 const START_MS = Date.UTC(2026, 9, 5, 12, 0, 0);
+const MARSTEK_CONTROL = {
+  kind: 'app_actions', target: { appUri: 'homey:app:com.niewold.marstek', deviceId: BATTERY },
+} as const;
 
-const decided = (storageDecision: StorageDecision): StorageDecidedDevice => (
-  { ...buildPlanDevice({ id: BATTERY, name: 'Battery' }), storageDecision }
+const decided = (storageDecision: StorageDecision, id = BATTERY): StorageDecidedDevice => (
+  { ...buildPlanDevice({ id, name: 'Battery' }), storageDecision }
 );
 
 const setpoint = (setpointW: number): StorageDecidedDevice => decided({ kind: 'setpoint', setpointW, stepW: 5 });
+const OWN_MODE = decided({ kind: 'own_mode' });
 
 const sentSetpoints = (apply: { mock: { calls: [DeviceCommand][] } }): (number | undefined)[] => (
   apply.mock.calls.map(([command]) => (command.kind === 'storage_power' ? command.setpointW : undefined))
@@ -48,25 +53,44 @@ const sentSetpoints = (apply: { mock: { calls: [DeviceCommand][] } }): (number |
 
 const buildLane = () => {
   const ledger = new BatteryVerificationLedger();
-  const owned = {
+  const makeOwned = () => ({
     held: false, takenOver: false, deferred: false, releaseOutcome: 'released' as BatteryHandBackOutcome,
     keepAliveFor: (_setpointW: number): BatteryCommandKeepAlive => ({ kind: 'none' }),
     pacing: { kind: 'unpaced' } as BatteryCommandPacing,
     response: { kind: 'delivers_setpoint' } as BatteryLeverResponse,
-  };
+    ownModeBalancesMeter: false,
+    ownMode: undefined as Extract<BatteryLeverRead, { kind: 'setpoint' }>['ownMode'],
+  });
+  const owned = makeOwned();
+  const peer = makeOwned();
+  const ownedFor = (id: string) => id === BATTERY_PEER ? peer : owned;
+  const bindingFor = (id: string) => ({ ...MARSTEK_CONTROL, target: { ...MARSTEK_CONTROL.target, deviceId: id } });
   let lastActionAtMs = Number.NEGATIVE_INFINITY;
   const owner: BatteryControlOwner = {
-    admitClaim: vi.fn(() => {
-      owned.held = true;
+    admitClaim: vi.fn((id) => {
+      ownedFor(id).held = true;
       return { status: 'admitted' as const };
     }),
-    dispatchSetpoint: vi.fn(async (_id, write) => {
-      const admission = owner.admitClaim(BATTERY);
+    dispatchSetpoint: vi.fn(async (id, write) => {
+      const admission = owner.admitClaim(id);
       if (admission.status === 'refused') return admission;
-      return { status: 'dispatched' as const, setpointW: await write({ kind: 'capability' }) };
+      const binding = ownedFor(id).ownModeBalancesMeter ? bindingFor(id) : { kind: 'capability' } as const;
+      return { status: 'dispatched' as const, setpointW: await write(binding) };
     }),
-    readStorageClaimHeld: () => owned.held,
-    readControl: vi.fn((): BatteryLeverRead => ({
+    dispatchOwnMode: vi.fn(async (id, afterMs, write) => {
+      const admission = owner.admitClaim(id);
+      const current = ownedFor(id);
+      if (admission.status === 'refused') return admission;
+      if (current.ownMode?.mode === 'auto' && current.ownMode.observedAtMs > afterMs) {
+        return { status: 'dispatched', result: 'already_auto', observedAtMs: current.ownMode.observedAtMs } as const;
+      }
+      return { status: 'dispatched' as const, result: await write(bindingFor(id)) };
+    }),
+    readStorageClaimHeld: (id) => ownedFor(id).held,
+    readClaimedOwnModeDeviceIds: vi.fn(() => []),
+    readControl: vi.fn((id): BatteryLeverRead => {
+      const owned = ownedFor(id);
+      return ({
       kind: 'setpoint',
       range: RANGE,
       claimHeld: owned.held,
@@ -75,10 +99,13 @@ const buildLane = () => {
       keepAliveFor: owned.keepAliveFor,
       pacing: owned.pacing,
       response: owned.response,
+      ownModeBalancesMeter: owned.ownModeBalancesMeter,
+      ownMode: owned.ownMode,
       gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' },
       admissible: true, sent: { kind: 'none' as const },
-      ...ledger.read(BATTERY, RANGE, Date.now()),
-    })),
+      ...ledger.read(id, RANGE, Date.now()),
+      });
+    }),
     releaseClaim: vi.fn(async () => {
       if (owned.releaseOutcome === 'released') owned.held = false;
       return owned.releaseOutcome;
@@ -92,15 +119,18 @@ const buildLane = () => {
     readControlCapability: vi.fn(() => 'drivable' as const),
     isStoredEnergyExportUnsupported: vi.fn(() => false),
     readDelivery: vi.fn(() => ({ kind: 'following' as const })),
+    readReportedOwnMode: () => undefined,
     usesHomeyApiKey: vi.fn(() => false),
     dropClaim: vi.fn(async () => undefined),
     stopBeforeHomeyApiKeyRemoval: vi.fn(async (removeKey: () => void) => { removeKey(); return 'removed' as const; }),
   };
-  const apply = vi.fn(async (command: DeviceCommand): Promise<ActuatorOutcome> => (
-    command.kind === 'storage_power'
-      ? { requested: true, kind: 'storage_power', requestedSetpointW: command.setpointW }
-      : { requested: false, reason: 'command_unavailable' }
-  ));
+  const apply = vi.fn(async (command: DeviceCommand): Promise<ActuatorOutcome> => {
+    switch (command.kind) {
+      case 'storage_power': return { requested: true, kind: command.kind, requestedSetpointW: command.setpointW };
+      case 'storage_own_mode': return { requested: true, kind: command.kind };
+      default: return { requested: false, reason: 'command_unavailable' };
+    }
+  });
   const actuator: Actuator = { canTurnOnDevice: () => true, resolveTemperatureTarget: (_id, desired) => desired, apply };
   let power: HomeBatteryPowerObservation = { signedW: 0, observedAtMs: START_MS - 1_000 };
   let level: HomeBatteryLevelObservation | undefined;
@@ -111,7 +141,7 @@ const buildLane = () => {
   const devices: ExecutorDeviceReadDeps = {
     getDeviceConfiguration: () => undefined,
     getDeviceConfigurations: () => [{ id: LOAD, isBatteryOrSolar: false } as DeviceConfigurationRead],
-    getObservedState: (deviceId) => (deviceId === BATTERY
+    getObservedState: (deviceId) => (deviceId === BATTERY || deviceId === BATTERY_PEER
       ? { id: deviceId, batteryPower: power, batteryLevel: level }
       : { id: deviceId, measuredPowerKw: managedW / 1000 }) as ObserverDeviceRead,
   };
@@ -133,6 +163,15 @@ const buildLane = () => {
     apply,
     ledger,
     verdict: () => ledger.read(BATTERY, RANGE, Date.now()).verdict,
+    enableOwnMode: (id = BATTERY) => {
+      const owned = ownedFor(id);
+      owned.ownModeBalancesMeter = true;
+      owned.pacing = { kind: 'paced', importRaisingIntervalMs: 30_000, minimumIntervalMs: 5_000 };
+      owned.keepAliveFor = () => ({ kind: 'resend', everyMs: 150_000 });
+    },
+    observeMode: (mode: string, afterMs: number, id = BATTERY) => {
+      ownedFor(id).ownMode = { mode, observedAtMs: START_MS + afterMs };
+    },
     send: async (setpointW: number, afterMs: number): Promise<boolean> => {
       at(afterMs);
       return lane.apply(setpoint(setpointW));
@@ -166,6 +205,264 @@ describe('battery storage lane', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('enters Auto at command spacing and never verifies or renews Auto as a setpoint', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode, send, read, verdict } = buildLane();
+    enableOwnMode();
+    observeMode('passive', -1_000);
+    expect(await send(-2_000, 0)).toBe(true);
+
+    at(4_999);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    at(5_000);
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    expect(apply.mock.calls[1]?.[0]).toEqual({
+      kind: 'storage_own_mode', deviceId: BATTERY, control: MARSTEK_CONTROL,
+    });
+    observeMode('auto', 6_000);
+    read(-700, 100, 6_000);
+    expect(lane.hasDrift(OWN_MODE)).toBe(false);
+    read(1_800, 0, 500_000);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(verdict()).toBe('unverified');
+  });
+
+  it('returns to a Passive idle setpoint after spacing and rejects a stale Auto reading on re-entry', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode, send, tick } = buildLane();
+    enableOwnMode();
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    observeMode('auto', 1_000);
+    tick(0, 1_000);
+    expect(await send(0, 4_999)).toBe(false);
+    expect(await send(0, 5_000)).toBe(true);
+
+    // Homey has not refreshed battery_mode since the Passive command.
+    at(10_000);
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    expect(apply.mock.calls.map(([command]) => command.kind)).toEqual([
+      'storage_own_mode', 'storage_power', 'storage_own_mode',
+    ]);
+    tick(0, 10_000 + CONTROL_COMMAND_CONFIRMATION_MS + 20_000);
+    // The successful action restored Auto before Homey reported Passive.
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    expect(apply).toHaveBeenCalledTimes(3);
+  });
+
+  it('requires fresh power before judging the first setpoint after Auto', async () => {
+    const { lane, enableOwnMode, observeMode, send, read, tick, verdict } = buildLane();
+    enableOwnMode();
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    observeMode('auto', 1_000);
+    read(-1_000, 0, 1_000);
+
+    expect(await send(-1_000, 5_000)).toBe(true);
+    tick(0, 5_001);
+    expect(verdict()).toBe('unverified');
+    observeMode('passive', 6_000);
+    read(-1_000, 0, 6_000);
+    expect(verdict()).toBe('responding');
+  });
+
+  it('retries unconfirmed Auto with backoff and settles only on a new Auto report', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode, tick, verdict } = buildLane();
+    enableOwnMode();
+    observeMode('passive', -1_000);
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    tick(0, CONTROL_COMMAND_CONFIRMATION_MS);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    const retryAt = CONTROL_COMMAND_CONFIRMATION_MS + 20_000;
+    at(retryAt - 1);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    at(retryAt);
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+
+    observeMode('auto', retryAt + 1);
+    tick(0, retryAt + 1);
+    tick(0, retryAt + CONTROL_COMMAND_CONFIRMATION_MS + 40_000);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(verdict()).toBe('unverified');
+  });
+
+  it('adopts Auto after restart and reasserts it on fresh external mode changes', async () => {
+    const { lane, apply, enableOwnMode, observeMode, owned, tick } = buildLane();
+    owned.held = true;
+    enableOwnMode();
+    observeMode('auto', -1_000);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+    expect(apply).not.toHaveBeenCalled();
+
+    observeMode('passive', -2_000);
+    tick(0, 10_000);
+    expect(await lane.apply(OWN_MODE)).toBe(false);
+
+    observeMode('manual', 11_000);
+    tick(0, 11_000);
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('defers a grid charge until Auto peer reports Passive (charge first: %s)', async (first) => {
+    const { lane, at, apply, enableOwnMode, observeMode } = buildLane();
+    enableOwnMode();
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    observeMode('auto', 1_000);
+    const hold = setpoint(0);
+    const charge = decided({ kind: 'setpoint', setpointW: 1_000, stepW: 5, requiresPassivePeers: true }, BATTERY_PEER);
+    const devices = first ? [charge, hold] : [hold, charge];
+
+    at(5_000);
+    for (const device of devices) await lane.apply(device, devices);
+    expect(sentSetpoints(apply)).toEqual([undefined, 0]);
+    expect(lane.hasDrift(charge)).toBe(true);
+
+    at(6_000);
+    observeMode('passive', 4_000);
+    expect(await lane.apply(charge, devices)).toBe(false);
+    at(7_000);
+    observeMode('passive', 7_000);
+    expect(await lane.apply(charge, devices)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([undefined, 0, 1_000]);
+  });
+
+  it('prepares both Auto peers at zero before their grid-charge or export targets', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode } = buildLane();
+    for (const id of [BATTERY, BATTERY_PEER]) {
+      enableOwnMode(id);
+      await lane.apply(decided({ kind: 'own_mode' }, id));
+      observeMode('auto', 1_000, id);
+    }
+    const devices = [BATTERY, BATTERY_PEER].map((id) => (
+      decided({ kind: 'setpoint', setpointW: 1_000, stepW: 5, requiresPassivePeers: true }, id)
+    ));
+
+    at(5_000);
+    for (const device of devices) expect(await lane.apply(device, devices)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([undefined, undefined, 0, 0]);
+    at(9_999);
+    for (const id of [BATTERY, BATTERY_PEER]) observeMode('passive', 9_999, id);
+    for (const device of devices) expect(await lane.apply(device, devices)).toBe(false);
+    at(10_000);
+    // Both actual setpoints go out after the 5 s spacing, without the usual
+    // import-raise pacing or answer wait on the temporary zero.
+    for (const device of devices) expect(await lane.apply(device, devices)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([undefined, undefined, 0, 0, 1_000, 1_000]);
+  });
+
+  it('accepts unchanged Passive after the confirmation window when Homey never reported the intervening Auto', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode } = buildLane();
+    enableOwnMode();
+    observeMode('passive', -1_000);
+    expect(await lane.apply(OWN_MODE)).toBe(true);
+    const hold = setpoint(0);
+    const charge = decided({ kind: 'setpoint', setpointW: 1_000, stepW: 5, requiresPassivePeers: true }, BATTERY_PEER);
+    const devices = [hold, charge];
+    at(5_000);
+    expect(await lane.apply(hold, devices)).toBe(true);
+    expect(await lane.apply(charge, devices)).toBe(false);
+    at(5_000 + CONTROL_COMMAND_CONFIRMATION_MS);
+    expect(await lane.apply(charge, devices)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([undefined, 0, 1_000]);
+  });
+
+  it('reasserts Passive only on a newer external Auto report, respecting command spacing', async () => {
+    const { apply, enableOwnMode, observeMode, send } = buildLane();
+    enableOwnMode();
+    observeMode('passive', -1_000);
+    expect(await send(0, 0)).toBe(true);
+    observeMode('auto', -500);
+    expect(await send(0, 5_000)).toBe(false);
+
+    observeMode('auto', 5_001);
+    expect(await send(0, 5_001)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([0, 0]);
+    observeMode('auto', 5_002);
+    expect(await send(0, 10_000)).toBe(false);
+    expect(await send(0, 10_001)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([0, 0, 0]);
+  });
+
+  it('prepares peers whose previously confirmed Passive commands were overridden by external Auto', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode } = buildLane();
+    for (const id of [BATTERY, BATTERY_PEER]) {
+      enableOwnMode(id);
+      observeMode('passive', -1_000, id);
+      await lane.apply(decided({ kind: 'setpoint', setpointW: 0, stepW: 5 }, id));
+      observeMode('auto', 1_000, id);
+    }
+    const devices = [BATTERY, BATTERY_PEER].map((id) => (
+      decided({ kind: 'setpoint', setpointW: 1_000, stepW: 5, requiresPassivePeers: true }, id)
+    ));
+
+    at(5_000);
+    for (const device of devices) expect(await lane.apply(device, devices)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([0, 0, 0, 0]);
+    at(10_000);
+    for (const id of [BATTERY, BATTERY_PEER]) observeMode('passive', 10_000, id);
+    for (const device of devices) expect(await lane.apply(device, devices)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([0, 0, 0, 0, 1_000, 1_000]);
+  });
+
+  it('does not judge externally overridden Auto power as an unanswered Passive command', async () => {
+    const { enableOwnMode, observeMode, send, read, verdict } = buildLane();
+    enableOwnMode();
+    observeMode('passive', -1_000);
+    expect(await send(-1_500, 0)).toBe(true);
+    observeMode('auto', 20_000);
+    read(0, 2_000, CONTROL_COMMAND_CONFIRMATION_MS);
+    expect(verdict()).toBe('unverified');
+    expect(await send(-1_500, CONTROL_COMMAND_CONFIRMATION_MS)).toBe(true);
+  });
+
+  it.each([true, false])('blocks a charge for an absent claimed Auto peer (persisted only: %s)', async (persistedOnly) => {
+    const { lane, owner, at, apply, enableOwnMode, owned, observeMode, tick } = buildLane();
+    enableOwnMode();
+    if (persistedOnly) {
+      owned.held = true;
+      vi.mocked(owner.readClaimedOwnModeDeviceIds).mockReturnValue([BATTERY]);
+    } else {
+      expect(await lane.apply(OWN_MODE)).toBe(true);
+      observeMode('auto', 1_000);
+    }
+    const reads = vi.mocked(owner.readControl).getMockImplementation()!;
+    vi.mocked(owner.readControl).mockImplementation((id) => id === BATTERY ? { kind: 'none' } : reads(id));
+    tick(0, 60_000);
+    const charge = decided({ kind: 'setpoint', setpointW: 1_000, stepW: 5, requiresPassivePeers: true }, BATTERY_PEER);
+    expect(await lane.apply(charge, [charge])).toBe(false);
+    expect(sentSetpoints(apply)).toEqual(persistedOnly ? [] : [undefined]);
+    // An opt-out ends the claim; the known absent battery no longer blocks.
+    owned.held = false;
+    vi.mocked(owner.readClaimedOwnModeDeviceIds).mockReturnValue([]);
+    at(65_000);
+    expect(await lane.apply(charge, [charge])).toBe(true);
+  });
+
+  it('pauses an active grid charge when another claimed battery externally enters Auto', async () => {
+    const { lane, at, apply, enableOwnMode, observeMode } = buildLane();
+    enableOwnMode();
+    enableOwnMode(BATTERY_PEER);
+    observeMode('passive', -1_000);
+    const hold = setpoint(0);
+    const charge = decided({ kind: 'setpoint', setpointW: 1_000, stepW: 5, requiresPassivePeers: true }, BATTERY_PEER);
+    const devices = [hold, charge];
+    await lane.apply(hold, devices);
+    await lane.apply(charge, devices);
+    expect(sentSetpoints(apply)).toEqual([0, 1_000]);
+
+    observeMode('auto', 1_000);
+    at(4_999);
+    expect(lane.hasDrift(charge, devices)).toBe(false);
+    at(5_000);
+    expect(lane.hasDrift(charge, devices)).toBe(true);
+    expect(await lane.apply(charge, devices)).toBe(true);
+    expect(await lane.apply(hold, devices)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([0, 1_000, 0, 0]);
+    observeMode('passive', 6_000);
+    at(10_000);
+    expect(await lane.apply(charge, devices)).toBe(true);
+    expect(sentSetpoints(apply)).toEqual([0, 1_000, 0, 0, 1_000]);
   });
 
   it('sends the setpoint in force again before a command that expires runs out, keeping its verdict', async () => {

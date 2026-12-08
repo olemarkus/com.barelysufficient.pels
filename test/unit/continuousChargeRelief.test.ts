@@ -14,7 +14,7 @@ const battery = (targetW: number, observedW: number): PlanInputDevice & { storag
   storage: {
     reading: 'observed', range: { minW: -2500, maxW: 2500, stepW: 5, excludeMinW: 0, excludeMaxW: 0 },
     handBackDeferred: false, signedPowerW: observedW, observedAtMs: 0, claimHeld: true, admissible: true,
-    verdict: 'responding', sent: { kind: 'none' as const }, deliveryCeilingW: 2500, canSetDischargePower: true, chargeCeilingW: 2500, powerLimitControl: true,
+    verdict: 'responding', sent: { kind: 'none' as const }, deliveryCeilingW: 2500, canSetDischargePower: true, ownModeBalancesMeter: false, chargeCeilingW: 2500, powerLimitControl: true,
     ownModeGridCharge: { kind: 'observed' },
     continuousPlan: { setpointW: targetW, validUntilMs: NOW + 600_000, reason: 'charge_grid' },
   },

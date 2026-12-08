@@ -1242,7 +1242,8 @@ charge at its place in the priority order (`Limited · Charging`, like a
 stepped load's `Limited · 6 A`). The reason line says why PELS holds it.
 Its power is shown without a sign, because the state word gives the direction,
 and only from 50 W either way; below that no power is shown, and a held battery
-keeps the word for what PELS holds it to do.
+keeps the word for what PELS holds it to do. A claimed Marstek in Auto uses
+the same household supply and solar storage reason lines.
 
 | Concept | Text |
 |---|---|

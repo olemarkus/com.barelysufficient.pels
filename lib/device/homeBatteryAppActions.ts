@@ -182,6 +182,7 @@ export class HomeBatteryAppActions {
         binding.commandLifetime(toTargetPowerCapabilityValue(setpointW, actions.range)),
       ),
       pacing: binding.commandPacing,
+      ownModeBalancesMeter: binding.ownModeBalancesMeter,
       controlMode: this.readControlMode(deviceId, binding, actions.target),
     };
   }
@@ -240,6 +241,17 @@ export class HomeBatteryAppActions {
     const leaseEndsAtMs = leaseMs === undefined ? undefined : Date.now() + leaseMs;
     await this.runSteps(deviceId, resolved, actions.command(commandedW, leaseMs), authorize);
     return { kind: 'written', setpointW: commandedW, ...(leaseEndsAtMs === undefined ? {} : { leaseEndsAtMs }) };
+  }
+
+  /** Select its meter-balancing mode on the claimed target. */
+  async ownMode(deviceId: string, target: AppActionControlTarget): Promise<void> {
+    const resolved = this.requireRunnable(deviceId);
+    if (resolved.commands.kind !== 'ready' || !resolved.binding.ownModeBalancesMeter) {
+      throw new Error('Home battery does not support claimed meter balancing.');
+    }
+    const authorize = (): void => this.assertTarget(deviceId, target);
+    authorize();
+    await this.runSteps(deviceId, resolved, resolved.binding.handBack(target, this.getDevices()), authorize);
   }
 
   /**

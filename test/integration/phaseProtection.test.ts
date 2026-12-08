@@ -69,7 +69,7 @@ const batteryOn = (id: string, footprint: PhaseFootprint, signedPowerW: number) 
     admissible: true,
     powerLimitControl: true,
     verdict: 'unverified' as const, sent: { kind: 'none' as const },
-    deliveryCeilingW: 2500, canSetDischargePower: true,
+    deliveryCeilingW: 2500, canSetDischargePower: true, ownModeBalancesMeter: false,
     chargeCeilingW: 2500,
     ownModeGridCharge: { kind: 'observed' as const },
     // A plan period that keeps its energy: only the phase limits ask it to discharge.
@@ -205,7 +205,7 @@ describe('main fuse phase protection in the planner', () => {
         admissible: true,
         powerLimitControl: true,
         verdict: 'unverified' as const, sent: { kind: 'none' as const },
-        deliveryCeilingW: 2500, canSetDischargePower: true,
+        deliveryCeilingW: 2500, canSetDischargePower: true, ownModeBalancesMeter: false,
         chargeCeilingW: 2500,
         ownModeGridCharge: { kind: 'observed' as const },
       },

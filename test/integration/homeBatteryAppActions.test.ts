@@ -107,6 +107,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     resolveTemperatureTarget: (id, desired) => transport.resolveTemperatureTarget(id, desired),
     requestSteppedLoadStep: (command) => transport.requestSteppedLoadStep(command),
     requestStoragePower: (command) => transport.requestStoragePower(command),
+    requestStorageOwnMode: (command) => transport.requestStorageOwnMode(command),
     releaseStorageControl: (command) => transport.releaseStorageControl(command),
   });
   const owner = new HomeBatteryControlOwner(
@@ -142,12 +143,60 @@ describe('home battery app actions', () => {
       range: { minW: -2500, maxW: 2500, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
       keepAliveFor: expect.any(Function),
       pacing: { kind: 'paced', importRaisingIntervalMs: 30_000, minimumIntervalMs: 5_000 },
-      controlMode: { kind: 'unreported' },
+      ownModeBalancesMeter: true, controlMode: { kind: 'homey', observedAtMs: expect.any(Number) },
     });
     // A third of the app's passive countdown: 15 minutes for a charge or a
     // discharge, an hour for a 0 W hold, so a held 0 W goes out three times an hour.
     const resend = { kind: 'resend', everyMs: 300_000 };
     expect(keepAlives(transport, 'venus')).toEqual([resend, resend, { kind: 'resend', everyMs: 1_200_000 }]);
+  });
+
+  it('selects Auto through the actuator and retains the durable claim', async () => {
+    const { transport, runs } = await setup([buildMarstekConnectorBatteryDevice({ id: 'venus' })], MARSTEK_CARDS);
+    const { owner, actuator } = claimOwner(transport);
+    const result = await owner.dispatchOwnMode('venus', -Infinity, async (control) => (
+      (await actuator.apply({ kind: 'storage_own_mode', deviceId: 'venus', control })).requested ? 'sent' : 'skipped'
+    ));
+
+    expect(result).toEqual({ status: 'dispatched', result: 'sent' });
+    expect(runs().map(([, action]) => action.cardId)).toEqual([`${MARSTEK_APP}:marstek_auto_mode`]);
+    expect(owner.readControl('venus')).toMatchObject({
+      claimHeld: true, sent: { kind: 'own_mode' }, ownModeBalancesMeter: true,
+    });
+    expect(mockHomeyInstance.settings.get(`${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}venus`))
+      .toMatchObject({ target: MARSTEK_CONTROL.target, ownModeSinceMs: expect.any(Number) });
+  });
+
+  it('adopts a durable Auto claim with no additional write', async () => {
+    const battery = buildMarstekConnectorBatteryDevice({ id: 'venus' });
+    battery.setActualCapabilityValue('battery_mode', 'auto');
+    const { transport, runs } = await setup([battery], MARSTEK_CARDS);
+    mockHomeyInstance.settings.set(`${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}venus`, {
+      handBack: 'app_actions', target: MARSTEK_CONTROL.target,
+      claimedAtMs: Date.now() - 10000, ownModeSinceMs: Date.now() - 5000,
+    });
+    const { owner } = claimOwner(transport);
+    const write = vi.fn(async () => 'sent' as const);
+    expect(owner.readControl('venus')).toMatchObject({ claimHeld: true, sent: { kind: 'own_mode' } });
+    await expect(owner.dispatchOwnMode('venus', -Infinity, write))
+      .resolves.toMatchObject({ status: 'dispatched', result: 'already_auto' });
+    expect(write).not.toHaveBeenCalled();
+    expect(runs()).toEqual([]);
+  });
+
+  it('does not adopt a pre-restart Auto report when the durable claim was Passive', async () => {
+    const battery = buildMarstekConnectorBatteryDevice({ id: 'venus' });
+    battery.setActualCapabilityValue('battery_mode', 'auto');
+    const { transport, runs } = await setup([battery], MARSTEK_CARDS);
+    mockHomeyInstance.settings.set(`${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}venus`, {
+      handBack: 'app_actions', target: MARSTEK_CONTROL.target, claimedAtMs: Date.now() - 10000,
+    });
+    const { owner, actuator } = claimOwner(transport);
+    const result = await owner.dispatchOwnMode('venus', -Infinity, async (control) => (
+      (await actuator.apply({ kind: 'storage_own_mode', deviceId: 'venus', control })).requested ? 'sent' : 'skipped'
+    ));
+    expect(result).toEqual({ status: 'dispatched', result: 'sent' });
+    expect(runs().map(([, action]) => action.cardId)).toEqual([`${MARSTEK_APP}:marstek_auto_mode`]);
   });
 
   it('commands and hands back a Marstek through its app cards, in the app\'s sign', async () => {
@@ -417,7 +466,7 @@ describe('home battery app actions', () => {
       kind: 'app_actions',
       target: SIGENERGY_CONTROL.target,
       range: { minW: -5000, maxW: 5000, stepW: 100, excludeMinW: 0, excludeMaxW: 0 },
-      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, controlMode: { kind: 'own', mode: 'AI mode' },
+      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, ownModeBalancesMeter: false, controlMode: { kind: 'own', mode: 'AI mode' },
     });
     expect(keepAlives(transport, 'sigen')).toEqual([{ kind: 'none' }, { kind: 'none' }, { kind: 'none' }]);
     await expect(transport.requestStoragePower({ kind: 'storage_power', control: SIGENERGY_CONTROL, deviceId: 'sigen', setpointW: -1234 }))
@@ -578,7 +627,7 @@ describe('home battery app actions', () => {
       kind: 'app_actions',
       target: ZENDURE_CONTROL.target,
       range: { minW: -2400, maxW: 2400, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
-      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' },
+      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, ownModeBalancesMeter: false, controlMode: { kind: 'unreported' },
     });
     // The app's idle poll drops a charge; a discharge and the 0 W hold stand until the next command.
     expect(keepAlives(transport, 'zendure')).toEqual([
@@ -604,7 +653,7 @@ describe('home battery app actions', () => {
       kind: 'app_actions',
       target: FRONIUS_CONTROL.target,
       range: { minW: -4800, maxW: 4800, stepW: 300, excludeMinW: 0, excludeMaxW: 0 },
-      keepAliveFor: expect.any(Function), pacing: { kind: 'paced', importRaisingIntervalMs: 300_000, minimumIntervalMs: 0 }, controlMode: { kind: 'unreported' },
+      keepAliveFor: expect.any(Function), pacing: { kind: 'paced', importRaisingIntervalMs: 300_000, minimumIntervalMs: 0 }, ownModeBalancesMeter: false, controlMode: { kind: 'unreported' },
     });
     const holds = { kind: 'none' };
     expect(keepAlives(transport, 'gen24')).toEqual([holds, holds, holds]);
@@ -636,7 +685,7 @@ describe('home battery app actions', () => {
       target: HUAWEI_CONTROL.target,
       forcedLeases: { charge: { quantumMs: 60_000, maximumMs: 600_000 }, discharge: { quantumMs: 60_000, maximumMs: 600_000 } },
       range: { minW: -4000, maxW: 5000, stepW: 100, excludeMinW: 0, excludeMaxW: 0 },
-      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' },
+      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, ownModeBalancesMeter: false, controlMode: { kind: 'unreported' },
     });
     const resend = { kind: 'resend', everyMs: 200_000 };
     expect(keepAlives(transport, 'luna')).toEqual([resend, resend, resend]);
@@ -678,7 +727,7 @@ describe('home battery app actions', () => {
       kind: 'app_actions',
       target: SOLAX_CONTROL.target,
       range: { minW: -30_000, maxW: 30_000, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
-      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' },
+      keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, ownModeBalancesMeter: false, controlMode: { kind: 'unreported' },
     });
     const resend = { kind: 'resend', everyMs: 100_000 };
     expect(keepAlives(transport, 'solax')).toEqual([resend, resend, resend]);

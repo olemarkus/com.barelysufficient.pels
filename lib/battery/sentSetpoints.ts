@@ -11,13 +11,17 @@ const NONE: StorageSentSetpoint = { kind: 'none' };
  * answer runs from the first. Forgotten with the claim.
  */
 export class SentSetpoints {
-  private readonly sent = new Map<string, Extract<StorageSentSetpoint, { kind: 'sent' }>>();
+  private readonly sent = new Map<string, Exclude<StorageSentSetpoint, { kind: 'none' }>>();
 
   note(deviceId: string, setpointW: number, nowMs: number): void {
     const previous = this.sent.get(deviceId);
-    const sameRequest = previous !== undefined
+    const sameRequest = previous?.kind === 'sent'
       && Math.abs(setpointW - previous.setpointW) <= storageSetpointToleranceW(previous.setpointW, 0);
     this.sent.set(deviceId, { kind: 'sent', setpointW, sentAtMs: sameRequest ? previous.sentAtMs : nowMs });
+  }
+
+  noteOwnMode(deviceId: string, sentAtMs: number): void {
+    this.sent.set(deviceId, { kind: 'own_mode', sentAtMs });
   }
 
   read(deviceId: string): StorageSentSetpoint {

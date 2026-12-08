@@ -356,7 +356,7 @@ export class PlanExecutor {
         deviceId, this.deps.pendingBinaryCommandStore.get(deviceId),
       ),
       isExternalOffHeld: (deviceId) => this.feedback.isExternalOffHeld(deviceId),
-      hasStorageDrift: (device) => this.storage.hasDrift(device),
+      hasStorageDrift: (device, peers) => this.storage.hasDrift(device, peers),
       hasStorageReleaseDrift: (intent) => this.storage.hasReleaseDrift(intent),
     };
   }

@@ -7,13 +7,13 @@ export type StorageControlBinding =
   | { kind: 'app_actions'; target: AppActionControlTarget };
 
 /**
- * The two control intents for a home battery, in the actuator's vocabulary: a
- * signed setpoint, and handing the battery back. Declared here rather than in
+ * The control intents for a home battery, in the actuator's vocabulary: a
+ * signed setpoint, its native balancing mode, and handing the battery back. Declared here rather than in
  * `lib/actuator/deviceCommand.ts` so the battery owner (`lib/battery/`), which
  * may import no peer, can name what it dispatches; the actuator's
- * `DeviceCommand` union includes both.
+ * `DeviceCommand` union includes them.
  *
- * Neither names a capability: the claim capability, its Homey value, the
+ * None names a capability: the claim capability, its Homey value, the
  * `target_power` range and the app's own sign are the transport's private
  * binding, resolved from the battery's integration (`homeBatteryBinding`) and
  * its control surface. `setpointW` is always PELS's sign.
@@ -43,7 +43,14 @@ export type StorageReleaseCommand =
   | { kind: 'storage_release'; deviceId: string; handBack: 'claim_capability'; restoreClaimValue: string }
   | { kind: 'storage_release'; deviceId: string; handBack: 'app_actions'; target: AppActionControlTarget };
 
-export type StorageCommand = StoragePowerCommand | StorageReleaseCommand;
+/** Select the integration's own meter-balancing mode under the existing claim. */
+export type StorageOwnModeCommand = {
+  kind: 'storage_own_mode';
+  deviceId: string;
+  control: Extract<StorageControlBinding, { kind: 'app_actions' }>;
+};
+
+export type StorageCommand = StoragePowerCommand | StorageOwnModeCommand | StorageReleaseCommand;
 
 /**
  * The battery's app rejected the write to its claim capability, so no

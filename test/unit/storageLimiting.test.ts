@@ -56,7 +56,7 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}): PlanInputDevice
     admissible: true,
     powerLimitControl: true,
     verdict: 'unverified', sent: { kind: 'none' as const },
-    deliveryCeilingW: 2500, canSetDischargePower: true,
+    deliveryCeilingW: 2500, canSetDischargePower: true, ownModeBalancesMeter: false,
     chargeCeilingW: 2500,
     ownModeGridCharge: { kind: 'observed' },
     ...overrides,

@@ -4,7 +4,7 @@
  * verifies the battery follows them. Main only: a meter area builds no lane
  * (`StorageLaneBinding`, `NO_STORAGE_LANE`).
  *
- * - **Claim.** `admitClaim` answers before every `storage_power`: the owner
+ * - **Claim.** The owner admits each setpoint and own-mode command and
  *   records the claim value the battery holds before the first one. The write
  *   goes through Main's fenced plan actuator, like every other plan write, and
  *   is dispatched after the plan's shed writes, so a slow cloud battery never
@@ -62,6 +62,9 @@
  *   (`releaseClaim`), which restores the claim value it recorded. Capacity
  *   simulation dispatches nothing, and the planner decides nothing for a
  *   battery then; the owner hands a held one back itself.
+ * - **Native balancing.** An own-mode decision changes the battery's mode
+ *   while retaining the claim. It settles on a fresh mode report, has no
+ *   keep-alive, and never judges power delivery.
  * - **Verification** (`syncStorageCommands`, once per plan reading, modelled on
  *   `targetPowerCommandLifecycle.ts`). Homey dates a battery's report only when
  *   its value changes, and batteries report anywhere from every few seconds to
@@ -98,6 +101,12 @@
  * this lane writes them through the owner's port and reads them back through
  * `readControl`, so the planner input and this lane read one answer.
  */
+import {
+  hasRecordedSetpointDrift, makeSetpointCommandRecord, readManagedDrawW, resolveSignSample,
+  recordFailedSetpoint, recordSetpointKeepAlive,
+  type SetpointCommandPhase, type SetpointCommandRecord, type StorageCommandRecord,
+} from './batteryCommandRecord';
+import { BatteryOwnMode } from './batteryOwnMode';
 import { BatteryPriceDispatch } from './batteryPriceDispatch';
 import type { Actuator } from '../actuator/deviceActuator';
 import { getLogger } from '../logging/logger';
@@ -106,7 +115,6 @@ import type {
   BatteryCommandKeepAlive, BatteryControlOwner, BatteryLeverRead, BatterySetpointOutcome,
 } from '../ports/batteryControlOwner';
 import type { HomeBatteryPowerObservation } from '../../packages/contracts/src/types';
-import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { resolveLatchedMeterReading, type LatchedMeterReading } from '../power/lastTotalPower';
 import type { PowerTrackerState } from '../power/tracker';
 import type { ExecutorDeviceReadDeps } from './executorDeviceRead';
@@ -118,11 +126,7 @@ import {
 } from '../planContract/storageDecision';
 import { normalizeError } from '../utils/errorUtils';
 import {
-  isCommandSpacingMet, logSetpointHeld, resolveExportTurnAtMs, resolveSetpointHold, type SetpointHold,
-} from './batteryCommandHold';
-import {
-  afterFailedSend, hasSetpointProgress, isKeepAlive, isResendDue, nextKeepAliveAtMs, NO_FAILED_SEND, sendRetry,
-  type FailedSendRetry, type SentBatterySetpoint,
+  hasSetpointProgress, isKeepAlive, nextKeepAliveAtMs, NO_FAILED_SEND,
 } from './batteryCommandRetry';
 
 const logger = getLogger('executor/battery');
@@ -143,8 +147,6 @@ export const VERIFICATION_RESPONSE_WAIT_MS = STORAGE_SETPOINT_ANSWER_WAIT_MS;
 const NO_VERDICT_BELOW_W = 500;
 /** A followed step that moved the battery at least this much, W, is big enough to check the sign against the meter. */
 const SIGN_CHECK_MIN_STEP_W = 1000;
-/** A meter move smaller than this share of the battery's says nothing about the sign. */
-const SIGN_CHECK_MIN_METER_SHARE = 0.5;
 /** Meter readings one setpoint may spend on the sign check before it is left to the next. */
 const SIGN_CHECK_MAX_SAMPLES = 6;
 /** A reading this close after PELS's own shed or restore says nothing about the battery. */
@@ -155,51 +157,8 @@ const SIGN_INVERTED_STEPS_REQUIRED = 3;
 type SetpointLever = Extract<BatteryLeverRead, { kind: 'setpoint' }>;
 type SetpointDecision = Extract<StorageDecision, { kind: 'setpoint' }>;
 
-/** Did the meter move the way the battery says its own power moved? `none` when it moved too little to say. */
-type SignSample = 'agrees' | 'inverted' | 'none';
-
-/**
- * What a setpoint's sign is checked against: the whole-home meter and the
- * managed devices' metered draw when it went out, W, and the last meter
- * reading the check has looked at.
- */
-type SignBaseline = { meterW: number; managedW: number; lastAtMs: number };
-
-/**
- * Where a setpoint is in its verification: waiting for its verdict, a followed
- * step sampling its sign against the meter, or `done` (judged, and its sign
- * checked or not worth checking). A setpoint sent with no meter reading
- * latched has no baseline, and its sign goes unchecked.
- */
-type CommandPhase =
-  | { kind: 'pending'; baseline: SignBaseline | 'unavailable' }
-  | { kind: 'sign_check'; baseline: SignBaseline; lastSample: SignSample; samples: number }
-  | { kind: 'done' };
-
-type SignCheckPhase = Extract<CommandPhase, { kind: 'sign_check' }>;
-
-const DONE: CommandPhase = { kind: 'done' };
-
-/** One setpoint the lane sent and what it has shown so far. */
-type StorageCommandRecord = FailedSendRetry & SentBatterySetpoint & {
-  /**
-   * When this setpoint is next due to be sent again (`keepAliveFor` it is `resend`): an
-   * interval after its last send, or `KEEP_ALIVE_RETRY_MS` after a re-send
-   * that failed. Never due for a battery that holds a setpoint until the next.
-   */
-  keepAliveDueAtMs: number;
-  /** First unanswered send: replacement decisions cannot postpone failure forever. */
-  unansweredSinceMs: number;
-  /** When the last command for this setpoint went out, a keep-alive included. */
-  lastCommandAtMs: number;
-  /** Whether a price schedule decided it (`scheduleAuthority`): its timing is the schedule's. */
-  scheduled: boolean;
-  /** When the battery last turned toward export, so turning back waits for `DIRECTION_DWELL_MS`. */
-  exportTurnAtMs?: number;
-  /** The decided setpoint last held back behind this one, already logged; null when none was. */
-  heldSetpointW: number | null;
-  phase: CommandPhase;
-};
+type SignCheckPhase = Extract<SetpointCommandPhase, { kind: 'sign_check' }>;
+const DONE: SetpointCommandPhase = { kind: 'done' };
 
 /**
  * What a setpoint showed: the battery `followed` it (reached it, or plateaued
@@ -222,17 +181,6 @@ export type LoadActuationHistory = {
   hasShedOrRestoreSince(sinceMs: number): boolean;
 };
 
-/** The managed devices' own metered draw, W: everything metered but a battery or panel. */
-const readManagedDrawW = (devices: ExecutorDeviceReadDeps): number => (
-  devices.getDeviceConfigurations().reduce((totalW, configuration) => {
-    if (configuration.isBatteryOrSolar) return totalW;
-    const observed = devices.getObservedState(configuration.id);
-    return observed !== undefined && hasObservedMeasuredPower(observed)
-      ? totalW + observed.measuredPowerKw * 1000
-      : totalW;
-  }, 0)
-);
-
 /** What the plan executor asks of a home's storage lane. */
 export type StorageLane = Pick<BatteryExecutor,
   'apply' | 'hasDrift' | 'sync' | 'releaseAbsent' | 'hasReleaseDrift' | 'readStorageClaimHeld'>;
@@ -251,19 +199,15 @@ const isBlockedVerdict = (control: SetpointLever): boolean => (
   control.verdict === 'not_responding' || control.verdict === 'sign_inverted'
 );
 
-/**
- * How soon a write that failed is tried again: a keep-alive at most its own
- * re-send interval, any other setpoint first, then doubling (`afterFailedSend`).
- */
-export const KEEP_ALIVE_RETRY_MS = 20_000;
+const reportsSetpointMode = (control: SetpointLever, setpointW: number): boolean => (
+  control.response.kind === 'follows_meter' && control.claimHeld && control.response.reportsSetpoint(setpointW)
+);
 
-const resolveSignSample = (batteryDeltaW: number, meterDeltaW: number): SignSample => {
-  if (Math.abs(meterDeltaW) < Math.abs(batteryDeltaW) * SIGN_CHECK_MIN_METER_SHARE) return 'none';
-  return Math.sign(meterDeltaW) === Math.sign(batteryDeltaW) ? 'agrees' : 'inverted';
-};
+export { KEEP_ALIVE_RETRY_MS } from './batteryCommandRecord';
 
 export class BatteryExecutor {
   private readonly priceDispatch: BatteryPriceDispatch;
+  private readonly ownMode: BatteryOwnMode;
   private readonly commands = new Map<string, StorageCommandRecord>();
   private readonly signEvidence = new Map<string, SignEvidence>();
 
@@ -286,7 +230,15 @@ export class BatteryExecutor {
     private readonly getPowerTracker: () => PowerTrackerState,
     private readonly loadActuations: LoadActuationHistory,
     private readonly recordRestore: (deviceId: string, name: string, nowMs: number) => void,
-  ) { this.priceDispatch = new BatteryPriceDispatch(owner, devices); }
+  ) {
+    this.priceDispatch = new BatteryPriceDispatch(owner, devices);
+    this.ownMode = new BatteryOwnMode(owner, actuator, this.commands);
+  }
+
+  private setpointRecord(deviceId: string): SetpointCommandRecord | undefined {
+    const record = this.commands.get(deviceId);
+    return record?.kind === 'setpoint' ? record : undefined;
+  }
 
   readStorageClaimHeld(deviceId: string): boolean | null {
     return this.owner.readStorageClaimHeld(deviceId);
@@ -298,30 +250,42 @@ export class BatteryExecutor {
   }
 
   /** Converge one decision. True when a write or hand-back was requested. */
-  async apply(device: StorageDecidedDevice): Promise<boolean> {
+  async apply(device: StorageDecidedDevice, peers: readonly StorageDecidedDevice[] = []): Promise<boolean> {
     const decision = device.storageDecision;
     // A released battery has no setpoint left to judge.
     if (decision.kind === 'release') this.commands.delete(device.id);
-    const control = this.resolveDrift(device);
+    const control = this.resolveDrift(device, peers);
     if (control === 'no_drift') {
       this.recordConvergedRestore(device);
       return false;
     }
-    if (decision.kind === 'setpoint' && control.needsAdoption
-      && control.response.kind === 'follows_meter' && control.claimHeld
-      && control.response.reportsSetpoint(decision.setpointW)) {
+    if (decision.kind === 'setpoint' && control.needsAdoption && reportsSetpointMode(control, decision.setpointW)
+      && !this.ownMode.shouldPauseTrade(device, control, peers)) {
       this.owner.admitClaim(device.id);
       return false;
     }
-    return decision.kind === 'release'
-      ? this.release(device, decision)
-      : this.sendSetpoint(device, decision, control);
+    switch (decision.kind) {
+      case 'release': return this.release(device, decision);
+      case 'own_mode': return this.ownMode.send(device, control);
+      case 'setpoint': return this.applySetpoint(device, decision, control, peers);
+      default: return decision satisfies never;
+    }
+  }
+
+  private applySetpoint(
+    device: StorageDecidedDevice, decision: SetpointDecision, control: SetpointLever,
+    peers: readonly StorageDecidedDevice[],
+  ): Promise<boolean> {
+    if (!this.ownMode.hasBlockingPeers(device, peers)) return this.sendSetpoint(device, decision, control);
+    return this.ownMode.prepareBlockedTrade(device.id, control, Date.now())
+      ? this.sendSetpoint(device, { kind: 'setpoint', setpointW: 0, stepW: decision.stepW }, control, true)
+      : Promise.resolve(false);
   }
 
   private recordConvergedRestore(device: StorageDecidedDevice): void {
     const decision = device.storageDecision;
     if (decision.kind !== 'setpoint' || !decision.restored
-      || this.commands.get(device.id)?.setpointW !== decision.setpointW) return;
+      || this.setpointRecord(device.id)?.setpointW !== decision.setpointW) return;
     const control = this.owner.readControl(device.id);
     if (control.kind === 'setpoint' && control.claimHeld && !control.handBackDeferred
       && control.admissible && !isBlockedVerdict(control)) {
@@ -341,34 +305,44 @@ export class BatteryExecutor {
   }
 
   /** Whether this decision has a write or a hand-back due. */
-  hasDrift(device: StorageDecidedDevice): boolean {
-    return this.resolveDrift(device) !== 'no_drift';
+  hasDrift(device: StorageDecidedDevice, peers: readonly StorageDecidedDevice[] = []): boolean {
+    return this.resolveDrift(device, peers) !== 'no_drift';
   }
 
   /**
-   * Judge every setpoint in flight against the battery's own power, then its
-   * sign against the meter. Run once per plan reading, before the build, so
-   * the build reads this reading's verdicts.
+   * Judge in-flight commands from their observations once per plan reading,
+   * before the build reads the verdicts.
    */
   sync(nowMs: number): void {
     for (const [deviceId, recorded] of this.commands) {
       const control = this.owner.readControl(deviceId);
       // Handed back (an opt-out, a hand-back of the owner's own): nothing to judge.
       if (control.kind === 'none' || !control.claimHeld) {
-        this.commands.delete(deviceId);
+        if (control.kind !== 'none' || !this.ownMode.retainUnreadRecord(deviceId, recorded)) {
+          this.commands.delete(deviceId);
+        }
         continue;
       }
-      if (control.response.kind === 'follows_meter') {
-        this.settleMeterMode(deviceId, recorded, control, control.response, nowMs);
+      if (recorded.kind === 'own_mode') {
+        this.ownMode.settle(deviceId, recorded, control, nowMs);
         continue;
       }
-      const power = this.readBatteryPower(deviceId);
-      if (power === undefined) continue;
-      const record = recorded.phase.kind === 'pending' ? this.settle(deviceId, recorded, power, nowMs) : recorded;
-      if (record === 'unanswered' || record.phase.kind === 'pending') continue;
-      if (this.isClaimLost(deviceId, record, control, nowMs)) continue;
-      if (record.phase.kind === 'sign_check') this.sampleSign(deviceId, record, record.phase, power);
+      this.syncSetpoint(deviceId, recorded, control, nowMs);
     }
+  }
+
+  private syncSetpoint(deviceId: string, recorded: SetpointCommandRecord, control: SetpointLever, nowMs: number): void {
+    if (!this.ownMode.canVerifySetpoint(deviceId, recorded, control)) return;
+    if (control.response.kind === 'follows_meter') {
+      this.settleMeterMode(deviceId, recorded, control, control.response, nowMs);
+      return;
+    }
+    const power = this.readBatteryPower(deviceId);
+    if (power === undefined) return;
+    const record = recorded.phase.kind === 'pending' ? this.settle(deviceId, recorded, power, nowMs) : recorded;
+    if (record === 'unanswered' || record.phase.kind === 'pending') return;
+    if (this.isClaimLost(deviceId, record, control, nowMs)) return;
+    if (record.phase.kind === 'sign_check') this.sampleSign(deviceId, record, record.phase, power);
   }
 
   /**
@@ -378,74 +352,65 @@ export class BatteryExecutor {
    * release only while the claim is held and no hand-back is running, backing
    * off or stopped.
    */
-  private resolveDrift(device: StorageDecidedDevice): SetpointLever | 'no_drift' {
+  private resolveDrift(
+    device: StorageDecidedDevice, peers: readonly StorageDecidedDevice[],
+  ): SetpointLever | 'no_drift' {
     const control = this.owner.readControl(device.id);
     if (control.kind === 'none') return 'no_drift';
     const decision = device.storageDecision;
     if (decision.kind === 'release') return control.claimHeld && !control.handBackDeferred ? control : 'no_drift';
     if (!control.admissible || isBlockedVerdict(control)) return 'no_drift';
+    if (decision.kind === 'own_mode') {
+      return this.ownMode.hasDrift(device.id, control, Date.now()) ? control : 'no_drift';
+    }
+    return this.resolveSetpointDrift(device, decision, control, peers);
+  }
+
+  private resolveSetpointDrift(
+    device: StorageDecidedDevice, decision: SetpointDecision,
+    control: SetpointLever, peers: readonly StorageDecidedDevice[],
+  ): SetpointLever | 'no_drift' {
+    const record = this.commands.get(device.id);
+    if (record && this.ownMode.shouldPauseTrade(device, control, peers)) {
+      return this.ownMode.transitionReady(record, control, Date.now()) ? control : 'no_drift';
+    }
     // A battery that follows the meter answers a setpoint with a mode, not a
     // power: a new setpoint whose mode it already reports, while PELS holds its
     // claim, is the state it is in, and writing it again is not a command.
-    if (control.response.kind === 'follows_meter' && control.claimHeld && !control.needsAdoption
-      && control.response.reportsSetpoint(decision.setpointW)) return 'no_drift';
-    const record = this.commands.get(device.id);
+    if (!control.needsAdoption && reportsSetpointMode(control, decision.setpointW)) return 'no_drift';
     if (record === undefined) return control;
-    return this.hasRecordedDrift(device, record, decision, control) ? control : 'no_drift';
-  }
-
-  /**
-   * A setpoint in force drifts when the decision moved past what holds it
-   * back, or its keep-alive is due. A decision within its tolerance goes out
-   * only with that keep-alive.
-   */
-  private hasRecordedDrift(
-    device: StorageDecidedDevice, record: StorageCommandRecord, decision: SetpointDecision, control: SetpointLever,
-  ): boolean {
-    const nowMs = Date.now();
-    const resendDue = (): boolean => control.claimHeld && isResendDue(record, control.keepAliveFor, nowMs)
-      && isCommandSpacingMet(record, control.pacing, nowMs);
-    if (record.setpointW === decision.setpointW) return resendDue();
-    const hold = resolveSetpointHold(record, decision, control.pacing, nowMs);
-    if (hold.kind === 'send') return true;
-    if (hold.kind === 'within_tolerance') return resendDue();
-    this.noteHold(device, record, decision.setpointW, hold);
-    return false;
-  }
-
-  /**
-   * Say that a decided setpoint is held back, once per held setpoint: the plan
-   * keeps deciding it every cycle until it is due. The next command sent
-   * starts a new record, which has held nothing yet.
-   */
-  private noteHold(
-    device: StorageDecidedDevice,
-    record: StorageCommandRecord,
-    setpointW: number,
-    hold: Extract<SetpointHold, { kind: 'held' }>,
-  ): void {
-    if (record.heldSetpointW === setpointW) return;
-    this.commands.set(device.id, { ...record, heldSetpointW: setpointW });
-    logSetpointHeld(device, record.setpointW, setpointW, hold);
+    if (record.kind === 'own_mode' || this.ownMode.leavingNativeMode(device.id, control)
+      || (record.ownModeExitPreparation && decision.setpointW !== record.setpointW)) {
+      // Auto has no setpoint in force. Only the write spacing still applies.
+      return decision.failClosed || this.ownMode.transitionReady(record, control, Date.now()) ? control : 'no_drift';
+    }
+    return hasRecordedSetpointDrift(this.commands, device, record, decision, control) ? control : 'no_drift';
   }
 
   private async sendSetpoint(
     device: StorageDecidedDevice,
     decision: SetpointDecision,
     control: SetpointLever,
+    preparingOwnModeExit = false,
   ): Promise<boolean> {
     const power = this.readBatteryPower(device.id);
     if (power === undefined) return false;
-    const keepAlive = isKeepAlive(this.commands.get(device.id), decision.setpointW);
+    const previous = this.commands.get(device.id);
+    const keepAlive = !this.ownMode.leavingNativeMode(device.id, control)
+      && isKeepAlive(this.setpointRecord(device.id), decision.setpointW);
     try {
       const outcome = await this.owner.dispatchSetpoint(device.id, async (controlBinding) => {
         const baseline = this.readBatteryPower(device.id);
         if (baseline === undefined) return 'skipped';
         const sentAtMs = Date.now();
-        const grant = this.priceDispatch.reserve(device.id, decision, control, this.commands.get(device.id), sentAtMs);
+        const grant = this.priceDispatch.reserve(
+          device.id, decision, control, this.setpointRecord(device.id), sentAtMs,
+        );
         if (!grant) return 'skipped';
-        if (keepAlive) this.recordKeepAlive(device.id, nextKeepAliveAtMs(grant.keepAlive, sentAtMs), sentAtMs);
-        else this.recordSent(device.id, decision, baseline, sentAtMs, grant.keepAlive);
+        if (keepAlive) {
+          recordSetpointKeepAlive(this.commands, device.id, nextKeepAliveAtMs(grant.keepAlive, sentAtMs), sentAtMs);
+        }
+        else this.recordSent(device.id, decision, baseline, sentAtMs, grant.keepAlive, control, preparingOwnModeExit);
         const sent = await this.priceDispatch.run(device.id, decision, () => this.actuator.apply({
           kind: 'storage_power', deviceId: device.id, setpointW: decision.setpointW, control: controlBinding,
           ...(grant.validUntilMs === undefined ? {} : { validUntilMs: grant.validUntilMs }),
@@ -455,7 +420,7 @@ export class BatteryExecutor {
         }
         if (!sent.requested || sent.kind !== 'storage_power') return 'skipped';
         this.priceDispatch.acknowledge(device.id, decision, sent.leaseEndsAtMs);
-        const record = this.commands.get(device.id);
+        const record = this.setpointRecord(device.id);
         if (record) this.commands.set(device.id, { ...record, setpointW: sent.requestedSetpointW, ...NO_FAILED_SEND });
         return sent.requestedSetpointW;
       });
@@ -470,7 +435,8 @@ export class BatteryExecutor {
         return false;
       }
       if (outcome.setpointW === 'skipped') {
-        this.commands.delete(device.id);
+        if (previous?.kind === 'own_mode') this.commands.set(device.id, previous);
+        else this.commands.delete(device.id);
         return false;
       }
       logger.info({
@@ -485,7 +451,8 @@ export class BatteryExecutor {
       // Keep a rejected send's baseline: verification bounds retries rather
       // than issuing the same rejected write on every meter reading. A failed
       // keep-alive is tried again soon: the app's countdown keeps running.
-      this.recordFailedSend(device.id, Date.now(), keepAlive ? control.keepAliveFor(decision.setpointW) : undefined);
+      recordFailedSetpoint(this.commands, device.id, Date.now(),
+        keepAlive ? control.keepAliveFor(decision.setpointW) : undefined);
       logger.warn({
         event: 'battery_storage_setpoint_failed', deviceId: device.id, deviceName: device.name,
         setpointW: decision.setpointW, err: normalizeError(error),
@@ -515,27 +482,6 @@ export class BatteryExecutor {
     });
   }
 
-  /** A write that failed: send the same setpoint again soon, whatever the battery reports. */
-  private recordFailedSend(deviceId: string, nowMs: number, keepAlive?: BatteryCommandKeepAlive): void {
-    const record = this.commands.get(deviceId);
-    if (!record) return;
-    const due = keepAlive ? nextKeepAliveAtMs(keepAlive, nowMs, KEEP_ALIVE_RETRY_MS) : record.keepAliveDueAtMs;
-    this.commands.set(deviceId, { ...record, keepAliveDueAtMs: due, ...afterFailedSend(record, nowMs) });
-  }
-
-  /**
-   * A keep-alive re-send of the setpoint in force: only when it is next due
-   * moves, set before the write so a re-send still running is not sent again
-   * at the next rebuild, and brought forward when it failed. Its verification
-   * stays.
-   */
-  private recordKeepAlive(deviceId: string, dueAtMs: number, nowMs: number): void {
-    const record = this.commands.get(deviceId);
-    if (record !== undefined) {
-      this.commands.set(deviceId, { ...record, keepAliveDueAtMs: dueAtMs, lastCommandAtMs: nowMs });
-    }
-  }
-
   /** The whole-home meter's latched reading, or `unavailable` when none is latched. */
   private readMeter(): LatchedMeterReading | 'unavailable' {
     return resolveLatchedMeterReading(this.getPowerTracker()) ?? 'unavailable';
@@ -551,29 +497,17 @@ export class BatteryExecutor {
     power: HomeBatteryPowerObservation,
     nowMs: number,
     keepAlive: BatteryCommandKeepAlive,
+    control: SetpointLever,
+    preparingOwnModeExit: boolean,
   ): void {
     const meter = this.readMeter();
-    const unanswered = this.commands.get(deviceId);
-    this.commands.set(deviceId, {
-      setpointW: decision.setpointW,
-      stepW: decision.stepW,
-      issuedAtMs: nowMs,
-      lastCommandAtMs: nowMs,
-      scheduled: decision.scheduleAuthority !== undefined,
-      exportTurnAtMs: resolveExportTurnAtMs(unanswered, decision.setpointW, nowMs),
-      keepAliveDueAtMs: nextKeepAliveAtMs(keepAlive, nowMs),
-      unansweredSinceMs: unanswered?.phase.kind === 'pending' && !hasSetpointProgress(unanswered, power)
-        ? unanswered.unansweredSinceMs : nowMs,
-      ...sendRetry(unanswered),
-      startSignedW: power.signedW,
-      heldSetpointW: null,
-      phase: {
-        kind: 'pending',
-        baseline: meter === 'unavailable'
-          ? meter
-          : { meterW: meter.powerW, managedW: readManagedDrawW(this.devices), lastAtMs: meter.atMs },
-      },
-    });
+    const baseline = meter === 'unavailable'
+      ? meter : { meterW: meter.powerW, managedW: readManagedDrawW(this.devices), lastAtMs: meter.atMs };
+    const record = makeSetpointCommandRecord(
+      decision, this.commands.get(deviceId), power, nowMs, keepAlive, baseline,
+      this.ownMode.recordExit(deviceId, control, nowMs),
+    );
+    this.commands.set(deviceId, preparingOwnModeExit ? { ...record, ownModeExitPreparation: true } : record);
   }
 
   private async release(
@@ -600,7 +534,7 @@ export class BatteryExecutor {
    */
   private settleMeterMode(
     deviceId: string,
-    record: StorageCommandRecord,
+    record: SetpointCommandRecord,
     control: SetpointLever,
     response: Extract<SetpointLever['response'], { kind: 'follows_meter' }>,
     nowMs: number,
@@ -626,14 +560,15 @@ export class BatteryExecutor {
    */
   private settle(
     deviceId: string,
-    record: StorageCommandRecord,
+    record: SetpointCommandRecord,
     power: HomeBatteryPowerObservation,
     nowMs: number,
-  ): StorageCommandRecord | 'unanswered' {
+  ): SetpointCommandRecord | 'unanswered' {
     const toleranceW = storageSetpointToleranceW(record.setpointW, record.stepW);
     const answered = power.observedAtMs >= record.issuedAtMs + VERIFICATION_RESPONSE_WAIT_MS;
     const elapsedMs = nowMs - record.issuedAtMs;
-    const reached = Math.abs(power.signedW - record.setpointW) <= toleranceW;
+    const reached = (record.ownModeExit === undefined || power.observedAtMs > record.ownModeExit.sentAtMs)
+      && Math.abs(power.signedW - record.setpointW) <= toleranceW;
     const unansweredOver = nowMs - record.unansweredSinceMs >= VERIFICATION_MAX_WAIT_MS;
     const windowOver = answered
       && (elapsedMs >= CONTROL_COMMAND_CONFIRMATION_MS || (unansweredOver && !hasSetpointProgress(record, power)));
@@ -658,7 +593,7 @@ export class BatteryExecutor {
   /** A setpoint too small to judge, or one the battery never answered: nothing is learned. */
   private noVerdict(
     deviceId: string,
-    record: StorageCommandRecord,
+    record: SetpointCommandRecord,
     power: HomeBatteryPowerObservation,
     tooSmall: boolean,
   ): 'inconclusive' {
@@ -674,7 +609,7 @@ export class BatteryExecutor {
   /** Record what the setpoint showed with the battery's owner. */
   private judge(
     deviceId: string,
-    record: StorageCommandRecord,
+    record: SetpointCommandRecord,
     power: HomeBatteryPowerObservation,
     reached: boolean,
     nowMs: number,
@@ -727,9 +662,9 @@ export class BatteryExecutor {
    */
   private resolveSignPhase(
     deviceId: string,
-    record: StorageCommandRecord,
+    record: SetpointCommandRecord,
     power: HomeBatteryPowerObservation,
-  ): CommandPhase {
+  ): SetpointCommandPhase {
     if (record.phase.kind !== 'pending' || record.phase.baseline === 'unavailable') return DONE;
     if (Math.abs(power.signedW - record.startSignedW) < SIGN_CHECK_MIN_STEP_W) return DONE;
     if (this.signEvidence.get(deviceId)?.kind === 'confirmed') return DONE;
@@ -744,7 +679,7 @@ export class BatteryExecutor {
    */
   private isClaimLost(
     deviceId: string,
-    record: StorageCommandRecord,
+    record: SetpointCommandRecord,
     control: SetpointLever,
     nowMs: number,
   ): boolean {
@@ -763,7 +698,7 @@ export class BatteryExecutor {
    */
   private sampleSign(
     deviceId: string,
-    record: StorageCommandRecord,
+    record: SetpointCommandRecord,
     phase: SignCheckPhase,
     power: HomeBatteryPowerObservation,
   ): void {

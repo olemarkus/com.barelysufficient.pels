@@ -274,6 +274,7 @@ describe('settingsUiApi', () => {
       batteryControl: {
         readControlCapability: (deviceId: string) => (deviceId.startsWith('batt') ? 'drivable' : 'not_battery'),
         wasTakenOver: () => false,
+        readReportedOwnMode: () => undefined,
         usesHomeyApiKey: () => false,
       },
       log,
@@ -900,6 +901,7 @@ describe('settingsUiApi', () => {
       batteryControl: {
         readControlCapability: (deviceId: string) => (deviceId.startsWith('batt') ? 'drivable' : 'not_battery'),
         wasTakenOver: (deviceId: string) => deviceId === 'batt-main',
+        readReportedOwnMode: (deviceId: string) => deviceId === 'batt-main' ? 'auto' : undefined,
         usesHomeyApiKey: () => false,
       },
     });
@@ -910,6 +912,7 @@ describe('settingsUiApi', () => {
     expect(payload.batteryEfficiencyMeasurements).toEqual({ 'batt-main': { status: 'measuring', cycles: 1, cyclesNeeded: 3 } });
 
     expect(devices.map((device) => device.id)).toEqual(['batt-main']);
+    expect(devices[0]?.batteryMode).toBe('auto');
     expect(devices[0]).toMatchObject({ batteryTakenOver: true, batteryControl: 'drivable' });
   });
 
@@ -934,6 +937,7 @@ describe('settingsUiApi', () => {
           ({ 'batt-drive': 'drivable', 'batt-watch': 'watch_only', 'batt-mode': 'observe_only' })[deviceId] ?? 'not_battery'
         ),
         wasTakenOver: () => false,
+        readReportedOwnMode: () => undefined,
         usesHomeyApiKey: () => false,
       },
     });

@@ -28,6 +28,28 @@ const resolveBatteryPriorityPosition = (
   return { rank: order.getPriority(deviceId), total: managedIds.length, mode };
 };
 
+const BATTERY_MODE_LABELS: Record<string, string> = {
+  auto: 'Auto', ai: 'AI', manual: 'Manual', passive: 'Passive', ups: 'UPS', unknown: 'Unknown',
+};
+
+function renderBatteryMode(mode: string | undefined): void {
+  const modeRow = document.getElementById('device-detail-battery-mode-row');
+  if (modeRow) modeRow.hidden = mode === undefined;
+  const modeValue = document.getElementById('device-detail-battery-mode-value');
+  if (modeValue) modeValue.textContent = mode === undefined ? '' : (BATTERY_MODE_LABELS[mode] ?? mode);
+}
+
+function renderBatteryPriority(deviceId: string, showPriority: boolean): void {
+  const position = showPriority ? resolveBatteryPriorityPosition(deviceId) : null;
+  const row = document.getElementById('device-detail-battery-priority-row');
+  if (row) row.hidden = position === null;
+  if (!position) return;
+  const value = document.getElementById('device-detail-battery-priority-value');
+  if (value) value.textContent = `${position.rank} of ${position.total} in ${position.mode}`;
+  const hint = document.getElementById('device-detail-battery-priority-hint');
+  if (hint) hint.textContent = resolveBatteryPriorityHint(position, resolveBatteryPowerLimitOn(deviceId));
+}
+
 const LOAD_CONTROL_SWITCH_LABEL = 'Power-limit control';
 
 /**
@@ -76,18 +98,12 @@ export const renderDeviceDetailBattery = (device: SettingsUiDeviceDetailItem | n
   syncDrivableRows(drivable, priceOnly);
   // Its own gate: only a battery PELS drives through its app's actions offers the key.
   setBatteryApiKeyDevice(device);
+  renderBatteryMode(isHomeBattery ? device?.batteryMode : undefined);
   if (!device || !isHomeBattery) return;
   const managed = resolveManagedState(device.id);
   const notice = document.getElementById('device-detail-battery-takeover-notice');
   if (notice) notice.hidden = managed || !device.batteryTakenOver;
-  const position = drivable && !priceOnly ? resolveBatteryPriorityPosition(device.id) : null;
-  const row = document.getElementById('device-detail-battery-priority-row');
-  if (row) row.hidden = position === null;
-  if (!position) return;
-  const value = document.getElementById('device-detail-battery-priority-value');
-  if (value) value.textContent = `${position.rank} of ${position.total} in ${position.mode}`;
-  const hint = document.getElementById('device-detail-battery-priority-hint');
-  if (hint) hint.textContent = resolveBatteryPriorityHint(position, resolveBatteryPowerLimitOn(device.id));
+  renderBatteryPriority(device.id, drivable && !priceOnly);
 };
 
 /**

@@ -66,7 +66,7 @@ export type BatteryClaimRecord = (
     previousValue: string;
     claimedAtMs: number;
   }
-  | { kind: 'app_actions'; target: AppActionControlTarget; claimedAtMs: number }
+  | { kind: 'app_actions'; target: AppActionControlTarget; claimedAtMs: number; ownModeSinceMs?: number }
   | { kind: 'legacy_app_actions'; claimedAtMs: number }
 ) & { releasePending?: true };
 
@@ -74,7 +74,10 @@ export type BatteryClaimRecord = (
 const toStoredRecord = (record: BatteryClaimRecord): Record<string, unknown> => {
   const release = record.releasePending ? { releasePending: true } : {};
   if (record.kind === 'app_actions') {
-    return { handBack: 'app_actions', target: record.target, claimedAtMs: record.claimedAtMs, ...release };
+    return {
+      handBack: 'app_actions', target: record.target, claimedAtMs: record.claimedAtMs, ...release,
+      ...(record.ownModeSinceMs === undefined ? {} : { ownModeSinceMs: record.ownModeSinceMs }),
+    };
   }
   if (record.kind === 'legacy_app_actions') {
     return { handBack: 'app_actions', claimedAtMs: record.claimedAtMs, ...release };
@@ -118,6 +121,19 @@ const parseActionTarget = (value: unknown): AppActionControlTarget | null => {
   return { appUri, deviceId };
 };
 
+const parseAppActionRecord = (
+  value: Record<string, unknown>, claimedAtMs: number, release: Pick<BatteryClaimRecord, 'releasePending'>,
+): BatteryClaimRecord | null => {
+  if (value.capabilityId !== undefined || value.previousValue !== undefined) return null;
+  if (!('target' in value)) return { kind: 'legacy_app_actions', claimedAtMs, ...release };
+  const target = parseActionTarget(value.target);
+  const { ownModeSinceMs } = value;
+  if (target === null) return null;
+  if (ownModeSinceMs === undefined) return { kind: 'app_actions', target, claimedAtMs, ...release };
+  if (typeof ownModeSinceMs !== 'number' || !Number.isFinite(ownModeSinceMs)) return null;
+  return { kind: 'app_actions', target, claimedAtMs, ...release, ownModeSinceMs };
+};
+
 const parseClaimRecord = (value: unknown): BatteryClaimRecord | null => {
   if (!isUnknownRecord(value)) return null;
   const { capabilityId, previousValue, claimedAtMs, handBack, releasePending } = value;
@@ -125,10 +141,7 @@ const parseClaimRecord = (value: unknown): BatteryClaimRecord | null => {
   if (releasePending !== undefined && releasePending !== true) return null;
   const release: Pick<BatteryClaimRecord, 'releasePending'> = releasePending ? { releasePending } : {};
   if (handBack === 'app_actions') {
-    if (capabilityId !== undefined || previousValue !== undefined) return null;
-    if (!('target' in value)) return { kind: 'legacy_app_actions', claimedAtMs, ...release };
-    const target = parseActionTarget(value.target);
-    return target === null ? null : { kind: 'app_actions', target, claimedAtMs, ...release };
+    return parseAppActionRecord(value, claimedAtMs, release);
   }
   if (!isClaimCapabilityId(capabilityId) || typeof previousValue !== 'string' || previousValue.length === 0) {
     return null;
@@ -213,6 +226,19 @@ export class BatteryClaimStore {
     if (!this.write(deviceId, updated)) return false;
     claims.records.set(deviceId, updated);
     return true;
+  }
+
+  /** Remember the claimed mode for adoption after restart. */
+  noteOwnMode(deviceId: string, ownModeSinceMs: number | undefined): void {
+    const claims = this.load();
+    if (claims.status !== 'loaded') return;
+    const record = claims.records.get(deviceId);
+    if (record?.kind !== 'app_actions' || (record.ownModeSinceMs === undefined) === (ownModeSinceMs === undefined)) {
+      return;
+    }
+    const updated = { ...record, ownModeSinceMs };
+    claims.records.set(deviceId, updated);
+    if (!this.write(deviceId, updated)) logger.warn({ event: 'battery_control_claim_record_failed', deviceId });
   }
 
   readAll(): BatteryClaimRecordsRead {

@@ -12,6 +12,7 @@ import type { BatteryEnergyBound, BatteryTradeAuthorization } from '../../packag
  *   0 W and keeps the claim. `stepW` sizes confirmation tolerance.
  *   `failClosed`: the 0 W of the one-time pass on a silent meter, which no
  *   later plan repeats, so it goes out at once (`lib/executor/batteryCommandHold.ts`).
+ * - `own_mode` — native meter balancing under PELS's retained claim.
  * - `release` — hand the battery back to its own mode after an opt-out or
  *   a loss of safe control. Historical reasons remain readable.
  */
@@ -30,8 +31,15 @@ export type StorageReleaseReason =
 export type StorageDecision =
   | {
       kind: 'setpoint'; setpointW: number; stepW: number; restored?: true; failClosed?: true;
+      /**
+       * A grid charge or sale waits for claimed peers to leave native balancing.
+       * The executor may first prepare this battery in Passive at 0 W.
+       */
+      requiresPassivePeers?: true;
       scheduleAuthority?: string; validUntilMs?: number; bound?: BatteryEnergyBound; trade?: BatteryTradeAuthorization;
     }
+  /** Balance directly against the battery's meter while PELS keeps the claim. */
+  | { kind: 'own_mode' }
   | { kind: 'release'; reason: StorageReleaseReason };
 
 /** Hand-back remains executable when its battery no longer has a plan device. */

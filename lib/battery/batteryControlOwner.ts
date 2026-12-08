@@ -105,7 +105,7 @@ import type { HomeBatteryControlCapability } from '../../packages/contracts/src/
 import { getLogger } from '../logging/logger';
 import { AbsentBatteries } from './absentBatteries';
 import type {
-  BatteryClaimAdmission, BatteryClaimRefusal,
+  BatteryClaimAdmission, BatteryClaimRefusal, BatteryOwnModeOutcome,
   BatteryControlOwner, BatteryControlDeviceReads, BatteryControlRead,
   BatteryHandBackOutcome, BatteryKeyRemovalOutcome,
   BatteryLeverRead, BatteryOwnershipScope, BatterySetpointOutcome, BatterySetpointWrite,
@@ -116,6 +116,7 @@ import { SetpointAfterClaimError, type StorageActuation, type StorageControlBind
 import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../packages/shared-domain/src/powerFreshness';
 import { normalizeError } from '../utils/errorUtils';
 import { BatteryClaimStore, type BatteryClaimRecord, type LoadedBatteryClaims } from './batteryClaimStore';
+import { BatteryOwnModeClaim, reportedOwnMode, type OwnModeWrite } from './batteryOwnModeClaim';
 import { SentSetpoints } from './sentSetpoints';
 import { BatteryWriteQueue } from './batteryWriteQueue';
 import {
@@ -159,6 +160,7 @@ type ClaimCheck = { kind: 'recorded'; record: CurrentClaimRecord } | RecordableC
 export class HomeBatteryControlOwner implements BatteryControlOwner {
   readonly priceTrade: PriceTradeLedger;
   private readonly store: BatteryClaimStore;
+  private readonly ownModeClaim: BatteryOwnModeClaim;
   /** Records still owed a hand-back that is not running right now. */
   private readonly pending = new PendingHandBacks();
   /** A healthy meter alone cannot keep an unadopted battery's last setpoint running. */
@@ -203,6 +205,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
   ) {
     this.priceTrade = new PriceTradeLedger(settings);
     this.store = new BatteryClaimStore(settings, (deviceId) => this.pending.markBootRecovery(deviceId));
+    this.ownModeClaim = new BatteryOwnModeClaim(this.store, this.sent);
     // Settle the map the owner starts from, so the first change to it is told
     // apart from it (`applyControlSettings`).
     managed.read();
@@ -249,6 +252,9 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       // that does not report Homey's value (`requestStoragePower`).
       const battery = this.devices.readBatteryControl(deviceId);
       if (battery.kind === 'setpoint' && !isClaimEngaged(battery)) this.claimWrites.noteWrite(deviceId, Date.now());
+      // A Passive request might reach the battery even if its response is lost.
+      // On restart an old Auto report must then be confirmed with a new request.
+      this.store.noteOwnMode(deviceId, undefined);
       const written = await write(admission.control).catch((error: unknown) => {
         if (!(error instanceof SetpointAfterClaimError)) throw error;
         // Run after the failed setpoint leaves this battery's write queue.
@@ -267,6 +273,12 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       if (written !== 'skipped') this.sent.note(deviceId, written, Date.now());
       return { status: 'dispatched', setpointW: written };
     });
+  }
+
+  dispatchOwnMode(deviceId: string, afterMs: number, write: OwnModeWrite): Promise<BatteryOwnModeOutcome> {
+    return this.writes.run(deviceId, () => this.ownModeClaim.dispatch(
+      deviceId, this.devices.readBatteryControl(deviceId), afterMs, () => this.admitWrite(deviceId), write,
+    ));
   }
 
   wasTakenOver(deviceId: string): boolean {
@@ -292,6 +304,10 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
 
   readDelivery(deviceId: string) {
     return this.verification.readDelivery(deviceId, this.devices.readBatteryControl(deviceId), Date.now());
+  }
+
+  readReportedOwnMode(deviceId: string): string | undefined {
+    return reportedOwnMode(this.devices.readBatteryControl(deviceId));
   }
 
   usesHomeyApiKey(deviceId: string): boolean {
@@ -366,6 +382,8 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       && !isBatteryControlEnabled(held.devices, deviceId) && isBatteryControlEnabled(stored.devices, deviceId);
   }
 
+  readClaimedOwnModeDeviceIds(): readonly string[] { return this.ownModeClaim.readClaimedDeviceIds(); }
+
   readStorageClaimHeld(deviceId: string): boolean | null {
     return this.store.readClaimHeld(deviceId);
   }
@@ -405,7 +423,7 @@ export class HomeBatteryControlOwner implements BatteryControlOwner {
       // the battery's next report or with the confirmation window.
       admissible: typeof this.checkClaim(deviceId, 'holds_ignored') !== 'string',
       verdict: verification.verdict,
-      sent: this.sent.read(deviceId),
+      ...this.ownModeClaim.readFacts(deviceId, battery, record),
     };
   }
 

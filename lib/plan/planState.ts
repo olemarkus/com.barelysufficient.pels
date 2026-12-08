@@ -214,6 +214,8 @@ export type StorageLeverState = {
   chargeIncreasedAtMs: number;
   /** Capacity restriction or the routine/economic policy. */
   purpose: 'limit' | 'continuous';
+  /** The battery balances the meter in its own mode under this continuous hold. */
+  ownMode?: true;
   /** Present on the continuous strategy's own holds. */
   continuousReason?: ContinuousStoragePlan['reason'];
   /** This discharge covered an unforecast import during an economic hold. */

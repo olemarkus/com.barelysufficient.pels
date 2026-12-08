@@ -14,6 +14,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
   resolveTemperatureTarget: vi.fn((_deviceId: string, desired: number) => desired),
   requestSteppedLoadStep: vi.fn(async () => ({ requested: false as const, reason: 'command_unavailable' as const })),
   requestStoragePower: vi.fn(async () => ({ kind: 'written' as const, setpointW: 0 })),
+  requestStorageOwnMode: vi.fn(async () => undefined),
   releaseStorageControl: vi.fn(async () => undefined),
   ...overrides,
 });

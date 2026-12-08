@@ -60,6 +60,6 @@ export type DriftObservationDeps = {
    * lane (`BatteryExecutor.hasDrift`): a setpoint unsent or unverified, or a
    * release while the claim is held.
    */
-  hasStorageDrift: (device: StorageDecidedDevice) => boolean;
+  hasStorageDrift: (device: StorageDecidedDevice, peers: readonly StorageDecidedDevice[]) => boolean;
   hasStorageReleaseDrift: (intent: StorageReleaseIntent) => boolean;
 };

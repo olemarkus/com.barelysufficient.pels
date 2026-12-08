@@ -90,7 +90,7 @@ export const offeredChargeW = (
  * draws that from the grid, not from surplus. Before any setpoint, and for a
  * meter-following battery (set to a mode, not a wattage), its own charge.
  */
-const heldChargeW = (
+export const heldChargeW = (
   storage: ObservedStorageInput,
   offer: Pick<StorageSurplusOffer, 'addedBackW'>,
 ): number => (
@@ -204,7 +204,7 @@ export function baselineSolarChargeW(
     : Math.max(0, meterStoragePowerW(storage, sampledAtMs) + headroomW - marginW);
   const fundedW = Math.min(storage.chargeCeilingW, offeredW, roomW);
   const targetW = fundedW < deadbandWFor(storage) ? 0 : floorStorageSetpointW(fundedW, storage.range);
-  if (previous?.baseline !== true || targetW === 0) return targetW;
+  if (previous?.baseline !== true || previous.ownMode === true || targetW === 0) return targetW;
 
   const heldW = Math.max(0, previous.setpointW);
   if (targetW < heldW - marginW) return targetW;

@@ -64,6 +64,7 @@ const zendureActions = (deviceId: string): HomeBatteryActions => ({
 
 const ZENDURE_LOCAL_BINDING: HomeBatteryActionBinding = {
   kind: 'app_actions',
+  ownModeBalancesMeter: false,
   noReadingsCause: 'no_readings',
   appUri: `homey:app:${ZENDURE_LOCAL_APP_ID}`,
   // PELS's sign: a positive setpoint charges.

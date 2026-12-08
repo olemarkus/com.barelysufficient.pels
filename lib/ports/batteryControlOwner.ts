@@ -82,12 +82,13 @@ export type BatteryObserveOnlyCause = 'controlled_through_local_device' | 'other
  * Homey's control, the state PELS's commands put it in; `own` while it runs a
  * mode of its own app, named as the app names it; `unreported` for an app that
  * reports neither, or a read without a value. The owner's copy names it when
- * a battery did not follow PELS; control never decides on it.
+ * a battery did not follow PELS. Native balancing also uses a dated mode
+ * report to confirm the command.
  */
 export type HomeBatteryControlMode =
   | { kind: 'unreported' }
-  | { kind: 'homey' }
-  | { kind: 'own'; mode: string };
+  | { kind: 'homey'; observedAtMs?: number }
+  | { kind: 'own'; mode: string; observedAtMs?: number };
 
 /**
  * Whether a battery follows PELS's setpoints, as the owner's verification
@@ -122,6 +123,7 @@ export type BatteryControlRead =
     keepAliveFor(setpointW: number): BatteryCommandKeepAlive;
     pacing: BatteryCommandPacing;
     controlMode: HomeBatteryControlMode;
+    ownModeBalancesMeter: boolean;
   };
 
 /** What the battery control owner reads from the device transport. */
@@ -192,6 +194,11 @@ export type BatteryClaimAdmission =
  */
 export type BatterySetpointWrite = number | 'skipped' | StorageClaimRejected;
 
+export type BatteryOwnModeOutcome =
+  | { status: 'refused'; reason: BatteryClaimRefusal }
+  | { status: 'dispatched'; result: 'sent' | 'skipped' }
+  | { status: 'dispatched'; result: 'already_auto'; observedAtMs: number };
+
 /**
  * Admission and the actual watts sent through the actuator, or a fenced write;
  * or a claim the battery's app rejected, and what the owner made of it:
@@ -248,6 +255,8 @@ export type BatteryLeverRead =
     pacing: BatteryCommandPacing;
     /** How the battery answers a setpoint, and so how the storage lane judges it (`BatteryLeverResponse`). */
     response: BatteryLeverResponse;
+    ownModeBalancesMeter: boolean;
+    ownMode?: { mode: string; observedAtMs: number };
     /** How it may charge from the grid, for the battery plan: at any power, or only at its one fixed power, W. */
     gridCharge: { kind: 'any' } | { kind: 'fixed'; powerW: number };
     /**
@@ -387,6 +396,13 @@ export type BatteryControlOwner = {
   dispatchSetpoint(
     deviceId: string, write: (control: StorageControlBinding) => Promise<BatterySetpointWrite>,
   ): Promise<BatterySetpointOutcome>;
+  /** Serialize selecting the battery's own mode under the same claim. */
+  dispatchOwnMode(
+    deviceId: string, afterMs: number,
+    write: (control: Extract<StorageControlBinding, { kind: 'app_actions' }>) => Promise<'sent' | 'skipped'>,
+  ): Promise<BatteryOwnModeOutcome>;
+  /** Retained Auto claims, including batteries temporarily absent from the device reads. */
+  readClaimedOwnModeDeviceIds(): readonly string[];
   /** A durable claim, even when the battery is absent. Null means ownership cannot be read. */
   readStorageClaimHeld(deviceId: string): boolean | null;
   /** The battery's lever as of now. */
@@ -443,6 +459,8 @@ export type BatteryControlOwner = {
    * (`HomeBatteryDelivery`), for its card.
    */
   readDelivery(deviceId: string): HomeBatteryDelivery;
+  /** The native balancing binding's last reported mode, for the device page. */
+  readReportedOwnMode(deviceId: string): string | undefined;
   /**
    * Whether PELS drives this battery through its app's Flow actions, which
    * run with the owner's Homey API key (`app_actions` or
