@@ -2,7 +2,7 @@ Betalar du effektavgift till ditt elnätsbolag? Med Capacity limit håller PELS 
 
 PELS flyttar elbilsladdning och uppvärmning till billigare tider med hjälp av enheternas Homey-appar. PELS kan bland annat styra laddboxar från Easee, Zaptec, Alfen, Peblar, Wallbox och Zappi, värmepumpar, termostater och varmvattenberedare. Du väljer temperaturer och vilka enheter som ska prioriteras.
 
-Slutför konfigurationen under Homey > Mer > Appar > PELS > Inställningar. Ett smart uttag kan mäta hur mycket effekt en kompatibel enhet drar om den saknar egen mätning, och om enheten har en separat strömbrytare för värmen kan du välja att PELS använder den.
+Slutför konfigurationen under Homey > Mer > Appar > PELS > Inställningar. Ett smart uttag kan mäta hur mycket effekt en kompatibel enhet drar om den saknar egen mätning, och om enheten har en separat strömbrytare för värmen kan du välja att PELS använder den. Utan P1-, HAN- eller annan mätare för hela hemmet väljer du Start with electricity prices: då planerar PELS värme, varmvatten, elbilsladdning och hembatterier efter elpriset, utan effektgräns.
 
 Elpriserna kommer från Homey Energy, Power by the Hour eller dina Flows. PELS räknar med tidsberoende nätavgifter som ingår i priset. Värme och kyla kan också följa kvartspriser.
 

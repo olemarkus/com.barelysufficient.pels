@@ -1,6 +1,6 @@
 PELS bruger elpriser og nettariffer til at flytte opladning, varme og varmt vand til billigere tidspunkter. Via enhedernes Homey-apps kan PELS blandt andet styre ladebokse fra Easee, Zaptec, Alfen, Peblar, Wallbox og Zappi, varmepumper, termostater og varmtvandsbeholdere.
 
-Fortsæt opsætningen under Homey > Mere > Apps > PELS > Indstillinger. Hvis en kompatibel enhed ikke selv måler sin effekt, kan en smart stikkontakt levere målingen, og hvis enheden har en separat kontakt til varmen, kan du vælge, at PELS bruger den.
+Fortsæt opsætningen under Homey > Mere > Apps > PELS > Indstillinger. Hvis en kompatibel enhed ikke selv måler sin effekt, kan en smart stikkontakt levere målingen, og hvis enheden har en separat kontakt til varmen, kan du vælge, at PELS bruger den. Uden P1-, HAN- eller anden måler for hele hjemmet vælger du Start with electricity prices: Så planlægger PELS varme, varmt vand, elbilopladning og hjemmebatterier efter elprisen, uden effektgrænse.
 
 Priserne kommer fra Homey Energy, Power by the Hour eller Flows. PELS medregner de nettariffer og pristillæg, som din priskilde leverer. Varme og køling kan følge kvarterspriser.
 
