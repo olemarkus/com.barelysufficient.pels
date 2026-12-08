@@ -548,17 +548,31 @@ describe('EV car-to-charger link probe (SDK-boundary e2e)', () => {
     await flushDetached();
     expect(socOf(getLatestTargetSnapshotForTests())?.level).toMatchObject({ kind: 'known', percent: 70 });
 
+    let finishRefresh!: () => void;
+    const blocked = new Promise<void>((resolve) => { finishRefresh = resolve; });
+    const refresh = vi.spyOn(app, 'refreshTargetDevicesSnapshot').mockImplementationOnce(() => blocked);
     mockHomeyInstance.settings.set(EV_CAR_ASSOCIATIONS, { [CHARGER_ID]: { carIds: [CAR_ID] } });
     await flushDetached();
+    expect(refresh).toHaveBeenCalledOnce();
 
-    // The car is not plugged in, so nothing is matched: the charger has no level.
-    expect(socOf(getLatestTargetSnapshotForTests())?.level.kind).not.toBe('known');
+    // The settings now select a car, but the settings refresh has not yet
+    // published the change. A Flow report must withdraw the previous level.
+    expect(socOf(getLatestTargetSnapshotForTests())?.level).toMatchObject({ kind: 'known', percent: 70 });
+    try {
+      await report({ device: CHARGER_ID, battery_percent: 71 });
+      await flushDetached();
+      expect(socOf(getLatestTargetSnapshotForTests())?.level.kind).not.toBe('known');
+    } finally {
+      finishRefresh();
+      refresh.mockRestore();
+    }
+    await flushDetached();
 
     // Clearing the selection, as the charger page advises, brings the Flow's
-    // level straight back.
+    // latest level straight back.
     mockHomeyInstance.settings.set(EV_CAR_ASSOCIATIONS, {});
     await flushDetached();
-    expect(socOf(getLatestTargetSnapshotForTests())?.level).toMatchObject({ kind: 'known', percent: 70 });
+    expect(socOf(getLatestTargetSnapshotForTests())?.level).toMatchObject({ kind: 'known', percent: 71 });
   });
 
   it('keeps what the charger waited for and a hours-late car report for a problem report', async () => {
