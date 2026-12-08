@@ -223,7 +223,7 @@ export class ExternalDevicePower {
    * pages agree on when last resort is the way to limit an unmetered device.
    */
   isLastResortAvailable(deviceId: string): boolean {
-    const device = this.inventory.getLastAcceptedRawDevicesById().get(deviceId);
+    const device = this.inventory.getLastAcceptedRawDevice(deviceId);
     return device !== undefined && this.isSetupListed(device) && this.canSetUpLastResort(device);
   }
 
