@@ -4,6 +4,12 @@ import {
   resolveSmartTaskPreviewStatusCopy,
 } from '../../../packages/shared-domain/src/smartTaskCopy/createEditCopy';
 import {
+  DEPARTURE_PERIOD_LINE,
+  EV_DEPARTURE_MODE_LABEL,
+  EV_DEPARTURE_MODE_OPTIONS,
+  getEvDepartureModeHint,
+} from '../../../packages/shared-domain/src/smartTaskCopy/departureCopy';
+import {
   SMART_TASK_EXTRA_PERMISSION_HINTS,
   SMART_TASK_EXTRA_PERMISSION_LABELS,
 } from '../../../packages/shared-domain/src/smartTaskCopy/permissionsCopy';
@@ -89,6 +95,29 @@ const renderExtraPermissions = (
   setVisible(extraPermsDisclosure, !permBudgetToggle.hidden || !permLimitToggle.hidden || !permReserveToggle.hidden);
 };
 
+const renderDepartureField = (
+  targets: FlowTargets,
+  { device, departureMode }: Extract<FlowView, { kind: 'compose' }>,
+): void => {
+  const { departureField, departureLabel, departureSelect, departureHint } = targets;
+  const visible = device.kind === 'ev_soc';
+  setVisible(departureField, visible);
+  if (!visible) return;
+  const supportsPreheat = device.supportsDeparturePreheat === true;
+  const options = EV_DEPARTURE_MODE_OPTIONS.filter(([mode]) => mode !== 'preheat' || supportsPreheat);
+  departureLabel.textContent = EV_DEPARTURE_MODE_LABEL;
+  if (departureSelect.options.length !== options.length) {
+    departureSelect.replaceChildren(...options.map(([mode, label]) => {
+      const option = departureSelect.ownerDocument.createElement('option');
+      option.value = mode;
+      option.textContent = label;
+      return option;
+    }));
+  }
+  departureSelect.value = departureMode;
+  setLine(departureHint, getEvDepartureModeHint(departureMode, supportsPreheat));
+};
+
 const renderCompose = (
   targets: FlowTargets,
   view: Extract<FlowView, { kind: 'compose' }>,
@@ -102,6 +131,7 @@ const renderCompose = (
   goalLabel.textContent = C.goalLabel;
   readyByLabel.textContent = C.readyByLabel;
   previewBtn.textContent = C.previewButton;
+  renderDepartureField(targets, view);
   renderExtraPermissions(targets, view);
   // Back-label is the plain device name — the kind-aware "Charge to" / "Heat to"
   // verb is built to PRECEDE a value, so pairing it with a bare device name
@@ -224,40 +254,52 @@ export const canCreateFromPreview = (response: CreateSmartTaskPreviewResponse): 
   && (response.estimate.status !== 'unavailable' || response.estimate.unavailableReason === 'invalid_session')
 );
 
-// Render a successfully-projected (or zero-hour) preview. Scheduled hours and
-// estimates follow the task summary. The
-// "cheapest hours before HH:MM" subtext rides under the cost only when there is
-// a cost figure to explain. Preview verdicts sit above the figures when they
-// need attention, so `cannot_meet` cannot masquerade as an ordinary estimate.
-const renderOkPreview = (targets: FlowTargets, response: OkPreview): void => {
-  const { previewChartPriceEl, previewChartScheduledEl } = targets;
-  const scheduled = hasScheduledHours(response);
+const renderPreviewSchedule = (targets: FlowTargets, response: OkPreview): boolean => {
+  const { previewChartPriceEl, previewChartScheduledEl, previewChartDepartureEl } = targets;
+  const { departureTail: tail, priceSeries, scheduledHours } = response.estimate;
+  const departureWindow = tail?.kind === 'scheduled'
+    ? { startsAtMs: tail.startsAtMs, endsAtMs: response.deadlineAtMs } : undefined;
+  const charted = scheduledHours.length > 0 && priceSeries !== undefined
+    && renderPreviewChart(targets.previewChartEl, { priceSeries, scheduledHours, departureWindow });
+  setVisible(targets.previewChartEl, charted);
+  setVisible(targets.previewChartLegendEl, charted);
+  previewChartPriceEl.textContent = C.chartPrice;
+  previewChartScheduledEl.textContent = C.chartScheduled;
+  setLine(previewChartDepartureEl, charted && departureWindow ? DEPARTURE_PERIOD_LINE : null);
+  setLine(targets.previewWhenEl, response.scheduledWindowLabel
+    ? `${C.scheduledLabel} ${response.scheduledWindowLabel}` : null);
+  return charted;
+};
+
+const renderPreviewDeparture = (
+  targets: FlowTargets,
+  { departureNotice }: OkPreview,
+  departureMode: Extract<FlowView, { kind: 'preview' }>['departureMode'],
+): void => {
+  const { previewDepartureEl } = targets;
+  const departureLabel = EV_DEPARTURE_MODE_OPTIONS.find(([mode]) => mode === departureMode)?.[1];
+  setLine(previewDepartureEl,
+    departureMode === 'ordinary' ? null : departureNotice?.line ?? departureLabel ?? null);
+  previewDepartureEl.dataset.tone = departureNotice?.tone ?? 'info';
+};
+
+// Keep feasibility visible alongside the schedule, charging preference and estimates.
+const renderOkPreview = (
+  targets: FlowTargets,
+  response: OkPreview,
+  departureMode: Extract<FlowView, { kind: 'preview' }>['departureMode'],
+): void => {
   const estimated = response.estimate.status !== 'unavailable';
-  // Cost is the headline ("Cost ≈ 4.20 kr"). Null when no price was available
-  // for the scheduled buckets, which suppresses both the cost line and its
-  // "cheapest hours" subtext.
-  const costLine = scheduled ? formatPreviewCostLine(response.estimate) : null;
+  const costLine = hasScheduledHours(response) ? formatPreviewCostLine(response.estimate) : null;
   const verdictLine = resolveSmartTaskPreviewStatusCopy(response.estimate);
   setLine(targets.previewFeasibilityEl, estimated ? verdictLine : null);
   setLine(targets.previewCostEl, costLine);
   setLine(
     targets.previewCostSubtextEl,
-    costLine !== null ? formatCheapestHoursSubtext(response.deadlineLabel) : null,
+    costLine !== null && departureMode === 'ordinary' ? formatCheapestHoursSubtext(response.deadlineLabel) : null,
   );
-  // The price curve with the scheduled hours highlighted — shown only when the
-  // projection is usable and the backend supplied a price series. Falls back to
-  // the text lines (when/energy) when there's nothing chartable.
-  const charted = scheduled && response.estimate.priceSeries !== undefined
-    && renderPreviewChart(targets.previewChartEl, {
-      priceSeries: response.estimate.priceSeries,
-      scheduledHours: response.estimate.scheduledHours,
-    });
-  setVisible(targets.previewChartEl, charted);
-  setVisible(targets.previewChartLegendEl, charted);
-  previewChartPriceEl.textContent = C.chartPrice;
-  previewChartScheduledEl.textContent = C.chartScheduled;
-  setLine(targets.previewWhenEl, response.scheduledWindowLabel
-    ? `${C.scheduledLabel} ${response.scheduledWindowLabel}` : null);
+  const charted = renderPreviewSchedule(targets, response);
+  renderPreviewDeparture(targets, response, departureMode);
   // Energy is the demoted secondary line — kept (it answers "how much will it
   // pull") but muted below the cost headline + when-window. When the chart is
   // shown, drop it: the chart + cost are the stars and the tile's vertical
@@ -281,6 +323,7 @@ const hidePreviewLines = (targets: FlowTargets): void => {
   hide(targets.previewChartEl);
   hide(targets.previewChartLegendEl);
   hide(targets.previewWhenEl);
+  hide(targets.previewDepartureEl);
   hide(targets.previewEnergyEl);
   hide(targets.previewUnavailableEl);
   hide(targets.previewCaveatEl);
@@ -313,7 +356,7 @@ const renderPreview = (
     createBtn.disabled = true;
     return;
   }
-  renderOkPreview(targets, response);
+  renderOkPreview(targets, response, view.departureMode);
   setLine(targets.previewErrorEl, error);
   createBtn.disabled = submitting || !canCreateFromPreview(response);
 };

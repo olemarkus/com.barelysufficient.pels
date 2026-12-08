@@ -145,7 +145,7 @@ describe('Schedule settings bridge', () => {
     let candidate = battery;
     read.entries[0].schedule = { ...schedule, id: 'charge', action: { type: 'task', task: {
       deviceId: battery.deviceId, kind: battery.kind, target: 80, readyByLocalTime: '07:00',
-      exemptFromBudget: true,
+      exemptFromBudget: true, departureMode: 'latest',
     } } };
     callApiMock.mockImplementation(async (_method: string, path: string) => {
       if (path === SETTINGS_UI_DEVICES_PATH) return { schedules: { ok: true, data: structuredClone(read) } };
@@ -159,7 +159,7 @@ describe('Schedule settings bridge', () => {
     await controller.refreshSchedules();
     renders.at(-1)?.actions.onSelectAction('task');
     expect(renders.at(-1)?.snapshot.editor?.draft).toMatchObject({
-      taskKind: 'ev_soc', target: '80', permissions: { exemptFromBudget: true },
+      taskKind: 'ev_soc', target: '80', departureMode: 'latest', permissions: { exemptFromBudget: true },
     });
     renders.at(-1)?.actions.onSave();
     await vi.waitFor(() => expect(renders.at(-1)?.snapshot.error).toContain('not available'));
@@ -172,7 +172,7 @@ describe('Schedule settings bridge', () => {
     await controller.refreshSchedules();
     renders.at(-1)?.actions.onDevice(energy.deviceId);
     expect(renders.at(-1)?.snapshot.editor?.draft).toMatchObject({
-      taskKind: 'energy', target: '20', permissions: { exemptFromBudget: false },
+      taskKind: 'energy', target: '20', departureMode: 'ordinary', permissions: { exemptFromBudget: false },
     });
   });
 

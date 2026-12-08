@@ -32,6 +32,7 @@ export const initialComposeView = (
   // than the box's deadline, so it opens at the default ready-by instead.
   goal: start?.target ?? device.defaultGoal,
   readyByLocalTime: CREATE_SMART_TASK_DEFAULT_READY_BY,
+  departureMode: 'ordinary',
   // Extra permissions always start off — a fresh device choice never inherits a
   // prior task's opt-ins.
   exemptFromBudget: false,
@@ -87,6 +88,7 @@ export const backView = (view: FlowView): FlowView | null => {
       origin: view.origin,
       goal: view.goal,
       readyByLocalTime: view.readyByLocalTime,
+      departureMode: view.departureMode,
       // Keep the opt-in extra permissions when stepping back to edit the goal.
       exemptFromBudget: view.exemptFromBudget,
       limitLowerPriorityDevices: view.limitLowerPriorityDevices,
@@ -97,7 +99,7 @@ export const backView = (view: FlowView): FlowView | null => {
 };
 
 // Build the request from the in-progress compose/preview view (both carry the
-// device, goal, ready-by, and opt-in permissions). `deadlineAtMs` is the
+// device, goal, ready-by, charging preference and opt-in permissions). `deadlineAtMs` is the
 // previewed deadline echoed back on create so the persisted task matches the
 // previewed window exactly (server-validated); omitted for the preview call.
 // Only opted-in permissions are sent (omitted when off); the server re-gates
@@ -110,6 +112,8 @@ export const buildCandidateRequest = (
   kind: source.device.kind,
   target: source.goal,
   readyByLocalTime: source.readyByLocalTime,
+  ...(source.device.kind === 'ev_soc' && source.departureMode !== 'ordinary'
+    ? { departureMode: source.departureMode } : {}),
   ...(deadlineAtMs === undefined ? {} : { deadlineAtMs }),
   ...(source.exemptFromBudget ? { exemptFromBudget: true } : {}),
   ...(source.limitLowerPriorityDevices ? { limitLowerPriorityDevices: true } : {}),
@@ -136,6 +140,13 @@ export const editedInputView = (view: FlowView, target: EventTarget | null, targ
     return { ...view, goal: Number.isFinite(value) ? value : null };
   }
   if (target === targets.readyByInput) return { ...view, readyByLocalTime: targets.readyByInput.value };
+  if (target === targets.departureSelect && view.device.kind === 'ev_soc') {
+    const mode = targets.departureSelect.value;
+    if (mode === view.departureMode) return view;
+    if (mode === 'ordinary' || mode === 'latest' || (mode === 'preheat' && view.device.supportsDeparturePreheat)) {
+      return { ...view, departureMode: mode };
+    }
+  }
   return view;
 };
 

@@ -110,9 +110,11 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
       deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective),
     ),
   };
-  const upsert = vi.fn<SmartTaskCommandPort['upsertDeferredObjectiveForDevice']>((deviceId, deviceName, entry, rescue) => (
-    upsertObjectiveForDevice(writeDeps, deviceId, deviceName, entry, rescue)
-  ));
+  const upsert = vi.fn<SmartTaskCommandPort['upsertDeferredObjectiveForDevice']>(
+    (deviceId, deviceName, entry, rescue, departure = 'preserve') => (
+      upsertObjectiveForDevice(writeDeps, deviceId, deviceName, entry, rescue, departure)
+    ),
+  );
   const host = {
     getDeferredObjectiveSettings: () => readAllObjectives(settings),
     upsertDeferredObjectiveForDevice: upsert,
@@ -228,6 +230,52 @@ describe('scheduled task and Flow command equivalence', () => {
       });
     }
   }
+
+  it.each([
+    { choice: 'latest', previous: 'preheat', expected: 'latest' },
+    { choice: 'preheat', previous: 'latest', expected: 'preheat' },
+    { choice: 'ordinary', previous: 'preheat', expected: undefined },
+    { choice: undefined, previous: 'latest', expected: undefined },
+  ] as const)('applies charging preference $choice instead of $previous on the existing task', async ({
+    choice, previous, expected,
+  }) => {
+    const scheduled = fixture('ev_soc', {
+      ...taskEntry('ev_soc'), kind: 'ev_soc', targetPercent: 60, departureMode: previous,
+      rescue: { pauseLowerPriorityDevices: 'at_risk' },
+    });
+    const schedule = scheduleFor({
+      deviceId: DEVICE_ID, kind: 'ev_soc', target: 80, readyByLocalTime: '06:00', exemptFromBudget: true,
+      ...(choice === undefined ? {} : { departureMode: choice }),
+    });
+    if (choice === undefined) scheduled.settings.set(`schedule.${schedule.id}`, schedule);
+    else scheduled.service.write({ type: 'save', schedule });
+    const saved = scheduled.service.lookup(schedule.id);
+    expect(saved.action.type).toBe('task');
+    if (saved.action.type !== 'task') throw new Error('Expected a task schedule');
+    expect(saved.action.task.departureMode).toBe(expected);
+
+    scheduled.service.start();
+    vi.setSystemTime(OCCURRENCE_MS + 10_000);
+    await scheduled.service.tick();
+
+    expect(readObjectiveForDevice(scheduled.settings, DEVICE_ID)).toEqual({
+      enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DEADLINE_MS,
+      ...(expected === undefined ? {} : { departureMode: expected }),
+      rescue: { exemptFromBudget: 'always', pauseLowerPriorityDevices: 'at_risk' },
+      scheduleSource: { id: schedule.id, name: schedule.name },
+    });
+  });
+
+  it('keeps the existing charging preference when a Flow sets an EV deadline', async () => {
+    const flow = fixture('ev_soc', {
+      ...taskEntry('ev_soc'), kind: 'ev_soc', targetPercent: 60, departureMode: 'latest',
+    });
+    vi.setSystemTime(OCCURRENCE_MS + 10_000);
+    await runFlow(flow, kinds[1], {});
+    expect(readObjectiveForDevice(flow.settings, DEVICE_ID)).toMatchObject({
+      kind: 'ev_soc', targetPercent: 80, deadlineAtMs: DEADLINE_MS, departureMode: 'latest',
+    });
+  });
 
   it.each([
     { state: 'paused future task', enabled: false, deadlineAtMs: DEADLINE_MS, elapsed: false },

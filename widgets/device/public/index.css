@@ -370,7 +370,8 @@ body {
 }
 
 .goal-input,
-.time-input {
+.time-input,
+.departure-select {
   box-sizing: border-box;
   min-height: 48px;
   border: 1px solid;
@@ -401,7 +402,8 @@ body {
   margin: 0;
 }
 
-.time-input {
+.time-input,
+.departure-select {
   max-width: 100%;
   padding: var(--pw-su-2, 8px) var(--pw-su-3, 12px);
   font: inherit;
@@ -410,8 +412,13 @@ body {
   font-variant-numeric: var(--pw-numeric, tabular-nums);
 }
 
+.departure-select {
+  width: 100%;
+}
+
 .goal-input:focus-within,
-.time-input:focus-visible {
+.time-input:focus-visible,
+.departure-select:focus-visible {
   outline: 2px solid var(--pw-text, currentColor);
   outline-offset: 2px;
 }
@@ -677,6 +684,10 @@ body {
   background: var(--pw-chart-plan, #58c56a);
 }
 
+.chart-legend__departure::before {
+  border: 1px dashed var(--pw-text, currentColor);
+}
+
 .preview-line {
   margin: 0;
   font-size: var(--pw-font-size-body, 14px);
@@ -709,6 +720,10 @@ body {
 .preview-line--error {
   color: var(--pw-text-danger, #f0696c);
   font-weight: var(--pw-weight-medium, 500);
+}
+
+[data-preview-departure][data-tone='warn'] {
+  color: var(--pw-text-warning, #b9770e);
 }
 
 /* A real planner verdict that the deadline may be missed (cannot_meet / at_risk).
@@ -745,6 +760,13 @@ body {
    pchart) carries one intensity. */
 .pchart__band {
   fill: var(--pw-chart-band, rgba(88, 197, 106, 0.1));
+}
+
+.pchart__departure {
+  fill: none;
+  stroke: var(--pw-text, currentColor);
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
 }
 
 /* The price line — shared chart-price tone (matches the plan_budget price

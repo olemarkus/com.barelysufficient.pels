@@ -57,6 +57,16 @@ const isTaskKind = (kind: unknown): kind is SmartTaskCandidateDevice['kind'] => 
 const isLocalTime = (value: unknown): value is string => typeof value === 'string'
   && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
+const parseDepartureMode = (
+  kind: SmartTaskCandidateDevice['kind'], mode: unknown,
+): 'latest' | 'preheat' | undefined => {
+  if (mode === undefined) return undefined;
+  if (kind !== 'ev_soc' || (mode !== 'ordinary' && mode !== 'latest' && mode !== 'preheat')) {
+    throw new Error('Invalid Smart task charging preference');
+  }
+  return mode === 'ordinary' ? undefined : mode;
+};
+
 const parseTask = (task: unknown): Extract<Schedule['action'], { type: 'task' }>['task'] => {
   if (!isUnknownRecord(task) || !text(task.deviceId, 200) || !isTaskKind(task.kind)
     || typeof task.target !== 'number' || !Number.isFinite(task.target)
@@ -65,11 +75,13 @@ const parseTask = (task: unknown): Extract<Schedule['action'], { type: 'task' }>
   if (permissions.some((key) => task[key] !== undefined && typeof task[key] !== 'boolean')) {
     throw new Error('Invalid Smart task permissions');
   }
+  const departureMode = parseDepartureMode(task.kind, task.departureMode);
   return {
     deviceId: text(task.deviceId, 200), kind: task.kind, target: task.target,
     readyByLocalTime: task.readyByLocalTime, exemptFromBudget: task.exemptFromBudget === true,
     limitLowerPriorityDevices: task.limitLowerPriorityDevices === true,
     pauseLowerPriorityDevices: task.pauseLowerPriorityDevices === true,
+    ...(departureMode === undefined ? {} : { departureMode }),
   };
 };
 

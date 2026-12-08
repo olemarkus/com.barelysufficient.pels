@@ -1,3 +1,4 @@
+import type { EvDepartureMode } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import type { Schedule, ScheduleAction, ScheduleEntry, ScheduleRepeat } from '../../../contracts/src/schedules.ts';
 import type { SmartTaskCandidateDevice } from '../../../contracts/src/smartTaskEdit.ts';
 import { deadlineLabels } from '../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
@@ -45,6 +46,7 @@ export type ScheduleDraft = {
   taskKind: SmartTaskCandidateDevice['kind'] | null;
   target: string;
   readyBy: string;
+  departureMode: EvDepartureMode;
   permissions: SmartTaskEditPermissions;
   /** The override's temperature and the time it ends (`HH:MM`). */
   overrideTarget: string;
@@ -128,6 +130,7 @@ export const createScheduleDraft = (
     taskKind: device?.kind ?? null,
     target: device ? String(device.defaultGoal) : '',
     readyBy: '07:00',
+    departureMode: 'ordinary',
     permissions: { ...EMPTY_PERMISSIONS },
     overrideTarget: '',
     overrideUntil: '',
@@ -165,9 +168,10 @@ export const overrideDraftPatch = (
 
 type ActionDraftFields = Pick<ScheduleDraft,
   'mode' | 'prepareMode' | 'deviceId' | 'target' | 'taskKind' | 'readyBy' | 'permissions'
-  | 'overrideTarget' | 'overrideUntil'>;
+  | 'departureMode' | 'overrideTarget' | 'overrideUntil'>;
 const NO_ACTION_FIELDS: ActionDraftFields = {
   mode: '', prepareMode: false, deviceId: '', target: '', taskKind: null, readyBy: '07:00',
+  departureMode: 'ordinary',
   permissions: { ...EMPTY_PERMISSIONS },
   overrideTarget: '', overrideUntil: '',
 };
@@ -184,6 +188,7 @@ const actionDraftFields = (schedule: Schedule): ActionDraftFields => {
   return {
     ...NO_ACTION_FIELDS, deviceId: task.deviceId, target: String(task.target), taskKind: task.kind,
     readyBy: task.readyByLocalTime,
+    departureMode: task.kind === 'ev_soc' ? task.departureMode ?? 'ordinary' : 'ordinary',
     permissions: {
       exemptFromBudget: task.exemptFromBudget === true,
       limitLowerPriorityDevices: task.limitLowerPriorityDevices === true,
@@ -231,6 +236,7 @@ const taskActionFromDraft = (
       task: {
         deviceId: device.deviceId, kind: goal.kind, target, readyByLocalTime: draft.readyBy,
         ...draft.permissions,
+        ...(goal.kind === 'ev_soc' && draft.departureMode !== 'ordinary' ? { departureMode: draft.departureMode } : {}),
       },
     },
   };

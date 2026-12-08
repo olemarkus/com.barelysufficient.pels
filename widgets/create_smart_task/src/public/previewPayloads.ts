@@ -47,6 +47,7 @@ export const PREVIEW_CREATE_SMART_TASK_PAYLOADS: Record<string, CreateSmartTaskD
         goalStep: 1,
         defaultGoal: 80,
         currentValue: 42,
+        supportsDeparturePreheat: true,
         supportsLimitLowerPriority: true,
     offersQuickTargets: true,
         otherGoals: [],

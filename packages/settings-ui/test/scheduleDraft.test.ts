@@ -82,6 +82,23 @@ describe('Schedule composition', () => {
     expect(result.schedule.action).toMatchObject({ type: 'task', task: { exemptFromBudget: true } });
   });
 
+  it.each(['ordinary', 'latest', 'preheat'] as const)('round trips the %s charging preference', (departureMode) => {
+    const draft = createScheduleDraft(EV, 'Home', '2026-11-02', []);
+    expect(draft.departureMode).toBe('ordinary');
+    const built = buildScheduleFromDraft({ ...draft, departureMode }, [EV], MODES, []);
+    if (!built.ok || built.schedule.action.type !== 'task') throw new Error('Expected a task schedule');
+    if (departureMode === 'ordinary') expect(built.schedule.action.task).not.toHaveProperty('departureMode');
+    else expect(built.schedule.action.task.departureMode).toBe(departureMode);
+    expect(editScheduleDraft(built.schedule, '2026-11-02').departureMode).toBe(departureMode);
+  });
+
+  it.each([HEATER, ENERGY])('omits departure preferences from $kind tasks', (device) => {
+    const draft = createScheduleDraft(device, 'Home', '2026-11-02', []);
+    const built = buildScheduleFromDraft({ ...draft, departureMode: 'latest' }, [device], MODES, []);
+    if (!built.ok || built.schedule.action.type !== 'task') throw new Error('Expected a task schedule');
+    expect(built.schedule.action.task).not.toHaveProperty('departureMode');
+  });
+
   it('rejects unavailable devices and out-of-range targets without inventing defaults', () => {
     const draft = createScheduleDraft(HEATER, 'Home', '2026-11-02', []);
     expect(buildScheduleFromDraft(draft, [], MODES, []).ok).toBe(false);

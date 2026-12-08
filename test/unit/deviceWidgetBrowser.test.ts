@@ -151,6 +151,43 @@ describe('Device insight widget browser', () => {
     expect(shown('[data-tile-view]')).toBe(true);
   });
 
+  test('accepts a departure selector change without an input event', async () => {
+    const calls: Array<{ path: string; body: unknown }> = [];
+    const deadlineAtMs = Date.now() + 3_600_000;
+    const homey: WidgetHomey = {
+      getSettings: () => ({ device: { id: 'ev', name: 'Garage charger' } }),
+      ready: () => undefined,
+      api: async (_method, path, body) => {
+        if (path === '/device') return resolveDeviceWidgetPreviewPayload('nocar');
+        calls.push({ path, body });
+        if (path === '/preview') {
+          return { ok: true, deadlineAtMs, deadlineLabel: 'Today 07:00', scheduledWindowLabel: null,
+            estimate: { budgetRole: 'none', status: 'on_track', scheduledHours: [], projectedFinishAtMs: null,
+              energyEstimateKWh: 2, energyExpectedKWh: null, costEstimate: null } };
+        }
+        return { ok: true };
+      },
+    };
+    const controller = installWidget(window as WidgetWindow, document);
+    try {
+      (window as WidgetWindow).onHomeyReady?.(homey as never);
+      await flushPromises();
+      tap()?.click();
+      expect(view()).toBe('compose');
+      const select = document.querySelector<HTMLSelectElement>('[data-departure-select]')!;
+      select.value = 'preheat';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      (document.querySelector('[data-preview-btn]') as HTMLElement).click();
+      await flushPromises();
+      expect(calls[0]).toMatchObject({ path: '/preview', body: { departureMode: 'preheat' } });
+      (document.querySelector('[data-create-btn]') as HTMLElement).click();
+      await flushPromises();
+      expect(calls[1]).toMatchObject({ path: '/create', body: { departureMode: 'preheat', deadlineAtMs } });
+    } finally {
+      controller?.destroy();
+    }
+  });
+
   test('keeps "Created" up until the tile has read the device again', async () => {
     vi.useFakeTimers();
     try {

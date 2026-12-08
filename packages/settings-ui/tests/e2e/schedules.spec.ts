@@ -1,8 +1,8 @@
 import type { Schedule } from '../../../contracts/src/schedules';
 import { expect, renderTest as test, type Page } from './fixtures/test';
 
-const installSchedules = async (page: Page): Promise<void> => {
-  await page.addInitScript(() => {
+const installSchedules = async (page: Page, includeCharger = false): Promise<void> => {
+  await page.addInitScript((includeCharger) => {
     type Stub = { getSetting(key: string): unknown };
     const windowWithHomey = window as unknown as {
       Homey: { __stub: Stub };
@@ -29,6 +29,16 @@ const installSchedules = async (page: Page): Promise<void> => {
         } },
       },
     };
+    if (includeCharger) {
+      ids.push('charge');
+      base['schedule.charge'] = {
+        id: 'charge', name: 'Charge overnight', enabled: true, at: '21:00',
+        repeat: { type: 'weekly', days: [1, 2, 3, 4, 5, 6, 7] }, condition: { type: 'any' },
+        action: { type: 'task', task: {
+          deviceId: 'charger', kind: 'ev_soc', target: 80, readyByLocalTime: '07:00',
+        } },
+      };
+    }
     // Emulate the Homey's durable settings across browser reload; production
     // schedules still read and write the Homey bridge, never browser storage.
     let retained: Record<string, unknown> = {};
@@ -67,11 +77,18 @@ const installSchedules = async (page: Page): Promise<void> => {
           devices: [], inverterDevices: [], continuousBatteryPlans: {},
           chargerPhasePresets: { state: 'resolved', presets: {} }, schedules: read(),
         }),
-        'GET /ui_smart_task_devices': () => ({ state: 'ready', devices: [{
-          deviceId: 'heater', deviceName: 'Water heater', kind: 'temperature', group: 'heating',
-          unitSymbol: '°C', goalMin: 30, goalMax: 75, goalStep: 0.5, defaultGoal: 65, currentValue: 40,
-          supportsLimitLowerPriority: false, offersQuickTargets: false, otherGoals: [], overridable: true,
-        }] }),
+        'GET /ui_smart_task_devices': () => ({ state: 'ready', devices: [
+          {
+            deviceId: 'heater', deviceName: 'Water heater', kind: 'temperature', group: 'heating',
+            unitSymbol: '°C', goalMin: 30, goalMax: 75, goalStep: 0.5, defaultGoal: 65, currentValue: 40,
+            supportsLimitLowerPriority: false, offersQuickTargets: false, otherGoals: [], overridable: true,
+          },
+          ...(includeCharger ? [{
+            deviceId: 'charger', deviceName: 'Charger', kind: 'ev_soc', group: 'ev_charger',
+            unitSymbol: '%', goalMin: 1, goalMax: 100, goalStep: 1, defaultGoal: 80, currentValue: 40,
+            supportsLimitLowerPriority: false, supportsDeparturePreheat: true, offersQuickTargets: false, otherGoals: [],
+          }] : []),
+        ] }),
       },
     };
     window.addEventListener('beforeunload', () => {
@@ -80,12 +97,43 @@ const installSchedules = async (page: Page): Promise<void> => {
       const values = Object.fromEntries(keys.map((key) => [key, stub.getSetting(key)]));
       localStorage.setItem('e2e.schedule-homey-settings', JSON.stringify(values));
     });
-  });
+  }, includeCharger);
 };
 
 const readStored = (page: Page, key: string): Promise<unknown> => page.evaluate((settingKey) => (
   (window as unknown as { Homey: { __stub: { getSetting(key: string): unknown } } }).Homey.__stub.getSetting(settingKey)
 ), key);
+
+test('saves and reopens a charging preference at narrow widths', async ({ page }, testInfo) => {
+  await installSchedules(page, true);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/?page=settings/schedules', { waitUntil: 'domcontentloaded' });
+  const panel = page.locator('#schedules-panel');
+  const row = panel.locator('[data-schedule-id="charge"]');
+  await expect(row).toContainText('Cheapest times');
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  const field = panel.locator('md-filled-select').filter({
+    has: page.getByRole('combobox', { name: 'When to charge', exact: true }),
+  });
+  await expect(field).toHaveJSProperty('value', 'ordinary');
+  await field.getByRole('combobox', { name: 'When to charge', exact: true }).click();
+  await field.getByRole('option', { name: 'Final charge near ready-by', exact: true }).click();
+  await expect(field).toHaveJSProperty('value', 'preheat');
+  await expect(panel.getByText('Turn on preheating in your car separately.', { exact: false })).toBeVisible();
+  for (const width of [320, 480]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await field.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`schedule-charge-choice-${width}.png`) });
+  }
+  await panel.getByRole('button', { name: 'Save schedule', exact: true }).click();
+  await expect(row).toContainText('Final charge near ready-by');
+  await expect.poll(() => readStored(page, 'schedule.charge')).toMatchObject({
+    action: { type: 'task', task: { departureMode: 'preheat' } },
+  });
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(field).toHaveJSProperty('value', 'preheat');
+});
 
 test('saves and displays mode preparation in the schedule editor', async ({ page }, testInfo) => {
   await installSchedules(page);

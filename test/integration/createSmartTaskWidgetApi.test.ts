@@ -216,6 +216,54 @@ describe('previewCreateSmartTask', () => {
     });
   });
 
+  it.each(['ordinary', 'latest', 'preheat'] as const)(
+    'uses %s for both preview and creation', async (departureMode) => {
+      const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
+      const createDeferredObjective = vi.fn(() => ({ ok: true as const }));
+      const context = buildContext({ previewDeferredObjectivePlan, createDeferredObjective });
+      const body = { deviceId: 'ev-1', kind: 'ev_soc', target: 80, readyByLocalTime: '07:00', departureMode };
+      const preview = await previewCreateSmartTask({ ...context, body });
+      if (!preview.ok) throw new Error('expected ok preview');
+      const created = await createCreateSmartTask({ ...context, body: { ...body, deadlineAtMs: preview.deadlineAtMs } });
+      expect(created).toEqual({ ok: true });
+      const candidate = expect.objectContaining({ departureMode, deadlineAtMs: preview.deadlineAtMs });
+      expect(previewDeferredObjectivePlan).toHaveBeenCalledWith('ev-1', candidate);
+      expect(createDeferredObjective).toHaveBeenCalledWith('ev-1', candidate, 'replace');
+    },
+  );
+
+  it.each([
+    { tail: { kind: 'scheduled' as const, startsAtMs: NOW_MS + 90 * 60_000, targetBeforePercent: 78 },
+      line: 'Final low-current window reserved 06:30–07:00.', tone: 'info' },
+    { tail: { kind: 'fallback' as const },
+      line: 'No final low-current window fits. PELS uses its usual price-based schedule.', tone: 'warn' },
+    { tail: { kind: 'lost' as const, startsAtMs: NOW_MS + 90 * 60_000, targetBeforePercent: 78 },
+      line: 'The final low-current window no longer fits. PELS uses its usual price-based schedule.', tone: 'warn' },
+    { tail: undefined, line: 'Final low-current window is not yet reserved.', tone: 'info' },
+  ])('reports the final charge decision with Homey-local times ($tone)', async ({ tail, line, tone }) => {
+    const previewDeferredObjectivePlan = vi.fn(() => buildEstimate({ departureTail: tail }));
+    const preview = await previewCreateSmartTask({
+      ...buildContext({ previewDeferredObjectivePlan }),
+      body: { deviceId: 'ev-1', kind: 'ev_soc', target: 80, readyByLocalTime: '07:00', departureMode: 'preheat' },
+    });
+    expect(preview).toMatchObject({ ok: true, departureNotice: { line, tone } });
+  });
+
+  it.each([
+    { kind: 'temperature', departureMode: 'latest' },
+    { kind: 'energy', departureMode: 'preheat' },
+    { kind: 'ev_soc', departureMode: 'unknown' },
+  ])('rejects unsupported departure preferences ($kind, $departureMode)', async (options) => {
+    const previewDeferredObjectivePlan = vi.fn();
+    const createDeferredObjective = vi.fn();
+    const context = buildContext({ previewDeferredObjectivePlan, createDeferredObjective });
+    const body = { deviceId: 'ev-1', target: 80, readyByLocalTime: '07:00', ...options };
+    expect(await previewCreateSmartTask({ ...context, body })).toEqual({ ok: false, reason: 'invalid_request' });
+    expect(await createCreateSmartTask({ ...context, body })).toEqual({ ok: false, reason: 'invalid_request' });
+    expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();
+    expect(createDeferredObjective).not.toHaveBeenCalled();
+  });
+
   it('forwards opted-in extra permissions on the candidate (both toggles)', async () => {
     let received: DeferredObjectivePlanPreviewCandidate | null = null;
     const previewDeferredObjectivePlan = vi.fn((_id: string, candidate: DeferredObjectivePlanPreviewCandidate) => {

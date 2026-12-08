@@ -8,7 +8,9 @@ import { formatDeadlineCostMetaLine } from '../../../shared-domain/src/smartTask
 
 import { formatLocalHHMM } from '../../../shared-domain/src/smartTaskDeadlineFormat.ts';
 import { getHomeyTimezone } from './homey.ts';
-import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
+import {
+  resolveDepartureNotice, type DepartureNotice,
+} from '../../../shared-domain/src/smartTaskCopy/departureCopy.ts';
 
 // What creating a Smart task and editing one share in the settings UI: how a
 // typed goal and ready-by time are read, and how a server preview is shown.
@@ -46,19 +48,7 @@ export type SmartTaskPreviewView = {
   verdictTone: SmartTaskPreviewTone;
   cannotFinish: boolean;
   caveat: string;
-  departureNotice?: { line: string; tone: 'info' | 'warn' };
-};
-
-const resolveDepartureNotice = (
-  response: Extract<SettingsUiSmartTaskPreviewResponse, { ok: true }>,
-): SmartTaskPreviewView['departureNotice'] => {
-  const tail = response.estimate.departureTail;
-  const fallback = resolveDepartureFallbackLine(tail);
-  if (fallback !== null) return { line: fallback, tone: 'warn' };
-  if (tail?.kind !== 'scheduled') return undefined;
-  const zone = getHomeyTimezone();
-  const window = resolveDepartureWindow(tail, response.deadlineAtMs, (time) => formatLocalHHMM(time, zone));
-  return window === undefined ? undefined : { line: window, tone: 'info' };
+  departureNotice?: DepartureNotice;
 };
 
 export const toSmartTaskPreviewView = (
@@ -78,5 +68,6 @@ export const toSmartTaskPreviewView = (
   verdictTone: resolveSmartTaskPreviewTone(response.estimate.status),
   cannotFinish: response.estimate.status === 'cannot_meet',
   caveat: CREATE_SMART_TASK_WIDGET_COPY.estimateCaveat,
-  departureNotice: resolveDepartureNotice(response),
+  departureNotice: resolveDepartureNotice(response.estimate.departureTail, response.deadlineAtMs,
+    (time) => formatLocalHHMM(time, getHomeyTimezone())),
 });

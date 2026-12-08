@@ -13,6 +13,12 @@ const HEATER: SmartTaskCandidateDevice = {
   unitSymbol: '°C', goalMin: 30, goalMax: 75, goalStep: 0.5, defaultGoal: 65, currentValue: 40,
   supportsLimitLowerPriority: false, offersQuickTargets: false, otherGoals: [],
 };
+const CHARGER: SmartTaskCandidateDevice = {
+  deviceId: 'charger', deviceName: 'Charger', kind: 'energy', group: 'ev_charger',
+  unitSymbol: 'kWh', goalMin: 0.1, goalMax: 200, goalStep: 0.1, defaultGoal: 20, currentValue: null,
+  supportsLimitLowerPriority: false, offersQuickTargets: false,
+  otherGoals: [{ kind: 'ev_soc', unitSymbol: '%', goalMin: 1, goalMax: 100, goalStep: 1 }],
+};
 const actions: SchedulesActions = {
   onRetry: vi.fn(), onNew: vi.fn(), onEdit: vi.fn(), onBack: vi.fn(), onDraftChange: vi.fn(),
   onSelectAction: vi.fn(), onDevice: vi.fn(), onRepeat: vi.fn(), onDay: vi.fn(), onConditionMode: vi.fn(),
@@ -87,6 +93,57 @@ describe('Schedule editor state', () => {
     expect(mount.querySelector('.schedule-editor__enabled')?.textContent).toContain('Enabled');
     expect(mount.textContent).not.toContain('Runs at the times below.');
     expect(mount.textContent).not.toContain('Saved, with no future actions.');
+  });
+});
+
+describe('Scheduled charging preferences', () => {
+  const chargeEntry = (departureMode?: 'preheat'): ScheduleEntry => {
+    const entry = savedEntry();
+    return { ...entry, schedule: { ...entry.schedule, action: { type: 'task', task: {
+      deviceId: CHARGER.deviceId, kind: 'ev_soc', target: 80, readyByLocalTime: '07:00', departureMode,
+    } } } };
+  };
+  const departureField = (mount: HTMLElement) => Array.from(
+    mount.querySelectorAll<HTMLElement & { label: string; value: string }>('md-filled-select'),
+  ).find((field) => field.label === 'When to charge') ?? null;
+  const modes = (mount: HTMLElement) => Array.from(departureField(mount)?.querySelectorAll<HTMLElement & { value: string }>(
+    'md-select-option',
+  ) ?? [], (option) => option.value);
+
+  it('offers charging preferences for a retained battery target even when the charger defaults to energy', () => {
+    const snapshot = { ...snapshotFor(chargeEntry()), devices: [CHARGER] };
+    const mount = mountView(snapshot);
+    expect(modes(mount)).toEqual(['ordinary', 'latest']);
+
+    paint(mount, { ...snapshot, devices: [{ ...CHARGER, supportsDeparturePreheat: true }] });
+    expect(modes(mount)).toEqual(['ordinary', 'latest', 'preheat']);
+    const field = departureField(mount);
+    if (!field) throw new Error('Missing charging preference field');
+    field.value = 'latest';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(actions.onDraftChange).toHaveBeenCalledWith({ departureMode: 'latest' });
+  });
+
+  it('retains a saved final charge choice when the charger cannot currently schedule it', () => {
+    const snapshot = { ...snapshotFor(chargeEntry('preheat')), devices: [CHARGER] };
+    const mount = mountView(snapshot);
+    expect(modes(mount)).toEqual(['ordinary', 'latest', 'preheat']);
+    expect(mount.textContent).toContain('This charger cannot schedule a final low-current charge right now.');
+    paint(mount, { ...snapshot, editor: null });
+    expect(mount.querySelector('[data-schedule-id="water"]')?.textContent)
+      .toContain('Ready by 07:00 · Final charge near ready-by');
+  });
+
+  it('omits the charging selector for a temperature or energy target', () => {
+    const snapshot = snapshotFor(savedEntry());
+    const mount = mountView(snapshot);
+    expect(departureField(mount)).toBeNull();
+    const entry = chargeEntry();
+    entry.schedule.action = { type: 'task', task: {
+      deviceId: CHARGER.deviceId, kind: 'energy', target: 20, readyByLocalTime: '07:00',
+    } };
+    paint(mount, { ...snapshotFor(entry), devices: [CHARGER] });
+    expect(departureField(mount)).toBeNull();
   });
 });
 

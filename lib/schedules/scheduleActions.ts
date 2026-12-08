@@ -80,13 +80,14 @@ export class ScheduleActionExecutor {
     if (!deadline.ok) throw new ScheduleSkip('Skipped because the ready-by time had already passed.');
     const entry = normalizeDeferredObjectiveSettingsEntry({
       ...buildSmartTaskCandidateBase(request.kind, request.target, deadline.deadlineAtMs),
+      departureMode: request.departureMode,
       enabled: true,
       scheduleSource: { id: schedule.id, name: schedule.name },
     });
     if (!entry) throw new Error('The task target is invalid.');
     const device = this.host.listTaskDevices().find((candidate) => candidate.deviceId === request.deviceId);
     if (!device) throw new Error('The device was not found.');
-    requireTaskWrite(setSmartTaskDeadline(this.host, request.deviceId, device.deviceName, entry));
+    requireTaskWrite(setSmartTaskDeadline(this.host, request.deviceId, device.deviceName, entry, 'replace'));
     // An unchecked permission means its Flow card did not run, so keep its standing mode.
     for (const permission of ['exemptFromBudget', 'limitLowerPriorityDevices', 'pauseLowerPriorityDevices'] as const) {
       if (request[permission]) {

@@ -1,12 +1,9 @@
 import type { EvDepartureMode } from '../../../../contracts/src/deferredObjectiveSettings.ts';
+import {
+  EV_DEPARTURE_MODE_LABEL, EV_DEPARTURE_MODE_OPTIONS, getEvDepartureModeHint,
+} from '../../../../shared-domain/src/smartTaskCopy/departureCopy.ts';
 import type { SmartTaskEditSnapshot } from '../smartTaskEdit.ts';
 import { MdFilledSelect, MdSelectOption } from './materialWebJSX.tsx';
-
-const MODES = [
-  ['ordinary', 'Cheapest times'],
-  ['latest', 'Close to ready-by'],
-  ['preheat', 'Final charge near ready-by'],
-] as const;
 
 type EvDepartureModeFieldProps = {
   mode: EvDepartureMode;
@@ -16,10 +13,11 @@ type EvDepartureModeFieldProps = {
 };
 
 export const EvDepartureModeField = ({ mode, supportsPreheat, disabled, onChange }: EvDepartureModeFieldProps) => {
-  const options = MODES.filter(([id]) => id !== 'preheat' || supportsPreheat || mode === 'preheat');
+  const options = EV_DEPARTURE_MODE_OPTIONS.filter(([id]) => id !== 'preheat' || supportsPreheat || mode === 'preheat');
+  const hint = getEvDepartureModeHint(mode, supportsPreheat);
   return (
     <div class="field">
-      <MdFilledSelect label="When to charge" value={mode} disabled={disabled} onChange={(event: Event) => {
+      <MdFilledSelect label={EV_DEPARTURE_MODE_LABEL} value={mode} disabled={disabled} onChange={(event: Event) => {
         const value = (event.currentTarget as HTMLElement & { value: string }).value;
         const option = options.find(([id]) => id === value);
         if (option) onChange(option[0]);
@@ -30,14 +28,7 @@ export const EvDepartureModeField = ({ mode, supportsPreheat, disabled, onChange
           </MdSelectOption>
         ))}
       </MdFilledSelect>
-      {mode === 'latest' && <small class="field__hint">Uses later charging times when they can meet the goal.</small>}
-      {mode === 'preheat' && (
-        <small class="field__hint">
-          {supportsPreheat
-            ? 'Reserves a small final charge at low current. Turn on preheating in your car separately.'
-            : 'This charger cannot schedule a final low-current charge right now.'}
-        </small>
-      )}
+      {hint && <small class="field__hint">{hint}</small>}
     </div>
   );
 };
