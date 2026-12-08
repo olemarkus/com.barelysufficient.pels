@@ -36,6 +36,17 @@ const goals = (facts: AfterSetupFacts, dismissals: Record<string, number> = {}) 
 ).find((entry) => entry.id === 'after-setup:goals');
 
 describe('after-setup suggestions', () => {
+  it('uses a counted recommendation to guide recovery when Swedish prices run out', () => {
+    const facts: AfterSetupFacts = {
+      ...everythingApplies,
+      priceSource: { kind: 'sweden_needs_setup', summary: 'Your grid tariff has no usable prices for this period.' },
+    };
+    expect(resolveAfterSetupRecommendations(facts, {})).toContainEqual(expect.objectContaining({
+      id: 'prices:sweden-needs-setup', category: 'recommendation', actionLabel: 'Review prices',
+      target: { kind: 'panel', panelId: 'electricity-prices' },
+    }));
+  });
+
   describe('diagnostics reports', () => {
     const reportsOff = { ...everythingApplies, dailyDiagnosticsReportOff: true };
 

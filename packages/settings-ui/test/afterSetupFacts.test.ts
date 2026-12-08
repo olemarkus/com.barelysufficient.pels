@@ -49,10 +49,31 @@ describe('where the price suggestion says prices come from', () => {
       .toEqual({ kind: 'priced', scheme: 'homey', chosen: false });
   });
 
-  it('sends the owner to set prices up while PELS holds none', () => {
+  it('offers the Swedish source when an assumed Homey source has no prices in Sweden', () => {
     expect(resolvePriceSource(payload('homey', { kind: 'hub_location', country: 'SE' }, assumedNorway, {
       state: 'unavailable',
+    }))).toEqual({ kind: 'sweden_source_offered' });
+  });
+
+  it('sends the owner to set prices up when no prices or market-specific source are available', () => {
+    expect(resolvePriceSource(payload('homey', { kind: 'hub_location', country: 'NL' }, assumedNorway, {
+      state: 'unavailable',
     }))).toEqual({ kind: 'needs_setup' });
+  });
+
+  it('reports missing Swedish tariff coverage after the combined prices run out', () => {
+    const result = resolvePriceSource({
+      priceLevelSummary: { state: 'unavailable' },
+      priceSetup: { state: 'resolved', setup: {
+        source: { scheme: 'sweden', basis: { kind: 'chosen' } },
+        norway: assumedNorway,
+        sweden: {
+          priceArea: 'SE3', tariff: { companyOrgNo: '556379-2729', tariffName: 'Winter' },
+          providerSurcharge: 0, status: { kind: 'tariff_uncovered' },
+        },
+      } },
+    });
+    expect(result).toMatchObject({ kind: 'sweden_needs_setup', summary: expect.stringContaining('Review your tariff') });
   });
 
   it('never offers the Norway source PELS fell back to without knowing where the hub is', () => {
