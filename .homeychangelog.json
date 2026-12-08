@@ -976,5 +976,8 @@
   },
   "3.55.4": {
     "en": "Mode schedules with \"Have devices ready by then\" now plan each heater's warm-up in the cheapest hours before the mode changes, using what PELS has learned about how fast the heater warms. Preparation also reaches across a mode change scheduled in between: a heater that only needs its higher temperature in a later mode can still warm up in cheap hours before the earlier change. A heater's own Smart task, a temperature override or a manual hold still comes first.\n\nIn its final hour a Smart task can now use any power that is free to catch up, and a finished Smart task stays finished when PELS restarts."
+  },
+  "3.55.5": {
+    "en": "An EV charger's Smart task now has a \"When to charge\" choice: the cheapest times, close to the ready-by time, or with a small final charge at low current near the ready-by time, for a car that preheats before you leave. The task's plan and Overview show the reserved charging window.\n\nPELS now covers expensive hours from a home battery when the house needs the power, and sends batteries far fewer setpoints, so a battery covering the house no longer flips between discharging and idle. A battery PELS may no longer control now simply gets no more commands, and PELS takes it back when it may control it again."
   }
 }
