@@ -32,11 +32,12 @@ const day = (dateKey: string, startMs: number, devices: HeatingShadowDay['device
   eligibleIdsTruncated: false, outdoor: [], omittedOutdoorPoints: 0,
 });
 
+const outdoor = { atMs: first, state: 'available', temperatureC: 5 } as const;
+const prior = { ...day('2026-11-02', START, { [room]: closed }), outdoor: [outdoor] };
+const current = day('2026-11-03', START + DAY, { [room]: open, other: { ...emptyDevice, changes: [reading(next)] } });
+const state: HeatingShadowState = { version: 1, timeZone: 'UTC', days: [prior, current] };
+
 it('keeps the canonical keys, row references, header and round trip when checkpointing heating evidence', () => {
-  const outdoor = { atMs: first, state: 'available', temperatureC: 5 } as const;
-  const prior = { ...day('2026-11-02', START, { [room]: closed }), outdoor: [outdoor] };
-  const current = day('2026-11-03', START + DAY, { [room]: open, other: { ...emptyDevice, changes: [reading(next)] } });
-  const state: HeatingShadowState = { version: 1, timeZone: 'UTC', days: [prior, current] };
   const rows = heatingShadowRows(state);
   const expected = [
     [`2026-11-02/outdoor/${first}`, outdoor],
@@ -57,4 +58,30 @@ it('keeps the canonical keys, row references, header and round trip when checkpo
     ] },
   });
   expect(restoreHeatingShadowRows(rows)).toEqual(state);
+  expect(restoreHeatingShadowRows(new Map([...rows].reverse()))).toEqual(state);
+});
+
+it.each([
+  ['outdoor suffix with an extra slash', `2026-11-02/outdoor/${first}/extra`, outdoor],
+  ['malformed outdoor value under an extra slash', `2026-11-02/outdoor/${first}/extra`, null],
+  ['interval suffix with an extra slash', `2026-11-02/device/a%2Fb%20c%25/interval/${first}/extra`, closed.intervals[0]],
+  ['malformed interval value under an extra slash', `2026-11-02/device/a%2Fb%20c%25/interval/${first}/extra`, null],
+  ['change suffix with an extra slash', `2026-11-02/device/a%2Fb%20c%25/change/${first}/extra`, closed.changes[0]],
+  ['malformed change value under an extra slash', `2026-11-02/device/a%2Fb%20c%25/change/${first}/extra`, null],
+  ['orphan device row', `2026-11-02/device/absent/interval/${first}`, closed.intervals[0]],
+  ['invalid value in an expected group', `2026-11-02/outdoor/${first}`, null],
+])('rejects %s', (_description, key, value) => {
+  const rows = heatingShadowRows(state);
+  rows.set(key, value);
+  expect(restoreHeatingShadowRows(rows)).toBeUndefined();
+});
+
+it('rejects keys that do not match observation timestamps or canonical encoding', () => {
+  const rows = heatingShadowRows(state);
+  const mismatched = new Map(rows);
+  mismatched.delete(`2026-11-02/outdoor/${first}`);
+  mismatched.set(`2026-11-02/outdoor/${first + 1}`, outdoor);
+  expect(restoreHeatingShadowRows(mismatched)).toBeUndefined();
+  const lowercase = new Map([...rows].map(([key, value]) => [key.replace('a%2Fb', 'a%2fb'), value]));
+  expect(restoreHeatingShadowRows(lowercase)).toBeUndefined();
 });

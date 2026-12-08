@@ -38,12 +38,28 @@ export function heatingShadowRows(state: HeatingShadowState): Map<string, unknow
   return rows;
 }
 
+/** Group the persisted points once rather than scanning the table for each device. */
+function rowsByPrefix(rows: ReadonlyMap<string, unknown>): Map<string, unknown[]> {
+  const groups = new Map<string, unknown[]>();
+  rows.forEach((value, key) => {
+    const separator = key.lastIndexOf('/');
+    if (separator < 0) return;
+    const prefix = key.slice(0, separator + 1);
+    const group = groups.get(prefix);
+    // eslint-disable-next-line functional/immutable-data -- This accumulator is private to the restore.
+    if (group) group.push(value);
+    else groups.set(prefix, [value]);
+  });
+  return groups;
+}
+
 function pointRows<T>(
-  rows: ReadonlyMap<string, unknown>, prefix: string, accepts: (value: unknown) => value is T,
+  groups: ReadonlyMap<string, unknown[]>, prefix: string, accepts: (value: unknown) => value is T,
   order: (a: T, b: T) => number,
 ): T[] | undefined {
-  const values = [...rows].filter(([key]) => key.startsWith(prefix)).map(([, value]) => value);
-  return values.every(accepts) ? [...values].sort(order) : undefined;
+  const values = groups.get(prefix) ?? [];
+  // eslint-disable-next-line functional/immutable-data -- The validated header uses each local group once.
+  return values.every(accepts) ? values.sort(order) : undefined;
 }
 
 /**
@@ -53,15 +69,16 @@ function pointRows<T>(
 export function restoreHeatingShadowRows(rows: ReadonlyMap<string, unknown>): HeatingShadowState | undefined {
   const root = rows.get(HEADER_KEY);
   if (!isUnknownRecord(root) || root.layoutVersion !== 1 || !isHeatingShadowState(root.header)) return undefined;
+  const groups = rowsByPrefix(rows);
   const restored = { ...root.header, days: root.header.days.map((day) => ({ ...day,
-    outdoor: pointRows(rows, rowKey(day.dateKey, 'outdoor') + '/', isHeatingShadowOutdoorPoint,
+    outdoor: pointRows(groups, rowKey(day.dateKey, 'outdoor') + '/', isHeatingShadowOutdoorPoint,
       (a, b) => a.atMs - b.atMs),
     devices: Object.fromEntries(Object.entries(day.devices).map(([id, device]) => {
       const window = rows.get(rowKey(day.dateKey, 'device', id, 'window'));
       return [id, { ...device,
-        intervals: pointRows(rows, rowKey(day.dateKey, 'device', id, 'interval') + '/', isHeatingShadowInterval,
+        intervals: pointRows(groups, rowKey(day.dateKey, 'device', id, 'interval') + '/', isHeatingShadowInterval,
           (a, b) => a.startMs - b.startMs),
-        changes: pointRows(rows, rowKey(day.dateKey, 'device', id, 'change') + '/', isHeatingShadowReading,
+        changes: pointRows(groups, rowKey(day.dateKey, 'device', id, 'change') + '/', isHeatingShadowReading,
           (a, b) => a.atMs - b.atMs),
         ...(window === undefined ? {} : { window: isHeatingShadowWindow(window) ? window : null }),
       }];
@@ -69,6 +86,9 @@ export function restoreHeatingShadowRows(rows: ReadonlyMap<string, unknown>): He
   })) };
   if (!isHeatingShadowState(restored)) return undefined;
   const canonical = heatingShadowRows(restored);
-  if (rows.size !== canonical.size || [...rows.keys()].some((key) => !canonical.has(key))) return undefined;
+  if (rows.size !== canonical.size) return undefined;
+  for (const key of rows.keys()) {
+    if (!canonical.has(key)) return undefined;
+  }
   return restored;
 }
