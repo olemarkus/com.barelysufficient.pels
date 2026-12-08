@@ -979,5 +979,8 @@
   },
   "3.55.5": {
     "en": "An EV charger's Smart task now has a \"When to charge\" choice: the cheapest times, close to the ready-by time, or with a small final charge at low current near the ready-by time, for a car that preheats before you leave. The task's plan and Overview show the reserved charging window.\n\nPELS now covers expensive hours from a home battery when the house needs the power, and sends batteries far fewer setpoints, so a battery covering the house no longer flips between discharging and idle. A battery PELS may no longer control now simply gets no more commands, and PELS takes it back when it may control it again."
+  },
+  "3.55.6": {
+    "en": "Marstek Venus batteries now cover the house and store solar in their own Auto mode while PELS controls them, so they follow short loads within seconds instead of waiting for PELS's next plan. PELS still gives them a fixed setpoint to keep energy for later, charge from the grid or hold your limit, and waits between switches so the battery is not sent a stream of commands.\n\nNorwegian prices use the 2027 Norgespris rate, electricity support threshold and consumption tax from 1 January. Each run of the \"Prepare operating mode\" Flow card now creates its own one-off schedule named after the mode, so requests for different modes no longer replace each other."
   }
 }
