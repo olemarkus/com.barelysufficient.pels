@@ -67,13 +67,16 @@ The Main home's selected peak-hours tariff policy selects hourly control instead
 of the monthly choice or quarter-hour month-peak hold. The power owner discovers
 Swedish grid companies through the public Eltariff catalogue and fetches the
 selected company's tariffs. Tariff names identify successive versions within a
-company. Peak hours are the union of active positive-price power components
-whose daily windows cover less than a full day. All-day components and zero-price
-windows do not establish peak hours. The choices exclude expired-only calendars and
-versions whose positive windows provably cover every hour. Validity periods, recurring calendar
-patterns and published holiday exclusions determine whether a window is active.
-All companies use the catalogue's declared Europe/Stockholm time zone.
-Outside peak windows a supported version permits the ordinary target; during
+company. The power owner sums the prices of every active peak component for each
+hour, including components that apply all day. An hour is a peak hour when its
+summed price exceeds the minimum summed price of the same local day. Days whose
+hours all have the same total price have no peak hours. The choices include
+tariffs with at least one peak hour in the current or future supported calendar.
+Validity periods, recurring calendar patterns and published holiday exclusions
+determine component activity. All companies use the catalogue's declared
+Europe/Stockholm time zone, and the daily comparison uses the hours that actually
+occur on that local day, including daylight-saving transitions.
+Outside peak hours a supported version permits the ordinary target; during
 peak hours, unsupported or uncovered periods it applies the lower of the ordinary
 and peak-hours targets. Calendar expiry or an unpublished successor never grants
 additional capacity. Refresh failure holds the last accepted catalogue within

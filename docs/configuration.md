@@ -99,12 +99,12 @@ In metered homes, this page sets your peak demand target, grid import limit, mai
 For a Main home in Sweden with a metered connection and a supported tariff:
 
 1. Turn on **Peak demand target** in **Limits & safety**, then turn on **Lower target in peak hours**.
-2. Choose your **Grid company** and **Tariff** from the public Eltariff catalogue. Tariffs with published peak-hour windows and periods outside those windows are available for selection.
+2. Choose your **Grid company** and **Tariff** from the public Eltariff catalogue. Tariffs with peak hours in the current or future published calendar are available for selection.
 3. Set your ordinary **Target** (for example, 9 kW) and **Peak hours target** (for example, 3 kW). Save the selection. Keep the **Safety margin** below both targets.
 
-This gives you 3 kW during peak hours and 9 kW at other times. During peak hours PELS uses the lower of your two targets. PELS shows the published peak hours, current effective target and the next change. A selected tariff uses hourly averages. Grid import limit and Main fuse apply independently.
+This gives you 3 kW during peak hours and 9 kW at other times. During peak hours PELS uses the lower of your two targets. PELS shows the calculated peak hours, current effective target and the next change. A selected tariff uses hourly averages. Grid import limit and Main fuse apply independently.
 
-PELS follows the published calendar in Swedish local time, including the change to summer time. It downloads calendar versions automatically and keeps the last validated versions if a refresh fails. The calendar coverage readout shows how far ahead the data is known. If coverage is missing, including beyond the last published version, PELS applies the lower target and automatically uses newly published valid versions when available.
+PELS adds up the prices of all peak demand charges that apply in each hour, including all-day charges. Peak hours are the hours with a higher total price than the cheapest hour of the same local day. If the total price is the same throughout the day, the ordinary target applies all day. PELS follows the published calendar in Swedish local time, including the change to summer time. It downloads calendar versions automatically and keeps the last validated versions if a refresh fails. The calendar coverage readout shows how far ahead the data is known. If coverage is missing, including beyond the last published version, PELS applies the lower target and automatically uses newly published valid versions when available.
 
 Smart tasks plan around the changes in available power and account for learned background usage even when **Daily budget** is off. Selecting the tariff does not enable Daily budget, change your electricity price source or create Smart tasks for your ordinary devices. The **Set capacity limit** Flow card changes only the ordinary Target.
 

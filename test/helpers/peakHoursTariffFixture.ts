@@ -67,3 +67,56 @@ export const borasTariffFixture = () => ({
     },
   }],
 });
+
+export const TEKNISKA_TEST_COMPANY_ORG_NO = '556483-4926';
+export const TEKNISKA_ALTERNATIV_NAME = 'Synthetic alternativ';
+export const TEKNISKA_STANDARD_NAME = 'Synthetic standard';
+
+/** Synthetic Tekniska shape: seasonal power charges throughout the day, with
+ * priced daytime and split overnight periods in the alternative tariff. */
+export const tekniskaTariffFixture = () => {
+  const seasons = [
+    { from: '2026-01-01', to: '2026-04-01', day: 3, night: 1 },
+    { from: '2026-04-01', to: '2026-11-01', day: 1.5, night: 0.5 },
+    { from: '2026-11-01', to: '2027-01-01', day: 3, night: 1 },
+  ];
+  const period = (fromIncluding: string, toExcluding: string) => ({
+    fromIncluding, toExcluding, calendarPatternReferences: { include: [], exclude: [] },
+  });
+  const daily = (reference: string, activePeriods: ReturnType<typeof period>[]) => ({
+    reference, frequency: 'P1D', activePeriods,
+  });
+  const identity = {
+    companyOrgNo: TEKNISKA_TEST_COMPANY_ORG_NO, direction: 'consumption', timeZone: 'Europe/Stockholm',
+    billingPeriod: 'P1M', validPeriod: validity('2026-01-01', '2027-01-01'),
+  };
+  return {
+    calendarPatterns: [],
+    tariffs: [
+      {
+        ...identity, name: TEKNISKA_ALTERNATIV_NAME,
+        powerPrice: {
+          components: seasons.flatMap(({ from, to, day, night }) => [
+            {
+              ...staticComponent(from, to, day),
+              recurringPeriods: [daily('day', [period('06:00:00', '23:00:00')])],
+            },
+            {
+              ...staticComponent(from, to, night),
+              recurringPeriods: [daily('night', [period('00:00:00', '06:00:00'), period('23:00:00', '00:00:00')])],
+            },
+          ]),
+        },
+      },
+      {
+        ...identity, name: TEKNISKA_STANDARD_NAME,
+        powerPrice: {
+          components: seasons.map(({ from, to, day }) => ({
+            ...staticComponent(from, to, day),
+            recurringPeriods: [daily('main', [period('00:00:00', '00:00:00')])],
+          })),
+        },
+      },
+    ],
+  };
+};
