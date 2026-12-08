@@ -39,12 +39,12 @@ export type NorwayChoices =
   | { kind: 'unknown' }
   | { kind: 'resolved'; choices: Pick<NorwayPriceSetup, 'county' | 'pricingModel' | 'priceArea'> };
 
-export const norgesprisTargetText = (norway: NorwayChoices): string => {
+export const norgesprisTargetText = (norway: NorwayChoices, atMs = Date.now()): string => {
   if (norway.kind === 'unknown') return 'Your price area determines whether VAT applies to the fixed spot price.';
   const area = norway.choices.priceArea;
   const vat = getVatMultiplier(area.value);
   const tax = vat === VAT_MULTIPLIER_EXEMPT ? 'VAT exempt' : 'including VAT';
-  const rate = `${getNorgesprisTarget(vat)} øre/kWh (${tax})`;
+  const rate = `${getNorgesprisTarget(vat, atMs)} øre/kWh (${tax})`;
   return area.chosen
     ? `The fixed spot price in ${area.value} is ${rate}.`
     : `Until you choose your price area, PELS uses ${area.value}, where the fixed spot price is ${rate}.`;

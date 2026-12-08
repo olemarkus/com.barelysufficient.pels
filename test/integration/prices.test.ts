@@ -11,7 +11,7 @@ import {
 import { createApp, cleanupApps, getStoredPriceCacheForTests } from '../utils/appTestUtils';
 import {
   ELECTRICITY_SUPPORT_COVERAGE,
-  ELECTRICITY_SUPPORT_THRESHOLD_EX_VAT,
+  getRegionalPricingRules,
 } from '../../lib/price/priceComponents';
 import { PriceCoordinator } from '../../lib/price/priceCoordinator';
 import { createPriceOptimizationSettingsStore } from '../../lib/price/priceOptimizationSettingsStore';
@@ -1857,7 +1857,8 @@ describe('Price optimization', () => {
 
     const now = new Date();
     now.setMinutes(0, 0, 0);
-    const spotPriceExVat = ELECTRICITY_SUPPORT_THRESHOLD_EX_VAT + 20;
+    const supportThresholdExVat = getRegionalPricingRules('NO1', '03', now.getTime()).supportThresholdExVat;
+    const spotPriceExVat = supportThresholdExVat + 20;
     const spotPrices = [{
       startsAt: now.toISOString(),
       spotPriceExVat,
@@ -1880,7 +1881,7 @@ describe('Price optimization', () => {
     await flushPromises();
 
     const [firstPrice] = app.priceCoordinator.getCombinedHourlyPrices();
-    const expectedSupportExVat = (spotPriceExVat - ELECTRICITY_SUPPORT_THRESHOLD_EX_VAT) * ELECTRICITY_SUPPORT_COVERAGE;
+    const expectedSupportExVat = (spotPriceExVat - supportThresholdExVat) * ELECTRICITY_SUPPORT_COVERAGE;
     expect(firstPrice.electricitySupportExVat).toBeCloseTo(expectedSupportExVat, 5);
     expect(firstPrice.electricitySupport).toBeCloseTo(expectedSupportExVat * (firstPrice.vatMultiplier ?? NaN), 5);
     expect(firstPrice.totalPrice).toBeCloseTo(
