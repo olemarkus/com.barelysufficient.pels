@@ -3,8 +3,9 @@ import { startRuntimeSpan } from '../lib/utils/runtimeTrace';
 import { normalizeError } from '../lib/utils/errorUtils';
 import {
   type AppContext,
-  type InitializedAppContext,
+  requireInitializedAppContext,
 } from '../lib/app/appContext';
+import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import { retireLegacyPlanStatusKeys } from '../lib/plan/planStatusRegistry';
 import { unsetRetiredSettingsKeys } from '../lib/store/retiredSettingsKeys';
 import { migrateManagedDevices } from './appManagedDeviceMigration';
@@ -103,7 +104,10 @@ export const runStartupStep = async <T>(
   }
 };
 
-export async function startAppServices(ctx: InitializedAppContext): Promise<void> {
+export async function startAppServices(
+  ctx: AppContext, gridTariffOwner: Pick<GridTariffOwner, 'start'>,
+): Promise<void> {
+  requireInitializedAppContext(ctx);
   const appContext = ctx;
   const { dailyBudgetService, planService, priceCoordinator } = appContext;
   const {
@@ -136,7 +140,7 @@ export async function startAppServices(ctx: InitializedAppContext): Promise<void
   appContext.snapshotHelpers.startPeriodicSnapshotRefresh();
   appContext.homeyEnergyHelpers.start();
   appContext.generationPollSource.start();
-  appContext.gridTariffOwner.start(appContext.timers, (change) => {
+  gridTariffOwner.start(appContext.timers, (change) => {
     if (change.power) appContext.loadCapacitySettings();
     if (change.energy) priceCoordinator.updateCombinedPrices();
     dailyBudgetService.updateState({ forcePlanRebuild: true, persistReason: 'manual' });

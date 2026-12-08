@@ -126,7 +126,7 @@ describe('bootstrapSnapshotAndPlan warmup gate integration', () => {
     vi.mocked(ctx.refreshTargetDevicesSnapshot).mockImplementation(() => refreshGate.promise);
     vi.mocked(ctx.planService!.rebuildPlanFromCache).mockImplementation(async () => undefined as never);
 
-    void startAppServices(ctx);
+    void startAppServices(ctx, { start: vi.fn() });
     await flushMicrotasks();
     expect(warmupGate.isReleased()).toBe(false);
     expect(ctx.planService!.rebuildPlanFromCache).not.toHaveBeenCalled();
@@ -145,7 +145,7 @@ describe('bootstrapSnapshotAndPlan warmup gate integration', () => {
     vi.mocked(ctx.refreshTargetDevicesSnapshot).mockImplementation(() => refreshGate.promise);
     vi.mocked(ctx.planService!.rebuildPlanFromCache).mockImplementation(async () => undefined as never);
 
-    await startAppServices(ctx);
+    await startAppServices(ctx, { start: vi.fn() });
     warmupGate.release('timeout');
     refreshGate.resolve(undefined);
     await flushMicrotasks();
@@ -161,7 +161,7 @@ describe('bootstrapSnapshotAndPlan warmup gate integration', () => {
     });
     vi.mocked(ctx.planService!.rebuildPlanFromCache).mockImplementation(async () => undefined as never);
 
-    await startAppServices(ctx);
+    await startAppServices(ctx, { start: vi.fn() });
     // Bootstrap runs in the background; let it complete.
     await flushMicrotasks();
 
@@ -175,7 +175,7 @@ describe('bootstrapSnapshotAndPlan warmup gate integration', () => {
     vi.mocked(ctx.refreshTargetDevicesSnapshot).mockImplementation(async () => undefined);
     vi.mocked(ctx.planService!.rebuildPlanFromCache).mockImplementation(async () => undefined as never);
 
-    await startAppServices(ctx);
+    await startAppServices(ctx, { start: vi.fn() });
     await flushMicrotasks();
     expect(warmupGate.isReleased()).toBe(true);
 

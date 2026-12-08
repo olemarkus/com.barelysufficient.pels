@@ -121,7 +121,9 @@ choice is incomplete). Its reader lives in `packages/shared-domain/src/settings/
 `capacity_tariff_catalogue_cache` belongs only to `lib/tariff/gridTariffOwner.ts`.
 It restores identity-scoped energy and power calendar data and records the time of
 the last accepted catalogue fetch. The owner reuses fresh data on restart within
-the six-hour refresh interval and removes the cache when the tariff is removed.
+the six-hour refresh interval. It clears the cache when the owner clears the
+selection, and saves a removal marker when the directory confirms a company has
+been removed.
 The browser requests company/tariff options explicitly through `/ui_power`.
 
 

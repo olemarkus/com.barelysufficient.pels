@@ -229,11 +229,12 @@ export class SwedenPriceSource {
     return { ...result(config, status, periods), gridFingerprint: grid.fingerprint };
   }
 
-  awaitsNextDay(now = new Date()): boolean {
+  awaitsPublishedDay(now = new Date()): boolean {
     const area = this.readSelectedConfig().priceArea;
-    if (!area || !nextDayDue(now)) return false;
-    const tomorrow = shiftDateKey(localDateKey(now), 1);
-    return !this.readCache(area)?.days[tomorrow];
+    if (!area) return false;
+    const today = localDateKey(now);
+    const days = this.readCache(area)?.days;
+    return !days?.[today] || (nextDayDue(now) && !days[shiftDateKey(today, 1)]);
   }
 
   async refresh(force: boolean, canAccept: () => boolean, now = new Date()): Promise<boolean> {

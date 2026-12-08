@@ -5,6 +5,7 @@ import { notifySetupOnce } from '../lib/app/setupNotification';
 import { emitPowerTrackerPersistedForApp, emitSettingsUiDevicesUpdatedForApp } from './settingsUiAppRuntime';
 import { openAppUserdataDatabase, type UserdataDatabase } from '../lib/store/userdataDatabase';
 import type { AppContext } from '../lib/app/appContext';
+import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import type { FlowConflictRefreshResult } from '../lib/flowApi/flowConflictRefreshCoordinator';
 import type Homey from 'homey';
 import type { PowerCalibrationSnapshot } from '../packages/contracts/src/powerCalibration';
@@ -53,6 +54,7 @@ abstract class AppRuntimeApi extends Base {
   protected abstract readonly backgroundTasks: BackgroundTasksController;
   protected abstract readonly powerSamplePipeline: PowerSamplePipeline;
   public abstract getPowerCalibrationStore(): PowerCalibrationStore;
+  protected abstract readonly gridTariffOwner: Pick<GridTariffOwner, 'stop'>;
   protected abstract readonly serviceWiring: AppServiceWiring;
   public abstract readonly supportReports: SupportReportService;
   public abstract readonly builtInControlFlowConflicts: BuiltInControlFlowConflicts;
@@ -106,7 +108,7 @@ abstract class AppRuntimeApi extends Base {
     return this.builtInControlFlowConflicts.saveChargingCurrent(deviceId, body);
   }
   public async onUninit(): Promise<void> {
-    this.context.gridTariffOwner.stop();
+    this.gridTariffOwner.stop();
     await this.stopSchedules();
     await this.serviceWiring.runUninit();
   }

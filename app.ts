@@ -631,7 +631,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     openUserdataStores: () => this.openUserdata(),
     reloadMainModeCatalog: () => this.homeModeCatalog.reload(),
     closeUserdataDatabase: () => this.closeUserdataDatabase(),
-  });
+  }, this.gridTariffOwner);
   // Smart-task (deferred-objective) preview/create/cancel/rescue + history
   // payload bodies. Declared after `serviceWiring`, which builds the main
   // home's evaluation source the preview shares with the live lanes.

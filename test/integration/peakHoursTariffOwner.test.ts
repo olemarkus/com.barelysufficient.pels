@@ -398,6 +398,44 @@ describe('Swedish peak-hours tariff owner', () => {
     owner.stop();
   });
 
+  it('restores the selected tariff on its first read before the owner starts', async () => {
+    const settings = new MockSettings();
+    settings.set(PRICE_SCHEME, 'sweden');
+    settings.set(SWEDEN_TARIFF, { companyOrgNo: ORG, tariffName: NAME });
+    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: now });
+    const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
+    expect(owner.grid.readSelected()).toMatchObject({
+      kind: 'calendar', identity: { companyOrgNo: ORG, tariffName: NAME },
+    });
+    expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
+    const changed = vi.fn();
+    owner.start(new TimerRegistry(), changed);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchJson).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+    owner.stop();
+  });
+
+  it('notifies both consumers when start recovers a missed first read with a fresh calendar', async () => {
+    const settings = new MockSettings();
+    settings.set(PRICE_SCHEME, 'sweden');
+    settings.set(SWEDEN_TARIFF, { companyOrgNo: ORG, tariffName: NAME });
+    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
+    settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: now });
+    const get = settings.get.bind(settings);
+    vi.spyOn(settings, 'get').mockImplementationOnce((key) => key === PRICE_SCHEME ? null : get(key));
+    const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
+    expect(owner.grid.readSelected()).toEqual({ kind: 'not_selected' });
+    const changed = vi.fn();
+    owner.start(new TimerRegistry(), changed);
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ power: true, energy: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchJson).not.toHaveBeenCalled();
+    expect(owner.schedule(SCALARS)?.at(overnight)).toBe(9);
+    owner.stop();
+  });
+
   it('recovers a listed price selection that misses the initial setting event', async () => {
     const settings = new MockSettings();
     const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());

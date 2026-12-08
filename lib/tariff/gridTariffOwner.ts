@@ -119,6 +119,7 @@ export class GridTariffOwner {
   private directoryRead?: Promise<Directory | undefined>;
   private readonly companies = new Map<string, CompanyRead>();
   private readonly companyReads = new Map<string, Promise<CompanyRead | undefined>>();
+  private selectionReadAttempted = false;
   private selection?: Selection;
   private selectionIdentity?: string;
   private selectedCache?: SelectedCache;
@@ -136,6 +137,7 @@ export class GridTariffOwner {
   /** Only an explicit saved Swedish source selects this catalogue. Missing
    * keys are real absence; listed malformed reads retain the accepted choice. */
   syncSelection(): void {
+    this.selectionReadAttempted = true;
     try {
       const keys = readSettingsKeyList(this.settings);
       if (keys.status !== 'resolved') {
@@ -166,13 +168,15 @@ export class GridTariffOwner {
     }
   }
 
+  private syncAndNotifySelectionChange(): void {
+    const before = this.selectionIdentity;
+    this.syncSelection();
+    if (before !== this.selectionIdentity) this.onChanged?.({ power: true, energy: true });
+  }
+
   private retrySelection(): void {
     if (!this.timers) return;
-    const timer = setTimeout(() => {
-      const before = this.selectionIdentity;
-      this.syncSelection();
-      if (before !== this.selectionIdentity) this.onChanged?.({ power: true, energy: true });
-    }, SETTINGS_RETRY_MS);
+    const timer = setTimeout(() => this.syncAndNotifySelectionChange(), SETTINGS_RETRY_MS);
     timer.unref();
     this.timers.registerTimeout(SELECTION_RETRY_KEY, timer);
   }
@@ -221,7 +225,7 @@ export class GridTariffOwner {
   start(timers: TimerRegistry, onChanged: (change: GridTariffChange) => void): void {
     this.timers = timers;
     this.onChanged = onChanged;
-    this.syncSelection();
+    this.syncAndNotifySelectionChange();
     this.scheduleRefresh(0);
   }
 
@@ -403,6 +407,7 @@ export class GridTariffOwner {
   }
 
   readSelected(): SelectedGridTariffRead {
+    if (!this.selectionReadAttempted) this.syncSelection();
     const identity = this.selection;
     if (!identity) return { kind: 'not_selected' };
     const calendar = this.calendarFor(identity);
