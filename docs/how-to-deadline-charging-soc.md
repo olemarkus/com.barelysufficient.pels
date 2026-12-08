@@ -40,7 +40,7 @@ You do not need to configure PELS modes for this guide.
 
 You need:
 
-- PELS installed and receiving live whole-home power data.
+- PELS installed. A whole-home meter is optional: without one, choose **Start with electricity prices** in setup (or **Use prices without a meter** under **Limits & safety**), and the task plans on prices alone.
 - **Respond to prices** turned on under **Price-aware devices**, with prices available through the ready-by time.
 - An EV charger paired in Homey.
 - A way for PELS to start and pause charging. For an adjustable charger, check [how PELS sets charging current or power](/ev-charger#charging-current-setup).

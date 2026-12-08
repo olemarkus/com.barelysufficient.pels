@@ -11,9 +11,11 @@ Enova har en støtteordning for pris- og effektstyrt energilagringssystem i boli
 
 ## Hva PELS gjør
 
-PELS trenger en løpende måling av hele boligens effektforbruk. Som regel kommer dette fra en HAN-sensor koblet i strømmåleren. Når dette er på plass, kan du sette opp hvilket kapasitetstrinn du ønsker å holde deg på, og deretter vil PELS sørge for at du holder deg under.
+For å holde deg under et kapasitetstrinn trenger PELS en løpende måling av hele boligens effektforbruk. Som regel kommer dette fra en HAN-leser koblet til strømmåleren. Når dette er på plass, kan du sette opp hvilket kapasitetstrinn du ønsker å holde deg på, og deretter vil PELS sørge for at du holder deg under.
 
 Når PELS ser at boligen nærmer seg grensen du har satt, reduseres de minst viktige enhetene først. Slik kan appen holde igjen fleksibelt forbruk uten at du må lage egne regler for hver situasjon.
+
+Har du ikke HAN-leser, kan PELS likevel styre etter strømpris. Da legger PELS varme, varmtvann, elbillading og hjemmebatteri til de billigste timene, uten effektgrense. Du kan koble til en HAN-leser senere og slå på effektstyringen da.
 
 PELS kan også styre etter strømpriser. PELS kombinerer spotpris, nettleie, avgifter, leverandørpåslag og valgt ordning for strømstøtte eller Norgespris i én timepris. Alt etter hva man ønsker, kan PELS øke temperatur i billige timer, senke temperatur i dyre timer, sørge for at varmtvann og elbillading kun skjer når strømmen er billig. Se [Kostnadsbesparende funksjoner](/cost-saving-functions) for de ulike mulighetene PELS tilbyr.
 
@@ -31,9 +33,16 @@ Appen er særlig nyttig når høyt samtidig forbruk kan gi et dyrere kapasitetst
 
 ## Hva du trenger
 
-Du trenger Homey Pro med PELS installert, en løpende måling av effekten for hele boligen og én enhet Homey kan styre. Målingen kan komme fra Homey Energy, en strømmåler i Homey (for eksempel en HAN-leser) eller en Flow.
+Du trenger Homey Pro med PELS installert og én enhet Homey kan styre.
+
+- **Prisstyring** trenger bare strømpriser. Den innebygde norske priskilden, Homey Energy eller Power by the Hour holder.
+- **Effektstyring**, daglig budsjett og solcelleoverskudd trenger i tillegg en løpende måling av effekten for hele boligen. Målingen kan komme fra Homey Energy, en strømmåler i Homey (for eksempel en HAN-leser) eller en Flow.
 
 ## Kom i gang med én enhet
+
+Uten HAN-leser velger du **Start with electricity prices** under **Set up PELS**, og så **Heat in the cheapest hours** eller **Schedule devices for cheaper electricity**. Sjekk prisene under **Electricity prices**, velg en enhet og slå på **Price-based control** eller lag en **Smart task**. Se [Kom i gang](/getting-started#use-electricity-prices-without-a-whole-home-meter) for detaljene.
+
+Med HAN-leser:
 
 1. Åpne **Mer > Apper > PELS > Innstillinger** i Homey. På oversikten velger du **Power meter** under **Set up PELS**.
 2. Sjekk at PELS viser målingen fra strømmåleren din. Skal du velge måleren selv, åpner du **Power source > Power meter** og velger den under **Whole-home meter**. Bruker du en Flow, sender kortet **Report power usage** effekten i watt.
@@ -96,7 +105,7 @@ Velg **Grid company** (nettselskap), **Price area** (prisområde) og **Norway pr
 
 Sidene under er foreløpig på engelsk.
 
-- [Kom i gang](/getting-started): installer PELS, koble til måler og sett første effektgrense.
+- [Kom i gang](/getting-started): installer PELS, velg prisstyring eller koble til måler og sett første effektgrense.
 - [Konfigurasjon](/configuration): full oversikt over innstillingene.
 - [Konfigurer elbillader](/ev-charger): koble elbillader til PELS med strømkontroll.
 - [Smart tasks](/smart-tasks): lad bil, varm rom eller klargjør varmtvann til et bestemt tidspunkt.

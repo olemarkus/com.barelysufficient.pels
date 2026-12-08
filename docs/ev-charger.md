@@ -41,7 +41,7 @@ When PELS controls an **Alfen Eve Single / ACE**, leave **Energy meter device ID
 
 ## Before You Begin
 
-- PELS must already be installed and configured with live whole-home power data.
+- PELS must already be installed. To keep charging inside a power limit, PELS needs live whole-home power data. To charge in the cheapest hours with a Smart task, electricity prices are enough.
 - Your EV charger must already be paired in Homey.
 - If you need a manual current-control model, check the supply and charging phases in the charger’s settings.
 
