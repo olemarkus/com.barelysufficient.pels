@@ -14,6 +14,21 @@ export const formatTariffNextTransition = (
   return `Until ${at}, then ${formatHardCapKw(status.nextTransition.limitKw)}.`;
 };
 
+/** The chart and this line share the same held target from the plan. A tariff
+ * read from a different cycle can identify the feature, but cannot date it. */
+export const formatOverviewPeakHoursTarget = (
+  status: PeakHoursTariffStatus, heldKw: number, outsideKw: number, nowMs: number, timeZone: string,
+): string => {
+  const held = formatHardCapKw(heldKw);
+  const target = `Peak demand target this hour · ${held} hourly average.`;
+  const transition = status.nextTransition;
+  if (status.coverage.kind !== 'covered' || held !== formatHardCapKw(status.currentLimitKw)
+    || (transition !== null && transition.atMs <= nowMs)) return target;
+  const period = held === formatHardCapKw(outsideKw) ? 'Outside peak hours' : 'Peak hours';
+  const summary = status.selection.peakLimitKw < outsideKw ? `${period} · ${held} hourly average.` : target;
+  return transition === null ? summary : `${summary} ${formatTariffNextTransition(status, nowMs, timeZone)}`;
+};
+
 export const formatTariffCoverage = (status: PeakHoursTariffStatus, timeZone: string): string => {
   if (status.coverage.kind === 'uncovered') {
     return 'Calendar unavailable for this period. PELS applies the lower target whenever calendar coverage is missing.';

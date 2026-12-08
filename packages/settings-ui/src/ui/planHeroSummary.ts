@@ -267,6 +267,7 @@ export type DutchSetupNextStep = 'setup' | 'goals' | 'fuse' | 'none';
 export type HeroContext = {
   dryRun: boolean;
   dutchSetupNextStep?: DutchSetupNextStep;
+  peakHoursTarget?: string;
   /** What PELS does for the home besides holding a limit. */
   jobs: MainHomeJobs;
 };

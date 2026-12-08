@@ -17,6 +17,8 @@ const failures = new Set<SetupSaveKey>();
 const latest = new Map<SetupSaveKey, Promise<unknown>>();
 const changed = (): void => { document.dispatchEvent(new Event('pels:setup-save')); };
 
+export const TARIFF_DRAFT_ERROR = 'Save the peak-hours settings before continuing.';
+
 export const setupSavePending = (): boolean => pending.size > 0;
 
 export const acknowledgeSetupSaveFailures = (): void => { failures.clear(); };

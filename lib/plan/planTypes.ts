@@ -829,12 +829,12 @@ export type PlanMetaBase = {
   // (`resolveShortfallThresholdKw`, its one owner).
   shortfallBudgetThresholdKw: number | null;
   // The held hard cap (`HeldPowerLimitSettings.limitKw`, `lib/power/heldCapacityLimit.ts`):
-  // the configured one, or this month's peak once it is higher and followed.
+  // The configured target, scheduled tariff target, or followed monthly peak.
   // A plain required `number` passed straight through.
   hardCapLimitKw: number;
   /** Which hard cap `hardCapLimitKw` is; the softLimitSource precedent (`docs/architecture.md`). */
   hardCapSource: HardCapSource;
-  /** The hard cap the owner set (`HeldPowerLimitSettings.configuredLimitKw`); `hardCapLimitKw` while configured. */
+  /** The owner's ordinary target (`HeldPowerLimitSettings.configuredLimitKw`). */
   configuredHardCapLimitKw: number;
   capacityPeriodMinutes: CapacityPeriodMinutes;
   /** False while a 15-minute period's elapsed energy is only partially observed. */

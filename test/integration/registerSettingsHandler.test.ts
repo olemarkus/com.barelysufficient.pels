@@ -10,6 +10,7 @@ import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import {
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
+  CAPACITY_TARIFF,
   HOMEY_ENERGY_METER_DEVICE_ID,
   POWER_SOURCE,
   TEMPERATURE_CONTROL_DISABLED_DEVICES,
@@ -171,6 +172,21 @@ describe('registerSettingsHandler', () => {
       persistReason: 'manual',
     });
     expect(rig.ctx.dailyBudgetService?.updateState).not.toHaveBeenCalled();
+  });
+
+  it('reloads a removed tariff and accepts re-setting the same selection', async () => {
+    const rig = buildContext();
+    const selection = { kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Example', peakLimitKw: 3 };
+    const get = vi.mocked(rig.ctx.homey.settings.get);
+    get.mockReturnValue(selection);
+    const onSet = register(rig);
+    await onSet(CAPACITY_TARIFF);
+    get.mockReturnValue(undefined);
+    await Promise.all([...rig.settingsListeners.unset].map((listener) => listener(CAPACITY_TARIFF)));
+    get.mockReturnValue(selection);
+    await onSet(CAPACITY_TARIFF);
+
+    expect(rig.ctx.loadCapacitySettings).toHaveBeenCalledTimes(3);
   });
 
   it('routes home-suffixed writes to the hook instead of the main handlers', async () => {

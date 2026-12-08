@@ -46,9 +46,10 @@ export type SetupStep = {
  * a built-in 10 kW until the owner saves their own, and never writes that value
  * back, so an absent key is a true "not chosen yet".
  */
-export type SetupCapacityLimit =
+export type SetupCapacityLimit = (
   | { state: 'unset'; runningLimitKw: number; periodMinutes: CapacityPeriodMinutes }
-  | { state: 'saved'; limitKw: number; marginKw: number; periodMinutes: CapacityPeriodMinutes };
+  | { state: 'saved'; limitKw: number; marginKw: number; periodMinutes: CapacityPeriodMinutes }
+) & { peakHoursTargetKw?: number };
 
 /**
  * The limits step's fact. With a grid import limit on, the capacity limit is
@@ -117,6 +118,7 @@ export type SetupPath = {
   offersPriceOnly?: 'new' | 'review';
   offersEvCharger: boolean;
   offersMainFuse: boolean;
+  offersPeakHours?: true;
   lede: string;
   /** Whether the path should name the simulation posture below its steps. */
   simulating: boolean;
@@ -161,6 +163,13 @@ export const resolveSetupCapacityLimit = (hardCap: SetupHardCap): SetupCapacityL
 };
 
 const formatCapacityDetail = (capacity: SetupCapacityLimit): string => {
+  if (capacity.peakHoursTargetKw !== undefined) {
+    const outsideKw = capacity.state === 'saved' ? capacity.limitKw : capacity.runningLimitKw;
+    const peak = formatKw(capacity.peakHoursTargetKw);
+    const margin = capacity.state === 'saved' ? ` · ${formatKw(capacity.marginKw)} safety margin` : '';
+    return `Peak demand target · ${peak} during peak hours · ${formatKw(outsideKw)} outside peak hours`
+      + ` · hourly averages${margin}`;
+  }
   const period = formatPeriod(capacity.periodMinutes);
   return capacity.state === 'saved'
     ? `Peak demand target · ${formatKw(capacity.limitKw)} ${period}, ${formatKw(capacity.marginKw)} safety margin`
@@ -262,9 +271,24 @@ const resolveDevicesDetail = (facts: SetupPathFacts): string => {
     : `${countDevices(facts.actionableDeviceCount)} managed`;
 };
 
+const offersPeakHours = (facts: SetupPathFacts): true | undefined => (
+  facts.market.state === 'resolved' && facts.market.country === 'SE' && facts.power.state === 'received'
+    && facts.simulating && facts.limitableDeviceCount > 0
+    && resolveSetupCapacityLimit(facts.hardCap)?.peakHoursTargetKw === undefined
+    ? true : undefined
+);
+
 const resolveLimitsStageDetail = (facts: SetupPathFacts): string => {
+  if (resolveSetupCapacityLimit(facts.hardCap)?.peakHoursTargetKw !== undefined)
+    return formatLimitsSummary(facts.hardCap);
   if (facts.actionableDeviceCount === 0) return 'Depends on the devices you choose';
-  return facts.limitableDeviceCount > 0 ? resolveHardCapDetail(facts) : 'Not needed for your devices';
+  if (facts.limitableDeviceCount === 0) return 'Not needed for your devices';
+  if (offersPeakHours(facts)) {
+    const action = resolveSetupCapacityLimit(facts.hardCap) === null ? 'turn on Peak demand target, then set' : 'set';
+    return `${formatLimitsSummary(facts.hardCap)}. If your tariff has peak hours, ${action}`
+      + ' a target for peak hours and one for outside peak hours.';
+  }
+  return resolveHardCapDetail(facts);
 };
 
 const resolvePricesStageDetail = (facts: SetupPathFacts): string => {
@@ -327,6 +351,7 @@ export const resolveSetupSteps = (facts: SetupPathFacts): SetupPath => {
   return {
     steps,
     offersEvCharger: facts.unchosenBesideBatteryCount > 0,
+    offersPeakHours: offersPeakHours(facts),
     offersMainFuse: facts.market.state === 'resolved' && facts.market.country === 'NL'
       && facts.simulating && hardCapApplies && facts.hardCap.state === 'disabled' && facts.mainFuseOn === false,
     doneCount: steps.filter((step) => step.status === 'done').length,

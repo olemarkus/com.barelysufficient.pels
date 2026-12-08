@@ -69,6 +69,31 @@ const pathOf = (facts: SetupPathFacts) => {
 
 describe('setup path', () => {
 
+  it('offers Swedish peak-hours setup and reviews both targets', () => {
+    const facts: SetupPathFacts = {
+      ...configuredAndSimulating,
+      market: { state: 'resolved', country: 'SE' },
+      hardCap: { state: 'disabled' },
+    };
+    const setup = resolveSetupSteps(facts);
+    expect(setup.offersPeakHours).toBe(true);
+    expect(setup.steps.find(({ id }) => id === 'hardCap')?.detail).toContain('turn on Peak demand target');
+    const scheduled: SetupPathFacts = {
+      ...facts,
+      hardCap: {
+        state: 'grid', limitKw: 7,
+        capacity: { state: 'saved', limitKw: 9, marginKw: 0.2, periodMinutes: 60,
+          peakHoursTargetKw: 3 },
+      },
+    };
+    const review = resolveSetupSteps(scheduled);
+    expect(review.offersPeakHours).toBeUndefined();
+    expect(review.steps.find(({ id }) => id === 'hardCap')?.detail).toEqual(
+      '7 kW grid import limit, Peak demand target · 3 kW during peak hours · 9 kW outside peak hours'
+      + ' · hourly averages · 0.2 kW safety margin',
+    );
+  });
+
   it('completes Limits with grid control or an explicit choice to turn both off', () => {
     const configured = { ...freshInstall, power: { state: 'received' as const }, actionableDeviceCount: 1, limitableDeviceCount: 1 };
     expect(resolveSetupPath({ ...configured, hardCap: { state: 'grid', limitKw: 3.3, capacity: { state: 'off' } } })).toEqual({ state: 'complete' });

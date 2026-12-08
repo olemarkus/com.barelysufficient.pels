@@ -6,7 +6,7 @@ import {
   resolveCapacityTariffSelection,
 } from '../../shared-domain/src/settings/capacityTariff.ts';
 import { classifyCapacityTariffCatalogue, classifyCapacityTariffStatus } from '../src/ui/capacityTariffRead.ts';
-import { formatTariffCoverage, formatTariffNextTransition } from '../src/ui/capacityTariffCopy.ts';
+import { formatOverviewPeakHoursTarget, formatTariffCoverage, formatTariffNextTransition } from '../src/ui/capacityTariffCopy.ts';
 import { recommendedDailyMaxHint, resolveBudgetDayHours } from '../src/ui/budgetLimitSummary.ts';
 
 const companyOrgNo = '123456-7890';
@@ -38,6 +38,18 @@ const companyCatalogue = (orgNo: string, name: string) => ({
 });
 
 describe('Swedish peak-hours tariff settings and readout', () => {
+  it('labels the held target and suppresses mismatched or expired transition details', () => {
+    const format = (read: typeof status, heldKw: number, atMs = now) =>
+      formatOverviewPeakHoursTarget(read, heldKw, 9, atMs, 'Europe/Stockholm');
+    expect(format(status, 3)).toBe('Peak hours · 3 kW hourly average. Until 21:00, then 9 kW.');
+    expect(format(status, 9)).toBe('Peak demand target this hour · 9 kW hourly average.');
+    expect(format(status, 3, status.nextTransition!.atMs)).toBe('Peak demand target this hour · 3 kW hourly average.');
+    expect(format({ ...status, currentLimitKw: 9, nextTransition: null }, 9))
+      .toBe('Outside peak hours · 9 kW hourly average.');
+    expect(format({ ...status, coverage: { kind: 'uncovered' } }, 3))
+      .toBe('Peak demand target this hour · 3 kW hourly average.');
+  });
+
   it('accepts a complete company/tariff identity and positive finite targets', () => {
     expect(resolveCapacityTariffSelection(selection)).toEqual(selection);
     expect(resolveCapacityTariffSelection({ kind: 'none' })).toEqual({ kind: 'none' });

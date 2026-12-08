@@ -858,6 +858,7 @@ export const PlanHero = ({
         solarNowText={solarNowText}
         hasControllableDevice={devices.some((d) => d.controllable)}
       />
+      {context.peakHoursTarget && <p class="plan-hero__subline">{context.peakHoursTarget}</p>}
       <EnergySection meta={meta} cheapestUpcomingText={cheapestUpcomingText} />
       <p class="plan-hero__decision" data-positive={decision.positive ? '' : undefined}>
         {decision.text}

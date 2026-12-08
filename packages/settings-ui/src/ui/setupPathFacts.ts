@@ -1,3 +1,4 @@
+import { peakHoursTargetKw } from '../../../shared-domain/src/settings/capacityTariff.ts';
 import type { PriceTimelineRead } from '../../../contracts/src/priceTimeline.ts';
 import { currentPricePeriod } from './livePriceSignals.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
@@ -185,20 +186,26 @@ export const readUnchosenSetupHardCap = (): Extract<SetupCapacityLimit, { state:
   hardCap.state === 'ready' && hardCap.value.state === 'unset' ? hardCap.value : null
 );
 
-const resolveSetupCapacity = (configured: boolean, running: CapacityScalarSettings): SetupCapacityLimit => {
-  const { limitKw, marginKw, periodMinutes } = running;
-  return configured
+const resolveSetupCapacity = (
+  configured: boolean, running: CapacityScalarSettings,
+): SetupCapacityLimit => {
+  const { limitKw, marginKw, periodMinutes, capacityTariff } = running;
+  const limit: SetupCapacityLimit = configured
     ? { state: 'saved', limitKw, marginKw, periodMinutes }
     : { state: 'unset', runningLimitKw: limitKw, periodMinutes };
+  return capacityTariff ? { ...limit, peakHoursTargetKw: peakHoursTargetKw(limitKw, capacityTariff) } : limit;
 };
 
-const resolveSetupLimits = (configured: boolean, running: CapacityScalarSettings): SetupHardCap => {
+const resolveSetupLimits = (
+  configured: boolean, running: CapacityScalarSettings,
+): SetupHardCap => {
+  const capacity = running.capacityEnabled ? resolveSetupCapacity(configured, running) : null;
   if (running.gridImportLimitKw !== null) return {
     state: 'grid',
     limitKw: running.gridImportLimitKw,
-    capacity: running.capacityEnabled ? resolveSetupCapacity(configured, running) : { state: 'off' },
+    capacity: capacity ?? { state: 'off' },
   };
-  return running.capacityEnabled ? resolveSetupCapacity(configured, running) : { state: 'disabled' };
+  return capacity ?? { state: 'disabled' };
 };
 
 /**

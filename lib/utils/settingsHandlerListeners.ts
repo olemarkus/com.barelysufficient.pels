@@ -1,6 +1,7 @@
 import type { SettingsHandler } from './settingsHandlers';
 import {
   CAPACITY_PRIORITIES,
+  CAPACITY_TARIFF,
   DEVICE_EXPECTED_POWER_OVERRIDES,
   HOMEY_ENERGY_METER_DEVICE_ID,
   MAIN_HOME_ID,
@@ -32,7 +33,7 @@ const MODE_CATALOG_KEYS: ReadonlySet<string> = new Set([
  * - A `set` the observer recorded itself (`consumeObservedSettingChange`) is
  *   consumed before the handler sees it; an operating-mode write is announced
  *   (`onOperatingModeHandled`) once the handler has applied it.
- * - An `unset` reaches the handler for a removed Main meter, manual
+ * - An `unset` reaches the handler for a removed Main meter, peak-hours tariff, manual
  *   expected-power figures, and a meter area's own mode-catalog keys.
  */
 export function attachSettingsHandler(
@@ -47,7 +48,7 @@ export function attachSettingsHandler(
     if (key === OPERATING_MODE_SETTING) onOperatingModeHandled();
   };
   const onUnset = async (key: string): Promise<void> => {
-    if (key === DEVICE_EXPECTED_POWER_OVERRIDES || key === HOMEY_ENERGY_METER_DEVICE_ID) {
+    if (key === DEVICE_EXPECTED_POWER_OVERRIDES || key === HOMEY_ENERGY_METER_DEVICE_ID || key === CAPACITY_TARIFF) {
       await handler(key);
       return;
     }
