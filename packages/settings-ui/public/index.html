@@ -758,6 +758,24 @@
           </span>
         </label>
         <div id="settings-capacity-fields" class="form-grid">
+        <label class="field">
+          <span class="field__label pels-text-settings-label" id="settings-capacity-limit-label">Target</span>
+          <md-filled-text-field id="settings-capacity-limit" name="settings_capacity_limit" type="text" step="0.1" min="0" inputmode="decimal" autocomplete="off" required suffix-text="kW" aria-label="Target"></md-filled-text-field>
+          <!-- Text owned by homeLimits once meter areas exist: "your" stops
+               meaning the whole house the moment the home is split. -->
+          <small class="field__hint" id="settings-capacity-limit-hint">PELS aims to keep average grid import below this target in each selected period.</small>
+          <small class="field__hint" id="settings-capacity-outside-peak-hint" hidden>Applies in hours outside your tariff’s peak windows.</small>
+          <small class="field__hint field__hint--alert" id="settings-capacity-limit-usage-alert" role="status" hidden></small>
+        </label>
+        <!-- Shown while no hard cap has been saved: the number above is the
+             built-in one, and the form only saves a change, so Keep is how an
+             owner makes it theirs (capacity.ts syncHardCapChoice). -->
+        <div class="field" id="settings-capacity-choice" hidden>
+          <small class="field__hint field__hint--alert" id="settings-capacity-choice-text"></small>
+          <div class="form__actions">
+            <md-outlined-button type="button" id="settings-capacity-keep"></md-outlined-button>
+          </div>
+        </div>
         <div class="form-grid" id="settings-capacity-tariff-section" hidden>
           <label class="md-switch-row">
             <md-switch id="settings-capacity-tariff" aria-label="Lower target in peak hours" disabled></md-switch>
@@ -780,7 +798,7 @@
             <label class="field" id="settings-capacity-tariff-target-row" hidden>
               <span class="field__label pels-text-settings-label">Peak hours target</span>
               <md-filled-text-field id="settings-capacity-tariff-target" type="text" inputmode="decimal" autocomplete="off" suffix-text="kW" aria-label="Peak hours target"></md-filled-text-field>
-              <small class="field__hint">During peak hours PELS uses the lower of this value and Target.</small>
+              <small class="field__hint">Applies during your tariff’s peak hours. PELS uses the lower of the two targets.</small>
             </label>
           </div>
           <div class="field" id="settings-capacity-tariff-save-row" hidden>
@@ -805,23 +823,6 @@
             <md-select-option value="15"><div slot="headline">15-minute average</div></md-select-option>
           </md-filled-select>
           <small class="field__hint" id="settings-capacity-period-hint">Choose the period your grid tariff uses to measure peak power.</small>
-        </div>
-        <label class="field">
-          <span class="field__label pels-text-settings-label" id="settings-capacity-limit-label">Target</span>
-          <md-filled-text-field id="settings-capacity-limit" name="settings_capacity_limit" type="text" step="0.1" min="0" inputmode="decimal" autocomplete="off" required suffix-text="kW" aria-label="Target"></md-filled-text-field>
-          <!-- Text owned by homeLimits once meter areas exist: "your" stops
-               meaning the whole house the moment the home is split. -->
-          <small class="field__hint" id="settings-capacity-limit-hint">PELS aims to keep average grid import below this target in each selected period.</small>
-          <small class="field__hint field__hint--alert" id="settings-capacity-limit-usage-alert" role="status" hidden></small>
-        </label>
-        <!-- Shown while no hard cap has been saved: the number above is the
-             built-in one, and the form only saves a change, so Keep is how an
-             owner makes it theirs (capacity.ts syncHardCapChoice). -->
-        <div class="field" id="settings-capacity-choice" hidden>
-          <small class="field__hint field__hint--alert" id="settings-capacity-choice-text"></small>
-          <div class="form__actions">
-            <md-outlined-button type="button" id="settings-capacity-keep"></md-outlined-button>
-          </div>
         </div>
         <label class="field">
           <span class="field__label pels-text-settings-label" id="settings-capacity-margin-label">Safety margin</span>

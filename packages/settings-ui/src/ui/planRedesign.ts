@@ -1,3 +1,7 @@
+import {
+  CAPACITY_TARIFF_STATUS_CHANGED, getShownCapacityTariffStatus, isCapacityTariffStatusFresh,
+} from './capacityTariffControls.ts';
+import { formatOverviewPeakHoursTarget } from './capacityTariffCopy.ts';
 import { currentMainPlan, isMainPriceOnly } from './operatingMode.ts';
 import { classifyNorwayMonthlyCapacity } from './norwayMonthlyCapacityRead.ts';
 import type { NorwayMonthlyCapacityRead } from '../../../contracts/src/norwayMonthlyCapacity.ts';
@@ -15,7 +19,7 @@ import { type SettingsUiPlanPayload } from '../../../contracts/src/settingsUi/pl
 import { type SettingsUiPowerPayload } from '../../../contracts/src/settingsUi/power.ts';
 import { type SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
-import { getApiReadModel } from './homey.ts';
+import { getApiReadModel, getHomeyTimezone } from './homey.ts';
 import { readDeferredObjectiveHistory } from './deferredObjectiveHistoryRead.ts';
 import { getHomeScope, readHomeMembership } from './homeScope.ts';
 import { setSilentMeterPass } from './planMeasurementSignal.ts';
@@ -283,6 +287,18 @@ const readDutchSetupNextStep = (setup: SetupPathRead): DutchSetupNextStep | unde
   return hasPhases && readSetupReview()?.offersMainFuse ? 'fuse' : 'none';
 };
 
+const readOverviewPeakHoursTarget = (nowMs: number): string | undefined => {
+  const meta = currentPlan?.meta;
+  if (overviewScope.kind !== 'main' || !meta?.powerIsMeasured || meta.capacitySoftLimitKw === null
+    || !isCapacityTariffStatusFresh()) return undefined;
+  const tariff = getShownCapacityTariffStatus();
+  return tariff?.kind === 'peakHours'
+    ? formatOverviewPeakHoursTarget(
+      tariff, meta.hardCapLimitKw, meta.configuredHardCapLimitKw, nowMs, getHomeyTimezone(),
+    )
+    : undefined;
+};
+
 const doRender = () => {
   const surface = getPlanSurface();
   if (!surface) return;
@@ -329,6 +345,7 @@ const doRender = () => {
     context: {
       ...(dutchSetupNextStep === undefined ? {} : { dutchSetupNextStep }),
       dryRun: overviewScope.kind === 'main' ? state.dryRun : overviewScope.simulating,
+      peakHoursTarget: readOverviewPeakHoursTarget(now),
       // Main-only, like the smart-task row: price and task settings are the Main home's.
       jobs: overviewScope.kind === 'main' ? countMainHomeJobs(now) : { state: 'uncounted' },
     },
@@ -440,6 +457,7 @@ registerPlanSurfaceRenderer(doRender);
 // A setup fact landing (first reading, a saved hard cap, a managed device)
 // changes which step leads, and none of those arrive as a plan push.
 onSetupPathChange(doRender);
+document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, doRender);
 document.addEventListener('pels:recommendations-updated', doRender);
 
 // `tracker === undefined` means the realtime push carried no full tracker —

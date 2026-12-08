@@ -15,6 +15,7 @@ export type StubWindow = Window & {
     };
   };
   __PELS_HOMEY_STUB__: {
+    powerPayloadOverride?: unknown;
     settings?: Record<string, unknown>;
     apiHandlers?: Record<string, (...args: unknown[]) => unknown>;
     overviewRedesignEnabled?: boolean;

@@ -999,6 +999,7 @@
   };
 
   const buildPowerPayload = () => {
+    if (initialOverrides.powerPayloadOverride) return initialOverrides.powerPayloadOverride;
     // Branch on `!== undefined` (not `?? baseline`) so a scenario can force a
     // null power payload to exercise the "power feed missing" UI state.
     const scenarioPatch = runtimeOverrides.scenarioPatch;

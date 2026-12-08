@@ -56,13 +56,13 @@ export type SettingsUiPlanMetaSnapshotBase = {
   softLimitSource: SoftLimitSource;
   /**
    * The hard cap live control holds (`lib/power/heldCapacityLimit.ts`): the
-   * configured one, or this month's peak once it is higher and the owner asked
-   * PELS to follow it. A plain number, never absent or null.
+   * configured target, scheduled tariff target, or followed monthly peak.
+   * A plain number, never absent or null.
    */
   hardCapLimitKw: number;
   /** Which hard cap `hardCapLimitKw` is, so a reader can say why without comparing settings. */
   hardCapSource: HardCapSource;
-  /** The hard cap the owner set; equals `hardCapLimitKw` while `hardCapSource` is `'configured'`. */
+  /** The owner's ordinary target, before the tariff calendar or monthly peak is applied. */
   configuredHardCapLimitKw: number;
   capacityPeriodMinutes: CapacityPeriodMinutes;
   /** Whether usedKWh covers the whole elapsed part of this capacity period. */

@@ -1,3 +1,4 @@
+import { hasPendingCapacityTariffDraft } from './capacityTariffControls.ts';
 import type { SettingsUiPhaseLoad } from '../../../contracts/src/settingsUi/power.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
 import { initOperatingModeSettings } from './operatingModeSettings.ts';
@@ -25,7 +26,7 @@ import { resolveSetupPriorityFraming, setupPriorityDetail, setupPriorityTitle } 
 import { isMainFuseMarket, nextSetupStep } from './setupPathModel.ts';
 import {
   currentSetupJourney, setupSavePending, waitForSetupSaves, type SetupJourneyStep,
-  acknowledgeSetupSaveFailures,
+  acknowledgeSetupSaveFailures, TARIFF_DRAFT_ERROR,
 } from './setupJourneyState.ts';
 import {
   REVIEW_DEVICE_NO_JOB, SetupJourneyHeader, SetupReview, type SetupReviewDevice, type SetupJourneyHeaderProps,
@@ -80,7 +81,7 @@ let setupPhaseLoad: SettingsUiPhaseLoad = { state: 'none' };
 // back to it. Never persisted.
 let goalsShown = false;
 let prioritiesShown = false;
-// The Dutch main-fuse offer is optional and shown once per visit.
+// The optional home limits offers appear once per visit.
 let limitsShown = false;
 // Whether this visit came from the simulation banner with setup unfinished.
 // Only then is someone looking for the way out of simulation; guided setup
@@ -117,6 +118,7 @@ export const openSetupReview = (): void => {
   const next = path && nextSetupStep(path);
   simulationExitOffered = Boolean(next);
   if (next) navigateStep(next);
+  else if (peakHoursComesNext(path)) showTab('limits', 'hardCap');
   else showTab('setup-review', 'review');
 };
 
@@ -138,10 +140,7 @@ const runAction = async (action: () => Promise<void>): Promise<void> => {
   }
 };
 
-const openSetupGoals = (): void => {
-  selectHomeScope(MAIN_HOME_ID);
-  showTab('devices', 'goals');
-};
+const openSetupGoals = (): void => { selectHomeScope(MAIN_HOME_ID); showTab('devices', 'goals'); };
 
 // Once the required steps are done, optional choices come before the review.
 const goalsComeNext = (): boolean => {
@@ -150,10 +149,13 @@ const goalsComeNext = (): boolean => {
   return choices.state === 'ready' && (choices.hasActions || choices.devices.some(({ battery }) => battery !== null));
 };
 
-const mainFuseComesNext = (path: SetupPath): boolean => {
+const optionalLimitsComeNext = (path: SetupPath): boolean => {
+  if (peakHoursComesNext(path)) return true;
   const step = currentStep();
   return !limitsShown && path.offersMainFuse && (step === 'power' || step === 'devices');
 };
+
+const peakHoursComesNext = (path: SetupPath | null): boolean => !limitsShown && path?.offersPeakHours === true;
 
 const resolvePriorityFraming = () => resolveSetupPriorityFraming(readSetupLimitsInForce(), resolveHomeHasSolar());
 
@@ -168,9 +170,10 @@ const continueSetup = (): void => {
   void runAction(async () => {
     const review = readSetupReview();
     if (!review) throw new Error('Setup could not be read. Return to setup and try again.');
+    if (hasPendingCapacityTariffDraft()) throw new Error(TARIFF_DRAFT_ERROR);
     if (currentStep() === 'priorities') prioritiesShown = true;
     const next = nextSetupStep(review);
-    if ((!next || next.id === 'prices') && mainFuseComesNext(review)) showTab('limits', 'hardCap');
+    if ((!next || next.id === 'prices') && optionalLimitsComeNext(review)) showTab('limits', 'hardCap');
     else if (next) navigateStep(next);
     else if (goalsComeNext()) openSetupGoals();
     else if (prioritiesComeNext()) showTab('modes', 'priorities');
@@ -350,7 +353,8 @@ const setupFinished = (path: SetupPath | null): boolean => (
 );
 
 const continueLabel = (path: SetupPath | null): string => (
-  path !== null && !nextSetupStep(path) && !mainFuseComesNext(path) && !goalsComeNext() && !prioritiesComeNext()
+  path !== null && !nextSetupStep(path) && !optionalLimitsComeNext(path)
+    && !goalsComeNext() && !prioritiesComeNext()
     ? 'Review setup' : 'Continue'
 );
 
@@ -461,6 +465,7 @@ const paintJourney = (): void => {
 };
 
 const repaintJourney = (): void => {
+  if (error === TARIFF_DRAFT_ERROR && !hasPendingCapacityTariffDraft()) error = null;
   paintJourney();
   const step = currentStep();
   if (step === 'goals' || step === 'devices') renderDevices(state.latestDevices);

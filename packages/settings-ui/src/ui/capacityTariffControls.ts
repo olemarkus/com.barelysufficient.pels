@@ -12,6 +12,7 @@ import {
   type MdFilledSelectElement,
   type MdFilledTextFieldElement,
   type MdSwitchElement,
+  settingsCapacityEnabledInput,
   settingsCapacityLimitInput,
   settingsCapacityMarginInput,
 } from './dom.ts';
@@ -26,6 +27,9 @@ import { CapacityTariffDiscovery } from './capacityTariffDiscovery.ts';
 import { paintTariffOptions, readTariffSelectValue } from './capacityTariffSelects.ts';
 
 const section = document.getElementById('settings-capacity-tariff-section');
+const ordinaryLabel = document.getElementById('settings-capacity-limit-label');
+const ordinaryHint = document.getElementById('settings-capacity-limit-hint');
+const outsidePeakHint = document.getElementById('settings-capacity-outside-peak-hint');
 const tariff = document.querySelector<MdSwitchElement>('#settings-capacity-tariff');
 const company = document.querySelector<MdFilledSelectElement>('#settings-capacity-tariff-company');
 const tariffName = document.querySelector<MdFilledSelectElement>('#settings-capacity-tariff-name');
@@ -151,11 +155,29 @@ const paintNameOptions = (): void => {
   paintHint(nameHint, companyMessage());
 };
 
+const tariffDraftDirty = (): boolean => {
+  const selection = readDraft();
+  return shownStatus !== undefined
+    && (selection === null || !selectionsEqual(selection, selectionFromStatus(shownStatus)));
+};
+
+export const hasPendingCapacityTariffDraft = (): boolean => (
+  section?.hidden === false && settingsCapacityEnabledInput?.selected === true && tariffDraftDirty()
+);
+
+const paintTargetLabel = (): void => {
+  const splitTargets = section?.hidden === false && (draft.enabled || shownStatus?.kind === 'peakHours');
+  const label = splitTargets ? 'Outside peak hours target' : 'Target';
+  if (ordinaryLabel) ordinaryLabel.textContent = label;
+  if (ordinaryHint) ordinaryHint.hidden = splitTargets;
+  if (outsidePeakHint) outsidePeakHint.hidden = !splitTargets;
+  settingsCapacityLimitInput?.setAttribute('aria-label', label);
+};
+
 function repaintDraft(): void {
   if (!section) return;
-  const selection = readDraft();
-  const dirty = shownStatus !== undefined
-    && (selection === null || !selectionsEqual(selection, selectionFromStatus(shownStatus)));
+  const dirty = tariffDraftDirty();
+  paintTargetLabel();
   if (tariff) {
     tariff.selected = draft.enabled;
     tariff.disabled = saving || shownStatus === undefined;
