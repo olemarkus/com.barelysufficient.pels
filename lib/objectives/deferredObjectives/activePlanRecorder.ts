@@ -74,7 +74,7 @@ import {
   samePreparationOrigin,
 } from './activePlanSignature';
 import {
-  buildRevision, departureTailField, resolveInitialDepartureFallback, withDepartureTailOverlay,
+  buildRevision, departureTailField, withDepartureTailOverlay,
   buildSignatureFromDiagnostic,
   createPlanFromDiagnostic,
   createPlanFromSeed,
@@ -368,27 +368,20 @@ export class DeferredObjectiveActivePlanRecorder {
       const diagnosticReasonCode = resolveDiagnosticReasonCode(diag, existing.diagnosticReasonCode);
       const carChargeLimit = resolveCarChargeLimitOverlay(diag, existing.carChargeLimit);
       const liveCompletion = resolveLiveCompletion(diag);
-      const departureTail = existing.departureTail ?? resolveInitialDepartureFallback(diag);
-      if (departureTail !== existing.departureTail
-        || existing.pendingReason !== pendingReason
+      if (existing.pendingReason !== pendingReason
         || existing.diagnosticReasonCode !== diagnosticReasonCode
         || !sameCarChargeLimit(existing.carChargeLimit, carChargeLimit)
         || !sameLiveCompletion(existing.liveCompletion, liveCompletion)
       ) {
         this.plans[diag.deviceId] = withCarChargeLimit(
-          withDiagnosticReasonCode({ ...existing, pendingReason, liveCompletion,
-            ...departureTailField(departureTail),
-          }, diagnosticReasonCode),
+          withDiagnosticReasonCode({ ...existing, pendingReason, liveCompletion }, diagnosticReasonCode),
           carChargeLimit,
         );
         this.dirty = true;
       }
       return;
     }
-    const departureTail = resolveInitialDepartureFallback(diag);
-    const created = { ...createPlanFromDiagnostic(diag, signature, nowMs),
-      ...departureTailField(departureTail),
-    };
+    const created = createPlanFromDiagnostic(diag, signature, nowMs);
     this.plans[diag.deviceId] = created;
     this.dirty = true;
     this.emit({

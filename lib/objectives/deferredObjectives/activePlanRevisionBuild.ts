@@ -669,11 +669,6 @@ export const resolveCommitment = (
   return previous;
 };
 
-export function resolveInitialDepartureFallback(diag: DeferredObjectiveDiagnostic) {
-  return diag.departureMode === 'preheat' && diag.reasonCode === 'objective_missing_price_horizon'
-    ? { kind: 'fallback' as const } : undefined;
-}
-
 export function withDepartureTailOverlay(
   plan: DeferredObjectiveActivePlanV1, diag: DeferredObjectiveDiagnostic,
 ): DeferredObjectiveActivePlanV1 {

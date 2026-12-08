@@ -2027,6 +2027,13 @@ describe('EV departure allocation', () => {
     expect(tooLate.departureTail).toEqual({ ...prior, kind: 'lost' });
   });
 
+  it('leaves the tail undecided while published prices end before ready-by', () => {
+    const plan = planDepartureTail({ ...input, buckets: input.buckets.slice(0, 18) }, request);
+    expect(plan.departureTail).toBeUndefined();
+    expect(planDepartureTail(input, { ...request, prior: plan.departureTail }).departureTail)
+      .toMatchObject({ kind: 'scheduled' });
+  });
+
   it('falls back to ordinary charging when the terminal headroom is unknown', () => {
     const buckets = input.buckets.map((entry, index) => index === 19
       ? { ...entry, reservedHeadroomKw: undefined } : entry);

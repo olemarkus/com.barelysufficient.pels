@@ -216,11 +216,17 @@ function tryNewTail(
   }, primaryInput, tail);
 }
 
+const pricedUntilMs = (input: DeferredObjectiveHorizonInput): number => Math.max(input.nowMs, ...input.buckets
+  .filter((bucket) => bucket.price !== undefined && bucket.price !== null).map((bucket) => bucket.endMs));
+
 function planNewTail(
   input: DeferredObjectiveHorizonInput, step: DeferredObjectiveStep, candidates: TailNeed[],
 ): DeferredObjectiveHorizonPlan {
   const reserveStart = input.objective.deadlineAtMs - input.objective.deadlineMarginMs;
   if (reserveStart <= input.nowMs) return fallbackTailPlan(input, undefined);
+  // Prices not yet published for the final window leave the tail undecided,
+  // so a later evaluation with that coverage can still reserve it.
+  if (pricedUntilMs(input) < input.objective.deadlineAtMs) return planDeferredObjectiveHorizon(input);
   // Credibility requires a forecast under a physical ceiling, and a terminal
   // run needs residual rate for the whole current setting.
   const primaryBuckets = input.powerLimit.kind === 'limited'

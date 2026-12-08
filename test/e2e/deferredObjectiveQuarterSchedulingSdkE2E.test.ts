@@ -143,11 +143,11 @@ const createScenario = (
     () => ({}),
     noHomeyWebApi,
   );
-  const publishPrices = (cheapQuarters: readonly number[], otherPrice = 100): void => {
+  const publishPrices = (cheapQuarters: readonly number[], otherPrice = 100, quarterCount = 12): void => {
     cache.write(FLOW_PRICES_TODAY, {
       dateKey: '2026-10-25',
       pricesByHour: {},
-      pricesByPeriod: Array.from({ length: 12 }, (_, index) => ({
+      pricesByPeriod: Array.from({ length: quarterCount }, (_, index) => ({
         startsAt: new Date(START_MS + index * QUARTER_MS).toISOString(),
         durationMinutes: 15,
         totalPrice: cheapQuarters.includes(index) ? 1 : otherPrice,
@@ -440,6 +440,18 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     expect(scenario.cycle(135).decision).not.toHaveProperty('maximumStepId');
   });
 
+
+  it('schedules the terminal window once published prices reach it', () => {
+    const scenario = createScenario('ev_soc', true, 4, 'preheat', 'preheat');
+    scenario.publishPrices([0, 2], 100, 8);
+    const early = scenario.cycle(0);
+    expect(early.saved?.departureTail).toBeUndefined();
+    scenario.publishPrices([0, 2]);
+    const published = scenario.cycle(15);
+    expect(published.saved?.departureTail).toEqual({
+      kind: 'scheduled', startsAtMs: START_MS + 9 * QUARTER_MS, targetBeforePercent: 42,
+    });
+  });
 
   it('keeps the same tail across temporary adapter and ladder gaps', () => {
     const scenario = createScenario('ev_soc', true, 4, 'preheat', 'preheat');
