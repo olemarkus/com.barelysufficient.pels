@@ -56,6 +56,7 @@ import { refreshDevices, renderDevices } from './devices.ts';
 import { refreshPowerData } from './uiRefreshTasks.ts';
 import {
   loadCapacitySettings,
+  refreshCapacityAfterPriceSourceChange,
   loadAdvancedSettings,
   loadStaleDataStatus,
   refreshLimitsValidationHints,
@@ -90,7 +91,9 @@ import {
   renderModeOptions,
   renderPriorities,
 } from './modes.ts';
-import { initElectricityPricesView, initPriceAwareDevicesView } from './priceConfig.ts';
+import {
+  initElectricityPricesView, initPriceAwareDevicesView, registerPriceSourceCapacityRefresh,
+} from './priceConfig.ts';
 import {
   initDailyBudgetHandlers,
   refreshDailyBudgetPlan,
@@ -601,6 +604,7 @@ export const boot = async () => {
     });
     const bootstrap = await loadBootstrapData();
     markSettingsUi('boot:bootstrap-loaded');
+    registerPriceSourceCapacityRefresh(refreshCapacityAfterPriceSourceChange);
     initializeBootHandlers();
     await loadInitialData(bootstrap);
     openInitialRoute();

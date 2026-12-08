@@ -48,7 +48,6 @@ import { buildFlowStatus, buildHomeyStatus, buildPowerhourStatus } from './price
 import { onSetupPathChange, readSetupMarket } from './setupPathFacts.ts';
 import { loadSetupPrices } from './setupPricesLoad.ts';
 import { refreshAfterSetupRecommendations } from './recommendations.ts';
-import { refreshCapacityAfterPriceSourceChange } from './capacity.ts';
 import { currentPanelPriceLevel, loadPricePanelPowerStatus, resolveLiveSummarySignals } from './livePriceSignals.ts';
 import {
   renderElectricityPricesView,
@@ -281,6 +280,12 @@ const handlePowerhourDeviceChange = async (deviceId: string) => {
     await logSettingsError('Failed to save the Power by the Hour device', error, 'priceConfig');
     await showToastError(error, 'Failed to save the price device.');
   }
+};
+
+let refreshCapacityAfterPriceSourceChange = (): Promise<void> => Promise.resolve();
+
+export const registerPriceSourceCapacityRefresh = (refresh: () => Promise<void>): void => {
+  refreshCapacityAfterPriceSourceChange = refresh;
 };
 
 const handleSchemeChange = createPriceSourceChangeHandler({
