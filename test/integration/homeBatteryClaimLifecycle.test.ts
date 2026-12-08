@@ -131,6 +131,26 @@ describe('home battery claim, stop and hand-back through the real transport', ()
     expect(owner.admitClaim(BATTERY)).toEqual({ status: 'refused', reason: 'control_disabled' });
   });
 
+  it('drives a battery again once its owner turns control back on after a stop that wrote nothing', async () => {
+    const { device, owner, settings, writes, command } = await setup();
+
+    await command(1500);
+    vi.setSystemTime(Date.now() + 5_000);
+    await emitCapability(BATTERY, 'target_power_mode', 'homey');
+    settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: false });
+    owner.applyControlSettings();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(device.getActualCapabilityValue('target_power_mode')).toBe('homey');
+    expect(settings.get(CLAIM_KEY)).toBeNull();
+
+    settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: true });
+    owner.applyControlSettings();
+    await command(-800);
+    expect(writes()).toEqual([['target_power_mode', 'homey'], ['target_power', 1500], ['target_power', -800]]);
+    expect(device.getActualCapabilityValue('target_power')).toBe(-800);
+    expect(settings.get(CLAIM_KEY)).toMatchObject({ capabilityId: 'target_power_mode', previousValue: 'homey' });
+  });
+
   it('keeps reading a battery turned Managed off on the realtime feed', async () => {
     const { owner, settings, command, transport } = await setup();
     await command(-800);

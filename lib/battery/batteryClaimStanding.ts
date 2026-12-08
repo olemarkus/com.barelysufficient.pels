@@ -184,11 +184,9 @@ export const resolveValueToRecord = (
   if (battery.kind === 'app_actions') return { kind: 'app_actions', target: battery.target };
   const { surface, claim } = battery;
   if ('kind' in claim) return 'claim_unobserved';
-  // A meter-following battery's own modes include PELS's: one an owner left it
-  // in (standby) is still a mode to hand back to, never someone else's claim.
-  if (surface.response.kind === 'delivers_setpoint' && claim.value === surface.response.claimValue) {
-    return 'held_by_other';
-  }
+  // A battery already under Homey's claim is one PELS stopped driving without a
+  // write (opted out, its reading gone, a restart that could not adopt it):
+  // claiming it again records that claim as the mode to return to.
   if (!surface.claim.values.includes(claim.value)) return 'claim_value_undeclared';
   return { kind: 'claim_capability', claim, capabilityId: surface.claim.capabilityId };
 };
