@@ -186,7 +186,8 @@ const formatLimitsSummary = (hardCap: SetupHardCap): string => {
 /** A Belgian home whose capacity limit, in force, runs on the hourly average. */
 export const isBelgianHourlySetup = (market: SettingsUiHubMarketRead, hardCap: SetupHardCap): boolean => {
   const capacity = resolveSetupCapacityLimit(hardCap);
-  return capacity !== null && isBelgianHourly(market, capacity.periodMinutes);
+  return capacity !== null && capacity.peakHoursTargetKw === undefined
+    && isBelgianHourly(market, capacity.periodMinutes);
 };
 
 // Ask about measured peaks: connection-capacity charges use similar names.

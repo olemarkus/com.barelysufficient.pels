@@ -27,7 +27,7 @@ import {
   type MdSwitchElement,
 } from './dom.ts';
 import { isValidGridImportLimitKw } from '../../../shared-domain/src/settings/powerLimits.ts';
-import { getSetting } from './homey.ts';
+import { getSetting, getSettingFresh, invalidateSettingCache } from './homey.ts';
 import { state } from './state.ts';
 import { getPowerReadModel } from './power.ts';
 import {
@@ -39,6 +39,7 @@ import {
 } from './meterAreaPosture.ts';
 import {
   CAPACITY_DRY_RUN,
+  CAPACITY_TARIFF,
   DEBUG_LOGGING_TOPICS,
   HOMEY_ENERGY_METER_DEVICE_ID,
   HOMES_CONFIG,
@@ -62,8 +63,6 @@ import { renderLegacyTopicsHint } from './debugLoggingHint.ts';
 import { DEFAULT_CAPACITY_PERIOD_MINUTES } from '../../../shared-domain/src/settings/capacityPeriod.ts';
 import type {
   CapacityScalarSettings,
-  MainFuse,
-  PowerLimitSettings,
 } from '../../../contracts/src/capacitySettings.ts';
 import {
   resolveSimulationBannerContent,
@@ -81,11 +80,8 @@ import {
   readCurrentCapacitySettings,
   resolveCapacityScalars,
   resolveSavedMainFuse,
-  writeLimitsAndFuseSettings,
-  writeCapacityOffSetting,
-  writeCapacityPeriodSetting,
-  writeFollowMonthPeakSetting,
-  writeSimulationSetting,
+  writeCapacityCommand,
+  type CapacitySettingsCommand,
 } from './capacitySettingsPersistence.ts';
 import { refreshPlanSurface } from './planSurfaceRefresh.ts';
 import { FOLLOW_MONTH_PEAK_SAVE_FAILED_TOAST, followMonthPeakSavedToast } from './homeLimitsCopy.ts';
@@ -100,13 +96,6 @@ import {
 } from './setupPathFacts.ts';
 
 export type PowerSource = 'flow' | 'homey_energy';
-
-type CapacitySettingsCommand =
-  | ({ kind: 'limits'; mainFuse: MainFuse } & PowerLimitSettings)
-  | { kind: 'simulation'; dryRun: boolean }
-  | { kind: 'period'; periodMinutes: 15 | 60 }
-  | { kind: 'follow-month-peak'; followMonthPeak: boolean }
-  | { kind: 'capacity-off' };
 
 // Mirrors the runtime snapshot's lifecycle: simulation is the boot default,
 // then only a resolved read or successful save replaces it.
@@ -478,19 +467,6 @@ const settleCapacitySave = (): void => {
   capacitySettingsMutationRevision += 1;
 };
 
-const writeCapacityCommand = async (
-  command: CapacitySettingsCommand,
-  current: Awaited<ReturnType<typeof readCurrentCapacitySettings>>,
-  stored: CapacityScalarSettings,
-  resolved: CapacityScalarSettings,
-): Promise<void> => {
-  if (command.kind === 'limits') await writeLimitsAndFuseSettings(current, stored, resolved, command.mainFuse);
-  else if (command.kind === 'period') await writeCapacityPeriodSetting(current, resolved.periodMinutes);
-  else if (command.kind === 'capacity-off') await writeCapacityOffSetting(stored);
-  else if (command.kind === 'follow-month-peak') await writeFollowMonthPeakSetting(stored, resolved.followMonthPeak);
-  else await writeSimulationSetting(current, resolved.dryRun);
-};
-
 // Started writes have settled, and each one that landed is already in the
 // settings cache. Reconcile the switches from it, as a load would, before the
 // next queued save can start; keep the typed fields available for correction.
@@ -514,7 +490,19 @@ const saveCapacitySettingsCommand = async (
 ) => {
   capacitySettingsMutationRevision += 1;
   const current = await readCurrentCapacitySettings();
+  // A recommendation rendered before a tariff was saved must not overwrite
+  // the ordinary averaging choice that will apply after the tariff is removed.
+  if (command.kind === 'period') current.capacityTariff = await getSettingFresh(CAPACITY_TARIFF);
   const stored = resolveCapacityScalars(current, lastGoodCapacityScalars);
+  if (command.kind === 'period' && stored.capacityTariff) {
+    // This save fenced any in-flight settings refresh. Re-read and repaint the
+    // new tariff before rejecting the stale action.
+    invalidateSettingCache(CAPACITY_TARIFF);
+    await loadCapacitySettings().catch((error) => (
+      logSettingsError('Failed to refresh capacity settings', error, 'capacity')
+    ));
+    throw new Error('Peak-hours tariffs use hourly averages.');
+  }
   const resolved = resolveCapacitySettingsCommand(stored, command);
   validatePowerLimitSettings(resolved);
 

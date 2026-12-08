@@ -64,6 +64,18 @@ describe('setup path facts', () => {
     expect(facts.isBelgianHomeOnHourlyPeriod()).toBe(false);
   });
 
+  it('does not recommend changing the period of a peak-hours tariff', async () => {
+    const { facts } = await load();
+    facts.publishSetupMarket({ state: 'resolved', country: 'BE' });
+    facts.publishSetupHardCapRead(true, {
+      ...running,
+      capacityTariff: { kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3 },
+    });
+    expect(facts.isBelgianHomeOnHourlyPeriod()).toBe(false);
+    facts.publishSetupHardCapRead(true, running);
+    expect(facts.isBelgianHomeOnHourlyPeriod()).toBe(true);
+  });
+
   it('names both limits in the Limits row when both are on, and only the grid limit otherwise', async () => {
     const { facts, state } = await load();
     state.devicesLoaded = true;
