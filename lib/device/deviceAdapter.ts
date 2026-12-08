@@ -234,6 +234,8 @@ export type HomeBatteryActionBinding = {
   resolve(device: HomeyDeviceLike, devices: readonly HomeyDeviceLike[]): HomeBatteryActionsResolution;
   /** Hand-back is independent of the command range and admission gates. */
   resolveTarget(device: HomeyDeviceLike, devices: readonly HomeyDeviceLike[]): HomeBatteryTargetResolution;
+  /** Its own mode can take over unrestricted meter balancing. */
+  ownModeBalancesMeter: boolean;
   readControlMode?(target: AppActionControlTarget, devices: readonly HomeyDeviceLike[]): HomeBatteryControlMode;
   /**
    * The cards that return the recorded `target` to its own mode. `devices` is

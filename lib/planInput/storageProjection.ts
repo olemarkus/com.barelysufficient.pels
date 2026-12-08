@@ -90,6 +90,8 @@ export const resolveStorageCluster = (
   // The minimum reserve limits capacity discharge, not just the economic target.
   // With planning on it is a one-hour energy bound and an unread level allows none.
   const reserveCeilingW = continuousReserveCeilingW(continuous, device.batteryLevel, control.deliveryCeilingW);
+  const ownModeDischargeCeilingW = control.ownModeBalancesMeter
+    ? continuousReserveCeilingW(continuous, device.batteryLevel, Infinity) : Infinity;
   const currentPeriod = continuous.status === 'planned'
     ? continuous.plan.periods.find(period => (
       period.startsAtMs <= nowMs && nowMs < period.startsAtMs + period.durationMs
@@ -109,6 +111,8 @@ export const resolveStorageCluster = (
       verdict: control.verdict,
       deliveryCeilingW: Math.min(control.deliveryCeilingW, reserveCeilingW),
       canSetDischargePower: control.response.kind === 'delivers_setpoint',
+      ownModeBalancesMeter: control.ownModeBalancesMeter,
+      ...(ownModeDischargeCeilingW === Infinity ? {} : { ownModeDischargeCeilingW }),
       chargeCeilingW: chargeCeilingAtLevelW(control.chargeCeiling, device.batteryLevel),
       ownModeGridCharge: control.ownModeGridCharge,
       ...(continuous.status === 'price_only' ? {

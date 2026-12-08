@@ -69,6 +69,7 @@ const froniusActions = (deviceId: string, range: HomeBatterySetpointRange): Home
 
 const FRONIUS_BINDING: HomeBatteryActionBinding = {
   kind: 'app_actions',
+  ownModeBalancesMeter: false,
   noReadingsCause: 'no_readings',
   appUri: `homey:app:${FRONIUS_APP_ID}`,
   commandLifetime: () => ({ kind: 'persistent' }),

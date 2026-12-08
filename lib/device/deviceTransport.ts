@@ -37,7 +37,9 @@ import type { SteppedLoadWrite, TargetPowerControlClaimResult as ClaimResult,
 import type { EvChargingCurrentDiagnostics } from '../ports/evChargingCurrentDiagnostics';
 import type { HomeBatteryDevicesRead } from '../ports/homeBatteryDevices';
 import type { BatteryControlRead } from '../ports/batteryControlOwner';
-import type { StoragePowerCommand, StoragePowerWrite, StorageReleaseCommand } from '../ports/storageCommand';
+import type {
+    StorageOwnModeCommand, StoragePowerCommand, StorageReleaseCommand,
+} from '../ports/storageCommand';
 import type { FlowSteppedLoadAdmission } from '../ports/flowSteppedLoadAdmission';
 import { admitFlowSteppedLoadReport } from './transport/observationFlowStepped';
 import type {
@@ -686,14 +688,12 @@ export class DeviceTransport {
     }
 
     /** A home battery's signed setpoint; the claim and the range stay this owner's binding. */
-    async requestStoragePower(command: StoragePowerCommand): Promise<StoragePowerWrite> {
-        return this.writeService.requestStoragePower(command);
-    }
+    requestStoragePower(command: StoragePowerCommand) { return this.writeService.requestStoragePower(command); }
+
+    requestStorageOwnMode(command: StorageOwnModeCommand) { return this.writeService.requestStorageOwnMode(command); }
 
     /** Hand a home battery back to the claim value recorded before PELS claimed it. */
-    async releaseStorageControl(command: StorageReleaseCommand): Promise<void> {
-        return this.writeService.releaseStorageControl(command);
-    }
+    releaseStorageControl(command: StorageReleaseCommand) { return this.writeService.releaseStorageControl(command); }
 
     getLiveFeedHealth(): LiveFeedHealth | null { return this.deviceSdk.getHealth(); }
     private shouldTrackRealtimeDevice(id: string): boolean { return this.reader.shouldTrackRealtimeDevice(id); }

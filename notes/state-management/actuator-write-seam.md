@@ -494,6 +494,15 @@ reports the value PELS would restore was handed back, not taken over.
 Deferred hand-backs still reserve held discharge
 against new starts, without adding that discharge to the shedding deficit.
 
+A claimed Marstek can balance its own meter in Auto. The storage lane sends
+`storage_own_mode` through the actuator and the battery owner serializes it
+with Passive writes and hand-back. The transport runs `marstek_auto_mode`
+and the executor confirms the mode through `battery_mode`. Passive remains
+the command for a hold, a power limit, grid charging or deliberate export.
+Grid charge and sale decisions wait for claimed Auto peers to confirm Passive.
+If several Auto batteries leave that mode for a trade, each can first hold at
+0 W before its requested power is applied.
+
 Shedding selects battery relief for a limit. The physical relief budget gives
 grid-charge reductions and available bounded discharge the first turn. Ranked
 solar charge keeps its Modes turn. Under daily-only pressure shedding can cap

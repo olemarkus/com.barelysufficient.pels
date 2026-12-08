@@ -676,6 +676,7 @@ describe('HomeBatteryControlOwner lever read and plan hand-back', () => {
       keepAliveFor: HOLDS_UNTIL_NEXT, pacing: { kind: 'unpaced' },
       // A setpoint battery is judged by the power it delivers, as before.
       response: { kind: 'delivers_setpoint' },
+      ownModeBalancesMeter: false,
       // And its plan may charge it from the grid at any power, as before.
       gridCharge: { kind: 'any' },
       // Its own mode's grid charge is judged from its power, as before.
@@ -803,7 +804,7 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
   const TARGET = { appUri: 'homey:app:com.niewold.marstek', deviceId: BATTERY };
   const RANGE = { minW: -2500, maxW: 2500, stepW: 1, excludeMinW: 0, excludeMaxW: 0 };
   const resendsEvery150s = (): BatteryCommandKeepAlive => ({ kind: 'resend', everyMs: 150_000 });
-  const appActions = (): BatteryControlRead => ({ kind: 'app_actions', target: TARGET, range: RANGE, keepAliveFor: resendsEvery150s, pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' } });
+  const appActions = (): BatteryControlRead => ({ kind: 'app_actions', target: TARGET, range: RANGE, keepAliveFor: resendsEvery150s, pacing: { kind: 'unpaced' }, ownModeBalancesMeter: false, controlMode: { kind: 'unreported' } });
 
   it('reads not following from an unanswered setpoint until one is answered, with the mode its app reports', () => {
     const battery = { ...appActions(), controlMode: { kind: 'own', mode: 'AI mode' } } as const;
@@ -845,7 +846,7 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     });
     await owner.dispatchSetpoint(BATTERY, write);
     batteries[BATTERY] = { kind: 'app_actions', target: { ...TARGET, deviceId: 'replacement' },
-      range: RANGE, keepAliveFor: resendsEvery150s, pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' } };
+      range: RANGE, keepAliveFor: resendsEvery150s, pacing: { kind: 'unpaced' }, ownModeBalancesMeter: false, controlMode: { kind: 'unreported' } };
     await expect(owner.dispatchSetpoint(BATTERY, write))
       .resolves.toEqual({ status: 'refused', reason: 'claim_record_mismatch' });
     expect(write).toHaveBeenCalledTimes(1);
@@ -868,7 +869,7 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     await owner.dispatchSetpoint(BATTERY, async () => -800);
     batteries[BATTERY] = {
       kind: 'app_actions', target: { ...TARGET, deviceId: 'replacement' }, range: RANGE, keepAliveFor: resendsEvery150s,
-      pacing: { kind: 'unpaced' }, controlMode: { kind: 'unreported' },
+      pacing: { kind: 'unpaced' }, ownModeBalancesMeter: false, controlMode: { kind: 'unreported' },
     };
     expect(await owner.releaseClaim(BATTERY, 'idle')).toBe('not_released');
     vi.setSystemTime(T0 + BATTERY_RELEASE_RETRY_BACKOFF_MS[0]);

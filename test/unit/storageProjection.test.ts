@@ -63,8 +63,19 @@ describe('continuous battery reserve projection', () => {
   const control: BatteryLeverRead = {
     kind: 'setpoint', range: { minW: -2500, maxW: 2500, stepW: 5, excludeMinW: 0, excludeMaxW: 0 },
     deliveryCeilingW: 2500, chargeCeiling: { everyLevelW: 2500, taper: [], planningTaper: [] }, claimHeld: true,
-    handBackDeferred: false, claimEngaged: true, keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' }, admissible: true, sent: { kind: 'none' as const }, verdict: 'responding',
+    handBackDeferred: false, claimEngaged: true, keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, ownModeBalancesMeter: false, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' }, admissible: true, sent: { kind: 'none' as const }, verdict: 'responding',
   };
+
+  it('projects native meter following with a separate reserve constraint', () => {
+    const cluster = resolveStorageCluster(planSource, device({
+      batteryLevel: { percent: 20, observedAtMs: nowMs },
+    }), options({
+      ...control, ownModeBalancesMeter: true, sent: { kind: 'own_mode', sentAtMs: nowMs },
+    }));
+    expect(cluster).toMatchObject({
+      storage: { ownModeBalancesMeter: true, ownModeDischargeCeilingW: 0, sent: { kind: 'own_mode' } },
+    });
+  });
 
   it('projects the battery owner’s disabled power-limit control', () => {
     const disabledSource = {
@@ -175,7 +186,7 @@ describe('continuous battery selling projection', () => {
   const control: BatteryLeverRead = {
     kind: 'setpoint', range: { minW: -2500, maxW: 2500, stepW: 5, excludeMinW: 0, excludeMaxW: 0 },
     deliveryCeilingW: 2500, chargeCeiling: { everyLevelW: 2500, taper: [], planningTaper: [] }, claimHeld: true,
-    handBackDeferred: false, claimEngaged: true, keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' }, admissible: true, verdict: 'responding', sent: { kind: 'none' },
+    handBackDeferred: false, claimEngaged: true, keepAliveFor: () => ({ kind: 'none' }), pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, ownModeBalancesMeter: false, gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' }, admissible: true, verdict: 'responding', sent: { kind: 'none' },
   };
   const input = device({ batteryPower: { signedW: 0, observedAtMs: nowMs }, batteryLevel: { percent: 60, observedAtMs: nowMs } });
 

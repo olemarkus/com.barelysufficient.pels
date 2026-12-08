@@ -186,12 +186,15 @@ export type MeteredPlanInputKind = {
 export type StorageVerdict = 'unverified' | 'responding' | 'not_responding' | 'reprobing' | 'sign_inverted';
 
 /**
- * The last setpoint PELS's write reached the battery with, and when it was
+ * The last control command PELS sent to the battery, and when it was
  * first sent (a re-send of the same setpoint keeps its time), or `none` while
  * PELS has sent nothing since it took the battery. Owned by the battery
- * control owner, which records every dispatched setpoint.
+ * control owner, which records each dispatched command.
  */
-export type StorageSentSetpoint = { kind: 'none' } | { kind: 'sent'; setpointW: number; sentAtMs: number };
+export type StorageSentSetpoint =
+  | { kind: 'none' }
+  | { kind: 'sent'; setpointW: number; sentAtMs: number }
+  | { kind: 'own_mode'; sentAtMs: number };
 
 /** A battery PELS can read this cycle: its own signed power is observed. */
 export type ObservedStorageInput = {
@@ -203,7 +206,7 @@ export type ObservedStorageInput = {
   signedPowerW: number;
   /** When the observer accepted `signedPowerW`, ms. */
   observedAtMs: number;
-  /** The setpoint PELS last sent the battery (`storagePowerBasisW`). */
+  /** The last battery command PELS sent (`storagePowerBasisW`). */
   sent: StorageSentSetpoint;
   /** PELS holds a recorded claim on the battery (it owes a hand-back). */
   claimHeld: boolean;
@@ -225,6 +228,10 @@ export type ObservedStorageInput = {
   deliveryCeilingW: number;
   /** The device accepts a bounded discharge wattage for live limit relief. */
   canSetDischargePower: boolean;
+  /** The battery's own mode can balance the meter while PELS holds the claim. */
+  ownModeBalancesMeter: boolean;
+  /** PELS reserve or energy bound on native balancing. Omitted when unbounded. */
+  ownModeDischargeCeilingW?: number;
   /**
    * The most charge PELS may ask for, W, at the battery's current charge
    * level: the charge range, or less once a charge stopped short of what it

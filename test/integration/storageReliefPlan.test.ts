@@ -83,7 +83,7 @@ const battery = (
     admissible: true,
     verdict: 'unverified', sent: { kind: 'none' as const },
     deliveryCeilingW: 2500,
-    canSetDischargePower: true,
+    canSetDischargePower: true, ownModeBalancesMeter: false,
     chargeCeilingW: 2500,
     ownModeGridCharge: { kind: 'observed' },
     powerLimitControl: true,
@@ -711,7 +711,9 @@ describe('storage relief in the plan build', () => {
 
     expect(plannedState(plan, 'heater')).toBe('shed');
     const decision = storageDecision(plan);
-    expect(decision === undefined || decision.kind === 'release' || decision.setpointW === 0).toBe(true);
+    const idle = decision === undefined || decision.kind === 'release'
+      || (decision.kind === 'setpoint' && decision.setpointW === 0);
+    expect(idle).toBe(true);
   });
 
   it('builds a byte-identical shed without a battery and beside one PELS may not limit', async () => {

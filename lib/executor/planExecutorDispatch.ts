@@ -473,7 +473,7 @@ const dispatchStorageDecisions = async (
   let failureCount = 0;
   for (const device of plan.storageDevices) {
     try {
-      if (await storage.apply(device)) commandRequestCount += 1;
+      if (await storage.apply(device, plan.storageDevices)) commandRequestCount += 1;
     } catch (error) {
       failureCount += 1;
       logger.error({

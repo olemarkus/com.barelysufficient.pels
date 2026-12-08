@@ -6,6 +6,7 @@ import type {
 } from '../ports/steppedLoadWrite';
 import type {
   StorageClaimRejected,
+  StorageOwnModeCommand,
   StoragePowerCommand,
   StoragePowerWrite,
   StorageReleaseCommand,
@@ -56,6 +57,7 @@ export type DeviceCommand =
   | ({ kind: 'target_power_claim' } & TargetPowerControlClaimWrite)
   // A home battery's signed setpoint and its hand-back (`lib/ports/storageCommand.ts`).
   | StoragePowerCommand
+  | StorageOwnModeCommand
   | StorageReleaseCommand;
 
 /**
@@ -82,6 +84,7 @@ export type ActuatorTransport = {
   requestTargetPowerControlClaim: (request: TargetPowerControlClaimWrite) => Promise<TargetPowerControlClaimResult>;
   /** Claim the battery for Homey, then write the setpoint: the watts sent, or the claim its app rejected. */
   requestStoragePower: (command: StoragePowerCommand) => Promise<StoragePowerWrite>;
+  requestStorageOwnMode: (command: StorageOwnModeCommand) => Promise<void>;
   /** Write a zero setpoint, then restore the recorded claim value. */
   releaseStorageControl: (command: StorageReleaseCommand) => Promise<void>;
 };
@@ -155,7 +158,5 @@ export type ActuatorOutcome =
     requestedSetpointW: number;
     leaseEndsAtMs?: number;
   }
-  | {
-    requested: true;
-    kind: 'storage_release';
-  };
+  | { requested: true; kind: 'storage_own_mode' }
+  | { requested: true; kind: 'storage_release' };

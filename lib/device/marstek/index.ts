@@ -1,8 +1,9 @@
 import type { HomeyDeviceLike } from '../../utils/types';
 import type {
-  DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryWatchOnlyBinding,
+  DeviceAdapter, DeviceReadRules, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryWatchOnlyBinding,
 } from '../deviceAdapter';
 import { isDeviceOfAppDriver } from '../homeBatteryBinding';
+import { toCapabilityTimestampMs } from '../managerControl';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { projectGridSideBatteryPower, routeGridSideBatteryPowerReport } from './gridSidePower';
 
@@ -18,7 +19,8 @@ import { projectGridSideBatteryPower, routeGridSideBatteryPowerReport } from './
  *   at that power for that many seconds. The card refuses a non-number and
  *   seconds below 1.
  * - `marstek_auto_mode` (no args besides `device`) returns the battery to
- *   Auto, its own self-consumption mode. It is the hand-back.
+ *   Auto, its own self-consumption mode. PELS selects it for unrestricted
+ *   meter balancing under its claim, and on hand-back.
  * - `measure_power` is positive while charging: Homey's sign, so the
  *   executor's verification and sign check read it unchanged.
  *
@@ -101,8 +103,12 @@ const marstekActions = (deviceId: string): HomeBatteryActions => ({
   }],
 });
 
+const BATTERY_MODE = 'battery_mode';
+const MARSTEK_MODES = new Set(['auto', 'ai', 'manual', 'passive', 'ups', 'unknown']);
+
 const MARSTEK_BINDING: HomeBatteryActionBinding = {
   kind: 'app_actions',
+  ownModeBalancesMeter: true,
   appUri: `homey:app:${MARSTEK_CONNECTOR_APP_ID}`,
   // The local driver reads the battery over its Local API, and reports nothing while that API is off.
   noReadingsCause: 'local_api_off',
@@ -116,6 +122,15 @@ const MARSTEK_BINDING: HomeBatteryActionBinding = {
     kind: 'resolved', target: { appUri: `homey:app:${MARSTEK_CONNECTOR_APP_ID}`, deviceId: device.id },
   }),
   handBack: (target) => [{ deviceId: target.deviceId, actionId: 'marstek_auto_mode', args: {} }],
+  readControlMode: (target, devices) => {
+    const report = devices.find(({ id }) => id === target.deviceId)?.capabilitiesObj?.[BATTERY_MODE];
+    const observedAtMs = toCapabilityTimestampMs(report?.lastUpdated);
+    const value = report?.value;
+    const mode = typeof value === 'string' && MARSTEK_MODES.has(value) ? value : 'unknown';
+    if (mode === 'unknown') return { kind: 'unreported' };
+    const dated = observedAtMs === undefined ? {} : { observedAtMs };
+    return mode === 'passive' ? { kind: 'homey', ...dated } : { kind: 'own', mode, ...dated };
+  },
   resolve: (device) => ({ kind: 'resolved', actions: marstekActions(device.id) }),
 };
 
@@ -132,6 +147,7 @@ export const marstekConnectorAdapter: DeviceAdapter = {
   matches: (device) => MARSTEK_DRIVER_IDS.some((driverId) => (
     isDeviceOfAppDriver(device, MARSTEK_CONNECTOR_APP_ID, driverId)
   )),
+  readRules: (device): DeviceReadRules => isLocalDriver(device) ? { [BATTERY_MODE]: 'string' } : {},
   projectRead: (device) => [isLocalDriver(device) ? projectGridSideBatteryPower(device) : device],
   routeReport: (device, capabilityId, value) => (
     isLocalDriver(device)

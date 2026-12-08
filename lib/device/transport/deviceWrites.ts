@@ -17,7 +17,9 @@ import { resolveChargingCurrentAdapter } from '../chargingCurrentAdapter';
 import type {
   SteppedLoadWrite, SteppedLoadStepRequestResult, TargetPowerControlClaimResult, TargetPowerControlClaimWrite,
 } from '../../ports/steppedLoadWrite';
-import type { StoragePowerCommand, StoragePowerWrite, StorageReleaseCommand } from '../../ports/storageCommand';
+import type {
+  StorageOwnModeCommand, StoragePowerCommand, StoragePowerWrite, StorageReleaseCommand,
+} from '../../ports/storageCommand';
 import type { InverterControlBinding, InverterControlSurface } from '../../../packages/contracts/src/inverterControl';
 import { getDebugEmitter } from '../../logging/logger';
 import { incPerfCounter } from '../../utils/perfCounters';
@@ -375,6 +377,14 @@ export class DeviceWriteService {
     if (!current || !inverterBindingsMatch(expected, current)) {
       throw new Error('The inverter control binding changed before hand-back.');
     }
+  }
+
+  async requestStorageOwnMode(command: StorageOwnModeCommand): Promise<void> {
+    const { deviceId, control } = command;
+    const surface = requireDrivableSurface(this.snapshotStore.getSnapshotByDeviceId(deviceId), deviceId);
+    if (surface.kind !== 'app_actions') throw new Error('Home battery mode command does not match binding.');
+    await this.batteryAppActions.ownMode(deviceId, control.target)
+      .finally(() => this.observationState.requestReadAfterWrite(deviceId));
   }
 
   /**

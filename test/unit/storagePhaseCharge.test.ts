@@ -17,7 +17,7 @@ const storage = (overrides: Partial<ObservedStorageInput>): ObservedStorageInput
   admissible: true,
   verdict: 'responding',
   sent: { kind: 'none' },
-  canSetDischargePower: true,
+  canSetDischargePower: true, ownModeBalancesMeter: false,
   deliveryCeilingW: 2500,
   chargeCeilingW: 2500,
   ownModeGridCharge: { kind: 'observed' },

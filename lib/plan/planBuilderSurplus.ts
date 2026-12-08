@@ -425,7 +425,8 @@ export function retainSolarWhileDemandSettles(
     || devices.some((device) => device.stepCommandPending === true)
     // The storage owner withholds a charge increase until measured demand
     // includes it. Curtailing against the earlier grid reading would remove
-    // the solar that this battery has just been asked to store.
+    // the solar that this battery has just been asked to store. Own mode
+    // has no pending charge setpoint to wait for.
     || storage.batteries.some((battery) => battery.decision.kind === 'setpoint' && battery.setpointW > 0
       && battery.withheldW > storageSetpointToleranceW(battery.setpointW, battery.decision.stepW));
   if (!settling) return decisions;

@@ -5,11 +5,13 @@ import type { PlanEngineState } from '../planState';
 import type { DevicePlan, DevicePlanDevice, StorageHold } from '../planTypes';
 import { hasStorageLeverInput } from './storageLadder';
 
-function decide(input: PlanInputDevice, nowMs: number, direction: number): StorageDecision | undefined {
+type PriceOnlyDecision = Extract<StorageDecision, { kind: 'setpoint' | 'release' }>;
+
+function decide(input: PlanInputDevice, nowMs: number, direction: number): PriceOnlyDecision | undefined {
   if (!hasStorageLeverInput(input)) return undefined;
   const { storage } = input;
   if (storage.handBackDeferred) return undefined;
-  const release = (reason: Extract<StorageDecision, {kind:'release'}>['reason']): StorageDecision | undefined =>
+  const release = (reason: Extract<PriceOnlyDecision, { kind: 'release' }>['reason']): PriceOnlyDecision | undefined =>
     storage.claimHeld ? { kind: 'release', reason } : undefined;
   if (storage.reading === 'missing') return release('input_missing');
   if (storage.verdict === 'sign_inverted' || storage.verdict === 'not_responding') return release(storage.verdict);
@@ -30,7 +32,7 @@ function rank(state: BatteryPriceScheduleRead['state']): number {
   return 3;
 }
 
-function priceHold(input: PlanInputDevice, decision: StorageDecision | undefined): StorageHold | undefined {
+function priceHold(input: PlanInputDevice, decision: PriceOnlyDecision | undefined): StorageHold | undefined {
   if (!hasStorageLeverInput(input) || input.storage.reading !== 'observed') return undefined;
   const schedule = input.storage.priceOnlySchedule;
   if (!schedule) return undefined;
@@ -49,7 +51,7 @@ export function buildPriceOnlyStoragePlan(devices: DevicePlanDevice[], inputs: P
     if (!schedule?.command?.setpointW || rank(schedule.state) >= highest.rank) continue;
     highest = { rank: rank(schedule.state), direction: Math.sign(schedule.command.setpointW) };
   }
-  const decisions = new Map<string, StorageDecision>();
+  const decisions = new Map<string, PriceOnlyDecision>();
   const holds = new Map<string, StorageHold>();
   for (const input of inputs) {
     const decision = decide(input, nowMs, highest.direction);

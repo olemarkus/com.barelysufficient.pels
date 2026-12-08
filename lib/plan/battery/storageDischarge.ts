@@ -2,7 +2,7 @@ import type { StorageDischargeObservation } from '../../../packages/planner-type
 import { hasStorageInput } from '../../ports/storagePlanInput';
 import type { StorageLeverState } from '../planState';
 import type { PlanInputDevice } from '../planTypes';
-import { storageDischargeOnMeterW } from './storagePowerBasis';
+import { followsOwnMode, storageDischargeOnMeterW } from './storagePowerBasis';
 
 /**
  * Stored energy never becomes solar surplus, including an unread held discharge. A battery's discharge is what the
@@ -20,7 +20,8 @@ export function resolveStorageDischargeW(
   for (const [deviceId, observation] of observations) {
     const storage = observed.get(deviceId);
     const observedW = storage ? storageDischargeOnMeterW(storage, sampledAtMs) : observation.dischargeW;
-    const heldW = observation.heldDischarge === 'reserved' ? -(levers[deviceId]?.setpointW ?? 0) : 0;
+    const reserveHeldW = observation.heldDischarge === 'reserved' && !(storage && followsOwnMode(storage));
+    const heldW = reserveHeldW ? -(levers[deviceId]?.setpointW ?? 0) : 0;
     dischargeW += Math.max(observedW, heldW);
   }
   // A missing reading does not prove that a held discharge (including a sale)

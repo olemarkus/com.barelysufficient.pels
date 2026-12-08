@@ -155,6 +155,7 @@ const readPlantControlMode = (
 
 const SIGENERGY_BINDING: HomeBatteryActionBinding = {
   kind: 'app_actions',
+  ownModeBalancesMeter: false,
   noReadingsCause: 'no_readings',
   appUri: `homey:app:${SIGENERGY_APP_ID}`,
   commandLifetime: () => ({ kind: 'persistent' }),

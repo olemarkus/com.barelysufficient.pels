@@ -33,7 +33,7 @@ function scheduleFixture() {
     kind: 'setpoint', range: { minW: -2500, maxW: 2500, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
     deliveryCeilingW: 2500, chargeCeiling: { everyLevelW: 2500, taper: [], planningTaper: [] },
     claimHeld: false, handBackDeferred: false, claimEngaged: false, keepAliveFor: () => ({ kind: 'none' }),
-    forcedLeases: { charge: lease, discharge: lease }, pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' },
+    forcedLeases: { charge: lease, discharge: lease }, pacing: { kind: 'unpaced' }, response: { kind: 'delivers_setpoint' }, ownModeBalancesMeter: false,
     gridCharge: { kind: 'any' }, ownModeGridCharge: { kind: 'observed' }, admissible: true,
     sent: { kind: 'none' }, verdict: 'responding',
   };

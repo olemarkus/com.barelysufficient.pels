@@ -40,7 +40,7 @@ export function hasPlanExecutionDriftAgainstIntent(
   deps: DriftObservationDeps,
 ): boolean {
   if (plan.storageReleases.some((intent) => deps.hasStorageReleaseDrift(intent))) return true;
-  if (plan.storageDevices.some((device) => deps.hasStorageDrift(device))) return true;
+  if (plan.storageDevices.some((device) => deps.hasStorageDrift(device, plan.storageDevices))) return true;
   for (const planDevice of plan.devices) {
     const observed = deps.getObservedState(planDevice.commands.id);
     if (!observed) continue;

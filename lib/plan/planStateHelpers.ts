@@ -33,7 +33,7 @@ const hasPendingPlanWork = (planState: PlanConvergenceState): boolean => (
  */
 const hasMeterFollowingBattery = (planState: PlanConvergenceState): boolean => (
   Object.values(planState.storageLeverByDevice).some((lever) => (
-    lever.purpose === 'continuous' && lever.reading.kind === 'read'
+    lever.purpose === 'continuous' && lever.ownMode !== true && lever.reading.kind === 'read'
   ))
 );
 

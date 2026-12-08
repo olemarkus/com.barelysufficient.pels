@@ -26,6 +26,22 @@ const resolved = (battery: HomeyDeviceLike, devices: readonly HomeyDeviceLike[])
 describe('Marstek Venus Connector binding', () => {
   const venus = device('venus', 'homey:app:com.niewold.marstek:marstek-venus');
 
+  it.each([
+    ['auto', { kind: 'own', mode: 'auto', observedAtMs: 1000 }],
+    ['passive', { kind: 'homey', observedAtMs: 1000 }],
+    ['bogus', { kind: 'unreported' }],
+    [17, { kind: 'unreported' }],
+  ])(
+    'validates the reported mode %s',
+    (value, mode) => {
+      const binding = actionBinding(venus);
+      const target = resolved(venus, [venus]).target;
+      const values = { ...venus, capabilitiesObj: { battery_mode: { value, lastUpdated: 1000 } } };
+      expect(binding.ownModeBalancesMeter).toBe(true);
+      expect(binding.readControlMode?.(target, [values])).toEqual(mode);
+    },
+  );
+
   it('commands passive mode with the app\'s sign, negative charging, for 15 minutes, a 0 W hold for an hour', () => {
     const binding = actionBinding(venus);
     expect(binding.appUri).toBe('homey:app:com.niewold.marstek');

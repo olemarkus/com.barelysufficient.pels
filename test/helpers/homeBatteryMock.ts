@@ -141,7 +141,7 @@ export const buildMarstekConnectorBatteryDevice = (params: { id: string; measure
   const device = new MockDevice(
     params.id,
     'Marstek Venus',
-    ['battery_charging_state', 'measure_power', 'measure_battery'],
+    ['battery_charging_state', 'measure_power', 'measure_battery', 'battery_mode'],
     'battery',
   );
   device.setDriverIdentity({ driverId: 'homey:app:com.niewold.marstek:marstek-venus' });
@@ -149,6 +149,7 @@ export const buildMarstekConnectorBatteryDevice = (params: { id: string; measure
   device.setActualCapabilityValue('measure_battery', 55, quiet);
   device.setActualCapabilityValue('measure_power', params.measurePowerW ?? 0, quiet);
   device.setActualCapabilityValue('battery_charging_state', 'idle', quiet);
+  device.setActualCapabilityValue('battery_mode', 'passive', quiet);
   return device;
 };
 

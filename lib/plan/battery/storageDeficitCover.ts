@@ -19,7 +19,7 @@ export function economicDeficitCeilingW(storage: ObservedStorageInput, nowMs: nu
 /** Charge may still be in flight or have changed since the meter sample. */
 function hasUncertainCharge(storage: ObservedStorageInput, sampledAtMs: number): boolean {
   const { sent } = storage;
-  if (sent.kind === 'none') return false;
+  if (sent.kind !== 'sent') return false;
   if (sent.sentAtMs > sampledAtMs) return true;
   if (sent.setpointW <= 0) return false;
   if (!storage.canSetDischargePower) return sampledAtMs < sent.sentAtMs + STORAGE_SETPOINT_ANSWER_WAIT_MS;

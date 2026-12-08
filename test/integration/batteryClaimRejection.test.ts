@@ -67,6 +67,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     requestTemperatureTarget: unusedWrite,
     requestSteppedLoadStep: unusedWrite,
     requestStoragePower: (command) => transport.requestStoragePower(command),
+    requestStorageOwnMode: (command) => transport.requestStorageOwnMode(command),
     releaseStorageControl: (command) => transport.releaseStorageControl(command),
   });
   const owner = new HomeBatteryControlOwner(

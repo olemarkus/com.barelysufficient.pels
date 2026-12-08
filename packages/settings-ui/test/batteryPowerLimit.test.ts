@@ -189,13 +189,14 @@ describe('battery device page', () => {
 });
 
 describe('battery device page for a battery PELS cannot drive', () => {
-  const renderPage = async (device: typeof battery, managed: Record<string, boolean> = {}) => {
+  const renderPage = async (device: typeof battery & { batteryMode?: string }, managed: Record<string, boolean> = {}) => {
     document.body.innerHTML = `
       <div id="device-detail-battery-takeover-notice" hidden></div>
       <div id="device-detail-controllable-row">
         <small id="device-detail-controllable-hint"></small>
         <small id="device-detail-controllable-battery-hint"></small>
       </div>
+      <div id="device-detail-battery-mode-row" hidden><span id="device-detail-battery-mode-value"></span></div>
       <div id="device-detail-battery-priority-row" hidden>
         <span id="device-detail-battery-priority-value"></span>
         <small id="device-detail-battery-priority-hint"></small>
@@ -209,6 +210,8 @@ describe('battery device page for a battery PELS cannot drive', () => {
     return {
       controllableRow: byId('device-detail-controllable-row'),
       priorityRow: byId('device-detail-battery-priority-row'),
+      modeRow: byId('device-detail-battery-mode-row'),
+      modeValue: byId('device-detail-battery-mode-value'),
     };
   };
 
@@ -238,6 +241,16 @@ describe('battery device page for a battery PELS cannot drive', () => {
     const page = await renderPage(battery);
     expect(page.controllableRow.hidden).toBe(false);
     expect(page.priorityRow.hidden).toBe(false);
+  });
+
+  it('only shows a reported mode when the battery supplies one', async () => {
+    const page = await renderPage({ ...battery, batteryMode: 'auto' });
+    expect(page.modeRow.hidden).toBe(false);
+    expect(page.modeValue.textContent).toBe('Auto');
+
+    const { renderDeviceDetailBattery } = await import('../src/ui/deviceDetail/batterySection.ts');
+    renderDeviceDetailBattery(battery);
+    expect(page.modeRow.hidden).toBe(true);
   });
 
   it('reads its Power-limit switch as off and unavailable', async () => {

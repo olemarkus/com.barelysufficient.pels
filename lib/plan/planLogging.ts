@@ -279,7 +279,7 @@ function buildPlanSignatureDevice(device: DevicePlanDevice): Record<string, unkn
     // `restoreFromTarget` and the restore classification are read from the
     // observed setpoint, so they never belonged here either.
     commandAuthority: device.control.commandAuthority,
-    // A home battery's setpoint or hand-back is an action like any other: a
+    // A home battery's setpoint, own mode or hand-back is an action like any other: a
     // changed one must reach the executor (`lib/executor/batteryExecutor.ts`).
     storageDecision: hasStorageDecision(device) ? device.storageDecision : undefined,
   };

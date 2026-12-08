@@ -659,7 +659,7 @@ describe('surplus beside a full battery', () => {
       claimHeld: false,
       admissible: true,
       verdict: 'unverified', sent: { kind: 'none' as const },
-      deliveryCeilingW: 2500, canSetDischargePower: true,
+      deliveryCeilingW: 2500, canSetDischargePower: true, ownModeBalancesMeter: false,
       chargeCeilingW: 0,
       ownModeGridCharge: { kind: 'observed' },
       powerLimitControl: true,

@@ -225,7 +225,8 @@ export function simulateFollowedHolds(
   let undeliveredW = 0;
   const followed = devices.map((device) => {
     const lever = levers[device.id];
-    if (lever === undefined || !hasStorageLeverInput(device) || device.storage.reading !== 'observed') return device;
+    if (lever?.ownMode === true || lever === undefined) return device;
+    if (!hasStorageLeverInput(device) || device.storage.reading !== 'observed') return device;
     if (lever.setpointW < 0 && !device.storage.canSetDischargePower) return device;
     undeliveredW += device.storage.signedPowerW - lever.setpointW;
     return { ...device, storage: { ...device.storage, signedPowerW: lever.setpointW } };

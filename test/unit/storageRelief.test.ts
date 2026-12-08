@@ -29,6 +29,7 @@ import type {
 import { STORAGE_RELIEF_SETTLE_WINDOW_MS } from '../../lib/plan/battery/storageLadder';
 import { buildMeasuredPower } from '../utils/planContextPowerFixture';
 import { resolveStorageDischargeW } from '../../lib/plan/battery/storageDischarge';
+import { isStorageSetpointAnswered, storagePowerBasisW } from '../../lib/plan/battery/storagePowerBasis';
 import { projectStorageDischargeObservations } from '../../lib/planInput/storageObservation';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import { partialDouble } from '../helpers/partialDouble';
@@ -63,7 +64,7 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}): PlanInputDevice
     claimHeld: false,
     admissible: true,
     verdict: 'unverified', sent: { kind: 'none' as const },
-    canSetDischargePower: true,
+    canSetDischargePower: true, ownModeBalancesMeter: false,
     deliveryCeilingW: 2500,
     chargeCeilingW: 2500,
     ownModeGridCharge: { kind: 'observed' },
@@ -159,6 +160,134 @@ const lever = (overrides: Partial<StorageLeverState> = {}): StorageLeverState =>
   stepW: 5,
   reading: { kind: 'read' },
   ...overrides,
+});
+
+describe('storage that can balance its own meter', () => {
+  const supply = { reason: 'supply_house', setpointW: -1000, storesSurplus: true, validUntilMs: NOW + 60_000 } as const;
+  const native = (storage: Partial<ObservedStorageInput> = {}) => battery({ ownModeBalancesMeter: true, ...storage });
+
+  it('covers the house in Auto at the hardware limit without banking an undelivered setpoint', () => {
+    const relief = cycle(native(), 1, {}, NOW, 3);
+    expect(relief.batteries[0]).toMatchObject({
+      decision: { kind: 'own_mode' }, claim: 'cover_house', withheldW: 0, creditW: 0,
+    });
+    expect(relief.shed.netCreditKw).toBe(0);
+  });
+
+  it('keeps the cover card reason for an unrestricted supply period', () => {
+    expect(cycle(native({ continuousPlan: supply }), 1, {}, NOW, 1).batteries[0]).toMatchObject({
+      claim: 'plan_supply', decision: { kind: 'own_mode' },
+    });
+  });
+
+  it('sends passive cover when PELS caps discharge or declines surplus storage', () => {
+    const reserve = native({ ownModeDischargeCeilingW: 500, deliveryCeilingW: 500, continuousPlan: supply });
+    const noSolar = native({ continuousPlan: { ...supply, storesSurplus: false } });
+    expect(cycle(reserve, 1, {}, NOW, 0.4).batteries[0].decision).toEqual({ kind: 'setpoint', setpointW: -300, stepW: 5 });
+    expect(cycle(noSolar, 1, {}, NOW, 1).batteries[0].decision).toMatchObject({ kind: 'setpoint' });
+    const planned = native({ continuousPlan: supply });
+    expect(cycle(planned, 2, {}, NOW, -1.5, offer(1500, 'none', 1000)).batteries[0].decision)
+      .toMatchObject({ kind: 'setpoint', setpointW: 400 });
+  });
+
+  it('takes a deficit-cover setpoint when the price plan keeps part of its power for later', () => {
+    const input = native({ continuousPlan: {
+      reason: 'hold_energy', setpointW: 0, storesSurplus: true, validUntilMs: NOW + 60_000, deficitDischargeCeilingW: 650,
+    } });
+    expect(cycle(input, 1, {}, NOW, 0.5).batteries[0].decision).toMatchObject({ kind: 'setpoint', setpointW: -400 });
+  });
+
+  it('uses Auto for baseline surplus only when nobody ranked above it wants the solar', () => {
+    expect(exporting(native(), 1500, {}, NOW, 'none').batteries[0]).toMatchObject({
+      claim: 'plan_solar', decision: { kind: 'own_mode' },
+    });
+    expect(exporting(native(), 1500, {}, NOW, 'waiting').batteries[0].decision).toMatchObject({
+      kind: 'setpoint', setpointW: 1400,
+    });
+    expect(exporting(native({ chargeCeilingW: 400 }), 1500, {}, NOW, 'none').batteries[0].decision).toMatchObject({
+      kind: 'setpoint', setpointW: 400,
+    });
+    expect(cycle(native(), 0.75, {}, NOW, -1.5, offer(1500, 'none')).batteries[0].decision).toMatchObject({
+      kind: 'setpoint', setpointW: 650,
+    });
+  });
+
+  it('keeps capacity limits, holds and grid trades on setpoints', () => {
+    const validUntilMs = NOW + 60_000;
+    const plans = [
+      { reason: 'hold_energy', validUntilMs, setpointW: 0, storesSurplus: true },
+      { reason: 'hold_for_ev', validUntilMs, setpointW: 0, storesSurplus: true },
+      { reason: 'charge_grid', validUntilMs, setpointW: 1000 },
+      { reason: 'export_energy', validUntilMs, setpointW: -1000, netExportCeilingW: 1000 },
+    ] as const;
+    for (const continuousPlan of plans) {
+      expect(cycle(native({ continuousPlan }), 1, {}, NOW, 1).batteries[0].decision).toMatchObject({ kind: 'setpoint' });
+    }
+    expect(cycle(native(), -1, { battery: lever() }).batteries[0].decision).toMatchObject({ kind: 'setpoint' });
+  });
+
+  it('requires passive peers only when a metered schedule actually trades power', () => {
+    const validUntilMs = NOW + 60_000;
+    const charge = native({ continuousPlan: { reason: 'charge_grid', validUntilMs, setpointW: 1000 } });
+    const sale = native({ continuousPlan: {
+      reason: 'export_energy', validUntilMs, setpointW: -1000, netExportCeilingW: 1000,
+    } });
+    expect(cycle(charge, 2, {}, NOW, 1).batteries[0].decision).toMatchObject({
+      kind: 'setpoint', setpointW: 1000, requiresPassivePeers: true,
+    });
+    expect(cycle(sale, 2, {}, NOW, 1).batteries[0].decision).toMatchObject({
+      kind: 'setpoint', setpointW: -1000, requiresPassivePeers: true,
+    });
+    expect(cycle(charge, -1, {}, NOW, 1).batteries[0].decision).toEqual({
+      kind: 'setpoint', setpointW: 0, stepW: 5,
+    });
+  });
+
+  it('keeps idle siblings on their own setpoints and permits the covering Marstek to balance', () => {
+    const cover = native({ continuousPlan: supply });
+    const idlePlan = { reason: 'hold_energy', setpointW: 0, storesSurplus: false, validUntilMs: NOW + 60_000 } as const;
+    const idle = native({ continuousPlan: idlePlan });
+    const devices = [cover, { ...idle, id: 'a' }, { ...idle, id: 'b' }];
+    const offers = new Map(devices.map(({ id }) => [id, {
+      availableW: 0, demandAbove: 'none' as const, addedBackW: 0, belowW: 0,
+    }]));
+    const power = buildMeasuredPower({ drawKw: 0.5 });
+    const relief = decideStorageReliefFixture(devices, power, {}, offers, NOW, 0);
+    expect(decisionsOf(relief)).toEqual(new Map([
+      ['a', { kind: 'setpoint', setpointW: 0, stepW: 5 }],
+      ['b', { kind: 'setpoint', setpointW: 0, stepW: 5 }],
+      ['battery', { kind: 'own_mode' }],
+    ]));
+  });
+
+  it('allows multiple native units to balance together but stays passive around a grid charge or a sale', () => {
+    const devices = [native(), { ...native(), id: 'b' }, { ...native(), id: 'c' }];
+    const offers = new Map(devices.map(({ id }) => [id, {
+      availableW: 0, demandAbove: 'none' as const, addedBackW: 0, belowW: 0,
+    }]));
+    const power = buildMeasuredPower({ drawKw: 0.5 });
+    const run = (inputs: readonly PlanInputDevice[]) => decideStorageReliefFixture(inputs, power, {}, offers, NOW, 0);
+    expect([...decisionsOf(run(devices)).values()]).toEqual(Array.from({ length: 3 }, () => ({ kind: 'own_mode' })));
+    const validUntilMs = NOW + 60_000;
+    const plans = [
+      { reason: 'charge_grid', validUntilMs, setpointW: 1000 },
+      { reason: 'export_energy', validUntilMs, setpointW: -1000, netExportCeilingW: 1000 },
+    ] as const;
+    for (const continuousPlan of plans) {
+      const other = { ...battery({ continuousPlan }), id: 'c' };
+      expect(decisionsOf(run([devices[0], devices[1], other])).get('battery')).toMatchObject({ kind: 'setpoint' });
+    }
+  });
+
+  it('uses observed Auto power and immediately treats its mode command as having no setpoint answer to wait for', () => {
+    const input = native({ sent: { kind: 'own_mode', sentAtMs: NOW }, signedPowerW: -550 });
+    if (input.storage.reading !== 'observed') throw new Error('Expected observed storage');
+    expect(storagePowerBasisW(input.storage)).toBe(-550);
+    expect(isStorageSetpointAnswered(input.storage, NOW - 1)).toBe(true);
+    const relief = cycle(input, 1, {}, NOW, 1.2);
+    expect(relief.batteries[0]).toMatchObject({ decision: { kind: 'own_mode' }, creditW: 0, withheldW: 550 });
+    expect(relief.shed.netCreditKw).toBe(0);
+  });
 });
 
 describe('the storage stage before shedding', () => {

@@ -297,8 +297,11 @@ const buildSettingsUiDeviceList = (
 function readUiBatteryState(host: PelsHost, device: Pick<DecoratedDeviceSnapshot, 'id'>): SettingsUiBatteryState {
   const owner = host.batteryControl;
   if (!owner) throw appNotReadyError('Battery control');
+  const batteryControl = owner.readControlCapability(device.id);
+  const batteryMode = batteryControl === 'drivable' ? owner.readReportedOwnMode(device.id) : undefined;
   return {
-    batteryControl: owner.readControlCapability(device.id),
+    batteryControl,
+    ...(batteryMode === undefined ? {} : { batteryMode }),
     batteryTakenOver: owner.wasTakenOver(device.id),
     batteryUsesHomeyApiKey: owner.usesHomeyApiKey(device.id),
   };

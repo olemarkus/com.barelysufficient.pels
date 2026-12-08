@@ -15,7 +15,7 @@ const battery = (id: string, phaseFootprint: PhaseFootprint): PlanInputDevice & 
   storage: {
     reading: 'observed', range: { minW: -2500, maxW: 2500, stepW: 5, excludeMinW: 0, excludeMaxW: 0 },
     handBackDeferred: false, signedPowerW: 0, observedAtMs: NOW, claimHeld: true, admissible: true,
-    verdict: 'responding', sent: { kind: 'none' as const }, deliveryCeilingW: 2500, canSetDischargePower: true, chargeCeilingW: 2500, powerLimitControl: true,
+    verdict: 'responding', sent: { kind: 'none' as const }, deliveryCeilingW: 2500, canSetDischargePower: true, ownModeBalancesMeter: false, chargeCeilingW: 2500, powerLimitControl: true,
     ownModeGridCharge: { kind: 'observed' },
     continuousPlan: charging,
   },

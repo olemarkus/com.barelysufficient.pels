@@ -55,6 +55,8 @@ export type SettingsUiPhaseFootprintRead = {
 export type SettingsUiBatteryState = {
   /** Whether PELS can drive this home battery now; `not_battery` for every other device. */
   batteryControl: HomeBatteryControlCapability | 'not_battery';
+  /** Reported operating mode for a battery with native meter balancing. */
+  batteryMode?: string;
   /**
    * PELS turned this home battery's Managed off this run because the owner
    * changed its mode in the battery's own app. False for every other device.

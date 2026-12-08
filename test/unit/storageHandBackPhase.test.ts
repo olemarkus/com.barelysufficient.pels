@@ -40,7 +40,7 @@ function restoresToIdle(held: StorageLeverState, phaseRoomKw = 2, continuousPlan
     reading: 'observed', claimHeld: true, signedPowerW: held.setpointW, observedAtMs: 10_000,
     powerLimitControl: true, admissible: true, sent: { kind: 'none' as const }, handBackDeferred: false, verdict: 'responding',
     range: { minW: -2500, maxW: 2500, stepW: 5, excludeMinW: 0, excludeMaxW: 0 },
-    deliveryCeilingW: 2500, canSetDischargePower: true, chargeCeilingW: 2500, ownModeGridCharge: { kind: 'observed' },
+    deliveryCeilingW: 2500, canSetDischargePower: true, ownModeBalancesMeter: false, chargeCeilingW: 2500, ownModeGridCharge: { kind: 'observed' },
     continuousPlan,
   };
   const battery = { ...buildPlanInputDevice({ id: 'battery', phaseFootprint: device.phaseFootprint }), storage };
