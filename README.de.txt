@@ -1,6 +1,6 @@
 Das Auto muss morgens geladen sein, die Wärmepumpe soll das Haus warm halten, am besten dann, wenn der Strom günstig ist. PELS plant das Laden deines Autos und die Heizzeiten anhand deiner Strompreise und steuert unter anderem Wallboxen von Easee, Zaptec, Alfen, Peblar, Wallbox und Zappi, Wärmepumpen, Thermostate und Warmwasserspeicher über die Steuerungsfunktionen ihrer Homey-Apps. Du legst fest, welche Geräte Vorrang haben, auch wenn sie von verschiedenen Herstellern stammen.
 
-Öffne nach der Installation Homey > Mehr > Apps > PELS > Einstellungen, um die Einrichtung abzuschließen.
+Öffne nach der Installation Homey > Mehr > Apps > PELS > Einstellungen, um die Einrichtung abzuschließen. Ohne P1-, HAN- oder anderen Zähler für das ganze Haus wählst du Start with electricity prices: PELS plant dann Heizung, Warmwasser, E-Auto-Laden und Heimspeicher nach dem Strompreis, ohne Leistungsgrenze.
 
 Bei einem kompatiblen Gerät ohne eigene Leistungsmessung kannst du die Leistung über eine smarte Steckdose messen. Hat es einen separaten Schalter für die Heizung, kannst du diesen zur Steuerung auswählen.
 

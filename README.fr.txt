@@ -1,6 +1,6 @@
 PELS pilote le chauffage électrique, le chauffe-eau et la recharge de votre voiture selon vos tarifs et la puissance disponible. Il s'appuie sur les commandes des applications Homey, notamment pour les bornes Easee, Zaptec, Alfen, Peblar, Wallbox et Zappi, les pompes à chaleur, les thermostats et les chauffe-eau. Vous choisissez les priorités de vos appareils.
 
-Après l’installation, ouvrez Homey > Plus > Apps > PELS > Paramètres pour terminer la configuration.
+Après l’installation, ouvrez Homey > Plus > Apps > PELS > Paramètres pour terminer la configuration. Sans compteur P1, HAN ou autre compteur pour toute la maison, choisissez Start with electricity prices : PELS planifie alors le chauffage, l’eau chaude, la recharge du véhicule électrique et les batteries domestiques selon le prix de l’électricité, sans limite de puissance.
 
 Pour un appareil compatible sans mesure de puissance intégrée, utilisez une prise connectée qui mesure la puissance qu’il consomme. Si l’appareil dispose d’une commande de chauffage séparée, vous pouvez la choisir pour le piloter.
 

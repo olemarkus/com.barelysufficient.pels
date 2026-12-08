@@ -1,6 +1,6 @@
 PELS controls EV chargers such as Easee, Zaptec, Alfen, Peblar, Wallbox and Zappi, as well as heating, hot water and home batteries, through their Homey apps. When several appliances need power at once, PELS lowers charging current, adjusts heating or pauses lower-priority devices. It resumes paused devices when more power is available.
 
-After installing, open Homey > More > Apps > PELS > Settings. Guided setup helps you connect your meter and choose a first device. A smart plug that measures power can provide a reading for a compatible device without its own meter. If a device has a separate heating switch, you can choose it for PELS to use.
+After installing, open Homey > More > Apps > PELS > Settings. Guided setup helps you connect your meter and choose a first device. A smart plug that measures power can provide a reading for a compatible device without its own meter. If a device has a separate heating switch, you can choose it for PELS to use. Without a P1, HAN or other whole-home meter, choose Start with electricity prices: PELS then schedules heating, hot water, EV charging and home batteries by price, without a power limit.
 
 Capacity limit manages average power over an hour or 15 minutes to reduce tariff peaks. Grid import limit controls the power drawn from the grid right now. Either limit can be used independently, or both together. Measurements come from Homey Energy, a meter reader or Flows.
 
