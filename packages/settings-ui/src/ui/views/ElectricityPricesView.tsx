@@ -1316,7 +1316,7 @@ const minDiffUnitProps = (config: PriceConfigState): { 'suffix-text'?: string } 
     && config.priceSetup.setup.source.scheme === config.priceScheme;
   let unit = '';
   if (config.priceScheme === 'norway') unit = 'øre/kWh';
-  if (config.priceScheme === 'sweden') unit = 'SEK/kWh';
+  else if (config.priceScheme === 'sweden') unit = 'SEK/kWh';
   else if (summary.state === 'ready' && describesShownSource) unit = resolvePriceWidgetAxisUnit(summary.priceUnit);
   return unit === '' ? {} : { 'suffix-text': unit };
 };

@@ -116,14 +116,14 @@ describe('Swedish import price source', () => {
     vi.stubGlobal('fetch', fetch);
     await service.refreshSpotPrices(true);
     expect(service.getCombinedPricePeriods()).toHaveLength(96);
-    expect(service.awaitsSwedenNextDayPrices()).toBe(true);
+    expect(service.awaitsSwedenPublishedPrices()).toBe(true);
 
     fetch.mockImplementation(async (url: string) => url.includes(TOMORROW.slice(5))
       ? swedenSpotResponse(JSON.stringify(swedenSpotFixture(TOMORROW)))
       : swedenSpotResponse(null, 503));
     await service.refreshSpotPrices(true);
     expect(service.getCombinedPricePeriods()).toHaveLength(192);
-    expect(service.awaitsSwedenNextDayPrices()).toBe(false);
+    expect(service.awaitsSwedenPublishedPrices()).toBe(false);
 
     fetch.mockImplementation(async () => swedenSpotResponse(null, 503));
     await service.refreshSpotPrices(true);

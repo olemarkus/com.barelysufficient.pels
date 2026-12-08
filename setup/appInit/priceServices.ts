@@ -1,5 +1,6 @@
 import { usesHouseholdMeter } from '../../lib/app/mainControlMode';
 import { PriceCoordinator } from '../../lib/price/priceCoordinator';
+import type { ReadSwedishGridCharges } from '../../lib/price/swedenGridCharges';
 import { PriceFlowTagPublisher } from '../../lib/price/priceFlowTags';
 import { createPriceOptimizationSettingsStore } from '../../lib/price/priceOptimizationSettingsStore';
 import { createPriceDataStore } from '../../lib/price/priceDataStore';
@@ -10,8 +11,9 @@ import { readHubCoordinates } from '../homeyLocationAdapter';
 import type { AppContext } from '../../lib/app/appContext';
 import { requirePriceCoordinator } from './contextGuards';
 
-export function createPriceCoordinator(ctx: AppContext): PriceCoordinator {
-  ctx.gridTariffOwner.syncSelection();
+export function createPriceCoordinator(
+  ctx: AppContext, readSwedishGridCharges: ReadSwedishGridCharges,
+): PriceCoordinator {
   const priceCache = createPriceCacheStore(ctx.getUserdataDatabase());
   importLegacyPriceCaches(ctx.homey.settings, priceCache);
   const coordinator = new PriceCoordinator({
@@ -24,7 +26,7 @@ export function createPriceCoordinator(ctx: AppContext): PriceCoordinator {
     getPowerTracker: () => ctx.powerTracker,
     homeyWebApiGet: createHomeyWebApiGet(),
     readHubMarket: createHubMarketRead(),
-    readSwedishGridCharges: () => ctx.gridTariffOwner.readEnergyRates(),
+    readSwedishGridCharges,
     readHubLocation: readHubCoordinates,
     error: (...args: unknown[]) => ctx.error(...args),
     structuredLog: ctx.getStructuredLogger('price'),

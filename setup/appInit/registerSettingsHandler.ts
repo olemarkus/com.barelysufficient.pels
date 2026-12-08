@@ -27,6 +27,7 @@ export const registerSettingsHandler = (
   requestMainAuthorityRecovery: (timing?: 'scheduled' | 'immediate') => void,
   observeOwnershipConfigurationChanged: () => void,
   onPvForecastSourceObserved: () => void,
+  syncGridTariffSelection: () => void,
 ): (() => void) => {
   const planService = requirePlanService(ctx);
   const dailyBudgetService = requireDailyBudgetService(ctx);
@@ -61,7 +62,7 @@ export const registerSettingsHandler = (
     },
     loadCapacitySettings: ctx.loadCapacitySettings,
     syncGridTariffSelection: () => {
-      ctx.gridTariffOwner.syncSelection();
+      syncGridTariffSelection();
       ctx.loadCapacitySettings();
     },
     noteCapacitySettingWritten: ctx.noteCapacitySettingWritten,

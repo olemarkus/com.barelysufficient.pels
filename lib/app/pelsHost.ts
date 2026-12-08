@@ -7,6 +7,7 @@ import type { SchedulesResponse } from '../../packages/contracts/src/schedules';
 import type { BatteryEfficiencyMeasurement } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { ControlContestReading } from '../ports/controlContest';
 import type { AppContext } from './appContext';
+import type { GridTariffOwner } from '../tariff/gridTariffOwner';
 import type { SupportReportService } from '../diagnostics/supportReportService';
 import type { DeviceDiagnosticConfiguration } from '../diagnostics/deviceDiagnosticConfiguration';
 import type { Logger as PinoLogger } from '../logging/logger';
@@ -73,7 +74,6 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'getCapacityScalars'
   | 'capacityGuard'
   | 'capacitySettingsStore'
-  | 'gridTariffOwner'
   | 'deviceControlSettings'
   | 'getCurrentMonthCapacityPeak'
   | 'getPriceSourcePayloadsForUi'
@@ -84,6 +84,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'steppedCommandStore'
   | 'flowBacked'
 > & {
+  readonly gridTariffOwner: Pick<GridTariffOwner, 'readOptions'>;
   readDeviceDiagnosticConfiguration(deviceId: string): DeviceDiagnosticConfiguration;
   readSchedules(includeModePreparation?: boolean): SchedulesResponse;
   /** The battery owner's measured round-trip efficiency, offered beside the configured value. */

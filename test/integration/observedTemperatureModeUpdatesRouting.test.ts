@@ -1,3 +1,4 @@
+import type { GridTariffOwner } from '../../lib/tariff/gridTariffOwner';
 import { PendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
 import { describe, expect, it, vi } from 'vitest';
 import { ShutdownLatch } from '../../lib/utils/shutdownLatch';
@@ -60,7 +61,7 @@ describe('observed temperature mode updates ask the owning home whether a device
       createHomeRuntimeRegistry: () => registry,
       handles: { homeRuntimeRegistry: registry },
       shutdown: new ShutdownLatch(),
-    }));
+    }), partialDouble<GridTariffOwner>({}));
     return { ctx, service: wiring.createObservedTemperatureModeUpdates() };
   };
 

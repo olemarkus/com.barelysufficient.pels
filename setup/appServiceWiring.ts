@@ -1,3 +1,4 @@
+import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import {
   bindMainObservedTemperatureModeUpdates, bindPreparationObjectiveWrites, type createObservedTemperatureModeUpdates,
 } from './appInit/createObservedTemperatureModeUpdates';
@@ -176,7 +177,7 @@ export class AppServiceWiring {
   private readonly mainHomeScope: MainHomeScope;
   private readonly externalOffHoldDetection = new ExternalOffHoldDetection();
 
-  constructor(private readonly deps: AppServiceWiringDeps) {
+  constructor(private readonly deps: AppServiceWiringDeps, private readonly gridTariffOwner: GridTariffOwner) {
     const { ctx } = deps;
     this.taskEvaluationSource = buildTaskEvaluationSource(ctx, deps.getPrioritiesForDevices, deps.handles);
     this.mainHomeScope = buildMainHomeScope(
@@ -267,10 +268,7 @@ export class AppServiceWiring {
     await runStartupStep('initSettingsHandler', () => this.initSettingsHandler(), logStartupStepFailure);
     await runStartupStep('initHomeRuntimeRegistry', () => this.initHomeRuntimeRegistry(), logStartupStepFailure);
     ctx.lastNotifiedOperatingMode = this.deps.getHomeOperatingMode();
-    await runStartupStep('startAppServices', () => {
-      requireInitializedAppContext(ctx);
-      return startAppServices(ctx);
-    }, logStartupStepFailure);
+    await runStartupStep('startAppServices', () => startAppServices(ctx, this.gridTariffOwner), logStartupStepFailure);
     await runStartupStep(
       'startPriceLowestTriggerChecker',
       () => this.deps.backgroundTasks.startPriceLowestTriggerChecker(),
@@ -329,7 +327,7 @@ export class AppServiceWiring {
 
   async initPriceCoordinator(): Promise<void> {
     const { ctx } = this.deps;
-    ctx.priceCoordinator = createPriceCoordinator(ctx);
+    ctx.priceCoordinator = createPriceCoordinator(ctx, () => this.gridTariffOwner.readEnergyRates());
     const publisher = createPriceFlowTagPublisher(ctx);
     ctx.priceFlowTagPublisher = publisher;
     await publisher.init();
@@ -648,6 +646,7 @@ export class AppServiceWiring {
         forecast.refreshSourceSetting();
         void forecast.refresh();
       },
+      () => this.gridTariffOwner.syncSelection(),
     ));
   }
 

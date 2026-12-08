@@ -76,8 +76,8 @@ const MIDNIGHT_ROTATION_OFFSET_MS = 30 * 1000;
 // Floor on the scheduled delay to avoid scheduling tight back-to-back timers
 // if the previous fire ran slightly early (e.g. 23:59:59.998 local).
 const MIDNIGHT_ROTATION_MIN_DELAY_MS = 1000;
-// While tomorrow's Homey prices are due but not stored, how often to ask again.
-const NEXT_DAY_RETRY_INTERVAL_MS = 30 * 60 * 1000;
+// How often to ask again when a day should be available but is missing.
+const MISSING_DAY_RETRY_INTERVAL_MS = 30 * 60 * 1000;
 const POWERHOUR_RECOVERY_DELAY_MS = 5 * 60 * 1000;
 
 export type PriceCoordinatorDeps = {
@@ -117,7 +117,7 @@ export class PriceCoordinator {
   private priceRefreshInterval?: ReturnType<typeof setInterval>;
   private midnightRotationTimeout?: ReturnType<typeof setTimeout>;
   private powerhourRecoveryTimeout?: ReturnType<typeof setTimeout>;
-  private nextDayRetryInterval?: ReturnType<typeof setInterval>;
+  private missingDayRetryInterval?: ReturnType<typeof setInterval>;
   // Guards midnight-rotation re-entry. A pending setTimeout may still fire
   // briefly after stop() before clearTimeout takes effect; without this flag
   // the callback would call updateCombinedPrices and reschedule itself.
@@ -272,9 +272,9 @@ export class PriceCoordinator {
       clearTimeout(this.midnightRotationTimeout);
       this.midnightRotationTimeout = undefined;
     }
-    if (this.nextDayRetryInterval) {
-      clearInterval(this.nextDayRetryInterval);
-      this.nextDayRetryInterval = undefined;
+    if (this.missingDayRetryInterval) {
+      clearInterval(this.missingDayRetryInterval);
+      this.missingDayRetryInterval = undefined;
     }
   }
 
@@ -290,16 +290,15 @@ export class PriceCoordinator {
       this.refreshSpotPrices().catch(() => {});
       this.refreshGridTariffData().catch(() => {});
     }, refreshIntervalMs);
-    // Homey publishes tomorrow's prices some time after midday, and the
-    // three-hourly cycle can miss that by almost three hours. While they are
-    // due but not stored, ask again every half hour.
-    if (this.nextDayRetryInterval) {
-      clearInterval(this.nextDayRetryInterval);
+    // Retry missing Swedish prices for today and either source's prices for
+    // tomorrow once they are due.
+    if (this.missingDayRetryInterval) {
+      clearInterval(this.missingDayRetryInterval);
     }
-    this.nextDayRetryInterval = setInterval(() => {
-      if (!this.awaitsNextDayPrices()) return;
+    this.missingDayRetryInterval = setInterval(() => {
+      if (!this.awaitsPublishedPrices()) return;
       this.refreshSpotPrices().catch(() => {});
-    }, NEXT_DAY_RETRY_INTERVAL_MS);
+    }, MISSING_DAY_RETRY_INTERVAL_MS);
     // If the app boots after local midnight, the rotation scheduled below only fires at the
     // NEXT midnight. In flow mode the periodic refresh is a no-op, so a prior-day combined_prices
     // payload keeps yesterday's tier classification all day. Catch up once on boot, but only when
@@ -313,9 +312,9 @@ export class PriceCoordinator {
     this.scheduleNextMidnightRotation();
   }
 
-  private awaitsNextDayPrices(): boolean {
+  private awaitsPublishedPrices(): boolean {
     const scheme = this.priceService.getPriceScheme();
-    if (scheme === 'sweden') return this.priceService.awaitsSwedenNextDayPrices();
+    if (scheme === 'sweden') return this.priceService.awaitsSwedenPublishedPrices();
     if (scheme !== 'homey') return false;
     return isHomeyNextDayOutstanding({
       info: buildHomeyEnergyDateInfo(this.deps.getTimeZone()),

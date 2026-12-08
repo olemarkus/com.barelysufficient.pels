@@ -355,11 +355,6 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       tariffSchedule: () => undefined,
       tariffStatus: () => ({ kind: 'none' }),
     },
-    gridTariffOwner: partialDouble<AppContext['gridTariffOwner']>({
-      readOptions: async () => ({ kind: 'unavailable', reason: 'directory' }),
-      start: vi.fn(), stop: vi.fn(), syncSelection: vi.fn(),
-      readEnergyRates: () => ({ kind: 'unavailable', reason: 'not_selected' }),
-    }),
     getCapacityScalars: () => ({ ...capacitySettings, dryRun: capacityDryRun, followMonthPeak: false }),
     getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
     notifyOperatingModeChanged: vi.fn(),

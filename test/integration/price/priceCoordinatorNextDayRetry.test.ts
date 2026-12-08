@@ -122,10 +122,45 @@ describe('PriceCoordinator next-day retry on the Homey source', () => {
 });
 
 
-describe('PriceCoordinator next-day retry on the Swedish source', () => {
+describe('PriceCoordinator missing-day retry on the Swedish source', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it('recovers a missing Swedish day after midnight before tomorrow is due', async () => {
+    const yesterday = '2026-03-29';
+    const today = '2026-03-30';
+    // 23:45 Stockholm on the previous day. Its next day was never fetched.
+    vi.useFakeTimers().setSystemTime(new Date('2026-03-29T21:45:00Z'));
+    priceCache = createInMemoryPriceCache();
+    resetMockHomey();
+    mockHomeyInstance.settings.set(PRICE_SCHEME, 'sweden');
+    mockHomeyInstance.settings.set(SWEDEN_PRICE_AREA, 'SE3');
+    priceCache.write('sweden_spot', {
+      area: 'SE3', days: { [yesterday]: parseSwedenSpotDay(swedenSpotFixture(yesterday), yesterday) },
+    });
+    const request = vi.fn().mockResolvedValueOnce(swedenSpotResponse(null, 503))
+      .mockImplementation(async () => swedenSpotResponse(JSON.stringify(swedenSpotFixture(today))));
+    vi.stubGlobal('fetch', request);
+    const coordinator = createCoordinator();
+    coordinator.startPriceRefresh();
+    try {
+      await vi.advanceTimersByTimeAsync(HALF_HOUR_MS);
+      expect(request).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(HALF_HOUR_MS);
+      expect(request).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(HALF_HOUR_MS);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request.mock.calls.map(([url]) => url)).toEqual([
+        expect.stringContaining('/03-30_SE3.json'), expect.stringContaining('/03-30_SE3.json'),
+      ]);
+      expect(priceCache.read('sweden_spot')).toMatchObject({
+        area: 'SE3', days: { [yesterday]: expect.any(Array), [today]: expect.any(Array) },
+      });
+    } finally {
+      coordinator.stop();
+    }
   });
 
   it('retries tomorrow after 13:00 Stockholm and stops once the published day is stored', async () => {

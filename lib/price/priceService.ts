@@ -111,7 +111,7 @@ export default class PriceService {
   private readonly swedenPrices: SwedenPriceSource;
 
   connectSwedishGridCharges(read: ReadSwedishGridCharges): void { this.swedenPrices.connectGridCharges(read); }
-  awaitsSwedenNextDayPrices(): boolean { return this.swedenPrices.awaitsNextDay(); }
+  awaitsSwedenPublishedPrices(): boolean { return this.swedenPrices.awaitsPublishedDay(); }
   getSwedenPriceSetup(): SwedenPriceSetup { return this.swedenPrices.resolve().setup; }
 
   private onCombinedPricesUpdated?: (result: 'changed' | 'unchanged') => void;

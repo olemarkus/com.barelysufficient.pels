@@ -47,6 +47,7 @@ const buildContext = () => {
   const startHomeyEnergy = vi.spyOn(ctx.homeyEnergyHelpers, 'start').mockImplementation(() => undefined);
   const refreshSpotPrices = vi.mocked(ctx.priceCoordinator!.refreshSpotPrices);
   const refreshGridTariffData = vi.mocked(ctx.priceCoordinator!.refreshGridTariffData);
+  const tariff = { start: vi.fn<Parameters<typeof startAppServices>[1]['start']>() };
   const startPriceRefresh = vi.mocked(ctx.priceCoordinator!.startPriceRefresh);
   const rebuildPlanFromCache = vi.mocked(ctx.planService!.rebuildPlanFromCache);
 
@@ -77,6 +78,7 @@ const buildContext = () => {
     refreshSpotPrices,
     refreshGridTariffData,
     startPriceRefresh,
+    tariff,
     timers,
     ctx,
   };
@@ -84,9 +86,9 @@ const buildContext = () => {
 
 describe('startup critical path perf guardrails', () => {
   it('connects tariff refresh before price refresh and recombines both consumers on changes', async () => {
-    const { ctx, startPriceRefresh } = buildContext();
-    const startTariff = vi.mocked(ctx.gridTariffOwner.start);
-    await startAppServices(ctx);
+    const { ctx, startPriceRefresh, tariff } = buildContext();
+    const startTariff = tariff.start;
+    await startAppServices(ctx, tariff);
     expect(startTariff).toHaveBeenCalledTimes(1);
     expect(startTariff.mock.invocationCallOrder[0]).toBeLessThan(startPriceRefresh.mock.invocationCallOrder[0]);
     const [, changed] = startTariff.mock.calls[0];
@@ -101,7 +103,7 @@ describe('startup critical path perf guardrails', () => {
 
   it('runs baseline startup hooks', async () => {
     const params = buildContext();
-    await startAppServices(params.ctx);
+    await startAppServices(params.ctx, params.tariff);
     await flushMicrotasks();
 
     expect(params.hydratePowerTracker).toHaveBeenCalledTimes(1);
@@ -126,7 +128,7 @@ describe('startup critical path perf guardrails', () => {
       return createPlanRebuildOutcome(false);
     });
 
-    const startupPromise = startAppServices(params.ctx);
+    const startupPromise = startAppServices(params.ctx, params.tariff);
     let settled = false;
     startupPromise.then(() => {
       settled = true;
@@ -161,7 +163,7 @@ describe('startup critical path perf guardrails', () => {
 
     try {
       params.ctx.startupBootstrap = { snapshotPlanBootstrapDelayMs: 100 };
-      await startAppServices(params.ctx);
+      await startAppServices(params.ctx, params.tariff);
       await flushMicrotasks();
       expect(callOrder).toEqual([]);
       expect(params.updateDailyBudgetState).not.toHaveBeenCalled();
@@ -191,7 +193,7 @@ describe('startup critical path perf guardrails', () => {
         overheadTokenDelayMs: 200,
       };
 
-      await startAppServices(params.ctx);
+      await startAppServices(params.ctx, params.tariff);
 
       expect(params.timers.has('startupSnapshotAndPlanBootstrap')).toBe(true);
       expect(params.timers.has('startupUpdateOverheadToken')).toBe(true);
@@ -215,7 +217,7 @@ describe('startup critical path perf guardrails', () => {
 
   it('schedules overhead token update only once without delay', async () => {
     const params = buildContext();
-    await startAppServices(params.ctx);
+    await startAppServices(params.ctx, params.tariff);
     await flushMicrotasks();
     expect(params.updateOverheadToken).toHaveBeenCalledTimes(1);
   });
@@ -227,7 +229,7 @@ describe('startup critical path perf guardrails', () => {
       throw error;
     });
 
-    await expect(startAppServices(params.ctx)).resolves.toBeUndefined();
+    await expect(startAppServices(params.ctx, params.tariff)).resolves.toBeUndefined();
     await flushMicrotasks();
 
     expect(params.startupLogger.error).toHaveBeenCalledWith(expect.objectContaining({
@@ -284,7 +286,7 @@ describe('startup critical path perf guardrails', () => {
     params.refreshSpotPrices.mockImplementation(() => refreshSpotGate.promise);
     params.refreshGridTariffData.mockImplementation(() => refreshTariffGate.promise);
 
-    const startupPromise = startAppServices(params.ctx);
+    const startupPromise = startAppServices(params.ctx, params.tariff);
     let settled = false;
     startupPromise.then(() => {
       settled = true;
