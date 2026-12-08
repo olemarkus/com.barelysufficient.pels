@@ -12,23 +12,30 @@ const rowKey = (...parts: (string | number)[]): string => (
 
 /** Persist immutable observations separately; each checkpoint changes only small open-window rows. */
 export function heatingShadowRows(state: HeatingShadowState): Map<string, unknown> {
-  const rows = state.days.flatMap((day) => [
-    ...day.outdoor.map((point) => [rowKey(day.dateKey, 'outdoor', point.atMs), point] as const),
-    ...Object.entries(day.devices).flatMap(([id, device]) => [
-      ...device.intervals.map((interval) => [
-        rowKey(day.dateKey, 'device', id, 'interval', interval.startMs), interval,
-      ] as const),
-      ...device.changes.map((change) => [rowKey(day.dateKey, 'device', id, 'change', change.atMs), change] as const),
-      ...(device.window ? [[rowKey(day.dateKey, 'device', id, 'window'), device.window] as const] : []),
-    ]),
-  ]);
   const header: HeatingShadowState = { ...state, days: state.days.map((day) => ({ ...day, outdoor: [],
     devices: Object.fromEntries(Object.entries(day.devices).map(([id, device]) => {
       const { window: _window, ...closed } = device;
       return [id, { ...closed, intervals: [], changes: [] }];
     })),
   })) };
-  return new Map<string, unknown>([[HEADER_KEY, { layoutVersion: 1, header }], ...rows]);
+  const rows = new Map<string, unknown>([[HEADER_KEY, { layoutVersion: 1, header }]]);
+  for (const day of state.days) {
+    const outdoorPrefix = rowKey(day.dateKey, 'outdoor');
+    for (const point of day.outdoor) {
+      rows.set(`${outdoorPrefix}/${encodeURIComponent(String(point.atMs))}`, point);
+    }
+    for (const [id, device] of Object.entries(day.devices)) {
+      const prefix = rowKey(day.dateKey, 'device', id);
+      for (const interval of device.intervals) {
+        rows.set(`${prefix}/interval/${encodeURIComponent(String(interval.startMs))}`, interval);
+      }
+      for (const change of device.changes) {
+        rows.set(`${prefix}/change/${encodeURIComponent(String(change.atMs))}`, change);
+      }
+      if (device.window) rows.set(`${prefix}/window`, device.window);
+    }
+  }
+  return rows;
 }
 
 function pointRows<T>(
