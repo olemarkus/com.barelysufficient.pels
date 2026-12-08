@@ -4,6 +4,7 @@
 // Split out of `deadlinePlan.ts` (payload assembly) to keep that file under
 // the max-lines ceiling; this module owns every timeline-side resolution so
 // the view renders flat data only.
+import type { DeferredObjectiveChargingContinuity } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
 import type { SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import {
   DEADLINE_MARKER_WORD,
@@ -20,6 +21,7 @@ import {
 import { DEPARTURE_PERIOD_LINE, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import { formatDeadlineFull, formatHourLabel } from './deadlinePlanFormatters.ts';
 import { buildChargeByStartMs } from './deadlinePlanHourMaps.ts';
+import { formatCost } from './dailyBudgetCost.ts';
 import { withInlinePriceUnit } from './priceUnit.ts';
 import {
   isInDepartureWindow,
@@ -30,8 +32,17 @@ import {
 import type { DeadlinePlanPayload } from './views/DeadlinePlan.tsx';
 
 const formatPrice = (total: number): string => total.toFixed(2);
-const CONTINUOUS_CHARGING_READOUT = 'Part of a run planned to avoid a short charging break';
+const CONTINUOUS_CHARGING_READOUT = 'Part of a run planned to avoid charging breaks';
 const AVAILABLE_POWER_READOUT = 'Planned on available power';
+
+const formatContinuityCaption = (result: DeferredObjectiveChargingContinuity): string => {
+  const { breaksAvoided, extraCost, priceUnit } = result;
+  const breaks = `${breaksAvoided} charging ${breaksAvoided === 1 ? 'break' : 'breaks'}`;
+  if (Math.abs(extraCost) < 0.005) return `The joined plan avoided ${breaks} at no extra cost.`;
+  const cost = formatCost(Math.abs(extraCost), { unit: priceUnit, divisor: 1 });
+  const comparison = extraCost > 0 ? `for ${cost} extra` : `and saved ${cost}`;
+  return `The joined plan avoided ${breaks} ${comparison}.`;
+};
 
 export const resolveActualDeviceKwh = (
   bootstrap: SettingsUiBootstrap,
@@ -130,6 +141,7 @@ export const buildTimeline = (
     nowAxisX: nowMs,
     deadlineAxisX: deadlineAtMs,
     departureWindow: resolveDepartureWindow(departureTail, deadlineAtMs),
+    ...(latest.chargingContinuity ? { continuityCaption: formatContinuityCaption(latest.chargingContinuity) } : {}),
     deadlineMarkLabel: `${DEADLINE_MARKER_WORD} ${formatDeadlineFull(deadlineAtMs)}`,
     // Count priced commitments here. Available-power work was planned
     // independently of the price, even when it overlaps a priced period.

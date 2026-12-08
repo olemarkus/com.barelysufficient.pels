@@ -227,7 +227,7 @@ export function createDeferredObjectiveActivePlanRecorder(
         plans,
         ctx.deferredObjectivePlanHistoryRecorder,
         requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
-        (deviceId) => ctx.deviceControlSettings.getPreferContinuousCharging(deviceId),
+        (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),
       ),
       (message, error) => ctx.error(message, error),
     )),

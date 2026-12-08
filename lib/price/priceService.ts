@@ -79,7 +79,7 @@ import type { PriceTimelineRead } from '../../packages/contracts/src/priceTimeli
 import type { MeteredPricePeriod, PriceHorizonEntry } from '../../packages/planner-types/src/priceHorizon';
 import {
   buildMeteredPricePeriodsForScheme, buildPriceHorizonFromPeriods, buildTaskPricePeriodsForUi,
-  nativeTaskPriceRevision, retainServedMeteredPeriods,
+  nativeTaskPriceRevision, resolvePriceCostDisplay, retainServedMeteredPeriods,
 } from './priceHorizon';
 
 export default class PriceService {
@@ -181,6 +181,8 @@ export default class PriceService {
   private currencyLabel(currency: string | null): string {
     return currency ?? 'price units';
   }
+
+  getPlanPriceCostDisplay() { return resolvePriceCostDisplay(this.getPriceScheme(), this.getPriceUnitLabel()); }
 
   async refreshSpotPrices(
     forceRefresh = false, authority: PowerhourAuthority = () => 'initial', read?: PowerhourRead,

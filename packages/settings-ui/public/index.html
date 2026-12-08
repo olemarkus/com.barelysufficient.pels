@@ -1636,13 +1636,16 @@
                   </span>
                 </label>
               </div>
-              <label class="md-switch-row" id="device-detail-charging-session-smoothing" hidden>
-                <md-switch aria-label="Avoid short charging breaks" id="device-detail-charging-session-smoothing-enabled"></md-switch>
-                <span class="md-switch-row__content">
-                  <span class="md-switch-row__label pels-text-settings-label">Avoid short charging breaks</span>
-                  <small class="field__hint">Keeps a Smart task charging through a pricier break of up to 15 minutes when that adds at most 5% to its cost. Turning it on applies to new Smart tasks. Power limits still apply.</small>
-                </span>
-              </label>
+              <div id="device-detail-charging-session-smoothing" hidden>
+                <label class="md-switch-row">
+                  <md-switch aria-label="Avoid charging breaks" id="device-detail-charging-session-smoothing-enabled"></md-switch>
+                  <span class="md-switch-row__content">
+                    <span class="md-switch-row__label pels-text-settings-label">Avoid charging breaks</span>
+                    <small class="field__hint">Charges in one go where possible. Each break can make the car heat its battery again. PELS uses this preference when it plans a Smart task. Power limits still apply.</small>
+                  </span>
+                </label>
+                <div class="md-field-row" id="device-detail-charging-break-allowance" hidden></div>
+              </div>
               <div class="detail-stepped-boost" id="device-detail-ev-boost" hidden>
                 <label class="md-switch-row">
                   <md-switch aria-label="Charge boost" id="device-detail-ev-boost-enabled"></md-switch>

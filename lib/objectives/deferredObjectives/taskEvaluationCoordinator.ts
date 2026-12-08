@@ -50,10 +50,10 @@ import {
   withTaskAllocationContexts, HigherRankedLoad,
   buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
   buildTaskAllocationContextSignature,
-  orderDeferredObjectives,
+  orderDeferredObjectives, withChargingContinuity,
   type CoordinatedDeferredObjective,
   type ScheduledDeferredObjective,
-  type OrderedDeferredObjective,
+  type OrderedDeferredObjective, type ChargingContinuityPreference, type ChargingContinuityAllowance,
 } from './priorityAllocation';
 import {
   buildObjectiveDeviceExclusionPredicate,
@@ -135,7 +135,8 @@ export type TaskEvaluationSnapshot = {
 // The readers an evaluation consults, supplied once by the lane that owns them.
 export type TaskEvaluationReaders = {
   evSmartTaskSettings: (deviceId: string) => EvSmartTaskSettings | undefined;
-  prefersContinuousCharging: (deviceId: string) => boolean;
+  prefersContinuousCharging: (deviceId: string) => ChargingContinuityPreference;
+  getPlanPriceCostDisplay?: () => ChargingContinuityAllowance['costDisplay'];
   // Price-layer source for the allocation horizon (price + grid). The snapshot's
   // daily budget is only the optional budget overlay.
   buildPriceHorizon: BuildPriceHorizon;
@@ -480,8 +481,8 @@ const buildDeferredObjectiveDiagnostic = (
   const horizonInputs = buildTaskPolicyHorizonInputs(
     snapshot, readers, task, higherPriorityReservations, allocation, frozenFallback,
   );
-  const scheduledTask = { ...task,
-    prefersContinuousCharging: isEvDevice(task.device) && readers.prefersContinuousCharging(deviceId) };
+  const continuity = isEvDevice(task.device) && readers.prefersContinuousCharging(deviceId);
+  const scheduledTask = withChargingContinuity(task, continuity, readers.getPlanPriceCostDisplay);
   if (isObjectiveProgressSatisfied(progress)) {
     const satisfied = buildDiagnosticWithPolicyHorizon(
       snapshot, scheduledTask, progress, horizonInputs, null, true,

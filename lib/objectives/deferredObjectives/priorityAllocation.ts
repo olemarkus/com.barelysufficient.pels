@@ -1,3 +1,6 @@
+import {
+  resolveEvChargingManualAllowance, type EvChargingSessionSmoothingPreference,
+} from '../../../packages/shared-domain/src/settings/evChargingSessionSmoothing';
 import type { TaskAllocationRosterSnapshot } from './taskAllocationRoster';
 import type { ModePriorityOrder } from '../../../packages/shared-domain/src/settings/modePriorities';
 import type {
@@ -55,10 +58,35 @@ export type CoordinatedDeferredObjective = OrderedDeferredObjective & {
   rescuePermissions: TaskEvaluation['permissions'];
 };
 
+export type ChargingContinuityPreference = EvChargingSessionSmoothingPreference | false;
+
+export type ChargingContinuityAllowance = (
+  | { kind: 'automatic' }
+  | { kind: 'manual'; maxExtraCostPerBreak: number }
+) & { costDisplay: { unit: string; divisor: number } };
+
 /** Task scheduling policy resolved once for both fresh allocation and frozen serving. */
 export type ScheduledDeferredObjective = CoordinatedDeferredObjective & {
   prefersContinuousCharging: boolean;
+  chargingContinuityAllowance?: ChargingContinuityAllowance;
   departure?: import('./departureTail').DepartureTailInput;
+};
+
+export const withChargingContinuity = <Task extends CoordinatedDeferredObjective>(
+  task: Task,
+  preference: EvChargingSessionSmoothingPreference | false,
+  readCostDisplay: (() => ChargingContinuityAllowance['costDisplay']) | undefined,
+): Task & ScheduledDeferredObjective => {
+  if (preference === false) return { ...task, prefersContinuousCharging: false };
+  const costDisplay = readCostDisplay?.() ?? { unit: '', divisor: 1 };
+  const amount = resolveEvChargingManualAllowance(preference, costDisplay.unit);
+  return {
+    ...task,
+    prefersContinuousCharging: true,
+    chargingContinuityAllowance: amount === undefined
+      ? { kind: 'automatic', costDisplay }
+      : { kind: 'manual', maxExtraCostPerBreak: amount, costDisplay },
+  };
 };
 
 /** One priority walk's ordinary load, before the task currently being evaluated. */

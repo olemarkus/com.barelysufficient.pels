@@ -161,10 +161,10 @@ describe('DeviceControlSettings EV charging continuity', () => {
     const settings = loaded(settingsDouble({
       [EV_CHARGING_SESSION_SMOOTHING]: { first: true, second: false, malformed: 'true' },
     }).port);
-    expect(settings.getPreferContinuousCharging('first')).toBe(true);
-    expect(settings.getPreferContinuousCharging('second')).toBe(false);
-    expect(settings.getPreferContinuousCharging('malformed')).toBe(false);
-    expect(settings.getPreferContinuousCharging('missing')).toBe(false);
+    expect(settings.getChargingContinuityPreference('first')).toBe(true);
+    expect(settings.getChargingContinuityPreference('second')).toBe(false);
+    expect(settings.getChargingContinuityPreference('malformed')).toBe(false);
+    expect(settings.getChargingContinuityPreference('missing')).toBe(false);
   });
 
   it('retains accepted preferences on unavailable reads and clears proven absence', () => {
@@ -172,10 +172,10 @@ describe('DeviceControlSettings EV charging continuity', () => {
     const settings = loaded(port);
     values[EV_CHARGING_SESSION_SMOOTHING] = null;
     settings.reload();
-    expect(settings.getPreferContinuousCharging('charger')).toBe(true);
+    expect(settings.getChargingContinuityPreference('charger')).toBe(true);
     delete values[EV_CHARGING_SESSION_SMOOTHING];
     settings.reload();
-    expect(settings.getPreferContinuousCharging('charger')).toBe(false);
+    expect(settings.getChargingContinuityPreference('charger')).toBe(false);
   });
 });
 

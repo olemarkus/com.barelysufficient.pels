@@ -812,17 +812,13 @@ The EV page's **Charging card** holds the charging rules, when and how much to
 charge (Charge boost, `Charge on solar surplus`). The control model is set in
 Setup only; the readout that once repeated it at the top of the Charging card was
 removed (2026-10-18) because one choice shown in two places read as two settings.
-With 15-minute pricing, the Charging card on a managed charger eligible for
-Smart tasks also offers **Avoid short charging breaks**, off by default. Its
-hint is `Keeps a Smart task charging through a pricier break of up to 15 minutes
-when that adds at most 5% to its cost. Turning it on applies to new Smart tasks.
-Power limits still apply.` The label names the effect the owner sees (fewer
-short stops), not the planner mechanism; it closes one 15-minute break, so
-"longer sessions" promised more than it does. Turning it off applies at once,
-which is why the hint scopes only turning it on. This choice is a charging preference, not permission to
-exceed a house limit. With 15-minute prices, a saved opt-in remains visible on a
-managed charger even while Smart-task eligibility is unavailable. Hourly or
-unavailable pricing hides the toggle and preserves its saved choice.
+The Charging card on a managed charger eligible for Smart tasks offers
+**Avoid charging breaks**, off by default, with hourly and 15-minute prices.
+When enabled it shows **Extra cost allowed per avoided break**. An empty field
+means **Automatic**. The hint explains that each break can make the car heat
+its battery again, the preference applies to new Smart tasks, and power
+limits still apply. A saved opt-in remains visible on a managed charger
+while Smart task eligibility is unavailable.
 When PELS can derive usable power levels from the integration, **Control model**
 offers **Automatic** and **Manual**. Automatic says `PELS determines the power
 levels from your charger’s settings.` and shows **Charging range**; a non-charger
@@ -2049,7 +2045,7 @@ The live smart-task detail page renders two question-titled chart cards. All str
   - `Idle — {kind verb} starts HH:MM` — idle current period with a later run scheduled (`heating` / `cooling`). Capitalized `Idle` like its sibling segments; the embedded kind verb stays lowercase mid-sentence. Never claims the kind verb as active while the hero says it starts later.
   - `Idle` — idle current period, nothing scheduled.
   - `Not scheduled` — idle non-current period.
-- Secondary line: at rest it shows `Drag across the chart to read each period`. Selecting a period shows its revision reason (e.g. `Updated as new prices arrived`) when one exists. A booked period in a run marked by an enabled **Avoid short charging breaks** preference also shows `Part of a run planned to avoid a short charging break`. If the selected period has neither explanation, the scrub hint stays.
+- Secondary line: at rest it shows `Drag across the chart to read each period`. Selecting a period shows its revision reason (e.g. `Updated as new prices arrived`) when one exists. A booked period in a run marked by an enabled **Avoid charging breaks** preference also shows `Part of a run planned to avoid charging breaks`. If the selected period has neither explanation, the scrub hint stays.
 
 **Trajectory stateline** (under the trajectory chart), two variants:
 

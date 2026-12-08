@@ -157,7 +157,8 @@ export const allocateCommittedEnergyToBuckets = (
   let plannedUsefulEnergyKWh = 0;
   let usesDeadlineReserve = false;
   const splitBuckets = splitAtCommitmentBoundaries(buckets, committedIntervals);
-  const bucketsByTime = latest ? sortBucketsForAllocation(splitBuckets, true) : sortBucketsByTime(splitBuckets);
+  const bucketsByTime = latest
+    ? orderLatestCommitmentBuckets(splitBuckets, committedIntervals) : sortBucketsByTime(splitBuckets);
 
   for (const bucket of bucketsByTime) {
     if (remainingKWh <= epsilonKWh) break;
@@ -204,6 +205,32 @@ export const allocateCommittedEnergyToBuckets = (
     unplannedUsefulEnergyKWh: Math.max(0, remainingKWh),
     usesDeadlineReserve,
   };
+};
+
+// A latest plan keeps its ordering between runs, but shrinks a joined
+// run from the end like any other continuous booking.
+const orderLatestCommitmentBuckets = (
+  buckets: NormalizedBucket[],
+  intervals: readonly DeferredObjectiveCommittedInterval[],
+): NormalizedBucket[] => {
+  const latestFirst = sortBucketsForAllocation(buckets, true);
+  const ordered: NormalizedBucket[] = [];
+  let joined: NormalizedBucket[] = [];
+  /* eslint-disable functional/immutable-data -- Local ordering accumulators. */
+  for (const bucket of latestFirst) {
+    const marked = intervals.some((interval) => interval.keepCharging === true
+      && (interval.coversFromMs ?? interval.startsAtMs) <= bucket.startMs && interval.endsAtMs >= bucket.endMs);
+    const previous = joined.at(-1);
+    if (!marked || (previous && (previous.startMs !== bucket.endMs || previous.reserve !== bucket.reserve))) {
+      for (const entry of joined.reverse()) ordered.push(entry);
+      joined = [];
+    }
+    if (marked) joined.push(bucket);
+    else ordered.push(bucket);
+  }
+  ordered.push(...joined.reverse());
+  /* eslint-enable functional/immutable-data */
+  return ordered;
 };
 
 // Phase-2 expansion for the committed-plan path. Three load-bearing
@@ -566,6 +593,7 @@ const buildPlannedBuckets = (
       current: bucket.current,
       usefulEnergyCapacityKWh: resolveBucketStepCapacityKWh(bucket, step),
       plannedUsefulEnergyKWh,
+      availableStepId: step.id,
       plannedAdmissionPowerKw: plannedUsefulEnergyKWh > 0 ? step.admissionPowerKw : 0,
     };
   });

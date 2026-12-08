@@ -361,6 +361,23 @@ const revisionPriceFields = (
     : { computedFromPricesUpTo: priceWatermark, partialPriceSchedule };
 };
 
+const chargingContinuityField = (
+  chargingContinuity: DeferredObjectiveActivePlanRevisionV1['chargingContinuity'],
+): Pick<DeferredObjectiveActivePlanRevisionV1, 'chargingContinuity'> => (
+  chargingContinuity === undefined ? {} : { chargingContinuity }
+);
+
+// A committed replan carries the initial tradeoff for this objective.
+export const carryChargingContinuity = (
+  revision: DeferredObjectiveActivePlanRevisionV1,
+  previous: DeferredObjectiveActivePlanRevisionV1,
+  replaceCommitment: boolean,
+): DeferredObjectiveActivePlanRevisionV1 => (
+  revision.chargingContinuity || replaceCommitment || !previous.chargingContinuity
+    ? revision
+    : { ...revision, chargingContinuity: previous.chargingContinuity }
+);
+
 export const buildRevision = (
   diag: DeferredObjectiveDiagnostic,
   hours: DeferredObjectivePlanInterval[],
@@ -413,6 +430,7 @@ export const buildRevision = (
     reason,
     progressDirection: diag.progressDirection,
     hours,
+    ...chargingContinuityField(horizonPlan.chargingContinuity),
     reservationSegments,
     // Round to milliWh to match `plannedKWh`. Without rounding,
     // floating-point accumulation in the kWh/unit-band integrator (or the

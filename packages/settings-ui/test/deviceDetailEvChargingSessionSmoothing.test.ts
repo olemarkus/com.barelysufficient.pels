@@ -25,6 +25,12 @@ vi.mock('../src/ui/logging.ts', () => ({ logSettingsError: vi.fn() }));
 const DEVICE_ID = 'garage-charger';
 type TestSwitch = HTMLElement & { selected: boolean; disabled: boolean };
 const toggle = (): TestSwitch => document.getElementById('device-detail-charging-session-smoothing-enabled') as TestSwitch;
+const allowance = (): HTMLElement & { value: string } =>
+  document.querySelector('#device-detail-charging-break-allowance-amount')!;
+const allowanceRow = (): HTMLElement => document.querySelector('#device-detail-charging-break-allowance')!;
+const publishPrices = (priceUnit: string, durationMinutes = 60) => {
+  getPrices.mockResolvedValue({ priceTimeline: { state: 'ready', priceUnit, periods: [{ durationMinutes }] } });
+};
 const row = (): HTMLElement => document.getElementById('device-detail-charging-session-smoothing')!;
 const flush = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
@@ -69,13 +75,14 @@ describe('per-charger charging session smoothing opt-in', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.resetAllMocks();
-    getPrices.mockResolvedValue({ priceTimeline: { state: 'ready', periods: [{ durationMinutes: 15 }] } });
+    publishPrices('kr/kWh');
     getSetting.mockResolvedValue(null);
     getSettingFresh.mockResolvedValue({});
     setSetting.mockResolvedValue(undefined);
     document.body.innerHTML = `
       <div id="device-detail-charging-session-smoothing" hidden>
         <md-switch id="device-detail-charging-session-smoothing-enabled"></md-switch>
+        <div id="device-detail-charging-break-allowance" hidden></div>
       </div>
     `;
   });
@@ -106,54 +113,71 @@ describe('per-charger charging session smoothing opt-in', () => {
     expect(row().hidden).toBe(true);
   });
 
-  it.each([
-    { state: 'ready', periods: [{ durationMinutes: 60 }] },
-    { state: 'ready', periods: [] },
-    { state: 'unavailable', reason: 'no_prices' },
-  ])('hides even a saved opt-in without 15-minute pricing: %j', async (priceTimeline) => {
-    const { subject, state, device: shownDevice } = await load();
-    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: true };
-    getPrices.mockResolvedValue({ priceTimeline });
-    await subject.renderEvChargingSessionSmoothing(shownDevice);
-    expect(row().hidden).toBe(true);
-    await change(false);
-    expect(setSetting).not.toHaveBeenCalled();
-    expect(state.evChargingSessionSmoothingSettings[DEVICE_ID]).toBe(true);
+  it('shows hourly chargers and offers Automatic when opted in', async () => {
+    await load();
+    expect(row().hidden).toBe(false);
+    expect(allowanceRow().hidden).toBe(true);
+    await change(true);
+    expect(allowanceRow().hidden).toBe(false);
+    expect(allowance().getAttribute('placeholder')).toBe('Automatic');
+    expect(allowance().getAttribute('suffix-text')).toBe('kr');
   });
 
-  it('hides the control when the price read fails', async () => {
-    const { subject, device: shownDevice } = await load();
+  it('allows opting in even when the price read fails', async () => {
     getPrices.mockRejectedValue(new Error('Price read failed'));
-    await subject.renderEvChargingSessionSmoothing(shownDevice);
-    expect(row().hidden).toBe(true);
+    await load();
+    await change(true);
+    expect(row().hidden).toBe(false);
+    expect(allowance().hasAttribute('disabled')).toBe(true);
+    expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, { [DEVICE_ID]: true });
   });
 
-  it('does not let an older quarter-hour response reveal the control after hourly prices', async () => {
-    const { subject, device: shownDevice } = await load();
+  it('does not display an older currency response after the price source has changed', async () => {
+    const { subject, state, device: shownDevice } = await load();
+    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: { maxExtraCostPerBreak: 2, priceUnit: 'kr' } };
     let finish: (value: unknown) => void = () => {};
     getPrices.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     const older = subject.renderEvChargingSessionSmoothing(shownDevice);
-    getPrices.mockResolvedValueOnce({ priceTimeline: { state: 'ready', periods: [{ durationMinutes: 60 }] } });
+    publishPrices('EUR');
     await subject.renderEvChargingSessionSmoothing(shownDevice);
-    finish({ priceTimeline: { state: 'ready', periods: [{ durationMinutes: 15 }] } });
+    finish({ priceTimeline: { state: 'ready', priceUnit: 'kr/kWh' } });
     await older;
-    expect(row().hidden).toBe(true);
-  });
-
-  it('reevaluates an open charger on price updates while preserving its saved choice', async () => {
-    const { subject, state, device: shownDevice } = await load();
-    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: true };
-    await subject.renderEvChargingSessionSmoothing(shownDevice);
-    getPrices.mockResolvedValue({ priceTimeline: { state: 'ready', periods: [{ durationMinutes: 60 }] } });
-    document.dispatchEvent(new Event('prices-updated'));
-    await flush();
-    expect(row().hidden).toBe(true);
-    getPrices.mockResolvedValue({ priceTimeline: { state: 'ready', periods: [{ durationMinutes: 15 }] } });
-    document.dispatchEvent(new Event('prices-updated'));
-    await flush();
     expect(row().hidden).toBe(false);
     expect(toggle().selected).toBe(true);
+    expect(allowance().getAttribute('suffix-text')).toBe('EUR');
+    expect(allowance().value ?? '').toBe('');
     expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('redraws an open charger in Automatic on a changed currency without writing settings', async () => {
+    const { subject, state, device: shownDevice } = await load();
+    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: { maxExtraCostPerBreak: 2, priceUnit: 'NOK' } };
+    await subject.renderEvChargingSessionSmoothing(shownDevice);
+    expect(allowance().value).toBe('2');
+    publishPrices('EUR/kWh');
+    document.dispatchEvent(new Event('prices-updated'));
+    await flush();
+    expect(allowance().value ?? '').toBe('');
+    expect(allowance().getAttribute('suffix-text')).toBe('EUR');
+    expect(toggle().selected).toBe(true);
+    expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['0,25', { maxExtraCostPerBreak: 0.25, priceUnit: 'kr' }],
+    ['0', { maxExtraCostPerBreak: 0, priceUnit: 'kr' }],
+    ['', true],
+  ])('saves %j from the amount field while preserving sibling charger entries', async (value, expected) => {
+    const { subject, state, device: shownDevice } = await load();
+    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: { maxExtraCostPerBreak: 2, priceUnit: 'NOK' } };
+    await subject.renderEvChargingSessionSmoothing(shownDevice);
+    const sibling = { maxExtraCostPerBreak: 1, priceUnit: 'EUR' };
+    getSettingFresh.mockResolvedValue({ [DEVICE_ID]: true, sibling, disabled: false });
+    allowance().value = value;
+    allowance().dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+
+    expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, { [DEVICE_ID]: expected, sibling, disabled: false });
   });
 
   it.each(['missing', 'unavailable'])('allows a saved opt-in to be disabled when eligibility is %s', async (eligibility) => {
@@ -183,7 +207,7 @@ describe('per-charger charging session smoothing opt-in', () => {
 
     expect(getSettingFresh).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING);
     expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {
-      'hidden-charger': true, 'other-charger': true, [DEVICE_ID]: true,
+      'hidden-charger': true, 'other-charger': true, 'disabled-charger': false, [DEVICE_ID]: true,
     });
     expect(state.evChargingSessionSmoothingSettings).toEqual({
       'hidden-charger': true, 'other-charger': true, [DEVICE_ID]: true,

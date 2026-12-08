@@ -137,6 +137,13 @@ export type DeferredObjectiveActivePlanReservationSegmentV1 = {
   sourceBucketId?: string;
 };
 
+/** Original scheduling tradeoff, in the amount unit recorded when the runs were joined. */
+export type DeferredObjectiveChargingContinuity = {
+  breaksAvoided: number;
+  extraCost: number;
+  priceUnit: string;
+};
+
 export type DeferredObjectiveActivePlanRevisionV1 = {
   revision: number;
   revisedAtMs: number;
@@ -147,6 +154,7 @@ export type DeferredObjectiveActivePlanRevisionV1 = {
   progressDirection?: 'increasing' | 'decreasing' | 'unknown';
   hours: DeferredObjectivePlanInterval[];
   partialPriceSchedule?: DeferredObjectivePartialPriceSchedule;
+  chargingContinuity?: DeferredObjectiveChargingContinuity;
   reservationSegments?: DeferredObjectiveActivePlanReservationSegmentV1[];
   // Total energy the planner thinks is required to meet the deadline. Lets the
   // UI render a meaningful timeline even when allocated hours sum to zero

@@ -4,6 +4,7 @@ import type {
   ResolvedDeferredObjectiveActivePlansV2,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { toResolvedActivePlan } from '../../../packages/shared-domain/src/deferredActivePlanResolvedView';
+import type { ChargingContinuityPreference } from './priorityAllocation';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 
 // The active plans as the UI receives them: each plan resolved to the
@@ -25,7 +26,7 @@ export const assembleActivePlansUiView = (
   snapshot: DeferredObjectiveActivePlansV2,
   historyRecorder: DeferredObjectivePlanHistoryRecorder | undefined,
   readDeliveredEnergy: DeliveredEnergyReader,
-  prefersContinuousCharging: (deviceId: string) => boolean,
+  readContinuityPreference: (deviceId: string) => ChargingContinuityPreference,
 ): ResolvedDeferredObjectiveActivePlansV2 => {
   const plansByDeviceId = Object.fromEntries(
     Object.entries(snapshot.plansByDeviceId).filter(([, plan]) => !plan?.preparation).map(([deviceId, plan]) => {
@@ -37,9 +38,14 @@ export const assembleActivePlansUiView = (
       const trajectory = historyRecorder?.getInProgressTrajectory(deviceId) ?? null;
       // Only the live revision reflects the current preference; historical and
       // persisted commitments remain intact.
-      const latest = plan.latest && plan.latest.hours.some((hour) => hour.keepCharging)
-        && !prefersContinuousCharging(deviceId)
-        ? { ...plan.latest, hours: plan.latest.hours.map(({ keepCharging: _marker, ...hour }) => hour) }
+      const latest = plan.latest
+        && (plan.latest.chargingContinuity || plan.latest.hours.some((hour) => hour.keepCharging))
+        && readContinuityPreference(deviceId) === false
+        ? {
+          ...plan.latest,
+          chargingContinuity: undefined,
+          hours: plan.latest.hours.map(({ keepCharging: _marker, ...hour }) => hour),
+        }
         : plan.latest;
       return [deviceId, toResolvedActivePlan({ ...plan, latest }, readDeliveredEnergy, trajectory)] as const;
     }),

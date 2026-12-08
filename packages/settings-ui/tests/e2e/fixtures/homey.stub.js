@@ -1248,6 +1248,13 @@
     return payload ? { kind: 'budget', payload } : { kind: 'unavailable' };
   };
 
+  const usesChargingContinuity = (deviceId) => {
+    const entry = settings.ev_charging_session_smoothing?.[deviceId];
+    return entry === true || (Number.isFinite(entry?.maxExtraCostPerBreak)
+      && entry.maxExtraCostPerBreak >= 0
+      && (entry.priceUnit === undefined || (typeof entry.priceUnit === 'string' && entry.priceUnit.trim() !== '')));
+  };
+
   // Mirror the real API producer (`app.ts getDeferredObjectiveActivePlansUiPayload`
   // → `setup/deferredObjectiveActivePlansUiAssembler` → `toResolvedActivePlans`):
   // the settings UI receives active plans with the kind-split (°C/%) target,
@@ -1259,7 +1266,7 @@
   // so far (0 for a run the tracker has not opened), every other task the device.
   const toResolvedActivePlan = (plan) => ({
     ...plan,
-    latest: plan.latest && settings.ev_charging_session_smoothing?.[plan.deviceId] !== true
+    latest: plan.latest && !usesChargingContinuity(plan.deviceId)
       ? { ...plan.latest, hours: plan.latest.hours.map((hour) => {
         const copy = { ...hour };
         delete copy.keepCharging;
@@ -1298,7 +1305,8 @@
   };
 
   const resolveActivePlansPayload = () => {
-    const scenarioPlans = runtimeOverrides.scenarioPatch?.deferredObjectiveActivePlans;
+    const scenarioPlans = runtimeOverrides.scenarioPatch?.deferredObjectiveActivePlans
+      ?? initialOverrides.deferredObjectiveActivePlans;
     if (scenarioPlans !== undefined) return resolveActivePlans(scenarioPlans);
     return resolveActivePlans(buildSampleActivePlans());
   };

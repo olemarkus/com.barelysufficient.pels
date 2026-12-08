@@ -268,17 +268,18 @@ execution when that unit changes until the allowance is reviewed and saved again
 
 `ev_charging_session_smoothing` belongs to
 `packages/shared-domain/src/settings/evChargingSessionSmoothing.ts`. It is a
-per-charger true-only opt-in map; absent entries resolve false. Runtime normalization
-retains healthy true entries independently and ignores malformed siblings.
+per-charger opt-in map. Each entry is `true` for Automatic or
+`{ maxExtraCostPerBreak, priceUnit }` for a finite nonnegative manual allowance.
+An absent or malformed entry resolves off. An amount with no compatible money
+unit resolves to Automatic. Runtime normalization accepts valid entries
+independently and ignores malformed siblings.
 `DeviceControlSettings` keeps the last accepted map through unavailable reads and
-forwards the resolved preference to the objective evaluation source. Changing the
-setting reloads that owner; it does not force a plan rebuild or change a committed
-plan's policy. New plans capture the preference; execution still respects house limits.
-The charger page offers the switch only for managed, server-resolved Smart-task
-candidates. Saves require a fresh, complete boolean map and preserve sibling entries;
-a null WebView read requires an uncached bootstrap owner read. The owner proves
-never-written keys with `getKeys()` and refuses an unavailable read. Browser saves
-are read-modify-write operations, not atomic across clients.
+forwards the preference to objective evaluation. New plans use the allowance.
+The charger page offers the switch for managed Smart-task candidates at either
+price resolution. Saves require a fresh, complete map and preserve sibling
+entries. A null WebView read requires an uncached bootstrap owner read. The
+owner proves never-written keys with `getKeys()` and refuses an unavailable read.
+Browser saves are read-modify-write operations.
 
 `ev_smart_task_settings` belongs to DeviceControlSettings. The map holds a usable car battery capacity by charger or car ID and an opt-in
 home battery discharge pause by charger ID.

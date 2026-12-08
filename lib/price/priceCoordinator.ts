@@ -586,6 +586,8 @@ export class PriceCoordinator {
     this.priceService.setBudgetPriceInputs(inputs);
   }
 
+  getPlanPriceCostDisplay() { return this.priceService.getPlanPriceCostDisplay(); }
+
   getPriceUnitLabel(): string {
     return this.priceService.getPriceUnitLabel();
   }

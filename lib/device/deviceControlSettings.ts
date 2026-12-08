@@ -300,8 +300,8 @@ export class DeviceControlSettings {
   }
   getEvBoostConfig(deviceId: string): EvBoostConfig | undefined { return this.maps.evBoost[deviceId]; }
   getEvSmartTaskSettings(deviceId: string): EvSmartTaskSettings | undefined { return this.maps.evSmartTasks[deviceId]; }
-  getPreferContinuousCharging(deviceId: string): boolean {
-    return this.maps.evChargingSessionSmoothing[deviceId] === true;
+  getChargingContinuityPreference(deviceId: string): EvChargingSessionSmoothingSettings[string] | false {
+    return this.maps.evChargingSessionSmoothing[deviceId] ?? false;
   }
   /** The charger's target battery level; `undefined` is "no target", an answer rather than a gap. */
   getEvChargeTargetConfig(deviceId: string): EvChargeTargetConfig | undefined {

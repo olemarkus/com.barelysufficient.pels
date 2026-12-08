@@ -48,6 +48,11 @@ export const buildMeteredPricePeriods = (
   };
 });
 
+export const resolvePriceCostDisplay = (priceScheme: PriceScheme, priceUnit: string) => {
+  const { costUnit, costDivisor } = resolvePlanPriceCostDisplay({ priceScheme, priceUnit });
+  return { unit: costUnit, divisor: costDivisor };
+};
+
 /** Keep metered currency resolution with the period projection that carries it. */
 export const buildMeteredPricePeriodsForScheme = (
   periods: ReadonlyArray<Readonly<CombinedPricePeriod>>,
@@ -55,8 +60,7 @@ export const buildMeteredPricePeriodsForScheme = (
   priceScheme: PriceScheme,
   priceUnit: string,
 ): MeteredPricePeriod[] => {
-  const { costUnit, costDivisor } = resolvePlanPriceCostDisplay({ priceScheme, priceUnit });
-  return buildMeteredPricePeriods(periods, band, { unit: costUnit, divisor: costDivisor });
+  return buildMeteredPricePeriods(periods, band, resolvePriceCostDisplay(priceScheme, priceUnit));
 };
 
 // A delivery tick books the stretch since the previous tick, so it can price
