@@ -1,9 +1,39 @@
+import type { PriceSchemeSetting } from '../../../../contracts/src/settingsUi/prices.ts';
 import { SWEDEN_PRICE_AREAS } from '../../../../shared-domain/src/settings/swedenPrice.ts';
 import type { SwedenPriceSectionProps } from '../swedenPriceSettings.ts';
-import { swedenPriceStatusText } from '../priceSetupStatus.ts';
-import { MdDecimalField, MdFilledSelect, MdOutlinedButton, MdSelectOption, MdTextButton } from './materialWebJSX.tsx';
+import { swedenPriceStatusText, type PriceSourceAssumption } from '../priceSetupStatus.ts';
+import { MdDecimalField, MdFilledButton, MdFilledSelect, MdOutlinedButton, MdSelectOption, MdTextButton } from './materialWebJSX.tsx';
+
+export const offersSwedishSource = (assumption: PriceSourceAssumption): boolean => (
+  assumption.kind === 'assumed' && assumption.reason === 'in_sweden'
+);
+
+type SourceOfferProps = {
+  powerhourAssumed: boolean;
+  onSchemeChange: (scheme: PriceSchemeSetting) => void;
+  onKeepSource: () => void;
+};
+
+export const SwedishPriceSourceOffer = ({ powerhourAssumed, onSchemeChange, onKeepSource }: SourceOfferProps) => (
+  <>
+    <p class="pels-card-supporting">Choose your grid tariff to include its charges and find its peak hours.</p>
+    <div class="form__actions">
+      <MdFilledButton type="button" onClick={() => onSchemeChange('sweden')}>
+        Use Swedish spot price and your grid tariff
+      </MdFilledButton>
+      <MdOutlinedButton type="button" onClick={() => onSchemeChange('homey')}>Use Homey Energy</MdOutlinedButton>
+      {powerhourAssumed && <MdOutlinedButton type="button" onClick={onKeepSource}>Keep Power by the Hour</MdOutlinedButton>}
+    </div>
+  </>
+);
 
 const UNCHOSEN = '__sweden_unchosen__';
+const AREA_NAMES = {
+  SE1: 'SE1 · Luleå / North Sweden',
+  SE2: 'SE2 · Sundsvall',
+  SE3: 'SE3 · Stockholm / Göteborg',
+  SE4: 'SE4 · Malmö / South Sweden',
+};
 const readValue = (event: Event): string => (event.currentTarget as HTMLElement & { value: string }).value;
 
 type OptionProps = { value: string; label: string; disabled?: boolean };
@@ -25,7 +55,7 @@ const AreaField = ({ setup, areaOffer, busy, onArea }: SwedenPriceSectionProps) 
     <MdFilledSelect id="sweden-price-area" aria-label="Price area" disabled={busy}
       value={setup?.priceArea ?? UNCHOSEN} onChange={(event) => onArea(readValue(event))}>
       <Option value={UNCHOSEN} label="Choose a price area" disabled />
-      {SWEDEN_PRICE_AREAS.map((area) => <Option key={area} value={area} label={area} />)}
+      {SWEDEN_PRICE_AREAS.map((area) => <Option key={area} value={area} label={AREA_NAMES[area]} />)}
     </MdFilledSelect>
     {!setup?.priceArea && areaOffer?.kind === 'from_homey_energy' && (
       <div class="form__actions">
@@ -43,7 +73,9 @@ const AreaField = ({ setup, areaOffer, busy, onArea }: SwedenPriceSectionProps) 
   </div>
 );
 
-const CompanyField = ({ setup, directory, busy, onCompany, onRetryDirectory }: SwedenPriceSectionProps) => {
+type SectionProps = SwedenPriceSectionProps & { onUseHomeyEnergy: () => void };
+
+const CompanyField = ({ setup, directory, busy, onCompany, onRetryDirectory, onUseHomeyEnergy }: SectionProps) => {
   const selected = setup?.tariff?.companyOrgNo;
   const choices = directory.value?.companies ?? [];
   const hint = catalogueHint(directory.state, choices.length, 'grid companies');
@@ -61,6 +93,17 @@ const CompanyField = ({ setup, directory, busy, onCompany, onRetryDirectory }: S
     {directory.state === 'unavailable' && (
       <div class="form__actions">
         <MdTextButton type="button" disabled={busy} onClick={onRetryDirectory}>Retry grid companies</MdTextButton>
+      </div>
+    )}
+    {directory.state === 'ready' && (
+      <small class="field__hint">
+        Grid company not listed? Its tariff is unavailable in the catalogue.
+        Use Homey Energy for prices and set your Peak demand target in Limits &amp; safety.
+      </small>
+    )}
+    {(directory.state === 'ready' || directory.state === 'unavailable') && (
+      <div class="form__actions">
+        <MdOutlinedButton type="button" disabled={busy} onClick={onUseHomeyEnergy}>Use Homey Energy</MdOutlinedButton>
       </div>
     )}
   </div>;
@@ -98,7 +141,7 @@ const TariffField = ({ setup, company, busy, onTariff, onRetryCompany }: SwedenP
   </div>;
 };
 
-export const SwedenPriceSection = (props: SwedenPriceSectionProps) => {
+export const SwedenPriceSection = (props: SectionProps) => {
   const { setup, busy, onSurcharge } = props;
   if (!setup) return <p class="pels-card-supporting" role="status">Loading Swedish price settings…</p>;
   const status = swedenPriceStatusText(setup);

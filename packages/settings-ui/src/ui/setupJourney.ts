@@ -1,5 +1,6 @@
 import {
-  CAPACITY_TARIFF_DRAFT_CHANGED, hasBlockingTariffDraft, prepareTariffDraftForContinue,
+  CAPACITY_TARIFF_DRAFT_CHANGED, CAPACITY_TARIFF_STATUS_CHANGED, hasBlockingTariffDraft, openPeakHoursTargetDraft,
+  prepareTariffDraftForContinue,
 } from './capacityTariffControls.ts';
 import type { SettingsUiPhaseLoad } from '../../../contracts/src/settingsUi/power.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
@@ -26,7 +27,7 @@ import { selectHomeScope, subscribeToHomeScope, getHomeScope } from './homeScope
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import {
   readSetupReview, readSetupMarket, onSetupPathChange, notifySetupPathChange, readSetupLimitsInForce,
-  isSetupDeviceLimitable, readUnchosenSetupHardCap,
+  isSetupDeviceLimitable,
 } from './setupPathFacts.ts';
 import { resolveSetupPriorityFraming, setupPriorityDetail, setupPriorityTitle } from './setupPriorityStep.ts';
 import { isMainFuseMarket, nextSetupStep, type SetupStep, type SetupPath } from './setupPathModel.ts';
@@ -36,7 +37,6 @@ import {
 } from './setupJourneyState.ts';
 import {
   REVIEW_DEVICE_NO_JOB, SetupJourneyHeader, SetupReview, type SetupReviewDevice, type SetupJourneyHeaderProps,
-  type SetupHardCapChoice,
 } from './views/SetupJourney.tsx';
 import { renderDevices } from './devices.ts';
 import { refreshDevicesForUi } from './uiRefreshTasks.ts';
@@ -44,10 +44,10 @@ import { setEditingMode } from './modes.ts';
 import { chargingPriorityGroup, orderModePriorityDevices, rankDisplayedModePriorities } from './modePriorityDisplay.ts';
 import {
   loadCapacitySettings, loadStaleDataStatus, saveSimulationModeSettings, saveCapacityPeriodSettings,
-  autoSaveSettingsLimits, saveCapacityOffSettings,
+  saveCapacityEnabledSettings,
 } from './capacity.ts';
 import { flushDebouncedSettingSaves } from './utils.ts';
-import { formatHardCapKw } from './monthPeakHoldCopy.ts';
+import { offersPeakHoursSetup, resolveHardCapHeaderChoice } from './setupLimitsActions.ts';
 import { resolveSolarSetupAction, retrySetupDeviceReads } from './setupDevices.ts';
 import { getPowerReadModel } from './power.ts';
 import { formatMeterReading, formatOptionalMainFuseDetail } from './setupPowerCopy.ts';
@@ -360,36 +360,12 @@ const canContinueSetup = (step: SetupJourneyStep, fact: SetupStep | undefined): 
   (step === 'goals' && !fact) || step === 'priorities' || fact?.status === 'done' || fact?.status === 'unchecked'
 );
 
-const canKeepHardCap = (limitKw: number): boolean => {
-  const value = settingsCapacityLimitInput?.value.trim();
-  return Boolean(value) && Number(value) === limitKw;
-};
-
-const focusHardCap = (): void => {
-  settingsCapacityLimitInput?.scrollIntoView({ block: 'center' });
-  settingsCapacityLimitInput?.focus({ preventScroll: true });
-};
-
-const resolveHardCapHeaderChoice = (
-  step: SetupJourneyStep, fact: SetupStep | undefined, market: ReturnType<typeof readSetupMarket>,
-): SetupHardCapChoice | null => {
-  if (step !== 'hardCap' || (fact?.status !== 'next' && fact?.status !== 'later') || isMainFuseMarket(market)) {
-    return null;
-  }
-  const hardCap = readUnchosenSetupHardCap();
-  if (hardCap === null) return null;
-  const { runningLimitKw, periodMinutes } = hardCap;
-  const label = formatHardCapKw(runningLimitKw);
-  const period = periodMinutes === 15 ? '15-minute' : 'hourly';
-  return {
-    label,
-    detail: `PELS uses ${label} as the peak demand target for your ${period} average grid import.`,
-    canKeep: canKeepHardCap(runningLimitKw),
-    onKeep: () => {
-      if (canKeepHardCap(runningLimitKw)) void autoSaveSettingsLimits();
-    },
-    onChange: focusHardCap,
-  };
+const startPeakHoursSetup = (): void => {
+  void runAction(async () => {
+    if (currentStep() !== 'hardCap' || !offersPeakHoursSetup(readSetupReview())) return;
+    await saveCapacityEnabledSettings(true);
+    openPeakHoursTargetDraft();
+  });
 };
 
 const readReviewBatterySetupAction = (step: SetupJourneyStep): (() => void) | undefined => {
@@ -399,10 +375,15 @@ const readReviewBatterySetupAction = (step: SetupJourneyStep): (() => void) | un
   return undefined;
 };
 
+const readPeakHoursSetupAction = (step: SetupJourneyStep, path: SetupPath | null): (() => void) | null => (
+  step === 'hardCap' && offersPeakHoursSetup(path) ? startPeakHoursSetup : null
+);
+
 const headerProps = (step: SetupJourneyStep, path: SetupPath | null): SetupJourneyHeaderProps => {
   const fact = path?.steps.find((candidate) => candidate.id === step);
   const market = readSetupMarket();
   const hardCapChoice = resolveHardCapHeaderChoice(step, fact, market);
+  const peakHoursSetupAction = readPeakHoursSetupAction(step, path);
   return {
     onReviewBatterySetup: readReviewBatterySetupAction(step),
     title: headerTitle(step),
@@ -414,7 +395,7 @@ const headerProps = (step: SetupJourneyStep, path: SetupPath | null): SetupJourn
     error,
     meterHelp: step === 'goals' && solarPending() && usesFlowMeter(),
     fluviusHelp: step === 'power' && fact?.status !== 'done' && market.state === 'resolved' && market.country === 'BE',
-    continueLabel: continueLabel(path),
+    continueLabel: peakHoursSetupAction ? 'Continue' : continueLabel(path),
     journeyActions: step !== 'goals' || !setupFinished(path),
     onContinue: continueSetup,
     onCheckMeter: () => showTab('limits', 'power'),
@@ -423,7 +404,8 @@ const headerProps = (step: SetupJourneyStep, path: SetupPath | null): SetupJourn
     simulationExitStep: simulationExitStep(path),
     onOpenSimulation: () => showTab('simulation'),
     capacityOffAction: offersCapacityOff(step, fact),
-    onCapacityOff: () => { void runAction(saveCapacityOffSettings); },
+    onCapacityOff: () => { void runAction(() => saveCapacityEnabledSettings(false)); },
+    onEnablePeakHours: peakHoursSetupAction,
     hardCapChoice,
   };
 };
@@ -532,6 +514,9 @@ export const initSetupJourney = (): void => {
   // offers and whether its controls are busy, not only its header.
   document.addEventListener('pels:setup-save', repaintJourney);
   document.addEventListener(CAPACITY_TARIFF_DRAFT_CHANGED, repaintJourney);
+  document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, () => {
+    if (currentStep() === 'hardCap') paintJourney();
+  });
   document.addEventListener('pels:recommendations-updated', paintJourney);
   document.addEventListener('modes-loaded', () => { notifySetupPathChange(); paintJourney(); });
   document.addEventListener('devices-updated', () => {

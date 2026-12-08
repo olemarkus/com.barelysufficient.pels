@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  writeCapacityOffSetting, writeCapacityPeriodSetting, writeLimitsSettings, type CurrentCapacitySettings,
+  writeCapacityEnabledSetting, writeCapacityPeriodSetting, writeLimitsSettings, type CurrentCapacitySettings,
 } from '../src/ui/capacitySettingsPersistence.ts';
 import type { CapacityScalarSettings } from '../../contracts/src/capacitySettings.ts';
 import { setSetting } from '../src/ui/homey.ts';
@@ -30,24 +30,29 @@ describe('explicit capacity-period selection', () => {
   });
 });
 
-describe('explicit Capacity limit off', () => {
+describe('explicit Peak demand target switch', () => {
   const running: CapacityScalarSettings = {
     capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
   };
 
   it('writes only the switch, so the built-in hard cap stays unchosen', async () => {
-    await writeCapacityOffSetting(running);
+    await writeCapacityEnabledSetting(running, false);
     expect(vi.mocked(setSetting).mock.calls).toEqual([['capacity_enabled', false]]);
   });
 
+  it('turns the switch on without choosing a target', async () => {
+    await writeCapacityEnabledSetting({ ...running, capacityEnabled: false }, true);
+    expect(vi.mocked(setSetting).mock.calls).toEqual([['capacity_enabled', true]]);
+  });
+
   it('writes nothing when Capacity limit is already off', async () => {
-    await writeCapacityOffSetting({ ...running, capacityEnabled: false });
+    await writeCapacityEnabledSetting({ ...running, capacityEnabled: false }, false);
     expect(setSetting).not.toHaveBeenCalled();
   });
 
   it('reports a failed write instead of treating the limit as off', async () => {
     vi.mocked(setSetting).mockRejectedValueOnce(new Error('offline'));
-    await expect(writeCapacityOffSetting(running)).rejects.toThrow('offline');
+    await expect(writeCapacityEnabledSetting(running, false)).rejects.toThrow('offline');
   });
 });
 

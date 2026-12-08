@@ -98,13 +98,13 @@ In metered homes, this page sets your peak demand target, grid import limit, mai
 
 For a Main home with a metered connection and a supported Swedish tariff:
 
-1. In **Electricity prices**, choose **Sweden (spot + grid tariff)** and your **Grid company** and **Tariff** from the public Eltariff catalogue.
-2. In **Limits & safety**, turn on **Peak demand target**, then **Lower target in peak hours** if your tariff has peak hours.
-3. Set your ordinary **Target** (for example, 9 kW) and **Peak hours target** (for example, 3 kW). Save the selection. Keep the **Safety margin** below both targets.
+1. In **Electricity prices**, choose **Sweden (spot + grid tariff)**, your **Price area**, **Grid company** and **Tariff**.
+2. When the tariff has peak hours, setup shows its published windows in **Limits & safety**. Choose **Turn on Peak demand target** to start setting both targets. In Settings, use **Peak demand target** and **Lower target in peak hours**.
+3. Set **Outside peak hours target** (for example, 9 kW) and **Peak hours target** (for example, 3 kW). Save the selection. Keep the **Safety margin** below both targets.
 
-This gives you 3 kW during peak hours and 9 kW at other times. During peak hours PELS uses the lower of your two targets. PELS shows the calculated peak hours, current effective target and the next change. A selected tariff uses hourly averages. Grid import limit and Main fuse apply independently.
+This gives you 3 kW during peak hours and 9 kW at other times. The outside peak hours target also caps the target during peak hours. Once saved, PELS also shows the current effective target and the next change. The peak-hours policy uses hourly averages. Grid import limit and Main fuse apply independently. Changing the tariff or confirming a switch to another price source turns off the lower target. The ordinary target then applies throughout the day.
 
-PELS adds up the prices of all peak demand charges that apply in each hour, including all-day charges. Peak hours are the hours with a higher total price than the cheapest hour of the same local day. If the total price is the same throughout the day, the ordinary target applies all day. PELS follows the published calendar in Swedish local time, including the change to summer time. It downloads calendar versions automatically and keeps the last validated versions if a refresh fails. The calendar coverage readout shows how far ahead the data is known. If coverage is missing, including beyond the last published version, PELS applies the lower target and automatically uses newly published valid versions when available. If the saved calendar cannot be used, Limits & safety and Recommendations show the current fallback target and how to review the tariff. If the company or tariff list cannot be loaded during setup, retry the list in Electricity prices.
+PELS adds up the prices of all peak demand charges that apply in each hour, including all-day charges. Peak hours are the hours with a higher total price than the cheapest hour of the same local day. If the total price is the same throughout the day, the ordinary target applies all day. PELS follows the published calendar in Swedish local time, including the change to summer time. It downloads calendar versions automatically and keeps the last validated versions if a refresh fails. The calendar coverage readout shows how far ahead the data is known. If coverage is missing, including beyond the last published version, PELS applies the lower target and automatically uses newly published valid versions when available. If the saved calendar cannot be used, Limits & safety and Recommendations show the current fallback target and how to review the tariff. If the catalogue cannot be reached during setup, you can retry in Electricity prices or choose **Continue with ordinary target**.
 
 Smart tasks plan around the changes in available power and account for learned background usage even when **Daily budget** is off. Enabling the lower target does not enable Daily budget or create Smart tasks for your ordinary devices. The **Set capacity limit** Flow card changes only the ordinary Target.
 
@@ -419,7 +419,7 @@ Price support is optional, but it makes the app more useful for thermal loads, d
 
 | Setting | What it does |
 | --- | --- |
-| **Price source** | Choose **Sweden (spot + grid tariff)**, **Norway (spot + grid tariff)**, **Homey Energy (dynamic prices)**, **Power by the Hour (app)**, or **Flow (prices from a Flow card)**. Until you choose, PELS uses **Norway (spot + grid tariff)** on a Homey in Norway and **Homey Energy** elsewhere, going by the country Homey reports for its location. The page then says **Not chosen yet** with a button to keep that source. Outside Norway, PELS uses **Power by the Hour** instead when that app can price your home (its only price device, or the one you picked) and no device follows prices yet. Once devices follow prices, PELS never moves them to another source by itself, and the page offers **Use Power by the Hour** next to **Keep Homey Energy**. If Homey Energy has no prices for your Homey, the page offers dynamic prices under **Energy > Electricity** where Homey covers your country, Power by the Hour for European market prices and configured markups, or **Use Flow prices** for prices you supply for your contract. Check that a source can represent your tariff. Setup keeps **Prices** open until the selected source has usable prices; Flow needs a price day for today or tomorrow. **Choose what PELS does** returns to device choices, where you can turn off price-based features and use power limits or solar control without prices. |
+| **Price source** | Choose **Sweden (spot + grid tariff)**, **Norway (spot + grid tariff)**, **Homey Energy (dynamic prices)**, **Power by the Hour (app)**, or **Flow (prices from a Flow card)**. Until you choose, PELS uses **Norway (spot + grid tariff)** on a Homey in Norway and **Homey Energy** elsewhere, going by the country Homey reports for its location. In Sweden, setup offers **Use Swedish spot price and your grid tariff** and **Use Homey Energy**. Elsewhere, the page says **Not chosen yet** and offers to keep the assumed source. Outside Norway, PELS uses **Power by the Hour** instead when that app can price your home (its only price device, or the one you picked) and no device follows prices yet. Once devices follow prices, PELS never moves them to another source by itself, and the page offers **Use Power by the Hour** next to **Keep Homey Energy**. If Homey Energy has no prices for your Homey, the page offers dynamic prices under **Energy > Electricity** where Homey covers your country, Power by the Hour for European market prices and configured markups, or **Use Flow prices** for prices you supply for your contract. Check that a source can represent your tariff. Setup keeps **Prices** open until the selected source has usable prices; Flow needs a price day for today or tomorrow. **Choose what PELS does** returns to device choices, where you can turn off price-based features and use power limits or solar control without prices. |
 
 **Power by the Hour** reads prices straight from that app, with no Flow to build. Install
 [Power by the Hour](https://homey.app/a/com.gruijter.powerhour/) (version 8.10.0 or newer), add a price device
@@ -431,13 +431,18 @@ the cheaper rate as **Import fixed markup per kWh** and what the dearer hours ad
 markup** (`7:0.08;20:0` adds 0.08 from 07:00 to 20:00). **Import Extra Weekend markup** replaces it only when not
 zero, and the app knows no public holidays: change the markup from a Flow on those days.
 
-With **Sweden (spot + grid tariff)**, choose the grid company, tariff name and
-price area (SE1–SE4). PELS suggests the area from Homey Energy when available.
+With **Sweden (spot + grid tariff)**, choose the **Price area** (SE1–SE4),
+**Grid company** and **Tariff**. PELS suggests the area from Homey Energy when available.
+The tariff picker lists household tariffs first when the catalogue identifies them.
+If your company is missing, choose **Use Homey Energy** for prices and set your
+**Peak demand target** in **Limits & safety**.
+
 PELS reads spot prices in SEK/kWh from [Elpriset just nu](https://www.elprisetjustnu.se/elpris-api)
 and the selected tariff's per-kWh grid charges and energy tax from the public
-[Eltariff catalogue](https://eltariff.se/). The total includes VAT and your supplier
-markup in SEK/kWh including VAT. PELS applies the tariff's published validity
-periods, windows and calendar patterns. It reuses valid cached data when a fetch
+[Eltariff catalogue](https://eltariff.se/). For percentage-based charges, PELS applies
+the published multiplier to the spot price for each period. The total uses
+VAT-inclusive prices and adds your **Supplier markup** (SEK/kWh including VAT).
+PELS applies the tariff's published validity periods, windows and calendar patterns. It reuses valid cached data when a fetch
 fails. If coverage runs out, the price is unavailable for the uncovered periods
 and Recommendations directs you to Electricity prices. Tariffs with peak hours
 also enable the optional lower target in Limits & safety.

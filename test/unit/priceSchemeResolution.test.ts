@@ -40,6 +40,8 @@ const fakeStore = (cachedResolution: unknown = null) => {
     cachedResolution,
     writesFail: false,
     readPriceSchemeResolution: () => store.cachedResolution,
+    readHomeyPricesCurrency: () => null,
+    readPowerhourCurrency: () => null,
     writePriceSchemeResolution: (resolution: unknown) => {
       if (store.writesFail) throw new Error('cache write failed');
       store.cachedResolution = resolution;

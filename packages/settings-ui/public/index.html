@@ -757,6 +757,10 @@
             <small class="field__hint">Use this if your grid tariff charges for measured peaks.</small>
           </span>
         </label>
+        <div class="field" id="settings-capacity-tariff-window" hidden>
+          <span class="field__label pels-text-settings-label">Tariff peak hours</span>
+          <small class="field__hint" id="settings-capacity-tariff-peak-hours"></small>
+        </div>
         <div id="settings-capacity-fields" class="form-grid">
         <label class="field">
           <span class="field__label pels-text-settings-label" id="settings-capacity-limit-label">Target</span>
@@ -787,7 +791,7 @@
           <label class="field" id="settings-capacity-tariff-target-row" hidden>
             <span class="field__label pels-text-settings-label">Peak hours target</span>
             <md-filled-text-field id="settings-capacity-tariff-target" type="text" inputmode="decimal" autocomplete="off" suffix-text="kW" aria-label="Peak hours target"></md-filled-text-field>
-            <small class="field__hint">Applies during your tariff’s peak hours. PELS uses the lower of the two targets.</small>
+            <small class="field__hint">This target applies during your tariff’s peak hours, up to your outside peak hours target. The outside peak hours target applies at other times.</small>
           </label>
           <div class="field" id="settings-capacity-tariff-save-row" hidden>
             <small class="field__hint">Save to apply your changes. The current target stays in use until then.</small>
@@ -799,7 +803,6 @@
             <span class="settings-result__label" id="settings-capacity-tariff-status-label">Current effective target</span>
             <strong class="settings-result__value" id="settings-capacity-tariff-current"></strong>
             <span class="settings-result__note" id="settings-capacity-tariff-next"></span>
-            <span class="settings-result__note" id="settings-capacity-tariff-peak-hours" hidden></span>
             <span class="settings-result__note" id="settings-capacity-tariff-coverage"></span>
             <span class="field__hint field__hint--alert" id="settings-capacity-tariff-listing" role="status" hidden></span>
           </div>

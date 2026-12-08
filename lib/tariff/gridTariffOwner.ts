@@ -14,7 +14,7 @@ import {
   type GridTariffMarks, type GridTariffVersion,
 } from './gridTariffCalendar';
 import {
-  parseGridTariffDirectory, GRID_TARIFF_DIRECTORY_URL,
+  fetchGridCompanyTariffs, parseGridTariffDirectory, GRID_TARIFF_DIRECTORY_URL,
   type GridCompany, type GridTariffDirectory, type GridTariffFetchJson,
 } from './gridTariffDirectory';
 import { readEnergyRate, type GridTariffEnergyRate } from './gridTariffEnergyRates';
@@ -125,7 +125,6 @@ export class GridTariffOwner {
   private selectedCache?: SelectedCache;
   private persistedMark?: string;
   private persistedFetchedAtMs?: number;
-  private cacheCleared = false;
   private restored = false;
   private restoreAttempted = false;
   private generation = 0;
@@ -149,6 +148,12 @@ export class GridTariffOwner {
         this.retrySelection();
         return;
       }
+      if (scheme !== 'sweden') {
+        this.timers?.clear(SELECTION_RETRY_KEY);
+        this.clearSelection(keys.keys);
+        if (keys.keys.includes(SWEDEN_TARIFF)) this.settings.unset(SWEDEN_TARIFF);
+        return;
+      }
       const raw = keys.keys.includes(SWEDEN_TARIFF) ? this.settings.get(SWEDEN_TARIFF) : undefined;
       const selected = readSwedenTariffSelection(raw);
       if (keys.keys.includes(SWEDEN_TARIFF) && !selected) {
@@ -157,11 +162,11 @@ export class GridTariffOwner {
       }
       this.timers?.clear(SELECTION_RETRY_KEY);
       if (!selected?.tariffName) {
-        this.clearSelection();
+        this.clearSelection(keys.keys);
         return;
       }
       const identity = { companyOrgNo: selected.companyOrgNo, tariffName: selected.tariffName };
-      this.updateSelection(scheme === 'sweden' ? identity : undefined);
+      this.updateSelection(identity);
     } catch (error) {
       logger.warn({ event: 'grid_tariff_selection_read_failed', err: normalizeError(error) });
       this.retrySelection();
@@ -191,7 +196,6 @@ export class GridTariffOwner {
     this.selectedCache = undefined;
     this.persistedMark = undefined;
     this.persistedFetchedAtMs = undefined;
-    this.cacheCleared = false;
     this.restored = false;
     this.restoreAttempted = false;
     if (!selection || identity === undefined) {
@@ -206,20 +210,9 @@ export class GridTariffOwner {
   }
 
   /** Called only for an accepted none setting, never a fallback scalar block. */
-  private clearSelection(): void {
+  private clearSelection(keys: readonly string[]): void {
     this.updateSelection(undefined);
-    if (this.cacheCleared) return;
-    // Mark before unsetting so synchronous settings events cannot re-enter.
-    this.cacheCleared = true;
-    try {
-      const keys = readSettingsKeyList(this.settings);
-      if (keys.status === 'unavailable') throw new Error('Tariff cache key list unavailable');
-      if (keys.keys.includes(CAPACITY_TARIFF_CATALOGUE_CACHE)) this.settings.unset(CAPACITY_TARIFF_CATALOGUE_CACHE);
-    } catch (error) {
-      this.cacheCleared = false;
-      logger.warn({ event: 'peak_hours_tariff_cache_clear_failed', err: normalizeError(error) });
-      this.retrySelection();
-    }
+    if (keys.includes(CAPACITY_TARIFF_CATALOGUE_CACHE)) this.settings.unset(CAPACITY_TARIFF_CATALOGUE_CACHE);
   }
 
   start(timers: TimerRegistry, onChanged: (change: GridTariffChange) => void): void {
@@ -271,7 +264,7 @@ export class GridTariffOwner {
 
   private async fetchCompany(company: GridCompany): Promise<CompanyRead | undefined> {
     try {
-      const raw = await this.ports.fetchJson(company.catalogueUrl);
+      const raw = await fetchGridCompanyTariffs(company, this.ports.fetchJson);
       const calendar = parseCompanyCalendar(raw, company.companyOrgNo, 'fetch');
       const value: CompanyRead = { ...calendar, catalogueUrl: company.catalogueUrl, fetchedAtMs: Date.now() };
       this.cacheCompany(value);

@@ -76,7 +76,7 @@ export type SetupPowerReadings =
  * the owner has set them up (`priceSetupStatus.ts`).
  */
 export type SetupPrices =
-  | { state: 'unused' }
+  | { state: 'unused'; summary?: string }
   | { state: 'unread' }
   | { state: 'used'; complete: boolean; summary: string };
 
@@ -103,7 +103,8 @@ export type SetupPathFacts = {
   limitableDeviceCount: number;
   simulating: boolean;
   prices: SetupPrices;
-  swedishPrices?: boolean;
+  swedishPriceSetup: 'not_applicable' | 'offered' | 'incomplete' | 'configured';
+  swedishCatalogueUnavailable: boolean;
   peakPowerGoal?: boolean;
   peakHoursTariffAvailable?: boolean;
   /**
@@ -122,7 +123,9 @@ export type SetupPath = {
   offersEvCharger: boolean;
   offersMainFuse: boolean;
   offersPeakHours?: true;
-  offersSwedishPrices?: true;
+  offersSwedishPrices?: 'source' | 'peakHours';
+  swedishCatalogueUnavailable?: true;
+  offersSwedishManualTarget?: true;
   pricesBeforeLimits?: true;
   lede: string;
   /** Whether the path should name the simulation posture below its steps. */
@@ -300,7 +303,7 @@ const resolvePricesStageDetail = (facts: SetupPathFacts): string => {
   if (facts.actionableDeviceCount === 0) return 'Depends on the devices you choose';
   if (facts.prices.state === 'used') return facts.prices.summary;
   if (facts.prices.state === 'unread') return 'Price settings could not be read. Check Electricity prices.';
-  return 'Not needed for your devices';
+  return facts.prices.summary ?? 'Not needed for your devices';
 };
 
 const resolvePricesStageStatus = (facts: SetupPathFacts): SetupStepStatus => {
@@ -313,13 +316,25 @@ export const nextSetupStep = (path: SetupPath): SetupStep | undefined => (
   path.steps.find((step) => step.status === 'next')
 );
 
+const optionalSwedishPriceVisit = (facts: SetupPathFacts): SetupPath['offersSwedishPrices'] => {
+  if (facts.swedishPriceSetup !== 'offered' && facts.swedishPriceSetup !== 'incomplete') return undefined;
+  if (!facts.simulating || facts.actionableDeviceCount === 0 || facts.power.state !== 'received') return undefined;
+  const peakTarget = resolveSetupCapacityLimit(facts.hardCap)?.peakHoursTargetKw;
+  return facts.peakPowerGoal && facts.limitableDeviceCount > 0 && peakTarget === undefined ? 'peakHours' : 'source';
+};
+
 const swedishVisits = (facts: SetupPathFacts) => {
   const inSweden = facts.market.state === 'resolved' && facts.market.country === 'SE';
-  const pricesBeforeLimits = inSweden || facts.swedishPrices === true ? true : undefined;
-  const offersSwedishPrices = inSweden && facts.peakPowerGoal && facts.simulating && facts.limitableDeviceCount > 0
-    && facts.power.state === 'received' && resolveSetupCapacityLimit(facts.hardCap)?.peakHoursTargetKw === undefined
-    ? true : undefined;
-  return { offersSwedishPrices, pricesBeforeLimits } as const;
+  const usesSwedishPrices = facts.swedishPriceSetup === 'configured' || facts.swedishPriceSetup === 'incomplete';
+  const hasLimitableDevices = facts.limitableDeviceCount > 0 && facts.power.state === 'received';
+  const canSetManualTarget = inSweden && facts.simulating && hasLimitableDevices
+    && resolveSetupCapacityLimit(facts.hardCap) === null;
+  return {
+    pricesBeforeLimits: inSweden || usesSwedishPrices || facts.swedishPriceSetup === 'offered' ? true : undefined,
+    offersSwedishPrices: optionalSwedishPriceVisit(facts),
+    offersSwedishManualTarget: canSetManualTarget ? true : undefined,
+    swedishCatalogueUnavailable: facts.swedishCatalogueUnavailable ? true : undefined,
+  } as const;
 };
 
 /** Keep the resolved steps available for the explicit review, even after setup closes. */

@@ -12,10 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 // instances the assertions reference.
 const homeyMocks = vi.hoisted(() => ({
   getSetting: vi.fn(),
+  getSettingFresh: vi.fn(),
   setSetting: vi.fn(),
   callApi: vi.fn(),
   getApiReadModel: vi.fn(),
   invalidateApiCache: vi.fn(),
+  invalidateSettingCache: vi.fn(),
   primeApiCache: vi.fn(),
   getHomeyTimezone: vi.fn(() => 'UTC'),
 }));
@@ -36,7 +38,6 @@ import { showToast, showToastError } from '../src/ui/toast.ts';
 import {
   createExportPriceHandlers,
   createExportSourceHandler,
-  recoverFromSchemeChangeFailure,
   resolveExportSchemeChangePlan,
   EXPORT_DISABLED_ON_SCHEME_CHANGE_TOAST,
   EXPORT_SHARE_NORMALIZED_TOAST,
@@ -282,34 +283,6 @@ describe('resolveExportSchemeChangePlan', () => {
   });
 });
 
-describe('recoverFromSchemeChangeFailure', () => {
-  it('skips recovery when a newer selection superseded this call (no clobber)', async () => {
-    // A later handleSchemeChange already moved the store/UI to 'homey'; the earlier
-    // 'flow' call's failure must not roll anything back to its stale 'norway'.
-    const restore = await recoverFromSchemeChangeFailure({
-      scheme: 'flow', currentScheme: 'homey', previousScheme: 'norway', schemePersisted: true,
-    });
-    expect(restore).toBe(false);
-    expect(setSettingMock).not.toHaveBeenCalled();
-  });
-
-  it('reverts optimistic UI only when the scheme write never landed (no store write)', async () => {
-    const restore = await recoverFromSchemeChangeFailure({
-      scheme: 'flow', currentScheme: 'flow', previousScheme: 'norway', schemePersisted: false,
-    });
-    expect(restore).toBe(true); // caller reverts configState.priceScheme…
-    expect(setSettingMock).not.toHaveBeenCalled(); // …but the store never changed, so no write
-  });
-
-  it('re-persists the previous scheme when it landed but the export follow-up failed', async () => {
-    const restore = await recoverFromSchemeChangeFailure({
-      scheme: 'flow', currentScheme: 'flow', previousScheme: 'norway', schemePersisted: true,
-    });
-    expect(restore).toBe(true);
-    expect(setSettingMock).toHaveBeenCalledWith('price_scheme', 'norway');
-  });
-});
-
 describe('Price-aware devices power support (via priceConfig)', () => {
   beforeEach(() => {
     vi.resetModules();
@@ -372,6 +345,7 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
 
   const bootPricesView = async (stored: Record<string, unknown>, pricesReadModel: unknown = null) => {
     getSettingMock.mockImplementation(async (key: string) => stored[key]);
+    homeyMocks.getSettingFresh.mockImplementation(async (key: string) => stored[key]);
     getApiReadModelMock.mockImplementation(async (uri: string) => (
       uri === SETTINGS_UI_PRICES_PATH ? pricesReadModel : null
     ));
@@ -413,8 +387,7 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
     window.history.replaceState({}, '', originalUrl);
   });
 
-  it('a failed scheme save leaves the export config untouched (no premature writes or state)', async () => {
-    // Stored config: Norway scheme, export enabled, share + fixed set.
+  it('restores the original export config when the scheme save fails', async () => {
     const surface = await bootPricesView({
       price_scheme: 'norway',
       export_price_enabled: true,
@@ -423,23 +396,21 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
     });
     expect(factorValue(surface)).toBe('90');
 
-    // Switch away from Norway while every settings write fails.
-    setSettingMock.mockRejectedValue(new Error('save failed'));
+    setSettingMock.mockImplementation(async (key: string) => {
+      if (key === 'price_scheme') throw new Error('save failed');
+    });
     switchScheme(surface, 'flow');
     await vi.waitFor(() => expect(showToastError).toHaveBeenCalled());
 
-    // Neither export follow-up write was attempted (they only run after the
-    // scheme save lands) and the config state was never mutated — switching
-    // back to Norway must show the untouched stored share, not 0 or off.
-    expect(setSettingMock).not.toHaveBeenCalledWith('export_spot_factor', 0);
-    expect(setSettingMock).not.toHaveBeenCalledWith('export_price_enabled', false);
-    setSettingMock.mockResolvedValue(undefined);
-    switchScheme(surface, 'norway');
-    await vi.waitFor(() => expect(factorValue(surface)).toBe('90'));
+    expect(setSettingMock.mock.calls).toEqual([
+      ['export_price_enabled', false],
+      ['price_scheme', 'flow'],
+      ['export_price_enabled', true],
+    ]);
+    expect(factorValue(surface)).toBe('90');
   });
 
-  it('rolls the scheme back when the export-disable follow-up write fails, keeping the stored pair coherent', async () => {
-    // Norway + a non-zero fixed export ⇒ leaving Norway plans `disable_export`.
+  it('retains the current scheme when the required export disable fails', async () => {
     const surface = await bootPricesView({
       price_scheme: 'norway',
       export_price_enabled: true,
@@ -447,25 +418,13 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
       export_fixed: -5,
     });
 
-    // The scheme save lands, but the export-disable follow-up write rejects: the
-    // store would be left holding the NEW scheme beside an export config still in
-    // the OLD (Norway) unit — an incoherent pair.
-    setSettingMock.mockImplementation(async (key: string) => {
-      if (key === 'export_price_enabled') throw new Error('export write failed');
+    setSettingMock.mockImplementation(async (key: string, value: unknown) => {
+      if (key === 'export_price_enabled' && value === false) throw new Error('export write failed');
     });
     switchScheme(surface, 'flow');
     await vi.waitFor(() => expect(showToastError).toHaveBeenCalled());
 
-    const keys = setSettingMock.mock.calls.map((call) => call[0] as string);
-    // Forward scheme write landed, the export-disable write was attempted and failed…
-    expect(setSettingMock).toHaveBeenCalledWith('price_scheme', 'flow');
-    expect(setSettingMock).toHaveBeenCalledWith('export_price_enabled', false);
-    // …so the scheme is rolled back to Norway — the value the untouched export
-    // config still agrees with — AFTER the failed export write.
-    expect(setSettingMock).toHaveBeenCalledWith('price_scheme', 'norway');
-    expect(keys.lastIndexOf('price_scheme')).toBeGreaterThan(keys.indexOf('export_price_enabled'));
-    // The export config itself is never wiped by the rollback.
-    expect(setSettingMock).not.toHaveBeenCalledWith('export_fixed', 0);
+    expect(setSettingMock.mock.calls).toEqual([['export_price_enabled', false], ['export_price_enabled', true]]);
   });
 
   it('leaving norway with a non-zero fixed amount turns export off and keeps the stored numbers', async () => {
@@ -478,20 +437,19 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
     switchScheme(surface, 'flow');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(EXPORT_DISABLED_ON_SCHEME_CHANGE_TOAST, 'ok'));
 
-    // The disable write runs strictly AFTER the scheme save; the stored
-    // numbers are kept inert (no share/fixed writes) so switching back to
-    // Norway only needs a re-enable.
+    // Disable export before changing the price unit. Keep the saved amounts
+    // so switching back to Norway only needs a re-enable.
     const keys = setSettingMock.mock.calls.map((call) => call[0] as string);
     expect(setSettingMock).toHaveBeenCalledWith('export_price_enabled', false);
     expect(keys.indexOf('price_scheme')).toBeGreaterThanOrEqual(0);
-    expect(keys.indexOf('price_scheme')).toBeLessThan(keys.indexOf('export_price_enabled'));
+    expect(keys.indexOf('export_price_enabled')).toBeLessThan(keys.indexOf('price_scheme'));
     expect(setSettingMock).not.toHaveBeenCalledWith('export_spot_factor', 0);
     expect(keys).not.toContain('export_fixed');
     // Toggle renders off → the fields are structurally absent.
     await vi.waitFor(() => expect(surface.querySelector('#electricity-prices-export-spot-factor')).toBeNull());
   });
 
-  it('leaving norway with a pure share config normalizes the share to 0 after the scheme save', async () => {
+  it('leaving norway with a pure share config normalizes the share to 0 before the scheme save', async () => {
     const surface = await bootPricesView({
       price_scheme: 'norway',
       export_price_enabled: true,
@@ -503,7 +461,7 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
 
     const keys = setSettingMock.mock.calls.map((call) => call[0] as string);
     expect(setSettingMock).toHaveBeenCalledWith('export_spot_factor', 0);
-    expect(keys.indexOf('price_scheme')).toBeLessThan(keys.indexOf('export_spot_factor'));
+    expect(keys.indexOf('export_spot_factor')).toBeLessThan(keys.indexOf('price_scheme'));
     expect(setSettingMock).not.toHaveBeenCalledWith('export_price_enabled', false);
     // Export stays on; the share settles at 0 (disabled fixed-only state).
     await vi.waitFor(() => expect(factorValue(surface)).toBe('0'));
@@ -524,7 +482,7 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
 
     const keys = setSettingMock.mock.calls.map((call) => call[0] as string);
     expect(setSettingMock).toHaveBeenCalledWith('export_price_enabled', false);
-    expect(keys.indexOf('price_scheme')).toBeLessThan(keys.indexOf('export_price_enabled'));
+    expect(keys.indexOf('export_price_enabled')).toBeLessThan(keys.indexOf('price_scheme'));
     expect(keys).not.toContain('export_fixed');
     expect(setSettingMock).not.toHaveBeenCalledWith('export_spot_factor', 0);
     // Toggle renders off → the fields are structurally absent.

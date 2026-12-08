@@ -15,6 +15,7 @@ const nativePrices = (...starts: number[]): PriceTimelineRead => ({
 const NO_PRICE_USE = {
   priceTimeline: { state: 'unavailable', reason: 'no_prices' } as const,
   respondToPrices: false,
+  source: { scheme: 'flow', basis: { kind: 'chosen' } } as const,
   budgetShapesByPrice: false,
   status: { state: 'complete' as const, summary: 'Flow' },
 };
@@ -133,6 +134,18 @@ describe('setup path facts', () => {
       const read = facts.readSetupPath();
       return read.state === 'open' ? read.path.steps.find((step) => step.id === 'prices') : undefined;
     };
+
+    it('reviews the Swedish source, area and tariff without any device using prices', async () => {
+      const { facts } = await configuredHome();
+      facts.publishSetupMarket({ state: 'resolved', country: 'SE' });
+      facts.publishSetupPrices({
+        ...NO_PRICE_USE, source: { scheme: 'sweden', basis: { kind: 'chosen' } },
+        swedishSummary: 'Sweden · SE3 · Winter',
+        status: { state: 'open', summary: 'Swedish spot prices are unavailable.' },
+      });
+      expect(facts.readSetupReview()?.steps.find((step) => step.id === 'prices'))
+        .toMatchObject({ status: 'done', detail: 'Sweden · SE3 · Winter' });
+    });
 
     it('waits for the Smart Task roster before deciding whether Prices is required', async () => {
       const { facts, state } = await configuredHome();

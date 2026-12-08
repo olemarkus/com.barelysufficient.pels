@@ -2152,6 +2152,9 @@ never saw). On Electricity prices:
   device: `Not chosen yet. Power by the Hour has no price device, so PELS uses
   Homey Energy.` Homey Energy assumed while Power by the Hour has a price device
   adds a `Use Power by the Hour` button next to `Keep Homey Energy`.
+- Source assumed in Sweden: offer `Use Swedish spot price and your grid tariff`
+  and `Use Homey Energy` while the source is unchosen. Use `Continue` on the
+  Prices step and reserve `Continue with ordinary target` for an unreachable catalogue.
 - Homey Energy without prices, whoever chose it: `Homey Energy has no prices
   for your Homey.` (no "yet": in a country Homey Energy does not cover, none
   will come), then `If Homey Energy covers your country, turn on dynamic prices
@@ -3442,9 +3445,20 @@ insufficient for approving a control change.
 
 Under Electricity prices, use **Sweden (spot + grid tariff)**, **Grid company**,
 **Tariff**, **Price area** and **Supplier markup** (SEK/kWh including VAT).
-The tariff's energy charges include its published energy tax. Uncovered periods
-have no combined price and lead to a recommendation to review Electricity prices.
+Include place hints in the area picker and offer `Use {area} from Homey Energy`
+when available. List tariffs identified in the catalogue as household tariffs
+first. Explain that a company can appear once it publishes its tariff and offer
+**Use Homey Energy** for prices, with a manually set **Peak demand target**.
+Use **Retry grid companies** or **Retry tariffs** when the corresponding list
+cannot be loaded. The tariff's energy charges include its published energy tax.
+Uncovered periods have no combined price and lead to a recommendation to review
+Electricity prices. Review setup names the selected source, price area and tariff.
+
 Under Limits & safety, offer **Lower target in peak hours** when the selected
-Swedish tariff has peak hours. **Target** applies outside them and **Peak hours target**
-applies during them. Show the derived hours, effective target and coverage, and
-explain that the lower target applies if the calendar runs out.
+Swedish tariff has peak hours. In setup, show the tariff windows before any
+target is saved. Offer **Turn on Peak demand target** to start setting both
+targets and **Continue** to move on. **Peak hours target** applies during peak
+hours, up to **Outside peak hours target**, which applies at other times. Show the
+effective target and coverage once the peak-hours target is saved, and explain
+that the lower target applies if the calendar runs out. When confirming a switch
+away from the Swedish source, say `Your ordinary target then applies.`

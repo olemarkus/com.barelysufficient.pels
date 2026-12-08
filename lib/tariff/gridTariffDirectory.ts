@@ -22,7 +22,7 @@ function catalogueUrl(raw: unknown): string | undefined {
       || !url.hostname.includes('.') || isIP(url.hostname) || url.hostname.endsWith('.')) return undefined;
     const lastLabel = url.hostname.split('.').at(-1) ?? '';
     if (['local', 'localhost', 'internal', 'lan', 'home'].includes(lastLabel)) return undefined;
-    return `${url.origin}${url.pathname.replace(/\/+$/, '')}/tariffs/`;
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}/tariffs`;
   } catch { return undefined; }
 }
 
@@ -77,6 +77,22 @@ export function parseGridTariffDirectory(raw: unknown): GridTariffDirectory {
 export type GridTariffFetchJson = (url: string) => Promise<unknown>;
 const MAX_CATALOGUE_BYTES = 4 * 1024 * 1024;
 
+class GridTariffHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`Tariff catalogue returned HTTP ${status}`);
+  }
+}
+
+export async function fetchGridCompanyTariffs(company: GridCompany, fetchJson: GridTariffFetchJson): Promise<unknown> {
+  try {
+    return await fetchJson(company.catalogueUrl);
+  } catch (error) {
+    if (!(error instanceof GridTariffHttpError)) throw error;
+    // Try the other published path on the same validated host. Never use Location.
+    return fetchJson(`${company.catalogueUrl}/`);
+  }
+}
+
 /* eslint-disable functional/immutable-data -- Bounded response stream accumulates bytes locally. */
 async function readBoundedText(response: Awaited<ReturnType<typeof fetch>>): Promise<string> {
   const reader = response.body?.getReader();
@@ -101,12 +117,12 @@ export async function fetchGridTariffJson(url: string): Promise<unknown> {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
     credentials: 'omit',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
-    throw new Error(`Tariff catalogue returned HTTP ${response.status}`);
+    throw new GridTariffHttpError(response.status);
   }
   return JSON.parse(await readBoundedText(response)) as unknown;
 }

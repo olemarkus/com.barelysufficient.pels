@@ -30,6 +30,7 @@ const hint = document.getElementById('settings-capacity-tariff-hint');
 const statusLabel = document.getElementById('settings-capacity-tariff-status-label');
 const current = document.getElementById('settings-capacity-tariff-current');
 const next = document.getElementById('settings-capacity-tariff-next');
+const peakHoursWindow = document.getElementById('settings-capacity-tariff-window');
 const peakHours = document.getElementById('settings-capacity-tariff-peak-hours');
 const coverage = document.getElementById('settings-capacity-tariff-coverage');
 const listing = document.getElementById('settings-capacity-tariff-listing');
@@ -85,10 +86,17 @@ const paintTargetLabel = (): void => {
   settingsCapacityLimitInput?.setAttribute('aria-label', label);
 };
 
+const paintPeakHoursWindow = (hidden: boolean): void => {
+  const description = shownStatus && shownStatus.kind !== 'none' ? shownStatus.peakHoursDescription : null;
+  if (peakHoursWindow) peakHoursWindow.hidden = hidden || !description;
+  paintHint(peakHours, description ?? '');
+};
+
 const repaintDraft = (): void => {
   if (!section) return;
   const visible = shownStatus !== undefined && shownStatus.kind !== 'none';
   section.hidden = !visible || state.activePanel !== 'limits' || getHomeScope().selectedHomeId !== MAIN_HOME_ID;
+  paintPeakHoursWindow(section.hidden);
   paintTargetLabel();
   if (tariff) {
     tariff.selected = enabled;
@@ -105,6 +113,15 @@ const draftChanged = (): void => {
   document.dispatchEvent(new Event(CAPACITY_TARIFF_DRAFT_CHANGED));
 };
 
+export const openPeakHoursTargetDraft = (): void => {
+  if (shownStatus?.kind !== 'available' || !statusFresh || section?.hidden !== false
+    || settingsCapacityEnabledInput?.selected !== true) return;
+  enabled = true;
+  draftChanged();
+  target?.scrollIntoView({ block: 'center' });
+  target?.focus({ preventScroll: true });
+};
+
 const resetDraft = (status: CapacityTariffStatus): void => {
   enabled = status.kind === 'peakHours';
   peakLimitText = status.kind === 'peakHours' ? String(status.selection.peakLimitKw) : '';
@@ -119,7 +136,6 @@ const paintReadout = (status: CapacityTariffStatus, fresh: boolean): void => {
   if (current) current.textContent = formatHardCapKw(status.currentLimitKw);
   if (next) next.textContent = formatTariffNextTransition(status, Date.now(), timeZone);
   paintHint(coverage, status.coverage.kind === 'covered' ? formatTariffCoverage(status, timeZone) : '');
-  paintHint(peakHours, status.peakHoursDescription ?? '');
   paintHint(listing, resolveCapacityTariffNotice(status, fresh)?.body ?? '');
 };
 

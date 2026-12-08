@@ -47,6 +47,15 @@ describe('after-setup suggestions', () => {
     }));
   });
 
+  it.each(['homey', 'powerhour'] as const)('offers Swedish prices when PELS assumed %s in Sweden', (scheme) => {
+    const facts: AfterSetupFacts = {
+      ...everythingApplies, market: { state: 'resolved', country: 'SE' },
+      priceSource: { kind: 'priced', scheme, chosen: false },
+    };
+    expect(ids(facts)).toContain('prices:sweden-source');
+    expect(ids({ ...facts, priceSource: { kind: 'priced', scheme, chosen: true } })).not.toContain('prices:sweden-source');
+  });
+
   describe('diagnostics reports', () => {
     const reportsOff = { ...everythingApplies, dailyDiagnosticsReportOff: true };
 

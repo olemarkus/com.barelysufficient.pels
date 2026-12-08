@@ -1,5 +1,6 @@
 import { isMainPriceOnly } from './operatingMode.ts';
 import { currentSetupJourney } from './setupJourneyState.ts';
+import { setSwedishTariffFallbackChosen } from './setupOptionalVisits.ts';
 import { InverterCurtailmentSettingsController } from './inverterCurtailmentSettings.ts';
 import {
   encodePriceAdjustment,
@@ -46,6 +47,8 @@ import { type SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/
 import { buildFlowStatus, buildHomeyStatus, buildPowerhourStatus } from './priceConfigStatus.ts';
 import { onSetupPathChange, readSetupMarket } from './setupPathFacts.ts';
 import { loadSetupPrices } from './setupPricesLoad.ts';
+import { refreshAfterSetupRecommendations } from './recommendations.ts';
+import { refreshCapacityAfterPriceSourceChange } from './capacity.ts';
 import { currentPanelPriceLevel, loadPricePanelPowerStatus, resolveLiveSummarySignals } from './livePriceSignals.ts';
 import {
   renderElectricityPricesView,
@@ -131,7 +134,10 @@ const buildPriceOptDevices = (devices: SettingsUiDeviceView[]): PriceOptDevice[]
 
 const inverterControl = new InverterCurtailmentSettingsController(() => renderElectricityPrices());
 
-const swedenPrices = new SwedenPriceSettings(() => renderElectricityPrices(), () => refreshPriceConfigView());
+const swedenPrices = new SwedenPriceSettings(
+  () => renderElectricityPrices(),
+  () => refreshPriceConfigView(refreshAfterSetupRecommendations),
+);
 document.addEventListener('pels:tab-shown', (event) => {
   const tab = (event as CustomEvent<{ tabId?: string }>).detail?.tabId;
   if (tab !== 'electricity-prices') swedenPrices.update(false, null);
@@ -282,7 +288,15 @@ const handleSchemeChange = createPriceSourceChangeHandler({
   patchConfig: (patch) => { configState = { ...configState, ...patch }; },
   readPrices: () => currentPrices,
   savePriceSettings: validateAndSavePriceSettings,
-  refresh: () => refreshStatusInfo(),
+  refresh: async (previous, next) => {
+    if (previous !== next && currentSetupJourney() === 'prices') {
+      setSwedishTariffFallbackChosen(previous === 'sweden' && next === 'homey');
+    }
+    await Promise.all([
+      refreshStatusInfo(refreshAfterSetupRecommendations),
+      previous !== next && (previous === 'sweden' || next === 'sweden') && refreshCapacityAfterPriceSourceChange(),
+    ]);
+  },
   repaint: renderAll,
   askForSuggestion: () => askForPriceSetupSuggestion(),
 });
@@ -462,7 +476,7 @@ const priceAwareDevicesHandlers: PriceAwareDevicesHandlers = {
   onDevicePriceAdjustmentChange: handleDevicePriceAdjustmentChange,
 };
 
-const refreshStatusInfo = async () => {
+const refreshStatusInfo = async (refreshSetup = loadSetupPrices) => {
   try {
     const [payload, powerPayload] = await Promise.all([
       getPricesReadModel(), loadPricePanelPowerStatus(),
@@ -489,12 +503,11 @@ const refreshStatusInfo = async () => {
     };
   } catch (error) {
     await logSettingsError('Failed to refresh price status', error, 'priceConfig');
-    return;
   }
   // The setup path's Prices step decides by this same read, now cached. Its
   // header follows the page here rather than waiting for the save's
   // `settings.set` echo, which a web app without its realtime socket never gets.
-  await loadSetupPrices();
+  await refreshSetup();
 };
 
 let settingsLoadGeneration = 0;
@@ -545,8 +558,8 @@ export const refreshCurrentPriceView = async () => {
   renderElectricityPrices();
 };
 
-export const refreshPriceConfigView = async () => {
-  await refreshStatusInfo();
+export const refreshPriceConfigView = async (refreshSetup = loadSetupPrices) => {
+  await refreshStatusInfo(refreshSetup);
   renderAll();
 };
 

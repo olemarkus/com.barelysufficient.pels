@@ -18,6 +18,7 @@ export type StubWindow = Window & {
     powerPayloadOverride?: unknown;
     priceSetupSuggestion?: unknown;
     settings?: Record<string, unknown>;
+    unsetSettings?: readonly string[];
     apiHandlers?: Record<string, (...args: unknown[]) => unknown>;
     overviewRedesignEnabled?: boolean;
   };

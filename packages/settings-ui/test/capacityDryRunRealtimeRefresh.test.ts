@@ -1,20 +1,25 @@
 import { refreshHomeScope } from '../src/ui/homeScope.ts';
 import type { CapacityScalarSettings } from '../../contracts/src/capacitySettings.ts';
+import type { CapacityTariffStatus } from '../../contracts/src/capacityTariff.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emitHomeyEvent, installHomeyMock, type MockHomeyClient } from './helpers/homeyApiMock.ts';
 import { setHomeyClient } from '../src/ui/homey.ts';
 import { initRealtimeListeners } from '../src/ui/realtime.ts';
 import { registerPlanSurfaceRenderer } from '../src/ui/planSurfaceRefresh.ts';
 import { state } from '../src/ui/state.ts';
-import { isBelgianHomeOnHourlyPeriod, publishSetupMarket } from '../src/ui/setupPathFacts.ts';
+import { hasActivePeakHoursTarget, isBelgianHomeOnHourlyPeriod, publishSetupMarket } from '../src/ui/setupPathFacts.ts';
+import { getShownCapacityTariffStatus } from '../src/ui/capacityTariffControls.ts';
 import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES,
   POWER_SOURCE,
+  PRICE_SCHEME,
 } from '../../shared-domain/src/settings/settingsKeys.ts';
-import { loadCapacitySettings, saveCapacityPeriodSettings, saveSimulationModeSettings } from '../src/ui/capacity.ts';
+import {
+  loadCapacitySettings, loadStaleDataStatus, saveCapacityPeriodSettings, saveSimulationModeSettings,
+} from '../src/ui/capacity.ts';
 
 vi.mock('../src/ui/toast.ts', () => ({
   ERROR_DURATION_MS: 6000,
@@ -55,6 +60,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
     dryRunSetting: boolean | undefined,
     priorState: boolean,
     runtimeScalars?: CapacityScalarSettings,
+    runtimeTariff?: CapacityTariffStatus,
   ) => {
     homey = installHomeyMock({
       settings: {
@@ -72,6 +78,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
               status: { state: 'unavailable', reason: 'no_status_recorded' },
               readings: { state: 'received', lastPowerUpdateMs: 1_700_000_000_000 },
               capacityScalars: { state: 'resolved', scalars: runtimeScalars },
+              capacityTariff: runtimeTariff,
               hardCapConfiguration: { state: 'resolved', configured: true },
             },
           },
@@ -128,7 +135,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
     expect(homey.set).not.toHaveBeenCalledWith(CAPACITY_PERIOD_MINUTES, expect.anything(), expect.any(Function));
   });
 
-  it.each([15, 60] as const)('rejects a stale period action (%i) after a tariff is saved', async (period) => {
+  it('rejects a stale 15-minute action after a tariff is saved', async () => {
     const runtimeScalars: CapacityScalarSettings = {
       capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
       periodMinutes: 60, dryRun: true, followMonthPeak: false,
@@ -141,9 +148,49 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
     runtimeScalars.capacityTariff = {
       kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3,
     };
-    await expect(saveCapacityPeriodSettings(period)).rejects.toThrow('Peak-hours tariffs use hourly averages.');
+    await expect(saveCapacityPeriodSettings(15)).rejects.toThrow('Peak-hours tariffs use hourly averages.');
     expect(homey.set).not.toHaveBeenCalledWith(CAPACITY_PERIOD_MINUTES, expect.anything(), expect.any(Function));
     expect(isBelgianHomeOnHourlyPeriod()).toBe(false);
+  });
+
+  it('allows an hourly period save with a saved peak-hours tariff', async () => {
+    setup(true, true, {
+      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+      periodMinutes: 60, dryRun: true, followMonthPeak: false,
+      capacityTariff: { kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3 },
+    });
+    homey.__settingsStore[CAPACITY_PERIOD_MINUTES] = 15;
+
+    await saveCapacityPeriodSettings(60);
+
+    expect(homey.set).toHaveBeenCalledWith(CAPACITY_PERIOD_MINUTES, 60, expect.any(Function));
+  });
+
+  it('retires the peak-hours status and setup fact when the source leaves Sweden', async () => {
+    const selection = {
+      kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3,
+    } as const;
+    setup(true, true, {
+      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+      periodMinutes: 60, dryRun: true, followMonthPeak: false, capacityTariff: selection,
+    }, {
+      kind: 'peakHours', selection, currentLimitKw: 3, nextTransition: null,
+      coverage: { kind: 'covered', endsAtMs: 1_800_000_000_000 },
+      peakHoursDescription: 'Weekdays, 07:00–20:00', tariffNameListed: true,
+    });
+    homey.__settingsStore[PRICE_SCHEME] = 'sweden';
+    await loadCapacitySettings();
+    expect(getShownCapacityTariffStatus()?.kind).toBe('peakHours');
+    expect(hasActivePeakHoursTarget()).toBe(true);
+
+    // The setting notification can arrive ahead of the new runtime power read.
+    homey.__settingsStore[PRICE_SCHEME] = 'homey';
+    emitHomeyEvent(homey, 'settings.set', PRICE_SCHEME);
+    await flushAsync();
+    await loadStaleDataStatus();
+
+    expect(getShownCapacityTariffStatus()?.kind).toBe('none');
+    expect(hasActivePeakHoursTarget()).toBe(false);
   });
 
   it('re-renders when simulation flips off in another WebView', async () => {

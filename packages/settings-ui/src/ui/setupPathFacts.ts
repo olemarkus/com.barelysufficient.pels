@@ -1,4 +1,5 @@
 import { peakHoursTargetKw } from '../../../shared-domain/src/settings/capacityTariff.ts';
+import type { ResolvedPriceScheme } from '../../../contracts/src/settingsUi/prices.ts';
 import type { PriceTimelineRead } from '../../../contracts/src/priceTimeline.ts';
 import { currentPricePeriod } from './livePriceSignals.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
@@ -20,6 +21,7 @@ import {
   type SetupPrices,
 } from './setupPathModel.ts';
 import type { ResolvedPriceSetupStatus } from './priceSetupStatus.ts';
+import { SOURCE_NAMES } from './priceSourcePresentation.ts';
 import { supportsTemperatureAdjustments } from './deviceDetail/temperaturePolicy.ts';
 import { resolveDeviceManageability } from './deviceListPresentation.ts';
 import { readHomeMembership, subscribeToHomeScope } from './homeScope.ts';
@@ -54,6 +56,7 @@ let power: SetupFactsRead<SetupPowerReadings> = { state: 'loading' };
 let hardCap: SetupFactsRead<SetupHardCap> = { state: 'loading' };
 let mainFuseOn: boolean | null = null;
 let peakHoursTariffAvailable = false;
+let swedishCatalogueUnavailable = false;
 // Not part of the `loading` gate: `unavailable` is the market-neutral copy, which
 // is always correct, so the path never waits for this. A resolved market only
 // ever sharpens what is already on screen.
@@ -70,7 +73,8 @@ export type SetupPriceUse = {
   /** The daily budget is on and shapes toward cheaper hours. */
   budgetShapesByPrice: boolean;
   budgetEnabled?: boolean;
-  swedishPrices?: boolean;
+  source: ResolvedPriceScheme;
+  swedishSummary?: string;
   status: ResolvedPriceSetupStatus;
   priceTimeline: PriceTimelineRead;
 };
@@ -121,6 +125,12 @@ export const publishSetupPowerUnavailable = (): void => {
 export const publishSetupPeakHoursTariffAvailable = (available: boolean): void => {
   if (peakHoursTariffAvailable === available) return;
   peakHoursTariffAvailable = available;
+  notify();
+};
+
+export const publishSwedishCatalogueUnavailable = (unavailable: boolean): void => {
+  if (swedishCatalogueUnavailable === unavailable) return;
+  swedishCatalogueUnavailable = unavailable;
   notify();
 };
 
@@ -261,13 +271,23 @@ const usesPrices = (deviceId: string): boolean => {
 
 const resolveSetupPrices = (managedIds: readonly string[]): SetupPrices => {
   if (prices.state !== 'ready') return { state: 'unread' };
-  const { respondToPrices, budgetShapesByPrice, status } = prices.value;
+  const { respondToPrices, budgetShapesByPrice, status, source, swedishSummary } = prices.value;
   const configs = batteryPlans.state === 'ready' ? batteryPlans.value : null;
   const batteryUsesPrices = managedIds.some((id) => isHomeBatteryDeviceId(id)
     && isSetupDeviceLimitable(id) && configs?.[id]?.enabled === true);
   const used = batteryUsesPrices || (respondToPrices && (budgetShapesByPrice || managedIds.some(usesPrices)));
-  if (!used) return { state: 'unused' };
-  return { state: 'used', complete: status.state === 'complete', summary: status.summary };
+  if (!used) {
+    if (swedishSummary) return { state: 'unused', summary: swedishSummary };
+    if (source.basis.kind === 'hub_location' && source.basis.country === 'SE') {
+      return { state: 'unused', summary: 'Choose prices and your Swedish grid tariff' };
+    }
+    if (market.state === 'resolved' && market.country === 'SE' && source.basis.kind === 'chosen') {
+      return { state: 'unused', summary: SOURCE_NAMES[source.scheme].short };
+    }
+    return { state: 'unused' };
+  }
+  const summary = swedishSummary && status.state === 'open' ? `${swedishSummary}. ${status.summary}` : status.summary;
+  return { state: 'used', complete: status.state === 'complete', summary };
 };
 
 /**
@@ -305,6 +325,11 @@ const countUnchosenBesideBattery = (knownIds: ReadonlySet<string>, actionableIds
     && !resolveManagedState(device.id) && resolveDeviceManageability(device).canManage).length;
 };
 
+const readSwedishSetup = ({ source, status }: SetupPriceUse): SetupPathFacts['swedishPriceSetup'] => {
+  if (source.scheme === 'sweden') return status.state === 'complete' ? 'configured' : 'incomplete';
+  return source.basis.kind === 'hub_location' && source.basis.country === 'SE' ? 'offered' : 'not_applicable';
+};
+
 /** `loading` until every fact has arrived once, so no step is judged on a guess. */
 const readSetupFacts = (): SetupFactsRead<SetupPathFacts> => {
   const membership = readHomeMembership();
@@ -332,7 +357,8 @@ const readSetupFacts = (): SetupFactsRead<SetupPathFacts> => {
     limitableDeviceCount: limitableIds.length,
     simulating: state.dryRun,
     prices: resolveSetupPrices(managedIds),
-    swedishPrices: prices.state === 'ready' && prices.value.swedishPrices === true,
+    swedishPriceSetup: prices.state === 'ready' ? readSwedishSetup(prices.value) : 'not_applicable',
+    swedishCatalogueUnavailable,
     peakHoursTariffAvailable,
     peakPowerGoal: readSetupIntent() === 'quarter-hour',
   } };

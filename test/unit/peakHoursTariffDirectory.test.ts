@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { captureLogger } from '../utils/loggerCapture';
-import { fetchGridTariffJson, parseGridTariffDirectory } from '../../lib/tariff/gridTariffDirectory';
+import { fetchGridCompanyTariffs, fetchGridTariffJson, parseGridTariffDirectory } from '../../lib/tariff/gridTariffDirectory';
 
 const company = {
   companyOrgNo: '556379-2729', companyName: 'Göteborg Energi Nät AB',
@@ -17,9 +17,9 @@ describe('Swedish tariff directory boundary', () => {
     const result = parseGridTariffDirectory([renamed, company, other]);
     expect([...result.companies.values()]).toEqual([
       { companyOrgNo: company.companyOrgNo, companyName: renamed.companyName,
-        catalogueUrl: 'https://api.provider.example/gridtariff/v0/tariffs/' },
+        catalogueUrl: 'https://api.provider.example/gridtariff/v0/tariffs' },
       { companyOrgNo: other.companyOrgNo, companyName: other.companyName,
-        catalogueUrl: 'https://api.local-grid.example/public/tariffs/' },
+        catalogueUrl: 'https://api.local-grid.example/public/tariffs' },
     ]);
     const ambiguous = parseGridTariffDirectory([company, other, { ...company, apiUrl: 'https://other.example' }]);
     expect(ambiguous.companies.has(company.companyOrgNo)).toBe(false);
@@ -67,6 +67,11 @@ const streamedResponse = (text: string) => ({
   },
 });
 
+const rejectedResponse = (status: number) => ({
+  ok: false, status, headers: { get: () => 'https://elsewhere.example/tariffs' },
+  body: { cancel: vi.fn().mockResolvedValue(undefined) },
+});
+
 describe('public tariff catalogue transport', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -75,8 +80,38 @@ describe('public tariff catalogue transport', () => {
     vi.stubGlobal('fetch', fetch);
     expect(await fetchGridTariffJson('https://api.provider.example/tariffs/')).toEqual({ tariffs: [] });
     expect(fetch).toHaveBeenCalledWith('https://api.provider.example/tariffs/', expect.objectContaining({
-      headers: { Accept: 'application/json' }, credentials: 'omit', redirect: 'error', signal: expect.any(AbortSignal),
+      headers: { Accept: 'application/json' }, credentials: 'omit', redirect: 'manual', signal: expect.any(AbortSignal),
     }));
+  });
+
+  it('loads a bare tariffs endpoint without trying its redirecting slash variant', async () => {
+    const provider = parseGridTariffDirectory([company]).companies.get(company.companyOrgNo)!;
+    const fetch = vi.fn().mockResolvedValueOnce(streamedResponse('{"tariffs":[]}'));
+    vi.stubGlobal('fetch', fetch);
+
+    expect(await fetchGridCompanyTariffs(provider, fetchGridTariffJson)).toEqual({ tariffs: [] });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([provider.catalogueUrl]);
+  });
+
+  it.each([301, 403, 404, 405])('tries the slashed endpoint once after a bare HTTP %s without following Location', async (status) => {
+    const provider = parseGridTariffDirectory([company]).companies.get(company.companyOrgNo)!;
+    const redirect = rejectedResponse(status);
+    const fetch = vi.fn().mockResolvedValueOnce(redirect).mockResolvedValueOnce(streamedResponse('{"tariffs":[]}'));
+    vi.stubGlobal('fetch', fetch);
+
+    expect(await fetchGridCompanyTariffs(provider, fetchGridTariffJson)).toEqual({ tariffs: [] });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([provider.catalogueUrl, `${provider.catalogueUrl}/`]);
+    expect(fetch.mock.calls.every(([, options]) => options.redirect === 'manual')).toBe(true);
+    expect(redirect.body.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('stops when the slashed endpoint responds with a redirect too', async () => {
+    const provider = parseGridTariffDirectory([company]).companies.get(company.companyOrgNo)!;
+    const fetch = vi.fn().mockImplementation(async () => rejectedResponse(307));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(fetchGridCompanyTariffs(provider, fetchGridTariffJson)).rejects.toThrow('HTTP 307');
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([provider.catalogueUrl, `${provider.catalogueUrl}/`]);
   });
 
   it.each([false, true])('cancels a non-OK response body and preserves its HTTP error (cancel fails: %s)', async (fails) => {

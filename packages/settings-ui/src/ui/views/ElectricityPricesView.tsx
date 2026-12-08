@@ -34,7 +34,7 @@ import {
 } from './materialWebJSX.tsx';
 import { InverterCurtailmentSettings, type InverterCurtailmentSettingsProps } from './InverterCurtailmentSettings.tsx';
 import { SOURCE_NAMES, orderedPriceSources } from '../priceSourcePresentation.ts';
-import { SwedenPriceSection } from './SwedenPriceSection.tsx';
+import { offersSwedishSource, SwedishPriceSourceOffer, SwedenPriceSection } from './SwedenPriceSection.tsx';
 import type { SwedenPriceSectionProps } from '../swedenPriceSettings.ts';
 import { hasNativeSpot } from '../../../../shared-domain/src/settings/exportPriceSchemeChange.ts';
 import { AppBar } from './AppBar.tsx';
@@ -847,8 +847,15 @@ const POWERHOUR_INSTEAD_OF_HOMEY: Record<PriceSetupSuggestion['powerhour']['kind
  * without one an owner happy with the assumption could never make it theirs.
  */
 const resolveSourceStatusLines = (props: ElectricityPricesViewProps): SourceStatusLines => {
-  const { config, handlers } = props;
+  const { config, handlers, sourceAssumption: assumption } = props;
   const name = SOURCE_NAMES[config.priceScheme];
+  if (offersSwedishSource(assumption)) {
+    return {
+      hint: <small class="field__hint">Choose where PELS gets your electricity prices.</small>,
+      followUp: <SwedishPriceSourceOffer powerhourAssumed={config.priceScheme === 'powerhour'}
+        onSchemeChange={handlers.onSchemeChange} onKeepSource={handlers.onKeepSource} />,
+    };
+  }
   // Power by the Hour, installed with a price device, can price a Homey Energy
   // home now: one with no prices, or one whose devices already followed Homey
   // Energy's prices when PELS assumed it, so PELS left the move to the owner.
@@ -896,7 +903,6 @@ const resolveSourceStatusLines = (props: ElectricityPricesViewProps): SourceStat
       ),
     };
   }
-  const assumption = props.sourceAssumption;
   if (assumption.kind === 'none') {
     return { hint: <small class="field__hint">Where PELS fetches price data.</small>, followUp: null };
   }
@@ -960,7 +966,7 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
         {!(props.showSetupGoals && isNorway) && sourceStatus.hint}
       </div>
       {sourceStatus.followUp}
-      {props.showSetupGoals && !props.priceOnly && (
+      {props.showSetupGoals && !props.priceOnly && !offersSwedishSource(props.sourceAssumption) && (
         <>
           <p class="pels-card-supporting">
             You can use power limits and solar control without prices. Return to your device choices
@@ -986,7 +992,9 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
       )}
 
       {isNorway && <NorwaySection key={props.priceSetupVisit} {...props} />}
-      {config.priceScheme === 'sweden' && props.sweden && <SwedenPriceSection {...props.sweden} />}
+      {config.priceScheme === 'sweden' && props.sweden && (
+        <SwedenPriceSection {...props.sweden} onUseHomeyEnergy={() => handlers.onSchemeChange('homey')} />
+      )}
 
       {!isFlow && (
         <div class="form__actions">

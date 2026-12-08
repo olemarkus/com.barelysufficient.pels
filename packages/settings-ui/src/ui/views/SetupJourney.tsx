@@ -262,11 +262,32 @@ export type SetupJourneyHeaderProps = {
   onDismissQuarterHour: (() => void) | null;
   capacityOffAction: boolean;
   onCapacityOff: () => void;
+  onEnablePeakHours: (() => void) | null;
   hardCapChoice: SetupHardCapChoice | null;
   /** The setup step still open when the simulation banner sent someone here; `null` hides the way out. */
   simulationExitStep: string | null;
   onOpenSimulation: () => void;
 };
+
+const SetupJourneyActions = ({
+  busy, canContinue, continueLabel, onContinue, onEnablePeakHours,
+}: Pick<SetupJourneyHeaderProps, 'busy' | 'canContinue' | 'continueLabel' | 'onContinue' | 'onEnablePeakHours'>) => (
+  <div class="setup-recommendation-card__actions">
+    <MdTextButton type="button" data-settings-target="recommendations">Back to setup</MdTextButton>
+    {onEnablePeakHours === null ? (
+      <MdFilledButton type="button" disabled={busy || !canContinue} onClick={onContinue}>
+        {busy ? 'Saving…' : continueLabel}
+      </MdFilledButton>
+    ) : <>
+      <MdTextButton type="button" disabled={busy || !canContinue} onClick={onContinue}>
+        {continueLabel}
+      </MdTextButton>
+      <MdFilledButton type="button" disabled={busy} onClick={onEnablePeakHours}>
+        {busy ? 'Saving…' : 'Turn on Peak demand target'}
+      </MdFilledButton>
+    </>}
+  </div>
+);
 
 export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
   <section class="pels-surface-card setup-journey" aria-label="Setup progress">
@@ -317,12 +338,7 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
         Change peak demand target
       </MdTextButton>
     </div>}
-    {props.journeyActions && <div class="setup-recommendation-card__actions">
-      <MdTextButton type="button" data-settings-target="recommendations">Back to setup</MdTextButton>
-      <MdFilledButton type="button" disabled={props.busy || !props.canContinue} onClick={props.onContinue}>
-        {props.busy ? 'Saving…' : props.continueLabel}
-      </MdFilledButton>
-    </div>}
+    {props.journeyActions && <SetupJourneyActions {...props} />}
   </section>
 );
 

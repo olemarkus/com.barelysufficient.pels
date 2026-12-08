@@ -189,12 +189,15 @@ export const writeFollowMonthPeakSetting = async (
 };
 
 /**
- * Turning Capacity limit off writes the switch alone, so the built-in hard cap is
+ * Changing Peak demand target writes the switch alone, so the built-in hard cap is
  * never recorded as the owner's choice. The switch compares against the posture
  * the page resolved, as `writeLimitsSettings` does.
  */
-export const writeCapacityOffSetting = async (stored: CapacityScalarSettings): Promise<void> => {
-  if (stored.capacityEnabled) await setSetting(CAPACITY_ENABLED, false);
+export const writeCapacityEnabledSetting = async (
+  stored: CapacityScalarSettings,
+  enabled: boolean,
+): Promise<void> => {
+  if (stored.capacityEnabled !== enabled) await setSetting(CAPACITY_ENABLED, enabled);
 };
 
 export type CapacitySettingsCommand =
@@ -202,7 +205,7 @@ export type CapacitySettingsCommand =
   | { kind: 'simulation'; dryRun: boolean }
   | { kind: 'period'; periodMinutes: 15 | 60 }
   | { kind: 'follow-month-peak'; followMonthPeak: boolean }
-  | { kind: 'capacity-off' };
+  | { kind: 'capacity-enabled'; capacityEnabled: boolean };
 
 export const writeCapacityCommand = async (
   command: CapacitySettingsCommand,
@@ -212,7 +215,7 @@ export const writeCapacityCommand = async (
 ): Promise<void> => {
   if (command.kind === 'limits') await writeLimitsAndFuseSettings(current, stored, resolved, command.mainFuse);
   else if (command.kind === 'period') await writeCapacityPeriodSetting(current, resolved.periodMinutes);
-  else if (command.kind === 'capacity-off') await writeCapacityOffSetting(stored);
+  else if (command.kind === 'capacity-enabled') await writeCapacityEnabledSetting(stored, command.capacityEnabled);
   else if (command.kind === 'follow-month-peak') await writeFollowMonthPeakSetting(stored, resolved.followMonthPeak);
   else await writeSimulationSetting(current, resolved.dryRun);
 };

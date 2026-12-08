@@ -6,6 +6,7 @@ import {
 import { isSwedenPriceArea } from '../../../shared-domain/src/settings/swedenPrice.ts';
 import { CapacityTariffDiscovery } from './capacityTariffDiscovery.ts';
 import { invalidateApiCache, setSetting } from './homey.ts';
+import { publishSwedishCatalogueUnavailable } from './setupPathFacts.ts';
 import { trackSetupSave } from './setupJourneyState.ts';
 import { showToast, showToastError } from './toast.ts';
 import { saveWithoutPeakHoursTarget } from './priceSourceChange.ts';
@@ -20,7 +21,10 @@ export class SwedenPriceSettings {
   private readonly discovery: CapacityTariffDiscovery;
 
   constructor(private readonly repaint: () => void, private readonly refresh: () => Promise<void>) {
-    this.discovery = new CapacityTariffDiscovery(() => queueMicrotask(repaint));
+    this.discovery = new CapacityTariffDiscovery(() => queueMicrotask(() => {
+      this.publishDirectoryStatus();
+      repaint();
+    }));
   }
 
   /** Discovery belongs to the visible Sweden form. Keep responses from older visits out of it. */
@@ -30,12 +34,19 @@ export class SwedenPriceSettings {
     this.setup = setup;
     this.active = active && setup !== null;
     if (!this.active) {
-      if (wasActive) this.discovery.suspend();
+      if (wasActive) {
+        this.discovery.suspend();
+        queueMicrotask(() => this.publishDirectoryStatus());
+      }
       return;
     }
     const company = setup?.tariff?.companyOrgNo ?? '';
     if (!wasActive) void this.discovery.loadDirectory();
     if (!wasActive || previousCompany !== company) void this.discovery.loadCompany(company);
+  }
+
+  private publishDirectoryStatus(): void {
+    publishSwedishCatalogueUnavailable(this.active && this.discovery.directory.state === 'unavailable');
   }
 
   private async save(key: string, value: unknown): Promise<void> {
