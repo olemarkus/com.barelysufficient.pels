@@ -158,8 +158,6 @@ export type BatteryControlDeviceReads = {
  *   battery no longer claims through (or app actions it no longer has).
  * - `claim_unobserved` — the battery has not reported its claim value, so there
  *   is nothing to record to hand back to.
- * - `held_by_other` — the battery is already under Homey's claim and PELS has
- *   no record of claiming it: someone else is driving it.
  * - `claim_value_undeclared` — the value to hand back to is not one the claim
  *   capability declares, so PELS could never restore it.
  * - `claim_record_unwritable` — the record could not be stored; claiming
@@ -180,7 +178,6 @@ export type BatteryClaimRefusal =
   | 'claim_record_unreadable'
   | 'claim_record_mismatch'
   | 'claim_unobserved'
-  | 'held_by_other'
   | 'claim_value_undeclared'
   | 'claim_record_unwritable';
 

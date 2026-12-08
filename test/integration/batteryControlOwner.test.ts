@@ -270,6 +270,13 @@ describe('HomeBatteryControlOwner admission', () => {
     expect(settings.get(CLAIM_KEY)).toEqual(record('anti_feed', T0));
   });
 
+  it('claims a battery PELS left under Homey\'s claim again, recording that claim to return to', () => {
+    const { owner, settings } = buildOwner({ batteries: { [BATTERY]: setpointBattery('homey') } });
+
+    expect(owner.admitClaim(BATTERY)).toEqual({ status: 'admitted' });
+    expect(settings.get(CLAIM_KEY)).toEqual(record('homey', T0));
+  });
+
   it('records the observed claim value and the claim time before admitting, and only once', () => {
     const { owner, settings } = buildOwner();
 
@@ -295,9 +302,6 @@ describe('HomeBatteryControlOwner admission', () => {
     { name: 'a meter-area battery', params: { mainMember: false }, reason: 'not_main_home' },
     { name: 'a fenced Main', params: { fenced: true }, reason: 'actuation_fenced' },
     { name: 'capacity simulation', params: { dryRun: true }, reason: 'dry_run' },
-    { name: 'a battery already under Homey\'s claim with no record', params: {
-      batteries: { [BATTERY]: setpointBattery('homey') },
-    }, reason: 'held_by_other' },
     { name: 'a pre-claim value the battery does not declare', params: {
       batteries: { [BATTERY]: setpointBattery('device') },
     }, reason: 'claim_value_undeclared' },
@@ -690,9 +694,9 @@ describe('HomeBatteryControlOwner lever read and plan hand-back', () => {
     expect(owner.admitClaim(BATTERY)).toEqual({ status: 'refused', reason: 'actuation_fenced' });
   });
 
-  it('reads a battery someone else holds as not admissible, and one PELS holds as held', () => {
+  it('reads a battery under Homey\'s claim with no record as admissible, and one PELS holds as held', () => {
     expect(buildOwner({ batteries: { [BATTERY]: setpointBattery('homey') } }).owner.readControl(BATTERY))
-      .toMatchObject({ admissible: false, claimHeld: false, claimEngaged: true });
+      .toMatchObject({ admissible: true, claimHeld: false, claimEngaged: true });
 
     const settings = settingsStore({ [CLAIM_KEY]: record('anti_feed') });
     const { owner } = buildOwner({ settings, batteries: { [BATTERY]: setpointBattery('homey') } });
@@ -758,9 +762,6 @@ describe('HomeBatteryControlOwner lever read and plan hand-back', () => {
     } },
     { name: 'an unreadable opt-out', params: { settings: settingsStore({ [BATTERY_CONTROL_DEVICES]: 'junk' }) } },
     { name: 'a meter-area battery', params: { mainMember: false } },
-    { name: 'a battery already under Homey\'s claim with no record', params: {
-      batteries: { [BATTERY]: setpointBattery('homey') },
-    } },
     { name: 'a pre-claim value the battery does not declare', params: {
       batteries: { [BATTERY]: setpointBattery('device') },
     } },
