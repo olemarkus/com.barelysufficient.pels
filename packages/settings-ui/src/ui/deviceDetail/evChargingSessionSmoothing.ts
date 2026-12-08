@@ -77,12 +77,12 @@ const renderAllowanceField = (next: typeof shownAllowance): void => {
       'aria-label': ALLOWANCE_LABEL,
       'suffix-text': next.priceUnit,
       placeholder: 'Automatic',
-      'supporting-text': next.priceUnit
-        ? 'Leave empty for Automatic. PELS joins charging runs when the extra cost per break fits this limit.'
-        : 'A price currency is needed to set an amount.',
       value: next.value,
       disabled: !next.priceUnit,
     }),
+    h('small', { class: 'field__hint' }, next.priceUnit
+      ? 'Leave empty for Automatic. Each avoided break is worth 1 kWh at the plan’s average price.'
+      : 'A price currency is needed to set an amount.'),
   ), allowanceRow);
 };
 

@@ -815,9 +815,9 @@ removed (2026-10-18) because one choice shown in two places read as two settings
 The Charging card on a managed charger eligible for Smart tasks offers
 **Avoid charging breaks**, off by default, with hourly and 15-minute prices.
 When enabled it shows **Extra cost allowed per avoided break**. An empty field
-means **Automatic**. The hint explains that each break can make the car heat
-its battery again, the preference applies to new Smart tasks, and power
-limits still apply. A saved opt-in remains visible on a managed charger
+means **Automatic**, which values each avoided break at 1 kWh at the plan’s
+average price. The switch hint explains that charging breaks can make the car
+heat its battery again and that power limits still apply. A saved opt-in remains visible on a managed charger
 while Smart task eligibility is unavailable.
 When PELS can derive usable power levels from the integration, **Control model**
 offers **Automatic** and **Manual**. Automatic says `PELS determines the power
