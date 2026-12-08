@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 async function setupCharger(
-  mode: 'Auto' | 'Manual', hasCurrentFlow: boolean, initiallyCharging = true, rejectsCurrent = false, ceilingA: number | null = 32,
+  mode: string, hasCurrentFlow: boolean, initiallyCharging = true, rejectsCurrent = false, ceilingA: number | null = 32,
   flowsReadable = true,
 ) {
   const device = new MockDevice(ID, 'Victron EV Charging Station', [
@@ -199,6 +199,15 @@ it('keeps a charging Victron commandable while Homey Flows cannot be checked', a
   expect(app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID)?.controlAdapter?.unavailableStatus)
     .toBeUndefined();
   expect(charger.actions).toEqual([]);
+});
+
+it.each(['Auto', 'UNKNOWN (2)'])('asks for Manual while the charger reports mode %s', async (mode) => {
+  await setupCharger(mode, false);
+  const app = createApp();
+  await app.onInit();
+  await vi.advanceTimersByTimeAsync(125_000);
+  expect(app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID)?.controlAdapter?.unavailableStatus)
+    .toEqual({ kind: 'manual', factText: null, reasonText: 'Set the charger to Manual in the Victron app' });
 });
 
 it('ramps above the first higher rung within the charger ceiling after headroom returns', async () => {

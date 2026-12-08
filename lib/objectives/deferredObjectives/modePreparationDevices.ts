@@ -210,7 +210,11 @@ export class ModePreparationDevicePlanner {
     if (!snapshot.priceOptimizationEnabled) return [];
     const lastDeadlineAtMs = input.links.at(-1)?.atMs ?? snapshot.nowMs;
     const pricesAndCapacity = this.horizonKey(snapshot, priceRevision, lastDeadlineAtMs);
-    const priorities = this.readers.getPrioritiesForDevices(snapshot.devices.map(({ id }) => id));
+    // A saved plan can outlive its device's place in the task roster (a charger
+    // PELS no longer controls); it still ranks against the devices it competes with.
+    const priorities = this.readers.getPrioritiesForDevices([
+      ...snapshot.devices.map(({ id }) => id), ...Object.keys(snapshot.activePlans.plansByDeviceId),
+    ]);
     const candidates = this.eligibleDevices(input).flatMap(({ device, target, legs, userTaskOpen }) => {
       if (userTaskOpen) return [];
       const existing = snapshot.settings.objectivesByDeviceId[device.id];
