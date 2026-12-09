@@ -77,3 +77,16 @@ export function resolveBatteryTargetReason(device: DeviceStatusInput): DeviceSta
 export const resolveOwnerActionTone = (device: DeviceStatusInput): { tone?: 'warning' } => (
   device.reason.code === PLAN_REASON_CODES.lastResortAboveLimit ? { tone: 'warning' } : {}
 );
+
+// A failed write and Homey's available/readable observation are independent.
+// Keep the device's normal state and replace its reason with the needed action.
+export function resolveControlFailureReason(device: DeviceStatusInput, dryRun: boolean): DeviceStatus['reason'] {
+  if (dryRun) return null;
+  if (device.execution.stepCommandRejected) {
+    return { text: 'Level change not confirmed. Check the device in Homey.', tone: 'warning' };
+  }
+  if (device.execution.targetCommandFailing) {
+    return { text: 'Temperature change not confirmed. Check the device in Homey.', tone: 'warning' };
+  }
+  return null;
+}

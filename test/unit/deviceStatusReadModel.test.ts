@@ -199,6 +199,25 @@ describe('simulation action previews', () => {
     expect(buildDeviceStatus(modeTemperature(60, false), false, 0)).not.toHaveProperty('override');
   });
 
+  it.each([true, false])('warns on a failing temperature change with power-control authority=%s', (controllable) => {
+    const device = modeTemperature(40, controllable);
+    const failing = { ...device, execution: { ...device.execution,
+      targetProgress: 'pending' as const, targetCommandFailing: { desired: 40 },
+    } };
+    const status = buildDeviceStatus(failing, false, 0);
+    expect(status).toMatchObject({
+      label: 'Running', powerText: '1.2 kW', limited: false,
+      factText: '50.0 °C · set to 55 °C → planned 40 °C',
+      reason: { text: 'Temperature change not confirmed. Check the device in Homey.', tone: 'warning' },
+      targetDetail: 'Set to 55 °C. PELS will retry setting 40 °C automatically.',
+    });
+    expect(buildDeviceStatus(failing, true, 0)).toMatchObject({
+      reason: { text: 'Would set target to 40 °C (simulation)' },
+      targetDetail: 'Set to 55 °C. In simulation PELS changes nothing; it would set 40 °C.',
+    });
+    expect(buildDeviceStatus(device, false, 0).reason?.tone).not.toBe('warning');
+  });
+
   it('names the device\'s setpoint and the one PELS plans to set, also while it holds the device off', () => {
     // Prod 2026-11-17: an override of 22 on a thermostat PELS had turned off at
     // 28. No write goes out while it is off, and the card read only `target 28 °C`.
@@ -377,6 +396,19 @@ describe('simulation action previews', () => {
     const identifying = { ...unanswered, carIdentificationState: 'timed_out' as const };
     expect(buildDeviceStatus(identifying, false, 0).reason).toHaveProperty('offersCarConfirmation', true);
     expect(buildDeviceStatus(identifying, false, 0).reason).not.toHaveProperty('offersProblemReport');
+  });
+
+  it('warns on a rejected level change without implying the device has reduced its load', () => {
+    const device = steppedHold();
+    const failing = { ...device, execution: { ...device.execution, stepCommandRejected: true as const } };
+    const normal = buildDeviceStatus(device, false, 0);
+    const status = buildDeviceStatus(failing, false, 0);
+    expect(status).toMatchObject({
+      label: normal.label, powerText: normal.powerText, factText: normal.factText, rail: normal.rail,
+      limited: true, reason: { text: 'Level change not confirmed. Check the device in Homey.', tone: 'warning' },
+    });
+    expect(buildDeviceStatus(failing, true, 0).reason).toEqual({ text: 'Would set level to 6 A (simulation)' });
+    expect(normal.reason?.text).not.toContain('Level change not confirmed');
   });
 
   it('keeps a stepped thermostat target consistent with its simulated target command', () => {

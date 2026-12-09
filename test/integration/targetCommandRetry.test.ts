@@ -54,6 +54,17 @@ describe('recordTargetCommandAttempt', () => {
 });
 
 describe('target attempt outcomes', () => {
+  it('retains repeated failure evidence until the requested setpoint changes', () => {
+    const state = createPlanEngineState();
+    const attempt = (desired: number, status: 'temporary_unavailable' | 'waiting_confirmation') =>
+      recordTargetCommandAttempt(state, 'heater', desired, Date.now(), status, 18);
+    expect(attempt(21, 'temporary_unavailable').failedAttempts).toBe(1);
+    expect(attempt(21, 'waiting_confirmation').failedAttempts).toBe(1);
+    expect(attempt(21, 'temporary_unavailable').failedAttempts).toBe(2);
+    expect(attempt(21, 'waiting_confirmation').failedAttempts).toBe(2);
+    expect(attempt(20, 'temporary_unavailable').failedAttempts).toBe(1);
+  });
+
   it('keeps the retry timeline and observation evidence across failed and successful dispatches', () => {
     const state = createPlanEngineState();
     const first = recordTargetCommandAttempt(state, 'heater', 21, 1_000, 'waiting_confirmation', 18);

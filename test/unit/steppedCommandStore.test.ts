@@ -10,6 +10,37 @@ import { withDeviceConfiguration } from '../utils/planTestUtils';
  * into the raw maps is answered by a method, and answers the same thing.
  */
 describe('SteppedCommandStore', () => {
+  it('keeps a native refusal through an accepted retry until a matching fresh report', () => {
+    const { store } = steppedStoresForTest();
+    store.recordNativeStepRejection('main', 'dev-1', 'high', 1_000);
+    store.recordNativeStepRejection('main', 'dev-1', 'high', 2_000);
+    expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ stepId: 'high', count: 2 });
+    expect(store.hasTrackedState()).toBe(true);
+    expect(store.isLevelUnconfirmed('dev-1')).toBe(false);
+    store.markDesiredStepIssued({ deviceId: 'dev-1', desiredStepId: 'high', issuedAtMs: 3_000 });
+    store.noteReportedStep('dev-1', 'high', 1_500);
+    store.noteReportedStep('dev-1', 'low', 3_001);
+    expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ count: 2 });
+    store.noteReportedStep('dev-1', 'high', 3_002);
+    expect(store.getRejectedStepCommands('dev-1')).toBeUndefined();
+  });
+
+  it('retires native rejection history with the owning home’s decision or removed session', () => {
+    const { store } = steppedStoresForTest();
+    store.recordNativeStepRejection('main', 'dev-1', 'high', 1_000);
+    store.recordNativeStepRejection('main', 'dev-1', 'high', 2_000);
+    store.retainNativeStepRejections('another-home', new Map());
+    expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ count: 2 });
+    store.retainNativeStepRejections('main', new Map([['dev-1', { level: 'high' }]]));
+    expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ count: 2 });
+    store.retainNativeStepRejections('main', new Map([['dev-1', { level: 'low' }]]));
+    expect(store.getRejectedStepCommands('dev-1')).toBeUndefined();
+    store.recordNativeStepRejection('main', 'dev-1', 'high', 3_000);
+    expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ count: 1 });
+    store.clearCommandSession('dev-1');
+    expect(store.getRejectedStepCommands('dev-1')).toBeUndefined();
+  });
+
   it('tracks an issued command as pending and hands it back', () => {
     const { store } = steppedStoresForTest();
     store.markDesiredStepIssued({ deviceId: 'dev-1', desiredStepId: 'high', issuedAtMs: 1_000 });

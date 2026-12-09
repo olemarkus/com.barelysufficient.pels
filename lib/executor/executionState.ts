@@ -12,6 +12,8 @@ export type PendingTargetCommandState = {
   -readonly [Key in keyof PendingTargetCommandRead]: PendingTargetCommandRead[Key]
 } & {
   lastWaitingLogAtMs?: number;
+  /** Failed dispatches for this still-unconfirmed setpoint. */
+  failedAttempts?: number;
   /** If the device reports this exact command, its applied limit event. */
   deviceLimitChange?: DeviceLimitChange;
 };

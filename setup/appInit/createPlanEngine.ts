@@ -207,6 +207,7 @@ export function createPlanEngineComposition(
     getShortfallThresholdKw: () => builder.computeShortfallThreshold(),
     getCapacityDryRun: scope.getCapacityDryRun,
     getOperatingMode: scope.getOperatingMode,
+    steppedCommandStore: ctx.steppedCommandStore,
     retireStepDown: (deviceId, retirement) => ctx.steppedCommandStore.retireStepDown(deviceId, retirement),
     markSteppedLoadDesiredStepIssued: (params) => ctx.deviceControlHelpers.markSteppedLoadDesiredStepIssued(params),
     trackFlowStepAttempt: ctx.deviceControlHelpers.trackFlowStepAttempt,

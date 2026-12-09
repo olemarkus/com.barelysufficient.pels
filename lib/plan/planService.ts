@@ -157,6 +157,7 @@ const describeOverviewDecision = (
       desiredStepId: state.desiredStepId, observedStepId: state.observedStepId,
       binaryProgress: state.binaryProgress, stepProgress: state.stepProgress, targetProgress: state.targetProgress,
       stepCommandUnanswered: state.stepCommandUnanswered,
+      targetCommandFailing: state.targetCommandFailing, stepCommandRejected: state.stepCommandRejected,
     };
   };
 };
@@ -176,8 +177,8 @@ export class PlanService {
   private changeTracker: PlanChangeTracker;
   private readonly rebuildHost: PlanRebuildHost;
   private readonly queuedLiveSyncs = new Map<PendingTargetObservationSource, Promise<boolean>>();
-  // Undefined outside apply. The plan queue serializes applies for this home.
-  private deferredStatusRefresh: boolean | undefined;
+  // Defer observed-state publication until apply settles. The plan queue serializes applies.
+  private applyingPlanActions = false;
 
   constructor(private deps: PlanServiceDeps) {
     this.idleClassifier = createIdleClassifier(deps.structuredLog);
@@ -281,7 +282,7 @@ export class PlanService {
 
   readMeteredHandoff() {
     return readMeteredHandoff(
-      this.deps.planEngine, this.getLatestPlanSnapshot(), this.deferredStatusRefresh !== undefined,
+      this.deps.planEngine, this.getLatestPlanSnapshot(), this.applyingPlanActions,
       this.deps.getCapacityDryRun(),
     );
   }
@@ -406,10 +407,7 @@ export class PlanService {
       ? this.deps.planEngine.syncPendingBinaryCommands(this.settleDevices(), source)
       : false;
     const pendingChanged = pendingTargetChanged || pendingBinaryChanged || steppedChanged;
-    if (this.deferredStatusRefresh !== undefined) {
-      this.deferredStatusRefresh = true;
-      return pendingChanged;
-    }
+    if (this.applyingPlanActions) return pendingChanged;
     if (!hasPendingTargetCommands && !syncBinaryObservation) {
       return this.refreshDeviceStatus() || steppedChanged;
     }
@@ -431,21 +429,21 @@ export class PlanService {
   }
 
   private async applyPlanActions(plan: ExecutionPlan) {
-    this.deferredStatusRefresh = false;
+    this.applyingPlanActions = true;
     try {
       return await this.deps.planEngine.applyPlanActions(plan);
     } finally {
-      const refreshStatus = this.deferredStatusRefresh;
-      this.deferredStatusRefresh = undefined;
-      this.flushPostActuationStatus(refreshStatus);
+      this.applyingPlanActions = false;
+      this.flushPostActuationStatus();
     }
   }
 
-  private flushPostActuationStatus(refreshStatus: boolean): void {
+  private flushPostActuationStatus(): void {
     const current = this.getLatestPlanSnapshot();
     if (!current) return;
     try {
-      if (!this.publishPendingTargetChanges(current) && refreshStatus) this.refreshDeviceStatus(current);
+      // Dispatch failures can change presentation even without a new observation.
+      if (!this.publishPendingTargetChanges(current)) this.refreshDeviceStatus(current);
     } catch (error) {
       this.deps.structuredLog.error({ event: 'plan_post_actuation_status_failed', err: normalizeError(error) });
     }

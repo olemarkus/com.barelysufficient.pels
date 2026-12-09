@@ -22,7 +22,7 @@ import {
 } from '../../packages/shared-domain/src/evChargingStateLabel';
 import {
   resolveTemperatureLine, resolveTemperatureReasonLine, resolveBinarySurplusReasonLine,
-  formatTemperatureTarget, withManualTemperatureHoldReason,
+  formatTemperatureTarget, resolvePlannedTargetTiming, withManualTemperatureHoldReason,
 } from './planTemperatureCardText';
 import { formatIdleClassificationCopy } from '../observer/idleClassificationCopy';
 import { toSimulationReasonLine } from './simulationReasonMood';
@@ -34,6 +34,7 @@ import type { DeviceStatusInput } from './deviceStatusInput';
 import { resolveLastResortHoldLine } from './lastResortCardLine';
 import {
   resolveBatteryTargetReason, resolveCarConfirmationOffer, resolveCarIdentificationReason,
+  resolveControlFailureReason,
   resolveOwnerActionTone, resolvePhaseSettingOffer,
 } from './deviceStatusReasonOffers';
 import { resolveMeteringSocketReason } from './meteringSocketReason';
@@ -324,7 +325,8 @@ function buildOrdinaryReason(
 ): DeviceStatus['reason'] {
   const kind = resolveBaseKind(device);
   if (kind === 'unavailable' || kind === 'manual') return resolveNotControlledReason(device, kind);
-  const specificReason = buildUnansweredStepReason(device, dryRun, nowMs) ?? resolveBatteryTargetReason(device);
+  const specificReason = resolveControlFailureReason(device, dryRun)
+    ?? buildUnansweredStepReason(device, dryRun, nowMs) ?? resolveBatteryTargetReason(device);
   if (specificReason) return specificReason;
   const text = resolveLastResortHoldLine(device, resolveReason(device, dryRun, powerPredatesSwitchOff));
   const identification = resolveCarIdentificationReason(device, text);
@@ -508,18 +510,6 @@ function resolvePlannedTargetSource(device: DeviceStatusInput): string {
   if (device.temporaryTemperatureActive === true) return ' (override)';
   const shift = device.priceTargetShift;
   return shift.kind === 'shifted' ? ` (${shift.direction} while power is ${shift.priceLevel})` : '';
-}
-
-// When PELS writes the planned setpoint, by what holds the device now.
-function resolvePlannedTargetTiming(device: DeviceStatusInput, planned: string, source: string): string {
-  if (device.execution.targetProgress !== 'undriven') return `PELS is setting ${planned}${source}.`;
-  if (device.reason.code === PLAN_REASON_CODES.deferredObjectiveAvoid) {
-    return `PELS sets ${planned} when the Smart task runs.`;
-  }
-  if (device.reason.code === PLAN_REASON_CODES.externalOffHold) {
-    return `PELS sets ${planned} when the device is turned on${source}.`;
-  }
-  return `PELS sets ${planned} when it resumes the device${source}.`;
 }
 
 /**

@@ -321,6 +321,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     // helper's runtime state, decoration surfaces it as
     // stepCommandPending/stepCommandStatus, and the flow report has to confirm
     // it — the loop under test.
+    steppedCommandStore: { recordNativeStepRejection: vi.fn(), retainNativeStepRejections: vi.fn() },
     retireStepDown: vi.fn(),
     markSteppedLoadDesiredStepIssued: (params) => helpers.markSteppedLoadDesiredStepIssued(params),
     trackFlowStepAttempt: helpers.trackFlowStepAttempt,

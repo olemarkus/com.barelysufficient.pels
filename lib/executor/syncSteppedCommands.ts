@@ -58,6 +58,7 @@ export const syncSteppedCommands = (params: SyncSteppedCommandsParams): boolean 
 
   for (const device of devices) {
     const before = store.getDesired(device.id);
+    const rejectionBefore = store.getRejectedStepCommands(device.id);
     store.expireConfirmedDesiredOnBinaryOff(device.id, device.observedOn);
 
     // Acknowledgement first, so a settled report in the same pass still wins:
@@ -74,7 +75,8 @@ export const syncSteppedCommands = (params: SyncSteppedCommandsParams): boolean 
     }
 
     store.reconcileInitializationLatch(device.id, device.lowestActiveStepId);
-    if (!changed && store.getDesired(device.id) !== before) changed = true;
+    if (!changed && (store.getDesired(device.id) !== before
+      || store.getRejectedStepCommands(device.id) !== rejectionBefore)) changed = true;
   }
 
   return changed;

@@ -83,6 +83,14 @@ const WAITING_FOR_POWER_REASON_CODES: ReadonlySet<PlanReasonCode> = new Set<Plan
 
 const WAITING_FOR_POWER_SHAPE = JSON.stringify({ waitingForPower: true });
 
+type OverviewReasonFacts = Pick<OverviewDecisionFacts,
+  'reasonCode' | 'stepCommandUnanswered' | 'steppedStepUpHold' | 'targetCommandFailing' | 'stepCommandRejected'>;
+
+function hasCommandWarning(status: OverviewLogDevice['status'], decision: OverviewReasonFacts): boolean {
+  return decision.stepCommandUnanswered || (status.reason?.tone === 'warning'
+    && (decision.targetCommandFailing !== undefined || decision.stepCommandRejected === true));
+}
+
 /**
  * The reason as the log compares it: its sentence without figures or
  * countdown, with the hold cause that comes and goes with it. A countdown wait
@@ -94,13 +102,14 @@ const WAITING_FOR_POWER_SHAPE = JSON.stringify({ waitingForPower: true });
  */
 export function buildLoggedReasonShape(
   status: OverviewLogDevice['status'],
-  decision: Pick<OverviewDecisionFacts, 'reasonCode' | 'stepCommandUnanswered' | 'steppedStepUpHold'>,
+  decision: OverviewReasonFacts,
 ): string | null {
   const { reason, holdCause } = status;
+  const commandWarning = hasCommandWarning(status, decision);
   // Kept below its top step for lack of room: the card reads it as held, but it is
   // a device PELS leaves on that waits to step up, which the log keeps no reason for.
-  if (decision.steppedStepUpHold && !decision.stepCommandUnanswered) return null;
-  if (WAITING_FOR_POWER_REASON_CODES.has(decision.reasonCode) && !decision.stepCommandUnanswered) {
+  if (decision.steppedStepUpHold && !commandWarning) return null;
+  if (WAITING_FOR_POWER_REASON_CODES.has(decision.reasonCode) && !commandWarning) {
     return status.kind === 'active' || status.kind === 'idle' ? null : WAITING_FOR_POWER_SHAPE;
   }
   if (!reason) return holdCause === null ? null : JSON.stringify({ holdCause });
@@ -197,7 +206,7 @@ export type OverviewDecisionFacts = Pick<DevicePlanDevice, 'plannedState'> & {
   /** The plan stamped the wait to step up (`DevicePlanDevice.steppedStepUpHold`). */
   steppedStepUpHold: boolean;
 } & Pick<DeviceExecutionState, 'desiredStepId' | 'observedStepId' | 'binaryProgress' | 'stepProgress'
-  | 'targetProgress' | 'stepCommandUnanswered'>;
+  | 'targetProgress' | 'stepCommandUnanswered' | 'targetCommandFailing' | 'stepCommandRejected'>;
 
 export function buildOverviewEventForDevice(
   device: OverviewLogDevice,

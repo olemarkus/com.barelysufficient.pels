@@ -1,3 +1,4 @@
+import type { SteppedCommandStore } from './steppedCommandStore';
 import type { RelayShedRecovery } from './relayShedRecovery';
 import type { PendingTargetObservationSource } from '../ports/pendingTargetCommand';
 import type { ExecutionState, PendingTargetCommandState } from './executionState';
@@ -65,6 +66,7 @@ export type ExecutorCommandContext = {
   getCapacityDryRun: () => boolean;
   getOperatingMode: () => string;
   getSteppedLoadCommandSession: (deviceId: string) => ExecutableSteppedLoadCommandSession;
+  steppedCommandStore: Pick<SteppedCommandStore, 'recordNativeStepRejection'>;
   markSteppedLoadDesiredStepIssued: (params: MarkSteppedLoadDesiredStepIssuedParams) => void;
   /** Returns a recorder for an attempt that the actuator actually sent through Flow. */
   trackFlowStepAttempt: (deviceId: string, stepId: string, issuedAtMs: number, discretionary: boolean) =>

@@ -1,3 +1,4 @@
+import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
 import { HomeyRequestInFlightError } from '../../lib/utils/homeyRequestInFlightError';
 import { SteppedLoadTransportError } from '../../lib/ports/steppedLoadWrite';
@@ -121,7 +122,6 @@ const stepCommand = {
   kind: 'step' as const, deviceId: 's1', profile: { steps: [{ id: 'low', planningPowerW: 1000 }] },
   desiredStepId: 'low', planningPowerW: 1000, planningCurrentA: 0,
 };
-
 it.each(['native_capability', 'homey_action'] as const)('resolves a %s write timeout at the actuator', async (transport) => {
   const timeout = new HomeyRequestTimeoutError('PUT', '/write');
   const failure = transport === 'homey_action' ? new SteppedLoadTransportError(transport, timeout) : timeout;
@@ -167,3 +167,17 @@ it.each(['metadata', 'action'] as const)('preserves definite %s failures without
   const actuator = createDeviceActuator(buildTransport({ requestSteppedLoadStep: vi.fn().mockRejectedValue(failure) }));
   await expect(actuator.apply(stepCommand)).rejects.toBe(failure);
 });
+
+it.each(['native_capability', 'homey_action'] as const)('classifies an explicit %s rejection as a refused step', async (transport) => {
+  const refusal = new HomeyHttpStatusError(500, 'Could not change level');
+  const err = transport === 'homey_action' ? new SteppedLoadTransportError(transport, refusal) : refusal;
+  const actuator = createDeviceActuator(buildTransport({ requestSteppedLoadStep: vi.fn().mockRejectedValue(err) }));
+  await expect(actuator.apply(stepCommand)).resolves.toEqual({ requested: false, reason: 'step_rejected', err });
+});
+
+it.each([new HomeyHttpStatusError(503, 'Unavailable'), new Error('Step not allowed')])(
+  'does not classify a transport or policy failure as a device refusal', async (err) => {
+    const actuator = createDeviceActuator(buildTransport({ requestSteppedLoadStep: vi.fn().mockRejectedValue(err) }));
+    await expect(actuator.apply(stepCommand)).rejects.toBe(err);
+  },
+);

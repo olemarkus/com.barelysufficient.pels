@@ -19,6 +19,8 @@ export type DeviceExecutionState = {
   binaryProgress: AxisProgress;
   stepProgress: AxisProgress;
   targetProgress: AxisProgress;
+  /** Repeated failed dispatches of the current, still-unconfirmed setpoint. */
+  targetCommandFailing?: { desired: number };
   /** Observed off, with a decision to resume through the binary or step axis. */
   resumeExpected: boolean;
   /** A pending binary or step command contributes to the stepped transition. */
@@ -30,5 +32,7 @@ export type DeviceExecutionState = {
    * not answering. A device that reports another level has answered.
    */
   stepCommandUnanswered: boolean;
+  /** Repeated app refusals for the presently requested step, not an unavailable observation. */
+  stepCommandRejected?: true;
   externalOffHeld: boolean;
 };

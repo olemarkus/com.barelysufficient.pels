@@ -166,6 +166,15 @@ describe('what the activity log keeps of a device PELS leaves on, and of a count
       .not.toBe(signatureOf(running));
   });
 
+  it('keeps rejected write warnings in the activity log even during a power hold', () => {
+    const reason = { text: 'Level change not confirmed. Check the device in Homey.', tone: 'warning' as const };
+    const status = withStatus(overviewLogDevice(), { reason, kind: 'held' }).status;
+    const shape = buildLoggedReasonShape(status, {
+      ...decision, reasonCode: 'capacity', steppedStepUpHold: true, stepCommandRejected: true,
+    });
+    expect(shape).toContain(reason.text);
+  });
+
   it('stores a countdown wait without its countdown', () => {
     expect(buildDeviceLogEntry(withStatus(overviewLogDevice(), { reason: cooldown }), 0).statusMsg)
       .toBe('Waiting after limiting a device');
