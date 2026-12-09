@@ -4,7 +4,9 @@ import type { ContinuousSolarClaim, StorageSolarPolicy, StorageSurplusClaimant, 
   SurplusClaim, SurplusDemand } from './planSurplusAbsorb';
 import { spendPhaseBudget, spendPhaseBudgetVector, type PhaseBudget } from './phase/phaseRoom';
 import { surplusDrawShare } from './surplusStepPricing';
-import { absorbedExportW, baselineSolarChargeW, heldChargeW, offeredChargeW } from './battery/storageContinuous';
+import {
+  opportunisticChargeRequestW, baselineSolarChargeW, heldChargeW, offeredChargeW,
+} from './battery/storageContinuous';
 import { chargeOffer } from './battery/storageDischarge';
 import { drawMarginWFor } from './battery/storageLadder';
 import { chargeWithinPhaseRoom } from './battery/storagePhaseCharge';
@@ -16,15 +18,13 @@ import { floorStorageSetpointW } from '../utils/storageSetpoint';
 const DEMAND_RANK: Readonly<Record<SurplusDemand, number>> = { none: 0, running: 1, waiting: 2 };
 
 export type SurplusBalance = { poolKw: number; storageKw: number; phaseBudget: PhaseBudget };
-type StorageTurn = Omit<StorageSurplusOffer, 'belowW'> & { takenAtTurnKw: number; reservedW: number };
 
 export class RankedSurplusAllocation {
   poolKw: number;
   phaseBudget: PhaseBudget;
   private storageKw: number;
   private demandAbove: SurplusDemand = 'none';
-  private takenKw = 0;
-  private readonly turns = new Map<string, StorageTurn>();
+  private readonly turns = new Map<string, StorageSurplusOffer>();
 
   constructor(
     initial: SurplusBalance, private batteryHeadroomW: number | undefined, private readonly sampledAtMs: number,
@@ -48,30 +48,13 @@ export class RankedSurplusAllocation {
       const setpointW = this.routineCharge(solar, offer, nowTs);
       requestedW = setpointW - Math.max(0, storagePowerBasisW(solar.storage)) + claimant.chargeW;
       funded = { baselineChargeW: setpointW };
-    } else if (solar?.kind === 'scheduled') {
+    } else if (solar !== undefined) {
       const setpointW = this.fundCharge(solar, offer);
       requestedW = this.poolChargeW(claimant, solar.storage, setpointW);
       funded = { fundedChargeW: setpointW };
     }
-    const reservedW = this.spendStorage(requestedW);
-    this.takenKw += (solar?.kind === 'baseline' ? reservedW : Math.max(claimant.chargeW, reservedW)) / 1000;
-    this.turns.set(claimant.deviceId, { ...offer, ...funded, reservedW, takenAtTurnKw: this.takenKw });
-  }
-
-  fundUnplannedSolar(claimant: StorageSurplusClaimant): void {
-    const { solar } = claimant;
-    const turn = this.turns.get(claimant.deviceId);
-    if (solar?.kind !== 'opportunistic' || turn === undefined) return;
-    // The first pass already debited this battery's existing reservation.
-    // Only the increase takes from the remainder here. The original offer's
-    // belowW still protects downstream device draws when relief uses this cap.
-    const offer = {
-      ...turn,
-      availableW: Math.min(turn.availableW, turn.reservedW + Math.max(0, this.storageKw * 1000)),
-    };
-    const setpointW = this.fundCharge(solar, offer);
-    this.spendStorage(this.poolChargeW(claimant, solar.storage, setpointW) - turn.reservedW);
-    turn.fundedChargeW = setpointW;
+    this.spendStorage(requestedW);
+    this.turns.set(claimant.deviceId, { ...offer, ...funded });
   }
 
   private poolChargeW(claimant: StorageSurplusClaimant, storage: ObservedStorageInput, setpointW: number): number {
@@ -79,26 +62,25 @@ export class RankedSurplusAllocation {
     return setpointW - reportedStorageChargeW(storage, this.sampledAtMs) + claimant.chargeW;
   }
 
-  private spendStorage(requestedW: number): number {
+  private spendStorage(requestedW: number): void {
     const reservedKw = Math.min(Math.max(0, this.storageKw), Math.max(0, requestedW) / 1000);
     this.poolKw -= reservedKw;
     this.storageKw -= reservedKw;
-    return reservedKw * 1000;
   }
 
-  private routineCharge(solar: StorageSolarPolicy, offer: Omit<StorageSurplusOffer, 'belowW'>, nowTs: number): number {
+  private routineCharge(solar: StorageSolarPolicy, offer: StorageSurplusOffer, nowTs: number): number {
     const requestedW = baselineSolarChargeW(
       solar.storage, solar.previous, offer, this.batteryHeadroomW ?? null, this.sampledAtMs, nowTs,
     );
     return this.chargeWithinRoom(solar, requestedW);
   }
 
-  private fundCharge(solar: ContinuousSolarClaim, offer: Omit<StorageSurplusOffer, 'belowW'>): number {
+  private fundCharge(solar: ContinuousSolarClaim, offer: StorageSurplusOffer): number {
     const { storage, previous } = solar;
     const marginW = drawMarginWFor(storage);
     const requestedW = solar.kind === 'scheduled'
       ? Math.min(solar.plan.setpointW, offeredChargeW(heldChargeW(storage, offer), offer, marginW))
-      : absorbedExportW(storage, solar.plan, { ...offer, belowW: 0 }, marginW);
+      : opportunisticChargeRequestW(storage, solar.plan, offer, marginW);
     const roomW = this.batteryHeadroomW === undefined ? Infinity
       : Math.max(0, meterStoragePowerW(storage, this.sampledAtMs) + this.batteryHeadroomW - marginW);
     const pacedW = paceChargeRaiseW(previous, Math.min(requestedW, roomW, storage.chargeCeilingW), this.sampledAtMs);
@@ -130,12 +112,9 @@ export class RankedSurplusAllocation {
     // A tracker can still rise after its present draw was measured.
     this.storageKw -= dev.surplusTracking ? Math.max(waitingKw, increaseKw) : waitingKw;
     if (DEMAND_RANK[claim.want.kind] > DEMAND_RANK[this.demandAbove]) this.demandAbove = claim.want.kind;
-    this.takenKw += Math.max(waitingKw, increaseKw);
   }
 
   storageOffers(): ReadonlyMap<string, StorageSurplusOffer> {
-    return new Map([...this.turns].map(([deviceId, { takenAtTurnKw, reservedW: _reservedW, ...offer }]) => (
-      [deviceId, { ...offer, belowW: (this.takenKw - takenAtTurnKw) * 1000 }]
-    )));
+    return this.turns;
   }
 }

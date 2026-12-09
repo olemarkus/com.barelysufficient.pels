@@ -44,7 +44,7 @@ function restoresToIdle(held: StorageLeverState, phaseRoomKw = 2, continuousPlan
     continuousPlan,
   };
   const battery = { ...buildPlanInputDevice({ id: 'battery', phaseFootprint: device.phaseFootprint }), storage };
-  const offers = new Map([['battery', { availableW: 0, addedBackW: 0, belowW: 0, demandAbove: 'none' as const }]]);
+  const offers = new Map([['battery', { availableW: 0, addedBackW: 0, demandAbove: 'none' as const }]]);
   const relief = decideStorageRelief([battery], power, { battery: held }, offers, 10_000, 0);
   const admissionPower = withoutStorageWithheld(power, relief, [battery], 0);
   const cycle: RestoreCycle = {

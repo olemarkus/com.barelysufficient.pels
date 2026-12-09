@@ -276,7 +276,8 @@ const buildHarness = (scenario: Scenario) => {
     observedDevices = devices;
     return builder.buildDevicePlanSnapshot(devices);
   };
-  return { build, state, lastShedTermKw, decorateDeferredObjectives, getStorageDischargeObservations };
+  const storageStateLogs = () => info.mock.calls.map(([event]) => event).filter(event => event.event === 'storage_relief_state');
+  return { build, state, lastShedTermKw, storageStateLogs, decorateDeferredObjectives, getStorageDischargeObservations };
 };
 
 const plannedState = (plan: DevicePlan, id: string): string | undefined => (
@@ -949,6 +950,68 @@ describe('storage charge from surplus in the plan build', () => {
     const decision = storageDecision(plan);
     return decision?.kind === 'setpoint' ? decision.setpointW : 0;
   };
+
+  it('keeps three opportunistic batteries within the measured solar surplus as their commands take effect', async () => {
+    const { build, storageStateLogs } = buildHarness({ paceKw: 10 });
+    const ids = ['first', 'second', 'third'];
+    const initialMeterW = -1625;
+    const sentAtMs = START_MS + 1;
+    const inputs = (setpoints: readonly number[], observedAtMs: number, applied: boolean) => ids.map((id, index) => {
+      const setpointW = setpoints[index];
+      const signedPowerW = applied ? setpointW : 0;
+      return {
+        ...battery({
+          signedPowerW,
+          observedAtMs,
+          chargeCeilingW: 600,
+          claimHeld: setpoints.length > 0,
+          sent: setpointW === undefined ? { kind: 'none' } : { kind: 'sent', setpointW, sentAtMs },
+        }, { priority: index + 1 }),
+        id,
+        name: id,
+        phaseFootprint: { kind: 'single', phase: 'L1' } as const,
+        currentDrawKw: signedPowerW / 1000,
+      };
+    });
+    const targets = (plan: DevicePlan) => ids.map((id) => {
+      const decision = storageDecision(plan, id);
+      if (decision?.kind !== 'setpoint') throw new Error(`No battery setpoint for ${id}`);
+      return decision.setpointW;
+    });
+
+    const first = targets(await build(initialMeterW, inputs([], START_MS, false)));
+    expect(storageStateLogs()).toEqual([expect.objectContaining({
+      surplusOffers: ids.map((deviceId, index) => expect.objectContaining({ deviceId, fundedChargeW: first[index] })),
+    })]);
+    expect(first.every((targetW) => targetW > 0)).toBe(true);
+    const chargeW = first.reduce((totalW, targetW) => totalW + targetW, 0);
+    expect(chargeW).toBeGreaterThan(0);
+    const nextMeterW = initialMeterW + chargeW;
+    expect(nextMeterW).toBeLessThanOrEqual(0);
+
+    // The commands are out, but neither the batteries nor the meter show their effect yet.
+    const pending = await build(initialMeterW, inputs(first, START_MS, false), 5_000);
+    expect(targets(pending)).toEqual(first);
+
+    // Once the batteries follow, unchanged house load and generation make the
+    // meter read the original export plus the charge actually commanded.
+    const settled = await build(nextMeterW, inputs(first, START_MS + 10_000, true), 10_000);
+    expect(targets(settled)).toEqual(first);
+    await build(nextMeterW, inputs(first, START_MS + 10_000, true), 11_000);
+    expect(storageStateLogs()).toEqual([]);
+
+    // The same total charge can now be stored by a different split of batteries.
+    const redistributed = inputs(first, START_MS + 10_000, true).map((device, index) => ({
+      ...device,
+      storage: { ...device.storage, chargeCeilingW: index === 0 ? first[2] : 600 },
+    }));
+    const split = targets(await build(nextMeterW, redistributed, 20_000));
+    expect(split.reduce((totalW, targetW) => totalW + targetW, 0)).toBe(chargeW);
+    expect(split).not.toEqual(first);
+    expect(storageStateLogs()).toEqual([expect.objectContaining({
+      surplusOffers: ids.map((deviceId, index) => expect.objectContaining({ deviceId, fundedChargeW: split[index] })),
+    })]);
+  });
 
   /**
    * Readings every 10 s from `fromMs`: the pump and a following battery move to

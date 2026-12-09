@@ -103,13 +103,12 @@ export const heldChargeW = (
  * The plan follows the solar forecast, so solar it did not expect would
  * otherwise leave the house while the battery waits or holds. Only when the
  * battery owner judged storing worth more than the export
- * (`storesSurplus`), and only a charge: it is a raise past the plan's own
- * (none in these periods), so it comes out of what the consumers ranked below
- * the battery do not take (`StorageSurplusOffer.belowW`), like any surplus
- * raise. Under the deadband it is 0 W, too little to tell from noise. The next
+ * (`storesSurplus`). The allocator uses this request at the battery's own
+ * priority turn, before allocating the remainder to lower-ranked consumers.
+ * Under the deadband it is 0 W, too little to tell from noise. The next
  * plan replans from the level the battery reaches.
  */
-export const absorbedExportW = (
+export const opportunisticChargeRequestW = (
   storage: ObservedStorageInput,
   plan: ContinuousStoragePlan,
   offer: StorageSurplusOffer,
@@ -118,8 +117,20 @@ export const absorbedExportW = (
   if (plan.reason !== 'supply_house' && plan.reason !== 'hold_energy' && plan.reason !== 'hold_for_ev') return 0;
   if (!plan.storesSurplus) return 0;
   const offeredW = offeredChargeW(heldChargeW(storage, offer), offer, marginW);
-  const absorbW = Math.min(storage.chargeCeilingW, offeredW - offer.belowW, plan.surplusChargeCeilingW ?? Infinity);
-  return absorbW < deadbandWFor(storage) ? 0 : Math.min(absorbW, offer.fundedChargeW ?? Infinity);
+  const absorbW = Math.min(storage.chargeCeilingW, offeredW, plan.surplusChargeCeilingW ?? Infinity);
+  return absorbW < deadbandWFor(storage) ? 0 : absorbW;
+};
+
+/** Charge already funded at the battery's turn; no lower-ranked claim can spend it again. */
+export const absorbedExportW = (
+  storage: ObservedStorageInput,
+  plan: ContinuousStoragePlan,
+  offer: StorageSurplusOffer,
+): number => {
+  if (plan.reason !== 'supply_house' && plan.reason !== 'hold_energy' && plan.reason !== 'hold_for_ev') return 0;
+  if (!plan.storesSurplus) return 0;
+  const fundedW = offer.fundedChargeW ?? 0;
+  return fundedW < deadbandWFor(storage) ? 0 : fundedW;
 };
 
 /** A meter-following mode can cover a measured deficit only when its full output fits. */
@@ -148,7 +159,7 @@ export const continuousLever = (
   const plannedW = deficitW > 0 ? -deficitW : scheduledW;
   // The offer counts the battery's own discharge out of the export, so there
   // is something to store only once the house needs no supply.
-  const absorbW = plannedW <= 0 ? absorbedExportW(storage, plan, offer, marginW) : 0;
+  const absorbW = plannedW <= 0 ? absorbedExportW(storage, plan, offer) : 0;
   const desiredW = absorbW > 0 ? absorbW : plannedW;
   // Replacing a discharge with charge must first pay back that discharge;
   // it is not measured room for a new charging load.

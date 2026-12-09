@@ -8,7 +8,7 @@ import { buildMeasuredPower } from '../utils/planContextPowerFixture';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 
 const NOW = 1_000_000;
-const offers = new Map([['battery', { availableW: 0, addedBackW: 0, belowW: 0, demandAbove: 'none' as const }]]);
+const offers = new Map([['battery', { availableW: 0, addedBackW: 0, demandAbove: 'none' as const }]]);
 const battery = (targetW: number, observedW: number): PlanInputDevice & { storage: ObservedStorageInput } => ({
   ...buildPlanInputDevice({ id: 'battery', isBatteryOrSolar: true, currentDrawKw: 0 }),
   storage: {

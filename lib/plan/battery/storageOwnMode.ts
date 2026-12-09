@@ -52,19 +52,16 @@ function permitsBothDirections(
 
 function solarChargeFits(
   storage: ObservedStorageInput, offer: StorageSurplusOffer, balance: StorageBalance, phaseRoom: LimitHeadroom,
-  baseline: boolean,
 ): boolean {
   const marginW = drawMarginWFor(storage);
   const offeredW = offeredChargeW(heldChargeW(storage, offer), offer, marginW);
   const solarW = Math.min(storage.range.maxW, offeredW);
-  // An economic supply period can absorb unforecast export only after the
-  // lower ranked reservations. Count this unit's actual meter share, since
+  // Compare this unit's actual meter share with its funded priority turn, since
   // the offer can also contain the other Auto units' measured charge.
   const nativeSolarW = Math.min(storage.range.maxW, ownChargeWOf(storage) - balance.netImportW - marginW);
   const fundedW = offer.fundedChargeW ?? offer.baselineChargeW;
   const deadbandW = deadbandWFor(storage);
   if (fundedW !== undefined && nativeSolarW >= deadbandW && nativeSolarW > fundedW + storage.range.stepW) return false;
-  if (!baseline && offer.belowW > 0 && nativeSolarW > Math.max(0, offeredW - offer.belowW)) return false;
   if (solarW < deadbandW) return true;
   const meterW = meterStoragePowerW(storage, balance.sampledAtMs);
   const importCeilingW = balance.headroomW === null ? Infinity : meterW + balance.headroomW - marginW;
@@ -83,7 +80,7 @@ export function followOwnMeter(
 ): StorageLeverState {
   if (!storage.ownModeBalancesMeter || lever.purpose !== 'continuous' || lever.reading.kind !== 'read') return lever;
   if (offer.demandAbove !== 'none' || !permitsBothDirections(storage, lever, deficitCeilingW)) return lever;
-  if (!solarChargeFits(storage, offer, balance, phaseRoom, lever.baseline === true)) return lever;
+  if (!solarChargeFits(storage, offer, balance, phaseRoom)) return lever;
   return {
     ...lever,
     ownMode: true,

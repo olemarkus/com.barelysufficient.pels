@@ -97,8 +97,7 @@ import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySe
 import type { HeldPowerLimitSettings } from '../power/heldCapacityLimit';
 
 export type { PlanBuilderDeps } from './planBuilderDeps';
-/** A battery's surplus offer moves the `storage_relief_state` log only by a step this large, W. */
-const STORAGE_LOG_OFFER_STEP_W = 500;
+const roundOfferW = (w: number | undefined, step = 1) => w === undefined ? undefined : Math.round(w / step);
 
 
 export class PlanBuilder {
@@ -628,16 +627,17 @@ export class PlanBuilder {
       });
     }
     // Speaks on a changed hold or claim reason, a changed demand above a
-    // battery, or an offer that moved by a step of `STORAGE_LOG_OFFER_STEP_W`;
+    // battery, or available or allocated surplus that moved to a new 500 W bucket;
     // never in a home without a battery, and once when the last one leaves the plan.
     const surplusOffersLog = [...relief.surplusOffers].map(([deviceId, offer]) => ({
       deviceId, availableW: Math.round(offer.availableW), demandAbove: offer.demandAbove,
+      fundedChargeW: roundOfferW(offer.fundedChargeW), baselineChargeW: roundOfferW(offer.baselineChargeW),
     }));
     const stateKey = relief.batteries.length === 0 ? '' : JSON.stringify({
       batteries: relief.batteries.map(({ creditW: _creditW, withheldW: _withheldW, ...battery }) => battery),
-      offers: surplusOffersLog.map(({ availableW, ...offer }) => ({
-        ...offer, availableStep: Math.round(availableW / STORAGE_LOG_OFFER_STEP_W),
-      })),
+      offers: surplusOffersLog.map(({ deviceId, demandAbove, availableW, fundedChargeW, baselineChargeW }) => [
+        deviceId, demandAbove, ...[availableW, fundedChargeW, baselineChargeW].map(w => roundOfferW(w, 500)),
+      ]),
     });
     if (stateKey === this.lastStorageStateKey) return;
     this.lastStorageStateKey = stateKey;

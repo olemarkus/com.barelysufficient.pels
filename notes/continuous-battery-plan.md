@@ -173,8 +173,12 @@ it. A bounded backward solve values extra stored energy at the end of the
 active period against the remaining forecast. The export credit competes with
 that value after charging loss. Without a dependable comparison, the decision
 uses the terminal value. Several batteries share the extra solve's work budget.
-Live control takes only measured export that remains in its priority offer
-within the charge ceiling and measured headroom.
+Live control funds new opportunistic charge at the battery’s own Modes priority
+turn, just like scheduled solar charge (owner ruling, 2026-12-09). A lower-ranked
+surplus consumer only sees what remains. Already funded charge that is still
+in flight reserves its share once; only reported charge can be added back to
+the measured surplus. The charge ceiling, measured headroom and response margin
+bound the allocation.
 
 A hold can also cover measured import when avoiding the current price, after
 wear and discharge loss, is worth more than retaining the energy. The same
