@@ -620,13 +620,13 @@ describe('home battery app actions', () => {
 
     expect(transport.readBatteryControl('sigen')).toEqual({ kind: 'unobserved', cause: 'unknown' });
   });
-  it('drives a local Zendure through set-power in the app\'s sign, keeping only a charge alive', async () => {
+  it('bounds local Zendure set-power to the smallest model limit in the app\'s sign, keeping only a charge alive', async () => {
     const { transport, runs } = await setup([buildZendureLocalBatteryDevice({ id: 'zendure' })], [`${ZENDURE_APP}:set-power`]);
 
     expect(transport.readBatteryControl('zendure')).toEqual({
       kind: 'app_actions',
       target: ZENDURE_CONTROL.target,
-      range: { minW: -2400, maxW: 2400, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
+      range: { minW: -800, maxW: 800, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
       keepAliveFor: expect.any(Function), pacing: { kind: 'unpaced' }, ownModeBalancesMeter: false, controlMode: { kind: 'unreported' },
     });
     // The app's idle poll drops a charge; a discharge and the 0 W hold stand until the next command.
@@ -634,15 +634,15 @@ describe('home battery app actions', () => {
       { kind: 'resend', everyMs: 30_000 }, { kind: 'none' }, { kind: 'none' },
     ]);
     await expect(transport.requestStoragePower({ kind: 'storage_power', control: ZENDURE_CONTROL, deviceId: 'zendure', setpointW: 900 }))
-      .resolves.toEqual({ kind: 'written', setpointW: 900 });
+      .resolves.toEqual({ kind: 'written', setpointW: 800 });
     await expect(transport.requestStoragePower({ kind: 'storage_power', control: ZENDURE_CONTROL, deviceId: 'zendure', setpointW: -3000 }))
-      .resolves.toEqual({ kind: 'written', setpointW: -2400 });
+      .resolves.toEqual({ kind: 'written', setpointW: -800 });
     await transport.releaseStorageControl({ kind: 'storage_release', deviceId: 'zendure', handBack: 'app_actions', target: ZENDURE_CONTROL.target });
 
     const setPower = (power: number): [string, HomeyFlowAction] => [
       'zendure', { ownerUri: ZENDURE_APP, cardId: `${ZENDURE_APP}:set-power`, args: { device: { id: 'zendure' }, power } },
     ];
-    expect(runs()).toEqual([setPower(-900), setPower(2400), setPower(0)]);
+    expect(runs()).toEqual([setPower(-800), setPower(800), setPower(0)]);
   });
 
   it('drives a Fronius GEN24 on a 300 W grid, paced, through the app\'s charge, discharge, pause and reset cards', async () => {

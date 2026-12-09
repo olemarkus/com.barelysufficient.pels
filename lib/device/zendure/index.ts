@@ -4,14 +4,14 @@ import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
 /*
- * Zendure SolarFlow 2400 AC and 800 Pro through the local Zendure app
+ * Zendure SolarFlow batteries through the local Zendure app
  * (`com.tweakers.zendure`, driver `zendure`):
  *
  * - The driver declares no `target_power` or `target_power_mode`, so Homey's
  *   standard binding finds nothing to claim. PELS controls it with the app's
  *   Flow action card.
  * - `set-power` (args `device` for `driver_id=zendure`, `power` number
- *   -2400..2400 step 1) sets the battery's power over its local API. A
+ *   step 1) sets the battery's power over its local API. A
  *   positive power discharges, a negative one charges, and 0 idles the
  *   battery.
  * - `measure_power` is positive while charging, Homey's sign, so the
@@ -34,16 +34,15 @@ import { standardDeviceAdapter } from '../standardDeviceAdapter';
  * hold, which is the app's own idle and is stored by the battery, so PELS
  * must not repeat it on a timer.
  *
- * The card does not fail when the battery did not take the command. Only the
- * executor's verification against `measure_power` sees such a command.
- *
- * Range: the card's own ±2400 W. An 800 Pro that delivers less teaches PELS
- * its plateau (`lib/battery/batteryVerification.ts`).
+ * Range: since Zendure Local 1.1.1, set-power rejects values above the
+ * model-specific maximum. Homey does not expose that maximum, so use the
+ * smallest supported model's limit in both directions. Verification still
+ * detects commands that were accepted but did not converge.
  */
 const ZENDURE_LOCAL_APP_ID = 'com.tweakers.zendure';
 const ZENDURE_LOCAL_DRIVER_ID = 'zendure';
 
-const ZENDURE_RANGE_W = 2400;
+const ZENDURE_RANGE_W = 800;
 
 /**
  * How long PELS counts on a charge, ms. The app's poll drops one that reads
