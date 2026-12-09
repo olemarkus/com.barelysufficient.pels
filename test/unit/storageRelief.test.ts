@@ -102,10 +102,10 @@ const unreadBattery = (admissible = true): PlanInputDevice & StoragePlanInputKin
 /** An offer as a spec states it: what the pool counted of the battery's charge is the producer's to say. */
 type SpecOffer = Omit<StorageSurplusOffer, 'addedBackW'>;
 
-/** What the allocator offers the battery at its turn, with what the consumers below it take. */
+/** What the allocator offers the battery at its turn, with its funded continuous charge. */
 const offer = (
-  availableW: number, demandAbove: SurplusDemand, belowW = 0,
-): ReadonlyMap<string, SpecOffer> => new Map([['battery', { availableW, demandAbove, belowW }]]);
+  availableW: number, demandAbove: SurplusDemand, fundedChargeW = Math.max(0, availableW - 100),
+): ReadonlyMap<string, SpecOffer> => new Map([['battery', { availableW, demandAbove, fundedChargeW }]]);
 
 /** No willing device, and the house importing: nothing to store. */
 const NO_OFFERS = offer(-5000, 'none');
@@ -208,14 +208,14 @@ describe('storage that can balance its own meter', () => {
     expect(cycle(reserve, 1, {}, NOW, 0.4).batteries[0].decision).toEqual({ kind: 'setpoint', setpointW: -300, stepW: 5 });
     expect(cycle(noSolar, 1, {}, NOW, 1).batteries[0].decision).toMatchObject({ kind: 'setpoint' });
     const planned = native({ continuousPlan: supply });
-    expect(cycle(planned, 2, {}, NOW, -1.5, offer(1500, 'none', 1000)).batteries[0].decision)
+    expect(cycle(planned, 2, {}, NOW, -1.5, offer(1500, 'none', 400)).batteries[0].decision)
       .toMatchObject({ kind: 'setpoint', setpointW: 400 });
   });
 
   it('only leaves Auto when the available solar really exceeds its funded share', () => {
     const input = native({ continuousPlan: supply });
     const solar = (availableW: number, fundedChargeW: number) => new Map([['battery', {
-      availableW, fundedChargeW, belowW: 0, addedBackW: 0, demandAbove: 'none' as const,
+      availableW, fundedChargeW, addedBackW: 0, demandAbove: 'none' as const,
     }]]);
     expect(cycle(input, 2, {}, NOW, -1.502, solar(1502, 1400)).batteries[0].decision)
       .toMatchObject({ kind: 'own_mode' });
@@ -284,7 +284,7 @@ describe('storage that can balance its own meter', () => {
     const idle = native({ continuousPlan: idlePlan });
     const devices = [cover, { ...idle, id: 'a' }, { ...idle, id: 'b' }];
     const offers = new Map(devices.map(({ id }) => [id, {
-      availableW: 0, demandAbove: 'none' as const, addedBackW: 0, belowW: 0,
+      availableW: 0, demandAbove: 'none' as const, addedBackW: 0,
     }]));
     const power = buildMeasuredPower({ drawKw: 0.5 });
     const relief = decideStorageReliefFixture(devices, power, {}, offers, NOW, 0);
@@ -298,7 +298,7 @@ describe('storage that can balance its own meter', () => {
   it('allows multiple native units to balance together but stays passive around a grid charge or a sale', () => {
     const devices = [native(), { ...native(), id: 'b' }, { ...native(), id: 'c' }];
     const offers = new Map(devices.map(({ id }) => [id, {
-      availableW: 0, demandAbove: 'none' as const, addedBackW: 0, belowW: 0,
+      availableW: 0, demandAbove: 'none' as const, addedBackW: 0,
     }]));
     const power = buildMeasuredPower({ drawKw: 0.5 });
     const run = (inputs: readonly PlanInputDevice[]) => decideStorageReliefFixture(inputs, power, {}, offers, NOW, 0);
@@ -425,7 +425,7 @@ describe('how the overview names a battery PELS does not hold', () => {
       ...battery({ claimHeld: true }), id, priority,
     });
     // 1.6 kW of house draw: the first-ranked battery covers it, less the margin, and the other is left nothing.
-    const none = { availableW: -5000, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const;
+    const none = { availableW: -5000, demandAbove: 'none', addedBackW: 0 } as const;
     const relief = decideStorageReliefFixture([ranked('second', 2), ranked('first', 1)],
       buildMeasuredPower({ drawKw: 1.6, headroomKw: 1 }), {}, new Map([['first', none], ['second', none]]), NOW, 0);
     expect(decisionsOf(relief).get('first')).toMatchObject({ setpointW: -1500 });
@@ -463,7 +463,7 @@ describe('storage relief hysteresis', () => {
       ...battery({ continuousPlan: { reason: 'charge_grid', setpointW: 2500, validUntilMs: NOW + 60_000 } }),
       id: 'charging',
     };
-    const offer = { availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const;
+    const offer = { availableW: 0, demandAbove: 'none', addedBackW: 0 } as const;
     const offers = new Map([['battery', offer], ['charging', offer]]);
     const power = buildMeasuredPower({ drawKw: 3, headroomKw: 0.7, capacityHeadroomKw: 0.7 });
     const relief = decideStorageReliefFixture([held, charging], power, { battery: lever() }, offers, NOW, 0);
@@ -497,8 +497,8 @@ describe('storage relief hysteresis', () => {
     const devices = [last, first];
     const power = buildMeasuredPower({ drawKw: 3, headroomKw: 0.7 });
     const offers = new Map([
-      ['battery', { availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const],
-      ['later', { availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const],
+      ['battery', { availableW: 0, demandAbove: 'none', addedBackW: 0 } as const],
+      ['later', { availableW: 0, demandAbove: 'none', addedBackW: 0 } as const],
     ]);
     const relief = decideStorageReliefFixture(devices, power, { battery: lever(), later: lever() }, offers, NOW, 0);
     expect(decisionsOf(relief).get('later')).toMatchObject({ setpointW: -1000 });
@@ -520,8 +520,8 @@ describe('storage relief hysteresis', () => {
       id: 'withdrawing',
     };
     const offers = new Map([
-      ['battery', { availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const],
-      ['withdrawing', { availableW: 0, demandAbove: 'none', belowW: 0, addedBackW: 0 } as const],
+      ['battery', { availableW: 0, demandAbove: 'none', addedBackW: 0 } as const],
+      ['withdrawing', { availableW: 0, demandAbove: 'none', addedBackW: 0 } as const],
     ]);
     const power = buildMeasuredPower({ drawKw: 3, headroomKw: 1.4 });
     const levers = { battery: lever(), withdrawing: lever({ purpose, setpointW: -400 }) };
@@ -749,7 +749,7 @@ describe('solar charging with a battery that reports rarely', () => {
       ...battery({ continuousPlan: plan, ...overrides }), id, name: id,
     });
     const offers = new Map(['first', 'second'].map((id) => [id, {
-      availableW: -5000, demandAbove: 'none' as const, belowW: 0, addedBackW: 0,
+      availableW: -5000, demandAbove: 'none' as const, addedBackW: 0,
     }]));
     const power = buildMeasuredPower({ drawKw: 3, headroomKw: 1, sampledAtMs: NOW });
     const first = decideStorageReliefFixture([gridBattery('first'), gridBattery('second')], power, {}, offers, NOW, 0);

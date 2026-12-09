@@ -74,11 +74,12 @@ B, C — starving them. The **fit-test** forecloses this:
   ranked above it that is waiting to start, and its held charge follows what
   the consumers above it leave (`StorageSurplusOffer`), bounded by the
   headroom, so it stays net-neutral on the same terms as a lift. A held
-  battery reserves the setpoint PELS holds (or its own mode's charge, if more),
-  so a raise it has not followed yet, or the charge a limit hold keeps from its
-  own mode, is never offered below it; and a raise past its own mode's charge
-  comes only out of what the consumers ranked below it do not take
-  (`StorageSurplusOffer.belowW`), so no watt is funded twice. A battery
+  battery reserves its allocated charge at its own turn, including new
+  opportunistic charge during supply and hold periods (owner ruling,
+  2026-12-09). A pending economic solar setpoint spends the measured pool
+  once, but is not added back until the battery reports charging. A limit hold
+  reserves its existing charge. Lower-ranked consumers take only the remainder;
+  the funded charge is not reduced by their later claims. A battery
   whose own mode discharges to hold the meter at 0 W hides the import a surplus
   device causes; the hard-off counts that discharge as import, so the device
   yields as it would to visible import and the battery is never claimed for it.

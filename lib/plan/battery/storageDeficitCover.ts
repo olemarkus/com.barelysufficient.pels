@@ -7,7 +7,7 @@ import type { StorageSurplusOffer } from '../planSurplusAbsorb';
 import type { StorageLeverState } from '../planState';
 import type { PlanInputDevice } from '../planTypes';
 import { absorbedExportW, baselineSolarChargeW } from './storageContinuous';
-import { drawMarginWFor, hasStorageInput, ownDischargeWOf } from './storageLadder';
+import { hasStorageInput, ownDischargeWOf } from './storageLadder';
 import { isStorageSetpointAnswered, meterStoragePowerW } from './storagePowerBasis';
 import type { StorageBalance } from './storageReliefTypes';
 
@@ -45,7 +45,7 @@ function mayChargeThisCycle(
     return (offer.baselineChargeW
       ?? baselineSolarChargeW(storage, previous, offer, balance.headroomW, balance.sampledAtMs, nowMs)) > 0;
   }
-  return plan.setpointW > 0 || absorbedExportW(storage, plan, offer, drawMarginWFor(storage)) > 0;
+  return plan.setpointW > 0 || absorbedExportW(storage, plan, offer) > 0;
 }
 
 /** Limits on discretionary discharge beyond the planned supply periods. */

@@ -321,13 +321,13 @@ export type StorageSurplusClaimant = {
    */
   chargeW: number;
   /**
-   * Existing charge reserved for an economic or capacity hold, W. Scheduled
-   * solar and routine charging compute their reservations at their ranked turns.
+   * Existing charge reserved when no solar claim is active, W. Routine,
+   * scheduled and opportunistic solar compute their reservations at their ranked turns.
    */
   reservedW: number;
   /** Its own discharge as `StorageSurplus.dischargeW` counts it, W (0 or more). */
   dischargeW: number;
-  /** Solar a battery can take at its turn or after the ranked claims. */
+  /** Solar a battery can take at its ranked turn. */
   solar?: StorageSolarClaim;
 };
 
@@ -385,14 +385,6 @@ export type StorageSurplusOffer = {
    * stage takes it out again before it funds the battery's charge.
    */
   addedBackW: number;
-  /**
-   * What the consumers ranked below it take out of `availableW`, W: the
-   * smallest runnable step of every `waiting` device, what every other device
-   * reserves beyond its measured draw, and the charge of every battery below
-   * it. A raise past the battery's own mode's charge comes only out of what is
-   * left, so no watt is funded twice.
-   */
-  belowW: number;
 };
 
 /** A consumer in the priority order: a willing device, or a home battery. */
@@ -738,9 +730,7 @@ export function selectSurplusCandidates(
  * above it may take that charge; at its turn the battery reserves as much as
  * the current policy can use, within what
  * the consumers above it left it, so a device ranked below it sees the
- * remaining solar. Routine and scheduled solar charge reserve at their turns.
- * Further charge during hold and supply periods uses the remainder in priority
- * order. The offer carries downstream demand for economic plans.
+ * remaining solar. Routine, scheduled and opportunistic solar charge all reserve at their turns.
  */
 export function resolveSurplusEligibility(
   /** This cycle's candidates (`selectSurplusCandidates`). */
@@ -785,11 +775,6 @@ export function resolveSurplusEligibility(
     const claim = claimForChargingPhase(dev, state, poolKw, measuredKw, phaseBudget.room, nowTs)
       ?? claimForOrdinaryDevice(dev, state, phaseBudget, poolKw, measuredKw, hardOff, nowTs);
     allocation.reserveDevice(dev, measuredKw, claim);
-  }
-  // Additional charge beyond existing hold or supply reservations uses what
-  // remains after the ranked claims, in battery priority order.
-  for (const consumer of ranked) {
-    if (consumer.kind === 'storage') allocation.fundUnplannedSolar(consumer.claimant);
   }
   return allocation.storageOffers();
 }

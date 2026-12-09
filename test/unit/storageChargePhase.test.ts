@@ -22,7 +22,7 @@ const battery = (id: string, phaseFootprint: PhaseFootprint): PlanInputDevice & 
 });
 
 const offers = (ids: readonly string[]) => new Map(ids.map(id => [id, {
-  availableW: 0, addedBackW: 0, belowW: 0, demandAbove: 'none' as const,
+  availableW: 0, addedBackW: 0, demandAbove: 'none' as const,
 }]));
 
 /** Each phase's room under its target, kW, against a 5.5 kW target. */

@@ -10,8 +10,9 @@ import { buildStorageCandidate, resolveStorageSpend } from '../../lib/plan/shedd
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import type { StorageLeverState } from '../../lib/plan/planState';
 import type { ObservedStorageInput } from '../../packages/planner-types/src/planInputDevice';
-import { buildPlanInputDevice } from '../utils/planTestUtils';
+import { buildPlanInputDevice, resolveSurplusEligibilityForSpec } from '../utils/planTestUtils';
 import { buildMeasuredPower } from '../utils/planContextPowerFixture';
+import { drawMarginWFor } from '../../lib/plan/battery/storageLadder';
 
 const NOW = 1_000_000;
 const battery = (overrides: Partial<ObservedStorageInput> = {}, id = 'battery'): PlanInputDevice & { storage: ObservedStorageInput } => ({
@@ -27,7 +28,7 @@ const battery = (overrides: Partial<ObservedStorageInput> = {}, id = 'battery'):
   },
 });
 const offers = (ids = ['battery']) => new Map(ids.map(id => [id, {
-  availableW: 0, addedBackW: 0, belowW: 0, demandAbove: 'none' as const,
+  availableW: 0, addedBackW: 0, fundedChargeW: 0, demandAbove: 'none' as const,
 }]));
 
 /** The setpoint the lane sent the battery, and when. */
@@ -187,7 +188,7 @@ describe('continuous battery execution decisions', () => {
       const covering = battery({ continuousPlan: cover }, 'a');
       const storing = battery({}, 'b');
       const solar = offers(['a', 'b']);
-      solar.set('b', { availableW: 600, addedBackW: 0, belowW: 0, demandAbove: 'none' });
+      solar.set('b', { availableW: 600, addedBackW: 0, fundedChargeW: 500, demandAbove: 'none' });
       const result = decideStorageRelief([covering, storing], importing, {}, solar, NOW, 0);
       expect(result.levers.b.setpointW).toBe(500);
       expect(result.levers.a.setpointW).toBe(0);
@@ -267,7 +268,7 @@ describe('continuous battery execution decisions', () => {
       const first = { ...battery({ continuousPlan: { ...cover, storesSurplus: true } }, 'a'), priority: 1 };
       const second = { ...battery({}, 'b'), priority: 2 };
       const solar = offers(['a', 'b']);
-      for (const id of solar.keys()) solar.set(id, { availableW: 1000, addedBackW: 0, belowW: 0, demandAbove: 'none' });
+      for (const id of solar.keys()) solar.set(id, { availableW: 1000, addedBackW: 0, fundedChargeW: 900, demandAbove: 'none' });
       const power = buildMeasuredPower({ drawKw, headroomKw: 0.65 });
       const result = decideStorageRelief([first, second], power, {}, solar, NOW, 0);
       expect(result.levers.a.setpointW).toBe(550);
@@ -303,17 +304,17 @@ describe('continuous battery execution decisions', () => {
       { setpointW, validUntilMs: NOW + 60_000, reason: 'supply_house' as const, storesSurplus }
     );
     const exporting = buildMeasuredPower({ drawKw: -1, headroomKw: 10 });
-    const offer = (availableW: number, belowW = 0) => new Map([['battery', {
-      availableW, addedBackW: 0, belowW, demandAbove: 'none' as const,
+    const offer = (availableW: number, fundedChargeW = Math.max(0, availableW - 100)) => new Map([['battery', {
+      availableW, addedBackW: 0, fundedChargeW, demandAbove: 'none' as const,
     }]]);
 
-    const allocateExport = (devices: PlanInputDevice[], watts: number, levers: Record<string, StorageLeverState> = {}) => {
-      const power = buildMeasuredPower({ drawKw: -watts / 1000, headroomKw: 10, sampledAtMs: NOW });
+    const allocateExport = (devices: PlanInputDevice[], watts: number, levers: Record<string, StorageLeverState> = {}, nowTs = NOW) => {
+      const power = buildMeasuredPower({ drawKw: -watts / 1000, headroomKw: 10, sampledAtMs: nowTs });
       const eligible = resolveSurplusEligibility(
-        [], createPlanEngineState(NOW), power.drawKw, 0,
-        readStorageSurplus(devices, levers, power, storageDischargeObservationsFixture(devices), NOW), NOW, power.phase,
+        [], createPlanEngineState(nowTs), power.drawKw, 0,
+        readStorageSurplus(devices, levers, power, storageDischargeObservationsFixture(devices), nowTs), nowTs, power.phase,
       );
-      return decideStorageRelief(devices, power, levers, eligible, NOW, 0);
+      return decideStorageRelief(devices, power, levers, eligible, nowTs, 0);
     };
 
     it('shares a sudden export across continuous batteries in priority order', () => {
@@ -324,6 +325,73 @@ describe('continuous battery execution decisions', () => {
       ];
       const result = allocateExport(devices, 2490);
       expect(result.batteries.map(({ setpointW }) => setpointW)).toEqual([1000, 800, 590]);
+    });
+
+    it('funds opportunistic solar once across pending and reflected meter samples', () => {
+      const exportW = 1625;
+      const devices = ['first', 'second', 'third'].map((id, index) => ({
+        ...battery({ observedAtMs: NOW, chargeCeilingW: 600 }, id), priority: index + 1,
+        phaseFootprint: { kind: 'single' as const, phase: 'L1' as const },
+      }));
+      const targets = (result: ReturnType<typeof allocateExport>) => result.batteries.map(({ setpointW }) => setpointW);
+      const first = allocateExport(devices, exportW);
+      const funded = targets(first);
+      const chargeW = funded.reduce((sum, watts) => sum + watts, 0);
+      expect(funded.every(watts => watts > 0)).toBe(true);
+      expect(chargeW).toBeGreaterThan(0);
+      expect(chargeW).toBeLessThanOrEqual(exportW - drawMarginWFor(devices[0].storage));
+
+      const pending = devices.map(device => ({
+        ...device, storage: {
+          ...device.storage, sent: sentAt(first.levers[device.id].setpointW, NOW + 1),
+        },
+      }));
+      const second = allocateExport(pending, exportW, first.levers, NOW + 5000);
+      expect(targets(second)).toEqual(funded);
+
+      const answeredAt = NOW + 11_000;
+      const answered = pending.map(device => ({
+        ...device, storage: {
+          ...device.storage, signedPowerW: first.levers[device.id].setpointW, observedAtMs: answeredAt,
+        },
+      }));
+      const third = allocateExport(answered, exportW - chargeW, second.levers, answeredAt);
+      expect(targets(third)).toEqual(funded);
+    });
+
+    it.each([
+      { batteryRank: 1, tankRank: 2, fundedW: 1525, tankClaims: false, phaseLimited: false },
+      { batteryRank: 2, tankRank: 1, fundedW: 525, tankClaims: true, phaseLimited: false },
+      { batteryRank: 1, tankRank: 2, fundedW: 1350, tankClaims: false, phaseLimited: true },
+      { batteryRank: 2, tankRank: 1, fundedW: 350, tankClaims: true, phaseLimited: true },
+    ])('funds new opportunistic charge at battery rank $batteryRank (phase limit $phaseLimited)', (scenario) => {
+      const { batteryRank, tankRank, fundedW, tankClaims, phaseLimited } = scenario;
+      const footprint = { kind: 'single', phase: 'L1' } as const;
+      const storage = { ...battery(), priority: batteryRank, phaseFootprint: footprint };
+      const tank = buildPlanInputDevice({
+        id: 'tank', priority: tankRank, phaseFootprint: footprint, deviceType: 'temperature', currentTemperature: 50,
+        currentDrawKw: 0, expectedPowerKw: 1,
+        targets: [{ id: 'target_temperature', value: 20, unit: 'C', min: 0, max: 95, step: 0.5 }],
+      });
+      const devices = [tank, storage];
+      const power = buildMeasuredPower({
+        drawKw: -1.625, headroomKw: 10, sampledAtMs: NOW,
+        phase: phaseLimited ? { kind: 'on', phases: [
+          { phase: 'L1', drawKw: 0, targetKw: 1.5, roomKw: 1.5, breached: false, exportBreached: false, exportExcessKw: 0 },
+          { phase: 'L2', drawKw: -1.625, targetKw: 5, roomKw: 6.625, breached: false, exportBreached: false, exportExcessKw: 0 },
+          { phase: 'L3', drawKw: 0, targetKw: 5, roomKw: 5, breached: false, exportBreached: false, exportExcessKw: 0 },
+        ] } : { kind: 'off' },
+      });
+      const state = createPlanEngineState(NOW);
+      const allocated = resolveSurplusEligibilityForSpec({
+        devices, state, signedNetKw: power.drawKw, inferredSurplusKw: 0,
+        storage: readStorageSurplus(devices, {}, power, storageDischargeObservationsFixture(devices), NOW),
+        excludeIds: new Set(), getConfig: () => ({ enabled: false, cheapDelta: 0, expensiveDelta: 0, surplusLiftC: 2 }),
+        nowTs: NOW, phase: power.phase,
+      });
+      expect(allocated.get(storage.id)?.fundedChargeW).toBe(fundedW);
+      expect(state.surplusEligibilityByDevice.tank !== undefined).toBe(tankClaims);
+      expect(decideStorageRelief(devices, power, {}, allocated, NOW, 0).levers[storage.id].setpointW).toBe(fundedW);
     });
 
     it('reserves a scheduled solar charge once while its command is still in flight', () => {
@@ -354,25 +422,25 @@ describe('continuous battery execution decisions', () => {
         setpointW: 0, validUntilMs: NOW + 60_000, reason: 'hold_energy' as const,
         storesSurplus: true, surplusChargeCeilingW: 375,
       };
-      const result = decideStorageRelief([battery({ continuousPlan: hold })], exporting, {}, offer(1000), NOW, 0);
+      const result = decideStorageRelief([battery({ continuousPlan: hold })], exporting, {}, offer(1000, 375), NOW, 0);
       expect(result.batteries[0]).toMatchObject({ setpointW: 375, claim: 'plan_solar' });
     });
 
     it('keeps storing what it already charges once the meter no longer shows it', () => {
       // Charging 900 W: the pool counts that charge back, so the meter's last 100 W does not shrink it.
       const charging = battery({ signedPowerW: 900, continuousPlan: supply(true) });
-      const steady = new Map([['battery', { availableW: 1000, addedBackW: 900, belowW: 0, demandAbove: 'none' as const }]]);
+      const steady = new Map([['battery', { availableW: 1000, addedBackW: 900, fundedChargeW: 900, demandAbove: 'none' as const }]]);
       expect(decideStorageRelief([charging], buildMeasuredPower({ drawKw: -0.1, headroomKw: 10 }), {}, steady, NOW, 0)
         .batteries[0].setpointW).toBe(900);
     });
 
-    it('leaves what the devices ranked below it take, and stays within its charge ceiling', () => {
-      expect(decideStorageRelief([battery({ continuousPlan: supply(true) })], exporting, {}, offer(1000, 400), NOW, 0)
+    it('respects its funded share, and stays within its charge ceiling', () => {
+      expect(decideStorageRelief([battery({ continuousPlan: supply(true) })], exporting, {}, offer(1000, 500), NOW, 0)
         .batteries[0].setpointW).toBe(500);
       expect(decideStorageRelief([battery({ chargeCeilingW: 300, continuousPlan: supply(true) })], exporting, {},
         offer(1000), NOW, 0).batteries[0].setpointW).toBe(300);
       // Under the deadband the battery waits rather than chase noise.
-      expect(decideStorageRelief([battery({ continuousPlan: supply(true) })], exporting, {}, offer(120), NOW, 0)
+      expect(decideStorageRelief([battery({ continuousPlan: supply(true) })], exporting, {}, offer(1000, 50), NOW, 0)
         .batteries[0].setpointW).toBe(0);
     });
 

@@ -33,7 +33,7 @@ const decisionsOf = (relief: StorageRelief): Map<string, StorageDecision> => new
 const withheldKwOf = (relief: StorageRelief): number => sumWithheldKw(relief.batteries);
 /** No willing device, and the house short of its pace: nothing offered to the battery. */
 const NO_OFFERS: ReadonlyMap<string, StorageSurplusOffer> = new Map([
-  ['battery', { availableW: -5000, demandAbove: 'none', addedBackW: 0, belowW: 0 }],
+  ['battery', { availableW: -5000, demandAbove: 'none', addedBackW: 0 }],
 ]);
 
 const battery = (overrides: Partial<ObservedStorageInput> = {}): PlanInputDevice & { storage: ObservedStorageInput } => ({
