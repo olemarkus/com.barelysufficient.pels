@@ -995,17 +995,20 @@ describe('storage charge from surplus in the plan build', () => {
 
     // Once the batteries follow, unchanged house load and generation make the
     // meter read the original export plus the charge actually commanded.
-    const settled = await build(nextMeterW, inputs(first, START_MS + 10_000, true), 10_000);
+    // The meter can see the charge before the batteries report their new power.
+    const meterFirst = await build(nextMeterW, inputs(first, START_MS, false), 10_000);
+    expect(targets(meterFirst)).toEqual(first);
+    const settled = await build(nextMeterW, inputs(first, START_MS + 20_000, true), 20_000);
     expect(targets(settled)).toEqual(first);
-    await build(nextMeterW, inputs(first, START_MS + 10_000, true), 11_000);
+    await build(nextMeterW, inputs(first, START_MS + 20_000, true), 21_000);
     expect(storageStateLogs()).toEqual([]);
 
     // The same total charge can now be stored by a different split of batteries.
-    const redistributed = inputs(first, START_MS + 10_000, true).map((device, index) => ({
+    const redistributed = inputs(first, START_MS + 20_000, true).map((device, index) => ({
       ...device,
       storage: { ...device.storage, chargeCeilingW: index === 0 ? first[2] : 600 },
     }));
-    const split = targets(await build(nextMeterW, redistributed, 20_000));
+    const split = targets(await build(nextMeterW, redistributed, 30_000));
     expect(split.reduce((totalW, targetW) => totalW + targetW, 0)).toBe(chargeW);
     expect(split).not.toEqual(first);
     expect(storageStateLogs()).toEqual([expect.objectContaining({

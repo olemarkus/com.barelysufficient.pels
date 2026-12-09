@@ -76,8 +76,11 @@ B, C — starving them. The **fit-test** forecloses this:
   headroom, so it stays net-neutral on the same terms as a lift. A held
   battery reserves its allocated charge at its own turn, including new
   opportunistic charge during supply and hold periods (owner ruling,
-  2026-12-09). A pending economic solar setpoint spends the measured pool
-  once, but is not added back until the battery reports charging. A limit hold
+  2026-12-09). Before allocating new charge, an unanswered economic solar
+  setpoint withholds its unreported portion up to the measured export and inferred
+  surplus; it does not reduce already-running devices’ measured draw and is not
+  added back until reported. Its existing sent target can be retained while the
+  meter remains nonimporting, within the answer window and power limits. A limit hold
   reserves its existing charge. Lower-ranked consumers take only the remainder;
   the funded charge is not reduced by their later claims. A battery
   whose own mode discharges to hold the meter at 0 W hides the import a surplus

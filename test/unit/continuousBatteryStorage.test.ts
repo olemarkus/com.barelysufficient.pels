@@ -360,6 +360,88 @@ describe('continuous battery execution decisions', () => {
     });
 
     it.each([
+      { exportW: 1625, observedW: 0, previousW: 1525, elapsedMs: 5_000, expectedW: 1525, targetW: 1525 },
+      { exportW: 100, observedW: 0, previousW: 1525, elapsedMs: 10_000, expectedW: 1525, targetW: 1525 },
+      { exportW: 100, observedW: 0, previousW: 1475, elapsedMs: 10_000, expectedW: 1475, targetW: 1475 },
+      { exportW: 100, observedW: 800, previousW: 1525, elapsedMs: 15_000, expectedW: 1525, targetW: 825 },
+      { exportW: 3000, observedW: 0, previousW: 1525, elapsedMs: 15_000, expectedW: 2900, targetW: 1525 },
+      { exportW: -300, observedW: 0, previousW: 1525, elapsedMs: 10_000, expectedW: 0, targetW: 0 },
+      { exportW: 100, observedW: 0, previousW: 1525, elapsedMs: 61_001, expectedW: 0, targetW: 0 },
+    ])('retains only the pending solar commitment at export $exportW W, observed $observedW W after $elapsedMs ms', (scenario) => {
+      const { exportW, observedW, previousW, elapsedMs, expectedW, targetW } = scenario;
+      const storage = battery({
+        continuousPlan: { reason: 'hold_energy', setpointW: 0, storesSurplus: true, validUntilMs: NOW + 120_000 },
+        observedAtMs: NOW,
+      });
+      const first = allocateExport([storage], 1625);
+      expect(first.levers.battery.setpointW).toBe(1525);
+      const previous = { battery: { ...first.levers.battery, setpointW: previousW } };
+      const pending = { ...storage, priority: 3, storage: {
+        ...storage.storage, sent: sentAt(1525, NOW + 1), signedPowerW: observedW,
+        observedAtMs: observedW > 0 ? NOW + elapsedMs : NOW,
+      } };
+      const higher = { ...battery({}, 'higher'), priority: 1 };
+      const tank = buildPlanInputDevice({
+        id: 'tank', priority: 2, deviceType: 'temperature', currentTemperature: 50,
+        currentDrawKw: 0, expectedPowerKw: 1,
+        targets: [{ id: 'target_temperature', value: 20, unit: 'C', min: 0, max: 95, step: 0.5 }],
+      });
+      const devices = [higher, tank, pending];
+      const nowTs = NOW + elapsedMs;
+      const power = buildMeasuredPower({ drawKw: -exportW / 1000, headroomKw: 10, sampledAtMs: nowTs });
+      const state = createPlanEngineState(nowTs);
+      const allocated = resolveSurplusEligibilityForSpec({
+        devices, state, signedNetKw: power.drawKw, inferredSurplusKw: 0,
+        storage: readStorageSurplus(devices, previous, power, storageDischargeObservationsFixture(devices), nowTs),
+        excludeIds: new Set(), getConfig: () => ({ enabled: false, cheapDelta: 0, expensiveDelta: 0, surplusLiftC: 2 }),
+        nowTs,
+      });
+      const result = decideStorageRelief(devices, power, previous, allocated, nowTs, 0);
+      // Partial reported charge can be reassigned at its ranked turn. The
+      // outstanding, unreported portion cannot fund new demand.
+      expect(result.levers.battery.setpointW + result.levers.higher.setpointW).toBe(expectedW);
+      expect(result.levers.battery.setpointW).toBe(targetW);
+      expect(state.surplusEligibilityByDevice.tank).toBeUndefined();
+    });
+
+    it('preserves a running surplus device while an unanswered solar command is already on the meter', () => {
+      const storage = battery();
+      const first = allocateExport([storage], 1625);
+      const pending = { ...storage, storage: {
+        ...storage.storage, sent: sentAt(1525, NOW + 1), observedAtMs: NOW,
+      } };
+      const tank = buildPlanInputDevice({
+        id: 'tank', priority: 2, deviceType: 'temperature', currentTemperature: 50,
+        currentDrawKw: 1, expectedPowerKw: 1,
+        targets: [{ id: 'target_temperature', value: 20, unit: 'C', min: 0, max: 95, step: 0.5 }],
+      });
+      const nowTs = NOW + 10_000;
+      const state = createPlanEngineState(nowTs);
+      state.surplusEligibilityByDevice.tank = { eligible: true, sinceMs: NOW - 60_000 };
+      const power = buildMeasuredPower({ drawKw: -0.1, headroomKw: 10, sampledAtMs: nowTs });
+      const devices = [tank, pending];
+      const allocated = resolveSurplusEligibilityForSpec({
+        devices, state, signedNetKw: power.drawKw, inferredSurplusKw: 0,
+        storage: readStorageSurplus(devices, first.levers, power, storageDischargeObservationsFixture(devices), nowTs),
+        excludeIds: new Set(), getConfig: () => ({ enabled: false, cheapDelta: 0, expensiveDelta: 0, surplusLiftC: 2 }),
+        nowTs,
+      });
+      expect(state.surplusEligibilityByDevice.tank?.eligible).toBe(true);
+      expect(allocated.get(pending.id)?.fundedChargeW).toBe(1525);
+    });
+
+    it('stops retaining an outstanding solar target when the active period declines solar storage', () => {
+      const storage = battery();
+      const first = allocateExport([storage], 1625);
+      const revoked = { ...storage, storage: {
+        ...storage.storage, sent: sentAt(1525, NOW + 1), observedAtMs: NOW,
+        continuousPlan: { setpointW: 0, validUntilMs: NOW + 60_000, reason: 'hold_energy' as const, storesSurplus: false },
+      } };
+      const next = allocateExport([revoked, battery({}, 'peer')], 1625, first.levers, NOW + 10_000);
+      expect(next.batteries.map(({ setpointW }) => setpointW)).toEqual([0, 0]);
+    });
+
+    it.each([
       { batteryRank: 1, tankRank: 2, fundedW: 1525, tankClaims: false, phaseLimited: false },
       { batteryRank: 2, tankRank: 1, fundedW: 525, tankClaims: true, phaseLimited: false },
       { batteryRank: 1, tankRank: 2, fundedW: 1350, tankClaims: false, phaseLimited: true },

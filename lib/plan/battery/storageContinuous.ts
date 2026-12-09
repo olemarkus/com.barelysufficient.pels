@@ -168,10 +168,9 @@ export const continuousLever = (
     : Math.max(0, meterStoragePowerW(storage, balance.sampledAtMs) + balance.headroomW - marginW);
   const offeredW = offeredChargeW(heldChargeW(storage, offer), offer, marginW);
   const solarCeilingW = plan.reason === 'store_solar' || offer.demandAbove === 'waiting'
-    ? offeredW : storage.chargeCeilingW;
-  const fundedW = plan.reason === 'store_solar' ? offer.fundedChargeW ?? Infinity : Infinity;
+    ? offer.fundedChargeW ?? offeredW : storage.chargeCeilingW;
   const boundedW = desiredW > 0
-    ? Math.min(desiredW, roomCeilingW, solarCeilingW, fundedW)
+    ? Math.min(desiredW, roomCeilingW, solarCeilingW)
     : desiredW;
   const setpointW = floorStorageSetpointW(Math.max(-storage.deliveryCeilingW, boundedW), storage.range);
   const hold = {
