@@ -233,3 +233,58 @@ describe('NIBE myUplink room setpoint', () => {
       .toEqual([expect.objectContaining({ id: 'target_temperature', value: 19 })]);
   });
 });
+
+describe('NIBE standard Homey temperature control', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it.each([
+    ['com.myuplink', 'generic', 'heater'],
+    ['com.nibe.local', 'nibe_s', 'thermostat'],
+  ])('uses the room thermostat on %s:%s without a power reading', async (appId, driverId, deviceClass) => {
+    const ownerUri = `homey:app:${appId}`;
+    const { transport, snapshot } = await seed(nibe({
+      ownerUri, driverId: `${ownerUri}:${driverId}`, class: deviceClass,
+      capabilities: ['target_temperature', 'measure_temperature'],
+      capabilitiesObj: {
+        target_temperature: { value: 21, setable: true, lastUpdated: STAMP },
+        measure_temperature: { value: 20.4, lastUpdated: STAMP },
+      },
+    }));
+
+    expect(temperatureOf(snapshot)?.currentTemperature).toBe(20.4);
+    const put = vi.spyOn(mockHomeyInstance.api, 'put').mockResolvedValue(undefined);
+    await transport.requestTemperatureTarget('nibe', 19);
+    expect(put.mock.calls[0]?.[0]).toBe('manager/devices/device/nibe/capability/target_temperature');
+  });
+
+  it('does not admit the dedicated myUplink NIBE device as a room thermostat', async () => {
+    const { snapshot } = await seed(nibe({
+      ownerUri: 'homey:app:com.myuplink', driverId: 'homey:app:com.myuplink:nibe', class: 'heater',
+      capabilities: ['measure_temperature', 'onoff.hwBoost1', 'onoff.ventBoost1'],
+      capabilitiesObj: {
+        measure_temperature: { value: -3, lastUpdated: STAMP },
+        'onoff.hwBoost1': { value: false, setable: true, lastUpdated: STAMP },
+        'onoff.ventBoost1': { value: false, setable: true, lastUpdated: STAMP },
+      },
+    }));
+
+    expect(snapshot).toBeUndefined();
+  });
+
+  it.each([
+    ['com.example.pump', 'heatpump'],
+    ['com.nibe.local', 'thermostat'],
+  ])('keeps a writable switch on %s:nibe_s with class %s outside Nibe Live Main', async (appId, deviceClass) => {
+    const ownerUri = `homey:app:${appId}`;
+    const { snapshot } = await seed(nibe({
+      ownerUri, driverId: `${ownerUri}:nibe_s`, class: deviceClass, virtualClass: 'heatpump',
+      capabilities: ['onoff', 'measure_power'],
+      capabilitiesObj: {
+        onoff: { value: true, setable: true, lastUpdated: STAMP },
+        measure_power: { value: 1100, lastUpdated: STAMP },
+      },
+    }));
+
+    expect(snapshot).toMatchObject({ binaryControllable: true });
+  });
+});

@@ -221,6 +221,65 @@ describe('Heatpump capacity control (SDK-boundary e2e)', () => {
     await expect(device.getCapabilityValue('target_temperature')).resolves.toBe(22);
   });
 
+  it.each(['native', 'overridden', 'override away'] as const)(
+    'limits and resumes Nibe Live Heating with a %s Main identity', async (identity) => {
+      const heating = new MockDevice('heatpump-a', 'Nibe Heating', [
+        'target_temperature', 'measure_temperature', 'measure_power',
+      ], 'thermostat');
+      const main = new MockDevice('nibe-main', 'Nibe Main', ['onoff', 'measure_power'], 'heatpump');
+      const sensor = new MockDevice('room-sensor', 'Room sensor', ['measure_temperature'], 'sensor');
+      const driver = { ownerUri: 'homey:app:com.nibe.local', driverId: 'nibe_s' };
+      heating.setDriverIdentity(driver);
+      main.setDriverIdentity(identity === 'overridden'
+        ? { ownerUri: 'homey:app:com.example.pump', driverId: 'pump' } : driver);
+      main.setCapabilityMetadata('onoff', { setable: true });
+      await main.setCapabilityValue('onoff', true);
+      await main.setCapabilityValue('measure_power', 30);
+      await sensor.setCapabilityValue('measure_temperature', 24);
+      await heating.setCapabilityValue('target_temperature', 22);
+      await heating.setCapabilityValue('measure_power', 2000);
+      setMockDrivers({ driverA: new MockDriver('driverA', [heating, main, sensor]) });
+      enableCapacity(1);
+      mockHomeyInstance.settings.set('managed_devices', { 'heatpump-a': true, 'nibe-main': true });
+      mockHomeyInstance.settings.set('controllable_devices', { 'heatpump-a': true, 'nibe-main': true });
+      mockHomeyInstance.settings.set('device_temperature_sources', { 'nibe-main': 'room-sensor' });
+      if (identity !== 'native') {
+        mockHomeyInstance.settings.set('device_driver_overrides', {
+          'nibe-main': identity === 'overridden'
+            ? 'homey:app:com.nibe.local:nibe_s' : 'homey:app:no.adax.smart-heater.homey-app:heater-wt',
+        });
+      }
+      mockHomeyInstance.settings.set('flow_reported_device_capabilities', {
+        'nibe-main': { onoff: { value: true, source: 'flow', reportedAt: Date.now() } },
+      });
+      mockHomeyInstance.settings.set('operating_mode', 'Home');
+      mockHomeyInstance.settings.set('mode_device_targets', { Home: { 'heatpump-a': 22 } });
+      mockHomeyInstance.settings.set('overshoot_behaviors', {
+        'heatpump-a': { action: 'set_temperature', temperature: 16 },
+      });
+      const setHomePower = reportHomePower(5000);
+      const putSpy = vi.spyOn(mockHomeyInstance.api, 'put');
+      const targetPath = cap('heatpump-a', 'target_temperature');
+
+      const app = createApp();
+      await app.onInit();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await drainUntilCalledWith(putSpy, targetPath, pelsCapabilityWrite(16));
+      const { devices } = await api.ui_devices({ homey: app.homey });
+      expect(devices.find((device) => device.id === 'heatpump-a')).toMatchObject({ deviceType: 'temperature' });
+      expect(devices.find((device) => device.id === 'nibe-main')).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(70_000);
+      setHomePower(100);
+      mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, 10);
+      await vi.advanceTimersByTimeAsync(90_000);
+
+      expect(putSpy).toHaveBeenCalledWith(targetPath, pelsCapabilityWrite(22));
+      expect(putSpy.mock.calls.filter(([path]) => path.startsWith('manager/devices/device/nibe-main/'))).toEqual([]);
+      expect(mockHomeyInstance.settings.get('device_temperature_sources')).toEqual({ 'nibe-main': 'room-sensor' });
+    },
+  );
+
   it('holds a cooling unit whose limit would add demand where it is when the meter goes silent', async () => {
     // The owner's cooling limit (20) sits BELOW the unit's cooling target (24):
     // writing it would make the compressor work harder. With the meter silent
