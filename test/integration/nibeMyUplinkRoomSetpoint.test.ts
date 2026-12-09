@@ -100,13 +100,12 @@ describe('NIBE myUplink room setpoint', () => {
   });
 
   it('keeps a native standard pair on the declared setpoint capability', async () => {
-    const device = nibe({ driverId: `${APP_URI}:s1155` });
     const { transport } = await seed(nibe({
-      driverId: device.driverId,
+      driverId: `${APP_URI}:s1155`,
       capabilities: ['target_temperature', 'measure_temperature'],
       capabilitiesObj: {
-        target_temperature: device.capabilitiesObj['target_temperature.room'],
-        measure_temperature: device.capabilitiesObj['measure_temperature.room'],
+        target_temperature: { value: 21, setable: true, min: 5, max: 30, units: '°C', lastUpdated: STAMP },
+        measure_temperature: { value: 20.4, lastUpdated: STAMP },
       },
     }));
     const put = vi.spyOn(mockHomeyInstance.api, 'put').mockResolvedValue(undefined);
