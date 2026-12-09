@@ -61,8 +61,11 @@ function solarChargeFits(
   // lower ranked reservations. Count this unit's actual meter share, since
   // the offer can also contain the other Auto units' measured charge.
   const nativeSolarW = Math.min(storage.range.maxW, ownChargeWOf(storage) - balance.netImportW - marginW);
+  const fundedW = offer.fundedChargeW ?? offer.baselineChargeW;
+  const deadbandW = deadbandWFor(storage);
+  if (fundedW !== undefined && nativeSolarW >= deadbandW && nativeSolarW > fundedW + storage.range.stepW) return false;
   if (!baseline && offer.belowW > 0 && nativeSolarW > Math.max(0, offeredW - offer.belowW)) return false;
-  if (solarW < deadbandWFor(storage)) return true;
+  if (solarW < deadbandW) return true;
   const meterW = meterStoragePowerW(storage, balance.sampledAtMs);
   const importCeilingW = balance.headroomW === null ? Infinity : meterW + balance.headroomW - marginW;
   const phaseCeilingW = phaseRoom.kind === 'off' ? Infinity : meterW + Math.max(0, phaseRoom.kw * 1000);

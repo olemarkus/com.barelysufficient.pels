@@ -212,6 +212,19 @@ describe('storage that can balance its own meter', () => {
       .toMatchObject({ kind: 'setpoint', setpointW: 400 });
   });
 
+  it('only leaves Auto when the available solar really exceeds its funded share', () => {
+    const input = native({ continuousPlan: supply });
+    const solar = (availableW: number, fundedChargeW: number) => new Map([['battery', {
+      availableW, fundedChargeW, belowW: 0, addedBackW: 0, demandAbove: 'none' as const,
+    }]]);
+    expect(cycle(input, 2, {}, NOW, -1.502, solar(1502, 1400)).batteries[0].decision)
+      .toMatchObject({ kind: 'own_mode' });
+    expect(cycle(input, 2, {}, NOW, -1.502, solar(1502, 500)).batteries[0].decision)
+      .toMatchObject({ kind: 'setpoint', setpointW: 500 });
+    expect(cycle(input, 2, {}, NOW, -0.15, solar(150, 0)).batteries[0].decision)
+      .toMatchObject({ kind: 'own_mode' });
+  });
+
   it('takes a deficit-cover setpoint when the price plan keeps part of its power for later', () => {
     const input = native({ continuousPlan: {
       reason: 'hold_energy', setpointW: 0, storesSurplus: true, validUntilMs: NOW + 60_000, deficitDischargeCeilingW: 650,
