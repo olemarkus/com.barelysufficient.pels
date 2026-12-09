@@ -10,7 +10,7 @@ import { isObjectiveProgressSatisfied, type DeferredObjectiveProgressResolution 
 import { matchesTaskCapacityContext } from './taskCapacityContext';
 import { isPastHourSettleMark, SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
 import {
-  bookedBelowPeak, bookedHeatingPowerKw, isMaterialHeatingPowerChange, resolveTaskHeatingPowerKw,
+  bookedHeatingPowerKw, isMaterialHeatingPowerChange, resolveTaskHeatingPowerKw,
 } from './objectiveStepPower';
 
 const HOUR_MS = 3_600_000;
@@ -173,10 +173,9 @@ const savedHeatingPowerChanged = (
   task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot, heatingPowerKw: number | null,
 ): boolean => {
   const saved = snapshot.activePlans.plansByDeviceId[task.deviceId]?.latest ?? undefined;
-  const savedSpeed = bookedHeatingPowerKw(task.device, task.objective.kind, saved?.planningSpeedKw);
+  const savedSpeed = bookedHeatingPowerKw(task.device, task.objective.kind, saved);
   // A new process has no attempted rate. Compare against persisted delivery, including
   // a constrained booking whose learned samples expired while the scheduler was stopped.
-  if (heatingPowerKw === null && (savedSpeed === null || !bookedBelowPeak(saved))) return false;
   return isMaterialHeatingPowerChange(task.device, savedSpeed, heatingPowerKw);
 };
 

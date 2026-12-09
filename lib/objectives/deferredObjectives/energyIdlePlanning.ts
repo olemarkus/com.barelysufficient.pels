@@ -154,7 +154,7 @@ const reserveExistingTaskBookings = (
   return narrowPriorityReservations(committedPriorityReservations(
     deviceId, current.latest, device, snapshot.powerLimits, objective.deadlineAtMs,
     objective.rescue?.exemptFromBudget === 'always',
-  ), device, snapshot.nowMs, bookedHeatingPowerKw(device, objective.kind, current.latest.planningSpeedKw));
+  ), device, snapshot.nowMs, bookedHeatingPowerKw(device, objective.kind, current.latest));
 };
 
 export const preserveOtherTaskBookings = (

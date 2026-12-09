@@ -174,6 +174,8 @@ type BaseDeferredObjectiveDiagnostic = {
   // useful power. Null when no steps were resolvable. Surfaced as the
   // "Y.Y kW" speed-mode reading in the hero meta line.
   planningSpeedKw: number | null;
+  /** Present only on a fresh allocation constrained by learned sustainable heating power. */
+  heatingDeliveryBasis?: 'learned';
   // The device's measured draw this tick, as the observer resolved it. A watt
   // reading is a level that holds until the next report, so the plan-history
   // recorder books it over its own tick clock. Null only when the device is

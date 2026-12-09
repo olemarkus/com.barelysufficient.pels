@@ -15,7 +15,7 @@ export const isMaterialRateChange = (previous: number | null, current: number | 
     ? previous !== current : Math.abs(current - previous) / previous >= MATERIAL_RATE_CHANGE
 );
 
-const isNonSteppedHeatingTask = (
+export const isNonSteppedHeatingTask = (
   device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind,
 ): device is ObjectiveDeviceInput => (
   kind === 'temperature' && device !== undefined && device.thermalDirection === 'heating'
@@ -30,30 +30,14 @@ export const resolveTaskHeatingPowerKw = (
   isNonSteppedHeatingTask(device, kind) ? resolveSustainableHeatingPowerKw(tracker, device.id, nowMs) : null
 );
 
-/** The speed used when the heating booking was allocated, independent of live profile changes. */
+/** The learned delivery constraint captured by an eligible heating booking. */
 export const bookedHeatingPowerKw = (
-  device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind, planningSpeedKw: number | null | undefined,
+  device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind,
+  revision: DeferredObjectiveActivePlanRevisionV1 | undefined,
 ): number | null => (
-  isNonSteppedHeatingTask(device, kind) ? planningSpeedKw ?? null : null
+  isNonSteppedHeatingTask(device, kind) && revision?.heatingDeliveryBasis === 'learned'
+    ? revision.planningSpeedKw ?? null : null
 );
-
-/** A saved booking sized below its peak carries evidence of derated delivery. */
-export const bookedBelowPeak = (revision: DeferredObjectiveActivePlanRevisionV1 | undefined): boolean => {
-  const speed = revision?.planningSpeedKw;
-  return speed !== undefined && revision?.hours.some((hour) => (hour.plannedAdmissionPowerKw ?? 0) > speed) === true;
-};
-
-/** A material delivery change needs a revision even within the same booked hours. */
-export const hasHeatingDeliveryRateChanged = (
-  current: DeferredObjectiveActivePlanRevisionV1 | undefined,
-  currentHeatingPowerKw: number | null,
-  planningSpeedKw: number | null,
-): boolean => {
-  const previousSpeed = current?.planningSpeedKw;
-  if (previousSpeed === undefined || planningSpeedKw === null) return false;
-  const usedLearnedPower = currentHeatingPowerKw === planningSpeedKw || bookedBelowPeak(current);
-  return usedLearnedPower && isMaterialRateChange(previousSpeed, planningSpeedKw);
-};
 
 /** Compare the delivery each learned limit would give the allocator. */
 export const isMaterialHeatingPowerChange = (
