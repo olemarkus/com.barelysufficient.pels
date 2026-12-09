@@ -7,10 +7,12 @@ import {
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
-import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
+import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import { createEmptyActivePlans, normalizeDeferredObjectiveActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission, buildDeferredReleaseIntents } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
+import { OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS } from '../../lib/objectives/bands';
 import { buildPlanMeta, buildInitialPlanDevicesForSpec, buildPlanInputDevice, sheddingPlanFixture } from '../utils/planTestUtils';
 import { resolveStartPolicyHold } from '../../lib/plan/shedding/startPolicyHold';
 import { isRestoreLiveEligibleDevice, isSwapRestoreCandidate } from '../../lib/plan/restore/devices';
@@ -107,6 +109,29 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     setPriceEnabled: (enabled: boolean) => { priceOptimizationEnabled = enabled; },
     setEnergyIdleRead: (read: typeof readEnergyIdle) => { readEnergyIdle = read; },
   };
+};
+
+const createHeatingHarness = (load?: () => DeferredObjectiveActivePlansV2) => {
+  const home = createHarness(1, load);
+  const id = 'load-1';
+  home.devices[0] = {
+    ...home.devices[0]!, deviceType: 'temperature', steppedLoadProfile: undefined,
+    currentTemperature: 17.5, expectedPowerKw: 2,
+  };
+  const objective = {
+    enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 21, deadlineAtMs: DEADLINE_MS,
+  } as const;
+  home.settings.objectivesByDeviceId[id] = objective;
+  home.powerTracker.objectiveProfiles = {
+    [id]: {
+      updatedAtMs: START_MS,
+      lastSample: { observedAtMs: START_MS, value: 17.5 },
+      kwhPerUnit: { sampleCount: 50, mean: 0.5, m2: 0, min: 0.5, max: 0.5, confidence: 'high', lastUpdatedMs: START_MS },
+      acceptedSamples: 50,
+      rejectedSamples: 0,
+    },
+  };
+  return { ...home, id, objective };
 };
 
 const freshIds = (reports: readonly TaskEvaluationReport[]): string[] => reports.flatMap(({ evaluation }) => (
@@ -395,6 +420,85 @@ describe('bounded smart-task planning turns', () => {
     expect(freshIds(reports)).toEqual([]);
     expect(reports.map(({ evaluation }) => evaluation.planning.kind)).toEqual(['allocated', 'allocated']);
     expect(home.recorder.getActivePlansSnapshot()).toEqual(saved);
+  });
+
+  it('keeps ordinary heater bookings through live power changes without sustainable-power samples', () => {
+    const home = createHeatingHarness();
+    const { id, objective } = home;
+    const firstBooking = Date.UTC(2026, 0, 14, 20);
+    const preferFirstBooking = () => prices().map((period) => period.startMs === firstBooking
+      ? { ...period, price: 0, moneyPrice: 0 } : period);
+    home.setPriceRead(preferFirstBooking);
+
+    expect(freshIds(home.tick(START_MS))).toEqual([id]);
+    expect(home.recorder.getActivePlan(id)?.latest).toMatchObject({
+      planningSpeedKw: 2,
+      hours: expect.arrayContaining([expect.objectContaining({ startsAtMs: firstBooking, plannedAdmissionPowerKw: 2 })]),
+    });
+
+    // More demand adds a booking while the existing interval keeps its admission power.
+    const settleAt = START_MS + HOUR_MS;
+    home.devices[0] = { ...home.devices[0]!, currentDrawKw: 1.6, currentTemperature: 17 };
+    expect(freshIds(home.tick(settleAt))).toEqual([id]);
+    const saved = normalizeDeferredObjectiveActivePlans(home.recorder.getActivePlansSnapshot());
+    const latest = saved.plansByDeviceId[id]?.latest;
+    expect(latest).toMatchObject({
+      revision: 2, planningSpeedKw: 1.6,
+      hours: expect.arrayContaining([expect.objectContaining({
+        startsAtMs: firstBooking, plannedAdmissionPowerKw: 2, plannedKWh: 1.75,
+      })]),
+    });
+
+    const idleHeater = { ...home.devices[0], currentDrawKw: 0, currentTemperature: 20 };
+    home.devices[0] = idleHeater;
+    const [next] = home.tick(settleAt + HOUR_MS);
+    expect(next?.diagnostic).toMatchObject({ scheduledReplan: true, planningSpeedKw: 2 });
+    expect(next?.diagnostic.replaceCommitment).toBeUndefined();
+    const floor = home.recorder.getActivePlan(id)?.commitment?.hours.find(({ startsAtMs }) => startsAtMs === firstBooking);
+    expect(floor).toMatchObject({ plannedKWh: 1.75, plannedAdmissionPowerKw: 2 });
+
+    const restarted = createHeatingHarness(() => saved);
+    restarted.devices[0] = idleHeater;
+    restarted.setPriceRead(preferFirstBooking);
+    const restartAt = settleAt + 10 * 60_000;
+    const reports = restarted.tick(restartAt);
+    expect(freshIds(reports)).toEqual([]);
+    const reservations = buildPriorityReservations(
+      reports[0]!.evaluation, objective, idleHeater, saved, capacityOnlyPowerLimits(20), restartAt,
+    );
+    const reserved = reservations.flatMap(({ energySegments }) => energySegments)
+      .find(({ startMs }) => startMs === firstBooking);
+    expect(reserved).toEqual({
+      startMs: firstBooking, endMs: firstBooking + 52.5 * 60_000, plannedKWh: 1.75,
+    });
+  });
+
+  it('replans a settled learned heating booking after its sustainable-power samples expire', () => {
+    const home = createHeatingHarness();
+    const { id } = home;
+    const profile = home.powerTracker.objectiveProfiles![id]!;
+    home.powerTracker.objectiveProfiles = {
+      [id]: {
+        ...profile,
+        sustainableHeatingPowerSamples: Array.from({ length: 4 }, (_, index) => ({
+          endedAtMs: START_MS - OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS + (5 + index * 30) * 60_000,
+          averagePowerKw: 0.8,
+        })),
+      },
+    };
+
+    expect(freshIds(home.tick(START_MS))).toEqual([id]);
+    const saved = normalizeDeferredObjectiveActivePlans(home.recorder.getActivePlansSnapshot());
+    expect(saved.plansByDeviceId[id]?.latest).toMatchObject({ planningSpeedKw: 0.8, heatingDeliveryBasis: 'learned' });
+
+    // One of four power samples ages out while the scheduler is stopped.
+    const restarted = createHeatingHarness(() => saved);
+    restarted.powerTracker.objectiveProfiles = home.powerTracker.objectiveProfiles;
+    const [report] = restarted.tick(START_MS + 10 * 60_000);
+    expect(report?.diagnostic).toMatchObject({
+      scheduledReplan: true, planningSpeedKw: 2, replaceCommitment: true, heatingDeliveryRateChanged: true,
+    });
+    expect(restarted.recorder.getActivePlan(id)?.latest?.heatingDeliveryBasis).toBeUndefined();
   });
 
   it('opens one due turn when a restarted queue reaches the next settle generation', () => {

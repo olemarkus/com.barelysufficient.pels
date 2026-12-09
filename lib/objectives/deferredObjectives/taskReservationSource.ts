@@ -87,7 +87,7 @@ function readTaskReservations(
   const reservations = committedPriorityReservations(
     deviceId, committed.latest, device, powerLimits, objective.deadlineAtMs, false,
   );
-  const heatingPowerKw = bookedHeatingPowerKw(device, objective.kind, committed.latest.planningSpeedKw);
+  const heatingPowerKw = bookedHeatingPowerKw(device, objective.kind, committed.latest);
   return {
     kind: 'ready', taskDeviceIds: new Set([deviceId]),
     energy: energyReservations(reservations, nowMs),

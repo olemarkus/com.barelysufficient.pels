@@ -8,7 +8,7 @@ import type { DeferredObjectiveDiagnostic, DeferredObjectiveDiagnosticReasonCode
 import { buildLearningTaskEvaluation, buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
 import { resolveObjectiveSteps } from './objectiveSteps';
 import {
-  bookedHeatingPowerKw, hasHeatingDeliveryRateChanged, resolveTaskHeatingPowerKw,
+  bookedHeatingPowerKw, isMaterialRateChange, isNonSteppedHeatingTask, resolveTaskHeatingPowerKw,
 } from './objectiveStepPower';
 import { isAheadOfHourMilestone } from './trajectoryMilestone';
 import {
@@ -24,6 +24,7 @@ import {
   resolveHorizonPlanWithRescue, resolveDepartureTailInput, withDepartureTailExecution,
 } from './rescueReplan';
 import { buildFreshDiagnostic } from './freshDiagnostic';
+import { resolvePlanningSpeedKw } from './planningSpeed';
 
 const withHeatingDeliveryRevision = (
   diagnostic: DeferredObjectiveDiagnostic,
@@ -32,11 +33,21 @@ const withHeatingDeliveryRevision = (
   heatingPowerKw: number | null,
 ): DeferredObjectiveDiagnostic => {
   const { device, objective } = task;
-  const bookedSpeed = bookedHeatingPowerKw(device, objective.kind, diagnostic.planningSpeedKw);
-  return (diagnostic.energyNeededKWh ?? 0) > 0
-    && hasHeatingDeliveryRateChanged(commitment?.latest, heatingPowerKw, bookedSpeed)
-    ? { ...diagnostic, replaceCommitment: true, heatingDeliveryRateChanged: true }
-    : diagnostic;
+  const { planningSpeedKw } = diagnostic;
+  if (!isNonSteppedHeatingTask(device, objective.kind) || planningSpeedKw === null
+    || (diagnostic.energyNeededKWh ?? 0) <= 0) return diagnostic;
+
+  const unconstrainedSpeedKw = heatingPowerKw === null ? null : resolvePlanningSpeedKw(device);
+  const usesLearnedPower = unconstrainedSpeedKw !== null && planningSpeedKw < unconstrainedSpeedKw;
+  const previousSpeedKw = commitment?.latest.planningSpeedKw;
+  const usedLearnedPower = bookedHeatingPowerKw(device, objective.kind, commitment?.latest) !== null;
+  const rateChanged = previousSpeedKw !== undefined && (usesLearnedPower || usedLearnedPower)
+    && isMaterialRateChange(previousSpeedKw, planningSpeedKw);
+  return {
+    ...diagnostic,
+    ...(usesLearnedPower ? { heatingDeliveryBasis: 'learned' } : {}),
+    ...(rateChanged ? { replaceCommitment: true, heatingDeliveryRateChanged: true } : {}),
+  };
 };
 
 /** Resolve the diagnostic from fresh allocation or a previously settled horizon. */

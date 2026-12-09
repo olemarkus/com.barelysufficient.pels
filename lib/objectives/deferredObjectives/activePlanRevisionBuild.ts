@@ -378,6 +378,21 @@ export const carryChargingContinuity = (
     : { ...revision, chargingContinuity: previous.chargingContinuity }
 );
 
+const buildRevisionDurationFields = (
+  { planningSpeedKw, heatingDeliveryBasis }: DeferredObjectiveDiagnostic,
+  energyNeededKWh: number,
+): Pick<
+  DeferredObjectiveActivePlanRevisionV1, 'planningSpeedKw' | 'estimatedDurationText' | 'heatingDeliveryBasis'
+> => {
+  if (planningSpeedKw === null || !Number.isFinite(planningSpeedKw) || planningSpeedKw <= 0) return {};
+  const estimatedDurationText = formatEstimatedDuration(energyNeededKWh, planningSpeedKw);
+  return {
+    planningSpeedKw,
+    ...(heatingDeliveryBasis === 'learned' ? { heatingDeliveryBasis } : {}),
+    ...(estimatedDurationText !== null ? { estimatedDurationText } : {}),
+  };
+};
+
 export const buildRevision = (
   diag: DeferredObjectiveDiagnostic,
   hours: DeferredObjectivePlanInterval[],
@@ -417,11 +432,6 @@ export const buildRevision = (
   // byte-stable across revisions and the UI's range collapses to one number.
   const energyExpectedKWhRaw = diag.energyExpectedKWh;
   const energyExpectedKWh = typeof energyExpectedKWhRaw === 'number' ? roundKWh(energyExpectedKWhRaw) : null;
-  const planningSpeedKw = diag.planningSpeedKw;
-  // Estimated duration is a derived field — the recorder is the right place
-  // to format it so the hero meta line and any downstream consumer (flow
-  // tokens) agree on the rounding/unit conventions.
-  const estimatedDurationText = formatEstimatedDuration(energyNeededKWh, planningSpeedKw);
   const reservationSegments = buildReservationSegmentsFromHorizonPlan(diag, hours, previousReservationSegments);
   return {
     revision,
@@ -461,8 +471,7 @@ export const buildRevision = (
     ...(horizonPlan.budgetContributedToShortfall && floorShortfallCause !== 'budget'
       ? { budgetContributedToShortfall: true as const }
       : {}),
-    ...(typeof planningSpeedKw === 'number' && planningSpeedKw > 0 ? { planningSpeedKw } : {}),
-    ...(estimatedDurationText !== null ? { estimatedDurationText } : {}),
+    ...buildRevisionDurationFields(diag, energyNeededKWh),
     ...(diag.allocationRank === undefined ? {} : { allocationRank: diag.allocationRank }),
     ...(diag.allocationContextSignature
       ? { allocationContextSignature: diag.allocationContextSignature }
@@ -542,6 +551,7 @@ export const hasMetadataDriftedWithinSchedule = (
 ): boolean => {
   const floorShortfallCause = resolveFloorShortfallCause(horizonPlan.statusDetail);
   return diag.heatingDeliveryRateChanged === true
+    || latest.heatingDeliveryBasis !== diag.heatingDeliveryBasis
     || latest.planStatus !== reportedPlanStatus(diag, horizonPlan)
     || hasFallbackTimingChanged(latest.partialPriceSchedule, horizonPlan.partialPriceSchedule)
     || (latest.floorShortfallCause ?? 'none') !== floorShortfallCause
