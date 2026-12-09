@@ -102,7 +102,8 @@ import {
   deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
 } from './storageContinuous';
 import {
-  expectedStoragePowerW, followsOwnMode, meterStoragePowerW, paceChargeRaiseW, stampRaises, storagePowerBasisW,
+  expectedStoragePowerW, followsOwnMode, meterStoragePowerW, paceChargeRaiseW,
+  reportedStorageChargeW, stampRaises, storagePowerBasisW,
   storageDischargeOnMeterW,
 } from './storagePowerBasis';
 import { economicDeficitCeilingW, StorageDeficitCover } from './storageDeficitCover';
@@ -152,8 +153,8 @@ export const isSettling = (lever: StorageLeverState, nowTs: number): boolean => 
  * A held battery's charge PELS can free, W: its charge by its power basis
  * (`storagePowerBasisW`), up to what PELS asked (past that it is not following).
  */
-const heldChargeAddBackW = (storage: ObservedStorageInput, lever: StorageLeverState): number => (
-  Math.min(Math.max(0, storagePowerBasisW(storage)), Math.max(0, lever.setpointW))
+const heldChargeAddBackW = (lever: StorageLeverState, powerW: number): number => (
+  Math.min(Math.max(0, powerW), Math.max(0, lever.setpointW))
 );
 
 /**
@@ -176,10 +177,18 @@ const storageChargeAddBackW = (
   storage: ObservedStorageInput,
   lever: StorageLeverState | undefined,
   signedNetW: number,
+  powerW: number,
 ): number => (
   lever === undefined || followsOwnMode(storage)
-    ? ownModeChargeAddBackW(storage, signedNetW) : heldChargeAddBackW(storage, lever)
+    ? ownModeChargeAddBackW(storage, signedNetW) : heldChargeAddBackW(lever, powerW)
 );
+
+function solarClaimFor(storage: ObservedStorageInput, nowTs: number) {
+  const plan = storage.continuousPlan;
+  if (plan === undefined || plan.validUntilMs <= nowTs) return { kind: 'baseline' as const };
+  if (plan.reason === 'store_solar') return { kind: 'scheduled' as const, plan };
+  return 'storesSurplus' in plan && plan.storesSurplus ? { kind: 'opportunistic' as const, plan } : undefined;
+}
 
 /**
  * Claimable batteries in priority order, with the solar charge PELS can free.
@@ -205,16 +214,20 @@ export function resolveStorageSurplusClaimants(
     .filter(({ storage }) => resolveStorageHoldBlock(storage) === 'holdable' && !storage.handBackDeferred)
     .map(({ device, storage }): StorageSurplusClaimant => {
       const lever = levers[device.id];
-      const chargeW = storageChargeAddBackW(storage, lever, signedNetW);
-      const economic = storage.continuousPlan !== undefined && storage.continuousPlan.validUntilMs > nowTs;
+      const solar = solarClaimFor(storage, nowTs);
+      // A new economic solar command reserves its watts until it reaches the
+      // meter. It cannot also increase the measured surplus to allocate.
+      const powerW = solar?.kind === 'scheduled' || solar?.kind === 'opportunistic'
+        ? reportedStorageChargeW(storage, sampledAtMs) : storagePowerBasisW(storage);
+      const chargeW = storageChargeAddBackW(storage, lever, signedNetW, powerW);
       return {
         deviceId: device.id,
         priority: device.priority,
         chargeW,
         reservedW: followsOwnMode(storage) ? chargeW : Math.max(chargeW, lever?.setpointW ?? 0),
         dischargeW: storageDischargeOnMeterW(storage, sampledAtMs),
-        ...(!economic && lever?.purpose !== 'limit' ? {
-          baseline: { storage, previous: lever, footprint: device.phaseFootprint },
+        ...(solar !== undefined && lever?.purpose !== 'limit' ? {
+          solar: { ...solar, storage, previous: lever, footprint: device.phaseFootprint },
         } : {}),
       };
     });

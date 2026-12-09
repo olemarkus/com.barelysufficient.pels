@@ -99,6 +99,11 @@ export const meterStoragePowerW = (storage: ObservedStorageInput, sampledAtMs: n
   isStorageSetpointAnswered(storage, sampledAtMs) ? storagePowerBasisW(storage) : storage.signedPowerW
 );
 
+/** Solar accounting can add back at most the charge the battery has reported. */
+export const reportedStorageChargeW = (storage: ObservedStorageInput, sampledAtMs: number): number => (
+  Math.max(0, Math.min(storage.signedPowerW, meterStoragePowerW(storage, sampledAtMs)))
+);
+
 /**
  * The power a battery is expected at once `setpointW` takes effect, as what
  * anything else may spend counts it, W (signed). A battery whose answer showed

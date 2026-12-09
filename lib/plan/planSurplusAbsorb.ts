@@ -1,5 +1,5 @@
 import {
-  phaseBoundedPoolKw, phaseExportPoolKw, phaseShare, resolvePhaseBudget, spendPhaseBudget, spendPhaseBudgetVector,
+  phaseBoundedPoolKw, phaseExportPoolKw, phaseShare, resolvePhaseBudget, spendPhaseBudgetVector,
 } from './phase/phaseRoom';
 import type { ChargingPhaseVector } from '../../packages/contracts/src/chargingPhases';
 import type { PhaseRoomAxis, PhaseBudget } from './phase/phaseRoom';
@@ -35,13 +35,10 @@ import { isSteppedLoadDevice, resolveMaximumStepKw, clampStepToMaximum } from '.
 import { resolveHighestSurplusStepWithinKw, surplusDrawShare, surplusStepKw } from './surplusStepPricing';
 import type { ChargingDrawPhases } from '../../packages/planner-types/src/phaseFootprint';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
-import type { ObservedStorageInput } from '../../packages/planner-types/src/planInputDevice';
+import type { ContinuousStoragePlan, ObservedStorageInput } from '../../packages/planner-types/src/planInputDevice';
 import type { PhaseFootprint } from '../../packages/planner-types/src/phaseFootprint';
 import type { StorageLeverState } from './planState';
-import { baselineSolarChargeW } from './battery/storageContinuous';
-import { chargeWithinPhaseRoom } from './battery/storagePhaseCharge';
-import { meterStoragePowerW, storagePowerBasisW } from './battery/storagePowerBasis';
-import { chargeOffer } from './battery/storageDischarge';
+import { RankedSurplusAllocation, type SurplusBalance } from './rankedSurplusAllocation';
 import { IDLE_MEASURED_POWER_THRESHOLD_KW } from '../observer/idleDetector';
 
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
@@ -281,7 +278,7 @@ const couldFund = (availableKw: number, runKw: number): boolean => availableKw >
 export type SurplusWant = { kind: 'none' } | { kind: 'running' } | { kind: 'waiting'; runKw: number };
 
 /** One willing device's claim: the kW it reserves from the devices after it, and what it wants. */
-type SurplusClaim = { claimKw: number; want: SurplusWant; incomingPerPhaseKw?: ChargingPhaseVector };
+export type SurplusClaim = { claimKw: number; want: SurplusWant; incomingPerPhaseKw?: ChargingPhaseVector };
 
 const NO_WANT: SurplusWant = { kind: 'none' };
 
@@ -307,13 +304,11 @@ const waitingWant = (availableKw: number, runKw: number): SurplusWant => (
  */
 export type SurplusDemand = SurplusWant['kind'];
 
-const DEMAND_RANK: Readonly<Record<SurplusDemand, number>> = { none: 0, running: 1, waiting: 2 };
-
 /**
  * A home battery as the allocator ranks it: an ordinary surplus consumer at
  * its own place in the priority order (owner ruling, 2026-10-06). Resolved by
- * the builder (`resolveStorageSurplusClaimants`, `battery/storageRelief.ts`), so this
- * allocator reads no battery. Only a battery PELS may claim is one: Managed
+ * the builder (`resolveStorageSurplusClaimants`, `battery/storageRelief.ts`).
+ * Only a battery PELS may claim is one: Managed
  * and Power-limit control on, readable, and holdable.
  */
 export type StorageSurplusClaimant = {
@@ -326,15 +321,25 @@ export type StorageSurplusClaimant = {
    */
   chargeW: number;
   /**
-   * Existing charge reserved for an economic or capacity hold, W.
-   * The routine solar policy computes its reservation on its turn.
+   * Existing charge reserved for an economic or capacity hold, W. Scheduled
+   * solar and routine charging compute their reservations at their ranked turns.
    */
   reservedW: number;
   /** Its own discharge as `StorageSurplus.dischargeW` counts it, W (0 or more). */
   dischargeW: number;
-  /** Facts for the routine solar policy, which selects a charge at its ranked turn. */
-  baseline?: { storage: ObservedStorageInput; previous: StorageLeverState | undefined; footprint: PhaseFootprint };
+  /** Solar a battery can take at its turn or after the ranked claims. */
+  solar?: StorageSolarClaim;
 };
+
+export type StorageSolarPolicy = {
+  storage: ObservedStorageInput;
+  previous: StorageLeverState | undefined;
+  footprint: PhaseFootprint;
+};
+export type ContinuousSolarClaim = StorageSolarPolicy & {
+  kind: 'scheduled' | 'opportunistic'; plan: ContinuousStoragePlan;
+};
+type StorageSolarClaim = (StorageSolarPolicy & { kind: 'baseline' }) | ContinuousSolarClaim;
 
 /** The home batteries as the surplus pool counts them. */
 export type StorageSurplus = {
@@ -371,6 +376,8 @@ export type StorageSurplusOffer = {
   chargeBlocked?: true;
   /** Routine charge funded at the battery's turn, W. */
   baselineChargeW?: number;
+  /** Continuous solar charge funded by this allocation, including retained charge, W. */
+  fundedChargeW?: number;
   demandAbove: SurplusDemand;
   /**
    * What the pool counted of this battery's own charge, W
@@ -731,8 +738,9 @@ export function selectSurplusCandidates(
  * above it may take that charge; at its turn the battery reserves as much as
  * the current policy can use, within what
  * the consumers above it left it, so a device ranked below it sees the
- * remaining solar. A battery in its routine policy selects and reserves its
- * charge here. The offer also carries downstream demand for economic plans.
+ * remaining solar. Routine and scheduled solar charge reserve at their turns.
+ * Further charge during hold and supply periods uses the remainder in priority
+ * order. The offer carries downstream demand for economic plans.
  */
 export function resolveSurplusEligibility(
   /** This cycle's candidates (`selectSurplusCandidates`). */
@@ -778,90 +786,12 @@ export function resolveSurplusEligibility(
       ?? claimForOrdinaryDevice(dev, state, phaseBudget, poolKw, measuredKw, hardOff, nowTs);
     allocation.reserveDevice(dev, measuredKw, claim);
   }
+  // Additional charge beyond existing hold or supply reservations uses what
+  // remains after the ranked claims, in battery priority order.
+  for (const consumer of ranked) {
+    if (consumer.kind === 'storage') allocation.fundUnplannedSolar(consumer.claimant);
+  }
   return allocation.storageOffers();
-}
-
-type SurplusBalance = { poolKw: number; storageKw: number; phaseBudget: PhaseBudget };
-type StorageTurn = Omit<StorageSurplusOffer, 'belowW'> & { takenAtTurnKw: number };
-
-class RankedSurplusAllocation {
-  poolKw: number;
-  phaseBudget: PhaseBudget;
-  private storageKw: number;
-  private demandAbove: SurplusDemand = 'none';
-  private takenKw = 0;
-  private readonly turns = new Map<string, StorageTurn>();
-
-  constructor(
-    initial: SurplusBalance, private batteryHeadroomW: number | undefined, private readonly sampledAtMs: number,
-  ) {
-    this.poolKw = initial.poolKw;
-    this.storageKw = initial.storageKw;
-    this.phaseBudget = initial.phaseBudget;
-  }
-
-  /** `storageDischargeW`: every battery's discharge (`StorageSurplus.dischargeW`), W. */
-  reserveStorage(claimant: StorageSurplusClaimant, storageDischargeW: number, nowTs: number): void {
-    const offer = {
-      ...chargeOffer(this.storageKw * 1000, storageDischargeW - claimant.dischargeW),
-      demandAbove: this.demandAbove,
-      addedBackW: claimant.chargeW,
-    };
-    const baseline = claimant.baseline;
-    const baselineChargeW = baseline === undefined ? undefined : this.routineCharge(baseline, offer, nowTs);
-    // Existing charge outside the pool is already measured demand, on the add-back's basis.
-    const requestedReserveW = baselineChargeW === undefined || baseline === undefined
-      ? claimant.reservedW
-      : Math.max(0, baselineChargeW - Math.max(0, storagePowerBasisW(baseline.storage)) + claimant.chargeW);
-    const reservedKw = Math.min(Math.max(0, this.storageKw), requestedReserveW / 1000);
-    this.poolKw -= reservedKw;
-    this.storageKw -= reservedKw;
-    this.takenKw += baselineChargeW === undefined ? Math.max(claimant.chargeW / 1000, reservedKw) : reservedKw;
-    const turn = baselineChargeW === undefined ? offer : { ...offer, baselineChargeW };
-    this.turns.set(claimant.deviceId, { ...turn, takenAtTurnKw: this.takenKw });
-  }
-
-  private routineCharge(
-    baseline: NonNullable<StorageSurplusClaimant['baseline']>,
-    offer: Omit<StorageSurplusOffer, 'belowW'>,
-    nowTs: number,
-  ): number {
-    const { storage, previous, footprint } = baseline;
-    const requestedW = baselineSolarChargeW(
-      storage, previous, offer, this.batteryHeadroomW ?? null, this.sampledAtMs, nowTs,
-    );
-    const { setpointW } = chargeWithinPhaseRoom(
-      this.phaseBudget.room, storage, footprint, requestedW, this.sampledAtMs,
-    );
-    // The meter sample may not show a charge PELS sent yet: count it once against shared room.
-    const addedW = Math.max(0, setpointW - Math.max(0, meterStoragePowerW(storage, this.sampledAtMs)));
-    if (this.batteryHeadroomW !== undefined) {
-      this.batteryHeadroomW = Math.max(0, this.batteryHeadroomW - addedW);
-    }
-    if (footprint.kind === 'single' || footprint.kind === 'all_three') {
-      this.phaseBudget = spendPhaseBudget(this.phaseBudget, footprint, addedW / 1000);
-    }
-    return setpointW;
-  }
-
-  reserveDevice(dev: MeteredPlanInputDevice, measuredKw: number, claim: SurplusClaim): void {
-    const increaseKw = Math.max(0, claim.claimKw - measuredKw);
-    this.poolKw -= claim.claimKw;
-    this.phaseBudget = claim.incomingPerPhaseKw
-      ? spendPhaseBudgetVector(this.phaseBudget, claim.incomingPerPhaseKw)
-      : spendPhaseBudget(this.phaseBudget, dev.phaseFootprint, increaseKw / surplusDrawShare(dev));
-    const waitingKw = claim.want.kind === 'waiting' ? claim.want.runKw : 0;
-    // A tracker can still rise after its present draw was measured.
-    this.storageKw -= dev.surplusTracking ? Math.max(waitingKw, increaseKw) : waitingKw;
-    if (DEMAND_RANK[claim.want.kind] > DEMAND_RANK[this.demandAbove]) this.demandAbove = claim.want.kind;
-    this.takenKw += Math.max(waitingKw, increaseKw);
-  }
-
-  storageOffers(): ReadonlyMap<string, StorageSurplusOffer> {
-    return new Map([...this.turns].map(([deviceId, { takenAtTurnKw, ...offer }]) => (
-      [deviceId, { ...offer, belowW: (this.takenKw - takenAtTurnKw) * 1000 }]
-    )));
-  }
 }
 
 function reserveChargingPhasePool(

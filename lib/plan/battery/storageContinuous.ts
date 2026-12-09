@@ -119,7 +119,7 @@ export const absorbedExportW = (
   if (!plan.storesSurplus) return 0;
   const offeredW = offeredChargeW(heldChargeW(storage, offer), offer, marginW);
   const absorbW = Math.min(storage.chargeCeilingW, offeredW - offer.belowW, plan.surplusChargeCeilingW ?? Infinity);
-  return absorbW < deadbandWFor(storage) ? 0 : absorbW;
+  return absorbW < deadbandWFor(storage) ? 0 : Math.min(absorbW, offer.fundedChargeW ?? Infinity);
 };
 
 /** A meter-following mode can cover a measured deficit only when its full output fits. */
@@ -155,11 +155,12 @@ export const continuousLever = (
   const roomCeilingW = balance.headroomW === null
     ? desiredW
     : Math.max(0, meterStoragePowerW(storage, balance.sampledAtMs) + balance.headroomW - marginW);
+  const offeredW = offeredChargeW(heldChargeW(storage, offer), offer, marginW);
   const solarCeilingW = plan.reason === 'store_solar' || offer.demandAbove === 'waiting'
-    ? offeredChargeW(heldChargeW(storage, offer), offer, marginW)
-    : storage.chargeCeilingW;
+    ? offeredW : storage.chargeCeilingW;
+  const fundedW = plan.reason === 'store_solar' ? offer.fundedChargeW ?? Infinity : Infinity;
   const boundedW = desiredW > 0
-    ? Math.min(desiredW, roomCeilingW, solarCeilingW)
+    ? Math.min(desiredW, roomCeilingW, solarCeilingW, fundedW)
     : desiredW;
   const setpointW = floorStorageSetpointW(Math.max(-storage.deliveryCeilingW, boundedW), storage.range);
   const hold = {
