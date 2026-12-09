@@ -74,7 +74,7 @@ import {
   samePreparationOrigin,
 } from './activePlanSignature';
 import {
-  buildRevision, carryChargingContinuity, departureTailField, withDepartureTailOverlay,
+  buildRevision, carryMergedCommitmentFields, departureTailField, withDepartureTailOverlay,
   buildSignatureFromDiagnostic,
   createPlanFromDiagnostic,
   createPlanFromSeed,
@@ -596,7 +596,7 @@ export class DeferredObjectiveActivePlanRecorder {
       latest.computedFromPricesUpTo,
       replaceCommitment ? undefined : latest.reservationSegments,
     ), latest);
-    const revision = carryChargingContinuity(nextRevision, latest, replaceCommitment);
+    const revision = carryMergedCommitmentFields(nextRevision, latest, replaceCommitment);
     const provenance = resolveProvenance(diag);
     // Provenance updates are best-effort; preserve the existing snapshot when
     // the new diagnostic didn't resolve a profile so we don't clobber useful

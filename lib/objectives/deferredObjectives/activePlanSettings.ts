@@ -217,8 +217,7 @@ const hasValidRevisionDurationFields = (v: Record<string, unknown>): boolean => 
     && (v.speedMode !== undefined || v.rateMean !== undefined)) return false;
   return (v.kwhPerUnitSource === undefined || isKwhPerUnitSource(v.kwhPerUnitSource))
     && isOptionalFinitePositive(v.planningSpeedKw)
-    && (v.heatingDeliveryBasis === undefined
-      || (v.heatingDeliveryBasis === 'learned' && v.planningSpeedKw !== undefined))
+    && isOptionalFinitePositive(v.learnedHeatingDeliveryKw)
     && isOptionalNonEmptyString(v.estimatedDurationText)
     && isOptionalRateMean(v.rateMean)
     && isOptionalSpeedMode(v.speedMode);

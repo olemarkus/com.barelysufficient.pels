@@ -233,8 +233,8 @@ export type DeferredObjectiveActivePlanRevisionV1 = {
   // it only when the planner resolved a finite positive speed; absence is an
   // ordinary shape a current build produces.
   planningSpeedKw?: number;
-  /** Present when learned sustainable heating power constrained the booking's planning speed. */
-  heatingDeliveryBasis?: 'learned';
+  /** Learned delivery power in kW used by bookings still held in this revision. */
+  learnedHeatingDeliveryKw?: number;
   // Pre-formatted estimated duration ("Yh Zm") matching `planningSpeedKw`.
   // Lives on the revision so all surfaces format consistently with the math
   // the planner actually used. Optional on the same condition as

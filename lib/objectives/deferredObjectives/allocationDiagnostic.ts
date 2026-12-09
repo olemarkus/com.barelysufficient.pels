@@ -8,7 +8,7 @@ import type { DeferredObjectiveDiagnostic, DeferredObjectiveDiagnosticReasonCode
 import { buildLearningTaskEvaluation, buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
 import { resolveObjectiveSteps } from './objectiveSteps';
 import {
-  bookedHeatingPowerKw, isMaterialRateChange, isNonSteppedHeatingTask, resolveTaskHeatingPowerKw,
+  bookedHeatingPowerKw, isMaterialHeatingPowerChange, isNonSteppedHeatingTask, resolveTaskHeatingPowerKw,
 } from './objectiveStepPower';
 import { isAheadOfHourMilestone } from './trajectoryMilestone';
 import {
@@ -38,14 +38,14 @@ const withHeatingDeliveryRevision = (
     || (diagnostic.energyNeededKWh ?? 0) <= 0) return diagnostic;
 
   const unconstrainedSpeedKw = heatingPowerKw === null ? null : resolvePlanningSpeedKw(device);
-  const usesLearnedPower = unconstrainedSpeedKw !== null && planningSpeedKw < unconstrainedSpeedKw;
-  const previousSpeedKw = commitment?.latest.planningSpeedKw;
-  const usedLearnedPower = bookedHeatingPowerKw(device, objective.kind, commitment?.latest) !== null;
-  const rateChanged = previousSpeedKw !== undefined && (usesLearnedPower || usedLearnedPower)
-    && isMaterialRateChange(previousSpeedKw, planningSpeedKw);
+  const learnedHeatingDeliveryKw = unconstrainedSpeedKw !== null && planningSpeedKw < unconstrainedSpeedKw
+    ? heatingPowerKw : null;
+  const bookedPowerKw = bookedHeatingPowerKw(device, objective.kind, commitment?.latest);
+  const rateChanged = commitment !== undefined && (learnedHeatingDeliveryKw !== null || bookedPowerKw !== null)
+    && isMaterialHeatingPowerChange(device, bookedPowerKw, learnedHeatingDeliveryKw);
   return {
     ...diagnostic,
-    ...(usesLearnedPower ? { heatingDeliveryBasis: 'learned' } : {}),
+    ...(learnedHeatingDeliveryKw !== null ? { learnedHeatingDeliveryKw } : {}),
     ...(rateChanged ? { replaceCommitment: true, heatingDeliveryRateChanged: true } : {}),
   };
 };

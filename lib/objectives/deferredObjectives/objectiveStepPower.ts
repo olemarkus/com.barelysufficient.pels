@@ -35,8 +35,7 @@ export const bookedHeatingPowerKw = (
   device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind,
   revision: DeferredObjectiveActivePlanRevisionV1 | undefined,
 ): number | null => (
-  isNonSteppedHeatingTask(device, kind) && revision?.heatingDeliveryBasis === 'learned'
-    ? revision.planningSpeedKw ?? null : null
+  isNonSteppedHeatingTask(device, kind) ? revision?.learnedHeatingDeliveryKw ?? null : null
 );
 
 /** Compare the delivery each learned limit would give the allocator. */
