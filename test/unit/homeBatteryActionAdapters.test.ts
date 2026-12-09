@@ -221,8 +221,8 @@ describe('Zendure local binding', () => {
     const binding = actionBinding(zendure);
     expect(binding.appUri).toBe('homey:app:com.tweakers.zendure');
     const actions = resolved(zendure, [zendure]);
-    expect(actions.range).toEqual({ minW: -2400, maxW: 2400, stepW: 1, excludeMinW: 0, excludeMaxW: 0 });
-    expect(actions.command(1200)).toEqual([{ deviceId: 'zendure', actionId: 'set-power', args: { power: -1200 } }]);
+    expect(actions.range).toEqual({ minW: -800, maxW: 800, stepW: 1, excludeMinW: 0, excludeMaxW: 0 });
+    expect(actions.command(800)).toEqual([{ deviceId: 'zendure', actionId: 'set-power', args: { power: -800 } }]);
     expect(actions.command(-800)).toEqual([{ deviceId: 'zendure', actionId: 'set-power', args: { power: 800 } }]);
     const [hold] = actions.command(0);
     expect(Object.is(hold?.args.power, 0)).toBe(true);
@@ -230,7 +230,7 @@ describe('Zendure local binding', () => {
 
   it('lets a charge expire, which the app\'s idle poll drops, and holds a discharge and the 0 W hold', () => {
     const binding = actionBinding(zendure);
-    expect(binding.commandLifetime(1200)).toEqual({ kind: 'expires', lifetimeMs: 90_000 });
+    expect(binding.commandLifetime(800)).toEqual({ kind: 'expires', lifetimeMs: 90_000 });
     expect(binding.commandLifetime(1)).toEqual({ kind: 'expires', lifetimeMs: 90_000 });
     // The hold writes smartMode 0, a flash write: never repeated on a timer.
     expect(binding.commandLifetime(0)).toEqual({ kind: 'persistent' });
