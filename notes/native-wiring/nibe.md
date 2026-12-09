@@ -1,11 +1,11 @@
 # NIBE myUplink compatibility
 
-`lib/device/nibe/` owns the official NIBE myUplink app (`com.nibe.myuplink`,
-drivers `heatpump` and `s-series`). Behaviour as of version 1.9.2.
+`lib/device/nibe/` owns the room capability mapping for the community app
+**Nibe heatpumps** (`com.nibe.myuplink`). It supports the legacy `heatpump`
+and `s-series` drivers and the model-specific drivers in version 2.0.
 
-Both drivers keep the room setpoint in `target_temperature.room` and the room
-reading in `measure_temperature.room`; neither declares a plain
-`target_temperature` / `measure_temperature` pair.
+These drivers expose the room setpoint as `target_temperature.room` and
+the room reading as `measure_temperature.room` when available.
 
 - **F-series (`heatpump`)**: `target_temperature.room` is the room sensor
   setpoint of climate system 1. A write publishes the value only after myUplink
@@ -20,17 +20,19 @@ reading in `measure_temperature.room`; neither declares a plain
   republishes the zone's setpoint on its next refresh rather than throwing,
   so PELS sees the failure as the pump's own report of the old value. The app
   removes both capabilities when the system has no controllable zone.
+- **Model-specific drivers**: F-generation devices use the pump's room
+  temperature and room target. S-generation devices read both values from the
+  first controllable zone and write only to that zone. Its target can be
+  reported on a later refresh.
 
-The adapter accepts a read that declares both room capabilities and no plain
-pair as `target_temperature` / `measure_temperature` (`projectRead`, one view,
-applied at the read contract before validation, so merges, the accepted read
-and parsing see only the standard names), names live room reports the same way
-(`routeReport`), and writes `target_temperature` back to
-`target_temperature.room` (`capabilityWrite`). A pump without a room reading is
-left as Homey reports it, and PELS does not treat it as a temperature device.
+The adapter projects a declared room pair onto `target_temperature` /
+`measure_temperature` when the room target is writable and neither standard
+capability is declared. The device view carries the mapping through
+validation, so reports and writes use the same Homey IDs. A usable room
+reading is required before PELS admits temperature control.
 
 The app declares no range for `target_temperature.room`, so PELS reads Homey's
 default target range.
 
-`test/integration/nibeMyUplinkRoomSetpoint.test.ts` covers both drivers, live
-reports, the write and its echo, and a full read Homey dated before PELS's write.
+The Nibe Live S-series Heating device uses the standard temperature pair
+when room regulation is active.
