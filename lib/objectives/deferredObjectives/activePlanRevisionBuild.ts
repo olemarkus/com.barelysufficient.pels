@@ -367,28 +367,33 @@ const chargingContinuityField = (
   chargingContinuity === undefined ? {} : { chargingContinuity }
 );
 
-// A committed replan carries the initial tradeoff for this objective.
-export const carryChargingContinuity = (
+export const carryMergedCommitmentFields = (
   revision: DeferredObjectiveActivePlanRevisionV1,
   previous: DeferredObjectiveActivePlanRevisionV1,
   replaceCommitment: boolean,
-): DeferredObjectiveActivePlanRevisionV1 => (
-  revision.chargingContinuity || replaceCommitment || !previous.chargingContinuity
-    ? revision
-    : { ...revision, chargingContinuity: previous.chargingContinuity }
-);
+): DeferredObjectiveActivePlanRevisionV1 => {
+  if (replaceCommitment) return revision;
+  const previousPowerKw = previous.learnedHeatingDeliveryKw;
+  const currentPowerKw = revision.learnedHeatingDeliveryKw;
+  // Retained floors can still need their slower learned delivery to reserve
+  // peak admission power across the interval.
+  const learnedHeatingDeliveryKw = previousPowerKw === undefined
+    ? currentPowerKw : Math.min(previousPowerKw, currentPowerKw ?? previousPowerKw);
+  return {
+    ...revision,
+    ...chargingContinuityField(revision.chargingContinuity ?? previous.chargingContinuity),
+    ...(learnedHeatingDeliveryKw === undefined ? {} : { learnedHeatingDeliveryKw }),
+  };
+};
 
 const buildRevisionDurationFields = (
-  { planningSpeedKw, heatingDeliveryBasis }: DeferredObjectiveDiagnostic,
+  planningSpeedKw: number | null,
   energyNeededKWh: number,
-): Pick<
-  DeferredObjectiveActivePlanRevisionV1, 'planningSpeedKw' | 'estimatedDurationText' | 'heatingDeliveryBasis'
-> => {
+): Pick<DeferredObjectiveActivePlanRevisionV1, 'planningSpeedKw' | 'estimatedDurationText'> => {
   if (planningSpeedKw === null || !Number.isFinite(planningSpeedKw) || planningSpeedKw <= 0) return {};
   const estimatedDurationText = formatEstimatedDuration(energyNeededKWh, planningSpeedKw);
   return {
     planningSpeedKw,
-    ...(heatingDeliveryBasis === 'learned' ? { heatingDeliveryBasis } : {}),
     ...(estimatedDurationText !== null ? { estimatedDurationText } : {}),
   };
 };
@@ -442,6 +447,7 @@ export const buildRevision = (
     hours,
     ...chargingContinuityField(horizonPlan.chargingContinuity),
     reservationSegments,
+    ...(diag.learnedHeatingDeliveryKw === undefined ? {} : { learnedHeatingDeliveryKw: diag.learnedHeatingDeliveryKw }),
     // Round to milliWh to match `plannedKWh`. Without rounding,
     // floating-point accumulation in the kWh/unit-band integrator (or the
     // simple multiply on the unbanded path) can produce ~1e-15 kWh drift
@@ -471,7 +477,7 @@ export const buildRevision = (
     ...(horizonPlan.budgetContributedToShortfall && floorShortfallCause !== 'budget'
       ? { budgetContributedToShortfall: true as const }
       : {}),
-    ...buildRevisionDurationFields(diag, energyNeededKWh),
+    ...buildRevisionDurationFields(diag.planningSpeedKw, energyNeededKWh),
     ...(diag.allocationRank === undefined ? {} : { allocationRank: diag.allocationRank }),
     ...(diag.allocationContextSignature
       ? { allocationContextSignature: diag.allocationContextSignature }
@@ -551,7 +557,9 @@ export const hasMetadataDriftedWithinSchedule = (
 ): boolean => {
   const floorShortfallCause = resolveFloorShortfallCause(horizonPlan.statusDetail);
   return diag.heatingDeliveryRateChanged === true
-    || latest.heatingDeliveryBasis !== diag.heatingDeliveryBasis
+    || (diag.learnedHeatingDeliveryKw !== undefined
+      && (latest.learnedHeatingDeliveryKw === undefined
+        || diag.learnedHeatingDeliveryKw < latest.learnedHeatingDeliveryKw))
     || latest.planStatus !== reportedPlanStatus(diag, horizonPlan)
     || hasFallbackTimingChanged(latest.partialPriceSchedule, horizonPlan.partialPriceSchedule)
     || (latest.floorShortfallCause ?? 'none') !== floorShortfallCause

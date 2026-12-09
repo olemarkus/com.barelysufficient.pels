@@ -489,7 +489,7 @@ describe('bounded smart-task planning turns', () => {
 
     expect(freshIds(home.tick(START_MS))).toEqual([id]);
     const saved = normalizeDeferredObjectiveActivePlans(home.recorder.getActivePlansSnapshot());
-    expect(saved.plansByDeviceId[id]?.latest).toMatchObject({ planningSpeedKw: 0.8, heatingDeliveryBasis: 'learned' });
+    expect(saved.plansByDeviceId[id]?.latest).toMatchObject({ planningSpeedKw: 0.8, learnedHeatingDeliveryKw: 0.8 });
 
     // One of four power samples ages out while the scheduler is stopped.
     const restarted = createHeatingHarness(() => saved);
@@ -498,7 +498,56 @@ describe('bounded smart-task planning turns', () => {
     expect(report?.diagnostic).toMatchObject({
       scheduledReplan: true, planningSpeedKw: 2, replaceCommitment: true, heatingDeliveryRateChanged: true,
     });
-    expect(restarted.recorder.getActivePlan(id)?.latest?.heatingDeliveryBasis).toBeUndefined();
+    expect(restarted.recorder.getActivePlan(id)?.latest?.learnedHeatingDeliveryKw).toBeUndefined();
+  });
+
+  it('keeps the learned reservation for a retained floor through a temporary low draw', () => {
+    const home = createHeatingHarness();
+    const { id, objective } = home;
+    const firstBooking = Date.UTC(2026, 0, 14, 20);
+    home.setPriceRead(() => prices().map((period) => period.startMs === firstBooking
+      ? { ...period, price: 0, moneyPrice: 0 } : period));
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 20 };
+    const profile = home.powerTracker.objectiveProfiles![id]!;
+    home.powerTracker.objectiveProfiles = {
+      [id]: {
+        ...profile,
+        sustainableHeatingPowerSamples: Array.from({ length: 4 }, (_, index) => ({
+          endedAtMs: START_MS - (3 - index) * 30 * 60_000,
+          averagePowerKw: 0.5,
+        })),
+      },
+    };
+
+    expect(freshIds(home.tick(START_MS))).toEqual([id]);
+    expect(home.recorder.getActivePlan(id)?.latest).toMatchObject({
+      planningSpeedKw: 0.5,
+      reservationSegments: expect.arrayContaining([{
+        startMs: firstBooking, endMs: firstBooking + HOUR_MS, plannedKWh: 0.5, plannedAdmissionPowerKw: 2,
+        sourceBucketId: expect.any(String),
+      }]),
+    });
+
+    const settleAt = START_MS + HOUR_MS;
+    home.devices[0] = { ...home.devices[0]!, currentDrawKw: 0.48 };
+    const [settled] = home.tick(settleAt);
+    expect(settled?.diagnostic).toMatchObject({ scheduledReplan: true, planningSpeedKw: 0.48 });
+    expect(settled?.diagnostic.replaceCommitment).toBeUndefined();
+    expect(home.recorder.getActivePlan(id)?.latest).toMatchObject({
+      revision: 2, planningSpeedKw: 0.48, learnedHeatingDeliveryKw: 0.5,
+    });
+
+    home.devices[0] = { ...home.devices[0], currentDrawKw: 2 };
+    const readAt = settleAt + 10 * 60_000;
+    const reports = home.tick(readAt);
+    expect(freshIds(reports)).toEqual([]);
+    const reservations = buildPriorityReservations(
+      reports[0]!.evaluation, objective, home.devices[0], home.recorder.getActivePlansSnapshot(),
+      capacityOnlyPowerLimits(20), readAt,
+    );
+    const retained = reservations.flatMap(({ energySegments }) => energySegments)
+      .find(({ startMs }) => startMs === firstBooking);
+    expect(retained).toEqual({ startMs: firstBooking, endMs: firstBooking + HOUR_MS, plannedKWh: 0.5 });
   });
 
   it('opens one due turn when a restarted queue reaches the next settle generation', () => {

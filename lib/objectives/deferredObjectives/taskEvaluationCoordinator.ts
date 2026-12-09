@@ -253,7 +253,7 @@ const accountHigherPriorityTask = (
   const bookings = keepBookings
     ? buildPriorityReservations(
       evaluatedBeforeCompletion.evaluation, objective, device, activePlans, powerLimits, nowMs,
-      evaluatedBeforeCompletion.heatingDeliveryBasis === 'learned' ? evaluatedBeforeCompletion.planningSpeedKw : null,
+      evaluatedBeforeCompletion.learnedHeatingDeliveryKw ?? null,
     ) : [];
   const ordinaryPreparationKw = resolvePreparationOrdinaryPower(task, governs, bookings);
   const ordinary = ordinaryPreparationKw === null ? [] : buildPreparationOrdinaryLoad(
