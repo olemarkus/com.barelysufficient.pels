@@ -55,12 +55,12 @@ export const hasHeatingDeliveryRateChanged = (
   return usedLearnedPower && isMaterialRateChange(previousSpeed, planningSpeedKw);
 };
 
-/** Compare learned limits against the normal, stable draw when learning is unavailable. */
+/** Compare the delivery each learned limit would give the allocator. */
 export const isMaterialHeatingPowerChange = (
   device: ObjectiveDeviceInput | undefined, previous: number | null, current: number | null,
 ): boolean => {
   if (device === undefined || previous === current) return false;
-  const baseline = device.planningPowerKw ?? device.expectedPowerKw;
+  const baseline = device.planningPowerKw ?? resolveObjectiveRunningPowerKw(device);
   return isMaterialRateChange(Math.min(previous ?? baseline, baseline), Math.min(current ?? baseline, baseline));
 };
 
@@ -93,7 +93,7 @@ export function resolveStepDeliveryUsefulKw(
 }
 
 /**
- * The device's live draw, but only when it is actually DRAWING.
+ * Running power uses live draw while the device is actively drawing.
  *
  * A thermal device's planning speed is "how fast can this thing deliver energy",
  * and its live draw only answers that mid-cycle. An idle panel heater reporting a
@@ -118,6 +118,6 @@ export function resolveStepDeliveryUsefulKw(
 // and is deliberately an order of magnitude lower.
 const ACTIVELY_DRAWING_MIN_KW = 0.05;
 
-export const drawWhenActivelyDrawingKw = (currentDrawKw: number): number | null => (
-  currentDrawKw > ACTIVELY_DRAWING_MIN_KW ? currentDrawKw : null
+export const resolveObjectiveRunningPowerKw = (device: ObjectiveDeviceInput): number => (
+  device.currentDrawKw > ACTIVELY_DRAWING_MIN_KW ? device.currentDrawKw : device.expectedPowerKw
 );

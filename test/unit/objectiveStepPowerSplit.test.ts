@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveObjectiveSteps } from '../../lib/objectives/deferredObjectives/objectiveSteps';
+import { isMaterialHeatingPowerChange } from '../../lib/objectives/deferredObjectives/objectiveStepPower';
 import { resolvePlanningSpeedKw } from '../../lib/objectives/deferredObjectives/planningSpeed';
 import {
   allocateEnergyToBuckets,
@@ -124,6 +125,23 @@ describe('smart-task step power: learned for energy, nameplate for room', () => 
     expect(resolvePlanningSpeedKw(device)).toBe(expected);
     if (expected === null) expect(resolveObjectiveSteps(device)).toEqual([]);
     else expect(resolveObjectiveSteps(device).some((step) => step.usefulPowerKw === expected)).toBe(true);
+  });
+
+  it.each([
+    { currentDrawKw: 2, planningPowerKw: undefined, baselineKw: 2, material: true },
+    { currentDrawKw: 0, planningPowerKw: undefined, baselineKw: 0.5, material: false },
+    { currentDrawKw: 2, planningPowerKw: 0.5, baselineKw: 0.5, material: false },
+  ])('checks a heating-rate change against the $baselineKw kW allocation basis', ({
+    currentDrawKw, planningPowerKw, baselineKw, material,
+  }) => {
+    const device: ObjectiveDeviceInput = {
+      ...elbillader, deviceType: 'temperature', isEvCharger: false, stepPowerCalibration: undefined,
+      steppedLoadProfile: undefined, expectedPowerKw: 0.5, currentDrawKw, planningPowerKw,
+    };
+    expect(resolveObjectiveSteps(device, 1)[0]).toMatchObject({
+      admissionPowerKw: baselineKw, usefulPowerKw: Math.min(1, baselineKw),
+    });
+    expect(isMaterialHeatingPowerChange(device, 1.5, 1)).toBe(material);
   });
 
   it('resolves useful power from the learned figure and admission power from the nameplate', () => {
