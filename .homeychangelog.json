@@ -991,5 +991,8 @@
   },
   "3.57.1": {
     "en": "Home batteries follow their plan more steadily. PELS no longer recalculates the battery plan on every small change in the household forecast, as long as there is room under your limits. Near a limit it still replans on any change."
+  },
+  "3.57.2": {
+    "en": "PELS now supports version 2.0 of the Nibe heatpumps app, with room temperature from the BT50 sensor or the controlling myUplink zone, and the Heating device from Nibe Live. When a device keeps failing to accept a temperature or level change, its card now says so and asks you to check it in Homey.\n\nSmart tasks for heaters learn how much power the heater keeps drawing over time and plan with that, so a task that cycles on its thermostat gets enough hours. The battery plan is recalculated on real changes rather than on every meter reading. Zendure SolarFlow batteries are commanded within 800 W, the limit every model accepts."
   }
 }
