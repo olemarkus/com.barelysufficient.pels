@@ -10,6 +10,7 @@ import {
 } from './bucketAllocation';
 import { admitUnderPowerLimit, ENERGY_EPSILON_KWH, planDeferredObjectiveHorizon } from './horizonPlanner';
 import { resolveObjectiveSteps } from './objectiveSteps';
+import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import {
   buildDeferredObjectivePolicyHorizon, resolveDeferredObjectivePowerLimit, resolveKnownPriceCoverageEnd,
   type DeferredObjectivePolicyHorizonInputs,
@@ -122,7 +123,9 @@ const resolveQuotedTarget = (
   if ((resolveKnownPriceCoverageEnd(inputs) ?? 0) < inputs.deadlineAtMs) return UNAVAILABLE;
   const policy = buildDeferredObjectivePolicyHorizon(inputs);
   if (policy.reasonCode !== null) return UNAVAILABLE;
-  const steps = resolveObjectiveSteps(device);
+  const steps = resolveObjectiveSteps(
+    device, resolveTaskHeatingPowerKw(device, 'temperature', snapshot.powerTracker, snapshot.nowMs),
+  );
   if (steps.length === 0) return UNAVAILABLE;
   const powerLimit = resolveDeferredObjectivePowerLimit(inputs.powerLimits, inputs.hasSolarProduction);
   const [floorStep] = admitUnderPowerLimit(getActiveObjectiveSteps(normalizeObjectiveSteps(steps)), powerLimit);

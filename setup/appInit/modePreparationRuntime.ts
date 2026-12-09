@@ -38,7 +38,9 @@ export const bindAppModePreparation = (
       getPriceSettings: (id) => ctx.priceOptimizationSettings[id],
     }),
     smartTaskState: (id) => readSmartTaskOpen(ctx.homey.settings, id, ctx.getNow().getTime()),
-    leadMs: (device, fromC, targetC) => resolveModePreparationLeadMs(ctx.powerTracker, device, fromC, targetC),
+    leadMs: (device, fromC, targetC, nowMs) => (
+      resolveModePreparationLeadMs(ctx.powerTracker, device, fromC, targetC, nowMs)
+    ),
     readChain: () => readSchedules()?.readModePreparationChain() ?? 'unavailable',
   },
 );

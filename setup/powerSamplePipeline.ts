@@ -9,8 +9,7 @@ import {
 import type { PlanRebuildThrottle } from '../lib/plan/rebuildScheduler/throttle';
 import { requireLastTotalPowerKw, resolveMeterEvidenceAtMs } from '../lib/power/lastTotalPower';
 import { withHeadroomCurrentOn } from '../lib/plan/planHeadroomSupport';
-import { samplePriceOnlyDeviceProfiles } from '../lib/objectives/deviceProfileSampling';
-import { updateObjectiveProfilesFromSnapshot } from '../lib/objectives/profiles';
+import { DeviceProfileSampler } from '../lib/objectives/deviceProfileSampling';
 import { resolveObjectiveSampleDevices } from '../lib/objectives/samples';
 import { buildPublishedPlanCapacityStateSummary } from '../lib/plan/planLogging';
 import { resolvePlanRebuildPosture } from '../lib/plan/planRebuildPosture';
@@ -230,6 +229,9 @@ const buildPowerSampleRequest = (
  */
 export class PowerSamplePipeline {
   private readonly responseObservationStream = new WholeHomePowerObservationStream();
+  private readonly deviceProfiles = new DeviceProfileSampler(
+    (nowMs, deviceIds) => this.deps.getPlanService().getHeatingDemandObservations(nowMs, deviceIds),
+  );
 
   // The sample path's producer boundary: rate learning reads the device's DRAW,
   // and the raw `measuredPowerKw` does not travel past the producer. Resolving here means `lib/objectives` never
@@ -239,7 +241,7 @@ export class PowerSamplePipeline {
   // The objectives owner resolves its progress quantity and observer direction
   // from this power-scoped view. No observation time travels with the sample.
   private readonly updateObjectiveProfiles: UpdateObjectiveProfiles = (params) => (
-    updateObjectiveProfilesFromSnapshot(
+    this.deviceProfiles.sample(
       params.state,
       // Devices with nothing to sample are dropped here rather than passed with an
       // empty quantity: `ObjectiveSampleDevice` then means "a device with a reading"
@@ -259,7 +261,7 @@ export class PowerSamplePipeline {
 
   /** Learn from devices with a real reading, without introducing a house-meter sample. */
   samplePriceOnlyDevices(nowMs: number): PowerTrackerState | undefined {
-    return samplePriceOnlyDeviceProfiles(this.deps, nowMs);
+    return this.deviceProfiles.samplePriceOnly(this.deps, nowMs);
   }
 
   async recordPowerSample(

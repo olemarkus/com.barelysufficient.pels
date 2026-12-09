@@ -64,7 +64,9 @@ const fixture = (modeTargets: Readonly<Record<string, Readonly<Record<string, nu
       if (failedTaskReads.has(id)) return 'unavailable';
       return tasks.has(id) ? 'open' : 'none';
     },
-    leadMs: (device, fromC, targetC) => resolveModePreparationLeadMs(tracker, device, fromC, targetC) * leadScale,
+    leadMs: (device, fromC, targetC, nowMs) => (
+      resolveModePreparationLeadMs(tracker, device, fromC, targetC, nowMs) * leadScale
+    ),
   });
   const setpoints = fixtureTemperatureSetpoints({
     getOperatingMode: () => mode,
@@ -82,6 +84,24 @@ const fixture = (modeTargets: Readonly<Record<string, Readonly<Record<string, nu
 };
 
 describe('scheduled mode preparation', () => {
+  it('allows a longer fixed lead for a metered heater with a learned duty cycle', () => {
+    const slow = heater('slow', 17);
+    const nowMs = 2 * HOUR_MS;
+    const profiled = {
+      objectiveProfiles: {
+        slow: {
+          ...tracker.objectiveProfiles.slow,
+          sustainableHeatingPowerSamples: Array.from({ length: 4 }, (_, index) => ({
+            endedAtMs: (index + 1) * HOUR_MS / 2,
+            averagePowerKw: 0.55,
+          })),
+        },
+      },
+    };
+    expect(resolveModePreparationLeadMs(tracker, slow, 17, 19, nowMs)).toBeCloseTo(2 * HOUR_MS);
+    expect(resolveModePreparationLeadMs(profiled, slow, 17, 19, nowMs)).toBeCloseTo((1.5 / 0.55 + 0.5) * HOUR_MS);
+  });
+
   it.each(['override', 'manual_temperature_hold'] as const)(
     'shows a live %s ahead of booked and pending Smart preparation until the hold clears',
     (state) => {

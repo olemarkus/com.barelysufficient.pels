@@ -1,3 +1,5 @@
+import { observeHeatingDemand, readHeatingDemandAt, type HeatingDemandEvidence } from './heatingDemandObservation';
+import type { HeatingDemandObservation } from '../ports/heatingDemandObservation';
 import type { RelayMeterObservation } from '../ports/nativeRelay';
 import type { HomeBatteryDelivery } from '../ports/batteryControlOwner';
 import { observeRelayMeter } from './relayMeterObservation';
@@ -255,6 +257,7 @@ export type ObservedDeviceReads = {
     isLiveMeasuredDraw(deviceId: string): boolean;
     /** Start of uninterrupted, directly observed draw coverage for local task accounting. */
     getDeviceDrawCoveredSince(deviceId: string): number | undefined;
+    getHeatingDemandObservation(deviceId: string, atMs: number): HeatingDemandObservation | undefined;
     /**
      * Whether this device started drawing after `sinceMs` and is still drawing:
      * its live reading went from idle to active in a reading measured and
@@ -310,6 +313,7 @@ export type PlanServiceObservedReads = Pick<
     | 'getObservedTemperature'
     | 'getPowerBeforeSwitchOffKw'
     | 'getThermalDirection'
+    | 'getHeatingDemandObservation'
 >;
 
 type ProjectionCursor = {
@@ -322,6 +326,7 @@ type ProjectionEntry = ProjectionCursor & {
     drawLevels?: readonly DrawLevel[];
     switchedOffAtMs?: number;
     drawCoveredSinceMs?: number;
+    heatingDemand?: HeatingDemandEvidence;
     relayMeter?: RelayMeterObservation;
 };
 
@@ -555,6 +560,10 @@ export class ObservedDeviceStateProjection implements ObservedDeviceReads {
         return this.byId.get(deviceId)?.drawCoveredSinceMs;
     }
 
+    getHeatingDemandObservation(deviceId: string, atMs: number): HeatingDemandObservation | undefined {
+        return readHeatingDemandAt(this.byId.get(deviceId)?.heatingDemand, atMs);
+    }
+
     hasStartedDrawingSince(deviceId: string, sinceMs: number, reachedBeforeMs: number, minKw: number): boolean {
         const run = resolveDrawingRun(this.byId.get(deviceId)?.drawLevels ?? []);
         return run !== null
@@ -627,12 +636,14 @@ export class ObservedDeviceStateProjection implements ObservedDeviceReads {
         if (previousCursor && this.shouldDrop(previousCursor, seq, observedAtMs)) return;
         this.removalCursors.delete(value.id);
         const switchedOffAtMs = readSwitchOffAtMs(prev, value);
+        const drawCoveredSinceMs = resolveDrawCoverage(prev, value, switchedOffAtMs, observedAtMs);
         this.byId.set(value.id, {
             value: freezeObserved(value), seq, observedAtMs,
             relayMeter: observeRelayMeter(value, observedAtMs, prev?.relayMeter),
             drawLevels: trackDrawLevels(prev, value, observedAtMs),
             switchedOffAtMs,
-            drawCoveredSinceMs: resolveDrawCoverage(prev, value, switchedOffAtMs, observedAtMs),
+            drawCoveredSinceMs,
+            heatingDemand: observeHeatingDemand(value, observedAtMs, drawCoveredSinceMs, prev?.heatingDemand),
         });
         this.revision += 1;
     }

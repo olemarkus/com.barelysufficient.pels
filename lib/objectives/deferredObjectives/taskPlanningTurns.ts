@@ -9,6 +9,9 @@ import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import { isObjectiveProgressSatisfied, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
 import { matchesTaskCapacityContext } from './taskCapacityContext';
 import { isPastHourSettleMark, SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
+import {
+  bookedBelowPeak, bookedHeatingPowerKw, isMaterialHeatingPowerChange, resolveTaskHeatingPowerKw,
+} from './objectiveStepPower';
 
 const HOUR_MS = 3_600_000;
 
@@ -166,6 +169,17 @@ const hasSettledPlanningContext = (
     && hasPlanningCommitment(task, snapshot);
 };
 
+const savedHeatingPowerChanged = (
+  task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot, heatingPowerKw: number | null,
+): boolean => {
+  const saved = snapshot.activePlans.plansByDeviceId[task.deviceId]?.latest ?? undefined;
+  const savedSpeed = bookedHeatingPowerKw(task.device, task.objective.kind, saved?.planningSpeedKw);
+  // A new process has no attempted rate. Compare against persisted delivery, including
+  // a constrained booking whose learned samples expired while the scheduler was stopped.
+  if (heatingPowerKw === null && (savedSpeed === null || !bookedBelowPeak(saved))) return false;
+  return isMaterialHeatingPowerChange(task.device, savedSpeed, heatingPowerKw);
+};
+
 /**
  * One home's allocation work queue. Initial tickets follow device priority;
  * edits retain their ticket's age and failed attempts retry at the tail.
@@ -173,7 +187,9 @@ const hasSettledPlanningContext = (
  */
 export class TaskPlanningTurns {
   private readonly waiting = new Set<string>();
-  private readonly attempted = new Map<string, { context: string; generation: number; completed: boolean }>();
+  private readonly attempted = new Map<string, {
+    context: string; generation: number; heatingPowerKw: number | null; completed: boolean;
+  }>();
 
   complete(selected: ReadonlySet<string>, reports: readonly TaskEvaluationReport[]): void {
     for (const deviceId of selected) {
@@ -181,7 +197,8 @@ export class TaskPlanningTurns {
       const fresh = result !== undefined && isFreshTaskEvaluation(result);
       const attempt = this.attempted.get(deviceId);
       if (fresh && attempt) this.attempted.set(deviceId, {
-        context: attempt.context, generation: attempt.generation, completed: true,
+        context: attempt.context, generation: attempt.generation,
+        heatingPowerKw: attempt.heatingPowerKw, completed: true,
       });
     }
   }
@@ -207,9 +224,13 @@ export class TaskPlanningTurns {
     this.waiting.delete(deviceId);
     this.attempted.set(deviceId, {
       context: selected.planningContextSignature,
-      generation, completed: false,
+      generation, heatingPowerKw: this.heatingPowerKw(selected, snapshot), completed: false,
     });
     return new Set([deviceId]);
+  }
+
+  private heatingPowerKw(task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot): number | null {
+    return resolveTaskHeatingPowerKw(task.device, task.objective.kind, snapshot.powerTracker, snapshot.nowMs);
   }
 
   private enqueueIfNeeded(
@@ -217,11 +238,15 @@ export class TaskPlanningTurns {
   ): void {
     const { deviceId, planningContextSignature: context } = task;
     const previous = this.attempted.get(deviceId);
-    if (!previous && !newPrices && hasSettledPlanningContext(task, snapshot, context, generation)) {
-      this.attempted.set(deviceId, { context, generation, completed: true });
+    const heatingPowerKw = this.heatingPowerKw(task, snapshot);
+    const powerChanged = previous === undefined
+      ? savedHeatingPowerChanged(task, snapshot, heatingPowerKw)
+      : isMaterialHeatingPowerChange(task.device, previous.heatingPowerKw, heatingPowerKw);
+    if (!previous && !newPrices && !powerChanged && hasSettledPlanningContext(task, snapshot, context, generation)) {
+      this.attempted.set(deviceId, { context, generation, heatingPowerKw, completed: true });
       return;
     }
-    if (newPrices || !previous?.completed || previous.generation !== generation || previous.context !== context
-      || !hasPlanningCommitment(task, snapshot)) this.waiting.add(deviceId);
+    if (newPrices || powerChanged || !previous?.completed || previous.generation !== generation
+      || previous.context !== context || !hasPlanningCommitment(task, snapshot)) this.waiting.add(deviceId);
   }
 }

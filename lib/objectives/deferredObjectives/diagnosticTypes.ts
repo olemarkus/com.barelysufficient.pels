@@ -200,6 +200,8 @@ type BaseDeferredObjectiveDiagnostic = {
   /** Position in the eligible device roster used for this fresh allocation. */
   allocationRank?: number;
   replaceCommitment?: true;
+  /** This fresh heating plan was sized against a materially different delivery rate. */
+  heatingDeliveryRateChanged?: true;
   /** A lifecycle queue turn authorizes a fresh revision even after the settle window. */
   scheduledReplan?: true;
   /** This non-EV binary energy task can safely retry using its expected draw. */

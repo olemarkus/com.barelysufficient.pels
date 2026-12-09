@@ -130,6 +130,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
       clearStartupRestoreStabilization: () => false,
     }),
     getPlanService: () => partialDouble<PlanService>({
+      getHeatingDemandObservations: () => new Map(),
       getLatestPublishedPlan: () => null,
       computePhysicalPowerLimit: () => 10,
     }),

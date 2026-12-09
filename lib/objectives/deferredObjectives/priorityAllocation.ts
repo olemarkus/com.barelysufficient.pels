@@ -17,6 +17,7 @@ import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import { buildLiveReservationSegments } from './activePlanSchedule';
 import type { TaskEvaluation } from './taskEvaluation';
 import { resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
+import { bookedHeatingPowerKw } from './objectiveStepPower';
 import type {
   DeferredObjectivePriorityReservation,
 } from './policyHorizon';
@@ -381,12 +382,15 @@ const narrowToDrawWindow = (
   reservation: DeferredObjectivePriorityReservation,
   steps: readonly DeferredObjectiveStep[],
   nowMs: number,
+  heatingPowerKw: number | null,
 ): DeferredObjectivePriorityReservation => {
+  // A cycling element can draw at its full rating anywhere in this booking.
+  if (heatingPowerKw !== null && heatingPowerKw < reservation.admissionPowerKw - POWER_EPSILON_KW) return reservation;
   const booked = steps.filter((step) => (
     step.usefulPowerKw > 0 && step.admissionPowerKw <= reservation.admissionPowerKw + POWER_EPSILON_KW
   )).sort((left, right) => left.admissionPowerKw - right.admissionPowerKw).at(-1);
   if (!booked) return reservation;
-  const { usefulPowerKw } = booked;
+  const usefulPowerKw = Math.min(heatingPowerKw ?? booked.usefulPowerKw, booked.usefulPowerKw);
   return {
     ...reservation,
     energySegments: reservation.energySegments.map((segment) => {
@@ -403,6 +407,7 @@ export const narrowPriorityReservations = (
   reservations: DeferredObjectivePriorityReservation[],
   device: ObjectiveDeviceInput | undefined,
   nowMs: number,
+  heatingPowerKw: number | null = null,
 ): DeferredObjectivePriorityReservation[] => {
   const steps = device ? resolveObjectiveSteps(device) : [];
   const maxStepPowerKw = device ? resolveHighestObjectiveAdmissionPowerKw(device) : null;
@@ -414,6 +419,7 @@ export const narrowPriorityReservations = (
       },
       steps,
       nowMs,
+      heatingPowerKw,
     ))
   );
 };
@@ -448,6 +454,7 @@ export const buildPriorityReservations = (
   activePlans: DeferredObjectiveActivePlansV2,
   powerLimits: ScheduledPowerLimits,
   nowMs: number,
+  planningSpeedKw: number | null = null,
 ): DeferredObjectivePriorityReservation[] => {
   if (isTaskSatisfied(evaluation.completion)) return [];
   const activePlan = resolveActiveCommittedPlan(
@@ -467,14 +474,14 @@ export const buildPriorityReservations = (
       evaluation.deviceId,
       buildLiveReservationSegments(evaluation.planning.plan),
       exemptFromBudget,
-    ), device, nowMs);
+    ), device, nowMs, bookedHeatingPowerKw(device, objective.kind, planningSpeedKw));
   }
   // Fresh allocation is authoritative even when empty; frozen/inactive reads
   // retain the coherent settled revision's exact segments or legacy coverage.
   if (activePlan === undefined) return [];
   return narrowPriorityReservations(committedPriorityReservations(
     evaluation.deviceId, activePlan.latest, device, powerLimits, objective.deadlineAtMs, exemptFromBudget,
-  ), device, nowMs);
+  ), device, nowMs, bookedHeatingPowerKw(device, objective.kind, activePlan.latest.planningSpeedKw));
 };
 
 type PriorityReservationSegment = DeferredObjectivePriorityReservation['energySegments'][number];

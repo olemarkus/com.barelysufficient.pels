@@ -31,6 +31,7 @@ export const noPlanServiceObservedReads: PlanServiceObservedReads = {
   getObservedTemperature: () => ({ kind: 'absent' }),
   getPowerBeforeSwitchOffKw: () => undefined,
   getThermalDirection: () => 'heating',
+  getHeatingDemandObservation: () => undefined,
 };
 
 /**
@@ -62,6 +63,7 @@ export const observedDeviceReadsDouble = (
     return record !== undefined && hasLiveMeasuredPower(record);
   }),
   getDeviceDrawCoveredSince: vi.fn(() => undefined),
+  getHeatingDemandObservation: vi.fn(() => undefined),
   hasStartedDrawingSince: vi.fn(() => false),
   getLiveDrawAt: vi.fn(() => null),
   getLiveDrawFloorSince: vi.fn(() => null),

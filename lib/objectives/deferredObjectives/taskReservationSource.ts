@@ -19,6 +19,7 @@ import { resolveActiveCommittedPlan } from './resolveCommittedHours';
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
 import { matchesTaskCapacityContext, taskPlanningPowerLimits } from './taskCapacityContext';
 import { servesSavedCommitment } from './taskPlanningTurns';
+import { bookedHeatingPowerKw } from './objectiveStepPower';
 import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 
 type ReservationReaders = Pick<TaskEvaluationSource,
@@ -86,10 +87,11 @@ function readTaskReservations(
   const reservations = committedPriorityReservations(
     deviceId, committed.latest, device, powerLimits, objective.deadlineAtMs, false,
   );
+  const heatingPowerKw = bookedHeatingPowerKw(device, objective.kind, committed.latest.planningSpeedKw);
   return {
     kind: 'ready', taskDeviceIds: new Set([deviceId]),
     energy: energyReservations(reservations, nowMs),
-    admission: admissionReservations(narrowPriorityReservations(reservations, device, nowMs), nowMs),
+    admission: admissionReservations(narrowPriorityReservations(reservations, device, nowMs, heatingPowerKw), nowMs),
   };
 }
 

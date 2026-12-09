@@ -14,6 +14,8 @@ import {
 import { resolveObjectiveProfileSubject, type ObjectiveProfileSubject } from '../profileLadder';
 import { formatDeadlineLocalTime } from './deadline';
 import { resolvePlanningSpeedKw } from './planningSpeed';
+import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
+import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import { resolveReachableTargetValue, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
 import type { DeferredObjectiveKind } from './types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -119,8 +121,8 @@ export const buildDiagnosticBase = (
   // `undefined` when the device is missing from this tick's roster.
   device: ObjectiveDeviceInput | undefined,
   objective: DeferredObjectiveSettingsEntry,
-  timeZone: string,
-  powerTracker: PowerTrackerState,
+  { timeZone, powerTracker, nowMs }: Pick<TaskEvaluationSnapshot, 'timeZone' | 'powerTracker' | 'nowMs'>,
+  heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, powerTracker, nowMs),
 ): DeferredObjectiveDiagnostic => {
   const deadlineAtMs = Number.isFinite(objective.deadlineAtMs) && objective.deadlineAtMs > 0
     ? objective.deadlineAtMs
@@ -167,7 +169,7 @@ export const buildDiagnosticBase = (
     evRateRung: null,
     kwhPerUnitAcceptedSamples: profileSnapshot.acceptedSamples,
     kwhPerUnitLastAcceptedAtMs: profileSnapshot.lastAcceptedAtMs,
-    planningSpeedKw: resolvePlanningSpeedKw(device),
+    planningSpeedKw: resolvePlanningSpeedKw(device, heatingPowerKw),
     currentDrawKw: device === undefined ? null : device.currentDrawKw,
     horizonBucketCount: 0,
     expectedStepId: null,

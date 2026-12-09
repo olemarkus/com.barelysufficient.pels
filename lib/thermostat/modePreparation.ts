@@ -33,7 +33,7 @@ export type ModePreparationReads = {
   temporaryTemperatureC(deviceId: string): number | null;
   hasManualTemperatureHold(deviceId: string): boolean;
   smartTaskState(deviceId: string): 'open' | 'none' | 'unavailable';
-  leadMs(device: PreparationLeadDevice, fromC: number, targetC: number): number;
+  leadMs(device: PreparationLeadDevice, fromC: number, targetC: number, nowMs: number): number;
 };
 
 type PreparationLink = ModePreparationOccurrence & { prepare: boolean };
@@ -173,7 +173,7 @@ export class ModePreparationResolver {
   }
 
   private startAt(device: PreparationLeadDevice, candidate: PreparationCandidate): number {
-    return candidate.occurrence.atMs - this.reads.leadMs(device, candidate.fromC, candidate.carryC);
+    return candidate.occurrence.atMs - this.reads.leadMs(device, candidate.fromC, candidate.carryC, this.reads.nowMs());
   }
 
   readTemperatureHold = (deviceId: string): 'override' | 'manual_temperature_hold' | undefined => {

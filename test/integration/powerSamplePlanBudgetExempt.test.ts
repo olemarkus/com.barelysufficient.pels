@@ -75,6 +75,7 @@ const buildPipeline = (
     } as unknown as PlanEngine),
     getPlanService: () => ({
       getLatestPlanSnapshot: () => null,
+      getHeatingDemandObservations: () => new Map(),
       getLatestPublishedPlan: () => published,
       rebuildPlanFromCache: vi.fn(async () => ({ failed: false })),
       computePhysicalPowerLimit: () => 9.5,

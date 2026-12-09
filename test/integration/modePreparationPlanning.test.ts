@@ -1,3 +1,5 @@
+import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
+import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { buildObjectiveSignatureForEntry } from '../../lib/objectives/deferredObjectives/activePlanSignature';
 import { resolveModePreparationTarget } from '../../lib/objectives/deferredObjectives/modePreparationPlanning';
@@ -10,7 +12,7 @@ import {
   type DeferredObjectivePriorityReservation,
 } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import {
-  buildPreparationOrdinaryLoad, buildTaskAllocationContextSignature,
+  buildPreparationOrdinaryLoad, buildTaskAllocationContextSignature, narrowPriorityReservations,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -23,6 +25,7 @@ import type {
   DeferredObjectiveHorizonPlan, DeferredObjectivePlannedBucket,
 } from '../../lib/objectives/deferredObjectives/types';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
+import { OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS } from '../../lib/objectives/bands';
 import type { ModePreparationChainLink, ModePreparationLeg } from '../../lib/ports/modePreparation';
 import { buildPriceHorizonFromPeriods, nativeTaskPriceRevision } from '../../lib/price/priceHorizon';
 import type { CombinedPricePeriod } from '../../lib/price/priceTypes';
@@ -74,6 +77,14 @@ const learned = {
   kwhPerUnit: { sampleCount: 8, mean: 1, m2: 0, min: 1, max: 1, confidence: 'high' as const, lastUpdatedMs: nowMs },
 };
 
+const withHeatingDeliveryRate = (averagePowerKw: number, lastWindowEndsAtMs = nowMs) => ({
+  ...learned,
+  sustainableHeatingPowerSamples: Array.from({ length: 4 }, (_, index) => ({
+    endedAtMs: lastWindowEndsAtMs - (3 - index) * HOUR_MS / 2,
+    averagePowerKw,
+  })),
+});
+
 const budget = (gapKWh: number): DailyBudgetUiPayload => partialDouble<DailyBudgetUiPayload>({
   todayKey: '2026-12-07', tomorrowKey: null,
   days: { '2026-12-07': partialDouble<DailyBudgetDayPayload>({
@@ -117,6 +128,13 @@ const readers = (night: number, gap: number): TaskEvaluationReaders => ({
   resolveDeviceExclusion: noDeviceExclusion,
   getDeliveredEnergyKWh: noDeliveredEnergy,
   isReservationSuppressed: noReservationSuppression,
+});
+
+const hourlyReaders = (): TaskEvaluationReaders => ({
+  ...readers(1, 100),
+  buildPriceHorizon: () => Array.from({ length: 7 }, (_, index) => ({
+    startMs: atHour(index + 2), endMs: atHour(index + 3), price: index + 1, moneyPrice: index + 1,
+  })),
 });
 
 const size = (input: TaskEvaluationSnapshot, source: TaskEvaluationReaders) => (
@@ -172,6 +190,137 @@ describe('price-aware mode preparation', () => {
   it('uses cheaper earlier capacity and leaves cheaper available capacity for later', () => {
     expect(size(snapshot(), readers(1, 100))).toEqual({ kind: 'planned', targetTemperatureC: 23, atRisk: false });
     expect(size(snapshot(), readers(100, 1))).toEqual({ kind: 'planned', targetTemperatureC: 21, atRisk: false });
+  });
+
+  it('quotes deadline risk for a chained preparation at the observed delivery rate', () => {
+    const input = { ...snapshot(), devices: [{ ...heater('preparation'), expectedPowerKw: 1 }] };
+    const firstLeg = { ...first, targetTemperatureC: 20, deadlineAtMs: atHour(5) };
+    const lastLeg = [{ deadlineAtMs: atHour(6), targetTemperatureC: 21 }];
+    const quote = (state: TaskEvaluationSnapshot) => resolveModePreparationTarget(
+      state, hourlyReaders(), 'preparation', firstLeg, lastLeg, capability,
+    );
+    expect(quote(input)).toMatchObject({ kind: 'planned', atRisk: false });
+    expect(quote({
+      ...input, powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55) } },
+    })).toMatchObject({ kind: 'planned', atRisk: true });
+  });
+
+  it.each([
+    ['mode preparation', first],
+    ['heating Smart task', { ...first, preparation: undefined }],
+  ] as const)('books 2 kWh at the sustainable rate for %s while admitting at peak', (_label, objective) => {
+    const input = {
+      ...snapshot({ preparation: objective }),
+      devices: [{ ...heater('preparation'), expectedPowerKw: 1 }],
+      powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55) } },
+    };
+    const [report] = buildDeferredObjectiveTaskResults(input, hourlyReaders(), LIVE_LANE);
+    expect(report?.diagnostic.planningSpeedKw).toBeCloseTo(0.55);
+    const planning = report?.evaluation.planning;
+    if (planning?.kind !== 'allocated') throw new Error('Expected a heating plan.');
+    const booked = planning.plan.plannedBuckets.filter((bucket) => bucket.plannedUsefulEnergyKWh > 0);
+    expect(booked).toHaveLength(4);
+    expect(booked.every((bucket) => bucket.plannedAdmissionPowerKw === 1)).toBe(true);
+    expect(planning.plan.plannedUsefulEnergyKWh).toBeCloseTo(2);
+    expect(planning.plan.status).toBe('at_risk');
+  });
+
+  it('holds peak power across fresh and saved cycling bookings', () => {
+    const input = {
+      ...snapshot({ higher: { ...higherTask, targetTemperatureC: 19.25 }, preparation: higherTask }),
+      devices: [{ ...heater('higher'), expectedPowerKw: 1 }, { ...heater('preparation'), expectedPowerKw: 1 }],
+      powerTracker: { objectiveProfiles: { higher: withHeatingDeliveryRate(0.55), preparation: learned } },
+      powerLimits: capacityOnlyPowerLimits(1.5),
+    };
+    const source = hourlyReaders();
+    const [fresh] = buildDeferredObjectiveTaskResults(input, source, LIVE_LANE);
+    const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
+    if (!fresh) throw new Error('Expected a higher-ranked heating plan.');
+    recorder.observe([fresh.diagnostic], nowMs);
+    const activePlans = recorder.getActivePlansSnapshot();
+    const expected = { startMs: nowMs, endMs: nowMs + HOUR_MS, plannedKWh: 0.25 };
+    const freshRead = readLowerTaskPolicy(input, source);
+    const frozenRead = readLowerTaskPolicy({
+      ...input,
+      activePlans,
+      powerTracker: { objectiveProfiles: { higher: learned, preparation: learned } },
+    }, source);
+    for (const { policyInputs, horizon } of [freshRead, frozenRead]) {
+      expect(policyInputs.higherPriorityReservations.filter(({ deviceId }) => deviceId === 'higher'))
+        .toMatchObject([{ admissionPowerKw: 1, energySegments: [expected] }]);
+      expect(horizon.buckets[0]).toMatchObject({ higherPriorityAdmissionPowerKw: 1 });
+    }
+  });
+
+  it('keeps a saved heating booking above the current minimum draw duration', () => {
+    const [reservation] = narrowPriorityReservations([{
+      deviceId: 'heater', topologyKey: 'hour', startsAtMs: nowMs, plannedKWh: 0.4, admissionPowerKw: 1,
+      exemptFromBudget: false,
+      energySegments: [{ startMs: nowMs, endMs: nowMs + HOUR_MS, plannedKWh: 0.4 }],
+    }], { ...heater('heater'), expectedPowerKw: 0.8 }, nowMs, 1);
+    expect(reservation).toMatchObject({
+      admissionPowerKw: 0.8,
+      energySegments: [{ startMs: nowMs, endMs: nowMs + HOUR_MS / 2, plannedKWh: 0.4 }],
+    });
+  });
+
+  it('queues a material duty-cycle change and updates the saved booking without repeated planning turns', () => {
+    const input = {
+      ...snapshot({ preparation: first }),
+      devices: [{ ...heater('preparation'), expectedPowerKw: 1 }],
+    };
+    const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
+    const turns = new TaskPlanningTurns();
+    const tick = (state: TaskEvaluationSnapshot) => {
+      const activePlans = recorder.getActivePlansSnapshot();
+      const [report] = buildDeferredObjectiveTaskResults(
+        { ...state, activePlans }, hourlyReaders(), { kind: 'scheduled', turns },
+      );
+      if (!report) throw new Error('Expected a heating task report.');
+      recorder.observe([report.diagnostic], state.nowMs);
+      return report.diagnostic;
+    };
+    expect(tick(input).scheduledReplan).toBe(true);
+    const withRate = (averagePowerKw: number, seconds: number): TaskEvaluationSnapshot => ({
+      ...input,
+      nowMs: nowMs + seconds * 1000,
+      powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(averagePowerKw) } },
+    });
+    expect(tick(withRate(0.95, 30)).scheduledReplan).toBeUndefined();
+    expect(tick(withRate(0.55, 60)).scheduledReplan).toBe(true);
+    const latest = recorder.getActivePlansSnapshot().plansByDeviceId.preparation?.latest;
+    expect(latest?.planningSpeedKw).toBeCloseTo(0.55);
+    expect(latest?.reservationSegments?.every((segment) => segment.plannedAdmissionPowerKw === 1)).toBe(true);
+    expect(tick(withRate(0.55, 90)).scheduledReplan).toBeUndefined();
+    const commitment = recorder.getActivePlansSnapshot().plansByDeviceId.preparation?.commitment;
+    expect(commitment?.hours.length).toBeGreaterThan(0);
+    const satisfied = tick({
+      ...withRate(0.9, 120), devices: [{ ...input.devices[0]!, currentTemperature: 21 }],
+    });
+    expect(satisfied.replaceCommitment).toBeUndefined();
+    expect(recorder.getActivePlansSnapshot().plansByDeviceId.preparation?.commitment).toEqual(commitment);
+  });
+
+  it('replans settled heating when the learned rate expires across a restart', () => {
+    const lastWindowEndsAtMs = nowMs - OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS + 1.5 * HOUR_MS;
+    const input = {
+      ...snapshot({ preparation: first }),
+      devices: [{ ...heater('preparation'), expectedPowerKw: 1 }],
+      powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55, lastWindowEndsAtMs) } },
+    };
+    const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
+    const start = (atMs: number) => {
+      const activePlans = recorder.getActivePlansSnapshot();
+      const [report] = buildDeferredObjectiveTaskResults(
+        { ...input, nowMs: atMs, activePlans }, hourlyReaders(), { kind: 'scheduled', turns: new TaskPlanningTurns() },
+      );
+      if (!report) throw new Error('Expected a heating task report.');
+      recorder.observe([report.diagnostic], atMs);
+      return report.diagnostic;
+    };
+    expect(start(nowMs)).toMatchObject({ planningSpeedKw: 0.55, scheduledReplan: true });
+    expect(start(nowMs + 30_000)).toMatchObject({ planningSpeedKw: 1, scheduledReplan: true });
+    expect(start(nowMs + 60_000).scheduledReplan).toBeUndefined();
   });
 
   it('brings later heat forward when a higher task or the daily budget takes the cheap gap', () => {

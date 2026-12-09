@@ -1,7 +1,15 @@
 import { isRestoreAdmissionHoldReason } from '../planContract/planDecisionSemantics';
 import type { TaskDeliveryControl } from '../../packages/contracts/src/taskDelivery';
 import type { DeviceExecutionState } from '../planContract/deviceExecutionState';
-import type { DevicePlanDevice } from './planTypes';
+import type { DevicePlan, DevicePlanDevice } from './planTypes';
+import type { PlanServiceDeps } from './planServiceDeps';
+import type { HeatingDemandObservation } from '../ports/heatingDemandObservation';
+import { buildExecutionPlan } from './planExecutionProjection';
+import { isTemperaturePlanDevice } from './planTemperatureDevice';
+import { isSteppedLoadDevice } from './planSteppedLoad';
+import { currentHomeOperatingMode } from './operatingModeDecisionScope';
+import { MAIN_HOME_ID } from '../utils/settingsKeys';
+import { addPerfDuration } from '../utils/perfCounters';
 
 const RESTRICTIONS: Record<DevicePlanDevice['reason']['code'], TaskDeliveryControl> = {
   daily_budget: { kind: 'restricted', cause: 'budget_limited' },
@@ -94,3 +102,124 @@ export const resolveTaskDeliveryControl = (
   if (axes.every((axis) => axis === 'undriven')) return { kind: 'uncontrolled' };
   return { kind: 'permitted' };
 };
+
+export function readTaskDeliveryControl(
+  engine: PlanServiceDeps['planEngine'], plan: DevicePlan | null, deviceId: string,
+): TaskDeliveryControl {
+  const device = plan?.devices.find((candidate) => candidate.id === deviceId);
+  if (!plan || !device) return { kind: 'no_decision' };
+  const execution = engine.getDeviceExecutionStates(buildExecutionPlan(plan)).get(deviceId);
+  // The device may leave the managed set after publication.
+  return execution ? resolveTaskDeliveryControl(device, execution) : { kind: 'no_decision' };
+}
+
+function isCurrentHeatingPlan(plan: DevicePlan, deps: PlanServiceDeps): boolean {
+  if (deps.homeId !== MAIN_HOME_ID) return true;
+  const mode = currentHomeOperatingMode() ?? deps.readOperatingMode();
+  return mode !== null && mode.generation === plan.meta.generation && mode.mode === plan.meta.operatingMode;
+}
+
+function hasSettledHeatingDelivery(execution: DeviceExecutionState | undefined): boolean {
+  return execution?.available === true && !execution.externalOffHeld && execution.desiredBinary !== 'off'
+    && execution.targetProgress === 'settled'
+    && (execution.binaryProgress === 'settled' || execution.binaryProgress === 'undriven');
+}
+
+function allowsUnrestrictedHeat(device: DevicePlanDevice): boolean {
+  return device.plannedState === 'keep' && !device.externalOffHoldActive
+    && !device.manualTemperatureHold && !device.temporaryTemperatureActive && !device.deferredReleaseIntent
+    && !device.pendingTargetCommand && !device.binaryCommandPending
+    && RESTRICTIONS[device.reason.code].kind === 'permitted';
+}
+
+function permittedHeatingTarget(device: DevicePlanDevice, meta: DevicePlan['meta']): number | undefined {
+  if (!isTemperaturePlanDevice(device) || isSteppedLoadDevice(device)
+    || device.isEvCharger || device.isBatteryOrSolar || !device.control.managed
+    || !allowsUnrestrictedHeat(device) || device.targetCommand?.purpose !== 'target_update') return undefined;
+  if (meta.operatingMode === 'price_only') {
+    if (device.priceOnlyControl !== 'temperature' && device.priceOnlyControl !== 'task') return undefined;
+  } else if (!meta.powerIsMeasured || !device.control.commandAuthority) return undefined;
+  return device.targetCommand.desired;
+}
+
+type PermittedHeating = Pick<HeatingDemandObservation, 'targetC' | 'coveredSinceMs'>;
+
+/** The planner's own continuity across all published decisions, including between samples. */
+export class HeatingDeliveryEvidence {
+  private allowed = new Map<string, PermittedHeating>();
+  private mode: DevicePlan['meta']['operatingMode'];
+  private generation: number | undefined;
+
+  publish(plan: DevicePlan, atMs: number, dryRun: boolean): void {
+    const startedAt = performance.now();
+    const sameMode = this.mode === plan.meta.operatingMode && this.generation === plan.meta.generation;
+    const allowed = new Map<string, PermittedHeating>();
+    if (!dryRun) {
+      for (const device of plan.devices) {
+        const targetC = permittedHeatingTarget(device, plan.meta);
+        if (targetC === undefined) continue;
+        const prior = sameMode ? this.allowed.get(device.id) : undefined;
+        allowed.set(device.id, {
+          targetC,
+          coveredSinceMs: prior?.targetC === targetC ? prior.coveredSinceMs : atMs,
+        });
+      }
+    }
+    this.allowed = allowed;
+    this.mode = plan.meta.operatingMode;
+    this.generation = plan.meta.generation;
+    addPerfDuration('heating_delivery_evidence_publish_ms', performance.now() - startedAt);
+  }
+
+  readForSample(
+    plan: DevicePlan | null, deviceIds: ReadonlySet<string>, nowMs: number, deps: PlanServiceDeps,
+  ): ReadonlyMap<string, HeatingDemandObservation> {
+    const startedAt = performance.now();
+    const observations = this.readSettledObservations(plan, deviceIds, nowMs, deps);
+    addPerfDuration('heating_delivery_evidence_read_ms', performance.now() - startedAt);
+    return observations;
+  }
+
+  private readSettledObservations(
+    plan: DevicePlan | null, deviceIds: ReadonlySet<string>, nowMs: number, deps: PlanServiceDeps,
+  ): ReadonlyMap<string, HeatingDemandObservation> {
+    const observations = new Map<string, HeatingDemandObservation>();
+    if (!plan || this.allowed.size === 0 || deviceIds.size === 0) return observations;
+    if (deps.getCapacityDryRun()) {
+      for (const id of this.allowed.keys()) this.interruptCoverage(id, nowMs);
+      return observations;
+    }
+    const candidates = plan.devices.filter(({ id }) => {
+      if (!deviceIds.has(id) || !this.allowed.has(id)) return false;
+      const observation = deps.observed.getHeatingDemandObservation(id, nowMs);
+      const accepted = observation && this.read(id, observation);
+      if (!accepted || accepted.coveredSinceMs > nowMs) return false;
+      observations.set(id, accepted);
+      return true;
+    });
+    if (candidates.length === 0 || !isCurrentHeatingPlan(plan, deps)) return new Map();
+    const states = deps.planEngine.getDeviceExecutionStates(buildExecutionPlan({ ...plan, devices: candidates }));
+    for (const { id } of candidates) {
+      if (hasSettledHeatingDelivery(states.get(id))) continue;
+      this.interruptCoverage(id, nowMs);
+      observations.delete(id);
+    }
+    return observations;
+  }
+
+  private interruptCoverage(deviceId: string, atMs: number): void {
+    const permission = this.allowed.get(deviceId);
+    if (permission && atMs > permission.coveredSinceMs) {
+      this.allowed.set(deviceId, { ...permission, coveredSinceMs: atMs });
+    }
+  }
+
+  read(deviceId: string, observation: HeatingDemandObservation): HeatingDemandObservation | undefined {
+    const allowed = this.allowed.get(deviceId);
+    if (!allowed || allowed.targetC !== observation.targetC) return undefined;
+    return {
+      ...observation,
+      coveredSinceMs: Math.max(observation.coveredSinceMs, allowed.coveredSinceMs),
+    };
+  }
+}

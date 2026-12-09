@@ -1,5 +1,5 @@
 import { acceptsOperatingModeTrigger, needsPriceClockRebuild, readMeteredHandoff } from './planOperatingMode';
-import { resolveTaskDeliveryControl } from './taskDeliveryControl';
+import { HeatingDeliveryEvidence, readTaskDeliveryControl } from './taskDeliveryControl';
 import type { TaskDeliveryControl } from '../../packages/contracts/src/taskDelivery';
 import { addPerfDuration, incPerfCounter } from '../utils/perfCounters';
 import { normalizeError } from '../utils/errorUtils';
@@ -169,6 +169,7 @@ export class PlanService {
   public readChargingPhaseEnvelopes() { return this.deps.planEngine.readChargingPhaseEnvelopes(); }
   public readChargingPhaseExecutionGate() { return this.deps.planEngine.readChargingPhaseExecutionGate(); }
   private latestPublishedPlan: PublishedPlan | null = null;
+  private readonly heatingDeliveryEvidence = new HeatingDeliveryEvidence();
   private readonly overviewTransitions = new DeviceOverviewTransitions();
   private planOperationQueue: Promise<void> = Promise.resolve();
   private queuedRebuilds = 0;
@@ -193,7 +194,10 @@ export class PlanService {
       deps,
       getLatestPlanSnapshot: () => this.getLatestPlanSnapshot(),
       getLatestPublishedPlan: () => this.latestPublishedPlan,
-      publishPlan: (plan, publishedAtMs) => { this.latestPublishedPlan = { plan, publishedAtMs }; },
+      publishPlan: (plan, publishedAtMs) => {
+        this.latestPublishedPlan = { plan, publishedAtMs };
+        this.heatingDeliveryEvidence.publish(plan, publishedAtMs, this.deps.getCapacityDryRun());
+      },
       settleDevices: () => this.settleDevices(),
       steppedSettleDevices: () => this.deps.getSteppedSettleDevices(),
       trackChanges: (plan, metaSignature) => this.changeTracker.track(plan, metaSignature),
@@ -221,15 +225,13 @@ export class PlanService {
     return this.deps.getPlanDevices();
   }
 
-  /** Read the plan owner's delivery decision with current executor convergence facts. */
   getTaskDeliveryControl(deviceId: string): TaskDeliveryControl {
-    const plan = this.getLatestPlanSnapshot();
-    const device = plan?.devices.find((candidate) => candidate.id === deviceId);
-    if (!plan || !device) return { kind: 'no_decision' };
-    const execution = this.deps.planEngine.getDeviceExecutionStates(buildExecutionPlan(plan)).get(deviceId);
-    // No execution state: the device left the managed set after this plan.
-    if (!execution) return { kind: 'no_decision' };
-    return resolveTaskDeliveryControl(device, execution);
+    return readTaskDeliveryControl(this.deps.planEngine, this.getLatestPlanSnapshot(), deviceId);
+  }
+
+  getHeatingDemandObservations(nowMs: number, deviceIds: ReadonlySet<string>) {
+    const plan = this.applyingPlanActions ? null : this.getLatestPlanSnapshot();
+    return this.heatingDeliveryEvidence.readForSample(plan, deviceIds, nowMs, this.deps);
   }
 
   /** Read completion evidence against the observer's accepted device record without rebuilding. */
@@ -423,7 +425,7 @@ export class PlanService {
     const nextPlan = this.decoratePlanWithPendingTargetCommands(current);
     if (buildPlanDetailSignature(nextPlan) === buildPlanDetailSignature(current)) return false;
     const refreshedPlan = this.preservePlanGeneratedAt(nextPlan, current);
-    this.latestPublishedPlan = { plan: refreshedPlan, publishedAtMs: Date.now() };
+    this.rebuildHost.publishPlan(refreshedPlan, Date.now());
     this.emitPlanUpdated(refreshedPlan);
     return true;
   }
