@@ -491,6 +491,25 @@ handoff step as the conflict notice, and offers **Check again**. Under built-in
 control it asks the owner to check that the device is online and accepts level
 changes. It leaves once a level comes back.
 
+### Persistent device control failure
+
+Repeated failed writes use the card's existing amber reason line:
+
+- Temperature: `Temperature change not confirmed. Check the device in Homey.`
+  When the reported setpoint differs, the device page names the setpoint and
+  the one PELS will retry, e.g. `Set to 28 °C. PELS will retry setting 22 °C
+  automatically.`
+- Direct level control: `Level change not confirmed. Check the device in Homey.`
+  This is a different case from a Flow that never reports a level back, and
+  does not ask the owner to set up a Flow.
+
+The state word and readings keep their usual meanings. A write failure does not
+by itself make a device unavailable. The executor resolves the warning from
+command evidence, not from the card's reading or plan reason. The warning
+does not expire with the retry timer. A timeout can leave a write's outcome
+unknown, so the line says the change is not confirmed. It clears once the
+requested setting is confirmed or that command is no longer needed. Simulation shows no write failure.
+
 ### Device cards say what a device needs; the hero says what limits the house
 
 The reason line under a Limited card states **what this device needs**. It does

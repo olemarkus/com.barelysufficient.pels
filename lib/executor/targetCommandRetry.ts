@@ -68,6 +68,7 @@ export function recordTargetCommandAttempt(
     startedMs: isRetry ? previous.startedMs : nowMs,
     lastAttemptMs: nowMs,
     retryCount,
+    failedAttempts: countFailedAttempts(previous, desired, status),
     nextRetryAtMs: nowMs + (waitingConfirmation && !isRetry
       ? CONTROL_COMMAND_CONFIRMATION_MS
       : getTargetCommandRetryDelayMs(retryCount)),
@@ -80,6 +81,17 @@ export function recordTargetCommandAttempt(
   // eslint-disable-next-line functional/immutable-data -- Executor-owned pending-command store owns this entry.
   pendingTargetCommands[deviceId] = entry;
   return entry;
+}
+
+/** Keep failure evidence across an accepted retry until the pending setpoint settles. */
+function countFailedAttempts(
+  previous: PendingTargetCommandState | undefined,
+  desired: number,
+  status: PendingTargetCommandState['status'],
+): number | undefined {
+  const count = (previous?.desired === desired ? previous.failedAttempts ?? 0 : 0)
+    + (status === 'temporary_unavailable' ? 1 : 0);
+  return count || undefined;
 }
 
 function getTargetCommandRetryDelayMs(retryCount: number): number {

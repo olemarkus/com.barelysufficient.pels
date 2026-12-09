@@ -53,6 +53,13 @@ import type { StepDownRetirement } from '../planContract/executionPlan';
 import type { ControlContestRecording } from '../ports/controlContest';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../ports/controlCommandConfirmation';
 
+type NativeStepRejection = {
+  homeId: HomeId;
+  stepId: string;
+  count: number;
+  lastAttemptMs: number;
+};
+
 type FlowStepFeedback = {
   stepId: string;
   issuedAtMs: number;
@@ -65,6 +72,7 @@ export class SteppedCommandStore {
   private readonly state: DeviceControlRuntimeState = createDeviceControlRuntimeState();
   // The Flow can stop answering across many otherwise independent command sessions.
   private readonly flowFeedback = new Map<string, FlowStepFeedback>();
+  private readonly nativeRejections = new Map<string, NativeStepRejection>();
 
   /**
    * The observer's record of what the device attested. Injected, not owned:
@@ -78,6 +86,31 @@ export class SteppedCommandStore {
   ) {}
 
   // --- Commanded axis: reads -------------------------------------------------
+
+  getRejectedStepCommands(deviceId: string): Readonly<NativeStepRejection> | undefined {
+    return this.nativeRejections.get(deviceId);
+  }
+
+  recordNativeStepRejection(homeId: HomeId, deviceId: string, stepId: string, issuedAtMs: number): void {
+    const prior = this.nativeRejections.get(deviceId);
+    const count = prior?.homeId === homeId && prior.stepId === stepId ? prior.count + 1 : 1;
+    this.nativeRejections.set(deviceId, { homeId, stepId, count, lastAttemptMs: issuedAtMs });
+  }
+
+  retainNativeStepRejections(homeId: HomeId, planned: ReadonlyMap<string, { level: string | null }>): void {
+    for (const [deviceId, rejection] of this.nativeRejections) {
+      if (rejection.homeId === homeId && planned.get(deviceId)?.level !== rejection.stepId) {
+        this.nativeRejections.delete(deviceId);
+      }
+    }
+  }
+
+  private confirmRejectedStep(deviceId: string, stepId: string, observedAtMs: number): void {
+    const rejection = this.nativeRejections.get(deviceId);
+    if (rejection?.stepId === stepId && observedAtMs >= rejection.lastAttemptMs) {
+      this.nativeRejections.delete(deviceId);
+    }
+  }
 
   /** The tracked desired-step command, or `undefined` when nothing is tracked. */
   getDesired(deviceId: string): SteppedLoadDesiredRuntimeState | undefined {
@@ -173,6 +206,10 @@ export class SteppedCommandStore {
       return;
     }
     const profile = configuration.steppedLoadProfile;
+    const rejection = this.nativeRejections.get(configuration.id);
+    if (rejection && (!configuration.builtInSteppedLoadControl || !getSteppedLoadStep(profile, rejection.stepId))) {
+      this.nativeRejections.delete(configuration.id);
+    }
     const desired = this.getDesired(configuration.id);
     // An EV target-power command carries its planning watts and may name the rung
     // above the confirmed ladder. `TargetPowerCommandLifecycle` retires it against
@@ -192,7 +229,8 @@ export class SteppedCommandStore {
 
   /** Whether anything at all is tracked — the settle pass's cheap early out. */
   hasTrackedState(): boolean {
-    return this.flowFeedback.size > 0 || this.state.steppedLoadDesiredByDeviceId.size > 0
+    return this.nativeRejections.size > 0 || this.flowFeedback.size > 0
+      || this.state.steppedLoadDesiredByDeviceId.size > 0
       || this.state.steppedLoadInitializedAtLowestStepByDeviceId.size > 0
       || this.state.steppedLoadStepCommandIssuedByDeviceId.size > 0
       || this.state.steppedLoadLastBinaryOnByDeviceId.size > 0;
@@ -257,6 +295,7 @@ export class SteppedCommandStore {
     const { deviceId, stepId, observedAtMs } = observation;
     const feedback = this.flowFeedback.get(deviceId);
     if (feedback && observedAtMs >= feedback.issuedAtMs) this.flowFeedback.delete(deviceId);
+    this.confirmRejectedStep(deviceId, stepId, observedAtMs);
     this.contests.controlReported({ deviceId, setting: 'level', value: stepId, reportedAtMs: observedAtMs });
     return result;
   }
@@ -264,11 +303,13 @@ export class SteppedCommandStore {
   /** Acknowledge or contradict the tracked command by the device's setting echo (`noteSteppedLoadAcknowledgedStep`). */
   noteAcknowledgedStep(deviceId: string, stepId: string, observedAtMs: number): void {
     noteSteppedLoadAcknowledgedStep(this.state, deviceId, stepId, observedAtMs);
+    this.confirmRejectedStep(deviceId, stepId, observedAtMs);
   }
 
   /** Settle the tracked command against the step the device reports (`noteSteppedLoadReportedStep`). */
   noteReportedStep(deviceId: string, stepId: string, reportedAtMs: number): void {
     noteSteppedLoadReportedStep(this.state, deviceId, stepId, reportedAtMs);
+    this.confirmRejectedStep(deviceId, stepId, reportedAtMs);
     const feedback = this.flowFeedback.get(deviceId);
     if (feedback && reportedAtMs > feedback.issuedAtMs) this.flowFeedback.delete(deviceId);
     this.contests.controlReported({ deviceId, setting: 'level', value: stepId, reportedAtMs });
@@ -296,6 +337,7 @@ export class SteppedCommandStore {
    * ladder that is gone.
    */
   clearCommandSession(deviceId: string): void {
+    this.nativeRejections.delete(deviceId);
     this.state.steppedLoadInitializedAtLowestStepByDeviceId.delete(deviceId);
     this.state.steppedLoadDesiredByDeviceId.delete(deviceId);
     this.state.steppedLoadStepCommandIssuedByDeviceId.delete(deviceId);

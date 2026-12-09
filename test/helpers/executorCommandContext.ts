@@ -48,6 +48,7 @@ export const createTestExecutorCommandContext = (
     stepCommandPending: false,
     unansweredStepCommands: { kind: 'none' as const },
   }),
+  steppedCommandStore: { recordNativeStepRejection: vi.fn() },
   markSteppedLoadDesiredStepIssued: vi.fn(),
   trackFlowStepAttempt: vi.fn(),
   syncLivePlanStateAfterTargetActuation: vi.fn(),

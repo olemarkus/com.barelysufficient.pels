@@ -15,6 +15,7 @@ import type { DeviceStatus } from '../../packages/contracts/src/deviceStatus';
 import type { IdleClassification } from '../../packages/contracts/src/idleClassification';
 import type { ManualTemperatureHold, PriceTargetShift } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { DeviceStatusInput } from './deviceStatusInput';
+import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 
 type TemperatureDevice = DeviceOverviewSnapshot & {
   stateKind?: PlanStateKind;
@@ -61,6 +62,22 @@ export const resolveBinarySurplusReasonLine = (
 // ─── Temperature line ─────────────────────────────────────────────────────────
 
 export const formatTemperatureTarget = (target: number): string => String(Number(target.toFixed(1)));
+
+// When PELS writes the planned setpoint, by what holds the device now.
+export function resolvePlannedTargetTiming(device: DeviceStatusInput, planned: string, source: string): string {
+  if (device.execution.targetCommandFailing) {
+    const requested = formatTemperatureTarget(device.execution.targetCommandFailing.desired);
+    return `PELS will retry setting ${requested} °C${source} automatically.`;
+  }
+  if (device.execution.targetProgress !== 'undriven') return `PELS is setting ${planned}${source}.`;
+  if (device.reason.code === PLAN_REASON_CODES.deferredObjectiveAvoid) {
+    return `PELS sets ${planned} when the Smart task runs.`;
+  }
+  if (device.reason.code === PLAN_REASON_CODES.externalOffHold) {
+    return `PELS sets ${planned} when the device is turned on${source}.`;
+  }
+  return `PELS sets ${planned} when it resumes the device${source}.`;
+}
 
 /**
  * The target half of a temperature fact line. One value when the device sits

@@ -1,5 +1,6 @@
 import { SteppedLoadTransportError } from '../ports/steppedLoadWrite';
 import { isHomeyRequestTimeout } from '../utils/errorUtils';
+import { isDeviceRefusal } from '../utils/homeyHttpStatusError';
 import { isHomeyRequestInFlight } from '../utils/homeyRequestInFlightError';
 import type { ActuatorOutcome, ActuatorTransport, DeviceCommand } from './deviceCommand';
 
@@ -63,6 +64,9 @@ const applyStep = async (
   } catch (error) {
     const err = error instanceof SteppedLoadTransportError ? error.cause : error;
     if (isHomeyRequestInFlight(err)) return { requested: false, reason: 'previous_command_in_flight' };
+    if (isDeviceRefusal(err) && (!(error instanceof SteppedLoadTransportError) || error.transport !== 'flow')) {
+      return { requested: false, reason: 'step_rejected', err: error };
+    }
     if (!isHomeyRequestTimeout(err)) throw error;
     return {
       requested: true, kind: 'step', acknowledged: false,

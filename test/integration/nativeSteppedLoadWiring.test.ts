@@ -30,6 +30,7 @@ import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
 import { createTestExecutorCommandContext, PRIOR_STEP_COMMAND_SESSION } from '../helpers/executorCommandContext';
 import { noStorageTransport } from '../helpers/storageTransportStub';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
+import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
 import { HomeyRequestInFlightError } from '../../lib/utils/homeyRequestInFlightError';
 import { SteppedLoadTransportError } from '../../lib/ports/steppedLoadWrite';
@@ -1483,13 +1484,16 @@ describe('native stepped-load wiring', () => {
     }));
   });
 
-  it('still treats a definite stepped write rejection as a failure', async () => {
-    const requestSteppedLoadStep = vi.fn(async () => {
-      throw new Error('HTTP 500: Failed to change the settings.');
-    });
+  it.each([
+    new Error('Step not allowed'),
+    new HomeyHttpStatusError(500, 'Device rejected level change'),
+  ])('logs stepped write failure and records only a device refusal (%s)', async (failure) => {
+    const requestSteppedLoadStep = vi.fn(async () => { throw failure; });
     const markSteppedLoadDesiredStepIssued = vi.fn();
+    const recordNativeStepRejection = vi.fn();
     const ctx = steppedCommandContext(requestSteppedLoadStep, {
       markSteppedLoadDesiredStepIssued,
+      steppedCommandStore: { recordNativeStepRejection },
     });
     const action = buildSteppedAction({
       id: 'hoiax-1',
@@ -1508,10 +1512,51 @@ describe('native stepped-load wiring', () => {
     expect(action).not.toBeNull();
     expect(await applySteppedLoadCommand(ctx, action!)).toBe(false);
     expect(markSteppedLoadDesiredStepIssued).not.toHaveBeenCalled();
+    if (failure instanceof HomeyHttpStatusError) {
+      expect(recordNativeStepRejection).toHaveBeenCalledExactlyOnceWith('main', 'hoiax-1', 'medium', expect.any(Number));
+    } else {
+      expect(recordNativeStepRejection).not.toHaveBeenCalled();
+    }
     expect(logCapture.events).toContainEqual(expect.objectContaining({
       event: 'stepped_load_command_failed',
       reasonCode: 'command_failed',
       deviceId: 'hoiax-1',
+    }));
+  });
+
+  it.each([
+    ['report', true], ['echo', true], ['report', false], ['echo', false],
+  ] as const)('records a late refusal only without fresh matching %s (fresh: %s)', async (feedback, fresh) => {
+    const recordNativeStepRejection = vi.fn();
+    let observed: ReturnType<ExecutorCommandContext['getObservedState']>;
+    const requestSteppedLoadStep = vi.fn(async () => {
+      // Feedback arrives before Homey's write response completes.
+      const observedAtMs = Date.now() - (fresh ? 0 : 1_000);
+      observed = {
+        id: 'water-heater', name: 'Water heater', targets: [], available: true,
+        ...(feedback === 'report'
+          ? { reportedStepId: 'medium', reportedStepObservedAtMs: observedAtMs }
+          : { acknowledgedStep: { stepId: 'medium', observedAtMs } }),
+      };
+      throw new HomeyHttpStatusError(500, 'Device rejected level change');
+    });
+    const ctx = steppedCommandContext(requestSteppedLoadStep, {
+      getObservedState: () => observed,
+      steppedCommandStore: { recordNativeStepRejection },
+    });
+    const action = buildSteppedAction({
+      id: 'water-heater', name: 'Water heater', binaryControl: { on: true },
+      currentState: 'on', plannedState: 'shed', controlModel: 'stepped_load',
+      steppedLoadProfile: steppedProfile, selectedStepId: 'max', desiredStepId: 'medium',
+      plannedShedStepId: 'medium', reason: { code: 'capacity' },
+    });
+
+    expect(action).not.toBeNull();
+    expect(await applySteppedLoadCommand(ctx, action!)).toBe(false);
+    if (fresh) expect(recordNativeStepRejection).not.toHaveBeenCalled();
+    else expect(recordNativeStepRejection).toHaveBeenCalledExactlyOnceWith('main', 'water-heater', 'medium', expect.any(Number));
+    expect(logCapture.events).toContainEqual(expect.objectContaining({
+      event: 'stepped_load_command_failed', deviceId: 'water-heater',
     }));
   });
 

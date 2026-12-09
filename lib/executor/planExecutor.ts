@@ -83,6 +83,7 @@ export type PlanExecutorDeps = ShortfallExecutorDeps & ExecutorDeviceReadDeps & 
   getCapacityDryRun: () => boolean;
   getOperatingMode: () => string;
   retireStepDown: SteppedCommandStore['retireStepDown'];
+  steppedCommandStore: Pick<SteppedCommandStore, 'recordNativeStepRejection' | 'retainNativeStepRejections'>;
   markSteppedLoadDesiredStepIssued: (params: MarkSteppedLoadDesiredStepIssuedParams) => void;
   trackFlowStepAttempt: ExecutorCommandContext['trackFlowStepAttempt'];
   getSteppedLoadCommandSession: (deviceId: string) => ExecutableSteppedLoadCommandSession;
@@ -157,6 +158,7 @@ export class PlanExecutor {
       getCapacityDryRun: deps.getCapacityDryRun,
       getOperatingMode: deps.getOperatingMode,
       getSteppedLoadCommandSession: deps.getSteppedLoadCommandSession,
+      steppedCommandStore: deps.steppedCommandStore,
       markSteppedLoadDesiredStepIssued: deps.markSteppedLoadDesiredStepIssued,
       trackFlowStepAttempt: deps.trackFlowStepAttempt,
       syncLivePlanStateAfterTargetActuation: deps.syncLivePlanStateAfterTargetActuation,
@@ -400,10 +402,12 @@ export class PlanExecutor {
       if (this.deps.getDeviceConfiguration(device.id) === undefined) return [];
       const live = readExecutorDevice(this.deps, device.id);
       const observed = live ? buildExecutableObservedDeviceState(live, live.steppedLoadProfile) : undefined;
+      const stepped = this.deps.getSteppedLoadCommandSession(device.id);
       const execution = resolveDeviceExecutionState(device, observed, {
         ...this.resolveCommandState(device.id, this.deps.pendingBinaryCommandStore.peekActive(device.id)),
         target: this.execution.pendingTargetCommands[device.id] ?? null,
-        unansweredStepCommands: this.deps.getSteppedLoadCommandSession(device.id).unansweredStepCommands,
+        unansweredStepCommands: stepped.unansweredStepCommands,
+        rejectedStepCommands: stepped.rejectedStepCommands,
       }, reads.isExternalOffHeld(device.id));
       return [[device.id, {
         ...execution,
@@ -437,6 +441,7 @@ export class PlanExecutor {
       ));
       return [id, controls] as const;
     }));
+    this.deps.steppedCommandStore.retainNativeStepRejections(this.deps.homeId, plannedCommands);
     this.deviceLimitEpisodes?.retainDevices(plannedCommands);
     this.execution.controlContests.retainPlanned(this.deps.homeId, plannedCommands);
   }

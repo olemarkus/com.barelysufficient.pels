@@ -13,9 +13,10 @@ import {
 } from './executionExpectations';
 
 export type ExecutionCommandState = Pick<DriftCommandRead, 'binary' | 'step'> & {
-  target: { desired: number } | null;
+  target: { desired: number; failedAttempts?: number } | null;
   /** The tracked step command, when commands for it in a row drew no report of any level. */
   unansweredStepCommands: UnansweredStepCommands;
+  rejectedStepCommands?: { readonly stepId: string; readonly count: number };
 };
 
 /**
@@ -101,6 +102,24 @@ function resolveTargetProgress(
   return progress(desired, observed?.target?.observedValue ?? null, command?.desired === desired);
 }
 
+function resolveTargetCommandFailure(
+  desired: number | null,
+  observed: ExecutableObservedDeviceState | undefined,
+  command: ExecutionCommandState['target'],
+): DeviceExecutionState['targetCommandFailing'] {
+  return desired !== null && command?.desired === desired && (command.failedAttempts ?? 0) >= 2
+    && observed?.target?.observedValue !== desired ? { desired } : undefined;
+}
+
+function resolveStepCommandRejection(
+  desired: string | null,
+  observed: string | null,
+  rejected: ExecutionCommandState['rejectedStepCommands'],
+): DeviceExecutionState['stepCommandRejected'] {
+  return desired !== null && rejected?.stepId === desired && rejected.count >= 2 && observed !== desired
+    ? true : undefined;
+}
+
 // Counted for the step the plan still wants, which the device still does not report: a count
 // left over from a step the plan has since moved off says nothing about this one.
 // A count left over from a step the plan has moved off says nothing about the
@@ -161,11 +180,13 @@ export function resolveDeviceExecutionState(
     observedStepId,
     desiredBinary, desiredStepId, binaryProgress, stepProgress,
     targetProgress: resolveTargetProgress(desiredTarget, observed, command.target),
+    targetCommandFailing: resolveTargetCommandFailure(desiredTarget, observed, command.target),
     resumeExpected: physicalState === 'off' && resolveResumeExpected(intent, desiredBinary, desiredStepId),
     steppedTransitionPending: hasPlannedStep(intent) && (binaryProgress === 'pending' || stepProgress === 'pending'),
     stepCommandUnanswered: isStepCommandUnanswered(
       command.unansweredStepCommands, desiredStepId, observedStepId, stepProgress,
     ),
+    stepCommandRejected: resolveStepCommandRejection(desiredStepId, observedStepId, command.rejectedStepCommands),
     externalOffHeld,
   };
 }

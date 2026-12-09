@@ -451,6 +451,25 @@ const recordAcceptedSteppedLoadCommand = (
   return true;
 };
 
+const logSteppedCommandFailure = (
+  intent: ExecutableSteppedLoadIntent, desiredStep: SteppedLoadStep, error: unknown,
+): false => {
+  logger.error({
+    event: 'stepped_load_command_failed',
+    reasonCode: 'command_failed',
+    deviceId: intent.id,
+    deviceName: intent.name,
+    desiredStepId: desiredStep.id,
+    planningPowerW: desiredStep.planningPowerW,
+  });
+  logger.error({
+    event: 'executor_stepped_error',
+    msg: `Failed to request stepped-load command for ${intent.name}`,
+    err: error,
+  });
+  return false;
+};
+
 /**
  * A step the actuator did not issue: a busy device whose previous command is
  * still running, or no command transport at all.
@@ -481,6 +500,21 @@ const handleUnrequestedStep = (
   );
 };
 
+const recordStepRejectionUnlessConfirmed = (
+  ctx: ExecutorCommandContext, intent: ExecutableSteppedLoadIntent, stepId: string, issuedAtMs: number,
+): void => {
+  if (!ctx.isAuthorityCurrent()) return;
+  // Observer may already have consumed matching feedback while the write was in flight.
+  const observed = ctx.getObservedState(intent.id);
+  const freshReport = observed?.reportedStepId === stepId
+    && observed.reportedStepObservedAtMs !== undefined && observed.reportedStepObservedAtMs >= issuedAtMs;
+  const freshEcho = observed?.acknowledgedStep?.stepId === stepId
+    && observed.acknowledgedStep.observedAtMs >= issuedAtMs;
+  if (!freshReport && !freshEcho) {
+    ctx.steppedCommandStore.recordNativeStepRejection(ctx.homeId, intent.id, stepId, issuedAtMs);
+  }
+};
+
 /** One step command for `action` at `desiredStep`, issued and accounted as `options` says. */
 export const executeSteppedLoadCommand = async (
   ctx: ExecutorCommandContext,
@@ -507,7 +541,13 @@ export const executeSteppedLoadCommand = async (
       desiredStepId: desiredStep.id, planningPowerW: desiredStep.planningPowerW,
       planningCurrentA: resolvePlanningCurrentA(desiredStep), previousStepId: resolveCommandPreviousStepId(action),
     });
-    if (!result.requested) return handleUnrequestedStep(ctx, intent, desiredStep, result, recordFlowAttempt);
+    if (!result.requested) {
+      if (result.reason === 'step_rejected') {
+        recordStepRejectionUnlessConfirmed(ctx, intent, desiredStep.id, now);
+        return logSteppedCommandFailure(intent, desiredStep, result.err);
+      }
+      return handleUnrequestedStep(ctx, intent, desiredStep, result, recordFlowAttempt);
+    }
     if (result.kind !== 'step') throw new Error(`Step actuator returned ${result.kind} outcome for ${intent.id}`);
     if (!ctx.isAuthorityCurrent()) return false;
     if (result.transport === 'flow') recordFlowAttempt?.('requested');
@@ -524,20 +564,7 @@ export const executeSteppedLoadCommand = async (
     }
     return accepted;
   } catch (error) {
-    logger.error({
-      event: 'stepped_load_command_failed',
-      reasonCode: 'command_failed',
-      deviceId: intent.id,
-      deviceName: intent.name,
-      desiredStepId: desiredStep.id,
-      planningPowerW: desiredStep.planningPowerW,
-    });
-    logger.error({
-      event: 'executor_stepped_error',
-      msg: `Failed to request stepped-load command for ${intent.name}`,
-      err: error,
-    });
-    return false;
+    return logSteppedCommandFailure(intent, desiredStep, error);
   } finally {
     ctx.steppedCommandClaim.release(
       intent.id,

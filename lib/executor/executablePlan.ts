@@ -281,6 +281,8 @@ export type ExecutableSteppedLoadCommandSession = {
   rejectedFlowStepRetry?: { stepId: string; retryAtMs: number };
   /** Whether the device's level reports have stopped answering step requests. */
   unansweredStepCommands: UnansweredStepCommands;
+  /** A device's app rejected writes for this level; separate from unconfirmed commands. */
+  rejectedStepCommands?: { readonly stepId: string; readonly count: number };
 };
 
 /** A step the device was asked for, and how many commands for it in a row drew no report of any level. */

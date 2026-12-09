@@ -108,6 +108,19 @@ describe('resolveDeviceExecutionState', () => {
     expect(resolveDeviceExecutionState(intent, observed, { ...noCommands, target: { desired: 21 } }, false))
       .toMatchObject({ targetProgress: 'pending', physicalState: 'not_applicable' });
     expect(resolveDeviceExecutionState(intent, observed, noCommands, false).targetProgress).toBe('unmet');
+    const repeated = { ...noCommands, target: { desired: 21, failedAttempts: 2 } };
+    expect(resolveDeviceExecutionState(intent, observed, repeated, false).targetCommandFailing)
+      .toEqual({ desired: 21 });
+    expect(resolveDeviceExecutionState(intent, observed, {
+      ...repeated, target: { desired: 21, failedAttempts: 1 },
+    }, false).targetCommandFailing).toBeUndefined();
+    expect(resolveDeviceExecutionState(intent, observed, {
+      ...repeated, target: { desired: 20, failedAttempts: 2 },
+    }, false).targetCommandFailing).toBeUndefined();
+    expect(resolveDeviceExecutionState(intent, observed, repeated, true).targetCommandFailing).toBeUndefined();
+    const confirmed = buildExecutableObservedDeviceState({ id: plan.id, name: plan.name,
+      isEvCharger: false, available: true, targets: [{ id: 'target_temperature', value: 21, unit: '°C' }] }, undefined);
+    expect(resolveDeviceExecutionState(intent, confirmed, repeated, false).targetCommandFailing).toBeUndefined();
   });
 
   it('reports a step nothing answers only after two unanswered commands, and never once it is reached', () => {
@@ -122,6 +135,22 @@ describe('resolveDeviceExecutionState', () => {
     expect(unanswered(2, 'max')).toBe(false);
     // A count left over from a step the plan has moved off says nothing about this one.
     expect(unanswered(2, 'low', 'medium')).toBe(false);
+  });
+
+  it('shows repeated native level rejection only for the current unconfirmed command', () => {
+    const plan = steppedPlanDevice({ currentState: 'on', selectedStepId: 'low', reportedStepId: 'low',
+      desiredStepId: 'max', plannedState: 'keep' });
+    const intent = buildExecutableDeviceIntent(plan, buildPlanMeta(), false);
+    const state = (count: number, reported: string, stepId = 'max', externalOffHeld = false) =>
+      resolveDeviceExecutionState(intent, observe(true, reported), {
+        ...noCommands, rejectedStepCommands: { stepId, count },
+      }, externalOffHeld);
+    expect(state(1, 'low').stepCommandRejected).toBeUndefined();
+    expect(state(2, 'low').stepCommandRejected).toBe(true);
+    expect(state(2, 'low').stepCommandUnanswered).toBe(false);
+    expect(state(2, 'max').stepCommandRejected).toBeUndefined();
+    expect(state(2, 'low', 'medium').stepCommandRejected).toBeUndefined();
+    expect(state(2, 'low', 'max', true).stepCommandRejected).toBeUndefined();
   });
 
   it('keeps a step nothing answers while the plan steps back to retry, when the device reports no level', () => {

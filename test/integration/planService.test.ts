@@ -1674,6 +1674,34 @@ describe('PlanService', () => {
     expect(realtime).toHaveBeenCalledTimes(2);
   });
 
+  it('publishes a control failure recorded during apply even without a device report', async () => {
+    const realtime = vi.fn().mockResolvedValue(undefined);
+    const plan = buildPlan(18, 'keep', {}, { plannedTarget: 21 });
+    const device = plan.devices[0];
+    let execution = executionStateFixture(device);
+    const { service } = createPlanService({
+      homey: stubDepsHomey({ realtime }),
+      planEngine: partialDouble<PlanServiceDeps['planEngine']>({
+        ...createMockPlanEngine(),
+        buildDevicePlanSnapshot: vi.fn().mockResolvedValue(plan),
+        getDeviceExecutionStates: () => new Map([[device.id, execution]]),
+        applyPlanActions: vi.fn(async () => {
+          realtime.mockClear();
+          execution = { ...execution, targetProgress: 'pending', targetCommandFailing: { desired: 21 } };
+          return actuation();
+        }),
+      }),
+    });
+    await service.rebuildPlanFromCache('power_delta');
+    expect(realtime).toHaveBeenLastCalledWith('plan_updated', expect.objectContaining({
+      devices: [expect.objectContaining({
+        id: device.id, status: expect.objectContaining({
+          reason: { text: 'Temperature change not confirmed. Check the device in Homey.', tone: 'warning' },
+        }),
+      })],
+    }));
+  });
+
   it('clears a confirmed pending target command and reads the setpoint live', async () => {
     const settingsSet = vi.fn();
     const realtime = vi.fn().mockResolvedValue(undefined);

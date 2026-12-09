@@ -102,6 +102,8 @@ export type ActuatorOutcome =
   | { requested: true; kind: 'production_limit' | 'production_release' }
   | { requested: false; reason: 'command_unavailable' }
   | { requested: false; reason: 'flow_trigger_rejected' }
+  /** The device's app explicitly rejected a native level write. */
+  | { requested: false; reason: 'step_rejected'; err: unknown }
   | {
     requested: false;
     /**
