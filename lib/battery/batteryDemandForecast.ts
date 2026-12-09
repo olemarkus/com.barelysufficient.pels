@@ -10,6 +10,8 @@ const MAX_SAMPLE_WEIGHT_MS = 5 * 60 * 1000;
 const HOUR_MS = 3_600_000;
 const MIN_HOURLY_COVERAGE_MS = 45 * 60 * 1000;
 const HOURLY_ERROR_WEIGHT = 0.25;
+/** Learning before the first published forecast is replaced, so a single first reading does not stand for an hour. */
+const FIRST_FORECAST_SETTLE_MS = 15 * 60 * 1000;
 
 /** A resolved whole-home power balance, all terms from accepted observations. */
 export type BatteryDemandSample = {
@@ -22,6 +24,13 @@ export type BatteryDemandSample = {
 
 type BackgroundObservation = { atMs: number; powerKW: number };
 export type BatteryBackgroundForecast = { meanKWh: number; positiveErrorKWh: number };
+
+type PublishedForecast = {
+  hours: ReadonlyMap<number, number>;
+  latestKW: number;
+  errorsByHour: ReadonlyMap<number, number>;
+  latestErrorKWh: number | undefined;
+};
 
 type ObservedHour = {
   startsAtMs: number;
@@ -52,9 +61,18 @@ const smoothHourlyError = (previous: number | undefined, error: number): number 
  * hours use the recently measured background, rather than fabricated zeroes.
  * Completed meter hours also teach the positive error against that hour's
  * starting forecast. No observation means no forecast.
+ *
+ * Learning runs on every sample, but the forecast it offers changes only at
+ * the first observation, once more after `FIRST_FORECAST_SETTLE_MS` of
+ * learning, and when a UTC hour closes: the battery plan solves again whenever
+ * its forecast changes, and a per-reading forecast would make every meter
+ * reading a full re-plan.
  */
 export class BatteryDemandForecaster {
   private latest: BackgroundObservation | undefined;
+  private published: PublishedForecast | undefined;
+  /** When the first published forecast was taken, until it is replaced. */
+  private firstPublishedAtMs: number | undefined;
   private readonly hours = new Map<number, BackgroundObservation>();
   private observedHour: ObservedHour | undefined;
   private readonly errorsByHour = new Map<number, number>();
@@ -98,7 +116,7 @@ export class BatteryDemandForecaster {
     if (this.latest !== undefined && sample.atMs <= this.latest.atMs) return;
     const powerKW = Math.max(0, sample.netImportKW + sample.solarKW - sample.batteryPowerKW - sample.managedPowerKW);
     const timeZone = this.getTimeZone();
-    this.observeHour(sample.atMs, powerKW, timeZone);
+    const hourClosed = this.observeHour(sample.atMs, powerKW, timeZone);
     const previous = this.latest;
     const elapsedMs = previous === undefined
       ? SMOOTHING_MS : Math.min(MAX_SAMPLE_WEIGHT_MS, sample.atMs - previous.atMs);
@@ -111,17 +129,39 @@ export class BatteryDemandForecaster {
       atMs: sample.atMs,
       powerKW: observed === undefined ? powerKW : observed.powerKW + weight * (powerKW - observed.powerKW),
     });
+    if (this.published === undefined) {
+      this.publish();
+      this.firstPublishedAtMs = sample.atMs;
+    } else if (hourClosed || (this.firstPublishedAtMs !== undefined
+      && sample.atMs - this.firstPublishedAtMs >= FIRST_FORECAST_SETTLE_MS)) {
+      this.publish();
+      this.firstPublishedAtMs = undefined;
+    }
+  }
+
+  private publish(): void {
+    if (this.latest === undefined) return;
+    this.published = {
+      hours: new Map([...this.hours].map(([hour, observation]) => [hour, observation.powerKW])),
+      latestKW: this.latest.powerKW,
+      errorsByHour: new Map(this.errorsByHour),
+      latestErrorKWh: this.latestErrorKWh,
+    };
   }
 
   /** Gross background kWh and its learned upward forecast error for a full hour. */
   forecast(hourStartMs: number): BatteryBackgroundForecast | undefined {
+    const published = this.published;
+    if (published === undefined) return undefined;
     const hour = getZonedParts(new Date(hourStartMs), this.getTimeZone()).hour;
-    const meanKWh = this.hours.get(hour)?.powerKW ?? this.latest?.powerKW;
-    if (meanKWh === undefined) return undefined;
-    return { meanKWh, positiveErrorKWh: this.errorsByHour.get(hour) ?? this.latestErrorKWh ?? 0 };
+    return {
+      meanKWh: published.hours.get(hour) ?? published.latestKW,
+      positiveErrorKWh: published.errorsByHour.get(hour) ?? published.latestErrorKWh ?? 0,
+    };
   }
 
-  private observeHour(atMs: number, powerKW: number, timeZone: string): void {
+  /** Whether this sample closed the hour it follows. */
+  private observeHour(atMs: number, powerKW: number, timeZone: string): boolean {
     // The horizon reads full UTC buckets even when the local hours used for
     // the profile are offset from UTC.
     const startsAtMs = Math.floor(atMs / HOUR_MS) * HOUR_MS;
@@ -138,7 +178,7 @@ export class BatteryDemandForecaster {
       };
       if (startsAtMs === observed.startsAtMs) {
         this.observedHour = updated;
-        return;
+        return false;
       }
       this.finishHour(updated);
     }
@@ -149,6 +189,7 @@ export class BatteryDemandForecaster {
       startsAtMs, localHour, forecastKWh: this.hours.get(localHour)?.powerKW ?? recentForecast,
       lastPowerKW: powerKW, coveredMs: 0, weightedPowerKWMs: 0,
     };
+    return observed !== undefined;
   }
 
   private finishHour(observed: ObservedHour): void {
