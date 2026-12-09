@@ -77,6 +77,41 @@ describe('battery-neutral household demand forecast', () => {
     expect(model.forecast(NOW + 12 * HOUR_MS)?.meanKWh).toBe(1);
   });
 
+  it('offers the same forecast for the rest of the hour while learning continues', () => {
+    const model = forecaster();
+    const observe = (atMs: number, netImportKW: number) => model.observe({
+      atMs, netImportKW, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0,
+    });
+    observe(NOW - 30 * MINUTE_MS, 1);
+    // The previous hour closes: the forecast published here holds for this hour.
+    observe(NOW, 1);
+    observe(NOW + 10 * MINUTE_MS, 3);
+    observe(NOW + 40 * MINUTE_MS, 5);
+    expect(model.forecast(NOW)?.meanKWh).toBe(1);
+    expect(model.forecast(NOW + 5 * HOUR_MS)?.meanKWh).toBe(1);
+    observe(NOW + HOUR_MS, 1);
+    // The closed hour's learned value and the recent background, from the hour boundary.
+    expect(model.forecast(NOW + 24 * HOUR_MS)?.meanKWh).toBeGreaterThan(1);
+    expect(model.forecast(NOW + 5 * HOUR_MS)?.meanKWh).toBeGreaterThan(1);
+  });
+
+  it('replaces the first forecast once after fifteen minutes of learning', () => {
+    const model = forecaster();
+    const observe = (atMs: number, netImportKW: number) => model.observe({
+      atMs, netImportKW, solarKW: 0, batteryPowerKW: 0, managedPowerKW: 0,
+    });
+    const start = NOW + 5 * MINUTE_MS;
+    // A first reading that caught a short peak.
+    observe(start, 6);
+    for (let minute = 1; minute < 15; minute += 1) observe(start + minute * MINUTE_MS, 1);
+    expect(model.forecast(NOW + 5 * HOUR_MS)?.meanKWh).toBe(6);
+    observe(start + 15 * MINUTE_MS, 1);
+    const settled = model.forecast(NOW + 5 * HOUR_MS)?.meanKWh;
+    expect(settled).toBeLessThan(6);
+    observe(start + 30 * MINUTE_MS, 1);
+    expect(model.forecast(NOW + 5 * HOUR_MS)?.meanKWh).toBe(settled);
+  });
+
   it('learns a positive error from completed hours, weighting accepted load by time', () => {
     const model = forecaster();
     const observe = (atMs: number, netImportKW: number) => model.observe({
