@@ -1,3 +1,4 @@
+import type { PendingSolarCharge } from './battery/storagePowerBasis';
 import {
   phaseBoundedPoolKw, phaseExportPoolKw, phaseShare, resolvePhaseBudget, spendPhaseBudgetVector,
 } from './phase/phaseRoom';
@@ -327,6 +328,8 @@ export type StorageSurplusClaimant = {
   reservedW: number;
   /** Its own discharge as `StorageSurplus.dischargeW` counts it, W (0 or more). */
   dischargeW: number;
+  /** An actually sent economic solar charge whose effect is not fully reported yet. */
+  pendingCharge?: PendingSolarCharge;
   /** Solar a battery can take at its ranked turn. */
   solar?: StorageSolarClaim;
 };
@@ -760,6 +763,9 @@ export function resolveSurplusEligibility(
   const allocation = new RankedSurplusAllocation(
     reserveChargingPhasePool(state, pool, phasePower), storage.headroomW, storage.sampledAtMs,
   );
+  // Unanswered charge may still land. Keep it out of new claims without
+  // subtracting it from the measured draw of devices already on surplus.
+  allocation.reservePendingCharges(storage.claimants, -signedNetKw + inferredSurplusKw);
   const ranked: RankedSurplusConsumer[] = [
     ...willing.map((dev) => ({ kind: 'device' as const, priority: dev.priority, dev })),
     ...storage.claimants.map((claimant) => ({ kind: 'storage' as const, priority: claimant.priority, claimant })),

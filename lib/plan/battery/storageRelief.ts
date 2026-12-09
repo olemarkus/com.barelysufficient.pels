@@ -102,7 +102,7 @@ import {
   deferGridChargeIncrease, resolveEconomicResumeIncreaseW,
 } from './storageContinuous';
 import {
-  expectedStoragePowerW, followsOwnMode, meterStoragePowerW, paceChargeRaiseW,
+  expectedStoragePowerW, followsOwnMode, meterStoragePowerW, paceChargeRaiseW, pendingSolarCharge,
   reportedStorageChargeW, stampRaises, storagePowerBasisW,
   storageDischargeOnMeterW,
 } from './storagePowerBasis';
@@ -215,9 +215,10 @@ export function resolveStorageSurplusClaimants(
     .map(({ device, storage }): StorageSurplusClaimant => {
       const lever = levers[device.id];
       const solar = solarClaimFor(storage, nowTs);
+      const pendingCharge = pendingSolarCharge(storage, device.phaseFootprint, lever, signedNetW, sampledAtMs);
       // A new economic solar command reserves its watts until it reaches the
       // meter. It cannot also increase the measured surplus to allocate.
-      const powerW = solar?.kind === 'scheduled' || solar?.kind === 'opportunistic'
+      const powerW = pendingCharge !== undefined || solar?.kind === 'scheduled' || solar?.kind === 'opportunistic'
         ? reportedStorageChargeW(storage, sampledAtMs) : storagePowerBasisW(storage);
       const chargeW = storageChargeAddBackW(storage, lever, signedNetW, powerW);
       return {
@@ -226,6 +227,7 @@ export function resolveStorageSurplusClaimants(
         chargeW,
         reservedW: followsOwnMode(storage) ? chargeW : Math.max(chargeW, lever?.setpointW ?? 0),
         dischargeW: storageDischargeOnMeterW(storage, sampledAtMs),
+        ...(pendingCharge !== undefined ? { pendingCharge } : {}),
         ...(solar !== undefined && lever?.purpose !== 'limit' ? {
           solar: { ...solar, storage, previous: lever, footprint: device.phaseFootprint },
         } : {}),

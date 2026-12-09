@@ -1,3 +1,4 @@
+import type { PhaseFootprint } from '../../../packages/planner-types/src/phaseFootprint';
 import type { ObservedStorageInput } from '../../../packages/planner-types/src/planInputDevice';
 import { STORAGE_SETPOINT_ANSWER_WAIT_MS, storageSetpointToleranceW } from '../../planContract/storageDecision';
 import type { StorageLeverState } from '../planState';
@@ -103,6 +104,37 @@ export const meterStoragePowerW = (storage: ObservedStorageInput, sampledAtMs: n
 export const reportedStorageChargeW = (storage: ObservedStorageInput, sampledAtMs: number): number => (
   Math.max(0, Math.min(storage.signedPowerW, meterStoragePowerW(storage, sampledAtMs)))
 );
+
+export type PendingSolarCharge = {
+  targetW: number;
+  unreportedW: number;
+  footprint: PhaseFootprint;
+  /** The lesser of the sent target and latest decision while the meter is not importing, W. */
+  retentionCeilingW: number;
+};
+
+/** A pending solar command is a commitment, not an observation of solar draw. */
+export function pendingSolarCharge(
+  storage: ObservedStorageInput,
+  footprint: PhaseFootprint,
+  lever: StorageLeverState | undefined,
+  signedNetW: number,
+  sampledAtMs: number,
+): PendingSolarCharge | undefined {
+  const { sent } = storage;
+  if (lever?.purpose !== 'continuous' || lever.baseline === true || lever.ownMode === true
+    || sent.kind !== 'sent' || sent.setpointW <= 0 || isStorageSetpointAnswered(storage, sampledAtMs)) return undefined;
+  const reason = lever.continuousReason;
+  if (reason !== 'store_solar' && reason !== 'hold_energy' && reason !== 'supply_house' && reason !== 'hold_for_ev') {
+    return undefined;
+  }
+  const unreportedW = sent.setpointW - reportedStorageChargeW(storage, sampledAtMs);
+  if (unreportedW <= 0) return undefined;
+  return {
+    targetW: sent.setpointW, unreportedW, footprint,
+    retentionCeilingW: signedNetW > 0 ? 0 : Math.max(0, Math.min(lever.setpointW, sent.setpointW)),
+  };
+}
 
 /**
  * The power a battery is expected at once `setpointW` takes effect, as what

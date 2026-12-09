@@ -2,7 +2,7 @@ import type { ObservedStorageInput } from '../../packages/planner-types/src/plan
 import type { MeteredPlanInputDevice } from './planTypes';
 import type { ContinuousSolarClaim, StorageSolarPolicy, StorageSurplusClaimant, StorageSurplusOffer,
   SurplusClaim, SurplusDemand } from './planSurplusAbsorb';
-import { spendPhaseBudget, spendPhaseBudgetVector, type PhaseBudget } from './phase/phaseRoom';
+import { spendPhaseBudget, spendPhaseBudgetVector, spendPhaseRoom, type PhaseBudget } from './phase/phaseRoom';
 import { surplusDrawShare } from './surplusStepPricing';
 import {
   opportunisticChargeRequestW, baselineSolarChargeW, heldChargeW, offeredChargeW,
@@ -11,13 +11,26 @@ import { chargeOffer } from './battery/storageDischarge';
 import { drawMarginWFor } from './battery/storageLadder';
 import { chargeWithinPhaseRoom } from './battery/storagePhaseCharge';
 import {
-  meterStoragePowerW, paceChargeRaiseW, reportedStorageChargeW, storagePowerBasisW,
+  meterStoragePowerW, paceChargeRaiseW, reportedStorageChargeW, storagePowerBasisW, type PendingSolarCharge,
 } from './battery/storagePowerBasis';
 import { floorStorageSetpointW } from '../utils/storageSetpoint';
 
 const DEMAND_RANK: Readonly<Record<SurplusDemand, number>> = { none: 0, running: 1, waiting: 2 };
 
 export type SurplusBalance = { poolKw: number; storageKw: number; phaseBudget: PhaseBudget };
+
+/** Retain only a sent share, not a raise, and never spend above-ranked claims again. */
+function retainedPendingChargeW(
+  solar: ContinuousSolarClaim, offer: StorageSurplusOffer, pending: PendingSolarCharge | undefined,
+): number {
+  if (pending === undefined || offer.chargeBlocked === true) return 0;
+  const scheduledCeilingW = solar.kind === 'scheduled' ? solar.plan.setpointW : Infinity;
+  const economicCeilingW = 'surplusChargeCeilingW' in solar.plan
+    ? solar.plan.surplusChargeCeilingW ?? Infinity : Infinity;
+  return Math.min(
+    pending.retentionCeilingW, Math.max(0, offer.availableW + pending.unreportedW), scheduledCeilingW, economicCeilingW,
+  );
+}
 
 export class RankedSurplusAllocation {
   poolKw: number;
@@ -34,6 +47,21 @@ export class RankedSurplusAllocation {
     this.phaseBudget = initial.phaseBudget;
   }
 
+  /** Withhold outstanding charge from new allocations, not from already-running devices' measured draw. */
+  reservePendingCharges(claimants: readonly StorageSurplusClaimant[], exportKw: number): void {
+    let pendingW = 0;
+    for (const { pendingCharge } of claimants) {
+      if (pendingCharge === undefined) continue;
+      const { unreportedW, footprint } = pendingCharge;
+      pendingW += unreportedW;
+      if (footprint.kind === 'single' || footprint.kind === 'all_three') {
+        this.phaseBudget = spendPhaseBudget(this.phaseBudget, footprint, unreportedW / 1000);
+      }
+    }
+    this.spendStorage(Math.min(pendingW, Math.max(0, exportKw) * 1000));
+    if (this.batteryHeadroomW !== undefined) this.batteryHeadroomW -= pendingW;
+  }
+
   /** `storageDischargeW`: every battery's discharge (`StorageSurplus.dischargeW`), W. */
   reserveStorage(claimant: StorageSurplusClaimant, storageDischargeW: number, nowTs: number): void {
     const offer = {
@@ -41,19 +69,24 @@ export class RankedSurplusAllocation {
       demandAbove: this.demandAbove,
       addedBackW: claimant.chargeW,
     };
-    const { solar } = claimant;
+    const { solar, pendingCharge } = claimant;
+    const pendingW = pendingCharge?.unreportedW ?? 0;
     let requestedW = claimant.reservedW;
     let funded: Pick<StorageSurplusOffer, 'baselineChargeW' | 'fundedChargeW'> = {};
     if (solar?.kind === 'baseline') {
-      const setpointW = this.routineCharge(solar, offer, nowTs);
-      requestedW = setpointW - Math.max(0, storagePowerBasisW(solar.storage)) + claimant.chargeW;
+      const setpointW = this.routineCharge(solar, offer, nowTs, pendingCharge);
+      // A routine offer adds back the basis, except when an old economic
+      // command is still pending and only reported charge was added back.
+      requestedW = pendingCharge === undefined
+        ? setpointW - Math.max(0, storagePowerBasisW(solar.storage)) + claimant.chargeW
+        : this.poolChargeW(claimant, solar.storage, setpointW);
       funded = { baselineChargeW: setpointW };
     } else if (solar !== undefined) {
-      const setpointW = this.fundCharge(solar, offer);
+      const setpointW = this.fundCharge(solar, offer, pendingCharge);
       requestedW = this.poolChargeW(claimant, solar.storage, setpointW);
       funded = { fundedChargeW: setpointW };
     }
-    this.spendStorage(requestedW);
+    this.spendStorage(requestedW - pendingW);
     this.turns.set(claimant.deviceId, { ...offer, ...funded });
   }
 
@@ -68,33 +101,48 @@ export class RankedSurplusAllocation {
     this.storageKw -= reservedKw;
   }
 
-  private routineCharge(solar: StorageSolarPolicy, offer: StorageSurplusOffer, nowTs: number): number {
+  private routineCharge(
+    solar: StorageSolarPolicy, offer: StorageSurplusOffer, nowTs: number, pending: PendingSolarCharge | undefined,
+  ): number {
+    const pendingW = pending?.unreportedW ?? 0;
     const requestedW = baselineSolarChargeW(
-      solar.storage, solar.previous, offer, this.batteryHeadroomW ?? null, this.sampledAtMs, nowTs,
+      solar.storage, solar.previous, offer, this.headroomFor(pendingW), this.sampledAtMs, nowTs,
     );
-    return this.chargeWithinRoom(solar, requestedW);
+    return this.chargeWithinRoom(solar, Math.min(requestedW, pending?.targetW ?? Infinity), pendingW);
   }
 
-  private fundCharge(solar: ContinuousSolarClaim, offer: StorageSurplusOffer): number {
+  private fundCharge(
+    solar: ContinuousSolarClaim, offer: StorageSurplusOffer, pending: PendingSolarCharge | undefined,
+  ): number {
     const { storage, previous } = solar;
     const marginW = drawMarginWFor(storage);
-    const requestedW = solar.kind === 'scheduled'
+    const ordinaryW = solar.kind === 'scheduled'
       ? Math.min(solar.plan.setpointW, offeredChargeW(heldChargeW(storage, offer), offer, marginW))
       : opportunisticChargeRequestW(storage, solar.plan, offer, marginW);
-    const roomW = this.batteryHeadroomW === undefined ? Infinity
-      : Math.max(0, meterStoragePowerW(storage, this.sampledAtMs) + this.batteryHeadroomW - marginW);
+    const retainedW = retainedPendingChargeW(solar, offer, pending);
+    const requestedW = Math.min(Math.max(ordinaryW, retainedW), pending?.targetW ?? Infinity);
+    const pendingW = pending?.unreportedW ?? 0;
+    const headroomW = this.headroomFor(pendingW);
+    const roomW = headroomW === null ? Infinity
+      : Math.max(0, meterStoragePowerW(storage, this.sampledAtMs) + headroomW - marginW);
     const pacedW = paceChargeRaiseW(previous, Math.min(requestedW, roomW, storage.chargeCeilingW), this.sampledAtMs);
-    return this.chargeWithinRoom(solar, floorStorageSetpointW(pacedW, storage.range));
+    return this.chargeWithinRoom(solar, floorStorageSetpointW(pacedW, storage.range), pendingW);
   }
 
-  private chargeWithinRoom(solar: StorageSolarPolicy, requestedW: number): number {
+  private headroomFor(pendingW: number): number | null {
+    return this.batteryHeadroomW === undefined ? null : Math.max(0, this.batteryHeadroomW + pendingW);
+  }
+
+  private chargeWithinRoom(solar: StorageSolarPolicy, requestedW: number, pendingW: number): number {
     const { storage, footprint } = solar;
+    const phaseRoom = footprint.kind === 'single' || footprint.kind === 'all_three'
+      ? spendPhaseRoom(this.phaseBudget.room, footprint, -pendingW / 1000) : this.phaseBudget.room;
     const { setpointW } = chargeWithinPhaseRoom(
-      this.phaseBudget.room, storage, footprint, requestedW, this.sampledAtMs,
+      phaseRoom, storage, footprint, requestedW, this.sampledAtMs,
     );
-    const addedW = Math.max(0, setpointW - Math.max(0, meterStoragePowerW(storage, this.sampledAtMs)));
+    const addedW = Math.max(0, setpointW - Math.max(0, meterStoragePowerW(storage, this.sampledAtMs)) - pendingW);
     if (this.batteryHeadroomW !== undefined) {
-      this.batteryHeadroomW = Math.max(0, this.batteryHeadroomW - addedW);
+      this.batteryHeadroomW -= addedW;
     }
     if (footprint.kind === 'single' || footprint.kind === 'all_three') {
       this.phaseBudget = spendPhaseBudget(this.phaseBudget, footprint, addedW / 1000);

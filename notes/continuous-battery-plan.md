@@ -176,8 +176,10 @@ uses the terminal value. Several batteries share the extra solve's work budget.
 Live control funds new opportunistic charge at the battery’s own Modes priority
 turn, just like scheduled solar charge (owner ruling, 2026-12-09). A lower-ranked
 surplus consumer only sees what remains. Already funded charge that is still
-in flight reserves its share once; only reported charge can be added back to
-the measured surplus. The charge ceiling, measured headroom and response margin
+in flight reserves its unreported share against new claims until answered; only
+reported charge can be added back to measured surplus. If the meter has already
+responded but the battery’s power report lags, retain the sent target while the
+meter remains nonimporting, subject to the existing answer window and power limits. The charge ceiling, measured headroom and response margin
 bound the allocation.
 
 A hold can also cover measured import when avoiding the current price, after
