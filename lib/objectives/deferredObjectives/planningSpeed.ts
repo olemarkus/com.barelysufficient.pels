@@ -16,9 +16,11 @@ export const firstPositiveFinite = (values: readonly unknown[]): number | null =
 };
 
 /** Diagnostic speed is the slowest useful rung the allocator can actually use. */
-export const resolvePlanningSpeedKw = (device: ObjectiveDeviceInput | undefined): number | null => {
+export const resolvePlanningSpeedKw = (
+  device: ObjectiveDeviceInput | undefined, sustainableHeatingPowerKw: number | null = null,
+): number | null => {
   if (!device) return null;
-  const usefulPowers = resolveObjectiveSteps(device)
+  const usefulPowers = resolveObjectiveSteps(device, sustainableHeatingPowerKw)
     .map((step) => step.usefulPowerKw)
     .filter((powerKw) => Number.isFinite(powerKw) && powerKw > 0);
   return usefulPowers.length === 0 ? null : Math.min(...usefulPowers);

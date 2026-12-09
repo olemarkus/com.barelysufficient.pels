@@ -3,6 +3,7 @@ import type { PowerTrackerState } from '../../power/tracker';
 import type { ObjectiveDeviceSource } from '../types';
 import { resolveObjectiveDeviceInputs } from '../types';
 import { resolvePlanningSpeedKw } from './planningSpeed';
+import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import { resolveProfileEnergy } from './profileEnergyResolution';
 
 const HOUR_MS = 3_600_000;
@@ -13,9 +14,12 @@ export function resolveModePreparationLeadMs(
   device: ObjectiveDeviceSource,
   fromC: number,
   targetC: number,
+  nowMs: number,
 ): number {
   const [objectiveDevice] = resolveObjectiveDeviceInputs([device], () => 'heating');
-  const speedKw = resolvePlanningSpeedKw(objectiveDevice);
+  const speedKw = resolvePlanningSpeedKw(
+    objectiveDevice, resolveTaskHeatingPowerKw(objectiveDevice, 'temperature', tracker, nowMs),
+  );
   if (speedKw === null) return 2 * HOUR_MS;
   const { energyNeededKWh } = resolveProfileEnergy(
     tracker, { deviceId: device.id, carId: null }, 'temperature', 'soft',

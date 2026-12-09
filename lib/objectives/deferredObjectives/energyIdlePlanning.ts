@@ -12,6 +12,7 @@ import {
   type OrderedDeferredObjective,
 } from './priorityAllocation';
 import { resolveActiveCommittedPlan } from './resolveCommittedHours';
+import { bookedHeatingPowerKw } from './objectiveStepPower';
 import { isTaskSatisfied } from './taskCompletion';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
@@ -153,7 +154,7 @@ const reserveExistingTaskBookings = (
   return narrowPriorityReservations(committedPriorityReservations(
     deviceId, current.latest, device, snapshot.powerLimits, objective.deadlineAtMs,
     objective.rescue?.exemptFromBudget === 'always',
-  ), device, snapshot.nowMs);
+  ), device, snapshot.nowMs, bookedHeatingPowerKw(device, objective.kind, current.latest.planningSpeedKw));
 };
 
 export const preserveOtherTaskBookings = (

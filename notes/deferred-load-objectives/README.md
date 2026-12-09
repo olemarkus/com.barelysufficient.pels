@@ -883,6 +883,17 @@ These profiles must be compact and bounded. Store aggregate statistics and the l
 sample per device, not raw history. The profile should carry confidence and provenance, and it
 must remain diagnostic until enough valid observations exist to support planner decisions.
 
+Non-stepped heating temperature devices also learn sustainable electrical delivery power.
+An uninterrupted 30-minute window of confirmed heating demand integrates the direct device
+power reading, including zero-power portions of thermostat cycling (5 W or less counts as
+standby). The device must be at least 1 °C below its confirmed target with heating permitted
+by PELS. Holds, limits and pending control break the window. A brief skipped sample can
+retain the window when observer and plan coverage remain continuous. Entirely unpowered windows contribute
+no delivery-rate sample. The median of the latest eight qualifying windows within 14 days
+becomes usable after four observations. Heating temperature tasks and mode preparation cap
+useful power at this rate. Admission power still reflects the existing instantaneous power
+estimate. The energy-per-degree profile continues to size the required energy independently.
+
 Temperature-device profiling should not require tank volume or static thermal capacity. Real
 devices may change mode, set temperature, usable capacity, and heat-transfer behavior. Until a native
 adapter or user setting supplies trusted capacity facts, PELS should learn from observed

@@ -53,9 +53,10 @@ const withResolvedAdmission = (
 const buildSyntheticChargeStep = (
   device: ObjectiveDeviceInput,
   nameplateKw: number,
+  sustainableHeatingPowerKw: number | null = null,
 ): { id: string; usefulPowerKw: number; admissionPowerKw: number | null } => ({
   id: 'charge',
-  usefulPowerKw: resolveStepDeliveryUsefulKw(device, 'charge', nameplateKw),
+  usefulPowerKw: resolveStepDeliveryUsefulKw(device, 'charge', nameplateKw, sustainableHeatingPowerKw),
   admissionPowerKw: resolveAdmissionPowerKw(nameplateKw),
 });
 
@@ -94,7 +95,9 @@ function resolveEnvelopeObjectiveSteps(
 // would let the allocator over-promise delivery while the hero shows a slower
 // speed). Returns an empty list when the device has neither a stepped profile
 // nor a usable planning/expected/measured power.
-export const resolveObjectiveSteps = (device: ObjectiveDeviceInput): DeferredObjectiveStep[] => {
+export const resolveObjectiveSteps = (
+  device: ObjectiveDeviceInput, sustainableHeatingPowerKw: number | null = null,
+): DeferredObjectiveStep[] => {
   if (device.permittedChargingEnvelopes) {
     return resolveEnvelopeObjectiveSteps(device, device.permittedChargingEnvelopes);
   }
@@ -111,11 +114,7 @@ export const resolveObjectiveSteps = (device: ObjectiveDeviceInput): DeferredObj
   }
   const planning = device.planningPowerKw;
   if (typeof planning === 'number' && Number.isFinite(planning) && planning > 0) {
-    return withResolvedAdmission([{
-      id: 'charge',
-      usefulPowerKw: resolveStepDeliveryUsefulKw(device, 'charge', planning),
-      admissionPowerKw: resolveAdmissionPowerKw(planning),
-    }]);
+    return withResolvedAdmission([buildSyntheticChargeStep(device, planning, sustainableHeatingPowerKw)]);
   }
   // The producer refused an incomplete stepped projection cluster. Answer
   // "no steps" so the committed task serves its frozen plan (`liveStepsUnavailable`
@@ -160,7 +159,7 @@ export const resolveObjectiveSteps = (device: ObjectiveDeviceInput): DeferredObj
   // `missing_capacity` for want of a rung.
   const activeDrawKw = drawWhenActivelyDrawingKw(device.currentDrawKw);
   return withResolvedAdmission([
-    buildSyntheticChargeStep(device, activeDrawKw ?? device.expectedPowerKw),
+    buildSyntheticChargeStep(device, activeDrawKw ?? device.expectedPowerKw, sustainableHeatingPowerKw),
   ]);
 };
 

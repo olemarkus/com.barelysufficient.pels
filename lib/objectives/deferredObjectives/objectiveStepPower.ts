@@ -1,3 +1,69 @@
+import type {
+  DeferredObjectiveActivePlanRevisionV1,
+} from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import type { PowerTrackerState } from '../../../packages/contracts/src/powerTrackerTypes';
+import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
+import { isTemperatureControlDevice } from '../../../packages/shared-domain/src/temperatureDeviceKind';
+import { resolveSustainableHeatingPowerKw } from '../sustainableHeatingPower';
+import type { ObjectiveDeviceInput } from '../types';
+import type { DeferredObjectiveKind } from './types';
+
+const MATERIAL_RATE_CHANGE = 0.15;
+
+export const isMaterialRateChange = (previous: number | null, current: number | null): boolean => (
+  previous === null || current === null
+    ? previous !== current : Math.abs(current - previous) / previous >= MATERIAL_RATE_CHANGE
+);
+
+const isNonSteppedHeatingTask = (
+  device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind,
+): device is ObjectiveDeviceInput => (
+  kind === 'temperature' && device !== undefined && device.thermalDirection === 'heating'
+  && isTemperatureControlDevice(device) && !isEvDevice(device) && !device.steppedLoadProfile
+  && !device.steppedLadderMissing && !device.permittedChargingEnvelopes
+);
+
+/** A learned duty cycle can size an eligible temperature task's delivery only. */
+export const resolveTaskHeatingPowerKw = (
+  device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind, tracker: PowerTrackerState, nowMs: number,
+): number | null => (
+  isNonSteppedHeatingTask(device, kind) ? resolveSustainableHeatingPowerKw(tracker, device.id, nowMs) : null
+);
+
+/** The speed used when the heating booking was allocated, independent of live profile changes. */
+export const bookedHeatingPowerKw = (
+  device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind, planningSpeedKw: number | null | undefined,
+): number | null => (
+  isNonSteppedHeatingTask(device, kind) ? planningSpeedKw ?? null : null
+);
+
+/** A saved booking sized below its peak carries evidence of derated delivery. */
+export const bookedBelowPeak = (revision: DeferredObjectiveActivePlanRevisionV1 | undefined): boolean => {
+  const speed = revision?.planningSpeedKw;
+  return speed !== undefined && revision?.hours.some((hour) => (hour.plannedAdmissionPowerKw ?? 0) > speed) === true;
+};
+
+/** A material delivery change needs a revision even within the same booked hours. */
+export const hasHeatingDeliveryRateChanged = (
+  current: DeferredObjectiveActivePlanRevisionV1 | undefined,
+  currentHeatingPowerKw: number | null,
+  planningSpeedKw: number | null,
+): boolean => {
+  const previousSpeed = current?.planningSpeedKw;
+  if (previousSpeed === undefined || planningSpeedKw === null) return false;
+  const usedLearnedPower = currentHeatingPowerKw === planningSpeedKw || bookedBelowPeak(current);
+  return usedLearnedPower && isMaterialRateChange(previousSpeed, planningSpeedKw);
+};
+
+/** Compare learned limits against the normal, stable draw when learning is unavailable. */
+export const isMaterialHeatingPowerChange = (
+  device: ObjectiveDeviceInput | undefined, previous: number | null, current: number | null,
+): boolean => {
+  if (device === undefined || previous === current) return false;
+  const baseline = device.planningPowerKw ?? device.expectedPowerKw;
+  return isMaterialRateChange(Math.min(previous ?? baseline, baseline), Math.min(current ?? baseline, baseline));
+};
+
 /**
  * Resolves the calibrated power for a stepped-load device's step, falling back
  * to the step's nameplate power when the calibration store has no confident
@@ -11,21 +77,19 @@
  * {@link DeferredObjectiveStep.admissionPowerKw}, which is the nameplate
  * (`objectiveSteps.ts`): a learned figure can sit well below what the rung draws.
  */
-import type { ObjectiveDeviceInput } from '../../objectives/types';
-
 export function resolveStepDeliveryUsefulKw(
   device: ObjectiveDeviceInput,
   stepId: string,
   nameplateKw: number,
+  sustainableHeatingPowerKw: number | null = null,
 ): number {
   // The producer (`lib/planInput.buildStepPowerCalibrationView`) already capped each
   // entry at nameplate, so callers here only fall back to nameplate when no
   // calibration entry exists or the stored value is unusable.
   const calibrated = device.stepPowerCalibration?.[stepId];
-  if (typeof calibrated === 'number' && Number.isFinite(calibrated) && calibrated >= 0) {
-    return calibrated;
-  }
-  return Math.max(0, nameplateKw);
+  const usefulPowerKw = typeof calibrated === 'number' && Number.isFinite(calibrated) && calibrated >= 0
+    ? calibrated : Math.max(0, nameplateKw);
+  return Math.min(usefulPowerKw, sustainableHeatingPowerKw ?? usefulPowerKw);
 }
 
 /**

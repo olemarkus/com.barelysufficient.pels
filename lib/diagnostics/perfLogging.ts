@@ -101,6 +101,9 @@ const VALUE_DURATION_KEYS = new Set([
   'device_fetch_targeted_ms',
   'device_refresh_ms',
   'evaluate_deferred_objectives_ms',
+  'sample_sustainable_heating_power_ms',
+  'heating_delivery_evidence_read_ms',
+  'heating_delivery_evidence_publish_ms',
   // Plan-build sub-stages (recorded by `trackPlanStage`, lib/plan/planStageTiming.ts). Surfaced
   // so the perf log shows which sub-stage dominates plan_build_ms when the
   // total regresses.

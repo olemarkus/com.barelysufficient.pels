@@ -10,6 +10,9 @@ export type { PowerTrackerMeterIdentity };
 /** Longest interval for which one held whole-home sample remains accounting evidence. */
 export const MAX_POWER_SAMPLE_GAP_MS = 48 * 60 * 60 * 1000;
 
+/** Maximum completed sustainable-heating windows in a persisted device profile. */
+export const SUSTAINABLE_HEATING_POWER_SAMPLE_LIMIT = 8;
+
 export type CapacityQuarter = {
   startMs: number;
   energyKWh: number;

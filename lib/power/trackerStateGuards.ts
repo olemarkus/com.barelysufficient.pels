@@ -1,6 +1,8 @@
 import type { PowerTrackerState } from './tracker';
 import { CAPACITY_QUARTER_MS } from '../../packages/shared-domain/src/settings/capacityPeriod';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
+import type { SustainableHeatingPowerSample } from '../../packages/contracts/src/objectiveProfileTypes';
+import { SUSTAINABLE_HEATING_POWER_SAMPLE_LIMIT } from './trackerTypes';
 import { isNumberMap, isPlainObjectRecord } from '../utils/appTypeGuards';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
@@ -154,6 +156,22 @@ const isObjectiveProfileObservation = (value: unknown): boolean => (
   && isOptionalFiniteNumber(value.outdoorTemperatureC)
 );
 
+const isSustainableHeatingPowerSample = (value: unknown): value is SustainableHeatingPowerSample => (
+  isPlainObjectRecord(value)
+  && isFiniteNumber(value.endedAtMs)
+  && isFiniteNumber(value.averagePowerKw) && value.averagePowerKw > 0
+);
+
+function isSustainableHeatingPowerSampleBuffer(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > SUSTAINABLE_HEATING_POWER_SAMPLE_LIMIT) return false;
+  let previousEndMs = Number.NEGATIVE_INFINITY;
+  for (const sample of value) {
+    if (!isSustainableHeatingPowerSample(sample) || sample.endedAtMs <= previousEndMs) return false;
+    previousEndMs = sample.endedAtMs;
+  }
+  return true;
+}
+
 const isObjectiveProfileBand = (value: unknown): boolean => (
   isPlainObjectRecord(value)
   && isFiniteNumber(value.lowerInclusive)
@@ -206,6 +224,7 @@ const isDeviceObjectiveProfile = (value: unknown): boolean => {
       (field) => isOptionalFiniteNumber(value[field]),
     )
     && isOptionalArrayOf(value.samples, isObjectiveProfileObservation)
+    && isOptional(value.sustainableHeatingPowerSamples, isSustainableHeatingPowerSampleBuffer)
     && isOptionalArrayOf(value.bands, isObjectiveProfileBand)
     && isOptional(value.baselineMidStep, (flag) => flag === true)
     && isOptional(value.rejections, isObjectiveProfileRejections);

@@ -2,6 +2,11 @@ export type ObjectiveProfileProgressDirection = 'increasing' | 'decreasing';
 
 export type ObjectiveProfileConfidence = 'low' | 'medium' | 'high';
 
+export type SustainableHeatingPowerSample = {
+  endedAtMs: number;
+  averagePowerKw: number;
+};
+
 export type ObjectiveProfileStat = {
   sampleCount: number;
   mean: number;
@@ -62,6 +67,8 @@ export type DeviceObjectiveProfile = {
   // observation. This is the single record of what the device costs per unit:
   // `bands` and `kwhPerUnit` are both derived from it.
   samples?: ObjectiveProfileSampleObservation[];
+  /** Completed demand windows, oldest first. Electrical delivery includes thermostat off-cycles. */
+  sustainableHeatingPowerSamples?: readonly SustainableHeatingPowerSample[];
   // Contiguous, sorted bands of kWh/unit covering the observed input range.
   // Absent when the buffer holds too few samples to split usefully; the
   // estimator then falls back to the global `kwhPerUnit` mean.

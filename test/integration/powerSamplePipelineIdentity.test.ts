@@ -79,6 +79,7 @@ const buildPipeline = (
     readTaskBudgetExemptDeviceIds: () => new Set(),
     getPlanService: () => ({
       getLatestPlanSnapshot: () => null,
+      getHeatingDemandObservations: () => new Map(),
       getLatestPublishedPlan: () => null,
       rebuildPlanFromCache: vi.fn(async () => unchangedRebuildOutcome()),
       computePhysicalPowerLimit: () => 9.5,

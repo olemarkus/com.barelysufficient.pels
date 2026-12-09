@@ -484,6 +484,7 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
     const planService = {
       isPriceOnlyControl: () => false,
       getLatestPlanSnapshot: vi.fn(() => null),
+      getHeatingDemandObservations: () => new Map(),
       getLatestPublishedPlan: () => null,
       rebuildPlanFromCache: vi.fn(async () => unchangedRebuildOutcome()),
       computePhysicalPowerLimit: () => 9.5,

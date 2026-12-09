@@ -541,7 +541,8 @@ export const hasMetadataDriftedWithinSchedule = (
   diag: DeferredObjectiveDiagnostic,
 ): boolean => {
   const floorShortfallCause = resolveFloorShortfallCause(horizonPlan.statusDetail);
-  return latest.planStatus !== reportedPlanStatus(diag, horizonPlan)
+  return diag.heatingDeliveryRateChanged === true
+    || latest.planStatus !== reportedPlanStatus(diag, horizonPlan)
     || hasFallbackTimingChanged(latest.partialPriceSchedule, horizonPlan.partialPriceSchedule)
     || (latest.floorShortfallCause ?? 'none') !== floorShortfallCause
     // Compared as it would be PERSISTED, not as the plan carries it: the recorder
