@@ -378,7 +378,7 @@ describe('a virtual thermostat write whose relay switch got no answer', () => {
     ];
     const sentIds: string[] = [];
     const owner = new ExternalTemperatureSensors(
-      { deviceTemperatureSources: { relay: 'sensor' } },
+      { deviceTemperatureSources: { relay: 'sensor' }, getDeviceDriverIdOverride: () => undefined },
       createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE)),
       async (_deviceId, _on, transactionId) => { sentIds.push(transactionId); await (relayAnswers.shift() ?? (async () => {}))(); },
       undefined,

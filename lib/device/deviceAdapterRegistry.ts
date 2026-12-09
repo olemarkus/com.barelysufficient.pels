@@ -29,7 +29,7 @@ import { hoiaxAdapter } from './hoiax';
 import { knxAdapter } from './knx';
 import { philipsAirHeaterAdapter } from './philipsAir';
 import { sensiboAdapter } from './sensibo';
-import { nibeMyUplinkAdapter } from './nibe';
+import { nibeLiveMainAdapter, nibeMyUplinkAdapter } from './nibe';
 import { stiebelHeatPumpAdapter } from './stiebel';
 import { sessyAdapter } from './sessy';
 import { ankerSolixAdapter } from './anker';
@@ -60,6 +60,8 @@ import type { HomeyDeviceLike } from '../utils/types';
 import type { CarPresence } from './carPresence';
 
 const adapters: readonly DeviceAdapter[] = [
+  // Exclude Nibe Live Main even when a driver override also matches a control adapter.
+  nibeLiveMainAdapter,
   teslaAdapter, easeeAdapter, enuaAdapter, alfenAdapter, alfenProlineAdapter, peblarAdapter, peblarOfficialAdapter,
   zappiAdapter,
   wallboxAdapter, warpAdapter, victronEvChargerAdapter, zaptecAdapter, futurehomeAdapter, aminaAdapter, goeAdapter,

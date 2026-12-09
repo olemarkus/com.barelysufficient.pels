@@ -6,10 +6,12 @@ import type { Logger as PinoLogger } from '../../logging/logger';
 import { normalizeError } from '../../utils/errorUtils';
 import { resolveHomeyHttpStatusCode } from '../../utils/homeyHttpStatusError';
 import type { DeviceControlSettings } from '../deviceControlSettings';
+import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import type { VirtualThermostatState, VirtualThermostatStore } from '../virtualThermostatStore';
 import type { CapabilityUpdateCallback } from '../liveFeed';
 import type { PowerSourceHome } from './externalDevicePower';
 import { isControllableDeviceClass, resolveZoneId } from './managerHelpers';
+import { applyDeviceDriverOverride } from './managerParseIdentity';
 import { toCapabilityTimestampMs } from '../managerControl';
 import { setRawCapabilityValue } from './managerHomeyApi';
 import type { DeviceTransportOptions } from './transportTypes';
@@ -36,7 +38,8 @@ type SensorRead = { available: boolean; reading?: { value: number; lastUpdated: 
 
 type RelayRead = { device: HomeyDeviceLike; on: boolean | undefined };
 
-export type ExternalTemperatureSettings = Pick<DeviceControlSettings, 'deviceTemperatureSources'>;
+export type ExternalTemperatureSettings = Pick<DeviceControlSettings,
+  'deviceTemperatureSources' | 'getDeviceDriverIdOverride'>;
 
 /**
  * How Homey answered one relay switch. `refused`: the relay's app answered with
@@ -145,7 +148,14 @@ export class ExternalTemperatureSensors {
 
   /** A device as an inventory listing shows it: a bound relay as its thermostat, nothing noted. */
   present(device: HomeyDeviceLike): HomeyDeviceLike {
-    return this.sensorFor(device.id) === undefined ? device : this.toThermostat(device);
+    return this.hasRelayBinding(device) ? this.toThermostat(device) : device;
+  }
+
+  private hasRelayBinding(device: HomeyDeviceLike): boolean {
+    // A saved sensor assignment cannot create control for a telemetry-only device.
+    if (this.sensorFor(device.id) === undefined) return false;
+    const identified = applyDeviceDriverOverride(device, this.settings);
+    return getDeviceAdapter(identified).projectRead(identified).length > 0;
   }
 
   /**
@@ -211,7 +221,7 @@ export class ExternalTemperatureSensors {
   ): void {
     const forward = this.forward?.capability;
     if (!forward) return;
-    if (this.sensorFor(deviceId) !== undefined) {
+    if (this.sensorFor(deviceId) !== undefined && this.relays.has(deviceId)) {
       this.handleRelayReport(deviceId, capabilityId, value, transactionId, forward);
       return;
     }
@@ -224,6 +234,7 @@ export class ExternalTemperatureSensors {
       available: sensor?.available ?? true, reading: { value, lastUpdated: new Date().toISOString() },
     });
     for (const deviceIdOfThermostat of bound) {
+      if (!this.relays.has(deviceIdOfThermostat)) continue;
       // A thermostat that had no reading yet gains the capability: it is read again whole.
       if (sensor?.reading === undefined) {
         this.republish(deviceIdOfThermostat);
@@ -386,7 +397,10 @@ export class ExternalTemperatureSensors {
   }
 
   private readBoundDevice(device: HomeyDeviceLike): HomeyDeviceLike {
-    if (this.sensorFor(device.id) === undefined) return device;
+    if (!this.hasRelayBinding(device)) {
+      this.relays.delete(device.id);
+      return device;
+    }
     const on = readRelayOn(device);
     const previous = this.relays.get(device.id);
     const pending = this.relayWrites.get(device.id);

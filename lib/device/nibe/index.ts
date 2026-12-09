@@ -63,3 +63,18 @@ export const nibeMyUplinkAdapter: DeviceAdapter = {
   }),
   capabilityWrite: writeRoomSetpoint,
 };
+
+const NIBE_LIVE_DRIVER_IDS: ReadonlySet<string> = new Set([
+  'homey:app:com.nibe.local:nibe_s',
+  'homey:app:com.nibe.local:nibe_f',
+]);
+
+export const nibeLiveMainAdapter: DeviceAdapter = {
+  ...standardDeviceAdapter,
+  matches: (device) => device.class === 'heatpump' && (
+    NIBE_LIVE_DRIVER_IDS.has(device.driverId)
+    || (device.realDriverId !== undefined && NIBE_LIVE_DRIVER_IDS.has(device.realDriverId))
+  ),
+  // Main reports pump status. The function devices expose the actual controls.
+  projectRead: () => [],
+};

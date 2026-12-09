@@ -34,5 +34,13 @@ reading is required before PELS admits temperature control.
 The app declares no range for `target_temperature.room`, so PELS reads Homey's
 default target range.
 
-The Nibe Live S-series Heating device uses the standard temperature pair
-when room regulation is active.
+Nibe Live Heating exposes `target_temperature` and `measure_temperature` for
+room control. PELS uses the pair directly. Nibe Live Main has Homey class
+`heatpump` and exposes `onoff` as a status indicator. The adapter matches the
+reported `class` and Nibe Live driver identity. Main stays in Homey's inventory
+and has no PELS control view. The household meter still includes its draw.
+
+The myUpTech myUplink app's Generic Device publishes the first mapped room
+sensor as `measure_temperature` and its setpoint as `target_temperature`.
+The dedicated NIBE device reports outdoor temperature as `measure_temperature`
+and exposes boost controls as `onoff.hwBoost1` and `onoff.ventBoost1`.
