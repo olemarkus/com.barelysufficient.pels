@@ -2,7 +2,7 @@ import { sortSteppedLoadSteps } from '../../../packages/shared-domain/src/device
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ChargingPhaseEnvelope } from '../../../packages/planner-types/src/chargingPhases';
-import { drawWhenActivelyDrawingKw, resolveStepDeliveryUsefulKw } from './objectiveStepPower';
+import { resolveObjectiveRunningPowerKw, resolveStepDeliveryUsefulKw } from './objectiveStepPower';
 import type { DeferredObjectiveStep } from './types';
 
 // Grid draw for a step: the step's NAMEPLATE, never its learned power. `null` when
@@ -141,8 +141,8 @@ export const resolveObjectiveSteps = (
   // the smart task stuck on `objective_missing_charge_rate` /
   // `pendingReason: missing_capacity`.
   // The live draw (`currentDrawKw`) is preferred — on a heating cycle it is the
-  // most accurate nameplate we have for these devices; `drawWhenActivelyDrawingKw`
-  // ignores a standby trickle, so an idle heater falls through to the producer's
+  // most accurate nameplate we have for these devices. The resolver ignores a
+  // standby trickle, so an idle heater falls through to the producer's
   // resolved `expectedPowerKw`. EV chargers do not use the live draw here because
   // their `expectedPowerKw` is the calibrated 1-step view from
   // `planInput/calibrationViews.buildEvChargerCalibrationView` and the existing
@@ -157,9 +157,8 @@ export const resolveObjectiveSteps = (
   // water heater carrying an energy task), and equally an on/off device with a
   // settable target that a heating Flow card gave a task, which used to stay at
   // `missing_capacity` for want of a rung.
-  const activeDrawKw = drawWhenActivelyDrawingKw(device.currentDrawKw);
   return withResolvedAdmission([
-    buildSyntheticChargeStep(device, activeDrawKw ?? device.expectedPowerKw, sustainableHeatingPowerKw),
+    buildSyntheticChargeStep(device, resolveObjectiveRunningPowerKw(device), sustainableHeatingPowerKw),
   ]);
 };
 
