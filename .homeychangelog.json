@@ -994,5 +994,8 @@
   },
   "3.57.2": {
     "en": "PELS now supports version 2.0 of the Nibe heatpumps app, with room temperature from the BT50 sensor or the controlling myUplink zone, and the Heating device from Nibe Live. When a device keeps failing to accept a temperature or level change, its card now says so and asks you to check it in Homey.\n\nSmart tasks for heaters learn how much power the heater keeps drawing over time and plan with that, so a task that cycles on its thermostat gets enough hours. The battery plan is recalculated on real changes rather than on every meter reading. Zendure SolarFlow batteries are commanded within 800 W, the limit every model accepts."
+  },
+  "3.57.3": {
+    "en": "Heatit TF thermostats on the Thermofloor app can now be turned off and on through their mode, so PELS can limit them as a last resort with a Maximum power. A relay that uses a temperature sensor as its thermostat now accepts setpoints up to 95 °C, so it can heat a water tank.\n\nSeveral home batteries now share solar surplus in priority order instead of each charging from the same surplus, and a new solar charge is no longer cut before the battery reports it. Marstek batteries stay in Auto through small changes in household use, and PELS reads their mode again after switching it."
   }
 }
