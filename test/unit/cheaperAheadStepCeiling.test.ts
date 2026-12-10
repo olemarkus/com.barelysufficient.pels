@@ -36,29 +36,39 @@ const plan = (overrides: Partial<DeferredObjectiveHorizonPlan> = {}) => partialD
     keepCharging: false, bucketId: 'b', sourceBucketId: 'b', plannedUsefulEnergyKWh: 1, booked: true,
     expectedStepId: '10a',
   },
-  currentHourFacts: { aheadOfHourMilestone: false, cheaperHourAhead: true, coldStartFeasible: false },
-  currentHourClaim: 'claimed',
+  // Ahead of the period's milestone with a cheaper period ahead: price deferral released it.
+  currentHourFacts: { aheadOfHourMilestone: true, cheaperHourAhead: true, coldStartFeasible: false },
+  currentHourClaim: 'released',
   ...overrides,
 });
 
 describe('withCheaperAheadStepCeiling', () => {
-  it('holds the booked step while a cheaper booked period lies ahead', () => {
+  it('keeps a charger that is ahead charging at its lowest step instead of releasing it', () => {
     expect(withCheaperAheadStepCeiling(plan(), charger, steps))
-      .toMatchObject({ currentHourClaim: 'claimed', maximumStepId: '10a' });
+      .toMatchObject({ currentHourClaim: 'claimed', maximumStepId: '6a' });
   });
 
-  it('keeps a charger that is ahead charging at its lowest step instead of releasing it', () => {
-    const ahead = plan({
-      currentHourClaim: 'released',
-      currentHourFacts: { aheadOfHourMilestone: true, cheaperHourAhead: true, coldStartFeasible: false },
+  it('keeps an "Avoid charging breaks" run at its lowest step once ahead', () => {
+    const run = plan({
+      currentHourClaim: 'claimed',
+      currentBucket: {
+        keepCharging: true, bucketId: 'b', sourceBucketId: 'b', plannedUsefulEnergyKWh: 1, booked: true,
+        expectedStepId: '10a',
+      },
     });
-    expect(withCheaperAheadStepCeiling(ahead, charger, steps))
+    expect(withCheaperAheadStepCeiling(run, charger, steps))
       .toMatchObject({ currentHourClaim: 'claimed', maximumStepId: '6a' });
   });
 
   it.each([
+    // Behind the period's milestone the charger may climb above its booked step to catch up.
+    ['the car is behind the period milestone', plan({
+      currentHourClaim: 'claimed',
+      currentHourFacts: { aheadOfHourMilestone: false, cheaperHourAhead: true, coldStartFeasible: false },
+    })],
     ['nothing cheaper ahead', plan({
-      currentHourFacts: { aheadOfHourMilestone: false, cheaperHourAhead: false, coldStartFeasible: false },
+      currentHourClaim: 'claimed',
+      currentHourFacts: { aheadOfHourMilestone: true, cheaperHourAhead: false, coldStartFeasible: false },
     })],
     ['the task needs nothing more', plan({ energyNeededKWh: 0, currentHourClaim: 'released' })],
     ['the bookings need the charger to climb', plan({ energyNeededKWh: 12 })],

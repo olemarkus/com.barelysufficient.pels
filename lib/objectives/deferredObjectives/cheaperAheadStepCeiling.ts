@@ -22,7 +22,7 @@ const remainingBookedKWh = (plan: DeferredObjectiveHorizonPlan): number => {
 
 const isCeilingCandidate = (plan: DeferredObjectiveHorizonPlan): boolean => {
   if (plan.maximumStepId !== undefined || plan.departureHold !== undefined) return false;
-  if (!plan.currentHourFacts.cheaperHourAhead) return false;
+  if (!plan.currentHourFacts.cheaperHourAhead || !plan.currentHourFacts.aheadOfHourMilestone) return false;
   if (plan.energyNeededKWh <= EPSILON_KWH) return false;
   // A charger that needs to climb to finish (behind, or a plan short at its booked steps) keeps climbing.
   if (plan.energyNeededKWh > remainingBookedKWh(plan) + EPSILON_KWH) return false;
@@ -31,21 +31,22 @@ const isCeilingCandidate = (plan: DeferredObjectiveHorizonPlan): boolean => {
 };
 
 /**
- * Keep a stepped charger's energy for the cheaper booked periods ahead.
+ * Keep a stepped charger charging at its lowest step, instead of releasing it,
+ * once the car is ahead of the current booked period's milestone while a cheaper
+ * booked period lies ahead.
  *
  * Bookings are floors: a claimed period lets the charger climb to whatever room
- * allows. While a later booked period is meaningfully cheaper, climbing past the
- * booked step only moves energy out of that cheaper period. So the current period
- * is held to its booked step, and to the lowest step once the car is ahead of the
- * period's milestone. A stepped charger keeps charging instead of being released,
- * which keeps an "Avoid charging breaks" run unbroken and avoids stop-start
- * between booked periods. The cheapest booked periods have no cheaper period
- * ahead and stay uncapped, so the energy lands there.
+ * allows until the car reaches the period's milestone. Price deferral would then
+ * stop the charger; a stepped charger instead drops to its lowest step. A period
+ * therefore averages its booked energy (for example half at 14 A, half at 6 A for
+ * a 10 A booking), keeps an "Avoid charging breaks" run unbroken and avoids
+ * stop-start between booked periods. The cheapest booked periods have no cheaper
+ * period ahead and stay uncapped, so the remaining energy lands there.
  *
  * Applies only to an EV charger whose objective rungs are its executable ladder,
  * and only while energy is still needed and the remaining bookings at their
- * booked steps cover all of it. A plan that needs the charger to climb keeps climbing. A
- * departure-tail ceiling, a departure hold or an unbooked period wins.
+ * booked steps cover all of it. A plan that needs the charger to climb keeps
+ * climbing. A departure-tail ceiling, a departure hold or an unbooked period wins.
  */
 export const withCheaperAheadStepCeiling = (
   plan: DeferredObjectiveHorizonPlan,
@@ -59,7 +60,5 @@ export const withCheaperAheadStepCeiling = (
     .sort((left, right) => left.admissionPowerKw - right.admissionPowerKw);
   const lowest = executable[0];
   if (executable.length < 2 || lowest === undefined) return plan;
-  const booked = executable.find((step) => step.id === plan.currentBucket?.expectedStepId) ?? lowest;
-  const ceiling = plan.currentHourFacts.aheadOfHourMilestone ? lowest : booked;
-  return { ...plan, currentHourClaim: 'claimed', maximumStepId: ceiling.id };
+  return { ...plan, currentHourClaim: 'claimed', maximumStepId: lowest.id };
 };
