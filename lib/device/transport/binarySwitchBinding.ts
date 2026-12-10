@@ -10,10 +10,24 @@ export type BinarySwitchSettings = Pick<DeviceControlSettings,
   'getBinarySwitchSelection' | 'getBinarySwitchRevision' | 'isBinarySwitchWriteCurrent' | 'getDeviceControlProfile'>
   & Partial<Pick<DeviceControlSettings, 'lastResortDevices' | 'isManaged'>>;
 
-export function supportsBinarySwitchSetup(device: HomeyDeviceLike): boolean {
-  return getDeviceAdapter(device) === plainDeviceAdapter
-    && !['evcharger', 'battery', 'solarpanel', 'car', 'vehicle'].includes(device.class.trim().toLowerCase())
+const NON_LOAD_SWITCH_CLASSES: ReadonlySet<string> = new Set(['evcharger', 'battery', 'solarpanel', 'car', 'vehicle']);
+
+/**
+ * Whether the device's own `onoff` switches an ordinary load, so last resort
+ * may use it. Chargers, batteries, solar, cars and watt-controlled devices
+ * switch under their own control rules; an integration's switch (its adapter
+ * routes the write) counts like any other.
+ */
+export function hasOrdinaryLoadSwitch(device: HomeyDeviceLike): boolean {
+  const integration = getDeviceAdapter(device);
+  return !NON_LOAD_SWITCH_CLASSES.has(integration.identity(device).class.trim().toLowerCase())
+    && integration.nativeCurrentControls.length === 0
     && !device.capabilities.includes('target_power');
+}
+
+/** Whether the user may choose another switch for the device: only where no integration owns its control. */
+export function supportsBinarySwitchSetup(device: HomeyDeviceLike): boolean {
+  return getDeviceAdapter(device) === plainDeviceAdapter && hasOrdinaryLoadSwitch(device);
 }
 
 function declaresReadableSwitch(device: HomeyDeviceLike, id: string): boolean {

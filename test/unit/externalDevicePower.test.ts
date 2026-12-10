@@ -4,6 +4,8 @@ import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { ExternalDevicePower, withExternalPowerCapability } from '../../lib/device/transport/externalDevicePower';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { TransportSnapshotStore } from '../../lib/device/transport/transportSnapshotStore';
+import { getDeviceAdapter } from '../../lib/device/deviceAdapterRegistry';
+import { hasOrdinaryLoadSwitch } from '../../lib/device/transport/binarySwitchBinding';
 
 const target = {
   ...HOMEY_DEVICE_FIELDS,
@@ -86,6 +88,42 @@ describe('external device power', () => {
     expect(external.readSetup().devices).toContainEqual(expect.objectContaining({
       id: 'thermostat', lastResortAvailable: true,
     }));
+  });
+
+  it('offers last-resort control to an integration switch, never to a charger an integration reads', () => {
+    const { inventory, external, settings } = setup();
+    settings.devicePowerSources = {} as typeof settings.devicePowerSources;
+    const stamp = 1000;
+    const tfThermostat: HomeyDeviceLike = {
+      ...target, id: 'tf-thermostat', class: 'thermostat', driverId: 'homey:app:no.thermofloor:TF_Thermostat',
+      capabilities: ['measure_temperature', 'thermofloor_onoff', 'thermofloor_mode', 'target_temperature'],
+      capabilitiesObj: {
+        measure_temperature: { value: 21, lastUpdated: stamp },
+        thermofloor_onoff: { value: true, lastUpdated: stamp, setable: false },
+        thermofloor_mode: { value: 'Heat', lastUpdated: stamp, setable: true },
+        target_temperature: { value: 22, lastUpdated: stamp, setable: true },
+      },
+    };
+    // A Smappee EV Wall files under Homey's `other` class; its integration reads it as a charger.
+    const evWall: HomeyDeviceLike = {
+      ...target, id: 'ev-wall', class: 'other', driverId: 'homey:app:com.smappee:ev-wall',
+      capabilities: ['onoff', 'charging_mode', 'cable_connected', 'charging'],
+      capabilitiesObj: {
+        onoff: { value: true, lastUpdated: stamp, setable: true },
+        charging_mode: { value: 'normal', lastUpdated: stamp, setable: true },
+        cable_connected: { value: true, lastUpdated: stamp },
+        charging: { value: false, lastUpdated: stamp },
+      },
+    };
+    // Accepted views are stored as the integration projects them.
+    const views = [tfThermostat, evWall].flatMap((device) => getDeviceAdapter(device).projectRead(device));
+    inventory.replaceLatestRawDevices(views, views);
+    const setupEntry = external.readSetup().devices.find(({ id }) => id === 'tf-thermostat');
+    expect(setupEntry).toMatchObject({ lastResortAvailable: true, binarySwitches: [] });
+    expect(external.isLastResortAvailable('tf-thermostat')).toBe(true);
+    expect(external.isLastResortAvailable('ev-wall')).toBe(false);
+    expect(hasOrdinaryLoadSwitch(evWall)).toBe(false);
+    expect(hasOrdinaryLoadSwitch(tfThermostat)).toBe(true);
   });
 
   it('uses the same Homey Energy reading as the picker for relays outside the runtime roster', () => {
