@@ -2062,7 +2062,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
 
     expect(diagnostic?.horizonPlan?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
     expect(diagnostic?.horizonPlan?.currentHourFacts.aheadOfHourMilestone).toBe(true);
-    expect(diagnostic?.horizonPlan?.currentHourClaim).toBe('released');
+    // A stepped charger ahead of the milestone keeps charging at its lowest rung instead of being released.
+    expect(diagnostic?.horizonPlan).toMatchObject({ currentHourClaim: 'claimed', maximumStepId: 'low' });
   });
 
   it('settle milestone deferral uses latest.hours, not stale commitment.hours', () => {
@@ -2138,10 +2139,11 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const buckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
     expect(buckets.length).toBeGreaterThan(0);
     expect(buckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
-    // Released from a booked hour on the price facts, not from the unbooked-hour path.
+    // Deferred from a booked hour on the price facts, not from the unbooked-hour path. A stepped
+    // charger keeps charging at its lowest rung instead of being released.
     expect(diagnostic?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh ?? 0).toBeGreaterThan(0);
     expect(diagnostic?.horizonPlan?.currentHourFacts).toMatchObject({ aheadOfHourMilestone: true, cheaperHourAhead: true });
-    expect(diagnostic?.horizonPlan?.currentHourClaim).toBe('released');
+    expect(diagnostic?.horizonPlan).toMatchObject({ currentHourClaim: 'claimed', maximumStepId: 'low' });
   });
 
   it('runs the allocator mid-hour when the commitment has no current-or-future hour (all elapsed)', () => {

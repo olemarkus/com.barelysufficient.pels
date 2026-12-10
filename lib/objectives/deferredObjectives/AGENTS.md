@@ -19,6 +19,11 @@ their ends and keep their `keepCharging` intent independently of price facts.
 Capacity protection, completion and short-task free-capacity claims retain
 precedence. See the continuity section of the design record.
 
+An EV charger with an executable ladder is never released by price deferral.
+While a cheaper booked period lies ahead, `cheaperAheadStepCeiling.ts` caps the
+current booked period at its booked rung, or the lowest rung once the car is
+ahead, so energy waits for the cheaper periods without a charging break.
+
 A `released` interval stands the task's device down even when Power-limit control is on. With standing command authority, `admission.ts` holds that device off; a temperature-only device with no off command keeps its configured setback. With borrowed authority, it keeps its configured release posture. Both are deferred holds, not capacity pressure, and must not clamp unrelated stepped devices. `claimed` intervals continue through normal planning. Do not infer the release rule from task status text or stored start policy; use the resolved active claim and authority.
 
 A device on a solar-surplus posture (`surplusOnly`, `surplusTracking`) is the exception in a `released` interval (owner ruling 2026-11-17, `followsSurplusWhileWaiting` in `admission.ts`): the task neither holds nor pauses it and it leaves the surplus precedence set, so its posture holds it off and runs it on measured export, never on grid import. What it draws counts toward the task like any other draw. A `claimed` interval is the task's as before, grid import included (owner ruling 2026-09-25).
