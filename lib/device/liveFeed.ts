@@ -565,9 +565,8 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
         ? (this.health.lastSuccessfulSubscriptionMs !== null
           && now - this.health.lastSuccessfulSubscriptionMs > QUIET_FEED_THRESHOLD_MS)
         : now - lastEvent > QUIET_FEED_THRESHOLD_MS;
-      const alreadyEmitted = this.quietEmittedAt !== null
-        && (now - this.quietEmittedAt < QUIET_FEED_THRESHOLD_MS * 2);
-      if (isQuiet && !alreadyEmitted) {
+      // Once per quiet spell: the next live frame clears it.
+      if (isQuiet && this.quietEmittedAt === null) {
         this.quietEmittedAt = now;
         this.logger.structuredLog.info({
           component: 'devices', source: 'web_api_subscription',

@@ -11,14 +11,18 @@ const callRateLogger = getLogger('perf/call-rates');
  */
 const WATCHED_PREFIXES = ['homey_api.', 'device_refresh.', 'device_refresh_read.'] as const;
 
-/** A counter that ran more often than this, per minute over a window, is logged. */
-const FREQUENT_PER_MINUTE = 1;
+/**
+ * A counter that ran more often than this, per minute over a window, is logged.
+ * Above what a healthy home runs: the live energy poll alone runs about six
+ * times a minute and device reads about eight.
+ */
+const FREQUENT_PER_MINUTE = 12;
 const MAX_LOGGED = 20;
 
 type FrequentCall = { key: string; count: number; perMinute: number };
 
 /**
- * Logs, once per window, every watched counter that ran more than once a minute
+ * Logs, once per window, every watched counter that ran more often than a healthy home runs it
  * during it. Info level, so the line reaches diagnostics reports without debug
  * logging: a home with CPU pressure then names the call or caller behind it.
  */

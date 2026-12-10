@@ -5,11 +5,13 @@ import {
 } from '../../lib/diagnostics/logTailStore';
 import { createHomeyDestination } from '../../lib/logging/homeyDestination';
 import { createRootLogger } from '../../lib/logging/logger';
+import type { SupportReportLogSelection } from '../../packages/contracts/src/supportReport';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 
 const HOUR_MS = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 25, 10, 30);
 const BUDGET = 256 * 1024;
+const KEEP_ALL: SupportReportLogSelection = { omittedEvents: [], hourlyEvents: [], omitsOwnEchoes: false };
 
 describe('the log PELS keeps for problem reports', () => {
   const databases: UserdataDatabase[] = [];
@@ -41,7 +43,7 @@ describe('the log PELS keeps for problem reports', () => {
     logger.info({ event: 'plan_rebuild_completed', homeId: 'main' });
     logger.warn({ event: 'meter_stale' });
     logger.error({ event: 'device_write_failed', deviceId: 'heater' });
-    expect(store.read(NOW - HOUR_MS, NOW, BUDGET, [])).toEqual({
+    expect(store.read(NOW - HOUR_MS, NOW, BUDGET, KEEP_ALL)).toEqual({
       lines: [
         { atMs: NOW, level: 'info', entry: { event: 'plan_rebuild_completed', homeId: 'main' } },
         { atMs: NOW, level: 'warn', entry: { event: 'meter_stale' } },
@@ -58,7 +60,7 @@ describe('the log PELS keeps for problem reports', () => {
     loggerWith(recorder).info({ event: 'app_initialized' });
     const store = createLogTailStore(open());
     recorder.attach(store);
-    expect(store.read(NOW - HOUR_MS, NOW, BUDGET, []).lines.map((line) => line.entry.event)).toEqual(['app_initialized']);
+    expect(store.read(NOW - HOUR_MS, NOW, BUDGET, KEEP_ALL).lines.map((line) => line.entry.event)).toEqual(['app_initialized']);
   });
 
   it('cuts a flood per event and device per hour, counts what it cut, and leaves other devices alone', () => {
@@ -70,7 +72,7 @@ describe('the log PELS keeps for problem reports', () => {
     logger.info({ event: 'binary_command_applied', deviceId: 'charger' });
     vi.setSystemTime(NOW + HOUR_MS);
     logger.info({ event: 'binary_command_applied', deviceId: 'heater' });
-    const read = store.read(NOW - HOUR_MS, NOW + HOUR_MS, BUDGET, []);
+    const read = store.read(NOW - HOUR_MS, NOW + HOUR_MS, BUDGET, KEEP_ALL);
     const devices = read.lines.map((line) => line.entry.deviceId);
     expect(devices.filter((device) => device === 'heater')).toHaveLength(LOG_TAIL_MAX_LINES_PER_EVENT_HOUR + 1);
     expect(devices).toContain('charger');
@@ -89,7 +91,7 @@ describe('the log PELS keeps for problem reports', () => {
     restartedLogger.error({ event: 'crash_loop' });
     restarted.attach(createLogTailStore(db));
     restartedLogger.error({ event: 'crash_loop' });
-    const read = store.read(NOW - HOUR_MS, NOW, BUDGET, []);
+    const read = store.read(NOW - HOUR_MS, NOW, BUDGET, KEEP_ALL);
     expect(read.lines).toHaveLength(LOG_TAIL_MAX_LINES_PER_EVENT_HOUR);
     expect(read.overflow).toEqual([{ hourStartMs: NOW - (NOW % HOUR_MS), key: 'crash_loop', dropped: 3 }]);
   });
@@ -102,18 +104,18 @@ describe('the log PELS keeps for problem reports', () => {
     vi.useFakeTimers({ now: start });
     const { store, logger } = attached();
     for (let index = 0; index < 24; index += 1) logger.info({ event, ...ordinary });
-    expect(store.read(start, start, BUDGET, []).lines).toHaveLength(16);
+    expect(store.read(start, start, BUDGET, KEEP_ALL).lines).toHaveLength(16);
 
     vi.setSystemTime(start + HOUR_MS / 4);
     logger.info({ event, ...ordinary });
-    expect(store.read(start, Date.now(), BUDGET, []).lines).toHaveLength(17);
+    expect(store.read(start, Date.now(), BUDGET, KEEP_ALL).lines).toHaveLength(17);
 
     vi.setSystemTime(start + HOUR_MS - 1_000);
     logger.info({ event, ...ordinary });
     logger.info({ event, ...ordinary });
     logger.info({ event, ...ordinary });
     logger.info({ event, ...protectedEvidence });
-    const { lines } = store.read(start, Date.now(), BUDGET, []);
+    const { lines } = store.read(start, Date.now(), BUDGET, KEEP_ALL);
     expect(lines).toHaveLength(LOG_TAIL_MAX_LINES_PER_EVENT_HOUR);
     expect(lines.at(-1)).toMatchObject({ atMs: Date.now(), entry: { event, ...protectedEvidence } });
   });
@@ -124,10 +126,10 @@ describe('the log PELS keeps for problem reports', () => {
     const { store, logger } = attached();
     const event = 'hard_cap_shortfall_sustained_alert_triggered';
     for (let index = 0; index < 24; index += 1) logger.info({ event });
-    expect(store.read(start, Date.now(), BUDGET, []).lines).toHaveLength(18);
+    expect(store.read(start, Date.now(), BUDGET, KEEP_ALL).lines).toHaveLength(18);
     vi.setSystemTime(start + 3 * HOUR_MS / 4);
     for (let index = 0; index < 3; index += 1) logger.info({ event });
-    expect(store.read(start, Date.now(), BUDGET, []).lines).toHaveLength(LOG_TAIL_MAX_LINES_PER_EVENT_HOUR);
+    expect(store.read(start, Date.now(), BUDGET, KEEP_ALL).lines).toHaveLength(LOG_TAIL_MAX_LINES_PER_EVENT_HOUR);
   });
 
   it('replays startup lines from both sides of an hour boundary against their original hour', () => {
@@ -142,7 +144,7 @@ describe('the log PELS keeps for problem reports', () => {
     restartedLogger.info({ event: 'status' });
     const store = createLogTailStore(db);
     restarted.attach(store);
-    const read = store.read(boundary - HOUR_MS, boundary, BUDGET, []);
+    const read = store.read(boundary - HOUR_MS, boundary, BUDGET, KEEP_ALL);
     expect(read.lines).toHaveLength(LOG_TAIL_MAX_LINES_PER_EVENT_HOUR + 1);
     expect(read.lines.at(-1)?.atMs).toBe(boundary);
     expect(read.overflow).toEqual([{ hourStartMs: boundary - HOUR_MS, key: 'status', dropped: 1 }]);
@@ -157,7 +159,7 @@ describe('the log PELS keeps for problem reports', () => {
       logger.info({ event: 'status' });
     });
     logger.info({ event: 'after' });
-    expect(createLogTailStore(db).read(NOW - HOUR_MS, NOW, BUDGET, []).overflow)
+    expect(createLogTailStore(db).read(NOW - HOUR_MS, NOW, BUDGET, KEEP_ALL).overflow)
       .toEqual([{ hourStartMs: NOW - (NOW % HOUR_MS), key: 'status', dropped: 2 }]);
   });
 
@@ -166,7 +168,7 @@ describe('the log PELS keeps for problem reports', () => {
     const { store, logger } = attached();
     for (let index = 0; index < 10; index += 1) logger.info({ event: `line-${index}`, filler: 'x'.repeat(100) });
     const lineBytes = JSON.stringify({ event: 'line-0', filler: 'x'.repeat(100) }).length;
-    const read = store.read(NOW - HOUR_MS, NOW, lineBytes * 3 + 5, []);
+    const read = store.read(NOW - HOUR_MS, NOW, lineBytes * 3 + 5, KEEP_ALL);
     expect(read.lines.map((line) => line.entry.event)).toEqual(['line-7', 'line-8', 'line-9']);
     expect(read.leftOut).toBe(7);
   });
@@ -179,10 +181,40 @@ describe('the log PELS keeps for problem reports', () => {
       logger.info({ event: 'binary_command_applied', deviceId: 'heater', filler: 'x'.repeat(100) });
     }
     const lineBytes = JSON.stringify({ event: 'line-0', filler: 'x'.repeat(100) }).length;
-    const read = store.read(NOW - HOUR_MS, NOW, lineBytes * 3 + 5, ['binary_command_applied']);
+    const read = store.read(NOW - HOUR_MS, NOW, lineBytes * 3 + 5, { ...KEEP_ALL, omittedEvents: ['binary_command_applied'] });
     expect(read.lines.map((line) => line.entry.event)).toEqual(['line-1', 'line-2', 'line-3']);
     // Only the kept event's oldest line counts as left out for size.
     expect(read.leftOut).toBe(1);
+  });
+
+  it('keeps a periodic reading once per key and hour, and leaves out changes PELS\'s own writes caused', () => {
+    vi.useFakeTimers({ now: NOW });
+    const { store, logger } = attached();
+    const hourStart = Math.floor(NOW / HOUR_MS) * HOUR_MS;
+    vi.setSystemTime(hourStart - 10 * 60 * 1000);
+    logger.info({ event: 'app_memory_footprint', rssMb: 120 });
+    vi.setSystemTime(hourStart + 60 * 1000);
+    logger.info({ event: 'app_memory_footprint', rssMb: 121 });
+    logger.info({ event: 'device_capabilities_withheld', deviceId: 'heater' });
+    logger.info({ event: 'device_capabilities_withheld', deviceId: 'tank' });
+    logger.info({ event: 'realtime_capability_drift', deviceId: 'heater', pelsEcho: true });
+    logger.info({ event: 'realtime_capability_drift', deviceId: 'tank', pelsEcho: false });
+    vi.setSystemTime(hourStart + 20 * 60 * 1000);
+    logger.info({ event: 'app_memory_footprint', rssMb: 122 });
+    logger.info({ event: 'device_capabilities_withheld', deviceId: 'heater' });
+    const selection: SupportReportLogSelection = {
+      omittedEvents: [], hourlyEvents: ['app_memory_footprint', 'device_capabilities_withheld'], omitsOwnEchoes: true,
+    };
+    const read = store.read(NOW - 2 * HOUR_MS, NOW, BUDGET, selection);
+    expect(read.lines.map(({ entry }) => [entry.event, entry.rssMb ?? entry.deviceId])).toEqual([
+      ['app_memory_footprint', 120],
+      ['app_memory_footprint', 121],
+      ['device_capabilities_withheld', 'heater'],
+      ['device_capabilities_withheld', 'tank'],
+      ['realtime_capability_drift', 'tank'],
+    ]);
+    expect(read.leftOut).toBe(0);
+    expect(store.read(NOW - 2 * HOUR_MS, NOW, BUDGET, KEEP_ALL).lines).toHaveLength(8);
   });
 
   it('keeps a line logged inside another store\'s transaction for the next write', () => {
@@ -190,7 +222,7 @@ describe('the log PELS keeps for problem reports', () => {
     const { db, store, logger } = attached();
     db.transaction(() => { logger.error({ event: 'userdata_row_quarantined' }); });
     logger.info({ event: 'after' });
-    expect(store.read(NOW - HOUR_MS, NOW, BUDGET, []).lines.map((line) => line.entry.event))
+    expect(store.read(NOW - HOUR_MS, NOW, BUDGET, KEEP_ALL).lines.map((line) => line.entry.event))
       .toEqual(['userdata_row_quarantined', 'after']);
   });
 
@@ -204,7 +236,7 @@ describe('the log PELS keeps for problem reports', () => {
     }
     expect(rows()).toBeGreaterThan(LOG_TAIL_MAX_ROWS);
     expect(rows()).toBeLessThanOrEqual(LOG_TAIL_MAX_ROWS + 100);
-    const newest = store.read(0, NOW, BUDGET, []).lines.at(-1)?.entry;
+    const newest = store.read(0, NOW, BUDGET, KEEP_ALL).lines.at(-1)?.entry;
     expect(newest).toEqual({ event: 'line', index: LOG_TAIL_MAX_ROWS + 249 });
   });
 
@@ -215,7 +247,7 @@ describe('the log PELS keeps for problem reports', () => {
     store.append({ atMs: Date.now(), level: 30, key: 'old', line: '{"event":"old"}' });
     vi.setSystemTime(NOW);
     store.append({ atMs: NOW, level: 30, key: 'new', line: '{"event":"new"}' });
-    expect(store.read(0, NOW, BUDGET, []).lines.map((line) => line.entry.event)).toEqual(['new']);
+    expect(store.read(0, NOW, BUDGET, KEEP_ALL).lines.map((line) => line.entry.event)).toEqual(['new']);
     db.close();
     databases.splice(databases.indexOf(db), 1);
     expect(() => store.append({ atMs: NOW, level: 30, key: 'late', line: '{}' })).not.toThrow();

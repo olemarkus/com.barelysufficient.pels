@@ -221,7 +221,7 @@ const DIAGNOSTICS_REPORTS: SetupRecommendation = {
   version: VERSION,
   category: 'optional',
   title: 'Send a daily report',
-  body: 'Once a day, PELS sends the developer a diagnostics report, so problems with your devices are '
+  body: 'Every day or two, PELS sends the developer a diagnostics report, so problems with your devices are '
     + 'found and fixed sooner. If something looks wrong, use Report a problem in Settings.',
   actionLabel: 'Send daily reports',
   target: { kind: 'daily-report' },

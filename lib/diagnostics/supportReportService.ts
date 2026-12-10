@@ -27,6 +27,9 @@ const MAX_REPORTS = 4;
 export const SUPPORT_REPORT_MAX_BYTES = 512 * 1024;
 const logger = getLogger('diagnostics/support-report');
 
+/** The history a daily report covers. */
+export type DailyReportWindow = Extract<SupportReportRequest['historyWindow'], 'day' | 'two_days'>;
+
 const DAILY_REPORT_PROBLEM = 'Daily diagnostics report, sent because the owner turned it on.';
 
 const reportHeader = ({ trigger, request }: SupportReportDocument): string => [
@@ -173,19 +176,21 @@ export class SupportReportService {
   }
 
   /**
-   * The daily report: the whole app over the last day, prepared and sent in
-   * one step. Only the owner's switch calls this (`dailyReportSchedule.ts`);
-   * `stillWanted` asks it again once the report is prepared, so turning the
-   * switch off meanwhile sends nothing. An install that cannot send captures
-   * nothing.
+   * The daily report: the whole app over the last day or two (`historyWindow`,
+   * the time since the last one), prepared and sent in one step. Only the
+   * owner's switch calls this (`dailyReportSchedule.ts`); `stillWanted` asks it
+   * again once the report is prepared, so turning the switch off meanwhile
+   * sends nothing. An install that cannot send captures nothing.
    */
-  async sendDaily(stillWanted: () => boolean): Promise<SupportReportResponse> {
+  async sendDaily(
+    historyWindow: DailyReportWindow, stillWanted: () => boolean,
+  ): Promise<SupportReportResponse> {
     return this.sendUnattended({
       subject: { kind: 'app', homeId: MAIN_HOME_ID },
       problem: DAILY_REPORT_PROBLEM,
       expected: '',
       occurredAtMs: Date.now(),
-      historyWindow: 'day',
+      historyWindow,
     }, 'daily', stillWanted);
   }
 

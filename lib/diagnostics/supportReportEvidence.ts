@@ -18,7 +18,7 @@ import type { PriceSetupRead } from '../../packages/contracts/src/settingsUi/pri
 import type { SchedulesSnapshot } from '../../packages/contracts/src/schedules';
 import type {
   SupportReportDeviceEvent, SupportReportDeviceEvents, SupportReportEvidence, SupportReportLog,
-  SupportReportRequest, SupportReportSection, SupportReportSubject, SupportReportTrigger,
+  SupportReportLogSelection, SupportReportRequest, SupportReportSection, SupportReportSubject, SupportReportTrigger,
 } from '../../packages/contracts/src/supportReport';
 import type { CarLinkDiagnostics } from '../ports/carLinkDiagnostics';
 import type { EvChargingCurrentDiagnostics } from '../ports/evChargingCurrentDiagnostics';
@@ -36,7 +36,7 @@ import {
   type DeviceDiagnosticConfiguration, type DeviceDiagnosticConfigurationRead,
 } from './deviceDiagnosticConfiguration';
 import type { LogTailRead } from './logTailStore';
-import { foldSupportReportLog } from './supportReportLog';
+import { foldSupportReportLog, supportReportLogSelection } from './supportReportLog';
 import type { AppMemorySnapshot } from './appMemoryFootprint';
 import { MAIN_HOME_ID } from '../home/homeConfig';
 import type { HomeRuntimeReadPort, HomeRuntimeReading } from '../home/homeRuntimeRead';
@@ -110,8 +110,8 @@ export type SupportReportReads = {
   readObjectiveProfiles(): Readonly<Record<string, DeviceObjectiveProfile>> | undefined;
   /** Kept device events about any of `deviceIds` in the window, oldest first; every device without ids. */
   readDeviceEvents(deviceIds: readonly string[] | 'all', fromMs: number, toMs: number): SupportReportDeviceEvent[];
-  /** PELS's kept log lines in the window, without lines of `omittedEvents` (`logTailStore.ts`). */
-  readLogTail(fromMs: number, toMs: number, maxBytes: number, omittedEvents: readonly string[]): LogTailRead;
+  /** PELS's kept log lines in the window that `selection` keeps (`logTailStore.ts`). */
+  readLogTail(fromMs: number, toMs: number, maxBytes: number, selection: SupportReportLogSelection): LogTailRead;
   /** Retained passive completed-day evidence; no sampling or refresh. */
   readHeatingShadowDaily(capturedAtMs: number): SupportReportSection | undefined;
   /** The app's memory now: Homey's fresh reading (or the last one, with its age) and V8's. */
@@ -469,38 +469,17 @@ const readDeviceEvents = (
  */
 export const SUPPORT_REPORT_LOG_BUDGET_BYTES = 2 * 1024 * 1024;
 
-/**
- * What a day's report about the whole app leaves out of its log: each command
- * PELS sent, its acknowledgement, and the level a stepped device reported,
- * which its activity rows already record as the states they led to. On a busy
- * home these lines alone would push the morning out of a daily report. A change
- * nobody commanded (`realtime_capability_drift`) stays. A report about one
- * device, or about the hour before an incident, keeps them all: its activity
- * covers less.
- */
-export const DAY_REPORT_OMITTED_LOG_EVENTS: readonly string[] = [
-  'binary_command_applied',
-  'binary_command_succeeded',
-  'target_command_applied',
-  'target_waiting_for_confirmation',
-  'stepped_load_report_received',
-];
-
-const omittedLogEvents = (request: SupportReportRequest): readonly string[] => (
-  request.historyWindow === 'day' && request.subject.kind === 'app' ? DAY_REPORT_OMITTED_LOG_EVENTS : []
-);
-
 /** The kept log, within the log budget. */
 const readLog = (
   host: SupportReportReads, request: SupportReportRequest, capturedAtMs: number,
 ): SupportReportLog => {
   const { fromMs, toMs } = supportReportWindow(request, capturedAtMs);
-  const omittedEvents = omittedLogEvents(request);
-  const read = readOptional(() => host.readLogTail(fromMs, toMs, SUPPORT_REPORT_LOG_BUDGET_BYTES, omittedEvents));
+  const selection = supportReportLogSelection(request);
+  const read = readOptional(() => host.readLogTail(fromMs, toMs, SUPPORT_REPORT_LOG_BUDGET_BYTES, selection));
   return read ? {
     state: 'available', lines: foldSupportReportLog(read.lines), overflow: read.overflow,
     fromMs, toMs, leftOutForSize: read.leftOut,
-    omittedEvents,
+    ...selection,
   } : { state: 'unavailable', reason: 'The kept log could not be read.' };
 };
 

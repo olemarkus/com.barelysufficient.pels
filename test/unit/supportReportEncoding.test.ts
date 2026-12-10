@@ -18,7 +18,7 @@ const logs: SupportReportLog[] = [
         atMs: 20 + i, level: 'warn' as const, entry: { index: i, note: 'Lone surrogate \ud800' },
       })),
     ],
-    omittedEvents: [],
+    omittedEvents: [], hourlyEvents: [], omitsOwnEchoes: false,
     overflow: [{ hourStartMs: 0, key: 'temperature', dropped: 2 }],
   },
   { state: 'unavailable', reason: 'No retained log.' },

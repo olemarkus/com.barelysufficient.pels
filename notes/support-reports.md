@@ -82,7 +82,7 @@ The message is PELS-authored. Homey also attaches the app's log, but only its la
 a busy install. Evidence for anything older has to be in the message.
 
 So PELS keeps its own log (`lib/diagnostics/logTailStore.ts`): every info, warning and
-error line, never debug, in the userdata database for up to 48 hours and 6,000 lines,
+error line, never debug, in the userdata database for up to 48 hours and 10,000 lines,
 trimmed every 100 writes rather than with each line.
 The info level writes a few hundred kilobytes a day; the opt-in debug topics can write
 megabytes an hour. A flood is cut at 20 lines of one event for one device per hour,
@@ -97,16 +97,21 @@ replaying buffered startup lines at their original times. Lines and checkpoints
 wait for the active transaction to finish before they are written.
 A report carries the kept lines of its window, read newest first up to 2 MiB
 so the app never builds more in memory than that, and says how many older ones it
-left out. It folds identical call-rate, Flow-conflict, and device-health summaries
-within the same scope and UTC hour into first and last timestamps and a count of
-retained occurrences. If the report has to trim a summary, its first timestamp
-determines the trim order and its entire count contributes to the size omission
-total. A busy home's day is about 1 MiB. A day's report about the whole app also leaves out each
-command PELS sent, its acknowledgement and a stepped device's reported level
+left out. It folds an unchanged call-rate, Flow-conflict or device-health summary
+into the line that first reported it, with the last timestamp and a count of retained
+occurrences; a changed summary starts a new line. If the report has to trim a summary,
+its first timestamp determines the trim order and its entire count contributes to the
+size omission total. A busy home's day is about 1 MiB. A daily report about the whole
+app (`supportReportLogSelection` in `lib/diagnostics/supportReportLog.ts`) also leaves
+out each command PELS sent, its acknowledgement and a stepped device's reported level
 (`DAY_REPORT_OMITTED_LOG_EVENTS`): its activity already records the states they led
 to, and on a busy home those lines alone pushed the morning out of the daily report
-(2026-10-26). It names the events it left out; a change nobody commanded stays. A
-report about one device, or the hour before an incident, keeps them all.
+(2026-10-26). It leaves out a capability change Homey reported for PELS's own write
+(`pelsEcho`, `omitsOwnEchoes`); a change nobody commanded stays. Periodic readings
+(`DAY_REPORT_HOURLY_LOG_EVENTS`: the app's memory footprint, the periodic status, and a
+device reading withheld and recovered) keep the first line of each key in each UTC
+hour, enough to follow a trend. It names what it left out and thinned. A report about
+one device, or the hour before an incident, keeps every line.
 Every report lists the devices on the Homey (`Current Homey devices`, at most 500): id,
 name, class, the providing app (`ownerUri`), driver, availability, and whether PELS
 manages it, read from Homey at capture. A log names a device by id only, and why a write
@@ -189,24 +194,36 @@ sizes, and outcomes, never report content.
 ## The daily report
 
 A report about the whole app, the activity of every device and every kept device
-event and log line from the last 24 hours through capture, with the problem text
+event and log line since the last report through capture, with the problem text
 saying it was sent because the owner turned it on (`SupportReportService.sendDaily`).
 `lib/diagnostics/dailyReportSchedule.ts` checks every hour, first 15 minutes after
-start so a report never captures a half-started app. When the next one is due lives
-in the userdata database and is written before sending, as if the report goes out,
-so a restart mid-send or a failed write afterwards never sends it twice; a write that
-fails before sending sends nothing. A due time more than a day ahead was written while
-the clock ran ahead, so it counts as due; a day also covers the 23.5 hours earlier
-versions wrote, so an update right after a report does not send another. The next is due 18.5 hours later: 19
-hours, less half the hourly check, so it goes out on the check 19 hours on, and an
-uncertain one is never sent again. 19 shares no factor with 24, so each report goes out
-5 hours earlier in the day than the one before and 24 reports cover every hour: the
-report's current state and its newest log lines, which a size limit keeps over the
-oldest, are seen at every time of day, not always at the hour the app happened to
-start. One Homey refused or that could not be prepared tries again 3 hours later. An
-install that cannot send at all (anything but an App Store install) captures nothing
-and checks again after the full interval. The switch is
-read again once the report is prepared, so turning it off meanwhile sends nothing.
+start so a report never captures a half-started app.
+
+Most homes send one every 43 hours, covering the last 48 hours (`two_days`). A home
+with a home battery, or whose batteries are not read yet, sends one every 19 hours,
+covering 24 hours (`day`). So does every home for its first reports at a new app
+version: the first report after an update is due no later than 19 hours after the last
+one, and it and the next one are each followed by the 19-hour interval. A report that
+follows more than 24 hours without one covers two days. Each interval is set half an
+hour short, so the report goes out on the hourly check 19 or 43 hours on, and an
+uncertain one is never sent again. Neither shares a factor with 24, and both move the
+report 5 hours earlier in the day, so 24 reports cover every hour: the report's current
+state and its newest log lines, which a size limit keeps over the oldest, are seen at
+every time of day, not always at the hour the app happened to start. The kept log
+holds 48 hours and at most 10,000 lines (`logTailStore.ts`), so a two-day report of a
+busy home can start a few hours late; one read stays within the 2 MiB log budget.
+
+When the next one is due, and the last report sent (its time, app version and how many
+went out at that version), live in the userdata database and are written before
+sending, as if the report goes out, so a restart mid-send or a failed write afterwards
+never sends it twice; a write that fails before sending sends nothing. A report that
+did not go out restores the last one sent. A due time more than two days ahead was
+written while the clock ran ahead, so it counts as due; two days also cover the 23.5
+hours earlier versions wrote, so an update right after a report does not send another.
+One Homey refused or that could not be prepared tries again 3 hours later. An install
+that cannot send at all (anything but an App Store install) captures nothing and checks
+again after the full interval. The switch is read again once the report is prepared,
+so turning it off meanwhile sends nothing.
 
 ## Reports on specific events
 

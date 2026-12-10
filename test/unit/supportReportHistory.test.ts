@@ -90,6 +90,13 @@ describe('support report incident activity selection', () => {
     expect(result.entries.map(fixtureIds(entries))).toEqual(['after', 'incident', 'first-0230', 'start', 'prior']);
   });
 
+  it('reaches two days back for a daily report that follows two days without one', () => {
+    const result = selectSupportReportActivity(reportHistoryFixture([]), {
+      ...request, occurredAtMs: now, historyWindow: 'two_days',
+    }, now);
+    expect(result).toMatchObject({ state: 'available', fromMs: now - 48 * hour, toMs: now });
+  });
+
   it('retains persistence metadata and projects only disclosed history fields', () => {
     const row = { ...reportActivityFixture(), accessToken: 'history-secret', rawDevice: { password: 'secret' } };
     const history = { ...reportHistoryFixture([row]), persistence: 'pending' as const };

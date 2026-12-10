@@ -1,7 +1,9 @@
 import type { AppContext } from '../../lib/app/appContext';
+import { readHomeBatteryDevices } from '../../lib/device/deviceRoleReads';
 import {
   createDailyReportStateStore, DAILY_REPORT_CHECK_INTERVAL_MS, DAILY_REPORT_FIRST_CHECK_DELAY_MS, DailyReportSchedule,
 } from '../../lib/diagnostics/dailyReportSchedule';
+import type { SupportReportHomey } from '../../lib/diagnostics/supportReportEvidence';
 import { createDeviceEventStore } from '../../lib/diagnostics/deviceEventStore';
 import {
   createEventReportStateStore, EVENT_REPORT_CHECK_INTERVAL_MS, EVENT_REPORT_FIRST_CHECK_DELAY_MS, EventReportSchedule,
@@ -40,12 +42,17 @@ export const attachLogTail = (logTail: LogTailRecorder, ctx: Pick<AppContext, 'g
 
 /** Checks hourly whether the daily report the owner turned on is due (`dailyReportSchedule.ts`). */
 export const startDailyReport = (
-  ctx: Pick<AppContext, 'homey' | 'getUserdataDatabase'>,
+  ctx: Pick<AppContext, 'homey' | 'getUserdataDatabase' | 'deviceManager'>,
   reports: Pick<SupportReportService, 'sendDaily'>,
   timers: TimerRegistry,
 ): void => {
+  const homey: Pick<SupportReportHomey, 'manifest'> = ctx.homey;
   const schedule = new DailyReportSchedule(
-    ctx.homey.settings, createDailyReportStateStore(ctx.getUserdataDatabase()), reports,
+    ctx.homey.settings, createDailyReportStateStore(ctx.getUserdataDatabase()), reports, {
+      appVersion: homey.manifest.version,
+      // The device layer may be built after this: read it at each check.
+      readHomeBatteryDevices: () => readHomeBatteryDevices(ctx.deviceManager),
+    },
   );
   const check = (): void => { void schedule.check(Date.now()); };
   timers.registerTimeout('dailyReportFirstCheck', setTimeout(check, DAILY_REPORT_FIRST_CHECK_DELAY_MS));
