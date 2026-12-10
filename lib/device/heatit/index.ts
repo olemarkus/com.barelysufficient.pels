@@ -33,3 +33,5 @@ export const heatitSettingsAdapter: Pick<DeviceAdapter, 'matches' | 'reportSetti
     });
   },
 };
+
+export { heatitTfThermostatAdapter } from './tfThermostat';

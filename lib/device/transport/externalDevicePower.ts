@@ -11,7 +11,7 @@ import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import { resolveZoneId } from './managerHelpers';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
-import { availableBinarySwitches, hasAcceptedBinarySwitch, supportsBinarySwitchSetup } from './binarySwitchBinding';
+import { availableBinarySwitches, hasAcceptedBinarySwitch, hasOrdinaryLoadSwitch } from './binarySwitchBinding';
 
 type PowerSourceRead = { kind: 'device' }
   | {
@@ -234,7 +234,7 @@ export class ExternalDevicePower {
   }
 
   private canSetUpLastResort(device: HomeyDeviceLike): boolean {
-    return supportsBinarySwitchSetup(device)
+    return hasOrdinaryLoadSwitch(device)
       && !this.inventory.binarySwitches.settings?.getDeviceControlProfile(device.id)
       && (availableBinarySwitches(device).length > 0 || hasAcceptedBinarySwitch(device, 'onoff'))
       && !hasUsableDevicePower(

@@ -49,7 +49,7 @@ import { hyundaiKiaCarAdapter } from './hyundaiKia';
 import { skodaCarAdapter } from './skoda';
 import { audiCarAdapter } from './audi';
 import { volvoCarAdapter } from './volvo';
-import { heatitSettingsAdapter } from './heatit';
+import { heatitSettingsAdapter, heatitTfThermostatAdapter } from './heatit';
 import { plainDeviceAdapter } from './standardDeviceAdapter';
 import type {
   DeviceAdapter, AdapterObservation, AdapterControlTarget, CapabilityWrite, ChargingInstallationMembership,
@@ -67,7 +67,7 @@ const adapters: readonly DeviceAdapter[] = [
   wallboxAdapter, warpAdapter, victronEvChargerAdapter, zaptecAdapter, futurehomeAdapter, aminaAdapter, goeAdapter,
   kebaAdapter,
   smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, philipsAirHeaterAdapter,
-  sensiboAdapter,
+  sensiboAdapter, heatitTfThermostatAdapter,
   nibeMyUplinkAdapter,
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
