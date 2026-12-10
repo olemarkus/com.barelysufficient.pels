@@ -1000,5 +1000,8 @@
   },
   "3.57.4": {
     "en": "Smart tasks for EV chargers that adjust their charging current now keep the charger at its booked current while cheaper booked hours lie ahead, so the charge lands in the cheapest hours instead of the first ones. The charger keeps charging rather than stopping and starting.\n\nThe daily diagnostics report is now sent every day or two and covers the time since the last one."
+  },
+  "3.57.5": {
+    "en": "Smart tasks for EV chargers that adjust their charging current can now charge faster early in a booked period while cheaper booked hours lie ahead. Once the car has its share for that period, the charger drops to its lowest current and keeps charging, so each period averages what the plan booked and the rest lands in the cheapest hours."
   }
 }
