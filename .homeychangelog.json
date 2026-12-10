@@ -997,5 +997,8 @@
   },
   "3.57.3": {
     "en": "Heatit TF thermostats on the Thermofloor app can now be turned off and on through their mode, so PELS can limit them as a last resort with a Maximum power. A relay that uses a temperature sensor as its thermostat now accepts setpoints up to 95 °C, so it can heat a water tank.\n\nSeveral home batteries now share solar surplus in priority order instead of each charging from the same surplus, and a new solar charge is no longer cut before the battery reports it. Marstek batteries stay in Auto through small changes in household use, and PELS reads their mode again after switching it."
+  },
+  "3.57.4": {
+    "en": "Smart tasks for EV chargers that adjust their charging current now keep the charger at its booked current while cheaper booked hours lie ahead, so the charge lands in the cheapest hours instead of the first ones. The charger keeps charging rather than stopping and starting.\n\nThe daily diagnostics report is now sent every day or two and covers the time since the last one."
   }
 }
