@@ -34,7 +34,7 @@ describe('the daily diagnostics report the owner turned on', () => {
     const sendDaily = vi.fn(async (_window: DailyReportWindow, _stillWanted: () => boolean) => (
       responses.shift() ?? sent('sent')));
     const state = createDailyReportStateStore(db);
-    const app = { appVersion: '3.58.0', batteries: NO_BATTERY };
+    const app: { appVersion: string; batteries: HomeBatteryDevicesRead } = { appVersion: '3.58.0', batteries: NO_BATTERY };
     const schedule = () => new DailyReportSchedule(settings, state, { sendDaily }, {
       appVersion: app.appVersion, readHomeBatteryDevices: () => app.batteries,
     });
