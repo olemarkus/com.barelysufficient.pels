@@ -2,6 +2,7 @@ export type Command = {
   readonly label: string;
   readonly command: string;
   readonly args: readonly string[];
+  readonly env?: NodeJS.ProcessEnv;
 };
 
 export type CommandResult = {
@@ -18,7 +19,12 @@ export function createLinePrefixer(
   label: string,
   write: (line: string) => void,
 ): LinePrefixer;
-export function runOne(command: string, args: readonly string[], label: string): Promise<CommandResult>;
+export function runOne(
+  command: string,
+  args: readonly string[],
+  label: string,
+  env?: NodeJS.ProcessEnv,
+): Promise<CommandResult>;
 export function runBounded(commands: readonly Command[], maxConcurrency?: number): Promise<void>;
 export function runParallel(commands: readonly Command[]): Promise<void>;
 export function runSequential(commands: readonly Command[]): Promise<void>;

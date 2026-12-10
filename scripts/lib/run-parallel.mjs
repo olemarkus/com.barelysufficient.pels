@@ -26,11 +26,11 @@ export const createLinePrefixer = (label, write) => {
   };
 };
 
-export const runOne = (command, args, label) => new Promise((resolve) => {
+export const runOne = (command, args, label, env = process.env) => new Promise((resolve) => {
   const start = Date.now();
   console.log(`[${label}] starting: ${command} ${args.join(' ')}`);
   const child = spawnManagedChild(command, args, {
-    env: process.env,
+    env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -72,7 +72,7 @@ export const runBounded = async (commands, maxConcurrency = 2) => {
     while (!failed && nextIndex < commands.length) {
       const entry = commands[nextIndex];
       nextIndex += 1;
-      const result = await runOne(entry.command, entry.args, entry.label);
+      const result = await runOne(entry.command, entry.args, entry.label, entry.env);
       results.push(result);
       if (result.code !== 0) {
         failed = true;
