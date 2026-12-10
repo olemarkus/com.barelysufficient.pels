@@ -225,6 +225,55 @@ describe('storage that can balance its own meter', () => {
       .toMatchObject({ kind: 'own_mode' });
   });
 
+  it('keeps Auto for household supply until a higher-ranked demand has solar to compete for', () => {
+    const supplying = native({ continuousPlan: supply });
+    const first = cycle(supplying, 2, {}, NOW, 0.5, offer(-500, 'waiting', 0));
+    expect(first.batteries[0].decision).toEqual({ kind: 'own_mode' });
+
+    const sent = { kind: 'own_mode', sentAtMs: NOW } as const;
+    const following = native({ continuousPlan: supply, signedPowerW: -500, sent });
+    const balanced = cycle(following, 2, first.levers, NOW + 1000, 0, offer(0, 'waiting', 0));
+    expect(balanced.batteries[0].decision).toEqual({ kind: 'own_mode' });
+
+    const offered = cycle(following, 2, balanced.levers, NOW + 2000, 0, offer(700, 'waiting', 400));
+    expect(offered.batteries[0].decision).toMatchObject({ kind: 'setpoint' });
+
+    const charging = native({ continuousPlan: supply, signedPowerW: 1500, sent });
+    const solar = cycle(charging, 2, balanced.levers, NOW + 2000, 0, offer(0, 'waiting', 0));
+    expect(solar.batteries[0].decision).toMatchObject({ kind: 'setpoint', setpointW: 0 });
+  });
+
+  it('keeps an eligible Auto battery through quiet load and stops for the reserve or an EV hold', () => {
+    const hold = {
+      reason: 'hold_energy', setpointW: 0, storesSurplus: true, deficitDischargeCeilingW: 2500,
+      validUntilMs: NOW + 60_000,
+    } as const;
+    const idle = native({ continuousPlan: hold });
+    expect(cycle(idle, 2, {}, NOW, 0).batteries[0].decision).toMatchObject({ kind: 'setpoint', setpointW: 0 });
+    const first = cycle(idle, 2, {}, NOW, 0.5);
+    expect(first.batteries[0].decision).toEqual({ kind: 'own_mode' });
+
+    const sent = { kind: 'own_mode', sentAtMs: NOW } as const;
+    const quiet = native({ continuousPlan: hold, sent, signedPowerW: 5 });
+    const noSolar = offer(0, 'none');
+    expect(cycle(quiet, 2, {}, NOW + 1000, 0, noSolar).batteries[0].decision)
+      .toMatchObject({ kind: 'setpoint', setpointW: 0 });
+    const balanced = cycle(quiet, 2, first.levers, NOW + 1000, 0, noSolar);
+    expect(balanced.batteries[0].decision).toEqual({ kind: 'own_mode' });
+    expect(cycle(quiet, 2, balanced.levers, NOW + 2000, 0, noSolar).batteries[0].decision)
+      .toEqual({ kind: 'own_mode' });
+
+    const limited = native({ continuousPlan: hold, sent, deliveryCeilingW: 0, ownModeDischargeCeilingW: 0 });
+    const evHold = native({
+      continuousPlan: { reason: 'hold_for_ev', setpointW: 0, storesSurplus: true, validUntilMs: hold.validUntilMs },
+      sent,
+    });
+    for (const input of [limited, evHold]) {
+      expect(cycle(input, 2, balanced.levers, NOW + 2000, 0, noSolar).batteries[0].decision)
+        .toMatchObject({ kind: 'setpoint', setpointW: 0 });
+    }
+  });
+
   it('takes a deficit-cover setpoint when the price plan keeps part of its power for later', () => {
     const input = native({ continuousPlan: {
       reason: 'hold_energy', setpointW: 0, storesSurplus: true, validUntilMs: NOW + 60_000, deficitDischargeCeilingW: 650,

@@ -8,6 +8,13 @@ import {
 } from './storageLadder';
 import { stampRaises } from './storagePowerBasis';
 
+export const isContinuingOwnMode = (
+  storage: ObservedStorageInput, previous: StorageLeverState | undefined,
+): boolean => (
+  storage.sent.kind === 'own_mode' && previous?.purpose === 'continuous'
+  && previous.ownMode === true && previous.reading.kind === 'read'
+);
+
 /** Shared state for a routine or economic hold. */
 export const startContinuousLever = (
   storage: ObservedStorageInput,

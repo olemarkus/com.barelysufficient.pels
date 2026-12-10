@@ -190,6 +190,12 @@ battery's charge. The next plan starts from the observed battery level.
 Support diagnostics record the active period's planned background demand,
 available marginal values and whether the hold may cover measured import.
 
+Marstek can stay in Auto through ordinary load changes and small power
+fluctuations while the plan permits its full native balancing range. When
+usable solar is available, a higher-ranked device waiting for or running on
+solar takes precedence. Reserve, power limits, an EV discharge hold and
+scheduled grid charging or export can still require a setpoint.
+
 With several batteries, a battery that delivers less than its plan asks
 hands its share over through the plan, not through a second live rule. Live
 control holds it to what it shows it can deliver (the verification's learned

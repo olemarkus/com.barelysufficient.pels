@@ -7,7 +7,8 @@ import type { StorageSurplusOffer } from '../planSurplusAbsorb';
 import type { StorageLeverState } from '../planState';
 import type { PlanInputDevice } from '../planTypes';
 import { absorbedExportW, baselineSolarChargeW } from './storageContinuous';
-import { hasStorageInput, ownDischargeWOf } from './storageLadder';
+import { isContinuingOwnMode } from './storageHold';
+import { deadbandWFor, hasStorageInput, ownDischargeWOf } from './storageLadder';
 import { isStorageSetpointAnswered, meterStoragePowerW } from './storagePowerBasis';
 import type { StorageBalance } from './storageReliefTypes';
 
@@ -31,14 +32,14 @@ function hasUncertainDischarge(storage: ObservedStorageInput, sampledAtMs: numbe
   return sent.kind === 'sent' && sent.setpointW < 0 && !isStorageSetpointAnswered(storage, sampledAtMs);
 }
 
-function mayChargeThisCycle(
+function mayStartCharging(
   storage: ObservedStorageInput,
   previous: StorageLeverState | undefined,
   offer: StorageSurplusOffer | undefined,
   balance: StorageBalance,
   nowMs: number,
 ): boolean {
-  if (storage.signedPowerW > 0 || hasUncertainCharge(storage, balance.sampledAtMs)) return true;
+  if (hasUncertainCharge(storage, balance.sampledAtMs)) return true;
   if (offer === undefined || storage.chargeCeilingW <= 0 || previous?.purpose === 'limit') return false;
   const plan = storage.continuousPlan;
   if (plan === undefined || plan.validUntilMs <= nowMs) {
@@ -48,11 +49,21 @@ function mayChargeThisCycle(
   return plan.setpointW > 0 || absorbedExportW(storage, plan, offer) > 0;
 }
 
+/** Treat small fluctuations during native balancing as noise for Auto retention. */
+function isQuietAuto(storage: ObservedStorageInput, previous: StorageLeverState | undefined): boolean {
+  return isContinuingOwnMode(storage, previous)
+    && Math.max(previous?.setpointW ?? 0, storage.signedPowerW) < deadbandWFor(storage);
+}
+
+type DeficitCeilings = { setpointW: number; ownModeW: number };
+const NO_DEFICIT_COVER: DeficitCeilings = { setpointW: 0, ownModeW: 0 };
+
 /** Limits on discretionary discharge beyond the planned supply periods. */
 export class StorageDeficitCover {
   readonly hadDischarge: boolean;
   private readonly hasCoverPermission: boolean;
-  private chargeMayBeOnMeter: boolean;
+  private chargeMayBeOnMeter = false;
+  private quietAutoChargeMayBeOnMeter = false;
   private readonly unaccountedDischarges = new Set<string>();
   private pendingImportIncrease = false;
   private exportRoom: PhaseRoomAxis = PHASE_ROOM_OFF;
@@ -71,26 +82,8 @@ export class StorageDeficitCover {
       hasStorageInput(device) && device.storage.reading === 'observed'
         && economicDeficitCeilingW(device.storage, nowMs) > 0
     ));
-    if (!this.hasCoverPermission) {
-      this.chargeMayBeOnMeter = false;
-      return;
-    }
-    let chargeMayBeOnMeter = previous.some(({ setpointW }) => setpointW > 0);
-    // Until a fresh observation or the unread-claim release, an outstanding
-    // target may still arrive. A locally stopped unread lever also has no answer.
-    const unobserved = new Set(Object.keys(levers));
-    for (const device of devices) {
-      if (!hasStorageInput(device)) continue;
-      const { storage } = device;
-      if (storage.reading === 'watched') chargeMayBeOnMeter ||= storage.signedPowerW > 0;
-      if (storage.reading === 'missing') unobserved.add(device.id);
-      if (storage.reading !== 'observed') continue;
-      unobserved.delete(device.id);
-      chargeMayBeOnMeter ||= mayChargeThisCycle(storage, levers[device.id], offers.get(device.id), balance, nowMs);
-      if (hasUncertainDischarge(storage, balance.sampledAtMs)) this.unaccountedDischarges.add(device.id);
-    }
-    for (const deviceId of unobserved) this.unaccountedDischarges.add(deviceId);
-    this.chargeMayBeOnMeter = chargeMayBeOnMeter;
+    if (!this.hasCoverPermission) return;
+    this.readBatteryEvidence(devices, levers, offers);
     this.exportRoom = phase.kind === 'off' ? PHASE_ROOM_OFF : { kind: 'on', roomKw: {
       L1: phaseExportRoomKw(phase, 'L1') ?? 0,
       L2: phaseExportRoomKw(phase, 'L2') ?? 0,
@@ -98,14 +91,49 @@ export class StorageDeficitCover {
     } };
   }
 
+  private readBatteryEvidence(
+    devices: readonly PlanInputDevice[],
+    levers: Readonly<Record<string, StorageLeverState>>,
+    offers: ReadonlyMap<string, StorageSurplusOffer>,
+  ): void {
+    // Until a fresh observation or the unread-claim release, an outstanding
+    // target may still arrive. A locally stopped unread lever also has no answer.
+    const unobserved = new Set(Object.keys(levers));
+    for (const device of devices) {
+      if (!hasStorageInput(device)) continue;
+      const { storage } = device;
+      if (storage.reading === 'watched') this.chargeMayBeOnMeter ||= storage.signedPowerW > 0;
+      if (storage.reading === 'missing') unobserved.add(device.id);
+      if (storage.reading !== 'observed') continue;
+      unobserved.delete(device.id);
+      this.noteCharge(storage, levers[device.id], offers.get(device.id));
+      if (hasUncertainDischarge(storage, this.balance.sampledAtMs)) this.unaccountedDischarges.add(device.id);
+    }
+    for (const deviceId of unobserved) {
+      this.chargeMayBeOnMeter ||= (levers[deviceId]?.setpointW ?? 0) > 0;
+      this.unaccountedDischarges.add(deviceId);
+    }
+  }
+
+  private noteCharge(
+    storage: ObservedStorageInput, prior: StorageLeverState | undefined, offer: StorageSurplusOffer | undefined,
+  ): void {
+    // The ranked allocator already resolved the funded charge for every battery.
+    this.chargeMayBeOnMeter ||= mayStartCharging(storage, prior, offer, this.balance, this.nowMs);
+    if (this.chargeMayBeOnMeter || Math.max(prior?.setpointW ?? 0, storage.signedPowerW) <= 0) return;
+    if (isQuietAuto(storage, prior)) this.quietAutoChargeMayBeOnMeter = true;
+    else this.chargeMayBeOnMeter = true;
+  }
+
   /** Do not cover another battery's charge or request the watts an unsettled discharge could cover. */
-  ceilingW(
+  ceilings(
     storage: ObservedStorageInput,
     previous: StorageLeverState | undefined,
     footprint: PhaseFootprint,
-  ): number {
+  ): DeficitCeilings {
     const economicCeilingW = economicDeficitCeilingW(storage, this.nowMs);
-    if (this.chargeMayBeOnMeter || economicCeilingW <= 0) return 0;
+    if (this.chargeMayBeOnMeter || economicCeilingW <= 0) return NO_DEFICIT_COVER;
+    if (this.quietAutoChargeMayBeOnMeter && !isQuietAuto(storage, previous)) return NO_DEFICIT_COVER;
     const { sampledAtMs } = this.balance;
     const observedDischargeW = storage.observedAtMs <= sampledAtMs
       ? Math.min(ownDischargeWOf(storage), Math.max(0, -meterStoragePowerW(storage, sampledAtMs))) : 0;
@@ -115,7 +143,10 @@ export class StorageDeficitCover {
     const underwayW = Math.max(0, -(previous?.setpointW ?? sentW));
     const settledCeilingW = this.unaccountedDischarges.size > 0 ? underwayW : Infinity;
     const withdrawalCeilingW = this.pendingImportIncrease ? observedDischargeW : Infinity;
-    return Math.min(storage.deliveryCeilingW, phaseCeilingW, settledCeilingW, withdrawalCeilingW, economicCeilingW);
+    const ownModeW = Math.min(
+      storage.deliveryCeilingW, phaseCeilingW, settledCeilingW, withdrawalCeilingW, economicCeilingW,
+    );
+    return { setpointW: this.quietAutoChargeMayBeOnMeter ? 0 : ownModeW, ownModeW };
   }
 
   /** Earlier targets already spend phase export room. A cut request leaves its pending discharge unresolved. */

@@ -560,28 +560,30 @@ class StorageReliefCycle {
       return keepLimitLever(storage, previous, room, this.nowTs);
     }
     if (storage.continuousPlan !== undefined && storage.continuousPlan.validUntilMs > this.nowTs) {
-      const ceilingW = this.deficitCover.ceilingW(storage, previous, footprint);
-      const lever = continuousLever(storage, previous, this.balance, offer, this.nowTs, ceilingW);
+      const ceilings = this.deficitCover.ceilings(storage, previous, footprint);
+      const lever = continuousLever(storage, previous, this.balance, offer, this.nowTs, ceilings.setpointW);
       const target = this.deficitCover.hadDischarge ? deferGridChargeIncrease(storage, lever, offer) : lever;
       return { kind: 'hold', lever: allowOwnMode
-        ? this.resolveOwnMode(storage, footprint, target, offer, ceilingW) : target };
+        ? this.resolveOwnMode(storage, footprint, target, previous, offer, ceilings.ownModeW) : target };
     }
     const chargeW = offer.baselineChargeW
       ?? baselineSolarChargeW(storage, previous, offer, this.balance.headroomW, this.balance.sampledAtMs, this.nowTs);
     const setpointW = chargeW > 0 ? chargeW : baselineCoverW(storage, previous, this.balance);
     const lever = baselineLever(storage, previous, setpointW, this.nowTs);
-    return { kind: 'hold', lever: allowOwnMode ? this.resolveOwnMode(storage, footprint, lever, offer, 0) : lever };
+    return { kind: 'hold', lever: allowOwnMode
+      ? this.resolveOwnMode(storage, footprint, lever, previous, offer, 0) : lever };
   }
 
   private resolveOwnMode(
     storage: ObservedStorageInput,
     footprint: PhaseFootprint,
     lever: StorageLeverState,
+    previous: StorageLeverState | undefined,
     offer: StorageSurplusOffer,
     deficitCeilingW: number,
   ): StorageLeverState {
     const phaseRoom = phaseRoomFor(this.phaseRoom, footprint);
-    return followOwnMeter(storage, lever, offer, this.balance, phaseRoom, deficitCeilingW);
+    return followOwnMeter(storage, lever, previous, offer, this.balance, phaseRoom, deficitCeilingW);
   }
 }
 
