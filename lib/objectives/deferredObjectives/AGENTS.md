@@ -20,9 +20,11 @@ Capacity protection, completion and short-task free-capacity claims retain
 precedence. See the continuity section of the design record.
 
 An EV charger with an executable ladder is never released by price deferral.
-While a cheaper booked period lies ahead, `cheaperAheadStepCeiling.ts` caps the
-current booked period at its booked rung, or the lowest rung once the car is
-ahead, so energy waits for the cheaper periods without a charging break.
+Before the current period's milestone it may climb as usual. Once the car is
+past the milestone while a cheaper booked period lies ahead,
+`cheaperAheadStepCeiling.ts` holds it at its lowest rung instead of stopping it,
+so the period averages its booked energy and the rest waits for the cheaper
+periods without a charging break.
 
 A `released` interval stands the task's device down even when Power-limit control is on. With standing command authority, `admission.ts` holds that device off; a temperature-only device with no off command keeps its configured setback. With borrowed authority, it keeps its configured release posture. Both are deferred holds, not capacity pressure, and must not clamp unrelated stepped devices. `claimed` intervals continue through normal planning. Do not infer the release rule from task status text or stored start policy; use the resolved active claim and authority.
 

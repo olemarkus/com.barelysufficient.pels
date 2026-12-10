@@ -3,12 +3,11 @@
  * hours ahead.
  *
  * A charging task planned at the charger's 6 A floor books dearer hours now and
- * cheap hours later. The room allows 16 A, so without a ceiling the charger
- * climbs in the first booked hour and finishes in the dear part of the plan.
- * While a cheaper booked hour lies ahead, PELS holds the charger at the booked
- * step (6 A), keeps it charging (no break) once the car is ahead, and lets it
- * climb in the cheapest hour. "Avoid charging breaks" joins the bookings into one
- * run; the same ceiling applies to it.
+ * cheap hours later. The room allows 16 A. In a dear booked hour the charger may
+ * climb until the car reaches that hour's milestone; then, while a cheaper booked
+ * hour lies ahead, PELS holds it at its lowest step (6 A) instead of stopping it,
+ * so the hour averages its booked energy. In the cheapest hour it climbs again.
+ * "Avoid charging breaks" joins the bookings into one run; the same rule applies.
  *
  * Nothing internal is mocked: the charger, the battery level, the prices and the
  * home total arrive through the Homey SDK seam; the assertions read the
@@ -164,7 +163,7 @@ describe('stepped charger keeps energy for cheaper booked hours ahead', () => {
   it.each([
     { avoidBreaks: false, booked: [11, 12, 14, 15] },
     { avoidBreaks: true, booked: [11, 12, 13, 14] },
-  ])('holds the booked step in a dear hour and climbs in the cheapest (avoid breaks: $avoidBreaks)', async ({
+  ])('averages a dear hour at its booked energy and climbs in the cheapest (avoid breaks: $avoidBreaks)', async ({
     avoidBreaks, booked,
   }) => {
     const { app, charger } = await bootCharger(avoidBreaks);
@@ -174,10 +173,12 @@ describe('stepped charger keeps energy for cheaper booked hours ahead', () => {
     await advanceMinutes(10);
 
     expect(bookedHourStarts(app)).toEqual(booked);
-    // 11:15: room allows 16 A, but 14:00 is much cheaper, so the charger stays at the booked 6 A.
-    expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
+    // 11:15: behind the 11:00 milestone, so the charger may climb above its booked 6 A.
+    const behind = await readCharger(charger);
+    expect(behind.charging).toBe(true);
+    expect(behind.amps).toBeGreaterThan(6);
 
-    // Ahead of the 11:00 milestone: the charger keeps charging at its lowest step, without a break.
+    // Past the 11:00 milestone with 14:00 much cheaper: the charger drops to its lowest step, without a break.
     await reportBattery(app, charger, 47);
     await advanceMinutes(5);
     expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
