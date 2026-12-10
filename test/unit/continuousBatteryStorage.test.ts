@@ -249,6 +249,29 @@ describe('continuous battery execution decisions', () => {
       expect(returned.levers.a.setpointW).toBe(-1000);
     });
 
+    it('keeps both Auto batteries through small readings and stops cover for a funded peer charge', () => {
+      const auto = {
+        continuousPlan: { ...cover, storesSurplus: true, deficitDischargeCeilingW: 2500 },
+        ownModeBalancesMeter: true,
+      };
+      const before = [battery(auto, 'a'), battery(auto, 'b')];
+      const initial = decideStorageRelief(before, importing, {}, offers(['a', 'b']), NOW, 0);
+      const quiet = before.map(device => ({ ...device, storage: {
+        ...device.storage, signedPowerW: 5, sent: { kind: 'own_mode', sentAtMs: NOW } as const,
+      } }));
+      const balanced = buildMeasuredPower({ drawKw: 0, headroomKw: 4 });
+      const follow = decideStorageRelief(quiet, balanced, initial.levers, offers(['a', 'b']), NOW + 1000, 0);
+      expect(follow.levers.a.ownMode).toBe(true);
+      expect(follow.levers.b.ownMode).toBe(true);
+
+      const solar = offers(['a', 'b']);
+      solar.set('b', { availableW: 600, addedBackW: 0, fundedChargeW: 500, demandAbove: 'none' });
+      const charging = decideStorageRelief(quiet, balanced, follow.levers, solar, NOW + 2000, 0);
+      expect(charging.levers.a).toMatchObject({ setpointW: 0 });
+      expect(charging.levers.a.ownMode).toBeUndefined();
+      expect(charging.levers.b).toMatchObject({ setpointW: 500 });
+    });
+
     it('waits for an earlier positive actuator delta and ignores a target already on the meter', () => {
       const covering = battery({ continuousPlan: cover }, 'a');
       const peer = battery({}, 'b');
@@ -258,10 +281,10 @@ describe('continuous battery execution decisions', () => {
         { headroomW: 1000, netImportW: 1100, sampledAtMs: NOW }, NOW, { kind: 'off' },
       );
       stage.record(peer.id, peer.storage, footprint, 500, 0);
-      expect(stage.ceilingW(covering.storage, undefined, footprint)).toBe(2000);
+      expect(stage.ceilings(covering.storage, undefined, footprint).setpointW).toBe(2000);
 
       stage.record(peer.id, peer.storage, footprint, 500, 500);
-      expect(stage.ceilingW(covering.storage, undefined, footprint)).toBe(0);
+      expect(stage.ceilings(covering.storage, undefined, footprint).setpointW).toBe(0);
     });
 
     it.each([-1, 0])('keeps solar charging in priority order with net power of %s kW', (drawKw) => {

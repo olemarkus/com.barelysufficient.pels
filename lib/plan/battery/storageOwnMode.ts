@@ -3,6 +3,7 @@ import type { LimitHeadroom } from '../planContext';
 import type { StorageLeverState } from '../planState';
 import type { StorageSurplusOffer } from '../planSurplusAbsorb';
 import { heldChargeW, offeredChargeW } from './storageContinuous';
+import { isContinuingOwnMode } from './storageHold';
 import { deadbandWFor, drawMarginWFor, hasStorageLeverInput, isStorageDrivable, ownChargeWOf } from './storageLadder';
 import { meterStoragePowerW } from './storagePowerBasis';
 import type { StorageBalance } from './storageReliefTypes';
@@ -36,7 +37,8 @@ export function hasConflictingStorageIntent(
 
 /** A bidirectional native mode needs permission for both household supply and surplus storage. */
 function permitsBothDirections(
-  storage: ObservedStorageInput, lever: StorageLeverState, deficitCeilingW: number,
+  storage: ObservedStorageInput, lever: StorageLeverState,
+  previous: StorageLeverState | undefined, deficitCeilingW: number,
 ): boolean {
   const nativeDischargeW = -storage.range.minW;
   const reserveCeilingW = storage.ownModeDischargeCeilingW ?? Infinity;
@@ -47,7 +49,8 @@ function permitsBothDirections(
   const solarCeilingW = plan.surplusChargeCeilingW ?? Infinity;
   if (!plan.storesSurplus || solarCeilingW < storage.range.maxW) return false;
   return plan.reason === 'supply_house'
-    || (lever.deficitCover === true && deficitCeilingW >= nativeDischargeW);
+    || (deficitCeilingW >= nativeDischargeW
+      && (lever.deficitCover === true || isContinuingOwnMode(storage, previous)));
 }
 
 function solarChargeFits(
@@ -61,6 +64,7 @@ function solarChargeFits(
   const nativeSolarW = Math.min(storage.range.maxW, ownChargeWOf(storage) - balance.netImportW - marginW);
   const fundedW = offer.fundedChargeW ?? offer.baselineChargeW;
   const deadbandW = deadbandWFor(storage);
+  if (offer.demandAbove !== 'none' && Math.max(nativeSolarW, solarW) >= deadbandW) return false;
   if (fundedW !== undefined && nativeSolarW >= deadbandW && nativeSolarW > fundedW + storage.range.stepW) return false;
   if (solarW < deadbandW) return true;
   const meterW = meterStoragePowerW(storage, balance.sampledAtMs);
@@ -73,13 +77,14 @@ function solarChargeFits(
 export function followOwnMeter(
   storage: ObservedStorageInput,
   lever: StorageLeverState,
+  previous: StorageLeverState | undefined,
   offer: StorageSurplusOffer,
   balance: StorageBalance,
   phaseRoom: LimitHeadroom,
   deficitCeilingW: number,
 ): StorageLeverState {
   if (!storage.ownModeBalancesMeter || lever.purpose !== 'continuous' || lever.reading.kind !== 'read') return lever;
-  if (offer.demandAbove !== 'none' || !permitsBothDirections(storage, lever, deficitCeilingW)) return lever;
+  if (!permitsBothDirections(storage, lever, previous, deficitCeilingW)) return lever;
   if (!solarChargeFits(storage, offer, balance, phaseRoom)) return lever;
   return {
     ...lever,
