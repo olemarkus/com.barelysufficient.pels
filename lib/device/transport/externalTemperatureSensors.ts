@@ -21,7 +21,7 @@ import type { TransportSnapshotStore } from './transportSnapshotStore';
 export const VIRTUAL_THERMOSTAT_BAND_C = 0.5;
 /** The target a new thermostat starts at, until the plan writes the mode target. */
 export const VIRTUAL_THERMOSTAT_DEFAULT_TARGET_C = 21;
-const TARGET_RANGE = { min: 5, max: 30, step: 0.5 } as const;
+const TARGET_RANGE = { min: 5, max: 95, step: 0.5 } as const;
 export const SENSOR_UNAVAILABLE_MESSAGE = 'Temperature sensor unavailable';
 /** How long a relay switch waits for Homey's echo, as transport's own writes do. */
 const ECHO_WAIT_MS = 10 * 60 * 1000;
