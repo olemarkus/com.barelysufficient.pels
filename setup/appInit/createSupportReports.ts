@@ -101,8 +101,8 @@ export const createSupportReportReads = (
   // Built per capture: the database opens after the report service is constructed.
   readDeviceEvents: (deviceIds, fromMs, toMs) => (
     createDeviceEventStore(app.getUserdataDatabase()).read(deviceIds, fromMs, toMs)),
-  readLogTail: (fromMs, toMs, maxBytes, omittedEvents) => (
-    createLogTailStore(app.getUserdataDatabase()).read(fromMs, toMs, maxBytes, omittedEvents)),
+  readLogTail: (fromMs, toMs, maxBytes, selection) => (
+    createLogTailStore(app.getUserdataDatabase()).read(fromMs, toMs, maxBytes, selection)),
 });
 
 export const createSupportReports = (

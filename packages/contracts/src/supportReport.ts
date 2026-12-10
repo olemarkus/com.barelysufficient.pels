@@ -15,7 +15,11 @@ export type SupportReportRequest = {
   problem: string;
   expected: string;
   occurredAtMs: number;
-  historyWindow: 'incident' | 'day';
+  /**
+   * How far before `occurredAtMs` the history reaches: an hour, a day, or two
+   * days (only the daily report, after two days without one).
+   */
+  historyWindow: 'incident' | 'day' | 'two_days';
 };
 
 export type SupportReportValue = string | number | boolean | null
@@ -103,8 +107,29 @@ export type SupportReportLogLine = {
  */
 export type SupportReportLogOverflow = { hourStartMs: number; key: string; dropped: number };
 
+/** Which kept log lines a report reads; a report about one device or an incident keeps them all. */
+export type SupportReportLogSelection = {
+  /**
+   * Events whose lines, and per-hour cut counts, the report leaves out
+   * because its activity rows record the same facts, such as each command
+   * PELS sent; empty when it keeps every line.
+   */
+  omittedEvents: readonly string[];
+  /**
+   * Periodic readings the report keeps once an hour: the first line of each
+   * key in each UTC hour. The sections hold the current reading.
+   */
+  hourlyEvents: readonly string[];
+  /**
+   * Whether a capability change PELS's own write caused (`pelsEcho`) is left
+   * out; the activity rows record what PELS commanded. Changes nobody
+   * commanded stay.
+   */
+  omitsOwnEchoes: boolean;
+};
+
 export type SupportReportLog =
-  | {
+  | ({
     state: 'available';
     lines: readonly SupportReportLogLine[];
     overflow: readonly SupportReportLogOverflow[];
@@ -112,13 +137,7 @@ export type SupportReportLog =
     toMs: number;
     /** Kept lines in the window left out, the oldest first, so the report fits its size limit. */
     leftOutForSize: number;
-    /**
-     * Events whose lines, and per-hour cut counts, the report leaves out
-     * because its activity rows record the same facts, such as each command
-     * PELS sent; empty when it keeps every line.
-     */
-    omittedEvents: readonly string[];
-  }
+  } & SupportReportLogSelection)
   | { state: 'unavailable'; reason: string };
 
 export type SupportReportEvidence = {

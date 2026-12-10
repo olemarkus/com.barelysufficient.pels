@@ -14,7 +14,9 @@
  * another store holds a transaction waits in memory for the next write outside
  * one, because SQLite opens no transaction inside another.
  */
-import type { SupportReportLogLine, SupportReportLogOverflow } from '../../packages/contracts/src/supportReport';
+import type {
+  SupportReportLogLine, SupportReportLogOverflow, SupportReportLogSelection,
+} from '../../packages/contracts/src/supportReport';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { isSupportReportValue } from './supportReportValue';
 import { parseJsonRow } from '../store/jsonRowTable';
@@ -24,7 +26,7 @@ export const LOG_TAIL_RETENTION_HOURS = 48;
 export const LOG_TAIL_MAX_LINES_PER_EVENT_HOUR = 20;
 export const LOG_TAIL_HOUR_MS = 60 * 60 * 1000;
 /** A ceiling on rows whatever the mix of events, so a pathological day cannot grow the file. */
-export const LOG_TAIL_MAX_ROWS = 6_000;
+export const LOG_TAIL_MAX_ROWS = 10_000;
 /** Lines held while another store's transaction is open; that is a few at most. */
 const MAX_HELD_LINES = 200;
 const MAX_HELD_OVERFLOW_KEYS = 200;
@@ -34,8 +36,21 @@ const MAX_HELD_OVERFLOW_KEYS = 200;
  * The table can hold this many rows over {@link LOG_TAIL_MAX_ROWS} meanwhile.
  */
 const TRIM_EVERY_WRITES = 100;
-/** A key's event is the key up to its device (`event` or `event|device`); `?` is a JSON array of events. */
-const EVENT_NOT_OMITTED = "substr(key, 1, instr(key || '|', '|') - 1) NOT IN (SELECT value FROM json_each(?))";
+/** A key's event is the key up to its device (`event` or `event|device`). */
+const EVENT = "substr(key, 1, instr(key || '|', '|') - 1)";
+/** `?` is a JSON array of omitted events. */
+const EVENT_NOT_OMITTED = `${EVENT} NOT IN (SELECT value FROM json_each(?))`;
+/** `?` is 1 to leave out a capability change PELS's own write caused. */
+const NOT_OWN_ECHO = `NOT (? AND ${EVENT} = 'realtime_capability_drift' AND instr(line, '"pelsEcho":true') > 0)`;
+/**
+ * The rows a read keeps, in the window: the first argument pair is the window,
+ * then the omitted events, whether own echoes go, and the events kept once per
+ * key and UTC hour (`SupportReportLogSelection`).
+ */
+const SELECTED_ROWS = 'SELECT seq, at_ms, level, line FROM (SELECT seq, at_ms, level, line, key, '
+  + `ROW_NUMBER() OVER (PARTITION BY key, at_ms / ${LOG_TAIL_HOUR_MS} ORDER BY seq) AS nth FROM log_tail `
+  + `WHERE at_ms >= ? AND at_ms <= ? AND ${EVENT_NOT_OMITTED} AND ${NOT_OWN_ECHO}) `
+  + `WHERE nth = 1 OR ${EVENT} NOT IN (SELECT value FROM json_each(?))`;
 
 /** One kept line. `key` is what the per-hour cap counts: the event, and its device when it names one. */
 export type LogTailEntry = { atMs: number; level: number; key: string; line: string };
@@ -58,8 +73,8 @@ export type LogTailStore = {
   recordOverflow(hourStartMs: number, key: string, dropped: number): void;
   /** The retained rows and last persisted overflow checkpoints for one UTC hour. */
   readHour(hourStartMs: number): LogTailHour;
-  /** The newest kept lines in the window whose JSON fits `maxBytes`, oldest first, without lines of `omittedEvents`. */
-  read(fromMs: number, toMs: number, maxBytes: number, omittedEvents: readonly string[]): LogTailRead;
+  /** The newest kept lines in the window that `selection` keeps and whose JSON fits `maxBytes`, oldest first. */
+  read(fromMs: number, toMs: number, maxBytes: number, selection: SupportReportLogSelection): LogTailRead;
 };
 
 const SCHEMA = `
@@ -108,12 +123,11 @@ export const createLogTailStore = (db: UserdataDatabase): LogTailStore => {
   const expireOverflow = db.prepare('DELETE FROM log_tail_overflow WHERE hour_ms < ?');
   const counts = db.prepare('SELECT key, COUNT(*) AS lines FROM log_tail WHERE at_ms >= ? AND at_ms < ? GROUP BY key');
   const checkpoints = db.prepare('SELECT key, dropped FROM log_tail_overflow WHERE hour_ms = ?');
-  const inReadWindow = `at_ms >= ? AND at_ms <= ? AND ${EVENT_NOT_OMITTED}`;
   // The newest lines first, with the running size of every line up to each.
   const newest = db.prepare('SELECT at_ms, level, line FROM (SELECT seq, at_ms, level, line, '
-    + `SUM(length(line)) OVER (ORDER BY seq DESC) AS running FROM log_tail WHERE ${inReadWindow}) `
+    + `SUM(length(line)) OVER (ORDER BY seq DESC) AS running FROM (${SELECTED_ROWS})) `
     + 'WHERE running <= ? ORDER BY seq');
-  const inWindow = db.prepare(`SELECT COUNT(*) AS lines FROM log_tail WHERE ${inReadWindow}`);
+  const inWindow = db.prepare(`SELECT COUNT(*) AS lines FROM (${SELECTED_ROWS})`);
   const loadOverflow = db.prepare('SELECT hour_ms, key, dropped FROM log_tail_overflow '
     + `WHERE hour_ms >= ? AND hour_ms <= ? AND ${EVENT_NOT_OMITTED} ORDER BY hour_ms, key`);
   let held: LogTailEntry[] = [];
@@ -171,12 +185,15 @@ export const createLogTailStore = (db: UserdataDatabase): LogTailStore => {
         ))),
       }), { kept: new Map(), dropped: new Map() });
     },
-    read: (windowFromMs, toMs, maxBytes, omittedEvents) => {
+    read: (windowFromMs, toMs, maxBytes, selection) => {
       // Expiry runs only every so many writes, so a read leaves out what it would have removed.
       const fromMs = Math.max(windowFromMs, toMs - LOG_TAIL_RETENTION_HOURS * LOG_TAIL_HOUR_MS);
-      const omitted = JSON.stringify(omittedEvents);
-      const rows = newest.all(fromMs, toMs, omitted, maxBytes);
-      const total = inWindow.get(fromMs, toMs, omitted)?.lines;
+      const omitted = JSON.stringify(selection.omittedEvents);
+      const selected = [
+        fromMs, toMs, omitted, selection.omitsOwnEchoes ? 1 : 0, JSON.stringify(selection.hourlyEvents),
+      ] as const;
+      const rows = newest.all(...selected, maxBytes);
+      const total = inWindow.get(...selected)?.lines;
       return {
         // A damaged row is left out of the report, not counted as left out for size.
         lines: rows.flatMap(toLine),

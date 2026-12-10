@@ -22,16 +22,19 @@ const activityEntry = (entry: SettingsUiDeviceActivityEntry): SupportReportActiv
   statusMsg: entry.statusMsg,
 });
 
+const WINDOW_HOURS: Record<SupportReportRequest['historyWindow'], number> = { incident: 1, day: 24, two_days: 48 };
+
 /**
- * The history a report covers: an hour or a day before the incident, through
- * capture. Owners report after the fact, and what followed the incident, such
- * as a car reporting its plug-in hours late, is often what explains it.
+ * The history a report covers: an hour, a day or two days before the incident,
+ * through capture. Owners report after the fact, and what followed the
+ * incident, such as a car reporting its plug-in hours late, is often what
+ * explains it.
  */
 export const supportReportWindow = (
   request: SupportReportRequest,
   capturedAtMs: number,
 ): { fromMs: number; toMs: number } => ({
-  fromMs: Math.max(0, request.occurredAtMs - (request.historyWindow === 'day' ? 24 : 1) * HOUR_MS),
+  fromMs: Math.max(0, request.occurredAtMs - WINDOW_HOURS[request.historyWindow] * HOUR_MS),
   toMs: capturedAtMs,
 });
 

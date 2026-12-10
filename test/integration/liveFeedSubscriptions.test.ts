@@ -4,6 +4,7 @@ import { createDeviceLiveFeed, type DeviceLiveFeed } from '../../lib/device/live
 import { getLogger } from '../../lib/logging/logger';
 import { createLiveFeedSocketHarness } from '../helpers/liveFeedSocketHarness';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { partialDouble } from '../helpers/partialDouble';
 
 vi.mock('socket.io-client', () => ({ io: vi.fn() }));
 
@@ -53,6 +54,27 @@ describe('device live feed subscriptions', () => {
     sockets.reconnect();
     await settle();
     expect(feed.isHealthy()).toBe(true);
+  });
+
+  it('logs a quiet feed once per quiet spell, and again after a live frame ends it', async () => {
+    const info = vi.fn();
+    const structuredLog = partialDouble<ReturnType<typeof getLogger>>({ info, warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
+    await feed.stop();
+    feed = createDeviceLiveFeed({
+      homey: new Homey.App(),
+      logger: { log: vi.fn(), error: vi.fn(), structuredLog },
+      callbacks: { onDeviceUpdate, onCapabilityUpdate, onDeviceInventoryChanged, onInventoryInvalidated },
+    });
+    await feed.start();
+    await settle();
+    const quietLines = () => info.mock.calls
+      .filter(([fields]) => (fields as { event?: string }).event === 'device_live_feed_quiet').length;
+
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+    expect(quietLines()).toBe(1);
+    sockets.namespace.deliver('homey:manager:devices', 'device.update', { id: 'heater' });
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    expect(quietLines()).toBe(2);
   });
 
   it('passes a device added after boot through the update path', async () => {

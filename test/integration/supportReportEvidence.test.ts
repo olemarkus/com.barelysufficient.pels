@@ -16,8 +16,9 @@ import { transportSnapshotFixture } from '../utils/deviceSnapshotFixture';
 import { buildPlanDevice, buildPlanMeta, buildSettingsUiPlanMeta } from '../utils/planTestUtils';
 import { createDeviceEventStore } from '../../lib/diagnostics/deviceEventStore';
 import {
-  DAY_REPORT_OMITTED_LOG_EVENTS, SUPPORT_REPORT_MAX_DEVICE_EVENTS,
+  SUPPORT_REPORT_MAX_DEVICE_EVENTS,
 } from '../../lib/diagnostics/supportReportEvidence';
+import { DAY_REPORT_HOURLY_LOG_EVENTS, DAY_REPORT_OMITTED_LOG_EVENTS } from '../../lib/diagnostics/supportReportLog';
 import { createLogTailStore } from '../../lib/diagnostics/logTailStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { CarLinkDiagnostics } from '../../lib/ports/carLinkDiagnostics';
@@ -652,7 +653,7 @@ describe('support report car link evidence', () => {
 });
 
 describe('support report log', () => {
-  it('folds identical summaries within each scope and hour after selecting the report window', async () => {
+  it('folds an unchanged summary into the line that first reported it, after selecting the report window', async () => {
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     try {
       const store = createLogTailStore(db);
@@ -680,9 +681,7 @@ describe('support report log', () => {
       );
       if (report.log.state !== 'available') throw new Error('Expected the log');
       expect(report.log.lines.map(({ atMs, repeated }) => [atMs, repeated])).toEqual([
-        [capturedAt - 24 * hour, undefined],
-        [boundary - 1, undefined],
-        [boundary, { count: 2, lastAtMs: boundary + 4 }],
+        [capturedAt - 24 * hour, { count: 4, lastAtMs: boundary + 4 }],
         [boundary + 1, undefined],
         [boundary + 2, undefined],
         [boundary + 3, undefined],
@@ -690,7 +689,9 @@ describe('support report log', () => {
         [boundary + 6, undefined],
         [boundary + 7, undefined],
       ]);
-      expect(store.read(boundary, capturedAt, 100_000, []).lines).toHaveLength(8);
+      expect(store.read(boundary, capturedAt, 100_000, {
+        omittedEvents: [], hourlyEvents: [], omitsOwnEchoes: false,
+      }).lines).toHaveLength(8);
     } finally {
       db.close();
     }
@@ -708,13 +709,16 @@ describe('support report log', () => {
       const day = await source(host).capture({
         ...request, subject: { kind: 'app', homeId: 'main' }, historyWindow: 'day', occurredAtMs: now,
       }, now);
-      expect(day.log).toMatchObject({ state: 'available', omittedEvents: DAY_REPORT_OMITTED_LOG_EVENTS, leftOutForSize: 0 });
+      expect(day.log).toMatchObject({
+        state: 'available', omittedEvents: DAY_REPORT_OMITTED_LOG_EVENTS, hourlyEvents: DAY_REPORT_HOURLY_LOG_EVENTS,
+        omitsOwnEchoes: true, leftOutForSize: 0,
+      });
       if (day.log.state !== 'available') throw new Error('Expected the log');
       expect(day.log.lines.map((kept) => kept.entry.event)).toEqual(['overshoot_entered']);
       // A report about one device keeps every line: its activity covers only that device.
       const device = await source(host).capture({ ...request, historyWindow: 'day', occurredAtMs: now }, now);
       if (device.log.state !== 'available') throw new Error('Expected the log');
-      expect(device.log.omittedEvents).toEqual([]);
+      expect(device.log).toMatchObject({ omittedEvents: [], hourlyEvents: [], omitsOwnEchoes: false });
       expect(device.log.lines.map((kept) => kept.entry.event)).toEqual(['binary_command_applied', 'overshoot_entered']);
     } finally {
       db.close();

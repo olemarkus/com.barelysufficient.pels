@@ -1,6 +1,6 @@
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest';
 import type {
-  PreparedSupportReport, SupportReportEvidence, SupportReportRequest, SupportReportResponse,
+  PreparedSupportReport, SupportReportEvidence, SupportReportLogSelection, SupportReportRequest, SupportReportResponse,
 } from '../../packages/contracts/src/supportReport';
 import { SUPPORT_REPORT_MAX_BYTES, SupportReportService } from '../../lib/diagnostics/supportReportService';
 import type { SupportReportDelivery, SupportReportTransport } from '../../lib/diagnostics/homeyReportTransport';
@@ -9,6 +9,7 @@ import {
 } from '../helpers/supportReportEvidenceFixtures';
 
 const now = Date.UTC(2026, 9, 23, 12);
+const KEEP_ALL_LOG: SupportReportLogSelection = { omittedEvents: [], hourlyEvents: [], omitsOwnEchoes: false };
 const request: SupportReportRequest = {
   subject: { kind: 'device', homeId: 'main', deviceId: 'heater' },
   problem: 'Heater did not resume.', expected: 'Resume when capacity is available.',
@@ -18,7 +19,7 @@ const evidence = (): SupportReportEvidence => ({
   subjectName: 'Hall heater', appVersion: '3.21.0', homeyVersion: '12.3.0',
   activity: { state: 'unavailable', reason: 'No retained history for this home.' },
   deviceEvents: { state: 'unavailable', reason: 'No kept device events.' },
-  log: { state: 'available', lines: [], overflow: [], fromMs: now - 60 * 60_000, toMs: now, leftOutForSize: 0, omittedEvents: [] },
+  log: { state: 'available', lines: [], overflow: [], fromMs: now - 60 * 60_000, toMs: now, leftOutForSize: 0, ...KEEP_ALL_LOG },
   sections: [{ title: 'Current device state', values: { target: 22 } }], omissions: [],
 });
 const transport = (): SupportReportTransport => ({
@@ -41,7 +42,7 @@ describe('manual support reporting', () => {
       const service = new SupportReportService({ capture: async () => evidence() }, delivery);
       const prepare = {
         owner: () => service.prepare(request),
-        daily: () => service.sendDaily(() => true),
+        daily: () => service.sendDaily('day', () => true),
         event: () => service.sendOnEvent(request, () => true),
       };
       const prepared = report(await prepare[trigger]());
@@ -76,8 +77,8 @@ describe('manual support reporting', () => {
         detail: 'controlled devices, planned shed devices, pending planned shed devices '.repeat(6),
       },
     }));
-    live.log = { state: 'available', lines, overflow: [], fromMs: now - 86_400_000, toMs: now, leftOutForSize: 0, omittedEvents: [] };
-    const sent = report(await new SupportReportService({ capture: async () => live }, transport()).sendDaily(() => true));
+    live.log = { state: 'available', lines, overflow: [], fromMs: now - 86_400_000, toMs: now, leftOutForSize: 0, ...KEEP_ALL_LOG };
+    const sent = report(await new SupportReportService({ capture: async () => live }, transport()).sendDaily('day', () => true));
     expect(Buffer.byteLength(JSON.stringify(lines), 'utf8')).toBeGreaterThan(SUPPORT_REPORT_MAX_BYTES * 2);
     expect(Buffer.byteLength(sent.message, 'utf8')).toBeLessThanOrEqual(SUPPORT_REPORT_MAX_BYTES);
     const { log } = carried(sent);
@@ -92,7 +93,7 @@ describe('manual support reporting', () => {
       atMs: now - 2_000 + index, level: index % 500 === 0 ? 'error' as const : 'info' as const,
       entry: { event: `line-${index}`, filler: incompressibleText(400) },
     }));
-    live.log = { state: 'available', lines, overflow: [], fromMs: now - 3_600_000, toMs: now, leftOutForSize: 0, omittedEvents: [] };
+    live.log = { state: 'available', lines, overflow: [], fromMs: now - 3_600_000, toMs: now, leftOutForSize: 0, ...KEEP_ALL_LOG };
     const prepared = report(await new SupportReportService({ capture: async () => live }, transport()).prepare(request));
     const { log } = carried(prepared);
     if (log.state !== 'available') throw new Error('Expected the log');
@@ -155,7 +156,7 @@ describe('manual support reporting', () => {
       atMs: now - 2_000 + index, level: 'info' as const, entry: { event: `line-${index}`, filler: incompressibleText(400) },
       ...(index === 0 ? { repeated: { count: 10, lastAtMs: now - 1_900 } } : {}),
     }));
-    live.log = { state: 'available', lines, overflow: [], fromMs: now - 3_600_000, toMs: now, leftOutForSize: 0, omittedEvents: [] };
+    live.log = { state: 'available', lines, overflow: [], fromMs: now - 3_600_000, toMs: now, leftOutForSize: 0, ...KEEP_ALL_LOG };
     const service = new SupportReportService({ capture: async () => live }, transport());
     const prepared = report(await service.prepare(request));
     expect(Buffer.byteLength(prepared.message, 'utf8')).toBeLessThanOrEqual(SUPPORT_REPORT_MAX_BYTES);
@@ -173,7 +174,7 @@ describe('manual support reporting', () => {
     const lines = Array.from({ length: 1_000 }, (_, index) => ({
       atMs: now - 1_000 + index, level: 'info' as const, entry: { event: `line-${index}`, filler: incompressibleText(250) },
     }));
-    live.log = { state: 'available', lines, overflow: [], fromMs: now - 86_400_000, toMs: now, leftOutForSize: 0, omittedEvents: [] };
+    live.log = { state: 'available', lines, overflow: [], fromMs: now - 86_400_000, toMs: now, leftOutForSize: 0, ...KEEP_ALL_LOG };
     // Newest first, as the activity history keeps them.
     const entries = Array.from({ length: 1_000 }, (_, index) => reportActivityFixture({
       id: `activity-${index}`, atMs: now - index, deviceId: `device-${index % 30}`,
@@ -187,7 +188,7 @@ describe('manual support reporting', () => {
     const service = new SupportReportService({ capture: async () => live }, delivery);
     expect(await service.prepare({ ...request, subject: { kind: 'app', homeId: 'main' }, historyWindow: 'day' }))
       .toEqual({ ok: false, code: 'report_too_large' });
-    const sent = report(await service.sendDaily(() => true));
+    const sent = report(await service.sendDaily('day', () => true));
     expect(Buffer.byteLength(sent.message, 'utf8')).toBeLessThanOrEqual(SUPPORT_REPORT_MAX_BYTES);
     const { log, activity } = carried(sent);
     if (log.state !== 'available' || activity.state !== 'available') {
@@ -206,7 +207,7 @@ describe('manual support reporting', () => {
     const delivery = transport();
     const source = { capture: vi.fn(async () => evidence()) };
     const service = new SupportReportService(source, delivery);
-    const sent = report(await service.sendDaily(() => true));
+    const sent = report(await service.sendDaily('day', () => true));
     expect(source.capture).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       subject: { kind: 'app', homeId: 'main' }, historyWindow: 'day', occurredAtMs: now,
     }), now, 'daily');
@@ -229,7 +230,7 @@ describe('manual support reporting', () => {
       { title: 'Ordinary evidence', values: { text: incompressibleText(SUPPORT_REPORT_MAX_BYTES - 50_000) } },
       { title: 'Daily heating observations', values: { text: incompressibleText(20_000) } },
     ];
-    const sent = report(await new SupportReportService({ capture: async () => live }, transport()).sendDaily(() => true));
+    const sent = report(await new SupportReportService({ capture: async () => live }, transport()).sendDaily('day', () => true));
     expect(carried(sent).sections.map((section) => section.title))
       .toEqual(['Ordinary evidence', 'Daily heating observations']);
     expect(carried(sent).omissions).toEqual([]);
@@ -250,7 +251,7 @@ describe('manual support reporting', () => {
       { title: 'Daily heating observations', values: { text: incompressibleText(20_000) } },
     ];
     const delivery = transport();
-    const sent = report(await new SupportReportService({ capture: async () => live }, delivery).sendDaily(() => true));
+    const sent = report(await new SupportReportService({ capture: async () => live }, delivery).sendDaily('day', () => true));
     expect(carried(sent).sections.map((section) => section.title)).toEqual(['Ordinary evidence']);
     expect(carried(sent).omissions).toContain('Daily heating observations was left out to fit the report size limit.');
     expect(carried(sent).activity).toEqual(live.activity);
@@ -294,11 +295,11 @@ describe('manual support reporting', () => {
     const delivery = transport();
     const source = { capture: vi.fn(async () => evidence()) };
     const service = new SupportReportService(source, delivery);
-    expect(await service.sendDaily(() => false)).toEqual({ ok: false, code: 'consent_required' });
+    expect(await service.sendDaily('day', () => false)).toEqual({ ok: false, code: 'consent_required' });
     expect(delivery.send).not.toHaveBeenCalled();
     vi.mocked(delivery.availability).mockResolvedValue('app_store_required');
     source.capture.mockClear();
-    expect(await service.sendDaily(() => true)).toEqual({ ok: false, code: 'app_store_required' });
+    expect(await service.sendDaily('day', () => true)).toEqual({ ok: false, code: 'app_store_required' });
     expect(source.capture).not.toHaveBeenCalled();
   });
 
