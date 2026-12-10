@@ -97,6 +97,38 @@ test('caller timeout retains the per-device lock, refusing the next action as bu
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 
+test('a mode observation has a short wait but keeps ordering with a later command until its late answer', async () => {
+  vi.useFakeTimers();
+  const answerTimes = new WriteAnswerTimes(Date.now() - WARM_UP_MS, () => true);
+  let resolveRead!: (value: ReturnType<typeof response>) => void;
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveRead = resolve; }))
+    .mockResolvedValue(response({ error: null }));
+  vi.stubGlobal('fetch', fetchMock);
+  const { access } = fixture(answerTimes);
+  await access.save({ key: KEY });
+  const observation = { ...action, cardId: 'homey:device:charger:read_mode', args: {} };
+  const pending = access.runAction('battery', observation, 'home_battery_mode_observation', () => {});
+  const timedOut = expect(pending).rejects.toThrow();
+  await vi.advanceTimersByTimeAsync(5_000);
+  await timedOut;
+  expect(access.isActionInFlight('battery')).toBe(true);
+  await expect(access.runAction('battery', action, 'home_battery', () => {})).rejects.toThrow(HomeyRequestInFlightError);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  resolveRead(response({ error: null }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(access.isActionInFlight('battery')).toBe(false);
+  await access.runAction('battery', action, 'home_battery', () => {});
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await access.runAction('battery', observation, 'home_battery_mode_observation', () => {});
+  }
+  expect(answerTimes.describe(Date.now(), () => null)).toEqual([expect.objectContaining({
+    deviceId: 'battery', kind: 'other', samples: 1,
+  })]);
+});
+
 test('times an action by its own answer, also when it answers after the caller stopped waiting', async () => {
   vi.useFakeTimers();
   const answerTimes = new WriteAnswerTimes(Date.now() - WARM_UP_MS, () => true);

@@ -237,6 +237,8 @@ export type HomeBatteryActionBinding = {
   /** Its own mode can take over unrestricted meter balancing. */
   ownModeBalancesMeter: boolean;
   readControlMode?(target: AppActionControlTarget, devices: readonly HomeyDeviceLike[]): HomeBatteryControlMode;
+  /** Optional read action that refreshes the app’s reported mode after a mode command. */
+  modeObservation?(target: AppActionControlTarget): DeviceActionStep;
   /**
    * The cards that return the recorded `target` to its own mode. `devices` is
    * the same inventory as `resolve`'s, for an app whose card depends on which

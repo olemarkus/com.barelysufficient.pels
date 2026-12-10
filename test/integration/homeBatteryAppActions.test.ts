@@ -87,7 +87,7 @@ const setup = async (
   return {
     transport,
     runs: () => run.mock.calls.map(([deviceId, action, purpose]) => {
-      expect(purpose).toBe('home_battery');
+      expect(purpose).toBe(action.cardId.endsWith(':marstek_get_mode') ? 'home_battery_mode_observation' : 'home_battery');
       return [deviceId, action];
     }),
   };
@@ -165,6 +165,42 @@ describe('home battery app actions', () => {
     });
     expect(mockHomeyInstance.settings.get(`${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}venus`))
       .toMatchObject({ target: MARSTEK_CONTROL.target, ownModeSinceMs: expect.any(Number) });
+  });
+
+  it('reads the reported mode after selecting Auto when the optional device card is available', async () => {
+    const readModeCard = 'homey:device:venus:marstek_get_mode';
+    const { transport, runs } = await setup([buildMarstekConnectorBatteryDevice({ id: 'venus' })],
+      [...MARSTEK_CARDS, readModeCard]);
+    const { owner, actuator } = claimOwner(transport);
+    await expect(owner.dispatchOwnMode('venus', -Infinity, async (control) => (
+      (await actuator.apply({ kind: 'storage_own_mode', deviceId: 'venus', control })).requested ? 'sent' : 'skipped'
+    ))).resolves.toMatchObject({ status: 'dispatched', result: 'sent' });
+    expect(runs().map(([, action]) => action.cardId)).toEqual([MARSTEK_CARDS[1], readModeCard]);
+    expect(owner.readControl('venus')).toMatchObject({ claimHeld: true, sent: { kind: 'own_mode' } });
+  });
+
+  it.each(['auto', 'passive'])('refreshes mode for a Passive command only when the prior mode was %s and differs', async mode => {
+    const battery = buildMarstekConnectorBatteryDevice({ id: 'venus' });
+    battery.setActualCapabilityValue('battery_mode', mode);
+    const readModeCard = `${MARSTEK_APP}:marstek_get_mode`;
+    const { transport, runs } = await setup([battery], [...MARSTEK_CARDS, readModeCard]);
+    await expect(transport.requestStoragePower({
+      kind: 'storage_power', control: MARSTEK_CONTROL, deviceId: 'venus', setpointW: 0,
+    })).resolves.toEqual({ kind: 'written', setpointW: 0 });
+    expect(runs().map(([, action]) => action.cardId))
+      .toEqual(mode === 'auto' ? [MARSTEK_CARDS[0], readModeCard] : [MARSTEK_CARDS[0]]);
+  });
+
+  it('keeps a successful Passive command when its optional mode query fails', async () => {
+    const battery = buildMarstekConnectorBatteryDevice({ id: 'venus' });
+    battery.setActualCapabilityValue('battery_mode', 'auto');
+    const readModeCard = `${MARSTEK_APP}:marstek_get_mode`;
+    const { transport, runs } = await setup([battery], [...MARSTEK_CARDS, readModeCard]);
+    vi.mocked(transport.chargingAccess.runAction).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('read failed'));
+    await expect(transport.requestStoragePower({
+      kind: 'storage_power', control: MARSTEK_CONTROL, deviceId: 'venus', setpointW: 0,
+    })).resolves.toEqual({ kind: 'written', setpointW: 0 });
+    expect(runs().map(([, action]) => action.cardId)).toEqual([MARSTEK_CARDS[0], readModeCard]);
   });
 
   it('adopts a durable Auto claim with no additional write', async () => {

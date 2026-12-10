@@ -303,7 +303,13 @@ setpoint that raises grid import no sooner than 30 s after the last
 (`commandPacing`). The hand-back is the app's Auto mode, the battery's
 own self-consumption. While PELS holds the claim, it also selects Auto for
 unrestricted household supply and solar storage, and confirms it through
-`battery_mode`. Multiple Venus batteries can balance together with their
+`battery_mode`. Where the Marstek app offers `marstek_get_mode`, PELS asks
+for updated mode telemetry after selecting Auto or sending Passive while a
+different mode is reported. The read shares the per-device action lane for
+ordering and has a short caller timeout. A late read can still hold the lane
+until it answers. An ordinary setpoint while Passive is reported needs no
+extra read; when the report remains stale, a later command can refresh it.
+Multiple Venus batteries can balance together with their
 native meter group configured in Marstek. PELS uses Passive for deliberate
 holds, power caps, grid charging, sales, and while solar is reserved for a
 higher-priority device. The Bluetooth and cloud drivers take no power setpoint
