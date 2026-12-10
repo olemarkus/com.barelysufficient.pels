@@ -182,6 +182,9 @@ producer-resolved flag + the same per-cycle admission release:
   (`admission.ts`) and adds only the release ROUTING, idling the device this cycle
   (binary_release / shed_release / plain idle by device kind) and reusing the existing release
   posture. No executor change — limiting is "request nothing."
+- An EV charger with an executable ladder is not idled. While a cheaper booked hour lies ahead it is
+  held to the booked rung, or to its lowest rung once ahead (`cheaperAheadStepCeiling.ts`), so it
+  keeps charging and its energy waits for the cheaper hours.
 
 **Why degrees, not kWh (and not the `avoid` band).** The earlier shipped gate decided in energy
 (routed through the drifting learned rate) and triggered on the absolute `avoid` price band. Both

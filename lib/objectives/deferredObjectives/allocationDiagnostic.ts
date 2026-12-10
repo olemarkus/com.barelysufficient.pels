@@ -24,6 +24,7 @@ import {
   resolveHorizonPlanWithRescue, resolveDepartureTailInput, withDepartureTailExecution,
 } from './rescueReplan';
 import { buildFreshDiagnostic } from './freshDiagnostic';
+import { withCheaperAheadStepCeiling } from './cheaperAheadStepCeiling';
 import { resolvePlanningSpeedKw } from './planningSpeed';
 
 const withHeatingDeliveryRevision = (
@@ -152,7 +153,10 @@ export const buildDiagnosticWithPolicyHorizon = (
     );
     return buildFrozenDiagnostic(
       task, base, progress, profileEnergy, effectiveFrozenRead,
-      withDepartureTailExecution(frozenPlan, device, progress, profileEnergy, steps), liveStepsUnavailable,
+      withCheaperAheadStepCeiling(
+        withDepartureTailExecution(frozenPlan, device, progress, profileEnergy, steps), device, steps,
+      ),
+      liveStepsUnavailable,
     );
   }
   if (!replan) return buildWaitingForPlanDiagnostic(base, objective, progress, 'unchanged');
@@ -168,7 +172,10 @@ export const buildDiagnosticWithPolicyHorizon = (
   );
   const diagnostic = buildFreshDiagnostic(
     task, base, progress, profileEnergy, policyHorizon,
-    withDepartureTailExecution(horizonPlan, device, progress, profileEnergy, steps), horizonInputs.priceHorizon,
+    withCheaperAheadStepCeiling(
+      withDepartureTailExecution(horizonPlan, device, progress, profileEnergy, steps), device, steps,
+    ),
+    horizonInputs.priceHorizon,
   );
   return withHeatingDeliveryRevision(diagnostic, activeCommittedPlan, task, heatingPowerKw);
 };

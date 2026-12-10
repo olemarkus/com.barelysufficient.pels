@@ -107,7 +107,8 @@ The chosen run carries `keepCharging` intent, separately from the truthful
 `cheaperHourAhead` fact. Bookings persist the intent and frozen serving resolves
 it against the current preference. Capacity protection, completion, and
 rescue retain precedence. When a committed run needs less energy, it shrinks
-from its end. Committed replans replay the marker without seeking new joins.
+from its end. While a cheaper booked period lies ahead, the run's current period is held to its
+booked rung (see the stepped-charger ceiling under price deferral). Committed replans replay the marker without seeking new joins.
 A task that needs every available period still claims those periods.
 
 ## Current Baseline
@@ -536,6 +537,18 @@ real element finishes in the cheaper hours. Price deferral is not: a task under 
 cannot finish at all) or `higher_priority_load` (higher-priority tasks and devices leave it short)
 never price-defers a booked hour, because the cheaper hours are already booked to their cap and coasting only widens the miss.
 A `budget`-bound task still does.
+
+An EV charger whose objective rungs are its executable ladder is not released by price deferral.
+`withCheaperAheadStepCeiling` (`cheaperAheadStepCeiling.ts`) runs after the claim on both the fresh
+and the frozen plan. While a cheaper booked period lies ahead, a booked period with energy is
+claimed with a `maximumStepId`: the booked rung, or the lowest rung once the car is ahead of the
+milestone. Without that ceiling a claimed period lets the charger climb to the free room, and the
+energy lands in the dearer booked periods. The charger keeps charging, which also keeps an "Avoid
+charging breaks" run unbroken: `booked_continuous` periods take the same ceiling. The cheapest
+booked periods have no cheaper period ahead and stay uncapped. The ceiling applies only while the
+remaining bookings at their booked steps cover the remaining need (the current period counts only
+its remaining share), so a charger that is behind keeps climbing. A departure-tail ceiling or hold
+takes precedence.
 
 Two consequences worth knowing before reading either as a bug. A budget-bound or infeasible task
 never releases an hour for being empty, because it books every hour. A budget-bound task can still
