@@ -18,14 +18,16 @@ export type HomeyFlowAction = {
 /**
  * What an action is run for: a charger's current (`chargingCurrentControl.ts`)
  * or a home battery's command or hand-back (`homeBatteryAppActions.ts`). It
- * names the failure event only; every run follows the same rules.
+ * names the failure event and whether the action is a write or a mode observation.
  */
-export type HomeyActionPurpose = 'charging_current' | 'home_battery' | 'charging_phase';
+export type HomeyActionPurpose = 'charging_current' | 'home_battery' | 'charging_phase'
+  | 'home_battery_mode_observation';
 
 const ACTION_FAILED_EVENT: Record<HomeyActionPurpose, string> = {
   charging_current: 'charging_current_action_failed',
   home_battery: 'home_battery_action_failed',
   charging_phase: 'charging_phase_action_failed',
+  home_battery_mode_observation: 'home_battery_mode_observation_failed',
 };
 
 /** Configuration, not a cache. Only this backend owner reads or writes it. */
@@ -33,6 +35,7 @@ export const HOMEY_FLOW_API_KEY = '_homey_flow_api_key';
 const READ_TIMEOUT_MS = 10_000;
 const DENIED_ACCESS_RETRY_MS = 60_000;
 const WRITE_TIMEOUT_MS = 15_000;
+const MODE_OBSERVATION_TIMEOUT_MS = 5_000;
 const LATE_RESPONSE_TIMEOUT_MS = 120_000;
 
 export type HomeyActionAccessHomey = {
@@ -149,14 +152,18 @@ export class HomeyActionAccess {
     const generation = this.generation;
     const path = `manager/flow/flowcardaction/${encodeURIComponent(action.ownerUri)}`
       + `/${encodeURIComponent(action.cardId)}/run`;
-    // Timed to the run's own answer, which may come after the caller stopped waiting.
-    const operation = this.answerTimes.timeWrite(deviceId, 'other', () => this.request(
+    const observeMode = purpose === 'home_battery_mode_observation';
+    const run = () => this.request(
       this.key, path, 'POST', { args: action.args }, generation, assertAuthorized,
     ).then((result) => {
       if (result === false || !isUnknownRecord(result) || result.error !== null) {
         throw new HomeyActionAccessError('unavailable');
       }
-    }));
+    });
+    // Both actions retain the device's lane through a late answer, so a mode
+    // read cannot publish an old value across a later command. Only writes
+    // contribute write-answer timings.
+    const operation = observeMode ? run() : this.answerTimes.timeWrite(deviceId, 'other', run);
     this.inFlight.set(deviceId, operation);
     // Keep the device busy after a caller timeout: the remote action may still
     // be executing. A new key must not make an outstanding write replayable.
@@ -173,12 +180,13 @@ export class HomeyActionAccess {
     }).finally(() => {
       if (this.inFlight.get(deviceId) === operation) this.inFlight.delete(deviceId);
     }).catch(() => {});
+    const timeoutMs = observeMode ? MODE_OBSERVATION_TIMEOUT_MS : WRITE_TIMEOUT_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
         operation,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new HomeyRequestTimeoutError('POST', path)), WRITE_TIMEOUT_MS);
+          timer = setTimeout(() => reject(new HomeyRequestTimeoutError('POST', path)), timeoutMs);
         }),
       ]);
     } finally {

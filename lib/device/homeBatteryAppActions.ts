@@ -239,7 +239,10 @@ export class HomeBatteryAppActions {
     };
     authorize();
     const leaseEndsAtMs = leaseMs === undefined ? undefined : Date.now() + leaseMs;
+    const observeMode = resolved.binding.modeObservation !== undefined
+      && resolved.binding.readControlMode?.(target, this.getDevices()).kind !== 'homey';
     await this.runSteps(deviceId, resolved, actions.command(commandedW, leaseMs), authorize);
+    if (observeMode) await this.observeModeAfter(deviceId, resolved, target);
     return { kind: 'written', setpointW: commandedW, ...(leaseEndsAtMs === undefined ? {} : { leaseEndsAtMs }) };
   }
 
@@ -252,6 +255,24 @@ export class HomeBatteryAppActions {
     const authorize = (): void => this.assertTarget(deviceId, target);
     authorize();
     await this.runSteps(deviceId, resolved, resolved.binding.handBack(target, this.getDevices()), authorize);
+    await this.observeModeAfter(deviceId, resolved, target);
+  }
+
+  /** Refresh observed mode, when offered. A read failure leaves the write's outcome intact. */
+  private async observeModeAfter(
+    deviceId: string, resolved: ActionCards, target: AppActionControlTarget,
+  ): Promise<void> {
+    const step = resolved.binding.modeObservation?.(target);
+    if (step === undefined) return;
+    const action = resolveDeviceActionCard(resolved.cards, resolved.binding.appUri, step);
+    if (action === undefined) return;
+    try {
+      await this.access.runAction(
+        deviceId, action, 'home_battery_mode_observation', () => this.assertTarget(deviceId, target),
+      );
+    } catch {
+      // The action owner logs read failures. The preceding write remains accepted.
+    }
   }
 
   /**

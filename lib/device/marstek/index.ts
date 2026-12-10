@@ -124,6 +124,8 @@ const MARSTEK_BINDING: HomeBatteryActionBinding = {
     kind: 'resolved', target: { appUri: `homey:app:${MARSTEK_CONNECTOR_APP_ID}`, deviceId: device.id },
   }),
   handBack: (target) => [{ deviceId: target.deviceId, actionId: 'marstek_auto_mode', args: {} }],
+  // The read card refreshes battery_mode; a successful mode write may leave the old report.
+  modeObservation: (target) => ({ deviceId: target.deviceId, actionId: 'marstek_get_mode', args: {} }),
   readControlMode: (target, devices) => {
     const report = devices.find(({ id }) => id === target.deviceId)?.capabilitiesObj?.[BATTERY_MODE];
     const observedAtMs = toCapabilityTimestampMs(report?.lastUpdated);
