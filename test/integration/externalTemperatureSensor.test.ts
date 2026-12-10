@@ -119,6 +119,16 @@ describe('an on/off load on an external temperature sensor', () => {
     expect(put.mock.calls.some(([path]) => String(path).endsWith('/target_temperature'))).toBe(false);
   });
 
+  it('takes a water heater setpoint on a tank probe', async () => {
+    const transport = await start([heating({ class: 'socket' }), sensor(52)]);
+    await transport.setCapability('relay', 'target_temperature', 75);
+    expect(transport.getSnapshotByDeviceId('relay')).toMatchObject({
+      binaryControl: { on: true }, temperature: { currentTemperature: 52, target: { value: 75 } },
+    });
+    await emitCapability('sensor', 'measure_temperature', 75);
+    expect(relayWrites().at(-1)).toBe(false);
+  });
+
   it('fails a stop the relay refuses and stays on, as a real thermostat answers', async () => {
     const transport = await start([heating(), sensor(19)]);
     const refusal = new HomeyHttpStatusError(400, 'Switching off is disabled in the device settings');
