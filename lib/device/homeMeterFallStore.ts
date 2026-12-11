@@ -6,8 +6,12 @@
  * (`notes/settings-key-ownership.md` § "Which store a key lives in"): a new fall
  * rewrites that device's row and nothing else. A row that does not read as falls
  * is deleted as read (`lib/store/jsonRowTable.ts`).
+ *
+ * A row is `{ version, falls }`. Falls of an earlier version were recorded
+ * while other devices could move the home in the same minute, so a row of
+ * one is dropped as read, once, and the device collects its falls afresh.
  */
-import { createJsonRowTable } from '../store/jsonRowTable';
+import { createJsonRowTable, DROP_JSON_ROW } from '../store/jsonRowTable';
 import type { UserdataDatabase } from '../store/userdataDatabase';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
@@ -15,7 +19,14 @@ import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 export type HomeMeterFall = {
   readonly atMs: number;
   readonly fallKw: number;
+  /** The device's own reading at the switch-off; absent for a device without one. */
+  readonly deviceDrawBeforeKw?: number;
 };
+
+/** The falls' row format: falls recorded only while every other device PELS could see held steady. */
+const FALLS_ROW_VERSION = 2;
+
+type FallsRow = { readonly version: typeof FALLS_ROW_VERSION; readonly falls: readonly HomeMeterFall[] };
 
 export type HomeMeterFallsByDeviceId = ReadonlyMap<string, readonly HomeMeterFall[]>;
 
@@ -31,17 +42,31 @@ const isFiniteNumber = (value: unknown): value is number => typeof value === 'nu
 /** A stored row as falls: every entry a dated, finite fall, or the row is damage. */
 const isFallEntry = (entry: unknown): entry is HomeMeterFall => (
   isUnknownRecord(entry) && isFiniteNumber(entry.atMs) && isFiniteNumber(entry.fallKw)
+  && (entry.deviceDrawBeforeKw === undefined || isFiniteNumber(entry.deviceDrawBeforeKw))
 );
 
-const acceptFallsRow = (value: unknown): readonly HomeMeterFall[] | undefined => {
-  if (!Array.isArray(value) || !value.every(isFallEntry)) return undefined;
-  return value.map(({ atMs, fallKw }) => ({ atMs, fallKw }));
+const acceptFallsRow = (value: unknown): FallsRow | typeof DROP_JSON_ROW | undefined => {
+  // The version 1 row: a bare list of falls.
+  if (Array.isArray(value)) return DROP_JSON_ROW;
+  if (!isUnknownRecord(value) || value.version !== FALLS_ROW_VERSION) return undefined;
+  const { falls } = value;
+  if (!Array.isArray(falls) || !falls.every(isFallEntry)) return undefined;
+  return {
+    version: FALLS_ROW_VERSION,
+    falls: falls.map(({ atMs, fallKw, deviceDrawBeforeKw }) => (
+      deviceDrawBeforeKw === undefined ? { atMs, fallKw } : { atMs, fallKw, deviceDrawBeforeKw }
+    )),
+  };
 };
+
+const toFallsRows = (falls: HomeMeterFallsByDeviceId): Map<string, FallsRow> => new Map(
+  [...falls].map(([deviceId, deviceFalls]) => [deviceId, { version: FALLS_ROW_VERSION, falls: deviceFalls }]),
+);
 
 export const createHomeMeterFallRepository = (db: UserdataDatabase): HomeMeterFallRepository => {
   const table = createJsonRowTable(db, 'device_home_meter_falls', ['device_id', 'falls_json'], acceptFallsRow);
   return {
-    read: () => db.transaction(() => table.read()),
-    write: (falls) => db.transaction(() => table.write(falls)),
+    read: () => db.transaction(() => new Map([...table.read()].map(([deviceId, row]) => [deviceId, row.falls]))),
+    write: (falls) => db.transaction(() => table.write(toFallsRows(falls))),
   };
 };

@@ -55,6 +55,12 @@ describe('resolveAgreeingFallKw', () => {
   });
 });
 
+describe('resolveAgreeingFallKw ties', () => {
+  it('takes the lower of two groups the same size', () => {
+    expect(resolveAgreeingFallKw(falls(2.1, 2.15, 2.2, 2.2, 2.25, 3.2, 3.25, 3.3, 3.3, 3.35))).toBeCloseTo(2.2, 3);
+  });
+});
+
 describe('resolvePowerFigureCheck', () => {
   it('names the source of an on/off device figure the home meter contradicts', () => {
     const cases: [ExpectedPowerSource, string][] = [
@@ -79,6 +85,30 @@ describe('resolvePowerFigureCheck', () => {
     expect(resolvePowerFigureCheck(onOff(0.6, 'default'), small, powerState(), NOW)).toBeUndefined();
     expect(resolvePowerFigureCheck(onOff(0.5, 'default'), small, powerState(), NOW)?.measuredKw).toBe(0.95);
     expect(resolvePowerFigureCheck(onOff(2, 'default'), SCATTERED_FALLS, powerState(), NOW)).toBeUndefined();
+  });
+
+  it('stays quiet while the falls that confirm the draw outweigh the group above it', () => {
+    // A 2.1 kW heater: six falls inflated by other load, three that match it.
+    const mixed = falls(2.15, 3.21, 3.24, 2.23, 3.28, 3.83, 2.23, 3.89, 3.89);
+    expect(resolvePowerFigureCheck(onOff(2.26, 'measured-peak'), mixed, powerState(), NOW)).toBeUndefined();
+    const fewConfirming = falls(2.15, 3.21, 3.24, 3.28, 3.83, 3.89, 3.89);
+    expect(resolvePowerFigureCheck(onOff(2.26, 'measured-peak'), fewConfirming, powerState(), NOW))
+      .toEqual({ measuredKw: expect.closeTo(3.555, 3), figureKw: 2.26, figure: 'device_reading' });
+  });
+
+  it('confirms a fall against the device\'s own reading at that switch-off, at each of its levels', () => {
+    // A water heater with elements that come on together or alone: its reading matched each fall.
+    const atLevel = (fallKw: number, deviceDrawBeforeKw: number, hour: number): HomeMeterFall => ({
+      atMs: NOW - hour * 60 * MINUTE, fallKw, deviceDrawBeforeKw,
+    });
+    const levels = [
+      atLevel(3.2, 3.15, 1), atLevel(3.25, 3.2, 2), atLevel(3.3, 3.2, 3), atLevel(3.2, 3.2, 4),
+      atLevel(3.3, 3.25, 5), atLevel(3.25, 3.2, 6),
+    ];
+    expect(resolvePowerFigureCheck(onOff(2.1, 'measured-peak'), levels, powerState(), NOW)).toBeUndefined();
+    const unconfirmed = levels.map((fall) => ({ ...fall, deviceDrawBeforeKw: 2.1 }));
+    expect(resolvePowerFigureCheck(onOff(2.1, 'measured-peak'), unconfirmed, powerState(), NOW)?.measuredKw)
+      .toBeCloseTo(3.25, 3);
   });
 
   it('forgets falls older than the window', () => {
@@ -125,6 +155,8 @@ describe('PowerFigureChecks', () => {
     expect(checks.readAll([{ ...onOff(2.6, 'default'), name: 'VVB' }], NOW)).toEqual([
       expect.objectContaining({ deviceId: 'heater', deviceName: 'VVB', figure: 'default' }),
     ]);
+    checks.recordSoleSwitchOffFall({ deviceId: 'heater', decidedAtMs: NOW, fallKw: 2, deviceDrawBeforeKw: 1.9 });
+    expect(stored().get('heater')?.at(-1)).toEqual({ atMs: NOW, fallKw: 2, deviceDrawBeforeKw: 1.9 });
   });
 
   it('keeps the newest falls inside the window', () => {
