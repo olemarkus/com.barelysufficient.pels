@@ -67,8 +67,8 @@ type OpenAudit = {
   creditedKw: number;
   readonly wholeHomeBeforeKw: number;
   readonly deviceDrawBeforeKw: number | null;
-  /** Every other device's own reading at the decision, by id; a device without one is not watched. */
-  readonly otherDrawsBeforeKw: ReadonlyMap<string, number>;
+  /** Every other device's name and own reading at the decision, by id; a device without one is not watched. */
+  readonly otherDrawsBefore: ReadonlyMap<string, WatchedDraw>;
   /** The device was switched off, not stepped down or asked to want less: its whole draw left the home. */
   readonly switchOff: boolean;
   sole: boolean;
@@ -80,13 +80,16 @@ const readDrawKw = (device: PlanInputDevice | undefined): number | null => (
   device !== undefined && isMeteredPlanDevice(device) ? device.currentDrawKw : null
 );
 
-const readOtherDrawsKw = (
+/** Another device's own reading at a decision, with the name to report it by. */
+type WatchedDraw = { readonly name: string; readonly drawKw: number };
+
+const readOtherDraws = (
   deviceId: string, devicesById: ReadonlyMap<string, PlanInputDevice>,
-): Map<string, number> => {
-  const draws = new Map<string, number>();
+): Map<string, WatchedDraw> => {
+  const draws = new Map<string, WatchedDraw>();
   for (const [id, device] of devicesById) {
     const drawKw = id === deviceId ? null : readDrawKw(device);
-    if (drawKw !== null) draws.set(id, drawKw);
+    if (drawKw !== null) draws.set(id, { name: device.name, drawKw });
   }
   return draws;
 };
@@ -106,13 +109,12 @@ const resolveOtherDevicesMove = (
 ): OtherDevicesMove => {
   let changeKw = 0;
   let moved: { name: string; sizeKw: number } | null = null;
-  for (const [id, beforeKw] of audit.otherDrawsBeforeKw) {
-    const device = devicesById.get(id);
-    const afterKw = readDrawKw(device);
+  for (const [id, { name, drawKw: beforeKw }] of audit.otherDrawsBefore) {
+    const afterKw = readDrawKw(devicesById.get(id));
     const sizeKw = afterKw === null ? Number.POSITIVE_INFINITY : Math.abs(afterKw - beforeKw);
     if (afterKw !== null) changeKw += afterKw - beforeKw;
     if (sizeKw > OTHER_DEVICE_STEADY_KW && (moved === null || sizeKw > moved.sizeKw)) {
-      moved = { name: device?.name ?? id, sizeKw };
+      moved = { name, sizeKw };
     }
   }
   return { changeKw, steady: moved === null, movedDeviceName: moved?.name ?? null };
@@ -242,7 +244,7 @@ export class ShedReliefAudit {
       creditedKw: decision.creditedKw,
       wholeHomeBeforeKw: wholeHomeKw,
       deviceDrawBeforeKw: readDrawKw(device),
-      otherDrawsBeforeKw: readOtherDrawsKw(deviceId, devicesById),
+      otherDrawsBefore: readOtherDraws(deviceId, devicesById),
       switchOff: reliefKind === 'electrical' && !isSteppedLoadDevice(device),
       sole: !overlapping,
     });
