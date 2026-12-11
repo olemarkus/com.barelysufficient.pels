@@ -1,5 +1,6 @@
 import Homey from 'homey';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getDeviceAdapter } from '../../lib/device/deviceAdapterRegistry';
 import { getLogger } from '../../lib/logging/logger';
 import { createTestDeviceTransport, initWithLiveFeed, seedTransportDevices } from '../helpers/deviceTransportHarness';
 import { mockHomeyInstance } from '../mocks/homey';
@@ -41,6 +42,16 @@ const d4z = () => meter('d4z', 'homey:app:net.franceweb.nous:smart-energy-monito
   measure_voltage_x: 231, measure_voltage_y: 229, measure_voltage_z: 230,
 });
 
+const EVA_DRIVER = 'homey:app:com.datek.eva:meter-reader';
+const EVA_CURRENTS = {
+  measure_rms_current: 11.2,
+  measure_rms_current_phase_b: 7.4,
+  measure_rms_current_phase_c: 3.1,
+};
+const eva = (currents: Record<string, number> = EVA_CURRENTS) => (
+  meter('eva', EVA_DRIVER, { measure_power: 4_800, ...currents })
+);
+
 const readPhases = async (device: HomeyDeviceLike) => {
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger);
   await initWithLiveFeed(transport);
@@ -77,6 +88,44 @@ describe('meter phases under an app\'s own capability names', () => {
       powerW: [1_200, 1_000, 800],
       currentA: [5.2, 4.4, 3.5],
       voltageV: [231, 229, 230],
+    });
+  });
+
+  it('reads the measured amps of an Eva Meter Reader in L1 to L3 order', async () => {
+    await expect(readPhases(eva())).resolves.toEqual({
+      state: 'read',
+      currentA: [11.2, 7.4, 3.1],
+      capabilityIds: expect.arrayContaining(['measure_power', 'measure_current.l1', 'measure_current.l2', 'measure_current.l3']),
+    });
+  });
+
+  it.each([
+    { measure_rms_current: 11.2 },
+    { measure_rms_current: 11.2, measure_rms_current_phase_b: 7.4 },
+    { ...EVA_CURRENTS, measure_rms_current_phase_c: Number.NaN },
+  ] as Record<string, number>[])('requires three usable Eva currents (%j)', async (currents) => {
+    await expect(readPhases(eva(currents))).resolves.toMatchObject({ state: 'none' });
+  });
+
+  it.each(['homey:app:com.example:meter', 'homey:app:com.datek.eva:smart-plug'])(
+    'leaves Eva capability names unread on %s',
+    async (driverId) => {
+      await expect(readPhases(meter('other', driverId, EVA_CURRENTS))).resolves.toMatchObject({ state: 'none' });
+    },
+  );
+
+  it.each([
+    [EVA_CURRENTS, 'measure_current.l2'],
+    [{ measure_rms_current: 11.2, measure_rms_current_phase_b: 7.4 }, 'measure_rms_current_phase_b'],
+  ] as const)('routes Eva live reports under the projected capability name (%j)', (currents, expectedId) => {
+    const device = eva(currents);
+    const adapter = getDeviceAdapter(device);
+    const [view] = adapter.projectRead(device);
+    if (view === undefined) throw new Error('Expected a projected meter');
+    expect(adapter.routeReport(view, 'measure_rms_current_phase_b', 0)).toEqual({
+      deviceId: device.id,
+      capabilityId: expectedId,
+      value: 0,
     });
   });
 

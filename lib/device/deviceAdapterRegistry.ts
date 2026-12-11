@@ -43,6 +43,7 @@ import { froniusGen24Adapter } from './fronius';
 import { homeWizardAdapter } from './homewizard';
 import { lixeeZlinkyAdapter } from './lixee';
 import { nousEnergyMonitorAdapter } from './nous';
+import { evaMeterReaderAdapter } from './eva';
 import { tessieCarAdapter } from './tessie';
 import { polestarCarAdapter } from './polestar';
 import { hyundaiKiaCarAdapter } from './hyundaiKia';
@@ -71,8 +72,8 @@ const adapters: readonly DeviceAdapter[] = [
   nibeMyUplinkAdapter,
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
-  homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter,
-  nousEnergyMonitorAdapter, tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,
+  homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter, nousEnergyMonitorAdapter, evaMeterReaderAdapter,
+  tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,
   audiCarAdapter, volvoCarAdapter,
 ];
 
