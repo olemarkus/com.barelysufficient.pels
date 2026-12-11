@@ -1003,5 +1003,8 @@
   },
   "3.57.5": {
     "en": "Smart tasks for EV chargers that adjust their charging current can now charge faster early in a booked period while cheaper booked hours lie ahead. Once the car has its share for that period, the charger drops to its lowest current and keeps charging, so each period averages what the plan booked and the rest lands in the cheapest hours."
+  },
+  "3.57.6": {
+    "en": "Main fuse can now read the phase currents of an Eva Meter Reader, so PELS can protect each phase of the main fuse in homes that use the Eva meter."
   }
 }
