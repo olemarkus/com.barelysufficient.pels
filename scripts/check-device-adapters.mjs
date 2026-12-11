@@ -7,7 +7,7 @@ import ts from 'typescript';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const registry = 'lib/device/deviceAdapterRegistry.ts';
-const integration = /^lib\/device\/(tesla|easee|enua|alfen|alfenProline|peblar|myenergi|wallbox|warp|victron|zaptec|futurehome|amina|goe|keba|smappee|ocppServer|oso|adax|hoiax|sma|knx|philipsAir|sensibo|nibe|stiebel|sessy|anker|zinvolt|marstek|sigenergy|zendure|huawei|solax|fronius|homewizard|heatit|tessie|polestar|hyundaiKia|skoda)\//u;
+const integration = /^lib\/device\/(tesla|easee|enua|alfen|alfenProline|peblar|myenergi|wallbox|warp|victron|zaptec|futurehome|amina|goe|keba|smappee|ocppServer|oso|adax|hoiax|sma|knx|philipsAir|sensibo|nibe|stiebel|sessy|anker|zinvolt|marstek|sigenergy|zendure|huawei|solax|fronius|homewizard|heatit|tessie|polestar|hyundaiKia|skoda|eva)\//u;
 const rawCapabilities = new Set([
   'measure_charge_limit_soc', 'target_polestarChargeLimit', 'charge_target_slow',
   'charging_on', 'charging_button', 'charge_mode', 'target_charger_current',
@@ -18,8 +18,9 @@ const rawCapabilities = new Set([
   'target_temperature.warmwater_temp', 'measure_temperature.warmwater_temp',
   'target_temperature.warmwater', 'measure_temperature.warmwater',
   'se_onoff',
+  'measure_rms_current', 'measure_rms_current_phase_b', 'measure_rms_current_phase_c',
 ]);
-const vendorDriver = /^(?:homey:app:)?(?:com\.adamnoren\.tessie|com\.coderax\.polestar|com\.hyundai|com\.kia|be\.functor\.skoda|com\.tesla\.car|com\.zaptec|no\.easee|no\.enua|com\.alfen|alfen\.prolinesingle|com\.kylemichiels\.peblar|net\.biseth\.myenergi|nl\.xseth\.wallbox|com\.glumpf\.warp|com\.victronenergy|no\.futurehome|com\.aminacharging|com\.go-e\.charger|se\.cohen\.keba|com\.smappee|com\.dnetlabs\.ocpp|no\.osoincharge|no\.adax\.smart-heater\.homey-app|no\.hoiax|com\.myuplink:hoiax|sma\.modbus|org\.knx|com\.athom\.philipsair|com\.sensibo|com\.nibe\.myuplink|stiebel\.heatpump|nl\.sessy|com\.anker\.solix|com\.zinvolt|com\.niewold\.marstek|com\.sigenergy|com\.tweakers\.zendure|com\.huawei\.fusionsolar|com\.msd\.inverter\.solax|se\.andreas\.fronius-modbus-control|com\.homewizard|no\.thermofloor)(?::|$)/iu;
+const vendorDriver = /^(?:homey:app:)?(?:com\.adamnoren\.tessie|com\.coderax\.polestar|com\.hyundai|com\.kia|be\.functor\.skoda|com\.tesla\.car|com\.zaptec|no\.easee|no\.enua|com\.alfen|alfen\.prolinesingle|com\.kylemichiels\.peblar|net\.biseth\.myenergi|nl\.xseth\.wallbox|com\.glumpf\.warp|com\.victronenergy|no\.futurehome|com\.aminacharging|com\.go-e\.charger|se\.cohen\.keba|com\.smappee|com\.dnetlabs\.ocpp|no\.osoincharge|no\.adax\.smart-heater\.homey-app|no\.hoiax|com\.myuplink:hoiax|sma\.modbus|org\.knx|com\.athom\.philipsair|com\.sensibo|com\.nibe\.myuplink|stiebel\.heatpump|nl\.sessy|com\.anker\.solix|com\.zinvolt|com\.niewold\.marstek|com\.sigenergy|com\.tweakers\.zendure|com\.huawei\.fusionsolar|com\.msd\.inverter\.solax|se\.andreas\.fronius-modbus-control|com\.homewizard|no\.thermofloor|com\.datek\.eva)(?::|$)/iu;
 
 /** Pure source check, also exercised with adversarial source fixtures. */
 export function findDeviceAdapterViolations(file, source) {
