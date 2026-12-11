@@ -11,10 +11,16 @@
  * - An on/off device is checked against the home meter: how far the
  *   whole-home reading fell a minute after PELS switched it off with nothing
  *   else decided around it (`lib/ports/soleSwitchOffFalls.ts`). Those falls
- *   are kept per device for {@link FALL_WINDOW_MS}. Unrelated load moves the
- *   sum in the same minute, so a single fall proves nothing: the check needs
+ *   are kept per device for {@link FALL_WINDOW_MS}. Load PELS cannot see moves
+ *   the sum in the same minute, so a single fall proves nothing: the check needs
  *   {@link MIN_AGREEING_FALLS} falls that agree with each other, and compares
- *   their median with the figure.
+ *   their median with the figure. Unseen load inflates a fall far more often
+ *   than it shrinks one (a switch-off often lands as a spike of other load
+ *   ends), so a fall that confirms the device's draw weighs
+ *   {@link CONFIRMING_FALL_WEIGHT} times one that contradicts it. A fall
+ *   confirms the device's own reading at that switch-off when it has one, so
+ *   a water heater whose elements switch on one, two or three at a time is
+ *   confirmed at each of its levels; else it confirms the figure.
  * - A stepped device is checked against its own highest reading (the learned
  *   peak, `devicePowerPeak.ts`): a highest level far below what the device has
  *   drawn makes every restore of it too small.
@@ -50,6 +56,10 @@ export const MAX_FALLS_PER_DEVICE = 12;
 export const MIN_AGREEING_FALLS = 5;
 /** Falls agree when they lie within 15 % either side of one figure. */
 const AGREEING_FALL_SPAN = 1.15 / 0.85;
+/** A fall at most this far above the draw it is set against confirms it, as does any fall below it. */
+const CONFIRMING_FALL_RATIO = 1.15;
+/** How many contradicting falls one confirming fall outweighs. */
+export const CONFIRMING_FALL_WEIGHT = 2;
 /** How far above the figure the measured draw must be, as a ratio and in kW. */
 export const MIN_MEASURED_RATIO = 1.5;
 export const MIN_MEASURED_GAP_KW = 0.4;
@@ -68,25 +78,54 @@ const median = (sorted: readonly number[]): number => {
   return middle.reduce((sum, kw) => sum + kw, 0) / middle.length;
 };
 
-/**
- * The median of the largest group of falls that agree with each other, or
- * `null` when no group reaches {@link MIN_AGREEING_FALLS}. Of two groups the
- * same size, the higher one: a fall shrinks when unrelated load rises in the
- * same minute far more often than it grows.
- */
-export const resolveAgreeingFallKw = (falls: readonly HomeMeterFall[]): number | null => {
-  const values = falls.map((fall) => fall.fallKw).filter((kw) => kw > 0).sort((a, b) => a - b);
-  let best: readonly number[] = [];
-  for (const [start, lowest] of values.entries()) {
-    const group = values.slice(start).filter((kw) => kw <= lowest * AGREEING_FALL_SPAN);
-    if (group.length >= best.length) best = group;
-  }
-  return best.length >= MIN_AGREEING_FALLS ? median(best) : null;
-};
-
 const isWellAbove = (measuredKw: number, figureKw: number): boolean => (
   measuredKw >= figureKw * MIN_MEASURED_RATIO && measuredKw - figureKw >= MIN_MEASURED_GAP_KW
 );
+
+/** The positive falls: a fall where the home rose says nothing about the device. */
+const positiveFalls = (falls: readonly HomeMeterFall[]): HomeMeterFall[] => falls.filter((fall) => fall.fallKw > 0);
+
+const positiveFallsKw = (falls: readonly HomeMeterFall[]): number[] => (
+  positiveFalls(falls).map((fall) => fall.fallKw).sort((a, b) => a - b)
+);
+
+/** The fall is no more than the device drew at that switch-off by its own reading, or else than its figure. */
+const confirmsDraw = (fall: HomeMeterFall, figureKw: number): boolean => (
+  fall.fallKw <= (fall.deviceDrawBeforeKw ?? figureKw) * CONFIRMING_FALL_RATIO
+);
+
+/**
+ * The largest group of falls that agree with each other, or `null` when no
+ * group reaches {@link MIN_AGREEING_FALLS}. Of two groups the same size, the
+ * lower one: a fall grows when other load ends in the same minute far more
+ * often than it shrinks.
+ */
+const resolveAgreeingFalls = (valuesKw: readonly number[]): readonly number[] | null => {
+  let best: readonly number[] = [];
+  for (const [start, lowest] of valuesKw.entries()) {
+    const group = valuesKw.slice(start).filter((kw) => kw <= lowest * AGREEING_FALL_SPAN);
+    if (group.length > best.length) best = group;
+  }
+  return best.length >= MIN_AGREEING_FALLS ? best : null;
+};
+
+/** The median of the largest group of falls that agree with each other; see {@link resolveAgreeingFalls}. */
+export const resolveAgreeingFallKw = (falls: readonly HomeMeterFall[]): number | null => {
+  const group = resolveAgreeingFalls(positiveFallsKw(falls));
+  return group === null ? null : median(group);
+};
+
+/**
+ * The home meter's draw for a device planned at `figureKw`, when it is well
+ * above the figure and outweighs the falls that confirm the device's draw; else `null`.
+ */
+const resolveContradictingFallKw = (falls: readonly HomeMeterFall[], figureKw: number): number | null => {
+  const group = resolveAgreeingFalls(positiveFallsKw(falls));
+  if (group === null) return null;
+  const confirming = positiveFalls(falls).filter((fall) => confirmsDraw(fall, figureKw)).length;
+  const measuredKw = median(group);
+  return isWellAbove(measuredKw, figureKw) && group.length > confirming * CONFIRMING_FALL_WEIGHT ? measuredKw : null;
+};
 
 const resolveFigureKind = (device: PowerFigureCheckDevice): PowerFigureKind | null => {
   switch (device.expectedPowerSource) {
@@ -128,8 +167,11 @@ export const resolvePowerFigureCheck = (
     return isWellAbove(peakKw, figureKw) ? { measuredKw: peakKw, figureKw, figure: 'highest_level' } : undefined;
   }
   const figure = resolveFigureKind(device);
-  const measuredKw = resolveAgreeingFallKw(falls.filter((fall) => nowMs - fall.atMs < FALL_WINDOW_MS));
-  if (figure === null || measuredKw === null || !isWellAbove(measuredKw, device.expectedPowerKw)) return undefined;
+  if (figure === null) return undefined;
+  const measuredKw = resolveContradictingFallKw(
+    falls.filter((fall) => nowMs - fall.atMs < FALL_WINDOW_MS), device.expectedPowerKw,
+  );
+  if (measuredKw === null) return undefined;
   return { measuredKw, figureKw: device.expectedPowerKw, figure };
 };
 
@@ -155,8 +197,13 @@ export class PowerFigureChecks implements SoleSwitchOffFallRecording {
   recordSoleSwitchOffFall(fall: SoleSwitchOffFall): void {
     const falls = this.loadFalls();
     if (falls === null) return;
-    const kept = [...(falls.get(fall.deviceId) ?? []), { atMs: fall.decidedAtMs, fallKw: fall.fallKw }]
-      .filter((entry) => fall.decidedAtMs - entry.atMs < FALL_WINDOW_MS)
+    const entry: HomeMeterFall = {
+      atMs: fall.decidedAtMs,
+      fallKw: fall.fallKw,
+      ...(fall.deviceDrawBeforeKw === undefined ? {} : { deviceDrawBeforeKw: fall.deviceDrawBeforeKw }),
+    };
+    const kept = [...(falls.get(fall.deviceId) ?? []), entry]
+      .filter((each) => fall.decidedAtMs - each.atMs < FALL_WINDOW_MS)
       .slice(-MAX_FALLS_PER_DEVICE);
     const next = new Map(falls);
     next.set(fall.deviceId, kept);

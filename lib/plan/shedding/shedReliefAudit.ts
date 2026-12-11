@@ -9,11 +9,16 @@
  * `shed_relief_observed` line per decision, `SHED_RELIEF_AUDIT_HORIZON_MS`
  * after it was decided, on the first measured build at or past that point.
  *
- * A single line says little: unmanaged load moves the whole-home sum in the
+ * A single line says little: other load moves the whole-home sum in the
  * same minute. `soleDecision` marks the lines where no other shed was decided
  * within a horizon either side and nothing was restored before the line was
- * written, so the fall can only be this device's or unrelated load. Those,
- * taken together, show whether a device's credited relief matches the meter.
+ * written. `otherDevicesSteady` marks the lines where no other device with a
+ * power reading moved by more than {@link OTHER_DEVICE_STEADY_KW} between the
+ * decision and the line, or lost its reading: a thermostat that reaches its
+ * setpoint or a charger that changes its own current moves the sum with no
+ * decision of PELS's. Only a line that is both can be this device's fall or
+ * load PELS cannot see. Those, taken together, show whether a device's
+ * credited relief matches the meter.
  *
  * Observation only: nothing here feeds a control decision. The lone
  * switch-offs are also handed back to the caller, which records them as the
@@ -47,6 +52,13 @@ const SOLE_FALL_MAX_AGE_MS = 2 * SHED_RELIEF_AUDIT_HORIZON_MS;
 /** A metered device drawing less than this before its switch-off was not running: the fall cannot be its draw. */
 const SOLE_FALL_MIN_DEVICE_DRAW_KW = 0.05;
 
+/**
+ * How far another device's own reading may move across the audit before the
+ * fall is no longer this device's alone: above a reading's jitter, below the
+ * smallest heater whose draw would skew the fall.
+ */
+export const OTHER_DEVICE_STEADY_KW = 0.2;
+
 type OpenAudit = {
   readonly deviceId: string;
   readonly deviceName: string;
@@ -55,6 +67,8 @@ type OpenAudit = {
   creditedKw: number;
   readonly wholeHomeBeforeKw: number;
   readonly deviceDrawBeforeKw: number | null;
+  /** Every other device's own reading at the decision, by id; a device without one is not watched. */
+  readonly otherDrawsBeforeKw: ReadonlyMap<string, number>;
   /** The device was switched off, not stepped down or asked to want less: its whole draw left the home. */
   readonly switchOff: boolean;
   sole: boolean;
@@ -66,8 +80,50 @@ const readDrawKw = (device: PlanInputDevice | undefined): number | null => (
   device !== undefined && isMeteredPlanDevice(device) ? device.currentDrawKw : null
 );
 
+const readOtherDrawsKw = (
+  deviceId: string, devicesById: ReadonlyMap<string, PlanInputDevice>,
+): Map<string, number> => {
+  const draws = new Map<string, number>();
+  for (const [id, device] of devicesById) {
+    const drawKw = id === deviceId ? null : readDrawKw(device);
+    if (drawKw !== null) draws.set(id, drawKw);
+  }
+  return draws;
+};
+
+/** What the other watched devices did across the audit, as their own readings show it. */
+type OtherDevicesMove = {
+  /** The sum of their changes, after minus before; a device that lost its reading adds nothing. */
+  changeKw: number;
+  /** No device moved past {@link OTHER_DEVICE_STEADY_KW} and none lost its reading. */
+  steady: boolean;
+  /** The device that moved most, or lost its reading, when they were not steady. */
+  movedDeviceName: string | null;
+};
+
+const resolveOtherDevicesMove = (
+  audit: OpenAudit, devicesById: ReadonlyMap<string, PlanInputDevice>,
+): OtherDevicesMove => {
+  let changeKw = 0;
+  let moved: { name: string; sizeKw: number } | null = null;
+  for (const [id, beforeKw] of audit.otherDrawsBeforeKw) {
+    const device = devicesById.get(id);
+    const afterKw = readDrawKw(device);
+    const sizeKw = afterKw === null ? Number.POSITIVE_INFINITY : Math.abs(afterKw - beforeKw);
+    if (afterKw !== null) changeKw += afterKw - beforeKw;
+    if (sizeKw > OTHER_DEVICE_STEADY_KW && (moved === null || sizeKw > moved.sizeKw)) {
+      moved = { name: device?.name ?? id, sizeKw };
+    }
+  }
+  return { changeKw, steady: moved === null, movedDeviceName: moved?.name ?? null };
+};
+
 function buildObservedLine(
-  audit: OpenAudit, wholeHomeKw: number, deviceDrawAfterKw: number | null, nowTs: number,
+  audit: OpenAudit,
+  wholeHomeKw: number,
+  deviceDrawAfterKw: number | null,
+  others: OtherDevicesMove,
+  nowTs: number,
 ): Record<string, unknown> {
   return {
     event: 'shed_relief_observed',
@@ -82,12 +138,19 @@ function buildObservedLine(
     ...(deviceDrawAfterKw === null ? {} : { deviceDrawAfterKw: roundKw(deviceDrawAfterKw) }),
     elapsedMs: nowTs - audit.decidedAtMs,
     soleDecision: audit.sole,
+    otherDevicesChangeKw: roundKw(others.changeKw),
+    otherDevicesSteady: others.steady,
+    ...(others.movedDeviceName === null ? {} : { otherDeviceMovedName: others.movedDeviceName }),
   };
 }
 
-/** A lone switch-off whose fall the home meter showed in time, of a device that was drawing. */
-const isWitnessedSwitchOff = (audit: OpenAudit, nowTs: number): boolean => (
+/**
+ * A lone switch-off whose fall the home meter showed in time, of a device that
+ * was drawing, while every other device it could see held steady.
+ */
+const isWitnessedSwitchOff = (audit: OpenAudit, others: OtherDevicesMove, nowTs: number): boolean => (
   audit.sole
+  && others.steady
   && audit.switchOff
   && nowTs - audit.decidedAtMs <= SOLE_FALL_MAX_AGE_MS
   && (audit.deviceDrawBeforeKw === null || audit.deviceDrawBeforeKw >= SOLE_FALL_MIN_DEVICE_DRAW_KW)
@@ -118,8 +181,9 @@ export class ShedReliefAudit {
     for (const [key, audit] of this.open) {
       if (nowTs - audit.decidedAtMs < SHED_RELIEF_AUDIT_HORIZON_MS) continue;
       this.open.delete(key);
-      logger.info(buildObservedLine(audit, wholeHomeKw, readDrawKw(devicesById.get(audit.deviceId)), nowTs));
-      if (isWitnessedSwitchOff(audit, nowTs)) {
+      const others = resolveOtherDevicesMove(audit, devicesById);
+      logger.info(buildObservedLine(audit, wholeHomeKw, readDrawKw(devicesById.get(audit.deviceId)), others, nowTs));
+      if (isWitnessedSwitchOff(audit, others, nowTs)) {
         soleSwitchOffs.push({
           deviceId: audit.deviceId,
           decidedAtMs: audit.decidedAtMs,
@@ -144,7 +208,7 @@ export class ShedReliefAudit {
       for (const decision of decisions) {
         const { kind } = decision;
         if (kind === 'demand' || kind === 'electrical') {
-          this.noteDecision(deviceId, decision, kind, devicesById.get(deviceId), wholeHomeKw, nowTs);
+          this.noteDecision(deviceId, decision, kind, devicesById, wholeHomeKw, nowTs);
         }
       }
     }
@@ -154,7 +218,7 @@ export class ShedReliefAudit {
     deviceId: string,
     decision: ShedLatchDecision,
     reliefKind: 'electrical' | 'demand',
-    device: PlanInputDevice | undefined,
+    devicesById: ReadonlyMap<string, PlanInputDevice>,
     wholeHomeKw: number,
     nowTs: number,
   ): void {
@@ -166,6 +230,7 @@ export class ShedReliefAudit {
       return;
     }
     // A decision is taken on a device in this build's snapshot; without it there is nothing to read.
+    const device = devicesById.get(deviceId);
     if (decision.decidedAtMs !== nowTs || device === undefined) return;
     const overlapping = this.recentDecisionsAtMs.length > 0 || this.open.size > 0;
     for (const audit of this.open.values()) audit.sole = false;
@@ -177,6 +242,7 @@ export class ShedReliefAudit {
       creditedKw: decision.creditedKw,
       wholeHomeBeforeKw: wholeHomeKw,
       deviceDrawBeforeKw: readDrawKw(device),
+      otherDrawsBeforeKw: readOtherDrawsKw(deviceId, devicesById),
       switchOff: reliefKind === 'electrical' && !isSteppedLoadDevice(device),
       sole: !overlapping,
     });

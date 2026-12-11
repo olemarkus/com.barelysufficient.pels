@@ -100,6 +100,35 @@ describe('ShedReliefAudit', () => {
     ]);
   });
 
+  it('hands back no fall when another device moved past the steady band by its own reading', () => {
+    const switchOff = (decidedAtMs: number): ShedLatchDecision => ({ kind: 'electrical', creditedKw: 2, decidedAtMs });
+    const cycled = new ShedReliefAudit();
+    cycled.observe(latch({ a: [switchOff(T0)] }), [device('a', 2.1), device('t', 1.1)], 6.4, NO_RESTORES, T0);
+    expect(cycled.observe(null, [device('a', 0), device('t', 0)], 3.2, NO_RESTORES, T0 + 61_000)).toEqual([]);
+    expect(capture.findEvents('shed_relief_observed')).toEqual([expect.objectContaining({
+      deviceId: 'a', observedFallKw: 3.2, soleDecision: true,
+      otherDevicesChangeKw: -1.1, otherDevicesSteady: false, otherDeviceMovedName: 'Heater t',
+    })]);
+    const lostReading = new ShedReliefAudit();
+    lostReading.observe(latch({ b: [switchOff(T0)] }), [device('b', 2), device('u', 0.5)], 6, NO_RESTORES, T0);
+    expect(lostReading.observe(null, [device('b', 0), device('u')], 4, NO_RESTORES, T0 + 61_000)).toEqual([]);
+  });
+
+  it('keeps the fall when the other devices only jitter, or have no reading to watch', () => {
+    const switchOff = (decidedAtMs: number): ShedLatchDecision => ({ kind: 'electrical', creditedKw: 2, decidedAtMs });
+    const audit = new ShedReliefAudit();
+    audit.observe(
+      latch({ a: [switchOff(T0)] }), [device('a', 2), device('t', 1), device('v')], 6, NO_RESTORES, T0,
+    );
+    expect(audit.observe(
+      null, [device('a', 0), device('t', 1.15), device('v', 3)], 4.1, NO_RESTORES, T0 + 61_000,
+    )).toEqual([{ deviceId: 'a', decidedAtMs: T0, fallKw: 1.9, deviceDrawBeforeKw: 2 }]);
+    expect(capture.findEvents('shed_relief_observed')).toEqual([expect.objectContaining({
+      otherDevicesChangeKw: 0.15, otherDevicesSteady: true,
+    })]);
+    expect(capture.findEvents('shed_relief_observed')[0]).not.toHaveProperty('otherDeviceMovedName');
+  });
+
   it('ignores decisions it did not see taken and withdrawn demand', () => {
     const audit = new ShedReliefAudit();
     audit.observe(
