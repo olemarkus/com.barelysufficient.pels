@@ -626,7 +626,90 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
   });
 
   it.each([
+    { finalC: 64.5, expectedOutcome: 'met' },
+    { finalC: 64.4, expectedOutcome: 'missed' },
+  ] as const)('records a heating run that ends at $finalC °C of a 65 °C target as $expectedOutcome', ({
+    finalC, expectedOutcome,
+  }) => {
+    const { deps, saved } = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
+    const deadlineAtMs = 6 * HOUR_MS;
+
+    recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs, currentTemperatureC: 50 })], 0, createEmptyActivePlans());
+    recorder.observe(
+      [makeDiag({ deviceId: 'dev', deadlineAtMs, currentTemperatureC: finalC })], 5 * HOUR_MS, createEmptyActivePlans(),
+    );
+    recorder.observe([], deadlineAtMs, createEmptyActivePlans());
+    recorder.flushIfDirty();
+
+    const entry = saved()!.entries[0]!;
+    expect(entry.outcome).toBe(expectedOutcome);
+    expect(entry.metAtMs).toBeNull();
+    expect(entry.finalProgressValue).toBe(finalC);
+  });
+
+  it.each([
+    { finalPercent: 79, expectedOutcome: 'met' },
+    { finalPercent: 78, expectedOutcome: 'missed' },
+  ] as const)('records a car that ends at $finalPercent % of an 80 % target as $expectedOutcome', ({
+    finalPercent, expectedOutcome,
+  }) => {
+    const { deps, saved } = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
+    const deadlineAtMs = 9 * HOUR_MS;
+    const evDiag = (currentPercent: number): DeferredObjectiveDiagnostic => makeDiag({
+      deviceId: 'ev',
+      deadlineAtMs,
+      objectiveKind: 'ev_soc',
+      objectiveId: 'ev:ev_soc',
+      targetTemperatureC: null,
+      currentTemperatureC: null,
+      targetPercent: 80,
+      currentPercent,
+      trajectory: { kind: 'resolved', status: 'on_track' },
+    });
+
+    recorder.observe([evDiag(35)], 0, createEmptyActivePlans());
+    recorder.observe([evDiag(finalPercent)], 8 * HOUR_MS, createEmptyActivePlans());
+    recorder.observe([], deadlineAtMs, createEmptyActivePlans());
+    recorder.flushIfDirty();
+
+    expect(saved()!.entries[0]!.outcome).toBe(expectedOutcome);
+  });
+
+  it.each([
+    { finalKWh: 6.96, expectedOutcome: 'met' },
+    { finalKWh: 6.89, expectedOutcome: 'missed' },
+  ] as const)('records an energy run that ends at $finalKWh of 7 kWh as $expectedOutcome', ({
+    finalKWh, expectedOutcome,
+  }) => {
+    const { deps, saved } = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
+    const deadlineAtMs = 6 * HOUR_MS;
+    const energyDiag = (deliveredKWh: number): DeferredObjectiveDiagnostic => {
+      const { targetTemperatureC: _target, currentTemperatureC: _current, ...rest } = makeDiag({
+        deviceId: 'relay',
+        deadlineAtMs,
+        objectiveId: 'relay:energy',
+        currentValue: deliveredKWh,
+        targetValue: 7,
+        kwhPerUnitSource: 'exact',
+      });
+      return { ...rest, objectiveKind: 'energy', targetEnergyKWh: 7,
+        evaluation: { ...rest.evaluation, targetControl: { kind: 'none' } } };
+    };
+
+    recorder.observe([energyDiag(0)], 0, createEmptyActivePlans());
+    recorder.observe([energyDiag(finalKWh)], 5 * HOUR_MS, createEmptyActivePlans());
+    recorder.observe([], deadlineAtMs, createEmptyActivePlans());
+    recorder.flushIfDirty();
+
+    expect(saved()!.entries[0]!.outcome).toBe(expectedOutcome);
+  });
+
+  it.each([
     { currentTemperatureC: 24, expectedOutcome: 'missed' },
+    { currentTemperatureC: 22.5, expectedOutcome: 'met' },
     { currentTemperatureC: 20, expectedOutcome: 'met' },
   ] as const)(
     'classifies cooling progress at $currentTemperatureC °C against a 22 °C target as $expectedOutcome',
