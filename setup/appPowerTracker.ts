@@ -28,7 +28,7 @@ import type { DailyBudgetUpdateStateOptions } from '../lib/dailyBudget/dailyBudg
 import type { AppContext } from '../lib/app/appContext';
 import type { TimerRegistry } from '../lib/utils/timerRegistry';
 
-const POWER_CALIBRATION_PRUNE_INITIAL_DELAY_MS = 10 * 1000;
+const POWER_CALIBRATION_PRUNE_INITIAL_DELAY_MS = 4 * 60 * 1000;
 const POWER_CALIBRATION_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
@@ -146,14 +146,15 @@ export class AppPowerTracker {
 
   startPowerTrackerPruning(): void {
     this.deps.getTracker().startPruning();
+    this.deps.timers.clear('powerCalibrationPruneInterval');
     this.deps.timers.registerTimeout('powerCalibrationPruneInitial', setTimeout(() => {
       this.deps.timers.clear('powerCalibrationPruneInitial');
+      this.deps.timers.registerInterval('powerCalibrationPruneInterval', setInterval(
+        () => this.prunePowerCalibration(),
+        POWER_CALIBRATION_PRUNE_INTERVAL_MS,
+      ));
       this.prunePowerCalibration();
     }, POWER_CALIBRATION_PRUNE_INITIAL_DELAY_MS));
-    this.deps.timers.registerInterval('powerCalibrationPruneInterval', setInterval(
-      () => this.prunePowerCalibration(),
-      POWER_CALIBRATION_PRUNE_INTERVAL_MS,
-    ));
   }
 
   /** Teardown: flush a pending tracker persist and stop the tracker's timers. */

@@ -457,7 +457,10 @@ While PELS runs, the database owner keeps up to two daily snapshots in
 `/userdata/pels.sqlite.backup-a` and `/userdata/pels.sqlite.backup-b`. A snapshot
 can be at most 16 MiB. PELS requires room for the new copy plus 64 MiB of free
 space and verifies the copy before replacing a slot. The database, its WAL
-and any existing snapshots already count toward used space.
+and any existing snapshots already count toward used space. The first check
+runs seven minutes after the database opens to offset the first device
+inventory poll. Later checks run hourly. An app that repeatedly restarts
+before its first check keeps its existing snapshots.
 
 If startup quarantines the live database while snapshots exist, the
 quarantined filename ends in `.preserve-backups` and PELS leaves both slots

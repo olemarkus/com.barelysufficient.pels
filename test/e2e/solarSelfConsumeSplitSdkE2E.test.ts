@@ -31,6 +31,7 @@ import {
   OPERATING_MODE_SETTING,
   OVERSHOOT_BEHAVIORS,
 } from '../../lib/utils/settingsKeys';
+import { VOLATILE_WRITE_THROTTLE_MS } from '../../lib/utils/timingConstants';
 import { drainUntil } from '../utils/asyncDrain';
 
 const POLL_MS = 10_000;
@@ -232,6 +233,7 @@ describe('Managed vs unmanaged split while solar produces (SDK-boundary e2e)', (
 
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await flushDetached(20);
+    await vi.advanceTimersByTimeAsync(VOLATILE_WRITE_THROTTLE_MS);
     await drainUntil(() => {
       const split = readSplit(bucketKey);
       return split.netW === TRUE_TOTAL_W - SOLAR_W && Number.isFinite(split.uncontrolledW);

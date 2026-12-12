@@ -21,7 +21,7 @@ import {
   logDeviceTransportRuntimeError,
 } from './managerHomeyApi';
 import { projectMeterDevice, type MeterInventoryPublisher } from './meterInventory';
-import { parseHomeyDevicePayload } from './homeyDevicePayload';
+import { compactDeviceForTransport, parseHomeyDevicePayload } from './homeyDevicePayload';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
@@ -115,7 +115,7 @@ export async function fetchDevicesWithFallback(
   const { result: devices, rejectedPayloads } = await collectNormalizedInventory(logger, async (entries) => {
     const rows: HomeyDeviceLike[] = [];
     // eslint-disable-next-line functional/immutable-data -- Snapshot construction needs all valid devices.
-    for await (const device of entries) rows.push(device);
+    for await (const device of entries) rows.push(compactDeviceForTransport(device));
     return rows;
   }, publish);
   return { devices, fetchSource: 'raw_manager_devices', failedIds: [], rejectedPayloads };
@@ -198,7 +198,7 @@ export async function fetchDevicesByIds(
     if (result.status === 'fulfilled') {
       const device = parseHomeyDevicePayload(result.value);
       if (device !== null) {
-        devices.push(device);
+        devices.push(compactDeviceForTransport(device));
       } else {
         failedIds.push(deviceId);
         emitDeviceDebug({ event: 'targeted_device_fetch_invalid_payload', deviceId });

@@ -55,6 +55,8 @@ export function buildWeatherBudgetAdjustedTokens(
   };
 }
 
+const WEATHER_BACKFILL_STARTUP_DELAY_MS = 2 * 60 * 1000 + 15 * 1000;
+
 /**
  * Wires the hidden weather-history collector. Device reads ride on the
  * transport's REST client (initialized during `initDeviceManager`, before this
@@ -169,5 +171,5 @@ export function createWeatherCollector(
       });
     },
     logger,
-  });
+  }, WEATHER_BACKFILL_STARTUP_DELAY_MS);
 }

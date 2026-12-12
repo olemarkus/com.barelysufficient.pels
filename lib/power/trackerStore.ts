@@ -187,7 +187,11 @@ const prepareStatements = (db: UserdataDatabase) => ({
     + 'VALUES (?, ?, ?, ?) ON CONFLICT (home_id, device_id, hour_key) DO UPDATE SET value = excluded.value'),
   deleteDevice: db.prepare('DELETE FROM power_tracker_device_hourly WHERE home_id = ? AND device_id = ? '
     + 'AND hour_key = ?'),
-  loadDevices: db.prepare('SELECT device_id, hour_key, value FROM power_tracker_device_hourly WHERE home_id = ?'),
+  loadDeviceIds: db.prepare(
+    'SELECT DISTINCT device_id FROM power_tracker_device_hourly WHERE home_id = ? ORDER BY device_id',
+  ),
+  loadDeviceHours: db.prepare('SELECT hour_key, value FROM power_tracker_device_hourly '
+    + 'WHERE home_id = ? AND device_id = ? ORDER BY hour_key'),
   upsertScalar: db.prepare('INSERT INTO power_tracker_scalars (home_id, key, value_json) VALUES (?, ?, ?) '
     + 'ON CONFLICT (home_id, key) DO UPDATE SET value_json = excluded.value_json'),
   deleteScalar: db.prepare('DELETE FROM power_tracker_scalars WHERE home_id = ? AND key = ?'),
@@ -292,11 +296,18 @@ const loadRows = (s: Statements, homeId: HomeId): LoadedRows => {
     family<{ sum: number; count: number }>(row.series)[row.key] = { sum: row.sum, count: row.count };
     rows += 1;
   }
-  type DeviceRow = { device_id: string; hour_key: string; value: number };
-  for (const row of s.loadDevices.all(homeId) as DeviceRow[]) {
+  // Materialize one device's rows at a time. The hydrated history remains the
+  // complete diff base for subsequent saves.
+  type DeviceIdRow = { device_id: string };
+  type DeviceHourRow = { hour_key: string; value: number };
+  for (const { device_id } of s.loadDeviceIds.all(homeId) as DeviceIdRow[]) {
     const devices = family<NumberSeries>(DEVICE_FAMILY);
-    (devices[row.device_id] ??= {})[row.hour_key] = row.value;
-    rows += 1;
+    const device = devices[device_id] ?? {};
+    devices[device_id] = device;
+    for (const row of s.loadDeviceHours.all(homeId, device_id) as DeviceHourRow[]) {
+      device[row.hour_key] = row.value;
+      rows += 1;
+    }
   }
   const scalars = loadScalarRows(s, homeId);
   return { state: { ...state, ...scalars.values }, rows: rows + scalars.rows, unparseable: scalars.unparseable };
