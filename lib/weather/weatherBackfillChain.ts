@@ -70,6 +70,9 @@ export type WeatherBackfillHost = {
 };
 
 export class WeatherBackfillChain {
+  private readonly startupDeadlineMs: number;
+  private startupTimer?: ReturnType<typeof setTimeout>;
+  private started = false;
   private temperatureRunning = false;
   private meterRunning = false;
   private controlledRunning = false;
@@ -79,7 +82,31 @@ export class WeatherBackfillChain {
   // the deferral once per unavailable stretch, not once per retry.
   private meterSelectionUnavailableLogged = false;
 
-  constructor(private readonly host: WeatherBackfillHost) {}
+  constructor(private readonly host: WeatherBackfillHost, startupDelayMs: number) {
+    this.startupDeadlineMs = performance.now() + startupDelayMs;
+  }
+
+  start(): void {
+    const remainingMs = this.startupDeadlineMs - performance.now();
+    if (remainingMs <= 0) {
+      this.startStages();
+      return;
+    }
+    this.startupTimer = setTimeout(() => {
+      this.startupTimer = undefined;
+      this.startStages();
+    }, Math.ceil(remainingMs));
+  }
+
+  private startStages(): void {
+    if (!this.host.isCollectorRunning()) return;
+    this.started = true;
+    const settings = this.deps.getSettings();
+    if (!settings.enabled) return;
+    this.startTemperatureBackfill(settings);
+    this.startMeterKwhBackfill();
+    this.startControlledKwhBackfill();
+  }
 
   private get deps(): WeatherBackfillDeps {
     return this.host.deps;
@@ -96,6 +123,9 @@ export class WeatherBackfillChain {
   }
 
   stop(): void {
+    this.started = false;
+    if (this.startupTimer) clearTimeout(this.startupTimer);
+    this.startupTimer = undefined;
     if (this.meterSettingsRetryTimer) clearTimeout(this.meterSettingsRetryTimer);
     this.meterSettingsRetryTimer = undefined;
   }
@@ -120,7 +150,8 @@ export class WeatherBackfillChain {
     this.host.markDirty();
   }
 
-  startTemperatureBackfill(settings: WeatherAdvisorSettings): void {
+  private startTemperatureBackfill(settings: WeatherAdvisorSettings): void {
+    if (!this.started) return;
     const deviceId = settings.outdoorDeviceId;
     if (!deviceId || this.temperatureRunning) return;
     const state = this.host.getState();
@@ -218,6 +249,7 @@ export class WeatherBackfillChain {
    * starts until a complete read supplies usable history.
    */
   startMeterKwhBackfill(): void {
+    if (!this.started) return;
     const settings = this.deps.getSettings();
     if (!settings.enabled || !settings.outdoorDeviceId) return;
     if (this.meterRunning) return;
@@ -377,6 +409,7 @@ export class WeatherBackfillChain {
    * never latches, so a later meter or config gets adopted at a subsequent start.
    */
   startControlledKwhBackfill(): void {
+    if (!this.started) return;
     const settings = this.deps.getSettings();
     if (!settings.enabled || !settings.outdoorDeviceId) return;
     if (this.controlledRunning) return;

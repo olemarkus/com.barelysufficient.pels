@@ -4010,23 +4010,37 @@ describe('periodic snapshot refresh scheduling', () => {
     expect(setCapability).not.toHaveBeenCalled();
   });
 
-  it('clears the one-shot prune timer registry entry after the initial prune fires', async () => {
+  it('keeps tracker and calibration pruning on separate startup and hourly ticks', async () => {
     vi.useFakeTimers();
     const app = createApp();
     // The initial timer also prunes the calibration store, which lives in the
     // userdata database the boot opens before it starts pruning.
     app['openUserdata']();
     const pruneSpy = vi.spyOn(app.mainTracker, 'prune').mockImplementation(() => {});
+    const calibrationSpy = vi.spyOn(app.getPowerCalibrationStore(), 'prune').mockImplementation(() => {});
 
     try {
       app['powerTrackerHelpers'].startPowerTrackerPruning();
 
-      expect(app.timers.has('trackerPruneInitial')).toBe(true);
+      const minute = 60 * 1000;
+      await vi.advanceTimersByTimeAsync(3 * minute - 1);
+      expect(pruneSpy).not.toHaveBeenCalled();
 
-      await vi.advanceTimersByTimeAsync(10 * 1000);
-
+      await vi.advanceTimersByTimeAsync(1);
       expect(pruneSpy).toHaveBeenCalledTimes(1);
+      expect(calibrationSpy).not.toHaveBeenCalled();
       expect(app.timers.has('trackerPruneInitial')).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(minute);
+      expect(calibrationSpy).toHaveBeenCalledTimes(1);
+      expect(app.timers.has('powerCalibrationPruneInitial')).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(59 * minute);
+      expect(pruneSpy).toHaveBeenCalledTimes(2);
+      expect(calibrationSpy).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(minute);
+      expect(calibrationSpy).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }

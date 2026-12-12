@@ -41,7 +41,7 @@ import { withHeldReadingAfterRestart } from './heldReading';
 import { HOURLY_RETENTION_DAYS } from './tracker';
 import { getDateKeyInTimeZone, getDateKeyStartMs } from '../../packages/shared-domain/src/utils/dateUtils';
 
-const TRACKER_PRUNE_INITIAL_DELAY_MS = 10 * 1000;
+const TRACKER_PRUNE_INITIAL_DELAY_MS = 3 * 60 * 1000;
 const TRACKER_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
@@ -424,14 +424,16 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
 
   startPruning = (): void => {
     const { deps, timerKey } = this.params;
+    deps.timers.clear(timerKey('trackerPruneInterval'));
     deps.timers.registerTimeout(timerKey('trackerPruneInitial'), setTimeout(() => {
       deps.timers.clear(timerKey('trackerPruneInitial'));
+      if (deps.isTornDown()) return;
+      deps.timers.registerInterval(
+        timerKey('trackerPruneInterval'),
+        setInterval(() => this.prune(), TRACKER_PRUNE_INTERVAL_MS),
+      );
       this.prune();
     }, TRACKER_PRUNE_INITIAL_DELAY_MS));
-    deps.timers.registerInterval(
-      timerKey('trackerPruneInterval'),
-      setInterval(() => this.prune(), TRACKER_PRUNE_INTERVAL_MS),
-    );
   };
 
   stopAndFlush = (): void => {

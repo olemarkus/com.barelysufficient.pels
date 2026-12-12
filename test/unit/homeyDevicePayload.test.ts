@@ -1,4 +1,4 @@
-import { fetchDevicesWithFallback } from '../../lib/device/transport/managerFetch';
+import { fetchDevicesWithFallback, readRawDeviceForComparison } from '../../lib/device/transport/managerFetch';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
 import { parseHomeyDevicePayload } from '../../lib/device/transport/homeyDevicePayload';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
@@ -83,6 +83,25 @@ describe('fetchDevicesWithFallback', () => {
     const { devices } = await fetchDevicesWithFallback({ logger });
     expect(devices.map((entry) => entry.driverId)).toEqual(['homey:app:com.tesla.car:battery']);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('drops display metadata from snapshot reads and keeps it in the diagnostic comparison', async () => {
+    const reported = {
+      ...device,
+      insights: [{ id: 'measure_power' }],
+      ui: { components: ['sensor'] },
+      iconObj: { id: 'icon' },
+      lastSeenAt: '2026-01-01T00:00:00.000Z',
+      settings: { load: 1000 },
+    };
+    setRestClient({ get: async () => [reported] } as never);
+
+    const { devices } = await fetchDevicesWithFallback({ logger });
+    expect(devices[0]).toMatchObject({ settings: reported.settings, lastSeenAt: reported.lastSeenAt });
+    expect(devices[0]).not.toHaveProperty('insights');
+    expect(devices[0]).not.toHaveProperty('ui');
+    expect(devices[0]).not.toHaveProperty('iconObj');
+    await expect(readRawDeviceForComparison(device.id)).resolves.toMatchObject(reported);
   });
 
   it('warns once when the same device keeps being rejected', async () => {

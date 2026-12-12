@@ -23,7 +23,9 @@ type Harness = {
   logger: { info: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 };
 
-const buildHarness = (overrides: Partial<WeatherCollectorDeps> = {}): Harness => {
+const buildHarness = (
+  overrides: Partial<WeatherCollectorDeps> = {}, backfillStartupDelayMs = 0,
+): Harness => {
   // Seed a valid, already-stamped empty state. Grace/adoption behavior is
   // covered by tests that replace this value explicitly.
   const persisted: { value: unknown } = {
@@ -71,7 +73,7 @@ const buildHarness = (overrides: Partial<WeatherCollectorDeps> = {}): Harness =>
     logger: logger as unknown as PinoLogger,
     ...overrides,
   };
-  return { collector: new WeatherCollector(deps), deps, store, persisted, logger };
+  return { collector: new WeatherCollector(deps, backfillStartupDelayMs), deps, store, persisted, logger };
 };
 
 const lastWritten = (store: Harness['store']): WeatherHistoryState => (
@@ -137,6 +139,49 @@ describe('WeatherCollector', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('samples live weather immediately and uses the new outdoor device at the original backfill deadline', async () => {
+    const getSettings = vi.fn(() => ({ enabled: true, outdoorDeviceId: 'out-1' }));
+    const { collector, deps } = buildHarness({ getSettings }, 135_000);
+
+    collector.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(deps.readDevice).toHaveBeenCalledWith('out-1');
+    expect(deps.fetchInsights).not.toHaveBeenCalled();
+
+    getSettings.mockReturnValue({ enabled: true, outdoorDeviceId: 'out-2' });
+    collector.start();
+    await vi.advanceTimersByTimeAsync(74_999);
+    expect(deps.readDevice).toHaveBeenCalledWith('out-2');
+    expect(deps.fetchInsights).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(vi.mocked(deps.fetchInsights).mock.calls[0]?.[0]).toContain('out-2');
+    collector.stop();
+  });
+
+  it('holds downstream backfill after meter-scope recovery and cancels it when the collector stops', async () => {
+    const readMeterScopeSignature = vi.fn<WeatherCollectorDeps['readMeterScopeSignature']>()
+      .mockReturnValueOnce(undefined).mockReturnValue(DEFAULT_METER_SCOPE_SIGNATURE);
+    const { collector, deps, persisted, logger } = buildHarness({ readMeterScopeSignature }, 135_000);
+    persisted.value = {
+      records: [],
+      backfilledDeviceId: 'out-1',
+      backfillVersion: TEMP_BACKFILL_VERSION,
+      meterScopeSignature: DEFAULT_METER_SCOPE_SIGNATURE,
+    };
+
+    collector.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'weather_meter_scope_reconcile_recovered',
+    }));
+    expect(deps.fetchInsights).not.toHaveBeenCalled();
+
+    collector.stop();
+    await vi.advanceTimersByTimeAsync(75_000);
+    expect(deps.fetchInsights).not.toHaveBeenCalled();
   });
 
   it('registers no timers and reads nothing when disabled or unconfigured', () => {

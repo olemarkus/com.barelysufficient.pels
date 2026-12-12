@@ -118,7 +118,7 @@ export class WeatherCollector {
   /** Budget diagnostics over this collector's own store instances; see `createBudgetHistoryReader`. */
   readonly budgetHistory: BudgetHistoryReader;
 
-  constructor(private readonly deps: WeatherCollectorDeps) {
+  constructor(private readonly deps: WeatherCollectorDeps, backfillStartupDelayMs = 0) {
     this.budgetHistory = createBudgetHistoryReader(deps);
     this.backfillChain = new WeatherBackfillChain({
       deps,
@@ -128,7 +128,7 @@ export class WeatherCollector {
       isCollectorRunning: () => this.running,
       isMeterScopeResolved: () => this.meterScopeResolved,
       currentRunGeneration: () => this.runGeneration,
-    });
+    }, backfillStartupDelayMs);
   }
 
   /**
@@ -180,9 +180,7 @@ export class WeatherCollector {
       if (!this.running || generation !== this.runGeneration) return;
       this.catchUpRollupsSafely();
     });
-    this.backfillChain.startTemperatureBackfill(settings);
-    this.backfillChain.startMeterKwhBackfill();
-    this.backfillChain.startControlledKwhBackfill();
+    this.backfillChain.start();
     void this.sampleOnce().catch((error: unknown) => {
       this.deps.logger.warn({ event: 'weather_sample_failed', err: normalizeError(error) });
     });

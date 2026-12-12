@@ -43,7 +43,8 @@ const USERDATA_DIR = '/userdata';
 const USERDATA_DATABASE_FILE = 'pels.sqlite';
 const QUARANTINE_SUFFIX = '.corrupt-';
 const PROTECT_BACKUPS_SUFFIX = '.preserve-backups';
-const BACKUP_BOOT_DELAY_MS = 5 * 60 * 1000;
+// The first device inventory poll runs around minute five.
+const BACKUP_BOOT_DELAY_MS = 7 * 60 * 1000;
 const BACKUP_FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 const BACKUP_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const BACKUP_INTERVAL_MS = 24 * BACKUP_CHECK_INTERVAL_MS;

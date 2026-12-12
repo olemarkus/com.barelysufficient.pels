@@ -61,3 +61,11 @@ export function parseHomeyDevicePayload(value: unknown): HomeyDeviceLike | null 
     zone: stringOrNull(value.zone) ?? '',
   };
 }
+
+/** Keep control and discovery fields for transport. Independent diagnostic reads keep the full payload. */
+export function compactDeviceForTransport(device: HomeyDeviceLike): HomeyDeviceLike {
+  const { insights: _insights, ui: _ui, iconObj: _iconObj, ...transport } = device as (
+    HomeyDeviceLike & Partial<Record<'insights' | 'ui' | 'iconObj', unknown>>
+  );
+  return transport;
+}
