@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { HigherRankedLoad, orderDeferredObjectives } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import {
+  HigherRankedLoad, orderDeferredObjectives, resolveLowerRankedPowerKw,
+} from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { resolveHighestObjectiveAdmissionPowerKw } from '../../lib/objectives/deferredObjectives/objectiveSteps';
 import type { OrderedDeferredObjective } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
@@ -27,6 +29,7 @@ const task = (
   priority: higherRankedDeviceIds.length + 1,
   reservationEligible: true,
   higherRankedDeviceIds,
+  lowerRankedDeviceIds: [],
   objective: {
     enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 2, deadlineAtMs: 32_400_000,
   },
@@ -166,5 +169,51 @@ describe('incremental higher-ranked load', () => {
         known.add(id);
       }
     }
+  });
+});
+
+describe('resolveLowerRankedPowerKw', () => {
+  const withLower = (lowerRankedDeviceIds: readonly string[], deviceById: ReadonlyMap<string, ObjectiveDeviceInput>) => ({
+    ...task('charger', [], deviceById), lowerRankedDeviceIds,
+  });
+
+  it('is zero when nothing ranks below the task', () => {
+    expect(resolveLowerRankedPowerKw(withLower([], new Map()), new Map())).toBe(0);
+  });
+
+  it('sums the maximum steps of lower-ranked devices with command authority', () => {
+    const deviceById = new Map([
+      ['heater', device('heater', 2)], ['tank', device('tank', 3)], ['borrowed', device('borrowed', 5, false)],
+    ]);
+    expect(resolveLowerRankedPowerKw(withLower(['heater', 'tank', 'borrowed'], deviceById), deviceById)).toBe(5);
+  });
+
+  it('is unknown when a lower-ranked device has no known maximum step or is missing', () => {
+    const deviceById = new Map([['heater', device('heater', 2)], ['unknown', unknownSteps('unknown')]]);
+    expect(resolveLowerRankedPowerKw(withLower(['heater', 'unknown'], deviceById), deviceById)).toBeNull();
+    expect(resolveLowerRankedPowerKw(withLower(['heater', 'missing'], deviceById), deviceById)).toBeNull();
+  });
+});
+
+describe('orderDeferredObjectives lower-ranked roster', () => {
+  it('lists the devices ranked below each task, excluding the task itself', () => {
+    const deviceById = new Map([
+      ['first', device('first', 1)], ['second', device('second', 1)], ['third', device('third', 1)],
+    ]);
+    const catalog = new ModePriorityCatalog({ Home: { first: 1, second: 2, third: 3 } });
+    const objective = {
+      enabled: true as const, kind: 'energy' as const, enforcement: 'soft' as const,
+      targetEnergyKWh: 2, deadlineAtMs: 32_400_000,
+    };
+    const ordered = orderDeferredObjectives(
+      { objectivesByDeviceId: { second: objective } },
+      deviceById,
+      () => false,
+      { shouldReserveMissingDevice: () => false },
+      { version: 2, plansByDeviceId: {} },
+      (ids) => catalog.getOrder('Home', ids, () => false),
+    );
+    expect(ordered.map((entry) => [entry.higherRankedDeviceIds, entry.lowerRankedDeviceIds]))
+      .toEqual([[['first'], ['third']]]);
   });
 });

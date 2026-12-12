@@ -844,20 +844,23 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
       }],
     });
 
+    // No snapshot means no house-load forecast: the ceiling still bounds each
+    // bucket's room, but no forecast room certifies a step promotion.
     expect(result.reasonCode).toBeNull();
     expect(result.buckets[0]).toMatchObject({
       startMs: sourceStartMs,
       endMs: nowMs,
-      reservedHeadroomKw: 10,
+      capacityHeadroomKw: 10,
     });
+    expect(result.buckets[0]?.reservedHeadroomKw).toBeUndefined();
     expect(result.buckets[0]?.higherPriorityEnergyReservations).toBeUndefined();
     expect(result.buckets[1]).toMatchObject({
       startMs: nowMs,
       endMs: sourceStartMs + HOUR_MS,
-      reservedHeadroomKw: 7,
+      capacityHeadroomKw: 7,
     });
     expect(result.buckets[1]?.higherPriorityEnergyReservations).toHaveLength(1);
-    expect(result.buckets[2]?.reservedHeadroomKw).toBe(10);
+    expect(result.buckets[2]?.capacityHeadroomKw).toBe(10);
     expect(result.buckets[2]?.higherPriorityEnergyReservations).toBeUndefined();
   });
 
@@ -1687,9 +1690,11 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       activePlans,
     });
 
+    // With the budget lifted and nothing else contending, the cheap hour plans the
+    // high step and carries the whole need.
     const plannedBuckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
     expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).not.toBe('cannot_meet');
-    expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS + HOUR_MS).toISOString())).toBeCloseTo(1);
+    expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS + HOUR_MS).toISOString())).toBeCloseTo(2);
     expect(diagnostic?.horizonPlan?.plannedUsefulEnergyKWh).toBeCloseTo(2);
   });
 
@@ -3691,13 +3696,11 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       expect(secondHours.every((hour) => !firstHours.has(hour))).toBe(true);
     });
 
-    it('counts only the eligible task when only one of two priority-1 tasks holds both rescue permissions', () => {
-      // ev-1 holds both rescue permissions → eligible. ev-2 has rescue absent
-      // (the no-rescue case) → not eligible. The producer's eligible count
-      // is therefore 1, so ev-1 sees the full 3 kW headroom and promotes to
-      // `top` → on_track. ev-2 falls outside the fully-reserved path entirely
-      // and stays on the min-step floor: 4 kWh placed of 6 kWh need →
-      // climbed-band probe softens to `at_risk: feasible_above_floor`.
+    it('promotes a lowest-ranked task without rescue permissions within the room the higher task leaves', () => {
+      // ev-1 holds both rescue permissions, so it promotes without reserving
+      // room for ev-2 below it → on_track. ev-2 has no rescue permissions but
+      // nothing ranks below it, so its lower-ranked load is known (none) and it
+      // promotes within the room ev-1's booking leaves.
       const diagnostics = buildDeferredObjectiveDiagnostics({
         devices: [
           buildPromotableDevice('ev-1'),
@@ -3719,10 +3722,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       });
       const byDevice = new Map(diagnostics.map((d) => [d.deviceId, d]));
       expect(byDevice.get('ev-1')).toMatchObject({ trajectory: { kind: 'resolved', status: 'on_track' } });
-      expect(byDevice.get('ev-2')).toMatchObject({
-        trajectory: { kind: 'resolved', status: 'at_risk' },
-        reasonCode: 'feasible_above_floor',
-      });
+      expect(byDevice.get('ev-2')).toMatchObject({ trajectory: { kind: 'resolved', status: 'on_track' } });
     });
 
     const buildCommittedHigherTaskPlans = (deadlineAtMs: number): DeferredObjectiveActivePlansV2 => {
@@ -3930,6 +3930,75 @@ describe('buildDeferredObjectiveDiagnostics', () => {
   });
 });
 
+// A 6-16 A three-phase charger is the only managed device, Daily budget is off
+// and the grid import limit is 17.25 kW. The house's learned load is 2.5 kWh per
+// hour, so 16 A fits under the limit in every hour. 30 kWh does not fit the
+// primary window at the 6 A floor.
+describe('buildDeferredObjectiveDiagnostics — planning at the forecast room', () => {
+  const ampSteps = [6, 8, 10, 12, 14, 16].map((amps) => ({ id: `${amps}a`, planningPowerW: amps * 690 }));
+  const charger = (overrides: Parameters<typeof buildDevice>[0] = {}) => buildDevice({
+    expectedPowerKw: 10.77,
+    steppedLoadProfile: { steps: [{ id: 'off', planningPowerW: 0 }, ...ampSteps] },
+    priority: 1,
+    ...overrides,
+  });
+  const lowerHeater = buildDevice({
+    id: 'heater-low', name: 'Room heater', expectedPowerKw: 6.5, priority: 2,
+    steppedLoadProfile: { steps: [{ id: 'off', planningPowerW: 0 }, { id: 'on', planningPowerW: 6500 }] },
+  });
+  // Cheapest at 20:00-22:00, so a fast plan lands there.
+  const prices = Array.from({ length: 24 }, (_, hour) => (hour === 20 || hour === 21 ? 1 : 5));
+  const budgetOffWithHouseLoad = (houseLoadKWh: number[] | undefined): DailyBudgetUiPayload => {
+    const snapshot = buildSnapshot({ prices, plannedGrossUncontrolledKWh: houseLoadKWh });
+    const today = snapshot.days[snapshot.todayKey]!;
+    return { ...snapshot, days: { [snapshot.todayKey]: { ...today, budget: { ...today.budget, enabled: false } } } };
+  };
+  const run = (params: {
+    houseLoadKWh?: number[];
+    devices?: ObjectivePlanDeviceFixture[];
+    rescue?: Record<string, string>;
+  }) => buildDeferredObjectiveDiagnostics({
+    devices: params.devices ?? [charger()],
+    settings: objectiveRosterFor(buildSettings({
+      deadlineLocalTime: '23:00', targetPercent: 80, ...(params.rescue ? { rescue: params.rescue } : {}),
+    })),
+    powerTracker: buildPowerTracker({ objectiveProfiles: { 'ev-1': {
+      ...buildPowerTracker().objectiveProfiles!['ev-1']!,
+      kwhPerUnit: { sampleCount: 4, mean: 0.75, m2: 0, min: 0.75, max: 0.75, confidence: 'medium', lastUpdatedMs: NOW_MS },
+    } } }),
+    dailyBudgetSnapshot: budgetOffWithHouseLoad(
+      'houseLoadKWh' in params ? params.houseLoadKWh : Array.from({ length: 24 }, () => 2.5),
+    ),
+    powerLimits: powerLimits({ enabled: false, limitKw: 10, marginKw: 0.2 }, 17.25),
+  }).find((diagnostic) => diagnostic.deviceId === 'ev-1');
+  const bookedSteps = (diagnostic: ReturnType<typeof run>) => (diagnostic?.horizonPlan?.plannedBuckets ?? [])
+    .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
+    .map((bucket) => [new Date(bucket.startMs).getUTCHours(), bucket.availableStepId]);
+
+  it('books the top step in the cheapest hours without rescue permissions', () => {
+    const diagnostic = run({});
+    expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).toBe('on_track');
+    const booked = bookedSteps(diagnostic);
+    expect(booked.every(([, step]) => step === '16a')).toBe(true);
+    expect(booked.map(([hour]) => hour)).toEqual(expect.arrayContaining([20, 21]));
+  });
+
+  it('keeps the 6 A floor while the house load has no forecast', () => {
+    const diagnostic = run({ houseLoadKWh: undefined });
+    expect(bookedSteps(diagnostic).every(([, step]) => step === '6a')).toBe(true);
+    expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).not.toBe('on_track');
+  });
+
+  it('leaves a lower-ranked device its power unless the task may limit it', () => {
+    // The 16.39 kW grid import target less 2.5 kW house load less the heater's
+    // 6.5 kW leaves 7.39 kW: 10 A (6.9 kW).
+    const reserved = run({ devices: [charger(), lowerHeater] });
+    expect(bookedSteps(reserved).every(([, step]) => step === '10a')).toBe(true);
+    const limiting = run({ devices: [charger(), lowerHeater], rescue: { limitLowerPriorityDevices: 'always' } });
+    expect(bookedSteps(limiting).every(([, step]) => step === '16a')).toBe(true);
+  });
+});
+
 describe('buildDeferredObjectiveDiagnostics — stall-classification status resolution', () => {
   // on_track recipe: 4 kWh need fits the 17:00→22:00 window with reserve intact.
   const onTrackParams = () => ({
@@ -3944,8 +4013,9 @@ describe('buildDeferredObjectiveDiagnostics — stall-classification status reso
     powerLimits: capacityOnlyPowerLimits(TEST_PLANNING_CEILING_KW),
   });
 
-  // at_risk recipe: cumulative daily budget plateaus at the 20 kWh cap, so the
-  // horizon is budget-bound (mirrors the dailyBudgetExhaustedBucketCount test).
+  // at_risk recipe: the daily budget gives managed load 1 kWh per hour, so the
+  // 4 kWh need does not fit the three primary hours at any step and the horizon
+  // is budget-bound.
   const atRiskParams = () => ({
     powerLimits: capacityOnlyPowerLimits(TEST_PLANNING_CEILING_KW),
     hasSolarProduction: false,
@@ -3958,6 +4028,7 @@ describe('buildDeferredObjectiveDiagnostics — stall-classification status reso
       prices: Array.from({ length: 24 }, () => 5),
       allowedCumKWh: Array.from({ length: 24 }, (_, index) => Math.min((index + 1) * 2, 20)),
       plannedUncontrolledKWh: Array.from({ length: 24 }, () => 0),
+      plannedControlledKWh: Array.from({ length: 24 }, () => 1),
     }),
     priceOptimizationEnabled: true,
   });

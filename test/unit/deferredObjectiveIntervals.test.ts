@@ -33,7 +33,7 @@ const interval = (start: number, end: number, energy: number): DeferredObjective
 const allocate = (nowMs = START, deadlineAtMs = START + HOUR) => planDeferredObjectiveHorizon({
   nowMs, objective: {
     id: 'task', kind: 'energy', enforcement: 'soft', energyNeededKWh: 2,
-    fullyReserved: false, deadlineMarginMs: 0, deadlineAtMs,
+    fullyReserved: false, lowerRankedReserveKw: 0, deadlineMarginMs: 0, deadlineAtMs,
   },
   steps, powerLimit: { kind: 'unlimited' }, commitment: { kind: 'uncommitted' }, aheadOfHourMilestone: false,
   buckets: prices.map((period) => ({ ...period, id: new Date(period.startMs).toISOString() })),
@@ -145,7 +145,7 @@ it('prorates one hourly budget across four quarters and subtracts only overlappi
   expect(horizon.buckets.map((bucket) => bucket.maxUsefulEnergyKWh)).toEqual([1, 1, 1, 1]);
   expect(horizon.buckets.map((bucket) => bucket.reservedHeadroomKw)).toEqual([4, 8, 8, 8]);
   const plan = planDeferredObjectiveHorizon({
-    nowMs: START, objective: { id: 'lower', kind: 'energy', enforcement: 'soft', fullyReserved: false,
+    nowMs: START, objective: { id: 'lower', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
       energyNeededKWh: 4, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
     steps, powerLimit: { kind: 'limited', admissionCeilingKw: null },
     commitment: { kind: 'uncommitted' }, aheadOfHourMilestone: false, buckets: horizon.buckets,
@@ -236,7 +236,7 @@ it('splits every tariff transition and hourly gross forecast, with or without a 
   expect(baseline.buckets.every((bucket) => bucket.maxUsefulEnergyKWh === undefined)).toBe(true);
   const plan = planDeferredObjectiveHorizon({
     nowMs: startMs,
-    objective: { id: 'tariff-task', kind: 'energy', enforcement: 'soft', fullyReserved: false,
+    objective: { id: 'tariff-task', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
       energyNeededKWh: 30, deadlineMarginMs: 0, deadlineAtMs },
     steps: [{ id: 'on', usefulPowerKw: 9, admissionPowerKw: 9 }],
     buckets: baseline.buckets, powerLimit: { kind: 'limited', admissionCeilingKw: null },
@@ -255,7 +255,7 @@ it('splits every tariff transition and hourly gross forecast, with or without a 
 
 it('preserves a committed quarter when a new hourly source crosses its edge', () => {
   const plan = planDeferredObjectiveHorizon({
-    nowMs: START, objective: { id: 'changed-grid', kind: 'energy', enforcement: 'soft', fullyReserved: false,
+    nowMs: START, objective: { id: 'changed-grid', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
       energyNeededKWh: 1, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
     steps, powerLimit: { kind: 'unlimited' }, aheadOfHourMilestone: false,
     commitment: { kind: 'committed', hours: [interval(1, 2, 1)] },
@@ -289,7 +289,7 @@ it('drops an unneeded pending zero-energy booking but preserves elapsed history'
 
 it('carries a larger physical rung across every regridded reservation', () => {
   const plan = planDeferredObjectiveHorizon({
-    nowMs: START, objective: { id: 'larger-rung', kind: 'energy', enforcement: 'soft', fullyReserved: false,
+    nowMs: START, objective: { id: 'larger-rung', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
       energyNeededKWh: 2, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
     steps: [{ id: 'run', usefulPowerKw: 2, admissionPowerKw: 4 }], powerLimit: { kind: 'unlimited' },
     aheadOfHourMilestone: false, commitment: { kind: 'uncommitted' },

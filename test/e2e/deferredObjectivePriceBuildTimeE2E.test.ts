@@ -121,6 +121,7 @@ const combinedFor = (snapshot: DailyBudgetUiPayload): CombinedPricesV2 => {
 
 const objective = (energyNeededKWh: number): DeferredObjective => ({
   fullyReserved: false,
+  lowerRankedReserveKw: 0,
   deadlineMarginMs: 0,
   id: `${DEVICE_ID}:temperature`,
   kind: 'temperature',

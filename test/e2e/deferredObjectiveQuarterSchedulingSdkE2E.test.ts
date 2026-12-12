@@ -20,6 +20,7 @@ import { type MeteredPlanInputDevice, withBinaryDiscriminant } from '../../lib/p
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
+import { buildHouseLoadForecastSnapshot } from '../helpers/houseLoadForecastSnapshot';
 import { createInMemoryPriceCache } from '../helpers/priceCacheForTests';
 import { noHomeyEnergyPrices, noHomeyWebApi } from '../helpers/homeyWebApiStub';
 import {
@@ -200,7 +201,7 @@ const createScenario = (
       devices: [device],
       settings,
       powerTracker: learnedProfile(nowMs, rate),
-      dailyBudgetSnapshot: null,
+      dailyBudgetSnapshot: buildHouseLoadForecastSnapshot(Date.parse('2026-10-25T00:00:00Z'), 0),
       buildPriceHorizon: (startMs, endMs) => service.buildPriceHorizon(startMs, endMs),
       priceOptimizationEnabled: true,
       activePlans: recorder.getActivePlansSnapshot(),

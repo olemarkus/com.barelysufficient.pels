@@ -40,6 +40,7 @@ const bucket = (
 
 const objective = (overrides: Partial<DeferredObjective> = {}): DeferredObjective => ({
   fullyReserved: false,
+  lowerRankedReserveKw: 0,
   deadlineMarginMs: 0,
   id: 'charger',
   kind: 'ev_soc',
@@ -1034,6 +1035,7 @@ describe('planDeferredObjectiveHorizon', () => {
         energyNeededKWh: 18,
         deadlineAtMs: NOW_MS + (8 * HOUR_MS),
         fullyReserved: true,
+        lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
       buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 4 })),
@@ -1056,6 +1058,7 @@ describe('planDeferredObjectiveHorizon', () => {
         energyNeededKWh: 16,
         deadlineAtMs: NOW_MS + (8 * HOUR_MS),
         fullyReserved: true,
+        lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
       buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 2.5 })),
@@ -1075,6 +1078,7 @@ describe('planDeferredObjectiveHorizon', () => {
         energyNeededKWh: 4,
         deadlineAtMs: NOW_MS + (4 * HOUR_MS),
         fullyReserved: true,
+        lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
       buckets: Array.from({ length: 4 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 0.5 })),
@@ -1110,6 +1114,7 @@ describe('planDeferredObjectiveHorizon', () => {
         energyNeededKWh: 18,
         deadlineAtMs: NOW_MS + (8 * HOUR_MS),
         fullyReserved: true,
+        lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
       buckets: headrooms.map((h, i) => bucket(i, 'neutral', { reservedHeadroomKw: h })),
@@ -1139,6 +1144,7 @@ describe('planDeferredObjectiveHorizon', () => {
         energyNeededKWh: 8,
         deadlineAtMs: NOW_MS + (3 * HOUR_MS),
         fullyReserved: true,
+        lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
       buckets: [
@@ -1173,7 +1179,7 @@ describe('planDeferredObjectiveHorizon', () => {
         aheadOfHourMilestone: false,
         commitment: { kind: 'uncommitted' },
         nowMs: NOW_MS,
-        objective: objective({ energyNeededKWh: 30, deadlineAtMs: NOW_MS + (6 * HOUR_MS), fullyReserved: true }),
+        objective: objective({ energyNeededKWh: 30, deadlineAtMs: NOW_MS + (6 * HOUR_MS), fullyReserved: true, lowerRankedReserveKw: 0 }),
         steps: evSteps,
         // No bucket carries a reserved-headroom forecast.
         buckets: Array.from({ length: 6 }, (_, i) => bucket(i, 'neutral')),
@@ -1245,7 +1251,7 @@ describe('planDeferredObjectiveHorizon', () => {
         aheadOfHourMilestone: false,
         commitment: { kind: 'uncommitted' },
         nowMs: NOW_MS,
-        objective: objective({ energyNeededKWh: 2, fullyReserved: true }),
+        objective: objective({ energyNeededKWh: 2, fullyReserved: true, lowerRankedReserveKw: 0 }),
         steps: defaultSteps,
         buckets: Array.from({ length: 4 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 4 })),
       });
@@ -1267,6 +1273,7 @@ describe('planDeferredObjectiveHorizon', () => {
         energyNeededKWh: 18,
         deadlineAtMs: NOW_MS + (8 * HOUR_MS),
         fullyReserved: false,
+        lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
       buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 4 })),
@@ -1297,6 +1304,7 @@ describe('planDeferredObjectiveHorizon', () => {
         energyNeededKWh: 0.3,
         deadlineAtMs: NOW_MS + (2 * HOUR_MS),
         fullyReserved: true,
+        lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
       buckets: [
@@ -1325,6 +1333,7 @@ describe('planDeferredObjectiveHorizon', () => {
         energyNeededKWh: 1,
         deadlineAtMs: NOW_MS + HOUR_MS,
         fullyReserved: true,
+        lowerRankedReserveKw: 0,
       }),
       steps: [{ id: 'one', usefulPowerKw: 1, admissionPowerKw: 1 }],
       buckets: [bucket(0, 'neutral', { reservedHeadroomKw: 4 })],
@@ -1411,6 +1420,7 @@ describe('planDeferredObjectiveHorizon', () => {
       ...common,
       objective: objective({
   fullyReserved: false,
+  lowerRankedReserveKw: 0,
   deadlineMarginMs: 0, energyNeededKWh: 2, enforcement: 'soft' }),
     });
     const hardPlan = planDeferredObjectiveHorizon({
@@ -1420,6 +1430,7 @@ describe('planDeferredObjectiveHorizon', () => {
       ...common,
       objective: objective({
   fullyReserved: false,
+  lowerRankedReserveKw: 0,
   deadlineMarginMs: 0, energyNeededKWh: 2, enforcement: 'hard' }),
     });
 

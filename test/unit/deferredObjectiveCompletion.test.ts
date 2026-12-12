@@ -174,7 +174,7 @@ describe('operational task completion', () => {
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
       nowMs: 0, objective: {
         id: 'heater:energy', kind: 'energy', enforcement: 'soft', energyNeededKWh: 0.0005,
-        deadlineAtMs: objective.deadlineAtMs, deadlineMarginMs: 0, fullyReserved: false,
+        deadlineAtMs: objective.deadlineAtMs, deadlineMarginMs: 0, fullyReserved: false, lowerRankedReserveKw: 0,
       }, steps: [], buckets: [], commitment: { kind: 'uncommitted' }, aheadOfHourMilestone: false,
     });
     expect(plan.status).toBe('satisfied');

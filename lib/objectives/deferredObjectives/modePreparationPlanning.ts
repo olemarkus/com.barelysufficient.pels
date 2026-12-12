@@ -141,6 +141,7 @@ const resolveQuotedTarget = (
       kind: 'temperature',
       enforcement: 'soft',
       fullyReserved: false,
+      lowerRankedReserveKw: 0,
       deadlineAtMs: first.deadlineAtMs,
       deadlineMarginMs: DEADLINE_RESERVE_MS,
       ...energyFor(targetTemperatureC),

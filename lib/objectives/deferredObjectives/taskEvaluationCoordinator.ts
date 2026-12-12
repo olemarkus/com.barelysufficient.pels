@@ -33,7 +33,7 @@ import type {
   DeferredObjectiveRoster,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
-  withTaskAllocationContexts, HigherRankedLoad,
+  withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw,
   buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
   buildTaskAllocationContextSignature,
   orderDeferredObjectives, withChargingContinuity,
@@ -298,6 +298,7 @@ export const buildDeferredObjectiveTaskResults = (
     const task: CoordinatedDeferredObjective = {
       ...orderedTask,
       ...higherLoad.advance(orderedTask, knownLoadHigherDeviceIds),
+      lowerRankedPowerKw: resolveLowerRankedPowerKw(orderedTask, deviceById),
       rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
     };
     const { deviceId, objective } = task;

@@ -58,23 +58,23 @@ export const resolveHorizonPlanWithRescue = (
   const { deviceId, objective, departure, chargingContinuity } = task;
   const commitment = activeCommitment?.commitmentHours;
   // `fullyReserved` resolved here, at the rescue boundary that already owns
-  // rescue-permission interpretation. Three conjuncts:
-  //  1. exempt-from-budget `'always'` lifts the soft daily-budget cap.
-  //  2. limit-lower-priority `'always'` lets the task displace lower-priority
-  //     controlled devices when claiming physical headroom.
-  //  3. every higher-ranked device has either its governing task's timed
-  //     booking or a maximum-step reserve in the headroom forecast
-  //     (`planningCeiling − gross background − higher-priority reserves`). A
-  //     higher-ranked device can never be displaced, so its draw must be in the
-  //     forecast; permission 2 covers lower ranks. A missing device or ladder
-  //     cannot provide that bound, so its lower task stays at the minimum-step
-  //     floor until the producer can resolve it. A task with no device above it
-  //     is trivially accounted for.
-  // Anything weaker stays at the min-step floor.
+  // rescue-permission interpretation. Each bucket then plans the highest step its
+  // forecast room admits (`resolveStepForBucket`), where the room is the planning
+  // ceiling less the house-load forecast and higher-priority reserves. Two
+  // conditions:
+  //  1. every higher-ranked device has either its governing task's timed
+  //     booking or a maximum-step reserve in that forecast. A higher-ranked
+  //     device can never be displaced, so its draw must be in the forecast. A
+  //     missing device or ladder cannot provide that bound, so its lower task
+  //     stays at the minimum-step floor until the producer can resolve it.
+  //  2. the lower-ranked devices' draw is known, or the task may limit them
+  //     ("May limit lower-priority devices" 'always'). Without the permission the
+  //     task does not step up into their room, so a promoted step leaves it to them.
+  // The daily budget bounds each bucket's energy, not the step, so "May go over
+  // daily budget" plays no part here.
   const { rescuePermissions } = task;
-  const fullyReserved = task.higherRankedLoadAccountedFor
-    && rescuePermissions.budgetExempt
-    && rescuePermissions.limitLowerPriority;
+  const lowerRankedReserveKw = rescuePermissions.limitLowerPriority ? 0 : task.lowerRankedPowerKw;
+  const fullyReserved = task.higherRankedLoadAccountedFor && lowerRankedReserveKw !== null;
   const powerLimit = resolveDeferredObjectivePowerLimit(horizonInputs.powerLimits, horizonInputs.hasSolarProduction);
   const coveredUntilMs = resolveKnownPriceCoverageEnd(horizonInputs);
   const isPartial = coveredUntilMs !== null && coveredUntilMs < objective.deadlineAtMs;
@@ -91,6 +91,7 @@ export const resolveHorizonPlanWithRescue = (
         energyNeededKWh: profileEnergy.energyNeededKWh,
         energyExpectedKWh: profileEnergy.energyExpectedKWh ?? undefined,
         fullyReserved,
+        lowerRankedReserveKw: lowerRankedReserveKw ?? 0,
         deadlineAtMs: objective.deadlineAtMs,
         deadlineMarginMs: DEADLINE_RESERVE_MS,
         ...(latest ? { allocationOrder: 'latest' as const } : {}),

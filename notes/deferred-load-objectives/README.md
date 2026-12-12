@@ -378,11 +378,17 @@ the allocator actually applies stacks three caps via `Math.min`:
 - **Step capacity** — `step.usefulPowerKw × durationHours`, where `step` is the
   per-bucket-resolved floor step. For fully-reserved tasks, each bucket promotes
   independently to the highest active step whose `admissionPowerKw` (its nameplate)
-  fits THAT bucket's own `reservedHeadroomKw` forecast — generous-headroom hours commit at a higher step
-  (e.g. `max`); tight-headroom hours stay at the lower step (or `activeSteps[0]` if even
-  the min step exceeds the forecast). For non-fully-reserved tasks and single-step
-  devices every bucket stays at `activeSteps[0]`. Bounded by the device's calibrated
-  useful-power profile.
+  fits THAT bucket's own `reservedHeadroomKw` forecast, less the lower-ranked reserve —
+  generous-headroom hours commit at a higher step (e.g. `max`); tight-headroom hours stay
+  at the lower step (or `activeSteps[0]` if even the min step exceeds the forecast). A task
+  is fully reserved when every higher-ranked device's draw is in the forecast and every
+  lower-ranked device has a known maximum step, or the task holds "May limit
+  lower-priority devices". Without that permission the promoted step leaves the
+  lower-ranked devices' summed maximum steps to them; the min step never yields to them.
+  The daily budget bounds the bucket's energy (the pacing slice below), not its step, so
+  "May go over daily budget" plays no part. For other tasks, buckets without a house-load
+  forecast, and single-step devices every bucket stays at `activeSteps[0]`. Bounded by the
+  device's calibrated useful-power profile.
 - **Daily-budget pacing slice** — `bucket.dailyBudgetCapKWh`, the duration-proportional share
   of each overlapping budget hour's `plannedControlledKWh`, read through
   `policyHorizon.resolveMaxUsefulEnergyKWh` (Infinity for `exemptFromBudget` tasks).
@@ -411,8 +417,13 @@ the allocator actually applies stacks three caps via `Math.min`:
   read per cycle; a change across `:58` settles changes the lower tasks' forecast.
   `backgroundKWh` remains the
   net daily-budget reserve for the pacing slice above; `grossBackgroundKWh` prevents solar
-  self-consumption from overstating physical room. When the forecast is unavailable
-  (`undefined`), this term is skipped; a forecast of zero correctly caps the hour at zero kWh.
+  self-consumption from overstating physical room. The house load is learned whether or not
+  Daily budget is on: with the budget off, the daily budget owner publishes the same gross
+  reserve as `plannedGrossUncontrolledKWh` once its profile has observed every remaining hour
+  of the day, and no budget cap. Without that forecast `reservedHeadroomKw` is absent: the
+  bucket plans its min step and `capacityHeadroomKw` (the planning ceiling less
+  higher-priority admission power) bounds its energy. A forecast of zero correctly caps the
+  hour at zero kWh.
 
 The allocator keeps the raw daily-budget slice and higher-priority reserved kWh
 separate. Ordinary allocation takes the pacing slice minus overlapping reservations,

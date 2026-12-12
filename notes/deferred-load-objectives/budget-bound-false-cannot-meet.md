@@ -126,10 +126,11 @@ reported `cannot_meet` whenever daily budget was off — the opposite of the
 exempt tasks dodged it (`exemptFromBudget` lifts the cap via
 `resolveMaxUsefulEnergyKWh`), so it only bit ordinary tasks.
 
-Fix: `collectDayBudgetOverlays` now contributes **no overlay** for a day whose
-`budget.enabled === false`, so each bucket falls through to `NO_BUDGET_OVERLAY`
-(`perBucketBudgetKWh: null` ⇒ no cap; `backgroundKWh: 0` ⇒ `reservedHeadroomKw`
-falls back to the full hard cap). The enabled-but-exhausted path
+Fix: `collectDayBudgetOverlays` contributes **no budget cap** for a day whose
+`budget.enabled === false` (`controlledShareKWh: null` ⇒ no cap). It reads only the
+learned house-load forecast, which the daily budget owner publishes with the budget
+off, so `reservedHeadroomKw` is the planning ceiling less that load; without a
+forecast it is absent and the planning ceiling bounds the bucket's energy. The enabled-but-exhausted path
 (`isDailyBudgetExhausted`, since retired — see Prong C above) was untouched.
 Guarded by the "plain task allocates with daily budget OFF" case in the boost e2e.
 

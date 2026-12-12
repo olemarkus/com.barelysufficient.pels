@@ -48,7 +48,7 @@ const plan = (latest: Partial<DeferredObjectiveActivePlanRevisionV1> = {}): Defe
     latest: partialDouble<DeferredObjectiveActivePlanRevisionV1>({
       revision: 1, revisedAtMs: NOW,
       allocationContextSignature: fixturePlanningTurnContext([{
-        deviceId: device.id, objective, device, priority: 1, reservationEligible: true, higherRankedDeviceIds: [],
+        deviceId: device.id, objective, device, priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
       }], { version: 2, plansByDeviceId: {} }),
       hours: [booking], reservationSegments: [{ startMs: START, endMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 }],
       ...latest,
