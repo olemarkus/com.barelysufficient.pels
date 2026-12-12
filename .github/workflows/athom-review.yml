@@ -31,5 +31,6 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          ATHOM_REVIEW_ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'athom-review') }}
+          # A PR into next is meant for Athom review; see notes/release-tracks.md.
+          ATHOM_REVIEW_ACCEPTED: ${{ github.event.pull_request.base.ref == 'next' || contains(github.event.pull_request.labels.*.name, 'athom-review') }}
         run: node scripts/check-athom-review.mjs "$BASE_SHA" "$HEAD_SHA"
