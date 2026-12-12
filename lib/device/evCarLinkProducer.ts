@@ -305,11 +305,7 @@ export class EvCarLinkProducer {
             this.edges = appendEvLinkHistory(this.edges, 'carEdges', edge, this.admits);
             this.waitReports.carEdge(deviceId, merged, edgeKind, nowMs);
         }
-        // A trusted car-side unplug ends the session immediately. Waiting for the
-        // charger to agree would strand the link whenever the charger's own update
-        // is missed or stale, and later charge readings would then be shadowed
-        // against a charger the car has left.
-        if (edgeKind === 'disconnect') this.clearSessionsForCar(deviceId);
+        if (edgeKind === 'disconnect') this.endSessionsOnCarUnplug(deviceId);
         if (merged.socPct !== undefined && previous?.socPct !== merged.socPct) {
             this.socShadows.hold(deviceId, { socPct: merged.socPct, socAtMs: merged.socAtMs,
                 configuredChargeLimitPct: merged.configuredLimit?.percent ?? null });
@@ -359,19 +355,47 @@ export class EvCarLinkProducer {
      * clear: `clearSession` mutates the map being iterated.
      */
     private clearSessionsForCar(carId: string, preservePersistedSession = false): void {
+        for (const chargerId of this.chargerIdsHoldingCar(carId, !preservePersistedSession)) {
+            this.clearSession(chargerId, preservePersistedSession);
+        }
+    }
+
+    /**
+     * A trusted car-side unplug ends an automatic session immediately. Waiting
+     * for the charger to agree would strand the link whenever the charger's own
+     * update is missed or stale, and later charge readings would then be shadowed
+     * against a charger the car has left. A confirmed session stays while its
+     * charger still reads connected: the owner named the car for this plug-in,
+     * and some car apps report unplugged whenever charging stops. The charger's
+     * own unplug ends it.
+     */
+    private endSessionsOnCarUnplug(carId: string): void {
+        const sessions = this.deps.getSnapshot().sessions;
+        for (const chargerId of this.chargerIdsHoldingCar(carId, true)) {
+            const chargerState = this.lastChargerState.get(chargerId);
+            const keeps = sessions[chargerId]?.confirmed === true
+                && chargerState !== undefined && isEvPlugStateConnected(chargerState);
+            if (!keeps) this.clearSession(chargerId);
+        }
+    }
+
+    /**
+     * Chargers whose session belongs to this car. A suspended unavailable car has
+     * no active link, but its session is deliberately persisted for recovery, so
+     * ending its sessions must reach that record too, or a deleted car id
+     * survives in storage forever.
+     */
+    private chargerIdsHoldingCar(carId: string, includePersisted: boolean): string[] {
         const chargerIds: string[] = [];
         for (const [chargerId, link] of this.activeLinks) {
             if (link.carId === carId) chargerIds.push(chargerId);
         }
-        // A suspended unavailable car has no active link, but its session is
-        // deliberately persisted for recovery. Actual device removal must clear
-        // that record too or a deleted car id survives in storage forever.
-        if (!preservePersistedSession) {
+        if (includePersisted) {
             for (const [chargerId, session] of Object.entries(this.deps.getSnapshot().sessions)) {
                 if (session.carId === carId && !chargerIds.includes(chargerId)) chargerIds.push(chargerId);
             }
         }
-        for (const chargerId of chargerIds) this.clearSession(chargerId, preservePersistedSession);
+        return chargerIds;
     }
 
     /** Read a car device's official capabilities; returns whether it is a car at all. */

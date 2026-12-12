@@ -126,7 +126,8 @@ car**; use **Confirm connected car** in the charger's **Car** section to match i
 hand. When every selected car reports unplugged, the card asks for this straight away,
 since no match can come until a car reports its plug-in. In both cases the card offers
 **Confirm car**, which opens the charger's **Car** section, even while another reason
-holds the card.
+holds the card. A confirmed car stays matched until the charger reports it is unplugged,
+even when the car's app reports it unplugged while charging is paused.
 
 When a car's app says where the car is, PELS uses that too. Tesla Car & Energy (through
 the car's Location & navigation device), Tessie, Polestar, Audi, Hyundai, Kia, Volvo Cars
