@@ -62,9 +62,9 @@ function configureRuntime(): void {
   });
 }
 
-function reportHomePower(totalW: number): void {
+function reportHomePower(totalW: number) {
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
-  vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
+  return vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
     if (path === 'manager/energy/live') {
       return { items: [{ type: 'cumulative', id: 'meter-main', values: { W: totalW } }] };
     }
@@ -96,16 +96,30 @@ describe('bridge Flow EV power report (SDK-boundary e2e)', () => {
     const charger = await buildFlowCharger(1_320);
     setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
     configureRuntime();
-    reportHomePower(1_320 + 500);
+    // This rung is already learned, so the report does not persist new reachability.
+    mockHomeyInstance.settings.set(DEVICE_TARGET_POWER_REACHABILITY, {
+      [CHARGER_ID]: {
+        profileFingerprint: buildEvTargetPowerProfileFingerprint({
+          enabled: true, preset: 'ev_charger_1_phase', max: 7_360,
+        }),
+        maxReachedPowerW: 1_380,
+        probeFailureCount: 0,
+      },
+    });
+    const get = reportHomePower(1_320 + 500);
 
     const app = createApp();
     await app.onInit();
+    await drainPending();
+    get.mockClear();
     const reportPower = mockHomeyInstance.flow._actionCardListeners.report_stepped_load_power;
     if (!reportPower) throw new Error('Expected report_stepped_load_power to be registered.');
     const onSixAmps = { factText: 'Charging · level 6 A', rail: { labels: ['Off', '6 A'], activeIndex: 1 } };
 
     // The 6 A rung is 1380 W; a car on it reads about 1320 W.
     await expect(reportPower({ device: CHARGER_ID, power_w: '1320 W' })).resolves.toBe(true);
+    expect(get).toHaveBeenCalledWith(`manager/devices/device/${CHARGER_ID}`);
+    expect(get).not.toHaveBeenCalledWith('manager/devices/device');
     expect(await readChargerCard()).toMatchObject(onSixAmps);
 
     await vi.advanceTimersByTimeAsync(6 * 60 * 1000);

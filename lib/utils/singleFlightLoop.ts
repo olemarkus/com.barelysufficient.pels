@@ -10,7 +10,7 @@
  *
  * - a request while idle starts a run;
  * - a request arriving mid-run does NOT start a second one; it queues, and only
- *   ever one request is queued (a later arrival replaces the earlier);
+ *   ever one request is queued (a later arrival can replace or merge with it);
  * - when a run finishes with something queued, the loop takes another pass
  *   rather than returning;
  * - a caller that arrives mid-run waits for the loop to drain, so it observes
@@ -70,6 +70,8 @@ export type SingleFlightLoopDeps<TRequest> = {
    * queued request as "do that again" returns a variant of `ran` instead.
    */
   nextRequest: (queued: TRequest, ran: TRequest) => TRequest;
+  /** Combine overlapping requests that need to preserve part of an earlier queued request. */
+  mergeQueued?: (existing: TRequest, incoming: TRequest) => TRequest;
   /**
    * Whether the loop may take another pass. Checked only when something is
    * queued, so a consumer that is shutting down drops the re-run rather than
@@ -130,12 +132,13 @@ export const createSingleFlightLoop = <TRequest>(
 
   const request = async (next: TRequest): Promise<SingleFlightJoin> => {
     if (running) {
-      const replacedQueued = peekQueued() !== undefined;
-      queued = { request: next };
+      const pending = peekQueued();
+      const request = pending && deps.mergeQueued ? deps.mergeQueued(pending.request, next) : next;
+      queued = { request };
       // Inside a run's own synchronous prologue, awaiting would be awaiting
       // ourselves — on any pass, not just the first.
       const join: SingleFlightJoin = insidePrologue || loop === undefined ? 'queued' : 'joined';
-      deps.onRequest({ join, replacedQueued });
+      deps.onRequest({ join, replacedQueued: pending !== undefined });
       if (join === 'joined' && loop !== undefined) await loop;
       return join;
     }

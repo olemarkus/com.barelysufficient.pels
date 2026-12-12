@@ -64,6 +64,14 @@ type SnapshotRefreshRequest = {
   options: SnapshotRefreshOptions;
 };
 
+function widenReadScope(options: SnapshotRefreshOptions, other: SnapshotRefreshOptions): SnapshotRefreshOptions {
+  return {
+    ...options,
+    targeted: options.targeted === true && other.targeted === true,
+    writtenDevicesOnly: options.writtenDevicesOnly === true && other.writtenDevicesOnly === true,
+  };
+}
+
 const logger = getComponentLogger('snapshot');
 
 export class SnapshotRefreshScheduler {
@@ -76,21 +84,20 @@ export class SnapshotRefreshScheduler {
    * running; a synchronously re-entrant caller queues and returns instead,
    * because awaiting there would be awaiting its own frame.
    *
-   * A queued re-run repeats THIS refresh's options rather than adopting the
-   * queued caller's — a queued request means "do that again" — with
-   * `emitFlowBackedRefresh` cleared, so the flow-backed refresh is emitted at
-   * most once per drain. It never narrows what is read: a re-run reads only
-   * the written devices when both the run and the queued request asked for that.
+   * A queued re-run repeats the previous cycle's options and covers the
+   * widest read scope requested. A full inventory request keeps that scope
+   * even when another request queues behind it. A re-run clears
+   * `emitFlowBackedRefresh` so the Flow-backed refresh is emitted once per drain.
    */
   private readonly loop = createSingleFlightLoop<SnapshotRefreshRequest>({
     run: (request) => this.runCycle(request.transport, request.options),
+    mergeQueued: (existing, incoming) => ({
+      ...incoming,
+      options: widenReadScope(incoming.options, existing.options),
+    }),
     nextRequest: (queued, ran) => ({
       ...ran,
-      options: {
-        ...ran.options,
-        emitFlowBackedRefresh: false,
-        writtenDevicesOnly: ran.options.writtenDevicesOnly === true && queued.options.writtenDevicesOnly === true,
-      },
+      options: { ...widenReadScope(ran.options, queued.options), emitFlowBackedRefresh: false },
     }),
     mayContinue: () => !this.stopped,
     onRequest: ({ join }) => {
