@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type Homey from 'homey';
-import { initHomeyHttpClient, readRawDeviceInventory } from '../../lib/device/transport/managerHomeyApi';
+import { getRawFromHomeyApi, initHomeyHttpClient, readRawDeviceInventory } from '../../lib/device/transport/managerHomeyApi';
 import { fetchDevicesWithFallback, readDeviceInventory } from '../../lib/device/transport/managerFetch';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { getLogger } from '../../lib/logging/logger';
@@ -67,6 +67,20 @@ describe('full device inventory over the Homey HTTP transport', () => {
     expect(requests).toEqual([
       { method: 'GET', path: '/api/manager/devices/device', authorization: 'Bearer test-token' },
     ]);
+  });
+
+  it('reports exact response bytes for an observed manager GET', async () => {
+    const payload = { flow: { name: 'Frøya 💡' } };
+    const bytes = Buffer.from(JSON.stringify(payload));
+    const split = bytes.indexOf(Buffer.from('💡')) + 1;
+    respond = (response) => {
+      response.write(bytes.subarray(0, split));
+      setImmediate(() => response.end(bytes.subarray(split)));
+    };
+    const observe = vi.fn(() => { throw new Error('observer failed'); });
+
+    await expect(getRawFromHomeyApi('manager/flow/flow', observe)).resolves.toEqual(payload);
+    expect(observe.mock.calls).toEqual([[bytes.byteLength]]);
   });
 
   it('accepts the legacy top-level device array', async () => {

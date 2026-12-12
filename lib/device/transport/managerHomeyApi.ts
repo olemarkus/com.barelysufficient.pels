@@ -1,3 +1,4 @@
+import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { assertDeviceWriteCurrent } from '../../utils/deviceWriteFence';
 import type Homey from 'homey';
 import http from 'http';
@@ -9,7 +10,7 @@ import { getLogger } from '../../logging/logger';
 import { bindCurrentContext } from '../../logging/alsContext';
 import { countHomeyApiCall } from './homeyApiCallCount';
 import {
-  bufferedDeviceInventoryRequired, readDeviceInventoryEntries, type DeviceInventoryShape,
+  readDeviceInventoryEntries, readKeyedCollectionEntries, resolveBufferedCollectionReason, type DeviceInventoryShape,
 } from './deviceInventoryStream';
 
 export const DEVICES_API_PATH = 'manager/devices/device';
@@ -115,9 +116,15 @@ function logLateFailure(params: {
 }
 
 type InventoryRoot = (keyed: boolean) => void;
+type ResponseBytesObserver = (bytes: number) => void;
+type KeyedEntryVisitor = (key: string, value: unknown) => void;
+type KeyedReadOutcome = 'keyed' | 'non_object' | 'duplicate_key' | 'index_key';
+type KeyedHomeyRead = (
+  path: string, visit: KeyedEntryVisitor, onBodyBytes?: ResponseBytesObserver,
+) => Promise<KeyedReadOutcome>;
 
 export type RestClient = {
-  get: (path: string) => Promise<unknown>;
+  get: (path: string, onBodyBytes?: ResponseBytesObserver) => Promise<unknown>;
   readDeviceInventory?: <T>(
     collect: DeviceInventoryCollector<T>, shape: DeviceInventoryShape, onRoot?: InventoryRoot,
   ) => Promise<T>;
@@ -128,7 +135,7 @@ export type RestClient = {
 type DeviceInventoryCollector<T> = (entries: AsyncIterable<unknown>) => Promise<T>;
 
 // The active REST client, set during init.
-let restClient: RestClient | null = null;
+let restClient: (RestClient & { readKeyed: KeyedHomeyRead }) | null = null;
 
 export function resolveHomeyInstance(homey: Homey.App): Homey.App['homey'] {
   if (isHomeyAppWrapper(homey)) {
@@ -160,7 +167,11 @@ export async function initHomeyHttpClient(homey: Homey.App): Promise<void> {
   }
 
   restClient = {
-    get: (path) => homeyHttpGet(baseUrl, token, `/api/${path}`),
+    get: (path, onBodyBytes) => homeyHttpGet(baseUrl, token, `/api/${path}`, onBodyBytes),
+    readKeyed: (path, visit, onBodyBytes) => homeyHttpRequest(
+      'GET', baseUrl, token, `/api/${path}`, undefined,
+      (response) => readKeyedResponse(response, visit, onBodyBytes), onBodyBytes,
+    ),
     readDeviceInventory: (collect, shape, onRoot) => homeyReadDeviceInventory(baseUrl, token, collect, shape, onRoot),
     post: (path, body) => homeyHttpPost(baseUrl, token, `/api/${path}`, body),
     put: (path, body) => homeyHttpPut(baseUrl, token, `/api/${path}`, body),
@@ -169,7 +180,15 @@ export async function initHomeyHttpClient(homey: Homey.App): Promise<void> {
 
 /** Set the REST client directly (used by test mocks). */
 export function setRestClient(client: RestClient): void {
-  restClient = client;
+  restClient = {
+    ...client,
+    readKeyed: async (path, visit, onBodyBytes) => {
+      const value = onBodyBytes ? await client.get(path, onBodyBytes) : await client.get(path);
+      if (!isUnknownRecord(value)) return 'non_object';
+      for (const [key, row] of Object.entries(value)) visit(key, row);
+      return 'keyed';
+    },
+  };
 }
 
 async function collectDeviceInventory<T>(
@@ -254,10 +273,16 @@ export async function getEnergyLiveReport(): Promise<unknown> {
  * client is not initialised so callers can fail closed rather than treat an
  * uninitialised client as an empty result.
  */
-export async function getRawFromHomeyApi(path: string): Promise<unknown> {
+export async function getRawFromHomeyApi(path: string, onBodyBytes?: ResponseBytesObserver): Promise<unknown> {
   if (!restClient) throw new Error('REST client not initialized — call initHomeyHttpClient first');
-  return restClient.get(path);
+  return onBodyBytes ? restClient.get(path, onBodyBytes) : restClient.get(path);
 }
+
+/** Read one complete keyed Homey collection, or report that it needs buffering. */
+export const readKeyedFromHomeyApi: KeyedHomeyRead = async (path, visit, onBodyBytes) => {
+  if (!restClient) throw new Error('REST client not initialized — call initHomeyHttpClient first');
+  return restClient.readKeyed(path, visit, onBodyBytes);
+};
 
 export function writeErrorToStderr(message: string, error: unknown): void {
   const stderr = typeof process !== 'undefined' ? process.stderr : undefined;
@@ -289,13 +314,58 @@ function isHomeyAppWrapper(value: unknown): value is { homey: Homey.App['homey']
 
 // ── HTTP helpers ────────────────────────────────────────────────────────────
 
-async function readResponseBody(response: http.IncomingMessage): Promise<string> {
+function reportBodyBytes(observer: ResponseBytesObserver | undefined, bytes: number): void {
+  try {
+    observer?.(bytes);
+  } catch {
+    // Advisory telemetry must not change the HTTP result.
+  }
+}
+
+async function readResponseBody(response: http.IncomingMessage, onBodyBytes?: ResponseBytesObserver): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of response) {
     /* eslint-disable-next-line functional/immutable-data -- The fallback and HTTP errors need their complete body. */
     chunks.push(chunk as Buffer);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  const body = Buffer.concat(chunks);
+  reportBodyBytes(onBodyBytes, body.byteLength);
+  return body.toString('utf8');
+}
+
+async function readKeyedResponse(
+  response: http.IncomingMessage, visit: KeyedEntryVisitor, onBodyBytes?: ResponseBytesObserver,
+): Promise<KeyedReadOutcome> {
+  const iterator = response[Symbol.asyncIterator]();
+  let bytes = 0;
+  let keyed = false;
+  async function* chunks(): AsyncGenerator<Buffer> {
+    // Retain the iterator so a parse error can drain without retaining the tail.
+    for (let item = await iterator.next(); !item.done; item = await iterator.next()) {
+      const chunk = item.value as Buffer;
+      bytes += chunk.byteLength;
+      yield chunk;
+    }
+  }
+  let error: unknown;
+  try {
+    for await (const [key, row] of readKeyedCollectionEntries(chunks(), (isKeyed) => { keyed = isKeyed; })) {
+      visit(key, row);
+    }
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError) && resolveBufferedCollectionReason(cause) === undefined) throw cause;
+    error = cause;
+    for await (const _chunk of chunks()) { /* Drain to measure the complete body. */ }
+  }
+  const contentLength = response.headers['content-length'];
+  if (!response.complete || (contentLength !== undefined && Number(contentLength) !== bytes)) {
+    throw new Error('Incomplete keyed collection response');
+  }
+  reportBodyBytes(onBodyBytes, bytes);
+  const fallback = resolveBufferedCollectionReason(error);
+  if (fallback !== undefined) return fallback;
+  if (error !== undefined) throw error;
+  return keyed ? 'keyed' : 'non_object';
 }
 
 async function* readBufferedInventoryResponse(
@@ -322,15 +392,17 @@ async function homeyReadDeviceInventory<T>(
       collectDeviceInventory(readDeviceInventoryEntries(response, shape, onRoot), collect)
     ));
   } catch (error) {
-    if (error !== bufferedDeviceInventoryRequired) throw error;
+    if (resolveBufferedCollectionReason(error) === undefined) throw error;
   }
   return homeyHttpRequest('GET', baseUrl, token, path, undefined, (response) => (
     collectDeviceInventory(readBufferedInventoryResponse(response, shape, onRoot), collect)
   ));
 }
 
-function homeyHttpGet(baseUrl: string, token: string, urlPath: string): Promise<unknown> {
-  return homeyHttpRequest('GET', baseUrl, token, urlPath);
+function homeyHttpGet(
+  baseUrl: string, token: string, urlPath: string, onBodyBytes?: ResponseBytesObserver,
+): Promise<unknown> {
+  return homeyHttpRequest('GET', baseUrl, token, urlPath, undefined, undefined, onBodyBytes);
 }
 
 function homeyHttpPost(baseUrl: string, token: string, urlPath: string, body: unknown): Promise<unknown> {
@@ -343,10 +415,12 @@ function homeyHttpPut(baseUrl: string, token: string, urlPath: string, body: unk
 
 function homeyHttpRequest(
   method: string, baseUrl: string, token: string, urlPath: string, body?: unknown,
+  readResponse?: undefined, onBodyBytes?: ResponseBytesObserver,
 ): Promise<unknown>;
 function homeyHttpRequest<T>(
   method: string, baseUrl: string, token: string, urlPath: string, body: undefined,
   readResponse: (response: http.IncomingMessage) => Promise<T>,
+  onBodyBytes?: ResponseBytesObserver,
 ): Promise<T>;
 function homeyHttpRequest(
   method: string,
@@ -355,6 +429,7 @@ function homeyHttpRequest(
   urlPath: string,
   body?: unknown,
   readResponse?: (response: http.IncomingMessage) => Promise<unknown>,
+  onBodyBytes?: ResponseBytesObserver,
 ): Promise<unknown> {
   countHomeyApiCall(method, urlPath);
   return new Promise((resolve, reject) => {
@@ -386,7 +461,9 @@ function homeyHttpRequest(
       if (readResponse) {
         const result = res.statusCode && res.statusCode < 400
           ? readResponse(res)
-          : readResponseBody(res).then((bodyText) => { throw new HomeyHttpStatusError(res.statusCode, bodyText); });
+          : readResponseBody(res, onBodyBytes).then((bodyText) => {
+            throw new HomeyHttpStatusError(res.statusCode, bodyText);
+          });
         void result.then(resolve, (error: unknown) => {
           res.destroy();
           reject(error);
@@ -398,7 +475,8 @@ function homeyHttpRequest(
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       /* eslint-enable functional/immutable-data */
       res.on('end', () => {
-        const raw = Buffer.concat(chunks).toString('utf8');
+        const responseBody = Buffer.concat(chunks);
+        const raw = responseBody.toString('utf8');
         // The control path gave up on this request long ago and has already
         // decided. This is the answer arriving anyway — the ONLY place the
         // owning app's real error is ever visible — so log it and stop.
@@ -409,6 +487,7 @@ function homeyHttpRequest(
           }));
           return;
         }
+        reportBodyBytes(onBodyBytes, responseBody.byteLength);
         if (!res.statusCode || res.statusCode >= 400) {
           reject(new HomeyHttpStatusError(res.statusCode, raw));
           return;
