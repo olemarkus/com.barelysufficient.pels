@@ -176,6 +176,56 @@ describe('Homey resource warning perf logging', () => {
     }
   });
 
+  it('answers a warning after a scheduled reclaim while still limiting warning reclaims', () => {
+    vi.useFakeTimers();
+    const capture = captureLogger('info', ['perf']);
+    const stop = startListeners();
+    const reclaims = () => capture.findEvents('heap_pages_reclaimed').map(({ trigger, level }) => ({ trigger, level }));
+    try {
+      vi.advanceTimersByTime(10 * 60_000 + 8_000);
+      expect(reclaims()).toEqual([{ trigger: 'interval', level: 20 }]);
+
+      mockHomeyInstance.emit('memwarn', { count: 1, limit: 5 });
+      expect(reclaims()).toEqual([{ trigger: 'interval', level: 20 }, { trigger: 'memwarn', level: 30 }]);
+
+      vi.advanceTimersByTime(10_000);
+      mockHomeyInstance.emit('memwarn', { count: 2, limit: 5 });
+      vi.advanceTimersByTime(10_000);
+      mockHomeyInstance.emit('memwarn', { count: 3, limit: 5 });
+      expect(reclaims()).toHaveLength(2);
+
+      vi.advanceTimersByTime(10_000);
+      mockHomeyInstance.emit('memwarn', { count: 4, limit: 5 });
+      expect(reclaims()).toEqual([
+        { trigger: 'interval', level: 20 }, { trigger: 'memwarn', level: 30 }, { trigger: 'memwarn', level: 30 },
+      ]);
+    } finally {
+      stop?.();
+      capture.restore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips a scheduled reclaim shortly after a warning reclaim', () => {
+    vi.useFakeTimers();
+    const capture = captureLogger('info', ['perf']);
+    const stop = startListeners();
+    const triggers = () => capture.findEvents('heap_pages_reclaimed').map(({ trigger }) => trigger);
+    try {
+      vi.advanceTimersByTime(10 * 60_000 - 10_000);
+      mockHomeyInstance.emit('memwarn', { count: 1, limit: 5 });
+      vi.advanceTimersByTime(10_000);
+      expect(triggers()).toEqual(['memwarn']);
+
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(triggers()).toEqual(['memwarn', 'interval']);
+    } finally {
+      stop?.();
+      capture.restore();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps scheduled heap cleanup out of default reports', () => {
     vi.useFakeTimers();
     const capture = captureLogger('info', []);
