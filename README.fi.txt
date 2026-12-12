@@ -1,6 +1,6 @@
 Pörssisähkön hinta vaihtelee, mutta koti ja käyttövesi pitää saada lämpimäksi oikeaan aikaan. PELS ajoittaa sähkölämmityksen, lämpöpumppujen ja lämminvesivaraajien käytön sekä sähköauton latauksen edullisille tunneille. Laitteita ohjataan niiden Homey-sovellusten tarjoamilla toiminnoilla. Esimerkkejä ovat Easeen, Zaptecin, Alfenin, Peblarin, Wallboxin ja Zappin latausasemat sekä Sessyn, Marstek Venus -sarjan, Zenduren, Huawei LUNA2000:n, Sigenergyn ja Anker SOLIXin kotiakut.
 
-Viimeistele käyttöönotto kohdassa Homey > More > Apps > PELS > Settings. Jos yhteensopivassa laitteessa ei ole omaa tehomittausta, sen tehon voi mitata älypistorasialla, ja jos laitteessa on erillinen lämmityskytkin, voit valita sen PELSin käyttöön.
+Viimeistele käyttöönotto kohdassa Homey > More > Apps > PELS > Settings. Jos yhteensopivassa laitteessa ei ole omaa tehomittausta, sen tehon voi mitata älypistorasialla, ja jos laitteessa on erillinen lämmityskytkin, voit valita sen PELSin käyttöön. Ilman P1-, HAN- tai muuta koko kodin mittaria valitse Start with electricity prices: PELS ajoittaa silloin lämmityksen, lämpimän veden, sähköauton latauksen ja kotiakut sähkön hinnan mukaan ilman tehorajaa.
 
 PELS saa hinnat Homey Energy -toiminnosta, Power by the Hour -sovelluksesta tai Flow-automaatioista. PELS huomioi hintaan sisältyvät ajasta riippuvat siirtomaksut. Lämmitys ja jäähdytys voivat seurata varttihintoja.
 
