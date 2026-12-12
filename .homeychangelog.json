@@ -1009,5 +1009,8 @@
   },
   "3.57.7": {
     "en": "PELS now learns how much power a device uses from the meter only when no other device changed at the same moment, so the \"Check the power\" recommendation no longer flags heaters whose own readings were right. Earlier samples are discarded and collected again."
+  },
+  "3.57.8": {
+    "en": "Batteries on the Zendure Local app now charge and discharge up to their own model's maximum instead of 800 W, when the app names the model.\n\nA car you confirmed on a charger now stays matched until the charger reports it is unplugged, even when the car's app reports it unplugged while charging is paused."
   }
 }
