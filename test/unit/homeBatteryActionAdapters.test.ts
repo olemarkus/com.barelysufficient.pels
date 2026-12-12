@@ -216,6 +216,10 @@ describe('Sigenergy binding', () => {
 
 describe('Zendure local binding', () => {
   const zendure = device('zendure', 'homey:app:com.tweakers.zendure:zendure');
+  const modelRange = (modelName: unknown) => {
+    const battery = device('zendure', 'homey:app:com.tweakers.zendure:zendure', { model_name: modelName });
+    return resolved(battery, [battery]).range;
+  };
 
   it('commands set-power with the app\'s sign, positive discharging', () => {
     const binding = actionBinding(zendure);
@@ -241,6 +245,19 @@ describe('Zendure local binding', () => {
     expect(actionBinding(zendure).handBack(resolved(zendure, [zendure]).target, [zendure])).toEqual([
       { deviceId: 'zendure', actionId: 'set-power', args: { power: 0 } },
     ]);
+  });
+
+  it('ranges by the model the app names, charging past 800 W where the model does', () => {
+    expect(modelRange('SolarFlow 800 Pro')).toEqual({ minW: -800, maxW: 2000, stepW: 1, excludeMinW: 0, excludeMaxW: 0 });
+    expect(modelRange('SolarFlow 800 Plus')).toMatchObject({ minW: -800, maxW: 1000 });
+    expect(modelRange('SolarFlow 2400 AC+')).toMatchObject({ minW: -2400, maxW: 2400 });
+    expect(modelRange('SolarFlow 4000 Mix Pro')).toMatchObject({ minW: -4000, maxW: 4000 });
+  });
+
+  it('keeps 800 W both ways for an empty, unknown or malformed model', () => {
+    for (const modelName of ['', 'Hyper 2000', 42, undefined]) {
+      expect(modelRange(modelName)).toMatchObject({ minW: -800, maxW: 800 });
+    }
   });
 
   it('leaves the Zendure cloud app, which reports no battery power, on Homey\'s standard binding', () => {

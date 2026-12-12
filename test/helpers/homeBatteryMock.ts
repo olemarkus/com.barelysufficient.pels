@@ -222,9 +222,10 @@ export const buildSolaxDevices = (params: {
  * driver: no `target_power` and no claim capability, only its readings. PELS
  * drives it through the app's `set-power` Flow card.
  */
-export const buildZendureLocalBatteryDevice = (params: { id: string }): MockDevice => {
+export const buildZendureLocalBatteryDevice = (params: { id: string; modelName?: string }): MockDevice => {
   const device = new MockDevice(params.id, 'Zendure', ['measure_battery', 'measure_power', 'measure_temperature'], 'battery');
   device.setDriverIdentity({ driverId: 'homey:app:com.tweakers.zendure:zendure' });
+  if (params.modelName !== undefined) device.setSettings({ model_name: params.modelName });
   const quiet = { emitCapabilityEvent: false, emitDeviceUpdate: false };
   device.setActualCapabilityValue('measure_battery', 55, quiet);
   device.setActualCapabilityValue('measure_power', 0, quiet);
