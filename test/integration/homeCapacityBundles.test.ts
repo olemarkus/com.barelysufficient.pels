@@ -214,13 +214,14 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     expect(rig.registry.getBundleHomeIds().sort()).toEqual(['h_a', 'h_b']);
     expect(rig.registry.getMeterDeviceIds().sort()).toEqual(['m-a2', 'm-b']);
 
-    // Removal tears the bundle down and its home-scoped timers with it.
+    // Removal tears the bundle down and its pending startup prune with it.
+    expect(rig.ctx.timers.has('home:h_a:trackerPruneInitial')).toBe(true);
     writeHomesConfig({ subHomes: [HOME_B] });
     rig.registry.reconcile();
     await drainPending();
     expect(rig.registry.getBundleHomeIds()).toEqual(['h_b']);
-    expect(rig.ctx.timers.has('home:h_a:trackerPruneInterval')).toBe(false);
-    expect(rig.ctx.timers.has('home:h_b:trackerPruneInterval')).toBe(true);
+    expect(rig.ctx.timers.has('home:h_a:trackerPruneInitial')).toBe(false);
+    expect(rig.ctx.timers.has('home:h_b:trackerPruneInitial')).toBe(true);
   });
 
   it('keeps running bundles on a SUSPECT homes-config read (never a destructive teardown)', async () => {
@@ -999,6 +1000,9 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     writeHomesConfig({ subHomes: [HOME_A] });
     rig.registry.reconcile();
     await drainPending();
+    await vi.advanceTimersByTimeAsync(3 * 60 * 1000);
+    expect(rig.ctx.timers.has('home:h_a:trackerPruneInterval')).toBe(true);
+
     const sampleTs = Date.now();
     rig.registry.routeMeterReadings({ 'm-a': 2000 }, sampleTs);
     await drainPending();
