@@ -155,7 +155,7 @@ function parseAppDeviceWrite(card: Record<string, unknown>): { deviceId: string;
 }
 
 /** What one scan of both inventories accumulates before it is projected to facts. */
-type FlowScan = {
+export type FlowScan = {
   writes: FlowCapabilityWrites;
   evSocReports: Map<string, Map<string, string>>;
   /** flowId → flowName for each enabled Flow that runs "Report power usage". */
@@ -212,31 +212,18 @@ function isDisabledFlow(flow: Record<string, unknown>): boolean {
   return flow.enabled === false;
 }
 
-function collectFromFlatFlows(
-  scan: FlowScan,
-  flatFlows: Record<string, unknown>,
-): void {
-  for (const [flowId, flow] of Object.entries(flatFlows)) {
-    if (!isUnknownRecord(flow) || isDisabledFlow(flow)) continue;
-    const actions = flow.actions;
-    if (!Array.isArray(actions)) continue;
-    const flowName = flowDisplayName(flow);
-    if (flow.broken !== true) collectSteppedLoadCard(scan.steppedLoadCards, flow.trigger, 'target');
-    for (const action of actions) {
-      collectFromCard(scan, action, flowId, flowName);
-      if (flow.broken !== true) collectSteppedLoadCard(scan.steppedLoadCards, action, 'report');
-    }
+export function collectFromFlatFlow(scan: FlowScan, flowId: string, flow: unknown): void {
+  if (!isUnknownRecord(flow) || isDisabledFlow(flow) || !Array.isArray(flow.actions)) return;
+  const flowName = flowDisplayName(flow);
+  if (flow.broken !== true) collectSteppedLoadCard(scan.steppedLoadCards, flow.trigger, 'target');
+  for (const action of flow.actions) {
+    collectFromCard(scan, action, flowId, flowName);
+    if (flow.broken !== true) collectSteppedLoadCard(scan.steppedLoadCards, action, 'report');
   }
 }
 
-function collectFromAdvancedFlows(
-  scan: FlowScan,
-  advancedFlows: Record<string, unknown>,
-): void {
-  for (const [flowId, flow] of Object.entries(advancedFlows)) {
-    if (!isUnknownRecord(flow) || isDisabledFlow(flow)) continue;
-    collectAdvancedFlowCards(scan, flowId, flow);
-  }
+export function collectFromAdvancedFlow(scan: FlowScan, flowId: string, flow: unknown): void {
+  if (isUnknownRecord(flow) && !isDisabledFlow(flow)) collectAdvancedFlowCards(scan, flowId, flow);
 }
 
 function collectAdvancedFlowCards(scan: FlowScan, flowId: string, flow: Record<string, unknown>): void {
@@ -265,14 +252,22 @@ export function normalizeUserFlowFacts(
   flatFlows: Record<string, unknown>,
   advancedFlows: Record<string, unknown>,
 ): UserFlowFacts {
-  const scan: FlowScan = {
+  const scan = startFlowScan();
+  for (const [id, flow] of Object.entries(flatFlows)) collectFromFlatFlow(scan, id, flow);
+  for (const [id, flow] of Object.entries(advancedFlows)) collectFromAdvancedFlow(scan, id, flow);
+  return finalizeFlowScan(scan);
+}
+
+export function startFlowScan(): FlowScan {
+  return {
     writes: new Map(),
     evSocReports: new Map(),
     powerUsageReports: new Map(),
     steppedLoadCards: new Map(),
   };
-  collectFromFlatFlows(scan, flatFlows);
-  collectFromAdvancedFlows(scan, advancedFlows);
+}
+
+export function finalizeFlowScan(scan: FlowScan): UserFlowFacts {
   const evSocReporters = [...scan.evSocReports.entries()].map(([chargerDeviceId, byFlow]) => {
     const flowName = singleFlowName(byFlow);
     return flowName === undefined ? { chargerDeviceId } : { chargerDeviceId, flowName };

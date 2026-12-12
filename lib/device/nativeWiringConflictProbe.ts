@@ -18,7 +18,7 @@
  * caller invokes this fire-and-forget, so a slow or failing Web API never
  * blocks or fails app startup.
  */
-import { readFlowCapabilityWrites, type FlowApiGet } from '../flowApi/readUserFlows';
+import { readStreamedFlowCapabilityWrites, type FlowInventoryReader } from '../flowApi/readUserFlows';
 import { classifyFlowConflicts } from '../flowApi/flowConflict';
 import type { UserFlowFacts } from '../flowApi/userFlows';
 import { isToggleGatedNativeWriteSet } from './nativeSteppedLoadWiring';
@@ -29,6 +29,8 @@ import type { DeviceDescriptorRead } from '../../packages/contracts/src/types';
 // that drops the line once the app is uninitializing — so a flow read that
 // resolves after teardown does not log into a closing worker rpc.
 export type FlowConflictLog = { info: (obj: Record<string, unknown>) => void };
+
+type FlowConflictDescriptor = Pick<DeviceDescriptorRead, 'id' | 'nativeWriteCapabilities'>;
 
 export type NativeWiringFlowConflict = {
   deviceId: string;
@@ -58,7 +60,7 @@ export type NativeWiringConflictDetection =
 function resolveStepCandidates(
   // Descriptors: the probe asks what a device natively WRITES, which is config,
   // not what it is currently doing.
-  descriptors: readonly DeviceDescriptorRead[],
+  descriptors: readonly FlowConflictDescriptor[],
 ): Array<{ deviceId: string; ownedCapabilities: readonly string[] }> {
   return descriptors.flatMap((device) => {
     const ownedCapabilities = device.nativeWriteCapabilities ?? [];
@@ -68,11 +70,13 @@ function resolveStepCandidates(
 }
 
 export async function detectNativeWiringConflicts(
-  get: FlowApiGet,
-  descriptors: readonly DeviceDescriptorRead[],
+  reader: FlowInventoryReader,
+  descriptors: readonly FlowConflictDescriptor[],
   log: FlowConflictLog,
 ): Promise<NativeWiringConflictDetection> {
-  const result = await readFlowCapabilityWrites({ get });
+  const result = await readStreamedFlowCapabilityWrites(
+    reader, (metrics) => log.info({ event: 'flow_inventory_read', ...metrics }),
+  );
 
   if (result.status === 'unknown') {
     log.info({

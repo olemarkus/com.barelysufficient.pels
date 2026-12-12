@@ -1,7 +1,14 @@
 import { StringDecoder } from 'node:string_decoder';
 
-/** Valid JSON whose object enumeration semantics require the ordinary buffered reader. */
-export const bufferedDeviceInventoryRequired = new Error('Device inventory requires buffered object enumeration');
+const duplicateCollectionKey = new Error('Collection has a duplicate key');
+const indexedCollectionKey = new Error('Collection has an array index key');
+
+/** These keys require JSON.parse's buffered object enumeration semantics. */
+export function resolveBufferedCollectionReason(error: unknown): 'duplicate_key' | 'index_key' | undefined {
+  if (error === duplicateCollectionKey) return 'duplicate_key';
+  if (error === indexedCollectionKey) return 'index_key';
+  return undefined;
+}
 
 /** Keyed readers only recognize a registry object. Other valid responses yield no entries. */
 export type DeviceInventoryShape = 'collection' | 'keyed';
@@ -13,18 +20,23 @@ const whitespace = (char: string): boolean => char === ' ' || char === '\t' || c
 const invalidInventory = (): SyntaxError => new SyntaxError('Invalid JSON device inventory');
 
 /** Scan only collection structure. JSON.parse validates each key and each complete entry. */
-class DeviceInventoryScanner {
+class CollectionScanner<Entry> {
   private state: State = 'root';
   private close = '';
+  private key = '';
   private readonly keys = new Set<string>();
   private parts: string[] = [];
   private inString = false;
   private escaped = false;
   private depth = 0;
 
-  constructor(private readonly shape: DeviceInventoryShape, private readonly onRoot?: (keyed: boolean) => void) {}
+  constructor(
+    private readonly shape: DeviceInventoryShape,
+    private readonly project: (key: string, value: unknown) => Entry,
+    private readonly onRoot?: (keyed: boolean) => void,
+  ) {}
 
-  *read(chunk: string): Generator<unknown> {
+  *read(chunk: string): Generator<Entry> {
     let start = this.state === 'key' || this.state === 'value' || this.state === 'scalar' ? 0 : -1;
     for (let index = 0; index < chunk.length; index += 1) {
       switch (this.scan(chunk.charAt(index))) {
@@ -40,7 +52,7 @@ class DeviceInventoryScanner {
           break;
         case 'value': {
           const entry = this.parse(chunk.slice(start, index));
-          if (this.shape === 'collection' || this.close === '}') yield entry;
+          if (this.shape === 'collection' || this.close === '}') yield this.project(this.key, entry);
           start = -1;
           break;
         }
@@ -146,20 +158,32 @@ class DeviceInventoryScanner {
     if (typeof key !== 'string') throw invalidInventory();
     // Object.values sorts array indices; JSON.parse keeps the final value for duplicate keys.
     const index = Number(key) >>> 0;
-    if (this.keys.has(key) || (index !== 0xffffffff && String(index) === key)) {
-      throw bufferedDeviceInventoryRequired;
-    }
+    if (this.keys.has(key)) throw duplicateCollectionKey;
+    if (index !== 0xffffffff && String(index) === key) throw indexedCollectionKey;
     this.keys.add(key);
+    this.key = key;
   }
 }
 
-/** Accept Homey's ID-keyed object and its older array representation. */
-export async function* readDeviceInventoryEntries(
-  chunks: AsyncIterable<Buffer>, shape: DeviceInventoryShape = 'collection', onRoot?: (keyed: boolean) => void,
-): AsyncGenerator<unknown> {
-  const scanner = new DeviceInventoryScanner(shape, onRoot);
+async function* readCollection<Entry>(
+  chunks: AsyncIterable<Buffer>, scanner: CollectionScanner<Entry>,
+): AsyncGenerator<Entry> {
   const decoder = new StringDecoder('utf8');
   for await (const chunk of chunks) yield* scanner.read(decoder.write(chunk));
   yield* scanner.read(decoder.end());
   scanner.finish();
+}
+
+/** Accept Homey's ID-keyed object and its older array representation. */
+export function readDeviceInventoryEntries(
+  chunks: AsyncIterable<Buffer>, shape: DeviceInventoryShape = 'collection', onRoot?: (keyed: boolean) => void,
+): AsyncGenerator<unknown> {
+  return readCollection(chunks, new CollectionScanner(shape, (_key, value) => value, onRoot));
+}
+
+/** Visit keyed entries in JSON object enumeration order, or request a buffered read. */
+export function readKeyedCollectionEntries(
+  chunks: AsyncIterable<Buffer>, onRoot: (keyed: boolean) => void,
+): AsyncGenerator<readonly [string, unknown]> {
+  return readCollection(chunks, new CollectionScanner('keyed', (key, value) => [key, value] as const, onRoot));
 }

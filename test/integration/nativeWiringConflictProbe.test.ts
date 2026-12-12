@@ -1,5 +1,5 @@
 import { detectNativeWiringConflicts } from '../../lib/device/nativeWiringConflictProbe';
-import { FLOW_API_PATH, ADVANCED_FLOW_API_PATH, type FlowApiGet } from '../../lib/flowApi/readUserFlows';
+import { FLOW_API_PATH, ADVANCED_FLOW_API_PATH, type FlowInventoryReader } from '../../lib/flowApi/readUserFlows';
 import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
 import type { Logger as PinoLogger } from 'pino';
 
@@ -22,10 +22,13 @@ const captureLog = () => {
   return { logger, events };
 };
 
-const getReturning = (responses: Record<string, unknown>): FlowApiGet => async (path) => {
-  if (path in responses) return responses[path];
-  throw new Error(`unexpected path ${path}`);
-};
+const getReturning = (responses: Record<string, Record<string, unknown>>): FlowInventoryReader => ({
+  get: async (path) => responses[path],
+  readKeyed: async (path, visit) => {
+    for (const [key, row] of Object.entries(responses[path])) visit(key, row);
+    return 'keyed';
+  },
+});
 
 const advancedWrite = (deviceId: string, capabilityId: string) => ({
   adv: { cards: { c1: { id: `homey:device:${deviceId}:${capabilityId}`, type: 'action' } } },
@@ -74,7 +77,14 @@ describe('detectNativeWiringConflicts', () => {
     expect(result).toMatchObject({
       status: 'ok', autoEnableDeviceIds: [hoiaxId], conflicts: [],
     });
-    expect(events[0]).toMatchObject({ outcome: 'ok', candidateCount: 1, conflictCount: 0, autoEnableCount: 1 });
+    expect(events).toMatchObject([
+      {
+        event: 'flow_inventory_read',
+        flat: { outcome: 'ok', bodyBytes: null, flowCount: 0, readMs: expect.any(Number) },
+        advanced: { outcome: 'ok', bodyBytes: null, flowCount: 0, readMs: expect.any(Number) },
+      },
+      { event: 'flow_conflict_detection', outcome: 'ok', candidateCount: 1, conflictCount: 0, autoEnableCount: 1 },
+    ]);
   });
 
   it('excludes a Hoiax device whose owned capability a Flow writes, and reports the conflict', async () => {
@@ -168,12 +178,22 @@ describe('detectNativeWiringConflicts', () => {
   it('returns unknown and no decisions when the flow read fails closed', async () => {
     const { logger, events } = captureLog();
     const result = await detectNativeWiringConflicts(
-      async () => { throw new Error('403 Forbidden'); },
+      {
+        get: async () => { throw new Error('Unexpected buffered request'); },
+        readKeyed: async () => { throw new Error('403 Forbidden'); },
+      },
       [candidateDevice(hoiaxId, ['max_power_3000'])],
       logger,
     );
     expect(result).toEqual({ status: 'unknown' });
-    expect(events[0]).toMatchObject({ event: 'flow_conflict_detection', outcome: 'unknown' });
+    expect(events).toMatchObject([
+      {
+        event: 'flow_inventory_read',
+        flat: { outcome: 'request_failed', flowCount: null, validationMs: null },
+        advanced: { outcome: 'request_failed', flowCount: null, validationMs: null },
+      },
+      { event: 'flow_conflict_detection', outcome: 'unknown' },
+    ]);
   });
 
   it('returns no Easee decision when an object-shaped Flow response is malformed', async () => {

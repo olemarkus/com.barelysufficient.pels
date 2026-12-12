@@ -395,6 +395,32 @@ describe('readFlowCapabilityWrites (fail-closed)', () => {
     expect(result.facts.writes.size).toBe(0);
   });
 
+  it('reports each endpoint independently when only one map is trustworthy', async () => {
+    const onMetrics = vi.fn();
+    const result = await readFlowCapabilityWrites({
+      get: async (path, onBodyBytes) => {
+        if (path === FLOW_API_PATH) {
+          onBodyBytes?.(51);
+          return { disabled: { enabled: false } };
+        }
+        onBodyBytes?.(80);
+        return { broken: { cards: { action: null } } };
+      },
+      onMetrics,
+    });
+
+    expect(result.status).toBe('unknown');
+    expect(onMetrics).toHaveBeenCalledExactlyOnceWith({
+      flat: {
+        outcome: 'ok', bodyBytes: 51, flowCount: 1, readMs: expect.any(Number), validationMs: expect.any(Number),
+      },
+      advanced: {
+        outcome: 'untrusted_map', bodyBytes: 80, flowCount: 1,
+        readMs: expect.any(Number), validationMs: expect.any(Number),
+      },
+    });
+  });
+
   it('returns unknown when the flat endpoint throws (e.g. 403 / transport error)', async () => {
     const result = await readFlowCapabilityWrites({
       get: async (path) => {

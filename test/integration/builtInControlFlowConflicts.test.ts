@@ -319,12 +319,12 @@ describe('BuiltInControlFlowConflicts', () => {
 
     const scan = app.builtInControlFlowConflicts.applyBackgroundScan();
     try {
-      await vi.waitFor(() => { expect(get).toHaveBeenCalledTimes(2); });
+      await vi.waitFor(() => { expect(get).toHaveBeenCalledTimes(1); });
       for (let i = 0; i < 15; i += 1) {
         expect(app.builtInControlFlowConflicts.readChargingCurrent()).toEqual([]);
       }
       expect(describeAccepted).toHaveBeenCalledTimes(15);
-      expect(get).toHaveBeenCalledTimes(2);
+      expect(get).toHaveBeenCalledTimes(1);
       expect(acceptFlowFacts).not.toHaveBeenCalled();
       expect(reprojectRouteViews).not.toHaveBeenCalled();
       expect(rebuildPlanFromCache).not.toHaveBeenCalled();
@@ -332,6 +332,7 @@ describe('BuiltInControlFlowConflicts', () => {
       releaseScan();
       await scan;
     }
+    expect(get).toHaveBeenCalledTimes(2);
     expect(acceptFlowFacts).toHaveBeenCalledTimes(1);
   });
 
@@ -377,7 +378,7 @@ describe('BuiltInControlFlowConflicts', () => {
     const { app } = stubApp([hoiaxCandidate('hoiax-1')]);
 
     const first = app['builtInControlFlowConflicts'].applyBackgroundScan();
-    await vi.waitFor(() => { expect(getCalls).toBe(2); });
+    await vi.waitFor(() => { expect(getCalls).toBe(1); });
     const callsDuringFirst = getCalls;
 
     // Background refreshes are best-effort: another periodic request adds no
@@ -387,6 +388,7 @@ describe('BuiltInControlFlowConflicts', () => {
 
     releaseGet();
     await first;
+    expect(getCalls).toBe(2);
   });
 
   it('queues an explicit check behind an older scan and reads the fixed Flow state', async () => {
@@ -413,9 +415,9 @@ describe('BuiltInControlFlowConflicts', () => {
     const { app } = stubApp([hoiaxCandidate('hoiax-1')]);
 
     const background = app['builtInControlFlowConflicts'].applyBackgroundScan();
-    await vi.waitFor(() => { expect(getCalls).toBe(2); });
+    await vi.waitFor(() => { expect(getCalls).toBe(1); });
     const explicit = app.refreshFlowConflictsForUi();
-    expect(getCalls).toBe(2);
+    expect(getCalls).toBe(1);
 
     releaseFirstScan();
     await background;
@@ -439,7 +441,7 @@ describe('BuiltInControlFlowConflicts', () => {
     const { app, reprojectRouteViews, rebuildPlanFromCache } = stubApp([hoiaxCandidate('hoiax-1')]);
 
     const run = app['builtInControlFlowConflicts'].applyBackgroundScan();
-    await vi.waitFor(() => { expect(getCalls).toBe(2); });
+    await vi.waitFor(() => { expect(getCalls).toBe(1); });
 
     // Simulate onUninit racing the in-flight read.
     app['shutdown'].stop();

@@ -42,7 +42,7 @@ import type { ChargingCurrentControl } from './chargingCurrentControl';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import { NativeFlowConflictState } from './nativeFlowConflictState';
 import { detectNativeWiringConflicts, type NativeWiringConflictDetection } from './nativeWiringConflictProbe';
-import { getRawFromHomeyApi } from './transport/managerHomeyApi';
+import { getRawFromHomeyApi, readKeyedFromHomeyApi } from './transport/managerHomeyApi';
 import { RouteViewReadFailedError } from './transport/snapshotRouteRefresh';
 
 const DETECTION_MAX_ATTEMPTS = 3;
@@ -231,7 +231,7 @@ export class BuiltInControlFlowConflicts {
       if (this.shutdown.isStopped()) return { status: 'unknown' };
       const descriptors = this.getDeviceDescriptors();
       if (descriptors.length > 0) {
-        return detectNativeWiringConflicts(getRawFromHomeyApi, descriptors, {
+        return detectNativeWiringConflicts({ get: getRawFromHomeyApi, readKeyed: readKeyedFromHomeyApi }, descriptors, {
           // The outcome line can arrive after teardown; drop it then.
           info: (obj) => { if (!this.shutdown.isStopped()) logger.info(obj); },
         });
