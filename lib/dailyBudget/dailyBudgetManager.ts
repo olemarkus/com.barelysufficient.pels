@@ -54,6 +54,7 @@ import {
 } from './dailyBudgetConfidenceCache';
 import { resolveDailyBudgetPersistReason } from './dailyBudgetStatePersistence';
 import { resolveStoredPlanBreakdown, type StoredPlanBreakdown } from './dailyBudgetStoredPlanBreakdown';
+import { buildHouseLoadForecastKWh } from './dailyBudgetPlanCaps';
 
 const DEFAULT_PROFILE = buildDefaultProfile();
 
@@ -320,7 +321,12 @@ export class DailyBudgetManager {
     return {
       plannedKWh,
       plannedUncontrolledKWh: storedBreakdown.plannedUncontrolledKWh,
-      plannedGrossUncontrolledKWh: storedBreakdown.plannedGrossUncontrolledKWh,
+      plannedGrossUncontrolledKWh: enabled
+        ? storedBreakdown.plannedGrossUncontrolledKWh
+        : buildHouseLoadForecastKWh(
+          context, resolveObservedHourlyStats(this.state), Math.max(0, context.currentBucketIndex),
+          settings.controlledUsageWeight,
+        ),
       plannedControlledKWh: storedBreakdown.plannedControlledKWh,
       priceData,
     };

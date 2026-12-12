@@ -93,10 +93,10 @@ export const planDeferredObjectiveHorizon = (
 
   // Floor commitment: by default the lowest active step is the only level we
   // can guarantee for the full hour (higher steps depend on transient
-  // headroom). For a *fully-reserved* objective (both `exemptFromBudget` and
-  // `limitLowerPriorityDevices` set to 'always'), `resolveStepForBucket`
-  // promotes each bucket independently to the highest step its own
-  // reserved-headroom forecast supports — those higher steps are then as
+  // headroom). For a *fully-reserved* objective (every other device's draw is
+  // accounted for, see `fullyReserved`), `resolveStepForBucket` promotes each
+  // bucket independently to the highest step its own reserved-headroom forecast
+  // supports after the lower-ranked reserve — those higher steps are then as
   // guaranteed as the min step *for that hour*, by construction of the
   // forecast. Different buckets across the horizon can land at different
   // steps. `hard-cap-is-physical` holds: each bucket commits at a step the
@@ -106,7 +106,7 @@ export const planDeferredObjectiveHorizon = (
   // ceiling in `resolveBucketStepCapacityKWh`.
   const fullyReserved = input.objective.fullyReserved;
   const stepForBucket: StepForBucket = (bucket) => (
-    resolveStepForBucket(bucket, activeSteps, fullyReserved, input.powerLimit)
+    resolveStepForBucket(bucket, activeSteps, fullyReserved, input.objective.lowerRankedReserveKw, input.powerLimit)
   );
   const latest = input.objective.allocationOrder === 'latest';
   const allocation = resolveAllocation(stepForBucket, buckets, input.commitment, energyNeededKWh, epsilonKWh, latest);
@@ -292,13 +292,18 @@ const resolveStepForBucket = (
   bucket: { reservedHeadroomKw?: number | undefined },
   activeSteps: NonEmptyObjectiveSteps,
   fullyReserved: boolean,
+  lowerRankedReserveKw: number,
   powerLimit: DeferredObjectivePowerLimit,
 ): DeferredObjectiveStep => {
   if (!fullyReserved || activeSteps.length === 1) return activeSteps[0];
   if (powerLimit.kind === 'unlimited') return topObjectiveStep(activeSteps);
   // Same scan the feasibility probes use, with the opposite default: no forecast ⇒
   // the FLOOR step, because we cannot promise more than the producer has verified.
-  return resolveHighestStepWithinHeadroom(activeSteps, bucket.reservedHeadroomKw) ?? activeSteps[0];
+  // The lower-ranked reserve only bounds the promotion: what does not fit it
+  // falls back to the floor, which outranks lower-priority devices anyway.
+  const headroomKw = bucket.reservedHeadroomKw === undefined
+    ? undefined : Math.max(0, bucket.reservedHeadroomKw - lowerRankedReserveKw);
+  return resolveHighestStepWithinHeadroom(activeSteps, headroomKw) ?? activeSteps[0];
 };
 
 // A floor shortfall that disappears once the per-bucket daily-budget cap is

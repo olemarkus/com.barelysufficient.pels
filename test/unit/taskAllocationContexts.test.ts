@@ -58,7 +58,7 @@ it('preserves every persisted prefix byte for randomized task and revision sets'
       const direction = (['heating', 'cooling'] as const)[random(2)];
       return {
         deviceId, priority: index + 1, objective, reservationEligible: random(2) === 0,
-        higherRankedDeviceIds: [],
+        higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
         ...(random(3) === 0 ? {} : { device: partialDouble<ObjectiveDeviceInput>({
           id: deviceId, thermalDirection: direction,
         }) }),
@@ -87,7 +87,7 @@ it('preserves every persisted prefix byte for randomized task and revision sets'
 it('serializes tariff and operating mode context together without losing escaping or legacy compatibility', () => {
   const plans: DeferredObjectiveActivePlansV2 = { version: 2, plansByDeviceId: {} };
   const ordered: OrderedDeferredObjective[] = [{
-    deviceId: 'heater"\\line', priority: 1, reservationEligible: true, higherRankedDeviceIds: [],
+    deviceId: 'heater"\\line', priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
     objective: { enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1, deadlineAtMs: 1_800_000_000_000 },
   }];
   const ordinary = capacityOnlyPowerLimits(9);

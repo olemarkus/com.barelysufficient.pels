@@ -46,6 +46,8 @@ export type OrderedDeferredObjective = {
   reservationEligible: boolean;
   /** Complete main-lane roster above this task, including devices without tasks. */
   higherRankedDeviceIds: readonly string[];
+  /** Complete main-lane roster below this task, including devices without tasks. */
+  lowerRankedDeviceIds: readonly string[];
 };
 
 // An ordered task as the coordinator evaluates it, in the context of the tasks
@@ -55,6 +57,8 @@ export type CoordinatedDeferredObjective = OrderedDeferredObjective & {
   higherPriorityUnbookedPowerKw: number;
   /** Every higher-ranked device is task-governed, confirmed not taking power, or has a known maximum step. */
   higherRankedLoadAccountedFor: boolean;
+  /** Power lower-ranked devices may draw, or null when one of them has no known maximum step. */
+  lowerRankedPowerKw: number | null;
   /** The rescue permissions the allocator may plan with; none once the task is accepted as satisfied. */
   rescuePermissions: TaskEvaluation['permissions'];
 };
@@ -126,6 +130,27 @@ export class HigherRankedLoad {
   }
 }
 
+/**
+ * What the lower-ranked devices may draw: the sum of their maximum steps, or null
+ * when one has no known maximum. Without the "May limit lower-priority devices"
+ * permission a task does not step up into their room, so its planned step must
+ * leave it to them. Devices without standing authority are already background load.
+ */
+export const resolveLowerRankedPowerKw = (
+  task: OrderedDeferredObjective,
+  deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
+): number | null => {
+  let powerKw = 0;
+  for (const lowerId of task.lowerRankedDeviceIds) {
+    const lowerDevice = deviceById.get(lowerId);
+    if (lowerDevice?.control.commandAuthority === false) continue;
+    const maxStepPowerKw = lowerDevice ? resolveHighestObjectiveAdmissionPowerKw(lowerDevice) : null;
+    if (maxStepPowerKw === null) return null;
+    powerKw += maxStepPowerKw;
+  }
+  return powerKw;
+};
+
 // Keep the same locale-independent tie-break as `lib/plan/planSort.ts` without
 // importing across the objectives→plan boundary.
 const compareDeviceIdAsc = (left: string, right: string): number => {
@@ -189,6 +214,9 @@ export const orderDeferredObjectives = (
         ...entry,
         priority,
         higherRankedDeviceIds: rankedActiveDeviceIds.filter((id) => activePriorities.getPriority(id) < priority),
+        lowerRankedDeviceIds: rankedActiveDeviceIds.filter((id) => (
+          id !== entry.deviceId && activePriorities.getPriority(id) > priority
+        )),
       };
     })
     .sort((left, right) => left.priority - right.priority || compareDeviceIdAsc(left.deviceId, right.deviceId));

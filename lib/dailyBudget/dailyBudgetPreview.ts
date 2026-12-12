@@ -6,6 +6,7 @@ import {
 import { buildPlan } from './dailyBudgetMath';
 import type { DailyBudgetPlanInputs } from './dailyBudgetManagerTypes';
 import { resolvePlanBounds, type PlanBounds } from './dailyBudgetPlanCore';
+import { buildHouseLoadForecastKWh } from './dailyBudgetPlanCaps';
 import { buildPriceData, NO_PRICE_DATA, type PriceData } from './dailyBudgetPrices';
 import { getEffectiveProfileData, getProfileSplitSampleCount } from './dailyBudgetProfile';
 import {
@@ -75,7 +76,8 @@ export const buildDailyBudgetPreview = (
     settings,
     enabled,
     plannedKWh,
-    plannedGrossUncontrolledKWh: plan?.plannedGrossUncontrolledKWh,
+    plannedGrossUncontrolledKWh: plan?.plannedGrossUncontrolledKWh
+      ?? buildHouseLoadForecastKWh(day, resolveObservedHourlyStats(state), 0, settings.controlledUsageWeight),
     // Off, the day plans nothing, so there is no load to split.
     plannedUncontrolledKWh: plan?.plannedUncontrolledKWh ?? plannedKWh.slice(),
     plannedControlledKWh: plan?.plannedControlledKWh ?? plannedKWh.map(() => 0),

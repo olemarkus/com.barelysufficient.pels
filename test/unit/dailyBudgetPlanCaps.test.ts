@@ -1,4 +1,6 @@
 import {
+  buildHouseLoadForecastKWh,
+  buildGrossUncontrolledReserveFloors,
   resolveUncontrolledReserve,
   resolveRemainingCaps,
   resolveRemainingFloors,
@@ -97,5 +99,32 @@ describe('daily budget plan caps/floors', () => {
 
     expect(result.reservedUncontrolledKWh).toBeCloseTo(2, 6);
     expect(result.diagnostic.reasonCode).toBe('median_default');
+  });
+
+  describe('house-load forecast while Daily budget is off', () => {
+    const hourly = (value: number) => Array.from({ length: 24 }, () => value);
+    const observedEveryHour = () => observedHourlyStatsFixture({
+      profileObservedP50GrossUncontrolledKWh: hourly(2),
+      profileObservedP75GrossUncontrolledKWh: hourly(2.5),
+      profileObservedP90GrossUncontrolledKWh: hourly(3),
+      profileObservedGrossUncontrolledSampleCounts: hourly(5),
+    });
+
+    it('publishes the same gross reserve a budget plan uses once every remaining hour is observed', () => {
+      const observedStats = observedEveryHour();
+      const forecast = buildHouseLoadForecastKWh(context, observedStats, 6, 0.3);
+      expect(forecast).toEqual(buildGrossUncontrolledReserveFloors(context, observedStats, 6, 0.3));
+      expect(forecast?.slice(0, 6)).toEqual(hourly(0).slice(0, 6));
+      expect(forecast?.[6]).toBeGreaterThanOrEqual(2);
+      expect(forecast?.[6]).toBeLessThanOrEqual(3);
+    });
+
+    it('has no forecast while a remaining hour has no observation', () => {
+      const observedStats = observedEveryHour();
+      observedStats.profileObservedGrossUncontrolledSampleCounts[20] = 0;
+      expect(buildHouseLoadForecastKWh(context, observedStats, 6, 0.3)).toBeUndefined();
+      // An elapsed hour without observations does not matter.
+      expect(buildHouseLoadForecastKWh(context, observedStats, 21, 0.3)).toBeDefined();
+    });
   });
 });

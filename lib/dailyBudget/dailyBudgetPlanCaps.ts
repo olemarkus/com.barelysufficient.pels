@@ -159,6 +159,28 @@ export function buildGrossUncontrolledReserveFloors(
   });
 }
 
+/**
+ * The learned house-load forecast for a day while Daily budget is off: the same
+ * gross background reserve a budget plan publishes, from `applyFromIndex` on.
+ * Load learning does not depend on the budget, so smart tasks bound their room by
+ * it either way. A day with an hour the profile has not observed yet has no
+ * forecast: an unobserved hour cannot be told from a quiet one.
+ */
+export function buildHouseLoadForecastKWh(
+  context: DayContext,
+  observedStats: ObservedHourlyStats,
+  applyFromIndex: number,
+  controlledUsageWeight: number,
+): number[] | undefined {
+  const observed = buildUncontrolledReserveDataPresence(
+    context, observedStats.profileObservedGrossUncontrolledSampleCounts, applyFromIndex,
+  );
+  if (observed.some((hasData, index) => index >= applyFromIndex && !hasData)) return undefined;
+  return buildGrossUncontrolledReserveFloors(
+    context, observedStats, applyFromIndex, clamp(controlledUsageWeight, 0, 1),
+  );
+}
+
 function buildUncontrolledReserveDataPresence(
   context: DayContext,
   profileObservedUncontrolledSampleCounts: number[],

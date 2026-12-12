@@ -279,13 +279,14 @@ type BudgetOverlay = {
   controlledShareKWh: number | null;
 };
 
-// No matching snapshot bucket: run with no daily-budget cap. `backgroundKWh = 0`
-// (NOT null) is REQUIRED so `resolveReservedHeadroomKw` returns `planningCeilingKw` (the
-// per-hour planning ceiling becomes the constraint); `controlledShareKWh = null` keeps
-// `resolveMaxUsefulEnergyKWh` null (no daily-budget cap).
+// No matching snapshot bucket: no daily-budget cap and no house-load forecast.
+// `controlledShareKWh = null` keeps `resolveMaxUsefulEnergyKWh` null (no daily-budget
+// cap). The unknown house load leaves `reservedHeadroomKw` absent, so the bucket
+// plans its lowest step and the planning ceiling bounds its energy
+// (`capacityHeadroomKw`).
 const NO_BUDGET_OVERLAY: BudgetOverlay = {
   backgroundKWh: 0,
-  grossBackgroundKWh: 0,
+  grossBackgroundKWh: null,
   controlledShareKWh: null,
 };
 
@@ -361,16 +362,28 @@ export const budgetHorizonSignature = (
 const collectDayBudgetOverlays = (
   day: DailyBudgetDayPayload,
 ): Array<BudgetOverlay & { startMs: number }> => {
+  const starts = day.buckets.startUtc;
+  if (!Array.isArray(starts)) return [];
   // A DISABLED daily budget imposes no soft cap. The disabled-state snapshot
   // still carries an all-zero `plannedControlledKWh` array, which would read as a
   // controlled share of 0 — clamping every smart task's allocation to zero useful
-  // energy (`cannot_meet`) whenever the user has daily budget off. Contribute NO
-  // overlay so each bucket falls through to `NO_BUDGET_OVERLAY` and the per-hour
-  // planning ceiling becomes the only constraint, matching the "no daily budget ⇒
-  // power limits only" contract.
-  if (!day.budget.enabled) return [];
-  const starts = day.buckets.startUtc;
-  if (!Array.isArray(starts)) return [];
+  // energy (`cannot_meet`) whenever the user has daily budget off. Only the
+  // learned house-load forecast, which does not depend on the budget, is read,
+  // so the per-hour planning ceiling less that load is the only constraint.
+  if (!day.budget.enabled) {
+    const houseLoadKWh = day.buckets.plannedGrossUncontrolledKWh;
+    if (!Array.isArray(houseLoadKWh)) return [];
+    return starts.flatMap((startIso, index) => {
+      const startMs = new Date(startIso).getTime();
+      if (!Number.isFinite(startMs)) return [];
+      return [{
+        startMs,
+        backgroundKWh: 0,
+        grossBackgroundKWh: finiteOrNull(houseLoadKWh[index]),
+        controlledShareKWh: null,
+      }];
+    });
+  }
   const plannedControlledKWh = Array.isArray(day.buckets.plannedControlledKWh)
     ? day.buckets.plannedControlledKWh
     : [];
@@ -458,9 +471,9 @@ const mapPolicyBuckets = (
       price: bucket.price,
       ...(cap !== null ? { maxUsefulEnergyKWh: cap } : {}),
       ...(reservedHeadroomKw !== null ? { reservedHeadroomKw } : {}),
-      // An unknown background cannot certify a rate for step promotion, but
-      // the selected tariff still bounds energy and the other booked draws.
-      ...(ceiling.fingerprint !== undefined && reservedHeadroomKw === null && ceilingKw !== null
+      // An unknown house load cannot certify a rate for step promotion, but the
+      // planning ceiling still bounds energy and the other booked draws.
+      ...(reservedHeadroomKw === null && ceilingKw !== null
         ? { capacityHeadroomKw: Math.max(0, ceilingKw - higherPriorityAdmissionPowerKw) } : {}),
       ...(higherPriorityAdmissionPowerKw > 0
         ? { higherPriorityAdmissionPowerKw }
@@ -557,9 +570,9 @@ const resolveReservationsForBucket = (
 /* eslint-enable functional/immutable-data */
 
 // Residual physical room after gross background and every higher-priority
-// smart-task step reservation. Clamped at zero; null means the physical inputs
-// were unavailable, or no power limit is enabled so no ceiling exists to reserve
-// room under, and the planner falls back to its existing live guards.
+// smart-task step reservation. Clamped at zero; null means the house-load
+// forecast is unavailable, or no power limit is enabled so no ceiling exists to
+// reserve room under, and the planner falls back to its existing live guards.
 const resolveReservedHeadroomKw = (
   bucket: PolicyBucketSource,
   planningCeilingKw: number | null,
@@ -575,7 +588,7 @@ const resolveReservedHeadroomKw = (
   // headroom as `POSITIVE_INFINITY` — turning "the guard admits nothing" into
   // "unlimited", the fabricated stand-in the root AGENTS.md forbids. Zero is a
   // measurement; it travels as zero.
-  const physicalBackgroundKWh = bucket.grossBackgroundKWh ?? bucket.backgroundKWh;
+  const physicalBackgroundKWh = bucket.grossBackgroundKWh;
   if (physicalBackgroundKWh === null) return null;
   const durationHours = (bucket.endMs - bucket.startMs) / (60 * 60 * 1000);
   if (durationHours <= 0) return null;

@@ -76,7 +76,7 @@ const task = (plannedKWh: number, startMs = NOW, endMs = NOW + HOUR_MS): Deferre
       revision: 1, revisedAtMs: NOW,
       allocationContextSignature: fixturePlanningTurnContext([{
         deviceId: 'ev', objective: taskObjective(endMs), priority: 1,
-        reservationEligible: true, higherRankedDeviceIds: [],
+        reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
       }], { version: 2, plansByDeviceId: {} }),
       hours: [], reservationSegments: [{ startMs, endMs, plannedKWh, plannedAdmissionPowerKw: 7 }],
     }),

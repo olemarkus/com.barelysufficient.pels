@@ -74,6 +74,7 @@ const bucketsFrom = (nowMs: number): DeferredObjectiveHorizonBucket[] => {
 
 const objective = (energyNeededKWh: number): DeferredObjective => ({
   fullyReserved: false,
+  lowerRankedReserveKw: 0,
   deadlineMarginMs: 0,
   id: `${DEVICE_ID}:temperature`,
   kind: 'temperature',

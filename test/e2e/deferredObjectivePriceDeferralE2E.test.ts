@@ -52,6 +52,7 @@ const STEP: DeferredObjectiveStep = { id: 'low', usefulPowerKw: 1, admissionPowe
 
 const objective = (deadlineHourIndex: number, energyNeededKWh: number): DeferredObjective => ({
   fullyReserved: false,
+  lowerRankedReserveKw: 0,
   deadlineMarginMs: 0,
   id: `${DEVICE_ID}:temperature`,
   kind: 'temperature',
