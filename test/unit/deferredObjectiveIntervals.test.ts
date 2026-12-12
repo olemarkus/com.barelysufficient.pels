@@ -275,6 +275,7 @@ it('keeps a saved unit milestone at its real end after regridding and uses energ
   const regridded = mergeHoursPreservingCommitment(old, [0, 1, 2, 3].map((i) => interval(i, i + 1, 0.5)), START);
   const stamped = stampUnitMilestones(regridded, partialDouble<DeferredObjectiveDiagnostic>({
     currentValue: 41.1, progressDirection: 'increasing', kWhPerUnitBanded: 1,
+    evaluation: inactiveTaskEvaluation('task', START + HOUR, 2),
   }), START, old);
   expect(stamped.map((booking) => booking.plannedUnitMilestone)).toEqual([undefined, undefined, undefined, 44]);
   expect(isAheadOfHourMilestone(2.9, 'increasing', stamped, START, 41.1)).toBe(true);
@@ -311,6 +312,38 @@ it('stamps a fresh energy increase when the booking boundary has not changed', (
   const merged = mergeHoursPreservingCommitment(old, [interval(0, 1, 0.5)], START);
   const stamped = stampUnitMilestones(merged, partialDouble<DeferredObjectiveDiagnostic>({
     currentValue: 40, progressDirection: 'increasing', kWhPerUnitBanded: 1,
+    evaluation: inactiveTaskEvaluation('task', START + HOUR, 2),
   }), START, old);
   expect(stamped[0]?.plannedUnitMilestone).toBe(40.5);
+});
+
+it('stamps a stepped-up plan\'s milestones from the energy it relies on, not its floor bookings', () => {
+  // 2 kWh in one hour: the 1 kW floor books 1 kWh, and only the 3 kW step finishes,
+  // in the cheapest quarters first. A device that has delivered its floor booking in
+  // the first quarter has not yet delivered what that quarter must carry.
+  const plan = planDeferredObjectiveHorizon({
+    nowMs: START,
+    objective: { id: 'stepped', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
+      energyNeededKWh: 2, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
+    steps: [{ id: 'low', usefulPowerKw: 1, admissionPowerKw: 1 }, { id: 'max', usefulPowerKw: 3, admissionPowerKw: 3 }],
+    powerLimit: { kind: 'limited', admissionCeilingKw: null },
+    aheadOfHourMilestone: false, commitment: { kind: 'uncommitted' },
+    buckets: prices.map((period) => ({ ...period, id: new Date(period.startMs).toISOString() })),
+  });
+  expect(plan.statusDetail).toBe('feasible_above_floor');
+  expect(plan.climbedBandEnergy?.map((span) => span.usefulEnergyKWh)).toEqual([0.75, 0.5, 0.75, 0]);
+  const evaluation = { ...inactiveTaskEvaluation('task', START + HOUR, 2), planning: { kind: 'allocated' as const, plan } };
+  const diag = partialDouble<DeferredObjectiveDiagnostic>({
+    evaluation, currentValue: 40, progressDirection: 'increasing', kWhPerUnitBanded: 1,
+  });
+  const stamped = stampUnitMilestones(buildHoursFromHorizonPlan(evaluation) ?? [], diag, START, []);
+  expect(stamped.map((hour) => hour.plannedUnitMilestone)).toEqual([40.75, 41.25, 42, 42]);
+  // Past the 0.25 kWh floor booking, short of the 0.75 kWh the quarter carries.
+  expect(isAheadOfHourMilestone(1.7, 'increasing', stamped, START, 40.3)).toBe(false);
+  expect(isAheadOfHourMilestone(1.2, 'increasing', stamped, START, 40.8)).toBe(true);
+});
+
+it('stamps an on-track plan\'s milestones from its bookings', () => {
+  const plan = allocate();
+  expect(plan.climbedBandEnergy).toBeUndefined();
 });

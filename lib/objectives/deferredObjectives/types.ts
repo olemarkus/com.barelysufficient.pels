@@ -295,6 +295,8 @@ export type DeferredObjectiveAllocatedBucket = {
   availableStepId?: string;
 };
 
+export type DeferredObjectiveEnergySpan = { startMs: number; endMs: number; usefulEnergyKWh: number };
+
 export type DeferredObjectivePlannedBucket = DeferredObjectiveAllocatedBucket & {
   // A chosen continuous charging run does not yield solely for cheaper prices.
   keepCharging: boolean;
@@ -330,6 +332,12 @@ export type DeferredObjectiveHorizonPlan = {
   expectedStepId: string | null;
   currentBucket: DeferredObjectiveCurrentBucketPlan | null;
   plannedBuckets: DeferredObjectivePlannedBucket[];
+  // Only on a plan that finishes by stepping up (`feasible_above_floor`): where the
+  // climbed-band allocation places the need. The floor bookings understate what
+  // each hour must deliver, so the hour milestones follow these spans instead
+  // (`stampUnitMilestones`), and a device that has only passed its floor booking is
+  // not yet ahead.
+  climbedBandEnergy?: DeferredObjectiveEnergySpan[];
   usesDeadlineReserve: boolean;
   // The soft daily budget had a hand in this shortfall: with the per-bucket cap
   // lifted, the climbed-band allocation places strictly more energy. Measured

@@ -20,6 +20,7 @@ import { resolveFloorShortfallCause } from './floorShortfallCause';
 import type {
   DeferredObjectiveCurrentBucketPlan,
   DeferredObjectiveCurrentHourFacts,
+  DeferredObjectiveEnergySpan,
   DeferredObjectiveHorizonInput,
   DeferredObjectiveHorizonPlan,
   DeferredObjectiveHorizonStatus,
@@ -143,7 +144,11 @@ export const planDeferredObjectiveHorizon = (
 // daily budget accounts for what remains (`budgetRole`). The role probe
 // consumes `feasibleOnClimbedBand`, so they are resolved here in one pass to keep
 // `planDeferredObjectiveHorizon` lean.
-type FloorFeasibility = { feasibleOnClimbedBand: boolean; budgetRole: BudgetShortfallRole };
+type FloorFeasibility = {
+  feasibleOnClimbedBand: boolean;
+  budgetRole: BudgetShortfallRole;
+  climbedBandEnergy: DeferredObjectiveEnergySpan[] | null;
+};
 
 const resolveFloorFeasibility = (
   activeSteps: NonEmptyObjectiveSteps,
@@ -160,7 +165,7 @@ const resolveFloorFeasibility = (
   const budgetRole = resolveBudgetBoundFeasibility(
     activeSteps, buckets, commitment, energyNeededKWh, floorUnplannedKWh, climbedBand, latest,
   );
-  return { feasibleOnClimbedBand: climbedBand.feasible, budgetRole };
+  return { feasibleOnClimbedBand: climbedBand.feasible, budgetRole, climbedBandEnergy: climbedBand.energy };
 };
 
 // The commitment is sized against the lowest non-zero step (`activeSteps[0]`,
@@ -215,7 +220,12 @@ const resolveAllocation = (
 // probe honest — it compares an UNCAPPED climbed allocation against a CAPPED
 // climbed one, so the difference is the budget cap and nothing else. Against the
 // floor pass it would credit the budget for every kWh climbing unlocked.
-type ClimbedBandProbe = { feasible: boolean; cappedUnplannedKWh: number };
+type ClimbedBandProbe = {
+  feasible: boolean;
+  cappedUnplannedKWh: number;
+  // Where a feasible climbed allocation places the need; null when it is not feasible.
+  energy: DeferredObjectiveEnergySpan[] | null;
+};
 
 const resolveClimbedBandFeasibility = (
   activeSteps: NonEmptyObjectiveSteps,
@@ -233,7 +243,7 @@ const resolveClimbedBandFeasibility = (
 ): ClimbedBandProbe => {
   const epsilonKWh = ENERGY_EPSILON_KWH;
   // Climbing gains nothing here, so the floor pass IS the capped-climbed result.
-  const climbChangesNothing = { feasible: false, cappedUnplannedKWh: floorUnplannedKWh };
+  const climbChangesNothing = { feasible: false, cappedUnplannedKWh: floorUnplannedKWh, energy: null };
   if (floorUnplannedKWh <= epsilonKWh) return climbChangesNothing;
   const topStep = topObjectiveStep(activeSteps);
   // Highest rung each bucket's own headroom admits; the top rung when it has no
@@ -259,16 +269,25 @@ const resolveClimbedBandFeasibility = (
     epsilonKWh, latest,
   );
   const cappedUnplannedKWh = climbed.unplannedUsefulEnergyKWh;
-  return { feasible: cappedUnplannedKWh <= epsilonKWh, cappedUnplannedKWh };
+  const feasible = cappedUnplannedKWh <= epsilonKWh;
+  return {
+    feasible,
+    cappedUnplannedKWh,
+    energy: feasible
+      ? climbed.plannedBuckets.map(({ startMs, endMs, plannedUsefulEnergyKWh }) => (
+        { startMs, endMs, usefulEnergyKWh: plannedUsefulEnergyKWh }
+      ))
+      : null,
+  };
 };
 
 // Per-bucket floor step selection for fully-reserved smart tasks. By default
 // each bucket's floor stays at `activeSteps[0]` (the min step is the only
-// level guaranteed for the full hour). When the objective holds both the
-// `exemptFromBudget` and `limitLowerPriorityDevices === 'always'` rescue
-// permissions, each bucket can be promoted independently to the highest
-// active step whose `admissionPowerKw` (its nameplate) fits THAT bucket's own
-// `reservedHeadroomKw` forecast. Hours with generous forecast headroom
+// level guaranteed for the full hour). When higher-priority load is accounted
+// for and the lower-priority reserve is known (`fullyReserved`), each bucket
+// can be promoted independently to the highest active step whose
+// `admissionPowerKw` (its nameplate) fits THAT bucket's own
+// `reservedHeadroomKw` forecast less that reserve. Hours with generous forecast headroom
 // commit at a higher step's capacity; hours with tight forecast headroom
 // stay at the lower step. Buckets lacking a forecast fall back to
 // `activeSteps[0]` (we cannot promise more than the producer has verified),
@@ -417,6 +436,8 @@ const buildPlanFromAllocation = (
     expectedStepId: currentBucket?.expectedStepId ?? null,
     currentBucket,
     plannedBuckets,
+    ...(statusResult.statusDetail === 'feasible_above_floor' && floorFeasibility.climbedBandEnergy
+      ? { climbedBandEnergy: floorFeasibility.climbedBandEnergy } : {}),
     usesDeadlineReserve: allocation.usesDeadlineReserve,
     ...(input.objective.allocationOrder === 'latest' ? { departureHold: 'waiting' as const } : {}),
     currentHourFacts,
