@@ -260,7 +260,7 @@ remove once the key is saved (`batteryUsesHomeyApiKey` on the device list).
 | Zinvolt (`com.zinvolt` 1.2.1, drivers `base`, `core`, `power`) | standard claim; `zeroSetpointW` 10; hand-back zero reports `INACTIVE` | `lib/device/zinvolt/` |
 | Marstek Venus (Marstek Battery Connector, `com.niewold.marstek` 0.9.1, driver `marstek-venus`) | app actions: `marstek_passive_mode` (`power` W, negative charges; `seconds` 900, 3600 for 0 W) to command, `marstek_auto_mode` for own-mode balancing and hand-back; expires after its countdown; 5 s between commands, 30 s before an import raise; ±2500 W | `lib/device/marstek/` |
 | Sigenergy (`com.sigenergy` 0.6.6, driver `battery`, cards on the `plant`) | app actions on the plant, kW: charge `force_charge_from_grid`; discharge `set_ess_max_discharge_power` then mode 6; hold mode 1 (Standby); hand back `set_remote_ems` off, then both limits removed; persistent; range from the plant's rated powers | `lib/device/sigenergy/` |
-| Zendure SolarFlow (local Zendure app, `com.tweakers.zendure`, driver `zendure`) | app actions: `set-power` (`power` W, PELS caps at ±800 because version 1.1.1 rejects values above the model-specific maximum and Homey does not expose that maximum; positive discharges) to command and hold 0 W; hand back `set-power` 0 (the app's idle; it has no own mode); a charge expires (90 s), a discharge and the hold persist | `lib/device/zendure/` |
+| Zendure SolarFlow (local Zendure app, `com.tweakers.zendure`, driver `zendure`) | app actions: `set-power` (`power` W, positive discharges; range from the model named in the `model_name` setting (1.1.2), else ±800 W, which every model accepts) to command and hold 0 W; hand back `set-power` 0 (the app's idle; it has no own mode); a charge expires (90 s), a discharge and the hold persist | `lib/device/zendure/` |
 | Huawei LUNA2000 (`com.huawei.fusionsolar` 1.3.9, driver `luna2000_modbus`) | app actions, unsigned W on a 100 W grid: charge and 0 W hold `luna2000_start_force_charge_duration`, discharge `luna2000_start_force_discharge_duration`, each for 10 minutes; hand back `luna2000_stop_force_charge_discharge`; expires after 10 min; range from the battery's max charge and discharge power settings | `lib/device/huawei/` |
 | SolaX battery (`com.msd.inverter.solax` 4.4.10, driver `solax_modbus_battery`, cards on the inverter) | app actions on the inverter: `set_remote_control_power_ram_<suffix>` mode 4 (Push Power, `power` W, positive charges) with a 300 s `timeout` to command and hold 0 W; hand back `disable_remote_control_ram_<suffix>`; expires after 300 s; ±30 kW | `lib/device/solax/` |
 | Fronius GEN24 battery (Fronius Control app, `se.andreas.fronius-modbus-control` 1.4.13, driver `gen24`) | app actions on the battery, W on a 300 W grid: charge `set_charge_kw`, discharge `force_discharge_kw`, hold `pause_battery`; hand back `reset_control`; persistent; paced, import-raising commands wait 5 minutes; range from the app's `maxBatteryKw` setting | `lib/device/fronius/` |
@@ -363,13 +363,19 @@ own, so the hand-back is that idle: the battery stays at 0 W until the owner's
 own flows set it again. A 0 W hold is the same card; that is safe for an
 app-action binding, which reads no claim back, so the hold cannot look like a
 takeover (the Zinvolt problem). A charge on a full battery, or one still
-ramping, is dropped within one or two of the app's 15 s polls, and the battery
+ramping, is dropped within one or two of the app's polls (15 s by default,
+owner-set since 1.1.2), and the battery
 returns to its stored settings. So a charge expires: PELS declares 90 s and the
 storage lane sends it again every 30 s. A discharge holds until the next
 command. The 0 W hold is the app's idle itself and holds until the next
-command; PELS never repeats it on a timer. A failed write is logged while the
-card still succeeds, so only the executor's verification against
-`measure_power` (Homey's sign) sees it.
+command; PELS never repeats it on a timer. Since 1.1.2 a write the battery
+does not take fails the card run, which the executor records as a failed send;
+before it, the card still succeeded and only the executor's verification
+against `measure_power` (Homey's sign) saw the failure. The range follows the
+model: 1.1.2 names it in the `model_name` setting, and each model's charge and
+discharge maximum is the one the app enforces for it (the SolarFlow 800 Plus
+and Pro charge faster than they discharge). A model PELS does not know, or an
+empty setting, gets ±800 W, which every model accepts.
 
 **Zendure (cloud app).** Every battery driver offers AC input (charge) and AC
 output (discharge) power cards, but declares only `measure_battery` and

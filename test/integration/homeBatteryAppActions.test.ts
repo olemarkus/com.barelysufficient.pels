@@ -656,7 +656,7 @@ describe('home battery app actions', () => {
 
     expect(transport.readBatteryControl('sigen')).toEqual({ kind: 'unobserved', cause: 'unknown' });
   });
-  it('bounds local Zendure set-power to the smallest model limit in the app\'s sign, keeping only a charge alive', async () => {
+  it('bounds local Zendure set-power without a known model to 800 W in the app\'s sign, keeping only a charge alive', async () => {
     const { transport, runs } = await setup([buildZendureLocalBatteryDevice({ id: 'zendure' })], [`${ZENDURE_APP}:set-power`]);
 
     expect(transport.readBatteryControl('zendure')).toEqual({
@@ -679,6 +679,24 @@ describe('home battery app actions', () => {
       'zendure', { ownerUri: ZENDURE_APP, cardId: `${ZENDURE_APP}:set-power`, args: { device: { id: 'zendure' }, power } },
     ];
     expect(runs()).toEqual([setPower(-800), setPower(800), setPower(0)]);
+  });
+
+  it('ranges local Zendure set-power by the model in its model_name setting', async () => {
+    const battery = buildZendureLocalBatteryDevice({ id: 'zendure', modelName: 'SolarFlow 800 Pro' });
+    const { transport, runs } = await setup([battery], [`${ZENDURE_APP}:set-power`]);
+
+    expect(transport.readBatteryControl('zendure')).toMatchObject({
+      range: { minW: -800, maxW: 2000, stepW: 1, excludeMinW: 0, excludeMaxW: 0 },
+    });
+    await expect(transport.requestStoragePower({ kind: 'storage_power', control: ZENDURE_CONTROL, deviceId: 'zendure', setpointW: 1800 }))
+      .resolves.toEqual({ kind: 'written', setpointW: 1800 });
+    await expect(transport.requestStoragePower({ kind: 'storage_power', control: ZENDURE_CONTROL, deviceId: 'zendure', setpointW: -1800 }))
+      .resolves.toEqual({ kind: 'written', setpointW: -800 });
+
+    const setPower = (power: number): [string, HomeyFlowAction] => [
+      'zendure', { ownerUri: ZENDURE_APP, cardId: `${ZENDURE_APP}:set-power`, args: { device: { id: 'zendure' }, power } },
+    ];
+    expect(runs()).toEqual([setPower(-1800), setPower(800)]);
   });
 
   it('drives a Fronius GEN24 on a 300 W grid, paced, through the app\'s charge, discharge, pause and reset cards', async () => {
