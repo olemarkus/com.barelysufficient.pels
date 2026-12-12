@@ -173,6 +173,7 @@ export class ExternalTemperatureSensors {
     if (!resolveHome) return { ...read, temperatureSensorsByHome: {} };
     const devices = inventory.getLastAcceptedRawDevicesById();
     return {
+      ...read,
       temperatureSensorsByHome: this.readSensorsByHome(devices.values(), resolveHome),
       devices: read.devices.map((entry) => {
         const device = devices.get(entry.id);

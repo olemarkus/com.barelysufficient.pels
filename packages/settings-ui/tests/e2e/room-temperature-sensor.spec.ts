@@ -24,9 +24,9 @@ const seed = async (page: Page) => {
         devices: [heater],
         devicePowerSetup: { devices: [{
           id: 'relay', name: 'Kitchen heater', homeId: 'main', configured: true, sourceId: null,
-          sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, ownPowerW: 800, sources: [],
+          sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, ownPowerW: 800, acceptsMeteringSocket: true,
           temperatureSource: { sourceId: sources.relay ?? null },
-        }], temperatureSensorsByHome: {
+        }], meteringSockets: [], temperatureSensorsByHome: {
           main: [
             {
               id: 'aqara', name: 'Kitchen sensor', available: true, temperatureC: 20.5,
@@ -89,9 +89,9 @@ test('a room-sensor thermostat without a power reading offers last-resort contro
       devices: [heater],
       devicePowerSetup: { devices: [{
         id: 'shelly', name: 'Waterborne heating', homeId: 'main', configured: true, sourceId: null,
-        sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, sources: [],
+        sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, acceptsMeteringSocket: true,
         lastResortAvailable: true, temperatureSource: { sourceId: 'netatmo' },
-      }], temperatureSensorsByHome: {
+      }], meteringSockets: [], temperatureSensorsByHome: {
         main: [{ id: 'netatmo', name: 'Living room', available: true, temperatureC: 20.5 }],
       } },
       chargerPhasePresets: { state: 'resolved', presets: {} },

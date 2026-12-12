@@ -1,7 +1,7 @@
 import type { MdDialog } from '@material/web/dialog/dialog.js';
 import type { MdFilledSelect } from '@material/web/select/filled-select.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DevicePowerSetupEntry } from '../../contracts/src/settingsUi/devices.ts';
+import type { DevicePowerSetupEntry, DevicePowerSetupSocket } from '../../contracts/src/settingsUi/devices.ts';
 import {
   DEVICE_POWER_HISTORY_IMPORT, readDevicePowerHistoryImport,
 } from '../../shared-domain/src/settings/devicePowerHistoryImport.ts';
@@ -17,6 +17,7 @@ import {
   acceptDevicePowerSetup, openGuidedDeviceSetup, readDeviceSetupEntries, readLastResortSetup,
   renderDeviceDetailPowerSetup, renderDevicePowerSetup,
 } from '../src/ui/devicePowerSetup.ts';
+import { withMeteringSocketChoices } from '../src/ui/devicePowerSetupSockets.ts';
 
 const write = vi.hoisted(() => vi.fn());
 vi.mock('../src/ui/deviceDetail/settingsWrite.ts', () => ({
@@ -35,13 +36,18 @@ const device = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetu
   defaultBinarySwitchAvailable: true,
   binarySwitches: [{ id: 'onoff.heater', name: 'Heater' }],
   lastResortAvailable: true,
-  sources: [{ id: 'socket', name: 'Spa-stroommeter', state: 'selectable', measuredPowerW: 1700 }],
+  acceptsMeteringSocket: true,
   usedBy: null,
   ...overrides,
 });
 
-const accept = (overrides?: Partial<DevicePowerSetupEntry>) => {
-  acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [device(overrides)] });
+const socket = (overrides: Partial<DevicePowerSetupSocket> = {}): DevicePowerSetupSocket => ({
+  id: 'socket', name: 'Spa-stroommeter', state: 'selectable', homeId: 'main', usedBy: null, measuredPowerW: 1700,
+  ...overrides,
+});
+
+const accept = (overrides?: Partial<DevicePowerSetupEntry>, meteringSockets = [socket()]) => {
+  acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [device(overrides)], meteringSockets });
 };
 
 const prefix = 'device-power-setup';
@@ -92,14 +98,43 @@ const review = (save: HTMLButtonElement) => {
 };
 
 describe('Guided device setup', () => {
+  it('resolves choices per device without exposing another home’s readings', () => {
+    const catalog = [
+      socket({ usedBy: 'spa', measuredPowerW: 0 }),
+      socket({ id: 'managed', state: 'managed', measuredPowerW: undefined }),
+      socket({ id: 'disabled', state: 'unavailable', measuredPowerW: undefined }),
+      socket({ id: 'garage', homeId: 'garage' }),
+      socket({ id: 'assigned-garage', homeId: 'garage', usedBy: 'other' }),
+      socket({ id: 'spa' }),
+    ];
+    const choicesFor = (entry: DevicePowerSetupEntry) => withMeteringSocketChoices(entry, catalog).sources
+      .map(({ id, state, measuredPowerW }) => ({ id, state, ...(measuredPowerW === undefined ? {} : { measuredPowerW }) }));
+
+    expect(choicesFor(device({ sourceId: 'socket' }))).toEqual([
+      { id: 'socket', state: 'selectable', measuredPowerW: 0 },
+      { id: 'managed', state: 'managed' },
+      { id: 'disabled', state: 'unavailable' },
+      { id: 'garage', state: 'unavailable' },
+      { id: 'assigned-garage', state: 'assigned' },
+    ]);
+    expect(choicesFor(device({ id: 'other', sourceId: 'socket', acceptsMeteringSocket: false }))).toEqual([
+      { id: 'socket', state: 'assigned' },
+      { id: 'managed', state: 'unavailable' },
+      { id: 'disabled', state: 'unavailable' },
+      { id: 'garage', state: 'unavailable' },
+      { id: 'assigned-garage', state: 'unavailable' },
+      { id: 'spa', state: 'unavailable' },
+    ]);
+  });
+
   it('retains the accepted setup when the sensor catalog is malformed', () => {
     const devices = [device()];
     const sensor = { id: 'room', name: 'Room', available: true, temperatureC: 20, temperatureChangedAtMs: 100 };
-    acceptDevicePowerSetup({ devices, temperatureSensorsByHome: { main: [sensor] } });
+    acceptDevicePowerSetup({ devices, meteringSockets: [], temperatureSensorsByHome: { main: [sensor] } });
     expect(readDeviceSetupEntries()).toBe(devices);
     const badSensor = { ...sensor, temperatureC: NaN };
     for (const main of [{}, [badSensor]]) {
-      acceptDevicePowerSetup({ devices: [], temperatureSensorsByHome: { main } });
+      acceptDevicePowerSetup({ devices: [], meteringSockets: [], temperatureSensorsByHome: { main } });
       expect(readDeviceSetupEntries()).toBe(devices);
     }
   });
@@ -145,7 +180,7 @@ describe('Guided device setup', () => {
     await vi.waitFor(() => expect(dialog.textContent).toContain('Wait for its first power reading'));
     expect(manage).not.toHaveBeenCalled();
     expect(save.textContent).toBe('Check meter');
-    accept({ ...configured, sources: [] });
+    accept(configured, []);
     renderDevicePowerSetup(actions);
     expect(save.disabled).toBe(false);
     refresh.mockImplementation(async () => {
@@ -202,9 +237,9 @@ describe('Guided device setup', () => {
 
   it('warns in guided review when replacing a saved source', () => {
     const sources = [
-      ...device().sources, { id: 'replacement', name: 'New socket', state: 'selectable' as const },
+      socket(), socket({ id: 'replacement', name: 'New socket', measuredPowerW: undefined }),
     ];
-    accept({ ...configured, sources });
+    accept(configured, sources);
     const { dialog, save } = setup();
     expect(query('source-change').hidden).toBe(true);
 
@@ -218,28 +253,28 @@ describe('Guided device setup', () => {
   });
 
   it('saves a newly released socket after going back from a confirmed meter', async () => {
-    const other = { id: 'second', name: 'Other meter', state: 'managed' as const };
-    const sources = [...device().sources, other];
-    accept({ sources });
+    const other = socket({ id: 'second', name: 'Other meter', state: 'managed', measuredPowerW: undefined });
+    const sources = [socket(), other];
+    accept(undefined, sources);
     const { dialog, refresh, manage, save } = setup();
     review(save);
     refresh.mockImplementation(async () => {
-      accept({ ...configured, sources });
+      accept(configured, sources);
       return true;
     });
     save.click();
     await vi.waitFor(() => expect(save.textContent).toBe('Check meter'));
     dialog.querySelector<HTMLButtonElement>('[data-setup-dismiss]')?.click();
-    const releasedSources = [...device().sources, { ...other, state: 'selectable' as const }];
+    const releasedSources = [socket(), socket({ ...other, state: 'selectable' })];
     refresh.mockImplementationOnce(async () => {
-      accept({ ...configured, sources: releasedSources });
+      accept(configured, releasedSources);
       return true;
     });
     query('managed-sockets').querySelector<HTMLElement>('md-text-button')?.click();
     await vi.waitFor(() => expect(query<MdFilledSelect>('source').value).toBe('second'));
     save.click();
     refresh.mockImplementation(async () => {
-      accept({ ...configured, sourceId: 'second', sourceReady: true, sources: releasedSources });
+      accept({ ...configured, sourceId: 'second', sourceReady: true }, releasedSources);
       return true;
     });
     save.click();
@@ -311,7 +346,7 @@ describe('Guided device setup', () => {
   });
 
   it('offers a managed socket as a meter only after the user releases it and the app confirms', async () => {
-    accept({ sources: [{ id: 'socket', name: 'Spa-stroommeter', state: 'managed' }] });
+    accept(undefined, [socket({ state: 'managed', measuredPowerW: undefined })]);
     const { refresh, manage } = setup();
     const picker = query<MdFilledSelect>('source');
     expect(picker.querySelector('[value="socket"]')).toHaveProperty('disabled', true);
@@ -357,12 +392,12 @@ describe('Device detail setup', () => {
 
   type WriteRequest = { key: string; mutate: (current: Record<string, unknown>) => Record<string, unknown> };
   const writes = (): WriteRequest[] => write.mock.calls.map(([request]) => request as WriteRequest);
-  const relay: Partial<DevicePowerSetupEntry> = { configured: true, binarySwitchId: 'onoff.heater', sources: [] };
+  const relay: Partial<DevicePowerSetupEntry> = { configured: true, binarySwitchId: 'onoff.heater' };
   const lastResort = <T extends HTMLElement>(suffix: string) => query<T>(suffix, 'device-detail-last-resort');
 
   it('saves Power-limit control as it changes, offering a typed figure as the maximum', async () => {
     write.mockReset().mockResolvedValue({});
-    accept(relay);
+    accept(relay, []);
     state.deviceExpectedPowerOverrides = { spa: { kw: 2.5, ts: 1, origin: 'settings' } };
     setup();
     renderDeviceDetailPowerSetup('spa');
@@ -384,7 +419,7 @@ describe('Device detail setup', () => {
 
   it('keeps Power-limit control on when it is turned on before a maximum is entered', async () => {
     write.mockReset().mockResolvedValue({});
-    accept(relay);
+    accept(relay, []);
     state.controllableMap = {};
     const { refresh } = setup();
     renderDeviceDetailPowerSetup('spa');
@@ -401,7 +436,7 @@ describe('Device detail setup', () => {
   it('locks the Power-limit switch while turning it on is saving, so a quick off is not lost', async () => {
     let finish: (value: unknown) => void = () => {};
     write.mockReset().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; })).mockResolvedValue({});
-    accept(relay);
+    accept(relay, []);
     state.controllableMap = {};
     setup();
     renderDeviceDetailPowerSetup('spa');
@@ -433,7 +468,7 @@ describe('Device detail setup', () => {
 
   it('shows Power-limit control On while it awaits a maximum, and turns the setting off with the switch', async () => {
     write.mockReset().mockResolvedValue({});
-    accept(relay);
+    accept(relay, []);
     state.controllableMap = { spa: true };
     setup();
     renderDeviceDetailPowerSetup('spa');
@@ -503,9 +538,9 @@ describe('Metering socket meter history', () => {
 
   it('warns on a different selection and offers import only after the saved meter is read back', async () => {
     const sources = [
-      ...device().sources, { id: 'replacement', name: 'New socket', state: 'selectable' as const },
+      socket(), socket({ id: 'replacement', name: 'New socket', measuredPowerW: undefined }),
     ];
-    accept({ ...configured, sourceReady: true, sources });
+    accept({ ...configured, sourceReady: true }, sources);
     const { homey, guidedDialog, refresh } = openExternalSensors();
 
     expect(control('history').hidden).toBe(false);
@@ -521,7 +556,7 @@ describe('Metering socket meter history', () => {
     expect(control('source-change').hidden).toBe(false);
     expect(control('history').hidden).toBe(true);
 
-    accept({ ...configured, sourceId: 'replacement', sourceReady: true, sources });
+    accept({ ...configured, sourceId: 'replacement', sourceReady: true }, sources);
     renderDeviceDetailPowerSetup('spa');
     expect(control('source-change').hidden).toBe(true);
     expect(control('history').hidden).toBe(false);

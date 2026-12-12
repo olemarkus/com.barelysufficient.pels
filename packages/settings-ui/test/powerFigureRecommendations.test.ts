@@ -82,9 +82,9 @@ describe('last-resort maximum recommendation', () => {
   const relay = device(undefined, {
     id: 'relay', name: 'Floor heating relay', powerCapable: false, binaryControllable: true, capabilities: ['onoff'],
   });
-  const setup = (lastResortAvailable: boolean, lastResortMaximumW?: number) => acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [{
+  const setup = (lastResortAvailable: boolean, lastResortMaximumW?: number) => acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [{
     id: 'relay', name: 'Floor heating relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false,
-    usedBy: null, sources: [], lastResortAvailable, defaultBinarySwitchAvailable: true, lastResortMaximumW,
+    usedBy: null, acceptsMeteringSocket: true, lastResortAvailable, defaultBinarySwitchAvailable: true, lastResortMaximumW,
   }] });
 
   it('asks a managed relay with Power-limit control on and no Maximum power for one', () => {

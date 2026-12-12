@@ -208,7 +208,7 @@ describe('external device power', () => {
     expect(external.allowsWrite('socket')).toBe(false);
   });
 
-  it('offers release only for compatible same-home sockets and previews their accepted watts', () => {
+  it('describes socket eligibility and readings once for the entire setup roster', () => {
     const { inventory, settings } = setup();
     const homeMeter = { ...socket(400), id: 'household' };
     const phaseMeter = { ...socket(500), id: 'phase' };
@@ -222,20 +222,38 @@ describe('external device power', () => {
     ));
     const devices = [target, homeMeter, phaseMeter, garage, ordinary, heldOut];
     inventory.replaceLatestRawDevices(devices, [target]);
-    const { devices: entries } = external.readSetup();
+    const { devices: entries, meteringSockets } = external.readSetup();
     expect(Object.fromEntries(entries.map(({ id, homeId }) => [id, homeId]))).toMatchObject({
       heater: 'main', household: null, phase: null, 'garage-meter': 'garage', held: null,
     });
-    expect(entries.find(({ id }) => id === 'heater')?.sources).toMatchObject([
-      { id: 'household', state: 'unavailable' },
-      { id: 'phase', state: 'unavailable' },
-      { id: 'garage-meter', state: 'unavailable' },
-      { id: 'socket', state: 'selectable', measuredPowerW: 0 },
+    expect(entries.find(({ id }) => id === 'heater')).toMatchObject({ acceptsMeteringSocket: true });
+    expect(entries.find(({ id }) => id === 'held')).toMatchObject({ acceptsMeteringSocket: false });
+    expect(entries.every((entry) => !Object.hasOwn(entry, 'sources'))).toBe(true);
+    expect(meteringSockets).toMatchObject([
+      { id: 'household', homeId: null, state: 'unavailable' },
+      { id: 'phase', homeId: null, state: 'unavailable' },
+      { id: 'garage-meter', homeId: 'garage', state: 'managed' },
+      { id: 'socket', homeId: 'main', usedBy: 'heater', state: 'selectable', measuredPowerW: 0 },
     ]);
     settings.managedDevices.socket = true;
-    const managed = external.readSetup().devices.find(({ id }) => id === 'heater')?.sources
-      .find(({ id }) => id === 'socket');
+    const managed = external.readSetup().meteringSockets.find(({ id }) => id === 'socket');
     expect(managed).toMatchObject({ state: 'managed' });
     expect(managed).not.toHaveProperty('measuredPowerW');
+  });
+
+  it('keeps the first owner when duplicate saved assignments reach the setup owner', () => {
+    const { inventory, external, settings } = setup();
+    Object.assign(settings.devicePowerSources, { other: 'socket' });
+    const devices = [target, { ...target, id: 'other' }, socket(600)];
+    inventory.replaceLatestRawDevices(devices, devices);
+
+    expect(external.readSetup()).toMatchObject({
+      devices: [
+        { id: 'heater', sourceId: 'socket' },
+        { id: 'other', sourceId: 'socket' },
+        { id: 'socket', usedBy: 'heater' },
+      ],
+      meteringSockets: [{ id: 'socket', usedBy: 'heater' }],
+    });
   });
 });

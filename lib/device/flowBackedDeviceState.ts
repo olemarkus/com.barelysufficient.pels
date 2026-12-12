@@ -1,3 +1,4 @@
+import { findMeteringSocket, meteringSocketState } from '../../packages/shared-domain/src/meteringSocketSetup';
 import { createPowerFigureChecks, type PowerFigureChecks } from './powerFigureCheck';
 import { createMeterResponseTimings, type MeterResponseTimings } from './meterResponseTimings';
 import type { UserdataDatabase } from '../store/userdataDatabase';
@@ -210,9 +211,11 @@ export class FlowBackedDeviceState {
     const manager = this.deps.getDeviceManager();
     const assigned = manager?.getSnapshotByDeviceId(deviceId)?.externalPowerSocket?.id;
     if (!assigned || !this.deps.deviceControl.hasSavedPowerSource(deviceId, assigned)) return undefined;
-    const setup = manager?.readDevicePowerSetup()?.devices.find((entry) => entry.id === deviceId);
-    if (setup?.sourceId !== assigned) return undefined;
-    return setup.sources.some(({ id, state }) => id === assigned && state === 'selectable') ? assigned : undefined;
+    const setup = manager?.readDevicePowerSetup();
+    const target = setup?.devices.find((entry) => entry.id === deviceId);
+    if (!setup || target?.sourceId !== assigned) return undefined;
+    const socket = findMeteringSocket(target, setup.meteringSockets, assigned);
+    return socket && meteringSocketState(target, socket) === 'selectable' ? assigned : undefined;
   }
 
   saveLearnedPowerFromHistory(deviceId: string, peak: MeterHistoryPeak) {

@@ -11,7 +11,7 @@ vi.mock('../src/ui/deviceDetail/settingsWrite.ts', () => ({ writeFreshSetting: w
 
 const entry = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetupEntry => ({
   id: 'relay', name: 'Panel heater', homeId: 'main', configured: true, sourceId: null, sourceReady: true,
-  usedBy: null, sources: [], temperatureSource: { sourceId: null },
+  usedBy: null, acceptsMeteringSocket: true, temperatureSource: { sourceId: null },
   ...overrides,
 });
 
@@ -22,6 +22,7 @@ const sensors = [
 
 const setup = (overrides?: Partial<DevicePowerSetupEntry>): DevicePowerSetupRead => ({
   devices: [entry(overrides)],
+  meteringSockets: [],
   temperatureSensorsByHome: {
     main: [{ id: 'relay', name: 'Self', available: true, temperatureC: 21 }, ...sensors],
     other: [{ id: 'other-sensor', name: 'Another home', available: true, temperatureC: 20 }],

@@ -1,5 +1,8 @@
-import type { DevicePowerSetupEntry, DevicePowerSetupRead } from '../../../contracts/src/settingsUi/devices.ts';
-import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
+import type { DevicePowerSetupEntry } from '../../../contracts/src/settingsUi/devices.ts';
+import {
+  findSetupEntry, readDevicePowerSetup, readMeteringSocketChoice,
+  readSetupEntryWithSockets, type DevicePowerSetupView,
+} from './devicePowerSetupSockets.ts';
 import type { MdDialog } from '@material/web/dialog/dialog.js';
 import { describeSetupReadbackError, readGuidedControls, renderGuidedReview, renderManagedSockets, type GuidedControls }
   from './guidedDeviceSetupPresentation.ts';
@@ -23,41 +26,18 @@ import {
   type SetupFields, type SetupPart,
 } from './devicePowerSetupMarkup.ts';
 
-let setupRead: DevicePowerSetupRead = { devices: [], temperatureSensorsByHome: {} };
-
-const isTemperatureSensor = (sensor: unknown): boolean => (
-  isUnknownRecord(sensor) && typeof sensor.id === 'string' && typeof sensor.name === 'string'
-  && typeof sensor.available === 'boolean' && Number.isFinite(sensor.temperatureC)
-  && (sensor.temperatureChangedAtMs === undefined || Number.isFinite(sensor.temperatureChangedAtMs))
-);
-
-export const hasDevicePowerSetup = (read: unknown): read is DevicePowerSetupRead => (
-  isUnknownRecord(read) && Array.isArray(read.devices) && isUnknownRecord(read.temperatureSensorsByHome)
-  && Object.values(read.temperatureSensorsByHome).every((sensors: unknown) => (
-    Array.isArray(sensors) && sensors.every(isTemperatureSensor)
-  ))
-);
-
-export const acceptDevicePowerSetup = (read: unknown): void => {
-  if (hasDevicePowerSetup(read)) setupRead = read;
-};
-
-const findSetupEntry = (id: string): DevicePowerSetupEntry | undefined => (
-  setupRead.devices.find((entry) => entry.id === id)
-);
-
-export const readDeviceSetupEntries = (): readonly DevicePowerSetupEntry[] => setupRead.devices;
+export { acceptDevicePowerSetup, hasDevicePowerSetup, readDeviceSetupEntries } from './devicePowerSetupSockets.ts';
 
 const companionTarget = (entry: DevicePowerSetupEntry | undefined) => entry?.usedBy;
 
 export const devicePowerSetupHint = (deviceId: string): string | null => {
   const entry = findSetupEntry(deviceId);
   if (entry?.usedBy) {
-    const targetName = setupRead.devices.find((candidate) => candidate.id === entry.usedBy)?.name;
+    const targetName = findSetupEntry(entry.usedBy)?.name;
     return targetName ? `Used to measure ${formatDisplayDeviceName(targetName)}.` : 'Used as a power source.';
   }
   if (entry?.sourceId && !entry.sourceReady) {
-    return entry.sources.some(({ id }) => id === entry.sourceId)
+    return readMeteringSocketChoice(entry, entry.sourceId)
       ? 'Waiting for a power reading from the metering socket.'
       : 'Metering socket unavailable. Choose another power source under Power.';
   }
@@ -117,7 +97,9 @@ export const readDevicePowerSetupDetail = (deviceId: string) => {
 };
 
 export const isLastResortConfigured = (deviceId: string): boolean => (
-  setupRead.devices.some((entry) => entry.id === deviceId && entry.lastResortMaximumW !== undefined && !entry.sourceId)
+  readDevicePowerSetup().devices.some((entry) => (
+    entry.id === deviceId && entry.lastResortMaximumW !== undefined && !entry.sourceId
+  ))
 );
 
 export const isDeviceReservedBySetup = (deviceId: string): boolean => (
@@ -140,7 +122,7 @@ const sameSetupDraft = (left: SetupDraft, right: SetupDraft): boolean => (
 
 function hasUnavailableEdit(entry: DevicePowerSetupEntry, draft: SetupDraft): boolean {
   const sourceUnavailable = Boolean(draft.source && draft.source !== entry.sourceId
-    && !entry.sources.some(({ id, state }) => id === draft.source && state === 'selectable'));
+    && readMeteringSocketChoice(entry, draft.source)?.state !== 'selectable');
   const switchUnavailable = Boolean(draft.switchId && draft.switchId !== entry.binarySwitchId
     && !hasUsableSwitch(entry, draft.switchId));
   return sourceUnavailable || switchUnavailable;
@@ -272,8 +254,7 @@ class DevicePowerSetupForm {
     else await refreshDeviceSetup();
   }
 
-  private updateSave(): void {
-    const entry = findSetupEntry(this.selectedId);
+  private updateSave(entry: DevicePowerSetupView | undefined): void {
     const current = this.draft ?? this.accepted(entry);
     const { lastResort } = this.fields;
     const invalidLastResort = lastResort ? syncLastResort(lastResort, entry, current, !this.guided) : false;
@@ -286,7 +267,7 @@ class DevicePowerSetupForm {
       && (invalidLastResort || !this.canSaveWiring(entry, current)));
   }
 
-  private canSaveWiring(entry: DevicePowerSetupEntry, draft: SetupDraft): boolean {
+  private canSaveWiring(entry: DevicePowerSetupView, draft: SetupDraft): boolean {
     const wiringReady = this.guided ? canReviewWiring(entry, draft) : !sameSetupDraft(draft, this.accepted(entry));
     return !companionTarget(entry) && wiringReady && !hasUnavailableEdit(entry, draft);
   }
@@ -309,8 +290,7 @@ class DevicePowerSetupForm {
   }
 
   /** A device page's part shows only where it applies to that device. */
-  private isShown(): boolean {
-    const entry = findSetupEntry(this.selectedId);
+  private isShown(entry: DevicePowerSetupView | undefined): boolean {
     if (!entry || companionTarget(entry)) return false;
     if (this.fields.source) return entry.sources.length > 0 || Boolean(entry.sourceId);
     if (this.fields.binary) return hasSwitchChoice(entry);
@@ -318,14 +298,14 @@ class DevicePowerSetupForm {
   }
 
   render(): void {
+    const entry = readSetupEntryWithSockets(this.selectedId, Boolean(this.fields.source));
     if (!this.guided) {
-      this.container.hidden = !this.isShown();
+      this.container.hidden = !this.isShown(entry);
       if (this.container.hidden) {
         this.historyImport?.hide();
         return;
       }
     }
-    const entry = findSetupEntry(this.selectedId);
     const current = this.readCurrentDraft(entry);
     const disabled = this.saving || !entry || Boolean(companionTarget(entry));
     const { source, binary, lastResort, details } = this.fields;
@@ -343,11 +323,11 @@ class DevicePowerSetupForm {
       this.guided.dismiss.disabled = this.saving;
       this.fields.save.textContent = this.primaryActionLabel();
     }
-    this.updateSave();
+    this.updateSave(entry);
   }
 
   private renderSource(
-    part: NonNullable<SetupFields['source']>, entry: DevicePowerSetupEntry | undefined, draft: SetupDraft,
+    part: NonNullable<SetupFields['source']>, entry: DevicePowerSetupView | undefined, draft: SetupDraft,
     disabled: boolean,
   ): void {
     const { field, select, help, sourceChange } = part;
@@ -378,15 +358,14 @@ class DevicePowerSetupForm {
 
   private async releaseSocket(id: string): Promise<void> {
     const entry = findSetupEntry(this.selectedId);
-    if (this.saving || !entry || !guidedActions || !entry.sources.some(
-      (source) => source.id === id && source.state === 'managed',
-    )) return;
+    if (this.saving || !entry || !guidedActions || readMeteringSocketChoice(entry, id)?.state !== 'managed') return;
     this.saving = true;
     this.status = '';
     this.render();
     try {
-      if (await guidedActions.manage(id, false) && await guidedActions.refresh()
-        && findSetupEntry(entry.id)?.sources.some((source) => source.id === id && source.state === 'selectable')) {
+      const refreshed = await guidedActions.manage(id, false) && await guidedActions.refresh();
+      const accepted = refreshed ? findSetupEntry(entry.id) : undefined;
+      if (accepted && readMeteringSocketChoice(accepted, id)?.state === 'selectable') {
         this.confirmedSetup = undefined;
         this.draft = { ...(this.draft ?? acceptedDraft(entry)), source: id };
       } else {
@@ -431,7 +410,7 @@ class DevicePowerSetupForm {
     this.render();
     try {
       const draft = { ...acceptedDraft(entry), lastResort: false, maximum: '' };
-      if (await persistDeviceSetup(setupRead.devices, entry, draft)) {
+      if (await persistDeviceSetup(readDevicePowerSetup().devices, entry, draft)) {
         await applyManagedOptInLimit(entry.id, () => {}, () => true);
       }
       this.clearDraft();
@@ -467,7 +446,7 @@ class DevicePowerSetupForm {
     const maximum = !current.source && current.lastResort ? Number(current.maximum) : undefined;
     const submitted = { ...current, lastResort: maximum !== undefined, maximum: maximum?.toString() ?? '' };
     // The Power-limit switch turned off turns that setting off too; other forms leave it alone.
-    const saved = await persistDeviceSetup(setupRead.devices, entry, submitted)
+    const saved = await persistDeviceSetup(readDevicePowerSetup().devices, entry, submitted)
       && (!this.powerLimitSwitch || submitted.lastResort || state.controllableMap[entry.id] !== true
         || await persistPowerLimitControl(entry.id, false));
     if (saved) {
@@ -563,5 +542,5 @@ export function renderDeviceDetailPowerSetup(deviceId: string | undefined): void
     const container = document.getElementById(id);
     if (container) formFor(container, [part])?.show(deviceId);
   }
-  renderDeviceTemperatureSetup(deviceId, () => setupRead, () => refreshDeviceSetup());
+  renderDeviceTemperatureSetup(deviceId, readDevicePowerSetup, () => refreshDeviceSetup());
 }

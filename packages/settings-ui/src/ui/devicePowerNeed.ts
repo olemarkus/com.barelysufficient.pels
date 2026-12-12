@@ -2,6 +2,7 @@ import { needsHomeyEnergySetup } from '../../../shared-domain/src/homeyEnergySet
 import {
   isLastResortConfigured, isLastResortOffered, offersLastResortWithoutMeter, readDeviceSetupEntries,
 } from './devicePowerSetup.ts';
+import { hasMeteringSocketChoice } from './devicePowerSetupSockets.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
 import { resolveManagedState, state } from './state.ts';
 
@@ -19,7 +20,7 @@ const findSetupEntry = (deviceId: string) => readDeviceSetupEntries().find(({ id
 export const powerReadingWays = (deviceId: string): string => {
   const entry = findSetupEntry(deviceId);
   const ways = [
-    entry?.sources.some(({ state }) => state === 'selectable') ? 'choose a metering socket' : null,
+    entry && hasMeteringSocketChoice(entry) ? 'choose a metering socket' : null,
     'set “Energy used when on” in Homey',
     offersLastResortWithoutMeter(deviceId) ? 'limit it as a last resort with a Maximum power' : null,
   ].filter((way): way is string => way !== null);

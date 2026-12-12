@@ -3,7 +3,7 @@ import type { ExpectedPowerOverride } from '../../../../contracts/src/types.ts';
 import { formatDisplayDeviceName } from '../../../../shared-domain/src/displayDeviceName.ts';
 import { HOMEY_ENERGY_SETUP_DOCS_URL } from '../../../../shared-domain/src/homeyEnergySetup.ts';
 import { DEVICE_EXPECTED_POWER_OVERRIDES } from '../../../../shared-domain/src/settings/settingsKeys.ts';
-import { readDeviceSetupEntries } from '../devicePowerSetup.ts';
+import { findSetupEntry, readMeteringSocketChoice } from '../devicePowerSetupSockets.ts';
 import { powerReadingWays, resolveUnreadPowerNeed } from '../devicePowerNeed.ts';
 import { getSetting } from '../homey.ts';
 import { logSettingsError } from '../logging.ts';
@@ -41,7 +41,7 @@ type PowerSourceText = { line: string; hint: string | null; homeyLink: string | 
 
 const measuredLine = (entry: DevicePowerSetupEntry): string | null => {
   if (entry.sourceId) {
-    const socket = entry.sources.find(({ id }) => id === entry.sourceId);
+    const socket = readMeteringSocketChoice(entry, entry.sourceId);
     if (!socket) return 'Metering socket unavailable';
     const name = formatDisplayDeviceName(socket.name);
     if (!entry.sourceReady || socket.measuredPowerW === undefined) return `Waiting for a power reading from ${name}`;
@@ -92,7 +92,7 @@ export function renderDevicePowerSource(device: SettingsUiDeviceView | null): vo
   if (!root || !line || !hint || !link) return;
   root.hidden = device === null;
   if (!device) return;
-  const text = resolvePowerSourceText(device, readDeviceSetupEntries().find(({ id }) => id === device.id));
+  const text = resolvePowerSourceText(device, findSetupEntry(device.id));
   line.textContent = text.line;
   hint.hidden = text.hint === null;
   hint.textContent = text.hint ?? '';
