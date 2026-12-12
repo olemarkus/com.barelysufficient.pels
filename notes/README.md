@@ -25,6 +25,7 @@ design-of-record behind those digests.
 - `testing-taxonomy.md` — the three test tiers (unit / integration / e2e) and where a new test lands.
 - `settings-key-ownership.md` — one settings key, one reader/writer; owners of keys both sides read.
 - `knip-migration-triage.md` — knip dead-code config shape and the entry-point traps to avoid.
+- `release-tracks.md` — the `main` and `next` release branches, and releasing fixes while a build waits for Athom review.
 
 ## Architecture decision records
 
