@@ -219,11 +219,12 @@ const createWarningContextBudget = (): WarningContextBudget => {
 };
 
 /**
- * How often a memory warning may trigger a reclaim.
+ * Minimum interval between warning-triggered reclaims.
  *
  * Warnings arrive every ~10 s in a storm, and a collection that just ran has
  * nothing more to give back for a while; each one is also a ~10 ms
- * stop-the-world pause. The interval only has to outlast a storm's cadence.
+ * stop-the-world pause. A scheduled reclaim yields to a recent warning
+ * reclaim, but it leaves the warning throttle untouched.
  */
 const HEAP_RECLAIM_MIN_INTERVAL_MS = 30_000;
 
@@ -241,19 +242,19 @@ const HEAP_RECLAIM_INTERVAL_MS = 10 * 60_000;
 type HeapReclaimTrigger = 'memwarn' | 'interval';
 
 type HeapReclaimer = {
-  /** Reclaim now unless one ran within the minimum interval. */
+  /** Reclaim now unless a warning already triggered a recent reclaim. */
   reclaim(trigger: HeapReclaimTrigger, nowMs: number): void;
 };
 
 // Warning-triggered reclaims retain their before/after evidence at info;
 // routine maintenance belongs to perf debug. An unavailable collector warns once.
 const createHeapReclaimer = (): HeapReclaimer => {
-  let lastReclaimAtMs: number | null = null;
+  let lastWarningReclaimAtMs: number | null = null;
   let unavailableLogged = false;
   return {
     reclaim(trigger, nowMs) {
-      if (lastReclaimAtMs !== null && nowMs - lastReclaimAtMs < HEAP_RECLAIM_MIN_INTERVAL_MS) return;
-      lastReclaimAtMs = nowMs;
+      if (lastWarningReclaimAtMs !== null && nowMs - lastWarningReclaimAtMs < HEAP_RECLAIM_MIN_INTERVAL_MS) return;
+      if (trigger === 'memwarn') lastWarningReclaimAtMs = nowMs;
       const outcome = reclaimHeapPages();
       if (outcome.status === 'unavailable') {
         if (unavailableLogged) return;
