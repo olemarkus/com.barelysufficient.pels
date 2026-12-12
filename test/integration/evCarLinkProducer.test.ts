@@ -2015,14 +2015,36 @@ describe('explicit car confirmation', () => {
     expect(h.adopted.at(-1)?.socPct).toBe(70);
   });
 
-  it('ends on a subsequent disconnect transition, not repeated cached unplugged reads', () => {
+  it('keeps a car app\'s unplug report while the charger stays plugged in', () => {
     confirm();
     h.car(carDevice({ state: 'plugged_out', socPct: 41 }), 4_000);
     expect(h.producer.getAssociatedCarForCharger('charger-1')?.confirmed).toBe(true);
     h.cap('car-1', 'ev_charging_state', 'plugged_in_charging', 5_000);
     h.cap('car-1', 'ev_charging_state', 'plugged_out', 6_000);
+    h.cap('car-1', 'measure_battery', 43, 7_000);
+    expect(h.producer.getAssociatedCarForCharger('charger-1')).toMatchObject({
+      carId: 'car-1', confirmed: true, chargingState: 'plugged_out', socPct: 43,
+    });
+    expect(h.adopted.at(-1)?.socPct).toBe(43);
+    expect(h.of('ev_car_link_confirmation_ended')).toHaveLength(0);
+
+    h.setCharger({ evChargingState: 'plugged_out' });
+    h.tick(8_000);
     expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
+    expect(h.of('ev_car_link_confirmation_ended')).toHaveLength(1);
     expect(h.snapshot.sessions).toEqual({});
+  });
+
+  it('still ends an automatic link on the car app\'s unplug report', () => {
+    seedDisconnected(h, 1_000);
+    h.setCharger({ evChargingState: 'plugged_in_paused' });
+    h.tick(2_000);
+    h.cap('car-1', 'ev_charging_state', 'plugged_in_charging', 2_500);
+    h.tick(2_500 + SETTLE_MS);
+    expect(h.producer.getAssociatedCarForCharger('charger-1')).toMatchObject({ carId: 'car-1' });
+    expect(h.producer.getCarConfirmation('charger-1')).toBeUndefined();
+    h.cap('car-1', 'ev_charging_state', 'plugged_out', 3_000 + SETTLE_MS);
+    expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
   });
 
   it('suspends on unavailability and resumes a confirmed unplugged car', () => {

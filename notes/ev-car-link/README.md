@@ -628,9 +628,11 @@ Confirmation overrides automatic matching for this connection. Confirming a prov
 automatic link makes it final immediately; later rival evidence cannot withdraw it.
 A provisional link on another charger also prevents confirming that car here. Repeating the
 same confirmation is idempotent; explicitly choosing another selected car
-replaces it. Charger unplug, a subsequent car disconnect transition, removal
-from Homey, or deselection ends it. A cached unplugged car reading does not end
-it. Car unavailability suspends the live association and battery level while
+replaces it. Charger unplug, removal from Homey, or deselection ends it. A car
+disconnect transition ends it only when the charger no longer reads connected:
+some car apps report unplugged whenever charging stops, so while the charger
+still reads plugged in, PELS keeps the confirmation for that plug-in. A cached
+unplugged car reading does not end it either. Car unavailability suspends the live association and battery level while
 preserving the confirmed identity for recovery. It does not restart the
 identification timeout. The charger page says `Car app unavailable`.
 **Clear confirmation** removes the explicit identification and its battery
