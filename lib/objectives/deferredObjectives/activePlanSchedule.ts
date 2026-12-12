@@ -5,7 +5,7 @@ import type {
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
-import type { DeferredObjectiveHorizonPlan } from './types';
+import type { DeferredObjectiveEnergySpan, DeferredObjectiveHorizonPlan } from './types';
 import { hasCheaperEnergyHourAhead } from './priceBand';
 import { hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { roundKWh } from './activePlanMath';
@@ -236,6 +236,25 @@ const resolveUnitTrajectoryAnchor = (
 //     seeds the first hour of a brand-new plan at the live measured anchor.
 // Elapsed hours are left untouched (their milestone is history) but still advance
 // the running base so a later hour after a gap accumulates correctly.
+// The energy an hour must deliver for its milestone. A plan that finishes only by
+// stepping up relies on its climbed-band allocation, not on the floor bookings:
+// a device that has merely delivered its floor booking is still behind it. The
+// climbed spans are summed pro rata over the hour's own coverage.
+const resolveMilestoneEnergyKWh = (
+  hour: DeferredObjectivePlanInterval,
+  climbedBandEnergy: readonly DeferredObjectiveEnergySpan[] | undefined,
+): number => {
+  if (!climbedBandEnergy) return hour.plannedKWh;
+  const fromMs = hour.coversFromMs ?? hour.startsAtMs;
+  let energyKWh = 0;
+  for (const span of climbedBandEnergy) {
+    const overlapMs = Math.min(span.endMs, hour.endsAtMs) - Math.max(span.startMs, fromMs);
+    const spanMs = span.endMs - span.startMs;
+    if (overlapMs > 0 && spanMs > 0) energyKWh += span.usefulEnergyKWh * (overlapMs / spanMs);
+  }
+  return energyKWh;
+};
+
 export const stampUnitMilestones = (
   hours: DeferredObjectivePlanInterval[],
   diag: DeferredObjectiveDiagnostic,
@@ -244,6 +263,8 @@ export const stampUnitMilestones = (
 ): DeferredObjectivePlanInterval[] => {
   const anchor = resolveUnitTrajectoryAnchor(diag);
   if (!anchor || diag.progressDirection === 'unknown') return hours;
+  const climbedBandEnergy = diag.evaluation.planning.kind === 'allocated'
+    ? diag.evaluation.planning.plan.climbedBandEnergy : undefined;
   let lastMilestone: number | null = null;
   return [...hours]
     .sort((left, right) => left.startsAtMs - right.startsAtMs)
@@ -265,7 +286,7 @@ export const stampUnitMilestones = (
       // very first hour of a brand-new plan at the live measured anchor.
       const base = lastMilestone ?? anchor.anchorUnit;
       const signedUnits = diag.progressDirection === 'increasing' ? 1 : -1;
-      lastMilestone = base + signedUnits * hour.plannedKWh / anchor.ratePerUnit;
+      lastMilestone = base + signedUnits * resolveMilestoneEnergyKWh(hour, climbedBandEnergy) / anchor.ratePerUnit;
       return { ...hour, plannedUnitMilestone: lastMilestone };
     });
 };

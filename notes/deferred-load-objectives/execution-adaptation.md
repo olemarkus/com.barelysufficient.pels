@@ -225,7 +225,11 @@ the cheaper hours at the next `:58` settle — one honest revision, not churn.
    Each committed hour persists `plannedUnitMilestone` (contract `DeferredObjectivePlanInterval`)
    — the cumulative target value in the objective's own unit (°C / %) by the END of that hour,
    computed ONCE at the booking revision as `measuredAtRevision + Σ(plannedKWh≤H) ÷ rate` and frozen
-   (`buildHoursFromHorizonPlan` → `stampUnitMilestones`). `isAheadOfHourMilestone` then does a
+   (`buildHoursFromHorizonPlan` → `stampUnitMilestones`). A plan that finishes only by stepping up
+   (`feasible_above_floor`, cause `step_power`) sums the climbed-band allocation it relies on
+   (`climbedBandEnergy`) instead of its floor bookings: a device that has delivered only its floor
+   booking is not yet ahead, so price deferral cannot release the climb the plan needs, and an hour
+   the climbed allocation leaves empty is ahead as soon as it starts. `isAheadOfHourMilestone` then does a
    **single-milestone compare**: `ahead ⟺ live measured ≥ THIS hour's frozen milestone` (and there are
    future committed hours to carry the rest). It deliberately does NOT subtract two hours' milestones:
    hours are first-committed at different `:58` revisions, each anchored at the measured value at that
@@ -391,8 +395,10 @@ and it is wrong for a non-obvious reason, so it keeps being re-raised (with a re
 
 Why it is wrong: **WI-2 price-deferral is the mid-hour backstop.** The cold-start hour's
 `plannedUnitMilestone` is **seeded at the measured value when the hour is first committed**
-(`stampUnitMilestones`; the commitment floor is frozen thereafter), so for a cold tank it is
-**low** — roughly `measured + currentHourFloorBooking / rate`. Runtime milestone reads use the
+(`stampUnitMilestones`; the commitment floor is frozen thereafter). For the common climbable
+(`step_power`) cold start it follows the climbed-band allocation, which places the energy in the
+cheaper hours, so an expensive current hour the climb does not need is ahead from its start.
+Otherwise it is **low** — roughly `measured + currentHourFloorBooking / rate`. Runtime milestone reads use the
 settled `latest.hours` revision, not a loose fallback to `commitment.hours`, so same-schedule
 refinements can update the control milestone without rewriting the commitment envelope. The
 device is driven at its real element (≫ the floor step), so it crosses that low milestone after
@@ -403,8 +409,9 @@ under `time_capacity` or `higher_priority_load`, when the task cannot finish at 
 then the device keeps heating through the hour, because coasting would only widen the miss. The
 common cold start is climbable, `step_power`, and keeps it.) So:
 
-- The residual peak draw is only the **floor bookings that spilled onto the expensive hours**
-  (~`FLOOR_KW` per peak hour), **not** the full bang-bang element run. On the prod replay shape
+- The residual peak draw is at most the **energy the plan places on the expensive hours**: the
+  floor bookings that spilled there (~`FLOOR_KW` per peak hour), or for a `step_power` plan what
+  its climbed allocation needs there, **not** the full bang-bang element run. On the prod replay shape
   this is ~3 kWh across the two peak hours and ~0.4 kr versus the price-deferral-only ideal — a
   marginal optimisation gap, **not** a regression.
 - The "re-evaluated every cycle" guarantee from WI-4 is satisfied **in practice** by cold-start at
