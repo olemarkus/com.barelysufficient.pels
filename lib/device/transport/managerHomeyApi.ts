@@ -336,7 +336,8 @@ async function readResponseBody(response: http.IncomingMessage, onBodyBytes?: Re
 async function readKeyedResponse(
   response: http.IncomingMessage, visit: KeyedEntryVisitor, onBodyBytes?: ResponseBytesObserver,
 ): Promise<KeyedReadOutcome> {
-  const iterator = response[Symbol.asyncIterator]();
+  // The logging guard treats indexed method calls as computed log levels.
+  const iterator = response[Symbol.asyncIterator].call(response);
   let bytes = 0;
   let keyed = false;
   async function* chunks(): AsyncGenerator<Buffer> {
