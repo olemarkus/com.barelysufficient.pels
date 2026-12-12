@@ -350,52 +350,34 @@ export class EvCarLinkProducer {
         this.clearSessionsForCar(carId);
     }
 
-    /**
-     * End every session currently attributed to this car. Collect first, then
-     * clear: `clearSession` mutates the map being iterated.
-     */
+    /** End every session attributed to this car. Collect first: `clearSession` mutates the map. */
     private clearSessionsForCar(carId: string, preservePersistedSession = false): void {
-        for (const chargerId of this.chargerIdsHoldingCar(carId, !preservePersistedSession)) {
-            this.clearSession(chargerId, preservePersistedSession);
-        }
+        const chargerIds = this.chargerIdsHoldingCar(carId, !preservePersistedSession);
+        for (const chargerId of chargerIds) this.clearSession(chargerId, preservePersistedSession);
     }
 
     /**
-     * A trusted car-side unplug ends an automatic session immediately. Waiting
-     * for the charger to agree would strand the link whenever the charger's own
-     * update is missed or stale, and later charge readings would then be shadowed
-     * against a charger the car has left. A confirmed session stays while its
-     * charger still reads connected: the owner named the car for this plug-in,
-     * and some car apps report unplugged whenever charging stops. The charger's
-     * own unplug ends it.
+     * A car-side unplug ends an automatic session at once: waiting for the charger
+     * would strand the link when its update is missed, shadowing later readings
+     * against a charger the car left. A confirmed session stays while its charger
+     * reads connected, because some car apps report unplugged whenever charging
+     * stops; the charger's own unplug ends it.
      */
     private endSessionsOnCarUnplug(carId: string): void {
         const sessions = this.deps.getSnapshot().sessions;
         for (const chargerId of this.chargerIdsHoldingCar(carId, true)) {
             const chargerState = this.lastChargerState.get(chargerId);
-            const keeps = sessions[chargerId]?.confirmed === true
-                && chargerState !== undefined && isEvPlugStateConnected(chargerState);
-            if (!keeps) this.clearSession(chargerId);
+            if (sessions[chargerId]?.confirmed !== true || chargerState === undefined
+                || !isEvPlugStateConnected(chargerState)) this.clearSession(chargerId);
         }
     }
 
-    /**
-     * Chargers whose session belongs to this car. A suspended unavailable car has
-     * no active link, but its session is deliberately persisted for recovery, so
-     * ending its sessions must reach that record too, or a deleted car id
-     * survives in storage forever.
-     */
+    /** Chargers holding this car; a suspended car's persisted session counts, so removal can reach it. */
     private chargerIdsHoldingCar(carId: string, includePersisted: boolean): string[] {
-        const chargerIds: string[] = [];
-        for (const [chargerId, link] of this.activeLinks) {
-            if (link.carId === carId) chargerIds.push(chargerId);
-        }
-        if (includePersisted) {
-            for (const [chargerId, session] of Object.entries(this.deps.getSnapshot().sessions)) {
-                if (session.carId === carId && !chargerIds.includes(chargerId)) chargerIds.push(chargerId);
-            }
-        }
-        return chargerIds;
+        const linked = [...this.activeLinks].filter(([, link]) => link.carId === carId).map(([id]) => id);
+        const persisted = includePersisted ? Object.entries(this.deps.getSnapshot().sessions)
+            .filter(([id, session]) => session.carId === carId && !linked.includes(id)).map(([id]) => id) : [];
+        return [...linked, ...persisted];
     }
 
     /** Read a car device's official capabilities; returns whether it is a car at all. */
@@ -817,9 +799,6 @@ export class EvCarLinkProducer {
         });
         return { kind: 'linked' };
     }
-
-
-
 
     /** Offers each associated charger its car's current level; see the read model. */
     private publishAssociatedCarLevels(): void {
