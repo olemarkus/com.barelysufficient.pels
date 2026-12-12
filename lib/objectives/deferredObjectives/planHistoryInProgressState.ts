@@ -36,6 +36,7 @@ import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/e
 import { randomUUID } from 'node:crypto';
 import { isTaskSatisfied } from './taskCompletion';
 import { isDeviceIdleOutcome } from './deviceIdleOutcome';
+import { endedNearTarget } from './nearTargetOutcome';
 import { samePreparationOrigin } from './activePlanSignature';
 
 type ObservedInterval = DeferredObjectivePlanHistoryObservedInterval;
@@ -615,7 +616,7 @@ const classifyOutcome = (
   record: InProgressRecord,
   reason: 'deadline_passed' | 'replaced' | 'abandoned',
 ): DeferredObjectivePlanTerminalOutcome => {
-  if (record.satisfied) return 'met';
+  if (record.satisfied || endedNearTarget(record)) return 'met';
   if (reason === 'abandoned') return 'abandoned';
   if (reason === 'replaced') return 'replaced';
   if (record.finalProgressValue === null) return 'abandoned';
