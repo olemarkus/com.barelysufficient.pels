@@ -1111,7 +1111,7 @@ describe('registerFlowCards', () => {
     })).resolves.toBe(true);
 
     expect(deps.reportSteppedLoadActualStep).toHaveBeenCalledWith('dev-1', 'max');
-    expect(deps.refreshSnapshot).toHaveBeenCalled();
+    expect(deps.refreshSnapshot).toHaveBeenCalledExactlyOnceWith({ targeted: true });
     expect(structuredInfo).toHaveBeenCalledWith(expect.objectContaining({
       event: 'stepped_load_report_resolved',
       sourceCardId: 'report_stepped_load_actual_step',
@@ -1439,7 +1439,7 @@ describe('registerFlowCards', () => {
     })).resolves.toBe(true);
 
     expect(deps.reportSteppedLoadActualStep).toHaveBeenCalledWith('dev-1', 'low', 1750);
-    expect(deps.refreshSnapshot).toHaveBeenCalled();
+    expect(deps.refreshSnapshot).toHaveBeenCalledExactlyOnceWith({ targeted: true });
     expect(structuredInfo).toHaveBeenCalledWith(expect.objectContaining({
       event: 'stepped_load_report_received',
       sourceCardId: 'report_stepped_load_power',

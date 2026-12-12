@@ -119,7 +119,7 @@ export type FlowCardDeps = SmartTaskCommandPort & {
    * executor would write it. Throws for a device with no temperature target.
    */
   normalizeTemperatureTarget: (deviceId: string, temperatureC: number) => number;
-  refreshSnapshot: (options?: { emitFlowBackedRefresh?: boolean }) => Promise<void>;
+  refreshSnapshot: (options?: { targeted?: boolean; emitFlowBackedRefresh?: boolean }) => Promise<void>;
   getHomeyDevicesForFlow: () => Promise<FlowInventoryDevice[]>;
   getHomeyDeviceForFlow: (deviceId: string) => Promise<FlowInventoryDevice | undefined>;
   reportFlowBackedCapability: (

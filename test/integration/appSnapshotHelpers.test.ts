@@ -520,7 +520,10 @@ describe('appSnapshotHelpers', () => {
     expect(refreshSnapshot).toHaveBeenCalledTimes(2);
   });
 
-  it('counts queued snapshot refresh requests as coalesced rebuild triggers', async () => {
+  it.each([
+    { scenario: 'when a full request joins a targeted read', laterTargeted: false },
+    { scenario: 'when another targeted request queues after a full request', laterTargeted: true },
+  ])('preserves a full snapshot refresh $scenario', async ({ laterTargeted }) => {
     const deferred = (() => {
       let resolve!: () => void;
       const promise = new Promise<void>((nextResolve) => {
@@ -559,16 +562,16 @@ describe('appSnapshotHelpers', () => {
     });
     helper['refreshScheduler']['stopped'] = false;
 
-    const firstRefresh = helper.refreshTargetDevicesSnapshot();
+    const firstRefresh = helper.refreshTargetDevicesSnapshot({ targeted: true });
     await Promise.resolve();
-    // Overlapping callers await the in-flight refresh now, so do
-    // not block the test on the second call before releasing the first cycle.
-    const secondRefresh = helper.refreshTargetDevicesSnapshot();
+    const fullRefresh = helper.refreshTargetDevicesSnapshot();
+    const lastRefresh = laterTargeted ? helper.refreshTargetDevicesSnapshot({ targeted: true }) : undefined;
     deferred.resolve();
-    await firstRefresh;
-    await secondRefresh;
+    await Promise.all([firstRefresh, fullRefresh, lastRefresh]);
 
     expect(refreshSnapshot).toHaveBeenCalledTimes(2);
+    expect(refreshSnapshot).toHaveBeenNthCalledWith(1, expect.objectContaining({ targetedRefresh: true }));
+    expect(refreshSnapshot).toHaveBeenNthCalledWith(2, expect.objectContaining({ targetedRefresh: false }));
   });
 
   it('a refresh queued behind a written-devices read re-runs as a read of every device', async () => {
