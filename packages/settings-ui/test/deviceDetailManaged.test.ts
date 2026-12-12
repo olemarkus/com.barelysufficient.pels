@@ -209,10 +209,10 @@ describe('device detail managed state saves', () => {
     ];
     state.controllableMap = { dormant: true, metered: true, unconfigured: true };
     const configuration = {
-      name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, sources: [],
+      name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, acceptsMeteringSocket: true,
       lastResortMaximumW: 4500, lastResortAvailable: true, defaultBinarySwitchAvailable: true,
     };
-    acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [
+    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
       { ...configuration, id: 'active' },
       { ...configuration, id: 'dormant', binarySwitchId: 'onoff.unavailable' },
       { ...configuration, id: 'unconfigured', lastResortMaximumW: undefined },

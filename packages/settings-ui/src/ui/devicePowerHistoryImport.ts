@@ -1,5 +1,5 @@
 import type { MdDialog } from '@material/web/dialog/dialog.js';
-import type { DevicePowerSetupEntry } from '../../../contracts/src/settingsUi/devices.ts';
+import type { DevicePowerSetupView } from './devicePowerSetupSockets.ts';
 import {
   DEVICE_POWER_HISTORY_IMPORT,
   readDevicePowerHistoryImport,
@@ -91,7 +91,7 @@ class DevicePowerHistoryImport {
     });
   }
 
-  show(entry: DevicePowerSetupEntry | undefined, selectedSource: string, saving: boolean): void {
+  show(entry: DevicePowerSetupView | undefined, selectedSource: string, saving: boolean): void {
     const savedSocket = entry?.sourceId;
     const ready = selectedSource === savedSocket && !saving && entry?.configured && entry.sourceReady
       && entry.sources.some(({ id, state }) => id === savedSocket && state === 'selectable');

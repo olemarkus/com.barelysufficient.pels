@@ -117,12 +117,8 @@ export type DevicePowerSetupEntry = {
    */
   homeyEnergyW?: number;
   sourceReady: boolean;
-  sources: {
-    id: string;
-    name: string;
-    state: 'selectable' | 'managed' | 'assigned' | 'unavailable';
-    measuredPowerW?: number;
-  }[];
+  /** The device supports an external meter, reports under its own identity and has a resolved home. */
+  acceptsMeteringSocket: boolean;
   /**
    * Present only for an on/off device without a setpoint of its own or a device
    * that already has a sensor. Choices come from its home's catalog.
@@ -133,8 +129,19 @@ export type DevicePowerSetupEntry = {
   };
 };
 
+export type DevicePowerSetupSocket = {
+  id: string;
+  name: string;
+  homeId: string | null;
+  usedBy: string | null;
+  state: 'selectable' | 'managed' | 'unavailable';
+  measuredPowerW?: number;
+};
+
 export type DevicePowerSetupRead = {
   devices: DevicePowerSetupEntry[];
+  /** Once per power-reporting socket, in inventory order. */
+  meteringSockets: readonly DevicePowerSetupSocket[];
   temperatureSensorsByHome: Readonly<Record<string, readonly DeviceTemperatureSensor[]>>;
 };
 

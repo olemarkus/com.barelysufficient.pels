@@ -88,8 +88,8 @@ describe('devices render — redesign shell', () => {
     const { state } = await import('../src/ui/state.ts');
     const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
     state.initialLoadComplete = true;
-    acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [{
-      id: 'relay', name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, sources: [],
+    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [{
+      id: 'relay', name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, acceptsMeteringSocket: true,
       lastResortMaximumW: 4500, lastResortAvailable: true, defaultBinarySwitchAvailable: true,
     }] });
     const switchDevice = { deviceType: 'onoff' as const, deviceClass: 'socket', powerCapable: false,
@@ -121,8 +121,8 @@ describe('devices render — redesign shell', () => {
     const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
     state.initialLoadComplete = true;
     state.managedMap = { heater: true };
-    const base = { homeId: 'main', configured: true, sourceId: null, sourceReady: true, usedBy: null, sources: [] };
-    acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [
+    const base = { homeId: 'main', configured: true, sourceId: null, sourceReady: true, usedBy: null, acceptsMeteringSocket: true };
+    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
       { ...base, id: 'relay', name: 'Relay', lastResortAvailable: true, defaultBinarySwitchAvailable: true },
       { ...base, id: 'heater', name: 'Heater', sourceId: 'gone', sourceReady: false },
     ] });

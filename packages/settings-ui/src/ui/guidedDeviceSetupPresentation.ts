@@ -1,5 +1,5 @@
 import type { MdDialog } from '@material/web/dialog/dialog.js';
-import type { DevicePowerSetupEntry } from '../../../contracts/src/settingsUi/devices.ts';
+import type { DevicePowerSetupView } from './devicePowerSetupSockets.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { sourceChangeWarning } from './devicePowerSetupChoices.ts';
 import type { SetupDraft } from './devicePowerSetupWrites.ts';
@@ -23,7 +23,7 @@ export const readGuidedControls = (dialog: MdDialog): GuidedControls | undefined
   return { dialog, title, review, simulation, status, dismiss };
 };
 
-function describeGuidedSetup(entry: DevicePowerSetupEntry, draft: SetupDraft): string {
+function describeGuidedSetup(entry: DevicePowerSetupView, draft: SetupDraft): string {
   const socket = entry.sources.find(({ id }) => id === draft.source);
   const switchName = entry.binarySwitches?.find(({ id }) => id === draft.switchId)?.name;
   const switchLabel = switchName ?? (entry.defaultBinarySwitchAvailable ? 'the default on/off switch' : null);
@@ -52,7 +52,7 @@ export function describeSetupReadbackError(submitted: SetupDraft, accepted?: Set
 }
 
 export function renderGuidedReview(
-  controls: GuidedControls, entry: DevicePowerSetupEntry | undefined, draft: SetupDraft,
+  controls: GuidedControls, entry: DevicePowerSetupView | undefined, draft: SetupDraft,
   reviewing: boolean, isSimulation: boolean, message: string,
 ): void {
   const { title, review, simulation, status, dismiss } = controls;
@@ -74,7 +74,7 @@ export function renderGuidedReview(
 const socketActions = new WeakMap<HTMLElement, string>();
 
 export function renderManagedSockets(
-  root: HTMLElement, entry: DevicePowerSetupEntry | undefined, saving: boolean, onRelease: (id: string) => void,
+  root: HTMLElement, entry: DevicePowerSetupView | undefined, saving: boolean, onRelease: (id: string) => void,
 ): void {
   const managed = entry?.sources.filter(({ state }) => state === 'managed') ?? [];
   const signature = JSON.stringify(managed.map(({ id, name }) => [id, name]));

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { DevicePowerSetupEntry } from '../../contracts/src/settingsUi/devices.ts';
+import type { DevicePowerSetupEntry, DevicePowerSetupSocket } from '../../contracts/src/settingsUi/devices.ts';
 import { acceptDevicePowerSetup } from '../src/ui/devicePowerSetup.ts';
 import { resolvePowerSourceText } from '../src/ui/deviceDetail/powerSource.ts';
 import { state, type SettingsUiDeviceView } from '../src/ui/state.ts';
 
 const entry = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetupEntry => ({
   id: 'heater', name: 'Heater', homeId: 'main', configured: true, sourceId: null, sourceReady: false,
-  usedBy: null, sources: [], lastResortAvailable: true, defaultBinarySwitchAvailable: true, ...overrides,
+  usedBy: null, acceptsMeteringSocket: true, lastResortAvailable: true, defaultBinarySwitchAvailable: true, ...overrides,
 });
 
 const device = (overrides: Partial<SettingsUiDeviceView> = {}): SettingsUiDeviceView => ({
@@ -14,8 +14,11 @@ const device = (overrides: Partial<SettingsUiDeviceView> = {}): SettingsUiDevice
   expectedPowerKw: 1, expectedPowerSource: 'default', ...overrides,
 } as SettingsUiDeviceView);
 
-const text = (deviceOverrides: Partial<SettingsUiDeviceView>, setup: DevicePowerSetupEntry | undefined) => {
-  if (setup) acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [setup] });
+const text = (
+  deviceOverrides: Partial<SettingsUiDeviceView>, setup: DevicePowerSetupEntry | undefined,
+  meteringSockets: DevicePowerSetupSocket[] = [],
+) => {
+  if (setup) acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [setup], meteringSockets });
   return resolvePowerSourceText(device(deviceOverrides), setup);
 };
 
@@ -26,8 +29,8 @@ describe('device power source', () => {
       hint: 'PELS is learning this device’s running power.',
       homeyLink: null,
     });
-    const socket = { id: 'plug', name: 'Plug', state: 'assigned' as const, measuredPowerW: 900 };
-    expect(text({ expectedPowerSource: 'measured-peak' }, entry({ sourceId: 'plug', sourceReady: true, sources: [socket] })))
+    const socket = { id: 'plug', name: 'Plug', homeId: 'main', usedBy: 'heater', state: 'selectable' as const, measuredPowerW: 900 };
+    expect(text({ expectedPowerSource: 'measured-peak' }, entry({ sourceId: 'plug', sourceReady: true }), [socket]))
       .toEqual({ line: 'Measured by Plug, now 900 W', hint: null, homeyLink: null });
   });
 
@@ -49,10 +52,10 @@ describe('device power source', () => {
   });
 
   it('offers the ways to a power reading for an unmetered relay, and none once it is a last-resort relay', () => {
-    const socket = { id: 'plug', name: 'Plug', state: 'selectable' as const };
+    const socket = { id: 'plug', name: 'Plug', homeId: 'main', usedBy: null, state: 'selectable' as const };
     state.managedMap = { heater: true };
     state.controllableMap = {};
-    expect(text({}, entry({ sources: [socket] }))).toEqual({
+    expect(text({}, entry(), [socket])).toEqual({
       line: 'No power reading',
       hint: 'Choose a metering socket, set “Energy used when on” in Homey, or limit it as a last resort with a '
         + 'Maximum power.',

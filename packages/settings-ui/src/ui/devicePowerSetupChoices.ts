@@ -1,10 +1,11 @@
 import type { DevicePowerSetupEntry } from '../../../contracts/src/settingsUi/devices.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
+import type { DevicePowerSetupView } from './devicePowerSetupSockets.ts';
 import type { SetupDraft } from './devicePowerSetupWrites.ts';
 
 export const CHOOSE_SWITCH = 'pels-choose-switch';
 export type SetupOption = { value: string; label: string; disabled?: boolean };
-const unavailableReason = (state: DevicePowerSetupEntry['sources'][number]['state']): string => {
+const unavailableReason = (state: DevicePowerSetupView['sources'][number]['state']): string => {
   switch (state) {
     case 'managed': return 'Turn off Managed by PELS to use this socket';
     case 'assigned': return 'Already measures another device';
@@ -13,7 +14,7 @@ const unavailableReason = (state: DevicePowerSetupEntry['sources'][number]['stat
   }
 };
 
-export function sourceOptions(entry: DevicePowerSetupEntry | undefined, selected: string): SetupOption[] {
+export function sourceOptions(entry: DevicePowerSetupView | undefined, selected: string): SetupOption[] {
   const options = (entry?.sources ?? []).map((socket) => {
     const reason = unavailableReason(socket.state);
     const name = formatDisplayDeviceName(socket.name);
@@ -35,7 +36,7 @@ export function sourceChangeWarning(
 }
 
 export function sourceHelp(
-  entry: DevicePowerSetupEntry | undefined, selected: string,
+  entry: DevicePowerSetupView | undefined, selected: string,
 ): string {
   if (!entry) return '';
   const socket = entry.sources.find(({ id }) => id === selected);
@@ -84,7 +85,7 @@ export const hasSwitchChoice = (entry: DevicePowerSetupEntry): boolean => (
   Boolean(entry.binarySwitches?.length || entry.binarySwitchId)
 );
 
-export function canReviewWiring(entry: DevicePowerSetupEntry, draft: SetupDraft): boolean {
+export function canReviewWiring(entry: DevicePowerSetupView, draft: SetupDraft): boolean {
   if (hasSwitchChoice(entry) && !hasUsableSwitch(entry, draft.switchId)) return false;
   if (draft.source) return entry.sources.some(({ id, state }) => id === draft.source && state === 'selectable');
   return draft.lastResort || entry.ownPowerW !== undefined;

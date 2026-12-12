@@ -1,4 +1,6 @@
-import type { DevicePowerSetupEntry, DevicePowerSetupRead } from '../../../packages/contracts/src/settingsUi/devices';
+import type {
+  DevicePowerSetupEntry, DevicePowerSetupRead, DevicePowerSetupSocket,
+} from '../../../packages/contracts/src/settingsUi/devices';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { hasObservedMeasuredPower, normalizeMeasuredPowerKw }
   from '../../../packages/shared-domain/src/measuredPowerObservedState';
@@ -84,6 +86,10 @@ function ownPowerReading(device: HomeyDeviceLike): Pick<DevicePowerSetupEntry, '
   return homeyEnergyW === null ? {} : { homeyEnergyW: Math.round(homeyEnergyW) };
 }
 
+const hasOwnSourceIdentity = (device: HomeyDeviceLike): boolean => (
+  getDeviceAdapter(device).sourceDeviceId(device) === device.id
+);
+
 const METER_SOCKET_CAPABILITIES = ['measure_power', 'onoff'] as const;
 
 /** Owns the association between an admitted device and its metering-only socket. */
@@ -152,8 +158,7 @@ export class ExternalDevicePower {
 
   private matchesSource(target: HomeyDeviceLike, source: HomeyDeviceLike, resolveHome: PowerSourceHome): boolean {
     if (source.id === target.id || !hasGenericSetupControls(target) || !supportsSocketPower(source)) return false;
-    if (getDeviceAdapter(target).sourceDeviceId(target) !== target.id
-      || getDeviceAdapter(source).sourceDeviceId(source) !== source.id) return false;
+    if (!hasOwnSourceIdentity(target) || !hasOwnSourceIdentity(source)) return false;
     const home = resolveHome(target.id, resolveZoneId(target) ?? null);
     return home !== undefined && resolveHome(source.id, resolveZoneId(source) ?? null) === home;
   }
@@ -184,13 +189,27 @@ export class ExternalDevicePower {
     throw new Error('Device control is unavailable for the configured power source.');
   }
 
-  readSetup(): Pick<DevicePowerSetupRead, 'devices'> {
+  readSetup(): Pick<DevicePowerSetupRead, 'devices' | 'meteringSockets'> {
     const inventory = [...this.inventory.getLastAcceptedRawDevicesById().values()];
-    const sockets = inventory.filter(supportsSocketPower);
     const homes = new Map(inventory.map((device) => [
       device.id, this.resolveEligibleHome(device.id, resolveZoneId(device) ?? null),
     ]));
-    const resolveHome: PowerSourceHome = (id) => homes.get(id);
+    // Keep the same first assignment as targetForSocket for duplicate saved sources.
+    const socketTargets = new Map<string, string>();
+    for (const [targetId, socketId] of Object.entries(this.settings.devicePowerSources)) {
+      if (socketId !== null && !socketTargets.has(socketId)) socketTargets.set(socketId, targetId);
+    }
+    const meteringSockets = inventory.filter(supportsSocketPower).map((socket): DevicePowerSetupSocket => {
+      const homeId = homes.get(socket.id) ?? null;
+      const eligible = homeId !== null && hasOwnSourceIdentity(socket) && !this.sourceForDevice(socket.id);
+      const availableState = this.settings.managedDevices[socket.id] === true ? 'managed' : 'selectable';
+      const state = eligible ? availableState : 'unavailable';
+      const measuredPowerW = state === 'selectable' ? readSocketPowerW(socket) : undefined;
+      return {
+        id: socket.id, name: socket.name, homeId, usedBy: socketTargets.get(socket.id) ?? null, state,
+        ...(measuredPowerW === undefined ? {} : { measuredPowerW }),
+      };
+    });
     const configuredSwitch = (id: string) => this.inventory.binarySwitches.settings?.getBinarySwitchSelection(id);
     const eligible = inventory.filter((device) => this.isSetupListed(device));
     const devices: DevicePowerSetupEntry[] = eligible.map((device) => ({
@@ -202,19 +221,13 @@ export class ExternalDevicePower {
       binarySwitchId: configuredSwitch(device.id) ?? null,
       binarySwitches: this.inventory.binarySwitches.settings?.getDeviceControlProfile(device.id)
         ? [] : availableBinarySwitches(device),
-      usedBy: this.targetForSocket(device.id) ?? null,
+      usedBy: socketTargets.get(device.id) ?? null,
       ...ownPowerReading(device),
-      sources: sockets.flatMap((socket) => {
-        if (socket.id === device.id) return [];
-        const state = this.sourceState(device, socket, resolveHome);
-        const measuredPowerW = state === 'selectable' ? readSocketPowerW(socket) : undefined;
-        return [{
-          id: socket.id, name: socket.name, state, ...(measuredPowerW === undefined ? {} : { measuredPowerW }),
-        }];
-      }),
+      acceptsMeteringSocket: homes.get(device.id) !== undefined
+        && hasGenericSetupControls(device) && hasOwnSourceIdentity(device),
       sourceReady: this.isSourceReady(device),
     }));
-    return { devices };
+    return { devices, meteringSockets };
   }
 
   /**
@@ -240,17 +253,6 @@ export class ExternalDevicePower {
       && !hasUsableDevicePower(
         device, this.inventory.getSnapshotByDeviceId(device.id), this.sourceForDevice(device.id) !== undefined,
       );
-  }
-
-  private sourceState(
-    device: HomeyDeviceLike,
-    socket: HomeyDeviceLike,
-    resolveHome: PowerSourceHome,
-  ): DevicePowerSetupEntry['sources'][number]['state'] {
-    const assigned = this.targetForSocket(socket.id);
-    if (assigned && assigned !== device.id) return 'assigned';
-    if (!this.matchesSource(device, socket, resolveHome) || this.sourceForDevice(socket.id)) return 'unavailable';
-    return this.settings.managedDevices[socket.id] === true ? 'managed' : 'selectable';
   }
 
   private isSourceReady(device: HomeyDeviceLike): boolean {

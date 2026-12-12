@@ -7,6 +7,7 @@ import {
   readLastResortSetup,
   type GuidedDeviceSetupActions,
 } from './devicePowerSetup.ts';
+import { hasMeteringSocketChoice } from './devicePowerSetupSockets.ts';
 import { getManagedDisabledReason } from './deviceControlAvailability.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { resolveDeviceClassLabel } from './deviceClassLabels.ts';
@@ -176,9 +177,7 @@ export const readGuidedDeviceChoices = (devices: SettingsUiDeviceListItem[], fir
     if (!device) return true;
     const manageability = resolveDeviceManageability(device);
     if (manageability.isManaged || manageability.nativeWiringRequired) return false;
-    const offersMeterOrLastResort = entry.lastResortAvailable || entry.sources.some(
-      ({ state: sourceState }) => sourceState === 'selectable' || sourceState === 'managed',
-    );
+    const offersMeterOrLastResort = entry.lastResortAvailable || hasMeteringSocketChoice(entry, true);
     if (needsHomeyEnergySetup(device) && !manageability.supportsTemperature
       && !readLastResortSetup(device.id) && offersMeterOrLastResort) return true;
     return !manageability.canManage && (!manageability.supportsManage || devicePowerSetupHint(device.id) !== null);

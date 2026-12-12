@@ -19,7 +19,7 @@ import { testLogger } from '../utils/testLogger';
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 
 const relay = (id: string, overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetupEntry => ({
-  id, name: id, homeId: 'main', configured: false, sourceId: null, usedBy: null, sourceReady: false, sources: [],
+  id, name: id, homeId: 'main', configured: false, sourceId: null, usedBy: null, sourceReady: false, acceptsMeteringSocket: true,
   lastResortAvailable: true, defaultBinarySwitchAvailable: true, ...overrides,
 });
 
