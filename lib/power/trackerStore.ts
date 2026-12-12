@@ -302,8 +302,10 @@ const loadRows = (s: Statements, homeId: HomeId): LoadedRows => {
   type DeviceHourRow = { hour_key: string; value: number };
   for (const { device_id } of s.loadDeviceIds.all(homeId) as DeviceIdRow[]) {
     const devices = family<NumberSeries>(DEVICE_FAMILY);
-    const device = devices[device_id] ?? {};
-    devices[device_id] = device;
+    const device: NumberSeries = {};
+    Object.defineProperty(devices, device_id, {
+      value: device, enumerable: true, configurable: true, writable: true,
+    });
     for (const row of s.loadDeviceHours.all(homeId, device_id) as DeviceHourRow[]) {
       device[row.hour_key] = row.value;
       rows += 1;
@@ -435,7 +437,8 @@ export const createTrackerStore = (db: UserdataDatabase): TrackerRepository => {
     const nextRecord = next ?? EMPTY;
     const previousRecord = previous ?? EMPTY;
     for (const [deviceId, hours] of Object.entries(nextRecord)) {
-      diffRecord(hours, previousRecord[deviceId], sameNumber,
+      const before = Object.hasOwn(previousRecord, deviceId) ? previousRecord[deviceId] : undefined;
+      diffRecord(hours, before, sameNumber,
         numberRowWriter(
           (key, value) => s.upsertDevice.run(homeId, deviceId, key, value),
           (key) => s.deleteDevice.run(homeId, deviceId, key),
@@ -443,7 +446,7 @@ export const createTrackerStore = (db: UserdataDatabase): TrackerRepository => {
         (key) => s.deleteDevice.run(homeId, deviceId, key));
     }
     for (const [deviceId, hours] of Object.entries(previousRecord)) {
-      if (deviceId in nextRecord) continue;
+      if (Object.hasOwn(nextRecord, deviceId)) continue;
       for (const key of Object.keys(hours)) s.deleteDevice.run(homeId, deviceId, key);
     }
   };
