@@ -74,6 +74,23 @@ describe('trackerStore', () => {
     expect(store.load('cabin')).toBeNull();
   });
 
+  it('round-trips and removes device buckets whose IDs match inherited properties', () => {
+    const { store } = open();
+    const hour = '2026-09-06T10:00:00.000Z';
+    const before = fullState();
+    const deviceBuckets = {
+      ...before.deviceBuckets,
+      constructor: { [hour]: 0.4 },
+      ['__proto__']: { [hour]: 0.6 },
+    };
+    const withDevices = { ...before, deviceBuckets };
+
+    store.replace('main', withDevices);
+    expect(store.load('main')).toEqual(withDevices);
+    store.save('main', before);
+    expect(store.load('main')).toEqual(before);
+  });
+
   // The pre-solar shape must survive a round trip byte for byte: a family
   // with no rows is absent, never `{}`.
   it('keeps absent families absent', () => {
