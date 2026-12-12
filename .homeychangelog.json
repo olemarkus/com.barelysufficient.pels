@@ -1012,5 +1012,8 @@
   },
   "3.57.8": {
     "en": "Batteries on the Zendure Local app now charge and discharge up to their own model's maximum instead of 800 W, when the app names the model.\n\nA car you confirmed on a charger now stays matched until the charger reports it is unplugged, even when the car's app reports it unplugged while charging is paused."
+  },
+  "3.57.9": {
+    "en": "Smart tasks for chargers that adjust their current now book the highest step the house has room for, even with the daily budget off, and no longer stop and start in short bursts when cheaper hours lie ahead. The task keeps the charging it planned on and finishes on time.\n\nPELS also starts up with less memory and reads Flows and devices more efficiently on large Homeys."
   }
 }
