@@ -13,6 +13,9 @@ import { ExternalDevicePower } from './externalDevicePower';
 import type { DeviceTransportOptions } from './transportTypes';
 import { BinarySwitchBindings, type BinarySwitchSettings } from './binarySwitchBinding';
 
+/** The accepted raw devices kept from Homey's reads: how many, and their JSON size in bytes. */
+export type RetainedRawDevices = { devices: number; bytes: number };
+
 export class TransportSnapshotStore {
   readonly externalPower: ExternalDevicePower | undefined;
   readonly binarySwitches: BinarySwitchBindings;
@@ -201,6 +204,17 @@ export class TransportSnapshotStore {
 
   getLatestRawDevices(): readonly HomeyDeviceLike[] {
     return this.latestRawDevices;
+  }
+
+  /**
+   * How many accepted raw devices the store keeps and their size as JSON, for
+   * diagnostics. Each device is measured on its own, so the read never holds
+   * the whole list as one string.
+   */
+  describeLatestRawDevices(): RetainedRawDevices {
+    let bytes = 0;
+    for (const device of this.latestRawDevices) bytes += Buffer.byteLength(JSON.stringify(device) ?? '');
+    return { devices: this.latestRawDevices.length, bytes };
   }
 
   /**
