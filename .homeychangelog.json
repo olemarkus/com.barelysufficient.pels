@@ -1018,5 +1018,8 @@
   },
   "3.57.10": {
     "en": "PELS no longer keeps re-sending a setting to a device that moves it straight back, such as a thermostat schedule or a charger app. It now waits longer between each attempt, and putting back a temperature limit the device undid no longer delays other devices from turning back on.\n\nA smart task that ends one unit short of its target, such as a car at 79 % of 80 %, now counts as met. Weather insight now says when its outdoor temperature device was removed from Homey and asks you to choose another. Flows that repeat the same device setting or temperature override no longer make PELS do extra work."
+  },
+  "3.57.11": {
+    "en": "After a device turns back on, PELS now resumes the next one as soon as the first starts drawing, instead of waiting for it to reach its usual power. A heater running on its own low stage no longer holds every other device off for five minutes. The overview says when devices are being brought back one at a time.\n\nPELS now re-learns your home's hourly usage each day, so car smart tasks with the daily budget off no longer charge at the lowest step all night. A smart task no longer counts energy from an earlier run after PELS restarts, and an open PELS web app switches to the matching version after PELS updates."
   }
 }
