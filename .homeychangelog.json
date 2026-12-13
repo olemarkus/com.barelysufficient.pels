@@ -1015,5 +1015,8 @@
   },
   "3.57.9": {
     "en": "Smart tasks for chargers that adjust their current now book the highest step the house has room for, even with the daily budget off, and no longer stop and start in short bursts when cheaper hours lie ahead. The task keeps the charging it planned on and finishes on time.\n\nPELS also starts up with less memory and reads Flows and devices more efficiently on large Homeys."
+  },
+  "3.57.10": {
+    "en": "PELS no longer keeps re-sending a setting to a device that moves it straight back, such as a thermostat schedule or a charger app. It now waits longer between each attempt, and putting back a temperature limit the device undid no longer delays other devices from turning back on.\n\nA smart task that ends one unit short of its target, such as a car at 79 % of 80 %, now counts as met. Weather insight now says when its outdoor temperature device was removed from Homey and asks you to choose another. Flows that repeat the same device setting or temperature override no longer make PELS do extra work."
   }
 }
