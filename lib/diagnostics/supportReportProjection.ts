@@ -19,6 +19,8 @@ import { isTemperaturePlanDevice } from '../plan/planTemperatureDevice';
 import type { DevicePlan, DevicePlanDevice } from '../plan/planTypes';
 import type { CarLinkCarStatus, CarLinkDiagnostics } from '../ports/carLinkDiagnostics';
 import type { EvChargingCurrentDiagnostics } from '../ports/evChargingCurrentDiagnostics';
+import type { TargetPowerReachabilityState } from '../../packages/contracts/src/types';
+import type { TargetPowerReachabilityDescription } from '../ports/targetPowerReachabilityOwner';
 
 export const present = (key: string, value: SupportReportValue | undefined): Record<string, SupportReportValue> => (
   value === undefined ? {} : { [key]: value }
@@ -96,6 +98,29 @@ export const reportDeviceSnapshot = (device: SupportReportDeviceSnapshot): Suppo
   },
 });
 
+const reportReachabilityState = (state: TargetPowerReachabilityState): SupportReportValue => ({
+  profileFingerprint: state.profileFingerprint,
+  maxReachedPowerW: state.maxReachedPowerW,
+  probeFailureCount: state.probeFailureCount,
+  ...present('nextProbeAtMs', state.nextProbeAtMs),
+});
+
+/**
+ * The highest charging power PELS has seen the charger reach, which caps the
+ * steps it plans with. `saved` is the evidence kept for the saved
+ * configuration and `proven` what the active profile accepts of it, so a
+ * maximum the active profile rejects shows as `saved` without `proven`.
+ */
+const reportLearnedPower = (description: TargetPowerReachabilityDescription): SupportReportValue => ({
+  state: description.kind,
+  savedConfig: description.savedConfig,
+  ...(description.kind === 'configured' ? {
+    profileFingerprint: description.profileFingerprint,
+    ...(description.saved ? { saved: reportReachabilityState(description.saved) } : {}),
+    ...(description.proven ? { proven: reportReachabilityState(description.proven) } : {}),
+  } : {}),
+});
+
 /** Watts PELS plans per amp, from the lowest charging step of the profile it plans with. */
 const plannedWattsPerAmp = (device: SupportReportDeviceSnapshot): number | undefined => {
   if (!isSteppedLoadSnapshot(device)) return undefined;
@@ -114,11 +139,13 @@ const plannedWattsPerAmp = (device: SupportReportDeviceSnapshot): number | undef
  * switch and plug state PELS reads. No single flag says who owns the switch or
  * the current across integrations, so the report gives the facts the gates
  * read: whether activation is offered and on, and whether the charging current
- * goes through the built-in route.
+ * goes through the built-in route. Its learned power says how high PELS will
+ * plan it.
  */
 export const reportEvChargers = (
   plan: DevicePlan,
   snapshotOf: (deviceId: string) => SupportReportDeviceSnapshot | undefined,
+  learnedPowerOf: (deviceId: string) => TargetPowerReachabilityDescription,
 ): SupportReportSection | null => {
   const chargers = plan.devices.filter((device) => device.isEvCharger);
   if (chargers.length === 0) return null;
@@ -132,6 +159,7 @@ export const reportEvChargers = (
           name: device.name,
           chargeOnSolarSurplus: device.surplusTracking,
           ...present('reportedStepId', device.reportedStepId),
+          learnedPower: reportLearnedPower(learnedPowerOf(device.id)),
           ...(snapshot ? {
             ...present('plannedWattsPerAmp', plannedWattsPerAmp(snapshot)),
             ...(snapshot.controlAdapter ? { control: {

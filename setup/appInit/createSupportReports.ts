@@ -29,7 +29,8 @@ export type SupportReportApp = Pick<PelsHost,
   | 'getDailyBudgetUiPayload' | 'readPriceSetup' | 'readExportPriceSetup' | 'readContinuousBatteryPlan'
   | 'getPriceTimelineForUi' | 'getUserdataDatabase' | 'readSchedules' | 'powerTracker'
   | 'flowBacked' | 'getSettingsUiManagedDevices'>
-  & Pick<PelsHost, 'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings'>
+  & Pick<PelsHost,
+    'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings' | 'deviceControlHelpers'>
   & Pick<AppContext, 'deferredObjectiveActivePlanRecorder' | 'deferredObjectivePlanHistoryRecorder'>;
 
 // Each read reaches the app when a report is captured. A service that is not
@@ -47,6 +48,7 @@ export const createSupportReportReads = (
   getDeviceSnapshot: (deviceId) => requireDeviceManager(app).getSnapshotByDeviceId(deviceId),
   getEvChargingCurrentDiagnostics: (deviceId, nowMs) => (
     requireDeviceManager(app).getEvChargingCurrentDiagnostics(deviceId, nowMs)),
+  describeTargetPowerReachability: (deviceId) => app.deviceControlHelpers.describeTargetPowerReachability(deviceId),
   readHomeyDevices: (collect) => requireDeviceManager(app).readDeviceInventory(collect),
   readInstalledAppVersions: readAppVersions,
   getHomeMembership: () => requireHomeMembership(app),

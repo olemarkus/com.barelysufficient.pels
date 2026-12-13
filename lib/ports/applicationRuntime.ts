@@ -1,6 +1,7 @@
 import type { SteppedDeviceControl } from '../executor/steppedDeviceControl';
 import type { DeviceControlProjection } from '../planInput/deviceControlProjection';
 import type { SnapshotRefreshOptions } from '../device/snapshotRefreshScheduler';
+import type { TargetPowerReachabilityDescription } from './targetPowerReachabilityOwner';
 
 /** The existing device-control collaborators exposed at the application boundary. */
 export type DeviceControlHelpers = Pick<SteppedDeviceControl,
@@ -11,7 +12,10 @@ export type DeviceControlHelpers = Pick<SteppedDeviceControl,
   | 'hasPendingTargetPowerProbe'
   | 'reconcileTargetPowerReachability'
   | 'reportSteppedLoadActualStep'
-> & Pick<DeviceControlProjection, 'decorateTargetSnapshotList' | 'getLifecycleFallbackDevice'>;
+> & Pick<DeviceControlProjection, 'decorateTargetSnapshotList' | 'getLifecycleFallbackDevice'> & {
+  /** The reachability owner's learned-maximum facts for a diagnostics report. */
+  describeTargetPowerReachability(deviceId: string): TargetPowerReachabilityDescription;
+};
 
 /** Snapshot scheduling commands used by application consumers, independent of wiring. */
 export type AppSnapshotControl = {

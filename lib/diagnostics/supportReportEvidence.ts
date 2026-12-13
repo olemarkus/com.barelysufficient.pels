@@ -22,6 +22,7 @@ import type {
 } from '../../packages/contracts/src/supportReport';
 import type { CarLinkDiagnostics } from '../ports/carLinkDiagnostics';
 import type { EvChargingCurrentDiagnostics } from '../ports/evChargingCurrentDiagnostics';
+import type { TargetPowerReachabilityDescription } from '../ports/targetPowerReachabilityOwner';
 import type { DeviceObjectiveProfile } from '../../packages/contracts/src/objectiveProfileTypes';
 import {
   readHomeyDeviceInventory, reportHomeyDevices, resolveDeviceSupportSubject,
@@ -76,6 +77,8 @@ export type SupportReportReads = AppDataSizeReads & {
   getDeviceSnapshot(deviceId: string): SupportReportDeviceSnapshot | undefined;
   /** No section for devices without current-based EV control; throws when the owner cannot be read. */
   getEvChargingCurrentDiagnostics(deviceId: string, nowMs: number): EvChargingCurrentDiagnostics | undefined;
+  /** The charger's learned maximum as the reachability owner holds it. */
+  describeTargetPowerReachability(deviceId: string): TargetPowerReachabilityDescription;
   /** Every device on the Homey, whether or not PELS lists it. Rejects when Homey cannot be read. */
   readHomeyDevices: CollectHomeyDeviceInventory;
   /** Installed versions from Homey's app manager. Rejects when Homey cannot be read. */
@@ -248,7 +251,8 @@ const readHomeSections = (
   readSection('Current EV chargers', () => {
     // Main's committed plan is the only one that says which chargers follow solar.
     const committed = homeId === MAIN_HOME_ID ? host.getLatestDevicePlan() : null;
-    return committed ? reportEvChargers(committed, (deviceId) => host.getDeviceSnapshot(deviceId)) : null;
+    return committed ? reportEvChargers(committed, (deviceId) => host.getDeviceSnapshot(deviceId),
+      (deviceId) => host.describeTargetPowerReachability(deviceId)) : null;
   }),
   readSection('Current daily budget', () => {
     // The current budget owner publishes Main only. Never substitute it for an area's budget.

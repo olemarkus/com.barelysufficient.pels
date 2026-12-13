@@ -28,6 +28,7 @@ import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrive
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { drainUntil, drainUntilCalledWith, drainPending } from '../utils/asyncDrain';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
+import { decodeReportMessage } from '../helpers/supportReportEvidenceFixtures';
 
 const CHARGER_ID = 'ev-charger';
 const WATER_HEATER_ID = 'water-heater';
@@ -205,6 +206,22 @@ describe('EV target-power reachability (SDK-boundary e2e)', () => {
       });
       expect(learned?.nextProbeAtMs).toBeGreaterThan(Date.now() + 14 * 60 * 1000);
       expect(learned?.nextProbeAtMs).toBeLessThanOrEqual(Date.now() + 15 * 60 * 1000);
+
+      // A problem report states the learned maximum as the planner uses it.
+      const prepared = await api.support_report_prepare({ homey: mockHomeyInstance as never, body: {
+        subject: { kind: 'app', homeId: 'main' }, problem: 'Charges slowly.', expected: 'Full speed.',
+        occurredAtMs: Date.now(), historyWindow: 'incident',
+      } });
+      if (!prepared.ok) throw new Error(prepared.code);
+      const chargers = decodeReportMessage(prepared.report.message).sections
+        .find((section) => section.title === 'Current EV chargers')?.values;
+      expect(chargers).toMatchObject({ chargers: [expect.objectContaining({
+        id: CHARGER_ID,
+        learnedPower: {
+          state: 'configured', savedConfig: true, profileFingerprint: learned?.profileFingerprint,
+          saved: learned, proven: learned,
+        },
+      })] });
 
       const settledUiDevice = await readChargerFromUi();
       expect(settledUiDevice.steppedLoadProfile?.steps.at(-1)?.id).toBe('25a');

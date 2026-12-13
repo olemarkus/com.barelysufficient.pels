@@ -110,8 +110,9 @@ describe('resolved device control composition and command lifecycle', () => {
       steppedLoadProfile: resolveEvTargetPowerConfirmedProfile(config, 1380) });
     const stores = steppedStoresForTest();
     const update = vi.fn(() => true);
+    const log = { info: vi.fn(), warn: vi.fn() };
     const helpers = createDeviceControlHelpersForTest(() => [snapshot], stores, () => config,
-      update, () => {}, () => null, testLogger);
+      update, () => {}, () => null, log as never);
     helpers.markSteppedLoadDesiredStepIssued({ deviceId: snapshot.id, desiredStepId: '8a',
       previousStepId: '6a', issuedAtMs: 1000 });
     expect(stores.store.getDesired(snapshot.id)?.planningPowerW).toBe(1840);
@@ -126,6 +127,10 @@ describe('resolved device control composition and command lifecycle', () => {
 
     expect(stores.store.getDesired(snapshot.id)).toBeUndefined();
     expect(update).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'target_power_command_session_retired', reason: 'ladder_changed', deviceId: snapshot.id,
+      requestedStepId: '8a', requestedPowerW: 1840, ladderPowerW: 5520,
+    }));
   });
 
   it('learns a settled EV ceiling and ends the foreground retry lifecycle', () => {
@@ -488,6 +493,7 @@ describe('resolved device control composition and command lifecycle', () => {
   });
 
   it('arms no reachability probe for a write the hub never acknowledged', () => {
+    const log = { info: vi.fn(), warn: vi.fn() };
     const baseConfig: TargetPowerSteppedLoadConfig = {
       enabled: true,
       preset: 'ev_charger_1_phase',
@@ -514,23 +520,30 @@ describe('resolved device control composition and command lifecycle', () => {
         config = { ...config, reachability };
         return true;
       }, scheduleTargetPowerProbeSettlement, () => null,
-      { info: vi.fn(), warn: vi.fn() } as never,
+      log as never,
     );
 
-    helpers.markSteppedLoadDesiredStepIssued({
-      deviceId: 'dev-1',
-      desiredStepId: '28a',
-      previousStepId: '25a',
-      issuedAtMs: 1_000,
-      unacknowledged: true,
-    });
+    for (const issuedAtMs of [1_000, 1_050]) {
+      helpers.markSteppedLoadDesiredStepIssued({
+        deviceId: 'dev-1',
+        desiredStepId: '28a',
+        previousStepId: '25a',
+        issuedAtMs,
+        unacknowledged: true,
+      });
+    }
+    // The retry of the same rung is not logged again.
+    expect(log.info.mock.calls.filter(([entry]) => entry.event === 'target_power_probe_not_armed')).toEqual([[{
+      event: 'target_power_probe_not_armed', reason: 'unacknowledged', deviceId: 'dev-1',
+      requestedStepId: '28a', requestedPowerW: 6_440, confirmedMaxPowerW: 5_750,
+    }]]);
 
     // No probe armed, and no settlement scheduled to fail later.
     expect(scheduleTargetPowerProbeSettlement).not.toHaveBeenCalled();
     const desired = stores.store.getDesired('dev-1');
     expect(desired?.targetPowerProbeStartedAtMs).toBeUndefined();
     // The pending record itself is still written — the device stays unsettled.
-    expect(desired).toMatchObject({ lastIssuedAtMs: 1_000, stepId: '28a' });
+    expect(desired).toMatchObject({ lastIssuedAtMs: 1_050, stepId: '28a' });
 
     // Settling the window records no reachability failure: PELS learned nothing
     // about this charger from a socket it abandoned.
@@ -539,9 +552,45 @@ describe('resolved device control composition and command lifecycle', () => {
     // The rung sits above the confirmed ladder by design, so reconciling the
     // configuration must not retire it as a removed rung and drop its pacing.
     expect(stores.store.getDesired('dev-1')).toMatchObject({
-      stepId: '28a', status: 'pending', lastIssuedAtMs: 1_000,
+      stepId: '28a', status: 'pending', lastIssuedAtMs: 1_050,
     });
     expect(stores.store.hasPriorStepCommand('dev-1')).toBe(true);
+  });
+
+  it('logs a maximum a charger report raised, and once one it could not save', () => {
+    const baseConfig: TargetPowerSteppedLoadConfig = { enabled: true, preset: 'ev_charger_3_phase', max: 11_040 };
+    let saved: TargetPowerConfigWithReachability | undefined;
+    const snapshot = baseSnapshot({ name: 'EV charger', binaryControl: { on: true }, targetPowerConfig: baseConfig,
+      steppedLoadProfile: resolveEvTargetPowerConfirmedProfile(baseConfig, 4_140),
+      reportedStepId: '10a', reportedStepPowerW: 6_900, reportedStepObservedAtMs: 1_000 });
+    const log = { info: vi.fn(), warn: vi.fn() };
+    const helpers = createDeviceControlHelpersForTest(() => [snapshot], steppedStoresForTest(), () => saved,
+      (_deviceId, reachability) => { saved = { ...baseConfig, reachability }; return true; },
+      () => {}, () => null, log as never);
+
+    // No saved configuration to keep the evidence on: warned once, not on every reconcile.
+    helpers.reconcileTargetPowerReachability([snapshot], 1_100);
+    helpers.reconcileTargetPowerReachability([snapshot], 1_200);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith({
+      event: 'target_power_reachability_not_saved', cause: 'no_saved_config', source: 'report',
+      deviceId: 'dev-1', deviceName: 'EV charger', observedPowerW: 6_900, observedAtMs: 1_000,
+    });
+    expect(helpers.describeTargetPowerReachability('dev-1')).toEqual({
+      kind: 'configured', savedConfig: false,
+      profileFingerprint: expect.stringMatching(/^ev_charger_3_phase:/u),
+    });
+
+    saved = { ...baseConfig };
+    helpers.reconcileTargetPowerReachability([snapshot], 1_300);
+    expect(log.info).toHaveBeenCalledWith({
+      event: 'target_power_reachability_raised', source: 'report', deviceId: 'dev-1', deviceName: 'EV charger',
+      observedPowerW: 6_900, maxReachedPowerW: 6_900,
+    });
+    expect(helpers.describeTargetPowerReachability('dev-1')).toMatchObject({
+      kind: 'configured', savedConfig: true,
+      saved: { maxReachedPowerW: 6_900 }, proven: { maxReachedPowerW: 6_900 },
+    });
   });
 
   it('retires an unacknowledged EV command whose rung a phase change removed', () => {

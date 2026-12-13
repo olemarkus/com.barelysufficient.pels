@@ -10,13 +10,13 @@ import { requireDeviceManager, requirePlanService } from './appInit/contextGuard
 /** Bind owner reads, executor lifecycle and pure runtime projection. */
 export const createDeviceControlHelpers = (
   ctx: AppContext,
-  updateReachability: DeviceTargetPowerReachabilityOwner['update'],
+  persistReachability: ConstructorParameters<typeof DeviceTargetPowerReachabilityOwner>[2],
   scheduleSettlement: (dueAtMs: number) => void,
 ): DeviceControlHelpers => {
   const structuredLog = getLogger('devices');
   const reachabilityOwner = new DeviceTargetPowerReachabilityOwner(
     (deviceId) => ctx.deviceControlSettings.getDeviceTargetPowerConfig(deviceId),
-    (deviceId) => ctx.deviceConfiguration.get(deviceId), updateReachability,
+    (deviceId) => ctx.deviceConfiguration.get(deviceId), persistReachability,
   );
   const targetPower = new TargetPowerCommandLifecycle(ctx.steppedCommandStore, reachabilityOwner,
     scheduleSettlement, structuredLog);
@@ -39,6 +39,7 @@ export const createDeviceControlHelpers = (
     (deviceId) => ctx.observedTemperatureModeUpdates.allowsAutomaticAdjustments(deviceId));
   return {
     getSteppedLoadProfile: control.getSteppedLoadProfile.bind(control),
+    describeTargetPowerReachability: reachabilityOwner.describe.bind(reachabilityOwner),
     getSteppedLoadCommandSession: control.getSteppedLoadCommandSession.bind(control),
     markSteppedLoadDesiredStepIssued: control.markSteppedLoadDesiredStepIssued.bind(control),
     trackFlowStepAttempt: control.trackFlowStepAttempt.bind(control),

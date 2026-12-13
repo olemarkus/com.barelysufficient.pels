@@ -6,6 +6,7 @@ import { API_STARTING_MESSAGE } from '../utils/apiRequestError';
 import type { SchedulesResponse } from '../../packages/contracts/src/schedules';
 import type { BatteryEfficiencyMeasurement } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { ControlContestReading } from '../ports/controlContest';
+import type { DeviceControlHelpers } from '../ports/applicationRuntime';
 import type { AppContext } from './appContext';
 import type { GridTariffOwner } from '../tariff/gridTariffOwner';
 import type { SupportReportService } from '../diagnostics/supportReportService';
@@ -89,6 +90,8 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   readSchedules(includeModePreparation?: boolean): SchedulesResponse;
   /** The battery owner's measured round-trip efficiency, offered beside the configured value. */
   readBatteryEfficiencyMeasurement(deviceId: string): BatteryEfficiencyMeasurement;
+  /** The charger's learned maximum as the reachability owner holds it, for diagnostics. */
+  readonly deviceControlHelpers: Pick<DeviceControlHelpers, 'describeTargetPowerReachability'>;
   readonly supportReports: Pick<SupportReportService, 'prepare' | 'get' | 'send'>;
   /** Which devices keep reporting another value after PELS sets them (`lib/executor/controlContest.ts`). */
   readonly controlContests: ControlContestReading;
