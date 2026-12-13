@@ -482,12 +482,7 @@ const DeviceFooter = ({ readout }: { readout: WeatherAdvisorReadoutPayload }) =>
   <section id="weather-device-footer" class="pels-surface-card budget-redesign-card weather-card weather-device-footer">
     <MdElevation aria-hidden="true" />
     <p class="pels-card-supporting">
-      {composeDeviceFooter({
-        outdoorDeviceName: readout.settings.outdoorDeviceName,
-        outdoorDeviceConfigured: readout.settings.outdoorDeviceId !== null,
-        outdoorDeviceRemoved: readout.outdoorReading.status === 'removed',
-        forecastFromMet: readout.forecastStatus === 'forecast',
-      })}
+      {composeDeviceFooter(readout.settings, readout.outdoorReading, readout.forecastStatus === 'forecast')}
     </p>
     <MdTextButton id="weather-change-in-settings" data-settings-target="weather">
       {WEATHER_BUTTON_CHANGE_IN_SETTINGS}
