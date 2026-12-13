@@ -157,6 +157,9 @@ the override is in force is not saved to the mode
 converges back onto the override, as it does onto a limit. The stored value is brought into
 the device's range and onto its step in the resolver, whoever wrote it. While
 the device is set to "Keep the new temperature" an override is not in force.
+A write to the key rebuilds the plan only when it changes the temperature in
+force (`DeviceOverridePlanInputs`): a Flow that repeats its target only moves the
+end time, and every build reads afresh whether the override is in force.
 
 ## Consequences to keep true
 

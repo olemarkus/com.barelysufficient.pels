@@ -1,6 +1,7 @@
 import { DailyBudgetSettingsReactions } from '../../lib/dailyBudget/dailyBudgetSettingsReactions';
 import type { DailyBudgetUpdateStateOptions } from '../../lib/dailyBudget/dailyBudgetTypes';
 import { vi } from 'vitest';
+import { DeviceOverridePlanInputs } from '../../lib/overrides/deviceOverrides';
 import type { SettingsHandlerDeps } from '../../lib/utils/settingsHandlers';
 
 /** The price service as the settings handler drives it, every operation an inert spy. */
@@ -74,5 +75,7 @@ export const settingsHandlerDepsDouble = (
       (options) => deps.updateDailyBudgetState(options), deps.homey.settings,
       (source) => deps.rebuildPlanFromCache(source),
     ),
+    deviceOverridePlanInputs: overrides.deviceOverridePlanInputs
+      ?? new DeviceOverridePlanInputs(deps.homey.settings, () => Date.now()),
   };
 };

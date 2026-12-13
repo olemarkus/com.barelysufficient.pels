@@ -1,6 +1,6 @@
 import { CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
 import type { Mock } from 'vitest';
-import { createSettingsHandler } from '../../lib/utils/settingsHandlers';
+import { createSettingsHandler, type SettingsHandlerDeps } from '../../lib/utils/settingsHandlers';
 import { settingsHandlerDepsDouble, settingsHandlerPriceServiceDouble } from '../helpers/settingsHandlerDepsDouble';
 import { createTemperatureControlFencedActuator } from '../../setup/appInit/buildDeviceActuator';
 import {
@@ -174,6 +174,35 @@ describe('createSettingsHandler', () => {
 
     expect(deps.rebuildPlanFromCache).toHaveBeenCalledWith('device_override.');
     expect(rebuildAllHomeRuntimePlansForDeviceControlChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not rebuild when a device override is written again with the same temperature', async () => {
+    const store = new Map<string, unknown>();
+    const settings = {
+      get: (key: string) => store.get(key) ?? null,
+      set: (key: string, value: unknown) => { store.set(key, value); },
+    };
+    const rebuildAllHomeRuntimePlansForDeviceControlChange = vi.fn();
+    const deps = buildDeps({
+      homey: { settings } as unknown as SettingsHandlerDeps['homey'],
+      rebuildAllHomeRuntimePlansForDeviceControlChange,
+    });
+    const handler = createSettingsHandler(deps);
+    const write = async (targetC: number) => {
+      store.set('device_override.heater-1', {
+        untilMs: Date.now() + 10 * 60_000, setting: { type: 'temperature', targetC },
+      });
+      await handler('device_override.heater-1');
+    };
+
+    await write(24.5);
+    await write(24.5);
+    await write(24.5);
+    expect(deps.rebuildPlanFromCache).toHaveBeenCalledTimes(1);
+
+    await write(20.5);
+    expect(deps.rebuildPlanFromCache).toHaveBeenCalledTimes(2);
+    expect(rebuildAllHomeRuntimePlansForDeviceControlChange).toHaveBeenCalledTimes(2);
   });
 
   it('replans an overshoot behavior update from cached observations and fans it out to sub-homes', async () => {

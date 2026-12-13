@@ -2,9 +2,7 @@ import { CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY } from '../../packages/shared-doma
 import { EV_SMART_TASK_SETTINGS } from '../../packages/shared-domain/src/settings/evSmartTaskSettings';
 import type { HomeyRuntime } from '../ports/homeyRuntime';
 import { CHARGING_PHASE_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/chargingPhases';
-import {
-  DEVICE_OVERRIDE_PREFIX, isDeviceOverrideKey,
-} from '../../packages/shared-domain/src/settings/deviceOverrides';
+import { DEVICE_OVERRIDE_PREFIX, isDeviceOverrideKey } from '../../packages/shared-domain/src/settings/deviceOverrides';
 import {
   BATTERY_CONTROL_DEVICES,
   BUDGET_EXEMPT_DEVICES,
@@ -13,10 +11,8 @@ import {
   DEVICE_START_POLICIES,
   CAPACITY_DRY_RUN,
   CAPACITY_ENABLED,
-  GRID_IMPORT_ENABLED,
-  GRID_IMPORT_LIMIT_KW,
-  MAIN_FUSE_AMPS,
-  MAIN_FUSE_SUPPLY,
+  GRID_IMPORT_ENABLED, GRID_IMPORT_LIMIT_KW,
+  MAIN_FUSE_AMPS, MAIN_FUSE_SUPPLY,
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
   CAPACITY_PERIOD_MINUTES,
@@ -73,6 +69,7 @@ import {
 import { recordSettingsRebuildRequest } from './settingsRebuildRequest';
 import { getDebugEmitter, getLogger } from '../logging/logger';
 import { normalizeError } from './errorUtils';
+import type { DeviceOverridePlanInputs } from '../overrides/deviceOverrides';
 import { createSettingsWriteDedupe } from './settingsWriteDedupe';
 import { createDebouncedSyncScheduler } from './settingsHandlerDebounce';
 import type { CapacitySettings } from '../../packages/contracts/src/capacitySettings';
@@ -106,6 +103,7 @@ export type SettingsHandlerDeps = {
    * (`CapacitySettingsReloader.recoverAfterSkippedWrite`).
    */
   recoverCapacitySettingsAfterSkippedWrite: (key: string) => void;
+  deviceOverridePlanInputs: DeviceOverridePlanInputs;
   /**
    * Names the SETTINGS SOURCE that moved, not a rebuild trigger. The wiring that
    * supplies this (`setup/appInit/registerSettingsHandler.ts`) is what turns it into the
@@ -303,6 +301,7 @@ export function createSettingsHandler(deps: SettingsHandlerDeps): SettingsHandle
       await managedDeviceSync.schedule();
       return;
     }
+    if (isDeviceOverrideKey(key) && !deps.deviceOverridePlanInputs.noteWritten(key)) return;
     const keyHandler = handlers[isDeviceOverrideKey(key) ? DEVICE_OVERRIDE_PREFIX : key];
     if (keyHandler) await enqueue(key, keyHandler);
   }) as SettingsHandler;

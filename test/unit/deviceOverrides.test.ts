@@ -1,5 +1,5 @@
 import {
-  endDeviceOverride, readActiveDeviceOverride, readActiveTemperatureOverride, startDeviceOverride,
+  DeviceOverridePlanInputs, endDeviceOverride, readActiveDeviceOverride, readActiveTemperatureOverride, startDeviceOverride,
 } from '../../lib/overrides/deviceOverrides';
 import type { SettingsPort } from '../../lib/ports/homeyRuntime';
 
@@ -131,5 +131,47 @@ describe('device overrides', () => {
       startDeviceOverride(settings, 'heater', { setting: temperature(20), minutes: 10 }, NOW_MS);
       expect(readActiveTemperatureOverride(settings, 'heater', NOW_MS)?.targetC).toBe(20);
     });
+  });
+});
+
+describe('device override plan inputs', () => {
+  const KEY = 'device_override.heater';
+
+  it('counts a write as a change only when the temperature in force changes', () => {
+    const settings = createSettings();
+    let nowMs = NOW_MS;
+    const inputs = new DeviceOverridePlanInputs(settings, () => nowMs);
+
+    startDeviceOverride(settings, 'heater', { setting: temperature(24.5), minutes: 10 }, nowMs);
+    expect(inputs.noteWritten(KEY)).toBe(true);
+
+    // A Flow repeating its target only moves the end time.
+    nowMs += 3 * 60_000;
+    startDeviceOverride(settings, 'heater', { setting: temperature(24.5), minutes: 10 }, nowMs);
+    expect(inputs.noteWritten(KEY)).toBe(false);
+
+    startDeviceOverride(settings, 'heater', { setting: temperature(20.5), minutes: 10 }, nowMs);
+    expect(inputs.noteWritten(KEY)).toBe(true);
+
+    endDeviceOverride(settings, 'heater', nowMs);
+    expect(inputs.noteWritten(KEY)).toBe(true);
+  });
+
+  it('counts the same temperature as a change once the earlier override has run out', () => {
+    const settings = createSettings();
+    let nowMs = NOW_MS;
+    const inputs = new DeviceOverridePlanInputs(settings, () => nowMs);
+    startDeviceOverride(settings, 'heater', { setting: temperature(24.5), minutes: 10 }, nowMs);
+    inputs.noteWritten(KEY);
+
+    nowMs += 11 * 60_000;
+    startDeviceOverride(settings, 'heater', { setting: temperature(24.5), minutes: 10 }, nowMs);
+    expect(inputs.noteWritten(KEY)).toBe(true);
+  });
+
+  it('counts the first write it sees for a device as a change', () => {
+    const settings = createSettings();
+    startDeviceOverride(settings, 'heater', { setting: temperature(24.5), minutes: 10 }, NOW_MS);
+    expect(new DeviceOverridePlanInputs(settings, () => NOW_MS).noteWritten(KEY)).toBe(true);
   });
 });
