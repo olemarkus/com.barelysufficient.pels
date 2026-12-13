@@ -1,17 +1,16 @@
 # Release tracks
 
-A build whose `app.json` (apart from its version) or store page differs from the Live build waits days for Athom's manual review. PELS keeps two branches so fixes keep shipping while such a build waits.
+A build whose `app.json` (apart from its version) or store page differs from the Live build waits days for Athom's manual review. Fixes keep shipping during that wait from a release branch.
 
-- **`main`** holds everything that releases at once. Patch releases come from here.
-- **`next`** is `main` plus the changes that need Athom review: new Flow cards, routes, manifest settings and store-page edits. It exists only while such a release is being prepared or reviewed. When there is no `next`, review changes wait for the owner's go before merging to `main`.
+- **`main`** holds everything. Every PR targets it, including the changes that need Athom review.
+- **`release/X.Y`** exists only while a build from `main` waits for review. It starts at the Live release and gets the fixes picked from `main`. Its patch releases go Live at once.
 
 ## Rules
 
-- A fix lands once, on `main`. `next` gets it by being rebased onto `main` (`npm run release -- sync-next`), never by a second PR.
-- A PR that `npm run athom:review` flags targets `next`. The `athom-review` check accepts a PR whose base is `next` without the label.
-- `next` never changes the version. A next release tags a bump commit off `next` and does not merge it back, so rebases never conflict on version files.
-- While `next` exists, `main` releases patches only. Next releases use the minor above `main`'s.
-- `next` is linear: it is rebased, not merged, so it can later land on `main` by rebase-merge.
+- A fix merges to `main` first. To ship it before the review build, backport it to the release branch (`npm run release -- backport <pr>`). Backports cherry-pick with `-x`.
+- While `release/X.Y` exists, minor X.Y releases only from it, and `main` cuts the next minor.
+- `main`'s `.homeychangelog.json` lists every release in the order it went out. `finish` for a release-branch release opens a PR that appends that version's entry to `main`'s, so a 3.57.10 entry can follow 3.58.0's.
+- Draft `main`'s next changelog from `npm run release -- unreleased`. It leaves out the commits a release branch already shipped.
 
 ## Commands
 
@@ -19,33 +18,32 @@ All run from the primary checkout, as for a normal release.
 
 | Command | What it does |
 | --- | --- |
-| `sync-next` | Rebases `origin/next` onto `origin/main` in a temporary worktree and force-pushes it. Stops on a conflict. |
-| `start-next <level> <changelog-file> [--dry-run]` | Requires `next` to contain `main` and its Test run to have passed, bumps past the highest release tag, tags the bump commit, pushes the tag and leaves it checked out. |
-| `publish` | Uploads `origin/main`, or the checked-out next tag while it still sits on `origin/next`. |
+| `branch [vX.Y.Z]` | Opens `release/X.Y` at main's last release tag, or at the tag given. |
+| `backport <pr> [--branch release/X.Y]` | Cherry-picks a PR merged into `main` onto the release branch and opens a PR into it with auto-merge. Stops on a conflict. |
+| `start patch <changelog-file> --branch release/X.Y` | Cuts a patch from the release branch. Without `--branch`, `start` cuts from `main`. |
+| `finish` | Pushes the tag once the bump merged. For a release-branch release it also opens the changelog PR into `main`. |
+| `publish` | Uploads the base branch of the checked-out version: `main`, or `release/X.Y` while that branch exists. |
+| `unreleased` | Lists `main`'s commits since its last release, leaving out backports. |
 | `builds` | Lists the newest builds: `id version state`. |
 | `retract <build-id>` | Retracts a build's certification request. |
 | `submit <build-id> [--auto-release]` | Requests certification. With `--auto-release` the build goes Live once approved. |
-| `land-next` | After approval and once `next` has merged into `main`: checks that `main` matches the tree the newest tag was cut from, then lands the tag's bump commit through a bump PR. |
 
-## Releasing a review build
+## Sending a build to review
 
-1. `sync-next`, then wait for `next`'s Test run.
-2. `start-next minor <changelog-file>`, then `publish`.
+1. `branch`, so fixes have somewhere to go.
+2. `start minor <changelog-file>` from `main`, `finish`, `publish`.
 3. `builds`, then `submit <build-id>`.
 
-## Releasing a fix while a next build waits
+## Releasing fixes while a build waits
 
 The Live build cannot change while another build waits for certification, and a waiting build cannot pick up a fix. Each fix release during review therefore restarts the review wait.
 
-1. `retract <waiting build id>`.
-2. Release the fix from `main` as usual (`start patch`, `finish`, `publish`) and promote it to Live.
-3. `sync-next`, then wait for `next`'s Test run.
-4. `start-next patch <changelog-file>`, then `publish`. This gives 3.Y.1 after 3.Y.0. The old next build lacks the fix and must not go Live.
+1. `backport <pr>` for each fix, and let the backport PRs merge.
+2. `retract <waiting build id>`.
+3. `start patch <changelog-file> --branch release/X.Y`, `finish`, then `git switch --detach origin/release/X.Y` and `publish`. Promote the build to Live.
+4. From `main`: `start patch <changelog-file>`, `finish`, `publish`. The fixes are already on `main`, so the old review build is replaced by one that has them.
 5. `submit <new build id>`.
 
-## Landing an approved next build
+## After approval
 
-1. Rebase-merge `next` into `main` (a PR from `next`). Merge nothing else to `main` before step 2, or `land-next` refuses and a new next release is needed.
-2. `land-next`. `main` now carries the approved version and tree.
-3. Promote the build to Live if it was not submitted with `--auto-release`.
-4. Delete `next`, or reset it to `main` for the next cycle.
+Promote the review build to Live if it was not submitted with `--auto-release`, then delete `release/X.Y`.
