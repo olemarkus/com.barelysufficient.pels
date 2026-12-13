@@ -79,45 +79,37 @@ describe('composeForecastSourceLine', () => {
 });
 
 describe('composeDeviceFooter', () => {
-  const base = {
-    outdoorDeviceName: 'Outdoor sensor',
-    outdoorDeviceConfigured: true,
-    outdoorDeviceRemoved: false,
-    forecastFromMet: true,
-  };
+  const named = { outdoorDeviceId: 'outdoor-1', outdoorDeviceName: 'Outdoor sensor' };
+  const unnamed = { outdoorDeviceId: 'outdoor-1', outdoorDeviceName: null };
+  const reading = { status: 'reading', tempC: 3 } as const;
 
   it('shows the outdoor device name and the MET attribution', () => {
-    expect(composeDeviceFooter(base)).toBe(`Temperature: Outdoor sensor · ${WEATHER_ATTRIBUTION_MET}`);
+    expect(composeDeviceFooter(named, reading, true)).toBe(`Temperature: Outdoor sensor · ${WEATHER_ATTRIBUTION_MET}`);
   });
 
   it('carries the MET attribution when the forecast is MET-backed (CC-BY requirement)', () => {
-    expect(composeDeviceFooter(base)).toContain('Weather data from MET Norway');
+    expect(composeDeviceFooter(named, reading, true)).toContain('Weather data from MET Norway');
   });
 
   it('shows a recent-days note (NOT a false MET credit) when MET is unavailable', () => {
-    const footer = composeDeviceFooter({ ...base, forecastFromMet: false });
+    const footer = composeDeviceFooter(named, reading, false);
     expect(footer).not.toContain('MET Norway');
     expect(footer).toContain('Forecast: recent days');
   });
 
   it('says "not set" only when no outdoor device is configured', () => {
-    expect(composeDeviceFooter({ outdoorDeviceName: null, outdoorDeviceConfigured: false, outdoorDeviceRemoved: false, forecastFromMet: true }))
+    expect(composeDeviceFooter({ outdoorDeviceId: null, outdoorDeviceName: null }, { status: 'no_device' }, true))
       .toContain('Temperature: not set');
   });
 
   it('says "not responding" for a configured outdoor device whose name could not be read', () => {
-    const footer = composeDeviceFooter({
-      outdoorDeviceName: null, outdoorDeviceConfigured: true, outdoorDeviceRemoved: false, forecastFromMet: true,
-    });
+    const footer = composeDeviceFooter(unnamed, { status: 'unreadable' }, true);
     expect(footer).toContain('Temperature: not responding');
     expect(footer).not.toContain('not set');
   });
 
   it('says the outdoor device was removed from Homey when Homey no longer has it', () => {
-    const footer = composeDeviceFooter({
-      outdoorDeviceName: null, outdoorDeviceConfigured: true, outdoorDeviceRemoved: true, forecastFromMet: true,
-    });
-    expect(footer).toContain('Temperature: removed from Homey');
+    expect(composeDeviceFooter(unnamed, { status: 'removed' }, true)).toContain('Temperature: removed from Homey');
   });
 });
 

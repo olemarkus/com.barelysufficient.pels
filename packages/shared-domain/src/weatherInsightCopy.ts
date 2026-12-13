@@ -14,6 +14,7 @@
 import type {
   EnergySignatureConfidence,
   WeatherCoverageBin,
+  WeatherAdvisorSettingsEcho,
   WeatherDeviceReading,
   WeatherForecastStatus,
 } from '../../contracts/src/weatherAdvisorTypes';
@@ -423,29 +424,25 @@ export const composeCoverageCaption = (bins: WeatherCoverageBin[]): string => {
 /** Footer forecast half when MET is unavailable and the prediction leans on recent days. */
 export const WEATHER_FOOTER_FORECAST_RECENT = 'Forecast: recent days';
 
-export const composeDeviceFooter = (params: {
-  outdoorDeviceName: string | null;
-  outdoorDeviceConfigured: boolean;
-  /** Homey no longer has the configured device. */
-  outdoorDeviceRemoved: boolean;
-  /** Whether tomorrow's forecast is MET-backed — gates the CC-BY MET credit so it
-   *  is shown only when MET data is actually displayed (never above a recent-days fallback). */
-  forecastFromMet: boolean;
-}): string => {
-  const forecast = params.forecastFromMet ? WEATHER_ATTRIBUTION_MET : WEATHER_FOOTER_FORECAST_RECENT;
-  return `${composeFooterOutdoor(params)} · ${forecast}`;
+/**
+ * `forecastFromMet` gates the CC-BY MET credit so it is shown only when MET
+ * data is actually displayed (never above a recent-days fallback).
+ */
+export const composeDeviceFooter = (
+  settings: WeatherAdvisorSettingsEcho,
+  outdoorReading: WeatherDeviceReading,
+  forecastFromMet: boolean,
+): string => {
+  const forecast = forecastFromMet ? WEATHER_ATTRIBUTION_MET : WEATHER_FOOTER_FORECAST_RECENT;
+  return `${composeFooterOutdoor(settings, outdoorReading)} · ${forecast}`;
 };
 
-const composeFooterOutdoor = (params: {
-  outdoorDeviceName: string | null;
-  outdoorDeviceConfigured: boolean;
-  outdoorDeviceRemoved: boolean;
-}): string => {
-  if (params.outdoorDeviceName !== null) return `Temperature: ${params.outdoorDeviceName}`;
-  if (params.outdoorDeviceRemoved) return 'Temperature: removed from Homey';
+const composeFooterOutdoor = (settings: WeatherAdvisorSettingsEcho, outdoorReading: WeatherDeviceReading): string => {
+  if (settings.outdoorDeviceName !== null) return `Temperature: ${settings.outdoorDeviceName}`;
+  if (outdoorReading.status === 'removed') return 'Temperature: removed from Homey';
   // A configured device whose name couldn't be read is "not responding", never
   // "not set" — the user must be able to tell a lost setting from a quiet device.
-  return params.outdoorDeviceConfigured ? 'Temperature: not responding' : 'Temperature: not set';
+  return settings.outdoorDeviceId !== null ? 'Temperature: not responding' : 'Temperature: not set';
 };
 
 export const WEATHER_BUTTON_CHANGE_IN_SETTINGS = 'Change in Settings';
@@ -476,11 +473,11 @@ export const WEATHER_LEARNING_TITLE = 'Learning your home';
  */
 // Names the actual control to fix (mirrors WEATHER_OUTDOOR_PICKER_LABEL — that
 // const is declared later in this file, so the label is inlined here).
+export const WEATHER_LEARNING_STUCK = 'PELS can’t read your outdoor device right now — if this '
+  + 'keeps up, learning will stall. Check the Outdoor temperature device in Settings.';
 /** The configured outdoor device is gone from Homey: no retry brings it back. */
 export const WEATHER_OUTDOOR_REMOVED = 'This device was removed from Homey. '
   + 'Choose another outdoor temperature device so PELS can keep learning.';
-export const WEATHER_LEARNING_STUCK = 'PELS can’t read your outdoor device right now — if this '
-  + 'keeps up, learning will stall. Check the Outdoor temperature device in Settings.';
 /** One-time celebration when the first estimate becomes available. */
 export const WEATHER_FIRST_ESTIMATE_TOAST = 'Weather insight is ready — here’s tomorrow’s outlook.';
 export const composeLearningBody = (usableDays: number): string => (
