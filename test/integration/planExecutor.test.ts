@@ -1447,6 +1447,46 @@ describe('PlanExecutor pending target commands', () => {
     expect(emitDeviceLimitEvent.mock.calls.map(([event]) => event.kind)).toEqual(['limited', 'limited']);
   });
 
+  it('does not restart the wait after limiting when it puts back a limit the thermostat reverted', async () => {
+    // A thermostat that returns to its own setpoint seconds after every limit
+    // write: each re-sent limit is a contest round, not a new limiting action,
+    // so it must not hold every other limited device in the home again.
+    const state = createPlanEngineState();
+    const target = { id: 'target_temperature', value: 21, unit: '°C' };
+    const { executor, deviceManager } = buildExecutor(state, [{
+      id: 'dev-1', name: 'Heater', canSetControl: true, available: true,
+      binaryCapabilityId: 'onoff', binaryControl: { on: true }, targets: [target],
+    }]);
+    const shed = buildTargetPlan(21, 15);
+    shed.devices = [pd({
+      id: 'dev-1', name: 'Heater', controllable: true, available: true, deviceType: 'temperature',
+      currentTarget: 21, plannedTarget: 15, currentTemperature: 20, currentState: 'on',
+      plannedState: 'shed', shedAction: 'set_temperature', shedTemperature: 15, reason: CAPACITY_REASON,
+    })];
+    const contests = getTestControlContests(state);
+    const actuation = getTestExecutionState(state).actuation;
+
+    await executor.applyPlanActions(buildExecutionPlan(shed));
+    const limitedAtMs = actuation.lastDeviceShedMs['dev-1'];
+    expect(limitedAtMs).toBe(Date.now());
+    expect(state.restoreBackoff.lastInstabilityMs).toBe(limitedAtMs);
+
+    for (let round = 0; round < 3; round += 1) {
+      vi.advanceTimersByTime(5_000);
+      target.value = 21;
+      contests.controlReported({ deviceId: 'dev-1', setting: 'temperature', value: 21, reportedAtMs: Date.now() });
+      vi.advanceTimersByTime(30 * 60_000);
+      await executor.applyPlanActions(buildExecutionPlan(shed));
+    }
+
+    expect(deviceManager.setCapability.mock.calls.filter(([, , value]) => value === 15)).toHaveLength(4);
+    expect(actuation.lastDeviceShedMs['dev-1']).toBe(limitedAtMs);
+    expect(state.restoreBackoff.lastInstabilityMs).toBe(limitedAtMs);
+    expect(logCapture.events).toContainEqual(expect.objectContaining({
+      event: 'target_command_applied', deviceId: 'dev-1', reasonCode: 'shedding', reassertedLimit: true,
+    }));
+  });
+
   it('does not resend the same target command until the retry deadline', async () => {
     const state = createPlanEngineState();
     const { executor, deviceManager, state: nextState } = buildExecutor(state, [

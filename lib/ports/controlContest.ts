@@ -40,7 +40,12 @@ export type ControlReported = {
  * hands it to each home by this port.
  */
 export type ControlContestRecording = {
-  commandSent(sent: ControlCommandSent): void;
+  /**
+   * Record a command PELS sent. `true` when it re-asserts the value PELS already
+   * stood behind after the device reported another one: a round of a contest,
+   * not a new decision.
+   */
+  commandSent(sent: ControlCommandSent): boolean;
   controlReported(report: ControlReported): void;
   commandReleased(deviceId: string, setting: ContestedSetting): void;
   /** `planned`: what `homeId`'s plan just built asks of each device it holds, by device id. */
