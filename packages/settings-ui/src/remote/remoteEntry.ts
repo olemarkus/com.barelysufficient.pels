@@ -17,10 +17,12 @@ import {
   createRemoteRequest,
   prefetchRemoteBootstrap,
   type RemoteEventHub,
+  type RemoteRequest,
 } from './remoteHomeyClient.ts';
 import { connectRemoteRealtime } from './remoteRealtime.ts';
 import { createSettingsResync } from './remoteSettingsResync.ts';
 import { readHomeyVersion } from './launchDecision.ts';
+import { createBuildCheck } from './remoteBuildCheck.ts';
 import {
   adoptCloudHost,
   chooseAddress,
@@ -139,8 +141,32 @@ const start = async () => {
     request,
     events.dispatch,
     bootComplete.then(() => prefetch.bootstrap),
-  ));
+  ), followPelsVersion(request, homey.homeyId));
   await bootComplete;
+};
+
+// How often a shown page asks again which PELS version the Homey runs: one
+// small call, well inside the cloud relay's limit.
+const BUILD_CHECK_MS = 120_000;
+
+// An open page outlives PELS updates; once the Homey runs another version this
+// build goes back to the launcher, which opens the matching one.
+const followPelsVersion = (request: RemoteRequest, homeyId: string) => {
+  const buildCheck = createBuildCheck(
+    () => readHomeyVersion(request, homeyId),
+    __PELS_WEB_APP_VERSION__,
+    (outcome) => window.location.replace(outcome === 'reauth'
+      ? `${LAUNCHER}?reauth=${encodeURIComponent(homeyId)}`
+      : `${LAUNCHER}?open=${encodeURIComponent(homeyId)}`),
+  );
+  const shown = () => document.visibilityState === 'visible';
+  document.addEventListener('visibilitychange', () => {
+    if (shown()) buildCheck.onVisible();
+  });
+  window.setInterval(() => {
+    if (shown()) buildCheck.onVisible();
+  }, BUILD_CHECK_MS);
+  return buildCheck;
 };
 
 // How often the page catches up on its own while Homey's live events are not
@@ -154,6 +180,7 @@ const followRealtime = (
   target: RemoteTarget,
   events: RemoteEventHub,
   resync: ReturnType<typeof createSettingsResync>,
+  buildCheck: ReturnType<typeof createBuildCheck>,
 ) => {
   const connectRealtime = () => connectRemoteRealtime(
     target.connection(),
@@ -168,6 +195,7 @@ const followRealtime = (
       // Exposed for debugging and tests.
       document.documentElement.dataset.webappRealtime = status;
       resync.onStatus(status);
+      buildCheck.onStatus(status);
     },
   );
   let closeRealtime = connectRealtime();
