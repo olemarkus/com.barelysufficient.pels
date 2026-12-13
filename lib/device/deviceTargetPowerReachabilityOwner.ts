@@ -3,7 +3,10 @@ import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
 import type { MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCommand';
 import type {
   IssuedTargetPowerStepPowers,
+  TargetPowerEvidenceNotSavedCause,
+  TargetPowerObservedMaximum,
   TargetPowerProbeConfiguration,
+  TargetPowerReachabilityDescription,
   TargetPowerReachabilityOwner,
 } from '../ports/targetPowerReachabilityOwner';
 import {
@@ -30,16 +33,34 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
     return { ...saved, ...effective };
   }
 
-  private persistEvidence(deviceId: string, reachability: TargetPowerReachabilityState): boolean {
+  private persistEvidence(
+    deviceId: string,
+    reachability: TargetPowerReachabilityState,
+  ): 'saved' | TargetPowerEvidenceNotSavedCause {
     const config = this.getConfig(deviceId);
-    if (!config) return false;
+    if (!config) return 'no_saved_config';
     const resolved = buildTargetPowerReachabilityState({
       config,
       maxReachedPowerW: reachability.maxReachedPowerW,
       probeFailureCount: reachability.probeFailureCount,
       nextProbeAtMs: reachability.nextProbeAtMs,
     });
-    return resolved !== undefined && this.persist(deviceId, resolved);
+    if (!resolved) return 'off_saved_ladder';
+    return this.persist(deviceId, resolved) ? 'saved' : 'write_failed';
+  }
+
+  describe(deviceId: string): TargetPowerReachabilityDescription {
+    const saved = this.getConfig(deviceId);
+    const config = this.activeConfig(deviceId);
+    if (!isEvTargetPowerConfig(config)) return { kind: 'unconfigured', savedConfig: saved !== undefined };
+    const proven = resolveValidTargetPowerReachability(config);
+    return {
+      kind: 'configured',
+      savedConfig: saved !== undefined,
+      profileFingerprint: buildEvTargetPowerProfileFingerprint(config),
+      ...(saved?.reachability ? { saved: saved.reachability } : {}),
+      ...(proven ? { proven } : {}),
+    };
   }
 
   readProbeConfiguration(deviceId: string): TargetPowerProbeConfiguration {
@@ -52,22 +73,31 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
       : { kind: 'unproven', profileFingerprint };
   }
 
-  observeMaximum(deviceId: string, planningPowerW: number): void {
+  observeMaximum(deviceId: string, planningPowerW: number): TargetPowerObservedMaximum {
     const config = this.activeConfig(deviceId);
-    if (!isEvTargetPowerConfig(config) || planningPowerW <= 0) return;
+    if (!isEvTargetPowerConfig(config)) return { kind: 'unconfigured' };
     const current = resolveValidTargetPowerReachability(config);
-    if (current && current.maxReachedPowerW >= planningPowerW) return;
+    if (planningPowerW <= 0 || (current && current.maxReachedPowerW >= planningPowerW)) {
+      return { kind: 'not_above_maximum' };
+    }
     const next = buildTargetPowerReachabilityState({
       config,
       maxReachedPowerW: planningPowerW,
       probeFailureCount: current?.probeFailureCount,
       nextProbeAtMs: current?.nextProbeAtMs,
     });
-    if (next) this.persistEvidence(deviceId, next);
+    // A report off the active ladder is not a new maximum.
+    if (!next) return { kind: 'not_above_maximum' };
+    const outcome = this.persistEvidence(deviceId, next);
+    return outcome === 'saved'
+      ? { kind: 'raised', maxReachedPowerW: next.maxReachedPowerW }
+      : { kind: 'not_saved', cause: outcome };
   }
 
-  update(deviceId: string, reachability: TargetPowerReachabilityState): boolean {
-    return this.activeConfig(deviceId) !== undefined && this.persistEvidence(deviceId, reachability);
+  update(
+    deviceId: string, reachability: TargetPowerReachabilityState,
+  ): 'saved' | 'unconfigured' | TargetPowerEvidenceNotSavedCause {
+    return this.activeConfig(deviceId) === undefined ? 'unconfigured' : this.persistEvidence(deviceId, reachability);
   }
 
   resolveIssuedStepPowers(command: MarkSteppedLoadDesiredStepIssuedParams): IssuedTargetPowerStepPowers {

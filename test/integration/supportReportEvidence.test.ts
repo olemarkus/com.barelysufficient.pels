@@ -74,6 +74,11 @@ const currentHost = (homeId = 'main') => pelsHostDouble({
   getPhaseReadingEvidence: vi.fn(() => ({ reading: { kind: 'none' as const }, meterCapabilityIds: [] })),
   getSettingsUiManagedDevices: vi.fn(() => []),
   refreshTargetDevicesSnapshot: vi.fn(async () => undefined),
+  deviceControlHelpers: {
+    describeTargetPowerReachability: vi.fn<PelsHost['deviceControlHelpers']['describeTargetPowerReachability']>(
+      () => ({ kind: 'unconfigured', savedConfig: false }),
+    ),
+  },
 });
 // A settings store holding only the given smart tasks, keyed by device id.
 const objectiveStore = (tasks: Record<string, unknown> = {}): ObjectiveSettingsStore => ({
@@ -394,9 +399,19 @@ describe('support report evidence capture', () => {
     host.planService = partialDouble<NonNullable<PelsHost['planService']>>({
       getLatestPlanSnapshot: () => ({ generatedAtMs: now, meta: buildPlanMeta(), devices: [decision], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] }),
     });
+    // Evidence saved for a profile the active one no longer accepts: saved, not proven.
+    const saved = { profileFingerprint: 'ev_charger_3_phase:off=0,6a=4140', maxReachedPowerW: 8_280, probeFailureCount: 0 };
+    host.deviceControlHelpers.describeTargetPowerReachability.mockReturnValue({
+      kind: 'configured', savedConfig: true, profileFingerprint: 'ev_charger_3_phase:off=0,6a=4140,8a=5520', saved,
+    });
     const report = await source(host).capture({ ...request, subject: { kind: 'app', homeId: 'main' } }, now);
+    expect(host.deviceControlHelpers.describeTargetPowerReachability).toHaveBeenCalledWith('charger');
     expect(values(report, 'Current EV chargers')).toEqual({ chargers: [{
       id: 'charger', name: 'Laadpaal', chargeOnSolarSurplus: true, reportedStepId: '8a',
+      learnedPower: {
+        state: 'configured', savedConfig: true,
+        profileFingerprint: 'ev_charger_3_phase:off=0,6a=4140,8a=5520', saved,
+      },
       plannedWattsPerAmp: 690, switchOn: true,
       control: { activationEnabled: true, activationAvailable: true, currentControl: 'built_in' }, evChargingState: 'plugged_in_charging',
       measuredPowerKw: 1.84, phaseCurrentsA: [8, 0, 0],

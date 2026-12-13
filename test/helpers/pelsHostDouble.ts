@@ -39,6 +39,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
       readOutcome: () => ({ state: 'idle' }),
     }),
     readSchedules: () => ({ ok: false, error: 'Schedules are unavailable for this home.' }),
+    deviceControlHelpers: { describeTargetPowerReachability: () => ({ kind: 'unconfigured', savedConfig: false }) },
     supportReports: {
       prepare: notWired('supportReports.prepare'),
       get: notWired('supportReports.get'),

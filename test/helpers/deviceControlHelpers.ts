@@ -58,6 +58,7 @@ export function createDeviceControlHelpersForTest(
     readObserved, () => false, () => true);
   return {
     getSteppedLoadProfile: control.getSteppedLoadProfile.bind(control),
+    describeTargetPowerReachability: targetPowerOwner.describe.bind(targetPowerOwner),
     getSteppedLoadCommandSession: control.getSteppedLoadCommandSession.bind(control),
     markSteppedLoadDesiredStepIssued: control.markSteppedLoadDesiredStepIssued.bind(control),
     trackFlowStepAttempt: control.trackFlowStepAttempt.bind(control),

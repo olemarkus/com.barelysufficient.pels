@@ -4,7 +4,7 @@ import {
   ACKNOWLEDGED_COMMAND_SETTLE_MS, CONTROL_COMMAND_CONFIRMATION_MS,
 } from '../ports/controlCommandConfirmation';
 import type {
-  TargetPowerProbeConfiguration, TargetPowerReachabilityOwner,
+  TargetPowerObservedMaximum, TargetPowerProbeConfiguration, TargetPowerReachabilityOwner,
 } from '../ports/targetPowerReachabilityOwner';
 import type { MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCommand';
 import type { SteppedCommandStore } from './steppedCommandStore';
@@ -28,8 +28,16 @@ const isIssuedTargetPowerProbe = (
 type ReachabilityDevice = Pick<import('./executorDeviceRead').ExecutorDeviceRead, 'id' | 'name'>
   & ReportedStepObservedProbe;
 
-/** The executor joins admitted commands and exact observations; it never chooses a control profile. */
+/**
+ * The executor joins admitted commands and exact observations; it never chooses a control profile.
+ * Every way a command or report leaves the learned maximum where it was is logged once per change,
+ * so a report shows why a charger that ran higher is still planned at its old maximum.
+ */
 export class TargetPowerCommandLifecycle {
+  /** Per device, the last unarmed probe and unsaved maximum logged; each logs again only when it changes. */
+  private readonly loggedProbeNotArmed = new Map<string, string>();
+  private readonly loggedMaximumNotSaved = new Map<string, string>();
+
   constructor(
     private readonly store: SteppedCommandStore,
     private readonly owner: TargetPowerReachabilityOwner,
@@ -49,11 +57,66 @@ export class TargetPowerCommandLifecycle {
       currentActionReceipt: command.currentActionReceipt,
       ...(command.unacknowledged === true ? planningPowers : powers),
     });
+    this.logProbeNotArmed(command, powers);
     const desired = this.store.getDesired(command.deviceId);
     if (desired?.targetPowerProbeConfirmedMaxPowerW !== undefined
       && desired.targetPowerProbeStartedAtMs !== undefined) {
       this.scheduleSettlement(desired.targetPowerProbeStartedAtMs + CONTROL_COMMAND_CONFIRMATION_MS);
     }
+  }
+
+  private logProbeNotArmed(
+    command: MarkSteppedLoadDesiredStepIssuedParams,
+    powers: ReturnType<TargetPowerReachabilityOwner['resolveIssuedStepPowers']>,
+  ): void {
+    if (command.unacknowledged !== true || powers.targetPowerProbeConfirmedMaxPowerW === undefined) {
+      this.loggedProbeNotArmed.delete(command.deviceId);
+      return;
+    }
+    const key = `${command.desiredStepId}:${powers.targetPowerProbeConfirmedMaxPowerW}`;
+    if (this.loggedProbeNotArmed.get(command.deviceId) === key) return;
+    this.loggedProbeNotArmed.set(command.deviceId, key);
+    // An unacknowledged write cannot prove a rung: only a later report at or above it raises the maximum.
+    this.structuredLog.info({
+      event: 'target_power_probe_not_armed', reason: 'unacknowledged', deviceId: command.deviceId,
+      requestedStepId: command.desiredStepId, requestedPowerW: powers.planningPowerW,
+      confirmedMaxPowerW: powers.targetPowerProbeConfirmedMaxPowerW,
+    });
+  }
+
+  private retireCommandSession(
+    device: ReachabilityDevice,
+    reason: 'unconfigured' | 'ladder_changed',
+    desired: SteppedLoadDesiredRuntimeState,
+    ladderPowerW?: number,
+  ): void {
+    this.store.clearCommandSession(device.id);
+    this.structuredLog.info({
+      event: 'target_power_command_session_retired', reason, deviceId: device.id, deviceName: device.name,
+      requestedStepId: desired.stepId, requestedPowerW: desired.planningPowerW,
+      ...(ladderPowerW !== undefined ? { ladderPowerW } : {}),
+    });
+  }
+
+  private logObservedMaximum(
+    device: ReachabilityDevice,
+    observation: TargetPowerExactObservation,
+    outcome: TargetPowerObservedMaximum,
+  ): void {
+    if (outcome.kind === 'raised') {
+      this.loggedMaximumNotSaved.delete(device.id);
+      this.structuredLog.info({ event: 'target_power_reachability_raised', source: 'report', deviceId: device.id,
+        deviceName: device.name, observedPowerW: observation.planningPowerW,
+        maxReachedPowerW: outcome.maxReachedPowerW });
+      return;
+    }
+    if (outcome.kind !== 'not_saved') return;
+    const key = `${outcome.cause}:${observation.planningPowerW}`;
+    if (this.loggedMaximumNotSaved.get(device.id) === key) return;
+    this.loggedMaximumNotSaved.set(device.id, key);
+    this.structuredLog.warn({ event: 'target_power_reachability_not_saved', cause: outcome.cause,
+      source: 'report', deviceId: device.id, deviceName: device.name, observedPowerW: observation.planningPowerW,
+      observedAtMs: observation.observedAtMs });
   }
 
   reconcile(devices: readonly ReachabilityDevice[], nowMs: number): void {
@@ -66,7 +129,7 @@ export class TargetPowerCommandLifecycle {
     // Acknowledged probes and unacknowledged EV writes alike carry planning watts;
     // both are retired here when the planner's ladder no longer represents them.
     if (configuration.kind === 'unconfigured') {
-      if (desired?.planningPowerW !== undefined) this.store.clearCommandSession(device.id);
+      if (desired?.planningPowerW !== undefined) this.retireCommandSession(device, 'unconfigured', desired);
       return;
     }
     const evidence = device.reportedStepPowerW !== undefined && device.reportedStepObservedAtMs !== undefined
@@ -77,13 +140,15 @@ export class TargetPowerCommandLifecycle {
         previousStepId: desired.previousStepId,
         issuedAtMs: desired.targetPowerProbeStartedAtMs ?? desired.lastIssuedAtMs ?? desired.changedAtMs });
       if (currentPowers.planningPowerW !== desired.planningPowerW) {
-        this.store.clearCommandSession(device.id);
+        this.retireCommandSession(device, 'ladder_changed', desired, currentPowers.planningPowerW);
         return;
       }
     }
     if (isIssuedTargetPowerProbe(desired)
       && this.reconcileProbe(device, configuration, desired, evidence, nowMs)) return;
-    if (evidence) this.owner.observeMaximum(device.id, evidence.planningPowerW);
+    if (evidence) {
+      this.logObservedMaximum(device, evidence, this.owner.observeMaximum(device.id, evidence.planningPowerW));
+    }
   }
 
   private reconcileProbe(
@@ -110,12 +175,19 @@ export class TargetPowerCommandLifecycle {
       nowMs,
     );
     if (transition.kind === 'waiting') return false;
-    this.owner.update(device.id, transition.reachability);
+    const saved = this.owner.update(device.id, transition.reachability);
+    if (saved !== 'saved' && saved !== 'unconfigured') {
+      this.structuredLog.warn({ event: 'target_power_reachability_not_saved', cause: saved, source: 'probe',
+        deviceId: device.id, deviceName: device.name, requestedPowerW: desired.planningPowerW,
+        maxReachedPowerW: transition.reachability.maxReachedPowerW });
+    }
     if (transition.kind === 'confirmed') {
       this.store.confirmDesired(device.id, desired);
-      this.structuredLog.info({ event: 'target_power_reachability_raised', deviceId: device.id,
-        deviceName: device.name, requestedPowerW: desired.planningPowerW,
-        maxReachedPowerW: transition.reachability.maxReachedPowerW });
+      if (saved === 'saved') {
+        this.structuredLog.info({ event: 'target_power_reachability_raised', deviceId: device.id,
+          deviceName: device.name, requestedPowerW: desired.planningPowerW,
+          source: 'probe', maxReachedPowerW: transition.reachability.maxReachedPowerW });
+      }
     } else {
       this.store.deleteDesired(device.id);
       const probeDetails = {
