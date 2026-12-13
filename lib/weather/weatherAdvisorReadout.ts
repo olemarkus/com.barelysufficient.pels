@@ -24,6 +24,7 @@ import {
 } from '../../packages/shared-domain/src/energySignature/energySignature';
 import { suggestDailyBudgetKwh } from './suggestDailyBudget';
 import type { PlanningPowerCeilingRead } from '../ports/planningCeilingSchedule';
+import type { WeatherDeviceLookup } from './weatherDeviceRead';
 import {
   getDateKeyInTimeZone,
   getDateKeyStartMs,
@@ -59,9 +60,8 @@ export type WeatherAdvisorReadoutInput = {
   settings: WeatherAdvisorSettings;
   state: WeatherHistoryState;
   backfillRunning: boolean;
-  outdoorDeviceName?: string;
-  /** Live outdoor temperature (on-demand read); undefined when unreadable. */
-  currentOutdoorTempC?: number;
+  /** On-demand read of the configured outdoor device; absent when none is configured. */
+  outdoorDevice?: WeatherDeviceLookup;
   /** Active daily budget (kWh); undefined when the daily budget is disabled. */
   currentDailyBudgetKwh?: number;
   /** Whether the daily budget feature is on — gates the auto-apply inert hint. */
@@ -106,7 +106,7 @@ export function buildWeatherAdvisorReadout(
   // assembler), so a just-picked device confirms itself immediately and a
   // sub-capability-only forecast device is caught at once — rather than waiting
   // for a sample cycle (outdoor) or a full tomorrow profile (forecast).
-  const outdoorReading = resolveDeviceReading(settings.outdoorDeviceId, input.currentOutdoorTempC);
+  const outdoorReading = resolveDeviceReading(settings.outdoorDeviceId, input.outdoorDevice);
   // The forecast comes from a direct MET Norway fetch, not a device — there is
   // no forecast device to validate, so the picker and its reading are gone.
   const dailyBudgetKwh = input.currentDailyBudgetKwh ?? null;
@@ -170,7 +170,7 @@ export function buildWeatherAdvisorReadout(
 function resolveSettingsEcho(input: WeatherAdvisorReadoutInput): WeatherAdvisorReadoutPayload['settings'] {
   return {
     outdoorDeviceId: input.settings.outdoorDeviceId ?? null,
-    outdoorDeviceName: input.outdoorDeviceName ?? null,
+    outdoorDeviceName: input.outdoorDevice?.kind === 'found' ? input.outdoorDevice.name ?? null : null,
   };
 }
 
@@ -209,15 +209,19 @@ function buildNeedsDevicePayload(params: {
 
 /**
  * Live reading of a configured device, for the Settings picker validity line.
- * No device → `no_device` (the picker shows only its hint); configured but no
- * current value → `unreadable`; otherwise the live reading.
+ * No device → `no_device` (the picker shows only its hint); a device Homey no
+ * longer has → `removed`; configured but no current value → `unreadable`;
+ * otherwise the live reading.
  */
 function resolveDeviceReading(
   deviceId: string | undefined,
-  tempC: number | undefined,
+  lookup: WeatherDeviceLookup | undefined,
 ): WeatherDeviceReading {
   if (!deviceId) return { status: 'no_device' };
-  return tempC === undefined ? { status: 'unreadable' } : { status: 'reading', tempC };
+  if (lookup?.kind === 'removed') return { status: 'removed' };
+  return lookup?.kind === 'found' && lookup.temperatureC !== undefined
+    ? { status: 'reading', tempC: lookup.temperatureC }
+    : { status: 'unreadable' };
 }
 
 function resolveDriftDeviationKwh(

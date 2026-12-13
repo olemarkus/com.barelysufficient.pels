@@ -447,11 +447,14 @@ export type WeatherForecastStatus = 'forecast' | 'recent_days' | 'no_location';
  * pickers can confirm a chosen device actually works the instant it's picked.
  * `reading` carries the current value; `unreadable` = configured but PELS can't
  * read a temperature (wrong device, sub-capability-only, dead sensor, transient);
+ * `removed` = Homey no longer has a device with the configured id, so history
+ * stops until the owner picks another one;
  * `no_device` = nothing configured (the picker shows its hint, no status line).
  */
 export type WeatherDeviceReading =
   | { status: 'reading'; tempC: number }
   | { status: 'unreadable' }
+  | { status: 'removed' }
   | { status: 'no_device' };
 
 export type WeatherAdvisorPrediction = {

@@ -1,6 +1,7 @@
 import type { RawHomeyDeviceLike } from '../utils/types';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { isPlausibleOutdoorTemperature } from './weatherHistory';
+import { resolveHomeyHttpStatusCode } from '../utils/homeyHttpStatusError';
 
 /**
  * Extracts the current temperature from a raw Homey device payload. Looks up
@@ -26,4 +27,39 @@ export function readDeviceTemperature(device: RawHomeyDeviceLike): number | unde
   const value = capability.value;
   if (!isPlausibleOutdoorTemperature(value)) return undefined;
   return value;
+}
+
+/**
+ * Homey's answer to an on-demand read of a weather device. `removed` is Homey
+ * saying no device has that id (HTTP 404): the owner deleted it or re-paired
+ * it under a new id, so no retry brings it back. `failed` is any other failed
+ * read, which a later read can recover from. A device that answers is `found`,
+ * with whichever of its name and plausible outdoor temperature it reports.
+ */
+export type WeatherDeviceLookup =
+  | { kind: 'found'; name?: string; temperatureC?: number }
+  | { kind: 'removed' }
+  | { kind: 'failed' };
+
+/** Homey answers a read of a device id it does not have with HTTP 404. */
+export const isWeatherDeviceRemovedError = (error: unknown): boolean => (
+  resolveHomeyHttpStatusCode(error) === 404
+);
+
+export async function lookUpWeatherDevice(
+  readDevice: (deviceId: string) => Promise<RawHomeyDeviceLike>,
+  deviceId: string,
+): Promise<WeatherDeviceLookup> {
+  try {
+    const device = await readDevice(deviceId);
+    const name = isUnknownRecord(device) && typeof device.name === 'string' ? device.name : undefined;
+    const temperatureC = readDeviceTemperature(device);
+    return {
+      kind: 'found',
+      ...(name !== undefined ? { name } : {}),
+      ...(temperatureC !== undefined ? { temperatureC } : {}),
+    };
+  } catch (error) {
+    return isWeatherDeviceRemovedError(error) ? { kind: 'removed' } : { kind: 'failed' };
+  }
 }

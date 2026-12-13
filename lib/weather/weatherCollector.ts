@@ -6,7 +6,7 @@ import {
   getNextLocalDayStartUtcMs,
   shiftDateKey,
 } from '../../packages/shared-domain/src/utils/dateUtils';
-import { readDeviceTemperature } from './weatherDeviceRead';
+import { isWeatherDeviceRemovedError, readDeviceTemperature } from './weatherDeviceRead';
 import { metRefreshedLogFields, runMetForecastRefresh } from './metForecastRefresh';
 import type { WeatherCollectorDeps } from './weatherCollectorDeps';
 import {
@@ -560,9 +560,11 @@ export class WeatherCollector {
       }
       return temperatureC;
     } catch (error) {
-      this.warnThrottled({
-        event: 'weather_device_read_failed', role: 'outdoor', deviceId, err: normalizeError(error),
-      });
+      // A removed device never comes back under its id: say so apart from a
+      // read that failed, so a log shows why weather history stopped.
+      this.warnThrottled(isWeatherDeviceRemovedError(error)
+        ? { event: 'weather_device_removed', role: 'outdoor', deviceId }
+        : { event: 'weather_device_read_failed', role: 'outdoor', deviceId, err: normalizeError(error) });
       return undefined;
     }
   }

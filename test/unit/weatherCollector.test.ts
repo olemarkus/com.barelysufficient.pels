@@ -8,6 +8,7 @@ import type { MainMeterSelection } from '../../packages/contracts/src/mainMeterS
 import type { EnergySignatureSuggestion, WeatherHistoryState } from '../../packages/contracts/src/weatherAdvisorTypes';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { configuredCeilingRead } from '../helpers/configuredCeilingRead';
+import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 
 const OSLO = 'Europe/Oslo';
 // 2026-01-10T10:00:00Z = 11:00 in Oslo (UTC+1, winter): local dateKey 2026-01-10.
@@ -633,6 +634,17 @@ describe('WeatherCollector', () => {
     expect(logger.error).toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(store.write).toHaveBeenCalledTimes(2);
+    collector.stop();
+  });
+
+  it('logs a removed outdoor device apart from a failed read', async () => {
+    const { collector, logger } = buildHarness({
+      readDevice: vi.fn(async () => { throw new HomeyHttpStatusError(404, 'Not Found: Device with ID out-1 not found'); }),
+    });
+    collector.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(logger.warn).toHaveBeenCalledWith({ event: 'weather_device_removed', role: 'outdoor', deviceId: 'out-1' });
+    expect(logger.warn).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'weather_device_read_failed' }));
     collector.stop();
   });
 

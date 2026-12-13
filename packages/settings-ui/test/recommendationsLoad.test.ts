@@ -80,6 +80,13 @@ vi.mock('../src/ui/hardCapReachRecommendation.ts', () => ({
   resolveHardCapReachRecommendations: () => [],
 }));
 
+// The outdoor device read is the weather readout's; it has its own spec.
+vi.mock('../src/ui/outdoorSensorRecommendation.ts', () => ({
+  loadOutdoorSensorFacts: () => Promise.resolve(),
+  readOutdoorSensorRecommendations: () => [],
+  readOutdoorSensorRecommendationStatus: () => 'resolved',
+}));
+
 vi.mock('../src/ui/deferredObjectiveSettings.ts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/ui/deferredObjectiveSettings.ts')>(),
   loadDeferredObjectiveSettings: async () => undefined,

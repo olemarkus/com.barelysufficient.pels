@@ -14,12 +14,8 @@ import {
 import { logSettingsError } from './logging.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import {
-  groupSetupRecommendations,
-  normalizeRecommendationDismissals,
-  resolveIgnoredPowerUsageFlowRecommendations,
-  resolveSetupRecommendations,
-  type RecommendationDismissals,
-  type SetupRecommendation,
+  groupSetupRecommendations, normalizeRecommendationDismissals, resolveIgnoredPowerUsageFlowRecommendations,
+  resolveSetupRecommendations, type RecommendationDismissals, type SetupRecommendation,
 } from './recommendationsModel.ts';
 import { parseCarAssociationCandidatesRead } from './carAssociationCandidates.ts';
 import { state } from './state.ts';
@@ -28,10 +24,7 @@ import { recordSmartTaskHistoryDevices } from './smartTaskUsage.ts';
 import { resolveDeviceSettingRecommendations } from './deviceSettingRecommendations.ts';
 import { notifySetupPathChange, onSetupPathChange, readSetupPath } from './setupPathFacts.ts';
 import {
-  loadAfterSetupFacts,
-  loadDailyDiagnosticsReport,
-  readAfterSetupFacts,
-  type AfterSetupFactsRead,
+  loadAfterSetupFacts, loadDailyDiagnosticsReport, readAfterSetupFacts, type AfterSetupFactsRead,
 } from './afterSetupFacts.ts';
 import { resolveAfterSetupRecommendations } from './afterSetupRecommendations.ts';
 import { CAPACITY_TARIFF_STATUS_CHANGED } from './capacityTariffControls.ts';
@@ -54,10 +47,11 @@ import { resolveRecommendationTask, type RecommendationNavigation } from './reco
 export type { RecommendationNavigation } from './recommendationActions.ts';
 import { readHomeMembership, refreshHomeScopeAndNotify, subscribeToHomeScope } from './homeScope.ts';
 import {
-  loadHardCapReachFacts,
-  readHardCapReachFacts, readHardCapReachStatus,
-  resolveHardCapReachRecommendations,
+  loadHardCapReachFacts, readHardCapReachFacts, readHardCapReachStatus, resolveHardCapReachRecommendations,
 } from './hardCapReachRecommendation.ts';
+import {
+  loadOutdoorSensorFacts, readOutdoorSensorRecommendations, readOutdoorSensorRecommendationStatus,
+} from './outdoorSensorRecommendation.ts';
 
 export { SETUP_RECOMMENDATION_DISMISSALS };
 
@@ -129,6 +123,7 @@ const resolveRecommendationReadiness = (afterSetupRead: AfterSetupFactsRead): Re
   }
   const checks = [
     inventory, readCarAssociationStatus(), smartTaskUsageRead, readHardCapReachStatus(), afterSetup,
+    readOutdoorSensorRecommendationStatus(),
     chargingRecommendationStatus(),
     anyChargerHasSelectedCar() ? readEvSocFlowReporters().state : 'resolved',
   ];
@@ -176,6 +171,7 @@ const resolveCurrentRecommendations = (
     ), chargingAdvice),
     ...resolveDeviceSettingRecommendations(),
     ...resolveIgnoredPowerUsageFlowRecommendations(readIgnoredPowerUsageFlows()),
+    ...readOutdoorSensorRecommendations(),
     ...resolveHardCapReachRecommendations(
       readHardCapReachStatus() === 'resolved' ? readHardCapReachFacts() : null, Date.now(), getHomeyTimezone(),
     ),
@@ -444,6 +440,7 @@ export const loadRecommendationData = async (): Promise<void> => {
     loadSmartTaskUsage(),
     loadAfterSetupFacts().then(refreshRecommendationSurfaces),
     loadHardCapReachFacts().then(refreshRecommendationSurfaces),
+    loadOutdoorSensorFacts().then(refreshRecommendationSurfaces),
     loadEvSocReportersIfNeeded(),
     // Both publish to the setup path, which redraws these surfaces on a change.
     loadHubMarket(),
@@ -504,6 +501,7 @@ const refreshPageChecks = async (onVisit: boolean): Promise<void> => {
   reads.push(refreshChargerChecks(onVisit));
   if (onVisit || smartTaskUsageRead !== 'resolved') reads.push(loadSmartTaskUsage());
   if (onVisit || hardCapStatus !== 'resolved') reads.push(refreshHardCapRecommendation());
+  if (onVisit || readOutdoorSensorRecommendationStatus() !== 'resolved') reads.push(loadOutdoorSensorFacts());
   if (setupUnavailable || shouldRefreshAfterSetupChecks(onVisit)) reads.push(retryAfterSetupChecks(setupUnavailable));
   await Promise.all(reads);
   refreshRecommendationSurfaces();

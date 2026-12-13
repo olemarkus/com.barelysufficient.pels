@@ -82,6 +82,7 @@ describe('composeDeviceFooter', () => {
   const base = {
     outdoorDeviceName: 'Outdoor sensor',
     outdoorDeviceConfigured: true,
+    outdoorDeviceRemoved: false,
     forecastFromMet: true,
   };
 
@@ -100,14 +101,23 @@ describe('composeDeviceFooter', () => {
   });
 
   it('says "not set" only when no outdoor device is configured', () => {
-    expect(composeDeviceFooter({ outdoorDeviceName: null, outdoorDeviceConfigured: false, forecastFromMet: true }))
+    expect(composeDeviceFooter({ outdoorDeviceName: null, outdoorDeviceConfigured: false, outdoorDeviceRemoved: false, forecastFromMet: true }))
       .toContain('Temperature: not set');
   });
 
   it('says "not responding" for a configured outdoor device whose name could not be read', () => {
-    const footer = composeDeviceFooter({ outdoorDeviceName: null, outdoorDeviceConfigured: true, forecastFromMet: true });
+    const footer = composeDeviceFooter({
+      outdoorDeviceName: null, outdoorDeviceConfigured: true, outdoorDeviceRemoved: false, forecastFromMet: true,
+    });
     expect(footer).toContain('Temperature: not responding');
     expect(footer).not.toContain('not set');
+  });
+
+  it('says the outdoor device was removed from Homey when Homey no longer has it', () => {
+    const footer = composeDeviceFooter({
+      outdoorDeviceName: null, outdoorDeviceConfigured: true, outdoorDeviceRemoved: true, forecastFromMet: true,
+    });
+    expect(footer).toContain('Temperature: removed from Homey');
   });
 });
 
@@ -131,6 +141,12 @@ describe('composeOutdoorReadingLine', () => {
     const line = composeOutdoorReadingLine({ status: 'unreadable' });
     expect(line?.tone).toBe('warn');
     expect(line?.text).toContain('can’t read a temperature');
+  });
+
+  it('asks for another device when the configured one was removed from Homey', () => {
+    const line = composeOutdoorReadingLine({ status: 'removed' });
+    expect(line?.tone).toBe('warn');
+    expect(line?.text).toContain('removed from Homey');
   });
 
   it('renders no line when no device is configured', () => {

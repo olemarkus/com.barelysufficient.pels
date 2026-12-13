@@ -5,6 +5,7 @@ import { ExpandMoreIcon, WarningIcon } from './icons.tsx';
 import type {
   EnergySignatureFit,
   WeatherAdvisorReadoutPayload,
+  WeatherDeviceReading,
 } from '../../../../contracts/src/weatherAdvisorTypes.ts';
 import {
   composeBasedOnDays,
@@ -44,6 +45,7 @@ import {
   WEATHER_EXPECTED_FROM_RECENT_DAYS,
   WEATHER_INSIGHT_TITLE,
   WEATHER_LEARNING_STUCK,
+  WEATHER_OUTDOOR_REMOVED,
   WEATHER_LEARNING_TITLE,
   WEATHER_LEGEND_DAY,
   WEATHER_LEGEND_ESTIMATE,
@@ -304,8 +306,10 @@ export const WeatherBudgetCard = ({ data, onShowDetails, onAdjustBudget }: {
       >
         {/* Learning never advances if the configured device can't be read — say so
             here too, for the owner who configured once and walked away. */}
-        {readout.outdoorReading?.status === 'unreadable' && (
-          <p class="field__hint field__hint--alert" id="weather-learning-stuck">{WEATHER_LEARNING_STUCK}</p>
+        {learningStuckLine(readout.outdoorReading) !== null && (
+          <p class="field__hint field__hint--alert" id="weather-learning-stuck">
+            {learningStuckLine(readout.outdoorReading)}
+          </p>
         )}
         <div class="weather-card__actions">
           <MdTextButton id="weather-details-button" onClick={onShowDetails}>
@@ -468,6 +472,12 @@ const ScatterCard = ({ readout }: { readout: WeatherAdvisorReadoutPayload }) => 
   );
 };
 
+// A removed device needs another one picked; any other unreadable device may recover.
+const learningStuckLine = (reading: WeatherDeviceReading | undefined): string | null => {
+  if (reading?.status === 'removed') return WEATHER_OUTDOOR_REMOVED;
+  return reading?.status === 'unreadable' ? WEATHER_LEARNING_STUCK : null;
+};
+
 const DeviceFooter = ({ readout }: { readout: WeatherAdvisorReadoutPayload }) => (
   <section id="weather-device-footer" class="pels-surface-card budget-redesign-card weather-card weather-device-footer">
     <MdElevation aria-hidden="true" />
@@ -475,6 +485,7 @@ const DeviceFooter = ({ readout }: { readout: WeatherAdvisorReadoutPayload }) =>
       {composeDeviceFooter({
         outdoorDeviceName: readout.settings.outdoorDeviceName,
         outdoorDeviceConfigured: readout.settings.outdoorDeviceId !== null,
+        outdoorDeviceRemoved: readout.outdoorReading.status === 'removed',
         forecastFromMet: readout.forecastStatus === 'forecast',
       })}
     </p>
