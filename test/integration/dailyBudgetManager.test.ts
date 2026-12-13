@@ -307,6 +307,34 @@ describe('daily budget profile blending', () => {
     expect(learnedMark).not.toBe(bootMark);
     expect(manager.getAdjacentDaysInputsMark()).toBe(learnedMark);
   });
+
+  it('learns house-load hours first seen after the first backfill, on the next local day', () => {
+    const manager = buildManager();
+    const settings = buildSettings({ enabled: false, dailyBudgetKWh: 0 });
+    const hourMs = 60 * 60 * 1000;
+    const installMs = Date.UTC(2024, 0, 15, 13, 0);
+    const buckets: Record<string, number> = {};
+    const record = (fromMs: number, toMs: number) => {
+      for (let ts = fromMs; ts < toMs; ts += hourMs) buckets[new Date(ts).toISOString()] = 1.5;
+    };
+    const update = (nowMs: number) => manager.update({
+      timeZone: TZ, settings, priceOptimizationEnabled: false, planningCeiling: null, nowMs,
+      powerTracker: { buckets: { ...buckets }, lastTimestamp: nowMs },
+    });
+
+    // Installed in the afternoon: the first backfill sees three hours.
+    record(installMs, installMs + 3 * hourMs);
+    update(installMs + 3 * hourMs);
+    // Two days later every hour of the day has been observed.
+    const laterMs = installMs + 2 * 24 * hourMs;
+    record(installMs + 3 * hourMs, laterMs);
+    const result = update(laterMs);
+
+    expect(manager.exportState().profileObservedGrossUncontrolledSampleCounts?.every((count) => count > 0)).toBe(true);
+    const forecast = result.snapshot.buckets.plannedGrossUncontrolledKWh;
+    expect(forecast).toBeDefined();
+    expect(forecast?.at(-1)).toBeGreaterThan(0);
+  });
 });
 
 describe('daily budget planning', () => {

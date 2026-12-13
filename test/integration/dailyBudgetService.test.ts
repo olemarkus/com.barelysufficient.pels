@@ -795,7 +795,7 @@ describe('DailyBudgetService', () => {
     expect(service.getGrossBackgroundKwh(23)).toBeUndefined();
   });
 
-  it.each([true, false])('refreshes disabled-budget background at rollover only with tariff=%s', (selected) => {
+  it.each([true, false])('re-learns disabled-budget background at rollover with tariff=%s', (selected) => {
     const first = '2025-03-14T17:00:00.000Z';
     const second = '2025-03-15T17:00:00.000Z';
     let tracker: PowerTrackerState = {
@@ -824,7 +824,7 @@ describe('DailyBudgetService', () => {
       uncontrolledBuckets: { [first]: 3, [second]: 7 },
     };
     service.updateState({ nowMs: NOW_MS + 24 * 3_600_000 });
-    expect(service.getGrossBackgroundKwh(17)).toBe(selected ? 5 : 3);
+    expect(service.getGrossBackgroundKwh(17)).toBe(5);
     expect(service.getSnapshot()?.days['2025-03-16']?.budget.enabled).toBe(false);
   });
 

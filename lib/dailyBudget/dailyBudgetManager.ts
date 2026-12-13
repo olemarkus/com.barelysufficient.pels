@@ -89,6 +89,12 @@ export class DailyBudgetManager {
   private learnedModelRevision = 0;
   /** Tariff background refreshes on first use and each local day while budget enforcement is off. */
   private tariffBackgroundActive = false;
+  /**
+   * The local day the observed hourly stats were last re-learned from the
+   * tracker window. They re-learn once per day and once after boot, so an hour
+   * first seen after the first backfill joins the house-load forecast.
+   */
+  private observedStatsDateKey: string | null = null;
 
   constructor(private deps: DailyBudgetManagerDeps) { }
 
@@ -406,12 +412,15 @@ export class DailyBudgetManager {
 
   private refreshObservedBackground(context: DayContext, params: DailyBudgetUpdateParams): void {
     const tariffBackgroundActive = params.tariffSelected === true && !params.settings.enabled;
-    const refreshTariffBackground = tariffBackgroundActive
-      && (!this.tariffBackgroundActive || this.state.dateKey !== context.dateKey);
+    const tariffActivated = tariffBackgroundActive && !this.tariffBackgroundActive;
     this.tariffBackgroundActive = tariffBackgroundActive;
-    if (params.refreshObservedStats !== false || refreshTariffBackground) {
-      this.maybeUpdateObservedStats(params.powerTracker, context.timeZone, context.nowMs, refreshTariffBackground);
-    }
+    const relearnDay = this.observedStatsDateKey !== context.dateKey;
+    const refreshTariffBackground = tariffBackgroundActive && (tariffActivated || relearnDay);
+    if (params.refreshObservedStats === false && !refreshTariffBackground) return;
+    this.maybeUpdateObservedStats(
+      params.powerTracker, context.timeZone, context.nowMs, tariffActivated || relearnDay,
+    );
+    this.observedStatsDateKey = context.dateKey;
   }
 
   private maybeUpdateObservedStats(
