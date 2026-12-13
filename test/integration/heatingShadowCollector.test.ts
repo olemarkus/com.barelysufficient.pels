@@ -78,6 +78,25 @@ describe('Main heating observations in their own store', () => {
     db.close();
   });
 
+  it('replaces expired days on a cold save and retries a rolled-back checkpoint', () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    collect(db);
+    const store = createHeatingShadowStore(db);
+    const at = START + 4 * 86_400_000;
+    const fresh = recordHeatingShadow(undefined, [], at, 3, TIME_ZONE);
+    store.save(fresh);
+    expect(createHeatingShadowStore(db).load()).toEqual(fresh);
+    const revised = recordHeatingShadow(fresh, [], at + MINUTE_MS, 4, TIME_ZONE);
+    db.exec(`CREATE TRIGGER reject_point BEFORE INSERT ON heating_shadow_rows
+      WHEN NEW.key LIKE '%/outdoor/%' BEGIN SELECT RAISE(ABORT, 'write failed'); END`);
+    expect(() => store.save(revised)).toThrow('write failed');
+    db.exec('DROP TRIGGER reject_point');
+    expect(createHeatingShadowStore(db).load()).toEqual(fresh);
+    store.save(revised);
+    expect(createHeatingShadowStore(db).load()).toEqual(revised);
+    db.close();
+  });
+
   it('writes at most one checkpoint a minute', () => {
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     const store = createHeatingShadowStore(db);
@@ -98,11 +117,14 @@ describe('Main heating observations in their own store', () => {
     db.close();
   });
 
-  it.each(['orphan', 'timestamp mismatch'])('quarantines %s rows outside the canonical layout', (fault) => {
+  it.each(['orphan', 'timestamp mismatch', 'duplicate timestamp'])('quarantines %s rows outside the canonical layout', (fault) => {
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     collect(db);
     if (fault === 'orphan') {
       db.prepare('INSERT INTO heating_shadow_rows (key, value_json) VALUES (?, ?)').run('2026-11-02/unused', 'null');
+    } else if (fault === 'duplicate timestamp') {
+      db.exec(`INSERT INTO heating_shadow_rows
+        SELECT key || '0', value_json FROM heating_shadow_rows WHERE key LIKE '%/outdoor/%' LIMIT 1`);
     } else {
       db.prepare("UPDATE heating_shadow_rows SET key = key || '/mismatch' WHERE key LIKE '%/interval/%'").run();
     }
@@ -135,6 +157,21 @@ describe('Main heating observations in their own store', () => {
     const room = store.load()!.days[0]!.devices.room!;
     expect(room.window).toBeUndefined();
     expect(room.interruptions).toBe(1);
+    db.close();
+  });
+
+  it('uses the meter sample time when a device returns with a held measurement', () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const store = createHeatingShadowStore(db);
+    const collector = collectorOn(store);
+    const held = device(0);
+    collector.record([held], START);
+    collector.record([], START + MINUTE_MS);
+    collector.record([held], START + 2 * MINUTE_MS);
+    collector.record([held], START + 2 * MINUTE_MS);
+    const room = store.load()!.days[0]!.devices.room!;
+    expect(room.window!.start.atMs).toBe(START + 2 * MINUTE_MS);
+    expect(room.changes.map((change) => change.atMs)).toEqual([START, START + 2 * MINUTE_MS]);
     db.close();
   });
 

@@ -56,17 +56,23 @@ export type JsonRowTable<T> = {
   write(next: ReadonlyMap<string, T>): void;
 };
 
+export type JsonRowAccess<T> = {
+  read(): Map<string, T>;
+  upsert(key: string, value: T): void;
+  remove(key: string): void;
+};
+
 /**
  * The table `table` with a text primary key and a JSON column, named by
  * `columns`, created when absent. `accept` turns a parsed row into its value,
  * returns DROP_JSON_ROW for an expected deletion, or returns undefined for damage.
  */
-export const createJsonRowTable = <T>(
+export const createJsonRowAccess = <T>(
   db: UserdataDatabase,
   table: string,
   [keyColumn, jsonColumn]: readonly [key: string, json: string],
   accept: (value: unknown, key: string) => T | typeof DROP_JSON_ROW | undefined,
-): JsonRowTable<T> => {
+): JsonRowAccess<T> => {
   db.exec(`CREATE TABLE IF NOT EXISTS ${table} (
   ${keyColumn} TEXT PRIMARY KEY NOT NULL, ${jsonColumn} TEXT NOT NULL
 ) WITHOUT ROWID`);
@@ -74,7 +80,6 @@ export const createJsonRowTable = <T>(
   const upsert = db.prepare(`INSERT INTO ${table} (${keyColumn}, ${jsonColumn}) VALUES (?, ?) `
     + `ON CONFLICT (${keyColumn}) DO UPDATE SET ${jsonColumn} = excluded.${jsonColumn}`);
   const remove = db.prepare(`DELETE FROM ${table} WHERE ${keyColumn} = ?`);
-  let base: { rows: ReadonlyMap<string, T>; rollbacks: number } | null = null;
 
   const read = (): Map<string, T> => {
     const rows = new Map<string, T>();
@@ -88,6 +93,27 @@ export const createJsonRowTable = <T>(
       if (value === undefined) storeLogger.error({ event: 'userdata_row_quarantined', table, key: row.key });
       remove.run(row.key);
     }
+    return rows;
+  };
+
+  return {
+    read,
+    upsert: (key, value) => { upsert.run(key, JSON.stringify(value)); },
+    remove: (key) => { remove.run(key); },
+  };
+};
+
+/** Keep the row map as the diff base for repositories without their own change tracking. */
+export const createJsonRowTable = <T>(
+  db: UserdataDatabase,
+  table: string,
+  columns: readonly [key: string, json: string],
+  accept: (value: unknown, key: string) => T | typeof DROP_JSON_ROW | undefined,
+): JsonRowTable<T> => {
+  const access = createJsonRowAccess(db, table, columns, accept);
+  let base: { rows: ReadonlyMap<string, T>; rollbacks: number } | null = null;
+  const read = (): Map<string, T> => {
+    const rows = access.read();
     base = { rows: new Map(rows), rollbacks: db.rollbacks() };
     return rows;
   };
@@ -98,10 +124,10 @@ export const createJsonRowTable = <T>(
       const previous = base !== null && base.rollbacks === db.rollbacks() ? base.rows : read();
       for (const [key, value] of next) {
         const before = previous.get(key);
-        if (before === undefined || !sameJson(before, value)) upsert.run(key, JSON.stringify(value));
+        if (before === undefined || !sameJson(before, value)) access.upsert(key, value);
       }
       for (const key of previous.keys()) {
-        if (!next.has(key)) remove.run(key);
+        if (!next.has(key)) access.remove(key);
       }
       base = { rows: next, rollbacks: db.rollbacks() };
     },
