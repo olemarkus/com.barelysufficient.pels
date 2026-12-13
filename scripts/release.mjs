@@ -2,44 +2,44 @@
 // Cuts a PELS release without shell quoting: every git, gh and homey call
 // gets its arguments as an array, and the changelog comes from a file.
 //
-//   npm run release -- start <patch|minor|major> <changelog-file> [--dry-run]
+//   npm run release -- start <patch|minor|major> <changelog-file> [--branch release/X.Y] [--dry-run]
 //   npm run release -- finish
 //   npm run release -- publish
 //
-// The `next` track (see notes/release-tracks.md) adds:
+// Release branches and Athom certification (see notes/release-tracks.md):
 //
-//   npm run release -- sync-next
-//   npm run release -- start-next <patch|minor|major> <changelog-file> [--dry-run]
-//   npm run release -- land-next
+//   npm run release -- branch [vX.Y.Z]
+//   npm run release -- backport <pr-number> [--branch release/X.Y]
+//   npm run release -- unreleased
 //   npm run release -- builds | retract <build-id> | submit <build-id> [--auto-release]
 //
-// `start` branches `bump-X.Y.Z` off origin/main, bumps the version and
-// changelog, validates, commits, tags locally, pushes the branch and opens the
-// PR with rebase auto-merge (main rejects direct pushes). `--dry-run` stops
-// before pushing and removes the branch and tag again.
-// `finish` waits for that PR to merge, checks origin/main's app.json carries
+// `start` branches `bump-X.Y.Z` off origin/main (or the release branch named
+// with --branch), bumps the version and changelog, validates, commits, tags
+// locally, pushes the branch and opens the PR with rebase auto-merge (protected
+// branches reject direct pushes). `--dry-run` stops before pushing and removes
+// the branch and tag again.
+// `finish` waits for that PR to merge, checks the base branch's app.json carries
 // the version, and only then pushes the tag, so a tag never outlives a bump
-// that did not land. It fast-forwards local main when that is checked out.
+// that did not land. It fast-forwards local main when that is checked out. For
+// a release-branch release it then opens a PR that appends the version's
+// changelog entry to main's, so main's changelog lists every release in the
+// order they went out.
 // `publish` builds the settings UI and widgets, then runs `homey app publish`
 // headless (no version prompt, so no second bump) from a clean checkout of
-// origin/main whose version has its tag. The upload lands as a draft build in
-// the Homey developer dashboard, where it is promoted to Test and Live. Athom
-// processes the upload after the CLI reports success and can still fail it
-// (build 251: `processing_failed`, "Bad Gateway"), so `publish` then waits for
-// the build to leave processing and fails unless it reached draft.
+// the release's base branch whose version has its tag. The upload lands as a
+// draft build in the Homey developer dashboard, where it is promoted to Test
+// and Live. Athom processes the upload after the CLI reports success and can
+// still fail it (build 251: `processing_failed`, "Bad Gateway"), so `publish`
+// then waits for the build to leave processing and fails unless it reached
+// draft.
 //
-// `sync-next` rebases origin/next onto origin/main in a temporary worktree and
-// force-pushes it, so next always holds main's fixes; on a conflict it stops.
-// `start-next` cuts a release from origin/next: it requires next to contain
-// main and its Test run to have passed, bumps past the highest release tag,
-// tags that bump commit and pushes only the tag. The bump never merges into
-// next, so next keeps main's version and rebases without version conflicts.
-// `publish` then uploads from that tag. `land-next` runs once Athom approves a
-// next build and next has merged into main: it puts the tag's bump commit on
-// main through a bump PR, after checking main holds exactly the tree the tag
-// was cut from, so main carries the version that went Live.
-// `builds`, `retract` and `submit` read builds and retract or request Athom
-// certification through the same apps API the CLI logs into.
+// While a build that changes app.json or the store page waits for Athom
+// review, main moves on to the next minor and fixes ship from `release/X.Y`.
+// `branch` opens that branch at main's last release tag (or the tag given). `backport` cherry-picks
+// a merged main PR onto it (with -x, so `unreleased` can leave it out of main's
+// next changelog) and opens a PR into it. `builds`, `retract` and `submit` read
+// builds and retract or request Athom certification through the same apps API
+// the CLI logs into.
 //
 // `homey app version --commit` is not used: it builds its git commit through a
 // shell without escaping, so a straight double quote in the changelog breaks it.
@@ -127,20 +127,36 @@ const requireCleanTree = () => {
   if (read("git", ["status", "--porcelain"]) !== "") fail("the working tree has changes; commit or stash them first");
 };
 
-const remoteBranchExists = (branch) => read("git", ["ls-remote", "--heads", "origin", `refs/heads/${branch}`]) !== "";
+const RELEASE_BRANCH = /^release\/(\d+\.\d+)$/;
 
-// next is fetched only while it exists, so the main track works without it.
+// Only release branches are pruned: pruning with --tags would delete the local
+// tag `start` made before `finish` pushes it.
 const fetchOrigin = () => {
-  const nextOpen = remoteBranchExists("next");
-  run("git", ["fetch", "--force", "origin", "main", ...(nextOpen ? ["+refs/heads/next:refs/remotes/origin/next"] : []), "--tags"]);
-  return nextOpen;
+  run("git", ["fetch", "origin", "main", "--tags"]);
+  run("git", ["fetch", "--prune", "origin", "+refs/heads/release/*:refs/remotes/origin/release/*"]);
 };
+
+// Release branches on origin, as `release/X.Y`.
+const releaseBranches = () => read("git", ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/release/"])
+  .split("\n")
+  .filter(Boolean)
+  .map((ref) => ref.replace(/^origin\//, ""))
+  .filter((branch) => RELEASE_BRANCH.test(branch));
+
+// A minor that has a release branch releases only from it.
+const baseBranchFor = (version) => {
+  const branch = `release/${minorOf(version)}`;
+  return releaseBranches().includes(branch) ? branch : "main";
+};
+
+// Minors with a release branch. Their newer tags come from that branch: a
+// rebase merge rewrites the bump commit, so a tag is never on its branch's
+// history and cannot be told apart by ancestry.
+const branchMinors = () => new Set(releaseBranches().map((branch) => branch.slice("release/".length)));
 
 const revParse = (ref) => read("git", ["rev-parse", ref]);
 
 const minorOf = (version) => version.split(".").slice(0, 2).join(".");
-
-const compareMinors = (a, b) => compareVersions(`${minorOf(a)}.0`, `${minorOf(b)}.0`);
 
 const readChangelog = (changelogFile) => {
   if (!changelogFile) fail("pass the changelog as a file: <level> <changelog-file>");
@@ -183,23 +199,30 @@ const withTempFile = (text, use) => {
   }
 };
 
-const start = (level, changelogFile, dryRun) => {
+const start = (level, changelogFile, { base, dryRun }) => {
   if (!LEVELS.includes(level)) fail(`level must be one of ${LEVELS.join(", ")}`);
   const changelog = readChangelog(changelogFile);
+  const onBranch = base !== "main";
+  if (onBranch && !RELEASE_BRANCH.test(base)) fail(`--branch takes a release branch such as release/3.57, not ${base}`);
+  if (onBranch && level !== "patch") fail(`${base} releases patches only`);
 
   requireCleanTree();
-  const nextOpen = fetchOrigin();
-  const current = versionAt("origin/main");
-  // While next is open its releases own the minor above main's, so main cuts
-  // patches only and next-track tags do not count as main bumps.
-  if (nextOpen && level !== "patch") fail("next is open: main releases patches only; the next minor ships from next");
+  fetchOrigin();
+  if (onBranch && !releaseBranches().includes(base)) fail(`origin has no ${base}; open it with: npm run release -- branch`);
+  const baseRef = `origin/${base}`;
+  const current = versionAt(baseRef);
+  if (!onBranch && level === "patch" && baseBranchFor(current) !== "main") {
+    fail(`${minorOf(current)} releases from ${baseBranchFor(current)}: pass --branch ${baseBranchFor(current)}, or cut minor from main`);
+  }
+  // A pushed tag ahead of the base means an earlier bump never landed; cutting
+  // from here would reuse its version over a published release. A release
+  // branch's tags are not main's.
+  const minors = branchMinors();
   const latestTag = releaseTags()
-    .filter((version) => !nextOpen || compareMinors(version, current) <= 0)
+    .filter((version) => (onBranch ? minorOf(version) === minorOf(current) : !minors.has(minorOf(version))))
     .at(-1);
-  // A pushed tag ahead of main means an earlier bump never landed; cutting
-  // from here would reuse its version over a published release.
   if (latestTag && compareVersions(latestTag, current) > 0) {
-    fail(`tag v${latestTag} is ahead of origin/main's app.json (${current}); land that bump first`);
+    fail(`tag v${latestTag} is ahead of ${baseRef}'s app.json (${current}); land that bump first`);
   }
   const next = increment(current, level);
   const tag = `v${next}`;
@@ -207,15 +230,17 @@ const start = (level, changelogFile, dryRun) => {
   requireFreshTag(tag, branch);
 
   const startBranch = read("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const startRef = startBranch === "HEAD" ? revParse("HEAD") : startBranch;
+  const goBack = () => run("git", ["switch", ...(startBranch === "HEAD" ? ["--detach"] : []), startRef]);
   const leaveBranch = () => {
-    run("git", ["switch", startBranch === "HEAD" ? "--detach" : startBranch, ...(startBranch === "HEAD" ? ["origin/main"] : [])]);
+    goBack();
     run("git", ["branch", "-D", branch]);
   };
-  run("git", ["switch", "-c", branch, "origin/main"]);
+  run("git", ["switch", "-c", branch, baseRef]);
   // Checked here, before the bump, and again by `publish` on the tree it ships.
   if (!gridTariffsCheckPasses()) {
     leaveBranch();
-    fail(`check:grid-tariffs fails on origin/main: ${GRID_TARIFFS_FIX}`);
+    fail(`check:grid-tariffs fails on ${baseRef}: ${GRID_TARIFFS_FIX}`);
   }
   bumpAndTag(next, changelog);
 
@@ -227,9 +252,9 @@ const start = (level, changelogFile, dryRun) => {
   }
 
   run("git", ["push", "--no-verify", "-u", "origin", branch]);
-  run("gh", ["pr", "create", "--base", "main", "--head", branch, "--title", `Bump version to ${tag}`, "--body", `Release ${tag}.\n\n${changelog}`]);
+  run("gh", ["pr", "create", "--base", base, "--head", branch, "--title", `Bump version to ${tag}`, "--body", `Release ${tag}.\n\n${changelog}`]);
   run("gh", ["pr", "merge", branch, "--rebase", "--auto", "--delete-branch"]);
-  if (startBranch !== "HEAD") run("git", ["switch", startBranch]);
+  goBack();
   console.log(`\nThe ${tag} bump PR merges once CI passes. Then run: npm run release -- finish`);
 };
 
@@ -258,40 +283,62 @@ const waitForMerge = async (branch) => {
   }
 };
 
+// Appends a release-branch version's changelog entry to main's through a PR,
+// so main's changelog lists every release in the order it went out.
+const landChangelogOnMain = (version) => {
+  const tag = `v${version}`;
+  const entry = JSON.parse(read("git", ["show", `${tag}:.homeychangelog.json`]))[version];
+  const changelog = JSON.parse(read("git", ["show", "origin/main:.homeychangelog.json"]));
+  if (changelog[version]) {
+    console.log(`main's changelog already has ${version}.`);
+    return;
+  }
+  changelog[version] = entry;
+  const branch = `changelog-${version}`;
+  const dir = mkdtempSync(join(tmpdir(), "pels-changelog-"));
+  run("git", ["worktree", "add", "-b", branch, dir, "origin/main"]);
+  try {
+    writeFileSync(join(dir, ".homeychangelog.json"), `${JSON.stringify(changelog, null, 2)}\n`);
+    const inWorktree = { cwd: dir };
+    run("git", ["add", ".homeychangelog.json"], inWorktree);
+    withTempFile(`Add the ${tag} changelog entry\n\n${tag} shipped from ${baseBranchFor(version)}.\n`,
+      (file) => run("git", ["commit", "--no-verify", "-F", file], inWorktree));
+    run("git", ["push", "--no-verify", "-u", "origin", branch], inWorktree);
+  } finally {
+    run("git", ["worktree", "remove", "--force", dir]);
+  }
+  run("gh", ["pr", "create", "--base", "main", "--head", branch, "--title", `Add the ${tag} changelog entry`,
+    "--body", `${tag} shipped from ${baseBranchFor(version)}. This appends its changelog entry to main's, in release order.`]);
+  run("gh", ["pr", "merge", branch, "--rebase", "--auto", "--delete-branch"]);
+  run("git", ["branch", "-D", branch]);
+};
+
 const finish = async () => {
   const version = pendingTag();
   const tag = `v${version}`;
   const branch = `bump-${version}`;
   await waitForMerge(branch);
   fetchOrigin();
-  const landed = versionAt("origin/main");
-  if (landed !== version) fail(`origin/main's app.json reads ${landed}, not ${version}; the tag stays local`);
+  const base = baseBranchFor(version);
+  const landed = versionAt(`origin/${base}`);
+  if (landed !== version) fail(`origin/${base}'s app.json reads ${landed}, not ${version}; the tag stays local`);
   run("git", ["push", "--no-verify", "origin", tag]);
   const current = read("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
   if (current === "main" && read("git", ["status", "--porcelain"]) === "") run("git", ["merge", "--ff-only", "origin/main"]);
   if (succeeds("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) run("git", ["branch", "-D", branch]);
-  console.log(`\n${tag} is on origin/main and its tag is pushed. To publish: npm run release -- publish`);
-};
-
-// A main release ships origin/main's tree; a next release ships its tag, and
-// only while that tag still sits on the current origin/next.
-const checkPublishedTree = (nextOpen, version) => {
-  if (succeeds("git", ["diff", "--quiet", "HEAD", "origin/main"])) return;
-  const tag = `v${version}`;
-  const onTag = succeeds("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}`])
-    && revParse(`${tag}^{commit}`) === revParse("HEAD");
-  if (nextOpen && onTag) {
-    if (revParse("HEAD^") === revParse("origin/next")) return;
-    fail(`${tag} was cut from an older next; run start-next again for the current next`);
-  }
-  fail("check out origin/main (or fast-forward main), or the tag start-next made, before publishing");
+  if (base !== "main") landChangelogOnMain(version);
+  const checkout = base === "main" ? "origin/main" : `git switch --detach origin/${base}`;
+  console.log(`\n${tag} is on origin/${base} and its tag is pushed. To publish from ${checkout}: npm run release -- publish`);
 };
 
 const publish = async () => {
   requireCleanTree();
-  const nextOpen = fetchOrigin();
+  fetchOrigin();
   const version = versionAt("HEAD");
-  checkPublishedTree(nextOpen, version);
+  const base = baseBranchFor(version);
+  if (!succeeds("git", ["diff", "--quiet", "HEAD", `origin/${base}`])) {
+    fail(`check out origin/${base} (or fast-forward ${base}) before publishing ${version}`);
+  }
   if (!remoteHasTag(`v${version}`)) fail(`v${version} has no pushed tag; run finish first`);
   // main may have moved since `start` checked it; this is the tree that ships.
   if (!gridTariffsCheckPasses()) fail(`check:grid-tariffs fails on the tree to publish: ${GRID_TARIFFS_FIX}`);
@@ -390,139 +437,109 @@ const submit = async (buildId, autoRelease) => {
   console.log(`Requested certification of build ${buildId}${autoRelease ? "; it goes Live once approved" : ""}.`);
 };
 
-const syncNext = () => {
-  requireCleanTree();
-  if (!fetchOrigin()) fail("origin has no next branch");
-  if (succeeds("git", ["merge-base", "--is-ancestor", "origin/main", "origin/next"])) {
-    console.log("origin/next already contains origin/main.");
-    return;
-  }
-  const before = revParse("origin/next");
-  const dir = mkdtempSync(join(tmpdir(), "pels-next-"));
-  run("git", ["worktree", "add", "--detach", dir, "origin/next"]);
+// Opens release/X.Y at a release tag, by default main's last release, for
+// fixes while main moves on.
+const openBranch = (tagArg) => {
+  fetchOrigin();
+  if (tagArg && !/^v\d+\.\d+\.\d+$/.test(tagArg)) fail(`pass a release tag such as v3.57.9, not ${tagArg}`);
+  const version = tagArg ? tagArg.slice(1) : versionAt("origin/main");
+  const branch = `release/${minorOf(version)}`;
+  if (releaseBranches().includes(branch)) fail(`origin already has ${branch}`);
+  const tag = `v${version}`;
+  if (!remoteHasTag(tag)) fail(`${tag} is not pushed; finish that release first`);
+  run("git", ["push", "--no-verify", "origin", `${tag}^{commit}:refs/heads/${branch}`]);
+  console.log(`\n${branch} starts at ${tag}. Backport fixes with: npm run release -- backport <pr>`);
+};
+
+const onlyReleaseBranch = (named) => {
+  if (named) return named;
+  const branches = releaseBranches();
+  if (branches.length !== 1) fail(branches.length === 0 ? "origin has no release branch" : `pass --branch: ${branches.join(", ")}`);
+  return branches[0];
+};
+
+// Cherry-picks a PR that rebase-merged into main onto a release branch and
+// opens a PR into that branch.
+const backport = (pr, named) => {
+  if (!/^\d+$/.test(pr ?? "")) fail("pass the PR number: backport <pr-number>");
+  fetchOrigin();
+  const target = onlyReleaseBranch(named);
+  if (!releaseBranches().includes(target)) fail(`origin has no ${target}`);
+  const info = JSON.parse(read("gh", ["pr", "view", pr, "--json", "state,baseRefName,mergeCommit,commits,title"]));
+  if (info.state !== "MERGED" || info.baseRefName !== "main") fail(`#${pr} has not merged into main`);
+  // A rebase merge puts the PR's commits on main in order, ending at mergeCommit.
+  const count = info.commits.length;
+  const head = info.mergeCommit.oid;
+  const subjects = read("git", ["log", "--reverse", "--format=%s", `${head}~${count}..${head}`]).split("\n");
+  const expected = info.commits.map((commit) => commit.messageHeadline);
+  if (subjects.join("\n") !== expected.join("\n")) fail(`cannot find #${pr}'s ${count} commits on main ending at ${head.slice(0, 9)}`);
+  const branch = `backport-${pr}-to-${target.slice("release/".length)}`;
+  const dir = mkdtempSync(join(tmpdir(), "pels-backport-"));
+  run("git", ["worktree", "add", "-b", branch, dir, `origin/${target}`]);
   const inWorktree = { cwd: dir };
   try {
     try {
-      run("git", ["rebase", "origin/main"], inWorktree);
+      run("git", ["-c", "core.hooksPath=/dev/null", "cherry-pick", "-x", `${head}~${count}..${head}`], inWorktree);
     } catch {
-      run("git", ["rebase", "--abort"], inWorktree);
-      fail("next does not rebase cleanly onto main; rebase it by hand, resolve the conflicts and push with --force-with-lease");
+      run("git", ["cherry-pick", "--abort"], inWorktree);
+      fail(`#${pr} does not apply cleanly to ${target}; cherry-pick it by hand with -x`);
     }
-    run("git", ["push", "--no-verify", `--force-with-lease=refs/heads/next:${before}`, "origin", "HEAD:refs/heads/next"], inWorktree);
+    run("git", ["push", "--no-verify", "-u", "origin", branch], inWorktree);
   } finally {
     run("git", ["worktree", "remove", "--force", dir]);
   }
-  console.log("\nnext is rebased onto main. Its Test run must pass before start-next.");
-};
-
-// The Test workflow's push run for `sha` must have succeeded.
-const requireTestsPassed = (sha) => {
-  const conclusions = read("gh", ["run", "list", "--workflow", "test.yml", "--commit", sha, "--event", "push",
-    "--json", "status,conclusion", "--jq", ".[] | .status + \" \" + .conclusion"]).split("\n").filter(Boolean);
-  if (conclusions.includes("completed success")) return;
-  fail(conclusions.length === 0
-    ? `no Test run for origin/next (${sha.slice(0, 9)}) yet; wait for it`
-    : `the Test run for origin/next (${sha.slice(0, 9)}) has not passed: ${conclusions.join(", ")}`);
-};
-
-const startNext = (level, changelogFile, dryRun) => {
-  if (!LEVELS.includes(level)) fail(`level must be one of ${LEVELS.join(", ")}`);
-  const changelog = readChangelog(changelogFile);
-
-  requireCleanTree();
-  if (!fetchOrigin()) fail("origin has no next branch");
-  if (!succeeds("git", ["merge-base", "--is-ancestor", "origin/main", "origin/next"])) {
-    fail("origin/next does not contain origin/main; run sync-next first");
-  }
-  const mainVersion = versionAt("origin/main");
-  if (versionAt("origin/next") !== mainVersion) fail("origin/next changes the version; next must keep main's version");
-  const nextSha = revParse("origin/next");
-  if (!dryRun) requireTestsPassed(nextSha);
-  const highest = [mainVersion, ...releaseTags()].sort(compareVersions).at(-1);
-  const version = increment(highest, level);
-  if (compareMinors(version, mainVersion) <= 0) {
-    fail(`${version} is in main's minor (${minorOf(mainVersion)}); the first next release is a minor or major`);
-  }
-  const tag = `v${version}`;
-  requireFreshTag(tag);
-
-  const startBranch = read("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const startRef = startBranch === "HEAD" ? revParse("HEAD") : startBranch;
-  const goBack = () => run("git", ["switch", ...(startBranch === "HEAD" ? ["--detach"] : []), startRef]);
-  run("git", ["switch", "--detach", nextSha]);
-  if (!gridTariffsCheckPasses()) {
-    goBack();
-    fail(`check:grid-tariffs fails on origin/next: ${GRID_TARIFFS_FIX}`);
-  }
-  bumpAndTag(version, changelog);
-
-  if (dryRun) {
-    console.log(`\nDry run: ${tag} was built locally; removing it.`);
-    run("git", ["tag", "-d", tag]);
-    goBack();
-    return;
-  }
-
-  run("git", ["push", "--no-verify", "origin", tag]);
-  console.log(`\n${tag} is pushed and checked out. Run: npm run release -- publish`);
-};
-
-const landNext = async () => {
-  requireCleanTree();
-  fetchOrigin();
-  const mainVersion = versionAt("origin/main");
-  const version = releaseTags().at(-1);
-  if (!version || compareVersions(version, mainVersion) <= 0) fail("no release tag is ahead of origin/main");
-  const tag = `v${version}`;
-  if (!remoteHasTag(tag)) fail(`${tag} is not pushed`);
-  // Main must ship exactly what Athom approved: the tree the tag was cut from.
-  if (!succeeds("git", ["diff", "--quiet", `${tag}^`, "origin/main"])) {
-    fail(`origin/main differs from the tree ${tag} was cut from; merge next into main, and cut a new next release if main has moved past it`);
-  }
-  const branch = `bump-${version}`;
-  if (succeeds("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) fail(`branch ${branch} already exists`);
-  const startBranch = read("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-  run("git", ["switch", "-c", branch, "origin/main"]);
-  run("git", ["-c", "core.hooksPath=/dev/null", "cherry-pick", `${tag}^{commit}`]);
-  if (!succeeds("git", ["diff", "--quiet", "HEAD", tag])) fail(`${branch} does not match ${tag}`);
-  run("git", ["push", "--no-verify", "-u", "origin", branch]);
-  run("gh", ["pr", "create", "--base", "main", "--head", branch, "--title", `Bump version to ${tag}`,
-    "--body", `Land ${tag}, the next release Athom approved, on main.`]);
+  run("gh", ["pr", "create", "--base", target, "--head", branch, "--title", `Backport #${pr} to ${target}: ${info.title}`,
+    "--body", `Cherry-picks #${pr} onto ${target}.`]);
   run("gh", ["pr", "merge", branch, "--rebase", "--auto", "--delete-branch"]);
-  run("git", ["switch", ...(startBranch === "HEAD" ? ["--detach", "origin/main"] : [startBranch])]);
-  await waitForMerge(branch);
+  run("git", ["branch", "-D", branch]);
+};
+
+const RELEASE_COMMIT = /^(Bump version to|Add the) v\d+\.\d+\.\d+( changelog entry)?$/;
+
+// Lists main's commits since its last release that no release branch has
+// already shipped, for drafting the next changelog from main.
+const listUnreleased = () => {
   fetchOrigin();
-  if (!succeeds("git", ["diff", "--quiet", tag, "origin/main"])) fail(`origin/main does not match ${tag} after the bump merged`);
-  if (read("git", ["rev-parse", "--abbrev-ref", "HEAD"]) === "main" && read("git", ["status", "--porcelain"]) === "") {
-    run("git", ["merge", "--ff-only", "origin/main"]);
+  // main's last release was cut from where its tag branches off main.
+  const tag = `v${versionAt("origin/main")}`;
+  const since = read("git", ["merge-base", tag, "origin/main"]);
+  const backported = new Set(releaseBranches().flatMap((branch) => read("git", ["log", "--format=%b", `${since}..origin/${branch}`])
+    .split("\n")
+    .map((line) => /^\(cherry picked from commit ([0-9a-f]{40})\)$/.exec(line.trim())?.[1])
+    .filter(Boolean)));
+  console.log(`Commits on main since ${tag}, leaving out ${backported.size} already shipped from a release branch:`);
+  for (const line of read("git", ["log", "--reverse", "--format=%H %s", `${since}..origin/main`]).split("\n").filter(Boolean)) {
+    if (backported.has(line.slice(0, 40)) || RELEASE_COMMIT.test(line.slice(41))) continue;
+    console.log(`${line.slice(0, 9)} ${line.slice(41)}`);
   }
-  if (succeeds("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) run("git", ["branch", "-D", branch]);
-  console.log(`\nmain carries ${tag}. Delete origin/next, or reset it to main, to start the next cycle.`);
 };
 
 const [command, ...rest] = process.argv.slice(2);
+const flag = (name) => {
+  const index = rest.indexOf(name);
+  return index === -1 ? undefined : rest[index + 1];
+};
+const positional = rest.filter((arg, index) => !arg.startsWith("--") && rest[index - 1] !== "--branch");
 if (command === "start") {
-  const positional = rest.filter((arg) => arg !== "--dry-run");
-  start(positional[0], positional[1], rest.includes("--dry-run"));
+  start(positional[0], positional[1], { base: flag("--branch") ?? "main", dryRun: rest.includes("--dry-run") });
 } else if (command === "finish") {
   await finish();
 } else if (command === "publish") {
   await publish();
-} else if (command === "sync-next") {
-  syncNext();
-} else if (command === "start-next") {
-  const positional = rest.filter((arg) => arg !== "--dry-run");
-  startNext(positional[0], positional[1], rest.includes("--dry-run"));
-} else if (command === "land-next") {
-  await landNext();
+} else if (command === "branch") {
+  openBranch(positional[0]);
+} else if (command === "backport") {
+  backport(positional[0], flag("--branch"));
+} else if (command === "unreleased") {
+  listUnreleased();
 } else if (command === "builds") {
   await listBuilds();
 } else if (command === "retract") {
-  await retract(buildIdArg(rest[0]));
+  await retract(buildIdArg(positional[0]));
 } else if (command === "submit") {
-  await submit(buildIdArg(rest.find((arg) => arg !== "--auto-release")), rest.includes("--auto-release"));
+  await submit(buildIdArg(positional[0]), rest.includes("--auto-release"));
 } else {
-  fail("usage: npm run release -- start <patch|minor|major> <changelog-file> [--dry-run] | finish | publish"
-    + " | sync-next | start-next <patch|minor|major> <changelog-file> [--dry-run] | land-next"
+  fail("usage: npm run release -- start <patch|minor|major> <changelog-file> [--branch release/X.Y] [--dry-run]"
+    + " | finish | publish | branch [vX.Y.Z] | backport <pr-number> [--branch release/X.Y] | unreleased"
     + " | builds | retract <build-id> | submit <build-id> [--auto-release]");
 }

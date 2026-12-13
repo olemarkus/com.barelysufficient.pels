@@ -2,8 +2,7 @@ name: Test
 
 on:
   push:
-    # next is rebased onto main, and start-next requires its push run to pass.
-    branches: [main, next]
+    branches: [main, 'release/**']
   # Stacked PRs may target another feature branch, so every PR must enter the
   # workflow. Individual jobs use the repository-owned impact classifier.
   pull_request:
@@ -39,8 +38,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        # A new branch or a force-pushed next has no fetchable `before`; then
-        # every path counts as changed.
+        # A new branch, such as a release branch, has no `before`; then every
+        # path counts as changed.
         run: |
           if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             BASE_SHA="$(git hash-object -t tree /dev/null)"
