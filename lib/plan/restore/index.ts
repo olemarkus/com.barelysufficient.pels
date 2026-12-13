@@ -15,7 +15,7 @@ import {
   sortRestoreCandidates,
 } from './devices';
 import { markSteppedDevicesStayAtCurrentLevel } from './helpers';
-import type { RestoreTiming } from './timing';
+import { resolveOutstandingRestoreDraws, type RestoreTiming } from './timing';
 import {
   buildRestoreTiming,
   hasUnsettledLastResortStart,
@@ -133,6 +133,7 @@ export function applyRestorePlan(
   const ledger = buildCycleHeadroomLedger(power, context);
   reservePendingChargingPhases(ledger, state, deviceMap);
   reserveAuthorizedPower(ledger, planDevices);
+  reserveOutstandingRestoreDraws(ledger, state, deps, planDevices, context.nowTs);
   const availablePowerDevices = accountForAvailablePowerDevices(deviceMap, ledger, drawIncludedInMeter(deps));
   const batchState = context.grid.kind === 'on'
     ? buildUnbatchedRestoreState('single_jump')
@@ -288,6 +289,23 @@ function reserveAuthorizedPower(ledger: RestoreHeadroomLedger, planDevices: read
       resolveAcknowledgedStepUpReservationKw(device), resolveRunningInstallationReservationKw(device),
     ));
   }
+}
+
+// A started on/off restore released the cooldown before its full draw showed
+// (`restore/timing.ts`). The rest of that draw is about to arrive from the
+// device's own start, so it is debited from every axis until its restore window
+// expires.
+function reserveOutstandingRestoreDraws(
+  ledger: RestoreHeadroomLedger,
+  state: PlanEngineState,
+  deps: RestoreDeps,
+  planDevices: readonly DevicePlanDevice[],
+  nowTs: number,
+): void {
+  const outstanding = resolveOutstandingRestoreDraws(
+    state.actuation, deps.drawEvidence, deps.powerTracker, planDevices, nowTs,
+  );
+  for (const { device, kw } of outstanding) ledger.commit(device, kw);
 }
 
 // The ordinary unrestricted restore pass (the shouldPlanRestores branch of

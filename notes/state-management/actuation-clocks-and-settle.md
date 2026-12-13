@@ -262,10 +262,21 @@ window has visibly landed:
   power can arrive before the ON confirmation. The cooldown still starts at
   confirmation. A newer step-up advances the evidence window, so a delayed ON
   confirmation cannot credit power that predates that increase.
-- **It reached half its expected draw**: for a device resumed from idle, half the
-  running step's planning power for a stepped load, its expected power otherwise,
-  judged against the run's highest level, re-dated only by a further rise of at
-  least 50 W, so a climb moves the date and fluctuation does not. For a running
+- **It reached enough of its draw**: a stepped load resumed from idle must reach
+  half the running step's planning power, judged against the run's highest
+  level, re-dated only by a further rise of at least 50 W, so a climb moves the
+  date and fluctuation does not. An on/off device resumed from idle needs only
+  to have started drawing. The rest of its expected power stays set aside in
+  restore admission, debited from every axis, until its five-minute window
+  ends (`resolveOutstandingRestoreDraws`, `restore/timing.ts`); a timed start's
+  raised pace carries the same amount. This is the device's own reading, and it
+  exists only for a device that visibly started, so it is not the pending-restore
+  reservation removed below: a device that never starts sets nothing aside and
+  holds the timer, which still expires. Half the learned peak was the bar
+  before 2026-12: a heater with its own low stage (1 kW learned, 0.2 kW
+  running) could never clear it and held every other resume for the full
+  window. A relay a smart task runs on available power is left to that lane,
+  which keeps room for its whole draw already. For a running
   stepped step-up, the rise must cover half the way from its draw at the step-up
   to the new step's planning power, and at least 0.3 kW, well clear of a charging
   car's fluctuation. A car that does not take the new current never rises, and

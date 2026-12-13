@@ -98,11 +98,16 @@ function relayPowerReason(device: DeviceStatusInput): string | null {
   return evidence === 'post_command' || evidence === 'relieved' ? `Reported ${draw} after switch-off` : null;
 }
 
+// A timed hold on a device Homey reports off: the line states the wait, the power line what it reported.
+const isTimedHoldWhileOff = (device: DeviceStatusInput): boolean => device.execution.physicalState === 'off'
+  && (device.reason as { remainingSec?: number }).remainingSec !== undefined;
+
 function resolveReportedLoadReason(device: DeviceStatusInput, held: boolean, dryRun: boolean): string | null {
   if (!held) return null;
   const relayEvidence = dryRun ? null : relayPowerReason(device);
   if (relayEvidence) return relayEvidence;
   if (device.currentDrawKw === undefined || device.currentDrawKw <= 0.05) return null;
+  if (!dryRun && isTimedHoldWhileOff(device)) return null;
   if (device.reason.code === PLAN_REASON_CODES.awaitingSolarSurplus) {
     return resolveSurplusHoldReportedLoadText({ currentDrawKw: device.currentDrawKw, dryRun });
   }
@@ -484,8 +489,15 @@ function resolveHoldCause(device: DeviceStatusInput): DeviceStatus['holdCause'] 
   if (device.reason.code === PLAN_REASON_CODES.deferredObjectiveSatisfied) return 'smart_task_done';
   if (isSmartTaskHoldReason(device.reason)) return 'smart_task';
   if (device.reason.code === PLAN_REASON_CODES.awaitingSolarSurplus) return 'solar_surplus';
+  if (RESUME_WAIT_REASON_CODES.has(device.reason.code)) return 'resume_wait';
   return device.reason.code === PLAN_REASON_CODES.dailyBudget ? 'daily_budget' : null;
 }
+
+// Holds that pace resumes: they end on a timer or a home reading, not on room.
+const RESUME_WAIT_REASON_CODES: ReadonlySet<string> = new Set([
+  PLAN_REASON_CODES.cooldownRestore, PLAN_REASON_CODES.waitingForOtherDevices, PLAN_REASON_CODES.meterSettling,
+  PLAN_REASON_CODES.restoreThrottled,
+]);
 
 // The target the fact line names: the device's own setpoint and, after the
 // arrow, the one PELS will write the next time it writes to the device

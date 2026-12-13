@@ -855,6 +855,18 @@ describe('settingsOverviewReadModel', () => {
     expect(stopped.status.reason?.text).not.toMatch(/^Still drawing|Power reading is from/u);
   });
 
+  it('states the restore wait on a device Homey reports off, keeping its reported power', () => {
+    const device = buildPlanDevice({
+      id: 'socket', currentState: 'off', plannedState: 'shed', currentDrawKw: 0.213,
+      reason: { code: PLAN_REASON_CODES.cooldownRestore, remainingSec: 120, countdownStartedAtMs: 0,
+        countdownTotalSec: 300 },
+    });
+    const wire = buildDeviceCard(device, absentTemperature);
+    expect(wire.status.reason?.text).not.toMatch(/^Still drawing/u);
+    expect(wire.status.reason?.countdown).toMatchObject({ kind: 'in_text', endsAtMs: 300_000, totalSec: 300 });
+    expect(wire.status).toMatchObject({ powerText: 'Reported 0.2 kW', powerVariant: 'reported' });
+  });
+
   it.each([false, true])('keeps the cooldown ring on a reported-load line (reading predates switch-off: %s)',
     (powerPredatesSwitchOff) => {
       const device = buildPlanDevice({ id: 'heater', currentState: powerPredatesSwitchOff ? 'off' : 'on',

@@ -72,7 +72,11 @@ const isStatusReading = (value: unknown): boolean => {
   return reading.kind === 'temperature' && isFiniteNumber(reading.currentC) && isFiniteNumber(reading.targetC);
 };
 
-const HOLD_CAUSES = new Set<unknown>([null, 'smart_task', 'smart_task_done', 'daily_budget', 'solar_surplus']);
+// Keyed by the contract's union, so a hold cause added there cannot be left out here.
+const HOLD_CAUSE_KEYS = {
+  smart_task: true, smart_task_done: true, daily_budget: true, solar_surplus: true, resume_wait: true,
+} satisfies Record<NonNullable<PlanDeviceSnapshot['status']['holdCause']>, true>;
+const HOLD_CAUSES = new Set<unknown>([null, ...Object.keys(HOLD_CAUSE_KEYS)]);
 const isStatus = (value: unknown): boolean => {
   if (!value || typeof value !== 'object') return false;
   const status = value as Record<string, unknown>;

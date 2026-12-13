@@ -624,6 +624,18 @@ describe('buildDecisionSentence', () => {
     );
   });
 
+  it('says devices waiting their turn to resume are being brought back, not held back', () => {
+    expect(buildDecisionSentence(baseline({ limitedCount: 4, resumeWaitCount: 4 })))
+      .toEqual({ text: 'Bringing 4 devices back one at a time.', positive: true });
+    expect(buildDecisionSentence(baseline({ limitedCount: 4, resumeWaitCount: 3, smartTaskDoneCount: 1 })))
+      .toEqual({
+        text: 'Holding 1 device until its smart task’s ready-by time. Bringing 3 devices back one at a time.',
+        positive: true,
+      });
+    expect(buildDecisionSentence(baseline({ limitedCount: 4, resumeWaitCount: 1 })).text)
+      .toBe('Holding back 4 devices, 1 waiting to resume one at a time, 3 so the house stays under 12.0 kW.');
+  });
+
   it('names today’s budget when every held device is on daily-budget pacing', () => {
     expect(buildDecisionSentence(baseline({
       limitedCount: 2,

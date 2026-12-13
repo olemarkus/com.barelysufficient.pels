@@ -923,6 +923,21 @@ describe('a device waiting for solar surplus', () => {
   });
 });
 
+describe('a device waiting its turn to resume', () => {
+  it.each<DeviceReason>([
+    { code: PLAN_REASON_CODES.cooldownRestore, remainingSec: 30 },
+    { code: PLAN_REASON_CODES.waitingForOtherDevices },
+    { code: PLAN_REASON_CODES.meterSettling },
+    { code: PLAN_REASON_CODES.restoreThrottled },
+  ])('marks $code as a resume wait, not a power limit', (reason) => {
+    const waiting = runningPowerHold({
+      currentState: 'off', currentDrawKw: 0, reason,
+      execution: { ...runningPowerHold().execution, physicalState: 'off', binaryProgress: 'settled' },
+    });
+    expect(buildDeviceStatus(waiting, false, 0).holdCause).toBe('resume_wait');
+  });
+});
+
 // Owner ruling 2026-11-28: with no limit on, a meter outage leaves the device as
 // it is. Its card keeps its own state word (never `Limited`) and says what it
 // waits for.

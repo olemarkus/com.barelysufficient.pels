@@ -72,10 +72,12 @@ export type DeviceStatus = {
   heldForPhase?: 'L1' | 'L2' | 'L3';
   /**
    * What holds a limited device when it is not a power limit alone: its smart
-   * task, today's budget, or its own "on solar surplus" posture
-   * (`solar_surplus`), which a limit coming off would not lift.
+   * task, today's budget, its own "on solar surplus" posture (`solar_surplus`),
+   * which a limit coming off would not lift, or the wait between resumes
+   * (`resume_wait`): the resume cooldown, the queue behind it, the wait for a
+   * home reading after the last resume, or the one-raise-per-cycle throttle.
    */
-  holdCause: 'smart_task' | 'smart_task_done' | 'daily_budget' | 'solar_surplus' | null;
+  holdCause: 'smart_task' | 'smart_task_done' | 'daily_budget' | 'solar_surplus' | 'resume_wait' | null;
   /**
    * Built-in current control is selected, but the charger's installed app no
    * longer offers a way to set the current: PELS only switches the charger until

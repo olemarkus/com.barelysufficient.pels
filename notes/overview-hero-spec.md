@@ -421,6 +421,13 @@ Priority order (first matching condition wins):
    devices a limit holds the blend names it: `Holding back 3 devices, 1 waiting
    for solar surplus, 2 so the house stays under 12.0 kW.` Rule 0 does not
    count it as held back for the grid either.
+   A device waiting its turn to resume (hold cause `resume_wait`: the resume
+   cooldown's countdown, the queue behind it, or the wait for a home reading
+   after the last resume) is not held back by a limit either. Alone those read
+   `Bringing 4 devices back one at a time.` (positive), joined with an all-task
+   sentence when smart tasks hold the rest, and beside devices a limit holds
+   the blend names them: `Holding back 4 devices, 1 waiting to resume one at a
+   time, 3 so the house stays under 12.0 kW.`
 4. Restoring: `Bringing 1 device back online. Power has stayed under the safe pace.`
 5. Projected over budget: `On pace to overshoot this hour’s energy budget.`
    Fires when no devices are being limited or resumed but the projected hour

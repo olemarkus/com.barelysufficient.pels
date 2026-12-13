@@ -57,7 +57,13 @@ export type CapacityTimedRun =
 
 export type TimedStartDraw =
   | { kind: 'command_in_flight' }
-  | { kind: 'projected'; outstandingRestoreKw: number };
+  | {
+    kind: 'projected';
+    /** Restore draw that may still arrive after the meter value, including a last-resort start's maximum. */
+    outstandingRestoreKw: number;
+    /** The part of it restore admission sets aside on every axis (`resolveOutstandingRestoreDraws`). */
+    setAsideRestoreKw: number;
+  };
 
 export type CapacityTimedRunInput = {
   settings: CapacitySettings;
@@ -163,7 +169,7 @@ function resolveKeep(hour: TimedRunHour): CapacityTimedRun {
 function resolveStart(hour: TimedRunHour): CapacityTimedRun {
   const { input } = hour;
   if (input.timedStartDraw.kind === 'command_in_flight') return { kind: 'none' };
-  const { outstandingRestoreKw } = input.timedStartDraw;
+  const { outstandingRestoreKw, setAsideRestoreKw } = input.timedStartDraw;
   const projectedBaseKw = input.drawKw + outstandingRestoreKw;
   // The house must still fit once the timed device is switched off again.
   if (projectedBaseKw > input.paceKw) return { kind: 'none' };
@@ -182,11 +188,14 @@ function resolveStart(hour: TimedRunHour): CapacityTimedRun {
   if (deviceKw < TIMED_RUN_MIN_DRAW_KW) return { kind: 'none' };
   const runHours = hour.spareKWh(projectedBaseKw, deviceKw) / deviceKw;
   if (Math.min(runHours * 60, hour.runWindowMin) < TIMED_RUN_MIN_START_MIN) return { kind: 'none' };
-  const allowedKw = input.drawKw + deviceKw + computeRestoreBufferKw(deviceKw);
+  // Restore admission debits the set-aside restore draw from every axis, so the
+  // raised pace carries it too, or the start would not fit its own run.
+  const allowedKw = input.drawKw + setAsideRestoreKw + deviceKw + computeRestoreBufferKw(deviceKw);
   // Judged with the restore buffer on top, so the keep that follows, on a
   // reading a few tens of watts higher, still passes: without that margin a
   // start that only just fits is cut again a minute later.
-  if (allowedKw <= input.paceKw || !hour.holdsHardCap(allowedKw + outstandingRestoreKw)) return { kind: 'none' };
+  if (allowedKw <= input.paceKw
+    || !hour.holdsHardCap(allowedKw + outstandingRestoreKw - setAsideRestoreKw)) return { kind: 'none' };
   return timedRun('start', device, deviceKw, hour.stopAt(runHours), allowedKw);
 }
 

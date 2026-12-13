@@ -113,6 +113,27 @@ describe('restore pacing at the SDK boundary', () => {
     await drainUntilCalledWith(putSpy, secondPath, pelsCapabilityWrite(true));
   });
 
+  it('restores early after a heater starts on its low stage, below half its expected draw', async () => {
+    // A heater with its own low stage: 1 kW expected, 0.2 kW once it starts.
+    const first = await buildHeater('first', 1000);
+    const second = await buildHeater('second', 1500);
+    setMockDrivers({ driverA: new MockDriver('driverA', [first, second]) });
+    const { putSpy, secondPath, setHomePower } = await startPacing(5, 500);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await first.setCapabilityValue('measure_power', 200);
+    await drainPending();
+    setHomePower(700);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await drainPending();
+    expect(putSpy).not.toHaveBeenCalledWith(secondPath, pelsCapabilityWrite(true));
+
+    // Well inside the five-minute window: the second fits beside the 0.8 kW the first may still add.
+    setHomePower(710);
+    await vi.advanceTimersByTimeAsync(90_000);
+    await drainUntilCalledWith(putSpy, secondPath, pelsCapabilityWrite(true));
+  });
+
   it('counts power arriving during the write before the binary ON confirmation', async () => {
     connectLiveFeed();
     const first = await buildHeater('first', 1500);
