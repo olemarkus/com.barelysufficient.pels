@@ -138,6 +138,12 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     const key = settingKey(report.deviceId, report.setting);
     const standing = this.commands.get(key);
     if (!standing || Object.is(report.value, standing.value) || report.reportedAtMs < standing.sentAtMs) return;
+    // The wait runs from the first report of another value: a device that keeps
+    // reporting it must not push the re-send back with every report.
+    if (standing.contradiction) {
+      this.commands.set(key, { ...standing, contradiction: { ...standing.contradiction, value: report.value } });
+      return;
+    }
     const kept = report.reportedAtMs - standing.sentAtMs >= LONGEST_REASSERT_DELAY_MS;
     this.commands.set(key, {
       ...standing,

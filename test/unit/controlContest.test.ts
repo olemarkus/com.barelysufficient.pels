@@ -52,6 +52,15 @@ describe('ControlContestRecord', () => {
     }
   });
 
+  it('times the wait from the first report of another value, however often the device repeats it', () => {
+    const { contests } = controlContestsForTest();
+    contests.commandSent(sent(0, 5));
+    contests.controlReported(reported(1_000, 22));
+    contests.controlReported(reported(11_000, 22));
+    contests.controlReported(reported(21_000, 23));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 5)).toBe(1_000 + 30_000);
+  });
+
   it('starts the wait over when the device keeps the value for the longest wait, or the plan asks for another', () => {
     const { contests } = controlContestsForTest();
     contests.commandSent(sent(0, 5));
