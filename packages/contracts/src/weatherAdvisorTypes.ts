@@ -105,12 +105,7 @@ export type WeatherDailyRecord = {
   dateKey: string;
   kwhTotal?: number;
   kwhControlled?: number;
-  /**
-   * Un-sheddable (background + uncontrolled-heater) kWh for the day, from the
-   * tracker's `uncontrolledDailyTotals`. PELS never suppresses it, so the
-   * uncontrolled-vs-temp relationship is an uncensored weather signal — recorded
-   * now for a future kWh-based censoring estimate. Absent on backfilled days.
-   */
+  /** Daily background usage from the power tracker, when available. */
   kwhUncontrolled?: number;
   tempMeanC: number;
   tempMinC: number;
@@ -228,12 +223,6 @@ export type WeatherHistoryState = {
    * beyond every source's reach are kept, never stripped. Producer-internal.
    */
   kwhPurgeVersion?: number;
-  /**
-   * Version of the controlled/uncontrolled split backfill (summed managed-device
-   * meters) last applied to historical records. Bumping it re-runs the split
-   * fill; cleared with the meter markers on a device switch. Producer-internal.
-   */
-  controlledBackfillVersion?: number;
   /**
    * Fingerprint of the whole-home metering arrangement the kWh layer was
    * collected under. Stamped by the collector; on a mismatch with the live

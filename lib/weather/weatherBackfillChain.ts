@@ -1,15 +1,7 @@
 /**
- * The one-shot historical backfill chain — temperature → meter kWh →
- * controlled/uncontrolled split — sliced out of `weatherCollector.ts` to keep
- * that entry point under the line budget.
- *
- * The three stages run at most once per install (each latches its own version /
- * done marker in the persisted state) and rewrite the record set the
- * energy-signature fit reads. They are chained: a completed temperature pass
- * drops the downstream markers and restarts the meter pass, and a complete
- * meter pass starts the controlled split. Every stage re-checks
- * `host.isCollectorRunning()` and the run generation before mutating state, so a
- * `stop()` (or a reload that switched devices) discards a late continuation.
+ * A completed temperature pass changes the record set and restarts the
+ * whole-home meter pass. Both stages check the collector generation before
+ * applying results so a restart discards late responses.
  */
 import type {
   WeatherAdvisorSettings,
@@ -17,7 +9,6 @@ import type {
 } from '../../packages/contracts/src/weatherAdvisorTypes';
 import { normalizeError } from '../utils/errorUtils';
 import {
-  CONTROLLED_BACKFILL_VERSION,
   KWH_PURGE_VERSION,
   reconcileKwhSources,
   upsertBackfillRecords,
@@ -25,7 +16,6 @@ import {
 import { readMeterScopeDailyKwh } from './weatherMeterScope';
 import { fetchBackfillDailyRecords, TEMP_BACKFILL_VERSION } from './weatherInsightsBackfill';
 import { resolveMeterDailyKwh, type MeterKwhBackfillOutcome } from './meterKwhBackfill';
-import { applyControlledOutcome, resolveControlledDailyKwh } from './controlledKwhBackfill';
 import type { WeatherCollectorDeps } from './weatherCollectorDeps';
 
 const METER_SETTINGS_RETRY_MS = 60_000;
@@ -45,7 +35,6 @@ export type WeatherBackfillDeps = Pick<
   | 'getNowMs'
   | 'getSettings'
   | 'getTimeZone'
-  | 'isManagedDevice'
   | 'logger'
   | 'readMainMeterSelection'
   | 'readMeterScopeSignature'
@@ -75,7 +64,6 @@ export class WeatherBackfillChain {
   private started = false;
   private temperatureRunning = false;
   private meterRunning = false;
-  private controlledRunning = false;
   private meterSettingsRetryTimer?: ReturnType<typeof setTimeout>;
   // A legacy install with no chosen meter stays `unavailable` until its owner
   // picks one, and the 60 s retry keeps running for as long as it does; log
@@ -105,7 +93,6 @@ export class WeatherBackfillChain {
     if (!settings.enabled) return;
     this.startTemperatureBackfill(settings);
     this.startMeterKwhBackfill();
-    this.startControlledKwhBackfill();
   }
 
   private get deps(): WeatherBackfillDeps {
@@ -119,7 +106,7 @@ export class WeatherBackfillChain {
 
   /** True while any stage of the chain is in flight; drives the UI "backfilling" state. */
   isRunning(): boolean {
-    return this.temperatureRunning || this.meterRunning || this.controlledRunning;
+    return this.temperatureRunning || this.meterRunning;
   }
 
   stop(): void {
@@ -187,13 +174,11 @@ export class WeatherBackfillChain {
       // forfeiting a year of history to one transient empty response.
       const markDone = complete && records.length > 0;
       // A completed temperature pass changes the record set (new device or a
-      // widened stitch), so the kWh layer must re-resolve: drop the meter AND
-      // controlled-split markers and let the idempotent backfills run again.
+      // widened stitch), so the kWh layer must re-resolve: drop the meter markers.
       const current = this.host.getState();
       const {
         meterKwhBackfillDone: _staleDone,
         meterKwhDeviceId: _staleDevice,
-        controlledBackfillVersion: _staleControlled,
         ...withoutMeterMarkers
       } = current;
       const base = markDone ? withoutMeterMarkers : current;
@@ -353,9 +338,6 @@ export class WeatherBackfillChain {
           ...result.comparison,
         });
       }
-      // Whole-home totals now exist; reconstruct the controlled/uncontrolled
-      // split for those historical days from the managed-device meters.
-      if (result.complete) this.startControlledKwhBackfill();
     }).catch((error: unknown) => {
       // Marker stays unset, so the next start() retries.
       this.deps.logger.warn({ event: 'weather_meter_backfill_failed', err: normalizeError(error) });
@@ -397,62 +379,5 @@ export class WeatherBackfillChain {
       this.refitFromSettledRecords();
     }
     this.deps.logger.info({ event: 'weather_meter_backfill_no_source', outcome });
-  }
-
-  /**
-   * One-shot reconstruction of the controlled/uncontrolled split for historical
-   * (meter-backfilled) days, by summing the managed devices' own cumulative
-   * meters. Gated on the whole-home totals existing (`meterKwhBackfillDone`)
-   * since uncontrolled = total − controlled, and on its own version marker.
-   * Validated median-only against the tracker's controlled totals (flow-mode
-   * makes the tracker the noisy reference). A no-devices / not-validated outcome
-   * never latches, so a later meter or config gets adopted at a subsequent start.
-   */
-  startControlledKwhBackfill(): void {
-    if (!this.started) return;
-    const settings = this.deps.getSettings();
-    if (!settings.enabled || !settings.outdoorDeviceId) return;
-    if (this.controlledRunning) return;
-    if (!this.host.isMeterScopeResolved()) return;
-    const state = this.host.getState();
-    if (state.controlledBackfillVersion === CONTROLLED_BACKFILL_VERSION) return;
-    if (state.meterKwhBackfillDone !== true) return;
-    // The temperature backfill must be SETTLED, not about to re-run: a stale
-    // version/device started asynchronously in start() will, on completion,
-    // clear the meter+controlled markers and re-chain the meter backfill. Were
-    // we to start now (on the still-stale `meterKwhBackfillDone`), this run could
-    // race that rebuild and stamp the controlled version against soon-to-be-
-    // replaced records — and the post-rebuild meter completion would then skip
-    // the controlled chain (version already set). Mirror the meter gate so the
-    // controlled split runs only once the chain ahead of it is up to date.
-    if (state.backfilledDeviceId !== settings.outdoorDeviceId
-      || state.backfillVersion !== TEMP_BACKFILL_VERSION) return;
-    this.controlledRunning = true;
-    const generationAtLaunch = this.host.currentRunGeneration();
-    void resolveControlledDailyKwh({
-      readMeterInventory: this.deps.readMeterInventory,
-      fetchFromHomeyApi: this.deps.fetchInsights,
-      isManaged: this.deps.isManagedDevice,
-      getControlledDailyKwh: (dateKey) => this.readScopeDailyKwh(dateKey).controlled,
-      meterScopeSinceDateKey: state.meterScopeSinceDateKey,
-      timeZone: this.deps.getTimeZone(),
-      nowMs: this.deps.getNowMs(),
-    }).then((result) => {
-      if (!this.host.isCollectorRunning() || generationAtLaunch !== this.host.currentRunGeneration()) return;
-      const outcome = applyControlledOutcome({
-        state: this.host.getState(),
-        result,
-        logger: this.deps.logger,
-      });
-      this.host.setState(outcome.state);
-      if (outcome.dirty) this.host.markDirty();
-    }).catch((error: unknown) => {
-      this.deps.logger.warn({ event: 'weather_controlled_backfill_failed', err: normalizeError(error) });
-    }).finally(() => {
-      this.controlledRunning = false;
-      if (this.host.isCollectorRunning() && generationAtLaunch !== this.host.currentRunGeneration()) {
-        this.startControlledKwhBackfill();
-      }
-    });
   }
 }

@@ -2,7 +2,7 @@ import { weatherApiReads } from '../helpers/inventoryRead';
 import type { Logger as PinoLogger } from 'pino';
 import { WeatherCollector, type WeatherCollectorDeps } from '../../lib/weather/weatherCollector';
 import type { MetDaySummaryWithCoverage, MetForecastFetchResult } from '../../lib/weather/metForecast';
-import { CONTROLLED_BACKFILL_VERSION, KWH_PURGE_VERSION } from '../../lib/weather/weatherHistory';
+import { KWH_PURGE_VERSION } from '../../lib/weather/weatherHistory';
 import { TEMP_BACKFILL_VERSION } from '../../lib/weather/weatherInsightsBackfill';
 import type { MainMeterSelection } from '../../packages/contracts/src/mainMeterSelection';
 import type { EnergySignatureSuggestion, WeatherHistoryState } from '../../packages/contracts/src/weatherAdvisorTypes';
@@ -57,7 +57,6 @@ const buildHarness = (
     onDailyBudgetAutoApplied: () => undefined,
     recordBudgetDecision: () => undefined,
     getPlanningPowerCeiling: vi.fn(configuredCeilingRead(capacityOnlyPowerLimits(5))),
-    isManagedDevice: vi.fn(() => false),
     getUnreliablePeriods: vi.fn(() => []),
     getSettings: vi.fn(() => ({ enabled: true, outdoorDeviceId: 'out-1' })),
     // Resolved by default so the pre-existing kWh/backfill specs run inside an
@@ -260,7 +259,6 @@ describe('WeatherCollector', () => {
       meterKwhBackfillDone: true,
       meterKwhDeviceId: 'meter-old',
       kwhPurgeVersion: 1,
-      controlledBackfillVersion: 2,
       meterScopeSignature: 'source:homey_energy|main:meter-old',
     };
 
@@ -658,7 +656,6 @@ describe('WeatherCollector', () => {
       backfillVersion: 2,
       meterKwhBackfillDone: true,
       kwhPurgeVersion: 1,
-      controlledBackfillVersion: CONTROLLED_BACKFILL_VERSION,
     };
     store.write.mockImplementationOnce(() => {
       throw new Error('settings write failed');
@@ -713,117 +710,15 @@ describe('WeatherCollector', () => {
     expect(temperatureFetches()).toBe(fetchCallsAfterFirstRun);
   });
 
-  it('runs the controlled-split backfill once the meter totals exist, filling uncontrolled', async () => {
-    vi.setSystemTime(Date.UTC(2026, 1, 1, 12, 0, 0)); // past the Jan series so all 20 days count
-    // Meter-filled history: whole-home kwhTotal present, no split, meter marker set.
-    const splitRecords = Array.from({ length: 20 }, (_, i) => ({
-      dateKey: `2026-01-${String(i + 1).padStart(2, '0')}`,
-      kwhTotal: 40,
-      tempMeanC: 0,
-      tempMinC: -2,
-      tempMaxC: 2,
-      tempSampleCount: 4,
-      quality: { partialTemp: false, missingKwh: false, unreliablePower: false, backfilled: true, kwhBackfilled: true },
-    }));
-    const controlledCounter = Array.from({ length: 21 * 4 + 1 }, (_, idx) => ({
-      t: new Date(Date.UTC(2025, 11, 31, 23, 0, 0) + idx * 6 * HOUR_MS).toISOString(),
-      v: 1000 + (idx / 4) * 25, // 25 kWh/day controlled
-    }));
-    const { collector, store, persisted } = buildHarness({
-      isManagedDevice: vi.fn((id: string) => id === 'therm-1'),
-      getDailyKwh: vi.fn(() => ({ total: 40, controlled: 25, uncontrolled: 15 })),
-      fetchInsights: vi.fn(async (path: string) => {
-        if (path === 'manager/devices/device') return { 'therm-1': { id: 'therm-1', capabilities: ['meter_power'] } };
-        if (path.includes('therm-1:meter_power')) return { step: 6 * HOUR_MS, values: controlledCounter };
-        return { step: 6 * HOUR_MS, values: [] };
-      }),
-    });
-    // Temp + meter backfills already done (markers set) → only the split runs.
-    // A v1 split marker is intentionally stale so the gross solar split migrates.
-    persisted.value = {
-      records: splitRecords,
-      backfilledDeviceId: 'out-1',
-      backfillVersion: 2,
-      meterKwhBackfillDone: true,
-      controlledBackfillVersion: 1,
-    };
-    collector.start();
-    await vi.advanceTimersByTimeAsync(0);
-    collector.stop();
-    const written = lastWritten(store);
-    expect(written.controlledBackfillVersion).toBe(CONTROLLED_BACKFILL_VERSION);
-    const day = written.records.find((record) => record.dateKey === '2026-01-10');
-    expect(day?.kwhControlled).toBeCloseTo(25, 6);
-    expect(day?.kwhUncontrolled).toBeCloseTo(15, 6);
-  });
-
-  it('defers only controlled history and reconsiders it on the next start', async () => {
-    const fetchInsights = vi.fn(async () => ({}));
-    const { collector, persisted, logger } = buildHarness({ fetchInsights });
-    persisted.value = {
-      records: [],
-      backfilledDeviceId: 'out-1',
-      backfillVersion: TEMP_BACKFILL_VERSION,
-      meterKwhBackfillDone: true,
-      meterScopeSignature: DEFAULT_METER_SCOPE_SIGNATURE,
-      meterScopeSinceDateKey: '2025-12-27',
-    };
-    collector.start();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fetchInsights).not.toHaveBeenCalled();
-    expect(collector.getHistoryStateSnapshot().meterKwhBackfillDone).toBe(true);
-    expect(collector.getHistoryStateSnapshot().controlledBackfillVersion).toBeUndefined();
-    expect(logger.info).toHaveBeenCalledWith({
-      event: 'weather_controlled_backfill_no_source', outcome: 'insufficient_scope_history',
-    });
-    collector.stop();
-
-    vi.setSystemTime(Date.UTC(2026, 0, 11, 10));
-    collector.start();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fetchInsights).toHaveBeenCalledExactlyOnceWith('manager/devices/device');
-    expect(collector.getHistoryStateSnapshot().controlledBackfillVersion).toBeUndefined();
-    collector.stop();
-  });
-
-  it('does NOT start the controlled split while a stale temperature backfill is about to re-run', async () => {
-    // meterKwhBackfillDone is stale-true but backfillVersion is old → the temp
-    // backfill will re-run and clear markers; the controlled split must wait.
-    const fetchInsights = vi.fn(async (_path: string) => ({ step: 6 * HOUR_MS, values: [] }));
-    const { collector, store, persisted } = buildHarness({
-      isManagedDevice: vi.fn(() => true),
-      fetchInsights,
-    });
-    persisted.value = {
-      records: [{
-        dateKey: '2025-12-01',
-        kwhTotal: 40,
-        tempMeanC: 0,
-        tempMinC: -2,
-        tempMaxC: 2,
-        tempSampleCount: 4,
-        quality: { partialTemp: false, missingKwh: false, unreliablePower: false, backfilled: true, kwhBackfilled: true },
-      }],
-      backfilledDeviceId: 'out-1',
-      backfillVersion: 1, // stale vs TEMP_BACKFILL_VERSION (2) → temp re-runs
-      meterKwhBackfillDone: true,
-    };
-    collector.start();
-    await vi.advanceTimersByTimeAsync(0);
-    collector.stop();
-    // The controlled split never reached its device sweep, and never stamped.
-    const deviceListFetched = fetchInsights.mock.calls.some(([path]) => path === 'manager/devices/device');
-    expect(deviceListFetched).toBe(false);
-    expect(lastWritten(store).controlledBackfillVersion).toBeUndefined();
-  });
-
   it('chains the meter kWh backfill after the temperature backfill and reconciles every record', async () => {
     const recomputeDerived = vi.fn((state: WeatherHistoryState) => state);
-    const { collector, store } = buildHarness({
+    const { collector, store, deps } = buildHarness({
       getDailyKwh: vi.fn(trackerKwhForMeterDays),
       recomputeDerived,
       fetchInsights: vi.fn(async (path: string) => {
-        if (path === 'manager/devices/device') return METER_DEVICES;
+        if (path === 'manager/devices/device') {
+          return { ...METER_DEVICES, 'therm-1': { id: 'therm-1', capabilities: ['meter_power'] } };
+        }
         if (path.includes('meter-1:meter_power.imported')) return { step: 6 * HOUR_MS, values: meterCounterValues() };
         return path.includes('lastYear')
           ? { step: 6 * HOUR_MS, values: meterTempPoints() }
@@ -847,11 +742,21 @@ describe('WeatherCollector', () => {
     expect(trackerDay?.kwhTotal).toBe(40);
     expect(trackerDay?.quality.kwhBackfilled).toBeUndefined();
     expect(recomputeDerived).toHaveBeenCalled();
+
+    const reads = vi.mocked(deps.fetchInsights);
+    expect(reads.mock.calls.filter(([path]) => path === 'manager/devices/device')).toHaveLength(1);
+    expect(reads).not.toHaveBeenCalledWith(expect.stringContaining('therm-1'));
+
+    reads.mockClear();
+    collector.start();
+    await vi.advanceTimersByTimeAsync(0);
+    collector.stop();
+    expect(reads).not.toHaveBeenCalled();
   });
 
   it('recovers meter history and refits after the tracker history is lost', async () => {
     const recomputeDerived = vi.fn((state: WeatherHistoryState) => state);
-    const { collector, store, persisted, logger } = buildHarness({
+    const { collector, store, persisted } = buildHarness({
       getDailyKwh: vi.fn(() => ({})),
       recomputeDerived,
       fetchInsights: vi.fn(async (path: string) => {
@@ -883,10 +788,6 @@ describe('WeatherCollector', () => {
     const written = lastWritten(store);
     expect(written.meterKwhBackfillDone).toBe(true);
     expect(written.meterKwhDeviceId).toBe('meter-1');
-    expect(written.controlledBackfillVersion).toBeUndefined();
-    expect(logger.info).toHaveBeenCalledWith({
-      event: 'weather_controlled_backfill_no_source', outcome: 'insufficient_scope_history',
-    });
     expect(written.records).toHaveLength(KWH_DAYS);
     expect(written.records.every((record) => record.kwhTotal === 40 && record.quality.kwhBackfilled)).toBe(true);
     expect(recomputeDerived).toHaveBeenCalledOnce();
@@ -1744,7 +1645,7 @@ describe('weather feedback upgrade', () => {
     const { collector, store, persisted } = buildHarness({ recomputeDerived, applySuggestedDailyBudget });
     persisted.value = { records: [], meterScopeSignature: DEFAULT_METER_SCOPE_SIGNATURE,
       backfilledDeviceId: 'out-1', backfillVersion: TEMP_BACKFILL_VERSION,
-      meterKwhBackfillDone: true, controlledBackfillVersion: CONTROLLED_BACKFILL_VERSION,
+      meterKwhBackfillDone: true,
       latestFit: { recentSuppressionSuspected: true },
       latestSuggestion: { budgetPressureKwh: 56 },
       budgetPressure: { kwh: 56, throughDateKey: '2026-01-09' } };

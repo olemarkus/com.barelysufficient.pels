@@ -97,7 +97,7 @@ export class WeatherCollector {
   private meterScopeResolved = false;
   private meterScopeUnavailableLogged = false;
   private readonly lastWarnAtMsByKey = new Map<string, number>();
-  /** One-shot temperature → meter kWh → controlled-split chain (`weatherBackfillChain.ts`). */
+  /** One-shot temperature → meter kWh chain (`weatherBackfillChain.ts`). */
   private readonly backfillChain: WeatherBackfillChain;
   /** Single-flights the MET refresh so the periodic timer can't overlap the rollup-path one. */
   private metRefreshInFlight = false;
@@ -230,14 +230,8 @@ export class WeatherCollector {
   }
 
   /**
-   * Whether any stage of the one-shot backfill chain — temperature → meter kWh
-   * → controlled split — is in flight; drives the UI "backfilling" state. All
-   * three stages rewrite the record set the energy-signature fit reads, and the
-   * fit is now computed only once the kWh layer settles (mid-to-late in the
-   * chain), so the UI must read as backfilling until the whole chain quiesces,
-   * not just during the temperature pass. (When a prior fit already exists — a
-   * redeploy re-running the chain — the readout still shows that fit as `ready`;
-   * this only flips the no-fit-yet state from `learning` to `backfilling`.)
+   * The UI shows backfilling until both temperature and whole-home meter
+   * history settle, unless an existing fit is already available.
    */
   isBackfillRunning(): boolean {
     return this.backfillChain.isRunning();
@@ -396,7 +390,6 @@ export class WeatherCollector {
       // A temperature backfill may have settled while kWh admission was held;
       // resume both downstream stages now instead of waiting for a restart.
       this.backfillChain.startMeterKwhBackfill();
-      this.backfillChain.startControlledKwhBackfill();
       this.deps.logger.info({
         event: 'weather_meter_scope_reconcile_recovered',
         invalidated: outcome.invalidated,
@@ -466,7 +459,6 @@ export class WeatherCollector {
     if (!meterScope.resolved) this.scheduleMeterScopeRetry();
     if (meterScope.resolved) {
       this.backfillChain.startMeterKwhBackfill();
-      this.backfillChain.startControlledKwhBackfill();
     }
     this.deps.logger.info({
       event: 'weather_history_state_recovered',
@@ -544,7 +536,7 @@ export class WeatherCollector {
       // new run's start()-time refresh was blocked by the in-flight flag. Kick
       // the new run's refresh now rather than waiting for its next sample/rollup
       // tick. Gated on supersession so a persistently-failing fetch cannot
-      // hot-loop (mirrors the meter/controlled backfill re-kick pattern).
+      // hot-loop (mirrors the meter backfill re-kick pattern).
       if (this.running && generation !== this.runGeneration) {
         void this.refreshMetForecast();
       }

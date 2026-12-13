@@ -34,7 +34,6 @@ const buildCollector = (
   readMeterInventory: inventoryRead([]),
   fetchInsights: async () => ({ step: 6 * 60 * 60 * 1000, values: [] }),
   getDailyKwh: () => ({ total: 18, budgetCounted: 18 }),
-  isManagedDevice: () => false,
   getUnreliablePeriods: () => [],
   getDaySuppression: () => ({}),
   getAppliedDailyBudgetKwh: () => 50,
@@ -123,7 +122,6 @@ describe('weather history persistence through the userdata store', () => {
       meterKwhBackfillDone: true,
       meterKwhDeviceId: 'meter-old',
       kwhPurgeVersion: 1,
-      controlledBackfillVersion: 2,
       meterScopeSignature: 'source:homey_energy|main:meter-old',
     });
     // The boot read fails once (I/O); the collector's grace re-read recovers it.
@@ -142,7 +140,6 @@ describe('weather history persistence through the userdata store', () => {
     expect(persisted.meterKwhBackfillDone).toBeUndefined();
     expect(persisted.meterKwhDeviceId).toBeUndefined();
     expect(persisted.kwhPurgeVersion).toBeUndefined();
-    expect(persisted.controlledBackfillVersion).toBeUndefined();
     expect(persisted.meterScopeSignature).toBe('source:flow');
     expect(persisted.meterScopeSinceDateKey).toBe('2026-01-10');
     expect(persisted.records[0].kwhTotal).toBeUndefined();
