@@ -24,6 +24,9 @@ import { readDeviceTargetPowerConfigsRecord } from '../utils/targetPowerConfig';
  */
 export type DeviceSettingMapWrite = 'written' | 'unavailable';
 
+/** A flag write also answers `unchanged` when the entry already held the value: nothing is saved. */
+export type DeviceFlagSettingWrite = DeviceSettingMapWrite | 'unchanged';
+
 /** The per-device on/off maps a Flow card sets one device's entry in. */
 export type DeviceFlagSettingKey = typeof CONTROLLABLE_DEVICES | typeof BUDGET_EXEMPT_DEVICES;
 
@@ -54,16 +57,20 @@ const readDeviceSettingMap = <T>(
 /**
  * Set one device's entry in `controllable_devices` or `budget_exempt_devices`.
  * The stored map is read all-or-nothing, as the runtime loads it: an entry that
- * is not a boolean makes the whole map unreadable, not one to sanitize.
+ * is not a boolean makes the whole map unreadable, not one to sanitize. An entry
+ * that already holds the value is not saved again: a Flow that runs the card on
+ * a timer would otherwise save the whole map, and rerun its settings handler,
+ * every time.
  */
 export const writeDeviceFlagSetting = (
   settings: SettingsPort,
   key: DeviceFlagSettingKey,
   deviceId: string,
   enabled: boolean,
-): DeviceSettingMapWrite => {
+): DeviceFlagSettingWrite => {
   const read = readDeviceSettingMap(settings, key, (raw) => (isBooleanMap(raw) ? raw : undefined));
   if (read.status === 'unavailable') return 'unavailable';
+  if (read.entries[deviceId] === enabled) return 'unchanged';
   settings.set(key, { ...read.entries, [deviceId]: enabled });
   return 'written';
 };
