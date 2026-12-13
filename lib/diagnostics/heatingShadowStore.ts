@@ -14,9 +14,9 @@
  * control.
  */
 import { getLogger } from '../logging/logger';
-import { createJsonRowTable } from '../store/jsonRowTable';
+import { createJsonRowAccess } from '../store/jsonRowTable';
 import type { UserdataDatabase } from '../store/userdataDatabase';
-import { heatingShadowRows, restoreHeatingShadowRows } from './heatingShadowPersistence';
+import { restoreHeatingShadowRows, writeHeatingShadowChanges } from './heatingShadowPersistence';
 import type { HeatingShadowState } from './heatingShadowTypes';
 
 const logger = getLogger('diagnostics/heating-shadow');
@@ -32,18 +32,32 @@ export type HeatingShadowStore = {
 };
 
 export const createHeatingShadowStore = (db: UserdataDatabase): HeatingShadowStore => {
-  const rows = createJsonRowTable(db, 'heating_shadow_rows', ['key', 'value_json'], (value) => value);
+  const rows = createJsonRowAccess(db, 'heating_shadow_rows', ['key', 'value_json'], (value) => value);
+  let base: { state: HeatingShadowState | null; rollbacks: number } | undefined;
+
+  const read = (): HeatingShadowState | null => {
+    const stored = rows.read();
+    if (stored.size === 0) return null;
+    const state = restoreHeatingShadowRows(stored);
+    if (state) return state;
+    logger.error({ event: 'heating_shadow_rows_quarantined', rows: stored.size });
+    for (const key of stored.keys()) rows.remove(key);
+    return null;
+  };
+
   return {
-    load: () => db.transaction(() => {
-      const stored = rows.read();
-      if (stored.size === 0) return null;
-      const state = restoreHeatingShadowRows(stored);
-      if (state) return state;
-      logger.error({ event: 'heating_shadow_rows_quarantined', rows: stored.size });
-      rows.write(new Map());
-      return null;
-    }),
-    save: (state) => db.transaction(() => rows.write(heatingShadowRows(state))),
+    load: () => {
+      const state = db.transaction(read);
+      base = { state, rollbacks: db.rollbacks() };
+      return state;
+    },
+    save: (state) => {
+      db.transaction(() => {
+        const previous = base?.rollbacks === db.rollbacks() ? base.state : read();
+        writeHeatingShadowChanges(rows, previous, state);
+      });
+      base = { state, rollbacks: db.rollbacks() };
+    },
   };
 };
 

@@ -1,4 +1,5 @@
-import type { HeatingShadowState } from './heatingShadowTypes';
+import type { HeatingShadowDay, HeatingShadowDeviceDay, HeatingShadowState } from './heatingShadowTypes';
+import { sameJson, type JsonRowAccess } from '../store/jsonRowTable';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import {
   isHeatingShadowState, isHeatingShadowInterval, isHeatingShadowReading,
@@ -10,32 +11,79 @@ const rowKey = (...parts: (string | number)[]): string => (
   parts.map((part) => encodeURIComponent(String(part))).join('/')
 );
 
-/** Persist immutable observations separately; each checkpoint changes only small open-window rows. */
-export function heatingShadowRows(state: HeatingShadowState): Map<string, unknown> {
+type RowWriter = Pick<JsonRowAccess<unknown>, 'upsert' | 'remove'>;
+
+function headerRow(state: HeatingShadowState) {
   const header: HeatingShadowState = { ...state, days: state.days.map((day) => ({ ...day, outdoor: [],
     devices: Object.fromEntries(Object.entries(day.devices).map(([id, device]) => {
       const { window: _window, ...closed } = device;
       return [id, { ...closed, intervals: [], changes: [] }];
     })),
   })) };
-  const rows = new Map<string, unknown>([[HEADER_KEY, { layoutVersion: 1, header }]]);
-  for (const day of state.days) {
-    const outdoorPrefix = rowKey(day.dateKey, 'outdoor');
-    for (const point of day.outdoor) {
-      rows.set(`${outdoorPrefix}/${encodeURIComponent(String(point.atMs))}`, point);
+  return { layoutVersion: 1, header };
+}
+
+/** Both histories are chronological. Only materialize a key when its row needs a write. */
+function writeSeries<T>(
+  rows: RowWriter, prefix: string, before: readonly T[] = [], after: readonly T[] = [], timestamp: (point: T) => number,
+): void {
+  if (before === after) return;
+  const key = (time: number) => `${prefix}/${encodeURIComponent(String(time))}`;
+  let previous = 0;
+  let lastTime = -Infinity;
+  for (const point of after) {
+    const time = timestamp(point);
+    if (time <= lastTime) throw new Error('Heating observations must have strictly increasing timestamps');
+    lastTime = time;
+    while (previous < before.length && timestamp(before[previous]!) < time) {
+      rows.remove(key(timestamp(before[previous]!)));
+      previous += 1;
     }
-    for (const [id, device] of Object.entries(day.devices)) {
-      const prefix = rowKey(day.dateKey, 'device', id);
-      for (const interval of device.intervals) {
-        rows.set(`${prefix}/interval/${encodeURIComponent(String(interval.startMs))}`, interval);
-      }
-      for (const change of device.changes) {
-        rows.set(`${prefix}/change/${encodeURIComponent(String(change.atMs))}`, change);
-      }
-      if (device.window) rows.set(`${prefix}/window`, device.window);
+    const old = before[previous];
+    if (old && timestamp(old) === time) {
+      previous += 1;
+      if (sameJson(old, point)) continue;
     }
+    rows.upsert(key(time), point);
   }
-  return rows;
+  for (; previous < before.length; previous += 1) rows.remove(key(timestamp(before[previous]!)));
+}
+
+function writeDevice(
+  rows: RowWriter, prefix: string, before?: HeatingShadowDeviceDay, after?: HeatingShadowDeviceDay,
+): void {
+  if (before === after) return;
+  writeSeries(rows, `${prefix}/interval`, before?.intervals, after?.intervals, (row) => row.startMs);
+  writeSeries(rows, `${prefix}/change`, before?.changes, after?.changes, (row) => row.atMs);
+  if (sameJson(before?.window, after?.window)) return;
+  if (after?.window) rows.upsert(`${prefix}/window`, after.window);
+  else rows.remove(`${prefix}/window`);
+}
+
+function writeDay(rows: RowWriter, date: string, before?: HeatingShadowDay, after?: HeatingShadowDay): void {
+  if (before === after) return;
+  writeSeries(rows, rowKey(date, 'outdoor'), before?.outdoor, after?.outdoor, (row) => row.atMs);
+  const previous = new Map(Object.entries(before?.devices ?? {}));
+  for (const [id, device] of Object.entries(after?.devices ?? {})) {
+    writeDevice(rows, rowKey(date, 'device', id), previous.get(id), device);
+    previous.delete(id);
+  }
+  for (const [id, device] of previous) writeDevice(rows, rowKey(date, 'device', id), device);
+}
+
+/** The collector replaces changed arrays and points. Its last checkpoint is the diff base. */
+export function writeHeatingShadowChanges(
+  rows: RowWriter, before: HeatingShadowState | null, after: HeatingShadowState,
+): void {
+  if (before === after) return;
+  const header = headerRow(after);
+  if (!before || !sameJson(headerRow(before), header)) rows.upsert(HEADER_KEY, header);
+  const previous = new Map(before?.days.map((day) => [day.dateKey, day]));
+  for (const day of after.days) {
+    writeDay(rows, day.dateKey, previous.get(day.dateKey), day);
+    previous.delete(day.dateKey);
+  }
+  for (const [date, day] of previous) writeDay(rows, date, day);
 }
 
 /** Group the persisted points once rather than scanning the table for each device. */
@@ -85,10 +133,10 @@ export function restoreHeatingShadowRows(rows: ReadonlyMap<string, unknown>): He
     })),
   })) };
   if (!isHeatingShadowState(restored)) return undefined;
-  const canonical = heatingShadowRows(restored);
-  if (rows.size !== canonical.size) return undefined;
-  for (const key of rows.keys()) {
-    if (!canonical.has(key)) return undefined;
-  }
-  return restored;
+  let matched = 0;
+  writeHeatingShadowChanges({
+    upsert: (key) => { if (rows.has(key)) matched += 1; },
+    remove: () => {},
+  }, null, restored);
+  return matched === rows.size ? restored : undefined;
 }

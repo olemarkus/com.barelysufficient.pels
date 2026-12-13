@@ -1,8 +1,15 @@
 import { expect, it } from 'vitest';
-import { heatingShadowRows, restoreHeatingShadowRows } from '../../lib/diagnostics/heatingShadowPersistence';
+import { restoreHeatingShadowRows, writeHeatingShadowChanges } from '../../lib/diagnostics/heatingShadowPersistence';
 import type {
   HeatingShadowDay, HeatingShadowDeviceDay, HeatingShadowInterval, HeatingShadowReading, HeatingShadowState,
 } from '../../lib/diagnostics/heatingShadowTypes';
+
+function heatingShadowRows(snapshot: HeatingShadowState): Map<string, unknown> {
+  const rows = new Map<string, unknown>();
+  writeHeatingShadowChanges({ upsert: (key, value) => rows.set(key, value), remove: (key) => rows.delete(key) },
+    null, snapshot);
+  return rows;
+}
 
 const DAY = 86_400_000;
 const WINDOW = 15 * 60_000;
@@ -84,4 +91,40 @@ it('rejects keys that do not match observation timestamps or canonical encoding'
   expect(restoreHeatingShadowRows(mismatched)).toBeUndefined();
   const lowercase = new Map([...rows].map(([key, value]) => [key.replace('a%2Fb', 'a%2fb'), value]));
   expect(restoreHeatingShadowRows(lowercase)).toBeUndefined();
+});
+
+it('diffs retained points by timestamp across trimming, replacement, insertion and expiry', () => {
+  const rows = heatingShadowRows(state);
+  const updated = {
+    ...state,
+    days: [{ ...prior, outdoor: [], devices: { [room]: {
+      ...closed, intervals: [interval(first + WINDOW), interval(first + 2 * WINDOW)],
+      changes: [{ ...reading(first), powerKw: 0.8 }, reading(first + WINDOW)],
+    } } }],
+  };
+  const writes: string[] = [];
+  writeHeatingShadowChanges({
+    upsert: (key, value) => { writes.push(key); rows.set(key, value); },
+    remove: (key) => rows.delete(key),
+  }, state, updated);
+  expect(writes).toEqual([
+    'header',
+    `2026-11-02/device/a%2Fb%20c%25/interval/${first + 2 * WINDOW}`,
+    `2026-11-02/device/a%2Fb%20c%25/change/${first}`,
+    `2026-11-02/device/a%2Fb%20c%25/change/${first + WINDOW}`,
+  ]);
+  expect(rows).toEqual(heatingShadowRows(updated));
+  expect(restoreHeatingShadowRows(rows)).toEqual(updated);
+});
+
+it('rejects duplicate timestamps before they can overwrite a persisted observation', () => {
+  expect(() => heatingShadowRows({ ...state, days: [{ ...prior, outdoor: [outdoor, outdoor] }] }))
+    .toThrow('strictly increasing timestamps');
+});
+
+it('uses the interval start for canonical keys even with extra fields in stored JSON', () => {
+  const rows = heatingShadowRows(state);
+  const key = `2026-11-02/device/a%2Fb%20c%25/interval/${first + WINDOW}`;
+  rows.set(key, { ...closed.intervals[1], atMs: first });
+  expect(restoreHeatingShadowRows(rows)?.days[0]?.devices[room]?.intervals).toHaveLength(2);
 });
