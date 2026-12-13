@@ -426,6 +426,8 @@ export const WEATHER_FOOTER_FORECAST_RECENT = 'Forecast: recent days';
 export const composeDeviceFooter = (params: {
   outdoorDeviceName: string | null;
   outdoorDeviceConfigured: boolean;
+  /** Homey no longer has the configured device. */
+  outdoorDeviceRemoved: boolean;
   /** Whether tomorrow's forecast is MET-backed — gates the CC-BY MET credit so it
    *  is shown only when MET data is actually displayed (never above a recent-days fallback). */
   forecastFromMet: boolean;
@@ -437,8 +439,10 @@ export const composeDeviceFooter = (params: {
 const composeFooterOutdoor = (params: {
   outdoorDeviceName: string | null;
   outdoorDeviceConfigured: boolean;
+  outdoorDeviceRemoved: boolean;
 }): string => {
   if (params.outdoorDeviceName !== null) return `Temperature: ${params.outdoorDeviceName}`;
+  if (params.outdoorDeviceRemoved) return 'Temperature: removed from Homey';
   // A configured device whose name couldn't be read is "not responding", never
   // "not set" — the user must be able to tell a lost setting from a quiet device.
   return params.outdoorDeviceConfigured ? 'Temperature: not responding' : 'Temperature: not set';
@@ -472,6 +476,9 @@ export const WEATHER_LEARNING_TITLE = 'Learning your home';
  */
 // Names the actual control to fix (mirrors WEATHER_OUTDOOR_PICKER_LABEL — that
 // const is declared later in this file, so the label is inlined here).
+/** The configured outdoor device is gone from Homey: no retry brings it back. */
+export const WEATHER_OUTDOOR_REMOVED = 'This device was removed from Homey. '
+  + 'Choose another outdoor temperature device so PELS can keep learning.';
 export const WEATHER_LEARNING_STUCK = 'PELS can’t read your outdoor device right now — if this '
   + 'keeps up, learning will stall. Check the Outdoor temperature device in Settings.';
 /** One-time celebration when the first estimate becomes available. */
@@ -550,6 +557,7 @@ export type WeatherReadingLine = { text: string; tone: 'ok' | 'warn' };
 export const composeOutdoorReadingLine = (reading: WeatherDeviceReading): WeatherReadingLine | null => {
   if (reading.status === 'no_device') return null;
   if (reading.status === 'reading') return { text: `Reading ${formatTempC(reading.tempC)} now`, tone: 'ok' };
+  if (reading.status === 'removed') return { text: WEATHER_OUTDOOR_REMOVED, tone: 'warn' };
   // The remedy points at the actual failure mode (a non-temperature device, or
   // one reporting on a sub-capability) — and the warn line is self-contained
   // because the static hint is hidden once a device is selected.

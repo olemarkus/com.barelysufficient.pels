@@ -236,12 +236,20 @@ chosen device confirms itself instead of making the owner wait ~21 days. The
 producer resolves `outdoorReading` on the payload from an INSTANT on-demand read
 of the device's bare `measure_temperature` (done in the assembler — the
 collector's cached sample is cleared on the restart a selection change triggers,
-so it can't be trusted right after a pick). Three states:
+so it can't be trusted right after a pick). Four states:
 
 - **reading** — accent line: `Reading 4 °C now`.
 - **unreadable** — `.field__hint--alert` warning line, self-contained (the static
   hint is hidden once a device is selected): `PELS can’t read a temperature
   from this device — pick one that reports temperature on its main reading.`
+- **removed** — Homey answers the read with "not found" (HTTP 404): the device
+  was deleted or re-paired under a new id, so no retry brings it back. Warning
+  line: `This device was removed from Homey. Choose another outdoor temperature
+  device so PELS can keep learning.` The footer reads `Temperature: removed from
+  Homey`, the learning card shows the same line in place of the stuck note, and
+  the Recommendations page offers `Outdoor temperature device removed`, which
+  opens the Weather page. The collector logs `weather_device_removed` instead of
+  `weather_device_read_failed`.
 - **no_device** — no line; the static picker hint shows instead.
 
 The reading is checked against the current selection, so a just-changed device

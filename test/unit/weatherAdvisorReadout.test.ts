@@ -359,7 +359,7 @@ describe('buildWeatherAdvisorReadout', () => {
   it('resolves the outdoor reading from the on-demand read (forecast has no device reading now)', () => {
     const reading = payloadFor(withState(
       { records: recentDays(30), latestFit: fit() },
-      { settings: SETTINGS_OUTDOOR_ONLY, currentOutdoorTempC: 3.4 },
+      { settings: SETTINGS_OUTDOOR_ONLY, outdoorDevice: { kind: 'found', temperatureC: 3.4 } },
     ));
     expect(reading?.outdoorReading).toEqual({ status: 'reading', tempC: 3.4 });
     // The forecast comes from MET, not a device — there is no forecastReading field.
@@ -371,6 +371,22 @@ describe('buildWeatherAdvisorReadout', () => {
       { settings: SETTINGS_OUTDOOR_ONLY },
     ));
     expect(unreadable?.outdoorReading).toEqual({ status: 'unreadable' });
+  });
+
+  it('says the outdoor device was removed when Homey no longer has it', () => {
+    const removed = payloadFor(withState(
+      { records: recentDays(30), latestFit: fit() },
+      { settings: SETTINGS_OUTDOOR_ONLY, outdoorDevice: { kind: 'removed' } },
+    ));
+    expect(removed?.outdoorReading).toEqual({ status: 'removed' });
+    expect(removed?.settings.outdoorDeviceName).toBeNull();
+
+    // Any other failed read may recover, so it stays unreadable.
+    const failed = payloadFor(withState(
+      { records: recentDays(30), latestFit: fit() },
+      { settings: SETTINGS_OUTDOOR_ONLY, outdoorDevice: { kind: 'failed' } },
+    ));
+    expect(failed?.outdoorReading).toEqual({ status: 'unreadable' });
   });
 
   it('resolves forecastStatus even in the needs_device state (no outdoor device)', () => {
