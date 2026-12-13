@@ -32,3 +32,17 @@ export const STEPPED_LOAD_COMMAND_RETRY_DELAYS_MS = [
   5 * 60 * 1000,
   15 * 60 * 1000,
 ] as const;
+
+/**
+ * Backoff for re-sending a value the device took and then reported away from,
+ * indexed by how many re-sends in a row it has already undone. A write that
+ * lands resets the unconfirmed-write ladders above, so they never slow a
+ * device, Flow, app or schedule that keeps moving the setting back
+ * (`ControlContestRecord.reassertHoldUntilMs`).
+ */
+export const CONTESTED_REASSERT_DELAYS_MS = [
+  30 * 1000,
+  2 * 60 * 1000,
+  5 * 60 * 1000,
+  15 * 60 * 1000,
+] as const;

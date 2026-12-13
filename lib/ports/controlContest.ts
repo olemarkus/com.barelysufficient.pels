@@ -47,6 +47,12 @@ export type ControlContestRecording = {
    */
   commandSent(sent: ControlCommandSent): boolean;
   controlReported(report: ControlReported): void;
+  /**
+   * Until when a send of `value` should wait, because the device reported away
+   * from that same value after PELS last sent it; `undefined` when nothing holds
+   * it back. The wait grows with each re-send the device undoes in a row.
+   */
+  reassertHoldUntilMs(deviceId: string, setting: ContestedSetting, value: ControlValue): number | undefined;
   commandReleased(deviceId: string, setting: ContestedSetting): void;
   /** `planned`: what `homeId`'s plan just built asks of each device it holds, by device id. */
   retainPlanned(homeId: HomeId, planned: ReadonlyMap<string, PlannedControls>): void;

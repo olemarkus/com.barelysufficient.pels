@@ -1487,6 +1487,90 @@ describe('PlanExecutor pending target commands', () => {
     }));
   });
 
+  it('backs off a limit the thermostat takes and reverts within seconds, instead of re-sending it every rebuild', async () => {
+    // The thermostat confirms each limit write, then returns to its own setpoint
+    // seconds later. The unconfirmed-write ladder starts over on every
+    // confirmation, so only the contest back-off keeps PELS from fighting it.
+    const state = createPlanEngineState();
+    const target = { id: 'target_temperature', value: 21, unit: '°C' };
+    const { executor, deviceManager } = buildExecutor(state, [{
+      id: 'dev-1', name: 'Heater', canSetControl: true, available: true,
+      binaryCapabilityId: 'onoff', binaryControl: { on: true }, targets: [target],
+    }]);
+    const shed = buildTargetPlan(21, 15);
+    shed.devices = [pd({
+      id: 'dev-1', name: 'Heater', controllable: true, available: true, deviceType: 'temperature',
+      currentTarget: 21, plannedTarget: 15, currentTemperature: 20, currentState: 'on',
+      plannedState: 'shed', shedAction: 'set_temperature', shedTemperature: 15, reason: CAPACITY_REASON,
+    })];
+    // The thermostat takes each write at once, so PELS confirms it.
+    deviceManager.setCapability.mockImplementation(async (_deviceId: string, capabilityId: string, value: unknown) => {
+      if (capabilityId === 'target_temperature') target.value = value as number;
+    });
+    const contests = getTestControlContests(state);
+    const limitWrites = () => deviceManager.setCapability.mock.calls.filter(([, , value]) => value === 15).length;
+    let seenWrites = 0;
+
+    // A rebuild every 30 s for half an hour.
+    for (let tick = 0; tick < 60; tick += 1) {
+      await executor.applyPlanActions(buildExecutionPlan(shed));
+      if (limitWrites() > seenWrites) {
+        seenWrites = limitWrites();
+        vi.advanceTimersByTime(5_000);
+        target.value = 21;
+        contests.controlReported({ deviceId: 'dev-1', setting: 'temperature', value: 21, reportedAtMs: Date.now() });
+        vi.advanceTimersByTime(25_000);
+      } else {
+        vi.advanceTimersByTime(30_000);
+      }
+    }
+
+    // Sent at 0 s, then 30 s, 2, 5 and 15 minutes after each undo: five writes, not sixty.
+    expect(limitWrites()).toBe(5);
+  });
+
+  it('backs off turning off a device that is switched back on within seconds', async () => {
+    const state = createPlanEngineState();
+    const binaryControl = { on: true };
+    const { executor, deviceManager } = buildExecutor(state, [{
+      id: 'dev-1', name: 'Heater', binaryCapabilityId: 'onoff', canSetControl: true, available: true, binaryControl,
+    }]);
+    deviceManager.setCapability.mockImplementation(async (_deviceId: string, capabilityId: string, value: unknown) => {
+      if (capabilityId === 'onoff') binaryControl.on = value as boolean;
+    });
+    const plan = () => buildExecutionPlan({
+      meta: buildPlanMeta({ totalKw: 6, softLimitKw: 5, headroomKw: -1 }),
+      devices: [pd({
+        currentDrawKw: 1, id: 'dev-1', name: 'Heater', binaryCapabilityId: 'onoff', binaryControl: { on: true },
+        currentState: 'on' as const, plannedState: 'shed', controllable: true, shedAction: 'turn_off',
+        plannedShedTargetKind: 'binary_off', reason: CAPACITY_REASON,
+      })],
+      chargingPhaseDecisions: [],
+      inverterDecisions: [],
+      storageReleases: [],
+    });
+    const contests = getTestControlContests(state);
+    const offWrites = () => deviceManager.setCapability.mock.calls.filter(([, cap, value]) => (
+      cap === 'onoff' && value === false
+    )).length;
+    let seenWrites = 0;
+
+    for (let tick = 0; tick < 60; tick += 1) {
+      await executor.applyPlanActions(plan());
+      if (offWrites() > seenWrites) {
+        seenWrites = offWrites();
+        vi.advanceTimersByTime(5_000);
+        binaryControl.on = true;
+        contests.controlReported({ deviceId: 'dev-1', setting: 'on_off', value: true, reportedAtMs: Date.now() });
+        vi.advanceTimersByTime(25_000);
+      } else {
+        vi.advanceTimersByTime(30_000);
+      }
+    }
+
+    expect(offWrites()).toBe(5);
+  });
+
   it('does not resend the same target command until the retry deadline', async () => {
     const state = createPlanEngineState();
     const { executor, deviceManager, state: nextState } = buildExecutor(state, [

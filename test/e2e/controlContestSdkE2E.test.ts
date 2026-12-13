@@ -1,6 +1,6 @@
 // SDK-boundary e2e for the drift breaker (`lib/executor/controlContest.ts`): a
 // device that keeps moving away from what PELS set and confirmed is reported
-// as contested. The retries of a value the device never took are not; that
+// as contested, and PELS waits longer before each re-send it undoes. The retries of a value the device never took are not; that
 // half drives the retry ladder in `test/integration/planExecutor.test.ts`,
 // because a house whose plan does not change applies no plan to retry from.
 //
@@ -23,6 +23,7 @@ import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrive
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { drainUntilCalledWith } from '../utils/asyncDrain';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
+import { CONTESTED_REASSERT_DELAYS_MS } from '../../lib/executor/commandRetrySchedule';
 
 const DEVICE_ID = 'heatpump-a';
 const SETPOINT_PATH = `manager/devices/device/${DEVICE_ID}/capability/target_temperature`;
@@ -94,7 +95,7 @@ describe('Drift breaker (SDK-boundary e2e)', () => {
     vi.useRealTimers();
   });
 
-  it('reports a thermostat that reports another setpoint after PELS sets its limit, four times in an hour', async () => {
+  it('backs off and reports a thermostat that reports another setpoint after PELS sets its limit, four times in an hour', async () => {
     const device = await buildThermostat();
     setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
     limitTheHouse();
@@ -113,7 +114,11 @@ describe('Drift breaker (SDK-boundary e2e)', () => {
       // The thermostat reports another setpoint: Homey does not say whether the
       // device, a Flow, an app or a schedule set it.
       device.setActualCapabilityValue('target_temperature', 23);
-      await vi.advanceTimersByTimeAsync(MINUTE_MS);
+      // PELS waits before setting it again, longer for each limit undone in a row.
+      const waitMs = CONTESTED_REASSERT_DELAYS_MS[round - 1] ?? 0;
+      await vi.advanceTimersByTimeAsync(waitMs - 5_000);
+      expect(setpointWrites(putSpy)).toBe(before);
+      await vi.advanceTimersByTimeAsync(MINUTE_MS + 5_000);
       expect(setpointWrites(putSpy)).toBe(before + 1);
     }
 

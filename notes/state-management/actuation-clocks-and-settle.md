@@ -108,6 +108,15 @@ thermostat that returned to its own setpoint after every write hold every limite
 the home on `Waiting after limiting a device` for as long as it kept doing so. Only the write
 that first moves the device to its limit is a limiting action.
 
+Nor is such a write sent at rebuild cadence. The unconfirmed-write ladders
+(`commandRetrySchedule.ts`) start over whenever the device confirms a write, so a device, Flow,
+app or schedule that takes each write and moves the setting back seconds later would draw one
+every rebuild. Before re-sending a value the device reported away from, the target, binary and
+step paths ask `ControlContestRecord.reassertHoldUntilMs` and wait 30 s, 2, 5 and then 15 minutes
+after each undo in a row (`CONTESTED_REASSERT_DELAYS_MS`). The wait starts over when the plan asks
+for another value, or when the device keeps the value for the longest wait. The plan's decision
+stands throughout; only the re-send waits.
+
 ### A third outcome: the write nobody answered
 
 "Failed" and "succeeded" are not the whole set. A write PELS abandons — the transport's own

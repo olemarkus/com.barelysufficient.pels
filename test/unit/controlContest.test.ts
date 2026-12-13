@@ -36,6 +36,39 @@ describe('ControlContestRecord', () => {
     expect(contests.commandSent(sent(5 * MINUTE_MS, 7))).toBe(false);
   });
 
+  it('waits longer before each re-send the device undoes in a row', () => {
+    const { contests } = controlContestsForTest();
+    contests.commandSent(sent(0, 5));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 5)).toBeUndefined();
+    let atMs = 0;
+    for (const waitMs of [30_000, 2 * MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, 15 * MINUTE_MS]) {
+      contests.controlReported(reported(atMs + 1_000, 22));
+      expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 5)).toBe(atMs + 1_000 + waitMs);
+      // Another value is a new decision, never held.
+      expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 7)).toBeUndefined();
+      atMs += 1_000 + waitMs;
+      contests.commandSent(sent(atMs, 5));
+      expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 5)).toBeUndefined();
+    }
+  });
+
+  it('starts the wait over when the device keeps the value for the longest wait, or the plan asks for another', () => {
+    const { contests } = controlContestsForTest();
+    contests.commandSent(sent(0, 5));
+    contests.controlReported(reported(1_000, 22));
+    contests.commandSent(sent(MINUTE_MS, 5));
+    contests.controlReported(reported(MINUTE_MS + 1_000, 22));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 5)).toBe(MINUTE_MS + 1_000 + 2 * MINUTE_MS);
+
+    contests.commandSent(sent(4 * MINUTE_MS, 5));
+    contests.controlReported(reported(19 * MINUTE_MS, 22));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 5)).toBe(19 * MINUTE_MS + 30_000);
+
+    contests.commandSent(sent(20 * MINUTE_MS, 7));
+    contests.controlReported(reported(20 * MINUTE_MS + 1_000, 22));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 7)).toBe(20 * MINUTE_MS + 1_000 + 30_000);
+  });
+
   it('counts a setting the device keeps reporting away from four times in an hour, and reports it once', () => {
     const { contests, journalled } = contestRounds(5);
     expect(contests.contestedControl(DEVICE, 50 * MINUTE_MS)).toEqual({

@@ -10,7 +10,7 @@ const fixture = () => {
   const main = new PendingBinaryCommandStore({}, fixedConfirmationWindows);
   const area = new PendingBinaryCommandStore({}, fixedConfirmationWindows);
   let owningHome = { homeId: 'main', pendingCommands: main };
-  const contests: ControlContestRecording = { commandSent: vi.fn(), controlReported: vi.fn(),
+  const contests: ControlContestRecording = { commandSent: vi.fn(), controlReported: vi.fn(), reassertHoldUntilMs: vi.fn(),
     commandReleased: vi.fn(), retainPlanned: vi.fn() };
   const recorder = new ChargingPhasePauseRecorder(contests, () => owningHome);
   return { main, area, contests, recorder, move: () => { owningHome = { homeId: 'area', pendingCommands: area }; } };

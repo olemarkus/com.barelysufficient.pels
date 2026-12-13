@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isReassertHeld } from './contestedReassertHold';
 import type { DeviceLimitChange } from '../ports/deviceLimitEvents';
 import type { ExecutableTargetCommand, ExecutableTargetUpdate } from './executablePlan';
 import {
@@ -196,6 +197,9 @@ const handleTargetCommandPreflight = (
       event: 'executor_target_log_debug',
       msg: `Capacity: skip temperature for ${name}, already ${desired}°C in current snapshot`,
     });
+    return { type: 'skip', result: { applied: false, reason: 'skipped' } };
+  }
+  if (isReassertHeld(ctx, { id: deviceId, name }, 'temperature', desired)) {
     return { type: 'skip', result: { applied: false, reason: 'skipped' } };
   }
   // The lifecycle lane's own claim on this command suppresses an ordinary

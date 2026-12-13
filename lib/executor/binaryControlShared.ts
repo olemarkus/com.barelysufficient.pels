@@ -7,6 +7,7 @@ import type { BinaryControlDecision, BinaryControlDecisionSnapshot } from './bin
 import { getDebugEmitter } from '../logging/logger';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { isHeldByLifecycleLane, type ExecutorCommandContext } from './executorCommandContext';
+import { isReassertHeld } from './contestedReassertHold';
 
 /**
  * Command decisions go to the `plan` debug topic: a skip is the executor half of
@@ -55,7 +56,8 @@ export const runBinaryControl = async (
   forceAgainstReleasedOpposing = false,
 ): Promise<BinaryControlOutcome> => {
   const { deviceId, desired } = command;
-  if (isHeldByLifecycleLane(ctx, deviceId)) {
+  if (isHeldByLifecycleLane(ctx, deviceId)
+    || isReassertHeld(ctx, { id: deviceId, name: command.name }, 'on_off', desired)) {
     return { applied: false };
   }
   if (!ctx.binaryCommandClaim.acquire(

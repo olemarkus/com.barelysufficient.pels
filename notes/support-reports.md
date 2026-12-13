@@ -253,7 +253,8 @@ one, and what each report is about, are listed in `REPORTED_EVENTS` in
   until its latest round is an hour old, so a device that reports another value every 15
   minutes keeps one contest; the settings UI then lists a recommendation and shows a
   notice above Managed by PELS on the device page, with both values. PELS keeps setting
-  the device: the record only warns and reports.
+  the device, waiting longer before each re-send the device undoes in a row
+  (`reassertHoldUntilMs`), so it does not fight whatever moves the setting back.
 
 The schedule checks every 5 minutes from 17 minutes after start (two minutes off the daily
 report's hourly check), over the device events kept in the last 30 minutes, so a report
