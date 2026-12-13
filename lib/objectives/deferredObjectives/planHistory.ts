@@ -51,7 +51,9 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import { captureHourStartBooking } from './planHistoryHourStartBookings';
-import { mergeSavedRun, restoreRecordedRun, toPersistedMeteredDeliveryState } from './planHistoryMeteredRun';
+import {
+  isSupersededSavedRun, mergeSavedRun, restoreRecordedRun, toPersistedMeteredDeliveryState,
+} from './planHistoryMeteredRun';
 import { isBudgetOnlyMiss } from './budgetOnlyMiss';
 import { samePreparationOrigin } from './activePlanSignature';
 import { capPlanHistoryEntries, mergeRecoveredEntries, readUserTaskTrajectory } from './planHistoryEntries';
@@ -166,7 +168,9 @@ export class DeferredObjectivePlanHistoryRecorder {
     this.entries = loaded.snapshot.entries.slice();
     this.persistenceSafe = loaded.persistenceSafe;
     for (const state of loaded.meteredDeliveryStates) {
-      this.restoreDeliveryState(state);
+      // A superseded saved run is dropped; the next save deletes its row.
+      if (isSupersededSavedRun(state, this.entries)) this.dirty = true;
+      else this.restoreDeliveryState(state);
     }
     this.trimEntries();
   }
@@ -629,6 +633,7 @@ export class DeferredObjectivePlanHistoryRecorder {
     if (!recovered.persistenceSafe) return;
     this.entries = mergeRecoveredEntries(recovered.snapshot.entries, this.entries);
     for (const state of recovered.meteredDeliveryStates) {
+      if (isSupersededSavedRun(state, this.entries)) { this.dirty = true; continue; }
       const key = buildKey(state.deviceId, state.deadlineAtMs);
       const active = this.inProgress.get(key);
       if (active === undefined) {

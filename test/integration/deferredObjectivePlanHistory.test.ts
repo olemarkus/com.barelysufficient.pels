@@ -4505,3 +4505,99 @@ describe('appendRevisionLogIfNew (revisions[] cap)', () => {
 
   });
 });
+
+describe('saved runs a later run superseded', () => {
+  const plans = createEmptyActivePlans();
+  const deadlineAtMs = 40 * HOUR_MS;
+  const tick = (
+    recorder: DeferredObjectivePlanHistoryRecorder, atMs: number, targetTemperatureC: number, currentDrawKw: number,
+  ): void => recorder.observe([makeDiag({
+    deviceId: 'dev', deadlineAtMs, targetTemperatureC, currentDrawKw,
+  })], atMs, plans);
+  // A run of the same device that began after the saved run did.
+  const laterRun: DeferredObjectivePlanHistoryRecord = {
+    deliveryExplanation: { kind: 'legacy_unrecorded' },
+    id: 'later-run',
+    deviceId: 'dev',
+    targetValue: 65,
+    deadlineAtMs: 20 * HOUR_MS,
+    startedAtMs: 10 * HOUR_MS,
+    finalizedAtMs: 20 * HOUR_MS,
+    startProgressValue: 50,
+    finalProgressValue: 65,
+    initialEnergyNeededKWh: 10,
+    outcome: 'met',
+    metAtMs: 19 * HOUR_MS,
+    usedDeadlineReserve: false,
+    observedIntervals: [{ fromMs: 10 * HOUR_MS, toMs: 20 * HOUR_MS }],
+    discoveredFrom: 'observation',
+    originalPlan: null,
+    finalPlan: null,
+  };
+  // A saved run for the current deadline, stamped before the later run began.
+  const staleRow = (): PersistedMeteredDeliveryState => {
+    const persisted = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder({
+      ...persisted.deps, getMeteredPricePeriods: hourlyTestPrices,
+    });
+    tick(recorder, HOUR_MS, 65, 2);
+    tick(recorder, 3 * HOUR_MS, 65, 2);
+    recorder.flushIfDirty();
+    const row = persisted.savedMeteredDelivery()[0]!;
+    expect(row).toMatchObject({ startedAtMs: HOUR_MS, deliveredKWh: 4 });
+    return row;
+  };
+
+  it('discards the saved run at load so a same-deadline replacement starts at its own time', () => {
+    const persisted = buildPersistDeps({ version: 7, entries: [laterRun] }, [staleRow()]);
+    const recorder = new DeferredObjectivePlanHistoryRecorder({
+      ...persisted.deps, getMeteredPricePeriods: hourlyTestPrices,
+    });
+    expect(recorder.flushIfDirty()).toBe(true);
+    expect(persisted.savedMeteredDelivery()).toEqual([]);
+
+    tick(recorder, 30 * HOUR_MS, 65, 0);
+    recorder.finalizeForUserChange('dev', 30.25 * HOUR_MS, 'replaced');
+    tick(recorder, 30.25 * HOUR_MS, 70, 1);
+    tick(recorder, 32.25 * HOUR_MS, 70, 0);
+    recorder.observe([], deadlineAtMs, plans);
+    recorder.flushIfDirty();
+
+    const replacement = persisted.saved()!.entries.find((entry) => entry.targetValue === 70)!;
+    expect(replacement).toMatchObject({ startedAtMs: 30.25 * HOUR_MS, deliveredKWh: 2 });
+    expect(replacement.hourlyContributions!.every((hour) => hour.atMs >= 30 * HOUR_MS)).toBe(true);
+  });
+
+  it('discards the saved run when a failed boot read recovers', () => {
+    const stale = staleRow();
+    let recovered = false;
+    const persisted = buildPersistDeps({ version: 7, entries: [laterRun] }, [stale]);
+    const recorder = new DeferredObjectivePlanHistoryRecorder({
+      ...persisted.deps,
+      getMeteredPricePeriods: hourlyTestPrices,
+      load: () => recovered ? persisted.deps.load()
+        : { snapshot: { version: 7, entries: [] }, persistenceSafe: false, meteredDeliveryStates: [] },
+    });
+    tick(recorder, 30 * HOUR_MS, 65, 1);
+    recovered = true;
+    tick(recorder, 31 * HOUR_MS, 65, 0);
+    recorder.flushIfDirty();
+    expect(persisted.savedMeteredDelivery()).toEqual([
+      expect.objectContaining({ startedAtMs: 30 * HOUR_MS, deliveredKWh: 1 }),
+    ]);
+  });
+
+  it('keeps merging a saved run no later run superseded', () => {
+    const earlierRun = { ...laterRun, id: 'earlier-run', startedAtMs: 0, finalizedAtMs: HOUR_MS / 2 };
+    const persisted = buildPersistDeps({ version: 7, entries: [earlierRun] }, [staleRow()]);
+    const recorder = new DeferredObjectivePlanHistoryRecorder({
+      ...persisted.deps, getMeteredPricePeriods: hourlyTestPrices,
+    });
+    tick(recorder, 30 * HOUR_MS, 65, 1);
+    tick(recorder, 31 * HOUR_MS, 65, 0);
+    recorder.flushIfDirty();
+    expect(persisted.savedMeteredDelivery()).toEqual([
+      expect.objectContaining({ startedAtMs: HOUR_MS, deliveredKWh: 5 }),
+    ]);
+  });
+});
