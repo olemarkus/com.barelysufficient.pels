@@ -20,6 +20,7 @@ import {
 } from '../../lib/diagnostics/supportReportEvidence';
 import { DAY_REPORT_HOURLY_LOG_EVENTS, DAY_REPORT_OMITTED_LOG_EVENTS } from '../../lib/diagnostics/supportReportLog';
 import { createLogTailStore } from '../../lib/diagnostics/logTailStore';
+import { APP_DATA_SIZES_REPORT_TITLE } from '../../lib/diagnostics/supportReportAppData';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { CarLinkDiagnostics } from '../../lib/ports/carLinkDiagnostics';
 import type { ObjectiveSettingsStore } from '../../lib/objectives/deferredObjectives/objectiveStore';
@@ -183,6 +184,56 @@ describe('app memory', () => {
     expect(memory).toMatchObject({ heap: { heapUsedMb: expect.any(Number) } });
     expect(memory).not.toHaveProperty('usage');
     expect(report.omissions).toContain('Homey\'s reading of the app\'s memory is unavailable.');
+  });
+});
+
+describe('app data sizes', () => {
+  const appRequest: SupportReportRequest = { ...request, subject: { kind: 'app', homeId: 'main' }, historyWindow: 'day' };
+
+  it('states the stored tables, settings and retained raw devices in an app report', async () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    db.exec('CREATE TABLE saved_runs (run_key TEXT PRIMARY KEY, state_json TEXT NOT NULL)');
+    db.prepare('INSERT INTO saved_runs VALUES (?, ?)').run('a', '{"x":1}');
+    db.prepare('INSERT INTO saved_runs VALUES (?, ?)').run('b', '{"x":22}');
+    const host = pelsHostDouble({
+      ...currentHost(),
+      getUserdataDatabase: () => db,
+      deviceManager: partialDouble<NonNullable<PelsHost['deviceManager']>>({
+        getSnapshotByDeviceId: vi.fn(() => undefined),
+        getUiPickerDevices: vi.fn(() => []),
+        describeRetainedRawDevices: () => ({ devices: 244, bytes: 812_000 }),
+      }),
+    });
+    const settings = objectiveStore({ heater: { kind: 'temperature', note: 'x'.repeat(40) } });
+
+    const report = await source(host, settings).capture(appRequest, now, 'daily');
+
+    const sizes = values(report, APP_DATA_SIZES_REPORT_TITLE);
+    expect(sizes).toMatchObject({
+      storedTables: {
+        databaseBytes: expect.any(Number),
+        tables: expect.arrayContaining([{ table: 'saved_runs', rows: 2, bytes: 1 + 7 + 1 + 8 }]),
+      },
+      settings: { keys: 2, largest: [{ key: 'deferred_objective.heater', bytes: expect.any(Number) }, expect.anything()] },
+      retainedRawDevices: { devices: 244, bytes: 812_000 },
+      startupSteps: expect.any(Array),
+    });
+    expect(sizes).not.toHaveProperty('unavailable');
+    db.close();
+  });
+
+  it('names a part it cannot read and keeps the rest', async () => {
+    // The double's device manager has no raw-device read and no database is wired.
+    const report = await source(currentHost()).capture(appRequest, now, 'daily');
+
+    const sizes = values(report, APP_DATA_SIZES_REPORT_TITLE);
+    expect(sizes).toMatchObject({ settings: { keys: 1 }, unavailable: ['stored tables', 'retained raw devices'] });
+  });
+
+  it('leaves the section out of a device report', async () => {
+    const report = await source(currentHost()).capture(request, now);
+
+    expect(values(report, APP_DATA_SIZES_REPORT_TITLE)).toBeUndefined();
   });
 });
 

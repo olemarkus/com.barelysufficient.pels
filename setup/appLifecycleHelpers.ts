@@ -1,5 +1,6 @@
 import { incPerfCounters } from '../lib/utils/perfCounters';
 import { startRuntimeSpan } from '../lib/utils/runtimeTrace';
+import { startStartupHeapStep } from '../lib/diagnostics/startupHeapSteps';
 import { normalizeError } from '../lib/utils/errorUtils';
 import {
   type AppContext,
@@ -78,9 +79,11 @@ const runStep = async (
   work: () => void | Promise<void>,
 ): Promise<void> => {
   const stopSpan = startRuntimeSpan(`startup_service(${label})`);
+  const stopHeapStep = startStartupHeapStep(label);
   try {
     await work();
   } finally {
+    stopHeapStep();
     stopSpan();
   }
 };
@@ -91,6 +94,7 @@ export const runStartupStep = async <T>(
   onError?: (label: string, error: Error) => void,
 ): Promise<T> => {
   const stopSpan = startRuntimeSpan(`startup_step(${label})`);
+  const stopHeapStep = startStartupHeapStep(label);
   try {
     return await work();
   } catch (error) {
@@ -100,6 +104,7 @@ export const runStartupStep = async <T>(
     }
     throw normalizedError;
   } finally {
+    stopHeapStep();
     stopSpan();
   }
 };

@@ -83,7 +83,7 @@ import {
 } from './transport/semanticControlResolution';
 import { DeviceWriteService } from './transport/deviceWrites';
 import type { ZoneTree } from './transport/managerZones';
-import { TransportSnapshotStore } from './transport/transportSnapshotStore';
+import { type RetainedRawDevices, TransportSnapshotStore } from './transport/transportSnapshotStore';
 import { RuntimeDeviceConfiguration } from './runtimeDeviceConfiguration';
 import type { DeviceConfigurationStore } from './deviceConfiguration';
 import {
@@ -474,6 +474,8 @@ export class DeviceTransport {
     }
 
     getSnapshot(): TargetDeviceSnapshot[] { return this.snapshotStore.getSnapshot(); }
+
+    describeRetainedRawDevices(): RetainedRawDevices { return this.snapshotStore.describeLatestRawDevices(); }
 
     getNativeRelayBinding(deviceId: string): NativeRelayBinding | undefined {
         return readNativeRelayBinding(this.snapshotStore, deviceId);

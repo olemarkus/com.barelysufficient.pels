@@ -10,6 +10,9 @@ import { createDeviceEventStore } from '../../lib/diagnostics/deviceEventStore';
 import { createLogTailStore } from '../../lib/diagnostics/logTailStore';
 import type { HeatingShadowCollector } from '../../lib/diagnostics/heatingShadowCollector';
 import { type AppMemoryUsageSampler, captureAppMemorySnapshot } from '../../lib/diagnostics/appMemoryFootprint';
+import { readSettingsSizes } from '../../lib/diagnostics/settingsSizes';
+import { readStartupHeapSteps } from '../../lib/diagnostics/startupHeapSteps';
+import { readUserdataTableSizes } from '../../lib/store/userdataTableSizes';
 import {
   readObjectiveForDeviceState, type ObjectiveSettingsStore,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
@@ -98,6 +101,10 @@ export const createSupportReportReads = (
     app.flowBacked.meterResponseTimings.readAll(app.getSettingsUiManagedDevices(), nowMs)
   ),
   readAppMemory: () => captureAppMemorySnapshot(appMemory),
+  readUserdataTableSizes: () => readUserdataTableSizes(app.getUserdataDatabase()),
+  readSettingsSizes: () => readSettingsSizes(objectiveSettings),
+  readRetainedRawDevices: () => requireDeviceManager(app).describeRetainedRawDevices(),
+  readStartupHeapSteps,
   // Built per capture: the database opens after the report service is constructed.
   readDeviceEvents: (deviceIds, fromMs, toMs) => (
     createDeviceEventStore(app.getUserdataDatabase()).read(deviceIds, fromMs, toMs)),

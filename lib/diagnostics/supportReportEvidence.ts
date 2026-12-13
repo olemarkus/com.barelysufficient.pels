@@ -46,6 +46,7 @@ import type { PowerSourceChoiceRead } from '../power/powerSource';
 import { selectSupportReportActivity, supportReportWindow } from './supportReportHistory';
 import { SupportReportInputError } from './supportReportInput';
 import { LEARNED_RATES_REPORT_TITLE, reportLearnedRates } from './supportReportLearnedRates';
+import { type AppDataSizeReads, reportAppDataSizes } from './supportReportAppData';
 import { reportAreaPowerSource, reportMainPowerSource } from './supportReportPowerSource';
 import {
   reportCapacitySettings, reportEvChargers, reportPhaseReading, type PhaseReadingEvidence,
@@ -68,7 +69,7 @@ export type SupportReportHomey = {
  * The owner reads a report captures, made at capture time. A read whose owner is
  * not running yet throws; capture records that read as unavailable.
  */
-export type SupportReportReads = {
+export type SupportReportReads = AppDataSizeReads & {
   readDeviceDiagnosticConfiguration(deviceId: string): DeviceDiagnosticConfiguration;
   readPriceOptimizationSettings(): PriceOptimizationConfigMapRead;
   /** `undefined` when device transport does not hold the device. */
@@ -565,6 +566,8 @@ export class SupportReportEvidenceSource {
       readHomeyDevicesSection(host, request.subject, inventory, capturedAtMs, priceSettings),
       installedApps,
       ...appMemory,
+      // Reads every stored row once: kept to app reports, the daily one among them.
+      ...(request.subject.kind === 'app' ? [{ state: 'available' as const, section: reportAppDataSizes(host) }] : []),
     ];
     return {
       subjectName: subject.name,
