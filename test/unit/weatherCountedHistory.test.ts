@@ -9,7 +9,7 @@ const day = (dateKey: string): WeatherDailyRecord => ({
 describe('counted weather history recovery', () => {
   it('recovers retained accounting evidence despite completed backfill markers', () => {
     const state: WeatherHistoryState = {
-      records: [day('2026-11-01')], meterKwhBackfillDone: true, controlledBackfillVersion: 2,
+      records: [day('2026-11-01')], meterKwhBackfillDone: true,
     };
     const next = recoverCountedHistory(state, () => ({ total: 60, budgetCounted: 40 }));
     expect(next.records[0]).toMatchObject({ kwhTotal: 60, kwhBudgetCounted: 40 });

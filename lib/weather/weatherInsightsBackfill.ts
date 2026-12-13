@@ -117,6 +117,7 @@ function buildBackfillRecord(
     dateKey,
     ...(kwh.total !== undefined ? { kwhTotal: kwh.total } : {}),
     ...(kwh.controlled !== undefined ? { kwhControlled: kwh.controlled } : {}),
+    ...(kwh.uncontrolled !== undefined ? { kwhUncontrolled: kwh.uncontrolled } : {}),
     ...(kwh.budgetCounted !== undefined ? { kwhBudgetCounted: kwh.budgetCounted } : {}),
     tempMeanC: temps.reduce((sum, value) => sum + value, 0) / temps.length,
     tempMinC: Math.min(...temps),

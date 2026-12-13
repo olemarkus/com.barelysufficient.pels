@@ -84,9 +84,7 @@ lib/price/spotPriceFetch.ts 1
 lib/solar/pvForecastSourceSelection.ts 1
 lib/utils/capacityHelpers.ts 1
 lib/utils/cpuSpikeMonitor.ts 1
-lib/weather/controlledKwhBackfill.ts 1
 lib/weather/energySignatureService.ts 1
-lib/weather/meterKwhBackfill.ts 1
 lib/weather/weatherAdvisorReadout.ts 1
 lib/weather/weatherHistory.ts 3
 packages/settings-ui/src/ui/budgetPlanningPriceOverlay.ts 1

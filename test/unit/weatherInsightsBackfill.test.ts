@@ -36,7 +36,7 @@ describe('fetchBackfillDailyRecords', () => {
     const { records, complete } = await fetchBackfillDailyRecords({
       deviceId: 'dev-1',
       fetchInsights,
-      getDailyKwh: (dateKey) => (dateKey === '2026-01-05' ? { total: 52, controlled: 9 } : {}),
+      getDailyKwh: (dateKey) => (dateKey === '2026-01-05' ? { total: 52, controlled: 9, uncontrolled: 43 } : {}),
       timeZone: OSLO,
       nowMs: NOW_MS,
     });
@@ -48,6 +48,7 @@ describe('fetchBackfillDailyRecords', () => {
         dateKey: '2026-01-05',
         kwhTotal: 52,
         kwhControlled: 9,
+        kwhUncontrolled: 43,
         tempMeanC: -3,
         tempMinC: -6,
         tempMaxC: 0,

@@ -68,7 +68,7 @@ export function createWeatherCollector(
     AppContext,
     'homey' | 'powerTracker' | 'getNow' | 'getTimeZone' | 'getCapacityScalars'
     | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'
-    | 'deviceDiagnosticsService' | 'deferredObjectivePlanHistoryRecorder' | 'resolveManagedState'
+    | 'deviceDiagnosticsService' | 'deferredObjectivePlanHistoryRecorder'
     | 'dailyBudgetService' | 'getUserdataDatabase' | 'deviceManager'
   >,
   getDailyKwh: WeatherCollectorDeps['getDailyKwh'],
@@ -83,8 +83,6 @@ export function createWeatherCollector(
     readMeterInventory: (collect) => requireDeviceManager(ctx).meterInventory.read(collect),
     fetchInsights: (path) => getRawFromHomeyApi(path),
     getDailyKwh,
-    // PELS-managed = the controlled set the historical split is summed from.
-    isManagedDevice: (deviceId) => ctx.resolveManagedState(deviceId),
     // Composed from two planner-orthogonal sources so lib/weather sees only
     // primitives: diagnostics (device deficit durations and the day-close denial)
     // and the smart-task history (deadline misses the budget caused, as the

@@ -31,8 +31,6 @@ export type WeatherCollectorDeps = {
   fetchInsights: (path: string) => Promise<unknown>;
   /** Flat kWh totals for a local day, sourced from the power tracker by the factory. */
   getDailyKwh: (dateKey: string) => DailyKwhTotals;
-  /** Whether PELS manages (controls) a device — drives the historical controlled-split backfill. */
-  isManagedDevice: (deviceId: string) => boolean;
   getUnreliablePeriods: () => Array<{ start: number; end: number }>;
   /**
    * Censoring evidence for a local day (PELS-limited comfort/capacity, or a
