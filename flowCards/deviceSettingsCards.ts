@@ -252,7 +252,8 @@ async function setDeviceBooleanSetting(
   // A map that could not be read is never saved over: it would hold only this
   // device, and every other device's entry would be gone. Fail the card so the
   // Flow shows the refusal instead of a success that did nothing.
-  if (writeDeviceFlagSetting(deps.homey.settings, settingKey, deviceId, enabled) === 'unavailable') {
+  const outcome = writeDeviceFlagSetting(deps.homey.settings, settingKey, deviceId, enabled);
+  if (outcome === 'unavailable') {
     deps.getStructuredLogger('devices').warn({
       event: 'device_setting_toggle_failed',
       setting: settingKind,
@@ -266,6 +267,7 @@ async function setDeviceBooleanSetting(
   deps.getStructuredLogger('devices').info({
     event: 'device_setting_toggled',
     setting: settingKind,
+    outcome,
     enabled,
     deviceId,
     deviceName,

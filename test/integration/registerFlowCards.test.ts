@@ -490,6 +490,29 @@ describe('registerFlowCards', () => {
     expect(deps.homey.settings.set).toHaveBeenCalledWith('controllable_devices', { 'dev-1': true });
   });
 
+  it('does not save capacity control again when the device already has that value', async () => {
+    // A Flow that turns control on every 20 minutes must not save the whole
+    // map, and rerun its settings handler, each time.
+    const { deps, actionListeners, structuredInfo } = buildCapacityControlDeps([{ id: 'dev-1', name: 'Heater' }]);
+    vi.mocked(deps.homey.settings.getKeys).mockReturnValue(['controllable_devices']);
+    vi.mocked(deps.homey.settings.get).mockImplementation((key: string) => (
+      key === 'controllable_devices' ? { 'dev-1': true, 'dev-2': false } : null
+    ));
+
+    registerFlowCards(deps);
+
+    await expect(actionListeners.enable_device_capacity_control({ device: 'dev-1' })).resolves.toBe(true);
+    expect(deps.homey.settings.set).not.toHaveBeenCalled();
+    expect(structuredInfo).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'device_setting_toggled', setting: 'capacity_control', outcome: 'unchanged', enabled: true,
+    }));
+
+    await expect(actionListeners.disable_device_capacity_control({ device: 'dev-1' })).resolves.toBe(true);
+    expect(deps.homey.settings.set).toHaveBeenCalledExactlyOnceWith(
+      'controllable_devices', { 'dev-1': false, 'dev-2': false },
+    );
+  });
+
   describe('headroom conditions', () => {
     const decision: HeadroomForDeviceDecision = {
       allowed: true,
