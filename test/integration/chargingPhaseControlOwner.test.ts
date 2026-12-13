@@ -56,7 +56,7 @@ function fixture() {
   const apply = vi.fn<ChargingPhaseActuation['apply']>().mockResolvedValue({ requested: true });
   const actuation: ChargingPhaseActuation = { apply };
   const contest: ControlContestRecording = {
-    commandSent: vi.fn(), controlReported: vi.fn(), commandReleased: vi.fn(), retainPlanned: vi.fn(),
+    commandSent: vi.fn(), controlReported: vi.fn(), reassertHoldUntilMs: vi.fn(), commandReleased: vi.fn(), retainPlanned: vi.fn(),
   };
   const pauses: ChargingPhasePauseRecording = {
     forDevice: () => ({ onStarting: vi.fn(), onAccepted: vi.fn(), onFailed: vi.fn() }),

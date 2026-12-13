@@ -1,6 +1,7 @@
 import {
   getSteppedLoadStep, isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
+import { isReassertHeld } from './contestedReassertHold';
 import type { SteppedLoadStep } from '../../packages/contracts/src/types';
 import { isRequestedStepMaterialized } from './steppedLoadActuation';
 import type {
@@ -524,7 +525,8 @@ export const executeSteppedLoadCommand = async (
 ): Promise<boolean> => {
   const { intent } = action;
   const now = Date.now();
-  if (isHeldByLifecycleLane(ctx, intent.id) || shouldWaitForFlowStep(ctx, action, desiredStep)) return false;
+  if (isHeldByLifecycleLane(ctx, intent.id) || shouldWaitForFlowStep(ctx, action, desiredStep)
+    || isReassertHeld(ctx, intent, 'level', desiredStep.id)) return false;
   if (!ctx.steppedCommandClaim.acquire(
     intent.id,
     ctx.owner,

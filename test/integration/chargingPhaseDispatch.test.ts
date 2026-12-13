@@ -62,7 +62,7 @@ function fixture(includeSibling = false) {
     return { requested: true };
   });
   const contest: ControlContestRecording = {
-    commandSent: vi.fn(), controlReported: vi.fn(), commandReleased: vi.fn(), retainPlanned: vi.fn(),
+    commandSent: vi.fn(), controlReported: vi.fn(), reassertHoldUntilMs: vi.fn(), commandReleased: vi.fn(), retainPlanned: vi.fn(),
   };
   const owner = new ChargingPhaseControlOwner(settings, source, { apply }, contest, {
     forDevice: () => ({ onStarting: vi.fn(), onAccepted: vi.fn(), onFailed: vi.fn() }),

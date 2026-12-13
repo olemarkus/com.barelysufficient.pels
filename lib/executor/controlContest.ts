@@ -14,6 +14,7 @@ import type {
 } from '../ports/controlContest';
 import type { DeviceJournal } from '../ports/deviceJournal';
 import type { HomeId } from '../utils/settingsKeys';
+import { CONTESTED_REASSERT_DELAYS_MS } from './commandRetrySchedule';
 
 /**
  * How many rounds on one setting, within {@link CONTEST_WINDOW_MS}, make a
@@ -36,7 +37,8 @@ const SETTINGS: readonly ContestedSetting[] = ['temperature', 'on_off', 'level',
 /**
  * `homeId`: the home whose executor sent it latest. `contradiction`: the
  * device's latest own report of the setting, after PELS sent `value`, when it
- * was another value.
+ * was another value. `undone`: how many re-sends of `value` in a row the
+ * device has reported away from, which picks the wait before the next one.
  */
 type StandingCommand = {
   homeId: HomeId;
@@ -44,8 +46,16 @@ type StandingCommand = {
   setting: ContestedSetting;
   value: ControlValue;
   sentAtMs: number;
+  undone: number;
   contradiction?: { value: ControlValue; reportedAtMs: number };
 };
+
+/** A device that kept the value this long has stopped contesting it: the wait starts over. */
+const LONGEST_REASSERT_DELAY_MS = CONTESTED_REASSERT_DELAYS_MS[CONTESTED_REASSERT_DELAYS_MS.length - 1] ?? 0;
+
+const reassertDelayMs = (undone: number): number => (
+  CONTESTED_REASSERT_DELAYS_MS[Math.min(undone, CONTESTED_REASSERT_DELAYS_MS.length - 1)] ?? LONGEST_REASSERT_DELAY_MS
+);
 type ContestRound = {
   atMs: number;
   setting: ContestedSetting;
@@ -94,7 +104,14 @@ const settingKey = (deviceId: string, setting: ContestedSetting): string => `${d
  * `device_control_contested` in the structured log and the device journal, so
  * the owner's event reports
  * (`lib/diagnostics/eventReportSchedule.ts`) can send a report while the
- * evidence is fresh. PELS keeps setting the device: this only warns and reports.
+ * evidence is fresh.
+ *
+ * PELS keeps setting the device, but does not fight whatever moves it back:
+ * after the device reports away from a value, the executor waits
+ * {@link reassertHoldUntilMs} before sending that value again, longer for each
+ * re-send undone in a row (`CONTESTED_REASSERT_DELAYS_MS`). The wait starts
+ * over when the plan asks for another value, or when the device keeps the
+ * value for the longest wait before reporting away from it.
  *
  * One record serves every home; device ids are globally unique. Each
  * command carries the home that sent it, since a home's plan holds only its
@@ -121,7 +138,12 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     const key = settingKey(report.deviceId, report.setting);
     const standing = this.commands.get(key);
     if (!standing || Object.is(report.value, standing.value) || report.reportedAtMs < standing.sentAtMs) return;
-    this.commands.set(key, { ...standing, contradiction: { value: report.value, reportedAtMs: report.reportedAtMs } });
+    const kept = report.reportedAtMs - standing.sentAtMs >= LONGEST_REASSERT_DELAY_MS;
+    this.commands.set(key, {
+      ...standing,
+      ...(kept ? { undone: 0 } : {}),
+      contradiction: { value: report.value, reportedAtMs: report.reportedAtMs },
+    });
   }
 
   commandSent(sent: ControlCommandSent): boolean {
@@ -130,10 +152,20 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     const contradiction = standing?.contradiction;
     const reasserted = contradiction !== undefined && Object.is(standing?.value, sent.value);
     if (reasserted) this.noteRound(sent, contradiction.value);
+    const sameValue = standing !== undefined && Object.is(standing.value, sent.value);
+    const undone = sameValue ? standing.undone + (reasserted ? 1 : 0) : 0;
     this.commands.set(key, {
-      homeId: sent.homeId, deviceId: sent.deviceId, setting: sent.setting, value: sent.value, sentAtMs: sent.atMs,
+      homeId: sent.homeId, deviceId: sent.deviceId, setting: sent.setting, value: sent.value,
+      sentAtMs: sent.atMs, undone,
     });
     return reasserted;
+  }
+
+  reassertHoldUntilMs(deviceId: string, setting: ContestedSetting, value: ControlValue): number | undefined {
+    const standing = this.commands.get(settingKey(deviceId, setting));
+    const contradiction = standing?.contradiction;
+    if (!standing || !contradiction || !Object.is(standing.value, value)) return undefined;
+    return contradiction.reportedAtMs + reassertDelayMs(standing.undone);
   }
 
   commandReleased(deviceId: string, setting: ContestedSetting): void {
