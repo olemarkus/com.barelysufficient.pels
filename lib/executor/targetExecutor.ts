@@ -29,7 +29,13 @@ const emitExecutorDebug = getDebugEmitter('executor', 'plan');
 
 type TargetCommandDispatchResult =
   | { applied: false; reason: 'skipped' | 'failed' | 'not_requested' }
-  | { applied: true; attemptType: 'send' | 'retry'; requestedValue: number };
+  | {
+    applied: true;
+    attemptType: 'send' | 'retry';
+    requestedValue: number;
+    /** It re-asserted a value the device reported away from (`ControlContestRecording.commandSent`). */
+    reasserted: boolean;
+  };
 
 type TargetSkipContext = 'plan' | 'shedding' | 'shed_release';
 
@@ -67,8 +73,15 @@ export const applyShedTemperaturePlan = async (
       previousValue: command.observedValue ?? null,
       attemptType: result.attemptType,
       reasonCode: 'shedding',
+      ...(result.reasserted ? { reassertedLimit: true } : {}),
     });
-    ctx.recordShedActuation(command.deviceId, command.name, Date.now());
+    // Putting back a limit the device moved away from by itself is not a new
+    // limiting action: it must not restart the home's wait after limiting or
+    // the restore back-off. A thermostat that reverts every write would
+    // otherwise hold every limited device in the home for as long as it keeps
+    // doing so.
+    const record = result.reasserted ? ctx.recordReleaseShedActuation : ctx.recordShedActuation;
+    record(command.deviceId, command.name, Date.now());
     return true;
   } catch (error) {
     logger.error({
@@ -283,7 +296,7 @@ const executeTargetCommandDispatch = async (
       ctx.targetCommands, deviceId, requestedValue, nowMs, 'waiting_confirmation', latestObservedValue ?? observedValue,
       resolveTargetDeviceLimitChange(ctx, command, skipContext, requestedValue),
     );
-    ctx.execution.controlContests.commandSent({
+    const reasserted = ctx.execution.controlContests.commandSent({
       homeId: ctx.homeId,
       deviceId,
       deviceName: name,
@@ -309,7 +322,7 @@ const executeTargetCommandDispatch = async (
           + `(next retry in ${retryDelaySec}s)`,
       });
     }
-    return { applied: true, attemptType: decisionType, requestedValue };
+    return { applied: true, attemptType: decisionType, requestedValue, reasserted };
   } catch (error) {
     const failedPending = recordTargetCommandAttempt(
       ctx.targetCommands, deviceId, desired, nowMs, 'temporary_unavailable', latestObservedValue ?? observedValue,

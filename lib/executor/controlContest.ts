@@ -124,15 +124,16 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     this.commands.set(key, { ...standing, contradiction: { value: report.value, reportedAtMs: report.reportedAtMs } });
   }
 
-  commandSent(sent: ControlCommandSent): void {
+  commandSent(sent: ControlCommandSent): boolean {
     const key = settingKey(sent.deviceId, sent.setting);
     const standing = this.commands.get(key);
-    if (standing?.contradiction && Object.is(standing.value, sent.value)) {
-      this.noteRound(sent, standing.contradiction.value);
-    }
+    const contradiction = standing?.contradiction;
+    const reasserted = contradiction !== undefined && Object.is(standing?.value, sent.value);
+    if (reasserted) this.noteRound(sent, contradiction.value);
     this.commands.set(key, {
       homeId: sent.homeId, deviceId: sent.deviceId, setting: sent.setting, value: sent.value, sentAtMs: sent.atMs,
     });
+    return reasserted;
   }
 
   commandReleased(deviceId: string, setting: ContestedSetting): void {

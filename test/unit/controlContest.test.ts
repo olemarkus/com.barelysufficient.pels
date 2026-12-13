@@ -26,6 +26,16 @@ const contestRounds = (moves: number, drifted: ControlValue = 22, everyMs = 10 *
 };
 
 describe('ControlContestRecord', () => {
+  it('answers whether a sent command re-asserts a value the device reported away from', () => {
+    const { contests } = controlContestsForTest();
+    expect(contests.commandSent(sent(0, 5))).toBe(false);
+    expect(contests.commandSent(sent(MINUTE_MS, 5))).toBe(false);
+    contests.controlReported(reported(2 * MINUTE_MS, 22));
+    expect(contests.commandSent(sent(3 * MINUTE_MS, 5))).toBe(true);
+    contests.controlReported(reported(4 * MINUTE_MS, 22));
+    expect(contests.commandSent(sent(5 * MINUTE_MS, 7))).toBe(false);
+  });
+
   it('counts a setting the device keeps reporting away from four times in an hour, and reports it once', () => {
     const { contests, journalled } = contestRounds(5);
     expect(contests.contestedControl(DEVICE, 50 * MINUTE_MS)).toEqual({

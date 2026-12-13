@@ -101,6 +101,13 @@ read is stamped by `recordShedActuation`, which runs on confirmation, on a succe
 shed-temperature write, or on a step-down — never on a failed dispatch. So a device whose
 writes keep failing was already retried at rebuild cadence, throttle or no throttle.
 
+A shed-temperature write that puts back a limit the device reported away from by itself (a
+round of a control contest, `ControlContestRecording.commandSent`) stamps neither clock: it
+records the write through `recordReleaseShedActuation` only. Restamping there let one
+thermostat that returned to its own setpoint after every write hold every limited device in
+the home on `Waiting after limiting a device` for as long as it kept doing so. Only the write
+that first moves the device to its limit is a limiting action.
+
 ### A third outcome: the write nobody answered
 
 "Failed" and "succeeded" are not the whole set. A write PELS abandons — the transport's own
