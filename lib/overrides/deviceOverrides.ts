@@ -42,6 +42,7 @@
  * cut one short. Nothing writes that map any more.
  */
 import {
+  DEVICE_OVERRIDE_PREFIX,
   deviceOverrideKey,
   isDeviceOverrideInForce,
   isDeviceOverrideKey,
@@ -52,7 +53,10 @@ import {
 import { readTemperatureControlModes } from '../../packages/shared-domain/src/settings/temperatureControl';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
+import { getDebugEmitter } from '../logging/logger';
 import { TEMPERATURE_CONTROL_MODES, TEMPORARY_TEMPERATURE_TARGETS } from '../utils/settingsKeys';
+
+const emitOverrideDebug = getDebugEmitter('overrides', 'settings');
 
 // How long the older map's entries could last. An ended override's key is kept
 // this long, so that it keeps hiding an entry in that map for the same device.
@@ -222,5 +226,37 @@ export function endDeviceOverride(
     return 'written';
   } catch {
     return 'unavailable';
+  }
+}
+
+/**
+ * The temperature each device's override puts into the plan, as last seen
+ * after a write to its key. A plan reads only that temperature; whether the
+ * override is still in force it reads afresh on every build. So a write that
+ * keeps the same temperature in force, such as a Flow repeating its target
+ * and only moving the end time, needs no plan rebuild. A device first seen
+ * since start counts as changed.
+ */
+export class DeviceOverridePlanInputs {
+  private readonly seen = new Map<string, ActiveTemperatureOverride | null>();
+
+  constructor(
+    private readonly settings: Pick<SettingsPort, 'get'>,
+    private readonly getNowMs: () => number,
+  ) {}
+
+  /** Notes the override after a write to `key`; `true` when the temperature it plans with changed. */
+  noteWritten(key: string): boolean {
+    const deviceId = key.slice(DEVICE_OVERRIDE_PREFIX.length);
+    const nowMs = this.getNowMs();
+    const next = readActiveTemperatureOverride(this.settings, deviceId, nowMs);
+    const known = this.seen.has(deviceId);
+    const previous = this.seen.get(deviceId) ?? null;
+    this.seen.set(deviceId, next);
+    if (!known) return true;
+    const previousTargetC = previous !== null && previous.untilMs > nowMs ? previous.targetC : null;
+    if (previousTargetC !== (next?.targetC ?? null)) return true;
+    emitOverrideDebug({ event: 'device_override_rebuild_skipped', deviceId, reasonCode: 'same_target' });
+    return false;
   }
 }

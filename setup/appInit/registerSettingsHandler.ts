@@ -1,4 +1,5 @@
 import { DailyBudgetSettingsReactions } from '../../lib/dailyBudget/dailyBudgetSettingsReactions';
+import { DeviceOverridePlanInputs } from '../../lib/overrides/deviceOverrides';
 import { attachDevicePowerHistory } from './attachDevicePowerHistory';
 import type { AppContext } from '../../lib/app/appContext';
 import { createSettingsHandler } from '../../lib/utils/settingsHandlers';
@@ -67,6 +68,7 @@ export const registerSettingsHandler = (
     },
     noteCapacitySettingWritten: ctx.noteCapacitySettingWritten,
     recoverCapacitySettingsAfterSkippedWrite: ctx.recoverCapacitySettingsAfterSkippedWrite,
+    deviceOverridePlanInputs: new DeviceOverridePlanInputs(ctx.homey.settings, () => ctx.getNow().getTime()),
     // The handlers name the settings SOURCE that moved; naming the trigger is
     // this seam's job, not theirs.
     rebuildPlanFromCache: async (settingsSource, scope) => {
