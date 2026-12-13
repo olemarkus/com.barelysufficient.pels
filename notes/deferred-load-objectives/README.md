@@ -727,7 +727,11 @@ as an in-page route off `index.html`.):
   budget-caused miss (`lib/weather/deadlineMissBudgetDay.ts`) and the Missed shortfall chip.
   Every open run is saved with the in-progress metered state and merged back after a restart
   (`planHistoryMeteredRun.ts`, which owns both directions), the saved start, start progress,
-  commitment and bookings winning. A run still learning is saved as `learning`, carrying its
+  commitment and bookings winning. A saved user run that began before another recorded user
+  run of the same device began is discarded at load or recovery instead (a device runs one user
+  task at a time, so the later run superseded it); merging it would date the live run back to
+  the stale start and add the stale delivery. Each merge logs `deferred_objective_saved_run_merged`
+  and each discard `deferred_objective_saved_run_discarded`. A run still learning is saved as `learning`, carrying its
   trusted start progress as the anchor; it is saved as `unknown` instead once energy was
   delivered (which also keeps the row readable by an older build) or when it had no trusted
   start. After a restart it resumes as `resumed_learning` and may still capture its

@@ -5,6 +5,10 @@ import { mergeHourStartBookings } from './planHistoryHourStartBookings';
 import { persistTaskNonDelivery, restoreTaskNonDelivery } from './taskDeliveryState';
 import { restoreEnergyTaskIdle } from './deliveryEvidence';
 import type { TaskEvaluation } from './taskEvaluation';
+import type { DeferredObjectivePlanHistoryRecord } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
+import { getLogger } from '../../logging/logger';
+
+const logger = getLogger('deferred_objectives');
 
 /**
  * An in-progress run across a restart: the row the recorder (`planHistory.ts`)
@@ -160,6 +164,31 @@ export const restoreRecordedRun = (state: PersistedMeteredDeliveryState): InProg
   };
 };
 
+// A device runs one user task at a time, so a saved user run that began
+// before another recorded run of the same device began cannot still be open:
+// the later run superseded it. Merging it would date the live run back to the
+// stale start and add the stale delivery. Backfilled entries carry no observed
+// start, so they supersede nothing.
+export const isSupersededSavedRun = (
+  state: PersistedMeteredDeliveryState,
+  entries: readonly DeferredObjectivePlanHistoryRecord[],
+): boolean => {
+  const superseding = state.preparation === undefined
+    ? entries.find((entry) => entry.deviceId === state.deviceId && entry.preparation === undefined
+      && entry.discoveredFrom !== 'backfill' && entry.startedAtMs > state.startedAtMs)
+    : undefined;
+  if (superseding === undefined) return false;
+  logger.warn({
+    event: 'deferred_objective_saved_run_discarded',
+    deviceId: state.deviceId,
+    deadlineAtMs: state.deadlineAtMs,
+    savedStartedAtMs: state.startedAtMs,
+    savedDeliveredKWh: state.deliveredKWh,
+    supersedingStartedAtMs: superseding.startedAtMs,
+  });
+  return true;
+};
+
 // Merges a saved run into the live record for the same task. The saved values
 // win where both sides hold one: the run's start, its start reading, its
 // commitment, its hour-start bookings. Delivery and cost add up; the downtime
@@ -169,6 +198,15 @@ export const mergeSavedRun = (
   state: PersistedMeteredDeliveryState,
   evaluation: TaskEvaluation | null,
 ): InProgressRecord => {
+  logger.info({
+    event: 'deferred_objective_saved_run_merged',
+    deviceId: record.deviceId,
+    deadlineAtMs: record.deadlineAtMs,
+    liveStartedAtMs: record.startedAtMs,
+    savedStartedAtMs: state.startedAtMs,
+    liveDeliveredKWh: record.deliveredKWh,
+    savedDeliveredKWh: state.deliveredKWh,
+  });
   let hourlyContributions = state.hourlyContributions.slice();
   for (const contribution of record.hourlyContributions) {
     hourlyContributions = appendHourlyContribution(hourlyContributions, contribution);
