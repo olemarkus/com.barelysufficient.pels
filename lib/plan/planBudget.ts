@@ -31,7 +31,7 @@ import type { PowerCycleReading } from '../power/powerCycleReading';
 import type { ActuationHistoryRead } from '../ports/actuationHistory';
 import type { PlanInputDevice } from './planTypes';
 import type { PlanBuilderDeps } from './planBuilderDeps';
-import { resolveOutstandingRestoreDrawKw } from './restore/timing';
+import { resolveOutstandingRestoreDrawKw, resolveOutstandingRestoreDraws } from './restore/timing';
 import type { DeferredDecorationBundle } from '../../packages/planner-types/src/deferredDecoration';
 import type { CapacityPlanLimit } from './planContext';
 import type { DrainStart } from './capacityDrainStart';
@@ -205,9 +205,12 @@ export function resolveTimedRunPower(
   const timedStartDraw: TimedStartDraw = actuation.hasInFlight()
     || devices.some(({ id }) => deps.pendingBinaryCommandStore.hasActiveTurnOn(id))
     ? { kind: 'command_in_flight' }
-    : { kind: 'projected', outstandingRestoreKw: resolveOutstandingRestoreDrawKw(
-      actuation, deps.drawEvidence, tracker, devices, nowMs,
-    ) };
+    : {
+      kind: 'projected',
+      outstandingRestoreKw: resolveOutstandingRestoreDrawKw(actuation, deps.drawEvidence, tracker, devices, nowMs),
+      setAsideRestoreKw: resolveOutstandingRestoreDraws(actuation, deps.drawEvidence, tracker, devices, nowMs)
+        .reduce((sum, { kw }) => sum + kw, 0),
+    };
   return { kind: 'measured', drawKw: reading.totalKw, timedStartDraw };
 }
 

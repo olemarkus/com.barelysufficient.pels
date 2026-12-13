@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectedObservedDeviceState } from '../../packages/contracts/src/types';
 import { ObservedDeviceStateProjection } from '../../lib/observer/observedDeviceStateProjection';
-import { buildRestoreTiming, shouldPlanRestores } from '../../lib/plan/restore/timing';
+import { buildRestoreTiming, resolveOutstandingRestoreDraws, shouldPlanRestores } from '../../lib/plan/restore/timing';
 import type { RestoreDeps } from '../../lib/plan/restore/types';
 import type { DevicePlanDevice } from '../../lib/plan/planTypes';
 import type { PowerTrackerState } from '../../lib/power/tracker';
@@ -229,10 +229,19 @@ describe('restore cooldown early release', () => {
     expect(state.actuation.lastDeviceRestoreMs.first).toBe(1000);
   });
 
-  it('keeps the timer until the device reaches half its expected draw', () => {
+  it('releases an on/off device that started drawing below half its expected draw', () => {
     const { state, deps, nowTs } = poweredRestore();
     const larger = [buildPlanDevice({ id: 'first', expectedPowerKw: 3.1 })];
-    expect(buildRestoreTiming(state, { kind: 'on', kw: 8 }, deps, larger, nowTs).inRestoreCooldown).toBe(true);
+    expect(buildRestoreTiming(state, { kind: 'on', kw: 8 }, deps, larger, nowTs).inRestoreCooldown).toBe(false);
+  });
+
+  it('keeps the timer for an on/off device that has not started drawing', () => {
+    const { observer, state, deps, nowTs, devices } = poweredRestore();
+    state.actuation.markRestore('second', 1100);
+    observe(observer, reading('second', 0, 500), 500);
+    observe(observer, reading('second', 0.02, 2000), 2100);
+    const batch = [...devices, restoredHeater('second')];
+    expect(buildRestoreTiming(state, { kind: 'on', kw: 8 }, deps, batch, nowTs).inRestoreCooldown).toBe(true);
   });
 
   it('judges a stepped load against the step it runs at', () => {
@@ -359,6 +368,43 @@ describe('restore cooldown early release', () => {
     });
     expect(run(0).restoredOneThisCycle).toBe(false);
     expect(run(8).restoredOneThisCycle).toBe(true);
+  });
+
+  it('sets aside the rest of a started restore until its window ends', () => {
+    const { state, deps, nowTs } = poweredRestore();
+    const restored = buildPlanDevice({ id: 'first', currentState: 'on', expectedPowerKw: 3.1 });
+    const outstanding = (atMs: number) => resolveOutstandingRestoreDraws(
+      state.actuation, deps.drawEvidence, deps.powerTracker, [restored], atMs,
+    ).map(({ device, kw }) => ({ id: device.id, kw }));
+    expect(outstanding(nowTs)).toEqual([{ id: 'first', kw: expect.closeTo(1.6, 6) }]);
+    expect(outstanding(1000 + 300000)).toEqual([]);
+  });
+
+  it('sets nothing aside for a restore that has not started, or a relay on available power', () => {
+    const { observer, state, deps, nowTs } = poweredRestore();
+    state.actuation.markRestore('second', 1100);
+    observe(observer, reading('second', 0, 500), 500);
+    const devices = [
+      buildPlanDevice({ id: 'first', currentState: 'on', expectedPowerKw: 3.1, usesAvailablePower: true }),
+      buildPlanDevice({ id: 'second', currentState: 'on', expectedPowerKw: 2 }),
+    ];
+    expect(resolveOutstandingRestoreDraws(state.actuation, deps.drawEvidence, deps.powerTracker, devices, nowTs))
+      .toEqual([]);
+  });
+
+  it('admits a waiting device only into room beside the set-aside draw', () => {
+    const { state, deps, nowTs } = poweredRestore();
+    const restored = buildPlanDevice({ id: 'first', currentState: 'on', expectedPowerKw: 3.1, currentDrawKw: 1.5 });
+    const waiting = buildPlanDevice({
+      id: 'waiting', currentState: 'off', plannedState: 'keep', currentDrawKw: 0, expectedPowerKw: 1,
+    });
+    const run = (headroom: number) => applyRestorePlanForSpec({
+      planDevices: [restored, { ...waiting }], state, deps, sheddingActive: false,
+      ...buildPlanCycle({ nowTs, headroom, capacitySoftLimit: 10, softLimit: 10 }),
+    });
+    // 1 kW plus its 0.2 kW buffer fits 2.5 kW alone, not beside the 1.6 kW still to arrive.
+    expect(run(2.5).restoredOneThisCycle).toBe(false);
+    expect(run(3).restoredOneThisCycle).toBe(true);
   });
 
   it.each([false, true])('temperature restores use the same evidence verdict (%s)', (hasEvidence) => {

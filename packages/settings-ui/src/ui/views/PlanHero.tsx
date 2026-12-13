@@ -168,6 +168,7 @@ const buildDecisionSentence = ({
     smartTaskDoneCount: limited.filter((d) => d.status.holdCause === 'smart_task_done').length,
     solarSurplusWaitingCount: limited.filter((d) => d.status.holdCause === 'solar_surplus').length,
     dailyBudgetLimitedCount: limited.filter((d) => d.status.holdCause === 'daily_budget').length,
+    resumeWaitCount: limited.filter((d) => d.status.holdCause === 'resume_wait').length,
     // Counted over ALL devices, not just `limited`: the breaching device has
     // Power-limit control off (`controllable === false` → not held), and a
     // still-sheddable managed device is one PELS could yet ease off (running).

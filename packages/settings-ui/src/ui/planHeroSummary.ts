@@ -336,6 +336,10 @@ export type DecisionSentenceInput = {
   // this bucket and no smart-task waiting is in play, frame the hold as
   // budget pacing instead of generic capacity defense.
   dailyBudgetLimitedCount?: number;
+  // Subset of `limitedCount` waiting their turn to resume (hold cause
+  // `resume_wait`): PELS resumes one device at a time and waits for each to
+  // show on the meter. Room is not what holds these right now.
+  resumeWaitCount?: number;
   // Count of devices actually drawing power (not parked at 0 W) with Power-limit
   // control turned off (reason code `capacityControlOff`, `controllable ===
   // false`). PELS cannot ease these off, so when one is the source of the breach
@@ -409,33 +413,41 @@ const formatTaskHoldClauses = (avoidCount: number, doneCount: number): string =>
 // hero states (today's budget, or the safe pace). Without a safe pace no limit
 // holds them, and the clause stays out rather than guess one.
 const formatPowerHoldClause = (input: DecisionSentenceInput): string => {
-  const powerHeldCount = input.limitedCount - countPostureHeld(input);
+  const powerHeldCount = input.limitedCount - countPostureHeld(input) - (input.resumeWaitCount ?? 0);
   if (powerHeldCount <= 0) return '';
   if ((input.dailyBudgetLimitedCount ?? 0) === powerHeldCount) return `${powerHeldCount} to stay within today’s budget`;
   if (input.safePaceKw === null) return '';
   return `${powerHeldCount} so the house stays under ${formatKw(input.safePaceKw)}`;
 };
 
+const formatResumeWaitSentence = (count: number): string => `Bringing ${formatDevices(count)} back one at a time.`;
+
 // The smart-task rungs of the ladder below: devices their own tasks hold, either
-// waiting for scheduled times or done and held until the ready-by time.
+// waiting for scheduled times or done and held until the ready-by time. Devices
+// waiting their turn to resume join them: no limit holds those either.
 const resolveSmartTaskHoldSentence = (input: DecisionSentenceInput): DecisionSentenceResult | null => {
   const avoidCount = input.deferredObjectiveAvoidCount ?? 0;
   const doneCount = input.smartTaskDoneCount ?? 0;
   const solarCount = input.solarSurplusWaitingCount ?? 0;
-  if (avoidCount + doneCount + solarCount === 0) return null;
+  const resumeCount = input.resumeWaitCount ?? 0;
+  if (avoidCount + doneCount + solarCount + resumeCount === 0) return null;
   const { limitedCount } = input;
-  if (avoidCount + doneCount + solarCount < limitedCount) {
+  if (avoidCount + doneCount + solarCount + resumeCount < limitedCount) {
     const clauses = [
       formatTaskHoldClauses(avoidCount, doneCount),
       solarCount > 0 ? `${solarCount} waiting for solar surplus` : '',
+      resumeCount > 0 ? `${resumeCount} waiting to resume one at a time` : '',
       formatPowerHoldClause(input),
     ].filter((clause) => clause !== '').join(', ');
     return { text: `Holding back ${formatDevices(limitedCount)}, ${clauses}.`, positive: false };
   }
-  // Every limited device waits on its own posture, so nothing is held back.
+  // Every limited device waits on its own posture or its turn, so nothing is held back.
   const taskSentence = resolveAllTaskHeldSentence(avoidCount, doneCount);
-  const sentences = [solarCount > 0 ? formatSolarWaitingSentence(solarCount) : null, taskSentence]
-    .filter((sentence): sentence is string => sentence !== null);
+  const sentences = [
+    solarCount > 0 ? formatSolarWaitingSentence(solarCount) : null,
+    taskSentence,
+    resumeCount > 0 ? formatResumeWaitSentence(resumeCount) : null,
+  ].filter((sentence): sentence is string => sentence !== null);
   return { text: sentences.join(' '), positive: true };
 };
 

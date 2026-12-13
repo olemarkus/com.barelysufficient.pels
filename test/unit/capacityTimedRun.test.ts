@@ -25,7 +25,7 @@ const frame = (overrides: Partial<CapacityTimedRunInput>): CapacityTimedRunInput
   minutesRemaining: 60,
   coverageComplete: true,
   drawKw: 4.28,
-  timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0 },
+  timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0, setAsideRestoreKw: 0 },
   devices: [heater('small', 1, 0.5, true), heater('mid', 2, 0.8, false)],
   heldOffIds: new Set(['mid']),
   forceShedIds: new Set(),
@@ -53,20 +53,27 @@ describe('resolveCapacityTimedRun', () => {
 
   it('charges outstanding restore draw to start safety and duration without raising the pace', () => {
     const blocked = resolveCapacityTimedRun(frame({
-      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.5 },
+      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.5, setAsideRestoreKw: 0 },
     }));
     expect(blocked).toEqual({ kind: 'none' });
     const hardCapBlocked = resolveCapacityTimedRun(frame({
       shortfallThresholdKw: 5.5,
-      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.1 },
+      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.1, setAsideRestoreKw: 0 },
     }));
     expect(hardCapBlocked).toEqual({ kind: 'none' });
     const run = resolveCapacityTimedRun(frame({
-      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.1 },
+      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.1, setAsideRestoreKw: 0 },
     }));
     expect(run).toMatchObject({ kind: 'start', allowedKw: 5.28 });
     if (run.kind === 'none') throw new Error('expected a run');
     expect((run.stopAtMs - NOW) / MIN).toBeCloseTo(10.75, 6);
+  });
+
+  it('raises the start pace by the restore draw that admission sets aside', () => {
+    const run = resolveCapacityTimedRun(frame({
+      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.1, setAsideRestoreKw: 0.1 },
+    }));
+    expect(run).toMatchObject({ kind: 'start', allowedKw: 5.38 });
   });
 
   it('keeps a timed run when reserved restore draw larger than the start buffer arrives', () => {
@@ -77,7 +84,7 @@ describe('resolveCapacityTimedRun', () => {
       usedKWh,
       minutesRemaining: 30,
       shortfallThresholdKw: 5.9,
-      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.22 },
+      timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0.22, setAsideRestoreKw: 0 },
     });
     const start = resolveCapacityTimedRun(initial);
     expect(start).toMatchObject({ kind: 'start', deviceId: 'mid' });

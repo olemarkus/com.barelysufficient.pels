@@ -120,7 +120,7 @@ export const buildRestoreTiming = (
   };
 };
 
-/** How much of its expected draw a restored device must reach before the next increase is admitted. */
+/** How much of its step's planning power a stepped restore must reach before the next increase is admitted. */
 const STARTED_DRAW_FRACTION = 0.5;
 /**
  * The rise that counts as a running stepped device's step-up landing, well
@@ -134,9 +134,13 @@ const MIN_STEP_UP_RISE_KW = 0.3;
  * Pacing evidence, not command confirmation or attribution of the household
  * watts. Every restore still inside the ordinary window needs its device's draw
  * to have visibly arrived before the time the whole-home reading's current value
- * was measured after, so that value includes the draw. A device resumed from
- * idle must have started drawing after the restore and reached half its expected
- * draw. A stepped device that was already running when it stepped up must have
+ * was measured after, so that value includes the draw. An on/off device resumed
+ * from idle must have started drawing after the restore; the rest of its expected
+ * draw stays set aside in restore admission until its window ends
+ * (`resolveOutstandingRestoreDraws`), so a device that runs below its learned peak
+ * (a heater with its own low stage) does not hold every other restore for the
+ * whole window. A stepped load resumed from idle must reach half its step's
+ * planning power. A stepped device that was already running when it stepped up must have
  * risen above its draw at the step-up by half the way to its new step's planning
  * power, and at least `MIN_STEP_UP_RISE_KW` or half the rung it climbed onto,
  * whichever is smaller. A running device whose setpoint was
@@ -170,9 +174,13 @@ function hasRestoredDrawArrived(
   restoredAtMs: number,
   measuredAfterMs: number,
 ): boolean {
+  if (!isSteppedLoadDevice(device)) {
+    return deps.drawEvidence.hasStartedDrawingSince(
+      device.id, restoredAtMs, measuredAfterMs, MIN_ACTIVE_MEASURED_POWER_KW,
+    );
+  }
   if (deps.drawEvidence.hasStartedDrawingSince(device.id, restoredAtMs, measuredAfterMs,
-    Math.max(MIN_ACTIVE_MEASURED_POWER_KW, resolveExpectedDrawKw(device) * STARTED_DRAW_FRACTION))) return true;
-  if (!isSteppedLoadDevice(device)) return false;
+    Math.max(MIN_ACTIVE_MEASURED_POWER_KW, device.planningPowerKw * STARTED_DRAW_FRACTION))) return true;
   const drawAtStepUpKw = deps.drawEvidence.getLiveDrawAt(device.id, restoredAtMs);
   if (drawAtStepUpKw === null || drawAtStepUpKw < MIN_ACTIVE_MEASURED_POWER_KW) return false;
   const riseKw = Math.max(
@@ -182,10 +190,60 @@ function hasRestoredDrawArrived(
   return deps.drawEvidence.hasDrawnAtLeastSince(device.id, restoredAtMs, measuredAfterMs, drawAtStepUpKw + riseKw);
 }
 
+type OutstandingRestoreDraw<Device> = { device: Device; kw: number; started: boolean };
+
+function collectOutstandingRestoreDraws<Device extends PlanInputDevice | DevicePlanDevice>(
+  actuation: ActuationHistoryRead,
+  drawEvidence: DrawEvidenceReads,
+  tracker: PowerTrackerState,
+  devices: readonly Device[],
+  nowMs: number,
+): OutstandingRestoreDraw<Device>[] {
+  const measuredAfterMs = resolveReadingMeasuredAfterMs(tracker);
+  return actuation.readRestoreDrawEvidence().flatMap((evidence) => {
+    const { deviceId, restoredAtMs, drawEvidenceFromMs, lastResortReserve } = evidence;
+    if (lastResortReserve || nowMs - restoredAtMs >= RESTORE_COOLDOWN_MS) return [];
+    const device = devices.find(({ id }) => id === deviceId);
+    if (device === undefined || device.currentState !== 'on' || device.isBatteryOrSolar
+      || isSteppedLoadDevice(device)) return [];
+    // A post-command start must precede the meter's lower time bound. Credit
+    // only the draw that stayed present after that bound, since the meter may
+    // have measured at any point after it.
+    const started = measuredAfterMs !== null && drawEvidence.hasStartedDrawingSince(
+      deviceId, drawEvidenceFromMs, measuredAfterMs, MIN_ACTIVE_MEASURED_POWER_KW,
+    );
+    const includedKw = started ? (drawEvidence.getLiveDrawFloorSince(deviceId, measuredAfterMs) ?? 0) : 0;
+    const kw = Math.max(0, device.expectedPowerKw - includedKw);
+    return kw > 0 ? [{ device, kw, started }] : [];
+  });
+}
+
 /**
- * A half-landed restore can release the ordinary cooldown. Before a timed
- * start spends extra room, allow for the rest of that draw until the same
- * restore window expires. Only subtract power known to be in the meter value.
+ * A started on/off restore releases the ordinary cooldown before its full draw
+ * shows. Until the same restore window expires, the rest of that draw is set
+ * aside: restore admission debits it from every axis, and a timed start allows
+ * for it. Only power known to be in the meter value is subtracted. A device that
+ * has not started sets nothing aside; it holds the cooldown instead, which still
+ * expires (`notes/state-management/actuation-clocks-and-settle.md`). A relay on
+ * available power is left to its own lane, which already keeps room for its
+ * whole draw.
+ */
+export function resolveOutstandingRestoreDraws<Device extends PlanInputDevice | DevicePlanDevice>(
+  actuation: ActuationHistoryRead,
+  drawEvidence: DrawEvidenceReads,
+  tracker: PowerTrackerState,
+  devices: readonly Device[],
+  nowMs: number,
+): ReadonlyArray<{ device: Device; kw: number }> {
+  return collectOutstandingRestoreDraws(actuation, drawEvidence, tracker, devices, nowMs)
+    .filter(({ device, started }) => started && device.usesAvailablePower !== true)
+    .map(({ device, kw }) => ({ device, kw }));
+}
+
+/**
+ * Restore draw that may still arrive after the meter value, for a timed start:
+ * every restore still inside its window that has not shown its full draw, and a
+ * live last-resort start's maximum.
  */
 export function resolveOutstandingRestoreDrawKw(
   actuation: ActuationHistoryRead,
@@ -194,24 +252,12 @@ export function resolveOutstandingRestoreDrawKw(
   devices: readonly PlanInputDevice[],
   nowMs: number,
 ): number {
-  const measuredAfterMs = resolveReadingMeasuredAfterMs(tracker);
   let outstandingKw = 0;
-  for (const { deviceId, restoredAtMs, drawEvidenceFromMs, lastResortReserve } of actuation.readRestoreDrawEvidence()) {
-    if (lastResortReserve) {
-      if (nowMs < lastResortReserve.untilMs) outstandingKw += lastResortReserve.maximumW / 1000;
-      continue;
-    }
-    if (nowMs - restoredAtMs >= RESTORE_COOLDOWN_MS) continue;
-    const device = devices.find(({ id }) => id === deviceId);
-    if (device === undefined || device.currentState !== 'on' || device.isBatteryOrSolar
-      || isSteppedLoadDevice(device)) continue;
-    // A post-command start must precede the meter's lower time bound. Credit
-    // only the draw that stayed present after that bound, since the meter may
-    // have measured at any point after it.
-    const includedKw = measuredAfterMs !== null && drawEvidence.hasStartedDrawingSince(
-      deviceId, drawEvidenceFromMs, measuredAfterMs, MIN_ACTIVE_MEASURED_POWER_KW,
-    ) ? (drawEvidence.getLiveDrawFloorSince(deviceId, measuredAfterMs) ?? 0) : 0;
-    outstandingKw += Math.max(0, device.expectedPowerKw - includedKw);
+  for (const { lastResortReserve } of actuation.readRestoreDrawEvidence()) {
+    if (lastResortReserve && nowMs < lastResortReserve.untilMs) outstandingKw += lastResortReserve.maximumW / 1000;
+  }
+  for (const { kw } of collectOutstandingRestoreDraws(actuation, drawEvidence, tracker, devices, nowMs)) {
+    outstandingKw += kw;
   }
   return outstandingKw;
 }
@@ -229,11 +275,6 @@ function resolveMinStepUpRiseKw(device: SteppedPlanDevice): number {
   if (below === undefined || current === undefined) return MIN_STEP_UP_RISE_KW;
   const rungKw = (current.planningPowerW - below.planningPowerW) / 1000;
   return rungKw > 0 ? Math.min(MIN_STEP_UP_RISE_KW, rungKw * STARTED_DRAW_FRACTION) : MIN_STEP_UP_RISE_KW;
-}
-
-/** The step it runs at for a stepped load, its running draw otherwise. */
-function resolveExpectedDrawKw(device: DevicePlanDevice): number {
-  return isSteppedLoadDevice(device) ? device.planningPowerKw : device.expectedPowerKw;
 }
 
 export const shouldPlanRestores = (

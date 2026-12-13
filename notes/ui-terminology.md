@@ -524,8 +524,10 @@ device's positive reading is from before its observed switch-off. The amber
 device warning icon opens **Power reading is from before switch-off**, with
 the shared dialog and **Open device** action. The card keeps its regular hold
 reason and timer. A power reading taken at or after switch-off clears the
-icon. A fresh positive reading can still say **Still drawing**. Household
-usage comes from the whole-home meter.
+icon. A fresh positive reading can still say **Still drawing**, except while
+Homey reports the device off and a timed hold (the resume cooldown, a shed
+cooldown) counts down: the line then states the wait, and the power line keeps
+**Reported 0.2 kW**. Household usage comes from the whole-home meter.
 
 Ladder (source of truth: `resolveHeldCardReasonLine` in `planCardReasonLine.ts`,
 shared by all three card variants):
