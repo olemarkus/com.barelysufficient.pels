@@ -12,7 +12,8 @@ import {
   resolveTargetPowerProbeRetryAtMs,
   resolveTargetPowerReachabilityTransition,
 } from '../../lib/executor/targetPowerReachability';
-import type { TargetPowerSteppedLoadConfig } from '../../packages/contracts/src/types';
+import type { TargetPowerReachabilityState, TargetPowerSteppedLoadConfig } from '../../packages/contracts/src/types';
+import { DeviceTargetPowerReachabilityOwner } from '../../lib/device/deviceTargetPowerReachabilityOwner';
 
 const buildConfig = (maxReachedPowerW = 5_750): TargetPowerConfigWithReachability => {
   const base: TargetPowerSteppedLoadConfig = {
@@ -66,6 +67,57 @@ describe('targetPowerReachability', () => {
   it('reuses charger reachability within the matched car range', () => {
     const config = { ...buildConfig(), currentLimits: { minA: 8, maxA: 25 } };
     expect(resolveValidTargetPowerReachability(config)).toMatchObject({ maxReachedPowerW: 5750 });
+  });
+
+  describe('charger evidence on a ladder capped below the saved one', () => {
+    const charger: TargetPowerSteppedLoadConfig = { enabled: true, preset: 'ev_charger_3_phase' };
+    const saved = buildTargetPowerReachabilityState({ config: charger, maxReachedPowerW: 9_660 });
+    // A car range of 6-16 A and a charger reporting 16 A as its maximum current.
+    const capped: TargetPowerConfigWithReachability = {
+      ...charger, currentLimits: { minA: 6, maxA: 16 }, max: 11_040, reachability: saved,
+    };
+
+    it('keeps the maximum the charger reached', () => {
+      expect(resolveValidTargetPowerReachability(capped)).toEqual({
+        profileFingerprint: 'ev_charger_3_phase:off=0,6a=4140,8a=5520,10a=6900,12a=8280,14a=9660,16a=11040',
+        maxReachedPowerW: 9_660,
+        probeFailureCount: 0,
+      });
+      expect(resolveEvTargetPowerConfirmedProfile(capped).steps.at(-1)?.id).toBe('14a');
+    });
+
+    it('caps a saved maximum above the capped ladder at its top rung', () => {
+      const high = buildTargetPowerReachabilityState({ config: charger, maxReachedPowerW: 22_080 });
+      expect(resolveValidTargetPowerReachability({ ...capped, reachability: high }))
+        .toMatchObject({ maxReachedPowerW: 11_040 });
+    });
+
+    it('rejects evidence from a ladder with other rung watts', () => {
+      const onePhase = buildTargetPowerReachabilityState({
+        config: { enabled: true, preset: 'ev_charger_1_phase' }, maxReachedPowerW: 3_220,
+      });
+      expect(resolveValidTargetPowerReachability({ ...capped, reachability: onePhase })).toBeUndefined();
+      const rewired = saved && { ...saved, profileFingerprint: saved.profileFingerprint.replace('6a=4140', '6a=4000') };
+      expect(resolveValidTargetPowerReachability({ ...capped, reachability: rewired })).toBeUndefined();
+    });
+
+    it('does not replace the saved maximum with a lower charger report', () => {
+      let stored = { ...charger, reachability: saved };
+      const writes: TargetPowerReachabilityState[] = [];
+      const owner = new DeviceTargetPowerReachabilityOwner(
+        () => stored,
+        () => ({ targetPowerConfig: { ...charger, currentLimits: { minA: 6, maxA: 16 }, max: 11_040 } }) as never,
+        (_deviceId, reachability) => {
+          writes.push(reachability);
+          stored = { ...stored, reachability };
+          return true;
+        },
+      );
+      expect(owner.observeMaximum('charger', 5_520)).toEqual({ kind: 'not_above_maximum' });
+      expect(owner.observeMaximum('charger', 11_040)).toEqual({ kind: 'raised', maxReachedPowerW: 11_040 });
+      expect(owner.observeMaximum('charger', 11_040)).toEqual({ kind: 'not_above_maximum' });
+      expect(writes.map((write) => write.maxReachedPowerW)).toEqual([11_040]);
+    });
   });
 
   it('keeps the candidate ceiling while ending the confirmed ladder at an exact 25 A rung', () => {
