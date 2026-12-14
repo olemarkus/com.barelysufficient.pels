@@ -1,3 +1,7 @@
+import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
+import type { ChargerCarLinkState } from '../ports/carLinkDiagnostics';
+import type { EvCarLinkChargerView } from './evCarLinkChargerView';
+import type { EvLinkEdge, EvLinkResolution } from './evCarLink';
 import type { AssociatedCarSnapshot } from '../../packages/contracts/src/types';
 import type { CarObservation } from './evCarLinkObservation';
 import { isEvPlugStateConnected } from '../../packages/shared-domain/src/evPlugState';
@@ -117,3 +121,97 @@ export const collectAssociatedCarLevels = (
     return readings;
 };
 /* eslint-enable functional/immutable-data */
+
+/** The state age is observed independently of the connection time used by control. */
+export class ChargerCarLinkStates {
+    private readonly states = new Map<string, { linkState: ChargerCarLinkState; sessionAtMs?: number }>();
+
+    record(chargerId: string, next: ChargerCarLinkState, nowMs: number, sessionAtMs?: number): void {
+        const previous = this.states.get(chargerId);
+        if (previous?.linkState.state === next.state && previous.linkState.carId === next.carId
+            && previous.sessionAtMs === sessionAtMs) return;
+        this.states.set(chargerId, { linkState: { ...next, sinceMs: nowMs }, sessionAtMs });
+    }
+
+    observe(
+        chargers: readonly EvCarLinkChargerView[],
+        links: ReadonlyMap<string, ActiveLink>,
+        connections: ReadonlyMap<string, number>,
+        nowMs: number,
+        ambiguousEdges: readonly EvLinkEdge[] | undefined,
+        retainedEdges: readonly EvLinkEdge[],
+    ): void {
+        for (const id of this.states.keys()) {
+            if (!chargers.some((charger) => charger.id === id)) this.states.delete(id);
+        }
+        for (const { id, evChargingState } of chargers) {
+            const link = links.get(id);
+            if (link) {
+                this.record(id, describeActiveLink(link), nowMs, link.sinceMs);
+                continue;
+            }
+            const connectedAt = connections.get(id);
+            const isCurrent = (edge: EvLinkEdge): boolean => (
+                edge.deviceId === id && edge.kind === 'connect' && edge.atMs === connectedAt
+            );
+            const previous = this.states.get(id);
+            // Once the edge ages out, the last verdict still describes that connection.
+            const remembered = previous?.linkState.state === 'ambiguous' && previous.sessionAtMs === connectedAt
+                && (!ambiguousEdges || !retainedEdges.some(isCurrent));
+            const ambiguous = isEvPlugStateConnected(evChargingState)
+                && (ambiguousEdges?.some(isCurrent) || remembered);
+            this.record(id, { state: ambiguous ? 'ambiguous' : 'none' }, nowMs, ambiguous ? connectedAt : undefined);
+        }
+    }
+
+    describe(
+        chargerId: string, link: ActiveLink | undefined, saved: EvCarLinkSnapshot['sessions'][string] | undefined,
+        carName: (id: string) => string | undefined,
+    ): ChargerCarLinkState {
+        if (!link && saved?.confirmed) {
+            const name = carName(saved.carId);
+            return {
+                state: 'confirmed', sessionSinceMs: saved.sinceMs, carId: saved.carId, confirmationOrigin: 'unknown',
+                ...(name === undefined ? {} : { carName: name }),
+            };
+        }
+        const observed = this.states.get(chargerId)?.linkState;
+        if (!link) return observed?.carId === undefined ? observed ?? { state: 'none' } : { state: 'none' };
+        const live = describeActiveLink(link);
+        const state = observed?.state === live.state && observed.carId === link.carId ? observed : live;
+        const name = carName(link.carId);
+        return {
+            ...state, sessionSinceMs: link.sinceMs, ...describeConfirmationOrigin(link),
+            ...(name === undefined ? {} : { carName: name }),
+        };
+    }
+}
+
+export type ActiveLink = ActiveLinkView & {
+    source: EvLinkResolution['source'] | 'confirmed' | 'standing_car' | 'resumed' | 'resumed_confirmed';
+    provisional: boolean;
+};
+
+const LINK_STATES = {
+    coincidence: 'timing',
+    affinity_prior: 'past_matches',
+    location: 'location',
+    confirmed: 'confirmed',
+    standing_car: 'confirmed',
+    resumed: 'resumed',
+    resumed_confirmed: 'confirmed',
+} as const satisfies Record<ActiveLink['source'], ChargerCarLinkState['state']>;
+
+const describeActiveLink = (link: ActiveLink): ChargerCarLinkState => ({
+    state: link.provisional ? 'provisional' : LINK_STATES[link.source],
+    carId: link.carId,
+});
+
+function describeConfirmationOrigin(link: ActiveLink): Pick<ChargerCarLinkState, 'confirmationOrigin'> {
+    switch (link.source) {
+        case 'confirmed': return { confirmationOrigin: 'owner' };
+        case 'standing_car': return { confirmationOrigin: 'standing_car' };
+        case 'resumed_confirmed': return { confirmationOrigin: 'unknown' };
+        default: return {};
+    }
+}

@@ -190,9 +190,11 @@ export type EvLinkAmbiguity = {
 export type EvLinkAmbiguousBurst = {
     chargerEdges: readonly EvLinkEdge[];
     evidence: readonly EvLinkEdge[];
+    timingPairs: readonly EvLinkCoincidence[];
 };
 
 export type EvLinkMatchResult = {
+    windowMs: number;
     /** Every charger edge ambiguous on this pass, live or remembered. */
     ambiguousChargerEdges: EvLinkEdge[];
     /** The bursts found ambiguous from live evidence on this pass. */
@@ -222,6 +224,7 @@ export type EvLinkMatchResult = {
      * this charger still got no car.
      */
     setAsideChargerEdges: EvLinkEdge[];
+    setAsideTiming: ReadonlyMap<EvLinkEdge, readonly EvLinkCoincidence[]>;
 };
 
 /**
@@ -339,7 +342,14 @@ export const matchCoincidentEdges = (params: {
     // Every car edge some charger edge fits, whatever was decided about it:
     // ambiguous and superseded edges are explained, just not attributable.
     const matchedCarKeys = new Set(withCandidates.flatMap((entry) => entry.candidates.map(buildEdgeKey)));
+    const setAsideTiming = new Map(scored.filter((entry) => entry.candidates.length === 0 && entry.setAside)
+        .map(({ chargerEdge, fitting }) => [chargerEdge, [
+            ...fitting.map((carEdge) => toCoincidence(chargerEdge, carEdge)),
+            ...scored.flatMap((other) => other.candidates.filter((carEdge) => fitting.includes(carEdge))
+                .map((carEdge) => toCoincidence(other.chargerEdge, carEdge))),
+        ]]));
     return {
+        windowMs,
         ambiguousChargerEdges: [...ambiguousChargerEdges],
         ambiguousBursts,
         coincidences,
@@ -360,6 +370,7 @@ export const matchCoincidentEdges = (params: {
                 && isSettled(entry.chargerEdge)
             ))
             .map((entry) => entry.chargerEdge),
+        setAsideTiming,
     };
 };
 /* eslint-enable functional/immutable-data */
@@ -468,7 +479,7 @@ const scoreChargerEdges = (
     chargerEdges: readonly EvLinkEdge[],
     windowMs: number,
     admits: (carId: string, chargerId: string) => boolean,
-): Array<{ chargerEdge: EvLinkEdge; candidates: EvLinkEdge[]; setAside: boolean }> => {
+): Array<{ chargerEdge: EvLinkEdge; candidates: EvLinkEdge[]; fitting: EvLinkEdge[]; setAside: boolean }> => {
     const fits = (carEdge: EvLinkEdge, chargerEdge: EvLinkEdge): boolean => (
         carEdge.kind === chargerEdge.kind && Math.abs(carEdge.atMs - chargerEdge.atMs) <= windowMs
     );
@@ -481,18 +492,25 @@ const scoreChargerEdges = (
             admits(carEdge.deviceId, chargerEdge.deviceId) || !fitsAdmittingCharger.has(carEdge)
         ));
         // Explained by a car that plugged in at its own charger: not unexplained.
-        return { chargerEdge, candidates, setAside: candidates.length < fitting.length };
+        return { chargerEdge, candidates, fitting, setAside: candidates.length < fitting.length };
     });
 };
 
 /** `burst` with its evidence: its candidates and the other chargers' edges that share one. */
-const toAmbiguousBurst = (burst: ChargerEdgeBurst, scored: readonly ScoredChargerEdge[]): EvLinkAmbiguousBurst => ({
-    chargerEdges: burst.chargerEdges,
-    evidence: (burst.candidates as readonly EvLinkEdge[]).concat(scored.filter((other) => (
+const toAmbiguousBurst = (burst: ChargerEdgeBurst, scored: readonly ScoredChargerEdge[]): EvLinkAmbiguousBurst => {
+    const rivals = scored.filter((other) => (
         other.chargerEdge.deviceId !== burst.restingEdge.deviceId
         && other.candidates.some((candidate) => burst.candidates.includes(candidate))
-    )).map((other) => other.chargerEdge)),
-});
+    ));
+    const own = scored.filter((entry) => burst.chargerEdges.includes(entry.chargerEdge));
+    return {
+        chargerEdges: burst.chargerEdges,
+        evidence: (burst.candidates as readonly EvLinkEdge[]).concat(rivals.map((other) => other.chargerEdge)),
+        timingPairs: [...own, ...rivals].flatMap(({ chargerEdge, candidates }) => candidates
+            .filter((carEdge) => burst.candidates.includes(carEdge))
+            .map((carEdge) => toCoincidence(chargerEdge, carEdge))),
+    };
+};
 
 /**
  * The charger edges whose ambiguity must be remembered now: those of bursts

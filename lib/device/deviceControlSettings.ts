@@ -1,3 +1,4 @@
+import { readEvCarAssociationDiagnostics, reloadEvCarAssociations } from './deviceEvCarAssociationSettings';
 import {
   DeviceBinarySwitchSettings, pruneDeviceSetupForMissingDevices, readDevicePowerSources, readTemperatureSourcesSetting,
   type ConfiguredLastResortDevicesRead, type DevicePowerSources, type DeviceTemperatureSources, type LastResortDevices,
@@ -33,14 +34,13 @@ import { isBooleanMap, isDeviceControlProfiles, isPlainObjectRecord, isStringMap
 import { normalizeEvBoostSettings } from '../../packages/shared-domain/src/settings/evBoost';
 import * as evTarget from '../../packages/shared-domain/src/settings/evChargeTarget';
 import { normalizeTemperatureBoostSettings } from '../../packages/shared-domain/src/settings/temperatureBoost';
-import { normalizeEvCarAssociations } from '../../packages/shared-domain/src/settings/evCarAssociations';
 import {
   readEvChargingCurrentLimitsSetting, resolveEvChargingCurrentPolicy,
   type EvChargingCurrentLimitsRead, type EvChargingCurrentPolicy,
 } from './evChargingCurrentLimitSettings';
 import { normalizeDeviceControlProfiles } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isDevicePowerControlModes } from '../../packages/shared-domain/src/settings/devicePowerControlModes';
-import { readSettingsKeyList } from '../utils/settingsKeyList';
+import { isAbsentSetting } from '../utils/settingsKeyList';
 import {
   normalizeCompleteTargetPowerReachabilityByDevice,
   normalizeDeviceTargetPowerConfigs,
@@ -70,7 +70,6 @@ import {
   DEVICE_TARGET_POWER_REACHABILITY,
   EV_BOOST_SETTINGS,
   EV_CHARGE_TARGET_SETTINGS,
-  EV_CAR_ASSOCIATIONS,
   EV_CAR_CURRENT_LIMITS,
   EV_CHARGER_CURRENT_LIMITS,
   MAIN_FUSE_PHASE_METER_DEVICE_ID,
@@ -313,6 +312,10 @@ export class DeviceControlSettings {
   getEvCarAssumedCarId(deviceId: string): string | undefined {
     return this.maps.evCarAssociations[deviceId]?.assumedCarId;
   }
+
+  readEvCarAssociationDiagnostics() {
+    return readEvCarAssociationDiagnostics(this.settings, this.maps.evCarAssociations);
+  }
   resolveEvCarCurrentLimits(carId: string): EvChargingCurrentPolicy {
     if (this.maps.evCarCurrentLimits.state === 'unavailable') {
       this.maps = { ...this.maps,
@@ -462,9 +465,7 @@ export class DeviceControlSettings {
       evChargeTargets: normalizeOrKeep(
         settings.get(EV_CHARGE_TARGET_SETTINGS), evTarget.normalizeEvChargeTargetSettings, current.evChargeTargets,
       ),
-      evCarAssociations: normalizeOrKeep(
-        settings.get(EV_CAR_ASSOCIATIONS), normalizeEvCarAssociations, current.evCarAssociations,
-      ),
+      evCarAssociations: reloadEvCarAssociations(settings, current.evCarAssociations),
       evCarCurrentLimits: readEvChargingCurrentLimitsSetting(
         settings, EV_CAR_CURRENT_LIMITS, current.evCarCurrentLimits,
       ),
@@ -491,7 +492,7 @@ export class DeviceControlSettings {
       const value = this.settings.get(DEVICE_POWER_SOURCES);
       const sources = readDevicePowerSources(value);
       if (sources) return sources;
-      if (this.isAbsentSetting(DEVICE_POWER_SOURCES, value)) return {};
+      if (isAbsentSetting(this.settings, DEVICE_POWER_SOURCES, value)) return {};
     } catch { /* Keep the accepted assignments on an unreadable setting. */ }
     return this.maps.powerSources;
   }
@@ -508,7 +509,7 @@ export class DeviceControlSettings {
     try {
       const raw = this.settings.get(DEVICE_POWER_CONTROL_MODES);
       if (isDevicePowerControlModes(raw)) return { modes: raw, state: 'resolved' };
-      if (this.isAbsentSetting(DEVICE_POWER_CONTROL_MODES, raw)) return { modes: {}, state: 'resolved' };
+      if (isAbsentSetting(this.settings, DEVICE_POWER_CONTROL_MODES, raw)) return { modes: {}, state: 'resolved' };
     } catch {
       // A failed read keeps the accepted choice, including an unresolved boot.
     }
@@ -519,15 +520,9 @@ export class DeviceControlSettings {
     try {
       const raw = this.settings.get(NATIVE_EV_WIRING_DEVICES);
       if (isBooleanMap(raw)) return { devices: raw, state: 'resolved' };
-      if (this.isAbsentSetting(NATIVE_EV_WIRING_DEVICES, raw)) return { devices: {}, state: 'resolved' };
+      if (isAbsentSetting(this.settings, NATIVE_EV_WIRING_DEVICES, raw)) return { devices: {}, state: 'resolved' };
     } catch { /* An unread choice cannot authorize replacing the owner's manual model. */ }
     return this.maps.nativeEvWiring;
-  }
-
-  private isAbsentSetting(key: string, raw: unknown): boolean {
-    if (raw !== null && raw !== undefined) return false;
-    const keys = readSettingsKeyList(this.settings);
-    return keys.status === 'resolved' && !keys.keys.includes(key);
   }
 
   private readControlProfiles(): DeviceControlProfilesRead {
@@ -536,7 +531,7 @@ export class DeviceControlSettings {
       const raw = this.settings.get(DEVICE_CONTROL_PROFILES);
       const profiles = isDeviceControlProfiles(raw) ? normalizeDeviceControlProfiles(raw) : undefined;
       if (profiles) return { profiles, state: 'resolved' };
-      if (this.isAbsentSetting(DEVICE_CONTROL_PROFILES, raw)) return { profiles: {}, state: 'resolved' };
+      if (isAbsentSetting(this.settings, DEVICE_CONTROL_PROFILES, raw)) return { profiles: {}, state: 'resolved' };
     } catch { /* Keep the accepted legacy configuration while the read is unavailable. */ }
     return current;
   }
@@ -547,7 +542,7 @@ export class DeviceControlSettings {
       const raw = this.settings.get(DEVICE_TARGET_POWER_CONFIGS);
       const configSetting = parseRecordSetting(raw);
       if (!configSetting) {
-        return this.isAbsentSetting(DEVICE_TARGET_POWER_CONFIGS, raw)
+        return isAbsentSetting(this.settings, DEVICE_TARGET_POWER_CONFIGS, raw)
           ? { configs: {}, authoredDeviceIds: new Set(), state: 'resolved' } : current;
       }
       const configs = normalizeDeviceTargetPowerConfigs(configSetting);

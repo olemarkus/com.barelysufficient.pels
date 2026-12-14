@@ -616,6 +616,8 @@ describe('support report car link evidence', () => {
   });
   const carLink = (): CarLinkDiagnostics => ({
     role: 'charger', selection: 'selected', waitingSinceMs: now - 13 * hour,
+    linkState: { state: 'none', sinceMs: now - 13 * hour },
+    identificationState: 'timed_out',
     connection: { atMs: now - 13 * hour, seen: 'plug_in' },
     cars: [{
       availability: 'observed', carId: 'car', carName: 'Polestar 3', state: 'plugged_in',
@@ -626,6 +628,7 @@ describe('support report car link evidence', () => {
     homeMembership: membership(),
     deviceManager: partialDouble<NonNullable<PelsHost['deviceManager']>>({
       getSnapshotByDeviceId: (id: string) => id === 'charger' ? chargerSnapshot() : undefined,
+      getCarLinkChargerIdentities: () => [{ id: 'charger', name: 'Elbillader' }],
       getCarLinkDiagnostics: () => carLink(),
     }),
     getDeviceLogUiPayload: () => reportHistoryFixture(),
@@ -654,6 +657,13 @@ describe('support report car link evidence', () => {
           stateReportedAtMs: now - 30 * 60_000, pastMatches: 3,
         }],
       });
+      expect(values(report, 'Car settings and links')?.chargers).toEqual([
+        expect.objectContaining({
+          id: 'charger', link: expect.objectContaining({
+            state: 'none', ageMs: 13 * hour, identificationState: 'timed_out',
+          }),
+        }),
+      ]);
       expect(report.deviceEvents).toMatchObject({ state: 'available', deviceIds: ['charger', 'car'], toMs: now, leftOut: 0 });
       if (report.deviceEvents.state !== 'available') throw new Error('Expected kept device events');
       expect(report.deviceEvents.entries.map((entry) => entry.event)).toEqual([
