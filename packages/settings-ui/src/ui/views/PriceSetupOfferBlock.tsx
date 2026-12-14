@@ -3,7 +3,9 @@ import type { StatusTone } from '../priceConfigTypes.ts';
 import { COUNTIES } from '../gridCompanies.ts';
 import { MdOutlinedButton } from './materialWebJSX.tsx';
 
-export const StatusRow = ({ label, value, tone }: { label: string; value: string; tone?: StatusTone }) => (
+type StatusRowProps = { label: string; value: string; tone?: StatusTone };
+
+export const StatusRow = ({ label, value, tone }: StatusRowProps) => (
   <div class="price-config-status-row">
     <span class="price-config-status-label">{label}</span>
     <span class={['price-config-status-value', tone === 'neutral' ? undefined : tone].filter(Boolean).join(' ')}>{value}</span>
@@ -15,10 +17,12 @@ const countyName = (code: string): string => COUNTIES.find((county) => county.co
 /**
  * Compatible suggestions the owner can confirm in one tap.
  */
-export const PriceSetupOfferBlock = ({ offer, onUse }: {
+type PriceSetupOfferBlockProps = {
   offer: PriceSetupOffer;
   onUse: (offer: PriceSetupOffer) => void;
-}) => {
+};
+
+export const PriceSetupOfferBlock = ({ offer, onUse }: PriceSetupOfferBlockProps) => {
   if (offer.kind === 'none') return null;
   const rows: Array<{ label: string; value: string }> = [];
   if (offer.kind !== 'price_area') {
