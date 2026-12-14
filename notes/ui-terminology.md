@@ -2041,7 +2041,7 @@ Fallback for an unmapped reason code: `Plan refreshed (details unavailable)`. Us
 |---|---|---|
 | `Schedule revised — daily budget shifted` | `floorShortfallCause === 'budget'` | Strongest signal; the most actionable explanation for the user. Wins ties against the other two. |
 | `Schedule revised — risk changed` | Prior revision's `planStatus` differed from this revision's (and no budget signal) | E.g. `on_track` → `at_risk` or the reverse. |
-| `Schedule revised — cheaper hour opened` | Hours grew vs the prior revision (`hoursAdded > 0 && hoursRemoved === 0`) with no budget or risk signal | Optimizer found new affordable space. |
+| `Schedule revised — more hours booked` | Hours grew vs the prior revision (`hoursAdded > 0 && hoursRemoved === 0`) with no budget or risk signal | Names what changed, not why: hours grow when a task falls behind as well as when a cheap hour appears. The former `cheaper hour opened` was read as the time cheap prices began. |
 | `Schedule revised` (bare) | None of the above conclusive | Under-promise rather than mislabel. Mixed-diff swaps (`hoursAdded > 0 && hoursRemoved > 0`) also fall through. |
 
 Em-dash separator (U+2014) per the existing typography convention.

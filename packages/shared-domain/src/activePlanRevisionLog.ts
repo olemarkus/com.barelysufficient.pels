@@ -36,7 +36,7 @@ export type ActivePlanRevisionLogRow = {
   // Short "what changed" copy from `resolveRevisionReason`. For `schedule_revised`
   // revisions, this may be one of the disambiguated variants
   // (`Schedule revised — daily budget shifted`, `… — risk changed`,
-  // `… — cheaper hour opened`) when the live-plan signals are conclusive.
+  // `… — more hours booked`) when the live-plan signals are conclusive.
   reason: string;
   // True when the recorder emitted a reason code the resolver hasn't learned
   // about and the row fell back to `Plan refreshed`. The view layer can use

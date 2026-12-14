@@ -1111,7 +1111,7 @@
   var SCHEDULE_REVISED_BASE = "Schedule revised";
   var SCHEDULE_REVISED_BUDGET = `${SCHEDULE_REVISED_BASE} \u2014 daily budget shifted`;
   var SCHEDULE_REVISED_RISK = `${SCHEDULE_REVISED_BASE} \u2014 risk changed`;
-  var SCHEDULE_REVISED_OPENED = `${SCHEDULE_REVISED_BASE} \u2014 cheaper hour opened`;
+  var SCHEDULE_REVISED_HOURS_ADDED = `${SCHEDULE_REVISED_BASE} \u2014 more hours booked`;
 
   // packages/shared-domain/src/smartTaskCopy/deadlineLabels.ts
   var resolveQueuedHeadlineReason = (params) => {

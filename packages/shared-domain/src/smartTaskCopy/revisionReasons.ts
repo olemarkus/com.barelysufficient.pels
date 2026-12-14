@@ -107,7 +107,7 @@ export type RevisionReasonDisambiguation = {
   // budget signal a revision carries.
   floorShortfallCause?: DeferredObjectiveActivePlanFloorShortfallCause;
   // Hour-diff symmetric-difference counts vs the prior revision. Drives the
-  // `cheaper hour opened` variant when hours grew without budget pressure.
+  // `more hours booked` variant when hours grew without budget pressure.
   hoursAdded?: number;
   hoursRemoved?: number;
 };
@@ -117,12 +117,14 @@ const SCHEDULE_REVISED_BASE = 'Schedule revised';
 // the smart-task UI for `…—…` clauses.
 const SCHEDULE_REVISED_BUDGET = `${SCHEDULE_REVISED_BASE} — daily budget shifted`;
 const SCHEDULE_REVISED_RISK = `${SCHEDULE_REVISED_BASE} — risk changed`;
-const SCHEDULE_REVISED_OPENED = `${SCHEDULE_REVISED_BASE} — cheaper hour opened`;
+// Hours grow when the task fell behind as often as when a cheap hour appeared,
+// so the label names what changed, not why.
+const SCHEDULE_REVISED_HOURS_ADDED = `${SCHEDULE_REVISED_BASE} — more hours booked`;
 
 // Precedence for `schedule_revised` disambiguation. Budget is the strongest
 // signal (the most actionable explanation for the user — "your daily budget
 // caused the shift, here's how to relieve it"), then planStatus transition
-// (risk story), then hour-add (optimizer found new affordable space). Falls
+// (risk story), then hour-add (the task booked more hours). Falls
 // through to the bare label when none of the signals are conclusive — better
 // to under-promise than to mislabel.
 const resolveScheduleRevisedLabel = (
@@ -132,7 +134,7 @@ const resolveScheduleRevisedLabel = (
   if (d.planStatusChanged === true) return SCHEDULE_REVISED_RISK;
   const added = typeof d.hoursAdded === 'number' ? d.hoursAdded : 0;
   const removed = typeof d.hoursRemoved === 'number' ? d.hoursRemoved : 0;
-  if (added > 0 && removed === 0) return SCHEDULE_REVISED_OPENED;
+  if (added > 0 && removed === 0) return SCHEDULE_REVISED_HOURS_ADDED;
   return SCHEDULE_REVISED_BASE;
 };
 
