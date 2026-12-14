@@ -309,7 +309,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // Main's passive heating observations for the daily report; a meter area collects none.
   private readonly heatingShadow = createMainHeatingShadowCollector(() => this.getUserdataDatabase(),
     (deviceId) => this.observer.getThermalDirection(deviceId), () => this.getTimeZone(),
-    () => this.runtime.backgroundCollectors?.weatherCollector.getCurrentOutdoorTemperatureC());
+    () => this.runtime.backgroundCollectors?.weather.getCurrentOutdoorTemperatureC());
 
   public forecastBatteryBackground(hourStartMs: number): ReturnType<AppContext['forecastBatteryBackground']> {
     return this.batteryLearning.demand.forecast(hourStartMs);
@@ -337,7 +337,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
       this.runtime.homeMembershipService?.noteResolvedHomeMeter(deviceId, sampleAtMs)
     ),
     savePowerTracker: (state) => this.savePowerTracker(state),
-    getOutdoorTemperatureC: () => this.runtime.backgroundCollectors?.weatherCollector.getCurrentOutdoorTemperatureC(),
+    getOutdoorTemperatureC: () => this.runtime.backgroundCollectors?.weather.getCurrentOutdoorTemperatureC(),
     recordPvGenerationSample: (genW, nowMs, netW) => (
       this.runtime.backgroundCollectors?.pvForecast.recordSample(genW, nowMs, netW)
     ),

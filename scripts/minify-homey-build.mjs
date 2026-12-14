@@ -29,7 +29,7 @@
  * metafile lists every module the entry points require. That keeps the package
  * as tree-shaken (at module granularity) as the bundle was, and makes a stray
  * `require` of a pruned module fail `check:homeybuild-requires` rather than
- * boot. The runtime has no dynamic requires, so the static graph is complete.
+ * boot. The graph follows literal module paths, including deferred loads.
  *
  * Runs after `tsc` and before `sanitize:homey-build`. Bare specifiers stay
  * external: node_modules ships wholesale.

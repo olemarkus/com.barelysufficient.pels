@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Packaged-app require-graph smoke: walks every relative `require(...)` in the
- * built `.homeybuild/` bundle and fails on unresolvable modules.
+ * Walks literal relative requires and dynamic imports in `.homeybuild/` and
+ * fails on unresolvable modules.
  *
  * Why this exists: every test lane resolves modules from SOURCE (vitest/tsc),
  * and `homey app validate` never requires the compiled bundle — so a module
@@ -25,15 +25,16 @@ if (!existsSync(buildDir)) {
   process.exit(1);
 }
 
-// tsc CJS output emits plain `require("...")` / `require('...')` calls.
-const REQUIRE_PATTERN = /require\((["'])([^"']+)\1\)/g;
+const LOAD_PATTERN = /\b(require|import)\(\s*(["'])([^"']+)\2\s*\)/g;
+
+const isFile = (file) => existsSync(file) && statSync(file).isFile();
 
 const resolveRelative = (fromFile, specifier) => {
   const base = path.resolve(path.dirname(fromFile), specifier);
   // Mirror Node's CJS order: exact file, .js/.json extensions, then directory
   // resolution via package.json `main`, then index.js/index.json.
   for (const candidate of [base, `${base}.js`, `${base}.json`]) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+    if (isFile(candidate)) return candidate;
   }
   if (existsSync(base) && statSync(base).isDirectory()) {
     const packageJsonPath = path.join(base, 'package.json');
@@ -49,7 +50,7 @@ const resolveRelative = (fromFile, specifier) => {
       }
     }
     for (const candidate of [path.join(base, 'index.js'), path.join(base, 'index.json')]) {
-      if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+      if (isFile(candidate)) return candidate;
     }
   }
   return null;
@@ -134,11 +135,11 @@ while (queue.length > 0) {
   if (seen.has(file)) continue;
   seen.add(file);
   const source = readFileSync(file, 'utf8');
-  for (const match of source.matchAll(REQUIRE_PATTERN)) {
-    // tsc preserves comments: skip requires that sit behind a line comment.
+  for (const match of source.matchAll(LOAD_PATTERN)) {
+    // tsc preserves comments: skip calls on a commented-out line.
     const lineStart = source.lastIndexOf('\n', match.index ?? 0) + 1;
-    if (source.slice(lineStart, match.index ?? 0).includes('//')) continue;
-    const specifier = match[2];
+    if (source.slice(lineStart, match.index ?? 0).trimStart().startsWith('//')) continue;
+    const [, loader, , specifier] = match;
     // Bare specifiers resolving into a pruned package (sanitize list +
     // .homeyignore node_modules/ entries) are always a boot crash: the
     // package exists in the dev tree but not in the shipped bundle.
@@ -150,7 +151,9 @@ while (queue.length > 0) {
       continue;
     }
     if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue;
-    const resolved = resolveRelative(file, specifier);
+    // Native import() needs an exact path, even when called from CommonJS.
+    const target = path.resolve(path.dirname(file), specifier);
+    const resolved = loader === 'import' ? (isFile(target) ? target : null) : resolveRelative(file, specifier);
     if (resolved === null) {
       missing.push({ from: path.relative(buildDir, file), specifier });
     } else if (resolved.endsWith('.js')) {
@@ -160,7 +163,7 @@ while (queue.length > 0) {
 }
 
 if (missing.length > 0) {
-  console.error('Unresolvable relative require() in the packaged app (would crash at boot with MODULE_NOT_FOUND):');
+  console.error('Unresolvable module load in the packaged app (would fail with MODULE_NOT_FOUND):');
   for (const { from, specifier } of missing) {
     console.error(`  ${from} -> ${specifier}`);
   }

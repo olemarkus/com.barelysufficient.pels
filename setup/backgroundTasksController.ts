@@ -7,7 +7,7 @@ import { wirePriceLowestTrigger } from './wirePriceLowestTrigger';
 import type { AppContext } from '../lib/app/appContext';
 import { startDeferredObjectiveLifecycleClock } from './deferredObjectiveLifecycleClock';
 import type { DeferredObjectiveLifecycleEmitter } from '../lib/objectives/deferredObjectives/lifecycleEmitter';
-import type { WeatherCollector } from '../lib/weather/weatherCollector';
+import type { WeatherRuntime } from '../lib/weather/weatherRuntime';
 import type { TeardownRegistry } from '../lib/utils/teardownRegistry';
 
 /**
@@ -110,8 +110,8 @@ export class BackgroundTasksController {
   }
 
   /** (Re)starts the weather collector; safe to call again after a settings change. */
-  startWeatherCollector(collector: WeatherCollector | undefined): void {
-    this.restart('weatherCollector', () => collector?.start());
+  startWeatherCollector(weather: Pick<WeatherRuntime, 'start'> | undefined): void {
+    this.restart('weatherCollector', () => weather?.start());
   }
 
   stopAll(): void {

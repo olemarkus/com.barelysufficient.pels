@@ -747,6 +747,7 @@ export class AppServiceWiring {
   }
 
   private stopUninitServices(): void {
+    this.deps.handles.backgroundCollectors?.weather.dispose();
     this.deps.backgroundTasks.stopAll();
     this.deps.teardown.clear(SETTINGS_HANDLER_TEARDOWN_KEY);
   }

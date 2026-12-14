@@ -1,6 +1,10 @@
 import { weatherApiReads } from '../helpers/inventoryRead';
 import type { Logger as PinoLogger } from 'pino';
 import { WeatherCollector, type WeatherCollectorDeps } from '../../lib/weather/weatherCollector';
+import { WeatherRuntime } from '../../lib/weather/weatherRuntime';
+import { buildWeatherAdvisorSettings } from '../../lib/weather/weatherSettings';
+import type { SettingsPort } from '../../lib/ports/homeyRuntime';
+import { partialDouble } from '../helpers/partialDouble';
 import type { MetDaySummaryWithCoverage, MetForecastFetchResult } from '../../lib/weather/metForecast';
 import { KWH_PURGE_VERSION } from '../../lib/weather/weatherHistory';
 import { TEMP_BACKFILL_VERSION } from '../../lib/weather/weatherInsightsBackfill';
@@ -139,6 +143,29 @@ describe('WeatherCollector', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('starts collection when the read after activation briefly returns no settings', async () => {
+    const enabled = { enabled: true, outdoorDeviceId: 'out-1' };
+    const settings = partialDouble<SettingsPort>({
+      get: vi.fn<SettingsPort['get']>()
+        .mockReturnValueOnce(enabled)
+        .mockReturnValueOnce(undefined)
+        .mockReturnValue(enabled),
+    });
+    const { collector, deps } = buildHarness({
+      getSettings: () => buildWeatherAdvisorSettings({ settings }),
+    });
+    const weather = new WeatherRuntime(settings, () => collector);
+
+    const stop = weather.start();
+    try {
+      await vi.advanceTimersByTimeAsync(HOUR_MS);
+      expect(deps.readDevice).toHaveBeenCalledWith('out-1');
+      expect(weather.getCurrentOutdoorTemperatureC()).toBe(3.5);
+    } finally {
+      stop?.();
+    }
   });
 
   it('samples live weather immediately and uses the new outdoor device at the original backfill deadline', async () => {

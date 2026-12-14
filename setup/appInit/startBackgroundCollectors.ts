@@ -7,15 +7,16 @@
 import { createPvForecastSourceSelector } from '../../lib/solar/pvForecastSourceSelector';
 import type { SelectedPvForecast } from '../../lib/solar/pvForecastSource';
 import { getLogger } from '../../lib/logging/logger';
-import { createWeatherCollector } from './createWeatherCollector';
+import { WeatherRuntime } from '../../lib/weather/weatherRuntime';
+import type { WeatherCollectorDeps } from '../../lib/weather/weatherCollectorDeps';
+import { loadWeatherCollectorFactory } from './loadWeatherCollectorFactory';
 import { createPvForecastController, type PvForecastController } from './createPvForecastService';
 import { createHomeySolarForecastController } from './createHomeySolarForecastController';
 import type { HomeySolarForecastController } from '../../lib/solar/homeySolarForecastController';
-import type { WeatherCollector } from '../../lib/weather/weatherCollector';
 import type { AppContext } from '../../lib/app/appContext';
 
 export type BackgroundCollectors = {
-  weatherCollector: WeatherCollector;
+  weather: WeatherRuntime;
   pvForecast: PvForecastController;
   homeySolarForecast: HomeySolarForecastController;
   getSelectedPvForecast: () => SelectedPvForecast;
@@ -23,11 +24,11 @@ export type BackgroundCollectors = {
 
 export function startBackgroundCollectors(
   ctx: AppContext,
-  startWeatherCollector: (collector: WeatherCollector) => void,
-  getDailyKwh: Parameters<typeof createWeatherCollector>[1],
+  startWeatherCollector: (weather: WeatherRuntime) => void,
+  getDailyKwh: WeatherCollectorDeps['getDailyKwh'],
 ): BackgroundCollectors {
-  const weatherCollector = createWeatherCollector(ctx, getDailyKwh);
-  startWeatherCollector(weatherCollector);
+  const weather = new WeatherRuntime(ctx.homey.settings, () => loadWeatherCollectorFactory()(ctx, getDailyKwh));
+  startWeatherCollector(weather);
   const pvForecast = createPvForecastController(ctx);
   const homeySolarForecast = createHomeySolarForecastController(ctx, () => pvForecast.isActive());
   // Both forecast consumers share this selector and its source-transition latch.
@@ -38,5 +39,5 @@ export function startBackgroundCollectors(
     getNowMs: () => Date.now(),
     logger: getLogger('solar'),
   });
-  return { weatherCollector, pvForecast, homeySolarForecast, getSelectedPvForecast };
+  return { weather, pvForecast, homeySolarForecast, getSelectedPvForecast };
 }

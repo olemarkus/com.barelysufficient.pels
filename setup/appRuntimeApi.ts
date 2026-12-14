@@ -65,7 +65,7 @@ abstract class AppRuntimeApi extends Base {
   protected abstract capacityFollowMonthPeak: boolean;
 
   public reloadWeatherCollector(): void {
-    this.backgroundTasks.startWeatherCollector(this.runtime.backgroundCollectors?.weatherCollector);
+    this.backgroundTasks.startWeatherCollector(this.runtime.backgroundCollectors?.weather);
   }
   public hasLiveMainMeterForControl(): boolean { return this.powerTrackerHelpers.hasLiveMeterForControl(); }
 

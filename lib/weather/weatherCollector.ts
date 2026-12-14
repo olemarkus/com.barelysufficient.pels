@@ -1,4 +1,6 @@
-import type { WeatherDailyRecord, WeatherHistoryState } from '../../packages/contracts/src/weatherAdvisorTypes';
+import type {
+  WeatherAdvisorSettings, WeatherDailyRecord, WeatherHistoryState,
+} from '../../packages/contracts/src/weatherAdvisorTypes';
 import { normalizeError } from '../utils/errorUtils';
 import {
   getDateKeyInTimeZone,
@@ -135,9 +137,9 @@ export class WeatherCollector {
    * (Re)starts the collection loop from current settings. Disabled or
    * unconfigured → registers no timers. Returns the stop callback.
    */
-  start(): () => void {
+  start(acceptedSettings?: WeatherAdvisorSettings): () => void {
     this.stop();
-    const settings = this.deps.getSettings();
+    const settings = acceptedSettings ?? this.deps.getSettings();
     if (!settings.enabled || !settings.outdoorDeviceId) {
       this.deps.logger.info({ event: 'weather_collector_disabled', enabled: settings.enabled });
       return () => this.stop();
