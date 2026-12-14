@@ -107,7 +107,9 @@ const seedTariff = async (
             const observedSelection = stub.getSetting('capacity_tariff') as { kind?: string; peakLimitKw?: number };
             const chosen = stub.getSetting('sweden_tariff') as { tariffName?: string } | null;
             if (power.capacityScalars.state !== 'resolved') return power;
-            const eligible = stub.getSetting('price_scheme') === 'sweden' && chosen?.tariffName === selected.tariffName;
+            // An unsaved source on a new Swedish install is the Swedish source.
+            const scheme = stub.getSetting('price_scheme') ?? (market === 'SE' ? 'sweden' : undefined);
+            const eligible = scheme === 'sweden' && chosen?.tariffName === selected.tariffName;
             const applied = eligible && observedSelection.kind === 'peakHours';
             const peakLimitKw = observedSelection.peakLimitKw ?? selected.peakLimitKw;
             return {
@@ -216,8 +218,8 @@ test('configures a Swedish tariff in Electricity prices and its peak target in L
   let panel = await openLimits(page);
   await expect(panel.locator('#settings-capacity-tariff-section')).toBeHidden();
   panel = await openPrices(page);
-  await panel.getByRole('button', { name: 'Use SE3 from Homey Energy' }).click();
   await expect.poll(() => stored(page, 'sweden_price_area')).toBe('SE3');
+  await panel.getByRole('switch', { name: 'Include grid tariff' }).click();
   await panel.getByRole('button', { name: 'Retry grid companies' }).click();
   await chooseOption(page, '#sweden-grid-company', 'Example Grid');
   await panel.getByRole('button', { name: 'Retry tariffs' }).click();
@@ -288,15 +290,14 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   const prices = page.locator('#electricity-prices-panel');
   const priceStep = prices.locator('.setup-journey');
   await expect(priceStep).not.toContainText('Not needed for your devices');
-  await prices.getByRole('button', { name: 'Use Swedish spot price and your grid tariff', exact: true }).click();
-  await prices.getByRole('button', { name: 'Use SE3 from Homey Energy' }).click();
+  await expect(prices).toContainText('Your Homey is in Sweden, so PELS uses the Swedish source.');
+  await expect.poll(() => stored(page, 'sweden_price_area')).toBe('SE3');
+  await prices.getByRole('switch', { name: 'Include grid tariff' }).click();
   await chooseOption(page, '#sweden-grid-company', 'Example Grid');
   await chooseOption(page, '#sweden-grid-tariff', selection.tariffName);
   await expect.poll(() => stored(page, 'sweden_tariff')).toEqual({
     companyOrgNo: selection.companyOrgNo, tariffName: selection.tariffName,
   });
-  expect(await stored(page, 'price_scheme')).toBe('sweden');
-  expect(await stored(page, 'sweden_price_area')).toBe('SE3');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await priceStep.getByRole('button', { name: 'Continue', exact: true }).click();
 
@@ -322,7 +323,7 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   await limitsStep.getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
   await expect(page).toHaveURL(/setup=goals/);
   const goals = page.locator('#devices-panel .setup-journey');
-  await expect(goals).toContainText('PELS uses your prices from Swedish spot price + grid tariff.');
+  await expect(goals).toContainText('PELS uses your prices from Swedish spot prices.');
   await goals.getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
   await expect(page).toHaveURL(/setup=review/);
   const review = page.locator('#setup-review-root');
@@ -334,6 +335,7 @@ test('guided Swedish setup can continue with the ordinary target when the catalo
   await seedTariff(page, false, 'SE', true, { unselected: true, directory: 'unavailable', peakPowerGoal: true });
   await page.goto('/?page=settings/electricity-prices&setup=prices');
   const panel = page.locator('#electricity-prices-panel');
+  await panel.getByRole('switch', { name: 'Include grid tariff' }).click();
   await expect(panel.getByRole('button', { name: 'Retry grid companies' })).toBeVisible();
   await panel.getByRole('button', { name: 'Continue with ordinary target' }).click();
   await expect(page).toHaveURL(/setup=hardCap/);

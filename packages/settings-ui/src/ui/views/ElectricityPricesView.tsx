@@ -495,10 +495,7 @@ const schemeNote = (scheme: PriceScheme, hasGridCompany: boolean): string | null
       + 'source for; feed today and tomorrow prices via PELS flow actions. If they '
       + 'come from Power by the Hour, pick that source instead. It needs no Flow.';
   }
-  if (scheme === 'sweden') return 'Uses Swedish spot prices, your grid tariff and your supplier’s markup.';
-  if (scheme === 'homey') {
-    return 'Uses the prices Homey Energy shows, including any fees you added there.';
-  }
+  if (scheme === 'homey') return 'Uses the prices Homey Energy shows, including any fees you added there.';
   if (scheme === 'powerhour') {
     return 'Power by the Hour supplies prices straight from that app, with the '
       + 'markups you set there (currency/tax may vary). No flow needed. Grid tariff '
@@ -813,7 +810,8 @@ const assumedSourceHint = (
   powerhour: PriceSetupSuggestion['powerhour'],
 ): string => {
   const name = SOURCE_NAMES[scheme];
-  if (reason === 'in_norway') return `Not chosen yet. Your Homey is in Norway, so PELS uses ${name.inSentence}.`;
+  const inCountry = { in_norway: 'Norway', in_sweden: 'Sweden' }[reason as string];
+  if (inCountry) return `Not chosen yet. Your Homey is in ${inCountry}, so PELS uses ${name.inSentence}.`;
   if (reason === 'outside_norway') {
     if (scheme === 'powerhour') return 'Not chosen yet. PELS uses Power by the Hour, with the markups you set there.';
     if (scheme === 'homey' && powerhour.kind === 'no_price_device') {
@@ -849,7 +847,7 @@ const POWERHOUR_INSTEAD_OF_HOMEY: Record<PriceSetupSuggestion['powerhour']['kind
 const resolveSourceStatusLines = (props: ElectricityPricesViewProps): SourceStatusLines => {
   const { config, handlers, sourceAssumption: assumption } = props;
   const name = SOURCE_NAMES[config.priceScheme];
-  if (offersSwedishSource(assumption)) {
+  if (offersSwedishSource(assumption, config.priceScheme)) {
     return {
       hint: <small class="field__hint">Choose where PELS gets your electricity prices.</small>,
       followUp: <SwedishPriceSourceOffer powerhourAssumed={config.priceScheme === 'powerhour'}
@@ -966,7 +964,8 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
         {!(props.showSetupGoals && isNorway) && sourceStatus.hint}
       </div>
       {sourceStatus.followUp}
-      {props.showSetupGoals && !props.priceOnly && !offersSwedishSource(props.sourceAssumption) && (
+      {props.showSetupGoals && !props.priceOnly && config.priceScheme !== 'sweden'
+        && !offersSwedishSource(props.sourceAssumption, config.priceScheme) && (
         <>
           <p class="pels-card-supporting">
             You can use power limits and solar control without prices. Return to your device choices

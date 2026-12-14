@@ -251,8 +251,37 @@ describe('Swedish import price source', () => {
     readSpy.mockRestore();
     settings.unset(SWEDEN_TARIFF);
     service.updateCombinedPrices();
-    expect(service.getSwedenPriceSetup().status).toEqual({ kind: 'tariff_missing' });
+    expect(service.getSwedenPriceSetup()).toMatchObject({ tariff: null, status: { kind: 'spot_unavailable' } });
     expect(store.readCombinedRaw()).toMatchObject({ priceScheme: 'sweden', days: {} });
+  });
+
+  it('prices from spot, VAT and markup alone when the grid tariff is off or not yet chosen', () => {
+    const { service, store } = build(() => ({ kind: 'unavailable', reason: 'not_selected' }));
+    store.writeSwedenSpotCache({ area: 'SE3', days: { [TODAY]: pricedDay(TODAY, (index) => index + 1) } });
+    const expectSpotOnly = () => {
+      const [first] = service.getCombinedPricePeriods();
+      expect(first).toMatchObject({ spotPriceExVat: 1, gridTariffExVat: 0, providerSurchargeExVat: 0.2 });
+      expect(first.totalPrice).toBeCloseTo(1.25 + 0.25);
+      expect(service.getSwedenPriceSetup().status.kind).toBe('ready');
+    };
+
+    mockHomeyInstance.settings.set(SWEDEN_TARIFF, false);
+    expectSpotOnly();
+    expect(service.getSwedenPriceSetup().tariff).toBeNull();
+
+    mockHomeyInstance.settings.set(SWEDEN_TARIFF, { companyOrgNo: TARIFF.companyOrgNo });
+    expectSpotOnly();
+
+    mockHomeyInstance.settings.unset(SWEDEN_TARIFF);
+    expectSpotOnly();
+  });
+
+  it('asks only for the price area before pricing', () => {
+    mockHomeyInstance.settings.unset(SWEDEN_PRICE_AREA);
+    mockHomeyInstance.settings.unset(SWEDEN_TARIFF);
+    const { service } = build();
+    expect(service.getCombinedPricePeriods()).toEqual([]);
+    expect(service.getSwedenPriceSetup().status).toEqual({ kind: 'area_missing' });
   });
 
   it('withdraws Swedish totals when switching to another source without prices', async () => {

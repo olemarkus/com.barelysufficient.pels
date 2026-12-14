@@ -2,7 +2,7 @@ import type { SwedenPriceSetup, SwedenPriceStatus } from '../../packages/contrac
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import {
-  isSwedenPriceArea, readSwedenTariffSelection, type SwedenPriceArea,
+  isSwedenPriceArea, readSwedenTariffSetting, type SwedenPriceArea,
 } from '../../packages/shared-domain/src/settings/swedenPrice';
 import {
   getDateKeyInTimeZone, getZonedParts, shiftDateKey,
@@ -60,16 +60,18 @@ function readConfig(settings: SettingsPort, prior: AcceptedConfig): AcceptedConf
   const tariffRaw = readSetting(settings, SWEDEN_TARIFF);
   const surchargeRaw = readSetting(settings, SWEDEN_PROVIDER_SURCHARGE);
   const priceArea = isSwedenPriceArea(areaRaw) ? areaRaw : undefined;
-  const tariff = readSwedenTariffSelection(tariffRaw) ?? undefined;
+  const tariffSetting = readSwedenTariffSetting(tariffRaw);
+  const tariff = tariffSetting.kind === 'selected' ? tariffSetting.selection : undefined;
   const providerSurcharge = isFiniteNumber(surchargeRaw) ? surchargeRaw : undefined;
   if (priceArea && tariff && providerSurcharge !== undefined) return { priceArea, tariff, providerSurcharge };
   const keys = readSettingsKeyList(settings);
   const absent = (key: string, raw: unknown): boolean => (
     raw == null && keys.status === 'resolved' && !keys.keys.includes(key)
   );
+  const tariffNone = tariffSetting.kind === 'none' || absent(SWEDEN_TARIFF, tariffRaw);
   return {
     priceArea: priceArea ?? (absent(SWEDEN_PRICE_AREA, areaRaw) ? null : prior.priceArea),
-    tariff: tariff ?? (absent(SWEDEN_TARIFF, tariffRaw) ? null : prior.tariff),
+    tariff: tariff ?? (tariffNone ? null : prior.tariff),
     providerSurcharge: providerSurcharge
       ?? (absent(SWEDEN_PROVIDER_SURCHARGE, surchargeRaw) ? 0 : prior.providerSurcharge),
   };
@@ -83,16 +85,20 @@ const tariffIdentity = (config: SwedenConfig): string | null => (
   config.tariff?.tariffName ? JSON.stringify([config.tariff.companyOrgNo, config.tariff.tariffName]) : null
 );
 
+/** Spot-only prices (no tariff name) carry `null` where a tariff would be named. */
 function configuredIdentity(config: SwedenConfig): string | undefined {
-  return config.priceArea && config.tariff?.tariffName && config.providerSurcharge !== null
-    ? JSON.stringify([config.priceArea, config.tariff.companyOrgNo, config.tariff.tariffName, config.providerSurcharge])
-    : undefined;
+  if (!config.priceArea || config.providerSurcharge === null) return undefined;
+  const tariff = config.tariff?.tariffName ? [config.tariff.companyOrgNo, config.tariff.tariffName] : [null, null];
+  return JSON.stringify([config.priceArea, ...tariff, config.providerSurcharge]);
 }
 
+const NO_GRID_FEE = { fixedPriceExVat: 0, fixedPriceIncVat: 0, spotMultiplier: 0 };
+
+/** Without a grid calendar the period is the spot price, VAT and supplier markup only. */
 function priceOnePeriod(
-  spot: SwedenSpotPeriod, markupInclVat: number, grid: SwedishGridCalendar,
+  spot: SwedenSpotPeriod, markupInclVat: number, grid: SwedishGridCalendar | null,
 ): CombinedPricePeriod | null {
-  const fee = grid.rateAt(spot.startsAtMs, periodEnd(spot));
+  const fee = grid === null ? NO_GRID_FEE : grid.rateAt(spot.startsAtMs, periodEnd(spot));
   if (!fee) return null;
   const spotIncVat = spot.spotPriceExVat * SPOT_VAT_MULTIPLIER;
   const gridTariffExVat = fee.fixedPriceExVat + spot.spotPriceExVat * fee.spotMultiplier;
@@ -202,9 +208,9 @@ export class SwedenPriceSource {
     if (accepted.priceArea === undefined) return result(config, { kind: 'settings_unavailable' });
     if (!config.priceArea) return result(config, { kind: 'area_missing' });
     if (accepted.tariff === undefined) return result(config, { kind: 'settings_unavailable' });
-    const selected = tariffIdentity(config);
-    if (!selected) return result(config, { kind: 'tariff_missing' });
     if (config.providerSurcharge === null) return result(config, { kind: 'settings_unavailable' });
+    const selected = tariffIdentity(config);
+    if (!selected) return this.priceCoveredPeriods(config, config.priceArea, config.providerSurcharge, null, now);
     const grid = this.readGridCharges();
     const issue = tariffStatus(grid, selected);
     if (issue !== null || grid.kind !== 'calendar') {
@@ -216,7 +222,7 @@ export class SwedenPriceSource {
   }
 
   private priceCoveredPeriods(
-    config: SwedenConfig, area: SwedenPriceArea, markupInclVat: number, grid: SwedishGridCalendar, now: Date,
+    config: SwedenConfig, area: SwedenPriceArea, markupInclVat: number, grid: SwedishGridCalendar | null, now: Date,
   ): SwedishPriceRead {
     const cache = this.readCache(area);
     const today = localDateKey(now);
@@ -229,7 +235,7 @@ export class SwedenPriceSource {
     const status: SwedenPriceStatus = coverageEndsAtMs === undefined
       ? { kind: todayPeriods.length > 0 ? 'tariff_uncovered' : 'spot_unavailable' }
       : { kind: 'ready', coverageEndsAtMs };
-    return { ...result(config, status, periods), gridFingerprint: grid.fingerprint };
+    return { ...result(config, status, periods), ...(grid && { gridFingerprint: grid.fingerprint }) };
   }
 
   awaitsPublishedDay(now = new Date()): boolean {

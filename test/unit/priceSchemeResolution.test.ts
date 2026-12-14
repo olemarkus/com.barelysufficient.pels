@@ -62,16 +62,31 @@ const NORWAY_DEFAULT = { scheme: 'norway', basis: { kind: 'default' } };
 const ORE_EXPORT_PRICE = { [EXPORT_PRICE_ENABLED]: true, [EXPORT_FIXED]: -5 };
 
 describe('PriceSchemeResolver', () => {
-  it('offers Sweden as an explicit source without assuming it from the country', () => {
+  it('starts a new install in Sweden on the Swedish source, which a saved choice still overrides', () => {
     const market = { state: 'resolved', country: 'SE' } as const;
     const settings = fakeSettings({});
     const resolver = new PriceSchemeResolver(settings, fakeStore());
     resolver.refresh(market, 'none', false);
-    expect(resolver.resolve().scheme).toBe('homey');
-    settings.set(PRICE_SCHEME, 'sweden');
-    expect(resolver.resolve()).toEqual({ scheme: 'sweden', basis: { kind: 'chosen' } });
-    resolver.refresh(NL, 'none', false);
+    expect(resolver.resolve()).toEqual({ scheme: 'sweden', basis: { kind: 'hub_location', country: 'SE' } });
+    resolver.refresh(market, 'none', true);
     expect(resolver.resolve().scheme).toBe('sweden');
+    settings.set(PRICE_SCHEME, 'homey');
+    expect(resolver.resolve()).toEqual({ scheme: 'homey', basis: { kind: 'chosen' } });
+  });
+
+  it('keeps an existing Swedish install on the source it already assumed', () => {
+    const market = { state: 'resolved', country: 'SE' } as const;
+    const homeyInSweden = { scheme: 'homey', basis: { kind: 'hub_location', country: 'SE' } };
+    const resolver = new PriceSchemeResolver(fakeSettings({}), fakeStore(homeyInSweden));
+    resolver.refresh(market, 'none', false);
+    expect(resolver.resolve()).toEqual(homeyInSweden);
+  });
+
+  it('lets Power by the Hour price a new Swedish install that has a price device', () => {
+    const market = { state: 'resolved', country: 'SE' } as const;
+    const resolver = new PriceSchemeResolver(fakeSettings({}), fakeStore());
+    resolver.refresh(market, 'price_device', false);
+    expect(resolver.resolve().scheme).toBe('powerhour');
   });
 
   it('runs on the Norway source while it knows neither a choice nor the hub country', () => {

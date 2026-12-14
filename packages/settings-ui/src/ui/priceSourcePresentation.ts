@@ -15,7 +15,7 @@ const PRICE_SOURCE_OPTIONS = [
   { value: 'powerhour', label: 'Power by the Hour (app)' },
   { value: 'flow', label: 'Flow (prices from a Flow card)' },
   { value: 'norway', label: 'Norway (spot + grid tariff)' },
-  { value: 'sweden', label: 'Sweden (spot + grid tariff)' },
+  { value: 'sweden', label: 'Sweden (spot price)' },
 ] as const;
 
 const LOCAL_PRICE_SOURCES: Partial<Record<string, PriceSchemeSetting>> = { NO: 'norway', SE: 'sweden' };

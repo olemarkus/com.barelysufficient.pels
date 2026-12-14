@@ -98,7 +98,7 @@ In metered homes, this page sets your peak demand target, grid import limit, mai
 
 For a Main home with a metered connection and a supported Swedish tariff:
 
-1. In **Electricity prices**, choose **Sweden (spot + grid tariff)**, your **Price area**, **Grid company** and **Tariff**.
+1. In **Electricity prices**, choose **Sweden (spot price)** and your **Price area**, turn on **Include grid tariff**, and choose your **Grid company** and **Tariff**.
 2. When the tariff has peak hours, setup shows its published windows in **Limits & safety**. Choose **Turn on Peak demand target** to start setting both targets. In Settings, use **Peak demand target** and **Lower target in peak hours**.
 3. Set **Outside peak hours target** (for example, 9 kW) and **Peak hours target** (for example, 3 kW). Save the selection. Keep the **Safety margin** below both targets.
 
@@ -421,7 +421,7 @@ Price support is optional, but it makes the app more useful for thermal loads, d
 
 | Setting | What it does |
 | --- | --- |
-| **Price source** | Choose **Sweden (spot + grid tariff)**, **Norway (spot + grid tariff)**, **Homey Energy (dynamic prices)**, **Power by the Hour (app)**, or **Flow (prices from a Flow card)**. Until you choose, PELS uses **Norway (spot + grid tariff)** on a Homey in Norway and **Homey Energy** elsewhere, going by the country Homey reports for its location. In Sweden, setup offers **Use Swedish spot price and your grid tariff** and **Use Homey Energy**. Elsewhere, the page says **Not chosen yet** and offers to keep the assumed source. Outside Norway, PELS uses **Power by the Hour** instead when that app can price your home (its only price device, or the one you picked) and no device follows prices yet. Once devices follow prices, PELS never moves them to another source by itself, and the page offers **Use Power by the Hour** next to **Keep Homey Energy**. If Homey Energy has no prices for your Homey, the page offers dynamic prices under **Energy > Electricity** where Homey covers your country, Power by the Hour for European market prices and configured markups, or **Use Flow prices** for prices you supply for your contract. Check that a source can represent your tariff. Setup keeps **Prices** open until the selected source has usable prices; Flow needs a price day for today or tomorrow. **Choose what PELS does** returns to device choices, where you can turn off price-based features and use power limits or solar control without prices. |
+| **Price source** | Choose **Sweden (spot price)**, **Norway (spot + grid tariff)**, **Homey Energy (dynamic prices)**, **Power by the Hour (app)**, or **Flow (prices from a Flow card)**. Until you choose, PELS uses **Norway (spot + grid tariff)** on a Homey in Norway, **Sweden (spot price)** on a new install in Sweden, and **Homey Energy** elsewhere, going by the country Homey reports for its location. A Homey in Sweden that already ran PELS on Homey Energy keeps it, and setup offers **Use Swedish spot prices** and **Use Homey Energy**. Elsewhere, the page says **Not chosen yet** and offers to keep the assumed source. Outside Norway, PELS uses **Power by the Hour** instead when that app can price your home (its only price device, or the one you picked) and no device follows prices yet. Once devices follow prices, PELS never moves them to another source by itself, and the page offers **Use Power by the Hour** next to **Keep Homey Energy**. If Homey Energy has no prices for your Homey, the page offers dynamic prices under **Energy > Electricity** where Homey covers your country, Power by the Hour for European market prices and configured markups, or **Use Flow prices** for prices you supply for your contract. Check that a source can represent your tariff. Setup keeps **Prices** open until the selected source has usable prices; Flow needs a price day for today or tomorrow. **Choose what PELS does** returns to device choices, where you can turn off price-based features and use power limits or solar control without prices. |
 
 **Power by the Hour** reads prices straight from that app, with no Flow to build. Install
 [Power by the Hour](https://homey.app/a/com.gruijter.powerhour/) (version 8.10.0 or newer), add a price device
@@ -433,11 +433,15 @@ the cheaper rate as **Import fixed markup per kWh** and what the dearer hours ad
 markup** (`7:0.08;20:0` adds 0.08 from 07:00 to 20:00). **Import Extra Weekend markup** replaces it only when not
 zero, and the app knows no public holidays: change the markup from a Flow on those days.
 
-With **Sweden (spot + grid tariff)**, choose the **Price area** (SE1–SE4),
-**Grid company** and **Tariff**. PELS suggests the area from Homey Energy when available.
-The tariff picker lists household tariffs first when the catalogue identifies them.
-If your company is missing, choose **Use Homey Energy** for prices and set your
-**Peak demand target** in **Limits & safety**.
+With **Sweden (spot price)**, PELS needs only your **Price area** (SE1–SE4) to price
+from the spot price, VAT and your **Supplier markup**. When you have not chosen an area,
+PELS uses the one Homey Energy reports; if Homey Energy and Homey's location disagree,
+choose it yourself. Turn on **Include grid tariff** and choose your **Grid company** and
+**Tariff** to add the tariff's per-kWh grid charges and energy tax and to find its peak hours.
+Until you choose a tariff, prices leave out grid charges. The tariff picker lists household
+tariffs first when the catalogue identifies them. If your company is missing, keep the
+grid tariff off or choose **Use Homey Energy**, and set your **Peak demand target** in
+**Limits & safety**.
 
 PELS reads spot prices in SEK/kWh from [Elpriset just nu](https://www.elprisetjustnu.se/elpris-api)
 and the selected tariff's per-kWh grid charges and energy tax from the public

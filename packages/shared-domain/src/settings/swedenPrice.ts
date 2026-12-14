@@ -13,6 +13,21 @@ export const isTariffCompanyOrgNo = (value: unknown): value is string => (
   typeof value === 'string' && /^\d{6}-\d{4}$/.test(value)
 );
 
+/** Stored in `sweden_tariff` when the owner turns the grid tariff off: spot prices only. */
+export const SWEDEN_TARIFF_NONE = false;
+
+/** `none` is a saved choice; `malformed` is a value no writer stores. */
+export type SwedenTariffSetting =
+  | { kind: 'selected'; selection: SwedenTariffSelection }
+  | { kind: 'none' }
+  | { kind: 'malformed' };
+
+export const readSwedenTariffSetting = (raw: unknown): SwedenTariffSetting => {
+  if (raw === SWEDEN_TARIFF_NONE) return { kind: 'none' };
+  const selection = readSwedenTariffSelection(raw);
+  return selection ? { kind: 'selected', selection } : { kind: 'malformed' };
+};
+
 export const readSwedenTariffSelection = (raw: unknown): SwedenTariffSelection | null => {
   if (!isUnknownRecord(raw)) return null;
   const { companyOrgNo, tariffName } = raw;

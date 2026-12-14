@@ -150,6 +150,7 @@ const renderElectricityPrices = () => {
   const setup = configState.priceSetup.state === 'resolved' ? configState.priceSetup.setup : null;
   swedenPrices.update(state.activePanel === 'electricity-prices' && configState.priceScheme === 'sweden',
     setup?.source.scheme === 'sweden' ? setup.sweden ?? null : null);
+  swedenPrices.applyAreaOffer(configState.priceSetupSuggestion.swedenPriceArea);
   const props: ElectricityPricesViewProps = {
     inverterControl: inverterControl.props(),
     showSetupGoals: currentSetupJourney() === 'prices',

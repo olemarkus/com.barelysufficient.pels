@@ -3,7 +3,7 @@ import { SETTINGS_UI_POWER_PATH, SETTINGS_UI_PRICES_PATH } from '../../../contra
 import {
   SWEDEN_PRICE_AREA, SWEDEN_PROVIDER_SURCHARGE, SWEDEN_TARIFF,
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
-import { isSwedenPriceArea } from '../../../shared-domain/src/settings/swedenPrice.ts';
+import { isSwedenPriceArea, SWEDEN_TARIFF_NONE } from '../../../shared-domain/src/settings/swedenPrice.ts';
 import { CapacityTariffDiscovery } from './capacityTariffDiscovery.ts';
 import { invalidateApiCache, setSetting } from './homey.ts';
 import { publishSwedishCatalogueUnavailable } from './setupPathFacts.ts';
@@ -18,6 +18,11 @@ export class SwedenPriceSettings {
   private active = false;
   private setup: SwedenSetup | null = null;
   private saving = false;
+  /** The owner turned the grid tariff on before choosing a company; nothing is saved until they do. */
+  private includingTariff = false;
+  /** The Homey Energy area already applied on this visit, so a failed save is not retried in a loop. */
+  private appliedAreaOffer: string | null = null;
+  private discovering = false;
   private readonly discovery: CapacityTariffDiscovery;
 
   constructor(private readonly repaint: () => void, private readonly refresh: () => Promise<void>) {
@@ -27,22 +32,60 @@ export class SwedenPriceSettings {
     }));
   }
 
-  /** Discovery belongs to the visible Sweden form. Keep responses from older visits out of it. */
+  private get includesTariff(): boolean {
+    return this.setup?.tariff != null || this.includingTariff;
+  }
+
+  /**
+   * Discovery belongs to the visible Sweden form while it includes the grid
+   * tariff. Keep responses from older visits out of it.
+   */
   update(active: boolean, setup: SwedenSetup | null): void {
     const previousCompany = this.setup?.tariff?.companyOrgNo ?? '';
-    const wasActive = this.active;
+    const wasDiscovering = this.discovering;
     this.setup = setup;
     this.active = active && setup !== null;
-    if (!this.active) {
-      if (wasActive) {
+    if (!this.active) this.includingTariff = false;
+    this.discovering = this.active && this.includesTariff;
+    if (!this.discovering) {
+      if (wasDiscovering) {
         this.discovery.suspend();
         queueMicrotask(() => this.publishDirectoryStatus());
       }
       return;
     }
     const company = setup?.tariff?.companyOrgNo ?? '';
-    if (!wasActive) void this.discovery.loadDirectory();
-    if (!wasActive || previousCompany !== company) void this.discovery.loadCompany(company);
+    if (!wasDiscovering) void this.discovery.loadDirectory();
+    if (!wasDiscovering || previousCompany !== company) void this.discovery.loadCompany(company);
+  }
+
+  /**
+   * A home without a price area takes the one Homey Energy reports, so a new
+   * install has spot prices without asking. Areas that disagree are left to
+   * the owner, and each offered area is applied once per visit.
+   */
+  applyAreaOffer(areaOffer: AreaOffer): void {
+    if (!this.active || this.saving || this.setup?.priceArea !== null) return;
+    if (areaOffer?.kind !== 'from_homey_energy' || this.appliedAreaOffer === areaOffer.area) return;
+    this.appliedAreaOffer = areaOffer.area;
+    this.chooseArea(areaOffer.area);
+  }
+
+  private setIncludeTariff(include: boolean): void {
+    if (!this.active || this.saving) return;
+    if (include) {
+      this.includingTariff = true;
+      this.update(true, this.setup);
+      this.repaint();
+      return;
+    }
+    this.includingTariff = false;
+    if (this.setup?.tariff == null) {
+      this.update(true, this.setup);
+      this.repaint();
+      return;
+    }
+    void this.save(SWEDEN_TARIFF, SWEDEN_TARIFF_NONE);
   }
 
   private publishDirectoryStatus(): void {
@@ -100,6 +143,9 @@ export class SwedenPriceSettings {
     const company = this.discovery.company?.organization === companyOrgNo ? this.discovery.company?.read : null;
     return {
       setup: this.setup, areaOffer, directory, company, busy: this.saving || !this.active,
+      includesTariff: this.includesTariff,
+      areaFromHomeyEnergy: this.appliedAreaOffer !== null && this.setup?.priceArea === this.appliedAreaOffer,
+      onIncludeTariff: (include: boolean) => this.setIncludeTariff(include),
       onArea: (area: string) => this.chooseArea(area),
       onCompany: (orgNo: string) => this.chooseCompany(orgNo),
       onTariff: (name: string) => this.chooseTariff(name),

@@ -1,5 +1,5 @@
 import type { CapacityTariffCatalogueRead } from '../../packages/contracts/src/capacityTariff';
-import { readSwedenTariffSelection } from '../../packages/shared-domain/src/settings/swedenPrice';
+import { readSwedenTariffSetting, SWEDEN_TARIFF_NONE } from '../../packages/shared-domain/src/settings/swedenPrice';
 import { isPriceSchemeSetting } from '../../packages/shared-domain/src/settings/priceScheme';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import type { SettingsPort } from '../ports/homeyRuntime';
@@ -154,13 +154,14 @@ export class GridTariffOwner {
         if (keys.keys.includes(SWEDEN_TARIFF)) this.settings.unset(SWEDEN_TARIFF);
         return;
       }
-      const raw = keys.keys.includes(SWEDEN_TARIFF) ? this.settings.get(SWEDEN_TARIFF) : undefined;
-      const selected = readSwedenTariffSelection(raw);
-      if (keys.keys.includes(SWEDEN_TARIFF) && !selected) {
+      const setting = readSwedenTariffSetting(keys.keys.includes(SWEDEN_TARIFF)
+        ? this.settings.get(SWEDEN_TARIFF) : SWEDEN_TARIFF_NONE);
+      if (setting.kind === 'malformed') {
         this.retrySelection();
         return;
       }
       this.timers?.clear(SELECTION_RETRY_KEY);
+      const selected = setting.kind === 'selected' ? setting.selection : null;
       if (!selected?.tariffName) {
         this.clearSelection(keys.keys);
         return;
