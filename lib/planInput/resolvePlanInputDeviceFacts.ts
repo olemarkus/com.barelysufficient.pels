@@ -91,6 +91,31 @@ const resolveFinishedSessionProfile = (
   return { ...profile, steps: profile.steps.filter((step) => isSteppedLoadStepOff(step) || step.id === lowest.id) };
 };
 
+/** A car drawing under this share of its step's current is limiting itself. */
+const SELF_LIMITED_DRAW_RATIO = 0.85;
+
+/**
+ * The ladder PELS plans a charger on while its car draws less than the current
+ * step allows (a cold battery, a car near full, a car-side limit): every step
+ * up to the reported one. A higher step offers current the car does not take,
+ * and pricing that step would shed other loads for nothing. The judge is the
+ * charger's own per-phase current, not its power: a single-phase car at its
+ * full current draws a third of a three-phase step's watts. The full ladder
+ * returns once the car draws its step.
+ */
+const resolveSelfLimitedProfile = (
+  device: ToPlanDeviceInput,
+  profile: SteppedLoadProfile,
+): SteppedLoadProfile => {
+  if (!isEvObserved(device) || resolveEvChargeAction(device.evChargingState) !== 'keep') return profile;
+  const currents = device.chargerPhaseCurrentsA;
+  const reported = profile.steps.find((step) => step.id === device.reportedStepId);
+  const stepA = reported?.planningCurrentA;
+  if (!currents || !reported || stepA === undefined || stepA <= 0) return profile;
+  if (Math.max(...currents) >= stepA * SELF_LIMITED_DRAW_RATIO) return profile;
+  return { ...profile, steps: profile.steps.filter((step) => step.planningPowerW <= reported.planningPowerW) };
+};
+
 /**
  * Whether a managed device's watt target is Homey's to claim. The plan claims
  * it in the cycles PELS may command the device (`buildExecutableDeviceIntent`).
@@ -125,7 +150,8 @@ const resolveSteppedPlanInputFields = (
   const plannerSteppedLoadProfile = carCurrentRangeUnavailable && isSteppedDevice
     ? device.steppedLoadProfile
     : limitedSteppedLoadProfile && (device.chargingInstallationLoad
-      ? limitedSteppedLoadProfile : resolveFinishedSessionProfile(device, limitedSteppedLoadProfile));
+      ? limitedSteppedLoadProfile
+      : resolveSelfLimitedProfile(device, resolveFinishedSessionProfile(device, limitedSteppedLoadProfile)));
   return {
     ...resolveSteppedClusterFields(plannerSteppedLoadProfile, device),
     ...(carCurrentRangeUnavailable ? { carCurrentRangeUnavailable: true as const } : {}),

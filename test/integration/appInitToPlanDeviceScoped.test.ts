@@ -241,9 +241,17 @@ describe('toPlanDevice — R7b per-home options', () => {
   });
 
   it.each([
-    ['plugged_in_finished', ['off', '6a']],
-    ['plugged_in_charging', ['off', '6a', '10a', '16a']],
-  ] as const)('plans a charger in %s on %j', (evChargingState, stepIds) => {
+    ['plugged_in_finished', undefined, ['off', '6a']],
+    ['plugged_in_charging', undefined, ['off', '6a', '10a', '16a']],
+    // The car takes what the 10 A step allows: PELS may offer more.
+    ['plugged_in_charging', [9.6, 9.7, 9.5], ['off', '6a', '10a', '16a']],
+    // A single-phase car at its full 10 A draws a third of the step's watts, and still uses the step.
+    ['plugged_in_charging', [9.8, 0, 0], ['off', '6a', '10a', '16a']],
+    // The car draws 4.6 A on each phase at 10 A: a higher step would offer current it does not take.
+    ['plugged_in_charging', [4.5, 4.7, 4.6], ['off', '6a', '10a']],
+    // Not charging: the trim judges only a car that is drawing.
+    ['plugged_in_paused', [0, 0, 0], ['off', '6a', '10a', '16a']],
+  ] as const)('plans a charger in %s with phase currents %j on %j', (evChargingState, currents, stepIds) => {
     // A finished session keeps the minimum on offer: its car takes nothing more,
     // and a higher step would queue ahead of a charger whose car is charging.
     const ctx = createAppContextMock();
@@ -276,6 +284,7 @@ describe('toPlanDevice — R7b per-home options', () => {
       planningPowerKw: 6.9,
       measuredPowerKw: 0,
       evChargingState,
+      ...(currents ? { chargerPhaseCurrentsA: currents } : {}),
     } satisfies DecoratedDeviceSnapshot & MeasuredPowerObservedProbe & EvObservedProbe;
 
     const result = toPlanDevice(ctx, withDeviceConfiguration(charger));

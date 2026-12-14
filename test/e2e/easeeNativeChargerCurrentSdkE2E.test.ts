@@ -35,11 +35,17 @@ const CHARGER_CURRENT_PATH = `manager/devices/device/${CHARGER_ID}/capability/ta
 const RESET_CURRENT_A = 32;
 const RESET_POWER_W = RESET_CURRENT_A * 230;
 
-async function buildEaseeCharger(settings: Record<string, unknown> = {}): Promise<MockDevice> {
+async function buildEaseeCharger(
+  settings: Record<string, unknown> = {},
+  extraCapabilities: readonly string[] = [],
+): Promise<MockDevice> {
   const charger = new MockDevice(
     CHARGER_ID,
     'Elbillader',
-    ['onoff', 'measure_power', 'target_charger_current', 'evcharger_charging', 'evcharger_charging_state'],
+    [
+      'onoff', 'measure_power', 'target_charger_current', 'evcharger_charging', 'evcharger_charging_state',
+      ...extraCapabilities,
+    ],
     'evcharger',
   );
   charger.setDriverIdentity({ ownerUri: 'homey:app:no.easee', driverId: 'homey:app:no.easee:charger' });
@@ -321,6 +327,40 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     expect(refreshed?.reportedStepId).toBe('8a');
     expect(mockHomeyInstance.settings.get(DEVICE_TARGET_POWER_CONFIGS))
       .toEqual(hasSavedPreset ? { [CHARGER_ID]: savedPreset } : null);
+  });
+
+  it.each([
+    ['holds the current when the car draws less than it is offered', 4.6, false],
+    ['raises the current when the car draws what it is offered', 8, true],
+  ] as const)('%s', async (_name, carDrawA, expectRaise) => {
+    connectLiveFeed();
+    const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
+    const charger = await buildEaseeCharger(
+      { ...wiring, maxChargerCurrent: '16', circuitFuse: '16' },
+      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+    );
+    await charger.setCapabilityValue('target_charger_current', 8);
+    await charger.setCapabilityValue('measure_power', carDrawA * 230);
+    await charger.setCapabilityValue('measure_current.l1', carDrawA);
+    await charger.setCapabilityValue('measure_current.l2', 0);
+    await charger.setCapabilityValue('measure_current.l3', 0);
+    setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
+    configureRuntime(true);
+    mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, 11);
+    mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
+    mockHomeyInstance.settings.unset(DEVICE_TARGET_POWER_CONFIGS);
+    // A car that limits itself keeps its draw whatever it is offered.
+    const simulator = simulateEasee(charger, { takesNewCurrent: false });
+    simulator.setBackgroundW(1_000);
+    const app = createApp();
+    await app.onInit();
+    await settleLiveFeed();
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await drainPending();
+
+    const raises = simulator.writesTo(CHARGER_CURRENT_PATH).filter((value) => typeof value === 'number' && value > 8);
+    expect(raises.length > 0).toBe(expectRaise);
   });
 
   it('lowers the charger current on target_charger_current without a bridge Flow', async () => {
