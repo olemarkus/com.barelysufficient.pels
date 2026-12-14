@@ -347,6 +347,51 @@ test('a home with only prices can set up heating and review it without a meter',
 
 });
 
+test('a new Swedish home without a meter or grid tariff sets up spot prices and reaches the review', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await seedHeatPumpAndCharger(page, false, false, false, true);
+  // A new install in Sweden: no saved price source, so PELS assumes the Swedish one,
+  // which needs only the price area Homey Energy suggests.
+  await page.addInitScript(() => {
+    const stub = (window as unknown as { __PELS_HOMEY_STUB__: {
+      settings: Record<string, unknown>; unsetSettings: string[]; priceSetupSuggestion?: unknown;
+    } }).__PELS_HOMEY_STUB__;
+    delete stub.settings.price_scheme;
+    delete stub.settings.homey_prices_today;
+    stub.unsetSettings.push('price_scheme', 'price_area', 'provider_surcharge', 'norway_price_model',
+      'nettleie_fylke', 'nettleie_orgnr', 'nettleie_tariffgruppe');
+    stub.priceSetupSuggestion = {
+      gridCompany: { kind: 'none' }, priceArea: { kind: 'none' }, powerhour: { kind: 'none' },
+      swedenPriceArea: { kind: 'from_homey_energy', area: 'SE3' },
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start with electricity prices' }).click();
+  await page.getByRole('button', { name: 'Heat in the cheapest hours', exact: true }).click();
+
+  await expect(page).toHaveURL(/setup=prices/);
+  const prices = page.locator('#electricity-prices-panel');
+  await expect(prices.getByRole('switch', { name: 'Include grid tariff' })).not.toBeChecked();
+  await prices.getByRole('button', { name: 'Use this', exact: true }).click();
+  await expect.poll(() => stored(page, 'sweden_price_area')).toBe('SE3');
+  expect(await stored(page, 'sweden_tariff')).toBeUndefined();
+  await prices.locator('.setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await expect(page).toHaveURL(/setup=devices/);
+  await page.getByRole('switch', { name: 'Manage Heat pump', exact: true }).click();
+  await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page).toHaveURL(/setup=goals/);
+  await page.getByRole('switch', { name: 'Price-based control for Heat pump', exact: true }).click();
+  await page.locator('#devices-panel .setup-journey')
+    .getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
+  const review = page.locator('#setup-review-root');
+  await expect(review).toContainText('Sweden · SE3 · spot price without grid tariff');
+  await expect(review).not.toContainText('Connect your meter');
+  await expect(review.getByRole('button', { name: 'Start managing', exact: true })).toBeEnabled();
+  expect(await stored(page, 'main_power_control_mode')).toEqual({ mode: 'price_only', generation: 1 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('a returning metered home reviews protections and keeps simulation while enrolling', async ({ page }) => {
   await seedHeatPumpAndCharger(page, true, false, false, true);
   await page.goto('/');
