@@ -29,7 +29,12 @@
  * pending command in EITHER direction: mid-command is mid-command, and a
  * pending ON is precisely the slow-restore case above. A recently confirmed
  * OFF remains attributable briefly so duplicate/reordered observations cannot
- * be mistaken for a user action.
+ * be mistaken for a user action. The device's own ON report can confirm a
+ * PELS turn-ON before the write returns, and the device can then report OFF
+ * within the command's confirmation window. That OFF is PELS's restore not
+ * taking: it stays PELS's own once, and PELS restores again. An OFF inside the
+ * window of that retry is respected as an outside OFF, so a Flow or person
+ * that keeps the device off still gets its hold.
  *
  * PLAN-INDEPENDENT. A genuine outside OFF starts the hold regardless of whether
  * the current plan says keep, shed, or inactive, and regardless of availability,
