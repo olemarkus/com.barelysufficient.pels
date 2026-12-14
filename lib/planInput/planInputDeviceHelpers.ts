@@ -41,15 +41,18 @@ export const isPlainBinaryControlDevice = (
   && (controlModel === undefined || controlModel === 'binary_power');
 
 export function resolvePlanCommandability(
+  source: PlanInputProjectionSource,
   device: ToPlanDeviceInput & EvObservedProbe,
   opts: ToPlanDeviceOptions,
   base: boolean,
 ): BinaryCommandabilityProjection {
+  const connectedAtMs = device.isEvCharger ? source.readChargerConnectedAtMs(device.id) : undefined;
   return opts.projectCommandability({
     deviceId: device.id,
     base,
     observedOn: resolveCurrentOn(device),
     available: device.available,
+    ...(connectedAtMs !== undefined ? { connectedAtMs } : {}),
   });
 }
 

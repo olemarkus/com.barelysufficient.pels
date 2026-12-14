@@ -273,6 +273,37 @@ const presentSelectedCarIds = (
 ): string[] => settings.getEvCarAssociationCarIds(chargerId)
     .filter((carId) => snapshots.getDeviceMembership(carId) !== 'removed');
 
+type ChargerWait = { waiting: true } | { waiting: false; end: WaitEnd };
+
+/**
+ * Whether a charger is plugged in with no car from its selection, linked or
+ * confirmed; when it is not, why, with the car that ended a wait.
+ */
+function readChargerWait(
+    chargerId: string,
+    probe: EvCarLinkProducer,
+    settings: DeviceParseSettings,
+    snapshots: TransportSnapshotStore,
+): ChargerWait {
+    const charger = snapshots.getSnapshotByDeviceId(chargerId);
+    if (!charger) return { waiting: false, end: { reason: 'charger_removed' } };
+    if (!isEvObserved(charger)) return { waiting: false, end: { reason: 'plug_state_unknown' } };
+    if (!isEvPlugStateConnected(charger.evChargingState)) return { waiting: false, end: { reason: 'unplugged' } };
+    const selected = settings.getEvCarAssociationCarIds(chargerId);
+    if (selected.length === 0) return { waiting: false, end: { reason: 'selection_cleared' } };
+    const confirmation = probe.getCarConfirmation(chargerId);
+    if (confirmation && selected.includes(confirmation.carId)) {
+        return {
+            waiting: false, end: { reason: 'confirmed', carId: confirmation.carId, carName: confirmation.carName },
+        };
+    }
+    const car = probe.getAssociatedCarForCharger(chargerId);
+    if (car && selected.includes(car.carId)) {
+        return { waiting: false, end: { reason: 'linked', carId: car.carId, carName: car.carName } };
+    }
+    return { waiting: true };
+}
+
 /** Explicit identification and continuous unmatched-connection episodes. */
 export function createEvCarAssociationControl(
     probe: EvCarLinkProducer,
@@ -286,29 +317,7 @@ export function createEvCarAssociationControl(
 
     const chargerName = (chargerId: string): string => snapshots.getSnapshotByDeviceId(chargerId)?.name ?? chargerId;
 
-    /**
-     * Whether a charger is plugged in with no car from its selection, linked or
-     * confirmed; when it is not, why, with the car that ended a wait.
-     */
-    function readWait(chargerId: string): { waiting: true } | { waiting: false; end: WaitEnd } {
-        const charger = snapshots.getSnapshotByDeviceId(chargerId);
-        if (!charger) return { waiting: false, end: { reason: 'charger_removed' } };
-        if (!isEvObserved(charger)) return { waiting: false, end: { reason: 'plug_state_unknown' } };
-        if (!isEvPlugStateConnected(charger.evChargingState)) return { waiting: false, end: { reason: 'unplugged' } };
-        const selected = settings.getEvCarAssociationCarIds(chargerId);
-        if (selected.length === 0) return { waiting: false, end: { reason: 'selection_cleared' } };
-        const confirmation = probe.getCarConfirmation(chargerId);
-        if (confirmation && selected.includes(confirmation.carId)) {
-            return {
-                waiting: false, end: { reason: 'confirmed', carId: confirmation.carId, carName: confirmation.carName },
-            };
-        }
-        const car = probe.getAssociatedCarForCharger(chargerId);
-        if (car && selected.includes(car.carId)) {
-            return { waiting: false, end: { reason: 'linked', carId: car.carId, carName: car.carName } };
-        }
-        return { waiting: true };
-    }
+    const readWait = (chargerId: string): ChargerWait => readChargerWait(chargerId, probe, settings, snapshots);
 
     function startWaiting(chargerId: string, nowMs: number): void {
         waiting.set(chargerId, { sinceMs: nowMs, elapsedMinutes: 0 });
@@ -415,7 +424,16 @@ export function createEvCarAssociationControl(
     function diagnostics(deviceId: string, reads: CarLinkAssociationReads): CarLinkDiagnostics | undefined {
         return resolveCarLinkDiagnostics(deviceId, probe, settings, snapshots, waiting.get(deviceId)?.sinceMs, reads);
     }
-    return { isWaiting, identificationState, diagnostics, confirm, observe, tick, clear: standing.clear };
+    /** Forget a charger's confirmed car, and settle its wait at once. */
+    function clear(chargerId: string, nowMs: number): void {
+        standing.clear(chargerId);
+        observe(nowMs);
+    }
+
+    /** When the probe saw this charger's current connection start; absent when it is not plugged in. */
+    const connectedAtMs = (chargerId: string): number | undefined => probe.waitReports.connection(chargerId)?.atMs;
+
+    return { isWaiting, connectedAtMs, identificationState, diagnostics, confirm, observe, tick, clear };
 }
 
 function connectionEnded(snapshots: TransportSnapshotStore, chargerId: string): boolean {

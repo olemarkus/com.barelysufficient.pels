@@ -12,6 +12,7 @@ export function createPlanInputProjectionSource(ctx: AppContext): PlanInputProje
   return {
     getNow: () => ctx.getNow(),
     isWaitingForCarAssociation: (deviceId) => requireDeviceManager(ctx).isWaitingForCarAssociation(deviceId),
+    readChargerConnectedAtMs: (deviceId) => requireDeviceManager(ctx).readChargerConnectedAtMs(deviceId),
     getTargetPowerControlClaim: (deviceId) => requireDeviceManager(ctx).getTargetPowerControlClaim(deviceId),
     readChargingInstallationLevelW: (deviceId) => (
       requireDeviceManager(ctx).chargingCurrentControl.installationLevelW(deviceId)

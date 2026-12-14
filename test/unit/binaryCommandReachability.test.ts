@@ -213,6 +213,49 @@ describe('binary command reachability', () => {
       .toEqual({ commandableNow: true, reason: 'none' });
   });
 
+  it('tries a charger again once its car is plugged in after the failed start', () => {
+    // A charger left waiting to start often starts once the car is plugged in
+    // again; the hour-long backoff from earlier failures no longer applies.
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, clearScheduledRebuild } = buildReachability();
+    const project = (connectedAtMs?: number) => reachability.project({
+      deviceId: 'charger', base: true, observedOn: false, available: true,
+      ...(connectedAtMs !== undefined ? { connectedAtMs } : {}),
+    });
+
+    for (const atMs of [0, 15 * 60_000, 45 * 60_000]) {
+      vi.setSystemTime(atMs);
+      reachability.lifecycle.onTimedOut?.({ deviceId: 'charger', desired: true });
+    }
+    vi.setSystemTime(50 * 60_000);
+    // The connection that was already there when the start failed changes nothing.
+    expect(project(-60 * 60_000)).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    expect(project()).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+
+    expect(project(48 * 60_000)).toEqual({ commandableNow: true, reason: 'none' });
+    expect(clearScheduledRebuild).toHaveBeenCalledWith('charger');
+
+    // A start that fails in the new session backs off again from the first delay.
+    reachability.lifecycle.onTimedOut?.({ deviceId: 'charger', desired: true });
+    expect(project(48 * 60_000)).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    vi.setSystemTime(65 * 60_000);
+    expect(project(48 * 60_000)).toEqual({ commandableNow: true, reason: 'none' });
+    vi.useRealTimers();
+  });
+
+  it('keeps a refused stop backed off when a charger is plugged in again', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability } = buildReachability();
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: false, refused: true });
+    vi.setSystemTime(60_000);
+    expect(reachability.project({
+      deviceId: 'charger', base: true, observedOn: true, available: true, connectedAtMs: 30_000,
+    })).toEqual({ commandableNow: false, reason: 'binary_command_refused' });
+    vi.useRealTimers();
+  });
+
   it('does not clear an on-command backoff from an off confirmation', () => {
     const { reachability } = buildReachability();
     reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: true });

@@ -32,6 +32,7 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
   getAssociatedCar: (deviceId: string) => AssociatedCarSnapshot | undefined;
   getNativeRelayBinding: DeviceTransport['getNativeRelayBinding'];
   isWaitingForCarAssociation: (deviceId: string) => boolean;
+  readChargerConnectedAtMs: (deviceId: string) => number | undefined;
   getTargetPowerControlClaim: (deviceId: string) => 'needed' | 'refused' | undefined;
   isTargetPowerControlRefused: (deviceId: string) => boolean;
   isLastResortAvailable: (deviceId: string) => boolean;
@@ -51,6 +52,7 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
     getAssociatedCar: () => undefined,
     getNativeRelayBinding: () => undefined,
     isWaitingForCarAssociation: () => false,
+    readChargerConnectedAtMs: () => undefined,
     getTargetPowerControlClaim: () => undefined,
     isTargetPowerControlRefused: () => false,
     isLastResortAvailable: () => false,

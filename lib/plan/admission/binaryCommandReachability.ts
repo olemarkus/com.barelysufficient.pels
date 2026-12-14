@@ -17,6 +17,8 @@ type ReachabilityState = {
   desired: boolean;
   failures: number;
   retryAtMs?: number;
+  /** When the last failure was recorded; a charger connection after it is a new session. */
+  failedAtMs?: number;
   sawUnavailable?: boolean;
   /**
    * The last failure was a definite answer on the dispatch lane: the device
@@ -45,6 +47,11 @@ export type BinaryCommandabilityProjectionInput = {
   base: boolean;
   observedOn: boolean;
   available: boolean;
+  /**
+   * When an EV charger's current connection started, as the car-link probe
+   * saw it; absent for other devices and for an unplugged charger.
+   */
+  connectedAtMs?: number;
 };
 
 export type BinaryCommandReachability = {
@@ -53,6 +60,16 @@ export type BinaryCommandReachability = {
   prune: (presentDeviceIds: ReadonlySet<string>) => void;
   dispose: () => void;
 };
+
+/**
+ * A charger whose car was plugged in after a start failed is in a new session.
+ * A charger left waiting to start often starts once the car is plugged in
+ * again, so the old backoff no longer predicts the next start.
+ */
+const startsNewChargerSession = (current: ReachabilityState, connectedAtMs: number | undefined): boolean => (
+  current.desired && connectedAtMs !== undefined
+  && current.failedAtMs !== undefined && connectedAtMs > current.failedAtMs
+);
 
 export function createBinaryCommandReachability(
   requestRebuild: () => void,
@@ -90,8 +107,11 @@ export function createBinaryCommandReachability(
     const priorFailures = current?.desired === event.desired ? current.failures : 0;
     const failures = Math.min(priorFailures + 1, RETRY_DELAYS_MS.length);
     const retryDelayMs = RETRY_DELAYS_MS[failures - 1] ?? RETRY_DELAYS_MS.at(-1) ?? 0;
-    const retryAtMs = Date.now() + retryDelayMs;
-    stateByDevice.set(event.deviceId, { desired: event.desired, failures, retryAtMs, refused: lane === 'dispatch' });
+    const failedAtMs = Date.now();
+    const retryAtMs = failedAtMs + retryDelayMs;
+    stateByDevice.set(event.deviceId, {
+      desired: event.desired, failures, retryAtMs, failedAtMs, refused: lane === 'dispatch',
+    });
     scheduleRebuild(event.deviceId, retryAtMs);
     // The arming is the fact worth logging, and it is logged HERE rather than at
     // either call site so both lanes report it identically. The sweep lane asks
@@ -127,6 +147,7 @@ export function createBinaryCommandReachability(
           desired: true,
           failures: startState?.failures ?? 0,
           retryAtMs: startState?.retryAtMs,
+          failedAtMs: startState?.failedAtMs,
           refused: startState?.refused,
         });
         scheduleRebuild(event.deviceId, dueAtMs);
@@ -202,11 +223,12 @@ export function createBinaryCommandReachability(
         if (!disposed && stateByDevice.get(event.deviceId)?.desired === event.desired) clear(event.deviceId);
       },
     },
-    project: ({ deviceId, base, observedOn, available }) => {
+    project: ({ deviceId, base, observedOn, available, connectedAtMs }) => {
       if (disposed) return { commandableNow: base, reason: 'none' };
       const current = stateByDevice.get(deviceId);
       if (!current) return { commandableNow: base, reason: 'none' };
-      if (observedOn === current.desired || (available && current.sawUnavailable)) {
+      if (observedOn === current.desired || (available && current.sawUnavailable)
+        || startsNewChargerSession(current, connectedAtMs)) {
         clear(deviceId);
         return { commandableNow: base, reason: 'none' };
       }

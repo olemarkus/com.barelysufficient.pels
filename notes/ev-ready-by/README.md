@@ -239,14 +239,18 @@ failure-only rebuild request. The unified code first ran on 2026-08-15 (`f09dc98
 the first deploy containing `7edb9517b`), and there has been **no occurrence since**.
 Do not read those four hits as counterexamples; check the deploy they fall under.
 
-This was chosen, not overlooked, and no TODO entry is filed for it. The obvious
-"fix" — release on a plug-state transition — would put raw EV plug-state
-vocabulary back into `lib/plan`, which `scripts/check-ev-vocab.mjs` forbids
-outright, and that guard exists precisely because consumers reading `plugged_*`
-strings is how PELS kept re-deriving semantics the producer had already resolved.
-Bounded latency in a path that has never fired does not justify reopening that
-door, and the alternative shape is an undecided design call, which the Entry
-Bar excludes.
+It has since fired. A charger left waiting to start after a car was plugged
+in failed three starts in a row, armed the 60-minute backoff, and was plugged in
+again while that backoff ran. The new session waited for the old timer.
+
+A start backoff is now released when the charger's current connection began
+after the failure. The car-link probe owns plug edges
+(`lib/device/evCarLinkProducer.ts`) and records when each charger's connection
+started. The planner input carries only that timestamp to the projection
+(`connectedAtMs` on `BinaryCommandabilityProjectionInput`), so `lib/plan` still
+reads no raw plug-state vocabulary and `scripts/check-ev-vocab.mjs` holds. A
+refused stop is not released this way; only a start backs off on a stale session.
+A start that fails in the new session backs off again from 15 minutes.
 
 ### The `plugged_in` / `plugged_in_paused` mapping still matters, for other reasons
 

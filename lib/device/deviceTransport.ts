@@ -201,12 +201,10 @@ export class DeviceTransport {
             ? confirmation : undefined;
     }
 
-    clearCarConfirmation(chargerId: string): void {
-        this.carAssociationControl.clear(chargerId);
-        this.carAssociationControl.observe(Date.now());
-    }
+    clearCarConfirmation(chargerId: string): void { this.carAssociationControl.clear(chargerId, Date.now()); }
 
     isWaitingForCarAssociation(chargerId: string): boolean { return this.carAssociationControl.isWaiting(chargerId); }
+    readChargerConnectedAtMs(id: string): number | undefined { return this.carAssociationControl.connectedAtMs(id); }
 
     getCarIdentificationState(chargerId: string, nowMs: number): CarIdentificationState {
         return this.carAssociationControl.identificationState(chargerId, nowMs);
