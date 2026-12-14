@@ -218,7 +218,7 @@ describe('buildActivePlanRevisionLog schedule_revised disambiguation', () => {
     expect(rows[0]?.reason).toBe('Schedule revised — risk changed');
   });
 
-  it('emits "cheaper hour opened" when hours grew with no budget pressure and no risk transition', () => {
+  it('emits "more hours booked" when hours grew with no budget pressure and no risk transition', () => {
     const rows = buildActivePlanRevisionLog({
       latest: revision({
         revision: 2,
@@ -234,7 +234,7 @@ describe('buildActivePlanRevisionLog schedule_revised disambiguation', () => {
       timeZone: TZ,
       kind: 'temperature',
     });
-    expect(rows[0]?.reason).toBe('Schedule revised — cheaper hour opened');
+    expect(rows[0]?.reason).toBe('Schedule revised — more hours booked');
   });
 
   it('falls through to bare "Schedule revised" when no disambiguation signal is conclusive', () => {
@@ -273,7 +273,7 @@ describe('buildActivePlanRevisionLog schedule_revised disambiguation', () => {
     expect(rows[0]?.reason).toBe('Schedule revised — daily budget shifted');
   });
 
-  it('falls through to bare label on a mixed-diff swap (1 hour added + 1 removed) — not unambiguously "cheaper hour opened"', () => {
+  it('falls through to bare label on a mixed-diff swap (1 hour added + 1 removed) — not unambiguously "more hours booked"', () => {
     const rows = buildActivePlanRevisionLog({
       latest: revision({
         revision: 2,
