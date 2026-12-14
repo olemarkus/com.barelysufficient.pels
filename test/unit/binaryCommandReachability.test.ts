@@ -244,6 +244,35 @@ describe('binary command reachability', () => {
     vi.useRealTimers();
   });
 
+  it('tries a charger with its car on the cable again every 15 minutes', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, scheduleRebuild } = buildReachability();
+    const project = (connectedAtMs?: number) => reachability.project({
+      deviceId: 'charger', base: true, observedOn: false, available: true,
+      ...(connectedAtMs !== undefined ? { connectedAtMs } : {}),
+    });
+    const failAt = (atMs: number) => {
+      vi.setSystemTime(atMs);
+      reachability.lifecycle.onTimedOut?.({ deviceId: 'charger', desired: true });
+      expect(project(-60 * 60_000)).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    };
+
+    for (const atMs of [0, 15 * 60_000, 30 * 60_000]) failAt(atMs);
+    expect(scheduleRebuild.mock.calls.map(([, dueAtMs]) => dueAtMs))
+      .toEqual([15 * 60_000, 30 * 60_000, 45 * 60_000]);
+    vi.setSystemTime(45 * 60_000);
+    expect(project(-60 * 60_000)).toEqual({ commandableNow: true, reason: 'none' });
+
+    // Unplugged, the usual 30 and 60 minutes apply again.
+    project();
+    failAt(45 * 60_000);
+    project();
+    reachability.lifecycle.onTimedOut?.({ deviceId: 'charger', desired: true });
+    expect(scheduleRebuild).toHaveBeenLastCalledWith('charger', 105 * 60_000);
+    vi.useRealTimers();
+  });
+
   it('keeps a refused stop backed off when a charger is plugged in again', () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
