@@ -8,7 +8,6 @@ import type {
   FlowStatus,
   HomeyStatus,
   PowerhourStatus,
-  StatusTone,
   StatusValue,
   GridCompanyOption,
   PvForecastSourceSetting,
@@ -34,10 +33,13 @@ import {
 } from './materialWebJSX.tsx';
 import { InverterCurtailmentSettings, type InverterCurtailmentSettingsProps } from './InverterCurtailmentSettings.tsx';
 import { SOURCE_NAMES, orderedPriceSources } from '../priceSourcePresentation.ts';
-import { offersSwedishSource, SwedishPriceSourceOffer, SwedenPriceSection } from './SwedenPriceSection.tsx';
+import {
+  offersSwedishSource, SwedishPriceSourceOffer, SwedenPriceSection, SwedenSetupIntro,
+} from './SwedenPriceSection.tsx';
 import type { SwedenPriceSectionProps } from '../swedenPriceSettings.ts';
 import { hasNativeSpot } from '../../../../shared-domain/src/settings/exportPriceSchemeChange.ts';
 import { AppBar } from './AppBar.tsx';
+import { PriceSetupOfferBlock, StatusRow } from './PriceSetupOfferBlock.tsx';
 import { ExpandMoreIcon } from './icons.tsx';
 import {
   NORWAY_PRICE_MODEL_NAMES, norgesprisTargetText,
@@ -153,12 +155,6 @@ const Header = () => (
   />
 );
 
-const StatusRow = ({ label, value, tone }: { label: string; value: string; tone?: StatusTone }) => (
-  <div class="price-config-status-row">
-    <span class="price-config-status-label">{label}</span>
-    <span class={['price-config-status-value', tone === 'neutral' ? undefined : tone].filter(Boolean).join(' ')}>{value}</span>
-  </div>
-);
 
 // Compact live summary of the current price signal at the top of the panel.
 // The tier chip reuses the canonical `resolvePriceLevelChip` pair ("Price low"
@@ -519,44 +515,7 @@ const PRICE_AREAS: ReadonlyArray<{ code: string; label: string }> = [
 
 const countyName = (code: string): string => COUNTIES.find((county) => county.code === code)?.name ?? code;
 
-/**
- * Compatible suggestions the owner can confirm in one tap.
- */
-const PriceSetupOfferBlock = ({ offer, onUse }: {
-  offer: PriceSetupOffer;
-  onUse: (offer: PriceSetupOffer) => void;
-}) => {
-  if (offer.kind === 'none') return null;
-  const rows: Array<{ label: string; value: string }> = [];
-  if (offer.kind !== 'price_area') {
-    const { name, county } = offer.gridCompany;
-    rows.push({ label: 'Grid company', value: name });
-    if (county.kind === 'set') rows.push({ label: 'County', value: countyName(county.code) });
-  }
-  // The code alone, as the mock-up has it: the dropdown's longer label crowds
-  // the row on a narrow phone.
-  if (offer.kind !== 'grid_company') rows.push({ label: 'Price area', value: offer.priceArea });
-  return (
-    <>
-      <p class="pels-card-supporting">Suggested settings</p>
-      <div class="price-config-source-status" id="electricity-prices-location-suggestion">
-        {rows.map((row) => <StatusRow key={row.label} label={row.label} value={row.value} />)}
-      </div>
-      {/* Attribution both map sources' licences ask for (NLOD, CC BY 4.0). */}
-      {offer.kind !== 'price_area' && (
-        <small class="field__hint">
-          Grid company and county based on your Homey’s location, using NVE and Kartverket map data.
-        </small>
-      )}
-      {offer.kind !== 'grid_company' && <small class="field__hint">Price area from Homey Energy.</small>}
-      <div class="form__actions">
-        <MdOutlinedButton type="button" onClick={() => onUse(offer)}>
-          {rows.length > 1 ? 'Use these' : 'Use this'}
-        </MdOutlinedButton>
-      </div>
-    </>
-  );
-};
+
 
 const renderNorwayPriceAreaField = (
   props: ElectricityPricesViewProps, assumedArea: string | null, areaConflictText: string | null,
@@ -930,6 +889,8 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
   const note = schemeNote(config.priceScheme, config.organizationNumber !== '');
   const sourceStatus = resolveSourceStatusLines(props);
   const isNorway = config.priceScheme === 'norway';
+  const isSweden = config.priceScheme === 'sweden';
+  const localSetup = props.showSetupGoals && (isNorway || isSweden);
   const isFlow = config.priceScheme === 'flow';
   const isHomey = config.priceScheme === 'homey';
   const isPowerhour = config.priceScheme === 'powerhour';
@@ -943,6 +904,9 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
           Choose your grid company, price area and pricing model. You can adjust supplier fees and price thresholds later in Settings.
         </p>
       </>}
+      {props.showSetupGoals && isSweden && props.sweden && (
+        <SwedenSetupIntro {...props.sweden} suggestionPending={props.priceSetupSuggestionPending === true} />
+      )}
       <h3 class="pels-text-card-title">Price source</h3>
       <div class="field">
         <MdFilledSelect
@@ -961,7 +925,7 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
             </MdSelectOption>
           ))}
         </MdFilledSelect>
-        {!(props.showSetupGoals && isNorway) && sourceStatus.hint}
+        {!localSetup && sourceStatus.hint}
       </div>
       {sourceStatus.followUp}
       {props.showSetupGoals && !props.priceOnly && config.priceScheme !== 'sweden'
@@ -979,7 +943,7 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
         </>
       )}
 
-      {note && !(props.showSetupGoals && isNorway) && <p class="muted">{note}</p>}
+      {note && !localSetup && <p class="muted">{note}</p>}
       {isFlow && config.flowStatus && <FlowStatusBlock status={config.flowStatus} />}
       {isHomey && config.homeyStatus && <HomeyStatusBlock status={config.homeyStatus} />}
       {isPowerhour && config.powerhourStatus && (
@@ -992,7 +956,8 @@ const SourceForm = (props: ElectricityPricesViewProps) => {
 
       {isNorway && <NorwaySection key={props.priceSetupVisit} {...props} />}
       {config.priceScheme === 'sweden' && props.sweden && (
-        <SwedenPriceSection {...props.sweden} onUseHomeyEnergy={() => handlers.onSchemeChange('homey')} />
+        <SwedenPriceSection {...props.sweden} offerInline={!props.showSetupGoals}
+          onUseHomeyEnergy={() => handlers.onSchemeChange('homey')} />
       )}
 
       {!isFlow && (

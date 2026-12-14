@@ -434,9 +434,9 @@ markup** (`7:0.08;20:0` adds 0.08 from 07:00 to 20:00). **Import Extra Weekend m
 zero, and the app knows no public holidays: change the markup from a Flow on those days.
 
 With **Sweden (spot price)**, PELS needs only your **Price area** (SE1–SE4) to price
-from the spot price, VAT and your **Supplier markup**. When you have not chosen an area,
-PELS uses the one Homey Energy reports; if Homey Energy and Homey's location disagree,
-choose it yourself. Turn on **Include grid tariff** and choose your **Grid company** and
+from the spot price, VAT and your **Supplier markup**. Setup suggests the area Homey
+Energy reports under **Suggested settings**; tap **Use this** to keep it. If Homey Energy
+and Homey's location disagree, choose it yourself. Turn on **Include grid tariff** and choose your **Grid company** and
 **Tariff** to add the tariff's per-kWh grid charges and energy tax and to find its peak hours.
 Until you choose a tariff, prices leave out grid charges. The tariff picker lists household
 tariffs first when the catalogue identifies them. If your company is missing, keep the

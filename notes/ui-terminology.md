@@ -3464,9 +3464,10 @@ insufficient for approving a control change.
 
 Under Electricity prices, use **Sweden (spot price)**, **Price area**,
 **Include grid tariff**, **Grid company**, **Tariff** and **Supplier markup**
-(SEK/kWh including VAT). Include place hints in the area picker. Setup fills in
-the area Homey Energy reports and says `From Homey Energy. Change it if your price
-area differs.`; offer `Use {area} from Homey Energy` when the area is otherwise
+(SEK/kWh including VAT). Include place hints in the area picker. Setup offers the
+area Homey Energy reports under `Suggested settings` with `Use this`, as Norway does,
+and says `Choose your price area. Include your grid tariff to add its charges and find
+its peak hours.`; outside setup offer `Use {area} from Homey Energy` while the area is
 unset. With the switch off the hint reads `Spot price with VAT and your supplier
 markup. Turn on to add grid charges and energy tax.`; with a company but no tariff,
 `Until you choose a tariff, prices leave out grid charges and energy tax.` A

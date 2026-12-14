@@ -1,6 +1,7 @@
 import type { PriceSchemeSetting } from '../../../../contracts/src/settingsUi/prices.ts';
 import { SWEDEN_PRICE_AREAS } from '../../../../shared-domain/src/settings/swedenPrice.ts';
 import type { SwedenPriceSectionProps } from '../swedenPriceSettings.ts';
+import { PriceSetupOfferBlock } from './PriceSetupOfferBlock.tsx';
 import { swedenPriceStatusText, type PriceSourceAssumption } from '../priceSetupStatus.ts';
 import {
   MdDecimalField, MdFilledButton, MdFilledSelect, MdOutlinedButton, MdSelectOption, MdSwitch, MdTextButton,
@@ -55,7 +56,9 @@ const catalogueHint = (state: string | undefined, labels: number, subject: 'grid
   return labels ? '' : `No supported ${subject} are listed.`;
 };
 
-const AreaField = ({ setup, areaOffer, areaFromHomeyEnergy, busy, onArea }: SwedenPriceSectionProps) => (
+type AreaFieldProps = SwedenPriceSectionProps & { offerInline: boolean };
+
+const AreaField = ({ setup, areaOffer, offerInline, busy, onArea }: AreaFieldProps) => (
   <div class="field">
     <span class="field__label pels-text-settings-label">Price area</span>
     <MdFilledSelect id="sweden-price-area" aria-label="Price area" disabled={busy}
@@ -63,8 +66,7 @@ const AreaField = ({ setup, areaOffer, areaFromHomeyEnergy, busy, onArea }: Swed
       <Option value={UNCHOSEN} label="Choose a price area" disabled />
       {SWEDEN_PRICE_AREAS.map((area) => <Option key={area} value={area} label={AREA_NAMES[area]} />)}
     </MdFilledSelect>
-    {areaFromHomeyEnergy && <small class="field__hint">From Homey Energy. Change it if your price area differs.</small>}
-    {!setup?.priceArea && areaOffer?.kind === 'from_homey_energy' && (
+    {offerInline && !setup?.priceArea && areaOffer?.kind === 'from_homey_energy' && (
       <div class="form__actions">
         <MdOutlinedButton type="button" disabled={busy} onClick={() => onArea(areaOffer.area)}>
           Use {areaOffer.area} from Homey Energy
@@ -80,7 +82,8 @@ const AreaField = ({ setup, areaOffer, areaFromHomeyEnergy, busy, onArea }: Swed
   </div>
 );
 
-type SectionProps = SwedenPriceSectionProps & { onUseHomeyEnergy: () => void };
+/** `offerInline`: outside setup the area offer sits under the field; setup shows it as Suggested settings. */
+type SectionProps = SwedenPriceSectionProps & { onUseHomeyEnergy: () => void; offerInline: boolean };
 
 const CompanyField = ({ setup, directory, busy, onCompany, onRetryDirectory, onUseHomeyEnergy }: SectionProps) => {
   const selected = setup?.tariff?.companyOrgNo;
@@ -184,5 +187,22 @@ export const SwedenPriceSection = (props: SectionProps) => {
       <small class="field__hint">Enter your supplier’s markup per kWh including VAT.</small>
     </label>
     {status && <p class="pels-card-supporting" role="status">{status}</p>}
+  </>;
+};
+
+type SetupIntroProps = SwedenPriceSectionProps & { suggestionPending: boolean };
+
+/** Setup's Swedish counterpart of the Norway intro: the area Homey Energy reports, offered to confirm. */
+export const SwedenSetupIntro = ({ setup, areaOffer, onArea, suggestionPending }: SetupIntroProps) => {
+  const offer = setup?.priceArea === null ? areaOffer : undefined;
+  return <>
+    {suggestionPending && <p class="pels-card-supporting">Finding settings for your Homey’s location…</p>}
+    {offer?.kind === 'from_homey_energy' && (
+      <PriceSetupOfferBlock offer={{ kind: 'price_area', priceArea: offer.area }} onUse={() => onArea(offer.area)} />
+    )}
+    <p class="pels-card-supporting">
+      Choose your price area. Include your grid tariff to add its charges and find its peak hours. You can adjust
+      supplier fees and price thresholds later in Settings.
+    </p>
   </>;
 };

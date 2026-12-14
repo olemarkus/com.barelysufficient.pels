@@ -1,6 +1,4 @@
-import {
-  SWEDEN_PRICE_AREA, SWEDEN_TARIFF,
-} from '../../shared-domain/src/settings/settingsKeys.ts';
+import { SWEDEN_TARIFF } from '../../shared-domain/src/settings/settingsKeys.ts';
 import { SwedenPriceSettings } from '../src/ui/swedenPriceSettings.ts';
 
 const { setSetting, loadDirectory } = vi.hoisted(() => ({
@@ -34,19 +32,6 @@ describe('SwedenPriceSettings', () => {
   beforeEach(() => {
     setSetting.mockClear();
     loadDirectory.mockClear();
-  });
-
-  it('takes the price area Homey Energy reports once, and leaves a conflict to the owner', async () => {
-    const settings = new SwedenPriceSettings(vi.fn(), vi.fn().mockResolvedValue(undefined));
-    settings.update(true, unset);
-    settings.applyAreaOffer({ kind: 'conflict', homeyEnergyArea: 'SE3', locationArea: 'SE4' });
-    expect(setSetting).not.toHaveBeenCalled();
-
-    settings.applyAreaOffer({ kind: 'from_homey_energy', area: 'SE3' });
-    await flush();
-    settings.applyAreaOffer({ kind: 'from_homey_energy', area: 'SE3' });
-    await flush();
-    expect(setSetting.mock.calls).toEqual([[SWEDEN_PRICE_AREA, 'SE3']]);
   });
 
   it('looks up grid companies only once the grid tariff is included, and saves spot-only when it is turned off', async () => {
