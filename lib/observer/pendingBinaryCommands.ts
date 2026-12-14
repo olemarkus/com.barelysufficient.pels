@@ -35,6 +35,14 @@ import { getDebugEmitter } from '../logging/logger';
 
 const emitPendingCommandDebug = getDebugEmitter('observer', 'devices');
 export const RECENT_CONFIRMED_BINARY_OFF_MS = 5 * 60 * 1000;
+/**
+ * How long after the report that confirmed a PELS turn-ON the device's own OFF
+ * still counts as that restore not taking. A device that undoes a write it just
+ * took does so at once (milliseconds), and the pending command already covers
+ * the wait for the device to answer, so this is seconds, not the command's
+ * confirmation window: an OFF a person or Flow sends later is theirs.
+ */
+export const CONTRADICTED_TURN_ON_WINDOW_MS = 5 * 1000;
 
 export type BinaryCommandLifecycleEvent = {
   deviceId: string;
@@ -127,14 +135,16 @@ export class PendingBinaryCommandStore {
   }>();
 
   /**
-   * A confirmed PELS turn-ON, until its own confirmation window ends. The
-   * device's own ON report can confirm the write before it returns, and the
-   * device can then report OFF milliseconds later: that ON→OFF edge is PELS's
-   * restore not taking, so it stays PELS's own once, and PELS restores again.
-   * `retry` marks the ON PELS sent after the device undid the previous one; an
-   * OFF inside its window is respected as an outside OFF, so a device, Flow or
-   * person that keeps the device off gets its hold after one retry.
-   * `contradicted`: the device has reported OFF since this ON was confirmed.
+   * A confirmed PELS turn-ON. The device's own ON report can confirm the write
+   * before it returns, and the device can then report OFF milliseconds later:
+   * an OFF within {@link CONTRADICTED_TURN_ON_WINDOW_MS} of the confirming
+   * report is PELS's restore not taking, so it stays PELS's own once, and PELS
+   * restores again. `retry` marks the ON PELS sent after the device undid the
+   * previous one; an OFF inside its window is respected as an outside OFF, so
+   * a device, Flow or person that keeps the device off gets its hold after one
+   * retry. `contradicted`: the device reported OFF inside the window. The entry
+   * is dropped when the device is next observed ON, or when PELS records
+   * another command.
    */
   private readonly recentConfirmedOnByDevice = new Map<string, {
     confirmedAtMs: number;
@@ -272,14 +282,14 @@ export class PendingBinaryCommandStore {
     this.recentConfirmedOffByDevice.set(deviceId, { confirmedAtMs, binarySwitchGeneration });
   }
 
-  /** Remember a confirmed turn-ON for the rest of its confirmation window. */
+  /** Remember a confirmed turn-ON, confirmed by the device report at `confirmedAtMs`. */
   recordConfirmedTurnOn(deviceId: string, command: PendingBinaryCommand, confirmedAtMs: number): void {
     const retrying = this.retryingTurnOnByDevice.has(deviceId)
       && this.retryingTurnOnByDevice.get(deviceId) === command.binarySwitchGeneration;
     this.retryingTurnOnByDevice.delete(deviceId);
     this.recentConfirmedOnByDevice.set(deviceId, {
       confirmedAtMs,
-      windowEndsAtMs: command.startedMs + command.confirmationWindowMs,
+      windowEndsAtMs: confirmedAtMs + CONTRADICTED_TURN_ON_WINDOW_MS,
       binarySwitchGeneration: command.binarySwitchGeneration,
       retry: retrying,
       contradicted: false,
@@ -287,19 +297,22 @@ export class PendingBinaryCommandStore {
   }
 
   /**
-   * Mark a confirmed turn-ON the device has since reported away from, inside
-   * its window, so PELS's next turn-ON is its one retry. Run by the settle
-   * sweep, which owns the store's lifecycle bookkeeping.
+   * Mark a confirmed turn-ON the device reported away from inside its window,
+   * so PELS's next turn-ON is its one retry, and forget one the device has
+   * since been observed ON after. Run by the settle sweep, which owns the
+   * store's lifecycle bookkeeping.
    */
-  reconcileConfirmedTurnOns(liveById: ReadonlyMap<string, PendingBinaryLiveDevice>, nowMs: number): void {
+  reconcileConfirmedTurnOns(liveById: ReadonlyMap<string, PendingBinaryLiveDevice>): void {
     for (const [deviceId, confirmedOn] of this.recentConfirmedOnByDevice) {
       const live = liveById.get(deviceId);
       const observation = live?.binaryCommandConfirmation;
-      if (confirmedOn.contradicted || !live || observation?.state !== 'observed') continue;
-      if (live.binarySwitchGeneration !== confirmedOn.binarySwitchGeneration) {
+      if (!live || observation?.state !== 'observed') continue;
+      const after = observation.observedAtMs > confirmedOn.confirmedAtMs;
+      if (live.binarySwitchGeneration !== confirmedOn.binarySwitchGeneration
+        || (observation.observedValue && after)) {
         this.recentConfirmedOnByDevice.delete(deviceId);
       } else if (!observation.observedValue && observation.observedAtMs >= confirmedOn.confirmedAtMs
-        && observation.observedAtMs < confirmedOn.windowEndsAtMs && nowMs >= observation.observedAtMs) {
+        && observation.observedAtMs < confirmedOn.windowEndsAtMs) {
         confirmedOn.contradicted = true;
       }
     }
@@ -512,7 +525,7 @@ export function syncPendingBinaryCommands(
   const liveById = new Map(liveDevices.map((device) => [device.id, device]));
   store.reconcileLastResortOwnership(liveById);
   const nowMs = Date.now();
-  store.reconcileConfirmedTurnOns(liveById, nowMs);
+  store.reconcileConfirmedTurnOns(liveById);
   let changed = false;
 
   for (const [deviceId, pending] of store.entries()) {

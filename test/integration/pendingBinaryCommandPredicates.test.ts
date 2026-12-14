@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  CONTRADICTED_TURN_ON_WINDOW_MS,
   createPendingBinaryCommandStore,
   syncPendingBinaryCommands,
 } from '../../lib/observer/pendingBinaryCommands';
@@ -140,16 +141,17 @@ describe('PendingBinaryCommandStore confirmed turn-ON provenance', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('attributes an OFF that contradicts a confirmed restore within its window to PELS', () => {
+  it('attributes an OFF within seconds of a confirmed restore to PELS, and a later one to no one', () => {
     // The device reports ON before PELS's write returns, then OFF 114 ms later.
-    // That OFF is the restore not taking, not an outside OFF.
+    // That OFF is the restore not taking, not an outside OFF. The window is
+    // seconds from the confirming report, not the command's 30 s window.
     const store = createPendingBinaryCommandStore({}, windows);
     turnOnConfirmed(store);
 
     vi.advanceTimersByTime(114);
     expect(store.isBinaryChangeAttributableToPels('heater')).toBe(true);
 
-    vi.advanceTimersByTime(30_000);
+    vi.advanceTimersByTime(CONTRADICTED_TURN_ON_WINDOW_MS);
     expect(store.isBinaryChangeAttributableToPels('heater')).toBe(false);
   });
 
@@ -169,9 +171,24 @@ describe('PendingBinaryCommandStore confirmed turn-ON provenance', () => {
   it('starts over when the device keeps the ON through its window', () => {
     const store = createPendingBinaryCommandStore({}, windows);
     turnOnConfirmed(store);
-    vi.advanceTimersByTime(31_000);
-    syncPendingBinaryCommands(store, live(true, Date.now() - 31_000), 'rebuild');
+    vi.advanceTimersByTime(CONTRADICTED_TURN_ON_WINDOW_MS + 1_000);
+    syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
 
+    turnOnConfirmed(store);
+    vi.advanceTimersByTime(114);
+
+    expect(store.isBinaryChangeAttributableToPels('heater')).toBe(true);
+  });
+
+  it('starts over when the device is observed ON again after undoing a restore', () => {
+    const store = createPendingBinaryCommandStore({}, windows);
+    turnOnConfirmed(store);
+    vi.advanceTimersByTime(114);
+    syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
+    vi.advanceTimersByTime(60_000);
+    syncPendingBinaryCommands(store, live(true, Date.now()), 'realtime_capability');
+
+    vi.advanceTimersByTime(60_000);
     turnOnConfirmed(store);
     vi.advanceTimersByTime(114);
 
