@@ -12,7 +12,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockHomeyInstance, resetMockHomey, setMockDrivers, MockDevice, MockDriver } from '../mocks/homey';
 import { createApp, cleanupApps } from '../utils/appTestUtils';
-import { connectLiveFeed, emitDeviceUpdate, emitCapability } from '../helpers/liveFeedSocketHarness';
+import {
+  connectLiveFeed, emitDeviceUpdate, emitCapability, publishCapability,
+} from '../helpers/liveFeedSocketHarness';
 import {
   PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX,
   RESPECT_EXTERNAL_OFF_DEVICES,
@@ -164,5 +166,112 @@ describe('external-off hold — realtime lifecycle', () => {
     await settle();
 
     expect(app.externalOffHold?.isHeld(DEVICE)).toBe(false);
+  });
+});
+
+/**
+ * A restore the device does not keep. On the live feed the device's own report
+ * of ON can arrive before PELS's write returns, so the report, not Homey's echo,
+ * confirms the write; the device then reports OFF on its own a moment later.
+ * That OFF is PELS's restore failing, so PELS tries once more. Only an OFF after
+ * that second ON is respected as an outside OFF.
+ */
+describe('external-off hold — a restore the device does not keep', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'clearImmediate', 'performance'],
+    });
+    vi.setSystemTime(Date.UTC(2026, 6, 25, 12, 0, 0));
+    resetMockHomey();
+  });
+
+  afterEach(async () => {
+    await cleanupApps();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const OFF_REPORT_AFTER_MS = 114;
+
+  /**
+   * The device answers PELS's ON with its own ON report before the write
+   * returns, then reports OFF. Homey's echo of the write carries the value the
+   * device already reported.
+   */
+  const dropRestores = (device: MockDevice): { restores: () => number; keepNextRestore: () => void } => {
+    let restores = 0;
+    let keep = false;
+    const original = device.setCapabilityValue.bind(device);
+    vi.spyOn(device, 'setCapabilityValue').mockImplementation(async (capabilityId, value, transactionId?: string) => {
+      if (capabilityId !== 'onoff' || value !== true || transactionId === undefined) {
+        return original(capabilityId, value, transactionId);
+      }
+      restores += 1;
+      device.setActualCapabilityValue('onoff', true, { emitDeviceUpdate: false });
+      await original('onoff', true, transactionId);
+      publishCapability(DEVICE, 'onoff', true, transactionId);
+      if (!keep) {
+        setTimeout(() => device.setActualCapabilityValue('onoff', false, { emitDeviceUpdate: false }), OFF_REPORT_AFTER_MS);
+      }
+      return undefined;
+    });
+    return { restores: () => restores, keepNextRestore: () => { keep = true; } };
+  };
+
+  const startOffDevice = async () => {
+    const device = new MockDevice(DEVICE, 'Water heater', ['onoff', 'measure_power'], 'socket');
+    device.setSettings({ load: 2000 });
+    await device.setCapabilityValue('onoff', false);
+    await device.setCapabilityValue('measure_power', 0);
+    setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
+    seedSettings(true);
+    mockHomeyInstance.settings.set('power_source', 'homey_energy');
+    mockHomeyInstance.settings.set('homey_energy_meter_device_id', 'meter-main');
+    const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
+    vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => (
+      path === 'manager/energy/live'
+        ? { items: [{ type: 'cumulative', id: 'meter-main', values: { W: 0 } }] }
+        : originalGet(path)
+    ));
+    const restores = dropRestores(device);
+    connectLiveFeed();
+    const app = createApp({ preserveStartupRestoreStabilization: true }) as unknown as AppLike;
+    await app.onInit();
+    return { app, restores };
+  };
+
+  const advanceUntil = async (done: () => boolean, maxMs: number) => {
+    for (let elapsed = 0; elapsed < maxMs && !done(); elapsed += 1_000) {
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+  };
+
+  it('restores again instead of holding the device off after its first OFF report', async () => {
+    const { app, restores } = await startOffDevice();
+    await advanceUntil(() => restores.restores() >= 1, 15 * 60_000);
+    expect(restores.restores()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(app.externalOffHold?.isHeld(DEVICE)).toBe(false);
+    expect(heldDeviceIds()).toEqual([]);
+
+    restores.keepNextRestore();
+    await advanceUntil(() => restores.restores() >= 2, 15 * 60_000);
+    expect(restores.restores()).toBe(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(app.externalOffHold?.isHeld(DEVICE)).toBe(false);
+  });
+
+  it('respects the device being turned off again after PELS restored it a second time', async () => {
+    const { app, restores } = await startOffDevice();
+    await advanceUntil(() => restores.restores() >= 2, 15 * 60_000);
+    expect(restores.restores()).toBe(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(app.externalOffHold?.isHeld(DEVICE)).toBe(true);
+    expect(heldDeviceIds()).toEqual([DEVICE]);
+
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(restores.restores()).toBe(2);
   });
 });

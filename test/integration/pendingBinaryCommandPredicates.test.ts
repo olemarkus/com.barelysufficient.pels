@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createPendingBinaryCommandStore,
   syncPendingBinaryCommands,
@@ -116,6 +116,76 @@ describe('PendingBinaryCommandStore provenance predicate', () => {
 
     expect(onTimedOut).toHaveBeenCalledTimes(1);
     expect(backing['ev-1']).toBeUndefined();
+  });
+});
+
+describe('PendingBinaryCommandStore confirmed turn-ON provenance', () => {
+  const live = (observedValue: boolean, observedAtMs: number) => [{
+    id: 'heater',
+    name: 'Heater',
+    binaryCommandConfirmation: { state: 'observed' as const, observedValue, observedAtMs },
+  }];
+
+  /** PELS turns the heater on and the device's own report confirms it. */
+  const turnOnConfirmed = (store: ReturnType<typeof createPendingBinaryCommandStore>) => {
+    const startedMs = Date.now();
+    store.record('heater', { desired: true, startedMs });
+    store.recordDispatchAccepted('heater', { deviceId: 'heater', desired: true, startedAtMs: startedMs });
+    syncPendingBinaryCommands(store, live(true, startedMs), 'realtime_capability');
+    expect(store.peek('heater')).toBeUndefined();
+  };
+
+  const windows = { windowMs: () => 30_000, unconfirmed: () => undefined };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('attributes an OFF that contradicts a confirmed restore within its window to PELS', () => {
+    // The device reports ON before PELS's write returns, then OFF 114 ms later.
+    // That OFF is the restore not taking, not an outside OFF.
+    const store = createPendingBinaryCommandStore({}, windows);
+    turnOnConfirmed(store);
+
+    vi.advanceTimersByTime(114);
+    expect(store.isBinaryChangeAttributableToPels('heater')).toBe(true);
+
+    vi.advanceTimersByTime(30_000);
+    expect(store.isBinaryChangeAttributableToPels('heater')).toBe(false);
+  });
+
+  it('respects an OFF that contradicts PELS\'s one retry', () => {
+    const store = createPendingBinaryCommandStore({}, windows);
+    turnOnConfirmed(store);
+    vi.advanceTimersByTime(114);
+    syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
+
+    vi.advanceTimersByTime(30_000);
+    turnOnConfirmed(store);
+    vi.advanceTimersByTime(114);
+
+    expect(store.isBinaryChangeAttributableToPels('heater')).toBe(false);
+  });
+
+  it('starts over when the device keeps the ON through its window', () => {
+    const store = createPendingBinaryCommandStore({}, windows);
+    turnOnConfirmed(store);
+    vi.advanceTimersByTime(31_000);
+    syncPendingBinaryCommands(store, live(true, Date.now() - 31_000), 'rebuild');
+
+    turnOnConfirmed(store);
+    vi.advanceTimersByTime(114);
+
+    expect(store.isBinaryChangeAttributableToPels('heater')).toBe(true);
+  });
+
+  it('drops the turn-ON provenance when PELS turns the device off', () => {
+    const store = createPendingBinaryCommandStore({}, windows);
+    turnOnConfirmed(store);
+
+    store.record('heater', { desired: false, startedMs: Date.now() });
+    store.clear('heater');
+
+    expect(store.isBinaryChangeAttributableToPels('heater')).toBe(false);
   });
 });
 
