@@ -48,6 +48,20 @@ const zaptec = (capabilitiesObj: Record<string, RawCapabilityEntry>): HomeyDevic
 });
 
 describe('device-read contract', () => {
+  it('validates each declared field once, then checks additional adapter fields in rule order', () => {
+    const device = zaptec({
+      charge_mode: entry(false),
+      charging_button: entry(null),
+      'alarm_generic.car_connected': entry(null),
+    });
+    device.capabilities = ['charge_mode', 'measure_power', 'charge_mode'];
+    const result = withholdInvalidModelCapabilities(device);
+    expect(result.violations.map(({ capabilityId }) => capabilityId)).toEqual([
+      'charge_mode', 'charging_button', 'alarm_generic.car_connected',
+    ]);
+    expect(result.device.capabilities).toEqual(['measure_power']);
+  });
+
   it('reads an Easee charger for its current, so one Homey never set is not yet readable', () => {
     const easee = (current: unknown): HomeyDeviceLike => asRead({
       id: 'easee-1',

@@ -228,10 +228,13 @@ export class TransportSnapshotStore {
   replaceLatestRawDevices(devices: HomeyDeviceLike[], fetchedList: readonly HomeyDeviceLike[]): void {
     this.latestRawDevices = devices;
     this.latestRawDevicePositions = new Map();
+    const ids = new Set<string>();
+    for (const device of fetchedList) ids.add(getDeviceId(device));
     for (const [index, device] of devices.entries()) {
       this.latestRawDevicePositions.set(device.id, index);
+      ids.add(getDeviceId(device));
     }
-    this.homeyDeviceIds = new Set([...fetchedList.map(getDeviceId), ...devices.map(getDeviceId)]);
+    this.homeyDeviceIds = ids;
   }
 
 }

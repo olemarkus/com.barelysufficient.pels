@@ -50,6 +50,8 @@ const DEVICE_MODEL_CAPABILITY_TYPES: Readonly<Record<string, ModelValueType>> = 
     target_power_mode: (value) => value === 'homey' || value === 'device',
 };
 
+const MODEL_ENTRIES = Object.entries(DEVICE_MODEL_CAPABILITY_TYPES);
+
 /**
  * Classes `car` and `vehicle` never survive parse: PELS's whole model of a car is what the
  * EV car-link probe reads from it (`evCarLinkObservation.ts`). The rest of a
@@ -127,7 +129,7 @@ function resolveModelCapabilityTypes(
     const withTemperatureFacet = readsTemperatureFacet(capabilities);
     const withStateOfCharge = STATE_OF_CHARGE_CLASS_KEYS.has(classKey);
     const withSteppedControl = !isBatteryOrSolarClassKey(classKey);
-    const modelTypes = Object.fromEntries(Object.entries(DEVICE_MODEL_CAPABILITY_TYPES).filter(([capabilityId]) => (
+    const modelTypes = Object.fromEntries(MODEL_ENTRIES.filter(([capabilityId]) => (
         (withTemperatureFacet || !TEMPERATURE_FACET_CAPABILITY_IDS.has(capabilityId))
         && (withStateOfCharge || !STATE_OF_CHARGE_CAPABILITY_IDS.has(capabilityId))
         && (withSteppedControl || !STEPPED_ONLY_CAPABILITY_IDS.has(capabilityId))
@@ -229,13 +231,18 @@ function restoreReportedCapabilityDeclaration(device: HomeyDeviceLike, capabilit
 function resolveRawReadTypes(device: HomeyDeviceLike): ReadonlyMap<string, ModelValueType> {
     const { capabilities, capabilitiesObj } = device;
     const integrationTypes = getDeviceAdapter(device).readRules(device);
-    const types = { ...resolveModelCapabilityTypes(device, capabilities), ...integrationTypes };
-    const readIds = new Set([...capabilities,
-        ...Object.keys(integrationTypes).filter((id) => Object.hasOwn(capabilitiesObj, id))]);
-    return new Map([...readIds].flatMap((id) => {
-        const type = types[id];
-        return type === undefined ? [] : [[id, type] as const];
-    }));
+    const model = resolveModelCapabilityTypes(device, capabilities);
+    const rules = new Map<string, ModelValueType>();
+    for (const id of capabilities) {
+        const rule = integrationTypes[id] ?? model[id];
+        if (rule !== undefined) rules.set(id, rule);
+    }
+    // Adapters also read fields present only in the map. Updating an existing rule keeps declaration order.
+    for (const id of Object.keys(integrationTypes)) {
+        const rule = integrationTypes[id];
+        if (rule !== undefined && Object.hasOwn(capabilitiesObj, id)) rules.set(id, rule);
+    }
+    return rules;
 }
 
 export type DeviceCapabilityResolution = {
@@ -279,10 +286,12 @@ function resolveModelCapabilities(
     device: HomeyDeviceLike,
     readTypes: ReadonlyMap<string, ModelValueType>,
 ): DeviceCapabilityResolution {
-    const violations = [...readTypes].flatMap(([id, type]) => {
+    const violations: CapabilityViolation[] = [];
+    for (const [id, type] of readTypes) {
         const violation = findEntryViolation(id, device.capabilitiesObj[id], type);
-        return violation ? [violation] : [];
-    });
+        // eslint-disable-next-line functional/immutable-data -- Collect failures locally without per-rule arrays.
+        if (violation) violations.push(violation);
+    }
     if (violations.length === 0) {
         return { device, violations, withheldCapabilityIds: [] };
     }
