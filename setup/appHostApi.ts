@@ -73,7 +73,6 @@ import {
   resolveSmartTaskHomeScope,
 } from './appInit/smartTaskHomeScope';
 import { requireConfiguredPowerSource } from './powerSourceSettings';
-import { assembleWeatherAdvisorReadout } from './appInit/weatherAdvisorReadoutAssembler';
 import {
   requireDailyBudgetService,
   requireDeviceDiagnosticsService,
@@ -405,9 +404,7 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
     return requirePlanService(this.context).getDeviceLogUiPayload();
   }
 
-  // Read through the weather collector, the history stores' only holder. It is
-  // constructed (not necessarily started) after the startup window, so a
-  // disabled weather insight still serves its persisted history.
+  // Persisted history remains available on demand while collection is off.
   public getBudgetDailyHistory(query: unknown): BudgetDailyHistory {
     return this.requireWeatherCollector().budgetHistory.readDays(query);
   }
@@ -417,10 +414,12 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   }
 
   public async getWeatherAdvisorReadout(): Promise<WeatherAdvisorReadout> {
-    const collector = this.runtime.backgroundCollectors?.weatherCollector;
-    if (!collector) return { kind: 'inactive' };
+    const weather = this.runtime.backgroundCollectors?.weather;
+    if (!weather?.isAdvisorEnabled()) return { kind: 'inactive' };
+    const { assembleWeatherAdvisorReadout } = await import('./appInit/weatherAdvisorReadoutAssembler.js');
+    if (!weather.isAdvisorEnabled()) return { kind: 'inactive' };
     const dailyBudget = requireDailyBudgetService(this.context);
-    return assembleWeatherAdvisorReadout(this.context, collector, dailyBudget);
+    return assembleWeatherAdvisorReadout(this.context, weather.requireCollector(), dailyBudget);
   }
 
   public hasDeferredObjectiveForDevice(deviceId: string): boolean {
@@ -476,7 +475,7 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   protected requireWeatherCollector(): WeatherCollector {
     const collectors = this.runtime.backgroundCollectors;
     if (!collectors) throw new Error('Budget history is unavailable during startup');
-    return collectors.weatherCollector;
+    return collectors.weather.requireCollector();
   }
 }
 

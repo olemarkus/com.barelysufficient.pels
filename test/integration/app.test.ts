@@ -7,7 +7,7 @@ import type { Actuator } from '../../lib/actuator/deviceActuator';
 import { getDebugEmitter } from '../../lib/logging/logger';
 import type { PvForecastController } from '../../setup/appInit/createPvForecastService';
 import type { BackgroundCollectors } from '../../setup/appInit/startBackgroundCollectors';
-import type { WeatherCollector } from '../../lib/weather/weatherCollector';
+import type { WeatherRuntime } from '../../lib/weather/weatherRuntime';
 import { partialDouble } from '../helpers/partialDouble';
 import { ScheduleService } from '../../lib/schedules/scheduleService';
 import type MyApp from '../../app.ts';
@@ -1200,7 +1200,7 @@ describe('MyApp initialization', () => {
     const recordSample = vi.fn();
     app['runtime'].backgroundCollectors = partialDouble<BackgroundCollectors>({
       pvForecast: partialDouble<PvForecastController>({ recordSample }),
-      weatherCollector: partialDouble<WeatherCollector>({ getCurrentOutdoorTemperatureC: () => undefined }),
+      weather: partialDouble<WeatherRuntime>({ getCurrentOutdoorTemperatureC: () => undefined, dispose: () => {} }),
     });
 
     const now = new Date('2026-03-03T11:20:00.000Z').getTime();

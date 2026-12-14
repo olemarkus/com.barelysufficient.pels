@@ -16,7 +16,7 @@ import Homey from 'homey';
 import { withAppHostApi } from '../../setup/appHostApi';
 import type { AppContext } from '../../lib/app/appContext';
 import type { DailyBudgetUiRead } from '../../lib/dailyBudget/dailyBudgetTypes';
-import type { WeatherCollector } from '../../lib/weather/weatherCollector';
+import { WeatherRuntime } from '../../lib/weather/weatherRuntime';
 import { createWeatherCollector } from '../../setup/appInit/createWeatherCollector';
 import type { BackgroundCollectors } from '../../setup/appInit/startBackgroundCollectors';
 import { MockSettings } from '../mocks/homey';
@@ -26,7 +26,7 @@ import { MeterMonthlyPeaks } from '../../lib/power/meterMonthlyPeak';
 const createHostApi = (
   dailyBudgetService: AppContext['dailyBudgetService'],
   overrides: Partial<AppContext> = {},
-  weatherCollector?: WeatherCollector,
+  weather?: WeatherRuntime,
 ) => {
   const Base = withAppHostApi(Homey.App);
   class TestHostApi extends Base {
@@ -53,7 +53,7 @@ const createHostApi = (
     protected readonly meterMonthlyPeaks = new MeterMonthlyPeaks();
 
     protected readonly runtime = {
-      backgroundCollectors: weatherCollector ? partialDouble<BackgroundCollectors>({ weatherCollector }) : undefined,
+      backgroundCollectors: weather ? partialDouble<BackgroundCollectors>({ weather }) : undefined,
     };
 
     public getTaskPricePeriodsForUi = () => [];
@@ -108,10 +108,12 @@ describe('budget history app API wiring', () => {
         getUserdataDatabase: () => db, getNow: () => new Date('2026-10-03T06:00:00Z'),
         getTimeZone: () => 'Europe/Oslo',
       });
-      // The production wiring, constructed but never started: the diagnostics
-      // read goes through the collector's own store instances.
-      const host = createHostApi(undefined, context, createWeatherCollector(context, () => ({})));
+      const createCollector = vi.fn(() => createWeatherCollector(context, () => ({})));
+      const weather = new WeatherRuntime(context.homey.settings, createCollector);
+      const host = createHostApi(undefined, context, weather);
       const homey = partialDouble<Homey.App['homey']>({ app: host });
+      await expect(api.ui_weather_advisor_readout({ homey })).resolves.toEqual({ kind: 'inactive' });
+      expect(createCollector).not.toHaveBeenCalled();
       const query = { from: '2026-10-01', to: '2026-10-02' };
       const days = await api.diagnostics_budget_days({ homey, query });
       expect(days.records[0]).toMatchObject({ dateKey: '2026-10-01', kwhTotal: 42.5, appliedBudgetKwh: 112.8 });
@@ -119,6 +121,7 @@ describe('budget history app API wiring', () => {
       const decisions = await api.diagnostics_budget_decisions({ homey, query });
       expect(decisions.records).toEqual([]);
       expect(decisions.meta.missingDates).toEqual(['2026-10-01', '2026-10-02']);
+      expect(createCollector).toHaveBeenCalledOnce();
     } finally { db.close(); }
   });
 
