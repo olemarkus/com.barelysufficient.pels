@@ -227,29 +227,90 @@ const withSavedMaximumOnRung = (
   return isMainsDrift ? { ...state, maxReachedPowerW: rung.planningPowerW } : state;
 };
 
-export const resolveValidTargetPowerReachability = (
+const parseProfileFingerprint = (
+  fingerprint: string,
+): { preset: string; rungs: ReadonlyMap<string, string> } | undefined => {
+  const separator = fingerprint.indexOf(':');
+  if (separator <= 0) return undefined;
+  const rungs = new Map<string, string>();
+  for (const entry of fingerprint.slice(separator + 1).split(',')) {
+    const [id, watts, extra] = entry.split('=');
+    if (!id || watts === undefined || extra !== undefined) return undefined;
+    rungs.set(id, watts);
+  }
+  return { preset: fingerprint.slice(0, separator), rungs };
+};
+
+/**
+ * Evidence is saved against the charger's own ladder. The active ladder may
+ * end lower, when the integration or the charger reports a lower maximum
+ * current. The rungs keep their watts, so what the charger reached on its own
+ * ladder still holds on every rung both ladders share.
+ */
+const isNarrowedLadder = (savedFingerprint: string, activeFingerprint: string): boolean => {
+  const saved = parseProfileFingerprint(savedFingerprint);
+  const active = parseProfileFingerprint(activeFingerprint);
+  if (!saved || !active || saved.preset !== active.preset) return false;
+  return [...active.rungs].every(([id, watts]) => saved.rungs.get(id) === watts);
+};
+
+const hasValidEvidenceFields = (state: TargetPowerReachabilityState): boolean => (
+  isFiniteNonNegative(state.maxReachedPowerW)
+  && Number.isInteger(state.probeFailureCount) && state.probeFailureCount >= 0
+  && (state.nextProbeAtMs === undefined || isFiniteNonNegative(state.nextProbeAtMs))
+);
+
+const projectChargerEvidence = (
+  config: TargetPowerConfigWithReachability,
+  evidence: TargetPowerReachabilityState,
+): TargetPowerReachabilityState | undefined => buildTargetPowerReachabilityState({
+  config,
+  maxReachedPowerW: Math.min(evidence.maxReachedPowerW, resolveCandidateMaxPowerW(config)),
+  probeFailureCount: evidence.probeFailureCount,
+  nextProbeAtMs: evidence.nextProbeAtMs,
+});
+
+const resolveReachability = (
   config: TargetPowerConfigWithReachability | undefined,
+  ladder: 'saved' | 'active',
 ): TargetPowerReachabilityState | undefined => {
   if (!isEvTargetPowerConfig(config)) return undefined;
   const state = config.reachability;
-  if (state && config.currentLimits && state.profileFingerprint !== buildEvTargetPowerProfileFingerprint(config)) {
+  const activeFingerprint = buildEvTargetPowerProfileFingerprint(config);
+  if (state && config.currentLimits && state.profileFingerprint !== activeFingerprint) {
     const { currentLimits: _currentLimits, ...chargerConfig } = config;
-    const chargerEvidence = resolveValidTargetPowerReachability(chargerConfig);
-    return chargerEvidence && buildTargetPowerReachabilityState({
-      config,
-      maxReachedPowerW: Math.min(chargerEvidence.maxReachedPowerW, resolveCandidateMaxPowerW(config)),
-      probeFailureCount: chargerEvidence.probeFailureCount,
-      nextProbeAtMs: chargerEvidence.nextProbeAtMs,
-    });
+    const chargerEvidence = resolveReachability(chargerConfig, ladder);
+    return chargerEvidence && projectChargerEvidence(config, chargerEvidence);
   }
-  if (!state || state.profileFingerprint !== buildEvTargetPowerProfileFingerprint(config)) return undefined;
-  if (!isFiniteNonNegative(state.maxReachedPowerW)) return undefined;
+  if (!state || !hasValidEvidenceFields(state)) return undefined;
+  if (state.profileFingerprint !== activeFingerprint) {
+    if (ladder === 'saved' || !isNarrowedLadder(state.profileFingerprint, activeFingerprint)) return undefined;
+    const projected = projectChargerEvidence(config, state);
+    return projected && withSavedMaximumOnRung(config, projected);
+  }
   if (state.maxReachedPowerW < resolveCandidateMinPowerW(config)) return undefined;
   if (state.maxReachedPowerW > resolveCandidateMaxPowerW(config)) return undefined;
-  if (!Number.isInteger(state.probeFailureCount) || state.probeFailureCount < 0) return undefined;
-  if (state.nextProbeAtMs !== undefined && !isFiniteNonNegative(state.nextProbeAtMs)) return undefined;
   return withSavedMaximumOnRung(config, state);
 };
+
+/**
+ * The evidence that holds for a device's active ladder. That ladder may be
+ * narrower than the one the evidence was saved on (a car range, or a lower
+ * maximum current the charger or its integration reports); the charger's
+ * maximum then holds up to the active top rung.
+ */
+export const resolveValidTargetPowerReachability = (
+  config: TargetPowerConfigWithReachability | undefined,
+): TargetPowerReachabilityState | undefined => resolveReachability(config, 'active');
+
+/**
+ * The evidence that belongs to the saved configuration itself. Evidence for
+ * another ladder, such as one the owner has since edited, is stale here and is
+ * neither joined nor written.
+ */
+export const resolveSavedTargetPowerReachability = (
+  config: TargetPowerConfigWithReachability | undefined,
+): TargetPowerReachabilityState | undefined => resolveReachability(config, 'saved');
 
 const resolveObservedPowerW = (
   config: TargetPowerSteppedLoadConfig,

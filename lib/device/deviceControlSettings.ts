@@ -46,7 +46,7 @@ import {
   normalizeDeviceTargetPowerConfigs,
 } from '../utils/targetPowerConfig';
 import {
-  resolveValidTargetPowerReachability,
+  resolveSavedTargetPowerReachability,
   type DeviceTargetPowerConfigsWithReachability,
   type TargetPowerConfigWithReachability,
 } from './targetPowerReachability';
@@ -405,9 +405,9 @@ export class DeviceControlSettings {
   ): TargetPowerReachabilityAdoption {
     const config = this.maps.targetPowerConfigs.configs[deviceId];
     if (!config) return { state: 'invalid' };
-    const resolved = resolveValidTargetPowerReachability({ ...config, reachability });
+    const resolved = resolveSavedTargetPowerReachability({ ...config, reachability });
     if (!resolved) return { state: 'invalid' };
-    const current = resolveValidTargetPowerReachability(config);
+    const current = resolveSavedTargetPowerReachability(config);
     const changed = !current
       || current.profileFingerprint !== resolved.profileFingerprint
       || current.maxReachedPowerW !== resolved.maxReachedPowerW
@@ -577,7 +577,7 @@ function joinTargetPowerReachability(
     const reachability = currentReachabilityByDevice[deviceId] ?? reachabilityByDevice[deviceId];
     if (!reachability) return [deviceId, config];
     const joined = { ...config, reachability };
-    return resolveValidTargetPowerReachability(joined)
+    return resolveSavedTargetPowerReachability(joined)
       ? [deviceId, joined]
       : [deviceId, config];
   }));

@@ -6,7 +6,7 @@ import type {
 import { normalizeCompleteTargetPowerReachabilityByDevice } from '../lib/utils/targetPowerConfig';
 import {
   isEvTargetPowerConfig,
-  resolveValidTargetPowerReachability,
+  resolveSavedTargetPowerReachability,
 } from '../lib/device/targetPowerReachability';
 import { DEVICE_TARGET_POWER_REACHABILITY } from '../lib/utils/settingsKeys';
 import { readSettingsKeyList } from '../lib/utils/settingsKeyList';
@@ -68,7 +68,7 @@ export const writeTargetPowerReachabilitySetting = (params: {
   const currentMap = fresh.reachabilityByDevice;
   const config = params.config;
   if (!isEvTargetPowerConfig(config)) return 'unavailable';
-  if (!resolveValidTargetPowerReachability({ ...config, reachability: params.reachability })) {
+  if (!resolveSavedTargetPowerReachability({ ...config, reachability: params.reachability })) {
     return 'unavailable';
   }
   const currentReachability = currentMap[params.deviceId];
