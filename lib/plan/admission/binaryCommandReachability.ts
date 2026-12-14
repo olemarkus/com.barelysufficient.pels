@@ -7,6 +7,12 @@ import { getLogger } from '../../logging/logger';
 const logger = getLogger('plan/binary-command-reachability');
 
 const RETRY_DELAYS_MS = [15, 30, 60].map((minutes) => minutes * 60 * 1000);
+/**
+ * A charger with a car on the cable is tried again every 15 minutes, not after
+ * 30 and 60. A car that would not start often accepts a later try, and a longer
+ * wait can cost a whole charging hour.
+ */
+const CONNECTED_CHARGER_RETRY_DELAY_MS = RETRY_DELAYS_MS[0] ?? 0;
 
 type ReachabilityState = {
   /**
@@ -20,6 +26,8 @@ type ReachabilityState = {
   /** When the last failure was recorded; a charger connection after it is a new session. */
   failedAtMs?: number;
   sawUnavailable?: boolean;
+  /** The device was last projected as a charger with a car on the cable. */
+  connectedCharger?: boolean;
   /**
    * The last failure was a definite answer on the dispatch lane: the device
    * said no. A command that timed out got no answer at all. Both wait out the
@@ -106,11 +114,15 @@ export function createBinaryCommandReachability(
     const current = stateByDevice.get(event.deviceId);
     const priorFailures = current?.desired === event.desired ? current.failures : 0;
     const failures = Math.min(priorFailures + 1, RETRY_DELAYS_MS.length);
-    const retryDelayMs = RETRY_DELAYS_MS[failures - 1] ?? RETRY_DELAYS_MS.at(-1) ?? 0;
+    const connectedCharger = current?.connectedCharger === true;
+    const retryDelayMs = connectedCharger
+      ? CONNECTED_CHARGER_RETRY_DELAY_MS
+      : RETRY_DELAYS_MS[failures - 1] ?? RETRY_DELAYS_MS.at(-1) ?? 0;
     const failedAtMs = Date.now();
     const retryAtMs = failedAtMs + retryDelayMs;
     stateByDevice.set(event.deviceId, {
       desired: event.desired, failures, retryAtMs, failedAtMs, refused: lane === 'dispatch',
+      ...(connectedCharger ? { connectedCharger } : {}),
     });
     scheduleRebuild(event.deviceId, retryAtMs);
     // The arming is the fact worth logging, and it is logged HERE rather than at
@@ -232,8 +244,11 @@ export function createBinaryCommandReachability(
         clear(deviceId);
         return { commandableNow: base, reason: 'none' };
       }
-      if (!available && !current.sawUnavailable) {
-        stateByDevice.set(deviceId, { ...current, sawUnavailable: true });
+      const connectedCharger = connectedAtMs !== undefined;
+      if ((!available && !current.sawUnavailable) || connectedCharger !== (current.connectedCharger === true)) {
+        stateByDevice.set(deviceId, {
+          ...current, sawUnavailable: current.sawUnavailable || !available, connectedCharger,
+        });
       }
       if (!base) return { commandableNow: false, reason: 'none' };
       const retryAtMs = current.retryAtMs;

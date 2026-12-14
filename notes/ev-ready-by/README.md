@@ -185,7 +185,9 @@ does not enter the key), with no knowledge of device class or plug-state:
 - **Arming.** `onDispatchFailed` and `onTimedOut` both record a failure and
   schedule a rebuild at `now + RETRY_DELAYS_MS[failures - 1]`, where
   `RETRY_DELAYS_MS = [15, 30, 60]` minutes — the same ladder the probe used. The
-  failure count saturates at three, so the wait never exceeds 60 minutes. Only
+  failure count saturates at three, so the wait never exceeds 60 minutes. A
+  charger last projected with a car on the cable (`connectedAtMs` present) waits
+  15 minutes after every failure instead (see below). Only
   `onDispatchFailed` additionally requests an IMMEDIATE rebuild: a transport
   answer is PELS's own command outcome, whereas `onTimedOut` is raised by the
   reconcile sweep, which the observation lane also runs — and an observation may
@@ -251,6 +253,13 @@ started. The planner input carries only that timestamp to the projection
 reads no raw plug-state vocabulary and `scripts/check-ev-vocab.mjs` holds. A
 refused stop is not released this way; only a start backs off on a stale session.
 A start that fails in the new session backs off again from 15 minutes.
+
+A charger that keeps failing while the car stays on the cable is tried every
+15 minutes, not after 30 and 60. A 60-minute wait could hold a charger off for a
+whole booked charging hour while the car would have taken a later start. The
+projection records whether the charger was last seen with a car connected, and
+the next failure uses that; an unplugged charger and every other device keep
+15, 30, then 60 minutes.
 
 ### The `plugged_in` / `plugged_in_paused` mapping still matters, for other reasons
 
