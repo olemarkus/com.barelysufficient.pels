@@ -218,6 +218,7 @@ test('configures a Swedish tariff in Electricity prices and its peak target in L
   let panel = await openLimits(page);
   await expect(panel.locator('#settings-capacity-tariff-section')).toBeHidden();
   panel = await openPrices(page);
+  await panel.getByRole('button', { name: 'Use SE3 from Homey Energy' }).click();
   await expect.poll(() => stored(page, 'sweden_price_area')).toBe('SE3');
   await panel.getByRole('switch', { name: 'Include grid tariff' }).click();
   await panel.getByRole('button', { name: 'Retry grid companies' }).click();
@@ -290,7 +291,8 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   const prices = page.locator('#electricity-prices-panel');
   const priceStep = prices.locator('.setup-journey');
   await expect(priceStep).not.toContainText('Not needed for your devices');
-  await expect(prices).toContainText('Your Homey is in Sweden, so PELS uses the Swedish source.');
+  await expect(prices.locator('#electricity-prices-location-suggestion')).toContainText('SE3');
+  await prices.getByRole('button', { name: 'Use this', exact: true }).click();
   await expect.poll(() => stored(page, 'sweden_price_area')).toBe('SE3');
   await prices.getByRole('switch', { name: 'Include grid tariff' }).click();
   await chooseOption(page, '#sweden-grid-company', 'Example Grid');

@@ -20,8 +20,6 @@ export class SwedenPriceSettings {
   private saving = false;
   /** The owner turned the grid tariff on before choosing a company; nothing is saved until they do. */
   private includingTariff = false;
-  /** The Homey Energy area already applied on this visit, so a failed save is not retried in a loop. */
-  private appliedAreaOffer: string | null = null;
   private discovering = false;
   private readonly discovery: CapacityTariffDiscovery;
 
@@ -57,18 +55,6 @@ export class SwedenPriceSettings {
     const company = setup?.tariff?.companyOrgNo ?? '';
     if (!wasDiscovering) void this.discovery.loadDirectory();
     if (!wasDiscovering || previousCompany !== company) void this.discovery.loadCompany(company);
-  }
-
-  /**
-   * A home without a price area takes the one Homey Energy reports, so a new
-   * install has spot prices without asking. Areas that disagree are left to
-   * the owner, and each offered area is applied once per visit.
-   */
-  applyAreaOffer(areaOffer: AreaOffer): void {
-    if (!this.active || this.saving || this.setup?.priceArea !== null) return;
-    if (areaOffer?.kind !== 'from_homey_energy' || this.appliedAreaOffer === areaOffer.area) return;
-    this.appliedAreaOffer = areaOffer.area;
-    this.chooseArea(areaOffer.area);
   }
 
   private setIncludeTariff(include: boolean): void {
@@ -144,7 +130,6 @@ export class SwedenPriceSettings {
     return {
       setup: this.setup, areaOffer, directory, company, busy: this.saving || !this.active,
       includesTariff: this.includesTariff,
-      areaFromHomeyEnergy: this.appliedAreaOffer !== null && this.setup?.priceArea === this.appliedAreaOffer,
       onIncludeTariff: (include: boolean) => this.setIncludeTariff(include),
       onArea: (area: string) => this.chooseArea(area),
       onCompany: (orgNo: string) => this.chooseCompany(orgNo),

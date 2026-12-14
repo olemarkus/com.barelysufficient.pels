@@ -1511,14 +1511,17 @@ describe('ElectricityPricesView, Swedish setup', () => {
         directory: { state: 'ready', value: { kind: 'directory', companies: [] } },
         areaOffer: { kind: 'from_homey_energy', area: 'SE3' },
         company: null, busy: false, onArea, onCompany: vi.fn(), onTariff: vi.fn(), onSurcharge: vi.fn(),
-        onRetryDirectory: vi.fn(), onRetryCompany: vi.fn(), includesTariff: true, onIncludeTariff: vi.fn(), areaFromHomeyEnergy: false,
+        onRetryDirectory: vi.fn(), onRetryCompany: vi.fn(), includesTariff: true, onIncludeTariff: vi.fn(),
       },
     }));
     expect(mount.textContent).toContain('Grid company not listed?');
     expect(mount.textContent).toContain('set your Peak demand target in Limits & safety');
     expect(mount.querySelector('#sweden-price-area')?.textContent).toContain('SE3 · Stockholm / Göteborg');
+    expect(mount.querySelector('#electricity-prices-location-suggestion')?.textContent).toContain('SE3');
+    expect(mount.textContent).toContain('Price area from Homey Energy.');
     const buttons = [...mount.querySelectorAll<HTMLElement>('md-outlined-button')];
-    buttons.find((button) => button.textContent?.trim() === 'Use SE3 from Homey Energy')?.click();
+    expect(buttons.some((button) => button.textContent?.trim() === 'Use SE3 from Homey Energy')).toBe(false);
+    buttons.find((button) => button.textContent?.trim() === 'Use this')?.click();
     expect(onArea).toHaveBeenCalledWith('SE3');
     buttons.find((button) => button.textContent?.trim() === 'Use Homey Energy')?.click();
     expect(onSchemeChange).toHaveBeenCalledWith('homey');
@@ -1532,16 +1535,16 @@ describe('ElectricityPricesView, Swedish setup', () => {
       directory: { state: 'idle', value: null }, areaOffer: { kind: 'none' },
       company: null, busy: false, onArea: vi.fn(), onCompany: vi.fn(), onTariff: vi.fn(), onSurcharge: vi.fn(),
       onRetryDirectory: vi.fn(), onRetryCompany: vi.fn(), includesTariff: false, onIncludeTariff,
-      areaFromHomeyEnergy: true,
     } as const;
     renderElectricityPricesView(mount, buildProps({ priceScheme: 'sweden' }, {
       handlers: buildHandlers(), market, showSetupGoals: true,
       sourceAssumption: { kind: 'assumed', reason: 'in_sweden' }, sweden,
     }));
-    expect(mount.textContent).toContain('Your Homey is in Sweden, so PELS uses the Swedish source.');
+    expect(mount.textContent).toContain('Choose your price area. Include your grid tariff');
+    expect(mount.textContent).not.toContain('Not chosen yet');
+    expect(mount.textContent).toContain('Keep Sweden');
     expect(mount.textContent).not.toContain('Use Swedish spot prices');
     expect(mount.querySelector('#sweden-grid-company')).toBeNull();
-    expect(mount.textContent).toContain('From Homey Energy. Change it if your price area differs.');
     expect(mount.textContent).not.toContain('Choose what PELS does');
     const toggle = mount.querySelector<HTMLElement & { selected: boolean }>('#sweden-include-grid-tariff');
     expect(toggle?.hasAttribute('selected')).toBe(false);
