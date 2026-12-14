@@ -210,16 +210,19 @@ export class DeviceTransport {
         return this.carAssociationControl.identificationState(chargerId, nowMs);
     }
 
+    getCarLinkChargerIdentities = () => this.getSnapshot()
+        .filter((device) => device.isEvCharger).map(({ id, name }) => ({ id, name }));
+
     /**
      * The car link as it stands for a charger or a car, for a problem report;
      * `undefined` for a device that is neither a charger PELS reads nor a car
      * the probe tracks or a charger selected.
      */
-    getCarLinkDiagnostics(deviceId: string) {
+    getCarLinkDiagnostics(deviceId: string, capturedAtMs: number) {
         return this.carAssociationControl.diagnostics(deviceId, {
             associatedCar: (chargerId) => this.getAssociatedCar(chargerId),
             confirmedCar: (chargerId) => this.getCarConfirmation(chargerId),
-        });
+        }, capturedAtMs);
     }
 
     getCarAssociationCarIds(chargerId: string): readonly string[] {

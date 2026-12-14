@@ -532,6 +532,49 @@ describe('DeviceControlSettings reload generations', () => {
   });
 });
 
+describe('car-association diagnostics', () => {
+  it('distinguishes an absent setting from an unreadable saved value and retains the held choice', () => {
+    const saved = { garage: { carIds: ['hatchback'], assumedCarId: 'hatchback' } };
+    const { port, values } = settingsDouble({ [EV_CAR_ASSOCIATIONS]: saved });
+    const settings = loaded(port);
+
+    port.throwOn = EV_CAR_ASSOCIATIONS;
+    expect(settings.readEvCarAssociationDiagnostics()).toEqual({ held: saved, saved: { state: 'unreadable' } });
+
+    port.throwOn = undefined;
+    values[EV_CAR_ASSOCIATIONS] = null;
+    expect(settings.readEvCarAssociationDiagnostics()).toEqual({ held: saved, saved: { state: 'unreadable' } });
+
+    delete values[EV_CAR_ASSOCIATIONS];
+    expect(settings.readEvCarAssociationDiagnostics()).toEqual({ held: saved, saved: { state: 'absent' } });
+
+    vi.spyOn(port, 'getKeys').mockImplementation(() => { throw new Error('Keys unavailable'); });
+    expect(settings.readEvCarAssociationDiagnostics()).toEqual({ held: saved, saved: { state: 'unreadable' } });
+  });
+
+  it('shows rejected saved settings without adopting them at capture', () => {
+    const { port, values } = settingsDouble();
+    const settings = loaded(port);
+    values[EV_CAR_ASSOCIATIONS] = {
+      garage: { carIds: ['hatchback', 'wagon'], assumedCarId: 'hatchback' },
+      driveway: { carIds: false },
+    };
+
+    expect(settings.readEvCarAssociationDiagnostics()).toEqual({
+      held: {},
+      saved: {
+        state: 'read',
+        associations: { garage: { carIds: ['hatchback', 'wagon'] } },
+        rejected: [
+          { chargerId: 'garage', reason: 'standing_car_not_sole_selection', assumedCarId: 'hatchback' },
+          { chargerId: 'driveway', reason: 'malformed_selection' },
+        ],
+      },
+    });
+    expect(settings.getEvCarAssociationCarIds('garage')).toEqual([]);
+  });
+});
+
 describe('device setup for devices Homey no longer lists', () => {
   it('releases the socket of a deleted device and keeps choices of listed devices', () => {
     const { port, values } = settingsDouble({

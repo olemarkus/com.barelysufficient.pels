@@ -368,13 +368,15 @@ export function createEvCarAssociationControl(
         return allUnplugged(probe.waitReports.describeCars(chargerId, present)) ? 'selected_cars_unplugged' : 'waiting';
     }
 
-    function confirm(chargerId: string, carId: string, nowMs: number): void {
+    function confirm(
+        chargerId: string, carId: string, nowMs: number, source: 'confirmed' | 'standing_car' = 'confirmed',
+    ): void {
         try {
             if (!settings.getEvCarAssociationCarIds(chargerId).includes(carId)) {
                 throw new Error('Select this car for the charger before confirming it.');
             }
             if (!snapshots.getSnapshotByDeviceId(chargerId)?.available) throw new Error('The charger is unavailable.');
-            probe.confirmAssociation(chargerId, carId, nowMs);
+            probe.confirmAssociation(chargerId, carId, nowMs, source);
             standing.settle(chargerId);
             const read = readWait(chargerId);
             if (!read.waiting) endWaiting(chargerId, nowMs, read.end);
@@ -399,7 +401,7 @@ export function createEvCarAssociationControl(
             return read.waiting ? [] : [[id, read.end]];
         });
         for (const [id, end] of ended) endWaiting(id, nowMs, end);
-        standing.assume(nowMs, isWaiting, confirm);
+        standing.assume(nowMs, isWaiting, (chargerId, carId, atMs) => confirm(chargerId, carId, atMs, 'standing_car'));
         for (const charger of snapshots.getSnapshot()) {
             if (isWaiting(charger.id) && !waiting.has(charger.id)) startWaiting(charger.id, nowMs);
         }
@@ -421,12 +423,17 @@ export function createEvCarAssociationControl(
             }));
         }
     }
-    function diagnostics(deviceId: string, reads: CarLinkAssociationReads): CarLinkDiagnostics | undefined {
-        return resolveCarLinkDiagnostics(deviceId, probe, settings, snapshots, waiting.get(deviceId)?.sinceMs, reads);
+    function diagnostics(
+        deviceId: string, reads: CarLinkAssociationReads, nowMs: number,
+    ): CarLinkDiagnostics | undefined {
+        return snapshots.getSnapshotByDeviceId(deviceId)?.isEvCharger
+            ? resolveChargerCarLink(deviceId, probe, settings, waiting.get(deviceId)?.sinceMs,
+                reads, identificationState(deviceId, nowMs))
+            : resolveCarLinkCarDiagnostics(deviceId, probe, settings, snapshots, reads);
     }
     /** Forget a charger's confirmed car, and settle its wait at once. */
     function clear(chargerId: string, nowMs: number): void {
-        standing.clear(chargerId);
+        standing.clear(chargerId, nowMs);
         observe(nowMs);
     }
 
@@ -452,17 +459,13 @@ type CarLinkAssociationReads = {
  * `undefined` for a device that is neither a charger nor a car the probe tracks
  * or a charger selected.
  */
-function resolveCarLinkDiagnostics(
+function resolveCarLinkCarDiagnostics(
     deviceId: string,
     probe: EvCarLinkProducer,
     settings: DeviceParseSettings,
     snapshots: TransportSnapshotStore,
-    waitingSinceMs: number | undefined,
     reads: CarLinkAssociationReads,
 ): CarLinkDiagnostics | undefined {
-    if (snapshots.getSnapshotByDeviceId(deviceId)?.isEvCharger) {
-        return resolveChargerCarLink(deviceId, probe, settings, waitingSinceMs, reads);
-    }
     const chargerIds = snapshots.getSnapshot()
         .filter((charger) => charger.isEvCharger && settings.getEvCarAssociationCarIds(charger.id).includes(deviceId))
         .map((charger) => charger.id);
@@ -477,12 +480,21 @@ function resolveChargerCarLink(
     settings: DeviceParseSettings,
     waitingSinceMs: number | undefined,
     reads: CarLinkAssociationReads,
+    identificationState: CarIdentificationState,
 ): CarLinkDiagnostics {
     const connection = probe.waitReports.connection(chargerId);
     const associated = reads.associatedCar(chargerId);
     const confirmed = reads.confirmedCar(chargerId);
     const selected = settings.getEvCarAssociationCarIds(chargerId);
+    const linkState = probe.getChargerLinkState(chargerId);
+    const identificationSinceMs = connection?.atMs ?? waitingSinceMs;
+    const linkOutsideSelection = linkState.carId && selected.length > 0 && !selected.includes(linkState.carId);
     return {
+        linkState,
+        identificationState,
+        ...(identificationState !== 'not_waiting' && identificationSinceMs !== undefined
+            ? { identificationSinceMs } : {}),
+        ...(linkOutsideSelection ? { linkOutsideSelection: true } : {}),
         role: 'charger',
         selection: selected.length > 0 ? 'selected' : 'any_car',
         cars: probe.waitReports.describeCars(chargerId, probe.waitReports.carIdsFor(selected)),

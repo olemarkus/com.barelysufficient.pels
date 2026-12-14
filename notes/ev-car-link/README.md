@@ -675,6 +675,13 @@ normal meter-driven planning consumes it on the next meter reading.
 
 ## What a problem report can see
 
+Every report includes the car settings and live links of the chargers in its
+home, including which chargers select each car and which charger has a standing
+car. It shows the selections matching is using, whether the saved settings
+could be read, and any saved choices that differ from those in use. The current
+link state has its age when known, the associated car, and the charger's current
+identification state and confirmation offer.
+
 Every probe event goes to the structured log and to the device journal
 (`lib/ports/deviceJournal.ts`, stored by `lib/diagnostics/deviceEventStore.ts`), except the
 battery-level shadow that repeats with every percent and a failing waiting trigger that
@@ -687,6 +694,10 @@ written for it:
 - `ev_car_link_plug_edge`: a charger or car reported a plug-in or unplug. A car's event
   carries its device's own timestamp for the plug state beside the time PELS received
   it, which shows a car app reporting late.
+- `ev_car_link_provisional_withdrawn` / `ev_car_link_ambiguous`: the timing window
+  and the reports that contested the match, with the time between PELS receiving
+  their plug events.
+  A withdrawal can also record a pairing that moved or became unsupported.
 - `ev_car_link_waiting_started` / `ev_car_link_waiting_ended`: a charger with selected
   cars is plugged in with no car, with each selected car's state, its last report and
   its past matches; and why the wait ended (`linked`, `confirmed`, `unplugged`,
@@ -709,7 +720,8 @@ written for it:
   keeps the car a rival, since a late report can withdraw that pairing, but past
   matches never pick it (`car_linked_elsewhere` too).
   `explained_at_another_charger` covers a plug-in whose only fitting car plug-ins belong
-  to a charger that selected those cars. A device card says the car could not be
+  to a charger that selected those cars. It includes the timing of the reports that
+  explained the plug-in. A device card says the car could not be
   identified once the window from the charger's current connection has closed, whether
   the plug-in went unmatched, matched two cars or lost its link.
 - `ev_car_link_late_car_report`: a car that may pair with the charger reported a

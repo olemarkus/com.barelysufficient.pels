@@ -34,15 +34,16 @@ import { EvCarLinkReadMisses } from './evCarLinkReadMisses';
 import {
     collectAssociatedCarLevels,
     resolveAssociatedCarSnapshot,
-    type ActiveLinkView,
+    ChargerCarLinkStates,
+    type ActiveLink,
     type AssociatedCarLevel,
 } from './evCarLinkReadModel';
 import { isCarConfirmedElsewhere, isSavedCarUnobserved, resolveResumableSessions } from './evCarLinkSessionResume';
 import { EvCarLinkSocShadowReporter } from './evCarLinkSocShadowReporter';
 import { EvCarSelfStopWatcher } from './evCarLinkSelfStop';
-import { EvCarLinkReportKeys } from './evCarLinkReportKeys';
+import { EvCarLinkReportKeys, provisionalWithdrawals } from './evCarLinkReportKeys';
 import {
-    finalLinks, findOtherLinksTo, findUnsupportedProvisionalLinks, isCarHeldAtAnotherCharger, isCarSettledElsewhere,
+    finalLinks, findOtherLinksTo, isCarHeldAtAnotherCharger, isCarSettledElsewhere,
     mayOpenProvisionalLink, resolvePastMatchRefusal,
 } from './evCarLinkProvisional';
 import { admitsCar, type EvCarLinkChargerView } from './evCarLinkChargerView';
@@ -92,15 +93,6 @@ export type { EvCarLinkEvent } from './evCarLinkEvents';
 export type EvCarLinkEventEmitter = (payload: EvCarLinkEvent) => void;
 
 /**
- * What we hold for one car. Plug state and charge are timestamped INDEPENDENTLY:
- * they are separate capabilities that change at different times, and gating both
- * on one timestamp lets a stale fetch roll charge backward whenever the plug
- * state happened not to change (which is most of a charging session).
- */
-/** A provisional link earns no vote and is not persisted (`evCarLinkProvisional.ts`). */
-type ActiveLink = ActiveLinkView & { source: string; provisional: boolean };
-
-/**
  * What {@link EvCarLinkProducer.resolveSession} did. `skipped`: the session it
  * was asked about is not the charger's current connection, so there is nothing
  * to report about it.
@@ -146,6 +138,7 @@ export class EvCarLinkProducer {
     private readonly readMisses = new EvCarLinkReadMisses();
     /** One-shot dedupe for events re-derived on every correlation pass. */
     private readonly reportKeys = new EvCarLinkReportKeys();
+    private readonly linkStates = new ChargerCarLinkStates();
 
     private readonly selfStop: EvCarSelfStopWatcher;
     private readonly socShadows: EvCarLinkSocShadowReporter;
@@ -177,6 +170,10 @@ export class EvCarLinkProducer {
         return resolveAssociatedCarSnapshot({ cars: this.cars.observed, links: this.activeLinks, chargerId });
     }
 
+    getChargerLinkState = (id: string) => this.linkStates.describe(
+        id, this.activeLinks.get(id), this.deps.getSnapshot().sessions[id], (carId) => this.cars.name(carId),
+    );
+
     getCarConfirmation(chargerId: string): CarConfirmation | undefined {
         const session = this.deps.getSnapshot().sessions[chargerId];
         if (!session?.confirmed) return undefined;
@@ -186,12 +183,16 @@ export class EvCarLinkProducer {
     /** Whether the car is observed now; only an observed car can be confirmed on a charger. */
     observes(carId: string): boolean { return this.cars.observed.has(carId); }
 
-    clearCarConfirmation(chargerId: string): void {
-        if (this.deps.getSnapshot().sessions[chargerId]?.confirmed) this.clearSession(chargerId);
+    clearCarConfirmation(chargerId: string, nowMs: number): void {
+        if (!this.deps.getSnapshot().sessions[chargerId]?.confirmed) return;
+        this.clearSession(chargerId);
+        this.linkStates.record(chargerId, { state: 'none' }, nowMs);
     }
 
     /** Explicit identification uses the current connection, never a notification's old session. */
-    confirmAssociation(chargerId: string, carId: string, nowMs: number): void {
+    confirmAssociation(
+        chargerId: string, carId: string, nowMs: number, source: 'confirmed' | 'standing_car' = 'confirmed',
+    ): void {
         const charger = this.deps.getChargers().find((entry) => entry.id === chargerId);
         if (!charger || !isEvPlugStateConnected(charger.evChargingState)) {
             throw new Error('The charger is not connected.');
@@ -203,7 +204,8 @@ export class EvCarLinkProducer {
         if (this.activeLinks.get(chargerId)?.carId === carId && this.activeLinks.get(chargerId)?.confirmed) return;
         this.clearSession(chargerId);
         const session = { carId, sinceMs: nowMs, confirmed: true as const };
-        this.activeLinks.set(chargerId, { ...session, source: 'confirmed', provisional: false });
+        this.activeLinks.set(chargerId, { ...session, source, provisional: false });
+        this.linkStates.record(chargerId, { state: 'confirmed', carId }, nowMs, nowMs);
         this.deps.setSnapshot(recordEvCarLinkSession(this.deps.getSnapshot(), chargerId, session));
         this.deps.emit({ component: 'devices', event: 'ev_car_link_confirmed', chargerId, carId });
         this.publishAssociatedCarLevels();
@@ -432,7 +434,12 @@ export class EvCarLinkProducer {
         // genuine transitions can pair with that plug-in, and past matches stay
         // held to the window (`resolvePastMatchRefusal`). Dropping the plug-in
         // here left a one-car home with no link and no timeout; they still age out.
-        if (this.cars.observed.size === 0) { this.edges = outageEdges(this.edges, nowMs - EDGE_RETENTION_MS); return; }
+        if (this.cars.observed.size === 0) {
+            this.edges = outageEdges(this.edges, nowMs - EDGE_RETENTION_MS);
+            this.linkStates.observe(chargers, this.activeLinks, this.chargerConnectedAtMs, nowMs,
+                undefined, this.edges.chargerEdges);
+            return;
+        }
 
         // Hand the matcher EVERY retained charger edge: it needs the unsettled
         // ones to judge contention, and settles the decision itself.
@@ -440,17 +447,22 @@ export class EvCarLinkProducer {
         // Remembered only when its evidence is about to go (`ambiguitiesToRemember`).
         this.edges.chargerEdges = rememberEvLinkAmbiguities(
             this.edges.chargerEdges, ambiguitiesToRemember(match.ambiguousBursts, nowMs, EDGE_RETENTION_MS));
-        this.withdrawUnsupportedProvisionalLinks([...match.provisionalCoincidences, ...match.coincidences]);
+        for (const event of provisionalWithdrawals(this.activeLinks, match)) {
+            if (this.clearSession(event.chargerId)) this.deps.emit(event);
+        }
         this.applyCoincidences(match.coincidences, chargers, nowMs);
         for (const pairing of match.provisionalCoincidences) this.openProvisionalLink(pairing, chargers);
-        this.reportKeys.reportAmbiguities(match.ambiguities, chargers, this.deps.emit);
+        this.reportKeys.reportAmbiguities(match, chargers, this.deps.emit);
         this.resolveUnexplainedSessions(match.unmatchedChargerEdges, chargers);
-        this.reportSetAsideSessions(match.setAsideChargerEdges, chargers);
+        this.reportKeys.reportSetAsideSessions(match, chargers, this.activeLinks, this.chargerConnectedAtMs,
+            this.waitReports);
         // BEFORE cold start: a persisted session is direct evidence about this
         // charger, where the cold-start path only has vote history to guess from.
         this.resumePersistedSessions(chargers);
         this.resolveColdStartSessions(chargers, nowMs);
         this.location.linkWaitingChargers(chargers, this.chargerConnectedAtMs, nowMs);
+        this.linkStates.observe(chargers, this.activeLinks, this.chargerConnectedAtMs, nowMs,
+            match.ambiguousChargerEdges, this.edges.chargerEdges);
         // Only edges the matcher could not explain, and only after their window
         // has closed. Matching runs BEFORE the prune below, so an edge always gets
         // at least one matched pass at every age up to retention — there is no
@@ -566,22 +578,6 @@ export class EvCarLinkProducer {
     }
 
     /**
-     * A provisional link stands only while the pairing it came from does: a rival
-     * that made its edge ambiguous, or a charger that turned out to admit its car
-     * elsewhere, withdraws it.
-     */
-    private withdrawUnsupportedProvisionalLinks(pairings: readonly EvLinkCoincidence[]): void {
-        for (const chargerId of findUnsupportedProvisionalLinks(this.activeLinks, pairings)) {
-            const link = this.clearSession(chargerId);
-            if (link) {
-                this.deps.emit({
-                    component: 'devices', event: 'ev_car_link_provisional_withdrawn', carId: link.carId, chargerId,
-                });
-            }
-        }
-    }
-
-    /**
      * A charger that plugged in but whose connect edge matched NO car edge at all
      * — the car's own update was missed, or its first observation after a restart
      * was already connected — still has a session. This is the ONLY path on which
@@ -612,17 +608,6 @@ export class EvCarLinkProducer {
             if (firstPass && outcome.kind === 'refused' && charger) {
                 this.waitReports.unmatched(charger, outcome.reason, outcome.weighed);
             }
-        }
-    }
-
-    /** A plug-in whose only fitting cars belong to another charger: no car here, said once. */
-    private reportSetAsideSessions(edges: readonly EvLinkEdge[], chargers: readonly EvCarLinkChargerView[]): void {
-        for (const edge of edges) {
-            const charger = chargers.find((entry) => entry.id === edge.deviceId);
-            if (edge.kind !== 'connect' || !charger || this.activeLinks.has(edge.deviceId)) continue;
-            if (this.chargerConnectedAtMs.get(edge.deviceId) !== edge.atMs) continue;
-            if (!this.reportKeys.claim(`unmatched|${edge.deviceId}|${edge.atMs}`)) continue;
-            this.waitReports.unmatched(charger, 'explained_at_another_charger', []);
         }
     }
 
@@ -667,7 +652,7 @@ export class EvCarLinkProducer {
             this.activeLinks.set(session.chargerId, {
                 carId: session.carId,
                 sinceMs: session.sinceMs,
-                source: session.confirmed ? 'confirmed' : 'resumed',
+                source: session.confirmed ? 'resumed_confirmed' : 'resumed',
                 confirmed: session.confirmed,
                 provisional: false,
             });

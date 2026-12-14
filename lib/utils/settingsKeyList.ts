@@ -25,6 +25,13 @@ export const readSettingsKeyList = (settings: { getKeys(): unknown }): SettingsK
   return { status: 'resolved', keys: raw };
 };
 
+/** An empty value is absent only when the resolved key list excludes it. */
+export function isAbsentSetting(settings: { getKeys(): unknown }, key: string, value: unknown): boolean {
+  if (value !== null && value !== undefined) return false;
+  const keys = readSettingsKeyList(settings);
+  return keys.status === 'resolved' && !keys.keys.includes(key);
+}
+
 /** Whether this boot is the first of a new install. */
 export type InstallAtBoot = 'new' | 'existing';
 

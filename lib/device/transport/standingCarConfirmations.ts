@@ -31,8 +31,8 @@ export class StandingCarConfirmations {
     }
 
     /** Clearing settles the plug-in too, so the standing car does not come straight back. */
-    readonly clear = (chargerId: string): void => {
-        this.probe.clearCarConfirmation(chargerId);
+    readonly clear = (chargerId: string, nowMs: number): void => {
+        this.probe.clearCarConfirmation(chargerId, nowMs);
         this.settle(chargerId);
     };
 

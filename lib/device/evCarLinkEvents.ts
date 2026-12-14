@@ -8,7 +8,14 @@
  */
 import type { EvChargingState } from '../../packages/contracts/src/types';
 import type { CarLinkCarStatus, CarLinkConnection } from '../ports/carLinkDiagnostics';
-import type { EvCarSelfStopReason, EvLinkEdgeKind, EvLinkRefusalReason } from './evCarLink';
+import type { EvCarSelfStopReason, EvLinkCoincidence, EvLinkEdgeKind, EvLinkRefusalReason } from './evCarLink';
+
+export type EvLinkTimingEvidence = {
+    windowMs: number;
+    /** Report arrival times. Each delta is car arrival minus charger arrival. */
+    timingPairs: readonly EvLinkCoincidence[];
+    timingPairsLeftOut: number;
+};
 
 export type EvCarLinkEvent =
     | {
@@ -39,6 +46,9 @@ export type EvCarLinkEvent =
         // A rival reported inside the window, so the provisional link was dropped.
         component: 'devices'; event: 'ev_car_link_provisional_withdrawn';
         carId: string; chargerId: string;
+        reason: 'rival' | 'remembered_ambiguity' | 'explained_at_another_charger'
+            | 'plug_edge_replaced' | 'pairing_unsupported';
+        timing: EvLinkTimingEvidence;
     }
     | {
         component: 'devices'; event: 'ev_car_link_resolved';
@@ -57,6 +67,7 @@ export type EvCarLinkEvent =
     | {
         component: 'devices'; event: 'ev_car_link_ambiguous';
         chargerId: string; chargerName: string; carIds: string[]; kind: string;
+        reason: 'rival' | 'remembered_ambiguity'; timing: EvLinkTimingEvidence;
     }
     | {
         component: 'devices'; event: 'ev_car_session_elsewhere';
@@ -122,7 +133,7 @@ export type EvCarLinkEvent =
         // pair with it and every plugged-in car the decision weighed.
         component: 'devices'; event: 'ev_car_link_unmatched';
         chargerId: string; chargerName: string; connection: CarLinkConnection;
-        windowMs: number; reason: EvLinkUnmatchedReason; cars: CarLinkCarStatus[];
+        windowMs: number; reason: EvLinkUnmatchedReason; cars: CarLinkCarStatus[]; timing?: EvLinkTimingEvidence;
     }
     | {
         // A car that may pair with this charger reported plugging in after the

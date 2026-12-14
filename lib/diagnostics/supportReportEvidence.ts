@@ -2,6 +2,7 @@ import type { PowerFigureCheckEntry } from '../device/powerFigureCheck';
 import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
 import type { ContinuousBatteryPlanRead } from '../../packages/contracts/src/continuousBatteryPlan';
 import { reportBatteryPlan } from './batteryPlanReport';
+import { reportHomeCarLinks, type CarLinkReportReads } from './supportReportCarLinks';
 import type { WriteAnswerTimesEntry } from '../device/transport/writeAnswerTimes';
 import type { MeterResponseTimingSummary } from '../device/meterResponseTimings';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
@@ -41,7 +42,6 @@ import { foldSupportReportLog, supportReportLogSelection } from './supportReport
 import type { AppMemorySnapshot } from './appMemoryFootprint';
 import { MAIN_HOME_ID } from '../home/homeConfig';
 import type { HomeRuntimeReadPort, HomeRuntimeReading } from '../home/homeRuntimeRead';
-import type { HomeMembershipPort } from '../home/membership';
 import type { DevicePlan } from '../plan/planTypes';
 import type { PowerSourceChoiceRead } from '../power/powerSource';
 import { selectSupportReportActivity, supportReportWindow } from './supportReportHistory';
@@ -70,7 +70,7 @@ export type SupportReportHomey = {
  * The owner reads a report captures, made at capture time. A read whose owner is
  * not running yet throws; capture records that read as unavailable.
  */
-export type SupportReportReads = AppDataSizeReads & {
+export type SupportReportReads = AppDataSizeReads & CarLinkReportReads & {
   readDeviceDiagnosticConfiguration(deviceId: string): DeviceDiagnosticConfiguration;
   readPriceOptimizationSettings(): PriceOptimizationConfigMapRead;
   /** `undefined` when device transport does not hold the device. */
@@ -83,8 +83,6 @@ export type SupportReportReads = AppDataSizeReads & {
   readHomeyDevices: CollectHomeyDeviceInventory;
   /** Installed versions from Homey's app manager. Rejects when Homey cannot be read. */
   readInstalledAppVersions(): Promise<InstalledAppVersions>;
-  getHomeMembership(): Pick<HomeMembershipPort,
-    'isOwnershipReady' | 'hasPendingOwnershipGeneration' | 'getHomeIdForDevice'>;
   /** Main's latest plan decisions; `null` before the first plan. */
   getLatestDevicePlan(): DevicePlan | null;
   readHome: HomeRuntimeReadPort['readHome'];
@@ -100,8 +98,6 @@ export type SupportReportReads = AppDataSizeReads & {
   readExportPriceSetup(): ExportPriceSetupRead;
   readContinuousBatteryPlan(deviceId: string): ContinuousBatteryPlanRead;
   getPriceTimelineForUi(): PriceTimelineRead;
-  /** `undefined` for a device that is neither a charger nor a car the car link knows. */
-  getCarLinkDiagnostics(deviceId: string): CarLinkDiagnostics | undefined;
   /** The device's smart task and its plan. Throws when the task store cannot say whether one exists. */
   readSmartTask(deviceId: string): SupportReportSmartTask;
   /** The devices with a saved smart task. Throws when the task store cannot say which. */
@@ -402,10 +398,10 @@ const deviceNames = (
 
 type CarLinkRead = { state: 'read'; link: CarLinkDiagnostics | undefined } | { state: 'failed' };
 
-const readCarLink = (host: SupportReportReads, subject: SupportReportSubject): CarLinkRead => {
+const readCarLink = (host: SupportReportReads, subject: SupportReportSubject, capturedAtMs: number): CarLinkRead => {
   if (subject.kind !== 'device') return { state: 'read', link: undefined };
   try {
-    return { state: 'read', link: host.getCarLinkDiagnostics(subject.deviceId) };
+    return { state: 'read', link: host.getCarLinkDiagnostics(subject.deviceId, capturedAtMs) };
   } catch {
     return { state: 'failed' };
   }
@@ -537,9 +533,6 @@ export class SupportReportEvidenceSource {
     const area = readArea(host, request.subject.homeId);
     const plan = request.subject.homeId === MAIN_HOME_ID
       ? readOptional(() => host.getLatestPlanSnapshotForUi()) : area?.plan;
-    // Like the other current device details, only for a device still in the reported home.
-    const carLink: CarLinkRead = subject.currentDevice
-      ? readCarLink(host, request.subject) : { state: 'read', link: undefined };
     // Read before the log, which gives up the room these take.
     const heating = readHeatingShadowSection(host, request, capturedAtMs, trigger);
     const [inventory, installedApps, appMemory] = await Promise.all([
@@ -550,12 +543,19 @@ export class SupportReportEvidenceSource {
     const priceSettings: PriceOptimizationConfigMapRead = request.subject.kind === 'device_support'
       ? { state: 'unavailable' }
       : captureDevicePriceSettings(host.readPriceOptimizationSettings);
+    // The subject and whole-home car-link reads use the same capture time.
+    const carLink: CarLinkRead = subject.currentDevice
+      ? readCarLink(host, request.subject, capturedAtMs) : { state: 'read', link: undefined };
     const at = capturedAtMs;
     const sectionReads: SectionRead[] = [
       ...(supportSubject ? [{ state: 'available' as const, section: supportSubject.section }] : []),
       ...readDeviceSections(host, request.subject, subject.currentDevice, plan, capturedAtMs, priceSettings),
       ...readAppSmartTaskSections(host, request, deviceNames(host, history, capturedAtMs), capturedAtMs),
       ...readCarLinkSection(carLink),
+      readSection('Car settings and links', () => reportHomeCarLinks(
+        host, request.subject.homeId, inventory, capturedAtMs,
+        (id) => plan?.devices?.find((device) => device.id === id)?.status.reason,
+      )),
       ...heating,
       ...readAppDevicesSection(request, POWER_FIGURE_CHECKS_REPORT_TITLE, () => host.readPowerFigureChecks(at)),
       ...readAppDevicesSection(request, 'Device write answer times', () => host.readWriteAnswerTimes(at)),

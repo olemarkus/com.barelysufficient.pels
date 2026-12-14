@@ -13,7 +13,7 @@ import { isEvPlugStateConnected } from '../../packages/shared-domain/src/evPlugS
 import type { CarLinkCarStatus, CarLinkConnection } from '../ports/carLinkDiagnostics';
 import { EV_CAR_LINK_COINCIDENCE_WINDOW_MS, type EvLinkEdgeKind } from './evCarLink';
 import { admitsCar, type EvCarLinkChargerView } from './evCarLinkChargerView';
-import type { EvCarLinkEvent, EvLinkUnmatchedReason } from './evCarLinkEvents';
+import type { EvCarLinkEvent, EvLinkTimingEvidence, EvLinkUnmatchedReason } from './evCarLinkEvents';
 import type { CarObservation } from './evCarLinkObservation';
 import type { EvCarLinkRoster } from './evCarLinkRoster';
 import { getEvCarLinkVotes } from './evCarLinkSnapshot';
@@ -115,7 +115,10 @@ export class EvCarLinkWaitReporter {
      * are the plugged-in cars the past-match decision looked at, which need not
      * be the charger's selected cars.
      */
-    unmatched(charger: EvCarLinkChargerView, reason: EvLinkUnmatchedReason, weighed: readonly string[]): void {
+    unmatched(
+        charger: EvCarLinkChargerView, reason: EvLinkUnmatchedReason, weighed: readonly string[],
+        timing?: EvLinkTimingEvidence,
+    ): void {
         const connection = this.connection(charger.id);
         if (!connection) return;
         this.emit({
@@ -124,7 +127,8 @@ export class EvCarLinkWaitReporter {
             chargerId: charger.id,
             chargerName: charger.name,
             connection,
-            windowMs: EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
+            windowMs: timing?.windowMs ?? EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
+            ...(timing ? { timing } : {}),
             reason,
             cars: this.describeCars(charger.id, [...this.carIdsFor(charger.selectedCarIds), ...weighed]),
         });

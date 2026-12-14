@@ -1,3 +1,4 @@
+import type { CarIdentificationState } from '../../packages/contracts/src/evCarLink';
 import type { EvChargingState } from '../../packages/contracts/src/types';
 
 /**
@@ -34,10 +35,27 @@ export type CarLinkCarStatus =
  */
 export type CarLinkConnection = { atMs: number; seen: 'plug_in' | 'already_plugged_in_at_start' };
 
+/** Probe decision and when this runtime first observed it in that state. */
+export type ChargerCarLinkState = {
+  state: 'none' | 'provisional' | 'timing' | 'past_matches' | 'confirmed' | 'ambiguous' | 'location' | 'resumed';
+  sinceMs?: number;
+  /** Original session start, which can predate the current runtime or link state. */
+  sessionSinceMs?: number;
+  carId?: string;
+  carName?: string;
+  confirmationOrigin?: 'owner' | 'standing_car' | 'unknown';
+};
+
 /** The car link as it stands for one device, for a problem report. */
 export type CarLinkDiagnostics =
   | {
     role: 'charger';
+    linkState: ChargerCarLinkState;
+    identificationState: CarIdentificationState;
+    /** A probe link that the selected-car control does not expose on the card. */
+    linkOutsideSelection?: true;
+    /** Plug-in timestamp used by the card to calculate the identification timeout. */
+    identificationSinceMs?: number;
     /** `selected`: the owner selected cars for this charger. `any_car`: none, so any car may pair. */
     selection: 'selected' | 'any_car';
     /** The cars that may pair with this charger: its selected cars, or every car the probe tracks. */

@@ -30,7 +30,8 @@ export type SupportReportApp = Pick<PelsHost,
   | 'getPriceTimelineForUi' | 'getUserdataDatabase' | 'readSchedules' | 'powerTracker'
   | 'flowBacked' | 'getSettingsUiManagedDevices'>
   & Pick<PelsHost,
-    'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings' | 'deviceControlHelpers'>
+    'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings' | 'deviceControlHelpers'
+    | 'deviceControlSettings'>
   & Pick<AppContext, 'deferredObjectiveActivePlanRecorder' | 'deferredObjectivePlanHistoryRecorder'>;
 
 // Each read reaches the app when a report is captured. A service that is not
@@ -46,6 +47,7 @@ export const createSupportReportReads = (
   readDeviceDiagnosticConfiguration: app.readDeviceDiagnosticConfiguration,
   readPriceOptimizationSettings: app.readPriceOptimizationSettings,
   getDeviceSnapshot: (deviceId) => requireDeviceManager(app).getSnapshotByDeviceId(deviceId),
+  getCarLinkChargerIdentities: () => requireDeviceManager(app).getCarLinkChargerIdentities(),
   getEvChargingCurrentDiagnostics: (deviceId, nowMs) => (
     requireDeviceManager(app).getEvChargingCurrentDiagnostics(deviceId, nowMs)),
   describeTargetPowerReachability: (deviceId) => app.deviceControlHelpers.describeTargetPowerReachability(deviceId),
@@ -69,7 +71,9 @@ export const createSupportReportReads = (
   readExportPriceSetup: () => app.readExportPriceSetup(),
   readContinuousBatteryPlan: (deviceId) => app.readContinuousBatteryPlan(deviceId),
   getPriceTimelineForUi: () => app.getPriceTimelineForUi(),
-  getCarLinkDiagnostics: (deviceId) => requireDeviceManager(app).getCarLinkDiagnostics(deviceId),
+  getCarLinkDiagnostics: (deviceId, capturedAtMs) => (
+    requireDeviceManager(app).getCarLinkDiagnostics(deviceId, capturedAtMs)),
+  readEvCarAssociationDiagnostics: () => app.deviceControlSettings.readEvCarAssociationDiagnostics(),
   readSmartTask: (deviceId) => {
     const read = readObjectiveForDeviceState(objectiveSettings, deviceId);
     if (read.state === 'unavailable') throw new Error('Smart task settings are unavailable');

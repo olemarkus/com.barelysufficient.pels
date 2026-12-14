@@ -376,7 +376,11 @@ describe('linking a car to a charger', () => {
     h.car(carDevice({ id: 'car-2', state: 'plugged_out', socPct: 60 }), 0);
     h.setCharger({ evChargingState: 'plugged_in' });
     h.cap('car-1', 'ev_charging_state', 'plugged_in', 1_000);
+    expect(h.producer.getChargerLinkState('charger-1')).toMatchObject({
+      state: 'provisional', carId: 'car-1', sinceMs: 1_000,
+    });
     h.cap('car-2', 'ev_charging_state', 'plugged_in', W);
+    expect(h.producer.getChargerLinkState('charger-1')).toEqual({ state: 'ambiguous', sinceMs: W });
     h.setCharger({ evChargingState: 'plugged_in' }, 'charger-2');
     h.tick(W + 1_000);
     h.tick(2 * W + 2_000);
@@ -387,8 +391,17 @@ describe('linking a car to a charger', () => {
     expect(h.of('ev_car_link_resolved')).toEqual([]);
     // car-1 was alone for a moment and linked provisionally; the rival withdrew it.
     expect(h.of('ev_car_link_provisional_withdrawn')).toEqual([
-      expect.objectContaining({ carId: 'car-1', chargerId: 'charger-1' }),
+      expect.objectContaining({
+        carId: 'car-1', chargerId: 'charger-1', reason: 'rival',
+        timing: expect.objectContaining({
+          windowMs: W,
+          timingPairs: expect.arrayContaining([
+            { carId: 'car-2', chargerId: 'charger-1', kind: 'connect', atMs: 1_000, deltaMs: W - 1_000 },
+          ]),
+        }),
+      }),
     ]);
+    expect(h.producer.getChargerLinkState('charger-1')).toEqual({ state: 'ambiguous', sinceMs: W });
     expect(h.ended).toContain('charger-1');
     expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
   });
@@ -1971,7 +1984,7 @@ describe('explicit car confirmation', () => {
   it('clears explicit identification and its battery without changing the selected car', () => {
     confirm();
     expect(h.producer.getCarConfirmation('charger-1')).toEqual({ carId: 'car-1', carName: 'Polestar', available: true });
-    h.producer.clearCarConfirmation('charger-1');
+    h.producer.clearCarConfirmation('charger-1', 4_000);
     expect(h.producer.getCarConfirmation('charger-1')).toBeUndefined();
     expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
     expect(h.ended).toContain('charger-1');
@@ -1985,7 +1998,7 @@ describe('explicit car confirmation', () => {
     expect(h.producer.getCarConfirmation('charger-1')).toEqual({
       carId: 'car-1', carName: 'Polestar', available: false,
     });
-    h.producer.clearCarConfirmation('charger-1');
+    h.producer.clearCarConfirmation('charger-1', 4_000);
     h.car(carDevice({ state: 'plugged_out', socPct: 42, available: true }), 5_000);
     expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
     expect(h.producer.getCarConfirmation('charger-1')).toBeUndefined();
@@ -2076,6 +2089,10 @@ describe('explicit car confirmation', () => {
     restarted.setCharger({ evChargingState: 'plugged_in_paused' });
     restarted.car(carDevice({ state: 'plugged_out', socPct: 40 }), 4_000);
     expect(restarted.producer.getAssociatedCarForCharger('charger-1')?.confirmed).toBe(true);
+    expect(restarted.producer.getChargerLinkState('charger-1')).toMatchObject({
+      state: 'confirmed', sinceMs: 4_000, sessionSinceMs: h.snapshot.sessions['charger-1'].sinceMs,
+      confirmationOrigin: 'unknown',
+    });
   });
 
   it('promotes an immediate automatic link to confirmation before rival evidence arrives', () => {
@@ -2367,7 +2384,7 @@ describe('car association waiting episodes and inventory', () => {
     control.tick(64_000);
     await Promise.resolve();
     expect(trigger).not.toHaveBeenCalled();
-    h.producer.clearCarConfirmation('charger-1');
+    h.producer.clearCarConfirmation('charger-1', 65_000);
     control.observe(65_000);
     expect(control.isWaiting('charger-1')).toBe(true);
     control.tick(125_000);
@@ -2755,6 +2772,12 @@ describe('what a charger waited for, and what arrived late', () => {
     h.tick(plugIn + 2 * SETTLE_MS + 60_000);
     expect(h.of('ev_car_link_unmatched')).toEqual([expect.objectContaining({
       chargerId: 'charger-1', reason: 'explained_at_another_charger',
+      timing: expect.objectContaining({
+        windowMs: EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
+        timingPairs: expect.arrayContaining([
+          { carId: 'car-2', chargerId: 'charger-2', kind: 'connect', atMs: plugIn, deltaMs: 60_000 },
+        ]),
+      }),
     })]);
   });
 
@@ -2822,12 +2845,13 @@ describe('waiting to identify the connected car, as the journal records it', () 
     snapshots.replaceSnapshot([connected]);
     control.observe(1_000);
     const reads = { associatedCar: () => undefined, confirmedCar: () => undefined };
-    expect(control.diagnostics('charger-1', reads)).toEqual({
+    expect(control.diagnostics('charger-1', reads, 1_000)).toEqual({
       role: 'charger', selection: 'selected', waitingSinceMs: 1_000,
+      linkState: { state: 'none' }, identificationState: 'waiting', identificationSinceMs: 1_000,
       cars: [{ availability: 'unknown', carId: 'car-1', pastMatches: 0 }],
     });
-    expect(control.diagnostics('car-1', reads)).toEqual({ role: 'car', chargerIds: ['charger-1'] });
-    expect(control.diagnostics('heater', reads)).toBeUndefined();
+    expect(control.diagnostics('car-1', reads, 1_000)).toEqual({ role: 'car', chargerIds: ['charger-1'] });
+    expect(control.diagnostics('heater', reads, 1_000)).toBeUndefined();
   });
 
   it('says the car could not be identified once the window from the plug-in has closed, ambiguous or not', () => {
@@ -2859,6 +2883,10 @@ describe('waiting to identify the connected car, as the journal records it', () 
     expect(h.producer.getAssociatedCarForCharger('charger-1')).toMatchObject({ carId: 'car-1' });
     expect(control.isWaiting('charger-1')).toBe(true);
     expect(control.identificationState('charger-1', 10_000 + SETTLE_MS)).toBe('not_waiting');
+    const reads = { associatedCar: () => undefined, confirmedCar: () => undefined };
+    expect(control.diagnostics('charger-1', reads, 10_000 + SETTLE_MS)).toMatchObject({
+      linkOutsideSelection: true, linkState: { carId: 'car-1' },
+    });
   });
 
   it('says nothing about identifying a car once every selected car has left Homey', () => {

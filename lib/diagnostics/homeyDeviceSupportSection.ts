@@ -10,6 +10,8 @@ import { chargingInstallationGroups, resolveChargingCurrentAdapter } from '../de
 import { getDeviceAdapter, readDeviceIntegrationReportSettings } from '../device/deviceAdapterRegistry';
 import { readHomeyEnergyReportSettings } from '../device/deviceReportSettings';
 import { toCapabilityTimestampMs } from '../device/managerControl';
+import { resolveDeviceClassKey } from '../device/transport/managerHelpers';
+import { isEvCarDeviceClass } from '../device/evCarDeviceClass';
 
 const readCapabilityIds = (device: HomeyDeviceLike): string[] => (
   Array.isArray(device.capabilities)
@@ -82,9 +84,14 @@ const optionalText = (value: unknown): SupportReportValue => (typeof value === '
 
 export type DeviceSupportSubject = { name: string; section: SupportReportSection };
 
+type HomeyDeviceReportIdentity = Pick<HomeyDeviceLike, 'name' | 'ownerUri'> & {
+  isCharger: boolean;
+  isCar: boolean;
+};
+
 type ProjectedHomeyInventory = {
   roster: readonly ReturnType<typeof describeRosterDevice>[];
-  identities: ReadonlyMap<string, Pick<HomeyDeviceLike, 'name' | 'ownerUri'>>;
+  identities: ReadonlyMap<string, HomeyDeviceReportIdentity>;
   installations: ReturnType<typeof chargingInstallationGroups>;
   supportSubject: DeviceSupportSubject | null;
   leftOut: number;
@@ -180,13 +187,17 @@ async function projectHomeyDeviceInventory(
   devices: AsyncIterable<HomeyDeviceLike>, subject: SupportReportSubject,
 ): Promise<ProjectedHomeyInventory> {
   const roster: ReturnType<typeof describeRosterDevice>[] = [];
-  const identities = new Map<string, Pick<HomeyDeviceLike, 'name' | 'ownerUri'>>();
+  const identities = new Map<string, HomeyDeviceReportIdentity>();
   const installationByDeviceId = new Map<string, string>();
   let count = 0;
   let supportSubject: DeviceSupportSubject | null = null;
   for await (const device of devices) {
     count += 1;
-    if (!identities.has(device.id)) identities.set(device.id, { name: device.name, ownerUri: device.ownerUri });
+    if (!identities.has(device.id)) identities.set(device.id, {
+      name: device.name, ownerUri: device.ownerUri,
+      isCharger: resolveDeviceClassKey(device) === 'evcharger',
+      isCar: isEvCarDeviceClass(device),
+    });
     const scope = resolveChargingCurrentAdapter(device)?.scope;
     if (scope?.kind === 'installation') installationByDeviceId.set(device.id, scope.installationId);
     if (subject.kind === 'device_support' && device.id === subject.deviceId && !supportSubject) {
