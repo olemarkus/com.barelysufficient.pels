@@ -2265,8 +2265,7 @@ describe('car association waiting episodes and inventory', () => {
     seedUnplugged(snapshots, connected);
     control.observe(500);
     plugIn(snapshots, connected, control, 1_000);
-    control.clear('charger-1');
-    control.observe(2_000);
+    control.clear('charger-1', 2_000);
     control.tick(32_000);
     expect(h.producer.getCarConfirmation('charger-1')).toBeUndefined();
     expect(control.isWaiting('charger-1')).toBe(true);

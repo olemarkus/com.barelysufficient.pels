@@ -60,6 +60,29 @@ describe('toPlanDevice — commandableNow producer wiring', () => {
     expect(result.objectiveSessionInactive).toBe(true);
   });
 
+  it('gives the reachability projection an EV charger\'s connection start, and no other device\'s', () => {
+    const ctx = ctxAtFixedNow();
+    (ctx.deviceManager as unknown as { readChargerConnectedAtMs: (id: string) => number | undefined })
+      .readChargerConnectedAtMs = () => FIXED_NOW - 60_000;
+    const inputs: unknown[] = [];
+    const options = {
+      surplusPostureEnabled: true,
+      storage: { kind: 'none' } as const,
+      projectCommandability: (input: { base: boolean }) => {
+        inputs.push(input);
+        return { commandableNow: input.base, reason: 'none' as const };
+      },
+    };
+    toPlanDevice(ctx, withDeviceConfiguration(buildEvSnapshot({ evChargingState: 'plugged_in_paused' })), options);
+    toPlanDevice(ctx, withDeviceConfiguration({
+      ...buildEvSnapshot(), id: 'heater', deviceClass: 'heater', binaryCapabilityId: 'onoff',
+    } as TargetDeviceSnapshot), options);
+
+    expect(inputs[0]).toMatchObject({ deviceId: 'ev-1', connectedAtMs: FIXED_NOW - 60_000 });
+    expect(inputs[1]).toMatchObject({ deviceId: 'heater' });
+    expect(inputs[1]).not.toHaveProperty('connectedAtMs');
+  });
+
   it('carries the semantic retry reason with a reachability veto', () => {
     const ctx = ctxAtFixedNow();
     const result = toPlanDevice(

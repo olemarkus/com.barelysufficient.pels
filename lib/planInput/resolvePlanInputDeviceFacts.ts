@@ -205,7 +205,7 @@ export const resolvePlanInputDeviceFacts = (
     : false;
 
   const physicallyCommandable = canCommandPhysicalDevice(device);
-  const commandability = resolvePlanCommandability(device, options, physicallyCommandable);
+  const commandability = resolvePlanCommandability(source, device, options, physicallyCommandable);
   const commandabilityReason = commandability.reason !== 'none'
     ? commandability.reason
     : resolvePlanCommandabilityReason(device);
