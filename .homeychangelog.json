@@ -1021,5 +1021,8 @@
   },
   "3.57.11": {
     "en": "After a device turns back on, PELS now resumes the next one as soon as the first starts drawing, instead of waiting for it to reach its usual power. A heater running on its own low stage no longer holds every other device off for five minutes. The overview says when devices are being brought back one at a time.\n\nPELS now re-learns your home's hourly usage each day, so car smart tasks with the daily budget off no longer charge at the lowest step all night. A smart task no longer counts energy from an earlier run after PELS restarts, and an open PELS web app switches to the matching version after PELS updates."
+  },
+  "3.57.12": {
+    "en": "While a car draws clearly less than the current its charger offers, such as with a cold battery, PELS no longer raises the charger's current, so other devices are not limited for power the car does not take. A charger that would not start is tried again every 15 minutes while the car is connected, and at once when the car is plugged in again. A charger's learned maximum is kept when it reports a lower maximum current.\n\nA smart task revision that adds hours now says more hours booked. PELS also saves heating history with less work and no longer rebuilds past energy use from managed devices."
   }
 }
