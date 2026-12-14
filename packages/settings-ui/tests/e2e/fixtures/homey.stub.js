@@ -1054,7 +1054,8 @@
   // Mirrors `lib/price/priceSetupRead.ts` and `PriceSchemeResolver`: a saved
   // source, or a saved Norway setting, is chosen; otherwise the source is
   // assumed from the hub's country (`ui_hub_market_country`), or stays on the
-  // Norway default without one.
+  // Norway default without one. In Sweden a new install starts on the Swedish
+  // source; `ui_stub_existing_install` stands for one that already ran on Homey Energy.
   const buildPriceSetup = () => {
     const savedScheme = settings.price_scheme;
     const country = typeof settings.ui_hub_market_country === 'string' ? settings.ui_hub_market_country : null;
@@ -1066,7 +1067,10 @@
     } else if (norwayKeys.some((key) => Object.prototype.hasOwnProperty.call(settings, key))) {
       source = { scheme: 'norway', basis: { kind: 'chosen' } };
     } else if (country) {
-      source = { scheme: country === 'NO' ? 'norway' : 'homey', basis: { kind: 'hub_location', country } };
+      const sweden = country === 'SE' && settings.ui_stub_existing_install !== true;
+      source = {
+        scheme: country === 'NO' ? 'norway' : sweden ? 'sweden' : 'homey', basis: { kind: 'hub_location', country },
+      };
     }
     const isUsable = (key) => typeof settings[key] === 'string' && settings[key] !== '';
     const choice = (key, fallback) => ({ value: isUsable(key) ? settings[key] : fallback, chosen: isUsable(key) });
@@ -1078,11 +1082,10 @@
         ...(source.scheme === 'sweden' && {
           sweden: {
             priceArea: settings.sweden_price_area ?? null,
-            tariff: settings.sweden_tariff ?? null,
+            tariff: settings.sweden_tariff || null,
             providerSurcharge: settings.sweden_provider_surcharge ?? 0,
             status: settings.ui_sweden_price_status ?? {
-              kind: !settings.sweden_price_area ? 'area_missing'
-                : settings.sweden_tariff?.tariffName ? 'ready' : 'tariff_missing',
+              kind: settings.sweden_price_area ? 'ready' : 'area_missing',
             },
           },
         }),

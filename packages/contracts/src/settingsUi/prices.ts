@@ -181,13 +181,14 @@ export type SwedenPriceArea = 'SE1' | 'SE2' | 'SE3' | 'SE4';
 export type SwedenTariffSelection = { companyOrgNo: string; tariffName?: string };
 
 export type SwedenPriceStatus = {
-  kind: 'area_missing' | 'tariff_missing' | 'tariff_loading' | 'tariff_removed'
+  kind: 'area_missing' | 'tariff_loading' | 'tariff_removed'
     | 'tariff_uncovered' | 'spot_unavailable' | 'settings_unavailable' | 'ready';
   coverageEndsAtMs?: number;
 };
 
 export type SwedenPriceSetup = {
   priceArea: SwedenPriceArea | null;
+  /** `null`: spot prices without a grid tariff. A company without a tariff name prices the same way. */
   tariff: SwedenTariffSelection | null;
   providerSurcharge: number | null;
   status: SwedenPriceStatus;

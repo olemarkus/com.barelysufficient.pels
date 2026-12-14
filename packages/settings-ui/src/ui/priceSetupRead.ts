@@ -66,7 +66,7 @@ const readNorway = (value: unknown): NorwayPriceSetup | null => {
 };
 
 const SWEDEN_STATUS_KINDS = new Set<unknown>([
-  'area_missing', 'tariff_missing', 'tariff_loading', 'tariff_removed',
+  'area_missing', 'tariff_loading', 'tariff_removed',
   'tariff_uncovered', 'spot_unavailable', 'settings_unavailable', 'ready',
 ]);
 

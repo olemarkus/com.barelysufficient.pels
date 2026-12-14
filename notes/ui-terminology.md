@@ -2169,8 +2169,10 @@ never saw). On Electricity prices:
   device: `Not chosen yet. Power by the Hour has no price device, so PELS uses
   Homey Energy.` Homey Energy assumed while Power by the Hour has a price device
   adds a `Use Power by the Hour` button next to `Keep Homey Energy`.
-- Source assumed in Sweden: offer `Use Swedish spot price and your grid tariff`
-  and `Use Homey Energy` while the source is unchosen. Use `Continue` on the
+- Source assumed in Sweden: a new install starts on the Swedish source, with
+  `Not chosen yet. Your Homey is in Sweden, so PELS uses the Swedish source.` and
+  `Keep Sweden`. An install that ran on another assumed source is offered
+  `Use Swedish spot prices` and `Use Homey Energy` while the source is unchosen. Use `Continue` on the
   Prices step and reserve `Continue with ordinary target` for an unreachable catalogue.
 - Homey Energy without prices, whoever chose it: `Homey Energy has no prices
   for your Homey.` (no "yet": in a country Homey Energy does not cover, none
@@ -3460,10 +3462,15 @@ insufficient for approving a control change.
 
 ### Swedish electricity prices and peak hours
 
-Under Electricity prices, use **Sweden (spot + grid tariff)**, **Grid company**,
-**Tariff**, **Price area** and **Supplier markup** (SEK/kWh including VAT).
-Include place hints in the area picker and offer `Use {area} from Homey Energy`
-when available. List tariffs identified in the catalogue as household tariffs
+Under Electricity prices, use **Sweden (spot price)**, **Price area**,
+**Include grid tariff**, **Grid company**, **Tariff** and **Supplier markup**
+(SEK/kWh including VAT). Include place hints in the area picker. Setup fills in
+the area Homey Energy reports and says `From Homey Energy. Change it if your price
+area differs.`; offer `Use {area} from Homey Energy` when the area is otherwise
+unset. With the switch off the hint reads `Spot price with VAT and your supplier
+markup. Turn on to add grid charges and energy tax.`; with a company but no tariff,
+`Until you choose a tariff, prices leave out grid charges and energy tax.` A
+spot-only setup is summarised as `Sweden · {area} · spot price without grid tariff`. List tariffs identified in the catalogue as household tariffs
 first. Explain that a company can appear once it publishes its tariff and offer
 **Use Homey Energy** for prices, with a manually set **Peak demand target**.
 Use **Retry grid companies** or **Retry tariffs** when the corresponding list

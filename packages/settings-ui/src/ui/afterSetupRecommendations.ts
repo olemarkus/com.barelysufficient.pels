@@ -119,7 +119,7 @@ const resolveExportPriceQuestion = (facts: AfterSetupFacts): SetupRecommendation
 
 const PRICE_SOURCE_NAMES: Record<PriceSchemeSetting, string> = {
   norway: 'the Norway source',
-  sweden: 'Swedish spot price + grid tariff',
+  sweden: 'Swedish spot prices',
   homey: 'Homey Energy',
   powerhour: 'Power by the Hour',
   flow: 'your Flow',

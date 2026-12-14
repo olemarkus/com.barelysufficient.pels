@@ -1482,7 +1482,7 @@ describe('ElectricityPricesView, Swedish setup', () => {
     }));
     expect(mount.textContent).not.toContain('outside Norway');
     expect(mount.querySelector('md-filled-button')?.textContent?.trim())
-      .toBe('Use Swedish spot price and your grid tariff');
+      .toBe('Use Swedish spot prices');
     mount.querySelector<HTMLElement>('md-filled-button')?.click();
     expect(mount.querySelector('md-outlined-button')?.textContent?.trim()).toBe('Use Homey Energy');
     mount.querySelector<HTMLElement>('md-outlined-button')?.click();
@@ -1491,13 +1491,13 @@ describe('ElectricityPricesView, Swedish setup', () => {
     renderElectricityPricesView(mount, buildProps({ priceScheme: 'homey' }, {
       handlers, market, showSetupGoals: true, sourceAssumption: { kind: 'none' },
     }));
-    expect(mount.textContent).not.toContain('Use Swedish spot price and your grid tariff');
+    expect(mount.textContent).not.toContain('Use Swedish spot prices');
     renderElectricityPricesView(mount, buildProps({ priceScheme: 'homey' }, {
       handlers, showSetupGoals: true, market: { state: 'resolved', country: 'NL' },
       sourceAssumption: { kind: 'assumed', reason: 'outside_norway' },
     }));
     expect(mount.textContent).toContain('Keep Homey Energy');
-    expect(mount.textContent).not.toContain('Use Swedish spot price and your grid tariff');
+    expect(mount.textContent).not.toContain('Use Swedish spot prices');
   });
 
   it('provides area hints and a way to choose Homey Energy when the company is unlisted', () => {
@@ -1511,7 +1511,7 @@ describe('ElectricityPricesView, Swedish setup', () => {
         directory: { state: 'ready', value: { kind: 'directory', companies: [] } },
         areaOffer: { kind: 'from_homey_energy', area: 'SE3' },
         company: null, busy: false, onArea, onCompany: vi.fn(), onTariff: vi.fn(), onSurcharge: vi.fn(),
-        onRetryDirectory: vi.fn(), onRetryCompany: vi.fn(),
+        onRetryDirectory: vi.fn(), onRetryCompany: vi.fn(), includesTariff: true, onIncludeTariff: vi.fn(), areaFromHomeyEnergy: false,
       },
     }));
     expect(mount.textContent).toContain('Grid company not listed?');
@@ -1522,5 +1522,37 @@ describe('ElectricityPricesView, Swedish setup', () => {
     expect(onArea).toHaveBeenCalledWith('SE3');
     buttons.find((button) => button.textContent?.trim() === 'Use Homey Energy')?.click();
     expect(onSchemeChange).toHaveBeenCalledWith('homey');
+  });
+
+  it('starts a new Swedish install on spot prices with the grid tariff switched off', () => {
+    const mount = document.createElement('div');
+    const onIncludeTariff = vi.fn();
+    const sweden = {
+      setup: { priceArea: 'SE3', tariff: null, providerSurcharge: 0, status: { kind: 'ready' } },
+      directory: { state: 'idle', value: null }, areaOffer: { kind: 'none' },
+      company: null, busy: false, onArea: vi.fn(), onCompany: vi.fn(), onTariff: vi.fn(), onSurcharge: vi.fn(),
+      onRetryDirectory: vi.fn(), onRetryCompany: vi.fn(), includesTariff: false, onIncludeTariff,
+      areaFromHomeyEnergy: true,
+    } as const;
+    renderElectricityPricesView(mount, buildProps({ priceScheme: 'sweden' }, {
+      handlers: buildHandlers(), market, showSetupGoals: true,
+      sourceAssumption: { kind: 'assumed', reason: 'in_sweden' }, sweden,
+    }));
+    expect(mount.textContent).toContain('Your Homey is in Sweden, so PELS uses the Swedish source.');
+    expect(mount.textContent).not.toContain('Use Swedish spot prices');
+    expect(mount.querySelector('#sweden-grid-company')).toBeNull();
+    expect(mount.textContent).toContain('From Homey Energy. Change it if your price area differs.');
+    expect(mount.textContent).not.toContain('Choose what PELS does');
+    const toggle = mount.querySelector<HTMLElement & { selected: boolean }>('#sweden-include-grid-tariff');
+    expect(toggle?.hasAttribute('selected')).toBe(false);
+    toggle!.selected = true;
+    toggle!.dispatchEvent(new Event('change'));
+    expect(onIncludeTariff).toHaveBeenCalledWith(true);
+
+    renderElectricityPricesView(mount, buildProps({ priceScheme: 'sweden' }, {
+      handlers: buildHandlers(), market, showSetupGoals: true,
+      sourceAssumption: { kind: 'assumed', reason: 'in_sweden' }, sweden: { ...sweden, includesTariff: true },
+    }));
+    expect(mount.querySelector('#sweden-grid-company')).not.toBeNull();
   });
 });

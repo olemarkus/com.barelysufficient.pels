@@ -117,7 +117,8 @@ store retains an accepted target on a malformed read and resolves hourly control
 when the chosen Swedish tariff permits the policy, without changing the ordinary
 target or the saved period and month-peak switch. `sweden_tariff` is the company
 organisation number and tariff name written by the price settings UI (a company-only
-choice is incomplete). Its reader lives in `packages/shared-domain/src/settings/swedenPrice.ts`.
+choice is incomplete and prices like no tariff), or `false` when the owner turned the grid
+tariff off. Absent and `false` both price from spot, VAT and supplier markup alone. Its reader lives in `packages/shared-domain/src/settings/swedenPrice.ts`.
 When the price source leaves Sweden, the tariff owner removes the selection and
 its persisted catalogue.
 `capacity_tariff_catalogue_cache` belongs only to `lib/tariff/gridTariffOwner.ts`.

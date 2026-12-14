@@ -55,10 +55,23 @@ const sameResolution = (a: ResolvedPriceScheme, b: ResolvedPriceScheme): boolean
  * Norway's own source in Norway, where it adds the grid tariff, taxes and the
  * support scheme itself, and Homey Energy everywhere else. Homey picks a
  * bidding zone from the hub's location by itself, so Homey Energy is the source
- * that already knows where the hub is.
+ * that already knows where the hub is. Sweden's own source is assumed only by a
+ * new install (see `startsOnSwedishSource`).
  */
-export const assumePriceSchemeForCountry = (country: string): PriceScheme => (
+const assumePriceSchemeForCountry = (country: string): PriceScheme => (
   country === 'NO' ? 'norway' : 'homey'
+);
+
+/**
+ * A new install in Sweden starts on the Swedish source, which prices from the
+ * spot price as soon as it has a price area; the grid tariff is optional. An
+ * install that already ran on another assumed source keeps it: moving it would
+ * change every price, cheap hour and Smart task cost with nothing saying why.
+ * The settings UI offers that home the Swedish source instead. A first boot is
+ * the only one whose source in force has no basis yet (`default`).
+ */
+const startsOnSwedishSource = (inForce: ResolvedPriceScheme): boolean => (
+  inForce.scheme === 'sweden' || inForce.basis.kind === 'default'
 );
 
 /**
@@ -227,7 +240,9 @@ export class PriceSchemeResolver {
   private assumeScheme(country: string): PriceScheme {
     const scheme = assumePriceSchemeForCountry(country);
     if (scheme !== 'homey') return scheme;
-    return assumeSchemeOutsideNorway(this.lastAccepted.scheme, this.powerhour, this.devicesFollowPrices);
+    const outsideNorway = assumeSchemeOutsideNorway(this.lastAccepted.scheme, this.powerhour, this.devicesFollowPrices);
+    if (country !== 'SE' || outsideNorway === 'powerhour') return outsideNorway;
+    return startsOnSwedishSource(this.lastAccepted) ? 'sweden' : outsideNorway;
   }
 
   private waitsForRefresh(reading: SourceReading): boolean {

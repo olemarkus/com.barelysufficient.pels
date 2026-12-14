@@ -2,10 +2,14 @@ import type { PriceSchemeSetting } from '../../../../contracts/src/settingsUi/pr
 import { SWEDEN_PRICE_AREAS } from '../../../../shared-domain/src/settings/swedenPrice.ts';
 import type { SwedenPriceSectionProps } from '../swedenPriceSettings.ts';
 import { swedenPriceStatusText, type PriceSourceAssumption } from '../priceSetupStatus.ts';
-import { MdDecimalField, MdFilledButton, MdFilledSelect, MdOutlinedButton, MdSelectOption, MdTextButton } from './materialWebJSX.tsx';
+import {
+  MdDecimalField, MdFilledButton, MdFilledSelect, MdOutlinedButton, MdSelectOption, MdSwitch, MdTextButton,
+  readSwitchSelected,
+} from './materialWebJSX.tsx';
 
-export const offersSwedishSource = (assumption: PriceSourceAssumption): boolean => (
-  assumption.kind === 'assumed' && assumption.reason === 'in_sweden'
+/** A Swedish home PELS put on another source: one that ran before the Swedish source was its default. */
+export const offersSwedishSource = (assumption: PriceSourceAssumption, scheme: PriceSchemeSetting): boolean => (
+  assumption.kind === 'assumed' && assumption.reason === 'in_sweden' && scheme !== 'sweden'
 );
 
 type SourceOfferProps = {
@@ -16,10 +20,12 @@ type SourceOfferProps = {
 
 export const SwedishPriceSourceOffer = ({ powerhourAssumed, onSchemeChange, onKeepSource }: SourceOfferProps) => (
   <>
-    <p class="pels-card-supporting">Choose your grid tariff to include its charges and find its peak hours.</p>
+    <p class="pels-card-supporting">
+      Swedish spot prices need only your price area. Include your grid tariff to add its charges and find its peak hours.
+    </p>
     <div class="form__actions">
       <MdFilledButton type="button" onClick={() => onSchemeChange('sweden')}>
-        Use Swedish spot price and your grid tariff
+        Use Swedish spot prices
       </MdFilledButton>
       <MdOutlinedButton type="button" onClick={() => onSchemeChange('homey')}>Use Homey Energy</MdOutlinedButton>
       {powerhourAssumed && <MdOutlinedButton type="button" onClick={onKeepSource}>Keep Power by the Hour</MdOutlinedButton>}
@@ -49,7 +55,7 @@ const catalogueHint = (state: string | undefined, labels: number, subject: 'grid
   return labels ? '' : `No supported ${subject} are listed.`;
 };
 
-const AreaField = ({ setup, areaOffer, busy, onArea }: SwedenPriceSectionProps) => (
+const AreaField = ({ setup, areaOffer, areaFromHomeyEnergy, busy, onArea }: SwedenPriceSectionProps) => (
   <div class="field">
     <span class="field__label pels-text-settings-label">Price area</span>
     <MdFilledSelect id="sweden-price-area" aria-label="Price area" disabled={busy}
@@ -57,6 +63,7 @@ const AreaField = ({ setup, areaOffer, busy, onArea }: SwedenPriceSectionProps) 
       <Option value={UNCHOSEN} label="Choose a price area" disabled />
       {SWEDEN_PRICE_AREAS.map((area) => <Option key={area} value={area} label={AREA_NAMES[area]} />)}
     </MdFilledSelect>
+    {areaFromHomeyEnergy && <small class="field__hint">From Homey Energy. Change it if your price area differs.</small>}
     {!setup?.priceArea && areaOffer?.kind === 'from_homey_energy' && (
       <div class="form__actions">
         <MdOutlinedButton type="button" disabled={busy} onClick={() => onArea(areaOffer.area)}>
@@ -121,6 +128,23 @@ const TariffCatalogueFeedback = ({ hint, unavailable, busy, onRetry }: Catalogue
 
 const companyTariffs = (company: SwedenPriceSectionProps['company']) => company?.value?.tariffs ?? [];
 
+const IncludeTariffSwitch = ({ includesTariff, busy, onIncludeTariff }: SwedenPriceSectionProps) => (
+  <label class="md-switch-row">
+    <MdSwitch id="sweden-include-grid-tariff" aria-label="Include grid tariff"
+      {...(includesTariff ? { selected: true } : {})}
+      {...(busy ? { disabled: true } : {})}
+      onChange={(event: Event) => onIncludeTariff(readSwitchSelected(event))} />
+    <span class="md-switch-row__content">
+      <span class="md-switch-row__label pels-text-settings-label">Include grid tariff</span>
+      <small class="field__hint">
+        {includesTariff
+          ? 'Adds your grid company’s per-kWh charges and energy tax, and finds its peak hours.'
+          : 'Spot price with VAT and your supplier markup. Turn on to add grid charges and energy tax.'}
+      </small>
+    </span>
+  </label>
+);
+
 const TariffField = ({ setup, company, busy, onTariff, onRetryCompany }: SwedenPriceSectionProps) => {
   if (!setup?.tariff) return null;
   const selected = setup.tariff.tariffName;
@@ -137,6 +161,7 @@ const TariffField = ({ setup, company, busy, onTariff, onRetryCompany }: SwedenP
     </MdFilledSelect>
     <TariffCatalogueFeedback hint={hint} unavailable={company?.state === 'unavailable'}
       busy={busy} onRetry={onRetryCompany} />
+    {!selected && <small class="field__hint">Until you choose a tariff, prices leave out grid charges and energy tax.</small>}
     {peakHours && <small class="field__hint">Set a lower target during peak hours in Limits &amp; safety.</small>}
   </div>;
 };
@@ -147,8 +172,11 @@ export const SwedenPriceSection = (props: SectionProps) => {
   const status = swedenPriceStatusText(setup);
   return <>
     <AreaField {...props} />
-    <CompanyField {...props} />
-    <TariffField {...props} />
+    <IncludeTariffSwitch {...props} />
+    {props.includesTariff && <>
+      <CompanyField {...props} />
+      <TariffField {...props} />
+    </>}
     <label class="field">
       <span class="field__label pels-text-settings-label" id="sweden-supplier-markup-label">Supplier markup</span>
       <MdDecimalField value={setup.providerSurcharge === null ? '' : String(setup.providerSurcharge)} disabled={busy} suffix-text="SEK/kWh"

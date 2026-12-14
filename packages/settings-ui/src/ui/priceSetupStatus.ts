@@ -172,7 +172,6 @@ const resolveNorwaySourceStatus = (norway: NorwayPriceSetup, chosen: boolean): P
 
 const SWEDEN_PRICE_STATUS_TEXT: Record<SwedenPriceSetup['status']['kind'], string> = {
   area_missing: 'Choose your Swedish price area.',
-  tariff_missing: 'Choose your grid company and tariff to include grid charges in your prices.',
   tariff_loading: 'Your grid tariff is unavailable. Retry tariffs in Electricity prices.',
   tariff_removed: 'Your saved grid tariff is no longer listed. Choose another tariff.',
   tariff_uncovered: 'Your grid tariff has no usable prices for this period. Review your tariff.',
@@ -184,7 +183,7 @@ const SWEDEN_PRICE_STATUS_TEXT: Record<SwedenPriceSetup['status']['kind'], strin
 export const swedenPriceStatusText = ({ status }: SwedenPriceSetup): string => SWEDEN_PRICE_STATUS_TEXT[status.kind];
 
 export const swedenPriceSelectionSummary = ({ priceArea, tariff }: SwedenPriceSetup): string => (
-  ['Sweden', priceArea, tariff?.tariffName].filter(Boolean).join(' · ')
+  ['Sweden', priceArea, tariff?.tariffName ?? 'spot price without grid tariff'].filter(Boolean).join(' · ')
 );
 
 const resolveSwedenPriceStatus = (sweden: SwedenPriceSetup | undefined): PriceSetupStatus => {
