@@ -44,7 +44,7 @@ const bookedPlans = (): DeferredObjectiveActivePlansV2 => {
   const revision: DeferredObjectiveActivePlanRevisionV1 = {
     revision: 2, revisedAtMs: HOUR_MS, computedFromPricesUpTo: null, reason: 'flow_card',
     hours: [{ startsAtMs: HOUR_MS, endsAtMs: HOUR_MS * 1.25, coversFromMs: HOUR_MS + 300_000,
-      plannedKWh: 0.5, plannedAdmissionPowerKw: 3, plannedUnitMilestone: 65 }],
+      plannedKWh: 0.5, plannedAdmissionPowerKw: 3 }],
     energyNeededKWh: 0.5, planStatus: 'on_track',
   };
   plans.plansByDeviceId.heater = {

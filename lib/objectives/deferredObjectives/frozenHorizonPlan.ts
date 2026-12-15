@@ -44,7 +44,7 @@ export type FrozenReadInputs = {
   // `commitment.hours`. A `:58` revision that refines kWh on the same hour set
   // (`rate_refined`, `measured_deviation`) updates `latest` but not `commitment`
   // (the merge only re-commits on a schedule change), so reading `commitment`
-  // would serve stale energy / `cheaperHourAhead`. `latest.hours` is the
+  // would serve stale energy. `latest.hours` is the
   // Math.max-merged floored plan — the freshest thing the device should follow.
   hours: readonly DeferredObjectivePlanInterval[];
   // When within those hours the booked energy is due: the settled revision's exact
@@ -136,21 +136,10 @@ const buildFrozenPlannedBuckets = (
 
 // Build a `DeferredObjectiveHorizonPlan` from the PERSISTED commitment + live
 // inputs, WITHOUT running the bucket allocator. Used on the per-cycle (mid-hour)
-// path: between hour settles the booked set, per-hour kWh, unit milestones and
-// `cheaperHourAhead` are immutable, so the only live inputs are the measured value
-// (already folded into `aheadOfHourMilestone` by the producer) and energy need.
-// Live progress can update a running fallback's feasibility without changing
-// the settled claim or bookings. The allocator runs on a fresh planning turn.
-//
-// The release decision is `resolveCurrentHourClaim`'s, over the frozen facts:
-//   - `cheaperHourAhead` is this hour's value as the `:58` settle stamped it
-//     (`stampCheaperHourAhead`; `feedback_layering_resolution_in_producer`), so no
-//     live price series is rescanned;
-//   - `coldStartFeasible` is always `false`. Cold-start release is NOT a mid-hour
-//     decision: "should the expensive current hour be booked, or deferred into the
-//     cheaper window?" is the allocator's `:58` call, recorded in the committed
-//     current-hour kWh (0 ⇒ deferred). The frozen read just delivers up to whatever
-//     the commitment booked (current hour 0 ⇒ idle).
+// path: between hour settles the booked set and per-hour kWh are immutable. Live
+// progress can update a running fallback's feasibility without changing the
+// settled claim or bookings. The allocator runs on a fresh planning turn, and
+// `withCurrentPeriodNeed` then decides whether the task needs the period it claims.
 function frozenDepartureFields(
   objective: ScheduledDeferredObjective['objective'], frozenRead: FrozenReadInputs,
 ): Pick<DeferredObjectiveHorizonPlan, 'departureHold' | 'departureTail'> {
@@ -168,7 +157,6 @@ export const buildFrozenHorizonPlan = (
   energy: Pick<
     Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>, 'energyNeededKWh' | 'energyExpectedKWh'
   >,
-  aheadOfHourMilestone: boolean,
   steps: DeferredObjectiveStep[],
 ): DeferredObjectiveHorizonPlan => {
   const { deviceId, objective, chargingContinuity } = task;
@@ -214,11 +202,6 @@ export const buildFrozenHorizonPlan = (
     : null;
 
   const departure = frozenDepartureFields(objective, frozenRead);
-  const currentHourFacts = {
-    aheadOfHourMilestone,
-    cheaperHourAhead: departure.departureHold !== 'waiting' && currentHour?.cheaperHourAhead === true,
-    coldStartFeasible: false,
-  };
 
   const status = toPlannableStatus(frozenRead.planStatus);
   const plannedUsefulEnergyKWh = futureHours.reduce((sum, hour) => sum + Math.max(0, hour.plannedKWh), 0);
@@ -251,13 +234,11 @@ export const buildFrozenHorizonPlan = (
     // exact reason is recomputed and persisted at `:58` (mid-hour this is not an
     // admission input — admission gates on `status`, not the detail/reserve flag).
     usesDeadlineReserve: status === 'at_risk',
-    currentHourFacts,
     // Resolved through the SAME function as the fresh path, on the settle's
     // persisted verdict — so the mid-hour answer cannot drift from the one the
     // allocator reached; the current booking changes at its explicit boundary.
     currentHourClaim: resolveCurrentHourClaim(
       resolveCurrentHourBooking(currentBucket),
-      currentHourFacts,
       frozenRead.floorShortfallCause,
     ),
     // Declares "no new allocation here" to the recorder — see the field doc on

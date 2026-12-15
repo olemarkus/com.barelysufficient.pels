@@ -423,6 +423,12 @@ export type PlanInputDeviceBase = {
   /** The identified car has no usable charging level within its authored current range. */
   carCurrentRangeUnavailable?: true;
   /**
+   * The most a charger has been seen to draw, kW. Present only while its ladder
+   * ends in a step above that, offered so PELS can try it. A smart task counts
+   * on no more than this when it postpones work.
+   */
+  highestReachedPowerKw?: number;
+  /**
    * PELS manages this device, it is stepped through its watt target, and Homey
    * does not hold that target (`target_power_mode` reads anything but `homey`):
    * the plan claims it in the cycles PELS may command the device, a smart

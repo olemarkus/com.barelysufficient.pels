@@ -5,14 +5,12 @@ import type {
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
-import type { DeferredObjectiveEnergySpan, DeferredObjectiveHorizonPlan } from './types';
-import { hasCheaperEnergyHourAhead } from './priceBand';
+import type { DeferredObjectiveHorizonPlan } from './types';
 import { hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { roundKWh } from './activePlanMath';
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
-// Minimum energy for a meaningful price-deferral target and the ordinary
-// persisted kWh precision. Positive bookings below this still carry control
+// The ordinary persisted kWh precision. Positive bookings below this still carry control
 // and physical reservations until their bucket ends.
 const PLANNED_EPSILON_KWH = 0.001;
 
@@ -190,139 +188,6 @@ export const buildReservationSegmentsFromHorizonPlan = (
   });
 };
 
-// Resolve the anchor (measured value at this revision) and the kWh-per-unit rate
-// for the unit-milestone trajectory, kind-split. Null when either is unavailable
-// (cold-start before a rate is learned, stale read) — the hour then omits
-// `plannedUnitMilestone` and the gate falls back to its energy comparison.
-//
-// The rate is the BUFFERED per-unit rate (`energyNeededKWh / remainingUnits`,
-// producer-resolved as `kWhPerUnitBuffered`) — the same buffered currency the
-// hour's `plannedKWh` is booked in. Converting buffered planned energy at the
-// mean rate (`kWhPerUnitBanded`, which is `energyExpectedKWh /
-// remainingUnits`) would overshoot the cumulative milestone by the buffer ratio,
-// leaving the final milestone past target in its progress direction and making `isAheadOfHourMilestone`
-// under-fire (the device under-defers). Falls back to the mean rate when the
-// buffered rate is absent (legacy diagnostics / bootstrap, where the two coincide
-// so the result is unchanged).
-const resolveUnitTrajectoryAnchor = (
-  diag: DeferredObjectiveDiagnostic,
-): { anchorUnit: number; ratePerUnit: number } | null => {
-  const anchorUnit = diag.currentValue;
-  const meanRatePerUnit = diag.kWhPerUnitBanded;
-  const bufferedRatePerUnit = diag.kWhPerUnitBuffered;
-  const ratePerUnit = typeof bufferedRatePerUnit === 'number' && Number.isFinite(bufferedRatePerUnit)
-    && bufferedRatePerUnit > 0
-    ? bufferedRatePerUnit
-    : meanRatePerUnit;
-  if (typeof anchorUnit !== 'number' || !Number.isFinite(anchorUnit)) return null;
-  if (typeof ratePerUnit !== 'number' || !Number.isFinite(ratePerUnit) || ratePerUnit <= 0) return null;
-  return { anchorUnit, ratePerUnit };
-};
-
-// Stamp each hour with the cumulative target progress (in the objective's unit)
-// the plan expects by the END of that hour — `plannedUnitMilestone` in the
-// contract — so the mid-execution gate compares the live measured value against an
-// absolute target without dividing committed energy by a drifting live rate.
-//
-// Each hour's milestone is FROZEN when the hour is first committed and is NEVER
-// re-anchored afterward. Re-anchoring a committed hour at the live measured value
-// would double-count the progress already delivered within that hour (the live
-// reading already includes it). So this:
-//   - keeps any hour that already carries a milestone (committed at an earlier
-//     revision — `mergeHoursPreservingCommitment` carries it via `{ ...c }`),
-//   - stamps only genuinely-NEW hours (expansion adds, or the very first commit),
-//     accumulating each on top of the last frozen milestone so the staircase
-//     reflects the MERGED (floored) committed energy of the earlier hours — and
-//     seeds the first hour of a brand-new plan at the live measured anchor.
-// Elapsed hours are left untouched (their milestone is history) but still advance
-// the running base so a later hour after a gap accumulates correctly.
-// The energy an hour must deliver for its milestone. A plan that finishes only by
-// stepping up relies on its climbed-band allocation, not on the floor bookings:
-// a device that has merely delivered its floor booking is still behind it. The
-// climbed spans are summed pro rata over the hour's own coverage.
-const resolveMilestoneEnergyKWh = (
-  hour: DeferredObjectivePlanInterval,
-  climbedBandEnergy: readonly DeferredObjectiveEnergySpan[] | undefined,
-): number => {
-  if (!climbedBandEnergy) return hour.plannedKWh;
-  const fromMs = hour.coversFromMs ?? hour.startsAtMs;
-  let energyKWh = 0;
-  for (const span of climbedBandEnergy) {
-    const overlapMs = Math.min(span.endMs, hour.endsAtMs) - Math.max(span.startMs, fromMs);
-    const spanMs = span.endMs - span.startMs;
-    if (overlapMs > 0 && spanMs > 0) energyKWh += span.usefulEnergyKWh * (overlapMs / spanMs);
-  }
-  return energyKWh;
-};
-
-export const stampUnitMilestones = (
-  hours: DeferredObjectivePlanInterval[],
-  diag: DeferredObjectiveDiagnostic,
-  nowMs: number,
-  previous: readonly DeferredObjectivePlanInterval[],
-): DeferredObjectivePlanInterval[] => {
-  const anchor = resolveUnitTrajectoryAnchor(diag);
-  if (!anchor || diag.progressDirection === 'unknown') return hours;
-  const climbedBandEnergy = diag.evaluation.planning.kind === 'allocated'
-    ? diag.evaluation.planning.plan.climbedBandEnergy : undefined;
-  let lastMilestone: number | null = null;
-  return [...hours]
-    .sort((left, right) => left.startsAtMs - right.startsAtMs)
-    .map((hour) => {
-      const existing = hour.plannedUnitMilestone;
-      const hasExisting = typeof existing === 'number' && Number.isFinite(existing);
-      // Keep a frozen milestone (elapsed or already-committed hour); advance base.
-      if (hasExisting) {
-        lastMilestone = existing;
-        return hour;
-      }
-      // Elapsed hour with no milestone (legacy) — leave it, don't fabricate history.
-      if (hour.endsAtMs <= nowMs) return hour;
-      // A grid split creates an intermediate edge with no saved unit target.
-      // Keep its energy milestone instead of anchoring it at a later live read.
-      if (previous.some((old) => old.plannedKWh > 0 && old.startsAtMs <= hour.startsAtMs
-        && old.endsAtMs > hour.endsAtMs)) return hour;
-      // New current/future hour: build on the last frozen milestone, or seed the
-      // very first hour of a brand-new plan at the live measured anchor.
-      const base = lastMilestone ?? anchor.anchorUnit;
-      const signedUnits = diag.progressDirection === 'increasing' ? 1 : -1;
-      lastMilestone = base + signedUnits * resolveMilestoneEnergyKWh(hour, climbedBandEnergy) / anchor.ratePerUnit;
-      return { ...hour, plannedUnitMilestone: lastMilestone };
-    });
-};
-
-// Stamp each committed hour with `cheaperHourAhead` — whether a meaningfully-
-// cheaper, booked, non-reserve hour exists strictly LATER in the live plan than
-// this hour. Resolved here in the producer (at the `:58` settle, alongside the
-// unit milestone) to a flat boolean, so the per-power-cycle release path can read
-// it off the current hour instead of re-scanning a live price series every cycle
-// (`feedback_layering_resolution_in_producer`; the two-clock model in
-// notes/deferred-load-objectives/execution-adaptation.md).
-//
-// FROZEN per hour like `plannedUnitMilestone`: an hour that already carries the
-// flag (committed at an earlier revision, carried through the merge via `{ ...c }`)
-// keeps it; only genuinely-new hours are computed from the current plan's bucket
-// prices. The comparison is `hasCheaperEnergyHourAhead` — the same definition the
-// fresh planner states for the current hour — over the relative band the
-// build-time allocator also uses, so "worth shifting load" stays consistent. An hour the live plan carries
-// no comparable price for is left unstamped (consumer reads absence as `false`).
-export const stampCheaperHourAhead = (
-  hours: DeferredObjectivePlanInterval[],
-  diag: DeferredObjectiveDiagnostic,
-): DeferredObjectivePlanInterval[] => {
-  const horizonPlan = diag.evaluation.planning.kind === 'allocated' ? diag.evaluation.planning.plan : null;
-  if (!horizonPlan) return hours;
-  const buckets = horizonPlan.plannedBuckets;
-  return hours.map((hour) => {
-    if (typeof hour.cheaperHourAhead === 'boolean') return hour; // frozen at booking
-    const reference = buckets.find((bucket) => bucket.startMs < hour.endsAtMs
-      && bucket.endMs > (hour.coversFromMs ?? hour.startsAtMs) && bucket.price !== null);
-    if (!reference) return hour; // no comparable price ⇒ leave absent
-    const cheaperAhead = hasCheaperEnergyHourAhead(buckets, reference, PLANNED_EPSILON_KWH);
-    return { ...hour, cheaperHourAhead: cheaperAhead };
-  });
-};
-
 export const resolveProjectedFinishAtMs = (
   diag: DeferredObjectiveDiagnostic,
 ): number | null => {
@@ -489,13 +354,9 @@ export const resolveCoordinatedScheduleUpdate = (
   const trimmedLive = liveHours.filter((hour) => hour.plannedKWh > 0 || !released.some((suffix) => (
     bookingStart(suffix) <= bookingStart(hour) && suffix.endsAtMs >= hour.endsAtMs
   )));
-  const mergedHours = replaceCommitment
+  const effectiveHours = replaceCommitment
     ? replacedHours
     : mergeHoursPreservingCommitment(retained, trimmedLive, nowMs);
-  const effectiveHours = stampCheaperHourAhead(
-    stampUnitMilestones(mergedHours, diag, nowMs, replaceCommitment ? [] : committedHours),
-    diag,
-  );
   const scheduleChanged = !sameHourSchedule(latest.hours, effectiveHours);
   const priorityAllocationChanged = !samePriorityAllocation(latest.hours, effectiveHours);
   const coordinatedAllocationChanged = !sameAdmissionAllocation(latest.hours, effectiveHours)
@@ -556,10 +417,9 @@ const sliceBooking = (
   endsAtMs: number,
   admissionPower: number,
 ): DeferredObjectivePlanInterval => {
-  const { coversFromMs: _coverage, plannedUnitMilestone, ...metadata } = interval;
+  const { coversFromMs: _coverage, ...metadata } = interval;
   return {
     ...metadata, startsAtMs, endsAtMs,
-    ...(plannedUnitMilestone !== undefined && endsAtMs === interval.endsAtMs ? { plannedUnitMilestone } : {}),
     plannedKWh: intervalEnergy(interval, startsAtMs, endsAtMs),
     ...(admissionPower > 0 ? { plannedAdmissionPowerKw: admissionPower } : {}),
   };

@@ -72,7 +72,6 @@ const makeHorizon = (
   usesDeadlineReserve: false,
   budgetContributedToShortfall: false,
   currentHourClaim: 'claimed' as const,
-  currentHourFacts: { aheadOfHourMilestone: false, cheaperHourAhead: false, coldStartFeasible: false },
   ...overrides,
 });
 

@@ -38,18 +38,14 @@ import { withTaskDiagnosticFixture } from '../helpers/taskDiagnosticFixture';
 // per-hour budget shares, same device — so any difference in the device's treatment
 // is attributable to whether the task can finish without the hour.
 //
-// `aheadOfHourMilestone` comes from the REAL producer, never pinned
-// (`lib/objectives/deferredObjectives/AGENTS.md`). These scenarios re-plan afresh
-// each hour, so there is no prior commitment for it to read and it resolves false
-// on its own — which is what leaves the sufficiency gate as the only thing that can
-// release the device, and makes each release below attributable to it.
+// The evaluator's later "does the task need this period?" check is not part of these
+// scenarios, so each release below comes from the booking alone.
 import { describe, expect, it } from 'vitest';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives';
 import {
   applyDeferredAdmissionToInput,
   applyDeferredObjectiveAdmission,
 } from '../../lib/objectives/deferredObjectives/admission';
-import { isAheadOfHourMilestone } from '../../lib/objectives/deferredObjectives/trajectoryMilestone';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
 import type {
   DeferredObjective,
@@ -182,9 +178,6 @@ const runTask = (
   let remainingKWh = energyNeededKWh;
   for (let hourIndex = 0; hourIndex < DEADLINE_HOUR; hourIndex += 1) {
     const nowMs = BASE_MS + hourIndex * HOUR_MS;
-    // Producer trajectory gate, computed exactly as `diagnosticsBridge` does in
-    // production — never hand-set.
-    const aheadOfHourMilestone = isAheadOfHourMilestone(remainingKWh, 'increasing', [], nowMs);
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
       nowMs,
@@ -194,7 +187,6 @@ const runTask = (
       // Bootstrap/settle path: the allocator picks the hours afresh from price,
       // which is the decision the "only the cheapest hours" claim is about.
       commitment: { kind: 'uncommitted' },
-      aheadOfHourMilestone,
     });
     const diagnostic = diagnosticFor(plan, remainingKWh);
     const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), [device]);

@@ -9,6 +9,8 @@ import { hasPlannedEnergy } from '../../../packages/shared-domain/src/deferredPl
 
 const HOUR_MS = 60 * 60 * 1000;
 
+type BookedInterval = Pick<DeferredObjectiveCommittedInterval, 'startsAtMs' | 'endsAtMs' | 'coversFromMs'>;
+
 export type NormalizedBucket = Omit<DeferredObjectiveAllocatedBucket,
 | 'plannedUsefulEnergyKWh'
 | 'plannedAdmissionPowerKw'
@@ -157,10 +159,11 @@ export const allocateCommittedEnergyToBuckets = (
   let plannedUsefulEnergyKWh = 0;
   let usesDeadlineReserve = false;
   const splitBuckets = splitAtCommitmentBoundaries(buckets, committedIntervals);
-  const bucketsByTime = latest
-    ? orderLatestCommitmentBuckets(splitBuckets, committedIntervals) : sortBucketsByTime(splitBuckets);
+  const fillOrder = latest
+    ? orderLatestCommitmentBuckets(splitBuckets, committedIntervals)
+    : orderCommitmentBucketsByPrice(splitBuckets, committedIntervals);
 
-  for (const bucket of bucketsByTime) {
+  for (const bucket of fillOrder) {
     if (remainingKWh <= epsilonKWh) break;
     if (!isCommittedBucket(bucket, committedIntervals)) continue;
     const usefulEnergyCapacityKWh = resolveBucketStepCapacityKWh(bucket, stepForBucket(bucket));
@@ -207,6 +210,62 @@ export const allocateCommittedEnergyToBuckets = (
   };
 };
 
+/** The priced buckets that lie inside `intervals`, split where an interval ends mid-bucket. */
+export const selectBucketsInIntervals = (
+  buckets: readonly NormalizedBucket[], intervals: readonly BookedInterval[],
+): NormalizedBucket[] => splitAtCommitmentBoundaries(buckets, intervals)
+  .filter((bucket) => isCommittedBucket(bucket, intervals));
+
+const isInJoinedRun = (
+  bucket: NormalizedBucket, intervals: readonly DeferredObjectiveCommittedInterval[],
+): boolean => intervals.some((interval) => interval.keepCharging === true
+  && (interval.coversFromMs ?? interval.startsAtMs) <= bucket.startMs && interval.endsAtMs >= bucket.endMs);
+
+const averagePrice = (buckets: readonly NormalizedBucket[]): number | null => {
+  let cost = 0;
+  let hours = 0;
+  for (const bucket of buckets) {
+    if (bucket.price === null) return null;
+    cost += bucket.price * bucket.durationHours;
+    hours += bucket.durationHours;
+  }
+  return hours > 0 ? cost / hours : null;
+};
+
+// Committed buckets fill cheapest first, so a need that has shrunk, or a device
+// that has become faster, leaves the dearest bookings empty. A joined charging
+// run fills as one unit from its start, so it shrinks from its end, never inside.
+const orderCommitmentBucketsByPrice = (
+  buckets: readonly NormalizedBucket[],
+  intervals: readonly DeferredObjectiveCommittedInterval[],
+): NormalizedBucket[] => {
+  const units: NormalizedBucket[][] = [];
+  let run: NormalizedBucket[] = [];
+  /* eslint-disable functional/immutable-data -- Local ordering accumulators. */
+  const byTime = [...buckets].sort(compareBucketsByTime);
+  for (const bucket of byTime) {
+    const joined = isInJoinedRun(bucket, intervals);
+    const previous = run.at(-1);
+    if (joined && previous && previous.endMs === bucket.startMs && previous.reserve === bucket.reserve) {
+      run.push(bucket);
+      continue;
+    }
+    const unit = [bucket];
+    units.push(unit);
+    run = joined ? unit : [];
+  }
+  const anchor = resolvePriceAnchor(buckets);
+  const ordered = units
+    .flatMap((unit) => {
+      const [first] = unit;
+      return first ? [{ unit, reserve: first.reserve, price: averagePrice(unit), startMs: first.startMs }] : [];
+    })
+    .sort((left, right) => compareReserve(left, right)
+      || comparePrice(left, right, anchor) || left.startMs - right.startMs);
+  /* eslint-enable functional/immutable-data */
+  return ordered.flatMap(({ unit }) => unit);
+};
+
 // A latest plan keeps its ordering between runs, but shrinks a joined
 // run from the end like any other continuous booking.
 const orderLatestCommitmentBuckets = (
@@ -218,8 +277,7 @@ const orderLatestCommitmentBuckets = (
   let joined: NormalizedBucket[] = [];
   /* eslint-disable functional/immutable-data -- Local ordering accumulators. */
   for (const bucket of latestFirst) {
-    const marked = intervals.some((interval) => interval.keepCharging === true
-      && (interval.coversFromMs ?? interval.startsAtMs) <= bucket.startMs && interval.endsAtMs >= bucket.endMs);
+    const marked = isInJoinedRun(bucket, intervals);
     const previous = joined.at(-1);
     if (!marked || (previous && (previous.startMs !== bucket.endMs || previous.reserve !== bucket.reserve))) {
       for (const entry of joined.reverse()) ordered.push(entry);
@@ -319,7 +377,7 @@ const expandCommittedAllocation = (
 
 const isCommittedBucket = (
   bucket: NormalizedBucket,
-  intervals: readonly DeferredObjectiveCommittedInterval[],
+  intervals: readonly BookedInterval[],
 ): boolean => intervals.some((interval) => (
   (interval.coversFromMs ?? interval.startsAtMs) <= bucket.startMs && interval.endsAtMs >= bucket.endMs
 ));
@@ -328,7 +386,7 @@ const isCommittedBucket = (
 // only actual committed coverage receives phase-one priority, never its neighbour.
 const splitAtCommitmentBoundaries = (
   buckets: readonly NormalizedBucket[],
-  intervals: readonly DeferredObjectiveCommittedInterval[],
+  intervals: readonly BookedInterval[],
 ): NormalizedBucket[] => buckets.flatMap((bucket) => {
   const edges = [...new Set([bucket.startMs, bucket.endMs, ...intervals.flatMap((interval) => [
     interval.coversFromMs ?? interval.startsAtMs, interval.endsAtMs,
@@ -437,7 +495,7 @@ const resolveOverlappingReservedEnergyKWh = (
 };
 
 // Preserve finite prices, including negatives: a negative price (paid to
-// consume) is meaningful and the relative price-deferral test relies on it.
+// consume) is meaningful and the relative price comparison relies on it.
 // Non-finite / missing → null, treated as "no price" (non-comparable) there.
 const normalizePrice = (price: number | null | undefined): number | null => (
   typeof price === 'number' && Number.isFinite(price) ? price : null
@@ -487,12 +545,6 @@ export const sortBucketsForAllocation = (
   const anchor = resolvePriceAnchor(buckets);
   return [...buckets].sort((left, right) => compareBucketsForAllocation(left, right, anchor));
 };
-
-const sortBucketsByTime = (
-  buckets: NormalizedBucket[],
-): NormalizedBucket[] => (
-  [...buckets].sort(compareBucketsByTime)
-);
 
 const compareBucketsForAllocation = (
   left: NormalizedBucket,

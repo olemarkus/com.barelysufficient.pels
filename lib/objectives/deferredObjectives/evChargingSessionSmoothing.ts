@@ -4,7 +4,6 @@ import { resolveCurrentBucketPlan } from './horizonPlanner';
 import { needsEveryHour, resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
 import { resolveFloorShortfallCause } from './floorShortfallCause';
 import { buildDeferredObjectivePolicyBucketPrices } from './policyHorizon';
-import { hasCheaperEnergyHourAhead } from './priceBand';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelection';
 import type { ChargingContinuityAllowance } from './priorityAllocation';
 import type { DeferredObjectiveHorizonPlan, DeferredObjectivePlannedBucket, DeferredObjectiveStep } from './types';
@@ -223,13 +222,11 @@ const refreshPlan = (
   steps: DeferredObjectiveStep[],
 ): DeferredObjectiveHorizonPlan => {
   const currentBucket = resolveCurrentBucketPlan(plannedBuckets, normalizeObjectiveSteps(steps), ENERGY_EPSILON_KWH);
-  const current = plannedBuckets.find((bucket) => bucket.current);
-  const currentHourFacts = { ...plan.currentHourFacts,
-    cheaperHourAhead: current !== undefined && hasCheaperEnergyHourAhead(plannedBuckets, current, ENERGY_EPSILON_KWH) };
-  return { ...plan, plannedBuckets, currentBucket, currentHourFacts,
+  return { ...plan, plannedBuckets, currentBucket,
     expectedStepId: currentBucket?.expectedStepId ?? null,
-    currentHourClaim: resolveCurrentHourClaim(resolveCurrentHourBooking(currentBucket), currentHourFacts,
-      resolveFloorShortfallCause(plan.statusDetail)) };
+    currentHourClaim: resolveCurrentHourClaim(
+      resolveCurrentHourBooking(currentBucket), resolveFloorShortfallCause(plan.statusDetail),
+    ) };
 };
 
 const replayCommittedRuns = (

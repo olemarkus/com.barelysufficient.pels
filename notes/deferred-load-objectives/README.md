@@ -51,7 +51,7 @@ A period transition takes effect on the next normal meter-driven plan rebuild; t
 commits schedules and never sends device commands.
 
 The legacy-named `hours` arrays now contain `DeferredObjectivePlanInterval` bookings with explicit
-`startsAtMs` and `endsAtMs`. Coverage, energy floors, admission power and milestone endpoints travel
+`startsAtMs` and `endsAtMs`. Coverage, energy floors and admission power travel
 together through commitment, revision and replay. Schedule equality compares covered time rather
 than clock-hour starts. Elapsed history stays intact; a source-grid change prorates an existing
 energy floor across overlapping intervals without losing its total or coverage. Zero-energy
@@ -66,7 +66,7 @@ up to local month-end. A price interval crossing that boundary is split and its
 budget allowance is prorated by duration.
 
 Active-plan schema v2 and history schema v7 store interval ends. Known legacy hourly bookings become
-60-minute intervals, retaining `coversFromMs`, energy and milestones. Archived money is retained,
+60-minute intervals, retaining `coversFromMs` and energy. Archived money is retained,
 not reconstructed from today's finer prices. In-progress metered rows have their own version and
 migrate legacy hourly contributions once. Metered delivery crosses native import-price boundaries;
 a missing price keeps the energy and marks the cost incomplete. Restarted runs retain saved totals
@@ -103,12 +103,12 @@ booking's energy-weighted average import price, floored at zero. Manual
 amounts use the home's money unit. The cost comparison for the joined plan is
 preserved through committed replans for the plan detail.
 
-The chosen run carries `keepCharging` intent, separately from the truthful
-`cheaperHourAhead` fact. Bookings persist the intent and frozen serving resolves
+The chosen run carries `keepCharging` intent. Bookings persist the intent and frozen serving resolves
 it against the current preference. Capacity protection, completion, and
 rescue retain precedence. When a committed run needs less energy, it shrinks
-from its end. While a cheaper booked period lies ahead, the run's current period drops to the
-lowest rung once the car is past its milestone (see the stepped-charger floor under price deferral). Committed replans replay the marker without seeking new joins.
+from its end. Once cheaper booked periods cover the rest, a stepped charger drops to its lowest
+step; one that can only start and stop ends the run early when the periods after it cover the rest
+(see `execution-adaptation.md` work item 2). Committed replans replay the marker without seeking new joins.
 A task that needs every available period still claims those periods.
 
 ## Current Baseline
@@ -331,8 +331,6 @@ type DeferredObjectivePlanInterval = {
   plannedKWh: number;
   plannedAdmissionPowerKw?: number;
   coversFromMs?: number;
-  plannedUnitMilestone?: number;
-  cheaperHourAhead?: boolean;
 };
 ```
 
@@ -365,8 +363,8 @@ reservations through the eligibility grace.
 
 Runtime consumers must not read `commitment` and `latest` independently. Use the coherent
 active committed-plan accessor: `commitment.hours` is the allocator envelope, while the
-settled `latest.hours` revision is the control source for frozen reads and trajectory
-milestones. Same-schedule revisions may refine kWh or unit milestones in `latest` without
+settled `latest.hours` revision is the control source for frozen reads.
+Same-schedule revisions may refine kWh in `latest` without
 rewriting the commitment envelope; falling back from `latest` to `commitment` would make
 mid-hour and `:58` release decisions stale.
 
@@ -435,8 +433,8 @@ another task's reservation and falsely name the daily budget. The probe reports
 `sole`, `contributing`, or `none`; the preview carries that resolved verdict to its
 reason line rather than guessing from a cannot-finish status.
 
-Horizon inputs require the producer's commitment flag, fully-reserved flag, deadline
-margin, and milestone gate. The producer resolves these facts once. The horizon uses
+Horizon inputs require the producer's commitment flag, fully-reserved flag and deadline
+margin. The producer resolves these facts once. The horizon uses
 its fixed 0.001 kWh satisfaction epsilon, with no caller override.
 
 `allocateCommittedEnergyToBuckets` fills each committed hour up to that stacked ceiling,
@@ -540,33 +538,15 @@ once the executor climbs, and `estimate` means the gap is entirely the `k·SE` v
 Both are ordinary states for a stepped thermal task, so gating on the raw floor shortfall would
 switch price optimisation off for most of them.
 
-Releasing a booked hour is the other half of the same resolver, over the plan's `currentHourFacts`:
-price deferral (ahead of the milestone AND a cheaper booked hour later) and cold-start release
-(`coldStartFeasible`: the whole remaining need fits the cheaper hours at the real element). Cold-start
-release is unconditional: it exists for the case where the floor plan reports `cannot_meet` but the
-real element finishes in the cheaper hours. Price deferral is not: a task under `time_capacity` (it
-cannot finish at all) or `higher_priority_load` (higher-priority tasks and devices leave it short)
-never price-defers a booked hour, because the cheaper hours are already booked to their cap and coasting only widens the miss.
-A `budget`-bound task still does.
-
-An EV charger whose objective rungs are its executable ladder is not released by price deferral.
-`withCheaperAheadStepCeiling` (`cheaperAheadStepCeiling.ts`) runs after the claim on both the fresh
-and the frozen plan. While a cheaper booked period lies ahead and the car is past the current
-period's milestone, a booked period with energy is claimed with the lowest rung as its
-`maximumStepId` instead of being released. Before the milestone the charger climbs to the free
-room as usual, so a period averages its booked energy: a 10 A booking may run half at 14 A and
-half at 6 A. Without the lowest-rung hold a `booked_continuous` period, which price deferral never
-releases, keeps climbing and the energy lands in the dearer booked periods. The charger keeps
-charging, which keeps an "Avoid charging breaks" run unbroken. The cheapest booked periods have no
-cheaper period ahead and stay uncapped. The hold applies only while the
-remaining bookings at their booked steps cover the remaining need (the current period counts only
-its remaining share), so a charger that is behind keeps climbing. A departure-tail ceiling or hold
-takes precedence.
+Giving up a booked hour is a separate, later step: `withCurrentPeriodNeed` (`currentPeriodNeed.ts`)
+asks once per quarter hour whether the remaining need fits the later, cheaper booked periods at the
+power the device has reached. It applies to every device and task kind; a stepped charger then drops
+to its lowest step instead of stopping. The rule and its reasons are in
+[`execution-adaptation.md`](./execution-adaptation.md) work item 2.
 
 Two consequences worth knowing before reading either as a bug. A budget-bound or infeasible task
-never releases an hour for being empty, because it books every hour. A budget-bound task can still
-release a booked hour via price deferral; a `time_capacity` or `higher_priority_load` task can only release through
-cold-start release. And the frozen mid-hour read replays
+never releases an hour for being empty, because it books every hour. Any task can
+still give up an hour whose energy fits the cheaper booked ones. And the frozen mid-hour read replays
 the `:58` settle's `floorShortfallCause` rather than recomputing sufficiency from the live need —
 recomputing would put a control decision back on the per-cycle clock the two-clock design removes,
 and a device idling in a released hour drifts, so the answer would cross back and forth mid-hour.
@@ -765,7 +745,7 @@ Original design semantics (still authoritative for future slices):
 - A hour booked at 0 kWh is outside the plotted plan, but the task books it on price or because it
   cannot finish without it: the forecast left no room, so nothing is promised. The device runs when
   capacity turns out to be free, regardless of the Power-limit control setting.
-- A released hour is one the task can finish without, or has released for price deferral. During an
+- A released hour is one the task can finish without, or whose energy fits cheaper booked hours. During an
   active task, the device is held off in that hour even when Power-limit control is on. With
   authority borrowed by the task, it returns to its configured release posture.
 - When no active task controls the device, Power-limit control on allows normal capacity-based

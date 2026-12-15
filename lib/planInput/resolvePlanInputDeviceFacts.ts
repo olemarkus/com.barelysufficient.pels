@@ -127,11 +127,20 @@ const resolveTargetPowerClaim = (
     ? { targetPowerClaimNeeded: true as const } : {}
 );
 
+/** What a charger has been seen to draw, while its command ladder offers a step above that. */
+const resolveHighestReachedPower = (
+  confirmed: SteppedLoadProfile, offered: SteppedLoadProfile | undefined,
+): Pick<ResolvedPlanInputFacts, 'highestReachedPowerKw'> => {
+  const reachedW = Math.max(0, ...confirmed.steps.map((step) => step.planningPowerW));
+  return offered?.steps.some((step) => step.planningPowerW > reachedW)
+    ? { highestReachedPowerKw: reachedW / 1000 } : {};
+};
+
 /** Resolve the command ladder and an incompatible car range together at the input boundary. */
 const resolveSteppedPlanInputFields = (
   source: PlanInputProjectionSource,
   device: ToPlanDeviceInput,
-): SteppedClusterFields & Pick<ResolvedPlanInputFacts, 'carCurrentRangeUnavailable'> => {
+): SteppedClusterFields & Pick<ResolvedPlanInputFacts, 'carCurrentRangeUnavailable' | 'highestReachedPowerKw'> => {
   const isSteppedDevice = isSteppedLoadSnapshot(device);
   const limitedSteppedLoadProfile = isSteppedDevice
     ? resolveEvTargetPowerPlannerProfile({
@@ -154,6 +163,7 @@ const resolveSteppedPlanInputFields = (
       : resolveSelfLimitedProfile(device, resolveFinishedSessionProfile(device, limitedSteppedLoadProfile)));
   return {
     ...resolveSteppedClusterFields(plannerSteppedLoadProfile, device),
+    ...(isSteppedDevice ? resolveHighestReachedPower(device.steppedLoadProfile, plannerSteppedLoadProfile) : {}),
     ...(carCurrentRangeUnavailable ? { carCurrentRangeUnavailable: true as const } : {}),
   };
 };

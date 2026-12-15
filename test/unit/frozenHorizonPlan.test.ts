@@ -15,7 +15,6 @@ const STEPS: DeferredObjectiveStep[] = [
 
 const build = (overrides: {
   committedHours: DeferredObjectivePlanInterval[];
-  aheadOfHourMilestone?: boolean;
   objectiveKind?: 'temperature' | 'ev_soc';
   planStatus?: 'on_track' | 'at_risk' | 'cannot_meet';
   // The settle's verdict the frozen read replays. `'none'` (no floor shortfall) is
@@ -42,7 +41,6 @@ const build = (overrides: {
       .map((hour) => ({ startMs: hour.startsAtMs, endMs: hour.startsAtMs + HOUR_MS, plannedKWh: hour.plannedKWh })),
   },
   { energyNeededKWh: 3, energyExpectedKWh: 3 },
-  overrides.aheadOfHourMilestone ?? false,
   STEPS,
 );
 
@@ -104,43 +102,7 @@ describe('buildFrozenHorizonPlan', () => {
   it('releases (currentBucket null) when the current hour is not in the commitment', () => {
     const plan = build({ committedHours: [{ startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }] });
     expect(plan.currentBucket).toBeNull();
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(false);
-    expect(plan.currentHourFacts.coldStartFeasible).toBe(false);
     expect(plan.currentHourClaim).toBe('released');
-  });
-
-  it('price-defers a booked hour only when ahead AND the settle stamped cheaperHourAhead', () => {
-    const hoursAheadCheaper: DeferredObjectivePlanInterval[] = [
-      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1, cheaperHourAhead: true },
-      { startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 2 },
-    ];
-    const deferred = build({ committedHours: hoursAheadCheaper, aheadOfHourMilestone: true });
-    expect(deferred.currentHourFacts.cheaperHourAhead).toBe(true);
-    expect(deferred.currentHourClaim).toBe('released');
-    // Not ahead ⇒ no price deferral (cold-start is handled on the fresh path, not here).
-    expect(build({ committedHours: hoursAheadCheaper, aheadOfHourMilestone: false }).currentHourClaim).toBe('claimed');
-    // cheaperHourAhead false ⇒ no deferral even when ahead.
-    const noCheaper: DeferredObjectivePlanInterval[] = [
-      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1, cheaperHourAhead: false },
-    ];
-    const kept = build({ committedHours: noCheaper, aheadOfHourMilestone: true });
-    expect(kept.currentHourFacts.cheaperHourAhead).toBe(false);
-    expect(kept.currentHourClaim).toBe('claimed');
-  });
-
-  it('keeps the hour claimed when ahead with a cheaper hour but the settled status is cannot_meet', () => {
-    const plan = build({
-      objectiveKind: 'ev_soc',
-      planStatus: 'cannot_meet',
-      floorShortfallCause: 'time_capacity',
-      aheadOfHourMilestone: true,
-      committedHours: [
-        { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1, cheaperHourAhead: true },
-        { startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 2 },
-      ],
-    });
-    expect(plan.currentHourFacts).toMatchObject({ aheadOfHourMilestone: true, cheaperHourAhead: true });
-    expect(plan.currentHourClaim).toBe('claimed');
   });
 
   it('claims a saved hour booked at 0 kWh, with nothing promised', () => {
@@ -154,48 +116,5 @@ describe('buildFrozenHorizonPlan', () => {
     });
     expect(plan.currentBucket).toMatchObject({ plannedUsefulEnergyKWh: 0, booked: true, expectedStepId: null });
     expect(plan.currentHourClaim).toBe('claimed');
-  });
-
-  it('does not price-defer a saved 0 kWh hour for a budget-bound task that is ahead', () => {
-    // Its milestone is the previous hour's, so the device is "ahead" as soon as it met
-    // that; a cheaper hour with energy follows. Deferring would switch the charger off.
-    const plan = build({
-      objectiveKind: 'ev_soc',
-      planStatus: 'at_risk',
-      floorShortfallCause: 'budget',
-      aheadOfHourMilestone: true,
-      committedHours: [
-        { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 0, cheaperHourAhead: true },
-        { startsAtMs: NOW_MS + 3 * HOUR_MS, endsAtMs: (NOW_MS + 3 * HOUR_MS) + 3_600_000, plannedKWh: 2 },
-      ],
-    });
-    expect(plan.currentHourFacts).toMatchObject({ aheadOfHourMilestone: true, cheaperHourAhead: true });
-    expect(plan.currentHourClaim).toBe('claimed');
-  });
-
-  it('never states coldStartFeasible — cold-start candidates run the fresh allocator instead', () => {
-    const hours: DeferredObjectivePlanInterval[] = [
-      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1, cheaperHourAhead: true },
-      { startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 2 },
-    ];
-    // The frozen read cannot prove "full need fits the cheaper future at the climbed
-    // step", so it never claims cold-start release; the diagnostics build routes such
-    // a behind-temperature candidate to the fresh allocator (asserted in
-    // deferredObjectiveDiagnostics.test.ts). The frozen plan reports false regardless.
-    expect(build({ committedHours: hours, aheadOfHourMilestone: false }).currentHourFacts.coldStartFeasible).toBe(false);
-    expect(build({ committedHours: hours, aheadOfHourMilestone: true }).currentHourFacts.coldStartFeasible).toBe(false);
-  });
-
-  it('keeps a positive sub-Wh EV booking price-released when ahead with a cheaper hour booked', () => {
-    const plan = build({
-      objectiveKind: 'ev_soc',
-      aheadOfHourMilestone: true,
-      committedHours: [
-        { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 0.0003, cheaperHourAhead: true },
-        { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 2 },
-      ],
-    });
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(true);
-    expect(plan.currentHourClaim).toBe('released');
   });
 });

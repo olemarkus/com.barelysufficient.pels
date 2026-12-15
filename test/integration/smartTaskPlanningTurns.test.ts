@@ -1,3 +1,4 @@
+import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildDeferredObjectiveTaskResults, LIVE_LANE, SERVING_LANE,
@@ -73,6 +74,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   let readPrices = (_startMs: number, _endMs: number): PriceHorizonEntry[] => prices();
   let readEnergyIdle: TaskEvaluationReaders['getEnergyIdleState'];
   const readers: TaskEvaluationReaders = {
+    currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
     getPrioritiesForDevices: createFixturePriorityQuery(devices.map(({ id }, index) => ({ id, priority: index + 1 }))),

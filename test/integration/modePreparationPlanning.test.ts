@@ -1,3 +1,4 @@
+import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -113,6 +114,7 @@ const snapshot = (
 });
 
 const readers = (night: number, gap: number): TaskEvaluationReaders => ({
+  currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
   evSmartTaskSettings: () => undefined,
   prefersContinuousCharging: () => false,
   buildPriceHorizon: () => [
@@ -495,7 +497,7 @@ describe('price-aware mode preparation', () => {
       buildPriceHorizon: (startMs, endMs, basis) => buildPriceHorizonFromPeriods(periods, startMs, endMs, basis),
       getOperatingMode: () => ({ mode: 'metered', generation: 1 }),
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date(nowMs)),
+      allocationRoster: new TaskAllocationRoster(() => new Date(nowMs)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       getTimeZone: () => 'UTC',
       getThermalDirection: () => 'heating',
       getPowerTracker: () => initial.powerTracker,

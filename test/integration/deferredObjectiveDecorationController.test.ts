@@ -1,3 +1,4 @@
+import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { ContinuousBatteryEvHold } from '../../lib/battery/continuousBatteryEvHold';
 import { scheduledBattery, scheduledBatteryRead, noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
@@ -53,7 +54,7 @@ describe('DeferredObjectiveDecorationController', () => {
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date()),
+      allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
       getThermalDirection: () => 'heating',
       getPrioritiesForDevices: createFixturePriorityQuery(),
@@ -94,7 +95,7 @@ describe('DeferredObjectiveDecorationController', () => {
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date()),
+      allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
       getThermalDirection: () => 'heating',
       getPrioritiesForDevices: createFixturePriorityQuery(),
@@ -130,7 +131,7 @@ describe('DeferredObjectiveDecorationController', () => {
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date()),
+      allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
       getThermalDirection: () => 'heating',
       getPrioritiesForDevices: createFixturePriorityQuery(),
@@ -171,7 +172,7 @@ describe('DeferredObjectiveDecorationController', () => {
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date()),
+      allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
       getThermalDirection: () => 'heating',
       getPrioritiesForDevices: createFixturePriorityQuery(),
@@ -212,7 +213,7 @@ describe('DeferredObjectiveDecorationController latest cycle', () => {
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
     getChargingPhaseEnvelopes: () => new Map(),
-    allocationRoster: new TaskAllocationRoster(() => new Date()),
+    allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     hasSolarProduction: () => false,
     getThermalDirection: () => 'heating',
     getPrioritiesForDevices: createFixturePriorityQuery(),
@@ -295,7 +296,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       evSmartTaskSettings: () => pauseOnBatteryDischarge ? { pauseOnBatteryDischarge: true } : undefined,
       prefersContinuousCharging: () => false,
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date()),
+      allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
       getThermalDirection: () => 'heating',
       getPrioritiesForDevices: createFixturePriorityQuery(),

@@ -74,7 +74,7 @@ export const servePartialPriceSchedule = (
   }
   // A shortage of published periods does not claim idle intervals.
   const currentHourClaim = hasPricedWorkNow
-    ? resolveCurrentHourClaim(booking, plan.currentHourFacts, floorShortfallCause)
+    ? resolveCurrentHourClaim(booking, floorShortfallCause)
     : 'released';
   return { ...plan, partialPriceSchedule, currentHourClaim };
 };

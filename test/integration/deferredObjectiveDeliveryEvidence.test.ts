@@ -1,3 +1,4 @@
+import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { resolveTaskDeliveryControl } from '../../lib/plan/taskDeliveryControl';
 import { resolveDeviceExecutionState } from '../../lib/executor/deviceExecutionState';
@@ -189,7 +190,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
         evSmartTaskSettings: () => undefined,
         prefersContinuousCharging: () => false,
         getChargingPhaseEnvelopes: () => new Map(),
-        allocationRoster: new TaskAllocationRoster(() => new Date(START_MS)),
+        allocationRoster: new TaskAllocationRoster(() => new Date(START_MS)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
         hasSolarProduction: () => false,
         getThermalDirection: () => 'heating',
         getTimeZone: () => 'UTC',

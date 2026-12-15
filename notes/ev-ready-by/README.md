@@ -457,7 +457,7 @@ dissolved to `appContext.ts`), `lib/device/transport/stateOfCharge.ts`.
   command lane. It asks for a target percent, includes the current hour
   whenever the charger is commandable and the hard cap permits it, works
   without a price source, applies the task-scoped budget/lower-priority
-  permissions, suppresses the price/cold-start release gates, and retains
+  permissions, suppresses the current-period check, and retains
   stale-power safety. Its finite expiry and outcomes come from the generic
   intent contract. The Smart tasks page and the New smart task widget should
   reach the same implementation.

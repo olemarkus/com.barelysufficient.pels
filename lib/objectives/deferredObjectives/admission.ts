@@ -132,11 +132,9 @@ function resolveReleasedDecision(
   evaluation: TaskEvaluation, horizonPlan: DeferredObjectiveHorizonPlan, device: PlanInputDevice | undefined,
 ): DeferredAdmissionDecision {
   // Released bucket: hold the device in its configured release posture. Besides
-  // genuine idle hours (nothing booked here and nothing left to deliver), the claim
-  // resolver (`resolveCurrentHourClaim`) also releases a booked hour for price
-  // deferral (the device is already at/above this hour's trajectory milestone and
-  // a later booked hour is cheaper) or cold-start release (a cold thermostat's whole
-  // need fits the cheaper hours). This is a live per-cycle control decision on the
+  // genuine idle hours (nothing booked here and nothing left to deliver), a booked
+  // hour is released when what is left fits the cheaper booked hours
+  // (`withCurrentPeriodNeed`). This is a live per-cycle control decision on the
   // admission path; the clock-driven recorder is insulated, so no revision is
   // written (the device's idling re-books the cheaper hours at the next :58 settle).
   //

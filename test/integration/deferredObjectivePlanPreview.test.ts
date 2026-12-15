@@ -1,3 +1,4 @@
+import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { ELIGIBILITY_ABANDON_GRACE_MS, TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { buildFixtureDiagnostics, type TaskEvaluationFixture } from '../helpers/taskEvaluationFixture';
@@ -368,6 +369,7 @@ const runPreview = (params: {
     prefersContinuousCharging: () => false,
     evSmartTaskSettings: params.ctx.evSmartTaskSettings ?? (() => undefined),
     getChargingPhaseEnvelopes: () => new Map(),
+    currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     allocationRoster: params.ctx.allocationRoster ?? new TaskAllocationRoster(() => new Date(NOW_MS)),
     hasSolarProduction: () => params.ctx.hasSolarProduction ?? false,
     getTimeZone: () => 'UTC',
@@ -1469,17 +1471,11 @@ describe('previewDeferredObjectivePlan fidelity vs activePlanRecorder', () => {
       recorder.observe(diagnostics, NOW_MS);
       const persisted = recorder.getActivePlansSnapshot().plansByDeviceId[deviceId];
       const recorderHours = persisted?.latest?.hours ?? [];
-      // The recorder stamps `plannedUnitMilestone` and `cheaperHourAhead`
-      // (control-gate fields); the preview/schedule fidelity is about which hours
-      // carry what energy, so compare the schedule shape without them.
-      const recorderSchedule = recorderHours.map(
-        ({ plannedUnitMilestone: _m, cheaperHourAhead: _c, ...hour }) => hour,
-      );
       const recorderEnergyKWh = persisted?.latest?.energyNeededKWh ?? null;
       const recorderFinishAtMs = resolveProjectedFinishAtMs(diag);
       // Sanity-check the recorder produced a non-trivial schedule from the
       // shared helper so the comparison below is meaningful.
-      expect(recorderSchedule).toEqual(buildHoursFromHorizonPlan(diag.evaluation));
+      expect(recorderHours).toEqual(buildHoursFromHorizonPlan(diag.evaluation));
       expect(recorderHours.length).toBeGreaterThan(0);
 
       // Preview path: same inputs, no persisted state.
@@ -1493,7 +1489,7 @@ describe('previewDeferredObjectivePlan fidelity vs activePlanRecorder', () => {
       });
 
       // Scheduled hours must match exactly (same shared `buildHoursFromHorizonPlan`).
-      expect(estimate.scheduledHours).toEqual(recorderSchedule);
+      expect(estimate.scheduledHours).toEqual(recorderHours);
       // Energy must match the persisted buffered figure exactly (same rounding).
       expect(estimate.energyEstimateKWh).toBe(recorderEnergyKWh);
       // Finish must match within a small tolerance.

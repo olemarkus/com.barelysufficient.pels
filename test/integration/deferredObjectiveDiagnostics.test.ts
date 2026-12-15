@@ -80,7 +80,6 @@ const expectClaimMatchesReportedCause = (diag: DeferredObjectiveDiagnostic | und
   expect(plan).toBeDefined();
   expect(plan?.currentHourClaim).toBe(resolveCurrentHourClaim(
     resolveCurrentHourBooking(plan?.currentBucket ?? null),
-    plan?.currentHourFacts ?? { aheadOfHourMilestone: false, cheaperHourAhead: false, coldStartFeasible: false },
     resolveFloorShortfallCause(diag?.reasonCode),
   ));
 };
@@ -2018,16 +2017,16 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(buckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
   });
 
-  it('frozen milestone deferral uses latest.hours, not stale commitment.hours', () => {
+  it('the frozen current-period check uses latest.hours, not stale commitment.hours', () => {
     const settings = objectiveRosterFor(buildSettings({ deadlineLocalTime: '20:00', targetPercent: 50 }));
     const deadlineAtMs = settings.objectivesByDeviceId['ev-1']!.deadlineAtMs;
     const commitmentHours = [
-      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1, plannedUnitMilestone: 46, cheaperHourAhead: true },
-      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1, plannedUnitMilestone: 48 },
+      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 },
+      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1 },
     ];
     const latestHours = [
-      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1, plannedUnitMilestone: 42, cheaperHourAhead: true },
-      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1, plannedUnitMilestone: 48 },
+      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 },
+      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1 },
     ];
     const activePlans: DeferredObjectiveActivePlansV2 = {
       version: 2,
@@ -2058,30 +2057,32 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       },
     };
 
+    const prices = Array.from({ length: 24 }, () => 30);
+    prices[new Date(NOW_MS + HOUR_MS).getUTCHours()] = 5;
+
     const [diagnostic] = buildDeferredObjectiveDiagnostics({
       devices: [buildDevice({ stateOfCharge: stateOfChargeFixture({ percent: 43, observedAtMs: NOW_MS }) })],
       settings,
-      dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
+      dailyBudgetSnapshot: buildSnapshot({ prices }),
       activePlans,
     });
 
     expect(diagnostic?.horizonPlan?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
-    expect(diagnostic?.horizonPlan?.currentHourFacts.aheadOfHourMilestone).toBe(true);
-    // A stepped charger ahead of the milestone keeps charging at its lowest rung instead of being released.
+    // The rest fits the cheaper next hour: a stepped charger drops to its lowest rung instead of being released.
     expect(diagnostic?.horizonPlan).toMatchObject({ currentHourClaim: 'claimed', maximumStepId: 'low' });
   });
 
-  it('settle milestone deferral uses latest.hours, not stale commitment.hours', () => {
+  it('the settle current-period check uses latest.hours, not stale commitment.hours', () => {
     const settleNowMs = NOW_MS + 58 * 60 * 1000;
     const settings = objectiveRosterFor(buildSettings({ deadlineLocalTime: '20:00', targetPercent: 50 }));
     const deadlineAtMs = settings.objectivesByDeviceId['ev-1']!.deadlineAtMs;
     const commitmentHours = [
-      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1, plannedUnitMilestone: 46, cheaperHourAhead: true },
-      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1, plannedUnitMilestone: 48 },
+      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 },
+      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1 },
     ];
     const latestHours = [
-      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1, plannedUnitMilestone: 42, cheaperHourAhead: true },
-      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1, plannedUnitMilestone: 48 },
+      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 },
+      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1 },
     ];
     const activePlans: DeferredObjectiveActivePlansV2 = {
       version: 2,
@@ -2144,10 +2145,9 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const buckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
     expect(buckets.length).toBeGreaterThan(0);
     expect(buckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
-    // Deferred from a booked hour on the price facts, not from the unbooked-hour path. A stepped
+    // Yielded from a booked hour, not from the unbooked-hour path. A stepped
     // charger keeps charging at its lowest rung instead of being released.
     expect(diagnostic?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh ?? 0).toBeGreaterThan(0);
-    expect(diagnostic?.horizonPlan?.currentHourFacts).toMatchObject({ aheadOfHourMilestone: true, cheaperHourAhead: true });
     expect(diagnostic?.horizonPlan).toMatchObject({ currentHourClaim: 'claimed', maximumStepId: 'low' });
   });
 

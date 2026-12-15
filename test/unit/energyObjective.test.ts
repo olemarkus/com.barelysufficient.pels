@@ -98,7 +98,6 @@ describe('energy task rate', () => {
       energyNeededKWh: 9.5,
       energyExpectedKWh: 9.5,
       kWhPerUnit: 1,
-      kWhPerUnitBuffered: 1,
       kWhPerUnitMean: null,
       rateConfidence: null,
       displayConfidence: 'high',

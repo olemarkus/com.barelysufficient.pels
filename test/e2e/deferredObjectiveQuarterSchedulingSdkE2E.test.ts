@@ -283,8 +283,6 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     scenario.cycle(0);
     scenario.setPercent(42);
     const ahead = scenario.cycle(15);
-    expect(ahead.diagnostic?.horizonPlan?.currentHourFacts.aheadOfHourMilestone).toBe(true);
-    expect(ahead.diagnostic?.horizonPlan?.currentHourFacts.cheaperHourAhead).toBe(true);
     expect(ahead.decision?.kind).toBe('planned');
     scenario.setSmoothing(false);
     expect(scenario.cycle(16).decision?.kind).toBe('idle');

@@ -155,8 +155,7 @@ export const buildTaskAllocationPolicyHorizon = (
 };
 
 // Assemble the diagnostic from the plan `buildFrozenHorizonPlan` replayed off the
-// persisted commitment + live measured value (folded into
-// `aheadOfHourMilestone`), skipping the allocator. Mirrors `buildFreshDiagnostic`,
+// persisted commitment, skipping the allocator. Mirrors `buildFreshDiagnostic`,
 // the shape `buildDiagnosticWithPolicyHorizon` returns on the fresh path.
 export const buildFrozenDiagnostic = (
   task: OrderedDeferredObjective,

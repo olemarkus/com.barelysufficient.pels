@@ -45,7 +45,7 @@ export type DeferredObjectiveHorizonStatusDetail =
  * - Exactly one of the two holds per cycle, and it is resolved once. Consumers
  *   (`admission.resolveDecision`, and through its decision
  *   `decorationController.resolveDeferredAvoidDeviceIds`) read it and must not re-derive it from
- *   `currentBucket`, `currentHourFacts` or the status. What a claimed hour promises is a
+ *   `currentBucket` or the status. What a claimed hour promises is a
  *   separate fact, `currentBucket.plannedUsefulEnergyKWh` (0 for a booking without
  *   energy), which admission reads to withhold escalation where nothing is promised.
  * - `claimed` ⇒ the task books the hour (possibly at 0 kWh) and the device should be
@@ -60,36 +60,6 @@ export type DeferredObjectiveHorizonStatusDetail =
  * by price, not by forecast room".
  */
 export type DeferredObjectiveCurrentHourClaim = 'claimed' | 'released';
-
-/**
- * Per-cycle facts about the CURRENT hour that the release rules in
- * `resolveCurrentHourClaim` read. Producers state facts here and never a release
- * verdict, so every rule (and every exception to it) lives in that one resolver.
- * Logged beside the resolved claim, so a reader sees what was true and what was
- * decided without the two being able to disagree.
- *
- * Classification only: the active-plan recorder never reads these. It records the
- * committed plan (a price-deferred current hour stays booked as a fallback), so a
- * release never writes a revision; the device's idling (no progress) is what
- * re-books the cheaper hours at the next `:58` settle. See
- * notes/deferred-load-objectives/execution-adaptation.md work item 2.
- */
-export type DeferredObjectiveCurrentHourFacts = {
-  // The device's measured value is at/above the committed plan's end-of-this-hour
-  // milestone in the objective's own unit. Producer-resolved
-  // (`isAheadOfHourMilestone`); the planner sees neither the measured value nor
-  // the committed rate.
-  aheadOfHourMilestone: boolean;
-  // A later, booked, non-reserve hour is cheaper than this one by more than the
-  // relative margin (`hasCheaperEnergyHourAhead`). The frozen read replays the
-  // value the `:58` settle stamped onto the committed hour.
-  cheaperHourAhead: boolean;
-  // A `temperature` task's full buffered need fits the meaningfully cheaper future
-  // hours at its climbed (real-element) step (`resolveColdStartFeasible`). Fresh
-  // allocation only: the frozen read cannot prove it and states `false`. See
-  // notes/deferred-load-objectives/execution-adaptation.md (cold-start feasibility).
-  coldStartFeasible: boolean;
-};
 
 export type DeferredObjective = {
   id: string;
@@ -260,13 +230,6 @@ export type DeferredObjectiveHorizonInput = {
   commitment:
     | { kind: 'uncommitted' }
     | { kind: 'committed'; hours: DeferredObjectiveCommittedInterval[] };
-  // Producer-resolved per-cycle trajectory gate (mid-execution price deferral).
-  // `true` when the buffered energy still needed is already covered by the
-  // committed plan's future hours — i.e. the device is at/above this hour's
-  // committed milestone (resolved by `isAheadOfHourMilestone`, which the planner
-  // cannot compute itself — it sees neither the measured-driven `energyNeededKWh`
-  // nor the commitment). Carried onto `currentHourFacts` for the price-deferral rule.
-  aheadOfHourMilestone: boolean;
 };
 
 export type DeferredObjectiveCommittedInterval = Pick<
@@ -283,7 +246,7 @@ export type DeferredObjectiveAllocatedBucket = {
   endMs: number;
   durationHours: number;
   // Raw per-bucket price carried through from the horizon bucket. Drives the
-  // cheapest-first fill order and the relative price-deferral comparison. `null`
+  // cheapest-first fill order and the relative price comparison. `null`
   // when the source had no price.
   price: number | null;
   reserve: boolean;
@@ -294,8 +257,6 @@ export type DeferredObjectiveAllocatedBucket = {
   /** The step the allocator selected for this interval, even when unbooked. */
   availableStepId?: string;
 };
-
-export type DeferredObjectiveEnergySpan = { startMs: number; endMs: number; usefulEnergyKWh: number };
 
 export type DeferredObjectivePlannedBucket = DeferredObjectiveAllocatedBucket & {
   // A chosen continuous charging run does not yield solely for cheaper prices.
@@ -332,12 +293,6 @@ export type DeferredObjectiveHorizonPlan = {
   expectedStepId: string | null;
   currentBucket: DeferredObjectiveCurrentBucketPlan | null;
   plannedBuckets: DeferredObjectivePlannedBucket[];
-  // Only on a plan that finishes by stepping up (`feasible_above_floor`): where the
-  // climbed-band allocation places the need. The floor bookings understate what
-  // each hour must deliver, so the hour milestones follow these spans instead
-  // (`stampUnitMilestones`), and a device that has only passed its floor booking is
-  // not yet ahead.
-  climbedBandEnergy?: DeferredObjectiveEnergySpan[];
   usesDeadlineReserve: boolean;
   // The soft daily budget had a hand in this shortfall: with the per-bucket cap
   // lifted, the climbed-band allocation places strictly more energy. Measured
@@ -367,9 +322,6 @@ export type DeferredObjectiveHorizonPlan = {
   pricesAvailableUpToMs?: number | null;
   partialPriceSchedule?: DeferredObjectivePartialPriceSchedule;
   runsOnAvailablePower?: true;
-  // What was true about the current hour this cycle; the release rules read it.
-  // See `DeferredObjectiveCurrentHourFacts`.
-  currentHourFacts: DeferredObjectiveCurrentHourFacts;
   // What claim this task has on the CURRENT hour, resolved once by the producer
   // (`resolveCurrentHourClaim`) and mapped 1:1 onto an admission decision. Required,
   // deliberately: a new plan producer must answer it rather than inherit a default,
@@ -387,6 +339,9 @@ export type DeferredObjectiveHorizonPlan = {
   frozenRead?: true;
   departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;
   chargingContinuity?: DeferredObjectiveChargingContinuity;
+  // Later, meaningfully cheaper booked periods cover the remaining need, so the
+  // task gave up the current one (`withCurrentPeriodNeed`).
+  coveredByCheaperPeriods?: true;
   departureHold?: 'interim' | 'waiting';
   maximumStepId?: string;
 };
