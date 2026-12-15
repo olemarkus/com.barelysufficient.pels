@@ -117,6 +117,10 @@ export const hasRecentMeterEvidence = (tracker: PowerTrackerState, nowMs: number
  * it measured how long PELS had been watching rather than how long the meter
  * had been silent.
  *
+ * A correction of the system clock is not silence. The tracker moves the stamp
+ * of a sample admitted in this run along with the clock
+ * (`lib/power/clockStep.ts`), so only time that really passed ages it.
+ *
  * At startup, Main waits for a live sample for normal planning. A stored
  * reading past the timeout still owes a fail-closed pass. The escalation clock
  * can take the pass once the device snapshot commits and the write seam opens.
