@@ -2,7 +2,7 @@ import { accrueCapacityQuarter, type CapacityQuarterTracking } from './capacityQ
 import { IMPORT_GAP_MIN_MS, resolveGapImport, resolveNextImportCounter } from './importCounter';
 import { calculateEnergyAcrossBoundaries } from './trackerEnergy';
 import { truncateToUtcHour } from '../utils/hourBuckets';
-import type { ImportCounterAnchor, RecordPowerSampleParams } from './trackerTypes';
+import type { ImportCounterAnchor, PowerSampleBooking } from './trackerTypes';
 
 const HOUR_MS = 3_600_000;
 
@@ -29,13 +29,12 @@ export type SampleImportAccrual = {
  * a gap that crosses one stays flagged with its estimate booked.
  */
 export function accrueSampleImport(
-  params: RecordPowerSampleParams,
-  nowMs: number,
+  params: PowerSampleBooking,
   budgetKWh: number | null,
   buckets: Map<string, number>,
   budgets: Map<string, number>,
 ): SampleImportAccrual {
-  const { state, timeZone } = params;
+  const { state, nowMs, timeZone } = params;
   const previousTs = state.lastTimestamp as number;
   const previousPower = state.lastPowerW as number;
   // Floor at 0: this is the BILLED total energy bucket and billed kWh can't decrease.

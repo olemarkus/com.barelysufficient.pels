@@ -1,6 +1,8 @@
 import {
   MAX_POWER_SAMPLE_GAP_MS,
   type HeldReading,
+  type PowerSampleBooking,
+  type PowerSampleReading,
   type PowerTrackerState,
   type RecordPowerSampleParams,
 } from './trackerTypes';
@@ -142,7 +144,8 @@ function buildNextPowerState(params: {
 
 async function persistPowerSample(params: {
   nextState: PowerTrackerState;
-  saveState: (state: PowerTrackerState) => void;
+  reading: PowerSampleReading;
+  saveState: RecordPowerSampleParams['saveState'];
   /**
    * The power lane's own "the latch moved, decide again" callback. It takes no
    * trigger: the pipeline that supplies it resolves one from the sample it just
@@ -153,13 +156,14 @@ async function persistPowerSample(params: {
 }): Promise<void> {
   const {
     nextState,
+    reading,
     saveState,
     rebuildPlanFromCache,
   } = params;
   // `nextState.lastPowerW` is the only latch of the sample. It used to be
   // copied into `CapacityGuard.mainPowerKw` here as well, which gave consumers
   // two objects describing one sample; they now read `resolveLastTotalPowerKw`.
-  saveState(nextState);
+  saveState(nextState, reading);
   const rebuildWaitStart = Date.now();
   try {
     await rebuildPlanFromCache();
@@ -412,9 +416,19 @@ export function aggregateAndPruneHistory(
 export async function recordPowerSample(params: RecordPowerSampleParams): Promise<void> {
   const bookkeepingStart = Date.now();
   const {
-    state, currentPowerW, nowMs = Date.now(),
-    hourBudgetKWh, rebuildPlanFromCache, saveState,
+    state, nowMs = Date.now(), rebuildPlanFromCache, saveState, ...reading
   } = params;
+  const nextState = bookPowerSample({ ...reading, state, nowMs });
+  addPerfDuration('power_sample_bookkeeping_ms', Date.now() - bookkeepingStart);
+  await persistPowerSample({ nextState, reading, saveState, rebuildPlanFromCache });
+}
+
+/**
+ * The state after one sample: the energy since the sample before it, booked to
+ * the hours it fell in, and this sample latched.
+ */
+export function bookPowerSample(params: PowerSampleBooking): PowerTrackerState {
+  const { state, currentPowerW, nowMs, hourBudgetKWh } = params;
   // Producer-resolved gross generation for THIS sample; `undefined` = no
   // generation signal (boundary/absence rules live in trackerSolar.ts).
   const currentGenerationW = resolveSampleGenerationW(params.generationW);
@@ -463,23 +477,20 @@ export async function recordPowerSample(params: RecordPowerSampleParams): Promis
   };
 
   if (resetSampling) {
-    const nextState = buildNextPowerState({
+    return buildNextPowerState({
       ...nextStateArgs,
       importCounter: resolveNextImportCounter(state.importCounter, params.importCounter, null),
       capacityQuarter: startCapacityQuarterTracking(nowMs),
       capacityMonthlyPeak: state.capacityMonthlyPeak,
       unreliablePeriods: withSuspectStretchBeforeReset(state.unreliablePeriods, state.heldReading),
     });
-    addPerfDuration('power_sample_bookkeeping_ms', Date.now() - bookkeepingStart);
-    await persistPowerSample({ nextState, saveState, rebuildPlanFromCache });
-    return;
   }
 
   const previousTs = state.lastTimestamp as number;
   const previousPower = state.lastPowerW as number;
   const {
     heldFromMs, recoveredW, importCounter, capacityQuarter, capacityMonthlyPeak,
-  } = accrueSampleImport(params, nowMs, budgetKWh, nextBuckets, nextBudgets);
+  } = accrueSampleImport(params, budgetKWh, nextBuckets, nextBudgets);
   const unreliablePeriods = withEndedSuspectStretch(
     resolveUnreliablePeriods({ state, previousTs, nowMs }), state.heldReading, heldReading);
   // Nothing attributed the recovered energy to a device, so it is background.
@@ -519,15 +530,11 @@ export async function recordPowerSample(params: RecordPowerSampleParams): Promis
     deviceBuckets: nextDeviceBuckets,
   });
 
-  const nextState = buildNextPowerState({
+  return buildNextPowerState({
     ...nextStateArgs,
     capacityQuarter,
     capacityMonthlyPeak,
     importCounter,
     unreliablePeriods,
-  });
-  addPerfDuration('power_sample_bookkeeping_ms', Date.now() - bookkeepingStart);
-  await persistPowerSample({
-    nextState, saveState, rebuildPlanFromCache,
   });
 }

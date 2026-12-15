@@ -18,6 +18,7 @@ import { addPerfDuration, incPerfCounter } from '../lib/utils/perfCounters';
 import type { PreparedReconcileFence } from '../lib/power/preparedReconcileFence';
 import type { SampleIngestQueue, StableSampleRevision } from '../lib/power/sampleIngestQueue';
 import type { PowerTrackerState } from '../packages/contracts/src/powerTrackerTypes';
+import type { PowerSampleReading } from '../lib/power/trackerTypes';
 import type { DeviceSurfaces } from '../packages/contracts/src/deviceSurfaces';
 import type { PowerSampleAdmission } from '../lib/app/appContext';
 import { configuredPowerLimits, type HeldPowerLimitSettings } from '../lib/power/heldCapacityLimit';
@@ -65,7 +66,7 @@ export type PowerSamplePipelineDeps = {
   planRebuildThrottle: PlanRebuildThrottle;
   getDeviceSurfaces: () => DeviceSurfaces[];
   getThermalDirection: (deviceId: string) => ThermalDirection;
-  savePowerTracker: (state: PowerTrackerState) => void;
+  savePowerTracker: (state: PowerTrackerState, reading: PowerSampleReading) => void;
   /** Latest outdoor temperature (hidden weather feature); undefined when unavailable or stale. */
   getOutdoorTemperatureC?: () => number | undefined;
   /**
@@ -431,7 +432,7 @@ export class PowerSamplePipeline {
             ),
           );
         },
-        saveState: (state) => this.deps.savePowerTracker(state),
+        saveState: (state, reading) => this.deps.savePowerTracker(state, reading),
       });
       // After the tracker and the plan rebuild, so reading the devices again can never hold them up.
       if (this.deps.recordHeatingObservations) {

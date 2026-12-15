@@ -336,7 +336,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     noteResolvedHomeMeter: (deviceId, sampleAtMs) => (
       this.runtime.homeMembershipService?.noteResolvedHomeMeter(deviceId, sampleAtMs)
     ),
-    savePowerTracker: (state) => this.savePowerTracker(state),
+    savePowerTracker: (state, reading) => this.savePowerTracker(state, reading),
     getOutdoorTemperatureC: () => this.runtime.backgroundCollectors?.weather.getCurrentOutdoorTemperatureC(),
     recordPvGenerationSample: (genW, nowMs, netW) => (
       this.runtime.backgroundCollectors?.pvForecast.recordSample(genW, nowMs, netW)
