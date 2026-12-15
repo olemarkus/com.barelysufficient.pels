@@ -21,6 +21,9 @@
  *   confirms the device's own reading at that switch-off when it has one, so
  *   a water heater whose elements switch on one, two or three at a time is
  *   confirmed at each of its levels; else it confirms the figure.
+ *   A device with its own reading counts only once that reading shows it off:
+ *   while it still reads its running draw, nothing ties the fall to it, and
+ *   other devices' readings may lag as much as its own.
  * - A stepped device is checked against its own highest reading (the learned
  *   peak, `devicePowerPeak.ts`): a highest level far below what the device has
  *   drawn makes every restore of it too small.
@@ -60,6 +63,8 @@ const AGREEING_FALL_SPAN = 1.15 / 0.85;
 const CONFIRMING_FALL_RATIO = 1.15;
 /** How many contradicting falls one confirming fall outweighs. */
 export const CONFIRMING_FALL_WEIGHT = 2;
+/** A device with its own reading is off once it reads no more than this. */
+const DEVICE_OFF_MAX_DRAW_KW = 0.05;
 /** How far above the figure the measured draw must be, as a ratio and in kW. */
 export const MIN_MEASURED_RATIO = 1.5;
 export const MIN_MEASURED_GAP_KW = 0.4;
@@ -126,6 +131,12 @@ const resolveContradictingFallKw = (falls: readonly HomeMeterFall[], figureKw: n
   const measuredKw = median(group);
   return isWellAbove(measuredKw, figureKw) && group.length > confirming * CONFIRMING_FALL_WEIGHT ? measuredKw : null;
 };
+
+/** The device's own reading, when it has one, shows it off by the time the fall was read. */
+const isOffByOwnReading = (fall: SoleSwitchOffFall): boolean => (
+  fall.deviceDrawBeforeKw === undefined
+  || (fall.deviceDrawAfterKw !== undefined && fall.deviceDrawAfterKw <= DEVICE_OFF_MAX_DRAW_KW)
+);
 
 const resolveFigureKind = (device: PowerFigureCheckDevice): PowerFigureKind | null => {
   switch (device.expectedPowerSource) {
@@ -195,6 +206,7 @@ export class PowerFigureChecks implements SoleSwitchOffFallRecording {
   ) {}
 
   recordSoleSwitchOffFall(fall: SoleSwitchOffFall): void {
+    if (!isOffByOwnReading(fall)) return;
     const falls = this.loadFalls();
     if (falls === null) return;
     const entry: HomeMeterFall = {

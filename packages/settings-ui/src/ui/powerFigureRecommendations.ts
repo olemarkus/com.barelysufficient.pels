@@ -37,7 +37,7 @@ export const resolvePowerFigureRecommendations = (
     actionLabel: 'Open device',
     target: { kind: 'device', deviceId: device.id, focus: 'power' },
   } as const;
-  const seen = `PELS sees about ${measured} leave your home each time it turns ${name} off`;
+  const seen = `PELS has often seen about ${measured} leave your home when it turned ${name} off`;
   const dismiss = `If ${figure} is right, dismiss this.`;
   switch (check.figure) {
     case 'flow':
@@ -62,9 +62,9 @@ export const resolvePowerFigureRecommendations = (
       return [{
         ...base,
         ...openPower,
-        body: `${name} reports ${figure} while it runs, but your home drops about ${measured} each time PELS `
-          + 'turns it off. Its reading may be low, for example from how it is wired, or come from a power setting '
-          + `in its app. ${dismiss}`,
+        body: `${name} reports ${figure} while it runs, but your home has often dropped about `
+          + `${measured} when PELS turned it off. Its reading may be low, for example from `
+          + `how it is wired, or come from a power setting in its app. ${dismiss}`,
       }];
     // A default figure is either a device still learning its running power, which
     // needs nothing, or one without a reading, which the Maximum power

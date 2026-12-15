@@ -74,7 +74,7 @@ describe('ShedReliefAudit', () => {
     const lone = new ShedReliefAudit();
     lone.observe(latch({ a: [switchOff(T0)] }), [device('a', 2)], 7, NO_RESTORES, T0);
     expect(lone.observe(null, [device('a', 0)], 4.6, NO_RESTORES, T0 + 61_000)).toEqual([
-      { deviceId: 'a', decidedAtMs: T0, fallKw: 2.4, deviceDrawBeforeKw: 2 },
+      { deviceId: 'a', decidedAtMs: T0, fallKw: 2.4, deviceDrawBeforeKw: 2, deviceDrawAfterKw: 0 },
     ]);
     const others = new ShedReliefAudit();
     others.observe(latch({ d: [decision(T0)] }), [device('d', 1)], 7, NO_RESTORES, T0);
@@ -122,7 +122,7 @@ describe('ShedReliefAudit', () => {
     );
     expect(audit.observe(
       null, [device('a', 0), device('t', 1.15), device('v', 3)], 4.1, NO_RESTORES, T0 + 61_000,
-    )).toEqual([{ deviceId: 'a', decidedAtMs: T0, fallKw: 1.9, deviceDrawBeforeKw: 2 }]);
+    )).toEqual([{ deviceId: 'a', decidedAtMs: T0, fallKw: 1.9, deviceDrawBeforeKw: 2, deviceDrawAfterKw: 0 }]);
     expect(capture.findEvents('shed_relief_observed')).toEqual([expect.objectContaining({
       otherDevicesChangeKw: 0.15, otherDevicesSteady: true,
     })]);

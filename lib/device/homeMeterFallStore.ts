@@ -8,8 +8,9 @@
  * is deleted as read (`lib/store/jsonRowTable.ts`).
  *
  * A row is `{ version, falls }`. Falls of an earlier version were recorded
- * while other devices could move the home in the same minute, so a row of
- * one is dropped as read, once, and the device collects its falls afresh.
+ * while other devices could move the home in the same minute, or before the
+ * device's own reading showed it off, so a row of one is dropped as read,
+ * once, and the device collects its falls afresh.
  */
 import { createJsonRowTable, DROP_JSON_ROW } from '../store/jsonRowTable';
 import type { UserdataDatabase } from '../store/userdataDatabase';
@@ -23,8 +24,11 @@ export type HomeMeterFall = {
   readonly deviceDrawBeforeKw?: number;
 };
 
-/** The falls' row format: falls recorded only while every other device PELS could see held steady. */
-const FALLS_ROW_VERSION = 2;
+/**
+ * The falls' row format: falls recorded only while every other device PELS could
+ * see held steady, and once the device's own reading showed it off.
+ */
+const FALLS_ROW_VERSION = 3;
 
 type FallsRow = { readonly version: typeof FALLS_ROW_VERSION; readonly falls: readonly HomeMeterFall[] };
 
@@ -48,7 +52,9 @@ const isFallEntry = (entry: unknown): entry is HomeMeterFall => (
 const acceptFallsRow = (value: unknown): FallsRow | typeof DROP_JSON_ROW | undefined => {
   // The version 1 row: a bare list of falls.
   if (Array.isArray(value)) return DROP_JSON_ROW;
-  if (!isUnknownRecord(value) || value.version !== FALLS_ROW_VERSION) return undefined;
+  if (!isUnknownRecord(value)) return undefined;
+  if (value.version === 2) return DROP_JSON_ROW;
+  if (value.version !== FALLS_ROW_VERSION) return undefined;
   const { falls } = value;
   if (!Array.isArray(falls) || !falls.every(isFallEntry)) return undefined;
   return {
