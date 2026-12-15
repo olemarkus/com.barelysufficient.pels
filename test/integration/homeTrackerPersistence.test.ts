@@ -1,9 +1,14 @@
 import type { Logger as PinoLogger } from '../../lib/logging/logger';
-import { createHomeTrackerPersistence, type TrackerMeterBinding } from '../../lib/power/homeTrackerPersistence';
+import {
+  createHomeTrackerPersistence, type HomeTrackerPersistence, type TrackerMeterBinding,
+} from '../../lib/power/homeTrackerPersistence';
+import { MeterSilenceMonitor } from '../../lib/power/meterSilence';
+import { resolvePowerCycleReading } from '../../lib/power/powerCycleReading';
 import { createTrackerStore, type TrackerStore } from '../../lib/power/trackerStore';
 import type { PowerTrackerState } from '../../lib/power/trackerTypes';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
+import { meterSilenceLimitReads } from '../helpers/meterSilenceLimitReads';
 import { partialDouble } from '../helpers/partialDouble';
 
 const UNBOUND: TrackerMeterBinding = { kind: 'unbound' };
@@ -64,6 +69,101 @@ describe('HomeTrackerPersistence recent meter evidence', () => {
     expect(tracker.hasRecentMeterEvidence()).toBe(true);
     vi.setSystemTime(now + 10 * 60_000);
     expect(tracker.hasRecentMeterEvidence()).toBe(false);
+  });
+});
+
+describe('HomeTrackerPersistence across a system clock correction', () => {
+  // A Homey that starts on a clock 26 days behind and has it corrected later.
+  const BOOT = Date.parse('2026-11-19T08:34:25Z');
+  const CORRECTED = Date.parse('2026-12-15T03:37:41Z');
+  const MINUTE = 60_000;
+
+  const silenceMonitor = (tracker: HomeTrackerPersistence) => new MeterSilenceMonitor({
+    homeId: 'main',
+    getPowerTracker: tracker.getState,
+    nowMs: () => Date.now(),
+    structuredLog: () => ({ info: vi.fn(), warn: vi.fn() }),
+    ...meterSilenceLimitReads(() => true),
+  });
+  const readCycle = (tracker: HomeTrackerPersistence) => resolvePowerCycleReading({
+    powerTracker: tracker.getState(), nowMs: Date.now(), phaseReading: { kind: 'none' },
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(BOOT);
+  });
+
+  it('keeps a live meter live when the clock jumps forward between two samples', () => {
+    const { tracker, has } = build(UNBOUND);
+    const monitor = silenceMonitor(tracker);
+    tracker.save({ lastTimestamp: BOOT, lastPowerW: 12_637 });
+    vi.advanceTimersByTime(10_000);
+    vi.setSystemTime(CORRECTED);
+
+    expect(monitor.shedPassOwedFor()).toBeNull();
+    expect(readCycle(tracker).isMeasured).toBe(true);
+    expect(tracker.hasRecentMeterEvidence()).toBe(true);
+    expect(tracker.getState().lastTimestamp).toBe(CORRECTED - 10_000);
+    expect(has('power_sample_clock_step_followed')).toBe(true);
+  });
+
+  it('still owes the pass after ten real minutes without a sample, whichever way the clock moved', () => {
+    for (const correctedTo of [CORRECTED, BOOT - 26 * 24 * 60 * MINUTE]) {
+      vi.setSystemTime(BOOT);
+      const { tracker } = build(UNBOUND);
+      const monitor = silenceMonitor(tracker);
+      tracker.save({ lastTimestamp: BOOT, lastPowerW: 1000 });
+      vi.advanceTimersByTime(4 * MINUTE);
+      vi.setSystemTime(correctedTo);
+      vi.advanceTimersByTime(6 * MINUTE - 1);
+      expect(monitor.shedPassOwedFor()).toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(monitor.shedPassOwedFor()).toEqual({ silentSinceMs: correctedTo - 4 * MINUTE, cause: 'no_samples' });
+      expect(readCycle(tracker).isMeasured).toBe(false);
+    }
+  });
+
+  it('ages a restored sample by the system clock, so a restart does not shorten an outage', () => {
+    const { tracker, store } = build(UNBOUND);
+    store.replace('main', { lastTimestamp: CORRECTED - 60 * MINUTE, lastPowerW: 1000 });
+    tracker.hydrate();
+    const monitor = silenceMonitor(tracker);
+    expect(monitor.shedPassOwedFor()).toBeNull();
+    vi.setSystemTime(CORRECTED);
+    expect(monitor.shedPassOwedFor()).toEqual({ silentSinceMs: CORRECTED - 60 * MINUTE, cause: 'no_samples' });
+  });
+
+  it('keeps the first admission when the same sample is saved again after the correction', () => {
+    const { tracker } = build(UNBOUND);
+    const sample = { lastTimestamp: BOOT, lastPowerW: 1000 };
+    tracker.save(sample);
+    vi.setSystemTime(CORRECTED);
+    tracker.save({ ...sample, lastExemptPowerW: 0 });
+    expect(tracker.getState().lastTimestamp).toBe(CORRECTED);
+  });
+
+  it('persists the corrected sample, with its held reading, as a state the store accepts', () => {
+    const { tracker, stored } = build(UNBOUND);
+    tracker.save({
+      lastTimestamp: BOOT,
+      lastPowerW: 1000,
+      capacityQuarter: { startMs: Date.parse('2026-11-19T08:30:00Z'), energyKWh: 0.1, trackedMs: 1000 },
+      heldReading: {
+        powerW: 1000, sinceMs: BOOT - MINUTE, atMs: BOOT, baseline: { totalW: 0, loadKey: 0 },
+        contradictedAtMs: null, longHoldEndedAtMs: null, replacedSinceMs: BOOT - 2 * MINUTE,
+      },
+    });
+    vi.setSystemTime(CORRECTED);
+    tracker.stopAndFlush();
+    expect(stored()).toEqual({
+      lastTimestamp: CORRECTED,
+      lastPowerW: 1000,
+      heldReading: {
+        powerW: 1000, sinceMs: CORRECTED - MINUTE, atMs: CORRECTED, baseline: { totalW: 0, loadKey: 0 },
+        contradictedAtMs: null, longHoldEndedAtMs: null, replacedSinceMs: CORRECTED - 2 * MINUTE,
+      },
+    });
   });
 });
 

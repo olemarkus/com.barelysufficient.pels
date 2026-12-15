@@ -37,6 +37,7 @@ import { VOLATILE_WRITE_THROTTLE_MS } from '../utils/timingConstants';
 import type { TrackerStore } from './trackerStore';
 import { hasRecentMeterEvidence } from './meterSilence';
 import { hasPowerMeasurement } from './lastTotalPower';
+import { CLOCK_STEP_MIN_MS, readWallOffsetMs, withClockStep, type SampleAdmission } from './clockStep';
 import { withHeldReadingAfterRestart } from './heldReading';
 import { HOURLY_RETENTION_DAYS } from './tracker';
 import { getDateKeyInTimeZone, getDateKeyStartMs } from '../../packages/shared-domain/src/utils/dateUtils';
@@ -249,6 +250,8 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
   /** A boot read the store failed to answer; persistence stays closed until it does. */
   private hydrationOwed = false;
   private restoredSampleAtMs: number | undefined;
+  /** The latched sample's admission in this run; `undefined` while the latch is a restored one, or empty. */
+  private admission: SampleAdmission | undefined;
   private hydrationAttempted = false;
   private historyRevision = 0;
 
@@ -256,8 +259,11 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     this.state = this.stamp(params.initialState);
   }
 
-  getState = (): PowerTrackerState => this.state;
-  hasRecentMeterEvidence = (): boolean => hasRecentMeterEvidence(this.state, this.params.deps.nowMs());
+  getState = (): PowerTrackerState => {
+    this.followClockStep();
+    return this.state;
+  };
+  hasRecentMeterEvidence = (): boolean => hasRecentMeterEvidence(this.getState(), this.params.deps.nowMs());
   // State adoption can replace the tracker without admitting a sample.
   hasRestoredMeterReading = (): boolean => hasPowerMeasurement(this.state)
     && this.state.lastTimestamp === this.restoredSampleAtMs;
@@ -323,6 +329,13 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
 
   adoptAdmittedSample = (next: PowerTrackerState): void => {
     this.restoredSampleAtMs = undefined;
+    const stampMs = next.lastTimestamp;
+    // The same sample is handed over again when its accrual is refined; its
+    // admission stays the first one.
+    if (stampMs !== this.admission?.stampMs) {
+      this.admission = stampMs === undefined
+        ? undefined : { stampMs, wallOffsetMs: readWallOffsetMs(this.params.deps.nowMs()) };
+    }
     this.adopt(next);
   };
 
@@ -444,6 +457,25 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     }
   };
 
+  /**
+   * Keep the latched sample's age true across a correction of the system clock
+   * (`clockStep.ts`). Run before every read and persist of the latch. A restored sample
+   * has no admission in this run and is aged by the system clock alone: how
+   * long PELS was down is part of the outage.
+   */
+  private followClockStep(): void {
+    const { admission } = this;
+    if (admission === undefined || this.state.lastTimestamp !== admission.stampMs) return;
+    const wallOffsetMs = readWallOffsetMs(this.params.deps.nowMs());
+    const stepMs = Math.round(wallOffsetMs - admission.wallOffsetMs);
+    if (Math.abs(stepMs) < CLOCK_STEP_MIN_MS) return;
+    this.state = withClockStep(this.state, admission.stampMs, stepMs);
+    this.admission = { stampMs: admission.stampMs + stepMs, wallOffsetMs };
+    this.params.deps.getLogger().info({
+      event: 'power_sample_clock_step_followed', homeId: this.params.homeId, stepMs,
+    });
+  }
+
   /** The state as this home persists it: a bound tracker carries its meter identity. */
   private stamp(state: PowerTrackerState): PowerTrackerState {
     const { meterBinding } = this.params;
@@ -485,6 +517,7 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     try {
       const writeStart = Date.now();
       const store = deps.getStore();
+      this.followClockStep();
       if (whole) this.hydrationOwed = false;
       else this.settleOwedHydration();
       if (whole) store.replace(homeId, this.state);
