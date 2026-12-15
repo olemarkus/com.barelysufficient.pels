@@ -32,6 +32,7 @@ describe('power figure recommendations', () => {
       target: { kind: 'device', deviceId: 'vvb', focus: 'power' },
     }));
     expect(recommendation?.body).toContain('VVB reports 2.6 kW while it runs, but your home has often dropped about 4.5 kW');
+    expect(recommendation?.body).toContain('Other devices can add to that drop');
     expect(recommendation?.body).toContain('If 2.6 kW is right, dismiss this.');
     for (const figure of ['flow', 'load_setting', 'homey_energy'] as const) {
       expect(recommend({ measuredKw: 3, figureKw: 0.4, figure })).toEqual(expect.objectContaining({
@@ -39,7 +40,7 @@ describe('power figure recommendations', () => {
       }));
     }
     expect(recommend({ measuredKw: 3, figureKw: 2, figure: 'homey_energy' })?.body)
-      .toContain('Homey Energy says 2.0 kW. Change “Energy used when on” for it in Homey.');
+      .toContain('so check the figure before changing “Energy used when on” for it in Homey.');
   });
 
   it('keeps a dismissal while the figure stands, however the measured median moves', () => {
@@ -52,7 +53,8 @@ describe('power figure recommendations', () => {
 
   it('sends a Flow-set figure to its Flow', () => {
     expect(recommend({ measuredKw: 3, figureKw: 2, figure: 'flow' })?.body)
-      .toContain('a Flow sets its figure to 2.0 kW. Change the figure in that Flow.');
+      .toContain('a Flow sets its figure to 2.0 kW. Other devices can add to that drop, '
+        + 'so check the figure before changing it in that Flow.');
   });
 
   it('sends levels below the device draw to the levels, in watts below 1 kW', () => {

@@ -1183,16 +1183,17 @@ list, `lib/device/powerFigureCheck.ts`). Source of truth for the copy:
 
 - The title is `Check the power for <Device>`. The body opens with what PELS saw,
   `PELS has often seen about 4.5 kW leave your home when it turned <Device> off`, then
-  names where the figure came from and where to correct it: a Flow (`Change the
-  figure in that Flow.`), `its own settings in Homey` (`Correct that setting in
-  Homey.`), `Homey Energy says 2.0 kW` (`Change “Energy used when on” for it in
-  Homey.`). Each ends `If 2.6 kW is right, dismiss this.`: dismissing is the owner
+  names where the figure came from and where to correct it: a Flow
+  (`changing it in that Flow`), `its own settings in Homey` (`correcting that
+  setting in Homey`), `Homey Energy says 2.0 kW` (`changing “Energy used when on”
+  for it in Homey`). The correction opens `Other devices can add to that drop, so
+  check the figure before`, since the whole-home drop can include other load. Each ends `If 2.6 kW is right, dismiss this.`: dismissing is the owner
   confirming the figure, so it stays dismissed until that figure changes.
 - A device with no reading, where PELS only assumed a figure, reads `PELS has
   no power reading for it. Limit it as a last resort with a Maximum power.`. It
   stays dismissible and prefills nothing.
 - A figure from the device's own reading reads `<Device> reports 2.6 kW while it
-  runs, but your home has often dropped about 4.5 kW…`, and says the reading may be low, for
+  runs, but your home has often dropped about 4.5 kW…`, and says other devices can add to that drop but the reading may also be low, for
   example from how it is wired, or come from a power setting in its app.
 - A stepped device reads `<Device> has drawn up to 900 W, but its highest level is
   200 W, so PELS sets too little aside each time it turns it back on.`, plus

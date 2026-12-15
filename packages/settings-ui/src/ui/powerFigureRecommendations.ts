@@ -38,33 +38,37 @@ export const resolvePowerFigureRecommendations = (
     target: { kind: 'device', deviceId: device.id, focus: 'power' },
   } as const;
   const seen = `PELS has often seen about ${measured} leave your home when it turned ${name} off`;
+  const checkFirst = 'Other devices can add to that drop, so check the figure before';
   const dismiss = `If ${figure} is right, dismiss this.`;
   switch (check.figure) {
     case 'flow':
       return [{
         ...base,
         ...openPower,
-        body: `${seen}, but a Flow sets its figure to ${figure}. Change the figure in that Flow. ${dismiss}`,
+        body: `${seen}, but a Flow sets its figure to ${figure}. ${checkFirst} changing it in that Flow. ${dismiss}`,
       }];
     case 'load_setting':
       return [{
         ...base,
         ...openPower,
-        body: `${seen}, but its own settings in Homey say ${figure}. Correct that setting in Homey. ${dismiss}`,
+        body: `${seen}, but its own settings in Homey say ${figure}. ${checkFirst} `
+          + `correcting that setting in Homey. ${dismiss}`,
       }];
     case 'homey_energy':
       return [{
         ...base,
         ...openPower,
-        body: `${seen}, but Homey Energy says ${figure}. Change “Energy used when on” for it in Homey. ${dismiss}`,
+        body: `${seen}, but Homey Energy says ${figure}. ${checkFirst} `
+          + `changing “Energy used when on” for it in Homey. ${dismiss}`,
       }];
     case 'device_reading':
       return [{
         ...base,
         ...openPower,
         body: `${name} reports ${figure} while it runs, but your home has often dropped about `
-          + `${measured} when PELS turned it off. Its reading may be low, for example from `
-          + `how it is wired, or come from a power setting in its app. ${dismiss}`,
+          + `${measured} when PELS turned it off. Other devices can add to that drop, but `
+          + `${name}’s reading may also be low, for example from how it is wired, `
+          + `or come from a power setting in its app. ${dismiss}`,
       }];
     // A default figure is either a device still learning its running power, which
     // needs nothing, or one without a reading, which the Maximum power
