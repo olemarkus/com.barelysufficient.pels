@@ -222,13 +222,17 @@ is off or the reported step is 0 W.
 | `plugged_in` | `off` | any, incl. `plugged_in_charging` | Switched off; a car still reporting charge is lagging the off command, not contradicting it | **Not charging** |
 | `plugged_in_paused` | `on` | `plugged_in_charging` | Charger halted while offering current, car thinks it is charging | **Car and charger disagree** |
 | `plugged_in_paused` | `off` | `plugged_in_charging` | Current is switched off; the car is lagging the pause | **Paused** |
-| `plugged_in_paused` | any | `plugged_in_paused` | Both agree the car paused itself | **Paused by the car** |
+| `plugged_in_paused` | `on` | `plugged_in_paused` | Both agree the car paused itself | **Paused by the car** |
+| `plugged_in_paused` | `off` | `plugged_in_paused` | Current is switched off; the car reports the pause it was given | **Paused** |
 | `plugged_in_paused` | any | `plugged_in` | Charger halted, car merely idle | **Paused** |
 
 The `off` rows deliberately withhold the contradiction label: right after an
 off command a car app that still says `plugged_in_charging` is the expected lag,
 and reporting it would print "Car and charger disagree" on every pause until the
-car catches up. This applies to both idle and paused charger states. An Easee
+car catches up. This applies to both idle and paused charger states. They
+withhold **Paused by the car** for the same reason: a car reports itself paused
+once the charger stops offering current, so a pause names the car only while
+current is on offer. An Easee
 can leave its boolean command `true` across a pause, but the observer still
 resolves `off` at a 0 W step.
 

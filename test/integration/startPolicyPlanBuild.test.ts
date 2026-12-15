@@ -227,6 +227,27 @@ describe('start policy through a whole plan build', () => {
       const intent = buildExecutableDeviceIntent(planned!, plan.meta, plan.ordinaryStartsHeld === true);
       expect(hasBinaryCommand(intent) && intent.binary.desiredOn).not.toBe(true);
     });
+
+    // A car above the charger's own battery level, with a task to charge it
+    // further: the target keeps the charger off outside the task's booked hours,
+    // but the task is what the car waits for, so its reason keeps the card.
+    it.each([true, false])('keeps the task\u2019s reason over a reached charge target (on=%s)', async (on) => {
+      const plan = await buildBuilder({
+        decorateDeferredObjectives: decorateWithDecision('charger', idleDecision),
+      }).buildDevicePlanSnapshot([{
+        ...charger('unrestricted', { on }),
+        chargeTargetHold: { kind: 'target_reached', targetPercent: 40 },
+      }]);
+
+      const planned = plan.devices.find((entry) => entry.id === 'charger');
+      expect(planned).toMatchObject({
+        plannedState: 'shed',
+        reason: { code: PLAN_REASON_CODES.deferredObjectiveAvoid },
+        deferredHoldActive: true,
+      });
+      const intent = buildExecutableDeviceIntent(planned!, plan.meta, plan.ordinaryStartsHeld === true);
+      expect(hasBinaryCommand(intent) && intent.binary.desiredOn).not.toBe(true);
+    });
   });
 
   it('takes a stepped device to OFF rather than the owner\u2019s configured rung', async () => {

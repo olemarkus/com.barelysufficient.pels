@@ -52,6 +52,9 @@ import {
  *
  * Where both this hold and the start policy hold a charger, this reason wins the
  * card: it says what the device needs, where the start policy's says nothing.
+ * Where the charger's own smart task holds it for a cheaper hour, the task's
+ * reason wins instead: the car waits for the task, not for this target
+ * (`getInactiveReason`).
  */
 export type ChargeTargetHoldResult = {
   holdIds: Set<string>;
