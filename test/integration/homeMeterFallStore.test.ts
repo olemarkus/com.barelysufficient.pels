@@ -18,13 +18,15 @@ describe('home meter fall store', () => {
     expect(createHomeMeterFallRepository(db).read()).toEqual(falls);
   });
 
-  it('drops a row of falls recorded before other devices were watched, without calling it damage', () => {
+  it('drops rows of falls recorded under earlier rules, without calling it damage', () => {
     const capture = captureLogger('info', []);
     try {
       const db = openUserdataDatabase(IN_MEMORY_DATABASE);
       createHomeMeterFallRepository(db);
       db.prepare('INSERT INTO device_home_meter_falls (device_id, falls_json) VALUES (?, ?)')
         .run('heater', JSON.stringify([{ atMs: 1, fallKw: 3.6 }]));
+      db.prepare('INSERT INTO device_home_meter_falls (device_id, falls_json) VALUES (?, ?)')
+        .run('lagging', JSON.stringify({ version: 2, falls: [{ atMs: 1, fallKw: 3.1, deviceDrawBeforeKw: 0.8 }] }));
       expect(createHomeMeterFallRepository(db).read()).toEqual(new Map());
       expect(rawRows(db)).toEqual([]);
       expect(capture.findEvents('userdata_row_quarantined')).toHaveLength(0);

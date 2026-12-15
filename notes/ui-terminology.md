@@ -1182,7 +1182,7 @@ list, `lib/device/powerFigureCheck.ts`). Source of truth for the copy:
 `packages/settings-ui/src/ui/powerFigureRecommendations.ts`.
 
 - The title is `Check the power for <Device>`. The body opens with what PELS saw,
-  `PELS sees about 4.5 kW leave your home each time it turns <Device> off`, then
+  `PELS has often seen about 4.5 kW leave your home when it turned <Device> off`, then
   names where the figure came from and where to correct it: a Flow (`Change the
   figure in that Flow.`), `its own settings in Homey` (`Correct that setting in
   Homey.`), `Homey Energy says 2.0 kW` (`Change “Energy used when on” for it in
@@ -1192,7 +1192,7 @@ list, `lib/device/powerFigureCheck.ts`). Source of truth for the copy:
   no power reading for it. Limit it as a last resort with a Maximum power.`. It
   stays dismissible and prefills nothing.
 - A figure from the device's own reading reads `<Device> reports 2.6 kW while it
-  runs, but your home drops about 4.5 kW…`, and says the reading may be low, for
+  runs, but your home has often dropped about 4.5 kW…`, and says the reading may be low, for
   example from how it is wired, or come from a power setting in its app.
 - A stepped device reads `<Device> has drawn up to 900 W, but its highest level is
   200 W, so PELS sets too little aside each time it turns it back on.`, plus

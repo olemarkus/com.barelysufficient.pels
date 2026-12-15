@@ -155,8 +155,27 @@ describe('PowerFigureChecks', () => {
     expect(checks.readAll([{ ...onOff(2.6, 'default'), name: 'VVB' }], NOW)).toEqual([
       expect.objectContaining({ deviceId: 'heater', deviceName: 'VVB', figure: 'default' }),
     ]);
-    checks.recordSoleSwitchOffFall({ deviceId: 'heater', decidedAtMs: NOW, fallKw: 2, deviceDrawBeforeKw: 1.9 });
+    checks.recordSoleSwitchOffFall({ deviceId: 'heater', decidedAtMs: NOW, fallKw: 2, deviceDrawBeforeKw: 1.9, deviceDrawAfterKw: 0 });
     expect(stored().get('heater')?.at(-1)).toEqual({ atMs: NOW, fallKw: 2, deviceDrawBeforeKw: 1.9 });
+  });
+
+  it('leaves out a fall read before the device\'s own reading showed it off', () => {
+    const { repository, stored } = memoryRepository();
+    const checks = new PowerFigureChecks(() => repository, () => powerState());
+    const heater = onOff(0.8, 'measured-peak');
+    const record = (deviceDrawAfterKw?: number) => {
+      for (const [index, fallKw] of [2.9, 3, 3.1, 3.2, 3.3].entries()) {
+        checks.recordSoleSwitchOffFall({
+          deviceId: 'heater', decidedAtMs: NOW - index * MINUTE, fallKw, deviceDrawBeforeKw: 0.8, deviceDrawAfterKw,
+        });
+      }
+    };
+    record(0.8);
+    record(undefined);
+    expect(stored().has('heater')).toBe(false);
+    expect(checks.read(heater, NOW)).toBeUndefined();
+    record(0.001);
+    expect(checks.read(heater, NOW)?.measuredKw).toBeCloseTo(3.1, 3);
   });
 
   it('keeps the newest falls inside the window', () => {

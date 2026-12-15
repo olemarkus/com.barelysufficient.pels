@@ -184,13 +184,15 @@ export class ShedReliefAudit {
       if (nowTs - audit.decidedAtMs < SHED_RELIEF_AUDIT_HORIZON_MS) continue;
       this.open.delete(key);
       const others = resolveOtherDevicesMove(audit, devicesById);
-      logger.info(buildObservedLine(audit, wholeHomeKw, readDrawKw(devicesById.get(audit.deviceId)), others, nowTs));
+      const deviceDrawAfterKw = readDrawKw(devicesById.get(audit.deviceId));
+      logger.info(buildObservedLine(audit, wholeHomeKw, deviceDrawAfterKw, others, nowTs));
       if (isWitnessedSwitchOff(audit, others, nowTs)) {
         soleSwitchOffs.push({
           deviceId: audit.deviceId,
           decidedAtMs: audit.decidedAtMs,
           fallKw: roundKw(audit.wholeHomeBeforeKw - wholeHomeKw),
           deviceDrawBeforeKw: audit.deviceDrawBeforeKw ?? undefined,
+          deviceDrawAfterKw: deviceDrawAfterKw ?? undefined,
         });
       }
     }

@@ -19,6 +19,8 @@ export type SoleSwitchOffFall = {
   fallKw: number;
   /** The device's own metered draw at the decision; absent for a device without its own reading. */
   deviceDrawBeforeKw?: number;
+  /** The device's own metered draw when the fall was read; absent for a device without a reading then. */
+  deviceDrawAfterKw?: number;
 };
 
 export type SoleSwitchOffFallRecording = {

@@ -31,7 +31,7 @@ describe('power figure recommendations', () => {
       actionLabel: 'Open device',
       target: { kind: 'device', deviceId: 'vvb', focus: 'power' },
     }));
-    expect(recommendation?.body).toContain('VVB reports 2.6 kW while it runs, but your home drops about 4.5 kW');
+    expect(recommendation?.body).toContain('VVB reports 2.6 kW while it runs, but your home has often dropped about 4.5 kW');
     expect(recommendation?.body).toContain('If 2.6 kW is right, dismiss this.');
     for (const figure of ['flow', 'load_setting', 'homey_energy'] as const) {
       expect(recommend({ measuredKw: 3, figureKw: 0.4, figure })).toEqual(expect.objectContaining({
