@@ -95,6 +95,14 @@ describe('EV card label with an associated car', () => {
     }))).toBe('Paused by the car');
   });
 
+  it('does not blame the car for a pause PELS made', () => {
+    // A car reports itself paused once the charger stops offering current, so
+    // agreement on a pause names the car only while current is on offer.
+    expect(resolveSteppedEvExceptionLabel(card({
+      currentState: 'off', evChargingState: 'plugged_in_paused', carChargingState: 'plugged_in_paused',
+    }))).toBe('Paused');
+  });
+
   it('leaves a charger-side pause alone when the car is merely idle', () => {
     expect(resolveSteppedEvExceptionLabel(card({
       evChargingState: 'plugged_in_paused', carChargingState: 'plugged_in',

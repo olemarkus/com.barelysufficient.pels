@@ -106,13 +106,14 @@ const resolveEvCarExceptionLabel = (
   // The charger reports current flowing, so whatever the car believes, this is
   // the routine case and the fact line already carries it.
   if (state === EV_ROUTINE_STATE) return null;
+  // A charger commanded off explains an idle or paused plug by itself. A car
+  // that still reports charging is the expected lag behind that off command
+  // rather than a fault, and a car reports itself paused once the charger stops
+  // offering current, so neither the car-holdout claim, the contradiction nor
+  // the car's own pause is made here. Each needs the charger to have been told
+  // to deliver current; yielding leaves the caller to state the plain fact.
+  if (!commandedOn) return null;
   if (isEvIdleState(state)) {
-    // A charger commanded off explains the idle plug by itself, and a car that
-    // still reports charging is the expected lag behind that off command rather
-    // than a fault — so neither the car-holdout claim nor the contradiction is
-    // made here. Both need the charger to have been told to deliver current;
-    // yielding leaves the caller to state the plain fact.
-    if (!commandedOn) return null;
     // Both observe the same plug. Disagreement is a real fault — a lagging car
     // app or a wrong association — and is reported rather than smoothed over.
     if (carState === EV_ROUTINE_STATE) return EV_CAR_DISAGREES_LABEL;
@@ -124,9 +125,7 @@ const resolveEvCarExceptionLabel = (
     return EV_IDLE_COMMANDED_LABEL;
   }
   if (state === 'plugged_in_paused') {
-    // As with idle, a car still reporting charge after current was switched off
-    // is expected lag. Only call it a contradiction while current is on offer.
-    if (commandedOn && carState === EV_ROUTINE_STATE) return EV_CAR_DISAGREES_LABEL;
+    if (carState === EV_ROUTINE_STATE) return EV_CAR_DISAGREES_LABEL;
     if (carState === 'plugged_in_paused') return EV_CAR_PAUSED_LABEL;
   }
   return null;
