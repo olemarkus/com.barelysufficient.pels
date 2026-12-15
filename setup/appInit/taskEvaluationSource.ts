@@ -1,6 +1,8 @@
 import type { AppContext } from '../../lib/app/appContext';
 import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
-import { TaskAllocationRoster, type TaskEvaluationSource } from '../../lib/objectives/deferredObjectives';
+import {
+  CurrentPeriodNeedChecks, TaskAllocationRoster, type TaskEvaluationSource,
+} from '../../lib/objectives/deferredObjectives';
 import {
   getMainDecisionMode, requireDailyBudgetService, requirePlanService, requirePriceCoordinator,
 } from './contextGuards';
@@ -32,6 +34,7 @@ export const buildTaskEvaluationSource = (
   getChargingPhaseEnvelopes: (_nowMs) => requirePlanService(ctx).readChargingPhaseEnvelopes(),
   getChargingPhaseControl: (deviceId) => requirePlanService(ctx).readChargingPhaseControl(deviceId),
   allocationRoster: new TaskAllocationRoster(() => ctx.getNow()),
+  currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
   getTimeZone: () => ctx.getTimeZone(),
   evSmartTaskSettings: (deviceId) => ctx.deviceControlSettings.getEvSmartTaskSettings(deviceId),
   prefersContinuousCharging: (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),

@@ -56,6 +56,7 @@ import {
   withUnavailableTrajectory,
 } from './diagnosticFields';
 import { buildDiagnosticWithPolicyHorizon } from './allocationDiagnostic';
+import { CurrentPeriodNeedChecks, withCurrentPeriodNeed } from './currentPeriodNeed';
 import {
   buildHorizonUnavailableDiagnostic, withAwaitingPricesPlanning,
 } from './freshDiagnostic';
@@ -110,6 +111,7 @@ export type TaskEvaluationSnapshot = {
 
 // The readers an evaluation consults, supplied once by the lane that owns them.
 export type TaskEvaluationReaders = {
+  currentPeriodNeedChecks: CurrentPeriodNeedChecks;
   evSmartTaskSettings: (deviceId: string) => EvSmartTaskSettings | undefined;
   prefersContinuousCharging: (deviceId: string) => ChargingContinuityPreference;
   getPlanPriceCostDisplay?: () => ChargingContinuityAllowance['costDisplay'];
@@ -268,9 +270,12 @@ const accountHigherPriorityTask = (
 
 export const buildDeferredObjectiveTaskResults = (
   snapshot: TaskEvaluationSnapshot,
-  readers: TaskEvaluationReaders,
+  liveReaders: TaskEvaluationReaders,
   lane: TaskEvaluationLane,
 ): TaskEvaluationReport[] => {
+  // A preview asks for itself; it neither reads nor settles the live answers.
+  const readers = lane.kind === 'preview'
+    ? { ...liveReaders, currentPeriodNeedChecks: new CurrentPeriodNeedChecks() } : liveReaders;
   const { nowMs, activePlans } = snapshot;
   const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
   const isDeviceExcluded = buildObjectiveDeviceExclusionPredicate(readers.resolveDeviceExclusion);
@@ -332,7 +337,7 @@ export const buildDeferredObjectiveTaskResults = (
       reportPreviewCandidate(lane, task, reservations),
     );
     const allocation = resolveTaskAllocationMode(bounded, hasTurn, context.needsTurn, forceFreshAllocation);
-    const diagnostic = resolveTaskAllocationDiagnostic(
+    const planned = resolveTaskAllocationDiagnostic(
       task,
       (allocationTask, claims, mode) => (
         buildDeferredObjectiveDiagnostic(snapshot, readers, allocationTask, claims, mode)
@@ -342,6 +347,7 @@ export const buildDeferredObjectiveTaskResults = (
         snapshot, ordered.slice(taskIndex + 1), readers.isReservationSuppressed, readers.getEnergyIdleState,
       ),
     );
+    const diagnostic = withCurrentPeriodNeed(planned, task, snapshot, readers, reservations);
     const { evaluation } = diagnostic;
     const freshAllocation = isFreshTaskEvaluation(evaluation);
     const coordinated: DeferredObjectiveDiagnostic = {

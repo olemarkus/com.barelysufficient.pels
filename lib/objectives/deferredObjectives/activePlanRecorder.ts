@@ -64,8 +64,6 @@ import {
   buildHoursFromHorizonPlan,
   resolveCoordinatedScheduleUpdate,
   shouldFireNotification,
-  stampCheaperHourAhead,
-  stampUnitMilestones,
 } from './activePlanSchedule';
 import { SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
 import {
@@ -241,10 +239,7 @@ export class DeferredObjectiveActivePlanRecorder {
     if (candidateHours === null) {
       // Diagnostic without horizonPlan (e.g. prices missing): can't compute a
       // revision. Auto-create a pending record so the UI knows the objective
-      // is being tracked. Unit milestones are stamped downstream — in
-      // `writeFirstRevision` (no merge) and `maybeWriteReplanRevision` (on the
-      // MERGED hours) — never on these pre-merge candidate hours, which the merge
-      // would then preserve at the wrong (pre-floor / live-anchored) value.
+      // is being tracked.
       this.ensurePendingRecord(diag, signature, nowMs);
       return;
     }
@@ -395,15 +390,10 @@ export class DeferredObjectiveActivePlanRecorder {
   private writeFirstRevision(
     diag: DeferredObjectiveDiagnostic,
     signature: string,
-    rawHours: DeferredObjectivePlanInterval[],
+    hours: DeferredObjectivePlanInterval[],
     reason: DeferredObjectiveActivePlanRevisionReason,
     nowMs: number,
   ): void {
-    // First commit: no prior commitment to merge, so stamp the live hours directly
-    // (the first hour seeds at the measured anchor; cumulative is correct). Stamp
-    // the frozen `cheaperHourAhead` flag here too so the first committed hours
-    // carry it from the start.
-    const hours = stampCheaperHourAhead(stampUnitMilestones(rawHours, diag, nowMs, []), diag);
     const revision = buildRevision(diag, hours, 1, reason, nowMs);
     const firstDiagnosticReasonCode = resolveDiagnosticReasonCode(diag);
     const previous = this.plans[diag.deviceId];
@@ -523,12 +513,6 @@ export class DeferredObjectiveActivePlanRecorder {
     // or phase-2 expansion) extends the commitment while the existing
     // committed kWh is preserved as a floor against transient shrinkage —
     // see `mergeHoursPreservingCommitment` for the merge rules.
-    // Stamp the unit-trajectory milestones AND the frozen `cheaperHourAhead` flag
-    // on the MERGED hours (not the pre-merge live plan): the Math.max floor can
-    // raise an earlier hour's kWh, and the milestone cumulative must include that
-    // or downstream milestones understate the target and the gate mis-releases.
-    // Both stamps freeze per hour at the booking revision and carry through later
-    // merges via `{ ...c }`. See `stampUnitMilestones` / `stampCheaperHourAhead`.
     const scheduleUpdate = resolveCoordinatedScheduleUpdate(
       diag,
       objectiveChanged,

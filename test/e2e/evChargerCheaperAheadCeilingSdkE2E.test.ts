@@ -4,9 +4,9 @@
  *
  * A charging task planned at the charger's 6 A floor books dearer hours now and
  * cheap hours later. The room allows 16 A. In a dear booked hour the charger may
- * climb until the car reaches that hour's milestone; then, while a cheaper booked
- * hour lies ahead, PELS holds it at its lowest step (6 A) instead of stopping it,
- * so the hour averages its booked energy. In the cheapest hour it climbs again.
+ * climb until what is left fits the cheaper booked hours at the highest current it
+ * has reached; then PELS holds it at its lowest step (6 A) instead of stopping it.
+ * In the cheapest hour it climbs again.
  * "Avoid charging breaks" joins the bookings into one run; the same rule applies.
  *
  * Nothing internal is mocked: the charger, the battery level, the prices and the
@@ -38,6 +38,7 @@ const HOUR_MS = 3_600_000;
 const START = DAY + 10 * HOUR_MS + 50 * 60_000;
 const CHARGER = 'stepped-charger';
 const VOLTS = 230;
+const KWH_PER_PERCENT = 0.345;
 const DEVICE_PATH = `manager/devices/device/${CHARGER}/capability/`;
 
 const savedPlan = (app: ReturnType<typeof createApp>) => (
@@ -55,7 +56,9 @@ const advanceMinutes = async (minutes: number): Promise<void> => {
   }
 };
 
-const bootCharger = async (avoidBreaks: boolean) => {
+const DEFAULT_PRICES: Record<number, number> = { 11: 1.9, 12: 2, 13: 2.1, 14: 1, 15: 1.95 };
+
+const bootCharger = async (avoidBreaks: boolean, prices = DEFAULT_PRICES) => {
   const charger = new MockDevice(CHARGER, 'Stepped charger', [
     'onoff', 'measure_battery', 'measure_power', 'target_charger_current',
     'evcharger_charging', 'evcharger_charging_state',
@@ -101,7 +104,6 @@ const bootCharger = async (avoidBreaks: boolean) => {
   // The four cheapest hours are 11, 12, 14 and 15, with a slightly dearer gap at 13.
   // Bridging that gap costs less by dropping 15 than by dropping 11, so the joined
   // run is 11-14. 14:00 costs about half of 11:00.
-  const prices: Record<number, number> = { 11: 1.9, 12: 2, 13: 2.1, 14: 1, 15: 1.95 };
   seedHourlyFlowPricesForTests(DAY, Array.from({ length: 24 }, (_, hour) => prices[hour] ?? 30));
   // Four hours at the 1.38 kW floor (6 A) charges 16 percentage points.
   seedStoredPowerTrackerForTests({
@@ -141,6 +143,25 @@ const reportBattery = async (app: ReturnType<typeof createApp>, charger: MockDev
   await api.ui_refresh_devices({ homey: app.homey });
 };
 
+// The car's level follows the energy the charger delivers, so the learned kWh per percent stays true.
+class Car {
+  constructor(public percent: number) {}
+
+  chargeOneMinute(amps: number): void { this.percent += (amps * VOLTS) / 60_000 / KWH_PER_PERCENT; }
+}
+
+const chargeMinutes = async (
+  app: ReturnType<typeof createApp>, charger: MockDevice, car: Car, minutes: number,
+): Promise<void> => {
+  for (let minute = 0; minute < minutes; minute += 1) {
+    const { charging, amps } = await readCharger(charger);
+    if (charging) car.chargeOneMinute(amps);
+    const level = Math.floor(car.percent);
+    const changed = level !== await charger.getCapabilityValue('measure_battery');
+    await Promise.all([changed ? reportBattery(app, charger, level) : undefined, advanceMinutes(1)]);
+  }
+};
+
 describe('stepped charger keeps energy for cheaper booked hours ahead', () => {
   beforeEach(() => {
     vi.useFakeTimers({
@@ -163,31 +184,47 @@ describe('stepped charger keeps energy for cheaper booked hours ahead', () => {
   it.each([
     { avoidBreaks: false, booked: [11, 12, 14, 15] },
     { avoidBreaks: true, booked: [11, 12, 13, 14] },
-  ])('averages a dear hour at its booked energy and climbs in the cheapest (avoid breaks: $avoidBreaks)', async ({
+  ])('holds a dear hour at the lowest step once cheaper hours cover the rest (avoid breaks: $avoidBreaks)', async ({
     avoidBreaks, booked,
   }) => {
     const { app, charger } = await bootCharger(avoidBreaks);
-    await advanceMinutes(15);
-    // 11:05: the car charges on plan, so the bookings at 6 A still cover what is left.
-    await reportBattery(app, charger, 42);
-    await advanceMinutes(10);
+    const car = new Car(40);
+    await chargeMinutes(app, charger, car, 25);
 
     expect(bookedHourStarts(app)).toEqual(booked);
-    // 11:15: behind the 11:00 milestone, so the charger may climb above its booked 6 A.
+    // 11:15: 14:00 alone cannot hold what is left, so the charger may climb above its booked 6 A.
     const behind = await readCharger(charger);
     expect(behind.charging).toBe(true);
     expect(behind.amps).toBeGreaterThan(6);
 
-    // Past the 11:00 milestone with 14:00 much cheaper: the charger drops to its lowest step, without a break.
-    await reportBattery(app, charger, 47);
-    await advanceMinutes(5);
+    // 12:05: the rest fits 14:00, much cheaper: the charger drops to its lowest step, without a break.
+    await chargeMinutes(app, charger, car, 50);
     expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
 
-    // 14:10, the cheapest hour, with work left: nothing cheaper ahead, so the charger climbs.
-    await reportBattery(app, charger, 50);
-    await advanceMinutes(14 * 60 + 10 - (11 * 60 + 20));
+    // 14:08, the cheapest hour. Nothing cheaper lies ahead, so a charger with work left
+    // climbs; the unbroken run has finished the task at its lowest step by then.
+    await chargeMinutes(app, charger, car, 123);
     const cheapest = await readCharger(charger);
-    expect(cheapest.charging).toBe(true);
-    expect(cheapest.amps).toBeGreaterThan(6);
-  });
+    if (avoidBreaks) expect(car.percent).toBeGreaterThanOrEqual(56);
+    else expect(cheapest.amps).toBeGreaterThan(6);
+  }, 60_000);
+
+  it('keeps the work for the cheap hours once the charger has reached a higher maximum', async () => {
+    // Booked at the 6 A the charger has reached: two dear hours and two cheap ones.
+    const { app, charger } = await bootCharger(false, { 11: 2, 12: 2, 14: 1, 15: 1 });
+    const car = new Car(40);
+    await chargeMinutes(app, charger, car, 15);
+    expect(bookedHourStarts(app)).toEqual([11, 12, 14, 15]);
+
+    // By 12:05 the charger has reached far more than 6 A, and what is left fits 14:00
+    // and 15:00. The 12:00 booking, made for a slower charger, is no longer needed.
+    await chargeMinutes(app, charger, car, 60);
+    expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
+
+    await chargeMinutes(app, charger, car, 50);
+    expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
+
+    await chargeMinutes(app, charger, car, 90);
+    expect(car.percent).toBeGreaterThanOrEqual(56);
+  }, 60_000);
 });

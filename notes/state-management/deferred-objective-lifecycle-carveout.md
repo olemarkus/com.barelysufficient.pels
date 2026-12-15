@@ -354,5 +354,5 @@ planner's per-cycle live allocation is untouched, so `expandCommittedAllocation`
 uncommitted current hour every cycle and a behind-target device stays on. The note above says the
 filled hour "self-commits for subsequent cycles" — under the gate it instead re-fills via phase-2
 each cycle until the next `:58` settle records it; the device is controlled identically either way.
-Foundation for mid-execution price deferral (a `:58` scheduling decision, not a per-cycle override):
+Giving up a booked hour is a per-cycle override that never reaches the record:
 see `notes/deferred-load-objectives/execution-adaptation.md`.

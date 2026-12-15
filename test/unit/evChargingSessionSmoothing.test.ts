@@ -67,7 +67,6 @@ const scenario = (
     })),
     powerLimit: { kind: 'limited', admissionCeilingKw: null },
     commitment: { kind: 'uncommitted' },
-    aheadOfHourMilestone: false,
   };
   const plan = planDeferredObjectiveHorizon(input);
   return {
@@ -358,10 +357,11 @@ describe('EV scheduled charging session smoothing', () => {
   });
 
   it.each([
-    { committedOffsets: [0, 1, 4, 5], expectedOffsets: [0, 1], unavailableOffset: undefined },
+    // Two runs: the cheaper later one carries the need, and the current quarter stays recorded.
+    { committedOffsets: [0, 1, 4, 5], expectedOffsets: [0, 4, 5], unavailableOffset: undefined },
     { committedOffsets: [0, 1, 2], expectedOffsets: [0, 1, 2], unavailableOffset: 1 },
     { committedOffsets: [0, 1, 2, 3], expectedOffsets: [0, 1, 2], unavailableOffset: 2 },
-  ])('releases the unused suffix with commitment at $committedOffsets and a capacity hole at $unavailableOffset', ({
+  ])('releases the unused part with commitment at $committedOffsets and a capacity hole at $unavailableOffset', ({
     committedOffsets, expectedOffsets, unavailableOffset,
   }) => {
     const bucketOverrides = unavailableOffset === undefined ? undefined

@@ -37,11 +37,7 @@ type ResolvedHorizonBuckets = Extract<DeferredObjectivePolicyHorizonResult, { re
 // `energyExpectedKWh`; the planner uses the gap (`needed − expected = k·SE`) to
 // soften a floor shortfall to `at_risk`/`estimate_uncertain` when only the
 // variance buffer causes the gap. `null` for legacy/bootstrap profiles collapses
-// the margin to zero. `aheadOfHourMilestone` is the producer-resolved trajectory
-// gate for mid-execution price deferral: `true` when the measured value is
-// already at/above the committed plan's end-of-this-hour milestone
-// (`isAheadOfHourMilestone`). It is forwarded verbatim to the planner, which
-// states it on `currentHourFacts` for `resolveCurrentHourClaim`. `horizonInputs`
+// the margin to zero. `horizonInputs`
 // is what `policyHorizon` was built from; the exempt rebuild reuses it with the
 // cap lifted, so its buckets source price and carry the same per-bucket
 // `reservedHeadroomKw` forecast as the baseline, which a fully-reserved task on
@@ -51,7 +47,6 @@ export const resolveHorizonPlanWithRescue = (
   profileEnergy: Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>,
   steps: DeferredObjectiveStep[],
   activeCommitment: ResolvedActiveCommittedPlan | undefined,
-  aheadOfHourMilestone: boolean,
   policyHorizon: Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>,
   horizonInputs: DeferredObjectivePolicyHorizonInputs,
 ): DeferredObjectiveHorizonPlan => {
@@ -102,7 +97,6 @@ export const resolveHorizonPlanWithRescue = (
       commitment: commitment === undefined
         ? { kind: 'uncommitted' }
         : { kind: 'committed', hours: commitment },
-      aheadOfHourMilestone,
     };
     const plan = departure === undefined ? planDeferredObjectiveHorizon(allocationInput)
       : planDepartureTail(allocationInput, departure);

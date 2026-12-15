@@ -203,11 +203,9 @@ const THERMAL_LEARNING_CAPACITY_REASON_CODES: ReadonlySet<string> = new Set([
 // or a live step-ladder gap; declared via `horizonPlan.frozenRead`) is a
 // projection of the record's OWN persisted commitment: there is no new
 // allocation to settle, its `statusDetail` is a representative placeholder
-// (`FROZEN_STATUS_DETAIL`), and its rebuilt hours carry no
-// `plannedUnitMilestone`/`cheaperHourAhead` stamps — a drift- or
-// deviation-triggered settle write from it would overwrite the authoritative
-// revision with degraded data (regressed `floorShortfallCause`, re-anchored
-// milestones, dead price-deferral flags). The recorder therefore never treats a
+// (`FROZEN_STATUS_DETAIL`) — a drift- or deviation-triggered settle write from it
+// would overwrite the authoritative revision with degraded data (regressed
+// `floorShortfallCause`). The recorder therefore never treats a
 // replan as due on such a cycle; genuine drift is recorded at the next FRESH
 // settle. The per-cycle `diagnosticReasonCode` refresh is unaffected, so
 // chip/overlay recovery stays immediate.
@@ -697,9 +695,8 @@ export const resolveCommitment = (
   previous: DeferredObjectiveActivePlanV1['commitment'],
   nowMs: number,
 ): DeferredObjectiveActivePlanV1['commitment'] => {
-  // `effectiveHours` carries the stamped unit milestones (for objectiveChanged it
-  // is the freshly-stamped live hours; for scheduleChanged the stamped merge), so
-  // the persisted commitment matches `latest.hours` exactly.
+  // `effectiveHours` is the live hours for objectiveChanged and the merge for
+  // scheduleChanged, so the persisted commitment matches `latest.hours` exactly.
   if (objectiveChanged || scheduleChanged) {
     return { committedAtMs: nowMs, hours: effectiveHours };
   }

@@ -19,12 +19,12 @@ their ends and keep their `keepCharging` intent independently of price facts.
 Capacity protection, completion and short-task free-capacity claims retain
 precedence. See the continuity section of the design record.
 
-An EV charger with an executable ladder is never released by price deferral.
-Before the current period's milestone it may climb as usual. Once the car is
-past the milestone while a cheaper booked period lies ahead,
-`cheaperAheadStepCeiling.ts` holds it at its lowest rung instead of stopping it,
-so the period averages its booked energy and the rest waits for the cheaper
-periods without a charging break.
+A running task gives up a claimed interval by one rule, for every device and task
+kind: the remaining need fits in later, meaningfully cheaper booked intervals at
+the power the device has reached (`currentPeriodNeed.ts`). The answer is asked
+once per quarter hour and stands until the next. A stepped charger then drops to
+its lowest step instead of stopping; other devices take their released state. Do
+not add a device- or kind-specific release condition beside it.
 
 A `released` interval stands the task's device down even when Power-limit control is on. With standing command authority, `admission.ts` holds that device off; a temperature-only device with no off command keeps its configured setback. With borrowed authority, it keeps its configured release posture. Both are deferred holds, not capacity pressure, and must not clamp unrelated stepped devices. `claimed` intervals continue through normal planning. Do not infer the release rule from task status text or stored start policy; use the resolved active claim and authority.
 
@@ -44,4 +44,4 @@ The request lanes own their smart-task write decisions: `smartTaskCreateLane.ts`
 
 ## Testing and review
 
-For a cross-cycle reproduction, drive the real bridge, recorder, allocator, and admission through the Homey SDK boundary: device temperature/SoC, prices, and clock. Do not mock internal milestones or fresh/frozen dispatch. `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts` is the reference harness. A mid-hour cold-start finding must account for the committed milestone and price-deferral backstop before being treated as a regression.
+For a cross-cycle reproduction, drive the real bridge, recorder, allocator, and admission through the Homey SDK boundary: device temperature/SoC, prices, and clock. Do not mock fresh/frozen dispatch or the current-period check. `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts` is the reference harness.

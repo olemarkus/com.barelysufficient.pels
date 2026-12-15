@@ -138,12 +138,6 @@ type BaseDeferredObjectiveDiagnostic = {
   // Banded remaining-interval display average (kWh/unit), kind-agnostic. Shifts
   // as a task crosses bands. Sourced from `profileEnergy.kWhPerUnit`.
   kWhPerUnitBanded: number | null;
-  // Buffered per-unit rate (`energyNeededKWh / remainingUnits`), kind-agnostic.
-  // The buffered-currency analog of the mean `kWhPerUnitBanded`.
-  // Consumed by the unit-milestone stamp so the cumulative milestone lands on
-  // target instead of overshooting by the buffer ratio. Optional/back-compatible:
-  // absent on legacy diagnostics, where the stamp falls back to the mean rate.
-  kWhPerUnitBuffered?: number | null;
   // Sample-driven global learned mean (kWh/unit), kind-agnostic. Distinct from
   // `kWhPerUnitBanded`, which is the banded remaining-interval display average
   // and so shifts as a task crosses bands.

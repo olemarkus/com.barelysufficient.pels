@@ -1,20 +1,18 @@
-# Execution Adaptation: trajectory rebase + mid-execution price deferral
+# Execution Adaptation: trajectory rebase + giving up a period the task does not need
 
-Status (2026-06-02): **four work items shipped.** WI-1 (trajectory rebase) merged earlier; WI-2
-(mid-execution price deferral) ships on top of the **hourly-settle foundation** (the active-plan
-recorder now writes once per hour at `:58`, driven by the lifecycle clock), which is what makes
-the per-cycle release clean — admission's override is structurally insulated from the
-clock-driven recorder. WI-3 (draw-down/reheat anchor) generalizes WI-1's re-anchor to the
-primary + live staircases so charts read correctly when the device starts above target. Builds on
-the active-plan replan policy in [`README.md`](./README.md) §"Active plan persistence and replan policy".
+WI-1 (trajectory rebase) and WI-3 (draw-down/reheat anchor) make the charts follow measured
+progress. WI-2 is the rule by which a running task gives up a period it has booked. The active-plan
+recorder writes once per hour at `:58`, driven by the lifecycle clock, so a per-cycle release never
+reaches the saved plan. Builds on the active-plan replan policy in [`README.md`](./README.md)
+§"Active plan persistence and replan policy".
 
 ## Current interval model
 
 The hourly incidents and implementation snapshots below record why the release and trajectory
 rules exist. Scheduling now follows native price intervals for EV SoC, temperature and energy
-tasks. An interval carries explicit start/end bounds, planned energy, admission power and its
-milestone; an hourly source still produces hourly intervals. Existing internal names such as
-`currentHourClaim`, `isAheadOfHourMilestone` and `hours` now refer to the selected interval.
+tasks. An interval carries explicit start/end bounds, planned energy and admission power;
+an hourly source still produces hourly intervals. Existing internal names such as
+`currentHourClaim` and `hours` now refer to the selected interval.
 
 The lifecycle clock gives one queued task a fresh allocation turn per tick. The ordinary hourly
 `:58` settle opens a queue generation that drains after `:00` if needed; bootstrap and explicit
@@ -26,7 +24,7 @@ The queue preserves compatible revisions that already settled the current genera
 The next normal meter-driven rebuild follows a quarter boundary without a separate control timer
 or quarter-hour settle. Live releases still do not rewrite commitments. Duration-proportional
 floors preserve coverage and energy if a source changes its period grid, and schedule equality
-compares covered time. Milestones at retained endpoints remain frozen.
+compares covered time.
 
 Trajectory and run-band producers read `[coversFromMs ?? startsAtMs, endsAtMs)` rather than adding
 an hour to every start. Active v1 bookings migrate to v2 with explicit 60-minute ends; history v7
@@ -91,7 +89,7 @@ override only** (see work item 2). Two distinct flap concerns, handled separatel
   *eliminated structurally* by keeping the recorder out of the loop; the commitment never
   changes.
 - **Control flap** (device toggles on/off) — bounded by the existing shed/restore cooldowns
-  (60–300 s) plus the stable committed-rate milestone and conservative unit deadband in work item 2.
+  (60–300 s) plus the quarter-hour answer in work item 2.
 
 ## Work item 1 — Rebase the revised trajectory onto measured progress — DONE
 
@@ -160,169 +158,79 @@ reality instead of start-anchored.) `activePlanSchedule`:
 clears it when a full-hour floor wins / keeps it for a fresh trimmed hour. The existing
 identical-staircase / replan overlay cases still hold.
 
-## Work item 2 — Mid-execution price deferral (limit when a cheaper hour can do it) — DONE
+## Work item 2 — Does the task need this period? — DONE
 
-Back the device off the current hour when it is **already at/above this hour's planned trajectory
-milestone** (in the objective's own unit) **and** a later hour is genuinely cheaper. The plan stays
-built in energy (feedforward); the per-hour back-off is a **feedback term closed on the measured
-physical unit**, so it self-corrects for rate error in both directions. Shipped as a
-producer-resolved flag + the same per-cycle admission release:
+At the start of every quarter hour a claimed period is tested with one question
+(`withCurrentPeriodNeed`, `currentPeriodNeed.ts`):
 
-- The producer resolves a trajectory gate `aheadOfHourMilestone` (`isAheadOfHourMilestone`,
-  `trajectoryMilestone.ts`), computed in `taskEvaluationCoordinator.ts` where the RAW measured value and
-  the committed rate live (the planner sees neither).
-- The horizon planner states it, with the relative raw-price fact `cheaperHourAhead`
-  (`hasCheaperEnergyHourAhead`, `priceBand.ts`), on the plan's `currentHourFacts`. The
-  frozen read states the same two facts, replaying the `cheaperHourAhead` the `:58` settle stamped.
-- `resolveCurrentHourClaim` (`currentHourClaim.ts`) owns the rule: a booked hour is `released` when
-  both facts hold, unless the task is under `time_capacity` (it cannot finish at all) or
-  `higher_priority_load` (higher-priority tasks and devices leave it short). Being ahead of a
-  milestone proves nothing when the milestones lead to a miss: the cheaper hours are already booked
-  to their cap, so coasting moves no load into them and only widens the miss. Admission maps that claim 1:1
-  (`admission.ts`) and adds only the release ROUTING, idling the device this cycle
-  (binary_release / shed_release / plain idle by device kind) and reusing the existing release
-  posture. No executor change — limiting is "request nothing."
-- An EV charger with an executable ladder is not idled. While a cheaper booked hour lies ahead and
-  the car is past the hour's milestone it is held to its lowest rung (`cheaperAheadStepCeiling.ts`),
-  so it keeps charging and its remaining energy waits for the cheaper hours.
+> Does the energy still needed fit in the later, meaningfully cheaper booked periods, at the power
+> this device has been seen to reach?
 
-**Why degrees, not kWh (and not the `avoid` band).** The earlier shipped gate decided in energy
-(routed through the drifting learned rate) and triggered on the absolute `avoid` price band. Both
-were wrong: (1) for a storage device with stochastic hot-water draw-off the kWh-fed view is *blind
-to energy leaving the tank*, and the learned rate (`rateConfidence` pinned `low` all night) is the
-least reliable quantity to route the decision through; (2) the `avoid` band can't express "X%
-cheaper" (it's a within-horizon normalized rank) and never fires on a smoothly-sloping curve.
-Comparing the measured unit against a stable plan milestone, and prices by raw ratio, fixes both.
+Yes: the task gives the period up. No: it runs. The rule is the same for every device and task kind,
+and for a fresh plan and a saved one. It replaced four separate mechanisms: per-hour target
+milestones, a saved "cheaper hour ahead" mark, a cold-start check for temperature tasks, and a
+charger-only step ceiling with conditions of its own. Those compared progress with bookings made
+at an earlier, often lower, device power, so a charger whose learned maximum had risen kept charging
+hard in dear periods although the rest fitted the cheap ones.
 
-**Why it stays clean (the foundation made it so):** admission runs on the **decoration
-controller's** diagnostics (power cycle); the recorder runs on the **emitter's separate**
-diagnostics (clock, settles once per hour at `:58`). The flag lives only on the admission path, so
-it **structurally** never reaches the recorder. The device's idling (no progress) is what re-books
-the cheaper hours at the next `:58` settle — one honest revision, not churn.
+**What counts as room later:**
 
-### Release test (evaluated each cycle)
+- Booked periods only (`selectBucketsInIntervals`). A period the plan did not book is not promised.
+- Cheaper by more than `PRICE_BAND_MARGIN` (5%) on the raw price ratio, so it is unit-invariant. A
+  free or negative current price never yields.
+- Not the last hour before ready-by: that is the task's reserve.
+- The highest step that fits the house forecast and higher-priority bookings in that period.
+  For a charger whose ladder ends in a step it has not reached yet, only the steps up to
+  `highestReachedPowerKw` count; that top step exists so PELS can try it, and work is never
+  postponed on the strength of it.
+- Not limited by the daily budget. The budget is a soft share: staying in a dear period does not add
+  to it. A task that the budget then holds back in the cheap periods asks again every quarter hour,
+  with fewer cheaper periods left each time, and still has the reserve hour.
 
-1. **Trajectory gate — buffered energy still needed vs the committed future hours.** The committed
-   plan's end-of-this-hour milestone is reached when the buffered energy still needed is already
-   covered by the energy the LATER committed hours will deliver:
+**When it is asked.** `CurrentPeriodNeedChecks` holds one answer per device for the quarter hour,
+keyed on the task's signature. Every native price period starts on a quarter, so each period gets a
+fresh answer. In between the answer stands: a tank that cools, or a battery level that is rounded,
+cannot flip the device back and forth. The live lanes share the instance; a preview has its own.
 
-   `energyNeededKWh ≤ futureCommittedKWh × (1 − MILESTONE_AHEAD_MARGIN)`   (margin ~2%)
+**What giving a period up means:**
 
-   Both sides are the SAME buffered-energy currency: `energyNeededKWh` is the buffered floor
-   (`mean + k·SE` from `integrateBands`) for the current measured `remainingUnits` — recomputed
-   every cycle from the RAW reading, so a draw-off raises it and re-engages heating —
-   and `futureCommittedKWh` is what the committed plan booked for the hours after the current one,
-   also sized at the buffered rate. This is the unit-trajectory comparison expressed in energy:
-   **buffered-to-buffered, with NO division by a learned rate**, so there is no mean-vs-buffered
-   bias (an earlier draft divided committed energy by the committed *mean* rate while the energy
-   was *booked* at the buffered rate — that over-deferred ~2× for the low-confidence devices this
-   feature targets). `futureCommittedKWh` is frozen within the hour (settled at `:58`), so it is the
-   stable reference: capacity arbitration jerking the mid-hour trajectory around cannot chatter it,
-   and a rate drift between commit and now only shifts the comparison in the safe direction.
+- A stepped charger with energy booked here drops to its lowest step (`maximumStepId`) instead of
+  stopping, which avoids a charging break. It therefore still charges a little in a dear period.
+- Every other device takes its normal released state.
+- A joined "Avoid charging breaks" run is never interrupted. A charger without a lower step yields
+  only when the periods after the run cover the need, so the run may end early and never gets a hole.
 
-   **Update (2026-06-03) — persisted unit trajectory (was: energy expressing units).** The gate now
-   PREFERS a real unit comparison and keeps the energy form above only as a back-compat fallback.
-   Each committed hour persists `plannedUnitMilestone` (contract `DeferredObjectivePlanInterval`)
-   — the cumulative target value in the objective's own unit (°C / %) by the END of that hour,
-   computed ONCE at the booking revision as `measuredAtRevision + Σ(plannedKWh≤H) ÷ rate` and frozen
-   (`buildHoursFromHorizonPlan` → `stampUnitMilestones`). A plan that finishes only by stepping up
-   (`feasible_above_floor`, cause `step_power`) sums the climbed-band allocation it relies on
-   (`climbedBandEnergy`) instead of its floor bookings: a device that has delivered only its floor
-   booking is not yet ahead, so price deferral cannot release the climb the plan needs, and an hour
-   the climbed allocation leaves empty is ahead as soon as it starts. `isAheadOfHourMilestone` then does a
-   **single-milestone compare**: `ahead ⟺ live measured ≥ THIS hour's frozen milestone` (and there are
-   future committed hours to carry the rest). It deliberately does NOT subtract two hours' milestones:
-   hours are first-committed at different `:58` revisions, each anchored at the measured value at that
-   revision (the `Math.max` floor preserves old hours across replans, so a snapshot legitimately mixes
-   anchors). Each milestone is an internally-consistent ABSOLUTE target ("be at X by the end of this
-   hour"), so comparing measured against ONE is always valid; subtracting two would mix anchors and
-   read garbage (it inflated `futureCommitted` and mis-released early — caught in review). No margin is
-   needed: the end-of-hour target checked against measured at the START of the hour already requires a
-   full booked hour of lead before releasing (early-is-safer); cooldowns absorb jitter. Either way the
-   decision never divides committed energy by a *drifting live* rate (kWh and units diverge under
-   leakage / a wrong learned rate; that was the residual weakness of the energy form). Hours booked
-   before a rate/anchor exists omit the milestone and fall through to the energy comparison, so legacy
-   commitments are unchanged. Display is untouched — the chart still builds its own (identical)
-   staircase; the persisted milestone feeds only the gate.
-2. **Relative-price gate.** A later, **non-reserve** hour must be cheaper than the current hour by
-   more than `PRICE_BAND_MARGIN` (5%, `priceBand.ts`; named `PRICE_DEFERRAL_MARGIN` until 2026-06-03), tested on the **raw price ratio**
-   (`later ≤ current × (1 − margin)`). Pure ratio ⇒ unit-invariant across currencies (the price
-   series carries no currency at this layer). Requires `current price > 0` (free/negative current →
-   heat now). Deadline-reserve hours are excluded so we never defer into the reserve; a negative
-   later price naturally satisfies the inequality (heat when paid). The current hour must still
-   carry booked energy (else it is already idle — nothing to defer).
+Planned long-trip charging, a plan's latest start without prices, and a task running on available
+power are timed for other reasons and are left alone.
 
-**Self-feasibility (why the old residual re-allocation is gone).** Being at/above this hour's
-milestone means we are on a trajectory that was itself built to meet the deadline, so coasting this
-hour cannot by itself cause a miss. The "safer to heat early" bias is double-protected: we never
-defer when behind the milestone, and only defer when a later hour is *meaningfully* cheaper.
+**A task that cannot finish** uses every booked period: if the whole horizon cannot hold the need, its
+cheaper part cannot either, so the answer is always no. The cold tank in the section above is the
+reverse case. Its plan says it cannot finish at the booked low step, but the need fits the cheap
+hours at the element's real power, so the dear hours are given up.
 
-### No commitment rewrite — release is a live override (preserves the floor)
+### No commitment rewrite
 
-The release does **not** touch the persisted commitment. The committed current hour stays
-booked as a **fallback**; the release is a per-cycle override in the control layer that, when
-the test passes, idles the device this cycle.
+The answer is a live override on the plan that admission consumes. The booking stays as a fallback;
+if a shower raises the need past what the cheaper periods hold, the next quarter's answer is no and
+the still-booked period runs. The recorder keeps observing the committed allocation, so no revision
+is written in either direction, and later periods are never dropped ahead of time.
 
-- **Insertion point:** the live `DeferredObjectiveHorizonPlan` that admission consumes. The
-  recorder's committed hours, `sameHourSchedule`, and `history[]` are **insulated** — they keep
-  observing the committed allocation, so no `schedule_revised` / `deadline_plan_changed` /
-  `measured_deviation` revision is ever written.
-- The `Math.max` floor invariant is therefore **preserved, not carved out**. If a draw-off later
-  pulls measured below the milestone (`remainingUnits` grows past the future-committed units), the
-  same live test simply stops overriding and the still-committed fallback hour runs — no revision
-  in either direction.
-- **Watch-out:** the override must not reach the recorder's hour-set. Apply it on the admission
-  input while the recorder still observes the committed plan.
-
-### Timing
-
-- The release is evaluated per cycle and is reversible, so it can fire as soon as the test
-  passes, subject to the deadband and actuator cooldowns below.
-- **Future hours are never proactively dropped.** They stay committed as fallbacks and are
-  suppressed live only when each *becomes* current and the milestone+price test passes then. This
-  avoids a forward-commitment rewrite (revision hysteresis) and is more correct: the gate is
-  re-tested against fresh measured progress at each hour rather than guessed ahead.
-
-### Guards
-
-1. **Buffered-to-buffered, conservative margin.** Both sides of the milestone are buffered energy,
-   so there is no rate division and no mean-vs-buffered bias. A small relative `MILESTONE_AHEAD_MARGIN`
-   (~2%, rate-free) requires being clearly ahead before releasing — biasing toward heating
-   ("early is safer") and absorbing threshold jitter; the shed/restore cooldowns (60–300 s) backstop
-   any residual control flap. A rate drift between commit and now only shifts the comparison toward
-   keeping the device running (safe).
-2. **Relative price, not an absolute band or knob.** `PRICE_BAND_MARGIN` (5%) on the raw
-   price ratio; near-equal hours keep the safer earlier slot. A flat curve never beats the margin,
-   so it never fires. No absolute price floor — that would be currency-unsafe (the series is
-   unit-blind at this layer); the `current > 0` sign guard handles the free/negative case.
-3. **Stateless flag — no revision flap by construction.** The recorder is insulated; the
-   actuator-level shed/restore cooldowns (60–300 s) are the backstop against control flap (the
-   stateless flag deliberately carries no two-sided latch).
-4. **No committed future energy.** No commitment, or only the current/past hours are booked →
-   `futureCommittedKWh = 0` → not ahead → never defer (keep heating).
-5. **Headroom already respected.** Allocation honors each bucket's `reservedHeadroomKw` forecast,
-   so the cheaper hours it would defer into already account for physical room.
-
-### No separate "over-run the cheap hour" rule
-
-The symmetric idea (over-run a cheap hour to retire an expensive future bucket) is not needed:
-with no price ceiling the device already runs freely at full power in cheap/uncontended hours,
-and the per-hour release above retires each expensive hour as it arrives.
+Committed energy is filled cheapest first (`orderCommitmentBucketsByPrice`), so a need that shrank or
+a device that became faster empties the dearest bookings at the next `:58` settle. A joined run
+fills as one unit, from its start, and shrinks from its end.
 
 ### Tests
 
-- `trajectoryMilestone.test.ts`: ahead when the later committed hours cover the buffered need;
-  not ahead when they don't; honours a draw-off (higher `energyNeededKWh` → not ahead); the
-  conservative ahead-margin boundary; no committed future energy → false; non-finite/negative
-  `energyNeededKWh` → false; excludes the current clock hour from the future sum (mid-hour
-  `nowMs`); 25-hour DST day.
-- `deferredObjectiveHorizon.test.ts`: flags when ahead + a later hour beats the 5% margin;
-  not when not ahead; not when no later hour beats the margin; not into the deadline-reserve hour;
-  not when current price ≤ 0; flags on a negative later price; not when the current hour carries
-  no booked energy.
-- `test/unit/deferredObjectiveAdmission.unit.test.ts` (unchanged): the consumer path still idles /
-  shed_releases / binary_releases on the flag — the regression guard that the recorder stays insulated
-  and the admission contract is intact.
+- `test/integration/smartTaskCurrentPeriodNeed.test.ts`: stepped and on/off water heaters over a
+  whole task, including a shower after a skipped period and cheap hours that turn out too small.
+- `test/e2e/evChargerCheaperAheadCeilingSdkE2E.test.ts`: a stepped charger whose reached maximum
+  rises during the task.
+- `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts` and `deferredObjectiveColdStartDumpE2E.test.ts`:
+  the cold tank, on fresh and saved plans.
+- `test/e2e/deferredObjectivePriceDeferralE2E.test.ts`: the relative price comparison.
+
+Simulate only the Homey boundary (readings, prices, clock). A charger's reported battery level must
+follow the energy it delivers; otherwise PELS relearns the energy per percent and the need jumps.
 
 ## Explicit non-goal — near-target / "safely ahead" release
 
@@ -338,96 +246,7 @@ on a strict `>= target` reading, or `accepted_near_target` when the observer's `
 stall evidence covers the task's target (`stallEvidenceCoversTarget`), so an ordinary-mode setback
 cannot complete a higher target.)
 
-## Work item 4 — Cold-start release (don't dump the catch-up into an expensive hour) — DONE
-
-Work item 2 only releases once the device is **ahead** of its milestone, so it cannot help the
-**cold first hour**, where the device is behind. For example, a cold tank made
-`energyNeededKWh` ~19–29 kWh while each bucket was sized at the committed `low`/`medium` step
-(1.25 / 1.67 kWh). The floor allocation can't fit that, so `cannot_meet`/`feasible_above_floor`
-booked the (relatively expensive) current hour cheapest-last, and — for a cap-off temperature
-device, where PELS only sets the target and the element runs bang-bang at full power, **not** the
-booked step — the catch-up ran at ~5 kW in the dearest hour. The cheap window then sat unused.
-
-Root cause resolved (the fork above): the bucket cap came from the **booked `low` step**, not a
-genuine `reservedHeadroomKw` scarcity. The device's real element far exceeds the floor step the
-commitment is sized at, so the floor's "can't fit → run the expensive hour now" is a **false
-premise** for a climbable device.
-
-**The fix** (`lib/objectives/deferredObjectives/coldStartRelease.ts`,
-`resolveColdStartFeasible`, stated as `currentHourFacts.coldStartFeasible` and turned into a
-`released` claim by `resolveCurrentHourClaim`): for a **`temperature` objective**
-(bang-bang cap-off thermostat — PELS sets only the target, the element runs at full power, so the
-climb step equals the real deliverable rate), release (idle) the current hour when a later hour is
-**meaningfully cheaper** (the shared `isMeaningfullyCheaper` band) AND the **full buffered need fits
-into those cheaper future hours at the climbed (real-element) step**. Unlike
-work item 2 it does **not** require the device to be ahead (cold start: it is behind) and does
-**not** require the cheaper hours to already be booked at the floor step — it proves they can
-absorb the need at the real step. Reserve hours are excluded so it never leans on the deadline
-reserve; a non-positive current price makes `isMeaningfullyCheaper` false (run now). Re-evaluated
-every cycle, so a shrinking cheap window — or a device slower than its climb step — naturally
-resumes driving; the shed/restore cooldowns backstop control flap. Classification only — like the
-other release flags it never writes a revision, so the recorder stays insulated.
-
-**Tests.** `test/e2e/deferredObjectiveColdStartDumpE2E.test.ts` drives the real planner + admission against
-a bang-bang thermal model whose element (5 kW) ≫ floor step (1.25 kW) over the
-cold-start/expensive-then-cheap scenario and asserts the expensive hours carry ~no load (RED
-before the fix). `deferredObjectiveHorizon.test.ts` pins the gate branches (releases when the
-cheaper future covers the need at the climb step; not when no future hour is meaningfully cheaper;
-not when the cheaper future can't cover even climbed; not for a single-step device; not on a
-free/negative current price).
-
-**Safety posture.** Scoped to `temperature` (bang-bang) objectives, where the climb step *is* the
-real deliverable rate, so the feasibility proof is exact — no upper-bound optimism. Reserve hours
-excluded; re-checked each cycle. Throttleable kinds (`ev_soc`) are deliberately excluded: there the
-max step is an upper bound a capacity-shed device may not reach, which could erode the deadline;
-bringing them in safely needs observed-rate feasibility.
-
-### Interaction with the per-cycle frozen read — the misread almost every reviewer makes
-
-After the per-cycle commitment collapse (the allocator runs only at the `:58` settle / bootstrap;
-between settles a frozen read serves the committed plan — see `frozenHorizonPlan.ts`), it *looks*
-like cold-start release is defeated mid-hour: `buildFrozenHorizonPlan` hardcodes
-`coldStartFeasible: false`, and `resolveColdStartFeasible` runs only on the fresh
-path. A reviewer reading just that code concludes "the booked expensive current hour is driven the
-whole hour until the next `:58`, reintroducing the WI-4 catastrophe." **This conclusion is wrong**,
-and it is wrong for a non-obvious reason, so it keeps being re-raised (with a reproduction that
-*appears* to confirm it — see below).
-
-Why it is wrong: **WI-2 price-deferral is the mid-hour backstop.** The cold-start hour's
-`plannedUnitMilestone` is **seeded at the measured value when the hour is first committed**
-(`stampUnitMilestones`; the commitment floor is frozen thereafter). For the common climbable
-(`step_power`) cold start it follows the climbed-band allocation, which places the energy in the
-cheaper hours, so an expensive current hour the climb does not need is ahead from its start.
-Otherwise it is **low** — roughly `measured + currentHourFloorBooking / rate`. Runtime milestone reads use the
-settled `latest.hours` revision, not a loose fallback to `commitment.hours`, so same-schedule
-refinements can update the control milestone without rewriting the commitment envelope. The
-device is driven at its real element (≫ the floor step), so it crosses that low milestone after
-delivering only its **floor booking** (~`FLOOR_KW` for the hour). The moment it crosses,
-`isAheadOfHourMilestone` flips true; with a meaningfully cheaper hour ahead, the claim resolves to
-`released` and admission idles the device for the rest of the hour. (Price deferral does not apply
-under `time_capacity` or `higher_priority_load`, when the task cannot finish at all or is limited by a higher-priority task:
-then the device keeps heating through the hour, because coasting would only widen the miss. The
-common cold start is climbable, `step_power`, and keeps it.) So:
-
-- The residual peak draw is at most the **energy the plan places on the expensive hours**: the
-  floor bookings that spilled there (~`FLOOR_KW` per peak hour), or for a `step_power` plan what
-  its climbed allocation needs there, **not** the full bang-bang element run. On the prod replay shape
-  this is ~3 kWh across the two peak hours and ~0.4 kr versus the price-deferral-only ideal — a
-  marginal optimisation gap, **not** a regression.
-- The "re-evaluated every cycle" guarantee from WI-4 is satisfied **in practice** by cold-start at
-  each settle **plus** price-deferral every cycle. Cold-start release on the frozen path would only
-  trim that residual floor booking; mid-hour it is **largely redundant** with price-deferral.
-
-Do **not** "fix" this by mocking. An e2e that pins `aheadOfHourMilestone` (or otherwise mocks the
-fresh/frozen dispatch or the allocator) **severs the backstop** and resurrects the phantom
-catastrophe — it confirms the reviewer's assumption instead of the system's behaviour. The
-authoritative check is `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts`: it simulates **only** the
-Homey SDK boundary (device temperature, prices, clock) and drives the real bridge + recorder +
-admission, asserting the backstop bounds peak consumption to the floor bookings. Treat any future
-claim of a "cold-start mid-hour regression" as unproven until it reproduces through that
-SDK-boundary harness, unmocked.
-
-### Live step-ladder gap — the frozen read also bridges missing steps
+## Live step-ladder gap — the frozen read bridges missing steps
 
 The device owner resolves and publishes the chosen step ladder. A persisted Flow profile survives
 restart before feedback arrives; unavailable SDK reads retain the last accepted device. Historically,
@@ -474,11 +293,10 @@ and rollover. The rate-lane analogue
 Recorder interaction: a frozen-served diagnostic can now coincide with a `:58` settle for the whole
 gap (previously only transiently, on a price-horizon gap). The frozen plan declares itself via
 `horizonPlan.frozenRead`, and the recorder never settles a replan revision from it — its
-representative `statusDetail` and stamp-less rebuilt hours would otherwise overwrite the
-authoritative revision (regressed `floorShortfallCause`, re-anchored `plannedUnitMilestone`, dead
-`cheaperHourAhead`). Genuine drift is recorded at the next fresh settle. The harness's
+representative `statusDetail` and rebuilt hours would otherwise overwrite the
+authoritative revision (regressed `floorShortfallCause`). Genuine drift is recorded at the next fresh settle. The harness's
 recorder-loop case drives observed settle cycles through the gap and asserts the revision number
-and per-hour stamps are untouched.
+and hours are untouched.
 
 ## Work item 3 — Draw-down / reheat anchor (start-above-target objectives) — DONE
 

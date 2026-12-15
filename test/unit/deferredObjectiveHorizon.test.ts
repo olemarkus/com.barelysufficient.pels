@@ -74,7 +74,6 @@ describe('planDeferredObjectiveHorizon', () => {
     (allocationKind) => {
       const plan = planDeferredObjectiveHorizon({
         powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-        aheadOfHourMilestone: false,
         commitment: { kind: 'uncommitted' },
         nowMs: NOW_MS + HOUR_MS - 1000,
         objective: objective({ kind: 'temperature', energyNeededKWh: 0.6 }),
@@ -94,15 +93,12 @@ describe('planDeferredObjectiveHorizon', () => {
       expect(plan.currentBucket?.plannedUsefulEnergyKWh).toBeLessThan(0.001);
       expect(plan.currentHourClaim).toBe('claimed');
       expect(plan.expectedStepId).toBe('low');
-      expect(plan.currentHourFacts.cheaperHourAhead).toBe(false);
-      expect(plan.currentHourFacts.coldStartFeasible).toBe(false);
     },
   );
 
   it('waits through the current bucket when future preferred windows cover the objective', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective(),
@@ -128,7 +124,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // schedule both hours instead of stuffing 2 kWh into one hour via 'high'.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -158,7 +153,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('requests the lowest current step that keeps the selected windows on track', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective(),
@@ -177,7 +171,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('keeps committed hours even when a fresh optimization would prefer another bucket', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 2,
@@ -227,7 +220,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // self-committing for subsequent cycles.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 2,
@@ -260,7 +252,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // drives the device, see `admission.PLANNABLE_STATUSES`.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 5,
@@ -294,7 +285,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // into h0.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 2,
@@ -330,7 +320,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // spills into h1, never re-claiming h0 beyond its phase-1 fill.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 2,
@@ -374,7 +363,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // stays unallocated because the need is already met.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 2,
@@ -410,7 +398,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // h1 — h0 is never visited twice.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 2,
@@ -450,7 +437,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // suppresses revision writes for the drift entirely.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 0.9,
@@ -487,7 +473,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('bounds an hour by its headroom ENERGY when nothing else is contending for it', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -522,7 +507,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // identical to pre-headroom-cap behavior.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -547,7 +531,6 @@ describe('planDeferredObjectiveHorizon', () => {
     const halfwayMs = NOW_MS + (HOUR_MS / 2);
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: halfwayMs,
       objective: objective({ energyNeededKWh: 0.5, deadlineAtMs: NOW_MS + HOUR_MS }),
@@ -570,7 +553,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('runs the fresh optimizer for an explicitly uncommitted horizon', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 2,
@@ -598,7 +580,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // verdict is at_risk rather than a flat cannot_meet false negative.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -624,7 +605,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // cannot rescue it and the verdict stays cannot_meet.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -646,7 +626,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // climb to, so a floor shortfall is a genuine miss, not feasible_above_floor.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -675,7 +654,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // recorder's merge), not a per-hour ceiling on phase-1/climb fills.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 2,
@@ -709,7 +687,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // committed-plan-expansion path.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs: NOW_MS,
       objective: objective({
         energyNeededKWh: 4,
@@ -743,7 +720,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // plan 10 kWh more: the budget is implicated without being the whole story.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -769,7 +745,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // No per-bucket cap at all: the shortfall is purely the ladder against time.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -787,7 +762,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it.each([2, 3])('keeps a reservation-only shortfall out of the budget verdict (%s kWh need)', (needKWh) => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({ energyNeededKWh: needKWh, deadlineAtMs: NOW_MS + HOUR_MS }),
@@ -809,7 +783,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('records budget contribution on a single-rung charger while retaining reservation claims', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({ energyNeededKWh: 4, deadlineAtMs: NOW_MS + HOUR_MS }),
@@ -834,7 +807,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // so the shortfall is budget-bound: at_risk, not a physical cannot_meet.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -886,7 +858,6 @@ describe('planDeferredObjectiveHorizon', () => {
     });
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({ energyNeededKWh: 6, deadlineAtMs: NOW_MS + (4 * HOUR_MS) }),
@@ -910,7 +881,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // mask it as recoverable.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -940,7 +910,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // estimate_uncertain rather than declaring physical cannot_meet.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -968,7 +937,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // this is a genuine cannot_meet; the variance buffer doesn't excuse it.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -994,7 +962,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // any unplanned > epsilon is `cannot_meet`.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1028,7 +995,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // that motivates Slice 2.)
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1051,7 +1017,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // to medium. Need 16 kWh in 8h → 8h × 2 kW = 16 kWh → fits.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1071,7 +1036,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('still books a tight hour for its headroom energy when the floor rung exceeds the rate', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1107,7 +1071,6 @@ describe('planDeferredObjectiveHorizon', () => {
     const headrooms = [4, 4, 0.5, 4, 4, 4, 4, 4];
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1137,7 +1100,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // (uniform max=3) gets 3 × 3 = 9 kWh, fits → at_risk/feasible_above_floor.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1176,7 +1138,6 @@ describe('planDeferredObjectiveHorizon', () => {
     const rescuePlan = (powerLimit: Parameters<typeof planDeferredObjectiveHorizon>[0]['powerLimit']) => (
       planDeferredObjectiveHorizon({
         powerLimit,
-        aheadOfHourMilestone: false,
         commitment: { kind: 'uncommitted' },
         nowMs: NOW_MS,
         objective: objective({ energyNeededKWh: 30, deadlineAtMs: NOW_MS + (6 * HOUR_MS), fullyReserved: true, lowerRankedReserveKw: 0 }),
@@ -1214,7 +1175,6 @@ describe('planDeferredObjectiveHorizon', () => {
     const plan1KWh = (powerLimit: Parameters<typeof planDeferredObjectiveHorizon>[0]['powerLimit']) => (
       planDeferredObjectiveHorizon({
         powerLimit,
-        aheadOfHourMilestone: false,
         commitment: { kind: 'uncommitted' },
         nowMs: NOW_MS,
         objective: objective({ energyNeededKWh: 1, deadlineAtMs: NOW_MS + (4 * HOUR_MS) }),
@@ -1248,7 +1208,6 @@ describe('planDeferredObjectiveHorizon', () => {
     it('keeps the rungs that fit under the target', () => {
       const plan = planDeferredObjectiveHorizon({
         powerLimit: { kind: 'limited', admissionCeilingKw: 2.5 },
-        aheadOfHourMilestone: false,
         commitment: { kind: 'uncommitted' },
         nowMs: NOW_MS,
         objective: objective({ energyNeededKWh: 2, fullyReserved: true, lowerRankedReserveKw: 0 }),
@@ -1266,7 +1225,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // stay at min step; we have no physical guarantee for the higher step.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1297,7 +1255,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // Otherwise the executor would over-climb and trip the hard cap.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1326,7 +1283,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // no higher step to promote to. Behavior is identical to pre-Slice-2.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1346,7 +1302,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('preserves deadline margin before using a preferred bucket inside the reserve window', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1374,7 +1329,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('marks the plan at risk when it must use the deadline reserve', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({
@@ -1415,7 +1369,6 @@ describe('planDeferredObjectiveHorizon', () => {
 
     const softPlan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       ...common,
       objective: objective({
@@ -1425,7 +1378,6 @@ describe('planDeferredObjectiveHorizon', () => {
     });
     const hardPlan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       ...common,
       objective: objective({
@@ -1443,7 +1395,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('uses current dearer capacity when the cheaper future hour cannot hold the whole need', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({ energyNeededKWh: 1.2, deadlineAtMs: NOW_MS + (2 * HOUR_MS) }),
@@ -1467,7 +1418,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('scales capped capacity against the original bucket when now clips the current bucket', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS + (HOUR_MS / 2),
       objective: objective({
@@ -1497,7 +1447,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('scales split reserve segment capacity against the original bucket when now clips the bucket', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS + (HOUR_MS / 4),
       objective: objective({
@@ -1528,7 +1477,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('reports cannot_meet when all windows at the highest step still miss the target', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({ energyNeededKWh: 3 }),
@@ -1550,7 +1498,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('does not request charging when the objective is already satisfied', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({ energyNeededKWh: 0 }),
@@ -1568,7 +1515,6 @@ describe('planDeferredObjectiveHorizon', () => {
   it('does not report remaining useful energy for sub-epsilon satisfied objectives', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       commitment: { kind: 'uncommitted' },
       nowMs: NOW_MS,
       objective: objective({ energyNeededKWh: 0.0005 }),
@@ -1583,176 +1529,10 @@ describe('planDeferredObjectiveHorizon', () => {
     expect(plan.unplannedUsefulEnergyKWh).toBe(0);
   });
 
-  // Mid-execution price deferral: the planner combines the producer-resolved
-  // `aheadOfHourMilestone` trajectory gate with a relative raw-price test. The
-  // current hour stays booked by the commitment floor; eligibility means the
-  // admission path idles the device this cycle so a cheaper later hour carries
-  // the load. (Trajectory math itself is covered in trajectoryMilestone.test.ts.)
-  const deferralBuckets = (prices: number[]): DeferredObjectiveHorizonBucket[] => (
-    prices.map((price, hourOffset) => bucket(hourOffset, 'neutral', { price }))
-  );
-
-  it('price-defers the hour when ahead of milestone and a later booked hour is >5% cheaper', () => {
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS,
-      objective: objective({ energyNeededKWh: 2 }), // deadline NOW + 4h
-      steps: defaultSteps,
-      buckets: deferralBuckets([100, 90, 90, 90]),
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: true,
-    });
-
-    expect(plannedBySourceBucket(plan.plannedBuckets, 'h0')).toBeCloseTo(1);
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(true);
-    expect(plan.currentHourClaim).toBe('released');
-  });
-
-  it('keeps the hour claimed when ahead with a cheaper hour but the task cannot meet its target', () => {
-    // 20 kWh in 4 h exceeds even the max step (3 kW × 4 h), so the plan is
-    // `cannot_meet`. Coasting this hour cannot move the load into the cheaper
-    // hours, which are already booked; it only widens the miss.
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS,
-      objective: objective({ energyNeededKWh: 20 }),
-      steps: defaultSteps,
-      buckets: deferralBuckets([100, 50, 50, 50]),
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: true,
-    });
-
-    expect(plan.status).toBe('cannot_meet');
-    expect(plan.currentHourFacts).toMatchObject({ aheadOfHourMilestone: true, cheaperHourAhead: true });
-    expect(plan.currentHourClaim).toBe('claimed');
-  });
-
-  it('keeps an ahead EV price-released when its booked hour has only a sub-Wh remainder', () => {
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS + HOUR_MS - 1000,
-      objective: objective({ energyNeededKWh: 2 }),
-      steps: defaultSteps,
-      buckets: [bucket(0, 'avoid'), bucket(1, 'preferred'), bucket(2, 'preferred')],
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: true,
-    });
-
-    expect(plan.currentBucket?.plannedUsefulEnergyKWh).toBeGreaterThan(0);
-    expect(plan.currentBucket?.plannedUsefulEnergyKWh).toBeLessThan(0.001);
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(true);
-    expect(plan.currentHourFacts.coldStartFeasible).toBe(false);
-    expect(plan.currentHourClaim).toBe('released');
-  });
-
-  it('keeps the hour when not ahead of the milestone', () => {
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS,
-      objective: objective({ energyNeededKWh: 2 }),
-      steps: defaultSteps,
-      buckets: deferralBuckets([100, 50, 50, 50]),
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: false,
-    });
-
-    expect(plan.currentHourFacts.aheadOfHourMilestone).toBe(false);
-    expect(plan.currentHourClaim).toBe('claimed');
-  });
-
-  it('keeps the hour when no later hour beats the 5% margin', () => {
-    // Later hours are cheaper, but only by <5% (current 100, threshold 95;
-    // later hours 96/98) — keep the safer earlier slot.
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS,
-      objective: objective({ energyNeededKWh: 2 }),
-      steps: defaultSteps,
-      buckets: deferralBuckets([100, 96, 98, 97]),
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: true,
-    });
-
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(false);
-    expect(plan.currentHourClaim).toBe('claimed');
-  });
-
-  it('does not defer into the deadline-reserve hour even when it is cheaper', () => {
-    // deadlineMarginMs = 1h ⇒ h3 (NOW+3h..NOW+4h) is the reserve segment. The
-    // only sub-threshold hour is that reserve hour, so eligibility is false.
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS,
-      objective: objective({ energyNeededKWh: 2, deadlineMarginMs: HOUR_MS }),
-      steps: defaultSteps,
-      buckets: deferralBuckets([100, 100, 100, 50]),
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: true,
-    });
-
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(false);
-    expect(plan.currentHourClaim).toBe('claimed');
-  });
-
-  it('keeps the hour when the current hour price is free or negative', () => {
-    // current ≤ 0 ⇒ heat now while it is free; never defer away from it.
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS,
-      objective: objective({ energyNeededKWh: 2 }),
-      steps: defaultSteps,
-      buckets: deferralBuckets([0, -5, -5, -5]),
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: true,
-    });
-
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(false);
-    expect(plan.currentHourClaim).toBe('claimed');
-  });
-
-  it('price-defers the hour when a later hour has a negative price', () => {
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS,
-      objective: objective({ energyNeededKWh: 2 }),
-      steps: defaultSteps,
-      buckets: deferralBuckets([100, -2, 100, 100]),
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: true,
-    });
-
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(true);
-    expect(plan.currentHourClaim).toBe('released');
-  });
-
-  it('keeps the hour when the only cheaper later hour carries no booked load', () => {
-    // h1 is cheaper but capped to zero by its daily-budget/headroom forecast, so
-    // the allocation books nothing into it — it won't carry the deferred load, and
-    // releasing toward it would just push the load into the pricier committed
-    // hours. No other hour beats the margin.
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      nowMs: NOW_MS,
-      objective: objective({ energyNeededKWh: 2 }),
-      steps: defaultSteps,
-      buckets: [
-        bucket(0, 'neutral', { price: 100 }),
-        bucket(1, 'neutral', { price: 50, maxUsefulEnergyKWh: 0 }),
-        bucket(2, 'neutral', { price: 100 }),
-        bucket(3, 'neutral', { price: 100 }),
-      ],
-      commitment: { kind: 'committed', hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1 }] },
-      aheadOfHourMilestone: true,
-    });
-
-    expect(plan.currentHourFacts.cheaperHourAhead).toBe(false);
-    expect(plan.currentHourClaim).toBe('claimed');
-  });
-
-  it('releases an unbooked current hour as idle, not as a price deferral', () => {
+  it('releases an unbooked current hour as idle', () => {
     // No commitment + the current hour is less preferred, so the allocator books
     // the preferred future hour and leaves the current hour at 0 kWh — it is
-    // already idle, so there is nothing to defer.
+    // already idle.
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
       commitment: { kind: 'uncommitted' },
@@ -1764,93 +1544,10 @@ describe('planDeferredObjectiveHorizon', () => {
         bucket(1, 'preferred', { price: 50 }),
         bucket(2, 'preferred', { price: 50 }),
       ],
-      aheadOfHourMilestone: true,
     });
 
     expect(plan.currentBucket?.plannedUsefulEnergyKWh ?? 0).toBe(0);
     expect(plan.currentHourClaim).toBe('released');
-  });
-
-  // Cold-start release: the floor step (low = 1 kW) can't fit the need, so the
-  // cheapest-first allocator spills the residual onto the expensive current hour
-  // — but the device can climb (max = 3 kW) and the meaningfully-cheaper future
-  // hours cover the FULL need at that step, so the current hour is released.
-  // defaultSteps = off/low(1)/medium(2)/max(3); PRICE_BY_TIER avoid=100, preferred=10.
-  it('cold-start releases: expensive current hour, need fits the cheaper future at the climbed step', () => {
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
-      nowMs: NOW_MS,
-      objective: objective({ kind: 'temperature', energyNeededKWh: 5 }), // > floor capacity (4h × 1 kW), ≤ climb in 3 cheap hours (3 × 3)
-      steps: defaultSteps,
-      buckets: [bucket(0, 'avoid'), bucket(1, 'preferred'), bucket(2, 'preferred'), bucket(3, 'preferred')],
-      commitment: { kind: 'uncommitted' },
-    });
-
-    // The floor allocation DID spill onto the expensive current hour (the false premise)…
-    expect(plannedBySourceBucket(plan.plannedBuckets, 'h0')).toBeGreaterThan(0);
-    // …but the cold-start release fires so admission idles it.
-    expect(plan.currentHourFacts.coldStartFeasible).toBe(true);
-    expect(plan.currentHourClaim).toBe('released');
-  });
-
-  it('is not cold-start feasible when no future hour is meaningfully cheaper than now', () => {
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
-      nowMs: NOW_MS,
-      objective: objective({ kind: 'temperature', energyNeededKWh: 5 }),
-      steps: defaultSteps,
-      // Current hour is the cheapest; later hours are dearer → nothing to defer toward.
-      buckets: [bucket(0, 'preferred'), bucket(1, 'avoid'), bucket(2, 'avoid'), bucket(3, 'avoid')],
-      commitment: { kind: 'uncommitted' },
-    });
-
-    expect(plan.currentHourFacts.coldStartFeasible).toBe(false);
-  });
-
-  it('is not cold-start feasible when the cheaper future cannot cover the need even at the climbed step', () => {
-    // Only one cheaper future hour (h1) at max 3 kW = 3 kWh < 5 kWh need → the
-    // expensive current hour is genuinely needed, so do not release it.
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
-      nowMs: NOW_MS,
-      objective: objective({ kind: 'temperature', energyNeededKWh: 5, deadlineAtMs: NOW_MS + (2 * HOUR_MS) }),
-      steps: defaultSteps,
-      buckets: [bucket(0, 'avoid'), bucket(1, 'preferred')],
-      commitment: { kind: 'uncommitted' },
-    });
-
-    expect(plan.currentHourFacts.coldStartFeasible).toBe(false);
-  });
-
-  it('is not cold-start feasible for a single-step device (no climb capacity)', () => {
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
-      nowMs: NOW_MS,
-      objective: objective({ kind: 'temperature', energyNeededKWh: 5 }),
-      steps: [{ id: 'off', usefulPowerKw: 0, admissionPowerKw: 0 }, { id: 'low', usefulPowerKw: 1, admissionPowerKw: 1 }],
-      buckets: [bucket(0, 'avoid'), bucket(1, 'preferred'), bucket(2, 'preferred'), bucket(3, 'preferred')],
-      commitment: { kind: 'uncommitted' },
-    });
-
-    expect(plan.currentHourFacts.coldStartFeasible).toBe(false);
-  });
-
-  it('is not cold-start feasible when the current hour is free or negative', () => {
-    const plan = planDeferredObjectiveHorizon({
-      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
-      nowMs: NOW_MS,
-      objective: objective({ kind: 'temperature', energyNeededKWh: 5 }),
-      steps: defaultSteps,
-      buckets: [bucket(0, 'avoid', { price: 0 }), bucket(1, 'preferred'), bucket(2, 'preferred'), bucket(3, 'preferred')],
-      commitment: { kind: 'uncommitted' },
-    });
-
-    expect(plan.currentHourFacts.coldStartFeasible).toBe(false);
   });
 });
 
@@ -1859,6 +1556,22 @@ describe('booking hours by price', () => {
   const bookedIds = (plan: ReturnType<typeof planDeferredObjectiveHorizon>): string[] => (
     plan.plannedBuckets.filter((bucket) => bucket.booked).map((bucket) => bucket.sourceBucketId)
   );
+
+  it('fills committed hours cheapest first once the need has shrunk', () => {
+    // Booked at 1 kWh each when the need was 3 kWh; the dearer first hour empties.
+    const plan = planDeferredObjectiveHorizon({
+      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
+      nowMs: NOW_MS,
+      objective: objective({ energyNeededKWh: 2 }),
+      steps: defaultSteps,
+      buckets: [90, 50, 70, 100].map((price, hour) => bucket(hour, 'neutral', { price })),
+      commitment: { kind: 'committed', hours: [0, 1, 2].map((hour) => ({
+        startsAtMs: NOW_MS + hour * HOUR_MS, endsAtMs: NOW_MS + (hour + 1) * HOUR_MS, plannedKWh: 1,
+      })) },
+    });
+
+    expect(['h0', 'h1', 'h2'].map((id) => plannedBySourceBucket(plan.plannedBuckets, id))).toEqual([0, 1, 1]);
+  });
 
   it('books a cheaper hour the forecast left no room for at 0 kWh, and claims it', () => {
     // h0 is the cheapest but has no room, so the 2 kWh go to h1 and h2. h0 is
@@ -1875,7 +1588,6 @@ describe('booking hours by price', () => {
         bucket(3, 'neutral', { price: 90 }),
       ],
       commitment: { kind: 'uncommitted' },
-      aheadOfHourMilestone: false,
     });
 
     expect(bookedIds(plan)).toEqual(['h0', 'h1', 'h2']);
@@ -1892,7 +1604,6 @@ describe('booking hours by price', () => {
       steps: defaultSteps,
       buckets: [bucket(0, 'neutral', { price: 50, maxUsefulEnergyKWh: 0 }), bucket(1), bucket(2), bucket(3)],
       commitment: { kind: 'uncommitted' },
-      aheadOfHourMilestone: false,
     });
 
     expect(bookedIds(plan)).toEqual(['h1']);
@@ -1912,7 +1623,6 @@ describe('booking hours by price', () => {
         bucket(3, 'neutral', { price: 30 }),
       ],
       commitment: { kind: 'uncommitted' },
-      aheadOfHourMilestone: false,
     });
 
     expect(plan.status).toBe('cannot_meet');
@@ -1929,7 +1639,6 @@ describe('booking hours by price', () => {
       buckets: [bucket(0, 'neutral', { price: 60 }), bucket(1, 'neutral', { price: 70 }),
         bucket(2, 'neutral', { price: 80 }), bucket(3, 'neutral', { price: 10, maxUsefulEnergyKWh: 0 })],
       commitment: { kind: 'uncommitted' },
-      aheadOfHourMilestone: false,
     });
 
     expect(plan.plannedBuckets.filter((bucket) => bucket.reserve).every((bucket) => !bucket.booked)).toBe(true);
@@ -1950,7 +1659,6 @@ describe('booking hours by price', () => {
         kind: 'committed',
         hours: [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 0 }, { startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       },
-      aheadOfHourMilestone: false,
     });
 
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h0')).toBe(0);
@@ -1971,7 +1679,6 @@ describe('booking hours for a task that finishes by climbing', () => {
       buckets: [bucket(0, 'neutral', { price: 200, maxUsefulEnergyKWh: 0 }), bucket(1, 'neutral', { price: 20 }),
         bucket(2, 'neutral', { price: 20 })],
       commitment: { kind: 'uncommitted' },
-      aheadOfHourMilestone: false,
     });
 
     expect(plan.statusDetail).toBe('feasible_above_floor');
@@ -1993,7 +1700,6 @@ describe('EV departure allocation', () => {
     })),
     powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
     commitment: { kind: 'uncommitted' },
-    aheadOfHourMilestone: false,
   };
   const request: DepartureTailInput = {
     prior: undefined,

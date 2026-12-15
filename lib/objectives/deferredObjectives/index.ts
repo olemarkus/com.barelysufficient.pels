@@ -105,3 +105,4 @@ export type {
 // @pels/planner-types) and imports none of this subsystem. The admission
 // appliers it owns stay internal (reached via ./admission directly).
 export { DeferredObjectiveDecorationController } from './decorationController';
+export { CurrentPeriodNeedChecks } from './currentPeriodNeed';

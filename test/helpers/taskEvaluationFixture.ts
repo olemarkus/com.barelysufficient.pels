@@ -5,6 +5,7 @@ import {
   type TaskEvaluationReaders,
   type TaskEvaluationSnapshot,
 } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type ObjectiveDeviceSource } from '../../lib/objectives/types';
 
@@ -12,13 +13,15 @@ import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type Objective
 // with the shared roster owner and a preview candidate as optional knobs. Runtime keeps
 // the snapshot, readers and lane apart; a fixture is easier to read and override in one literal.
 export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot, 'allocationRoster' | 'devices' | 'priceBasis'>
-& Omit<TaskEvaluationReaders, 'prefersContinuousCharging' | 'evSmartTaskSettings'> & {
+& Omit<TaskEvaluationReaders, 'currentPeriodNeedChecks' | 'prefersContinuousCharging' | 'evSmartTaskSettings'> & {
   priceBasis?: TaskEvaluationSnapshot['priceBasis'];
   devices: readonly (ObjectiveDeviceInput
     | (ObjectiveDeviceSource & Pick<ObjectiveDeviceInput, 'currentDrawKw' | 'thermalDirection'>))[];
   prefersContinuousCharging?: TaskEvaluationReaders['prefersContinuousCharging'];
   // Omitted: a roster that has seen nothing, as on a fresh runtime.
   allocationRosterOwner?: TaskAllocationRoster;
+  // Omitted: nothing asked yet, as on a fresh runtime.
+  currentPeriodNeedChecks?: CurrentPeriodNeedChecks;
   // Set: evaluate as the preview of this candidate rather than a live lane.
   forceFreshDeviceId?: string;
 };
@@ -37,6 +40,7 @@ const splitFixture = (
     isReservationSuppressed,
     getEnergyIdleState,
     allocationRosterOwner,
+    currentPeriodNeedChecks = new CurrentPeriodNeedChecks(),
     forceFreshDeviceId,
     devices,
     ...snapshot
@@ -51,6 +55,7 @@ const splitFixture = (
   return [
     { priceBasis: 'planning', ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs) },
     {
+      currentPeriodNeedChecks,
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging,
       buildPriceHorizon,

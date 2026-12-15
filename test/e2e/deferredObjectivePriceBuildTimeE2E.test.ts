@@ -206,7 +206,6 @@ const runBuildTime = (horizonPrices: readonly number[], energyNeededKWh: number)
 
   const plan = planDeferredObjectiveHorizon({
     powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-    aheadOfHourMilestone: false,
     nowMs: NOW_MS,
     objective: objective(energyNeededKWh),
     steps: [STEP],
@@ -256,7 +255,6 @@ const runBuildTimeSingleHour = (price: number): number => {
   expect(horizon.reasonCode).toBeNull();
   const plan = planDeferredObjectiveHorizon({
     powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-    aheadOfHourMilestone: false,
     nowMs: DAY_START_MS + CURRENT_HOUR * HOUR_MS,
     objective: objective(0.8), // < 1 kWh step capacity, so the cap is not the binding limit
     steps: [STEP],

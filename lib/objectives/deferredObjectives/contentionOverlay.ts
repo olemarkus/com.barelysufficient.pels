@@ -36,7 +36,6 @@ export const resolveHigherPriorityContentionEvaluation = (
   };
   const currentHourClaim = resolveCurrentHourClaim(
     resolveCurrentHourBooking(currentBucket),
-    plan.currentHourFacts,
     floorShortfallCause,
   );
   const adjusted = {

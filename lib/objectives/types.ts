@@ -94,6 +94,8 @@ export type ObjectiveDeviceInput = {
   /** The projected relay and sized-load facts allow an energy task to watch for an idle load. */
   energyIdleCapable: boolean;
   steppedLoadProfile?: SteppedLoadProfile;
+  /** Set while the ladder ends in a step the charger has not reached; see `PlanInputDevice`. */
+  highestReachedPowerKw?: number;
   /**
    * Producer-resolved "there is no creditable session to make progress in",
    * structurally assignable from `PlanInputDevice`. A plain boolean carrying no

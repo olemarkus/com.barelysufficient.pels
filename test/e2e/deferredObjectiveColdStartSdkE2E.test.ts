@@ -1,19 +1,10 @@
-// SDK-boundary characterization test for the cold-start ⇄ price-deferral
 import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
-// interaction — the behaviour almost every reviewer reading the per-cycle frozen
-// read gets WRONG (see notes/deferred-load-objectives/execution-adaptation.md,
-// "Interaction with the per-cycle frozen read").
+// SDK-boundary characterization test for a cold tank in an expensive window.
 //
 // THE RULE THIS TEST ENFORCES: a deferred-objective e2e simulates ONLY the Homey
 // SDK boundary — device temperature, prices, and the clock — and drives the REAL
-// bridge + recorder + admission. It never mocks PELS internals (`aheadOfHourMilestone`,
-// the fresh/frozen dispatch, the allocator). An earlier reproduction pinned
-// `aheadOfHourMilestone = false`, which severed the price-deferral backstop and made
-// the cold-start case look like a catastrophe (device runs the whole expensive hour).
-// The real stack shows the opposite: the frozen read never states `coldStartFeasible`,
-// but WI-2 price-deferral still releases the device once it crosses its low,
-// re-anchored milestone — so the residual peak consumption is only the floor
-// bookings that spilled onto the expensive hours, not the full bang-bang element run.
+// bridge + recorder + admission. It never mocks PELS internals (the fresh/frozen
+// dispatch, the allocator, the current-period check).
 //
 // A cold tank during the evening peak (Connected 300, the prod replay WI-4 targeted):
 // 18:00/19:00 expensive, 20:00→05:00 cheap, deadline 06:00. The booked floor step is
@@ -204,8 +195,7 @@ const runScenario = (mode: 'live' | 'queued'): { hours: HourOutcome[]; finalTemp
   // 5-minute grid from the top of the hour: the bootstrap cycle runs the real
   // fresh allocator, and every later cycle is the frozen read (the grid never
   // lands on the :58 settle mark). That is exactly the cold-start frozen-read case
-  // under test — the frozen read never states coldStartFeasible and WI-2 must carry
-  // the release. The queued variant additionally drains new hourly generations
+  // under test — the current-period check must release the peak hours there too. The queued variant additionally drains new hourly generations
   // at the next sampled tick, then serves the freshly recorded commitment.
   for (let nowMs = START_MS; nowMs < END_MS; nowMs += STEP_MS) {
     const device = buildDevice(tempC, nowMs);
@@ -254,18 +244,17 @@ const runScenario = (mode: 'live' | 'queued'): { hours: HourOutcome[]; finalTemp
     outcome.kWh += kWh;
     outcome.minutesDriven += driven ? 5 : 0;
     const plan = diag?.horizonPlan;
-    // Released from a booked hour on the price facts, not as idle or cold-start.
+    // Released from a booked hour because the cheaper booked hours cover the need.
     const priceDeferred = plan?.currentHourClaim === 'released'
       && (plan.currentBucket?.plannedUsefulEnergyKWh ?? 0) > 0
-      && !plan.currentHourFacts.coldStartFeasible
-      && plan.currentHourFacts.aheadOfHourMilestone && plan.currentHourFacts.cheaperHourAhead;
+      && plan.coveredByCheaperPeriods === true;
     if (priceDeferred) outcome.priceDeferredHere = true;
     byHour.set(hod, outcome);
   }
   return { hours: [...byHour.values()].sort((a, b) => a.hod - b.hod), finalTempC: tempC };
 };
 
-describe.each(['live', 'queued'] as const)('cold-start ⇄ price-deferral (SDK-boundary e2e, %s)', (mode) => {
+describe.each(['live', 'queued'] as const)('cold tank in an expensive window (SDK-boundary e2e, %s)', (mode) => {
   const { hours, finalTempC } = runScenario(mode);
   const sumKWh = (pred: (h: HourOutcome) => boolean): number => hours.filter(pred).reduce((s, h) => s + h.kWh, 0);
   const peakKWh = sumKWh((h) => h.price === EXPENSIVE);
@@ -276,7 +265,7 @@ describe.each(['live', 'queued'] as const)('cold-start ⇄ price-deferral (SDK-b
     expect(finalTempC).toBeGreaterThanOrEqual(TARGET_C - 1);
   });
 
-  it('loads the cheap window, not the peak (price-deferral does the heavy lifting)', () => {
+  it('loads the cheap window, not the peak', () => {
     expect(peakKWh).toBeLessThan(cheapKWh);
     // A full bang-bang run of the two peak hours would be ~10 kWh (2 h × 5 kW). The
     // backstop bounds peak draw to roughly the spilled floor bookings (~1.25 kWh/h),
@@ -284,11 +273,9 @@ describe.each(['live', 'queued'] as const)('cold-start ⇄ price-deferral (SDK-b
     expect(peakKWh).toBeLessThanOrEqual(3.5);
   });
 
-  it('price-deferral releases the device mid-hour in the peak hours (the backstop fires)', () => {
-    // Every expensive hour ends up price-deferred once the device crosses its low,
-    // re-anchored milestone — the frozen read never states `coldStartFeasible`, but
-    // WI-2 still idles the device. If a future change pins `aheadOfHourMilestone`,
-    // this assertion (and the bound above) is what catches the lost backstop.
+  it('releases the device in the peak hours it booked', () => {
+    // The cheap hours hold the whole need at the element's real power, so the booked
+    // peak hours are given up, on a fresh plan and on a saved one.
     expect(peakHours.length).toBeGreaterThan(0);
     expect(peakHours.every((h) => h.priceDeferredHere)).toBe(true);
     // …and because it is released, no peak hour runs the full 60 minutes.

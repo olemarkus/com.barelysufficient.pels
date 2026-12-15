@@ -89,12 +89,7 @@ export type DeferredObjectivePlanInterval = {
   // Legacy partial coverage; absent means startsAtMs. New bookings use their
   // exact covered start directly. Energy always covers [coverageStart, endsAtMs).
   coversFromMs?: number;
-  // Frozen cumulative unit target at this interval's end. A migrated/regridded
-  // interval without its own saved target uses the energy milestone instead.
-  plannedUnitMilestone?: number;
-  // Frozen planning-price comparison against later booked intervals.
-  cheaperHourAhead?: boolean;
-  // Intentional continuous charging run; absence on older bookings means ordinary price deferral.
+  // Intentional continuous charging run.
   keepCharging?: true;
 };
 

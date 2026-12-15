@@ -175,7 +175,6 @@ const runSimulation = (params: {
     );
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
-      aheadOfHourMilestone: false,
       nowMs,
       objective: objective(deadlineAtMs, needKWh),
       steps: [STEP],

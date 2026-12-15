@@ -89,7 +89,7 @@ design-of-record behind those digests.
 - `deferred-load-objectives/feasibility-floor-vs-climbed-band.md` — floor-vs-climbed-band feasibility
   (both slices shipped).
 - `deferred-load-objectives/execution-adaptation.md` — *(shipped)* trajectory rebase and
-  mid-execution price deferral.
+  giving up a booked period the task does not need.
 - `deferred-load-objectives/preemptive-power-reservation.md` — the "pause lower-priority devices"
   permission: reserving a contiguous power block ahead of a large-step start.
 - `ev-ready-by/README.md` — EV charging deadline feature (admission + trust surfaces shipped; kWh

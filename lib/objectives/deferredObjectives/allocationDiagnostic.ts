@@ -10,7 +10,6 @@ import { resolveObjectiveSteps } from './objectiveSteps';
 import {
   bookedHeatingPowerKw, isMaterialHeatingPowerChange, isNonSteppedHeatingTask, resolveTaskHeatingPowerKw,
 } from './objectiveStepPower';
-import { isAheadOfHourMilestone } from './trajectoryMilestone';
 import {
   resolveActiveCommittedPlan, resolveDepartureTailForTask, type ResolvedActiveCommittedPlan,
 } from './resolveCommittedHours';
@@ -24,7 +23,6 @@ import {
   resolveHorizonPlanWithRescue, resolveDepartureTailInput, withDepartureTailExecution,
 } from './rescueReplan';
 import { buildFreshDiagnostic } from './freshDiagnostic';
-import { withCheaperAheadStepCeiling } from './cheaperAheadStepCeiling';
 import { resolvePlanningSpeedKw } from './planningSpeed';
 
 const withHeatingDeliveryRevision = (
@@ -115,47 +113,14 @@ export const buildDiagnosticWithPolicyHorizon = (
   const activeCommittedPlan = resolveActiveCommittedPlan(
     deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
   );
-  const milestoneHours = effectiveFrozenRead ? effectiveFrozenRead.hours : (activeCommittedPlan?.latest.hours ?? []);
-  // Trajectory gate for mid-execution price deferral. Resolved here (not in the
-  // planner) because it compares the buffered energy still needed
-  // (`profileEnergy.energyNeededKWh`, derived from the RAW measured value) against
-  // the committed plan's future hours — the planner sees neither the measured
-  // value nor the committed/frozen hours. Use the SAME latest-hour source that
-  // drives `buildFrozenHorizonPlan`; same-schedule settle revisions can refine
-  // milestones in `latest` while leaving the allocator's commitment envelope
-  // intact. No hours ⇒ never ahead.
-  //
-  // PRECONDITION: this point is only reached on `progress.reasonCode === null`
-  // (every stale/missing/invalid read short-circuits to `withUnavailableTrajectory` above) and
-  // `energyNeededKWh` is the buffered floor for the current remaining units. A
-  // stale read returns `remainingUnits: 0 ⇒ energyNeededKWh: 0`, which would
-  // falsely read "ahead" — so the gate must never be relocated past that guard.
-  const aheadOfHourMilestone = isAheadOfHourMilestone(
-    profileEnergy.energyNeededKWh,
-    progress.progressDirection,
-    milestoneHours,
-    nowMs,
-    // Live measured progress in the objective's own unit — drives the preferred
-    // unit-milestone comparison (rate-free); `energyNeededKWh` is the legacy
-    // fallback for commitments without persisted `plannedUnitMilestone`.
-    progress.currentValue,
-  );
-  // Mid-hour frozen read: assemble from the persisted commitment + the live measured
-  // value (folded into `aheadOfHourMilestone`), skipping the allocator. The caller
-  // sets `frozenRead` exactly when it has decided to serve frozen rather than
-  // re-plan (plus the step-gap degradation above), so this is a pure gate — no
-  // cold-start determination here (the device delivers up to the committed hour's
-  // milestone; whether the current hour was booked at all is the allocator's `:58`
-  // decision, read off the commitment).
+  // Between settles the saved commitment is served without running the allocator.
   if (effectiveFrozenRead) {
     const frozenPlan = buildFrozenHorizonPlan(
-      nowMs, task, effectiveFrozenRead, profileEnergy, aheadOfHourMilestone, steps,
+      nowMs, task, effectiveFrozenRead, profileEnergy, steps,
     );
     return buildFrozenDiagnostic(
       task, base, progress, profileEnergy, effectiveFrozenRead,
-      withCheaperAheadStepCeiling(
-        withDepartureTailExecution(frozenPlan, device, progress, profileEnergy, steps), device, steps,
-      ),
+      withDepartureTailExecution(frozenPlan, device, progress, profileEnergy, steps),
       liveStepsUnavailable,
     );
   }
@@ -168,13 +133,11 @@ export const buildDiagnosticWithPolicyHorizon = (
   );
   const horizonPlan = resolveHorizonPlanWithRescue(
     { ...task, departure: resolveDepartureTailInput(objective, device, progress, powerTracker, steps, tail) },
-    profileEnergy, steps, activeCommittedPlan, aheadOfHourMilestone, policyHorizon, horizonInputs,
+    profileEnergy, steps, activeCommittedPlan, policyHorizon, horizonInputs,
   );
   const diagnostic = buildFreshDiagnostic(
     task, base, progress, profileEnergy, policyHorizon,
-    withCheaperAheadStepCeiling(
-      withDepartureTailExecution(horizonPlan, device, progress, profileEnergy, steps), device, steps,
-    ),
+    withDepartureTailExecution(horizonPlan, device, progress, profileEnergy, steps),
     horizonInputs.priceHorizon,
   );
   return withHeatingDeliveryRevision(diagnostic, activeCommittedPlan, task, heatingPowerKw);

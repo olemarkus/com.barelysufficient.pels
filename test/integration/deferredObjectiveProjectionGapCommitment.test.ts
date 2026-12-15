@@ -339,8 +339,8 @@ describe('committed smart task through a planner-input projection gap', () => {
     // `:58` settle observing a FROZEN-shaped diagnostic (pre-fix, a settle always
     // saw a fresh diagnostic or a no-horizon unknown). Drive the full recorder
     // loop across the gap — through the 18:58 settle and the 19:00 hour rollover —
-    // and assert the persisted commitment envelope and its per-hour control
-    // stamps (unit milestones, cheaperHourAhead) come out byte-identical.
+    // and assert the persisted commitment envelope and its latest hours come
+    // out byte-identical.
     let reloaded: DeferredObjectiveActivePlansV2 | null = persisted;
     const recorder = new DeferredObjectiveActivePlanRecorder({
       load: () => persisted,
@@ -353,8 +353,6 @@ describe('committed smart task through a planner-input projection gap', () => {
         control: plan?.latest?.hours.map((h) => ({
           startsAtMs: h.startsAtMs, endsAtMs: (h.startsAtMs) + 3_600_000,
           plannedKWh: h.plannedKWh,
-          plannedUnitMilestone: h.plannedUnitMilestone,
-          cheaperHourAhead: h.cheaperHourAhead,
         })),
       };
     };

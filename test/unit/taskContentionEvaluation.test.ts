@@ -7,7 +7,6 @@ import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredO
 import type { DeferredObjectivePriorityReservation } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { partialDouble } from '../helpers/partialDouble';
 
-const NO_RELEASE_FACTS = { aheadOfHourMilestone: false, cheaperHourAhead: false, coldStartFeasible: false };
 const evaluation = (
   unplannedUsefulEnergyKWh: number,
   frozenRead = false,
@@ -20,7 +19,7 @@ const evaluation = (
     unplannedUsefulEnergyKWh,
     ...(frozenRead ? { frozenRead: true as const } : {}),
     status: 'at_risk', statusDetail: 'feasible_above_floor',
-    currentBucket: null, plannedBuckets: [], currentHourClaim: 'released', currentHourFacts: NO_RELEASE_FACTS,
+    currentBucket: null, plannedBuckets: [], currentHourClaim: 'released',
     ...current,
   }) },
 });
@@ -56,24 +55,6 @@ describe('operational task contention', () => {
       evaluation: result, trajectory: { kind: 'resolved', status: 'at_risk' },
       reasonCode: 'limited_by_higher_priority_task',
     });
-  });
-
-  it('keeps a booked hour it would price-defer once contention leaves it short, but still cold-start releases', () => {
-    const booked = { bucketId: 'h0', sourceBucketId: 'h0', plannedUsefulEnergyKWh: 1, keepCharging: false, booked: true, expectedStepId: 'low' };
-    const claimUnderContention = (facts: DeferredObjectiveHorizonPlan['currentHourFacts']) => {
-      const result = resolveHigherPriorityContentionEvaluation(
-        evaluation(1, false, { currentBucket: booked, currentHourFacts: facts }),
-        reservations,
-        0,
-        () => evaluation(0),
-      );
-      return result.planning.kind === 'allocated' ? result.planning.plan.currentHourClaim : null;
-    };
-    // Short only because of a higher-priority task (`higher_priority_load`): coasting would
-    // widen the miss, so the price-deferral facts no longer release the hour.
-    expect(claimUnderContention({ ...NO_RELEASE_FACTS, aheadOfHourMilestone: true, cheaperHourAhead: true }))
-      .toBe('claimed');
-    expect(claimUnderContention({ ...NO_RELEASE_FACTS, coldStartFeasible: true })).toBe('released');
   });
 
   it('attributes a shortfall to the maximum step reserved for a device above, with no bookings', () => {

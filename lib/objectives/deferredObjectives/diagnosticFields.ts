@@ -32,7 +32,6 @@ export const ZERO_ENERGY_RESOLUTION: DeferredObjectiveEnergyResolution = {
   energyNeededKWh: 0,
   energyExpectedKWh: 0,
   kWhPerUnit: null,
-  kWhPerUnitBuffered: null,
   kWhPerUnitMean: null,
   rateConfidence: null,
   displayConfidence: null,
@@ -289,13 +288,12 @@ export const buildKnownEnergyFields = (params: {
 }): Pick<
   DeferredObjectiveDiagnostic,
   'energyNeededKWh' | 'energyExpectedKWh' | 'kWhPerUnitBanded'
-  | 'kWhPerUnitBuffered' | 'kwhPerUnitLearnedMean' | 'rateConfidence' | 'displayConfidence' | 'kwhPerUnitSource'
+  | 'kwhPerUnitLearnedMean' | 'rateConfidence' | 'displayConfidence' | 'kwhPerUnitSource'
   | 'evRateRung'
 > => ({
   energyNeededKWh: params.profileEnergy.energyNeededKWh,
   energyExpectedKWh: params.profileEnergy.energyExpectedKWh,
   kWhPerUnitBanded: params.profileEnergy.kWhPerUnit,
-  kWhPerUnitBuffered: params.profileEnergy.kWhPerUnitBuffered,
   kwhPerUnitLearnedMean: params.profileEnergy.kWhPerUnitMean,
   rateConfidence: params.profileEnergy.rateConfidence,
   displayConfidence: params.profileEnergy.displayConfidence,

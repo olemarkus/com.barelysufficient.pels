@@ -1,3 +1,4 @@
+import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -274,7 +275,7 @@ const runCycleAtHour = async (hour: number): Promise<CycleResult> => {
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
     getChargingPhaseEnvelopes: () => new Map(),
-    allocationRoster: new TaskAllocationRoster(() => new Date()),
+    allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     hasSolarProduction: () => false,
     getThermalDirection: () => 'heating',
     getPrioritiesForDevices: createFixturePriorityQuery([

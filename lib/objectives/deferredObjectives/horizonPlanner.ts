@@ -13,14 +13,11 @@ import {
   selectMinimumStepForEnergy,
 } from './stepSelection';
 
-import { resolveColdStartFeasible } from './coldStartRelease';
-import { bookBuckets, hasCheaperEnergyHourAhead } from './priceBand';
+import { bookBuckets } from './priceBand';
 import { needsEveryHour, resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
 import { resolveFloorShortfallCause } from './floorShortfallCause';
 import type {
   DeferredObjectiveCurrentBucketPlan,
-  DeferredObjectiveCurrentHourFacts,
-  DeferredObjectiveEnergySpan,
   DeferredObjectiveHorizonInput,
   DeferredObjectiveHorizonPlan,
   DeferredObjectiveHorizonStatus,
@@ -120,22 +117,8 @@ export const planDeferredObjectiveHorizon = (
     stepForBucket,
     latest,
   );
-  const currentBucket = allocation.plannedBuckets.find((bucket) => bucket.current);
-  const currentHourFacts: DeferredObjectiveCurrentHourFacts = {
-    aheadOfHourMilestone: input.aheadOfHourMilestone,
-    cheaperHourAhead: !latest && currentBucket !== undefined
-      && hasCheaperEnergyHourAhead(allocation.plannedBuckets, currentBucket, epsilonKWh),
-    coldStartFeasible: resolveColdStartFeasible(
-      input.objective.kind,
-      buckets,
-      stepForBucket,
-      topObjectiveStep(activeSteps),
-      energyNeededKWh,
-      epsilonKWh,
-    ),
-  };
   return buildPlanFromAllocation(
-    input, energyNeededKWh, varianceMarginKWh, steps, allocation, floorFeasibility, currentHourFacts,
+    input, energyNeededKWh, varianceMarginKWh, steps, allocation, floorFeasibility,
   );
 };
 
@@ -147,7 +130,6 @@ export const planDeferredObjectiveHorizon = (
 type FloorFeasibility = {
   feasibleOnClimbedBand: boolean;
   budgetRole: BudgetShortfallRole;
-  climbedBandEnergy: DeferredObjectiveEnergySpan[] | null;
 };
 
 const resolveFloorFeasibility = (
@@ -165,7 +147,7 @@ const resolveFloorFeasibility = (
   const budgetRole = resolveBudgetBoundFeasibility(
     activeSteps, buckets, commitment, energyNeededKWh, floorUnplannedKWh, climbedBand, latest,
   );
-  return { feasibleOnClimbedBand: climbedBand.feasible, budgetRole, climbedBandEnergy: climbedBand.energy };
+  return { feasibleOnClimbedBand: climbedBand.feasible, budgetRole };
 };
 
 // The commitment is sized against the lowest non-zero step (`activeSteps[0]`,
@@ -223,8 +205,6 @@ const resolveAllocation = (
 type ClimbedBandProbe = {
   feasible: boolean;
   cappedUnplannedKWh: number;
-  // Where a feasible climbed allocation places the need; null when it is not feasible.
-  energy: DeferredObjectiveEnergySpan[] | null;
 };
 
 const resolveClimbedBandFeasibility = (
@@ -243,7 +223,7 @@ const resolveClimbedBandFeasibility = (
 ): ClimbedBandProbe => {
   const epsilonKWh = ENERGY_EPSILON_KWH;
   // Climbing gains nothing here, so the floor pass IS the capped-climbed result.
-  const climbChangesNothing = { feasible: false, cappedUnplannedKWh: floorUnplannedKWh, energy: null };
+  const climbChangesNothing = { feasible: false, cappedUnplannedKWh: floorUnplannedKWh };
   if (floorUnplannedKWh <= epsilonKWh) return climbChangesNothing;
   const topStep = topObjectiveStep(activeSteps);
   // Highest rung each bucket's own headroom admits; the top rung when it has no
@@ -269,16 +249,7 @@ const resolveClimbedBandFeasibility = (
     epsilonKWh, latest,
   );
   const cappedUnplannedKWh = climbed.unplannedUsefulEnergyKWh;
-  const feasible = cappedUnplannedKWh <= epsilonKWh;
-  return {
-    feasible,
-    cappedUnplannedKWh,
-    energy: feasible
-      ? climbed.plannedBuckets.map(({ startMs, endMs, plannedUsefulEnergyKWh }) => (
-        { startMs, endMs, usefulEnergyKWh: plannedUsefulEnergyKWh }
-      ))
-      : null,
-  };
+  return { feasible: cappedUnplannedKWh <= epsilonKWh, cappedUnplannedKWh };
 };
 
 // Per-bucket floor step selection for fully-reserved smart tasks. By default
@@ -402,7 +373,6 @@ const buildPlanFromAllocation = (
   steps: DeferredObjectiveStep[],
   allocation: BucketAllocationResult,
   floorFeasibility: FloorFeasibility,
-  currentHourFacts: DeferredObjectiveCurrentHourFacts,
 ): DeferredObjectiveHorizonPlan => {
   const { deadlineMarginMs } = input.objective;
   const { budgetRole } = floorFeasibility;
@@ -436,16 +406,12 @@ const buildPlanFromAllocation = (
     expectedStepId: currentBucket?.expectedStepId ?? null,
     currentBucket,
     plannedBuckets,
-    ...(statusResult.statusDetail === 'feasible_above_floor' && floorFeasibility.climbedBandEnergy
-      ? { climbedBandEnergy: floorFeasibility.climbedBandEnergy } : {}),
     usesDeadlineReserve: allocation.usesDeadlineReserve,
     ...(input.objective.allocationOrder === 'latest' ? { departureHold: 'waiting' as const } : {}),
-    currentHourFacts,
     // The cause is the same signal the recorder persists onto the revision, so the
     // frozen mid-hour read replays exactly this verdict instead of recomputing one.
     currentHourClaim: resolveCurrentHourClaim(
       resolveCurrentHourBooking(currentBucket),
-      currentHourFacts,
       floorShortfallCause,
     ),
   };
@@ -543,7 +509,6 @@ const buildEmptyPlan = (
     currentBucket: null,
     plannedBuckets: [],
     usesDeadlineReserve: false,
-    currentHourFacts: { aheadOfHourMilestone: false, cheaperHourAhead: false, coldStartFeasible: false },
     // An empty plan has no schedule at all — a passed deadline, or a price window
     // that failed to cover the horizon. There is nothing demanding this hour and no
     // allocation whose shortfall could speak for it, so the device keeps its

@@ -17,7 +17,6 @@ import type {
   DeferredObjectivePlannedBucket,
 } from '../../lib/objectives/deferredObjectives';
 import type {
-  DeferredObjectivePlanInterval,
   DeferredObjectiveActivePlansV2,
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanV1,
@@ -104,7 +103,6 @@ const makeHorizon = (
     // never reads the claim; keep the plan internally valid and let the specs that
     // exercise admission own the claim semantics.
     currentHourClaim: 'released' as const,
-    currentHourFacts: { aheadOfHourMilestone: false, cheaperHourAhead: false, coldStartFeasible: false },
     ...overrides,
   };
 };
@@ -180,15 +178,6 @@ const makeDiag = (overrides: Omit<Partial<DeferredObjectiveDiagnostic>, 'targetT
     reachableTargetValue: overrides.reachableTargetValue ?? targetValue,
     completion: evaluation.completion, evaluation };
 };
-
-// Schedule-shape view of persisted hours: drops the derived `plannedUnitMilestone`
-// (covered by its own test) so these assertions stay focused on which hours carry
-// what energy, not the unit-trajectory formula.
-const scheduleShape = (
-  hours: readonly DeferredObjectivePlanInterval[] | undefined,
-): Array<Omit<DeferredObjectivePlanInterval, 'plannedUnitMilestone'>> => (
-  (hours ?? []).map(({ plannedUnitMilestone: _drop, ...rest }) => rest)
-);
 
 const buildSeed = (overrides: Partial<ActivePlanFlowCardSeed> = {}): ActivePlanFlowCardSeed => ({
   deviceId: 'dev',
@@ -650,7 +639,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         drawWindows: latest.reservationSegments!,
       },
       { energyNeededKWh: latest.energyNeededKWh, energyExpectedKWh: latest.energyNeededKWh },
-      false,
       [{ id: 'on', usefulPowerKw: 3, admissionPowerKw: 3 }],
     );
     expect(frozen.budgetContributedToShortfall).toBe(true);
@@ -686,7 +674,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         budgetContributedToShortfall: false, drawWindows: latest.reservationSegments!,
       },
       { energyNeededKWh: 1.5, energyExpectedKWh: 1.5 },
-      false,
       [{ id: 'on', usefulPowerKw: 3, admissionPowerKw: 3 }],
     );
     expect(frozen.currentHourClaim).toBe('claimed');
@@ -733,7 +720,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         drawWindows: latest.reservationSegments!,
       },
       { energyNeededKWh: 0.5, energyExpectedKWh: 0.5 },
-      false,
       [{ id: 'low', usefulPowerKw: 1.25, admissionPowerKw: 1.25 }],
     );
     expect(frozen.currentHourClaim).toBe('claimed');
@@ -1111,7 +1097,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(plan.pending).toBe(false);
     expect(plan.original?.revision).toBe(1);
     expect(plan.original?.reason).toBe('flow_card');
-    expect(scheduleShape(plan.latest?.hours)).toEqual([
+    expect(plan.latest?.hours).toEqual([
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 4 * HOUR_MS, endsAtMs: (4 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
@@ -1122,21 +1108,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     });
   });
 
-  it('persists the per-hour unit milestone (cumulative target by end of hour: anchor + ΣkWh ÷ rate)', () => {
-    const { deps, saved } = buildPersistDeps();
-    const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-    recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS })], HOUR_MS);
-    recorder.flushIfDirty();
-
-    // Anchor = measured 50 °C; rate = 1.5 kWh/°C; 1.5 kWh booked per hour ⇒ +1 °C
-    // of cumulative target per hour. So the gate can read end-of-hour targets
-    // straight off the commitment without dividing committed energy by a live rate.
-    expect(saved()!.plansByDeviceId.dev.latest?.hours.map((hour) => hour.plannedUnitMilestone))
-      .toEqual([51, 52, 53]);
-  });
-
-  it('replaces a legacy heating commitment with descending cooling milestones', () => {
+  it('replaces a legacy heating commitment with a cooling one', () => {
     const heating = buildPersistDeps();
     const heatingRecorder = new DeferredObjectiveActivePlanRecorder(heating.deps);
     heatingRecorder.observe([makeDiag({
@@ -1156,118 +1128,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     const plan = cooling.saved()!.plansByDeviceId.dev;
     expect(plan.latest?.reason).toBe('direction_changed');
-    expect(plan.latest?.hours.map((hour) => hour.plannedUnitMilestone)).toEqual([49, 48, 47]);
     expect(JSON.parse(plan.objectiveSignature)[5]).toBe('decreasing');
-  });
-
-  it('stamps the milestone at the BUFFERED rate so the cumulative lands on target, not over it', () => {
-    const { deps, saved } = buildPersistDeps();
-    const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-    // Anchor 50 °C, target 51.5 °C ⇒ 1.5 °C remaining. The plan books the buffered
-    // total (6 kWh) ⇒ buffered rate = 6 / 1.5 = 4.0 kWh/°C. Each 2 kWh hour adds
-    // 2 / 4 = 0.5 °C, so the staircase lands exactly on the 51.5 °C target.
-    // Converting at the MEAN rate (kWhPerUnitBanded = 1.5) would add 2 / 1.5 ≈ 1.33 °C
-    // per hour → 51.33, 52.67, 54.0, overshooting the target by 2.5 °C and making
-    // the ahead-of-milestone gate under-fire.
-    recorder.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS,
-      currentTemperatureC: 50,
-      targetTemperatureC: 51.5,
-      energyNeededKWh: 6,
-      kWhPerUnitBanded: 1.5,
-      kWhPerUnitBuffered: 4,
-      horizonPlan: makeHorizon([
-        makeBucket(2 * HOUR_MS, 2),
-        makeBucket(3 * HOUR_MS, 2),
-        makeBucket(4 * HOUR_MS, 2),
-      ]),
-    })], HOUR_MS);
-    recorder.flushIfDirty();
-
-    const milestones = saved()!.plansByDeviceId.dev.latest?.hours.map((hour) => hour.plannedUnitMilestone);
-    expect(milestones).toEqual([50.5, 51, 51.5]);
-    expect(milestones?.at(-1)).toBe(51.5); // final milestone == target, no buffer overshoot
-  });
-
-  it('freezes cheaperHourAhead per hour: true when a meaningfully-cheaper booked hour follows', () => {
-    const { deps, saved } = buildPersistDeps();
-    const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-    // Hours 2h/3h at 100, hour 4h at 80 (≤ 100·0.95 ⇒ meaningfully cheaper).
-    recorder.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS,
-      horizonPlan: makeHorizon([
-        makeBucket(2 * HOUR_MS, 1.5, { price: 100 }),
-        makeBucket(3 * HOUR_MS, 1.5, { price: 100 }),
-        makeBucket(4 * HOUR_MS, 1.5, { price: 80 }),
-      ]),
-    })], HOUR_MS);
-    recorder.flushIfDirty();
-
-    // 2h: later 4h is cheaper ⇒ true. 3h: later 4h cheaper ⇒ true. 4h: nothing
-    // later ⇒ false. Read straight off the current hour by the per-cycle release.
-    expect(saved()!.plansByDeviceId.dev.latest?.hours.map((hour) => hour.cheaperHourAhead))
-      .toEqual([true, true, false]);
-  });
-
-  it('does not flag cheaperHourAhead when no later hour clears the relative band', () => {
-    const { deps, saved } = buildPersistDeps();
-    const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-    // 4h at 97 is < 100 but within 5% ⇒ NOT meaningfully cheaper.
-    recorder.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS,
-      horizonPlan: makeHorizon([
-        makeBucket(2 * HOUR_MS, 1.5, { price: 100 }),
-        makeBucket(3 * HOUR_MS, 1.5, { price: 100 }),
-        makeBucket(4 * HOUR_MS, 1.5, { price: 97 }),
-      ]),
-    })], HOUR_MS);
-    recorder.flushIfDirty();
-
-    expect(saved()!.plansByDeviceId.dev.latest?.hours.map((hour) => hour.cheaperHourAhead))
-      .toEqual([false, false, false]);
-  });
-
-  it('freezes committed hours\' cheaperHourAhead across a real revision; only new hours compute fresh', () => {
-    const { deps, saved } = buildPersistDeps();
-    const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-    // First commit at 1h: 2h/3h dear, 4h cheap ⇒ [true, true, false].
-    recorder.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS,
-      horizonPlan: makeHorizon([
-        makeBucket(2 * HOUR_MS, 1.5, { price: 100 }),
-        makeBucket(3 * HOUR_MS, 1.5, { price: 100 }),
-        makeBucket(4 * HOUR_MS, 1.5, { price: 80 }),
-      ]),
-    })], HOUR_MS);
-    // Next settle (:58 of hour 2): a genuinely-new 5h hour is added (schedule
-    // change ⇒ a REAL revision is written), and prices are now flat. The already-
-    // committed hours must keep their frozen flag; only the new hour computes fresh.
-    recorder.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS, // unchanged ⇒ same objective signature ⇒ merge path, not a reset
-      horizonPlan: makeHorizon([
-        makeBucket(2 * HOUR_MS, 1.5, { price: 90 }),
-        makeBucket(3 * HOUR_MS, 1.5, { price: 90 }),
-        makeBucket(4 * HOUR_MS, 1.5, { price: 90 }),
-        makeBucket(5 * HOUR_MS, 1.5, { price: 90 }),
-      ]),
-    })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
-    recorder.flushIfDirty();
-
-    const latest = saved()!.plansByDeviceId.dev.latest;
-    // A real revision was written (not a no-op), so the freeze is exercised on the merge path.
-    expect(latest?.revision).toBe(2);
-    // 2h/3h/4h keep their frozen [true,true,false] (NOT recomputed against the new
-    // flat prices); the new 5h hour has no later hour ⇒ false.
-    expect(latest?.hours.map((hour) => hour.cheaperHourAhead)).toEqual([true, true, false, false]);
   });
 
   it('marks pending when the flow card fires before any horizon plan exists', () => {
@@ -1930,47 +1791,10 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const expanded = planOf(recorder, 'dev');
 
     expect(expanded?.latest?.revision).toBe(2);
-    expect(scheduleShape(expanded?.commitment?.hours)).toEqual([
+    expect(expanded?.commitment?.hours).toEqual([
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 5 * HOUR_MS, endsAtMs: (5 * HOUR_MS) + 3_600_000, plannedKWh: 0.5 },
     ]);
-    // Regression: hour 5's milestone reflects the FLOORED hour-2 kWh (1.5), not
-    // the shrunk live value (1.0) — milestones are stamped on the MERGED hours.
-    // anchor 50, rate 1.5: cumulative through hour 5 = 1.5 (floored) + 0.5 = 2.0
-    // ⇒ 50 + 2.0/1.5 = 51.333…  (the pre-merge bug would have given 51.0).
-    expect(expanded?.commitment?.hours.find((h) => h.startsAtMs === 5 * HOUR_MS)?.plannedUnitMilestone)
-      .toBeCloseTo(51.333, 2);
-  });
-
-  it('keeps a committed hour\'s FROZEN milestone when re-stamping at :58 (no within-hour double-count)', () => {
-    const { deps } = buildPersistDeps();
-    const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-    // First commit at measured 50 °C: hour 2 booked 1.5 kWh ⇒ milestone 51 (rate 1.5).
-    recorder.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS,
-      horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5)]),
-    })], HOUR_MS);
-    expect(planOf(recorder, 'dev')?.commitment?.hours
-      .find((h) => h.startsAtMs === 2 * HOUR_MS)?.plannedUnitMilestone).toBeCloseTo(51, 5);
-
-    // :58 settle of hour 2; the device has HEATED to 56 °C and expansion adds hour 3.
-    recorder.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS,
-      currentTemperatureC: 56,
-      horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5), makeBucket(3 * HOUR_MS, 1.5)]),
-    })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
-    const after = planOf(recorder, 'dev');
-
-    // Hour 2 keeps its FROZEN 51 — NOT re-anchored at the now-measured 56 (which
-    // would give 57, double-counting the heating already delivered this hour).
-    expect(after?.commitment?.hours.find((h) => h.startsAtMs === 2 * HOUR_MS)?.plannedUnitMilestone)
-      .toBeCloseTo(51, 5);
-    // Hour 3 (new) builds ON TOP of the frozen 51: 51 + 1.5/1.5 = 52.
-    expect(after?.commitment?.hours.find((h) => h.startsAtMs === 3 * HOUR_MS)?.plannedUnitMilestone)
-      .toBeCloseTo(52, 5);
   });
 
   it('preserves committed hours when the live plan drops them mid-task (commitment cannot shrink)', () => {
@@ -2037,7 +1861,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 0.71)]),
     })], HOUR_MS);
     expect(planOf(recorder, 'dev')?.latest?.revision).toBe(1);
-    expect(scheduleShape(planOf(recorder, 'dev')?.latest?.hours)).toEqual([
+    expect(planOf(recorder, 'dev')?.latest?.hours).toEqual([
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 0.71 },
     ]);
 
@@ -2062,7 +1886,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     // commitment is the minimum guarantee; the executor's step-climb
     // (and within-hour delivery) absorbs the extra demand against the
     // remaining bucket capacity without rewriting the commitment.
-    expect(scheduleShape(stable?.commitment?.hours)).toEqual([
+    expect(stable?.commitment?.hours).toEqual([
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 0.71 },
     ]);
   });
@@ -2089,7 +1913,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(plan?.latest?.revision).toBe(2);
     expect(plan?.original?.revision).toBe(1);
     expect(plan?.original?.hours[0]?.plannedKWh).toBe(1.5);
-    expect(scheduleShape(plan?.latest?.hours)).toEqual([
+    expect(plan?.latest?.hours).toEqual([
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 2 },
       { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 2 },
       { startsAtMs: 4 * HOUR_MS, endsAtMs: (4 * HOUR_MS) + 3_600_000, plannedKWh: 2 },
@@ -2763,7 +2587,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(plan?.latest?.revision).toBe(1);
     expect(plan?.latest?.reason).toBe('flow_card');
     expect(plan?.latest?.energyNeededKWh).toBe(4.5);
-    expect(scheduleShape(plan?.latest?.hours)).toEqual([
+    expect(plan?.latest?.hours).toEqual([
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 4 * HOUR_MS, endsAtMs: (4 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
@@ -2997,7 +2821,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     // No growth revision: the commitment froze.
     expect(events).toEqual([]);
     // Schedule unchanged; 5h not adopted, 3h retained.
-    expect(scheduleShape(planOf(recorder, 'dev')?.latest?.hours)).toEqual([
+    expect(planOf(recorder, 'dev')?.latest?.hours).toEqual([
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 4 * HOUR_MS, endsAtMs: (4 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
@@ -3052,7 +2876,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     // Exactly one growth event from the 5h adoption at nowMs=4h.
     expect(events).toEqual([{ reason: 'prices_revised', hours: 4 }]);
     // Elapsed hours preserved as floors; the new future hour adopted.
-    expect(scheduleShape(planOf(recorder, 'dev')?.latest?.hours)).toEqual([
+    expect(planOf(recorder, 'dev')?.latest?.hours).toEqual([
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 4 * HOUR_MS, endsAtMs: (4 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
@@ -3909,7 +3733,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     })], midHour);
 
     const plan = planOf(recorder, 'dev');
-    expect(scheduleShape(plan?.latest?.hours)).toEqual([
+    expect(plan?.latest?.hours).toEqual([
       { startsAtMs: midHour, endsAtMs: splitMid, plannedKWh: 0.4 },
       { startsAtMs: splitMid, endsAtMs: hourStart + HOUR_MS, plannedKWh: 0.6 },
       { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
@@ -5360,35 +5184,5 @@ describe('measured_deviation (learned energy-rate drift)', () => {
       horizonPlan: steadySchedule(),
     })], 3 * HOUR_MS + SETTLE_OFFSET_MS);
     expect(planOf(recorder, 'dev')?.latest?.reason).toBe('measured_deviation');
-  });
-
-  it('records the committed plan identically regardless of the current-hour release facts (recorder insulation)', () => {
-    // The price-deferral release is an admission-path control override; the recorder
-    // must NEVER read `currentHourFacts` (or the device's idling would churn
-    // revisions). Pin it: the same committed plan with the facts flipped produces an
-    // identical recorded revision + commitment. A future edit that wired the facts
-    // into the recorder (e.g. buildHoursFromHorizonPlan) would break this.
-    const buckets = (): DeferredObjectivePlannedBucket[] => [
-      makeBucket(2 * HOUR_MS, 1.5),
-      makeBucket(3 * HOUR_MS, 1.5),
-    ];
-    const deferred = buildPersistDeps();
-    const rDeferred = new DeferredObjectiveActivePlanRecorder(deferred.deps);
-    rDeferred.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS,
-      horizonPlan: makeHorizon(buckets(), { currentHourFacts: { aheadOfHourMilestone: true, cheaperHourAhead: true, coldStartFeasible: false } }),
-    })], HOUR_MS);
-
-    const plain = buildPersistDeps();
-    const rPlain = new DeferredObjectiveActivePlanRecorder(plain.deps);
-    rPlain.observe([makeDiag({
-      deviceId: 'dev',
-      deadlineAtMs: 6 * HOUR_MS,
-      horizonPlan: makeHorizon(buckets(), { currentHourFacts: { aheadOfHourMilestone: false, cheaperHourAhead: false, coldStartFeasible: false } }),
-    })], HOUR_MS);
-
-    expect(planOf(rDeferred, 'dev')?.latest).toEqual(planOf(rPlain, 'dev')?.latest);
-    expect(planOf(rDeferred, 'dev')?.commitment).toEqual(planOf(rPlain, 'dev')?.commitment);
   });
 });

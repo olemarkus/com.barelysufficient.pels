@@ -1,3 +1,4 @@
+import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
@@ -61,7 +62,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
     getChargingPhaseEnvelopes: () => new Map(),
-    allocationRoster: new TaskAllocationRoster(() => new Date()),
+    allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     hasSolarProduction: () => false,
     getThermalDirection: () => {
       if (dropPowerOnDecision) observedPowerKw = 0;

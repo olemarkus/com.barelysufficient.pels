@@ -11,9 +11,9 @@ const horizonPlanFields = (
   plannedUsefulEnergyKWh: horizonPlan?.plannedUsefulEnergyKWh ?? null,
   unplannedUsefulEnergyKWh: horizonPlan?.unplannedUsefulEnergyKWh ?? null,
   usesDeadlineReserve: horizonPlan?.usesDeadlineReserve ?? null,
-  // What was true about the current hour; `currentHourClaim` below is what the
-  // release rules decided from it.
-  currentHourFacts: horizonPlan?.currentHourFacts ?? null,
+  // Later, cheaper booked periods cover what is left, so the task gave up the
+  // current one (`withCurrentPeriodNeed`).
+  coveredByCheaperPeriods: horizonPlan?.coveredByCheaperPeriods === true,
   // The producer's claim on the current hour, and therefore the admission decision:
   // `claimed` runs the device, `released` stands it down. Whether a claimed hour
   // promises energy is on the current bucket (`plannedUsefulEnergyKWh`): 0 means it

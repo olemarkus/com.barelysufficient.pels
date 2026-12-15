@@ -17,7 +17,7 @@ import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helper
 // on their returns, which is integration rather than SDK-in/logs-out. It follows the
 // simulate-only-the-SDK-boundary rule from
 // `lib/objectives/deferredObjectives/AGENTS.md` (device temperature, prices, the
-// clock; nothing internal mocked — not `aheadOfHourMilestone`, not the fresh/frozen
+// clock; nothing internal mocked — not the fresh/frozen
 // dispatch, not the allocator), which is a rule about what may be faked, not about
 // which folder the spec lives in.
 //
@@ -235,7 +235,7 @@ type Cycle = {
   currentBookedKWh: number;
   // The producer's claim on the hour — read off the plan, never recomputed here.
   claim: string;
-  // Both price-deferral facts held: ahead of the milestone with a cheaper booked hour later.
+  // The need fits the later, cheaper booked hours.
   priceDeferrable: boolean;
   kind: string;
   releaseIntent: string | undefined;
@@ -299,8 +299,7 @@ const runScenario = (startC: number): { cycles: Cycle[]; finalTempC: number } =>
       price: priceForHourOfDay(hod),
       currentBookedKWh: diag?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh ?? 0,
       claim: diag?.horizonPlan?.currentHourClaim ?? 'none',
-      priceDeferrable: diag?.horizonPlan?.currentHourFacts.aheadOfHourMilestone === true
-        && diag.horizonPlan.currentHourFacts.cheaperHourAhead,
+      priceDeferrable: diag?.horizonPlan?.coveredByCheaperPeriods === true,
       kind: decision?.kind ?? 'none',
       releaseIntent: decision?.releaseIntent,
       kWh,

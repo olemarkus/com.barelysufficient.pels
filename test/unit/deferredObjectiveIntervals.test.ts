@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
-import { buildHoursFromHorizonPlan, buildReservationSegmentsFromHorizonPlan, mergeHoursPreservingCommitment, sameHourSchedule, shouldFireNotification, stampUnitMilestones } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
+import { buildHoursFromHorizonPlan, buildReservationSegmentsFromHorizonPlan, mergeHoursPreservingCommitment, sameHourSchedule, shouldFireNotification } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
 import { buildFrozenHorizonPlan } from '../../lib/objectives/deferredObjectives/frozenHorizonPlan';
 import {
   buildDeferredObjectivePolicyHorizon, countDeferredObjectivePolicyHorizonBuckets,
@@ -12,7 +12,6 @@ import { isPastHourSettleMark } from '../../lib/objectives/deferredObjectives/se
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { DailyBudgetUiPayload, DailyBudgetDayPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 import type { DeferredObjectivePlanInterval } from '../../packages/contracts/src/deferredObjectiveActivePlans';
-import { isAheadOfHourMilestone } from '../../lib/objectives/deferredObjectives/trajectoryMilestone';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { partialDouble } from '../helpers/partialDouble';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
@@ -35,7 +34,7 @@ const allocate = (nowMs = START, deadlineAtMs = START + HOUR) => planDeferredObj
     id: 'task', kind: 'energy', enforcement: 'soft', energyNeededKWh: 2,
     fullyReserved: false, lowerRankedReserveKw: 0, deadlineMarginMs: 0, deadlineAtMs,
   },
-  steps, powerLimit: { kind: 'unlimited' }, commitment: { kind: 'uncommitted' }, aheadOfHourMilestone: false,
+  steps, powerLimit: { kind: 'unlimited' }, commitment: { kind: 'uncommitted' },
   buckets: prices.map((period) => ({ ...period, id: new Date(period.startMs).toISOString() })),
 });
 
@@ -72,7 +71,6 @@ it.each(['temperature', 'ev_soc', 'energy'] as const)('replays quarter boundarie
     { deviceId: 'task', objective: task, chargingContinuity: { kind: 'off' } },
     frozen,
     { energyNeededKWh: 2, energyExpectedKWh: 2 },
-    false,
     steps,
   );
   expect(at(QUARTER - 1).currentHourClaim).toBe('claimed');
@@ -148,7 +146,7 @@ it('prorates one hourly budget across four quarters and subtracts only overlappi
     nowMs: START, objective: { id: 'lower', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
       energyNeededKWh: 4, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
     steps, powerLimit: { kind: 'limited', admissionCeilingKw: null },
-    commitment: { kind: 'uncommitted' }, aheadOfHourMilestone: false, buckets: horizon.buckets,
+    commitment: { kind: 'uncommitted' }, buckets: horizon.buckets,
   });
   expect(plan.plannedUsefulEnergyKWh).toBe(3);
   expect(plan.plannedBuckets.map((bucket) => bucket.plannedUsefulEnergyKWh)).toEqual([0, 1, 1, 1]);
@@ -240,7 +238,7 @@ it('splits every tariff transition and hourly gross forecast, with or without a 
       energyNeededKWh: 30, deadlineMarginMs: 0, deadlineAtMs },
     steps: [{ id: 'on', usefulPowerKw: 9, admissionPowerKw: 9 }],
     buckets: baseline.buckets, powerLimit: { kind: 'limited', admissionCeilingKw: null },
-    commitment: { kind: 'uncommitted' }, aheadOfHourMilestone: false,
+    commitment: { kind: 'uncommitted' },
   });
   expect(plan.plannedUsefulEnergyKWh).toBeCloseTo(0.75 * 3 + 6 + 3, 5);
   // A long price entry retains its one price identity but must not merge the
@@ -257,7 +255,7 @@ it('preserves a committed quarter when a new hourly source crosses its edge', ()
   const plan = planDeferredObjectiveHorizon({
     nowMs: START, objective: { id: 'changed-grid', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
       energyNeededKWh: 1, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
-    steps, powerLimit: { kind: 'unlimited' }, aheadOfHourMilestone: false,
+    steps, powerLimit: { kind: 'unlimited' },
     commitment: { kind: 'committed', hours: [interval(1, 2, 1)] },
     buckets: [{ id: 'hour', startMs: START, endMs: START + HOUR, price: 10 }],
   });
@@ -267,18 +265,6 @@ it('preserves a committed quarter when a new hourly source crosses its edge', ()
   expect(plan.plannedBuckets.reduce((sum, bucket) => sum + bucket.plannedUsefulEnergyKWh, 0))
     .toBe(plan.plannedUsefulEnergyKWh);
   expect(plan.currentHourClaim).toBe('released');
-});
-
-
-it('keeps a saved unit milestone at its real end after regridding and uses energy at new edges', () => {
-  const old = [{ ...interval(0, 4, 4), plannedUnitMilestone: 44 }];
-  const regridded = mergeHoursPreservingCommitment(old, [0, 1, 2, 3].map((i) => interval(i, i + 1, 0.5)), START);
-  const stamped = stampUnitMilestones(regridded, partialDouble<DeferredObjectiveDiagnostic>({
-    currentValue: 41.1, progressDirection: 'increasing', kWhPerUnitBanded: 1,
-    evaluation: inactiveTaskEvaluation('task', START + HOUR, 2),
-  }), START, old);
-  expect(stamped.map((booking) => booking.plannedUnitMilestone)).toEqual([undefined, undefined, undefined, 44]);
-  expect(isAheadOfHourMilestone(2.9, 'increasing', stamped, START, 41.1)).toBe(true);
 });
 
 
@@ -293,7 +279,7 @@ it('carries a larger physical rung across every regridded reservation', () => {
     nowMs: START, objective: { id: 'larger-rung', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
       energyNeededKWh: 2, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
     steps: [{ id: 'run', usefulPowerKw: 2, admissionPowerKw: 4 }], powerLimit: { kind: 'unlimited' },
-    aheadOfHourMilestone: false, commitment: { kind: 'uncommitted' },
+    commitment: { kind: 'uncommitted' },
     buckets: prices.map((period) => ({ ...period, price: 10, id: new Date(period.startMs).toISOString() })),
   });
   const evaluation = { ...inactiveTaskEvaluation('task', START + HOUR, 2), planning: { kind: 'allocated' as const, plan } };
@@ -304,46 +290,4 @@ it('carries a larger physical rung across every regridded reservation', () => {
   }), hours, [{ startMs: START, endMs: START + HOUR, plannedKWh: 2, plannedAdmissionPowerKw: 2,
     sourceBucketId: new Date(START).toISOString() }]);
   expect(segments.map((segment) => segment.plannedAdmissionPowerKw)).toEqual([4, 4, 4, 4]);
-});
-
-
-it('stamps a fresh energy increase when the booking boundary has not changed', () => {
-  const old = [{ ...interval(0, 1, 0.2), plannedUnitMilestone: 40.2 }];
-  const merged = mergeHoursPreservingCommitment(old, [interval(0, 1, 0.5)], START);
-  const stamped = stampUnitMilestones(merged, partialDouble<DeferredObjectiveDiagnostic>({
-    currentValue: 40, progressDirection: 'increasing', kWhPerUnitBanded: 1,
-    evaluation: inactiveTaskEvaluation('task', START + HOUR, 2),
-  }), START, old);
-  expect(stamped[0]?.plannedUnitMilestone).toBe(40.5);
-});
-
-it('stamps a stepped-up plan\'s milestones from the energy it relies on, not its floor bookings', () => {
-  // 2 kWh in one hour: the 1 kW floor books 1 kWh, and only the 3 kW step finishes,
-  // in the cheapest quarters first. A device that has delivered its floor booking in
-  // the first quarter has not yet delivered what that quarter must carry.
-  const plan = planDeferredObjectiveHorizon({
-    nowMs: START,
-    objective: { id: 'stepped', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
-      energyNeededKWh: 2, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
-    steps: [{ id: 'low', usefulPowerKw: 1, admissionPowerKw: 1 }, { id: 'max', usefulPowerKw: 3, admissionPowerKw: 3 }],
-    powerLimit: { kind: 'limited', admissionCeilingKw: null },
-    aheadOfHourMilestone: false, commitment: { kind: 'uncommitted' },
-    buckets: prices.map((period) => ({ ...period, id: new Date(period.startMs).toISOString() })),
-  });
-  expect(plan.statusDetail).toBe('feasible_above_floor');
-  expect(plan.climbedBandEnergy?.map((span) => span.usefulEnergyKWh)).toEqual([0.75, 0.5, 0.75, 0]);
-  const evaluation = { ...inactiveTaskEvaluation('task', START + HOUR, 2), planning: { kind: 'allocated' as const, plan } };
-  const diag = partialDouble<DeferredObjectiveDiagnostic>({
-    evaluation, currentValue: 40, progressDirection: 'increasing', kWhPerUnitBanded: 1,
-  });
-  const stamped = stampUnitMilestones(buildHoursFromHorizonPlan(evaluation) ?? [], diag, START, []);
-  expect(stamped.map((hour) => hour.plannedUnitMilestone)).toEqual([40.75, 41.25, 42, 42]);
-  // Past the 0.25 kWh floor booking, short of the 0.75 kWh the quarter carries.
-  expect(isAheadOfHourMilestone(1.7, 'increasing', stamped, START, 40.3)).toBe(false);
-  expect(isAheadOfHourMilestone(1.2, 'increasing', stamped, START, 40.8)).toBe(true);
-});
-
-it('stamps an on-track plan\'s milestones from its bookings', () => {
-  const plan = allocate();
-  expect(plan.climbedBandEnergy).toBeUndefined();
 });

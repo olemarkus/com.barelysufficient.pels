@@ -41,7 +41,6 @@ describe('partial-price Smart task fallback', () => {
         bucketId: 'priced', sourceBucketId: 'priced', plannedUsefulEnergyKWh: 1,
         booked: true, keepCharging: false, expectedStepId: 'low',
       },
-      currentHourFacts: { aheadOfHourMilestone: true, cheaperHourAhead: true, coldStartFeasible: false },
     };
     expect(servePartialPriceSchedule(plan, { fallbackWindows: [] }).currentHourClaim).toBe('claimed');
   });

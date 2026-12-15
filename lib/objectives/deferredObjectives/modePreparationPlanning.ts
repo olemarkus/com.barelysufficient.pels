@@ -150,7 +150,6 @@ const resolveQuotedTarget = (
     buckets: policy.buckets,
     powerLimit,
     commitment: { kind: 'uncommitted' },
-    aheadOfHourMilestone: false,
   });
   return { kind: 'planned', targetTemperatureC, atRisk: allocation.atRisk
     || (active.status !== 'on_track' && active.status !== 'satisfied') };

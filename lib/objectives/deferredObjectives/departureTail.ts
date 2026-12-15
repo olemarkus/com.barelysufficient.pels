@@ -165,7 +165,6 @@ function terminalAllocationInput(
     commitment: { kind: 'uncommitted' },
     objective: { ...input.objective, deadlineMarginMs: 0, allocationOrder: 'latest' },
     steps: [step],
-    aheadOfHourMilestone: false,
   };
 }
 
