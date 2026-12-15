@@ -1024,5 +1024,8 @@
   },
   "3.57.12": {
     "en": "While a car draws clearly less than the current its charger offers, such as with a cold battery, PELS no longer raises the charger's current, so other devices are not limited for power the car does not take. A charger that would not start is tried again every 15 minutes while the car is connected, and at once when the car is plugged in again. A charger's learned maximum is kept when it reports a lower maximum current.\n\nA smart task revision that adds hours now says more hours booked. PELS also saves heating history with less work and no longer rebuilds past energy use from managed devices."
+  },
+  "3.58.0": {
+    "en": "New installs in Sweden now start on Swedish spot prices. Setup suggests your price area, and the grid tariff is optional. Homes that already run PELS keep their price source.\n\nSmart tasks now leave a dear period when what is left fits in the cheaper hours already booked, so cars and water heaters use more of the cheap hours. A device that turns itself off right after PELS turns it on gets one more try before it is left off. The \"Check the power\" recommendation no longer credits a heater with what other devices turned down, and starts its measurements afresh."
   }
 }
