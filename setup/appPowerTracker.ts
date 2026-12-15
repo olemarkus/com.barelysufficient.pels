@@ -1,6 +1,7 @@
 import type Homey from 'homey';
 import { hasLiveMeterForControl } from '../lib/power/lastTotalPower';
 import { PowerTrackerState } from '../lib/power/tracker';
+import type { PowerSampleReading } from '../lib/power/trackerTypes';
 import { resolveDailyKwh } from '../lib/power/dailyKwhResolve';
 import {
   createHomeTrackerPersistence,
@@ -167,11 +168,11 @@ export class AppPowerTracker {
     if (next) this.deps.getTracker().saveDeviceProfiles(next);
   };
 
-  savePowerTracker(nextState: PowerTrackerState): void {
+  savePowerTracker(nextState: PowerTrackerState, reading: PowerSampleReading): void {
     const tracker = this.deps.getTracker();
     const stateStart = Date.now();
     const previous = tracker.getState();
-    tracker.adoptAdmittedSample(nextState);
+    tracker.adoptAdmittedSample(nextState, reading);
     addPerfDuration('power_sample_state_ms', Date.now() - stateStart);
 
     // The cap recorder rewrites the tracker it was just handed; the persist

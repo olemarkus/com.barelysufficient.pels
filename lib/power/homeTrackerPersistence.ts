@@ -22,6 +22,7 @@ import type { Logger as PinoLogger } from '../logging/logger';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import type {
+  PowerSampleReading,
   PowerTrackerMeterIdentity,
   PowerTrackerState,
 } from './trackerTypes';
@@ -37,6 +38,7 @@ import { VOLATILE_WRITE_THROTTLE_MS } from '../utils/timingConstants';
 import type { TrackerStore } from './trackerStore';
 import { hasRecentMeterEvidence } from './meterSilence';
 import { hasPowerMeasurement } from './lastTotalPower';
+import { BackdatedRun, isBehindRestored } from './backdatedRun';
 import { CLOCK_STEP_MIN_MS, readWallOffsetMs, withClockStep, type SampleAdmission } from './clockStep';
 import { withHeldReadingAfterRestart } from './heldReading';
 import { HOURLY_RETENTION_DAYS } from './tracker';
@@ -167,9 +169,9 @@ export type HomeTrackerPersistence = {
   /** Persist device learning independently of household meter evidence. */
   saveDeviceProfiles: (next: Pick<PowerTrackerState, 'objectiveProfiles' | 'carObjectiveProfiles'>) => void;
   /** Adopt a sample accepted by this run's meter pipeline. */
-  adoptAdmittedSample: (next: PowerTrackerState) => void;
+  adoptAdmittedSample: (next: PowerTrackerState, reading: PowerSampleReading) => void;
   /** Pipeline save path: `adopt` + `commit` against the state before it. */
-  save: (next: PowerTrackerState) => void;
+  save: (next: PowerTrackerState, reading: PowerSampleReading) => void;
   /**
    * Decide the persist for the transition from `previous` to the current
    * state: a crossed hour boundary persists at once, anything else joins the
@@ -252,6 +254,8 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
   private restoredSampleAtMs: number | undefined;
   /** The latched sample's admission in this run; `undefined` while the latch is a restored one, or empty. */
   private admission: SampleAdmission | undefined;
+  /** Set while this run's clock is behind the history it restored; the store is left alone until it ends. */
+  private backdatedRun: BackdatedRun | undefined;
   private hydrationAttempted = false;
   private historyRevision = 0;
 
@@ -279,7 +283,8 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
   ): HourHistoryAppendResult => {
     const { deps, homeId } = this.params;
     if (deps.isTornDown() || expectedRevision !== this.historyRevision) return { state: 'stale' };
-    if (!this.hydrationAttempted) return { state: 'failed' };
+    this.followClockStep();
+    if (!this.hydrationAttempted || this.backdatedRun !== undefined) return { state: 'failed' };
     try {
       this.settleOwedHydration();
       const lastTimestamp = this.state.lastTimestamp;
@@ -327,22 +332,32 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     this.commit(previous);
   };
 
-  adoptAdmittedSample = (next: PowerTrackerState): void => {
+  adoptAdmittedSample = (next: PowerTrackerState, reading: PowerSampleReading): void => {
     this.restoredSampleAtMs = undefined;
     const stampMs = next.lastTimestamp;
+    if (stampMs !== undefined && this.admission === undefined && isBehindRestored(this.state, stampMs)) {
+      this.backdatedRun = new BackdatedRun(this.state);
+      this.params.deps.getLogger().warn({
+        event: 'power_history_held_for_clock', homeId: this.params.homeId,
+        sampleAtMs: stampMs, restoredSampleAtMs: this.state.lastTimestamp,
+      });
+    }
     // The same sample is handed over again when its accrual is refined; its
     // admission stays the first one.
     if (stampMs !== this.admission?.stampMs) {
       this.admission = stampMs === undefined
         ? undefined : { stampMs, wallOffsetMs: readWallOffsetMs(this.params.deps.nowMs()) };
     }
+    if (this.admission !== undefined) {
+      this.backdatedRun?.take(this.admission.stampMs, this.admission.wallOffsetMs, reading);
+    }
     this.adopt(next);
   };
 
-  save = (next: PowerTrackerState): void => {
+  save = (next: PowerTrackerState, reading: PowerSampleReading): void => {
     if (this.params.deps.isTornDown()) return;
     const previous = this.state;
-    this.adoptAdmittedSample(next);
+    this.adoptAdmittedSample(next, reading);
     this.commit(previous);
   };
 
@@ -368,6 +383,7 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     if (this.params.deps.isTornDown()) return false;
     this.historyRevision += 1;
     this.params.deps.timers.clear(this.params.timerKey('powerTrackerSave'));
+    this.backdatedRun = undefined;
     this.state = this.stamp(next);
     // The owner is discarding whatever was there: the rows are cleared and
     // the replacement written whole, in one transaction, so a failure leaves
@@ -402,8 +418,12 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
   resetFreshness = (): boolean => {
     this.historyRevision += 1;
     this.restoredSampleAtMs = undefined;
+    // A swap before the clock is corrected gives up what this run booked: its
+    // samples are the old meter's, at times that are not known.
+    const history = this.backdatedRun === undefined ? this.state : this.withCurrentProfiles(this.backdatedRun.history);
+    this.backdatedRun = undefined;
     this.state = {
-      ...this.state,
+      ...history,
       lastTimestamp: undefined,
       lastPowerW: undefined,
       heldReading: undefined,
@@ -466,7 +486,13 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
   private followClockStep(): void {
     const { admission } = this;
     if (admission === undefined || this.state.lastTimestamp !== admission.stampMs) return;
-    const wallOffsetMs = readWallOffsetMs(this.params.deps.nowMs());
+    const nowMs = this.params.deps.nowMs();
+    const wallOffsetMs = readWallOffsetMs(nowMs);
+    if (this.backdatedRun !== undefined && !this.backdatedRun.isBehind(nowMs)) {
+      this.rebookBackdatedRun(this.backdatedRun, wallOffsetMs);
+      return;
+    }
+    if (this.backdatedRun?.isExpired()) this.backdatedRun = undefined;
     const stepMs = Math.round(wallOffsetMs - admission.wallOffsetMs);
     if (Math.abs(stepMs) < CLOCK_STEP_MIN_MS) return;
     this.state = withClockStep(this.state, admission.stampMs, stepMs);
@@ -474,6 +500,24 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     this.params.deps.getLogger().info({
       event: 'power_sample_clock_step_followed', homeId: this.params.homeId, stepMs,
     });
+  }
+
+  /** The clock is past the restored history: book the run's samples onto it at their true times. */
+  private rebookBackdatedRun(run: BackdatedRun, wallOffsetMs: number): void {
+    this.backdatedRun = undefined;
+    this.historyRevision += 1;
+    this.state = this.withCurrentProfiles(run.rebook(wallOffsetMs));
+    const stampMs = this.state.lastTimestamp;
+    this.admission = stampMs === undefined ? undefined : { stampMs, wallOffsetMs };
+    this.params.deps.getLogger().info({
+      event: 'power_history_rebooked_after_clock_step', homeId: this.params.homeId, lastSampleAtMs: stampMs,
+    });
+  }
+
+  /** `history` with the device learning of this run, which no booking carries. */
+  private withCurrentProfiles(history: PowerTrackerState): PowerTrackerState {
+    const { objectiveProfiles, carObjectiveProfiles } = this.state;
+    return { ...history, objectiveProfiles, carObjectiveProfiles };
   }
 
   /** The state as this home persists it: a bound tracker carries its meter identity. */
@@ -518,6 +562,7 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
       const writeStart = Date.now();
       const store = deps.getStore();
       this.followClockStep();
+      if (!whole && this.backdatedRun !== undefined) return true;
       if (whole) this.hydrationOwed = false;
       else this.settleOwedHydration();
       if (whole) store.replace(homeId, this.state);

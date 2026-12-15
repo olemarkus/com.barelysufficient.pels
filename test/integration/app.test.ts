@@ -9,6 +9,7 @@ import type { PvForecastController } from '../../setup/appInit/createPvForecastS
 import type { BackgroundCollectors } from '../../setup/appInit/startBackgroundCollectors';
 import type { WeatherRuntime } from '../../lib/weather/weatherRuntime';
 import { partialDouble } from '../helpers/partialDouble';
+import type { PowerSampleReading } from '../../lib/power/trackerTypes';
 import { ScheduleService } from '../../lib/schedules/scheduleService';
 import type MyApp from '../../app.ts';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
@@ -63,6 +64,11 @@ import { setMockSteppedLoadFlow } from '../helpers/mockSteppedLoadFlow';
 import type { DeviceTransportPort } from '../../lib/device/deviceTransport';
 
 /** The transport reports a command no echo settled, so the post-actuation read arms. */
+/** The reading behind the states these specs save; only the state matters to them. */
+const trackedReading: PowerSampleReading = {
+  currentPowerW: 1000, generationSegments: [], managedDraw: { totalW: 0, loadKey: 0 }, timeZone: 'Europe/Oslo',
+};
+
 const awaitReadAfterCommand = (app: MyApp): void => {
   vi.spyOn(app.snapshotHelpers['refreshScheduler'] as unknown as { getTransport: () => DeviceTransportPort },
     'getTransport').mockReturnValue(partialDouble<DeviceTransportPort>({ hasCommandAwaitingRead: () => true }));
@@ -1883,9 +1889,9 @@ describe('MyApp initialization', () => {
     settingsSetSpy.mockClear();
     storeSaveSpy.mockClear();
 
-    app['savePowerTracker']({ lastPowerW: 1100, lastTimestamp: start + 1000 });
-    app['savePowerTracker']({ lastPowerW: 1200, lastTimestamp: start + 2000 });
-    app['savePowerTracker']({ lastPowerW: 1300, lastTimestamp: start + 3000 });
+    app['savePowerTracker']({ lastPowerW: 1100, lastTimestamp: start + 1000 }, trackedReading);
+    app['savePowerTracker']({ lastPowerW: 1200, lastTimestamp: start + 2000 }, trackedReading);
+    app['savePowerTracker']({ lastPowerW: 1300, lastTimestamp: start + 3000 }, trackedReading);
 
     expect(storeSaveSpy).not.toHaveBeenCalled();
     expect(app.timers.has('powerTrackerSave')).toBe(true);
@@ -1923,10 +1929,10 @@ describe('MyApp initialization', () => {
     app.powerTracker = { lastPowerW: 1000, lastTimestamp: start };
     storeSaveSpy.mockClear();
 
-    app['savePowerTracker']({ lastPowerW: 1100, lastTimestamp: start + 1000 });
+    app['savePowerTracker']({ lastPowerW: 1100, lastTimestamp: start + 1000 }, trackedReading);
     expect(app.timers.has('powerTrackerSave')).toBe(true);
 
-    app['savePowerTracker']({ lastPowerW: 1200, lastTimestamp: start + 3000 });
+    app['savePowerTracker']({ lastPowerW: 1200, lastTimestamp: start + 3000 }, trackedReading);
 
     expect(storeSaveSpy).toHaveBeenCalledTimes(1);
     expect(storeSaveSpy.mock.calls[0]?.[1]).toMatchObject({ lastPowerW: 1200, lastTimestamp: start + 3000 });
@@ -3974,7 +3980,7 @@ describe('periodic snapshot refresh scheduling', () => {
     app.snapshotHelpers.schedulePostActuationRefresh();
     app.homeyEnergyHelpers.start();
     const storeSaveSpy = vi.spyOn(app.getTrackerStore(), 'save');
-    app['savePowerTracker']({ lastTimestamp: Date.now() });
+    app['savePowerTracker']({ lastTimestamp: Date.now() }, trackedReading);
 
     expect(vi.getTimerCount()).toBeGreaterThan(0);
 

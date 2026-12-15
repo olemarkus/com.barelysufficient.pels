@@ -1,6 +1,6 @@
 import { truncateToUtcHour } from '../utils/hourBuckets';
 import { addToHourlyBuckets } from './trackerBucketChanges';
-import type { PowerTrackerState, RecordPowerSampleParams } from './trackerTypes';
+import type { PowerTrackerState, PowerSampleReading } from './trackerTypes';
 
 export const calculateEnergyAcrossBoundaries = (params: {
   startTs: number;
@@ -215,7 +215,7 @@ type TrackedSample = {
  * Attribution is bounded by gross consumption, independently of net import.
  * A solar-fed appliance's exempt draw belongs to its own managed/background side.
  */
-export function resolveTrackedSample(sample: RecordPowerSampleParams): TrackedSample {
+export function resolveTrackedSample(sample: PowerSampleReading): TrackedSample {
   const grossPowerW = Math.max(0, sample.grossConsumptionW ?? sample.currentPowerW);
   const controlledPowerW = resolveBoundedTrackedPowerW(grossPowerW, sample.controlledPowerW);
   const uncontrolledPowerW = controlledPowerW === undefined ? undefined : Math.max(0, grossPowerW - controlledPowerW);

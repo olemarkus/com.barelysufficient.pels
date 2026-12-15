@@ -1,7 +1,7 @@
 import { getDebugEmitter } from '../logging/logger';
 import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import type { PowerTrackerState } from './tracker';
-import type { GenerationSegment, ManagedLoadDraw, RecordPowerSampleParams } from './trackerTypes';
+import type { GenerationSegment, ManagedLoadDraw, PowerSampleReading, RecordPowerSampleParams } from './trackerTypes';
 import type { MeterImportCounter } from '../ports/homeMeterReadings';
 import { resolveTrackedSample } from './trackerEnergy';
 import { resolveManagedLoadKey } from './heldReading';
@@ -294,7 +294,7 @@ export async function recordPowerSampleForApp(params: {
   readTaskBudgetExemptDeviceIds: (nowMs: number) => ReadonlySet<string>;
   getPowerTracker: () => PowerTrackerState;
   schedulePlanRebuild: () => Promise<void>;
-  saveState: (state: PowerTrackerState) => void;
+  saveState: RecordPowerSampleParams['saveState'];
   updateObjectiveProfiles: UpdateObjectiveProfiles;
 }): Promise<void> {
   const snapshotStart = Date.now();
@@ -349,8 +349,7 @@ export async function recordPowerSampleForApp(params: {
     nowMs,
   });
   addPerfDuration('power_sample_snapshot_ms', Date.now() - snapshotStart);
-  const sample: RecordPowerSampleParams = {
-    state: profilingState,
+  const reading: PowerSampleReading = {
     currentPowerW,
     grossConsumptionW,
     // Co-sampled gross generation: the tracker's live `lastGenerationW` latch.
@@ -362,24 +361,24 @@ export async function recordPowerSampleForApp(params: {
     currentDevicePowerWById,
     managedDraw,
     ...(params.importCounter === undefined ? {} : { importCounter: params.importCounter }),
-    nowMs,
     hourBudgetKWh,
     hourBudgetKWhAt: tariffSchedule
       ? (atMs) => resolveUsableCapacityKw({ ...capacitySettings, limitKw: tariffSchedule.at(atMs) })
       : undefined,
     timeZone,
-    rebuildPlanFromCache: schedulePlanRebuild,
-    saveState,
   };
-  await recordPowerSampleCore(sample);
+  await recordPowerSampleCore({
+    ...reading, state: profilingState, nowMs, rebuildPlanFromCache: schedulePlanRebuild, saveState,
+  });
   // Accrual precedes planning so the decision sees current usage. The decision
   // can renew a claim that expired at this sample's native interval boundary.
   // Refresh only the held exemption for the NEXT accrual, using the captured
   // measurement, never fresh device watts or another energy integration.
-  const renewed = resolveTrackedSample({
-    ...sample,
+  const renewedReading: PowerSampleReading = {
+    ...reading,
     ...resolveSampleExemption(usageDevices, readTaskBudgetExemptDeviceIds(Date.now())),
-  });
+  };
+  const renewed = resolveTrackedSample(renewedReading);
   const current = getPowerTracker();
   if (current.lastTimestamp !== nowMs
     || (current.lastExemptPowerW === renewed.exemptPowerW
@@ -388,7 +387,7 @@ export async function recordPowerSampleForApp(params: {
     ...current,
     lastExemptPowerW: renewed.exemptPowerW,
     lastUncontrolledExemptPowerW: renewed.uncontrolledExemptPowerW,
-  });
+  }, renewedReading);
 }
 
 export function prunePowerTrackerHistoryForApp(params: {

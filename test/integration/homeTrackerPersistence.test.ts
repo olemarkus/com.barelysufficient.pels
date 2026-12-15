@@ -5,7 +5,9 @@ import {
 import { MeterSilenceMonitor } from '../../lib/power/meterSilence';
 import { resolvePowerCycleReading } from '../../lib/power/powerCycleReading';
 import { createTrackerStore, type TrackerStore } from '../../lib/power/trackerStore';
-import type { PowerTrackerState } from '../../lib/power/trackerTypes';
+import { bookPowerSample } from '../../lib/power/tracker';
+import { BACKDATED_RUN_MAX_MS, BACKDATED_RUN_MAX_SAMPLES } from '../../lib/power/backdatedRun';
+import type { PowerSampleReading, PowerTrackerState } from '../../lib/power/trackerTypes';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import { meterSilenceLimitReads } from '../helpers/meterSilenceLimitReads';
@@ -13,6 +15,14 @@ import { partialDouble } from '../helpers/partialDouble';
 
 const UNBOUND: TrackerMeterBinding = { kind: 'unbound' };
 const BOUND: TrackerMeterBinding = { kind: 'bound', identity: { powerSource: 'homey_energy', meterDeviceId: 'meter-a' } };
+
+/** The reading behind a state these specs write by hand; only its watts matter to them. */
+const readingOf = (state: PowerTrackerState): PowerSampleReading => ({
+  currentPowerW: state.lastPowerW ?? 0,
+  generationSegments: [],
+  managedDraw: { totalW: 0, loadKey: 0 },
+  timeZone: 'Europe/Oslo',
+});
 
 const build = (
   meterBinding: TrackerMeterBinding,
@@ -30,7 +40,7 @@ const build = (
   const onPersisted = vi.fn();
   const observeExportEvidence = vi.fn<(state: PowerTrackerState) => void>();
   const trackerStore = store ?? createTrackerStore(openUserdataDatabase(IN_MEMORY_DATABASE));
-  const tracker = createHomeTrackerPersistence({
+  const persistence = createHomeTrackerPersistence({
     deps: {
       getStore: () => trackerStore,
       nowMs: () => Date.now(),
@@ -47,6 +57,11 @@ const build = (
     meterBinding,
     timerKey: (suffix) => suffix,
   });
+  const tracker = {
+    ...persistence,
+    save: (next: PowerTrackerState, reading = readingOf(next)): void => persistence.save(next, reading),
+    adoptAdmittedSample: (next: PowerTrackerState): void => persistence.adoptAdmittedSample(next, readingOf(next)),
+  };
   const has = (event: string): boolean => events.some((e) => e.event === event);
   const stored = (): PowerTrackerState | null => trackerStore.load('main');
   return {
@@ -164,6 +179,128 @@ describe('HomeTrackerPersistence across a system clock correction', () => {
         contradictedAtMs: null, longHoldEndedAtMs: null, replacedSinceMs: CORRECTED - 2 * MINUTE,
       },
     });
+  });
+});
+
+describe('HomeTrackerPersistence history of a run that started on a clock behind it', () => {
+  const MINUTE = 60_000;
+  const WRONG_BOOT = Date.parse('2026-11-19T08:34:25Z');
+  const TRUE_BOOT = Date.parse('2026-12-15T03:25:39Z');
+  const STEP = TRUE_BOOT - WRONG_BOOT;
+  const METER = 'meter-1';
+
+  const RESTORED: PowerTrackerState = {
+    lastTimestamp: Date.parse('2026-12-15T03:23:24Z'),
+    lastPowerW: 4000,
+    buckets: { '2026-11-19T08:00:00.000Z': 1.5, '2026-12-15T03:00:00.000Z': 1.2 },
+    capacityQuarter: { startMs: Date.parse('2026-12-15T03:15:00Z'), energyKWh: 0.5, trackedMs: 504_000 },
+    capacityMonthlyPeak: { monthKey: '2026-12', peakKw: 7 },
+    importCounter: {
+      meterDeviceId: METER, importedKWh: 1000, observedAtMs: Date.parse('2026-12-15T03:23:20Z'),
+      bookedSinceKWh: 0.004, verified: true, pendingStepKWh: 0, pendingBookedKWh: 0,
+    },
+  };
+
+  /** Sample every `everyMs` for `minutes`, as the pipeline does: book onto the live state, then save. */
+  const run = (tracker: ReturnType<typeof build>['tracker'], minutes: number, everyMs = 30_000, fromMinute = 0): void => {
+    const count = (minutes * MINUTE) / everyMs;
+    for (let index = 0; index < count; index += 1) {
+      const nowMs = Date.now();
+      const elapsedHours = (fromMinute * MINUTE + index * everyMs) / 3_600_000;
+      const reading: PowerSampleReading = {
+        ...readingOf({ lastPowerW: 12_000 + (index % 3) * 1000 }),
+        controlledPowerW: 2000,
+        exemptPowerW: 500,
+        generationW: 300,
+        generationSegments: [{ startMs: nowMs - everyMs, endMs: nowMs, watts: 300 }],
+        currentDevicePowerWById: { heater: 2000 },
+        importCounter: { meterDeviceId: METER, importedKWh: 1000.2 + 13 * elapsedHours, observedAtMs: nowMs },
+        hourBudgetKWh: 15,
+      };
+      tracker.save(bookPowerSample({ ...reading, state: tracker.getState(), nowMs }), reading);
+      vi.advanceTimersByTime(everyMs);
+    }
+  };
+
+  const restart = (bootMs: number) => {
+    vi.setSystemTime(bootMs);
+    const rig = build(UNBOUND);
+    rig.store.replace('main', RESTORED);
+    rig.tracker.hydrate();
+    return rig;
+  };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  it('ends with the history the same run has on a right clock', () => {
+    const right = restart(TRUE_BOOT);
+    run(right.tracker, 40);
+    const expected = right.tracker.getState();
+
+    const wrong = restart(WRONG_BOOT);
+    run(wrong.tracker, 40);
+    vi.setSystemTime(Date.now() + STEP);
+
+    expect(wrong.tracker.getState()).toEqual(expected);
+    expect(wrong.has('power_history_rebooked_after_clock_step')).toBe(true);
+    // The old day keeps what it had, and the peak is this month's.
+    expect(expected.buckets?.['2026-11-19T08:00:00.000Z']).toBe(1.5);
+    expect(expected.capacityMonthlyPeak?.monthKey).toBe('2026-12');
+    expect(expected.capacityMonthlyPeak?.peakKw).toBeGreaterThan(7);
+  });
+
+  it('leaves the stored history alone until the clock is corrected, then writes the rebooked one', () => {
+    const { tracker, stored } = restart(WRONG_BOOT);
+    run(tracker, 12);
+    tracker.prune();
+    tracker.stopAndFlush();
+    expect(stored()).toEqual(RESTORED);
+
+    vi.setSystemTime(Date.now() + STEP);
+    run(tracker, 2, 30_000, 12);
+    tracker.stopAndFlush();
+    expect(stored()?.lastTimestamp).toBeGreaterThan(TRUE_BOOT + 12 * MINUTE);
+    expect(Object.keys(stored()?.buckets ?? {})).toEqual(Object.keys(RESTORED.buckets ?? {}));
+    expect(stored()?.buckets?.['2026-11-19T08:00:00.000Z']).toBe(1.5);
+  });
+
+  it('keeps the total energy when a fast meter sends more samples than the run keeps', () => {
+    const right = restart(TRUE_BOOT);
+    run(right.tracker, 20, 1000);
+    const wrong = restart(WRONG_BOOT);
+    run(wrong.tracker, 20, 1000);
+    vi.setSystemTime(Date.now() + STEP);
+
+    expect((20 * MINUTE) / 1000).toBeGreaterThan(BACKDATED_RUN_MAX_SAMPLES);
+    const hour = '2026-12-15T03:00:00.000Z';
+    const expected = right.tracker.getState().buckets?.[hour] ?? 0;
+    const actual = wrong.tracker.getState().buckets?.[hour] ?? 0;
+    expect(Math.abs(actual - expected)).toBeLessThan(0.02 * expected);
+  });
+
+  it('keeps device learning from the run', () => {
+    const { tracker } = restart(WRONG_BOOT);
+    run(tracker, 1);
+    const objectiveProfiles: PowerTrackerState['objectiveProfiles'] = {};
+    tracker.saveDeviceProfiles({ objectiveProfiles, carObjectiveProfiles: undefined });
+    vi.setSystemTime(Date.now() + STEP);
+    expect(tracker.getState().objectiveProfiles).toBe(objectiveProfiles);
+  });
+
+  it('takes the clock as it is when no correction comes', () => {
+    const { tracker, stored } = restart(WRONG_BOOT);
+    run(tracker, BACKDATED_RUN_MAX_MS / MINUTE + 5);
+    tracker.stopAndFlush();
+    expect(stored()?.lastTimestamp).toBeGreaterThan(WRONG_BOOT + BACKDATED_RUN_MAX_MS);
+    expect(stored()?.lastTimestamp).toBeLessThan(TRUE_BOOT);
+  });
+
+  it('puts the restored history back when the meter is swapped before the correction', () => {
+    const { tracker, stored } = restart(WRONG_BOOT);
+    run(tracker, 12);
+    expect(tracker.resetFreshness()).toBe(true);
+    expect(stored()?.buckets).toEqual(RESTORED.buckets);
+    expect(stored()?.lastTimestamp).toBeUndefined();
   });
 });
 

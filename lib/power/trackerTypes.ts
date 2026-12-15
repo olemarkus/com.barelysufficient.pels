@@ -178,5 +178,17 @@ export type RecordPowerSampleParams = {
   /** IANA timezone used to assign completed quarters to their local billing month. */
   timeZone: string;
   rebuildPlanFromCache: () => Promise<void>;
-  saveState: (state: PowerTrackerState) => void;
+  saveState: (state: PowerTrackerState, reading: PowerSampleReading) => void;
 };
+
+/**
+ * One resolved sample, without the state it is booked onto or the time it is
+ * booked at: what the tracker needs to book the sample again
+ * (`lib/power/backdatedRun.ts`).
+ */
+export type PowerSampleReading = Omit<
+  RecordPowerSampleParams, 'state' | 'nowMs' | 'rebuildPlanFromCache' | 'saveState'
+>;
+
+/** A sample with the state and the time it is booked onto: the input of the pure accrual. */
+export type PowerSampleBooking = PowerSampleReading & { state: PowerTrackerState; nowMs: number };

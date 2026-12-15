@@ -40,6 +40,7 @@ import type { BuiltInControlFlowConflicts } from '../lib/device/builtInControlFl
 import type { AppPowerTracker } from './appPowerTracker';
 import type { AppServiceWiring } from './appServiceWiring';
 import type { PowerCalibrationStore } from '../lib/device/devicePowerCalibrationStore';
+import type { PowerSampleReading } from '../lib/power/trackerTypes';
 import type { PowerSamplePipeline } from './powerSamplePipeline';
 import type { SupportReportService } from '../lib/diagnostics/supportReportService';
 import { withAppHostApi } from './appHostApi';
@@ -203,8 +204,8 @@ abstract class AppRuntimeApi extends Base {
       });
     }
   };
-  protected savePowerTracker(nextState: AppContext['powerTracker']): void {
-    this.powerTrackerHelpers.savePowerTracker(nextState);
+  protected savePowerTracker(nextState: AppContext['powerTracker'], reading: PowerSampleReading): void {
+    this.powerTrackerHelpers.savePowerTracker(nextState, reading);
   }
   public replacePowerTrackerForUi(nextState: AppContext['powerTracker']): void {
     this.powerTrackerHelpers.replacePowerTrackerForUi(nextState);
