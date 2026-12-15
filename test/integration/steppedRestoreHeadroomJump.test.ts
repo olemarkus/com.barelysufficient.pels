@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSteppedRestoreCandidate } from '../../lib/plan/restore/devices';
 import { planRestoreForSteppedDevice } from '../../lib/plan/restore/helpers';
 import { buildRestoreBatchState } from '../../lib/plan/restore/batch';
+import {
+  ACTIVATION_BACKOFF_CLEAR_WINDOW_MS, recordActivationAttemptStart, recordActivationSetback, recordCleanWholeHomeSample,
+} from '../../lib/plan/admission';
+import { OVERSHOOT_RESTORE_ATTRIBUTION_WINDOW_MS } from '../../lib/plan/planConstants';
 import type { RestoreCycle } from '../../lib/plan/restore/types';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
@@ -86,6 +90,77 @@ describe('running stepped loads jump on the full room, and later devices on the 
     restore(cycle, dev, available);
     expect(cycle.deviceMap.get(dev.id)?.desiredStepId).toBe(target);
   });
+
+  it.each([
+    { label: 'without a setback', setbackAgoMs: null, target: '6', neededKw: 5.6 },
+    { label: 'after the block expires', setbackAgoMs: ACTIVATION_BACKOFF_CLEAR_WINDOW_MS + 1, target: '5', neededKw: 5.175 },
+  ])('chooses the highest rung that fits with the activation penalty $label', ({ setbackAgoMs, target, neededKw }) => {
+    const dev = runningDevice({ isEvCharger: true });
+    const availableKw = 5.7;
+    const cycle = cycleFor(dev, availableKw);
+    if (setbackAgoMs !== null) {
+      const setbackAtMs = Date.now() - setbackAgoMs;
+      recordActivationAttemptStart(cycle.state, dev.id, setbackAtMs - 20_000);
+      recordActivationSetback(cycle.state, dev.id, setbackAtMs);
+    }
+
+    const result = restore(cycle, dev, availableKw);
+
+    expect(cycle.deviceMap.get(dev.id)).toMatchObject({
+      desiredStepId: target,
+      reason: { code: PLAN_REASON_CODES.restoreNeed, needKw: expect.closeTo(neededKw) },
+    });
+    expect(result.availableHeadroom).toBeCloseTo(availableKw - neededKw);
+    expect(cycle.batchState.admittedNeedKw).toBeCloseTo(neededKw);
+  });
+
+  it.each([
+    { cleanSample: true, target: '6' },
+    { cleanSample: false, target: '5' },
+  ])('prices the next climb after an expired attempt with cleanSample=$cleanSample', ({ cleanSample, target }) => {
+    const dev = runningDevice({ isEvCharger: true });
+    const cycle = cycleFor(dev, 5.7);
+    const attemptAtMs = Date.now() - OVERSHOOT_RESTORE_ATTRIBUTION_WINDOW_MS - 1;
+    const setbackAtMs = attemptAtMs - ACTIVATION_BACKOFF_CLEAR_WINDOW_MS;
+    recordActivationAttemptStart(cycle.state, dev.id, setbackAtMs - 20_000);
+    recordActivationSetback(cycle.state, dev.id, setbackAtMs);
+    recordActivationAttemptStart(cycle.state, dev.id, attemptAtMs);
+    if (cleanSample) recordCleanWholeHomeSample(cycle.state, dev.id, attemptAtMs + 20_000);
+
+    restore(cycle, dev, 5.7);
+
+    expect(cycle.deviceMap.get(dev.id)?.desiredStepId).toBe(target);
+  });
+
+  it.each([
+    { currentState: 'on', recentShed: false, neededKw: 1.38, penaltyExtraKw: 0.18 },
+    { currentState: 'off', recentShed: false, neededKw: 1.38, penaltyExtraKw: 0.18 },
+    { currentState: 'on', recentShed: true, neededKw: 1.587, penaltyExtraKw: 0.207 },
+  ] as const)('reports the activation penalty when $currentState at recentShed=$recentShed',
+    ({ currentState, recentShed, neededKw, penaltyExtraKw }) => {
+      const currentOn = currentState === 'on';
+      const selectedStepId = currentOn ? '1' : '0';
+      const dev = runningDevice({
+        currentState, currentOn, selectedStepId, desiredStepId: selectedStepId, currentDrawKw: Number(currentOn),
+      });
+      const cycle = cycleFor(dev, 1.3);
+      const setbackAtMs = Date.now() - ACTIVATION_BACKOFF_CLEAR_WINDOW_MS - 1;
+      recordActivationAttemptStart(cycle.state, dev.id, setbackAtMs - 20_000);
+      recordActivationSetback(cycle.state, dev.id, setbackAtMs);
+      if (recentShed) getTestExecutionFacts(cycle.state).actuation.lastDeviceShedMs[dev.id] = setbackAtMs + 2_000;
+
+      restore(cycle, dev, 1.3);
+
+      expect(cycle.deviceMap.get(dev.id)).toMatchObject({
+        desiredStepId: selectedStepId,
+        reason: {
+          code: PLAN_REASON_CODES.insufficientHeadroom,
+          needKw: expect.closeTo(neededKw),
+          admissionMarginKw: expect.closeTo(1.3 - neededKw),
+          penaltyExtraKw: expect.closeTo(penaltyExtraKw),
+        },
+      });
+    });
 
   it('takes an EV charger from 6 A to 32 A in one step when the room allows (prod, 2026-10-17 20:05)', () => {
     // 1-phase amp ladder at 230 V. In prod the charger climbed 6 → 16 → 24 → 28 → 32 A,
