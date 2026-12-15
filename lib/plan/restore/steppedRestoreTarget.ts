@@ -4,7 +4,10 @@ import type { MeteredKind, SteppedPlanDevice } from '../planTypes';
 import { resolveSurplusCeilingStepId, type PlanEngineState } from '../planState';
 import { getSteppedLoadNextRestoreStep, isSteppedLoadStepBelow, resolveStepChangeKw } from '../planSteppedLoad';
 import { resolveSteppedRestoreAttemptState } from '../planSteppedRestorePending';
-import { isReserveAdmitted, resolveReserveAdmission } from '../admission';
+import {
+  applyActivationPenalty, getActivationPenaltyLevel, isReserveAdmitted, resolveReserveAdmission,
+  syncActivationPenaltyState,
+} from '../admission';
 import { isOffSteppedRestoreCandidate } from './devices';
 import { canAdmitWithinBatch } from './batch';
 import { computeRestoreRequirementKw } from './accounting';
@@ -37,11 +40,15 @@ export function resolveSteppedRestoreTarget(
   dev: SteppedPlanDevice & MeteredKind,
   loop: RestoreLoopState,
 ): SteppedRestoreTarget | null {
+  const { state, timing, deps } = cycle;
+  const { transition } = syncActivationPenaltyState(state, dev.id, timing.nowTs, dev);
+  if (transition) deps.deviceDiagnostics?.recordActivationTransition(transition, { name: dev.name });
+
   const isOff = isOffSteppedRestoreCandidate(dev);
   const adjacent = getSteppedLoadNextRestoreStep(dev);
   const pendingStep = isOff ? null : resolveOutstandingRestoreTarget(cycle, dev);
   if (pendingStep) return buildTarget(cycle, dev, pendingStep, adjacent);
-  const fallback = admitStepUnderSurplusCeiling(dev, cycle.state, adjacent);
+  const fallback = admitStepUnderSurplusCeiling(dev, state, adjacent);
   if (!fallback) return null;
   const batch = cycle.batchState;
   if (isOff || !canConsiderJump(batch, loop)) return buildTarget(cycle, dev, fallback, adjacent);
@@ -49,7 +56,7 @@ export function resolveSteppedRestoreTarget(
   const steps = sortSteppedLoadSteps(dev.steppedLoadProfile.steps);
   const adjacentIndex = steps.findIndex((step) => step.id === fallback.id);
   for (const step of steps.slice(adjacentIndex + 1).reverse()) {
-    const target = admitStepUnderSurplusCeiling(dev, cycle.state, step);
+    const target = admitStepUnderSurplusCeiling(dev, state, step);
     if (!target) continue;
     const need = resolveSteppedRestoreNeed(cycle, dev, target);
     if (need.deltaKw <= 0 || !canAdmitJump(batch, loop, need.neededKw)) continue;
@@ -127,10 +134,18 @@ function resolveSteppedRestoreNeed(
   nextStep: SteppedLoadStep,
 ): SteppedRestoreNeed {
   const change = resolveStepChangeKw(dev, dev.selectedStepId, nextStep.id);
-  if (change.direction !== 'up' || change.deltaKw <= 0) return { deltaKw: 0, neededKw: 0 };
+  if (change.direction !== 'up' || change.deltaKw <= 0) {
+    return { deltaKw: 0, neededKw: 0, penaltyLevel: 0, penaltyExtraKw: 0 };
+  }
   const { deltaKw } = change;
+  const { state, timing } = cycle;
+  const baseNeededKw = computeRestoreRequirementKw(deltaKw, state.actuation.lastDeviceShedMs[dev.id], timing.nowTs);
+  const penaltyLevel = getActivationPenaltyLevel(state, dev.id);
+  const { requiredKwWithPenalty, penaltyExtraKw } = applyActivationPenalty(baseNeededKw, penaltyLevel);
   return {
     deltaKw,
-    neededKw: computeRestoreRequirementKw(deltaKw, cycle.state.actuation.lastDeviceShedMs[dev.id], cycle.timing.nowTs),
+    neededKw: requiredKwWithPenalty,
+    penaltyLevel,
+    penaltyExtraKw,
   };
 }

@@ -4504,8 +4504,16 @@ describe('stepped-load shed invariant', () => {
     }));
   });
 
-  it('allows a temperature-boosted active stepped upgrade to swap out lower-priority load', () => {
+  it.each([
+    { headroom: 0.8, setback: false, neededKw: 1.2 },
+    { headroom: 1.3, setback: true, neededKw: 1.38 },
+  ])('swaps for a boosted stepped upgrade with prior setback=$setback', ({ headroom, setback, neededKw }) => {
     const state = createPlanEngineState();
+    if (setback) {
+      const setbackAtMs = Date.now() - ACTIVATION_SETBACK_RESTORE_BLOCK_MS - 1;
+      recordActivationAttemptStart(state, 'dev-step', setbackAtMs - 20_000);
+      recordActivationSetback(state, 'dev-step', setbackAtMs);
+    }
     const result = applyRestorePlan({
       planDevices: [
         steppedPlanDevice({
@@ -4533,7 +4541,7 @@ describe('stepped-load shed invariant', () => {
           measuredPowerKw: 2, expectedPowerKw: 2,
         }),
       ],
-      ...buildContext({ headroomRaw: 0.8, headroom: 0.8 }),
+      ...buildContext({ headroomRaw: headroom, headroom }),
       state,
       sheddingActive: false,
       deps: restoreDeps(123),
@@ -4559,6 +4567,8 @@ describe('stepped-load shed invariant', () => {
       event: 'restore_swap_approved',
       deviceId: 'dev-step',
       shedDeviceIds: ['lower-priority'],
+      neededKw: expect.closeTo(neededKw),
+      ...(setback ? { penaltyLevel: 1, penaltyExtraKw: expect.closeTo(0.18) } : {}),
     }));
   });
 

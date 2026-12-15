@@ -45,6 +45,8 @@ export type RestoreBatchState = {
 export type SteppedRestoreNeed = {
   deltaKw: number;
   neededKw: number;
+  penaltyLevel: number;
+  penaltyExtraKw: number;
 };
 
 export type RestoreLoopState = {

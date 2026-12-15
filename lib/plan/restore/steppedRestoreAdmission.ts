@@ -51,7 +51,7 @@ export function admitSteppedRestore(
 ): RestoreLoopState {
   const { deviceMap, state, phase, headroomReserves, batchState } = cycle;
   const { step: nextStep, need } = target;
-  const { deltaKw, neededKw: needed } = need;
+  const { deltaKw, neededKw: needed, penaltyLevel, penaltyExtraKw } = need;
   const { availableHeadroom, restoredOneThisCycle } = loop;
   const restoreDebugKey = `stepped:${dev.id}`;
   const lowestNonZeroStep = getSteppedLoadLowestActiveStep(dev.steppedLoadProfile);
@@ -81,7 +81,7 @@ export function admitSteppedRestore(
         lane.onDevices,
         dev,
         reserved.availableKw - reservedHeadroomKw,
-        { needed, devPower: nextStep.planningPowerW / 1000, penaltyLevel: 0, penaltyExtraKw: 0 },
+        { needed, devPower: nextStep.planningPowerW / 1000, penaltyLevel, penaltyExtraKw },
         restoreDebugKey,
         {
           admitted: {
@@ -123,6 +123,7 @@ export function admitSteppedRestore(
     neededKw: needed,
     availableKw: admittedLog.effectiveHeadroomKw,
     marginKw: admittedLog.marginKw,
+    ...(penaltyLevel > 0 ? { penaltyLevel, penaltyExtraKw } : {}),
     decision: 'admitted',
     ...buildRestoreEvidenceLogFields(cycle.timing),
   });
@@ -222,7 +223,10 @@ function rejectSteppedRestoreForInsufficientHeadroom(
 ): RestoreLoopState {
   const { deviceMap, state, phase } = cycle;
   const { admission, availableKw: availableHeadroom } = reserved;
-  const reason = buildRestoreHeadroomReason(need.neededKw, availableHeadroom, admission.marginKw, null, null, null);
+  const { neededKw, penaltyLevel, penaltyExtraKw } = need;
+  const reason = buildRestoreHeadroomReason(
+    neededKw, availableHeadroom, admission.marginKw, penaltyLevel > 0 ? penaltyExtraKw : null, null, null,
+  );
   setRestorePlanDevice(deviceMap, dev.id, buildSteppedRestoreHoldUpdate(dev, reason));
   emitRestoreDebugEventOnChange(state, `stepped:${dev.id}`, {
     event: 'restore_stepped_rejected',
@@ -234,9 +238,10 @@ function rejectSteppedRestoreForInsufficientHeadroom(
     lowestNonZeroStepId: getSteppedLoadLowestActiveStep(dev.steppedLoadProfile)?.id,
     blockedByShedInvariant: false,
     shedDeviceCount,
-    neededKw: need.neededKw,
+    neededKw,
     availableKw: availableHeadroom,
     marginKw: admission.marginKw,
+    ...(penaltyLevel > 0 ? { penaltyLevel, penaltyExtraKw } : {}),
     decision: 'rejected',
     rejectionReason: 'insufficient_headroom',
     ...buildRestoreEvidenceLogFields(cycle.timing),
