@@ -6,6 +6,6 @@ Mit einem Stromzähler am Hausanschluss kannst du den Netzbezug begrenzen. PELS 
 
 Du bestimmst, wie PELS den Überschuss deiner PV-Anlage verteilt. Um den Eigenverbrauch zu erhöhen, kannst du zum Beispiel zuerst den Warmwasserspeicher aufheizen und mit der verbleibenden Leistung das Auto laden. PELS passt den Ladestrom laufend an den Solarüberschuss an und berücksichtigt auch negative Einspeisepreise.
 
-Mit einem Heimspeicher kannst du tagsüber erzeugten Solarstrom abends nutzen oder auf Wunsch verkaufen, wenn sich das rechnet. PELS koordiniert mehrere Speicher, damit sie sich nicht gegenseitig laden. Unterstützt werden unter anderem Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy und Anker SOLIX.
+Mit einem Heimspeicher kannst du tagsüber erzeugten Solarstrom abends nutzen oder auf Wunsch verkaufen, wenn sich das rechnet. PELS koordiniert mehrere Speicher, damit sie sich nicht gegenseitig laden. PELS arbeitet unter anderem mit Speichern wie Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy und Anker SOLIX.
 
 Für jeden Modus legst du Temperaturen und Prioritäten fest. Den Modus wechselst du per Zeitplan oder Homey Flow. Vor einem geplanten Wechsel kann PELS rechtzeitig vorheizen. Öffne nach der Installation Homey > Mehr > Apps > PELS > Einstellungen. Im Simulationsmodus siehst du vorab, wie PELS deine Geräte steuern würde.

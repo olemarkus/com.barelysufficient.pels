@@ -4,7 +4,7 @@ Har du gulvvarme, kan du for eksempel angive, at der skal være 22 °C på badev
 
 Med målinger af hele husets elforbrug kan PELS fordele den tilgængelige effekt mellem varmepumpen, varmtvandsbeholderen og ladeboksen, også når de kommer fra forskellige producenter. Du vælger, hvor meget effekt du vil trække fra nettet på én gang. PELS sænker ladestrømmen eller sætter udstyr med lavere prioritet på pause. Når der er ledig effekt, øger PELS ladestrømmen og starter udstyret igen. PELS understøtter blandt andet ladebokse fra Easee, Zaptec, Alfen, Peblar, Wallbox og Zappi.
 
-Med solceller kan du øge dit egetforbrug ved at lade bilen eller varme vandet med overskudsstrøm. PELS tager højde for afregningsprisen på den strøm, du sælger, også når prisen er negativ. Et hjemmebatteri kan gemme strømmen til senere og begrænse, hvor meget strøm du skal hente fra nettet, når forbruget er højt. PELS koordinerer flere batterier, så de ikke oplader hinanden, og understøtter blandt andet Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy og Anker SOLIX.
+Med solceller kan du øge dit egetforbrug ved at lade bilen eller varme vandet med overskudsstrøm. PELS tager højde for afregningsprisen på den strøm, du sælger, også når prisen er negativ. Et hjemmebatteri kan gemme strømmen til senere og begrænse, hvor meget strøm du skal hente fra nettet, når forbruget er højt. Har du flere batterier, koordinerer PELS dem, så de ikke oplader hinanden. PELS fungerer blandt andet med Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy og Anker SOLIX.
 
 Energistyringen kører på din Homey. Du kan vælge temperaturer og prioriteter for hver tilstand og skifte tilstand med Homey Flow eller efter en tidsplan. Ved et planlagt skift kan PELS begynde opvarmningen i forvejen.
 
