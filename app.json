@@ -95,6 +95,7 @@
       "Zendure",
       "Huawei",
       "Sigenergy",
+      "Anker SOLIX",
       "main fuse",
       "phase"
     ],
@@ -144,7 +145,8 @@
       "Zappi",
       "Zendure",
       "Huawei",
-      "Sigenergy"
+      "Sigenergy",
+      "Anker SOLIX"
     ],
     "nl": [
       "zonnepanelen",
@@ -195,6 +197,7 @@
       "Zendure",
       "Huawei",
       "Sigenergy",
+      "Anker SOLIX",
       "hoofdzekering",
       "fasebewaking"
     ],
@@ -244,7 +247,8 @@
       "Zappi",
       "Zendure",
       "Huawei",
-      "Sigenergy"
+      "Sigenergy",
+      "Anker SOLIX"
     ],
     "it": [
       "gestione carichi",
@@ -276,7 +280,8 @@
       "Zappi",
       "Zendure",
       "Huawei",
-      "Sigenergy"
+      "Sigenergy",
+      "Anker SOLIX"
     ],
     "sv": [
       "elpris",
@@ -317,7 +322,8 @@
       "Zappi",
       "Zendure",
       "Huawei",
-      "Sigenergy"
+      "Sigenergy",
+      "Anker SOLIX"
     ],
     "de": [
       "dynamischer Stromtarif",
@@ -359,7 +365,8 @@
       "Zappi",
       "Zendure",
       "Huawei",
-      "Sigenergy"
+      "Sigenergy",
+      "Anker SOLIX"
     ],
     "da": [
       "elpris",
@@ -398,7 +405,8 @@
       "Zappi",
       "Zendure",
       "Huawei",
-      "Sigenergy"
+      "Sigenergy",
+      "Anker SOLIX"
     ],
     "fi": [
       "pörssisähkö",
@@ -439,7 +447,8 @@
       "Zappi",
       "Zendure",
       "Huawei",
-      "Sigenergy"
+      "Sigenergy",
+      "Anker SOLIX"
     ],
     "pl": [
       "fotowoltaika",
@@ -471,7 +480,8 @@
       "Marstek",
       "Zendure",
       "Huawei",
-      "Sigenergy"
+      "Sigenergy",
+      "Anker SOLIX"
     ]
   },
   "permissions": [
