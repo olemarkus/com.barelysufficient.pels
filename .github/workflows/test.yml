@@ -191,7 +191,7 @@ jobs:
     container:
       # Must match the @playwright/test version in package-lock.json — the image
       # ships that release's browsers and refuses to launch on a mismatch.
-      image: mcr.microsoft.com/playwright:v1.63.0-jammy
+      image: mcr.microsoft.com/playwright:v1.66.0-jammy
       options: --ipc=host
 
     steps:
@@ -215,7 +215,7 @@ jobs:
     container:
       # Must match the @playwright/test version in package-lock.json — the image
       # ships that release's browsers and refuses to launch on a mismatch.
-      image: mcr.microsoft.com/playwright:v1.63.0-jammy
+      image: mcr.microsoft.com/playwright:v1.66.0-jammy
       options: --ipc=host
 
     steps:
@@ -254,7 +254,7 @@ jobs:
     container:
       # Must match the @playwright/test version in package-lock.json — the image
       # ships that release's browsers and refuses to launch on a mismatch.
-      image: mcr.microsoft.com/playwright:v1.63.0-jammy
+      image: mcr.microsoft.com/playwright:v1.66.0-jammy
       options: --ipc=host
 
     steps:
@@ -307,7 +307,7 @@ jobs:
     container:
       # Must match the @playwright/test version in package-lock.json — the image
       # ships that release's browsers and refuses to launch on a mismatch.
-      image: mcr.microsoft.com/playwright:v1.63.0-jammy
+      image: mcr.microsoft.com/playwright:v1.66.0-jammy
       options: --ipc=host
 
     steps:
