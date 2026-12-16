@@ -5,11 +5,21 @@ import { fileURLToPath } from 'node:url';
 import { type Browser, expect, type Locator, test as base, type Page } from '@playwright/test';
 import { resolveE2EBaseURL } from './baseUrl';
 
-export const test = base.extend({
+// A test that declares its own screen runs the same in both Chromium projects,
+// so the narrow one leaves it to `chromium-mobile-width`.
+const NARROW_PROJECT = 'chromium-narrow-width';
+
+export const test = base.extend<{ narrowWidthOnly: void }>({
   baseURL: async ({ browserName }, use) => {
     void browserName;
     await use(resolveE2EBaseURL());
   },
+  narrowWidthOnly: [async ({ viewport, isMobile }, use, testInfo) => {
+    const own = testInfo.project.use.viewport;
+    const declaresScreen = isMobile || viewport?.width !== own?.width || viewport?.height !== own?.height;
+    testInfo.skip(testInfo.project.name === NARROW_PROJECT && declaresScreen, 'Runs at its own width in chromium-mobile-width');
+    await use();
+  }, { auto: true }],
 });
 export { expect };
 export type { Locator, Page } from '@playwright/test';
