@@ -1,14 +1,5 @@
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { TextDecoder, TextEncoder } from 'node:util';
-
-const globalWithEncoding = globalThis as typeof globalThis & {
-  TextDecoder?: typeof TextDecoder;
-  TextEncoder?: typeof TextEncoder;
-};
-
-globalWithEncoding.TextEncoder = TextEncoder;
-globalWithEncoding.TextDecoder = TextDecoder as typeof TextDecoder;
 
 const {
   readOptionValue,

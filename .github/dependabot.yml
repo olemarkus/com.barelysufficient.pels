@@ -49,6 +49,12 @@ updates:
           - minor
           - patch
     ignore:
+      # Homey runs apps on Node 22, so the Node types stay on that major: newer
+      # ones let code that fails on a Homey pass the type check. Move them
+      # together with `@tsconfig/node22` when Homey changes the app runtime.
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
       # The Playwright browsers live in a container image pinned by tag in
       # test.yml, which Dependabot's npm ecosystem cannot see. Bumping the
       # package alone fails every browser-backed job with "Executable doesn't

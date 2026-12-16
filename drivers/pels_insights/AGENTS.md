@@ -8,7 +8,7 @@ The virtual device PELS exposes so owners can chart capacity/plan state in Homey
 the **whole app's** `minCompatibility`, not just this driver's.
 
 - **Never declare `target_power`.** It carries `minCompatibility 12.13.0`, and PELS ships
-  `>=12.4.0` — declaring it would strip the app from every Homey below 12.13.0.
+  `>=12.9.0` — declaring it would strip the app from every Homey below 12.13.0.
 - Reading or writing `target_power` on a *third-party* device is fine and needs no compat bump,
   provided it degrades gracefully when the capability is absent. The constraint is only on what
   this manifest declares.
