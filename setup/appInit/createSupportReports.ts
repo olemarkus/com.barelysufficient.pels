@@ -51,6 +51,7 @@ export const createSupportReportReads = (
   getEvChargingCurrentDiagnostics: (deviceId, nowMs) => (
     requireDeviceManager(app).getEvChargingCurrentDiagnostics(deviceId, nowMs)),
   describeTargetPowerReachability: (deviceId) => app.deviceControlHelpers.describeTargetPowerReachability(deviceId),
+  readChargingBreaksPreference: (deviceId) => app.deviceControlSettings.getChargingContinuityPreference(deviceId),
   readHomeyDevices: (collect) => requireDeviceManager(app).readDeviceInventory(collect),
   readInstalledAppVersions: readAppVersions,
   getHomeMembership: () => requireHomeMembership(app),

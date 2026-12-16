@@ -404,10 +404,13 @@ describe('support report evidence capture', () => {
     host.deviceControlHelpers.describeTargetPowerReachability.mockReturnValue({
       kind: 'configured', savedConfig: true, profileFingerprint: 'ev_charger_3_phase:off=0,6a=4140,8a=5520', saved,
     });
+    vi.spyOn(host.deviceControlSettings, 'getChargingContinuityPreference')
+      .mockReturnValue({ maxExtraCostPerBreak: 5, priceUnit: 'SEK' });
     const report = await source(host).capture({ ...request, subject: { kind: 'app', homeId: 'main' } }, now);
     expect(host.deviceControlHelpers.describeTargetPowerReachability).toHaveBeenCalledWith('charger');
     expect(values(report, 'Current EV chargers')).toEqual({ chargers: [{
-      id: 'charger', name: 'Laadpaal', chargeOnSolarSurplus: true, reportedStepId: '8a',
+      id: 'charger', name: 'Laadpaal', chargeOnSolarSurplus: true,
+      avoidChargingBreaks: { maxExtraCostPerBreak: 5, priceUnit: 'SEK' }, reportedStepId: '8a',
       learnedPower: {
         state: 'configured', savedConfig: true,
         profileFingerprint: 'ev_charger_3_phase:off=0,6a=4140,8a=5520', saved,
@@ -417,6 +420,23 @@ describe('support report evidence capture', () => {
       measuredPowerKw: 1.84, phaseCurrentsA: [8, 0, 0],
     }] });
   });
+
+  it.each([[false, 'off'], [true, 'automatic']] as const)(
+    'states the avoid charging breaks choice %s as %s', async (preference, reported) => {
+      const host = currentHost();
+      host.planService = partialDouble<NonNullable<PelsHost['planService']>>({
+        getLatestPlanSnapshot: () => ({
+          generatedAtMs: now, meta: buildPlanMeta(), chargingPhaseDecisions: [], inverterDecisions: [],
+          storageReleases: [], devices: [buildPlanDevice({ id: 'charger', name: 'Charger', isEvCharger: true })],
+        }),
+      });
+      vi.spyOn(host.deviceControlSettings, 'getChargingContinuityPreference').mockReturnValue(preference);
+      const report = await source(host).capture({ ...request, subject: { kind: 'app', homeId: 'main' } }, now);
+      expect(values(report, 'Current EV chargers')).toMatchObject({
+        chargers: [{ id: 'charger', avoidChargingBreaks: reported }],
+      });
+    },
+  );
 
   it('keeps area configuration separate from an unavailable Main-only plan decision', async () => {
     const host = currentHost('cabin');
