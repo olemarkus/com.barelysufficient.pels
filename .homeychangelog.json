@@ -1030,5 +1030,8 @@
   },
   "3.58.1": {
     "en": "PELS now handles a Homey that starts with the wrong date and corrects it a few minutes later. A working power meter is no longer taken for silent when the clock is corrected, so devices are not limited for it.\n\nEnergy measured before the correction is now booked to the hours it was really used, so the current hour, older days and the month's peak stay right."
+  },
+  "3.58.2": {
+    "en": "A charger whose car has finished charging now shows as Idle instead of Running when the car draws no power. The Car section no longer asks you to confirm a car PELS has already matched, and you can still pick another car if the match is wrong.\n\nIf Homey Energy cannot supply the list of meters during setup, PELS now says so and offers to try again. PELS also does less work when many devices change at once and when it saves energy history."
   }
 }
