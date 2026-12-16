@@ -15,7 +15,7 @@
  * 'homey' is provided by the runtime, and node_modules ships wholesale.
  */
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
-import { prunedNodeModules } from './homeybuild-pruned-modules.mjs';
+import { prunedNodeModules, subpathOnlyNodeModules } from './homeybuild-pruned-modules.mjs';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -148,6 +148,10 @@ while (queue.length > 0) {
     );
     if (pruned !== undefined) {
       missing.push({ from: path.relative(buildDir, file), specifier: `${specifier} (node_modules/${pruned} is pruned from the bundle)` });
+      continue;
+    }
+    if (subpathOnlyNodeModules.includes(specifier)) {
+      missing.push({ from: path.relative(buildDir, file), specifier: `${specifier} (its default entry is pruned from the bundle; load a subpath)` });
       continue;
     }
     if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue;
