@@ -139,7 +139,7 @@ describe('web app version API', () => {
   // must come from the manifest alone and work before the app is wired.
   it('answers the manifest version, timezone and Homey id without a running app', async () => {
     const homey = partialDouble<Homey.App['homey']>({
-      manifest: { version: '3.20.0' },
+      manifest: partialDouble<Homey.App['homey']['manifest']>({ version: '3.20.0' }),
       settings: partialDouble<Homey.App['homey']['settings']>({ get: () => undefined }),
       clock: partialDouble<Homey.App['homey']['clock']>({ getTimezone: () => 'Europe/Oslo' }),
       cloud: partialDouble<Homey.App['homey']['cloud']>({
@@ -158,7 +158,7 @@ describe('web app version API', () => {
 
   it('still answers when Homey cannot say its home-network address', async () => {
     const homey = partialDouble<Homey.App['homey']>({
-      manifest: { version: '3.20.0' },
+      manifest: partialDouble<Homey.App['homey']['manifest']>({ version: '3.20.0' }),
       settings: partialDouble<Homey.App['homey']['settings']>({ get: () => undefined }),
       clock: partialDouble<Homey.App['homey']['clock']>({ getTimezone: () => 'Europe/Oslo' }),
       cloud: partialDouble<Homey.App['homey']['cloud']>({
@@ -177,7 +177,7 @@ describe('web app version API', () => {
     const HOMEY_ID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
     const CLOUD_HOST = `https://${HOMEY_ID}.homey.fixture.homeypro.net`;
     const homeyWithSaved = (saved: unknown) => partialDouble<Homey.App['homey']>({
-      manifest: { version: '3.21.1' },
+      manifest: partialDouble<Homey.App['homey']['manifest']>({ version: '3.21.1' }),
       settings: partialDouble<Homey.App['homey']['settings']>({
         get: (key: string) => (key === 'web_app_cloud_host' ? saved : undefined),
       }),
