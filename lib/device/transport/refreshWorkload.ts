@@ -5,6 +5,9 @@ import { incPerfCounter, incPerfCounters } from '../../utils/perfCounters';
  * and how many devices each kind of read returns. Read them from the
  * `perf_counters` line next to the app's memory figures.
  */
+export type InventoryCaller = 'live_feed' | 'view_removed' | 'ownership' | 'claim' | 'flow_recovery';
+export type ReadReason = 'inventory' | 'targeted' | 'cold' | 'requested';
+
 export type RefreshCaller =
   | 'snapshot_cycle'
   | 'device_poll'
@@ -19,7 +22,20 @@ export const countRefreshCaller = (caller: RefreshCaller): void => {
   incPerfCounter(`device_refresh.${caller}_total`);
 };
 
-export const countRefreshRead = (targeted: boolean, deviceCount: number): void => {
+export function countInventoryRequest(caller: InventoryCaller): void {
+  countRefreshCaller('inventory');
+  incPerfCounter(`device_refresh.inventory_${caller}_total`);
+}
+
+export function countRefreshRead(reason: ReadReason, targeted: boolean, deviceCount: number): void {
   const kind = targeted ? 'targeted' : 'full';
   incPerfCounters([`device_refresh_read.${kind}_total`, [`device_refresh_read.${kind}_devices_total`, deviceCount]]);
-};
+  if (!targeted) {
+    const source = reason === 'targeted' ? 'fallback' : reason;
+    incPerfCounter(`device_refresh_read.full_${source}_total`);
+  }
+}
+
+export function countFailedRefresh(reason: ReadReason): void {
+  incPerfCounter(`device_refresh_read.failed_${reason}_total`);
+}

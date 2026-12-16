@@ -37,6 +37,21 @@ describe('createCallRateLog', () => {
     });
   });
 
+  it('attributes high device volume even when individual callers are below the threshold', () => {
+    const log = createCallRateLog(0);
+    incPerfCounter('device_refresh.inventory_live_feed_total', 4);
+    incPerfCounter('device_refresh_read.full_inventory_total', 2);
+    incPerfCounter('device_refresh_read.full_devices_total', 1300);
+    log.onInterval(10 * MINUTE);
+    expect(info.mock.calls[0]?.[0]).toMatchObject({
+      calls: [{ key: 'device_refresh_read.full_devices_total', count: 1300, perMinute: 130 }],
+      refreshCounts: {
+        'device_refresh.inventory_live_feed_total': 4,
+        'device_refresh_read.full_inventory_total': 2,
+      },
+    });
+  });
+
   it('logs nothing in a window of the steady polling a healthy home runs', () => {
     const log = createCallRateLog(0);
     for (let i = 0; i < 120; i += 1) incPerfCounter('homey_api.GET manager/flow/flowcardtrigger');

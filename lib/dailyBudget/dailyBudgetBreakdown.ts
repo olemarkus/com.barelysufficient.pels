@@ -1,4 +1,4 @@
-import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
+import { bucketHour } from './dailyBudgetBucketHour';
 
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
 export function buildPlanBreakdown(params: {
@@ -14,16 +14,16 @@ export function buildPlanBreakdown(params: {
   const plannedUncontrolledKWh: number[] = [];
   const plannedControlledKWh: number[] = [];
   for (const [index, ts] of bucketStartUtcMs.entries()) {
-    const hour = getZonedParts(new Date(ts), timeZone).hour;
-    const baseUncontrolled = uncontrolled[hour] ?? 0;
-    const baseControlled = controlled[hour] ?? 0;
-    const baseTotal = baseUncontrolled + baseControlled;
     const planned = plannedKWh[index] ?? 0;
     if (planned <= 0) {
       plannedUncontrolledKWh.push(0);
       plannedControlledKWh.push(0);
       continue;
     }
+    const hour = bucketHour(ts, timeZone);
+    const baseUncontrolled = uncontrolled[hour] ?? 0;
+    const baseControlled = controlled[hour] ?? 0;
+    const baseTotal = baseUncontrolled + baseControlled;
     if (baseTotal <= 0) {
       plannedUncontrolledKWh.push(planned);
       plannedControlledKWh.push(0);
