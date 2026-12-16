@@ -1,3 +1,4 @@
+import { applyManagedOptIn, readManagedOptInWiring } from './managedOptIn.ts';
 import { resolveDeviceDetailKind } from '../deviceKind.ts';
 import { DEVICE_POWER_SUPPORT_HINT } from '../deviceControlAvailability.ts';
 import { resolveBatteryManagedHint, BATTERY_WATCH_MANAGED_HINT } from './batterySection.ts';
@@ -17,7 +18,6 @@ import { renderDevices } from '../devices.ts';
 import { isHomeBatteryDeviceId, resolveBatteryPowerLimitOn, state, type SettingsUiDeviceView } from '../state.ts';
 import { writeBatteryManaged } from '../batteryManaged.ts';
 import { showToast } from '../toast.ts';
-import { ensureChargerPhasePresetsRead } from '../chargerPhasePresets.ts';
 import {
   beginManagedControlIntent,
   isCurrentManagedControlIntent,
@@ -27,9 +27,6 @@ import {
   readRecordSettingStrict,
   writeFreshSetting,
 } from './settingsWrite.ts';
-import { applyManagedOptInControlMode } from './targetPowerConfig.ts';
-import { applyManagedOptInLimit } from './managedOptInLimit.ts';
-import { applyManagedOptInSolarCharging } from './managedOptInSolarCharging.ts';
 import { refreshDeviceSchedules } from './temporaryCard.ts';
 import {
   CONTROLLABLE_DEVICES,
@@ -154,10 +151,8 @@ export function initDeviceDetailManagedControlHandlers(
       }, refreshCurrentDeviceControlStates);
       return;
     }
-    const device = state.latestDevices.find((entry) => entry.id === deviceId);
-    const phaseRead = nextChecked && device?.isEvCharger === true
-      ? await ensureChargerPhasePresetsRead()
-      : { state: 'resolved' as const, presets: state.chargerPhasePresets };
+    const wiring = readManagedOptInWiring(deviceId, nextChecked);
+    const phaseRead = wiring ? await wiring : { state: 'resolved' as const, presets: state.chargerPhasePresets };
     if (!isCurrentManagedControlIntent(deviceId, intentGeneration)) return;
     if (phaseRead.state === 'unavailable') {
       deviceDetailManaged.selected = false;
@@ -191,20 +186,12 @@ export function initDeviceDetailManagedControlHandlers(
       });
       return nextMap !== null;
     });
-    if (saved && nextChecked && isCurrentManagedControlIntent(deviceId, intentGeneration)) {
-      await applyManagedOptInControlMode(deviceId, phaseRead.presets, refreshOpenDeviceDetail);
-      // The write above awaited: an owner who has turned Managed back off since
-      // must not get Limit switched on for a device they just let go of.
-      if (!isCurrentManagedControlIntent(deviceId, intentGeneration)) return;
-      await applyManagedOptInLimit(deviceId, () => {
-        refreshSharedDeviceViews();
-        refreshCurrentDeviceControlStates();
-      }, () => isCurrentManagedControlIntent(deviceId, intentGeneration));
-      await applyManagedOptInSolarCharging(
-        deviceId,
-        refreshOpenDeviceDetail,
-        () => isCurrentManagedControlIntent(deviceId, intentGeneration),
-      );
+    if (saved && nextChecked) {
+      await applyManagedOptIn(deviceId, intentGeneration, phaseRead.presets,
+        refreshOpenDeviceDetail, () => {
+          refreshSharedDeviceViews();
+          refreshCurrentDeviceControlStates();
+        });
     }
   });
 }

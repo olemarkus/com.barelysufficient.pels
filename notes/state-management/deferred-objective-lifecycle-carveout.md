@@ -301,7 +301,7 @@ discriminator), plus the marker-ownership decomposition (`shedDecidedMs`, later 
 
 When a task satisfied inside its committed window and the device then stalled so the need REGREW in
 the first hour *after* the window had elapsed, that hour was the current hour and was uncommitted —
-phase-2 expansion skipped the current bucket (`bucketAllocation.expandCommittedAllocation`,
+phase-2 expansion skipped the current bucket (`bucketAllocation.allocateCommittedEnergyToBuckets`,
 `if (bucket.current) continue`) and the merge only adopts an hour while it is still a future hour
 (`activePlanSchedule.mergeHoursPreservingCommitment`), so the hour was stranded at 0 kWh and the
 device was turned off while behind target (Connected 300, 2026-05-31: stalled at ~64.4 °C, cooled,
@@ -312,12 +312,12 @@ boundary hour.
 A "commit the upcoming hour just before it becomes current" clock tick could **not** close it: the
 need only regrows once the hour is already current, so there is nothing to commit ahead of the
 boundary. The fix instead removes the unconditional current-bucket skip in
-`expandCommittedAllocation`: a *committed* current hour is still protected (left to phase-1 via the
+`allocateCommittedEnergyToBuckets`: a *committed* current hour is still protected (left to phase-1 via the
 `committedHourSet` skip — its settled budget is the contract for the hour), but an *uncommitted*
 current hour is filled cheapest-first like any other hour, so the device stays on and the filled
 hour self-commits for subsequent cycles. The cheapest-first sort still defers an expensive current
 hour behind cheaper future hours, so price-shaped waiting is preserved. Regression:
-`test/integration/deferredObjectiveCommitmentRolloverSimulation.test.ts` plus the `expandCommittedAllocation`
+`test/integration/deferredObjectiveCommitmentRolloverSimulation.test.ts` plus the `allocateCommittedEnergyToBuckets`
 cases in `test/unit/deferredObjectiveHorizon.test.ts`.
 
 ## Update (2026-06-01): the active-plan WRITE moves to the clock; revisions settle once per hour at `:58`
@@ -350,7 +350,7 @@ planner picking up a new commitment one power cycle (≤10 s) after the clock wr
 — the committed plan is stable for the whole hour either way.
 
 This does **not** reintroduce the current-hour strand above. Only the persisted RECORD is gated; the
-planner's per-cycle live allocation is untouched, so `expandCommittedAllocation` still fills the
+planner's per-cycle live allocation is untouched, so `allocateCommittedEnergyToBuckets` still fills the
 uncommitted current hour every cycle and a behind-target device stays on. The note above says the
 filled hour "self-commits for subsequent cycles" — under the gate it instead re-fills via phase-2
 each cycle until the next `:58` settle records it; the device is controlled identically either way.

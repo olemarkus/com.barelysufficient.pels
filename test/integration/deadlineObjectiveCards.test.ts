@@ -213,17 +213,14 @@ const buildHoursRemainingDiagnostic = (
     deadlineAtMs: number | null;
   },
 ): DeferredObjectiveDiagnostic => ({
-  // The override spread is `Partial<DeferredObjectiveDiagnostic>` (a union), which
-  // loosens the ev_soc discriminant; assert the resolved member back after the
-  // spread rather than annotating the construction literal directly.
   deviceName: 'Garage charger',
   objectiveId: `${overrides.deviceId}:ev_soc`,
   objectiveKind: 'ev_soc' as const,
   enforcement: 'soft' as const,
   trajectory: { kind: 'resolved', status: 'on_track' } as const,
   reasonCode: 'objective_progress_stale' as const,
-  targetPercent: 80,
-  currentPercent: 60,
+  targetValue: 80,
+  currentValue: 60,
   deadlineLocalTime: '07:00',
   energyNeededKWh: 4,
   kWhPerUnitBanded: 0.2,

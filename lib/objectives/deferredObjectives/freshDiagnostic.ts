@@ -17,7 +17,6 @@ import type { ObjectiveDeviceInput } from '../types';
 import {
   buildKnownEnergyFields,
   canReportFreshProgressWhileUnknown,
-  mergeProgressFields,
   resolveProgressEnergy,
   withUnavailableTrajectory,
 } from './diagnosticFields';
@@ -44,9 +43,9 @@ export const buildPolicyGatedKnownInputs = (
     ? resolveProgressEnergy(powerTracker, task.device, objective, remainingUnits, progress)
     : null;
 
-  const withProgress = mergeProgressFields(base, progress.reasonCode ? null : progress.currentValue);
   return {
-    ...withProgress,
+    ...base,
+    currentValue: progress.reasonCode ? null : progress.currentValue,
     evaluation,
     completion: evaluation.completion,
     ...(!progress.reasonCode && remainingUnits <= 0 ? { energyNeededKWh: 0 } : {}),
@@ -139,7 +138,8 @@ export const buildFreshDiagnostic = (
 
   const evaluation = buildAllocatedTaskEvaluation(deviceId, objective, progress, planWithPriceWatermark);
   return {
-    ...mergeProgressFields(base, progress.currentValue),
+    ...base,
+    currentValue: progress.currentValue,
     evaluation,
     completion: evaluation.completion,
     trajectory: { kind: 'resolved', status: planWithPriceWatermark.status },

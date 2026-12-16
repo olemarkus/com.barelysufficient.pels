@@ -1593,8 +1593,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(diagnostic).toMatchObject({
       trajectory: { kind: 'resolved', status: 'on_track' },
       reasonCode: 'planned_with_margin',
-      currentPercent: 40,
-      targetPercent: 60,
+      currentValue: 40,
+      targetValue: 60,
       energyNeededKWh: 4,
       kWhPerUnitBanded: 0.2,
       expectedStepId: 'low',
@@ -2278,8 +2278,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       objectiveKind: 'temperature',
       trajectory: { kind: 'resolved', status: 'on_track' },
       reasonCode: 'planned_with_margin',
-      currentTemperatureC: 55,
-      targetTemperatureC: 65,
+      currentValue: 55,
+      targetValue: 65,
       energyNeededKWh: 8,
       kWhPerUnitBanded: 0.8,
       expectedStepId: 'heat',
@@ -2326,8 +2326,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       objectiveKind: 'temperature',
       progressDirection: 'decreasing',
       trajectory: { kind: 'resolved', status: 'on_track' },
-      currentTemperatureC: 26,
-      targetTemperatureC: 22,
+      currentValue: 26,
+      targetValue: 22,
       energyNeededKWh: 3.2,
       expectedStepId: 'heat',
     });
@@ -2492,7 +2492,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
 
     expect(diagnostic?.objectiveKind).toBe('temperature');
     expect(diagnostic?.reasonCode).not.toBe('objective_progress_stale');
-    expect(diagnostic?.currentTemperatureC).toBe(55);
+    expect(diagnostic?.currentValue).toBe(55);
     expect(diagnostic?.energyNeededKWh).not.toBeNull();
   });
 
@@ -2507,7 +2507,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       objectiveKind: 'temperature',
       trajectory: { kind: 'unavailable', reasonCode: 'objective_missing_temperature' },
       reasonCode: 'objective_missing_temperature',
-      currentTemperatureC: null,
+      currentValue: null,
       energyNeededKWh: null,
     });
   });
@@ -2526,7 +2526,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
 
     expect(diagnostic?.objectiveKind).toBe('temperature');
     expect(diagnostic?.reasonCode).not.toBe('objective_progress_stale');
-    expect(diagnostic?.currentTemperatureC).toBe(55);
+    expect(diagnostic?.currentValue).toBe(55);
   });
 
   it('plans for a bare-connected charger (plugged_in) instead of refusing to', () => {
@@ -2552,7 +2552,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(diagnostic).toMatchObject({
       trajectory: { kind: 'resolved', status: 'on_track' },
       horizonPlan: { partialPriceSchedule: { fallbackWindows: [] } },
-      currentPercent: 40,
+      currentValue: 40,
       energyNeededKWh: 4,
       kWhPerUnitBanded: 0.2,
       deadlineAtMs: Date.UTC(2026, 0, 2, 16, 0, 0),
@@ -2579,8 +2579,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(diagnostic).toMatchObject({
       trajectory: { kind: 'unavailable', reasonCode: 'objective_price_feature_disabled' },
       reasonCode: 'objective_price_feature_disabled',
-      currentPercent: 40,
-      targetPercent: 60,
+      currentValue: 40,
+      targetValue: 60,
       energyNeededKWh: null,
     });
   });
@@ -2615,8 +2615,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(diagnostic).toMatchObject({
       trajectory: { kind: 'unavailable', reasonCode: 'objective_price_feature_disabled' },
       reasonCode: 'objective_price_feature_disabled',
-      currentPercent: null,
-      targetPercent: 60,
+      currentValue: null,
+      targetValue: 60,
       energyNeededKWh: null,
     });
   });
@@ -2649,7 +2649,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(staleBelowTarget).toMatchObject({
       trajectory: { kind: 'unavailable', reasonCode: 'objective_price_feature_disabled' },
       reasonCode: 'objective_price_feature_disabled',
-      currentPercent: null,
+      currentValue: null,
     });
     expect(entry.outcome).toBe('met');
     expect(entry.metAtMs).toBe(NOW_MS);
@@ -2670,8 +2670,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       objectiveKind: 'ev_soc',
       trajectory: { kind: 'resolved', status: 'satisfied' },
       reasonCode: 'energy_already_met',
-      currentPercent: 70,
-      targetPercent: 60,
+      currentValue: 70,
+      targetValue: 60,
       energyNeededKWh: 0,
       expectedStepId: null,
     });
@@ -2722,8 +2722,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       objectiveKind: 'ev_soc',
       trajectory: { kind: 'resolved', status: 'satisfied' },
       reasonCode: 'energy_already_met',
-      currentPercent: 70,
-      targetPercent: 60,
+      currentValue: 70,
+      targetValue: 60,
     });
   });
 
@@ -2744,8 +2744,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       objectiveKind: 'ev_soc',
       trajectory: { kind: 'resolved', status: 'satisfied' },
       reasonCode: 'energy_already_met',
-      currentPercent: 70,
-      targetPercent: 60,
+      currentValue: 70,
+      targetValue: 60,
       energyNeededKWh: 0,
       deadlineAtMs: Date.UTC(2026, 0, 2, 16, 0, 0),
     });
@@ -2770,8 +2770,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
         objectiveKind: 'temperature',
         trajectory: { kind: 'resolved', status: 'satisfied' },
         reasonCode: 'energy_already_met',
-        currentTemperatureC: 66,
-        targetTemperatureC: 65,
+        currentValue: 66,
+        targetValue: 65,
         energyNeededKWh: 0,
         expectedStepId: null,
       });
@@ -2808,7 +2808,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(tracking).toMatchObject({
       trajectory: { kind: 'resolved', status: 'on_track' },
       reasonCode: 'planned_with_margin',
-      currentPercent: 40,
+      currentValue: 40,
       energyNeededKWh: 4,
     });
   });
@@ -4051,7 +4051,7 @@ describe('buildDeferredObjectiveDiagnostics — stall-classification status reso
       devices: [buildDevice({ evChargingState: 'plugged_out' })],
     });
     expect(diagnostic?.reasonCode).toBe('objective_invalid_session');
-    expect(diagnostic?.currentPercent).toBeNull();
+    expect(diagnostic?.currentValue).toBeNull();
     expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).toBeUndefined();
   });
 
@@ -4251,7 +4251,7 @@ describe('emitDeferredObjectiveDiagnostics — announces on change, not on tick'
     expect(emitAll(diagnostics, 5)).toHaveLength(1);
   });
 
-  // The progress values (`currentTemperatureC`, `energyNeededKWh`) are outside
+  // The progress values (`currentValue`, `energyNeededKWh`) are outside
   // the signature on purpose, so the heartbeat is the only thing that samples
   // them. Without it a slow climb to target would be invisible.
   it('re-announces a held trajectory on the 5 min heartbeat with the tick count', () => {

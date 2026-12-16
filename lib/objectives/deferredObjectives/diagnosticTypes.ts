@@ -76,7 +76,7 @@ export type DeferredObjectiveDiagnosticReasonCode =
   | 'objective_stalled_near_target'
   | 'objective_stalled_device_capped';
 
-type BaseDeferredObjectiveDiagnostic = {
+export type DeferredObjectiveDiagnostic = {
   preparation?: DeferredObjectivePreparationOrigin;
   evaluation: TaskEvaluation;
   deviceId: string;
@@ -108,19 +108,8 @@ type BaseDeferredObjectiveDiagnostic = {
     | { kind: 'resolved'; status: DeferredObjectiveHorizonPlan['status'] }
     | { kind: 'unavailable'; reasonCode: DeferredObjectiveDiagnosticReasonCode };
   reasonCode: DeferredObjectiveDiagnosticReasonCode | DeferredObjectiveHorizonPlan['statusDetail'];
-  targetPercent: number | null;
-  currentPercent: number | null;
-  // Unit-AGNOSTIC current/target reading, in the task's own unit, identical to
-  // the kind-split `currentTemperatureC`/`targetTemperatureC` (temperature),
-  // `currentPercent`/`targetPercent` (ev_soc) or the kWh delivered /
-  // `targetEnergyKWh` (energy, which has no current column of its own). A
-  // heater, an EV and a relay are the same planning problem; the unit is only a
-  // display label (resolve it via `unitForObjectiveKind(objectiveKind)`).
-  // Consumers read these instead of forking on `objectiveKind` to pick a value.
-  // Invariant, for every diagnostic:
-  //   temperature: currentValue === currentTemperatureC, targetValue === targetTemperatureC
-  //   ev_soc:      currentValue === currentPercent,      targetValue === targetPercent
-  //   energy:      targetValue === targetEnergyKWh, and currentPercent is null
+  objectiveKind: DeferredObjectiveSettingsEntry['kind'];
+  // Both readings use the task's own unit (°C, % or kWh).
   currentValue: number | null;
   targetValue: number;
   // Reporting-only device ceiling in the same unit, capped by a known car limit.
@@ -228,33 +217,6 @@ type BaseDeferredObjectiveDiagnostic = {
   pauseLowerPriorityApplied?: boolean;
 };
 
-export type { BaseDeferredObjectiveDiagnostic };
-
-// Discriminated by `objectiveKind`. Temperature variants always carry a
-// numeric `targetTemperatureC` (the setting requires it); EV variants omit
-// both temperature fields entirely so consumers can't accidentally read
-// them. `currentTemperatureC` stays `number | null` on the temperature
-// variant because sensor reads can legitimately fail. The energy variant
-// carries its target in kWh and reads its progress as `currentValue` (energy fed
-// since the task started); it has neither a percent nor a temperature.
-export type DeferredObjectiveDiagnostic =
-  | (BaseDeferredObjectiveDiagnostic & {
-    objectiveKind: 'temperature';
-    targetTemperatureC: number;
-    currentTemperatureC: number | null;
-  })
-  | (BaseDeferredObjectiveDiagnostic & {
-    objectiveKind: 'ev_soc';
-    targetTemperatureC?: never;
-    currentTemperatureC?: never;
-  })
-  | (BaseDeferredObjectiveDiagnostic & {
-    objectiveKind: 'energy';
-    targetEnergyKWh: number;
-    targetTemperatureC?: never;
-    currentTemperatureC?: never;
-  });
-
 /** Expired tasks remain observable for finalization, but no longer govern a device or publish live status. */
 export const isDeferredObjectiveExpired = (diagnostic: DeferredObjectiveDiagnostic, nowMs: number): boolean => (
   diagnostic.deadlineAtMs !== null && diagnostic.deadlineAtMs <= nowMs
@@ -268,7 +230,7 @@ export const isDeferredObjectiveExpired = (diagnostic: DeferredObjectiveDiagnost
  * than having to remember that one arm of an enum means "no answer".
  */
 export const resolvedTrajectoryStatus = (
-  diagnostic: Pick<BaseDeferredObjectiveDiagnostic, 'trajectory'>,
+  diagnostic: Pick<DeferredObjectiveDiagnostic, 'trajectory'>,
 ): DeferredObjectiveHorizonPlan['status'] | undefined => (
   diagnostic.trajectory.kind === 'resolved' ? diagnostic.trajectory.status : undefined
 );

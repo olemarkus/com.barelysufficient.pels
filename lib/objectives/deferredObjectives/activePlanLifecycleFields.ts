@@ -25,7 +25,7 @@ export const buildActivePlanLifecycleFields = (
   startedAtMs,
   deadlineAtMs: diag.deadlineAtMs,
   objectiveKind: diag.objectiveKind,
-  targetTemperatureC: diag.objectiveKind === 'temperature' ? diag.targetTemperatureC : null,
-  targetPercent: diag.targetPercent,
+  targetTemperatureC: diag.objectiveKind === 'temperature' ? diag.targetValue : null,
+  targetPercent: diag.objectiveKind === 'ev_soc' ? diag.targetValue : null,
   targetValue: diag.targetValue,
 });

@@ -107,14 +107,9 @@ const makeHorizon = (
   };
 };
 
-const makeDiag = (overrides: Omit<Partial<DeferredObjectiveDiagnostic>, 'targetTemperatureC' | 'currentTemperatureC'> & {
-  deviceId: string;
-  deadlineAtMs: number;
-  // Widened to allow ev_soc fixtures to explicitly clear the temperature
-  // fields with `null` (the discriminated union types these as `number`/`never`).
-  targetTemperatureC?: number | null;
-  currentTemperatureC?: number | null;
-}): DeferredObjectiveDiagnostic => {
+const makeDiag = (
+  overrides: Partial<DeferredObjectiveDiagnostic> & { deviceId: string; deadlineAtMs: number },
+): DeferredObjectiveDiagnostic => {
   const diag: DeferredObjectiveDiagnostic = {
     deviceName: 'Water Heater',
     objectiveId: `${overrides.deviceId}:temperature`,
@@ -123,10 +118,6 @@ const makeDiag = (overrides: Omit<Partial<DeferredObjectiveDiagnostic>, 'targetT
     enforcement: 'soft',
     trajectory: { kind: 'resolved', status: 'on_track' },
     reasonCode: 'planned_with_margin',
-    targetPercent: null,
-    currentPercent: null,
-    targetTemperatureC: 65,
-    currentTemperatureC: 50,
     currentValue: 50,
     targetValue: 65,
     deadlineLocalTime: '06:00',
@@ -144,10 +135,7 @@ const makeDiag = (overrides: Omit<Partial<DeferredObjectiveDiagnostic>, 'targetT
     ]),
     ...overrides,
   } as DeferredObjectiveDiagnostic;
-  const reportedValue = diag.objectiveKind === 'temperature' ? diag.currentTemperatureC : diag.currentPercent;
-  const currentValue = overrides.currentValue !== undefined ? overrides.currentValue : reportedValue;
-  const targetValue = overrides.targetValue
-    ?? (diag.objectiveKind === 'temperature' ? diag.targetTemperatureC : diag.targetPercent ?? diag.targetValue);
+  const { currentValue, targetValue } = diag;
   const untrusted = ['objective_progress_stale', 'objective_missing_temperature', 'objective_invalid_session',
     'objective_missing_device', 'objective_invalid_deadline'].includes(diag.reasonCode);
   const progress: TaskEvaluation['progress'] = currentValue !== null
@@ -174,7 +162,7 @@ const makeDiag = (overrides: Omit<Partial<DeferredObjectiveDiagnostic>, 'targetT
       ? { kind: 'temperature', value: targetValue }
       : { kind: 'none' },
   };
-  return { ...diag, currentValue, targetValue,
+  return { ...diag,
     reachableTargetValue: overrides.reachableTargetValue ?? targetValue,
     completion: evaluation.completion, evaluation };
 };
@@ -264,7 +252,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       expect(onRevisionWritten).not.toHaveBeenCalled();
     }
     resumed.observe([makeDiag({
-      ...task, ...(edit ? { targetValue: 70, targetTemperatureC: 70 } : {
+      ...task, ...(edit ? { targetValue: 70 } : {
         horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5)], { frozenRead: true }),
       }),
     })], HOUR_MS + 4 * 60_000);
@@ -386,7 +374,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       eventType: 'pending_written', previousPlanStatus: 'on_track',
     }));
     recorder.observe([makeDiag({
-      ...task, targetValue: 70, targetTemperatureC: 70,
+      ...task, targetValue: 70,
     })], HOUR_MS + 15 * 60_000);
     expect(onRevisionWritten.mock.calls.map(([event]) => event.eventType)).toEqual([
       'pending_written', 'revision_written',
@@ -456,8 +444,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder({ ...persist.deps, onRevisionWritten });
     const ev = {
       deviceId: 'ev', deadlineAtMs: 6 * HOUR_MS, objectiveKind: 'ev_soc' as const,
-      objectiveId: 'ev:ev_soc', targetTemperatureC: null, currentTemperatureC: null,
-      targetPercent: 90, currentPercent: 85, targetValue: 90, reachableTargetValue: 85,
+      objectiveId: 'ev:ev_soc',
+      currentValue: 85, targetValue: 90, reachableTargetValue: 85,
     };
     recorder.observe([makeDiag(ev)], HOUR_MS);
     const original = recorder.getActivePlan('ev')!;
@@ -485,7 +473,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const persist = buildPersistDeps();
     const recorder = new DeferredObjectiveActivePlanRecorder(persist.deps);
     recorder.observe([makeDiag({
-      deviceId: 'heater', deadlineAtMs: 6 * HOUR_MS, currentTemperatureC: 61,
+      deviceId: 'heater', deadlineAtMs: 6 * HOUR_MS, currentValue: 61,
       trajectory: { kind: 'resolved', status: 'satisfied' }, reasonCode: 'objective_stalled_near_target', completion: { kind: 'accepted_near_target' },
     })], HOUR_MS);
     recorder.flushIfDirty();
@@ -493,7 +481,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(effectivePlanStatusOf(before)).toBe('satisfied');
     const immutableRevision = before.latest;
     recorder.observe([makeDiag({
-      deviceId: 'heater', deadlineAtMs: 6 * HOUR_MS, currentTemperatureC: 55,
+      deviceId: 'heater', deadlineAtMs: 6 * HOUR_MS, currentValue: 55,
       trajectory: { kind: 'resolved', status: 'on_track' },
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5)], { frozenRead: true }),
     })], HOUR_MS + 10 * 60_000);
@@ -510,8 +498,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder(persist.deps);
     const evDiagnostic = (reachableTargetValue: number) => makeDiag({
       deviceId: 'ev', deadlineAtMs: 6 * HOUR_MS, objectiveKind: 'ev_soc',
-      objectiveId: 'ev:ev_soc', targetTemperatureC: null, currentTemperatureC: null,
-      targetPercent: 80, currentPercent: 60, targetValue: 80, reachableTargetValue,
+      objectiveId: 'ev:ev_soc',
+      currentValue: 60, targetValue: 80, reachableTargetValue,
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5, { plannedAdmissionPowerKw: 3 })]),
     });
     recorder.observe([evDiagnostic(70)], HOUR_MS);
@@ -549,8 +537,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     });
     const evDiagnostic = (targetValue: number) => makeDiag({
       deviceId: 'ev', deadlineAtMs: 6 * HOUR_MS, objectiveKind: 'ev_soc',
-      objectiveId: 'ev:ev_soc', targetTemperatureC: null, currentTemperatureC: null,
-      targetPercent: targetValue, currentPercent: 60, targetValue,
+      objectiveId: 'ev:ev_soc',
+      currentValue: 60, targetValue,
       reachableTargetValue: Math.min(targetValue, 85),
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5, { plannedAdmissionPowerKw: 3 })]),
     });
@@ -586,11 +574,11 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     });
     const ev = {
       deviceId: 'ev', deadlineAtMs: 6 * HOUR_MS, objectiveKind: 'ev_soc' as const,
-      objectiveId: 'ev:ev_soc', targetTemperatureC: null, currentTemperatureC: null,
-      targetPercent: 90, targetValue: 90, reachableTargetValue: 85,
+      objectiveId: 'ev:ev_soc',
+      targetValue: 90, reachableTargetValue: 85,
     };
     recorder.observe([makeDiag({
-      ...ev, currentPercent: percentAtUnplug, currentValue: percentAtUnplug,
+      ...ev, currentValue: percentAtUnplug,
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5, { plannedAdmissionPowerKw: 3 })]),
     })], HOUR_MS);
     expect(effectivePlanStatusOf(recorder.getActivePlansSnapshot().plansByDeviceId.ev!)).toBe(expected);
@@ -598,7 +586,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     // The charger reports no level once unplugged.
     recorder.observe([makeDiag({
-      ...ev, currentPercent: null, currentValue: null, horizonPlan: undefined, reasonCode: 'objective_invalid_session',
+      ...ev, currentValue: null, horizonPlan: undefined, reasonCode: 'objective_invalid_session',
     })], HOUR_MS + 10 * 60_000);
     const unplugged = recorder.getActivePlansSnapshot().plansByDeviceId.ev!;
     expect(unplugged.diagnosticReasonCode).toBe('objective_invalid_session');
@@ -1112,7 +1100,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const heating = buildPersistDeps();
     const heatingRecorder = new DeferredObjectiveActivePlanRecorder(heating.deps);
     heatingRecorder.observe([makeDiag({
-      deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS, targetTemperatureC: 45,
+      deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS, targetValue: 45,
     })], HOUR_MS);
     heatingRecorder.flushIfDirty();
 
@@ -1121,7 +1109,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     coolingRecorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
-      targetTemperatureC: 45,
+      targetValue: 45,
       progressDirection: 'decreasing',
     })], HOUR_MS + 1);
     coolingRecorder.flushIfDirty();
@@ -1157,8 +1145,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       deviceId: 'dev',
       deadlineAtMs,
       progressDirection: 'decreasing',
-      targetTemperatureC: 22,
-      currentTemperatureC: 26,
       currentValue: 26,
       targetValue: 22,
     })], HOUR_MS);
@@ -1317,10 +1303,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
       objectiveKind: 'ev_soc',
-      targetTemperatureC: null,
-      targetPercent: 80,
-      currentTemperatureC: null,
-      currentPercent: 40,
+      targetValue: 80,
+      currentValue: 40,
       kWhPerUnitBanded: 0.5,
       horizonPlan: undefined, reasonCode: 'objective_missing_charge_rate',
     });
@@ -1607,8 +1591,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder(persist.deps);
     const task = {
       deviceId: 'ev', deadlineAtMs: 6 * HOUR_MS, objectiveKind: 'ev_soc' as const,
-      objectiveId: 'ev:ev_soc', targetTemperatureC: null, currentTemperatureC: null,
-      targetPercent: 80, currentPercent: 60, targetValue: 80,
+      objectiveId: 'ev:ev_soc',
+      currentValue: 60, targetValue: 80,
       kwhPerUnitAcceptedSamples: 8, kwhPerUnitLastAcceptedAtMs: HOUR_MS,
     };
     const chargingContinuity = { breaksAvoided: 1, extraCost: 0.4, priceUnit: 'kr' };
@@ -1626,7 +1610,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(restored.plansByDeviceId.ev?.latest).toMatchObject({ revision: 2, chargingContinuity });
 
     const restarted = new DeferredObjectiveActivePlanRecorder(buildPersistDeps(restored).deps);
-    restarted.observe([makeDiag({ ...task, targetPercent: 85, targetValue: 85 })], 2 * HOUR_MS);
+    restarted.observe([makeDiag({ ...task, targetValue: 85 })], 2 * HOUR_MS);
     expect(planOf(restarted, 'ev')?.latest?.reason).toBe('objective_changed');
     expect(planOf(restarted, 'ev')?.latest?.chargingContinuity).toBeUndefined();
   });
@@ -1899,7 +1883,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
-      targetTemperatureC: 70,
+      targetValue: 70,
       // Different bucket plan reflects the larger delta:
       horizonPlan: makeHorizon([
         makeBucket(2 * HOUR_MS, 2.0),
@@ -1979,7 +1963,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 8 * HOUR_MS,
-      targetTemperatureC: 70,
+      targetValue: 70,
       horizonPlan: makeHorizon([
         makeBucket(2 * HOUR_MS, 2.0),
         makeBucket(3 * HOUR_MS, 2.0),
@@ -2002,7 +1986,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 8 * HOUR_MS,
-      targetTemperatureC: 70,
+      targetValue: 70,
       horizonPlan: makeHorizon([
         makeBucket(2 * HOUR_MS, 2.0),
         makeBucket(3 * HOUR_MS, 2.0),
@@ -2156,7 +2140,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       recorder.observe([makeDiag({
         deviceId: 'dev',
         deadlineAtMs: 6 * HOUR_MS,
-        targetTemperatureC: 70,
+        targetValue: 70,
         horizonPlan: makeHorizon([
           makeBucket(2 * HOUR_MS, 2.0),
           makeBucket(3 * HOUR_MS, 2.0),
@@ -2180,7 +2164,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       recorder.observe([makeDiag({
         deviceId: 'dev',
         deadlineAtMs: 6 * HOUR_MS,
-        targetTemperatureC: 70,
+        targetValue: 70,
         rescue: { exemptFromBudget: 'at_risk' },
         horizonPlan: makeHorizon([
           makeBucket(2 * HOUR_MS, 2.0),
@@ -2361,7 +2345,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
-      targetTemperatureC: 80,
+      targetValue: 80,
       energyNeededKWh: 9,
       planningSpeedKw: 1.5,
       horizonPlan: makeHorizon([
@@ -2402,7 +2386,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
-      targetTemperatureC: 80,
+      targetValue: 80,
       energyNeededKWh: 9,
       planningSpeedKw: undefined,
       horizonPlan: makeHorizon([
@@ -2934,7 +2918,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
-      currentTemperatureC: 65,
       currentValue: 65,
       trajectory: { kind: 'resolved', status: 'satisfied' },
       reasonCode: 'energy_already_met',
@@ -3258,7 +3241,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
       kwhPerUnitSource: null,
-      currentTemperatureC: 65,
       currentValue: 65,
       trajectory: { kind: 'resolved', status: 'satisfied' },
       reasonCode: 'energy_already_met',
@@ -3496,7 +3478,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
           deadlineAtMs: 6 * HOUR_MS,
           objectiveKind: tc.objectiveKind,
           ...(tc.objectiveKind === 'ev_soc'
-            ? { targetTemperatureC: null, currentTemperatureC: null, targetPercent: 80, currentPercent: 40 }
+            ? { targetValue: 80, currentValue: 40 }
             : {}),
           kwhPerUnitSource: tc.source,
           kWhPerUnitBanded: tc.kWhPerUnitBanded,
@@ -3698,7 +3680,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
-      targetTemperatureC: 70,
+      targetValue: 70,
       horizonPlan: makeHorizon([
         makeBucket(2 * HOUR_MS, 2.0),
         makeBucket(3 * HOUR_MS, 2.0),
@@ -3914,7 +3896,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       const diag = makeDiag({
         deviceId: 'dev',
         deadlineAtMs: 6 * HOUR_MS,
-        targetTemperatureC: 70,
+        targetValue: 70,
       });
       recorder.observe([diag], 2 * HOUR_MS + SETTLE_OFFSET_MS);
 
@@ -5014,7 +4996,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       recorder.observe([makeDiag({
         deviceId: 'dev',
         deadlineAtMs: 8 * HOUR_MS,
-        targetTemperatureC: 70,
+        targetValue: 70,
         horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 2), makeBucket(3 * HOUR_MS, 2)]),
       })], 2 * HOUR_MS + MID_HOUR_MS);
 

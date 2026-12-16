@@ -14,6 +14,7 @@
  * its `change_current` card sets the charger's current and the next poll
  * publishes the charger's `amp` back on `current_limit`.
  */
+import { currentBeforeStartOverlay } from '../currentBeforeStartOverlay';
 import type { DeviceAdapter, DeviceEvOverlay } from '../deviceAdapter';
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
@@ -100,18 +101,7 @@ function withGoeObservation(device: HomeyDeviceLike, values: DeviceCapabilityMap
 function goeOverlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {
   if (!isGoeCharger(device)) return { kind: 'standard', capabilities, capabilityObj: values };
   const capabilityObj = withGoeObservation(device, values);
-  const derived = ['evcharger_charging', 'evcharger_charging_state'].filter((id) => capabilityObj[id] !== undefined);
-  return {
-    kind: 'adapted',
-    capabilities: [...new Set([...capabilities, ...derived])],
-    capabilityObj,
-    // The charger keeps its current across a stop, so the planned current
-    // goes out before the switch: an old 32 A setting cannot start the session.
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
-      activationOrder: 'current_before_start' },
-    binaryTarget: { kind: 'capability', writeCapabilityId: SWITCH_CAPABILITY,
-      observationCapabilityId: 'evcharger_charging' },
-  };
+  return currentBeforeStartOverlay(capabilities, capabilityObj, SWITCH_CAPABILITY);
 }
 
 // `num_phases` reads 1 only when the charger is forced onto one phase, and

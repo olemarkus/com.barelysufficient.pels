@@ -15,7 +15,7 @@ import { withTaskDiagnosticFixture } from '../helpers/taskDiagnosticFixture';
 // current hour. That hour USED to be stranded at 0 kWh — phase-2 expansion
 // skipped the current bucket and the commitment merge could only adopt an hour
 // while it was still a FUTURE hour, so the device was turned off while behind
-// target. The fix (`bucketAllocation.expandCommittedAllocation`) fills an
+// target. The fix (`bucketAllocation.allocateCommittedEnergyToBuckets`) fills an
 // UNCOMMITTED current bucket cheapest-first, so the device stays on and the
 // served hour self-commits. "Commit the upcoming hour at the boundary" could
 // not have caught this case: the need regrows only once the hour is current.
@@ -110,10 +110,6 @@ const diagnosticFor = (
   enforcement: 'soft',
   trajectory: { kind: 'resolved', status: plan.status },
   reasonCode: plan.statusDetail,
-  targetPercent: null,
-  currentPercent: null,
-  targetTemperatureC: TARGET_TEMPERATURE_C,
-  currentTemperatureC: 60,
   currentValue: 60,
   targetValue: TARGET_TEMPERATURE_C,
   reachableTargetValue: TARGET_TEMPERATURE_C,

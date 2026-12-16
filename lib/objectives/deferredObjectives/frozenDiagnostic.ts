@@ -23,7 +23,6 @@ import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { ObjectiveDeviceInput, ObjectiveProgressDirectionRead } from '../../objectives/types';
 import {
   buildKnownEnergyFields,
-  mergeProgressFields,
 } from './diagnosticFields';
 
 
@@ -172,7 +171,8 @@ export const buildFrozenDiagnostic = (
   const { deviceId, objective } = task;
   const evaluation = buildAllocatedTaskEvaluation(deviceId, objective, progress, horizonPlan);
   return {
-    ...mergeProgressFields(base, progress.currentValue),
+    ...base,
+    currentValue: progress.currentValue,
     evaluation,
     completion: evaluation.completion,
     trajectory: { kind: 'resolved', status: horizonPlan.status },

@@ -17,7 +17,7 @@
  *
  * So the signature covers the decision — status, cause, the current-hour claim,
  * the rescue bits, the external-off hold, the planned buckets — and the
- * heartbeat samples the rest. That split matters: `currentTemperatureC` and
+ * heartbeat samples the rest. That split matters: `currentValue` and
  * `energyNeededKWh` are a trajectory trace, not a decision, and gating on them
  * would re-emit on thermal noise while gating on nothing would emit forever.
  * The heartbeat keeps a periodic sample of both, so a reader can still watch a
@@ -119,7 +119,7 @@ const horizonSignature = (plan: DeferredObjectiveHorizonPlan | undefined): strin
 ].join('|');
 
 // Everything that says what the planner DECIDED. Deliberately excludes the
-// progress values (`currentPercent`, `currentTemperatureC`, `energyNeededKWh`,
+// progress values (`currentValue`, `energyNeededKWh`,
 // `kWhPerUnitBanded`): they move on measurement noise, carry no decision, and
 // the heartbeat samples them.
 // `targetValue` and `enforcement` are what the OWNER configured. Neither is a

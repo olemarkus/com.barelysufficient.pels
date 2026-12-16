@@ -310,7 +310,7 @@ staircase too — both the finished-run history chart
 start*: `startProgress + Σ(plannedKWh)/rate`. That holds for "heat from below" but breaks for a
 **satisfied-then-drifted** objective — a tank that starts at 65 °C (already ≥ a ≥40 °C target), is
 drawn down to ~20 °C by exogenous use, then must be reheated to 40 by the deadline. This is a real,
-supported case (`bucketAllocation.ts` `expandCommittedAllocation`: "commitment empty (target met at
+supported case (`bucketAllocation.ts` `allocateCommittedEnergyToBuckets`: "commitment empty (target met at
 creation), then a hot-water draw created a new need"). Anchored at the 65 °C start, the booked reheat
 climbs *past* target. Note the history recorder promotes the **richest** schedule into `originalPlan`
 (`pickRicherSnapshot` in `planHistoryInProgressState.ts`), so a finalized drain-reheat entry's

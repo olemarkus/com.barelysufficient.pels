@@ -1,7 +1,9 @@
+import { isEvTargetPowerPreset } from '../../../shared-domain/src/evTargetPowerConfig.ts';
 import {
   getEffectiveControlModel,
   getEffectiveTargetPowerConfig,
   getStoredDeviceControlProfile,
+  hasEvTargetPowerPreset,
   isAutomaticPowerControlActive,
 } from './deviceControlProfiles.ts';
 import {
@@ -39,14 +41,7 @@ export const isNativeEvWiringActive = (device: SettingsUiDeviceDetailItem | null
   && device.isEvCharger
 );
 
-export const hasEvTargetPowerPreset = (device: SettingsUiDeviceDetailItem | null | undefined): boolean => {
-  const targetPowerConfig = device ? getEffectiveTargetPowerConfig(device) : undefined;
-  return targetPowerConfig?.enabled !== false
-    && (
-      targetPowerConfig?.preset === 'ev_charger_1_phase'
-      || targetPowerConfig?.preset === 'ev_charger_3_phase'
-    );
-};
+export { hasEvTargetPowerPreset };
 
 export const canUseEvTargetPowerPreset = (device: SettingsUiDeviceDetailItem | null | undefined): boolean => (
   !isAutomaticPowerControlActive(device)
@@ -57,8 +52,7 @@ export function resolveDeviceDetailControlMode(device: SettingsUiDeviceDetailIte
   if (isAutomaticPowerControlActive(device)) return 'stepped_load';
   const targetPowerConfig = getEffectiveTargetPowerConfig(device);
   if (targetPowerConfig?.enabled !== false) {
-    if (targetPowerConfig?.preset === 'ev_charger_1_phase') return 'ev_charger_1_phase';
-    if (targetPowerConfig?.preset === 'ev_charger_3_phase') return 'ev_charger_3_phase';
+    if (isEvTargetPowerPreset(targetPowerConfig?.preset)) return targetPowerConfig.preset;
     if (targetPowerConfig) return isNativeEvWiringActive(device) ? 'default' : 'continuous';
   }
   if (getEffectiveControlModel(device) === 'stepped_load') return 'stepped_load';
@@ -82,8 +76,7 @@ export const evLowersChargingLevelFirst = (device: SettingsUiDeviceDetailItem): 
 
 // Kind precedence: a home battery is its own page (no load sections at all).
 // An EV charger stays an EV charger even when its preset is
-// cleared (`isEvCharger`), or when only its config marks it as one (preset /
-// native EV wiring).
+// cleared (`isEvCharger`), or when only its preset marks it as one.
 // Temperature beats stepped: a thermostat given a stepped control model still
 // composes as a temperature page that happens to show the step editor.
 export const resolveDeviceDetailKind = (
@@ -91,11 +84,7 @@ export const resolveDeviceDetailKind = (
 ): DeviceDetailKind => {
   if (!device) return 'binary';
   if (isHomeBatteryClassKey(device.deviceClass)) return 'battery';
-  if (
-    isEvChargerDevice(device)
-    || hasEvTargetPowerPreset(device)
-    || isNativeEvWiringActive(device)
-  ) return 'ev_charger';
+  if (isEvChargerDevice(device) || hasEvTargetPowerPreset(device)) return 'ev_charger';
   if (supportsTemperatureDevice(device)) return 'temperature';
   if (isSteppedLoadControlModel(device)) return 'stepped';
   return 'binary';

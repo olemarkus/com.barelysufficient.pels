@@ -28,17 +28,12 @@ const objectivesMatch = (
   if (a.kind !== b.kind) return false;
   if (a.deadlineAtMs !== b.deadlineAtMs) return false;
   if (!samePreparationOrigin(a.preparation, b.preparation)) return false;
-  if (a.kind === 'temperature' && b.kind === 'temperature') {
-    return a.targetTemperatureC === b.targetTemperatureC && a.enforcement === b.enforcement;
-  }
+  if (a.enforcement !== b.enforcement) return false;
+  if (resolveObjectiveTargetValue(a) !== resolveObjectiveTargetValue(b)) return false;
   if (a.kind === 'ev_soc' && b.kind === 'ev_soc') {
-    return a.targetPercent === b.targetPercent && a.enforcement === b.enforcement
-      && (a.departureMode ?? 'ordinary') === (b.departureMode ?? 'ordinary');
+    return (a.departureMode ?? 'ordinary') === (b.departureMode ?? 'ordinary');
   }
-  if (a.kind === 'energy' && b.kind === 'energy') {
-    return a.targetEnergyKWh === b.targetEnergyKWh;
-  }
-  return false;
+  return true;
 };
 
 const seedFromEntry = (

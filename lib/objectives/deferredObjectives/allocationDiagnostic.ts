@@ -14,7 +14,7 @@ import {
   resolveActiveCommittedPlan, resolveDepartureTailForTask, type ResolvedActiveCommittedPlan,
 } from './resolveCommittedHours';
 import {
-  buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic, mergeProgressFields,
+  buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic,
   resolveProgressEnergy, withUnavailableTrajectory, ZERO_ENERGY_RESOLUTION,
 } from './diagnosticFields';
 import { buildTaskAllocationPolicyHorizon, resolveServedFrozenRead, buildFrozenDiagnostic } from './frozenDiagnostic';
@@ -68,7 +68,8 @@ export const buildDiagnosticWithPolicyHorizon = (
   ) => {
     const evaluation = buildUnallocatedTaskEvaluation(deviceId, objective, progress);
     return withUnavailableTrajectory({
-      ...mergeProgressFields(base, progress.currentValue),
+      ...base,
+      currentValue: progress.currentValue,
       evaluation,
       completion: evaluation.completion,
       ...(extra ?? {}),

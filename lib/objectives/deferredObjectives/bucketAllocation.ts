@@ -95,21 +95,21 @@ export const normalizeHorizonBuckets = (
 // Epsilon decides whether the remaining task need is satisfied, not whether a
 // bucket is booked. A positive sliver at hour-end still carries an active claim;
 // dropping it would release the device just before the next booked hour.
-export const allocateEnergyToBuckets = (
-  buckets: NormalizedBucket[],
+const fillBuckets = (
+  allocationOrder: readonly NormalizedBucket[],
   stepForBucket: StepForBucket,
   energyNeededKWh: number,
   epsilonKWh: number,
-  latest = false,
-): BucketAllocationResult => {
-  const plannedByBucketId = new Map<string, number>();
+  plannedByBucketId: Map<string, number>,
+  eligible: (bucket: NormalizedBucket) => boolean = () => true,
+): Omit<BucketAllocationResult, 'plannedBuckets'> => {
   let remainingKWh = Math.max(0, energyNeededKWh);
   let plannedUsefulEnergyKWh = 0;
   let usesDeadlineReserve = false;
-  const allocationOrder = sortBucketsForAllocation(buckets, latest);
 
   for (const bucket of allocationOrder) {
     if (remainingKWh <= epsilonKWh) break;
+    if (!eligible(bucket)) continue;
     const usefulEnergyCapacityKWh = resolveBucketStepCapacityKWh(bucket, stepForBucket(bucket));
     const plannedKWh = Math.min(remainingKWh, usefulEnergyCapacityKWh);
     if (plannedKWh <= 0) continue;
@@ -120,11 +120,24 @@ export const allocateEnergyToBuckets = (
   }
 
   return {
-    plannedBuckets: buildPlannedBuckets(buckets, stepForBucket, plannedByBucketId),
     plannedUsefulEnergyKWh,
     unplannedUsefulEnergyKWh: Math.max(0, remainingKWh),
     usesDeadlineReserve,
   };
+};
+
+export const allocateEnergyToBuckets = (
+  buckets: NormalizedBucket[],
+  stepForBucket: StepForBucket,
+  energyNeededKWh: number,
+  epsilonKWh: number,
+  latest = false,
+): BucketAllocationResult => {
+  const plannedByBucketId = new Map<string, number>();
+  const totals = fillBuckets(
+    sortBucketsForAllocation(buckets, latest), stepForBucket, energyNeededKWh, epsilonKWh, plannedByBucketId,
+  );
+  return { ...totals, plannedBuckets: buildPlannedBuckets(buckets, stepForBucket, plannedByBucketId) };
 };
 
 // Two-phase committed allocator. The committed hour SET identifies which
@@ -155,58 +168,32 @@ export const allocateCommittedEnergyToBuckets = (
 ): BucketAllocationResult => {
   const committedIntervals = committedHours.filter(hasPlannedEnergy);
   const plannedByBucketId = new Map<string, number>();
-  let remainingKWh = Math.max(0, energyNeededKWh);
-  let plannedUsefulEnergyKWh = 0;
-  let usesDeadlineReserve = false;
   const splitBuckets = splitAtCommitmentBoundaries(buckets, committedIntervals);
   const fillOrder = latest
     ? orderLatestCommitmentBuckets(splitBuckets, committedIntervals)
     : orderCommitmentBucketsByPrice(splitBuckets, committedIntervals);
 
-  for (const bucket of fillOrder) {
-    if (remainingKWh <= epsilonKWh) break;
-    if (!isCommittedBucket(bucket, committedIntervals)) continue;
-    const usefulEnergyCapacityKWh = resolveBucketStepCapacityKWh(bucket, stepForBucket(bucket));
-    const plannedKWh = Math.min(remainingKWh, usefulEnergyCapacityKWh);
-    if (plannedKWh <= 0) continue;
-    plannedByBucketId.set(bucket.id, plannedKWh);
-    plannedUsefulEnergyKWh += plannedKWh;
-    remainingKWh -= plannedKWh;
-    usesDeadlineReserve = usesDeadlineReserve || bucket.reserve;
+  const committed = fillBuckets(
+    fillOrder, stepForBucket, energyNeededKWh, epsilonKWh, plannedByBucketId,
+    (bucket) => isCommittedBucket(bucket, committedIntervals),
+  );
+  if (committed.unplannedUsefulEnergyKWh <= epsilonKWh) {
+    return { ...committed, plannedBuckets: buildPlannedBuckets(splitBuckets, stepForBucket, plannedByBucketId) };
   }
 
-  // Phase-2 expansion fires only when the committed hours, filled up to their
-  // step capacity, still cannot cover the demand. Two scenarios reach here:
-  //
-  //   (i)  Empty commitment (satisfied-then-drifted task — created with the
-  //        tank already above target, then a hot-water draw made the need
-  //        positive). Phase-1 has nothing to fill; expansion books hours
-  //        against the uncommitted horizon, INCLUDING the current hour —
-  //        an uncommitted current hour has no settled budget to protect, so
-  //        it is filled cheapest-first rather than stranded (keeping the
-  //        device on while behind). Stability comes from `energyNeededKWh`
-  //        being slow-moving (target minus measured progress, so brief sheds
-  //        don't spike it) plus the executor's within-hour step-climb — the
-  //        served hour re-fills via phase-2 each cycle until the once-per-hour
-  //        `:58` settle records it — not from skipping the current bucket.
-  //   (ii) Non-empty commitment that genuinely cannot absorb the new need
-  //        even at step capacity (e.g. shower crash dropped tank ~38 °C,
-  //        need now exceeds committed step capacity × committed hours).
-  //        Expansion adds the missing hours; commitment grows on persist.
-  if (remainingKWh > epsilonKWh) {
-    const expansion = expandCommittedAllocation(
-      splitBuckets, stepForBucket, epsilonKWh, remainingKWh, plannedByBucketId, committedHours, latest,
-    );
-    plannedUsefulEnergyKWh += expansion.plannedUsefulEnergyKWh;
-    remainingKWh = expansion.remainingKWh;
-    usesDeadlineReserve = usesDeadlineReserve || expansion.usesDeadlineReserve;
-  }
-
+  // Expand in the ordinary allocation order, including the current interval if
+  // uncommitted. This also covers a task that was satisfied at creation and
+  // now needs energy. The split protects settled coverage across grid changes.
+  const expansion = fillBuckets(
+    sortBucketsForAllocation(splitBuckets, latest), stepForBucket, committed.unplannedUsefulEnergyKWh,
+    epsilonKWh, plannedByBucketId,
+    (bucket) => !plannedByBucketId.has(bucket.id) && !isCommittedBucket(bucket, committedIntervals),
+  );
   return {
     plannedBuckets: buildPlannedBuckets(splitBuckets, stepForBucket, plannedByBucketId),
-    plannedUsefulEnergyKWh,
-    unplannedUsefulEnergyKWh: Math.max(0, remainingKWh),
-    usesDeadlineReserve,
+    plannedUsefulEnergyKWh: committed.plannedUsefulEnergyKWh + expansion.plannedUsefulEnergyKWh,
+    unplannedUsefulEnergyKWh: expansion.unplannedUsefulEnergyKWh,
+    usesDeadlineReserve: committed.usesDeadlineReserve || expansion.usesDeadlineReserve,
   };
 };
 
@@ -289,90 +276,6 @@ const orderLatestCommitmentBuckets = (
   ordered.push(...joined.reverse());
   /* eslint-enable functional/immutable-data */
   return ordered;
-};
-
-// Phase-2 expansion for the committed-plan path. Three load-bearing
-// invariants the design rides on:
-//
-//   (a) A *committed* current hour's allocation is the contract for the hour:
-//       its per-bucket budget cap has settled and any partial consumption is
-//       already in flight, so expansion must not re-claim against it. That is
-//       enforced by the `committedHourSet` skip below — a committed current
-//       hour is in the set and is left to phase-1. An *uncommitted* current
-//       hour has no settled budget to protect, so expansion DOES fill it
-//       (cheapest-first, like any other hour). Without that, a task that
-//       outlives its committed window strands its current hour at 0 kWh and
-//       the device is turned off while still behind target (see
-//       `test/integration/deferredObjectiveCommitmentRolloverSimulation.test.ts`). The
-//       cheapest-first sort still defers an expensive current hour behind
-//       cheaper future hours, so "wait for a cheaper hour" is preserved; the
-//       current hour is only filled when it is among the cheapest hours still
-//       needed (last resort near a deadline, or the genuine strand).
-//   (b) Within-hour delivery is the executor / climbed-probe layer's job,
-//       not the allocator's. A bucket commits an integral (kWh), not a
-//       rate; the executor can climb step level to deliver the integral by
-//       hour-end even after brief 60-300 s sheds. So status flutter from
-//       stepped-load oscillation or brief sheds must NOT trigger plan
-//       expansion — they self-resolve at the runtime layer. An uncommitted
-//       current hour filled here appears in the live plan EVERY cycle, so the
-//       device stays controlled. The recorder folds it into the persisted
-//       commitment only at the once-per-hour settle
-//       (`activePlanRecorder.isReplanDueThisCycle`); until that settle it
-//       re-fills via this phase-2 path each cycle rather than being served from
-//       phase-1 (committed). Live control is identical either way.
-//   (c) Source periods split at commitment edges before phase one. Expansion
-//       skips actual committed coverage, even when a source changes its grid.
-//
-// Operationally: spill the residual into uncommitted future buckets using
-// the fresh-allocator sort. Resizing WITHIN a committed hour up to step
-// capacity is phase-1's job (committed kWh is a floor, not a ceiling — see
-// `allocateCommittedEnergyToBuckets` header). Expansion only handles the
-// genuine "all committed hours at step capacity still cannot cover the
-// need" case, plus the "satisfied-then-drifted" case where commitment is
-// empty (target was already met at task creation, then real-world load —
-// e.g. a hot-water draw — created a new need). Mutates `plannedByBucketId`
-// in place; returns updated running totals.
-const expandCommittedAllocation = (
-  buckets: NormalizedBucket[],
-  stepForBucket: StepForBucket,
-  epsilonKWh: number,
-  residualKWh: number,
-  plannedByBucketId: Map<string, number>,
-  committedHours: readonly DeferredObjectiveCommittedInterval[],
-  latest: boolean,
-): {
-  plannedUsefulEnergyKWh: number;
-  remainingKWh: number;
-  usesDeadlineReserve: boolean;
-} => {
-  let remainingKWh = residualKWh;
-  let plannedUsefulEnergyKWh = 0;
-  let usesDeadlineReserve = false;
-  const committedIntervals = committedHours.filter(hasPlannedEnergy);
-  for (const bucket of sortBucketsForAllocation(buckets, latest)) {
-    if (remainingKWh <= epsilonKWh) break;
-    if (plannedByBucketId.has(bucket.id)) continue;
-    // Skip any bucket whose hour was part of the original commitment —
-    // phase-1 already filled those up to step capacity. Expansion adds
-    // *new* hours, never duplicating allocation against a committed slot.
-    // This also protects a *committed* current hour (its settled budget is
-    // phase-1's; invariant (a)). An *uncommitted* current hour is NOT skipped:
-    // it has no settled budget, so expansion fills it cheapest-first like any
-    // other hour rather than stranding it at 0 kWh (invariant (a)).
-    if (isCommittedBucket(bucket, committedIntervals)) continue;
-    const plannedKWh = Math.min(
-      remainingKWh,
-      resolveBucketStepCapacityKWh(bucket, stepForBucket(bucket)),
-    );
-    if (plannedKWh <= 0) continue;
-    plannedByBucketId.set(bucket.id, plannedKWh);
-    plannedUsefulEnergyKWh += plannedKWh;
-    remainingKWh -= plannedKWh;
-    usesDeadlineReserve = usesDeadlineReserve || bucket.reserve;
-  }
-  return {
-    plannedUsefulEnergyKWh, remainingKWh, usesDeadlineReserve,
-  };
 };
 
 const isCommittedBucket = (
