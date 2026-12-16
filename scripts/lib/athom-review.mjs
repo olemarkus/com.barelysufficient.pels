@@ -1,5 +1,5 @@
 // What in a change sends a Homey build to Athom's manual review. A build whose
-// app.json (apart from its version) and store page match the Live build is
+// app.json (apart from the keys below) and store page match the Live build is
 // released without review; anything listed here holds it in review for days.
 
 const STORE_PAGE_FILES = Object.freeze([
@@ -10,7 +10,9 @@ const STORE_PAGE_FILES = Object.freeze([
 ]);
 
 // The version changes in every release, and _comment is a note to developers.
-const IGNORED_MANIFEST_KEYS = new Set(['version', '_comment']);
+// Raising compatibility, the minimum Homey version, releases at once: 3.59.0
+// changed nothing else and had no review.
+const IGNORED_MANIFEST_KEYS = new Set(['version', '_comment', 'compatibility']);
 
 // Key order inside an object is not a change; array order is.
 const canonical = (value) => {

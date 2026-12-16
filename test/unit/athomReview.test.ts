@@ -2,6 +2,7 @@ import { athomReviewChanges } from '../../scripts/lib/athom-review.mjs';
 
 const manifest = {
   version: '3.20.0',
+  compatibility: '>=12.4.0',
   permissions: ['homey:manager:api'],
   api: { ui_version: { method: 'GET', path: '/ui_version' } },
   flow: { actions: [{ id: 'set_capacity_mode', title: { en: 'Set mode' } }] },
@@ -15,6 +16,10 @@ const check = (headManifest: Record<string, unknown>, changedFiles: string[] = [
 describe('Athom review surface', () => {
   it('lets a version-only bump release without review', () => {
     expect(check({ ...manifest, version: '3.20.1' }, ['app.json', '.homeychangelog.json'])).toEqual([]);
+  });
+
+  it('lets a new minimum Homey version release without review', () => {
+    expect(check({ ...manifest, compatibility: '>=12.9.0' }, ['app.json'])).toEqual([]);
   });
 
   it('names added, removed and changed API routes', () => {
