@@ -89,7 +89,7 @@ preference applies across Smart task creation paths and works with hourly and
 quarter-hour prices.
 
 `evChargingSessionSmoothing.ts` processes complete, on-track main plans after
-ordinary fresh booking. It can fill a gap at the charging rate and transfer
+ordinary booking. It can fill a gap at the charging rate and transfer
 equal energy from the end of the following run, or slide the runs into one
 feasible block at a single charging step. Candidates must preserve booked
 energy, available capacity and the deadline. Current intervals, in-progress
@@ -108,7 +108,9 @@ it against the current preference. Capacity protection, completion, and
 rescue retain precedence. When a committed run needs less energy, it shrinks
 from its end. Once cheaper booked periods cover the rest, a stepped charger drops to its lowest
 step; one that can only start and stop ends the run early when the periods after it cover the rest
-(see `execution-adaptation.md` work item 2). Committed replans replay the marker without seeking new joins.
+(see `execution-adaptation.md` work item 2). Committed replans replay the marker.
+When a saved plan needs more energy, the intervals added for it join its runs on the same
+terms and allowance; saved intervals keep their energy, and a run in progress stays where it is.
 A task that needs every available period still claims those periods.
 
 ## Current Baseline

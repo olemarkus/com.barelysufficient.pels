@@ -1,5 +1,6 @@
 import type { PriceHorizonEntry } from '../../../packages/planner-types/src/priceHorizon';
 import type { DeferredObjectivePlanInterval } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import { hasPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { resolveCurrentBucketPlan } from './horizonPlanner';
 import { needsEveryHour, resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
 import { resolveFloorShortfallCause } from './floorShortfallCause';
@@ -14,6 +15,8 @@ const ROUNDING_EPSILON = 1e-9;
 type ChargingRun = { first: number; last: number };
 type PlanCost = { money: number; planning: number };
 type PricedBucket = DeferredObjectivePlannedBucket & { moneyPrice: number; price: number };
+/** Buckets the saved plan has energy in: a later join may add to them, never take from them. */
+type SavedBucketIds = ReadonlySet<string>;
 type JoinCandidate = { first: number; span: PricedBucket[]; cost: PlanCost };
 
 const chargingRuns = (buckets: readonly DeferredObjectivePlannedBucket[]): ChargingRun[] => {
@@ -149,24 +152,37 @@ function* spanJoins(
   leftLength: number,
   rightStart: number,
   steps: ReadonlyMap<string, DeferredObjectiveStep>,
+  saved: SavedBucketIds,
 ): Generator<PricedBucket[]> {
   const bridgeStep = steps.get(span[0]?.availableStepId ?? '');
   const bridge = bridgeStep && bridgeRuns(span, leftLength, rightStart, bridgeStep);
   if (bridge) yield bridge;
-  if (span.some((bucket) => bucket.current)) return;
+  // A run in progress stays where it is; only energy added to its plan can move up to its end.
+  const startsNow = span.some((bucket) => bucket.current);
+  if (startsNow && saved.size === 0) return;
   const energyKWh = energyBooked(span);
   for (const [offset, bucket] of span.entries()) {
+    if (startsNow && offset > 0) return;
     const step = steps.get(bucket.availableStepId ?? '');
     const slide = step && slideRun(span, offset, energyKWh, step);
     if (slide) yield slide;
   }
 }
 
+const keepsSavedBookings = (
+  original: readonly PricedBucket[], candidate: readonly PricedBucket[], saved: SavedBucketIds,
+): boolean => original.every((bucket, index) => {
+  const changeKWh = (candidate[index]?.plannedUsefulEnergyKWh ?? 0) - bucket.plannedUsefulEnergyKWh;
+  if (bucket.current) return Math.abs(changeKWh) <= ROUNDING_EPSILON;
+  return !saved.has(bucket.id) || changeKWh >= -ROUNDING_EPSILON;
+});
+
 function* joinCandidates(
   buckets: readonly DeferredObjectivePlannedBucket[],
   steps: ReadonlyMap<string, DeferredObjectiveStep>,
   moneyPrices: ReadonlyMap<string, number>,
   fixedRunStartMs: number,
+  saved: SavedBucketIds,
 ): Generator<Omit<JoinCandidate, 'cost'> & { previous: PlanCost }> {
   const runs = chargingRuns(buckets);
   for (const [index, left] of runs.entries()) {
@@ -175,7 +191,8 @@ function* joinCandidates(
     const original = pricedSpan(buckets.slice(left.first, right.last + 1), moneyPrices);
     if (!original) continue;
     const previous = pricedSpanCost(original);
-    for (const span of spanJoins(original, left.last - left.first + 1, right.first - left.first, steps)) {
+    for (const span of spanJoins(original, left.last - left.first + 1, right.first - left.first, steps, saved)) {
+      if (!keepsSavedBookings(original, span, saved)) continue;
       // A join must remove a break from the whole schedule. Moving the gap
       // to the edge of a fixed tail already touching the main run removes none.
       if (original.at(-1)?.endMs === fixedRunStartMs && span.at(-1)?.plannedUsefulEnergyKWh === 0) continue;
@@ -253,7 +270,19 @@ const nextBookedStart = (buckets: readonly DeferredObjectivePlannedBucket[], fro
     ?? Number.POSITIVE_INFINITY
 );
 
-/** Prefer fewer EV starts after fresh allocation, without rebooking committed energy. */
+const resolveSavedBucketIds = (
+  buckets: readonly DeferredObjectivePlannedBucket[], commitment: readonly DeferredObjectivePlanInterval[],
+): SavedBucketIds => {
+  const floors = commitment.filter(hasPlannedEnergy);
+  return new Set(buckets.filter((bucket) => floors.some((floor) => (
+    (floor.coversFromMs ?? floor.startsAtMs) < bucket.endMs && floor.endsAtMs > bucket.startMs
+  ))).map((bucket) => bucket.id));
+};
+
+/**
+ * Prefer fewer EV starts. A saved plan keeps its bookings; energy it did not
+ * hold yet is new, and joins a run on the same terms as a fresh plan's.
+ */
 export const smoothEvChargingPlan = (
   plan: DeferredObjectiveHorizonPlan,
   steps: DeferredObjectiveStep[],
@@ -261,7 +290,22 @@ export const smoothEvChargingPlan = (
   commitment: DeferredObjectivePlanInterval[] | undefined,
   allowance: ChargingContinuityAllowance,
 ): DeferredObjectiveHorizonPlan => {
-  if (commitment !== undefined) return replayCommittedRuns(plan, steps, commitment);
+  if (commitment === undefined) return joinChargingRuns(plan, steps, priceHorizon, new Set(), allowance);
+  const replayed = replayCommittedRuns(plan, steps, commitment);
+  const saved = resolveSavedBucketIds(replayed.plannedBuckets, commitment);
+  const hasNewBooking = replayed.plannedBuckets.some((bucket) => (
+    bucket.plannedUsefulEnergyKWh > 0 && !saved.has(bucket.id)
+  ));
+  return hasNewBooking ? joinChargingRuns(replayed, steps, priceHorizon, saved, allowance) : replayed;
+};
+
+const joinChargingRuns = (
+  plan: DeferredObjectiveHorizonPlan,
+  steps: DeferredObjectiveStep[],
+  priceHorizon: readonly PriceHorizonEntry[],
+  saved: SavedBucketIds,
+  allowance: ChargingContinuityAllowance,
+): DeferredObjectiveHorizonPlan => {
   if (plan.unplannedUsefulEnergyKWh > ENERGY_EPSILON_KWH || plan.usesDeadlineReserve
     || plan.status !== 'on_track') return plan;
   const tailStartMs = plan.departureTail?.kind === 'scheduled'
@@ -281,7 +325,7 @@ export const smoothEvChargingPlan = (
   let cost = baseline;
   let breaksAvoided = 0;
   for (;;) {
-    const candidates = joinCandidates(buckets, activeSteps, moneyPrices, fixedRunStartMs);
+    const candidates = joinCandidates(buckets, activeSteps, moneyPrices, fixedRunStartMs, saved);
     const next = findImprovement(candidates, cost, baseline, perBreak * (breaksAvoided + 1));
     if (!next) break;
     buckets = buckets.slice(0, next.first).concat(

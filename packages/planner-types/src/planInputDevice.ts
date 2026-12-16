@@ -429,6 +429,13 @@ export type PlanInputDeviceBase = {
    */
   highestReachedPowerKw?: number;
   /**
+   * The ladder a smart task books future charging on. Present only while
+   * `steppedLoadProfile` is cut to what the car takes right now (a car that has
+   * just been plugged in, is limiting itself, or has finished): that reading
+   * governs control now and says nothing about the hours being booked.
+   */
+  bookingLoadProfile?: SteppedLoadProfile;
+  /**
    * PELS manages this device, it is stepped through its watt target, and Homey
    * does not hold that target (`target_power_mode` reads anything but `homey`):
    * the plan claims it in the cycles PELS may command the device, a smart

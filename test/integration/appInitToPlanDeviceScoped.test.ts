@@ -291,6 +291,10 @@ describe('toPlanDevice — R7b per-home options', () => {
 
     const { steppedLoadProfile } = result as { steppedLoadProfile?: SteppedLoadProfile };
     expect(steppedLoadProfile?.steps.map((step) => step.id)).toEqual(stepIds);
+    // What the car takes now says nothing about the hours a task books ahead.
+    const full = ['off', '6a', '10a', '16a'];
+    expect(result.bookingLoadProfile?.steps.map((step) => step.id))
+      .toEqual(stepIds.length === full.length ? undefined : full);
   });
 
   it('DEFAULT stamps surplusOnly for a surplusWilling metered dump load (main-home behavior)', () => {
