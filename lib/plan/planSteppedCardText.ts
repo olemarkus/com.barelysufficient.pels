@@ -29,6 +29,7 @@ import {
 import type { SteppedFairnessHold } from './planTypes';
 import type { DeviceStatusInput } from './deviceStatusInput';
 import { formatTemperatureTargetPair } from './planTemperatureCardText';
+import { resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
 import { formatStepDisplayLabel } from '../../packages/shared-domain/src/steppedStepLabel';
 import {
   EV_ROUTINE_CHARGING_LABEL, isRoutineEvChargingState,
@@ -329,10 +330,16 @@ export function resolveObservedEvDisplayKind(
   device: DeviceStatusInput,
   kind: PlanDisplayStateKind,
 ): PlanDisplayStateKind {
+  if (!device.isEvCharger) return kind;
+  const drawing = device.currentDrawKw !== undefined && device.currentDrawKw > 0.05;
+  // A finished session can still offer current. Keep Running only while
+  // measured draw contradicts the charger's report that the car finished.
+  if (kind === 'active' && !drawing && device.evChargingState !== undefined
+    && resolveEvChargeAction(device.evChargingState) === 'offer') return 'idle';
   // A car can start charging between plan builds. A reported session and draw
   // update the idle label while plan holds and waits keep their labels.
-  return kind === 'idle' && device.isEvCharger && !device.execution.externalOffHeld
-    && isRoutineEvChargingState(device.evChargingState) && (device.currentDrawKw ?? 0) > 0.05
+  return kind === 'idle' && drawing && !device.execution.externalOffHeld
+    && isRoutineEvChargingState(device.evChargingState)
     ? 'active' : kind;
 }
 

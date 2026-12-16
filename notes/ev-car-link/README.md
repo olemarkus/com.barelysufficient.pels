@@ -624,8 +624,10 @@ telemetry even when the car app still reports unplugged; it never fabricates a
 plug report or a correlation vote. Without a battery reading, the association
 exists but a percentage Smart task still needs that reading.
 
-Confirmation overrides automatic matching for this connection. Confirming a provisional
-automatic link makes it final immediately; later rival evidence cannot withdraw it.
+Confirmation overrides automatic matching for this connection. The charger page
+hides the confirmation button for the matched car until the match ends. The Flow
+action can still make a provisional automatic link final immediately. Later rival
+evidence cannot withdraw a confirmed link.
 A provisional link on another charger also prevents confirming that car here. Repeating the
 same confirmation is idempotent; explicitly choosing another selected car
 replaces it. Charger unplug, removal from Homey, or deselection ends it. A car

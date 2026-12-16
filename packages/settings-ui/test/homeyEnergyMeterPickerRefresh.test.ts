@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOMEY_ENERGY_METERS_PATH } from '../../contracts/src/settingsUi/paths.ts';
 import {
   WHOLE_HOME_METER_HINT,
+  WHOLE_HOME_METER_LOAD_FAILED,
   WHOLE_HOME_METER_NONE_FOUND_HINT,
 } from '../src/ui/homeAreaConfigRulesCopy.ts';
 
@@ -29,6 +30,7 @@ vi.mock('../src/ui/logging.ts', () => ({
 
 const flushAsync = async (): Promise<void> => new Promise((done) => { setTimeout(done, 0); });
 
+const retry = (): HTMLButtonElement => document.querySelector('#settings-homey-energy-meter-retry')!;
 const hintText = (): string | null => document.querySelector('#settings-homey-energy-meter-hint')!.textContent;
 const optionValues = (): string[] => [...document.querySelectorAll('#settings-homey-energy-meter md-select-option')]
   .map((option) => option.getAttribute('value') ?? '');
@@ -39,6 +41,7 @@ beforeEach(() => {
     '<div id="settings-homey-energy-meter-field">',
     '  <div id="settings-homey-energy-meter"></div>',
     '  <small id="settings-homey-energy-meter-hint"></small>',
+    '  <button id="settings-homey-energy-meter-retry" hidden>Try again</button>',
     '</div>',
   ].join('');
   (document.querySelector('#settings-homey-energy-meter') as HTMLElement & { open: boolean }).open = false;
@@ -62,6 +65,7 @@ describe('whole-home meter picker list', () => {
     await flushAsync();
     expect(callApiMock).toHaveBeenLastCalledWith('GET', HOMEY_ENERGY_METERS_PATH);
     expect(optionValues()).toContain('han');
+    expect(retry().hidden).toBe(true);
     expect(hintText()).toBe(WHOLE_HOME_METER_HINT);
   });
 
@@ -82,6 +86,47 @@ describe('whole-home meter picker list', () => {
     expect(getChosenWholeHomeMeterName()).toBeNull();
   });
 
+  it('offers another try immediately after each failure and clears the hint on recovery', async () => {
+    const { logSettingsError } = await import('../src/ui/logging.ts');
+    vi.mocked(logSettingsError).mockReturnValueOnce(new Promise(() => {}));
+    callApiMock.mockRejectedValueOnce(new Error('warming up')).mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([{ id: 'han', name: 'HAN meter' }]);
+    const { initHomeyEnergyMeterHandlers, syncHomeyEnergyMeterVisibility } = await import('../src/ui/homeyEnergyMeter.ts');
+    initHomeyEnergyMeterHandlers();
+    syncHomeyEnergyMeterVisibility('homey_energy');
+    await flushAsync();
+    expect(hintText()).toBe(WHOLE_HOME_METER_LOAD_FAILED);
+    expect(retry().hidden).toBe(false);
+    retry().click();
+    expect(retry().disabled).toBe(true);
+    retry().click();
+    await flushAsync();
+    expect(callApiMock).toHaveBeenCalledTimes(2);
+    expect(retry().disabled).toBe(false);
+    retry().click();
+    await flushAsync();
+    expect(optionValues()).toContain('han');
+    expect(retry().hidden).toBe(true);
+    expect(hintText()).toBe(WHOLE_HOME_METER_HINT);
+  });
+
+  it('preserves a saved selection when an empty list becomes unreadable', async () => {
+    callApiMock.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
+    const { syncHomeyEnergyMeterSelection, syncHomeyEnergyMeterVisibility } = await import('../src/ui/homeyEnergyMeter.ts');
+    syncHomeyEnergyMeterSelection('han');
+    syncHomeyEnergyMeterVisibility('homey_energy');
+    await flushAsync();
+    syncHomeyEnergyMeterVisibility('homey_energy');
+    await flushAsync();
+    expect(optionValues()).toEqual(['han']);
+    expect(document.querySelector('md-select-option')?.textContent).toBe('Selected meter');
+    expect(hintText()).toBe(WHOLE_HOME_METER_LOAD_FAILED);
+    syncHomeyEnergyMeterVisibility('homey_energy');
+    await flushAsync();
+    expect(hintText()).toBe(WHOLE_HOME_METER_NONE_FOUND_HINT);
+    expect(retry().hidden).toBe(true);
+  });
+
   it('keeps the last good list when a later fetch fails', async () => {
     callApiMock
       .mockResolvedValueOnce([{ id: 'han', name: 'HAN meter' }])
@@ -94,6 +139,7 @@ describe('whole-home meter picker list', () => {
     await flushAsync();
     expect(callApiMock).toHaveBeenCalledTimes(2);
     expect(optionValues()).toContain('han');
+    expect(retry().hidden).toBe(true);
     expect(hintText()).toBe(WHOLE_HOME_METER_HINT);
   });
 });

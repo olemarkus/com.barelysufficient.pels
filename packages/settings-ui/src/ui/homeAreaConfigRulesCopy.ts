@@ -88,6 +88,9 @@ export const WHOLE_HOME_METER_SAVE_FAILED = 'Failed to save whole-home meter.';
 export const WHOLE_HOME_METER_PLACEHOLDER_OPTION = 'Choose a meter';
 export const WHOLE_HOME_METER_NONE_FOUND_OPTION = 'No meters found';
 export const WHOLE_HOME_METER_ORPHAN_OPTION = 'Previously selected meter (not found in Homey)';
+export const WHOLE_HOME_METER_LOAD_FAILED = 'Couldn’t load the meter list from Homey Energy. Try again in a minute.';
+export const WHOLE_HOME_METER_UNAVAILABLE_OPTION = 'Meter list unavailable';
+export const WHOLE_HOME_METER_SELECTED_OPTION = 'Selected meter';
 export const WHOLE_HOME_METER_LOADING_OPTION = 'Selected meter (loading…)';
 
 /** Power-source save refused while the meter-area config cannot be read safely. */

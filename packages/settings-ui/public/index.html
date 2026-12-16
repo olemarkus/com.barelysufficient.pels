@@ -871,7 +871,8 @@
                  labels sit outside the control (same sentinel discipline as GRID_COMPANY_NONE). -->
             <md-select-option value="__pels_no_meter__" selected><div slot="headline">Choose a meter</div></md-select-option>
           </md-filled-select>
-          <small class="field__hint" id="settings-homey-energy-meter-hint">Choose the whole-home grid meter. With solar, use net import (negative when exporting).</small>
+          <small class="field__hint" id="settings-homey-energy-meter-hint" role="status">Choose the whole-home grid meter. With solar, use net import (negative when exporting).</small>
+          <md-text-button type="button" id="settings-homey-energy-meter-retry" hidden>Try again</md-text-button>
         </div>
       </div>
     </section>
