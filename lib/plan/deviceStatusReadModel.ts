@@ -34,7 +34,7 @@ import type { DeviceStatusInput } from './deviceStatusInput';
 import { resolveLastResortHoldLine } from './lastResortCardLine';
 import {
   resolveBatteryTargetReason, resolveCarConfirmationOffer, resolveCarIdentificationReason,
-  resolveControlFailureReason,
+  resolveCarNotTakingPowerLine, resolveControlFailureReason,
   resolveOwnerActionTone, resolvePhaseSettingOffer,
 } from './deviceStatusReasonOffers';
 import { resolveMeteringSocketReason } from './meteringSocketReason';
@@ -335,7 +335,7 @@ function buildOrdinaryReason(
   if (specificReason) return specificReason;
   const text = resolveLastResortHoldLine(device, resolveReason(device, dryRun, powerPredatesSwitchOff));
   const identification = resolveCarIdentificationReason(device, text);
-  return identification ?? formatOrdinaryReason(device, text, dryRun, nowMs);
+  return identification ?? formatOrdinaryReason(device, resolveCarNotTakingPowerLine(device, text), dryRun, nowMs);
 }
 
 function formatOrdinaryReason(

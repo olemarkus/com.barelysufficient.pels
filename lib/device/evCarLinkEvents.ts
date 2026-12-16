@@ -96,6 +96,23 @@ export type EvCarLinkEvent =
         chargeLimitPct: number; socPct: number;
     }
     | {
+        // A charger started offering current and the car has drawn none since.
+        // Why is not observed. `idleBeforeOfferMs`: from the car's last draw in
+        // this connection to the offer; absent when it has not charged since it
+        // was plugged in. The driver ids say which apps the pair comes from.
+        component: 'devices'; event: 'ev_no_draw_after_start';
+        chargerId: string; chargerName: string; chargerDriverId?: string;
+        carId?: string; carName?: string; carDriverId?: string;
+        chargerState: EvChargingState; chargerPowerW: number;
+        offeredForMs: number; idleBeforeOfferMs?: number;
+    }
+    | {
+        // How such a wait ended, after it was reported.
+        component: 'devices'; event: 'ev_no_draw_ended';
+        chargerId: string; chargerName: string; offeredForMs: number;
+        reason: 'charging' | 'offer_withdrawn' | 'unplugged' | 'session_ended';
+    }
+    | {
         component: 'devices'; event: 'ev_car_link_soc_shadow';
         carId: string; carName: string; chargerId: string; chargerName: string;
         carSocPct: number; reportedSocPct?: number; deltaPct?: number;

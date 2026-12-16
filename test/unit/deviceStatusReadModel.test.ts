@@ -15,6 +15,7 @@ const runningPowerHold = (overrides: Partial<DeviceStatusInput> = {}): DeviceSta
   powerBeforeSwitchOffKw: undefined,
   carIdentificationState: 'not_waiting',
   hasSelectedCars: false,
+  carNotTakingPower: false,
   execution: {
     available: true, physicalState: 'on', observedStepId: null,
     desiredBinary: 'off', desiredStepId: null, binaryProgress: 'unmet',

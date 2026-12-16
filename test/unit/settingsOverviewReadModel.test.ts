@@ -2,6 +2,7 @@ import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import { noPlanServiceObservedReads } from '../helpers/observedDeviceReadsDouble';
 import { buildSettingsOverviewReadModel as buildPlan } from '../../lib/plan/settingsOverviewReadModel';
 import { buildOverviewDeviceCard, overviewReadModelWiring } from '../utils/settingsOverviewFixture';
+import { CAR_NOT_TAKING_POWER_REASON_TEXT } from '../../lib/plan/deviceStatusReasonOffers';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { buildPlanDevice, buildPlanMeta, steppedPlanDevice } from '../utils/planTestUtils';
 import { executionStateFixture } from '../utils/deviceStatusFixture';
@@ -171,6 +172,19 @@ describe('settingsOverviewReadModel', () => {
         });
       }
     }
+  });
+
+  it('says a started charger’s car takes no power, unless the card already has a reason', () => {
+    const build = (plan: Parameters<typeof buildPlanDevice>[0], carNotTakingPower: boolean,
+      deps: Partial<SpecDeps> = {}) => buildDeviceCard(
+      buildPlanDevice({ isEvCharger: true, currentState: 'on', plannedState: 'keep', ...plan }),
+      { ...absentTemperature, isCarNotTakingPower: () => carNotTakingPower, ...deps },
+    ).status.reason?.text;
+    expect(build({}, true)).toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
+    expect(build({}, true, { getCarIdentificationState: () => 'timed_out' })).toBe(CAR_ASSOCIATION_TIMED_OUT);
+    expect(build({}, false)).not.toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
+    expect(build({ currentState: 'off', plannedState: 'shed',
+      reason: { code: PLAN_REASON_CODES.capacity } }, true)).not.toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
   });
 
   it('explains the owner’s control setting when there is no authority or standing grant', () => {

@@ -6,6 +6,7 @@ import { testLogger } from '../utils/testLogger';
 
 type PlanServiceWiring = Pick<PlanServiceDeps,
   | 'getAssociatedCarChargingState'
+  | 'isCarNotTakingPower'
   | 'getCarIdentificationState'
   | 'getCarAssociationCarIds'
   | 'observed'
@@ -27,6 +28,7 @@ type PlanServiceWiring = Pick<PlanServiceDeps,
  */
 export const planServiceWiring = (): PlanServiceWiring => ({
   getAssociatedCarChargingState: () => undefined,
+  isCarNotTakingPower: () => false,
   getCarIdentificationState: () => 'not_waiting',
   getCarAssociationCarIds: () => [],
   observed: noPlanServiceObservedReads,

@@ -602,6 +602,10 @@ Check these events in the structured PELS log:
    the charger read the stop (`plugged_out` for an Easee ending the session).
    `ev_car_observed_limit_disproven` should be rare: it means agreeing stops were not the
    limit.
+   A car that never started after its charger offered current is a different
+   report, from a watch that needs no link: `ev_no_draw_after_start` with the
+   charger's and car's driver ids and `idleBeforeOfferMs`, how long the car had
+   been idle in that connection, then `ev_no_draw_ended` with the outcome.
 5. `ev_car_link_soc_shadow` — `deltaPct` against whatever the flow card reports is the
    accuracy measure for any future adoption.
 

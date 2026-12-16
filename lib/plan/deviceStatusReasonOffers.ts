@@ -90,3 +90,12 @@ export function resolveControlFailureReason(device: DeviceStatusInput, dryRun: b
   }
   return null;
 }
+
+/** The reason line of a started charger whose car takes no power; PELS cannot see which cause applies. */
+export const CAR_NOT_TAKING_POWER_REASON_TEXT = 'The car is not taking power. Check its charge limit and schedule, '
+  + 'wake it in its app, or replug the cable.';
+
+/** `line`, or on a card with none, that the started car takes no power. */
+export const resolveCarNotTakingPowerLine = (device: DeviceStatusInput, line: string | null): string | null => (
+  device.carNotTakingPower && (line === null || line === '') ? CAR_NOT_TAKING_POWER_REASON_TEXT : line
+);

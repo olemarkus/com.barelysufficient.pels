@@ -429,7 +429,7 @@ cause:
 
 | Label | Used when |
 |---|---|
-| `Waiting for car` | The charger has been told to charge and still no current flows — the car (scheduled departure charging, full battery) is the holdout. |
+| `Waiting for car` | The charger has been told to charge and still no current flows — the car (scheduled departure charging, full battery) is the holdout. After 10 minutes the reason line adds `The car is not taking power. Check its charge limit and schedule, wake it in its app, or replug the cable.`, unless the card has another reason. |
 | `Not charging` | The charger is switched off. Nothing is on offer, so nothing is waiting on the car; blaming it here is false. A card whose state word is already `Off` leaves it out of the fact line, where it would only restate the state word; under `Manual` it stays, as the one line naming the plug state. |
 
 The claim turns on the charger's command, not on what PELS wants — PELS's

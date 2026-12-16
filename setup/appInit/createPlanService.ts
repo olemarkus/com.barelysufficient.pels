@@ -66,6 +66,7 @@ export function createPlanService(
     // Read live from the transport, not off a snapshot: the association is
     // resolved per read and moves within seconds of a plug edge.
     getAssociatedCarChargingState: (deviceId) => deviceManager.getAssociatedCar(deviceId)?.chargingState,
+    isCarNotTakingPower: (deviceId) => deviceManager.isCarNotTakingPower(deviceId),
     getCarIdentificationState: (deviceId, nowMs) => deviceManager.getCarIdentificationState(deviceId, nowMs),
     getCarAssociationCarIds: (deviceId) => deviceManager.getCarAssociationCarIds(deviceId),
     getDeviceControlAdapter: (deviceId) => ctx.deviceConfiguration.get(deviceId)?.controlAdapter,
