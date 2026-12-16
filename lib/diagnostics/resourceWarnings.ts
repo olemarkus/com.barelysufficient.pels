@@ -12,10 +12,12 @@ import { createCallRateLog } from './callRateLog';
 const resourceWarningLogger = getLogger('perf/resource-warnings');
 const emitPerfDebug = getDebugEmitter('perf', 'perf');
 
+type HomeyProcessEvent = 'cpuwarn' | 'memwarn' | 'unload';
+
 type HomeyEmitter = {
-  on?: (event: string, listener: (payload: unknown) => void) => void;
-  off?: (event: string, listener: (payload: unknown) => void) => void;
-  removeListener?: (event: string, listener: (payload: unknown) => void) => void;
+  on?: (event: HomeyProcessEvent, listener: (payload: unknown) => void) => void;
+  off?: (event: HomeyProcessEvent, listener: (payload: unknown) => void) => void;
+  removeListener?: (event: HomeyProcessEvent, listener: (payload: unknown) => void) => void;
 };
 
 type StartResourceWarningListenersParams = {
