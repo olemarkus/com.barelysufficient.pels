@@ -77,6 +77,19 @@ describe('power sample history sharing', () => {
     }
   });
 
+  it('keeps unread device snapshots independent across updates and rollover', async () => {
+    const first = await sample(history());
+    const second = await sample(first, START + 20000);
+    const crossed = await sample(second, START + 3610000);
+    const nextHour = new Date(START + 3600000).toISOString();
+    expect(crossed.deviceBuckets?.active[HOUR]).toBeCloseTo(2);
+    expect(crossed.deviceBuckets?.active[nextHour]).toBeCloseTo(1 / 360);
+    expect(second.deviceBuckets?.active[HOUR]).toBeCloseTo(1 + 2 / 360);
+    expect(first.deviceBuckets?.active[HOUR]).toBeCloseTo(1 + 1 / 360);
+    expect(Object.keys(first.deviceBuckets?.active ?? {})).toEqual([HISTORY, HOUR]);
+    expect(structuredClone(first.deviceBuckets)).toEqual(first.deviceBuckets);
+  });
+
   it('adds energy to both crossed hours while replacing budgets and counting only the sample hour', async () => {
     const nextHour = new Date(START + 3600000).toISOString();
     const previous = {
