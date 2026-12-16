@@ -16,7 +16,7 @@ import {
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import { buildLiveReservationSegments } from './activePlanSchedule';
 import type { TaskEvaluation } from './taskEvaluation';
-import { resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
+import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
 import { bookedHeatingPowerKw } from './objectiveStepPower';
 import type {
   DeferredObjectivePriorityReservation,
@@ -322,7 +322,7 @@ const resolveLegacyAdmissionPowerKw = (
   );
   if (device) {
     const step = selectMinimumStepForEnergy(
-      resolveObjectiveSteps(device),
+      resolveObjectiveSteps(onBookingLadder(device)),
       hour.plannedKWh,
       durationHours,
       EPSILON_KWH,
@@ -437,8 +437,9 @@ export const narrowPriorityReservations = (
   nowMs: number,
   heatingPowerKw: number | null = null,
 ): DeferredObjectivePriorityReservation[] => {
-  const steps = device ? resolveObjectiveSteps(device) : [];
-  const maxStepPowerKw = device ? resolveHighestObjectiveAdmissionPowerKw(device) : null;
+  const bookingDevice = device && onBookingLadder(device);
+  const steps = bookingDevice ? resolveObjectiveSteps(bookingDevice) : [];
+  const maxStepPowerKw = bookingDevice ? resolveHighestObjectiveAdmissionPowerKw(bookingDevice) : null;
   return (
     reservations.map((reservation) => reservation.admissionOnly ? reservation : narrowToDrawWindow(
       maxStepPowerKw === null ? reservation : {

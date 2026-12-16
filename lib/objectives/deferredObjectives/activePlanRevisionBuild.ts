@@ -365,6 +365,19 @@ const chargingContinuityField = (
   chargingContinuity === undefined ? {} : { chargingContinuity }
 );
 
+/** A join added to a saved plan comes on top of the joins the plan already holds. */
+const mergeChargingContinuity = (
+  added: DeferredObjectiveActivePlanRevisionV1['chargingContinuity'],
+  saved: DeferredObjectiveActivePlanRevisionV1['chargingContinuity'],
+): DeferredObjectiveActivePlanRevisionV1['chargingContinuity'] => {
+  if (!added || !saved || added.priceUnit !== saved.priceUnit) return added ?? saved;
+  return {
+    breaksAvoided: saved.breaksAvoided + added.breaksAvoided,
+    extraCost: saved.extraCost + added.extraCost,
+    priceUnit: added.priceUnit,
+  };
+};
+
 export const carryMergedCommitmentFields = (
   revision: DeferredObjectiveActivePlanRevisionV1,
   previous: DeferredObjectiveActivePlanRevisionV1,
@@ -379,7 +392,7 @@ export const carryMergedCommitmentFields = (
     ? currentPowerKw : Math.min(previousPowerKw, currentPowerKw ?? previousPowerKw);
   return {
     ...revision,
-    ...chargingContinuityField(revision.chargingContinuity ?? previous.chargingContinuity),
+    ...chargingContinuityField(mergeChargingContinuity(revision.chargingContinuity, previous.chargingContinuity)),
     ...(learnedHeatingDeliveryKw === undefined ? {} : { learnedHeatingDeliveryKw }),
   };
 };

@@ -6,7 +6,7 @@ import type { DeferredObjectiveProgressResolution } from './diagnosticProgress';
 import { countDeferredObjectivePolicyHorizonBuckets, type DeferredObjectivePolicyHorizonInputs } from './policyHorizon';
 import type { DeferredObjectiveDiagnostic, DeferredObjectiveDiagnosticReasonCode } from './diagnosticTypes';
 import { buildLearningTaskEvaluation, buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
-import { resolveObjectiveSteps } from './objectiveSteps';
+import { onBookingLadder, resolveObjectiveSteps } from './objectiveSteps';
 import {
   bookedHeatingPowerKw, isMaterialHeatingPowerChange, isNonSteppedHeatingTask, resolveTaskHeatingPowerKw,
 } from './objectiveStepPower';
@@ -92,7 +92,7 @@ export const buildDiagnosticWithPolicyHorizon = (
     return { ...unknown, evaluation, completion: evaluation.completion };
   }
 
-  const steps = profileEnergy.energyNeededKWh > 0 ? resolveObjectiveSteps(device, heatingPowerKw) : [];
+  const steps = profileEnergy.energyNeededKWh > 0 ? resolveObjectiveSteps(onBookingLadder(device), heatingPowerKw) : [];
   // Live step-ladder gap. The ladder is a live transport input — a flow-registered
   // stepped profile does not survive an app restart until the Flow re-fires, and
   // SDK reads transiently fail — so a COMMITTED task must not be dropped to

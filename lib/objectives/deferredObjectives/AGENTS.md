@@ -11,13 +11,19 @@ Daily-budget learning remains hourly. `policyHorizon.ts` prorates each hour's ba
 ## During an active smart task, the task decides whether the device runs
 
 EV charging continuity is an opt-in scheduling preference, owned after ordinary
-fresh allocation by `evChargingSessionSmoothing.ts`. It moves energy within one
+allocation by `evChargingSessionSmoothing.ts`. On a saved plan only energy it did
+not hold yet may move; saved bookings keep theirs. It moves energy within one
 original-plan money and planning-value allowance per avoided break. Protect the
 current interval, in-progress runs, and the fixed departure tail. The future
 long-trip run uses the same fixed-run boundary. Committed runs shrink from
 their ends and keep their `keepCharging` intent independently of price facts.
 Capacity protection, completion and short-task free-capacity claims retain
 precedence. See the continuity section of the design record.
+
+Bookings and their priority reservations use the ladder the charger offers
+(`onBookingLadder`). The live ladder may be cut to what the car takes right now;
+that cut governs control now and the choice to postpone work, never the size of a
+future booking, which a saved plan would then keep as a floor.
 
 A running task gives up a claimed interval by one rule, for every device and task
 kind: the remaining need fits in later, meaningfully cheaper booked intervals at
