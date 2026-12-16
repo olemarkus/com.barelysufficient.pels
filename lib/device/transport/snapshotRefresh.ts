@@ -36,7 +36,7 @@ import {
   overlayRetainedTrackedDevices,
 } from './targetedSnapshotMerge';
 import { addPerfDuration } from '../../utils/perfCounters';
-import { countRefreshCaller } from './refreshWorkload';
+import { countInventoryRequest, type InventoryCaller } from './refreshWorkload';
 import {
     appendRecoveredTemperatureDevices, fetchDevicesForSnapshotRefresh, TargetedReadScope,
 } from './targetedReadScope';
@@ -399,7 +399,8 @@ async function resolveLivePowerForRefresh(
 export class SnapshotRefreshService {
   private refreshTail: Promise<unknown> = Promise.resolve();
   private stopped = false;
-  private inventoryRefreshPending = false;
+  private pendingInventory?: symbol;
+  private queuedInventory?: Promise<void>;
 
   // eslint-disable-next-line max-params -- Direct owner collaborators, not an argument bag.
   constructor(
@@ -428,7 +429,7 @@ export class SnapshotRefreshService {
   refresh(options: SnapshotRefreshOptions): Promise<LiveMeterReadings | null> {
     // Inventory events and scheduled reads must commit in acquisition order.
     const refresh = this.refreshTail.then(() => (this.stopped
-      ? null : this.runRefresh(options, this.inventoryRefreshPending)));
+      ? null : this.runRefresh(options, this.pendingInventory)));
     this.refreshTail = refresh.catch(() => undefined);
     return refresh;
   }
@@ -451,11 +452,21 @@ export class SnapshotRefreshService {
     return refresh;
   }
 
-  async refreshInventory(): Promise<void> {
-    if (this.stopped) return;
-    this.inventoryRefreshPending = true;
-    countRefreshCaller('inventory');
-    await this.refresh({ includeLivePower: false, meterDeviceIds: [] });
+  refreshInventory(caller: InventoryCaller): Promise<void> {
+    if (this.stopped) return Promise.resolve();
+    countInventoryRequest(caller);
+    // A read already in flight cannot cover this change. A queued one can.
+    this.pendingInventory = Symbol();
+    if (this.queuedInventory) return this.queuedInventory;
+    const job = this.refreshTail.then(async () => {
+      this.queuedInventory = undefined;
+      // An earlier scheduled read may already have committed the latest change.
+      if (!this.pendingInventory || this.stopped) return;
+      await this.runRefresh({ includeLivePower: false, meterDeviceIds: [] }, this.pendingInventory);
+    });
+    this.queuedInventory = job;
+    this.refreshTail = job.catch(() => undefined);
+    return job;
   }
 
   requestDependentInventoryRefresh(reason: 'ownership' | 'claim'): void {
@@ -463,19 +474,19 @@ export class SnapshotRefreshService {
       (reason === 'ownership' && device.externalPowerSocket?.id !== undefined)
       || this.reader.chargingCurrentControl.needsInstallationRefresh(device)
     ));
-    if (needsRefresh) this.requestInventoryRefresh();
+    if (needsRefresh) this.requestInventoryRefresh(reason);
   }
 
   /** A full inventory read, detached: a failure is logged, never thrown at the caller. */
-  requestInventoryRefresh(): void {
-    this.refreshInventory().catch((error: unknown) => {
+  requestInventoryRefresh(caller: InventoryCaller): void {
+    this.refreshInventory(caller).catch((error: unknown) => {
       moduleLogger.error({ event: 'device_inventory_refresh_failed', err: normalizeError(error) });
     });
   }
 
   stop(): void {
     this.stopped = true;
-    this.inventoryRefreshPending = false;
+    this.pendingInventory = undefined;
   }
 
   /**
@@ -504,14 +515,14 @@ export class SnapshotRefreshService {
     }
   }
 
-  private completeInventoryRefresh(refreshInventory: boolean): void {
+  private completeInventoryRefresh(refreshInventory: symbol | undefined): void {
     if (!refreshInventory) return;
-    this.inventoryRefreshPending = false;
+    if (refreshInventory === this.pendingInventory) this.pendingInventory = undefined;
     this.notifications.inventoryRefreshed();
   }
 
   private async runRefresh(
-    options: SnapshotRefreshOptions, refreshInventory: boolean,
+    options: SnapshotRefreshOptions, refreshInventory: symbol | undefined,
   ): Promise<LiveMeterReadings | null> {
     const stopSpan = startRuntimeSpan('device_snapshot_refresh');
     const start = Date.now();
@@ -551,7 +562,7 @@ export class SnapshotRefreshService {
   }
 
   private async runActiveRefresh(
-    options: SnapshotRefreshOptions, refreshInventory: boolean, start: number,
+    options: SnapshotRefreshOptions, refreshInventory: symbol | undefined, start: number,
   ): Promise<LiveMeterReadings | null> {
     const previousSnapshot = this.reader.snapshotStore.getSnapshot();
     const isTargetedRefresh = !refreshInventory && options.targetedRefresh === true && previousSnapshot.length > 0;
@@ -562,7 +573,9 @@ export class SnapshotRefreshService {
         options, previousSnapshot, isTargetedRefresh,
     );
     const inventoryTrustEpoch = this.reader.chargingCurrentControl.trustEpoch();
-    const fetchResult = await fetchDevicesForSnapshotRefresh(this, readScope);
+    const fullReason = options.targetedRefresh ? 'cold' : 'requested';
+    const reason = refreshInventory ? 'inventory' : fullReason;
+    const fetchResult = await fetchDevicesForSnapshotRefresh(this, readScope, reason);
     if (!fetchResult || this.stopped) return null;
     const { devices: list, fetchSource, failedIds } = fetchResult;
     const { byDeviceId: livePowerByDeviceId, meterReadings } = await resolveLivePowerForRefresh(

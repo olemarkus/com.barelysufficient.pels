@@ -1,5 +1,5 @@
 import { ceilingForBucket, type DailyCapacityCeiling } from './dailyBudgetCapacity';
-import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
+import { bucketHour } from './dailyBudgetBucketHour';
 import { clamp } from '../../packages/shared-domain/src/utils/math';
 import {
   CONTROLLED_USAGE_WEIGHT,
@@ -51,7 +51,7 @@ export function resolveRemainingCaps(
     .map((bucketStartMs, index) => {
       const bucketIndex = remainingStartIndex + index;
       const ceilingCap = ceilingForBucket(planningCeiling, bucketIndex)?.kw ?? Number.POSITIVE_INFINITY;
-      const hour = getZonedParts(new Date(bucketStartMs), timeZone).hour;
+      const hour = bucketHour(bucketStartMs, timeZone);
       const uncontrolledCap = resolveObservedCap(observedStats.profileObservedMaxUncontrolledKWh[hour]);
       const controlledCap = resolveObservedCap(observedStats.profileObservedMaxControlledKWh[hour]);
       const observedTotalCap = sumAvailableCaps({
@@ -92,7 +92,7 @@ export function resolveRemainingFloors(
   const reserveAggressiveness = clamp(controlledUsageWeight, 0, 1);
   const controlledFloorWeight = CONTROLLED_USAGE_WEIGHT;
   const remaining = context.bucketStartUtcMs.slice(remainingStartIndex).map((bucketStartMs) => {
-    const hour = getZonedParts(new Date(bucketStartMs), context.timeZone).hour;
+    const hour = bucketHour(bucketStartMs, context.timeZone);
     const reserve = resolveUncontrolledReserve({
       hour,
       p50: profileObservedP50UncontrolledKWh[hour],
@@ -146,7 +146,7 @@ export function buildGrossUncontrolledReserveFloors(
 ): number[] {
   return context.bucketStartUtcMs.map((bucketStartMs, index) => {
     if (index < applyFromIndex) return 0;
-    const hour = getZonedParts(new Date(bucketStartMs), context.timeZone).hour;
+    const hour = bucketHour(bucketStartMs, context.timeZone);
     return resolveUncontrolledReserve({
       hour,
       p50: observedStats.profileObservedP50GrossUncontrolledKWh[hour],
@@ -188,7 +188,7 @@ function buildUncontrolledReserveDataPresence(
 ): boolean[] {
   return context.bucketStartUtcMs.map((bucketStartMs, index) => {
     if (index < applyFromIndex) return false;
-    const hour = getZonedParts(new Date(bucketStartMs), context.timeZone).hour;
+    const hour = bucketHour(bucketStartMs, context.timeZone);
     return normalizeSampleCount(profileObservedUncontrolledSampleCounts[hour]) > 0;
   });
 }
@@ -201,7 +201,7 @@ export function buildControlledMinFloors(
   const weight = CONTROLLED_USAGE_WEIGHT;
   return context.bucketStartUtcMs.map((bucketStartMs, index) => {
     if (index < applyFromIndex) return 0;
-    const hour = getZonedParts(new Date(bucketStartMs), context.timeZone).hour;
+    const hour = bucketHour(bucketStartMs, context.timeZone);
     return weight * resolveObservedMin(profileObservedMinControlledKWh[hour]);
   });
 }

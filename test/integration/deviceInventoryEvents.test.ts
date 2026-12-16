@@ -1,4 +1,5 @@
 import Homey from 'homey';
+import { getPerfSnapshot } from '../../lib/utils/perfCounters';
 import { getLogger } from '../../lib/logging/logger';
 import { DEVICES_API_PATH, ENERGY_LIVE_API_PATH, setRestClient } from '../../lib/device/transport/managerHomeyApi';
 import { createTestDeviceTransport, initWithLiveFeed, onObservedStateRefresh } from '../helpers/deviceTransportHarness';
@@ -11,6 +12,71 @@ const heater = (id: string) => homeyDevice({ id, name: id, class: 'heater' }, {
 }, new Date().toISOString());
 
 describe('device inventory events', () => {
+  it.each([
+    { scheduled: true, duringRead: false },
+    { scheduled: true, duringRead: true },
+    { scheduled: false, duringRead: true },
+  ])('shares inventory reads (scheduled=$scheduled, changed in flight=$duringRead)', async ({ scheduled, duringRead }) => {
+    const notify = vi.fn();
+    const transport = createTestDeviceTransport(new Homey.App(), {
+      log: vi.fn(), error: vi.fn(), structuredLog: getLogger('inventory-test'),
+    }, {}, undefined, { onDeviceInventoryRefreshed: notify });
+    const first = heater('first');
+    const second = heater('second');
+    let reads = 0;
+    const get = vi.fn(async (path: string) => {
+      if (path !== DEVICES_API_PATH) return mockHomeyInstance.api.get(path);
+      reads += 1;
+      if (reads === 1 && duringRead) {
+        transport.requestInventoryRefresh();
+        transport.requestInventoryRefresh();
+        return { first };
+      }
+      return { first, second };
+    });
+    try {
+      await initWithLiveFeed(transport);
+      setRestClient({ get, put: vi.fn() });
+      const initial = scheduled
+        ? transport.refreshSnapshot({ includeLivePower: false, meterDeviceIds: [] }) : undefined;
+      transport.requestInventoryRefresh();
+      transport.requestInventoryRefresh();
+      await initial;
+      const expectedReads = duringRead ? 2 : 1;
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(expectedReads));
+      expect(reads).toBe(expectedReads);
+      expect(transport.getSnapshotByDeviceId('second')).toBeDefined();
+    } finally {
+      transport.destroy();
+    }
+  });
+
+  it('counts an all-id failure recovered by a full read as fallback inventory', async () => {
+    const transport = createTestDeviceTransport(new Homey.App(), {
+      log: vi.fn(), error: vi.fn(), structuredLog: getLogger('inventory-test'),
+    });
+    try {
+      await initWithLiveFeed(transport);
+      const get = vi.fn(async (path: string) => {
+        if (path === DEVICES_API_PATH) return { first: heater('first') };
+        if (path === `${DEVICES_API_PATH}/first`) throw new Error('offline');
+        return mockHomeyInstance.api.get(path);
+      });
+      setRestClient({ get, put: vi.fn() });
+      const options = { includeLivePower: false, meterDeviceIds: [] };
+      await transport.refreshSnapshot(options);
+      const before = getPerfSnapshot().counts;
+      await transport.refreshSnapshot({ ...options, targetedRefresh: true });
+      const after = getPerfSnapshot().counts;
+      for (const key of ['device_refresh_read.full_total', 'device_refresh_read.full_fallback_total']) {
+        expect(after[key]).toBe((before[key] ?? 0) + 1);
+      }
+      expect(after['device_refresh_read.targeted_total']).toBe(before['device_refresh_read.targeted_total']);
+    } finally {
+      transport.destroy();
+    }
+  });
+
   it('discovers newly paired unmanaged devices and removes deleted devices from the picker', async () => {
     vi.useFakeTimers();
     const notify = vi.fn();

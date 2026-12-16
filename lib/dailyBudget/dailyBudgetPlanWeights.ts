@@ -1,4 +1,4 @@
-import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
+import { bucketHour } from './dailyBudgetBucketHour';
 import type { EffectiveProfileData } from './dailyBudgetProfile';
 import type { DayContext } from './dailyBudgetState';
 
@@ -49,7 +49,7 @@ export function resolveSplitShares(weights: PlanWeights): { uncontrolled: number
 
 function buildHourWeights(context: DayContext, profileWeights: number[]): number[] {
   return context.bucketStartUtcMs.map((ts) => {
-    const hour = getZonedParts(new Date(ts), context.timeZone).hour;
+    const hour = bucketHour(ts, context.timeZone);
     return profileWeights[hour] ?? 0;
   });
 }

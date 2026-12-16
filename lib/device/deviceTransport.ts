@@ -249,14 +249,14 @@ export class DeviceTransport {
             options.onSnapshotMutated,
             (zoneId) => this.refreshService.refreshZoneTreeIfUnknown(zoneId),
             options.onDeviceInventoryRefreshed,
-            () => this.refreshService.requestInventoryRefresh(),
+            () => this.refreshService.requestInventoryRefresh('view_removed'),
         );
         this.deviceSdk = new DeviceHomeySdk(
             homey,
             this.logger,
             this.handleRealtimeDeviceUpdate,
             this.handleRealtimeCapabilityUpdate,
-            () => this.refreshService.refreshInventory(), options,
+            () => this.refreshService.refreshInventory('live_feed'), options,
         );
         // One key owner, and the two owners that run actions on it, shared by the reads and writes below.
         const actionOwners = createHomeyActionOwners(this.deviceSdk, this.snapshotStore, logger, options);
@@ -611,7 +611,7 @@ export class DeviceTransport {
 
     refreshRouteViews(ids: ReadonlySet<string>): Promise<void> { return this.refreshService.refreshRouteViews(ids); }
 
-    requestInventoryRefresh(): void { this.refreshService.requestInventoryRefresh(); }
+    requestInventoryRefresh(): void { this.refreshService.requestInventoryRefresh('flow_recovery'); }
 
     getPeriodicStatusMetrics(): ({ devicesTotal: number } & SnapshotRefreshMetrics) | null {
         return computePeriodicStatusMetrics(this.snapshotStore);

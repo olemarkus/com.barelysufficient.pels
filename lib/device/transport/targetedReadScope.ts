@@ -3,7 +3,7 @@ import type { SnapshotRefreshService } from './snapshotRefresh';
 import type { TransportObservationState, WrittenSinceRead } from './transportObservationState';
 import type { SnapshotRefreshOptions } from './transportTypes';
 import type { DeviceFetchResult } from './managerFetch';
-import { countRefreshRead } from './refreshWorkload';
+import { countFailedRefresh, countRefreshRead, type ReadReason } from './refreshWorkload';
 import { normalizeError } from '../../utils/errorUtils';
 import { getLogger } from '../../logging/logger';
 
@@ -67,16 +67,19 @@ function resolveViewIds(
 export async function fetchDevicesForSnapshotRefresh(
     refresh: SnapshotRefreshService,
     readScope: TargetedReadScope,
+    fullReason: Exclude<ReadReason, 'targeted'>,
 ): Promise<DeviceFetchResult | null> {
     const targetedViewIds = readScope.viewIds;
     const isTargetedRefresh = targetedViewIds !== null;
+    const reason = isTargetedRefresh ? 'targeted' : fullReason;
     try {
         const result = isTargetedRefresh
             ? await refresh.fetchDevicesByKnownIds(targetedViewIds)
             : await refresh.deviceSdk.fetchDevices();
-        countRefreshRead(isTargetedRefresh, result.devices.length);
+        countRefreshRead(reason, result.fetchSource === 'targeted_by_id', result.devices.length);
         return result;
     } catch (error) {
+        countFailedRefresh(reason);
         readScope.restoreUnconfirmed(null);
         const normalizedError = normalizeError(error);
         moduleLogger.error({

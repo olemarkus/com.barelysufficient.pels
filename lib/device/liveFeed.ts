@@ -47,7 +47,7 @@ const DEVICES_URI = 'homey:manager:devices';
 const DEVICE_UPDATE_EVENT = 'device.update';
 const DEVICE_CREATE_EVENT = 'device.create';
 const DEVICE_DELETE_EVENT = 'device.delete';
-const INVENTORY_REFRESH_DEBOUNCE_MS = 500;
+const INVENTORY_DELAY_MS = { normal: 500, burst: 1500, maxWait: 3000 } as const;
 const DEVICE_CAPABILITY_EVENT = 'capability';
 const DEVICE_URI_PREFIX = 'homey:device:';
 const HANDSHAKE_TIMEOUT_MS = 15_000;
@@ -111,7 +111,8 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
   private namespacedSocket: SocketIOSocket | null = null;
   private stopped = false;
   private inventoryRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-  private inventoryRefreshPending = false;
+  private inventoryEvents = 0;
+  private inventoryDeadline?: ReturnType<typeof setTimeout>;
   private inventoryRefreshRunning = false;
   private quietCheckTimer: ReturnType<typeof setInterval> | null = null;
   private quietEmittedAt: number | null = null;
@@ -156,9 +157,8 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
 
   async stop(): Promise<void> {
     this.stopped = true;
-    if (this.inventoryRefreshTimer) clearTimeout(this.inventoryRefreshTimer);
-    this.inventoryRefreshTimer = null;
-    this.inventoryRefreshPending = false;
+    this.clearInventoryTimers();
+    this.inventoryEvents = 0;
     if (this.quietCheckTimer) {
       clearInterval(this.quietCheckTimer);
       this.quietCheckTimer = null;
@@ -476,19 +476,29 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
     });
   }
 
-  private scheduleInventoryRefresh(): void {
-    if (this.stopped) return;
-    this.inventoryRefreshPending = true;
+  private clearInventoryTimers(): void {
     if (this.inventoryRefreshTimer) clearTimeout(this.inventoryRefreshTimer);
-    this.inventoryRefreshTimer = setTimeout(() => {
-      this.inventoryRefreshTimer = null;
-      void this.refreshInventory();
-    }, INVENTORY_REFRESH_DEBOUNCE_MS);
+    if (this.inventoryDeadline) clearTimeout(this.inventoryDeadline);
+    this.inventoryRefreshTimer = null;
+    this.inventoryDeadline = undefined;
+  }
+
+  private scheduleInventoryRefresh(): void {
+    // A timer already elapsed behind an in-flight read. Its completion will drain the batch.
+    if (this.stopped || (this.inventoryEvents > 0 && !this.inventoryRefreshTimer)) return;
+    this.inventoryEvents += 1;
+    // Keep individual changes and pairs responsive. Give larger batches more
+    // time to settle, but never postpone a read indefinitely under a busy feed.
+    const delay = this.inventoryEvents > 2 ? INVENTORY_DELAY_MS.burst : INVENTORY_DELAY_MS.normal;
+    if (this.inventoryRefreshTimer) clearTimeout(this.inventoryRefreshTimer);
+    this.inventoryRefreshTimer = setTimeout(() => { void this.refreshInventory(); }, delay);
+    this.inventoryDeadline ??= setTimeout(() => { void this.refreshInventory(); }, INVENTORY_DELAY_MS.maxWait);
   }
 
   private async refreshInventory(): Promise<void> {
+    this.clearInventoryTimers();
     if (this.stopped || this.inventoryRefreshRunning) return;
-    this.inventoryRefreshPending = false;
+    this.inventoryEvents = 0;
     this.inventoryRefreshRunning = true;
     try {
       await this.callbacks.onDeviceInventoryChanged();
@@ -500,7 +510,7 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
     } finally {
       this.inventoryRefreshRunning = false;
       // An event received during the read needs another read, not a dropped notification.
-      if (this.inventoryRefreshPending) this.scheduleInventoryRefresh();
+      if (this.inventoryEvents > 0 && !this.inventoryRefreshTimer) void this.refreshInventory();
     }
   }
 

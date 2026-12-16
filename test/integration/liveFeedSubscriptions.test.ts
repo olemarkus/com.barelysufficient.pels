@@ -105,6 +105,26 @@ describe('device live feed subscriptions', () => {
     expect(onDeviceInventoryChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('bounds a continuous burst and gives a new batch time to settle', async () => {
+    await settle();
+    const change = () => sockets.namespace.deliver('homey:manager:devices', 'device.delete', { id: 'heater' });
+    for (let i = 0; i < 10; i += 1) {
+      change();
+      expect(onDeviceInventoryChanged).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(onDeviceInventoryChanged).toHaveBeenCalledTimes(1);
+    change();
+    change();
+    change();
+    await vi.advanceTimersByTimeAsync(900);
+    change();
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(onDeviceInventoryChanged).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onDeviceInventoryChanged).toHaveBeenCalledTimes(2);
+  });
+
   it('reads again for an event during an in-flight read, without overlapping reads', async () => {
     let finishRead!: () => void;
     onDeviceInventoryChanged.mockImplementationOnce(() => new Promise<void>((resolve) => { finishRead = resolve; }));

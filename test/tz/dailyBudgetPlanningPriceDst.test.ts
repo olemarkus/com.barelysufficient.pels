@@ -6,6 +6,7 @@
 // bucket math takes an explicit app timeZone, so results must not depend on
 // the host zone).
 import { describe, expect, it } from 'vitest';
+import { bucketHour } from '../../lib/dailyBudget/dailyBudgetBucketHour';
 import { buildPriceSeriesPair } from '../../lib/dailyBudget/dailyBudgetPrices';
 import { buildPreviewDayContext } from '../../lib/dailyBudget/dailyBudgetPreview';
 import { dailyCapacityKWh, readDayCapacity } from '../../lib/dailyBudget/dailyBudgetCapacity';
@@ -95,4 +96,18 @@ describe('daily capacity on DST-sized days', () => {
       maxFittingDailyBudgetKWh: 10 * 3 + (hours - 10) * 9,
     });
   });
+});
+
+it('keeps skipped and repeated budget hours across cache reuse and zone changes', () => {
+  const spring = bucketsForLocalDay('2026-03-29');
+  const autumn = bucketsForLocalDay('2026-10-25');
+  for (const buckets of [spring, autumn, spring, autumn]) {
+    const expected = buckets === spring ? [0, 1, 3, 4] : [0, 1, 2, 2];
+    const hours = buckets.map((ts) => bucketHour(ts, OSLO));
+    expect(hours.slice(0, 4)).toEqual(expected);
+    expect(buckets.map((ts) => bucketHour(ts, OSLO))).toEqual(hours);
+  }
+  const midnight = Date.UTC(2026, 9, 25);
+  expect(bucketHour(midnight, 'UTC')).toBe(0);
+  expect(bucketHour(midnight, OSLO)).toBe(2);
 });

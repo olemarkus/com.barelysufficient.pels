@@ -40,6 +40,10 @@ export function createCallRateLog(startedAtMs: number) {
       });
       /* eslint-disable-next-line functional/immutable-data -- Sorts this window's own list. */
       frequent.sort((a, b) => b.count - a.count);
+      const refreshCounts = Object.fromEntries([...current].flatMap(([key, value]) => {
+        const delta = value - (previous.get(key) ?? 0);
+        return key.startsWith('device_refresh') && delta > 0 ? [[key, delta]] : [];
+      }));
       windowStartMs = nowMs;
       previous = current;
       if (frequent.length === 0) return;
@@ -47,6 +51,8 @@ export function createCallRateLog(startedAtMs: number) {
         event: 'frequent_calls',
         windowMinutes: Math.round(minutes * 10) / 10,
         thresholdPerMinute: FREQUENT_PER_MINUTE,
+        // Include low-rate callers when device volume alone crossed the threshold.
+        refreshCounts,
         calls: frequent.slice(0, MAX_LOGGED),
         ...(frequent.length > MAX_LOGGED ? { notLogged: frequent.length - MAX_LOGGED } : {}),
       });
