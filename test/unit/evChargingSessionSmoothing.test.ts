@@ -4,6 +4,7 @@ import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjec
 import { buildHoursFromHorizonPlan, resolveCoordinatedScheduleUpdate }
   from '../../lib/objectives/deferredObjectives/activePlanSchedule';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
+import { carryMergedCommitmentFields } from '../../lib/objectives/deferredObjectives/activePlanRevisionBuild';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { partialDouble } from '../helpers/partialDouble';
 import type { ChargingContinuityAllowance } from '../../lib/objectives/deferredObjectives/priorityAllocation';
@@ -321,6 +322,87 @@ describe('EV scheduled charging session smoothing', () => {
       startsAtMs: bucket.startMs, endsAtMs: bucket.endMs, plannedKWh: bucket.plannedUsefulEnergyKWh,
     }));
     expect(fixture.smooth(commitment)).toEqual(fixture.plan);
+  });
+
+  describe('energy added to a saved plan', () => {
+    const HELD = [0, 1];
+    const grown = (prices: readonly number[], options: {
+      heldOffsets?: readonly number[]; energyKWh?: number; nowMs?: number; allowance?: ChargingContinuityAllowance;
+    } = {}) => {
+      const fixture = scenario(prices, {
+        energyKWh: options.energyKWh ?? 1.5, ...(options.nowMs === undefined ? {} : { nowMs: options.nowMs }),
+      });
+      const commitment = (options.heldOffsets ?? HELD).map((offset): DeferredObjectivePlanInterval => ({
+        startsAtMs: START_MS + offset * QUARTER_MS, endsAtMs: START_MS + (offset + 1) * QUARTER_MS, plannedKWh: 0.5,
+      }));
+      const replanned = planDeferredObjectiveHorizon({
+        ...fixture.input, commitment: { kind: 'committed', hours: commitment },
+      });
+      const plan = smoothEvChargingPlan(
+        replanned, fixture.steps, fixture.priceHorizon, commitment, options.allowance ?? AUTOMATIC,
+      );
+      return { commitment, replanned, plan };
+    };
+    const BEFORE = START_MS - 1;
+
+    it.each([
+      ['before the run starts', BEFORE],
+      ['while the run is in progress', START_MS],
+    ])('joins the run %s', (_when, nowMs) => {
+      const { commitment, replanned, plan } = grown([1, 1, 1.2, 1.2, 1.1], { nowMs });
+      expect(bookedQuarters(replanned)).toEqual([0, 1, 4]);
+      expect(bookedQuarters(plan)).toEqual([0, 1, 2]);
+      expect(energy(plan)).toBeCloseTo(1.5, 12);
+      expect(plan.chargingContinuity?.breaksAvoided).toBe(1);
+
+      // The recorder keeps the saved quarters and marks them as part of the run.
+      const evaluation = inactiveTaskEvaluation('ev', START_MS + 5 * QUARTER_MS, 60);
+      evaluation.planning = { kind: 'allocated', plan };
+      const { effectiveHours } = resolveCoordinatedScheduleUpdate(
+        partialDouble<DeferredObjectiveDiagnostic>({ evaluation }), false, commitment,
+        partialDouble<DeferredObjectiveActivePlanRevisionV1>({ hours: commitment }),
+        buildHoursFromHorizonPlan(evaluation) ?? [], nowMs, false,
+      );
+      expect(effectiveHours.map((hour) => [
+        (hour.startsAtMs - START_MS) / QUARTER_MS, hour.plannedKWh, hour.keepCharging,
+      ])).toEqual([[0, 0.5, true], [1, 0.5, true], [2, 0.5, true]]);
+    });
+
+    it('reports a later join on top of the ones the saved plan already holds', () => {
+      const revision = (breaksAvoided: number, extraCost: number) => (
+        partialDouble<DeferredObjectiveActivePlanRevisionV1>({
+          hours: [], chargingContinuity: { breaksAvoided, extraCost, priceUnit: 'kr' },
+        })
+      );
+      expect(carryMergedCommitmentFields(revision(1, 0.25), revision(2, 0.5), false).chargingContinuity)
+        .toEqual({ breaksAvoided: 3, extraCost: 0.75, priceUnit: 'kr' });
+      expect(carryMergedCommitmentFields(revision(1, 0.25), revision(2, 0.5), true).chargingContinuity)
+        .toEqual({ breaksAvoided: 1, extraCost: 0.25, priceUnit: 'kr' });
+    });
+
+    it('joins the front of a later run', () => {
+      const { plan } = grown([1, 9, 1.1, 1.05, 1.05], { heldOffsets: [3, 4], nowMs: BEFORE });
+      expect(bookedQuarters(plan)).toEqual([2, 3, 4]);
+    });
+
+    it('never empties a saved quarter to close a break', () => {
+      // The cheap saved quarter at the end stays, so one break remains.
+      const { plan } = grown([1, 1.1, 1.1, 1.1, 1.1, 1], { heldOffsets: [0, 5], nowMs: BEFORE });
+      expect(bookedQuarters(plan)).toEqual(expect.arrayContaining([0, 5]));
+      expect(energy(plan)).toBeCloseTo(1.5, 12);
+    });
+
+    it('keeps the cheap quarter when joining costs more than the allowance', () => {
+      const { plan } = grown([1, 1, 4, 4, 1.1], { nowMs: BEFORE, allowance: manual(0.1) });
+      expect(bookedQuarters(plan)).toEqual([0, 1, 4]);
+    });
+
+    it('joins a first booking as a fresh plan does when the saved plan held none', () => {
+      const prices = [1, 1.08, 1];
+      const { plan } = grown(prices, { heldOffsets: [], energyKWh: 1 });
+      expect(bookedQuarters(plan)).toEqual(bookedQuarters(scenario(prices).smooth()));
+      expect(runCount(plan)).toBe(1);
+    });
   });
 
   it('keeps opportunistic capacity available when a marked committed task cannot finish', () => {

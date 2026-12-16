@@ -163,6 +163,15 @@ export const resolveObjectiveSteps = (
 };
 
 /**
+ * The device as a booking sees it. While the live ladder is cut to what the car
+ * takes right now, future hours are booked, and their room reserved, on the
+ * ladder the charger offers otherwise.
+ */
+export const onBookingLadder = (device: ObjectiveDeviceInput): ObjectiveDeviceInput => (
+  device.bookingLoadProfile === undefined ? device : { ...device, steppedLoadProfile: device.bookingLoadProfile }
+);
+
+/**
  * The most the device can draw on the current planner profile: its ladder's top
  * rung. A device with no ladder has one rung, which plans at the live draw while
  * the device is drawing; a modulating device can still rise to its expected

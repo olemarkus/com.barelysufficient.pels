@@ -407,9 +407,14 @@ export const mergeHoursPreservingCommitment = (
     const winner = old && (!fresh || oldEnergy >= freshEnergy) ? old : fresh;
     if (!winner) return [];
     const admissionPower = Math.max(old?.plannedAdmissionPowerKw ?? 0, fresh?.plannedAdmissionPowerKw ?? 0);
-    return [sliceBooking(winner, startsAtMs, endsAtMs, admissionPower)];
+    return [withJoinedRun(sliceBooking(winner, startsAtMs, endsAtMs, admissionPower), fresh)];
   });
 };
+
+/** A saved booking that a replan joins to a run takes the run's mark, whichever side's energy wins. */
+const withJoinedRun = (
+  booking: DeferredObjectivePlanInterval, fresh: DeferredObjectivePlanInterval | undefined,
+): DeferredObjectivePlanInterval => (fresh?.keepCharging === true ? { ...booking, keepCharging: true } : booking);
 
 const sliceBooking = (
   interval: DeferredObjectivePlanInterval,
@@ -439,7 +444,9 @@ const retainUnsplitFloorCoverage = (
       && candidate.endsAtMs > (old.coversFromMs ?? old.startsAtMs)).length === 1);
   if (!floor) return fresh;
   const admissionPower = Math.max(floor.plannedAdmissionPowerKw ?? 0, fresh.plannedAdmissionPowerKw ?? 0);
-  return { ...floor, ...(admissionPower > 0 ? { plannedAdmissionPowerKw: admissionPower } : {}) };
+  return withJoinedRun(
+    { ...floor, ...(admissionPower > 0 ? { plannedAdmissionPowerKw: admissionPower } : {}) }, fresh,
+  );
 });
 
 const intervalEnergy = (interval: DeferredObjectivePlanInterval, startMs: number, endMs: number): number => (
