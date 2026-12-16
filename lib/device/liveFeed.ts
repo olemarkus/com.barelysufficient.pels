@@ -35,6 +35,7 @@
  * until first observed; valid siblings still reach the transport. Only an
  * unreadable capability-list/value-map envelope ignores the whole update.
  */
+import { LiveFeedRecovery, RECONNECT_DELAY_MS, RECONNECT_DELAY_MAX_MS } from './liveFeedRecovery';
 import type Homey from 'homey';
 import { io, type Manager as SocketIOManager, type Socket as SocketIOSocket } from './socketIoClient';
 import type { HomeyDeviceLike, Logger } from '../utils/types';
@@ -52,8 +53,6 @@ const DEVICE_CAPABILITY_EVENT = 'capability';
 const DEVICE_URI_PREFIX = 'homey:device:';
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 const SUBSCRIBE_TIMEOUT_MS = 15_000;
-const RECONNECT_DELAY_MS = 5_000;
-const RECONNECT_DELAY_MAX_MS = 60_000;
 const QUIET_FEED_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes
 const QUIET_CHECK_INTERVAL_MS = 60 * 1000;
 
@@ -107,6 +106,7 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
   private readonly homeyInstance: ReturnType<typeof resolveHomeyInstance>;
 
   private rootSocket: SocketIOSocket | null = null;
+  private recovery?: LiveFeedRecovery;
   private namespaceAttempt?: symbol;
   private namespacedSocket: SocketIOSocket | null = null;
   private stopped = false;
@@ -157,6 +157,8 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.namespaceAttempt = undefined;
+    this.recovery?.stop();
     this.clearInventoryTimers();
     this.inventoryEvents = 0;
     if (this.quietCheckTimer) {
@@ -220,6 +222,7 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
   private async connect(): Promise<void> {
     this.health.subscriptionState = 'connecting';
     const details = await this.resolveConnectionDetails();
+    if (this.stopped) return;
     if (!details) {
       this.health.subscriptionState = 'disconnected';
       this.logger.structuredLog.info({
@@ -230,7 +233,7 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
       });
       return;
     }
-    const { baseUrl, token, homeyId } = details;
+    const { baseUrl } = details;
     this.logger.structuredLog.info({
       component: 'devices',
       source: 'web_api_subscription',
@@ -266,21 +269,14 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
       }
     });
 
-    const onRootReconnected = (): void => {
-      if (this.stopped) return;
+    this.recovery = new LiveFeedRecovery(this.rootSocket, () => {
       this.logger.structuredLog.info({
         component: 'devices', source: 'web_api_subscription',
         event: 'device_live_feed_reconnected',
         reconnectAttempt: this.health.reconnectCount,
         subscriptionState: this.health.subscriptionState,
       });
-      void this.resubscribe(details);
-    };
-    // The manager reports the reconnect when the transport opens, before the root
-    // socket is connected again, and the handshake needs the root socket.
-    this.rootSocket.io.on('reconnect', () => {
-      this.rootSocket?.off('connect', onRootReconnected);
-      this.rootSocket?.once('connect', onRootReconnected);
+      void this.subscribe();
     });
 
     this.rootSocket.on('connect_error', (err: Error) => {
@@ -291,47 +287,59 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
       });
     });
 
-    await this.waitForRootConnect(baseUrl);
-    if (this.stopped) return;
-    await this.handshakeAndSubscribe({ token, homeyId });
-  }
-
-  private async waitForRootConnect(baseUrl: string): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error(`root connect timeout after ${HANDSHAKE_TIMEOUT_MS}ms`));
-      }, HANDSHAKE_TIMEOUT_MS);
-      this.rootSocket!.once('connect', () => { clearTimeout(timer); resolve(); });
-      this.rootSocket!.once('connect_error', (err: Error) => { clearTimeout(timer); reject(err); });
-      this.rootSocket!.connect();
-    });
+    await this.recovery.connect(HANDSHAKE_TIMEOUT_MS);
+    if (this.stopped || !this.rootSocket.connected) return;
     this.logger.structuredLog.info({
       component: 'devices', source: 'web_api_subscription',
       event: 'device_live_feed_root_connected', baseUrl,
     });
     this.health.subscriptionState = 'connected';
+    await this.subscribe(details);
   }
 
-  private async handshakeAndSubscribe(args: { token: string; homeyId: string }): Promise<void> {
-    const handshake = await this.emitHandshake(args);
+  private async subscribe(initial?: ConnectionDetails): Promise<void> {
+    const attempt = Symbol();
+    this.namespaceAttempt = attempt;
+    try {
+      const details = initial ?? await this.resolveConnectionDetails();
+      if (this.namespaceAttempt !== attempt) return;
+      if (!details) throw new Error('Missing live feed connection details');
+      await this.handshakeAndSubscribe(details, attempt);
+    } catch (error) {
+      if (this.namespaceAttempt !== attempt) return;
+      this.namespaceAttempt = undefined;
+      this.closeNamespacedSocket();
+      this.health.subscriptionState = 'disconnected';
+      this.recovery?.schedule();
+      this.logger.structuredLog.error({
+        component: 'devices', source: 'web_api_subscription',
+        event: initial ? 'device_live_feed_connect_failed' : 'device_live_feed_reconnect_failed',
+        err: normalizeError(error), reconnectAttempt: this.health.reconnectCount,
+      });
+    }
+  }
+
+  private async handshakeAndSubscribe({ token, homeyId }: ConnectionDetails, attempt: symbol): Promise<void> {
+    const handshake = await this.emitHandshake({ token, homeyId });
+    if (this.namespaceAttempt !== attempt) return;
     // Tear down the old socket BEFORE opening a new one — Manager caches sockets by namespace,
     // so disconnecting after would kill the newly created socket.
     this.closeNamespacedSocket();
     const sub = this.openNamespacedSocket(handshake.namespace);
     this.namespacedSocket = sub;
-    const attempt = Symbol();
-    this.namespaceAttempt = attempt;
-    sub.once('disconnect', () => {
+    sub.once('disconnect', (reason) => {
       if (this.namespaceAttempt !== attempt) return;
       this.namespaceAttempt = undefined;
       this.health.subscriptionState = 'disconnected';
       this.callbacks.onInventoryInvalidated?.();
+      if (reason === 'io server disconnect') this.recovery?.schedule();
     });
     await this.waitForNamespaceConnect(sub, handshake.namespace);
     if (this.stopped || this.namespaceAttempt !== attempt) return;
     await this.emitSubscribeUri(sub, DEVICES_URI);
     if (this.stopped || this.namespaceAttempt !== attempt) return;
     this.callbacks.onInventoryInvalidated?.();
+    this.recovery?.subscribed();
     this.health.subscriptionState = 'subscribed';
     this.health.lastSuccessfulSubscriptionMs = Date.now();
     this.attachDeviceUpdateListener(sub);
@@ -342,19 +350,6 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
       subscriptionState: this.health.subscriptionState,
     });
     void this.syncDeviceSubscriptions(this.trackedDeviceIds);
-  }
-
-  private async resubscribe(details: ConnectionDetails): Promise<void> {
-    try {
-      await this.handshakeAndSubscribe(details);
-    } catch (error) {
-      this.logger.structuredLog.error({
-        component: 'devices', source: 'web_api_subscription',
-        event: 'device_live_feed_reconnect_failed',
-        err: normalizeError(error),
-        reconnectAttempt: this.health.reconnectCount,
-      });
-    }
   }
 
   private async emitHandshake(args: { token: string; homeyId: string }): Promise<HandshakeResult> {
