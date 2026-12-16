@@ -106,6 +106,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       hasWarmSnapshot: () => true,
       getBinaryCommandConfirmationSnapshot: () => [],
       getAssociatedCar: () => undefined,
+      isCarNotTakingPower: () => false,
       getCarIdentificationState: () => 'not_waiting',
       getCarAssociationCarIds: () => [],
       // The mode catalog asks which devices are home batteries when it ranks.
@@ -1446,6 +1447,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       hasWarmSnapshot: () => true,
       getBinaryCommandConfirmationSnapshot: () => [],
       getAssociatedCar: () => undefined,
+      isCarNotTakingPower: () => false,
       getCarIdentificationState: () => 'not_waiting',
       getCarAssociationCarIds: () => [],
       isBatteryDevice: () => false,
