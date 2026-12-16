@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { waitForMenuOpened } from './materialWeb';
 import { expect } from './test';
 
 // Shared seeding for the "Multiple meters" specs: a rental-unit meter device
@@ -137,7 +138,7 @@ export const installAreaWithoutRuntime = async (page: Page, homeId: string): Pro
 export const pickHomeScope = async (page: Page, homeId: string): Promise<void> => {
   await page.locator('#home-scope-chip').click();
   const option = page.locator(`#home-scope-option-${homeId}`);
-  await expect(option).toBeVisible();
+  await waitForMenuOpened(page.locator('.scope-bar__menu'), option);
   await option.click();
   // The menu unmounts on pick. Asserting it here means a swallowed click fails
   // on the picker itself rather than surfacing later as some unrelated locator
@@ -150,18 +151,28 @@ export const gotoApp = async (page: Page): Promise<void> => {
   // the ui_homes payload unconditionally — no pre-boot seeding required. Any
   // earlier __PELS_HOMEY_STUB__ override (device list / degraded payload)
   // installed by a sibling fixture stays intact.
+  //
+  // Meter areas require the Homey Energy power source; the runtime never writes a
+  // default, so these fixtures model the Homey Energy owner explicitly, with the
+  // Main home naming its own meter, which the runtime requires before an area can
+  // be saved on that source. `dev_han` is the whole-home meter both the stub
+  // default and `installRentalMeterDeviceList` list, so the picker shows it by
+  // name rather than as a not-found selection. Both are in place before the page
+  // loads: a write after load races the app's first read, which then keeps "Not
+  // set". Specs about another source or a missing meter override this afterwards.
+  await page.addInitScript(() => {
+    const stubWindow = window as StubWindow;
+    stubWindow.__PELS_HOMEY_STUB__ = {
+      ...(stubWindow.__PELS_HOMEY_STUB__ ?? {}),
+      settings: {
+        power_source: 'homey_energy',
+        homey_energy_meter_device_id: 'dev_han',
+        ...(stubWindow.__PELS_HOMEY_STUB__?.settings ?? {}),
+      },
+    };
+  });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof (window as { Homey?: unknown }).Homey === 'object');
-  // Meter areas require the Homey Energy power source; the runtime never writes a
-  // default, so these fixtures model the Homey Energy owner explicitly. A spec
-  // that exercises the Flow warning overrides this afterwards.
-  await seedStubSetting(page, 'power_source', 'homey_energy');
-  // …and the Main home naming its own meter, which the runtime requires before
-  // an area can be saved on that source. `dev_han` is the whole-home meter both
-  // the stub default and `installRentalMeterDeviceList` list, so the picker
-  // shows it by name rather than as a not-found selection. Specs about the
-  // missing-meter notice or the save refusal clear this again.
-  await seedStubSetting(page, 'homey_energy_meter_device_id', 'dev_han');
 };
 
 /** Seed an arbitrary stub setting (e.g. power_source) before panel activation. */

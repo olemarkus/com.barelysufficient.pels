@@ -106,6 +106,8 @@ test.describe('settings shell layout regressions', () => {
       await openApp(page, width);
       await openSettingsSection(page, 'modes');
       await loadSpaceGrotesk(page);
+      // Startup redraws the list, which detaches the rows being measured.
+      await expect(page.locator('html')).toHaveAttribute('data-settings-ui-ready', 'true');
       const rows = page.locator('#priority-list .mode-row');
       await expect(rows).toHaveCount(2);
       const actionTops = await page.locator('.mode-actions > *').evaluateAll((buttons) => (
