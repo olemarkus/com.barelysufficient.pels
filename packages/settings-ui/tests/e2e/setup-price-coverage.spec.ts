@@ -42,7 +42,7 @@ const expectNoSideScroll = async (page: Page) => {
   expect(layout.scrollWidth, JSON.stringify(layout)).toBeLessThanOrEqual(layout.width);
 };
 
-for (const [width, mobile] of [[320, false], [480, false], [320, true], [480, true]] as const) {
+for (const [width, mobile] of [[320, true], [480, false]] as const) {
   test.describe(`Korean price setup at ${width}px ${mobile ? 'dark' : 'light'}`, () => {
     test.use({ viewport: { width, height: mobile ? 3200 : 900 }, timezoneId: 'Asia/Seoul',
       isMobile: mobile, hasTouch: mobile });

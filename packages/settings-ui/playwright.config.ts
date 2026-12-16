@@ -6,6 +6,9 @@ const BASE_URL = process.env.PELS_E2E_BASE_URL
   ?? (IS_DYNAMIC_PORT ? undefined : `http://127.0.0.1:${PORT}`);
 const SHOULD_BUILD = process.env.PELS_E2E_BUILD !== '0';
 const CHROMIUM_EXECUTABLE_PATH = process.env.PELS_E2E_CHROMIUM_EXECUTABLE_PATH;
+// GitHub's runners have four cores; one is left for the browser's own processes
+// and the static server.
+const CI_WORKERS = 3;
 const configuredWorkers = Number(process.env.PELS_PLAYWRIGHT_WORKERS ?? '2');
 const explicitlyRequestedCapture = process.argv.some((argument) => (
   /screenshots?(?:\.spec\.ts)?(?::\d+(?::\d+)?)?$/u.test(argument)
@@ -51,7 +54,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : configuredWorkers,
+  workers: process.env.CI ? CI_WORKERS : configuredWorkers,
   reporter: 'html',
   use: {
     baseURL: BASE_URL,
