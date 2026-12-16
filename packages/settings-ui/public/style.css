@@ -1236,6 +1236,12 @@ md-primary-tab.tab[active] {
   gap: var(--spacing-compact);
 }
 
+/* An action in a field keeps its own width and start edge. The grid would
+   otherwise stretch it, and Material centres the label in the extra width. */
+.field > :is(md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button) {
+  justify-self: start;
+}
+
 /* `.field__label` composes `.pels-text-settings-label` in markup. */
 
 .field__hint {

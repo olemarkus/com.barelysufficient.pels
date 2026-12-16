@@ -251,6 +251,29 @@ test.describe('Power source setting', () => {
     await expect(meterSelect.locator('md-select-option').nth(1)).toContainText('HAN power meter');
   });
 
+  test('a failed meter lookup offers Try again at the start edge, like the other actions in the card', async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as StubWindow).__PELS_HOMEY_STUB__ = {
+        settings: { power_source: 'homey_energy' },
+        apiHandlers: {
+          'GET /homey_energy_meters': () => {
+            throw new Error('Homey Energy unavailable');
+          },
+        },
+      };
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await openLimitsAndSafety(page);
+
+    const retry = page.locator('#settings-homey-energy-meter-retry');
+    await expect(retry).toBeVisible();
+    const retryBox = (await retry.boundingBox())!;
+    const modeBox = (await page.locator('#main-operating-mode md-text-button').boundingBox())!;
+    const fieldBox = (await page.locator('#settings-homey-energy-meter-field').boundingBox())!;
+    expect(Math.abs(retryBox.x - modeBox.x)).toBeLessThanOrEqual(1);
+    expect(retryBox.width).toBeLessThan(fieldBox.width / 2);
+  });
+
   test('stale data banner adapts hint text to power source', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await openLimitsAndSafety(page);
