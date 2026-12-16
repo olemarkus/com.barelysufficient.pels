@@ -36,7 +36,7 @@ function setup(car?: NoDrawLinkedCar) {
 
 describe('EvNoDrawWatch', () => {
   it('reports a started charger whose car draws nothing, once, and how the wait ended', () => {
-    const { events, run, watch } = setup({ carId: 'car', carName: 'Spring', atChargeLimit: false });
+    const { events, run, watch } = setup({ carId: 'car', carName: 'Spring', chargingState: 'plugged_in_paused', atChargeLimit: false });
     run(CHARGING);
     run(OFF, 60 * MINUTE);
     run(OFFERED, EV_NO_DRAW_AFTER_MS - MINUTE);
@@ -80,7 +80,7 @@ describe('EvNoDrawWatch', () => {
     unread.run({ ...OFFERED, measuredPowerW: undefined }, 60 * MINUTE);
     expect(unread.events).toEqual([]);
 
-    const full = setup({ carId: 'car', carName: 'Spring', atChargeLimit: true });
+    const full = setup({ carId: 'car', carName: 'Spring', chargingState: 'plugged_in_paused', atChargeLimit: true });
     full.run(OFF);
     full.run(OFFERED, 60 * MINUTE);
     expect(full.events).toEqual([]);
@@ -122,5 +122,58 @@ describe('EvNoDrawWatch', () => {
     expect(events.at(-1)).toMatchObject({ event: 'ev_no_draw_ended', reason });
     run(OFFERED, EV_NO_DRAW_AFTER_MS - MINUTE);
     expect(watch.isUnanswered('charger')).toBe(false);
+  });
+
+  describe('starts a wake may follow', () => {
+    const car: NoDrawLinkedCar = {
+      carId: 'car', carName: 'Spring', chargingState: 'plugged_in_paused', atChargeLimit: false,
+    };
+    const startUnanswered = (h: ReturnType<typeof setup>, command: 'start' | 'stop' | undefined) => {
+      h.run(CHARGING);
+      h.run(OFF);
+      if (command) h.watch.noteCommand('charger', command);
+      h.run(OFFERED, EV_NO_DRAW_AFTER_MS);
+    };
+
+    it('names the linked car of a start PELS sent, and the same idle stretch until the car charges', () => {
+      const h = setup(car);
+      startUnanswered(h, 'start');
+      const first = h.watch.unansweredPelsStarts();
+      expect(first).toEqual([{ chargerId: 'charger', carId: 'car', idleSinceMs: expect.any(Number) }]);
+
+      h.run(OFF);
+      expect(h.watch.unansweredPelsStarts()).toEqual([]);
+      h.run(OFFERED, EV_NO_DRAW_AFTER_MS);
+      expect(h.watch.unansweredPelsStarts()).toEqual(first);
+
+      h.run(CHARGING);
+      h.run(OFF);
+      h.run(OFFERED, EV_NO_DRAW_AFTER_MS);
+      expect(h.watch.unansweredPelsStarts()[0].idleSinceMs).toBeGreaterThan(first[0].idleSinceMs);
+    });
+
+    it('names none for a start from elsewhere', () => {
+      const manual = setup(car);
+      startUnanswered(manual, undefined);
+      expect(manual.watch.isUnanswered('charger')).toBe(true);
+      expect(manual.watch.unansweredPelsStarts()).toEqual([]);
+    });
+
+    it('names none without a linked car, or for one that finished charging', () => {
+      for (const linked of [undefined, { ...car, chargingState: 'plugged_in_finished' as const }]) {
+        const h = setup(linked);
+        startUnanswered(h, 'start');
+        expect(h.watch.isUnanswered('charger')).toBe(true);
+        expect(h.watch.unansweredPelsStarts()).toEqual([]);
+      }
+    });
+
+    it('forgets a start when the car is unplugged', () => {
+      const h = setup(car);
+      startUnanswered(h, 'start');
+      h.run({ controlOn: true, evChargingState: 'plugged_out' });
+      h.run(OFFERED, EV_NO_DRAW_AFTER_MS);
+      expect(h.watch.unansweredPelsStarts()).toEqual([]);
+    });
   });
 });

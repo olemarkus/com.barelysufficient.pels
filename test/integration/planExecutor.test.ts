@@ -323,6 +323,7 @@ const buildExecutor = (
     // Route writes through the actuator over the SAME device-manager methods + the
     // shared production flow-trigger factory, so routing matches production wiring.
     actuator: createDeviceActuator({
+requestCarWake: async () => false,
 requestChargingPhaseControl: async () => false,
 requestProductionControl: async () => { throw new Error('Unexpected inverter control'); },
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),

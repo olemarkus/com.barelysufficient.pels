@@ -736,6 +736,7 @@ const buildExecutorCtx = (snapshot: TargetDeviceSnapshot, state: PlanEngineState
     readDevice: observation.getSnapshotByDeviceId,
     getObservedState: observation.getSnapshotByDeviceId,
     actuator: createDeviceActuator({
+requestCarWake: async () => false,
 requestChargingPhaseControl: async () => false,
 requestProductionControl: async () => { throw new Error('Unexpected inverter control'); },
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),

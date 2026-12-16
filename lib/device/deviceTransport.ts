@@ -44,15 +44,13 @@ import type { FlowSteppedLoadAdmission } from '../ports/flowSteppedLoadAdmission
 import { admitFlowSteppedLoadReport } from './transport/observationFlowStepped';
 import type {
   AssociatedCarSnapshot, CarConfirmation,
-  BinaryControlObservation,
-  TargetDeviceSnapshot,
+  BinaryControlObservation, TargetDeviceSnapshot,
 } from '../../packages/contracts/src/types';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import {
-  applyAssociatedCarStateOfCharge,
-  clearAssociatedCarStateOfCharge,
-  resolveAssociatedCar,
+  applyAssociatedCarStateOfCharge, clearAssociatedCarStateOfCharge, resolveAssociatedCar,
 } from './transport/carAssociation';
+import type { CarWakeHost } from './carWakeHost';
 import type { HomeyDeviceLike, Logger } from '../utils/types';
 import { createObservationProducers, type ObservationProducers } from './observationProducers';
 import { DeviceHomeySdk, type DeviceCollector } from './transport/deviceHomeySdk';
@@ -159,6 +157,7 @@ export class DeviceTransport {
     // never by this producer. See `batteryStateProducer.ts`. Constructed in the
     // constructor body (its emit needs the already-assigned logger).
     private readonly observationProducers: ObservationProducers;
+    readonly carWake: CarWakeHost;
     private readonly carAssociationControl: ReturnType<typeof createEvCarAssociationControl>;
     private readonly writeService: DeviceWriteService;
     // Read-only PV / solar production awareness producer. Holds the detected solar-id
@@ -289,6 +288,7 @@ export class DeviceTransport {
             },
             (chargerId) => this.sources.settings.getEvCarAssociationCarIds(chargerId), this.chargingCurrentControl,
         );
+        this.carWake = actionOwners.createCarWake(this.observationProducers.evNoDraw);
         this.carAssociationControl = createEvCarAssociationControl(
             this.observationProducers.evCarLink, this.sources.settings, this.snapshotStore,
             this.getFlowTriggerCard, this.observationProducers.carLinkEvents,
@@ -658,7 +658,7 @@ export class DeviceTransport {
         binarySwitchGeneration?: number,
         lastResortMaximumW?: number,
     ): Promise<NativeRelayOffResult | void | false> {
-        return requestBinaryControl(this.snapshotStore, this.writeService, this.observationProducers.evCarLink,
+        return requestBinaryControl(this.snapshotStore, this.writeService, this.observationProducers,
             deviceId, desired, triggerFlow, binarySwitchGeneration, lastResortMaximumW);
     }
 

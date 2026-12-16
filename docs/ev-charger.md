@@ -175,7 +175,26 @@ When a car has taken no power for 10 minutes after the charger started, the char
 2. **The car's own charging schedule.** Turn off scheduled or off-peak charging in the car and its app, so PELS alone decides when it charges.
 3. **Wake the car.** Open its app or unlock it. If it still does not charge, unplug the cable and plug it in again.
 
-If it happens often, give the car fewer pauses:
+### Let PELS wake the car
+
+PELS can wake the car itself through these Homey apps:
+
+- **Tesla Car & Energy**
+- **Tessie**
+- **Stellantis Vehicles** (Citroën, DS, Opel and Peugeot)
+
+When PELS starts the charger and the car has taken no power for 10 minutes, PELS asks the car's app to wake it. It tries once more 10 minutes later, and then not again until the car has charged or been unplugged. This keeps the car's 12 V battery and the app's request limits safe. Tesla counts each wake as a paid request in its API.
+
+It needs two things:
+
+- A Homey API key with **Flow** permission saved in PELS, the same key as for [charging current](#charging-current-setup).
+- The car matched to the charger. Select it in the charger's **Car** section, and use **Confirm connected car** if PELS does not match it by itself.
+
+PELS does not wake a car that is at its charge limit or reports that it finished charging, or when the charger was started outside PELS. Simulation mode wakes no car.
+
+### Give the car fewer pauses
+
+If it happens often:
 
 - Turn on **Avoid charging breaks** in the charger's **Charging** card. PELS then plans a smart task in one go where possible. **Extra cost allowed per avoided break** sets how much more a plan may cost to avoid a break; leave it empty for **Automatic**. Power limits still apply, so PELS can still pause charging to stay within them.
 - For a charger with adjustable current, set **What PELS does when limiting this device** to a low step instead of **Turn off**, and give the charger a higher priority. PELS then pauses it less often.

@@ -1,6 +1,8 @@
 import { ChargingPhaseTransport } from './chargingPhaseTransport';
 import type { EvChargingCurrentPolicy } from './evChargingCurrentLimitSettings';
 import type { CapabilityWrite } from './deviceAdapter';
+import { CarWakeHost } from './carWakeHost';
+import type { EvNoDrawWatch } from './evNoDrawWatch';
 import { ChargingCurrentControl } from './chargingCurrentControl';
 import { FlowActionCardInventory } from './flowActionCardInventory';
 import { HomeBatteryAppActions } from './homeBatteryAppActions';
@@ -26,6 +28,7 @@ export type HomeyActionOwners = {
   answerTimes: WriteAnswerTimes;
   batteryAppActions: HomeBatteryAppActions;
   chargingCurrentControl: ChargingCurrentControl;
+  createCarWake(watch: EvNoDrawWatch): CarWakeHost;
   createChargingPhaseTransport(
     pause: (deviceId: string) => Promise<void>,
     currentPolicy: (deviceId: string) => EvChargingCurrentPolicy,
@@ -60,6 +63,7 @@ export const createHomeyActionOwners = (
     (deviceId) => snapshotStore.getSnapshotByDeviceId(deviceId)?.binaryControllable === true,
   );
   return { access, answerTimes, batteryAppActions, chargingCurrentControl,
+    createCarWake: (watch) => new CarWakeHost(watch, access, cardInventory, () => snapshotStore.getLatestRawDevices()),
     createChargingPhaseTransport: (pause, currentPolicy, writeCapability) => new ChargingPhaseTransport(
       snapshotStore, options.settings, access, cardInventory, pause, currentPolicy, writeCapability,
     ),

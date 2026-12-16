@@ -437,14 +437,13 @@ export class DeviceWriteService {
     const snapshot = this.snapshotStore.getSnapshotByDeviceId(deviceId);
     const route = this.resolveStepWriteRoute(snapshot);
     if (route === 'waiting') return { requested: false, reason: 'command_unavailable' };
-    if (isSteppedLoadOffStep(profile, desiredStepId)) {
-      this.observationProducers.evCarLink.noteStopCommand(deviceId, Date.now());
-    }
-    const rawDevice = this.assertControlAllowed(deviceId, undefined, isSteppedLoadOffStep(profile, desiredStepId));
+    const isOffStep = isSteppedLoadOffStep(profile, desiredStepId);
+    this.observationProducers.noteChargingCommand(deviceId, isOffStep ? 'stop' : 'start', Date.now());
+    const rawDevice = this.assertControlAllowed(deviceId, undefined, isOffStep);
     const binding = rawDevice && resolveChargingCurrentAdapter(rawDevice);
     const routesBuiltIn = binding !== undefined && this.chargingCurrentControl.routesBuiltIn(deviceId);
     if (rawDevice && binding && (binding.sharedCircuit === undefined || routesBuiltIn)) {
-      if (isSteppedLoadOffStep(profile, desiredStepId)) {
+      if (isOffStep) {
         if (!snapshot?.binaryCapabilityId) return { requested: false, reason: 'command_unavailable' };
         await this.setCapability(deviceId, snapshot.binaryCapabilityId, false);
         return { requested: true, acknowledged: true, transport: 'native_capability' };
@@ -495,8 +494,9 @@ export class DeviceWriteService {
       deviceId, profile, desiredStepId,
       (capabilityId, value) => {
         // A device without a binary pause can stop through its watt target.
-        const carLink = this.observationProducers.evCarLink;
-        if (capabilityId === 'target_power' && value === 0) carLink.noteStopCommand(deviceId, Date.now());
+        if (capabilityId === 'target_power' && value === 0) {
+          this.observationProducers.noteChargingCommand(deviceId, 'stop', Date.now());
+        }
         return this.setCapability(deviceId, capabilityId, value);
       },
     );

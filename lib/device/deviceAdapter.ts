@@ -284,6 +284,9 @@ export type HomeBatteryBinding =
   | HomeBatteryCapabilityBinding | HomeBatteryActionBinding | HomeBatteryModeBinding | HomeBatteryWatchOnlyBinding;
 
 /** The host owns I/O; an integration owns the meaning of its reads and writes. */
+/** The app action card that wakes a car, for an app that offers one. */
+export type CarWakeAction = { kind: 'none' } | { kind: 'app_action'; appUri: string; step: DeviceActionStep };
+
 export type DeviceAdapter = {
   matches(device: HomeyDeviceLike): boolean;
   matchesCapabilities(capabilities: readonly string[]): boolean;
@@ -328,6 +331,8 @@ export type DeviceAdapter = {
   nativeLevelControls: readonly NativeLevelControl[];
   /** How PELS drives this device when it is a home battery; read only for a battery. */
   homeBatteryBinding(device: HomeyDeviceLike): HomeBatteryBinding;
+  /** How this device is woken when it is a car (`carWakeHost.ts`). */
+  carWakeAction(device: HomeyDeviceLike): CarWakeAction;
   /**
    * The month peak a whole-home meter reports itself, read only for a home's
    * meter (`MeterMonthlyPeakRead`). An app that publishes one names it its own

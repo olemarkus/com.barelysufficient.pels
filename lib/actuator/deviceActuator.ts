@@ -107,6 +107,10 @@ const applyCommand = (transport: ActuatorTransport, command: DeviceCommand): Pro
     case 'production_limit':
     case 'production_release':
       return transport.requestProductionControl(command).then(() => ({ requested: true, kind: command.kind }));
+    case 'car_wake':
+      return transport.requestCarWake(command.deviceId).then((requested) => (
+        requested ? { requested: true, kind: command.kind } : { requested: false, reason: 'command_unavailable' }
+      ));
     case 'binary':
       return applyBinary(transport, command);
     case 'target':

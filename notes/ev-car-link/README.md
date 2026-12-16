@@ -745,3 +745,32 @@ Homey app and a report cannot help identify it.
 Connection times say how they were seen: `plug_in`, or `already_plugged_in_at_start`
 when the charger was plugged in when PELS started, so the time is the start, not the
 plug-in, and a lateness measured from it is too short.
+
+## Waking a car
+
+A car that does not answer a start PELS sent can be woken through its own app's
+Flow action card. The parts:
+
+- `EvNoDrawWatch.unansweredPelsStarts` (`lib/device/evNoDrawWatch.ts`) names the
+  starts: the offer is reported unanswered, PELS's latest command in this
+  connection was to charge, and the finally linked car is neither at its known
+  charge limit nor reporting a finished session.
+- `CarWakeHost` (`lib/device/carWakeHost.ts`) keeps those whose car Homey reports
+  available and whose adapter names a wake card (`carWakeAction`), and only with a
+  Homey API key saved. It runs the card on the shared key (`HomeyActionAccess`).
+- `CarWakeExecutor` (`lib/executor/carWakeExecutor.ts`) owns the budget and sends
+  the `car_wake` command through the actuator: two wakes, ten minutes apart, for
+  each stretch without charging. A stretch ends when the car draws power or is
+  unplugged, not when PELS pauses the charger, so a full car PELS cannot
+  recognise is woken twice at most. A wake that fails is spent. Nothing is sent in
+  simulation.
+
+| App | Card |
+|---|---|
+| Tesla Car & Energy | `car_wake_up`, without waiting for the car |
+| Tessie | `wake` |
+| Stellantis Vehicles | `wakeup_mycitroen`, `wakeup_myds`, `wakeup_myopel`, `wakeup_mypeugeot` (the app allows 6 per 20 minutes) |
+
+Events: `ev_car_wake_requested`, `ev_car_wake_unavailable` (the app lists no such
+card) and `ev_car_wake_failed`, each with the attempt number. Whether a wake
+helped is the `reason` of the `ev_no_draw_ended` that follows.

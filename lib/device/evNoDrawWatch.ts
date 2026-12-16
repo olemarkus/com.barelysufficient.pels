@@ -16,7 +16,10 @@
  */
 import type { EvCarLinkEvent } from './evCarLinkEvents';
 import type { EvCarLinkChargerView } from './evCarLinkChargerView';
-import type { ReportedStepObservedProbe, SteppedLoadDescriptorProbe } from '../../packages/contracts/src/types';
+import type { UnansweredCarStart } from '../ports/carWake';
+import type {
+    EvChargingState, ReportedStepObservedProbe, SteppedLoadDescriptorProbe,
+} from '../../packages/contracts/src/types';
 import { EV_CAR_LINK_IDLE_POWER_W } from './evCarLink';
 import { isSteppedLoadOffStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isEvPlugStateConnected, resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
@@ -44,7 +47,12 @@ export const isChargingLevelSet = (charger: SteppedLoadDescriptorProbe & Reporte
 );
 
 /** The car linked to a charger, as this watch needs it. */
-export type NoDrawLinkedCar = { carId: string; carName: string; atChargeLimit: boolean };
+export type NoDrawLinkedCar = {
+    carId: string;
+    carName: string;
+    chargingState: EvChargingState;
+    atChargeLimit: boolean;
+};
 
 type EvNoDrawEndReason = Extract<EvCarLinkEvent, { event: 'ev_no_draw_ended' }>['reason'];
 
@@ -57,12 +65,17 @@ type Offer =
     | { kind: 'answered' }
     | WaitingOffer;
 
-type ChargerRecord = {
-    /** Absent while the charger offers the car nothing. */
-    offer?: Offer;
+type Connection = {
+    sinceMs: number;
     /** When the car last drew power in this connection; absent when it never did. */
     lastDrawAtMs?: number;
+    /** Whether PELS's latest command in this connection was to charge. */
+    startedByPels: boolean;
+    /** Absent while the charger offers the car nothing. */
+    offer?: Offer;
 };
+
+type ChargerRecord = { kind: 'unplugged' } | ({ kind: 'connected' } & Connection);
 
 export type EvNoDrawWatchDeps = {
     emit: (event: EvCarLinkEvent) => void;
@@ -95,8 +108,25 @@ export class EvNoDrawWatch {
 
     /** Whether the charger's current offer has gone unanswered for {@link EV_NO_DRAW_AFTER_MS}. */
     isUnanswered(chargerId: string): boolean {
-        const offer = this.records.get(chargerId)?.offer;
-        return offer?.kind === 'waiting' && offer.reported;
+        const record = this.records.get(chargerId);
+        return record?.kind === 'connected' && record.offer?.kind === 'waiting' && record.offer.reported;
+    }
+
+    /** PELS's own charging commands, so a car is woken only for a start PELS sent. */
+    noteCommand(chargerId: string, command: 'start' | 'stop'): void {
+        const record = this.records.get(chargerId);
+        if (record?.kind !== 'connected') return;
+        this.records.set(chargerId, { ...record, startedByPels: command === 'start' });
+    }
+
+    /** The unanswered offers PELS started, where the linked car may still want to charge. */
+    unansweredPelsStarts(): UnansweredCarStart[] {
+        return [...this.records].flatMap(([chargerId, record]) => {
+            if (record.kind !== 'connected' || !record.startedByPels || !this.isUnanswered(chargerId)) return [];
+            const car = this.deps.getLinkedCar(chargerId);
+            if (car === undefined || car.atChargeLimit || car.chargingState === 'plugged_in_finished') return [];
+            return [{ chargerId, carId: car.carId, idleSinceMs: record.lastDrawAtMs ?? record.sinceMs }];
+        });
     }
 
     tick(nowMs: number): void {
@@ -108,25 +138,31 @@ export class EvNoDrawWatch {
 
     private observe(charger: NoDrawCharger, nowMs: number): void {
         const previous = this.records.get(charger.id);
-        const offer = previous?.offer;
-        const lastDraw = previous?.lastDrawAtMs === undefined ? {} : { lastDrawAtMs: previous.lastDrawAtMs };
+        const { offer, ...connection }: Connection = previous?.kind === 'connected'
+            ? previous : { sinceMs: nowMs, startedByPels: false };
+        const { lastDrawAtMs } = connection;
+        const setOffer = (next: Offer): void => {
+            this.records.set(charger.id, { ...connection, kind: 'connected', offer: next });
+        };
         if (!isEvPlugStateConnected(charger.evChargingState)) {
             this.reportEnd(charger, offer, 'unplugged', nowMs);
-            this.records.set(charger.id, {});
+            this.records.set(charger.id, { kind: 'unplugged' });
         } else if (isDrawing(charger)) {
             this.reportEnd(charger, offer, 'charging', nowMs);
-            this.records.set(charger.id, { offer: { kind: 'answered' }, lastDrawAtMs: nowMs });
+            this.records.set(charger.id, {
+                ...connection, kind: 'connected', lastDrawAtMs: nowMs, offer: { kind: 'answered' },
+            });
         } else if (!isOffering(charger)) {
             this.reportEnd(charger, offer, 'offer_withdrawn', nowMs);
-            this.records.set(charger.id, lastDraw);
+            this.records.set(charger.id, { ...connection, kind: 'connected' });
         } else if (!awaitsCar(charger)) {
             this.reportEnd(charger, offer, 'session_ended', nowMs);
-            this.records.set(charger.id, { ...lastDraw, offer: { kind: 'answered' } });
+            setOffer({ kind: 'answered' });
         } else if (offer === undefined) {
-            this.records.set(charger.id, { ...lastDraw, offer: previous === undefined
-                ? { kind: 'begun_unseen' } : { kind: 'waiting', sinceMs: nowMs, reported: false } });
-        } else if (offer.kind === 'waiting' && this.reportIfDue(charger, offer, lastDraw.lastDrawAtMs, nowMs)) {
-            this.records.set(charger.id, { ...lastDraw, offer: { ...offer, reported: true } });
+            setOffer(previous === undefined
+                ? { kind: 'begun_unseen' } : { kind: 'waiting', sinceMs: nowMs, reported: false });
+        } else if (offer.kind === 'waiting' && this.reportIfDue(charger, offer, lastDrawAtMs, nowMs)) {
+            setOffer({ ...offer, reported: true });
         }
     }
 

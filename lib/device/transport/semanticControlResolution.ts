@@ -3,7 +3,7 @@ import {
   getTemperatureTargetCapability, normalizeTargetCapabilityValue,
 } from '../../../packages/shared-domain/src/targetCapabilities';
 import type { NativeRelayBinding, NativeRelayOffResult } from '../../ports/nativeRelay';
-import type { EvCarLinkProducer } from '../evCarLinkProducer';
+import type { ObservationProducers } from '../observationProducers';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { DeviceWriteService } from './deviceWrites';
@@ -46,7 +46,7 @@ function allowsCurrentLastResortSwitch(
 export async function requestBinaryControl(
     store: TransportSnapshotStore,
     writes: DeviceWriteService,
-    evCarLink: EvCarLinkProducer,
+    producers: Pick<ObservationProducers, 'noteChargingCommand'>,
     deviceId: string,
     desired: boolean,
     triggerFlow: (id: string, capabilityId: string, desired: boolean) => Promise<void>,
@@ -62,7 +62,7 @@ export async function requestBinaryControl(
     const capabilityId = snapshot?.binaryCapabilityId;
     if (!capabilityId) throw new Error(`No binary control binding for device ${deviceId}`);
     // Even a stop routed to a current limit is PELS's stop when matching a later car-link event.
-    if (!desired) evCarLink.noteStopCommand(deviceId, Date.now());
+    producers.noteChargingCommand(deviceId, desired ? 'start' : 'stop', Date.now());
     if (snapshot.flowBackedCapabilityIds?.includes(capabilityId)) {
         if (desired && !writes.canTurnOnDevice(deviceId)) throw new Error('Device is not ready to start.');
         await triggerFlow(deviceId, capabilityId, desired);
