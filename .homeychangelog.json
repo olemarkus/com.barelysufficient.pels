@@ -1036,5 +1036,8 @@
   },
   "3.59.0": {
     "en": "When a car takes no power 10 minutes after charging starts, its charger's card now says what to check. If the car may have fallen asleep while charging was paused, PELS can wake it through Tesla Car & Energy, Tessie or Stellantis Vehicles. This needs a saved Homey API key.\n\nPELS now keeps receiving live device updates after its connection to Homey drops and comes back. PELS now requires Homey 12.9.0 or newer."
+  },
+  "3.59.1": {
+    "en": "A charging Smart task created before the car is plugged in now books hours at the current your charger can deliver, instead of spreading the charge over more hours at the lowest current. When a saved plan needs more energy, \"Avoid charging breaks\" now covers the added time too. PELS no longer raises the current for a car that has taken no power for 10 minutes, and the charger's card says what to check.\n\nPELS now keeps receiving live device updates after Homey closes the connection. Heatit Z-TRM3 thermostats that regulate on the floor sensor are no longer set below their floor minimum temperature."
   }
 }
