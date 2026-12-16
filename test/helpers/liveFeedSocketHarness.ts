@@ -47,6 +47,7 @@ let subscriptionActivity = 0;
 
 /** Socket boundary with explicit control of device subscription acknowledgements. */
 class LiveFeedSocket {
+  active = false;
   readonly events = new EventEmitter();
   readonly subscriptions: string[] = [];
   readonly unsubscriptions: string[] = [];
@@ -58,7 +59,9 @@ class LiveFeedSocket {
   constructor(acknowledgeMode: AcknowledgeMode, manager?: Manager) {
     this.acknowledgeMode = acknowledgeMode;
     this.events.setMaxListeners(0);
+    const isActive = () => this.active;
     this.socket = partialDouble<Socket>({
+      get active() { return isActive(); },
       ...(manager ? { io: manager } : {}),
       connected: false,
       on: (event, listener) => { this.events.on(event, listener); return this.socket; },
@@ -72,12 +75,18 @@ class LiveFeedSocket {
       removeAllListeners: () => { this.events.removeAllListeners(); return this.socket; },
       connect: () => this.connect(),
       open: () => this.connect(),
-      disconnect: () => { this.socket.connected = false; return this.socket; },
+      disconnect: () => { this.active = false; this.socket.connected = false; return this.socket; },
       emit: (event: string, ...args: unknown[]) => { this.send(event, args); return this.socket; },
     });
   }
 
+  serverDisconnect(): void {
+    this.socket.disconnect();
+    this.events.emit('disconnect', 'io server disconnect');
+  }
+
   private connect(): Socket {
+    this.active = true;
     this.socket.connected = true;
     queueMicrotask(() => this.events.emit('connect'));
     return this.socket;
@@ -149,6 +158,7 @@ export function createLiveFeedSocketHarness(acknowledgeMode: AcknowledgeMode = '
   return {
     root: root.socket,
     rootEvents: root.events,
+    serverDisconnect: () => root.serverDisconnect(),
     namespace,
     // Socket.IO reports the reconnect before the root socket is connected again.
     reconnect: () => {
