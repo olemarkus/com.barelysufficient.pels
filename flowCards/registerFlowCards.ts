@@ -1,3 +1,4 @@
+import type { SnapshotRefreshOptions } from '../lib/device/snapshotRefreshScheduler';
 import { registerDeviceLimitCards } from './deviceLimitCards';
 import { PriceLevel } from '../lib/price/priceLevels';
 import type { PriceLevelChangesRead, PriceLevelLookahead } from '../lib/price/priceLevelUtils';
@@ -119,7 +120,7 @@ export type FlowCardDeps = SmartTaskCommandPort & {
    * executor would write it. Throws for a device with no temperature target.
    */
   normalizeTemperatureTarget: (deviceId: string, temperatureC: number) => number;
-  refreshSnapshot: (options?: { targeted?: boolean; emitFlowBackedRefresh?: boolean }) => Promise<void>;
+  refreshSnapshot: (options?: SnapshotRefreshOptions) => Promise<void>;
   getHomeyDevicesForFlow: () => Promise<FlowInventoryDevice[]>;
   getHomeyDeviceForFlow: (deviceId: string) => Promise<FlowInventoryDevice | undefined>;
   reportFlowBackedCapability: (

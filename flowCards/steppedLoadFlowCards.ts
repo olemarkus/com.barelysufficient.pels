@@ -139,7 +139,7 @@ async function handleSteppedLoadReportResult(
     );
   }
   const outcome = result === 'unchanged' ? 'unchanged' : 'accepted';
-  if (outcome === 'accepted') await deps.refreshSnapshot({ targeted: true });
+  if (outcome === 'accepted') await deps.refreshSnapshot({ targeted: true, reportedDeviceIds: [deviceId] });
   emitSteppedLoadReportResolvedLog(deps, sourceCardId, deviceId, deviceName, resolvedStepId, outcome, parsedPowerW);
   await emitSteppedLoadClampDeviationLog(
     deps, sourceCardId, deviceId, resolvedStepId, parsedPowerW, deps.getNow().getTime(),

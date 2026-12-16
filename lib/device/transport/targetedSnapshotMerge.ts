@@ -98,8 +98,8 @@ export function mergeTargetedRefreshSnapshot(params: {
     for (const previous of previousSnapshot) {
         const present = presentById.get(previous.id);
         if (present || !targetedViewIds.has(previous.id)) {
-            // Take the parsed row, or keep a view admitted after the poll started.
-            missByDeviceId.delete(previous.id);
+            // A scoped read gives no evidence that an unread view recovered.
+            if (present) missByDeviceId.delete(previous.id);
             snapshot.push(present ?? previous);
             continue;
         }

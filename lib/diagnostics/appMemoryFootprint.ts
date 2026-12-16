@@ -150,6 +150,8 @@ export const describeAppMemoryFootprint = (
 export type AppHeapReading = {
   heapUsedMb: number;
   heapTotalMb: number;
+  /** V8's physical heap estimate, independent of the platform RSS reading. */
+  heapPhysicalMb: number;
   externalMb: number;
   mallocMb: number;
   codeMb: number;
@@ -162,6 +164,7 @@ export const resolveAppHeapReading = (): AppHeapReading => {
   return {
     heapUsedMb: roundMb(heap.used_heap_size),
     heapTotalMb: roundMb(heap.total_heap_size),
+    heapPhysicalMb: roundMb(heap.total_physical_size),
     externalMb: roundMb(heap.external_memory),
     mallocMb: roundMb(heap.malloced_memory),
     codeMb: roundMb(code.code_and_metadata_size),

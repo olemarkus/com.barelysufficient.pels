@@ -52,6 +52,8 @@ const DEVICE_POLL_INTERVAL_MS = 5 * 60 * 1000;
 export type SnapshotRefreshOptions = {
   fast?: boolean;
   targeted?: boolean;
+  /** A report refresh reads these views without taking the scheduled confirmation. */
+  reportedDeviceIds?: readonly string[];
   recordHomeyEnergySample?: boolean;
   emitFlowBackedRefresh?: boolean;
   /** Read only the devices PELS wrote since the last read (`SnapshotRefreshService`). */
@@ -65,10 +67,16 @@ type SnapshotRefreshRequest = {
 };
 
 function widenReadScope(options: SnapshotRefreshOptions, other: SnapshotRefreshOptions): SnapshotRefreshOptions {
+  const scoped = (request: SnapshotRefreshOptions) => request.writtenDevicesOnly || request.reportedDeviceIds;
+  const narrow = Boolean(scoped(options) && scoped(other));
+  const reports = narrow
+    ? [...new Set([...(options.reportedDeviceIds ?? []), ...(other.reportedDeviceIds ?? [])])]
+    : [];
   return {
     ...options,
+    reportedDeviceIds: reports.length ? reports : undefined,
     targeted: options.targeted === true && other.targeted === true,
-    writtenDevicesOnly: options.writtenDevicesOnly === true && other.writtenDevicesOnly === true,
+    writtenDevicesOnly: narrow && (options.writtenDevicesOnly === true || other.writtenDevicesOnly === true),
   };
 }
 
@@ -84,9 +92,9 @@ export class SnapshotRefreshScheduler {
    * running; a synchronously re-entrant caller queues and returns instead,
    * because awaiting there would be awaiting its own frame.
    *
-   * A queued re-run repeats the previous cycle's options and covers the
-   * widest read scope requested. A full inventory request keeps that scope
-   * even when another request queues behind it. A re-run clears
+   * Only queued requests share a read scope. Repeating the completed poll
+   * for an early step report could take writes still awaiting confirmation.
+   * Keep the cycle's sampling policy. A re-run clears
    * `emitFlowBackedRefresh` so the Flow-backed refresh is emitted once per drain.
    */
   private readonly loop = createSingleFlightLoop<SnapshotRefreshRequest>({
@@ -97,7 +105,13 @@ export class SnapshotRefreshScheduler {
     }),
     nextRequest: (queued, ran) => ({
       ...ran,
-      options: { ...widenReadScope(ran.options, queued.options), emitFlowBackedRefresh: false },
+      options: {
+        ...ran.options,
+        targeted: queued.options.targeted === true,
+        reportedDeviceIds: queued.options.reportedDeviceIds,
+        writtenDevicesOnly: queued.options.writtenDevicesOnly === true,
+        emitFlowBackedRefresh: false,
+      },
     }),
     mayContinue: () => !this.stopped,
     onRequest: ({ join }) => {

@@ -176,7 +176,7 @@ describe('app memory', () => {
       expect(values(report, APP_MEMORY_REPORT_TITLE)).toMatchObject({
         usage: { rssMb: 139.5, pssMb: 84.4, sharedCleanMb: 55.1, swapMb: 0, ageSec: expect.any(Number) },
         faults: { maxRssMb: expect.any(Number), minorFaults: expect.any(Number), majorFaults: expect.any(Number) },
-        heap: { heapUsedMb: expect.any(Number), heapTotalMb: expect.any(Number), codeMb: expect.any(Number) },
+        heap: { heapUsedMb: expect.any(Number), heapTotalMb: expect.any(Number), heapPhysicalMb: expect.any(Number), codeMb: expect.any(Number) },
       });
       expect(report.omissions).not.toContain('Homey\'s reading of the app\'s memory is unavailable.');
     }

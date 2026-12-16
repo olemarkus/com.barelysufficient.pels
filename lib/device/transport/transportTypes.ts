@@ -82,6 +82,7 @@ export type SnapshotRefreshMetrics = {
 export type SnapshotRefreshOptions = {
     includeLivePower?: boolean;
     targetedRefresh?: boolean;
+    reportedDeviceIds?: readonly string[];
     /**
      * A targeted read of only the devices PELS wrote since the last such read,
      * to confirm the writes landed. With no write recorded it reads every

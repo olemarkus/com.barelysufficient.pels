@@ -415,7 +415,7 @@ export class SnapshotRefreshService {
   ) {}
 
   /** Read these views, plus tracked cars and pending recoveries. */
-  fetchDevicesByKnownIds(viewIds: ReadonlySet<string>): Promise<DeviceFetchResult> {
+  fetchDevicesByKnownIds(viewIds: ReadonlySet<string>, allowFullFallback = true): Promise<DeviceFetchResult> {
     const store = this.reader.snapshotStore;
     const ids = new Set([
       ...[...viewIds].map((id) => store.sourceDeviceId(id)),
@@ -423,7 +423,7 @@ export class SnapshotRefreshService {
       ...this.observationProducers.evCarLink.getObservedCarDeviceIds(),
       ...this.temperatureRecovery.getPendingDeviceIds().map((id) => store.sourceDeviceId(id)),
     ]);
-    return this.deviceSdk.fetchDevicesByIds([...ids]);
+    return this.deviceSdk.fetchDevicesByIds([...ids], allowFullFallback);
   }
 
   refresh(options: SnapshotRefreshOptions): Promise<LiveMeterReadings | null> {
@@ -650,6 +650,7 @@ export class SnapshotRefreshService {
     recordSnapshotRefreshObservations({
         state: this.observationBridge.state.getObservationState(),
         snapshot,
+        readSnapshot: isTargetedOverlay ? presentSnapshot : snapshot,
         fetchSource,
     });
     emitDeviceDebug({

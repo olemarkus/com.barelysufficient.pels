@@ -11,14 +11,15 @@ const moduleLogger = getLogger('device/transport');
 
 /**
  * What one refresh reads and confirms. `viewIds` are the views it reads
- * (`null` for a full read). A refresh that confirms PELS's writes reads only
+ * (`null` for a full read). A refresh that confirms PELS's writes reads
  * the written views, or every known one after a command no write names
- * (`WrittenSinceRead`). Every read takes what was written since the last one,
- * since any read of a device also confirms what was written to it, and puts
- * back what it did not confirm (`restoreUnconfirmed`).
+ * (`WrittenSinceRead`). An early step report leaves those writes for the
+ * scheduled confirmation. Tracked cars also need their charger views.
+ * Other reads put back what they did not confirm.
  */
 export class TargetedReadScope {
     readonly viewIds: Set<string> | null;
+    private readonly knownViews: readonly TransportDeviceSnapshot[];
     private readonly written: WrittenSinceRead;
 
     constructor(
@@ -28,8 +29,31 @@ export class TargetedReadScope {
         previousSnapshot: readonly TransportDeviceSnapshot[],
         isTargetedRefresh: boolean,
     ) {
-        this.written = observations.takeWrittenSinceRead();
+        // Feedback can arrive while a Flow is still acting on other devices.
+        // Leave the delayed confirmation armed even if this read succeeds.
+        const reportOnly = isTargetedRefresh && options.reportedDeviceIds?.length && !options.writtenDevicesOnly;
+        this.written = reportOnly ? { kind: 'devices', ids: [] } : observations.takeWrittenSinceRead();
         this.viewIds = isTargetedRefresh ? resolveViewIds(this.written, options, previousSnapshot) : null;
+        this.knownViews = previousSnapshot;
+    }
+
+    async fetch(refresh: SnapshotRefreshService): Promise<DeviceFetchResult> {
+        if (!this.viewIds) return refresh.deviceSdk.fetchDevices();
+        // The car-link producer correlates every tracked car with charger state
+        // from this same read. Include those views in the overlay and miss grace.
+        if (this.viewIds.size < this.knownViews.length
+            && refresh.observationProducers.evCarLink.getObservedCarDeviceIds().length) {
+            for (const view of this.knownViews) {
+                if (view.isEvCharger) this.viewIds.add(view.id);
+            }
+        }
+        if (this.viewIds.size < this.knownViews.length) {
+            // A scoped read that returned nothing is no reason to reload the entire inventory.
+            const scoped = await refresh.fetchDevicesByKnownIds(this.viewIds, false);
+            if (scoped.devices.length) return scoped;
+            for (const view of this.knownViews) this.viewIds.add(view.id);
+        }
+        return refresh.fetchDevicesByKnownIds(this.viewIds);
     }
 
     /**
@@ -57,10 +81,14 @@ function resolveViewIds(
     previousSnapshot: readonly TransportDeviceSnapshot[],
 ): Set<string> {
     const known = previousSnapshot.map((device) => device.id);
-    if (options.writtenDevicesOnly !== true || written.kind === 'every_device') return new Set(known);
     const knownIds = new Set(known);
+    const reported = options.reportedDeviceIds ?? [];
+    if (written.kind === 'every_device' || (!options.writtenDevicesOnly && !reported.length)
+        || reported.some((id) => !knownIds.has(id))) return knownIds;
     const writtenKnown = written.ids.filter((id) => knownIds.has(id));
-    return new Set(writtenKnown.length > 0 ? writtenKnown : known);
+    // A report joining a confirmation cannot narrow its no-write fallback.
+    if (options.writtenDevicesOnly && !writtenKnown.length) return knownIds;
+    return new Set([...reported, ...writtenKnown]);
 }
 
 /** The read itself; a failed one puts back every write it took. */
@@ -73,9 +101,7 @@ export async function fetchDevicesForSnapshotRefresh(
     const isTargetedRefresh = targetedViewIds !== null;
     const reason = isTargetedRefresh ? 'targeted' : fullReason;
     try {
-        const result = isTargetedRefresh
-            ? await refresh.fetchDevicesByKnownIds(targetedViewIds)
-            : await refresh.deviceSdk.fetchDevices();
+        const result = await readScope.fetch(refresh);
         countRefreshRead(reason, result.fetchSource === 'targeted_by_id', result.devices.length);
         return result;
     } catch (error) {
