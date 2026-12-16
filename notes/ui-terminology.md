@@ -3211,8 +3211,11 @@ in force now, Setup & recommendations shows a recommendation
   line, because a hold does not end the wait for the car. The charger's Car
   section states the same wait, worded for the page that holds the button: `No
   selected car reports a plug-in. Confirm the connected car below.` or `Could not
-  identify the connected car. Confirm it below.` Each selected car's `Confirm
-  connected car` button sits right under that car, ahead of its current limits. A charger linked to a car outside its selection, or whose
+  identify the connected car. Confirm it below.` The `Confirm connected car`
+  button sits under each available selected car, ahead of its current limits.
+  It disappears for the car PELS has matched or the owner has confirmed.
+  Other selected cars remain available to correct the match.
+  A charger linked to a car outside its selection, or whose
   selected cars have all been removed from Homey, shows none of this. Activity
   records the same reason. Matching or explicit confirmation ends this message.
 - A charger held off for a missing battery level says `Waiting for battery

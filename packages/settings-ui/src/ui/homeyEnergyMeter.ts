@@ -2,6 +2,7 @@ import { createSelectOption } from './advanced.ts';
 import {
   settingsHomeyEnergyMeterField,
   settingsHomeyEnergyMeterHint,
+  settingsHomeyEnergyMeterRetry,
   settingsHomeyEnergyMeterSelect,
 } from './dom.ts';
 import { applySettingsPatch, callApi } from './homey.ts';
@@ -21,6 +22,9 @@ import {
 } from './homesManagementCopy.ts';
 import {
   WHOLE_HOME_METER_HINT,
+  WHOLE_HOME_METER_LOAD_FAILED,
+  WHOLE_HOME_METER_SELECTED_OPTION,
+  WHOLE_HOME_METER_UNAVAILABLE_OPTION,
   WHOLE_HOME_METER_LOADING_OPTION,
   WHOLE_HOME_METER_NONE_FOUND_HINT,
   WHOLE_HOME_METER_NONE_FOUND_OPTION,
@@ -94,7 +98,7 @@ export const buildMeterSelectEntries = (
   return entries;
 };
 
-let pickerDevices: MeterSelectEntry[] | null = null;
+let pickerDevices: MeterSelectEntry[] | 'failed' | null = null;
 let pickerDevicesLoading = false;
 let selectedMeterId: string | null = null;
 let selectedMeterName: string | null = null;
@@ -121,7 +125,8 @@ export const getChosenWholeHomeMeterId = (): string | null => selectedMeterId;
 export const getChosenWholeHomeMeterName = (): string | null => selectedMeterName;
 
 const updateSelectedMeter = (id: string | null): void => {
-  const name = pickerDevices?.find((meter) => meter.value === id)?.label
+  const devices = Array.isArray(pickerDevices) ? pickerDevices : [];
+  const name = devices.find((meter) => meter.value === id)?.label
     ?? (selectedMeterId === id ? selectedMeterName : null);
   const changed = selectedMeterId !== id || selectedMeterName !== name;
   selectedMeterId = id;
@@ -129,20 +134,31 @@ const updateSelectedMeter = (id: string | null): void => {
   if (changed) document.dispatchEvent(new Event(WHOLE_HOME_METER_CHANGED));
 };
 
+const pickerContent = (devices: typeof pickerDevices): { entries: MeterSelectEntry[]; hint: string } => {
+  if (devices === 'failed') {
+    const label = selectedMeterId === null
+      ? WHOLE_HOME_METER_UNAVAILABLE_OPTION
+      : selectedMeterName ?? WHOLE_HOME_METER_SELECTED_OPTION;
+    return {
+      entries: [{ value: selectedMeterId ?? METER_NOT_CHOSEN_VALUE, label }],
+      hint: WHOLE_HOME_METER_LOAD_FAILED,
+    };
+  }
+  return {
+    entries: buildMeterSelectEntries(devices ?? [], selectedMeterId, devices !== null),
+    hint: devices?.length === 0 ? WHOLE_HOME_METER_NONE_FOUND_HINT : WHOLE_HOME_METER_HINT,
+  };
+};
+
 const renderMeterOptions = (): void => {
   const select = settingsHomeyEnergyMeterSelect;
   if (!select) return;
-  const knownDevices = pickerDevices ?? [];
-  const devicesLoaded = pickerDevices !== null;
-  const entries = buildMeterSelectEntries(knownDevices, selectedMeterId, devicesLoaded);
   const selectedValue = selectedMeterId ?? METER_NOT_CHOSEN_VALUE;
-  // The hint answers the state the picker is in: a loaded-empty report means
-  // "pick a meter" names an impossible action, so the hint carries the actual
-  // remedy instead.
-  if (settingsHomeyEnergyMeterHint) {
-    settingsHomeyEnergyMeterHint.textContent = devicesLoaded && knownDevices.length === 0
-      ? WHOLE_HOME_METER_NONE_FOUND_HINT
-      : WHOLE_HOME_METER_HINT;
+  const { entries, hint } = pickerContent(pickerDevices);
+  if (settingsHomeyEnergyMeterHint) settingsHomeyEnergyMeterHint.textContent = hint;
+  if (settingsHomeyEnergyMeterRetry) {
+    settingsHomeyEnergyMeterRetry.hidden = pickerDevices !== 'failed';
+    settingsHomeyEnergyMeterRetry.disabled = pickerDevicesLoading;
   }
   // Rebuilding options closes an open menu mid-selection, so skip when nothing
   // changed (same guard as renderAdvancedDeviceOptions in advanced.ts).
@@ -181,16 +197,18 @@ const forceRenderMeterOptions = (): void => {
 const refreshPickerDevices = async (): Promise<void> => {
   if (pickerDevicesLoading) return;
   pickerDevicesLoading = true;
+  if (settingsHomeyEnergyMeterRetry) settingsHomeyEnergyMeterRetry.disabled = true;
   try {
     pickerDevices = toMeterDeviceOptions(
       await callApi<HomeyEnergyMeterEntry[]>('GET', HOMEY_ENERGY_METERS_PATH),
     );
     updateSelectedMeter(selectedMeterId);
-    renderMeterOptions();
   } catch (error) {
-    await logSettingsError('Failed to load meters for the whole-home meter picker', error, 'homeyEnergyMeter');
+    if (!Array.isArray(pickerDevices) || pickerDevices.length === 0) pickerDevices = 'failed';
+    void logSettingsError('Failed to load meters for the whole-home meter picker', error, 'homeyEnergyMeter');
   } finally {
     pickerDevicesLoading = false;
+    renderMeterOptions();
   }
 };
 
@@ -296,6 +314,9 @@ const handleMeterSelectionChange = async (): Promise<void> => {
 };
 
 export const initHomeyEnergyMeterHandlers = (): void => {
+  settingsHomeyEnergyMeterRetry?.addEventListener('click', () => {
+    void refreshPickerDevices();
+  });
   settingsHomeyEnergyMeterSelect?.addEventListener('change', () => {
     void handleMeterSelectionChange();
   });

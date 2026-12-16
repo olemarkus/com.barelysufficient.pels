@@ -16,7 +16,8 @@ export function carConfirmationAction(
   charger: SettingsUiDeviceDetailItem,
   car: SettingsUiRecommendationCar,
 ): 'hidden' | 'car_unavailable' | 'confirm' {
-  if (!charger.available || !isConnectedCharger(charger) || charger.carConfirmation?.carId === car.id) return 'hidden';
+  if (!charger.available || !isConnectedCharger(charger)) return 'hidden';
+  if (charger.carConfirmation?.carId === car.id || charger.associatedCar?.carId === car.id) return 'hidden';
   return car.available ? 'confirm' : 'car_unavailable';
 }
 

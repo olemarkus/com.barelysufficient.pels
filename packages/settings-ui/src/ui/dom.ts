@@ -154,6 +154,9 @@ export const settingsHomeyEnergyMeterField = document.querySelector<HTMLElement>
 export const settingsHomeyEnergyMeterSelect = document.querySelector<MdFilledSelectElement>(
   '#settings-homey-energy-meter',
 );
+export const settingsHomeyEnergyMeterRetry = document.querySelector<MdButtonElement>(
+  '#settings-homey-energy-meter-retry',
+);
 export const settingsHomeyEnergyMeterHint = document.querySelector<HTMLElement>(
   '#settings-homey-energy-meter-hint',
 );

@@ -666,6 +666,28 @@ describe('live charging between plan builds', () => {
     execution: { ...runningPowerHold().execution, observedStepId: '32a', desiredBinary: null, binaryProgress: 'undriven' },
   });
 
+  const finished: DeviceStatusInput = {
+    ...charger, plannedState: 'keep', evChargingState: 'plugged_in_finished', currentDrawKw: 0,
+  };
+
+  it.each([0, 0.05, undefined])('shows a finished session as idle at %s kW', (currentDrawKw) => {
+    expect(buildDeviceStatus({ ...finished, currentDrawKw }, false, 0)).toMatchObject({
+      label: 'Idle', factText: 'Charging finished · Level 32 A', canEaseOff: false,
+    });
+  });
+
+  it.each([
+    { overrides: { currentDrawKw: 0.051 }, kind: 'active' },
+    { overrides: { plannedState: 'shed' }, kind: 'held' },
+    { overrides: { evChargingState: 'plugged_in_charging' }, kind: 'active' },
+    { overrides: { evChargingState: 'plugged_in_paused' }, kind: 'active' },
+    { overrides: { isEvCharger: false, evChargingState: undefined }, kind: 'active' },
+  ] satisfies Array<{ overrides: Partial<DeviceStatusInput>; kind: string }>)('keeps $kind with $overrides', ({
+    overrides, kind,
+  }) => {
+    expect(buildDeviceStatus({ ...finished, ...overrides }, false, 0).kind).toBe(kind);
+  });
+
   it.each([false, true])('shows a newly observed charge with an unchanged inactive plan in simulation=%s', (dryRun) => {
     const before = buildDeviceStatus({
       ...charger, currentState: 'off', evChargingState: 'plugged_in', currentDrawKw: 0,

@@ -627,6 +627,29 @@ describe('charger car picker', () => {
     expect(status()).toBe('Kia EV6 · Car reports: Charging');
   });
 
+  it('offers confirmation only for other selected cars until the automatic match ends', async () => {
+    callApi.mockResolvedValue({
+      state: 'resolved',
+      cars: [...CARS, { ...CARS[0], id: 'car-2', name: 'Kia EV6' }],
+    });
+    const { renderCarAssociation, loadEvCarAssociations } = await import('../src/ui/deviceDetail/carAssociation.ts');
+    getSetting.mockResolvedValue({ 'charger-1': { carIds: ['car-1', 'car-2'] } });
+    await loadEvCarAssociations();
+    renderCarAssociation(charger({
+      associatedCar: {
+        carId: 'car-1', carName: 'Polestar 3', chargingState: 'plugged_in_charging',
+        chargingStateObservedAtMs: 1_000, socPct: 54,
+      },
+    }));
+    await flush();
+    const actions = () => [...document.querySelectorAll('.detail-car-confirm')]
+      .map((button) => button.getAttribute('aria-label'));
+    expect(actions()).toEqual(['Confirm Kia EV6 as the connected car']);
+
+    renderCarAssociation(charger());
+    expect(actions()).toEqual(['Confirm Polestar 3 as the connected car', 'Confirm Kia EV6 as the connected car']);
+  });
+
   it('keeps "yet" for a car whose only other match is a charger no longer in Homey', async () => {
     // Match history is kept for 90 days, so it can name a charger that was
     // since removed or replaced. That car does not charge elsewhere.
