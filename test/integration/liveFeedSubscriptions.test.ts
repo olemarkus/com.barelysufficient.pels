@@ -1,4 +1,5 @@
 import Homey from 'homey';
+import { mockHomeyInstance } from '../mocks/homey';
 import { io } from '../../lib/device/socketIoClient';
 import { createDeviceLiveFeed, type DeviceLiveFeed } from '../../lib/device/liveFeed';
 import { getLogger } from '../../lib/logging/logger';
@@ -37,6 +38,7 @@ describe('device live feed subscriptions', () => {
   afterEach(async () => {
     await feed.stop();
     onDeviceUpdate.mockClear();
+    vi.restoreAllMocks();
     vi.clearAllTimers();
     vi.useRealTimers();
   });
@@ -46,14 +48,122 @@ describe('device live feed subscriptions', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(feed.isHealthy()).toBe(true);
     expect(onInventoryInvalidated).not.toHaveBeenCalled();
-    sockets.namespace.socket.disconnect();
-    sockets.namespace.events.emit('disconnect', 'io server disconnect');
+    const connect = vi.spyOn(sockets.root, 'connect');
+    sockets.namespace.serverDisconnect();
     expect(sockets.root.connected).toBe(true);
     expect(feed.getHealth().subscriptionState).toBe('disconnected');
     expect(onInventoryInvalidated).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(connect).not.toHaveBeenCalled();
+    expect(feed.isHealthy()).toBe(true);
+  });
+
+  it('renews the handshake and restores tracked devices after the server drops the root', async () => {
+    feed.updateTrackedDevices(['heater']);
+    sockets.namespace.acknowledge('heater');
+    await settle();
+    const connect = vi.spyOn(sockets.root, 'connect');
+    const emit = vi.spyOn(sockets.root, 'emit');
+    vi.spyOn(mockHomeyInstance.api, 'getOwnerApiToken').mockResolvedValueOnce('renewed');
+    sockets.namespace.serverDisconnect();
+    sockets.serverDisconnect();
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(connect).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(connect).toHaveBeenCalledOnce();
+    expect(emit).toHaveBeenCalledWith('handshakeClient', expect.objectContaining({ token: 'renewed' }), expect.anything());
+    expect(feed.isHealthy()).toBe(true);
+    sockets.namespace.acknowledge('heater');
+    await settle();
+    sockets.namespace.capability('heater');
+    expect(onCapabilityUpdate).toHaveBeenCalledOnce();
+    expect(sockets.namespace.subscriptions).toHaveLength(2);
+  });
+
+  it('backs off after failed session refreshes and caps the delay', async () => {
+    const token = vi.spyOn(mockHomeyInstance.api, 'getOwnerApiToken');
+    sockets.serverDisconnect();
+    for (const delay of [5000, 10000, 20000, 40000, 60000]) {
+      token.mockRejectedValueOnce(new Error('session unavailable'));
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(token).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(token).toHaveBeenCalledOnce();
+      token.mockClear();
+    }
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(feed.isHealthy()).toBe(true);
+  });
+
+  it('retries an inactive root after a refused connection', async () => {
+    sockets.serverDisconnect();
+    const connect = vi.spyOn(sockets.root, 'connect').mockImplementationOnce(() => {
+      sockets.rootEvents.emit('connect_error', new Error('refused'));
+      return sockets.root;
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(feed.isHealthy()).toBe(false);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(feed.isHealthy()).toBe(true);
+  });
+
+  it('leaves a transport reconnect to the manager after a namespace disconnect', async () => {
+    const connect = vi.spyOn(sockets.root, 'connect');
+    sockets.namespace.serverDisconnect();
+    sockets.root.connected = false;
+    sockets.rootEvents.emit('disconnect', 'transport close');
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(connect).not.toHaveBeenCalled();
     sockets.reconnect();
     await settle();
     expect(feed.isHealthy()).toBe(true);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(connect).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a stale handshake timeout after a successful reconnect', async () => {
+    sockets.serverDisconnect();
+    const emit = vi.spyOn(sockets.root, 'emit').mockReturnValueOnce(sockets.root);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(feed.isHealthy()).toBe(false);
+    sockets.root.connected = false;
+    sockets.rootEvents.emit('disconnect', 'transport close');
+    sockets.reconnect();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(feed.isHealthy()).toBe(true);
+  });
+
+  it('retries a handshake timeout with backoff', async () => {
+    sockets.serverDisconnect();
+    vi.spyOn(sockets.root, 'emit').mockReturnValueOnce(sockets.root);
+    await vi.advanceTimersByTimeAsync(29999);
+    expect(feed.isHealthy()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(feed.isHealthy()).toBe(true);
+  });
+
+  it('does not open a namespace when stopped during token refresh', async () => {
+    let resolveToken!: (token: string) => void;
+    const token = new Promise<string>((resolve) => { resolveToken = resolve; });
+    vi.spyOn(mockHomeyInstance.api, 'getOwnerApiToken').mockReturnValueOnce(token);
+    const emit = vi.spyOn(sockets.root, 'emit');
+    sockets.serverDisconnect();
+    await vi.advanceTimersByTimeAsync(5000);
+    await feed.stop();
+    resolveToken('late');
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    expect(feed.isHealthy()).toBe(false);
+  });
+
+  it('cancels the pending reconnect on stop', async () => {
+    const connect = vi.spyOn(sockets.root, 'connect');
+    sockets.serverDisconnect();
+    await feed.stop();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it('closes the namespace when the connection drops, then subscribes again on reconnect', async () => {
