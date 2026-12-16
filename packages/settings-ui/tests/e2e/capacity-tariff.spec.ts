@@ -83,6 +83,7 @@ const seedTariff = async (
         managed_devices: options.firstRun ? {} : { heater: true },
         controllable_devices: options.firstRun ? {} : { heater: true },
         ...(options.firstRun && {
+          setup_intent: 'general',
           capacity_dry_run: true,
           daily_budget_enabled: false,
           price_optimization_enabled: false,
