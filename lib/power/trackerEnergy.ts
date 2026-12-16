@@ -44,24 +44,70 @@ export function normalizeDevicePowerWById(
   return Object.fromEntries(entries);
 }
 
-/* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
+type DeviceHours = Record<string, number>;
+type PendingHour = { base: DeviceHours; hour: string; total: number };
+
+// Readers see a flat history, but successive samples can replace the active
+// hour without copying the entire history or retaining a chain of snapshots.
+const pendingHours = new WeakMap<() => DeviceHours, PendingHour>();
+
+function deviceHourReader(pending: PendingHour): () => DeviceHours {
+  let history = pending.base;
+  const read = () => {
+    const update = pendingHours.get(read);
+    if (update) {
+      history = { ...history, [update.hour]: update.total };
+      pendingHours.delete(read);
+    }
+    return history;
+  };
+  pendingHours.set(read, pending);
+  return read;
+}
+
+function pendingDeviceHour(previous: Record<string, DeviceHours> | undefined, deviceId: string) {
+  const descriptor = previous && Object.getOwnPropertyDescriptor(previous, deviceId);
+  return descriptor?.get && pendingHours.get(descriptor.get);
+}
+
+function changedDeviceHours(
+  previous: Record<string, DeviceHours> | undefined,
+  deviceId: string,
+  increments: Map<string, number>,
+): PropertyDescriptor | undefined {
+  if (increments.size === 1) {
+    const [hour, increment] = increments.entries().next().value!;
+    const pending = pendingDeviceHour(previous, deviceId);
+    const current = pending?.hour === hour ? pending : undefined;
+    const base = current?.base ?? previous?.[deviceId] ?? {};
+    const before = current?.total ?? base[hour];
+    const total = (before ?? 0) + increment;
+    if (before === total) return undefined;
+    return { enumerable: true, configurable: true, get: deviceHourReader({ base, hour, total }) };
+  }
+  // An interval spanning an hour boundary settles both hours together.
+  const before = previous?.[deviceId];
+  const value = addToHourlyBuckets(before, increments);
+  return value === before ? undefined : { enumerable: true, configurable: true, writable: true, value };
+}
+
 export function serializeDeviceBuckets(
   previous: PowerTrackerState['deviceBuckets'],
   incrementsByDeviceId: Map<string, Map<string, number>>,
 ): PowerTrackerState['deviceBuckets'] {
-  let next = previous ?? {};
+  let descriptors: PropertyDescriptorMap | undefined;
   for (const [deviceId, increments] of incrementsByDeviceId) {
     if (increments.size === 0) continue;
-    const buckets = addToHourlyBuckets(previous?.[deviceId], increments);
-    if (buckets === previous?.[deviceId]) continue;
-    // eslint-disable-next-line no-restricted-syntax -- Copy once on the first change, never on later iterations.
-    if (next === previous) next = { ...previous };
-    // Only the new outer dictionary is edited; other devices keep their history.
-    next[deviceId] = buckets;
+    const change = changedDeviceHours(previous, deviceId, increments);
+    if (!change) continue;
+    // A spread would read every pending history, including idle devices.
+    descriptors ??= Object.getOwnPropertyDescriptors(previous ?? {});
+    // eslint-disable-next-line functional/immutable-data -- Private descriptor copy for this snapshot.
+    descriptors[deviceId] = change;
   }
-  return Object.keys(next).length > 0 ? next : undefined;
+  if (descriptors) return Object.defineProperties({}, descriptors);
+  return previous && Object.keys(previous).length > 0 ? previous : undefined;
 }
-/* eslint-enable functional/immutable-data */
 
 export function pruneHourlyBucketsOnly(params: {
   buckets?: Record<string, number>;
