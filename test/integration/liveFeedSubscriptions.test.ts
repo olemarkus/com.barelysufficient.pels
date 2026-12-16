@@ -51,11 +51,11 @@ describe('device live feed subscriptions', () => {
     const connect = vi.spyOn(sockets.root, 'connect');
     sockets.namespace.serverDisconnect();
     expect(sockets.root.connected).toBe(true);
-    expect(feed.getHealth().subscriptionState).toBe('disconnected');
+    expect(feed.getHealth()).toMatchObject({ subscriptionState: 'disconnected', reconnectCount: 1 });
     expect(onInventoryInvalidated).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(5000);
     expect(connect).not.toHaveBeenCalled();
-    expect(feed.isHealthy()).toBe(true);
+    expect(feed.getHealth()).toMatchObject({ subscriptionState: 'subscribed', reconnectCount: 1 });
   });
 
   it('renews the handshake and restores tracked devices after the server drops the root', async () => {
@@ -170,6 +170,7 @@ describe('device live feed subscriptions', () => {
     sockets.root.connected = false;
     sockets.rootEvents.emit('disconnect', 'transport close');
     expect(sockets.namespace.socket.connected).toBe(false);
+    expect(feed.getHealth().reconnectCount).toBe(1);
     expect(feed.isHealthy()).toBe(false);
     sockets.reconnect();
     await settle();
