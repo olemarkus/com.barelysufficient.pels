@@ -3172,6 +3172,78 @@ describe('DeviceTransport', () => {
             });
         });
 
+        it('reads chargers alongside tracked cars on a step report while skipping unrelated heaters', async () => {
+            const charger = (connected: boolean) => homeyDevice({ id: 'ev', name: 'Charger', class: 'evcharger' }, {
+                evcharger_charging: setable(connected),
+                evcharger_charging_state: connected ? 'plugged_in_charging' : 'plugged_out',
+                measure_power: connected ? 7200 : 0,
+            }, stampedNow(connected ? BASELINE_OFFSET_MS : 0));
+            const devices = new Map<string, HomeyDeviceLike>([
+                ['ev', charger(true)],
+                ['car', homeyDevice({ id: 'car', name: 'Car', class: 'car' }, {
+                    ev_charging_state: 'plugged_out',
+                }, stampedNow())],
+                ...['a', 'b'].map((id) => [id, homeyDevice({ id, name: id, class: 'heater' }, {
+                    measure_power: 800, onoff: true,
+                }, stampedNow())] as const),
+            ]);
+            const reads: string[] = [];
+            mockApiGet.mockImplementation(async (path: string) => {
+                const id = path.match(/^manager\/devices\/device\/(\w+)$/)?.[1];
+                if (!id) return Object.fromEntries(devices);
+                reads.push(id);
+                return devices.get(id);
+            });
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            devices.set('ev', charger(false));
+            await deviceManager.refreshSnapshot({
+                targetedRefresh: true, reportedDeviceIds: ['a'], meterDeviceIds: [],
+            });
+            expect(reads.sort()).toEqual(['a', 'car', 'ev']);
+            expect(deviceManager.getSnapshotByDeviceId('ev')?.evChargingState).toBe('plugged_out');
+        });
+
+        it('limits a report to its view and pending writes, widening failed reports by id', async () => {
+            const devices = Object.fromEntries(['a', 'b', 'c'].map((id) => [id, homeyDevice(
+                { id, name: id, class: 'heater' }, { measure_power: 800, onoff: false }, stampedNow(BASELINE_OFFSET_MS),
+            )]));
+            const reads: string[] = [];
+            const failed = new Set<string>();
+            mockApiGet.mockImplementation(async (path: string) => {
+                const id = path.match(/^manager\/devices\/device\/(\w+)$/)?.[1];
+                if (!id) return devices;
+                reads.push(id);
+                if (failed.has(id)) throw new Error('timeout');
+                return devices[id];
+            });
+            await deviceManager.init();
+            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            const report = async (id: string, writtenDevicesOnly = false) => {
+                reads.length = 0;
+                await deviceManager.refreshSnapshot({
+                    targetedRefresh: true, reportedDeviceIds: [id], writtenDevicesOnly, meterDeviceIds: [],
+                });
+                return reads.sort();
+            };
+            expect(await report('a')).toEqual(['a']);
+            expect(deviceManager.getSnapshot().map(snapshotDeviceId).sort()).toEqual(['a', 'b', 'c']);
+            await deviceManager.setCapability('b', 'onoff', true);
+            expect(await report('a')).toEqual(['a']);
+            expect(deviceManager.hasCommandAwaitingRead()).toBe(true);
+            failed.add('b');
+            expect(await report('a', true)).toEqual(['a', 'b']);
+            failed.clear();
+            expect(await report('a', true)).toEqual(['a', 'b']);
+            expect(deviceManager.hasCommandAwaitingRead()).toBe(false);
+            expect(await report('a', true)).toEqual(['a', 'b', 'c']);
+            expect(await report('missing')).toEqual(['a', 'b', 'c']);
+            failed.add('a');
+            mockApiGet.mockClear();
+            expect(await report('a')).toEqual(['a', 'a', 'b', 'c']);
+            expect(mockApiGet).not.toHaveBeenCalledWith('manager/devices/device');
+        });
+
         it('a written-devices refresh reads only the devices PELS wrote and keeps the rest', async () => {
             const devices = {
                 dev1: homeyDevice({ id: 'dev1', name: 'Heater 1', class: 'heater' }, {
@@ -3519,6 +3591,12 @@ describe('DeviceTransport', () => {
             await expect(transport.requestSteppedLoadStep({
                 deviceId: 'flow1', profile, desiredStepId: 'Max', planningPowerW: 3000, planningCurrentA: 0,
             })).resolves.toMatchObject({ requested: true, transport: 'flow' });
+
+            mockApiGet.mockClear();
+            await transport.refreshSnapshot({ targetedRefresh: true, reportedDeviceIds: ['flow1'], meterDeviceIds: [] });
+            const early = mockApiGet.mock.calls.map(([path]) => path).filter((path) => /devices\/device\/\w/.test(path));
+            expect(early).toEqual(['manager/devices/device/flow1']);
+            expect(transport.hasCommandAwaitingRead()).toBe(true);
 
             mockApiGet.mockClear();
             await transport.refreshSnapshot({ targetedRefresh: true, writtenDevicesOnly: true, meterDeviceIds: [] });

@@ -18,6 +18,18 @@ describe('mergeTargetedRefreshSnapshot', () => {
   const prev = [snap('a'), snap('b'), snap('c')];
   const targetedViewIds = new Set(prev.map((device) => device.id));
 
+  it('keeps the miss history of a device skipped between polls', () => {
+    const missByDeviceId = new Map([['b', { misses: TARGETED_DEVICE_MISS_GRACE_READS - 1, firstMissMs: 0 }]]);
+    const poll = { previousSnapshot: prev, missByDeviceId, nowMs: TARGETED_DEVICE_MISS_GRACE_MS };
+    mergeTargetedRefreshSnapshot({
+      ...poll, presentSnapshot: [snap('a')], targetedViewIds: new Set(['a']), failedIds: [],
+    });
+    const result = mergeTargetedRefreshSnapshot({
+      ...poll, presentSnapshot: [snap('a'), snap('c')], targetedViewIds, failedIds: ['b'],
+    });
+    expect(result.graceExceededIds).toEqual(['b']);
+  });
+
   it('updates present devices and retains a NETWORK-missed device within grace', () => {
     const missByDeviceId = new Map<string, TargetedMissState>();
     const { snapshot, graceExceededIds } = mergeTargetedRefreshSnapshot({

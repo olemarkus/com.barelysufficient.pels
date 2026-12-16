@@ -574,7 +574,16 @@ describe('appSnapshotHelpers', () => {
     expect(refreshSnapshot).toHaveBeenNthCalledWith(2, expect.objectContaining({ targetedRefresh: false }));
   });
 
-  it('a refresh queued behind a written-devices read re-runs as a read of every device', async () => {
+  it.each([
+    { first: { writtenDevicesOnly: true }, queued: [{}], ids: undefined, writes: false },
+    { first: {}, queued: [{ reportedDeviceIds: ['a'] }], ids: ['a'], writes: false },
+    { first: { writtenDevicesOnly: true }, queued: [{ reportedDeviceIds: ['a'] }], ids: ['a'], writes: false },
+    { first: { reportedDeviceIds: ['a'] }, queued: [{ writtenDevicesOnly: true }], ids: undefined, writes: true },
+    { first: {}, queued: [{ reportedDeviceIds: ['a'] }, {}], ids: undefined, writes: false },
+    { first: {}, queued: [{ reportedDeviceIds: ['a'] }, { reportedDeviceIds: ['b'] }], ids: ['a', 'b'], writes: false },
+    { first: {}, queued: [{ writtenDevicesOnly: true }, { reportedDeviceIds: ['b'] }], ids: ['b'], writes: true },
+    { first: {}, queued: [{ reportedDeviceIds: ['b'] }, { writtenDevicesOnly: true }], ids: ['b'], writes: true },
+  ])('merges only the pending reads $queued behind $first', async ({ first, queued, ids, writes }) => {
     let release!: () => void;
     const firstCycle = new Promise<void>((resolve) => { release = resolve; });
     const refreshSnapshot = vi.fn()
@@ -607,16 +616,18 @@ describe('appSnapshotHelpers', () => {
     });
     helper['refreshScheduler']['stopped'] = false;
 
-    const confirmation = helper.refreshTargetDevicesSnapshot({ targeted: true, writtenDevicesOnly: true });
+    const running = helper.refreshTargetDevicesSnapshot({ targeted: true, ...first });
     await Promise.resolve();
-    const poll = helper.refreshTargetDevicesSnapshot({ targeted: true });
+    const pending = queued.map((request) => helper.refreshTargetDevicesSnapshot({ targeted: true, ...request }));
     release();
-    await confirmation;
-    await poll;
+    await Promise.all([running, ...pending]);
 
     expect(refreshSnapshot).toHaveBeenCalledTimes(2);
-    expect(refreshSnapshot.mock.calls[0]?.[0]).toMatchObject({ writtenDevicesOnly: true });
-    expect(refreshSnapshot.mock.calls[1]?.[0]).toMatchObject({ targetedRefresh: true, writtenDevicesOnly: false });
+    expect(refreshSnapshot.mock.calls[0]?.[0]).toMatchObject({ targetedRefresh: true, ...first });
+    expect(refreshSnapshot.mock.calls[1]?.[0].reportedDeviceIds?.sort()).toEqual(ids);
+    expect(refreshSnapshot.mock.calls[1]?.[0]).toMatchObject({
+      targetedRefresh: true, writtenDevicesOnly: writes,
+    });
   });
 
   it('overlapping refresh calls await the in-flight cycle instead of returning immediately', async () => {

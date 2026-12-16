@@ -619,6 +619,28 @@ describe('device manager support helpers', () => {
       .rejects.toThrow('REST client not initialized');
   });
 
+  it('compacts a fast by-id response before the slower one finishes and preserves order', async () => {
+    let release!: (value: unknown) => void;
+    const slow = new Promise((resolve) => { release = resolve; });
+    const readUi = vi.fn(() => ({}));
+    const fast = { ...HOMEY_DEVICE_FIELDS, id: 'b', name: 'B', get ui() { return readUi(); } };
+    setRestClient({ get: vi.fn().mockReturnValueOnce(slow).mockResolvedValueOnce(fast), put: vi.fn() });
+    const pending = fetchDevicesByIds(['a', 'b'], createLogger());
+    await vi.waitFor(() => expect(readUi).toHaveBeenCalled());
+    release({ ...HOMEY_DEVICE_FIELDS, id: 'a', name: 'A' });
+    const result = await pending;
+    expect(result.devices.map((device) => device.id)).toEqual(['a', 'b']);
+    expect(result.devices[1]).not.toHaveProperty('ui');
+  });
+
+  it('propagates parser exceptions without falling back to an inventory read', async () => {
+    const payload = { get id() { throw new Error('unexpected parser error'); } };
+    setRestClient({ get: vi.fn().mockResolvedValue(payload), put: vi.fn() });
+    const fallback = vi.fn();
+    await expect(fetchDevicesByIds(['a'], createLogger(), fallback)).rejects.toThrow('unexpected parser error');
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
   it('fetchDevicesByIds returns all devices on success', async () => {
     const devices = [
       { ...HOMEY_DEVICE_FIELDS, id: 'a', name: 'A' },

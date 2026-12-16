@@ -172,6 +172,15 @@ export function readRawDeviceForComparison(deviceId: string): Promise<HomeyDevic
   });
 }
 
+// Discard presentation fields as each read finishes. Keeping the raw batch
+// until the slowest device replies makes all those fields live together.
+function readTransportDevice(id: string) {
+  return getRawDevice(id).then((raw) => {
+    const device = parseHomeyDevicePayload(raw);
+    return { deviceId: id, device: device && compactDeviceForTransport(device) };
+  }, (error: unknown) => ({ deviceId: id, error }));
+}
+
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
 export async function fetchDevicesByIds(
   deviceIds: string[],
@@ -181,31 +190,24 @@ export async function fetchDevicesByIds(
   if (deviceIds.length === 0) {
     return { devices: [], fetchSource: 'targeted_by_id', failedIds: [], rejectedPayloads: 0 };
   }
-  const results = await Promise.allSettled(
-    deviceIds.map((id) => getRawDevice(id)),
-  );
+  const results = await Promise.allSettled(deviceIds.map(readTransportDevice));
   const devices: HomeyDeviceLike[] = [];
   const failedIds: string[] = [];
-  for (const [index, deviceId] of deviceIds.entries()) {
-    const result = results[index];
-    // `Promise.allSettled` settles one entry per input in order, so a missing
-    // settlement cannot happen; counting it as a failed read keeps the id inside the
-    // per-device retention grace rather than dropping the device from the snapshot.
-    if (result === undefined) {
-      failedIds.push(deviceId);
-      continue;
-    }
-    if (result.status === 'fulfilled') {
-      const device = parseHomeyDevicePayload(result.value);
+  for (const result of results) {
+    // Surface parser exceptions separately from transient network misses.
+    if (result.status === 'rejected') throw result.reason;
+    const { deviceId } = result.value;
+    if ('device' in result.value) {
+      const { device } = result.value;
       if (device !== null) {
-        devices.push(compactDeviceForTransport(device));
+        devices.push(device);
       } else {
         failedIds.push(deviceId);
         emitDeviceDebug({ event: 'targeted_device_fetch_invalid_payload', deviceId });
       }
     } else {
       failedIds.push(deviceId);
-      const err = result.reason as Error | undefined;
+      const err = result.value.error as Error | undefined;
       emitDeviceDebug({
         event: 'targeted_device_fetch_failed',
         deviceId,
