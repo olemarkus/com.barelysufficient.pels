@@ -307,6 +307,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     getTaskPricePeriodsForUi: () => [],
     deviceManager: partialDouble<NonNullable<AppContext['deviceManager']>>({
       isWaitingForCarAssociation: () => false,
+      isCarNotTakingPower: () => false,
       readChargerConnectedAtMs: () => undefined,
       getTargetPowerControlClaim: () => undefined,
       isTargetPowerControlRefused: () => false,
@@ -606,6 +607,7 @@ export function createInitializedAppContextMock(options: AppContextMockOptions =
       getSnapshot: vi.fn(() => []),
       getPeriodicStatusMetrics: vi.fn(() => null),
       isWaitingForCarAssociation: () => false,
+      isCarNotTakingPower: () => false,
       readChargerConnectedAtMs: () => undefined,
       getTargetPowerControlClaim: () => undefined,
       isTargetPowerControlRefused: () => false,

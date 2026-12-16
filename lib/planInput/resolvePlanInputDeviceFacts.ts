@@ -91,6 +91,12 @@ const resolveFinishedSessionProfile = (
   return { ...profile, steps: profile.steps.filter((step) => isSteppedLoadStepOff(step) || step.id === lowest.id) };
 };
 
+const endLadderAtReportedStep = (device: ToPlanDeviceInput, profile: SteppedLoadProfile): SteppedLoadProfile => {
+  const reported = profile.steps.find((step) => step.id === device.reportedStepId);
+  if (!reported || isSteppedLoadStepOff(reported)) return profile;
+  return { ...profile, steps: profile.steps.filter((step) => step.planningPowerW <= reported.planningPowerW) };
+};
+
 /** A car drawing under this share of its step's current is limiting itself. */
 const SELF_LIMITED_DRAW_RATIO = 0.85;
 
@@ -113,8 +119,22 @@ const resolveSelfLimitedProfile = (
   const stepA = reported?.planningCurrentA;
   if (!currents || !reported || stepA === undefined || stepA <= 0) return profile;
   if (Math.max(...currents) >= stepA * SELF_LIMITED_DRAW_RATIO) return profile;
-  return { ...profile, steps: profile.steps.filter((step) => step.planningPowerW <= reported.planningPowerW) };
+  return endLadderAtReportedStep(device, profile);
 };
+
+/**
+ * The ladder PELS plans a charger on while its car leaves the running offer
+ * unanswered: every step up to the reported one. The fact settles only after
+ * the car had its time to start (`evNoDrawWatch.ts`), so a start is planned on
+ * the full ladder, which also returns once the car draws power.
+ */
+const resolveUnansweredOfferProfile = (
+  source: PlanInputProjectionSource,
+  device: ToPlanDeviceInput,
+  profile: SteppedLoadProfile,
+): SteppedLoadProfile => (
+  source.isCarNotTakingPower(device.id) ? endLadderAtReportedStep(device, profile) : profile
+);
 
 /**
  * Whether a managed device's watt target is Homey's to claim. The plan claims
@@ -137,11 +157,13 @@ const resolveHighestReachedPower = (
 };
 
 /** The ladder for the car's session as it is now: what it draws, or the minimum once it has finished. */
-const resolveSessionProfile = (device: ToPlanDeviceInput, profile: SteppedLoadProfile): SteppedLoadProfile => (
-  device.chargingInstallationLoad
-    ? profile
-    : resolveSelfLimitedProfile(device, resolveFinishedSessionProfile(device, profile))
-);
+const resolveSessionProfile = (
+  source: PlanInputProjectionSource, device: ToPlanDeviceInput, profile: SteppedLoadProfile,
+): SteppedLoadProfile => {
+  if (device.chargingInstallationLoad) return profile;
+  const drawn = resolveSelfLimitedProfile(device, resolveFinishedSessionProfile(device, profile));
+  return resolveUnansweredOfferProfile(source, device, drawn);
+};
 
 /** Resolve the command ladder and an incompatible car range together at the input boundary. */
 const resolveSteppedPlanInputFields = (
@@ -167,7 +189,7 @@ const resolveSteppedPlanInputFields = (
   // control channel. Retain the real usable ladder so the pause can execute.
   const plannerSteppedLoadProfile = carCurrentRangeUnavailable && isSteppedDevice
     ? device.steppedLoadProfile
-    : limitedSteppedLoadProfile && resolveSessionProfile(device, limitedSteppedLoadProfile);
+    : limitedSteppedLoadProfile && resolveSessionProfile(source, device, limitedSteppedLoadProfile);
   const sessionCutsLadder = !carCurrentRangeUnavailable && limitedSteppedLoadProfile !== undefined
     && plannerSteppedLoadProfile !== limitedSteppedLoadProfile;
   return {

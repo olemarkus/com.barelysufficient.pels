@@ -174,7 +174,10 @@ describe('settingsOverviewReadModel', () => {
     }
   });
 
-  it('says a started charger’s car takes no power, unless the card already has a reason', () => {
+  const LADDER = { steps: [{ id: 'off', planningPowerW: 0 }, { id: '6a', planningPowerW: 1_380 },
+    { id: '16a', planningPowerW: 3_680 }] };
+
+  it('says a started charger’s car takes no power, unless PELS is limiting it', () => {
     const build = (plan: Parameters<typeof buildPlanDevice>[0], carNotTakingPower: boolean,
       deps: Partial<SpecDeps> = {}) => buildDeviceCard(
       buildPlanDevice({ isEvCharger: true, currentState: 'on', plannedState: 'keep', ...plan }),
@@ -183,6 +186,13 @@ describe('settingsOverviewReadModel', () => {
     expect(build({}, true)).toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
     expect(build({}, true, { getCarIdentificationState: () => 'timed_out' })).toBe(CAR_ASSOCIATION_TIMED_OUT);
     expect(build({}, false)).not.toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
+    // The wait to raise a current the car does not take gives way to what the owner can do.
+    const waitingToIncrease = { reason: { code: PLAN_REASON_CODES.cooldownRestore, remainingSec: 193 },
+      controlModel: 'stepped_load', steppedLoadProfile: LADDER, reportedStepId: '6a', selectedStepId: '6a',
+      desiredStepId: '6a', steppedStepUpHold: true } as Parameters<typeof buildPlanDevice>[0];
+    expect(build(waitingToIncrease, false)).toContain('Waiting to increase');
+    expect(build(waitingToIncrease, true)).toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
+    expect(build(waitingToIncrease, true, { getCarIdentificationState: () => 'timed_out' })).toBe(CAR_ASSOCIATION_TIMED_OUT);
     expect(build({ currentState: 'off', plannedState: 'shed',
       reason: { code: PLAN_REASON_CODES.capacity } }, true)).not.toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
   });
