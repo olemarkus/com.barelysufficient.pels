@@ -1,12 +1,12 @@
 import Homey from 'homey';
-import { io } from 'socket.io-client';
+import { io } from '../../lib/device/socketIoClient';
 import { createDeviceLiveFeed, type DeviceLiveFeed } from '../../lib/device/liveFeed';
 import { getLogger } from '../../lib/logging/logger';
 import { createLiveFeedSocketHarness } from '../helpers/liveFeedSocketHarness';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { partialDouble } from '../helpers/partialDouble';
 
-vi.mock('socket.io-client', () => ({ io: vi.fn() }));
+vi.mock('../../lib/device/socketIoClient', () => ({ io: vi.fn() }));
 
 const settle = async (): Promise<void> => {
   // Drain the finite handshake/subscribe promise chain; never advance timeout clocks.
@@ -51,6 +51,16 @@ describe('device live feed subscriptions', () => {
     expect(sockets.root.connected).toBe(true);
     expect(feed.getHealth().subscriptionState).toBe('disconnected');
     expect(onInventoryInvalidated).toHaveBeenCalledOnce();
+    sockets.reconnect();
+    await settle();
+    expect(feed.isHealthy()).toBe(true);
+  });
+
+  it('closes the namespace when the connection drops, then subscribes again on reconnect', async () => {
+    sockets.root.connected = false;
+    sockets.rootEvents.emit('disconnect', 'transport close');
+    expect(sockets.namespace.socket.connected).toBe(false);
+    expect(feed.isHealthy()).toBe(false);
     sockets.reconnect();
     await settle();
     expect(feed.isHealthy()).toBe(true);

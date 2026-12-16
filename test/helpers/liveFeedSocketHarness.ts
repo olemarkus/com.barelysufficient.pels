@@ -2,7 +2,7 @@
  * The one socket.io fake behind every test that touches the device live feed
  * (`lib/device/liveFeed.ts`).
  *
- * `test/setup.ts` routes the global `socket.io-client` mock through
+ * `test/setup.ts` routes the global `lib/device/socketIoClient` mock through
  * {@link liveFeedIo}. By default it refuses the connection, with no real I/O, so
  * the feed gives up at once and no test opens a websocket or runs the
  * subscribe flow by accident. A test that drives realtime device events calls
@@ -146,7 +146,17 @@ export function createLiveFeedSocketHarness(acknowledgeMode: AcknowledgeMode = '
     socket: () => namespace.socket,
   });
   const root = new LiveFeedSocket(acknowledgeMode, manager);
-  return { root: root.socket, namespace, reconnect: () => managerEvents.emit('reconnect') };
+  return {
+    root: root.socket,
+    rootEvents: root.events,
+    namespace,
+    // Socket.IO reports the reconnect before the root socket is connected again.
+    reconnect: () => {
+      root.socket.connected = false;
+      managerEvents.emit('reconnect');
+      root.socket.connect();
+    },
+  };
 }
 
 /**
@@ -186,7 +196,7 @@ function refusingSocket(): Socket {
 let accepting = false;
 const namespaces = new Set<LiveFeedSocket>();
 
-/** The `io` export of the global `socket.io-client` mock (`test/setup.ts`). */
+/** The `io` export of the global `lib/device/socketIoClient` mock (`test/setup.ts`). */
 export function liveFeedIo(): Socket {
   if (!accepting) return refusingSocket();
   const harness = createLiveFeedSocketHarness('auto');

@@ -20,4 +20,22 @@ export const prunedNodeModules = [
   // inlines preact into settings/script.js and the widget bundles. Nothing in
   // the packaged app resolves it from node_modules — it was 2.0 MB of ballast.
   'preact',
+  // The live feed loads socket.io-client's standalone build (`dist/`), which
+  // needs none of these.
+  'socket.io-client/build',
+  '@socket.io',
+  'engine.io-client',
+  'engine.io-parser',
+  'socket.io-parser',
+  'ws',
+  'xmlhttprequest-ssl',
+  'debug',
+  'ms',
 ];
+
+/**
+ * Packages that ship but whose default entry point is pruned above, so only
+ * their subpaths load. scripts/check-homeybuild-requires.mjs rejects the bare
+ * specifier.
+ */
+export const subpathOnlyNodeModules = ['socket.io-client'];

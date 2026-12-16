@@ -19,7 +19,7 @@ import { resetLiveFeed } from './helpers/liveFeedSocketHarness.ts';
 // plan-cycle drain. A test that drives realtime device events calls
 // `connectLiveFeed()` before init and emits frames through the same helper; the mode
 // is reset after every test.
-vi.mock('socket.io-client', async () => {
+vi.mock('../lib/device/socketIoClient', async () => {
   const { liveFeedIo } = await import('./helpers/liveFeedSocketHarness.ts');
   return { io: liveFeedIo };
 });

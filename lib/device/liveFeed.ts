@@ -36,7 +36,7 @@
  * unreadable capability-list/value-map envelope ignores the whole update.
  */
 import type Homey from 'homey';
-import { io, type Manager as SocketIOManager, type Socket as SocketIOSocket } from 'socket.io-client';
+import { io, type Manager as SocketIOManager, type Socket as SocketIOSocket } from './socketIoClient';
 import type { HomeyDeviceLike, Logger } from '../utils/types';
 import { compactDeviceForTransport, parseHomeyDevicePayload } from './transport/homeyDevicePayload';
 import { resolveHomeyInstance } from './transport/managerHomeyApi';
@@ -163,18 +163,14 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
       clearInterval(this.quietCheckTimer);
       this.quietCheckTimer = null;
     }
-    this.pendingDeviceSubscriptions.clear();
-    this.subscribedDeviceIds.clear();
     try {
-      this.namespacedSocket?.removeAllListeners();
-      this.namespacedSocket?.disconnect();
+      this.closeNamespacedSocket();
     } catch { /* ignore */ }
     try {
       this.rootSocket?.removeAllListeners();
       this.rootSocket?.disconnect();
     } catch { /* ignore */ }
     this.rootSocket = null;
-    this.namespacedSocket = null;
     this.health.subscriptionState = 'disconnected';
     this.logger.structuredLog.info({
       component: 'devices',
@@ -253,6 +249,9 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
 
     this.rootSocket.on('disconnect', (reason: string) => {
       this.namespaceAttempt = undefined;
+      // Otherwise Socket.IO reopens the namespace itself on reconnect, and the
+      // server closes the connection when the handshake then opens it again.
+      this.closeNamespacedSocket();
       this.callbacks.onInventoryInvalidated?.();
       this.health.subscriptionState = 'disconnected';
       if (!this.stopped) {
@@ -267,7 +266,7 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
       }
     });
 
-    this.rootSocket.io.on('reconnect', () => {
+    const onRootReconnected = (): void => {
       if (this.stopped) return;
       this.logger.structuredLog.info({
         component: 'devices', source: 'web_api_subscription',
@@ -276,6 +275,12 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
         subscriptionState: this.health.subscriptionState,
       });
       void this.resubscribe(details);
+    };
+    // The manager reports the reconnect when the transport opens, before the root
+    // socket is connected again, and the handshake needs the root socket.
+    this.rootSocket.io.on('reconnect', () => {
+      this.rootSocket?.off('connect', onRootReconnected);
+      this.rootSocket?.once('connect', onRootReconnected);
     });
 
     this.rootSocket.on('connect_error', (err: Error) => {
@@ -311,13 +316,7 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
     const handshake = await this.emitHandshake(args);
     // Tear down the old socket BEFORE opening a new one — Manager caches sockets by namespace,
     // so disconnecting after would kill the newly created socket.
-    if (this.namespacedSocket) {
-      this.pendingDeviceSubscriptions.clear();
-      this.subscribedDeviceIds.clear();
-      this.namespacedSocket.removeAllListeners();
-      this.namespacedSocket.disconnect();
-      this.namespacedSocket = null;
-    }
+    this.closeNamespacedSocket();
     const sub = this.openNamespacedSocket(handshake.namespace);
     this.namespacedSocket = sub;
     const attempt = Symbol();
@@ -346,11 +345,8 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
   }
 
   private async resubscribe(details: ConnectionDetails): Promise<void> {
-    if (this.stopped) return;
     try {
-      if (this.rootSocket?.connected) {
-        await this.handshakeAndSubscribe(details);
-      }
+      await this.handshakeAndSubscribe(details);
     } catch (error) {
       this.logger.structuredLog.error({
         component: 'devices', source: 'web_api_subscription',
@@ -379,6 +375,15 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
         resolve(result);
       });
     });
+  }
+
+  private closeNamespacedSocket(): void {
+    if (!this.namespacedSocket) return;
+    this.pendingDeviceSubscriptions.clear();
+    this.subscribedDeviceIds.clear();
+    this.namespacedSocket.removeAllListeners();
+    this.namespacedSocket.disconnect();
+    this.namespacedSocket = null;
   }
 
   private openNamespacedSocket(namespace: string): SocketIOSocket {
