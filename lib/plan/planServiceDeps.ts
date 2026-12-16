@@ -114,6 +114,8 @@ export type PlanServiceDeps = {
    * card copy depends on the distinction (`notes/ev-charger-state-copy.md`).
    */
   getAssociatedCarChargingState: (deviceId: string) => EvChargingState | undefined;
+  /** The charger was started and its car has taken no power since (`lib/device/evNoDrawWatch.ts`). */
+  isCarNotTakingPower: (deviceId: string) => boolean;
   /** Live device-owned wait state, used only for presentation and Activity. */
   getCarIdentificationState: (deviceId: string, nowMs: number) => CarIdentificationState;
   getCarAssociationCarIds: (deviceId: string) => readonly string[];

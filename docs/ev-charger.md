@@ -165,6 +165,21 @@ Without a target battery level, a charger under power limiting charges until the
 
 Charge boost and **Charge to a battery level** do different jobs: boost takes power from lower-priority devices while the battery is below its level, and the battery level is where charging stops.
 
+## If Your Car Does Not Start Again After a Pause
+
+PELS pauses and resumes charging to stay within your limits and to use the cheapest hours. Some cars fall asleep while charging is paused and take no power when the charger offers it again.
+
+When a car has taken no power for 10 minutes after the charger started, the charger's Overview card says **The car is not taking power**. Check these in order:
+
+1. **The car's own charge limit.** A car at its limit takes no more power.
+2. **The car's own charging schedule.** Turn off scheduled or off-peak charging in the car and its app, so PELS alone decides when it charges.
+3. **Wake the car.** Open its app or unlock it. If it still does not charge, unplug the cable and plug it in again.
+
+If it happens often, give the car fewer pauses:
+
+- Turn on **Avoid charging breaks** in the charger's **Charging** card. PELS then plans a smart task in one go where possible. **Extra cost allowed per avoided break** sets how much more a plan may cost to avoid a break; leave it empty for **Automatic**. Power limits still apply, so PELS can still pause charging to stay within them.
+- For a charger with adjustable current, set **What PELS does when limiting this device** to a low step instead of **Turn off**, and give the charger a higher priority. PELS then pauses it less often.
+
 ## Step 6: Check the Setup
 
 Start with **Simulation mode** if you are still tuning the rest of PELS. Then verify:
@@ -253,6 +268,7 @@ When the reported value is amps, add `A` after the tag in the **matching** field
 | --- | --- |
 | The charger is not listed in PELS | Confirm the charger is paired in Homey and choose **Refresh devices** under **Settings → Devices**. If it is still missing, choose **Request support** on the **Missing a device?** card there. |
 | The charging current never changes | For a charger in the table under [Charging-current setup](#charging-current-setup), open **Setup → Charging current** and finish it: the page must say **Built-in current control is selected**. For a charger PELS does not list, confirm it is managed, power-limit control is enabled, and PELS has live whole-home power data. |
+| The charger is on but the car does not charge | See [If your car does not start again after a pause](#if-your-car-does-not-start-again-after-a-pause). |
 | The charger receives the wrong current | Under **Manual**, check that the device uses the correct **EV 1-phase** or **EV 3-phase** model. Under **Automatic**, check the phase and current settings in the charger's own app. |
 | Battery level does not update in PELS | If a car is selected, check whether PELS has matched it to the charger and whether that car is available in Homey. Otherwise, check that your battery-reporting Flow selects the correct charger. |
 | PELS never limits the charger | Check the charger priority, your limits in **Limits & safety**, and whether Simulation mode is still enabled. |

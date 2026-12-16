@@ -11,7 +11,9 @@
 import type {
     EvObservedProbe,
     MeasuredPowerObservedProbe,
+    ReportedStepObservedProbe,
     StateOfChargeObservedProbe,
+    SteppedLoadDescriptorProbe,
     TargetDeviceSnapshot,
 } from '../../packages/contracts/src/types';
 import type { EvCarLinkChargerView } from './evCarLinkChargerView';
@@ -30,7 +32,9 @@ import { createEmptyEvCarLinkSnapshot } from './evCarLinkSnapshot';
 export type ChargerViewInput = TargetDeviceSnapshot
     & EvObservedProbe
     & MeasuredPowerObservedProbe
-    & StateOfChargeObservedProbe;
+    & StateOfChargeObservedProbe
+    & ReportedStepObservedProbe
+    & SteppedLoadDescriptorProbe;
 
 /**
  * Build one view per charger with a resolved plug state.

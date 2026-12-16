@@ -46,6 +46,8 @@ export type DeviceStatusInput = DeviceOverviewSnapshot & {
   lastResortAvailable: boolean;
   carIdentificationState: CarIdentificationState;
   hasSelectedCars: boolean;
+  /** The charger was started and its car has taken no power since. */
+  carNotTakingPower: boolean;
   execution: DeviceExecutionState;
   starvation?: SettingsUiPlanDeviceStarvation;
   idleClassification?: IdleClassification;

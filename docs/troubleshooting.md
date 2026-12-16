@@ -247,6 +247,11 @@ home batteries go back to their own app's control until a new reading arrives.**
   a deferred hour is held off. Turn **Power-limit control** off to prevent normal
   run-when-power-is-available behavior when no active task controls the charger.
   See [Smart Tasks → Power-Limit Control and Tasks](/smart-tasks#power-limit-control-and-tasks).
+- **The card says "The car is not taking power":** the charger is on and the car
+  has drawn nothing for 10 minutes. Check the car's own charge limit and
+  schedule, then wake it in its app or replug the cable. If it happens after
+  pauses, turn on **Avoid charging breaks**. See
+  [If your car does not start again after a pause](/ev-charger#if-your-car-does-not-start-again-after-a-pause).
 - **Battery percentage doesn't appear:** if the value lives on the car device
   rather than the charger, select the car in the charger's **Car** section. Use
   **Report battery level for charger** only for a car PELS does not list there.

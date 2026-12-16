@@ -33,10 +33,9 @@ import { EvCarLinkWaitReporter } from './evCarLinkWaitReports';
 import { EvCarLinkReadMisses } from './evCarLinkReadMisses';
 import {
     collectAssociatedCarLevels,
-    resolveAssociatedCarSnapshot,
+    resolveAssociatedCarSnapshot, resolveFinalLinkedCar,
     ChargerCarLinkStates,
-    type ActiveLink,
-    type AssociatedCarLevel,
+    type ActiveLink, type AssociatedCarLevel,
 } from './evCarLinkReadModel';
 import { isCarConfirmedElsewhere, isSavedCarUnobserved, resolveResumableSessions } from './evCarLinkSessionResume';
 import { EvCarLinkSocShadowReporter } from './evCarLinkSocShadowReporter';
@@ -166,9 +165,8 @@ export class EvCarLinkProducer {
     }
 
     /** This charger's car for the CURRENT session; rules in `evCarLinkReadModel.ts`. */
-    getAssociatedCarForCharger(chargerId: string): AssociatedCarSnapshot | undefined {
-        return resolveAssociatedCarSnapshot({ cars: this.cars.observed, links: this.activeLinks, chargerId });
-    }
+    getAssociatedCarForCharger = (chargerId: string): AssociatedCarSnapshot | undefined => (
+        resolveAssociatedCarSnapshot({ cars: this.cars.observed, links: this.activeLinks, chargerId }));
 
     getChargerLinkState = (id: string) => this.linkStates.describe(
         id, this.activeLinks.get(id), this.deps.getSnapshot().sessions[id], (carId) => this.cars.name(carId),
@@ -517,6 +515,10 @@ export class EvCarLinkProducer {
 
     getTaskDeliveryConstraint = (chargerId: string) => this.selfStop.getTaskDeliveryConstraint(
         chargerId, this.deps.getChargers(), finalLinks(this.activeLinks), this.cars.observed);
+
+    /** The car of a final link, for the watch on cars that do not start (`evNoDrawWatch.ts`). */
+    getFinalLinkedCar = (chargerId: string) => resolveFinalLinkedCar(
+        finalLinks(this.activeLinks).get(chargerId)?.carId, this.cars.observed, this.deps.getSnapshot());
 
     noteStopCommand(chargerId: string, nowMs: number): void { this.selfStop.noteStopCommand(chargerId, nowMs); }
 

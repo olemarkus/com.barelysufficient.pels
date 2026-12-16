@@ -240,6 +240,25 @@ Nothing here depends on PELS controlling the device. An unmanaged charger can be
 charging or idling exactly as a managed one can; it simply is not PELS's
 decision, and the card's bold state word already reads **Manual** to say so.
 
+### A car that does not start
+
+A car that takes no power for 10 minutes after its charger starts offering it
+gets a reason line under the same **Waiting for car** fact, when the card has no
+other reason to give: `The car is not taking power. Check its charge limit and
+schedule, wake it in its app, or replug the cable.`
+
+`EvNoDrawWatch` (`lib/device/evNoDrawWatch.ts`) decides it from the charger
+alone, so it needs no car device. The clock starts when PELS sees the offer
+begin: the charger switched on, its current raised from 0 A, the charger's own
+wait over, or a car plugged into a charger that is on. An offer that was already
+running when PELS first read the charger is never reported, because the car may
+have charged and finished on it before. Neither is one without a power reading,
+one whose charger has levels but reports none, or one whose linked car is at its
+known charge limit.
+
+The copy names no cause. A sleeping car, a full one and one waiting for its own
+schedule look the same from the charger.
+
 ## Stopped, versus never started
 
 The rows above treat "the car is not drawing" as one state. The charger separates

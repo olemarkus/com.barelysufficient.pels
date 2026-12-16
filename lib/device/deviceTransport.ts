@@ -43,8 +43,7 @@ import type {
 import type { FlowSteppedLoadAdmission } from '../ports/flowSteppedLoadAdmission';
 import { admitFlowSteppedLoadReport } from './transport/observationFlowStepped';
 import type {
-  AssociatedCarSnapshot,
-  CarConfirmation,
+  AssociatedCarSnapshot, CarConfirmation,
   BinaryControlObservation,
   TargetDeviceSnapshot,
 } from '../../packages/contracts/src/types';
@@ -187,7 +186,7 @@ export class DeviceTransport {
     /** Heartbeat for the EV car-link probe's elapsed-time decisions. */
     tickEvCarLink(nowMs: number): void {
         this.carAssociationControl.observe(nowMs);
-        this.observationProducers.evCarLink.tick(nowMs);
+        this.observationProducers.tickEv(nowMs);
         this.carAssociationControl.tick(nowMs);
     }
 
@@ -273,7 +272,7 @@ export class DeviceTransport {
         this.observationProducers = createObservationProducers(
             (p) => this.logger.structuredLog.info(p),
             options,
-            () => this.snapshotStore.getSnapshot(),
+            this.snapshotStore,
             // The probe reports; this decides whether anything is written.
             (reading) => {
                 if (!applyAssociatedCarStateOfCharge(
@@ -452,10 +451,13 @@ export class DeviceTransport {
         return this.observationProducers.evCarLink.getTaskDeliveryConstraint(deviceId);
     }
 
+    /** Whether the charger's car has taken no power since charging was started (`evNoDrawWatch.ts`). */
+    isCarNotTakingPower(id: string): boolean { return this.observationProducers.evNoDraw.isUnanswered(id); }
+
     getAssociatedCar(id: string): AssociatedCarSnapshot | undefined {
         const eligibleCarIds = this.sources.settings.getEvCarAssociationCarIds(id);
-        const associatedCar = this.observationProducers.evCarLink.getAssociatedCarForCharger(id);
-        return resolveAssociatedCar(eligibleCarIds, associatedCar);
+        return resolveAssociatedCar(
+            eligibleCarIds, this.observationProducers.evCarLink.getAssociatedCarForCharger(id));
     }
 
     /** Raw Flow feedback is resolved once against the owner-selected control configuration. */

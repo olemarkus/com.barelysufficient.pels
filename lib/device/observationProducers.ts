@@ -11,6 +11,7 @@ import { TemperatureAdjustmentObserver } from './temperatureAdjustmentObserver';
  * - `battery` — home-battery SoC + signed power (`batteryStateProducer.ts`)
  * - `solar` — PV production (`solarProductionProducer.ts`)
  * - `evCarLink` — EV car-to-charger correlation probe (`evCarLinkProducer.ts`)
+ * - `evNoDraw` — cars that take no power after their charger starts (`evNoDrawWatch.ts`)
  * - `temperature` — external target changes (`temperatureAdjustmentObserver.ts`)
  */
 import { BatteryStateProducer } from './batteryStateProducer';
@@ -18,9 +19,12 @@ import { createObservationEmitGate } from './observationEmitGate';
 import { SolarProductionProducer } from './solarProductionProducer';
 import type { EvCarLinkEventEmitter, EvCarLinkProducer, EvCarLinkProducerDeps } from './evCarLinkProducer';
 import { carLinkEventDeviceIds, isJournalledCarLinkEvent } from './evCarLinkEvents';
+import { EvNoDrawWatch, isChargingLevelSet } from './evNoDrawWatch';
+import type { HomeyDeviceLike } from '../utils/types';
 import type { DeviceJournal } from '../ports/deviceJournal';
 import type { DeviceTransportOptions } from './transport/transportTypes';
 import {
+    buildEvCarLinkChargerViews,
     createEvCarLinkProducer,
     type ChargerViewInput,
 } from './evCarLinkWiring';
@@ -31,13 +35,22 @@ export type ObservationProducers = {
     battery: BatteryStateProducer;
     solar: SolarProductionProducer;
     evCarLink: EvCarLinkProducer;
+    evNoDraw: EvNoDrawWatch;
+    /** The elapsed-time decisions of both EV producers. */
+    tickEv: (nowMs: number) => void;
     /** Where car-link events go: the structured log and the device journal (`createCarLinkEventEmitter`). */
     carLinkEvents: EvCarLinkEventEmitter;
 };
 
+/** The device store as these producers read it: committed snapshots, and the devices as Homey reports them. */
+type CommittedDevices = {
+    getSnapshot: () => readonly ChargerViewInput[];
+    getLatestRawDevices: () => readonly Pick<HomeyDeviceLike, 'id' | 'driverId'>[];
+};
+
 /**
  * `emit` is the structured-log sink every producer emits through;
- * `getSnapshots` the committed snapshots, read lazily by the EV car-link
+ * `snapshots` the device store, read lazily by the EV car-link
  * charger view. The transport options hold the probe's persistence and journal
  * ports. The association callbacks publish car battery observations and clear
  * them when a session ends; selection and completion evidence stay with their
@@ -59,7 +72,7 @@ const createCarLinkEventEmitter = (
 export const createObservationProducers = (
     emit: (payload: Record<string, unknown>) => void,
     options: Pick<DeviceTransportOptions, 'deviceJournal' | 'evCarLinkSnapshotAccess'>,
-    getSnapshots: () => readonly ChargerViewInput[],
+    snapshots: CommittedDevices,
     onAssociatedCarStateOfCharge: EvCarLinkProducerDeps['onAssociatedCarStateOfCharge'],
     onAssociationEnded: EvCarLinkProducerDeps['onAssociationEnded'],
     /** The cars the owner selected for a charger (`DeviceControlSettings`). */
@@ -80,11 +93,8 @@ export const createObservationProducers = (
     // contract in `observationEmitGate.ts`.
     const observationEmit = createObservationEmitGate({ emit });
     const carLinkEvents = createCarLinkEventEmitter(emit, options.deviceJournal);
-    return ({
-    temperature: new TemperatureAdjustmentObserver(),
-    battery: new BatteryStateProducer((payload) => observationEmit({ ...payload })),
-    solar: new SolarProductionProducer((payload) => observationEmit({ ...payload })),
-    evCarLink: createEvCarLinkProducer(
+    const getSnapshots = () => snapshots.getSnapshot();
+    const evCarLink = createEvCarLinkProducer(
         carLinkEvents,
         getSnapshots,
         options.evCarLinkSnapshotAccess,
@@ -92,7 +102,26 @@ export const createObservationProducers = (
         onAssociationEnded,
         getSelectedCarIds,
         carLocation,
-    ),
-    carLinkEvents,
+    );
+    const evNoDraw = new EvNoDrawWatch({
+        emit: carLinkEvents,
+        getChargers: () => getSnapshots().flatMap((snapshot) => (
+            buildEvCarLinkChargerViews([snapshot], getSelectedCarIds)
+                .map((view) => ({ ...view, chargingLevelSet: isChargingLevelSet(snapshot) }))
+        )),
+        getLinkedCar: (chargerId) => evCarLink.getFinalLinkedCar(chargerId),
+        getDriverId: (deviceId) => snapshots.getLatestRawDevices().find(({ id }) => id === deviceId)?.driverId,
     });
+    return {
+        temperature: new TemperatureAdjustmentObserver(),
+        battery: new BatteryStateProducer((payload) => observationEmit({ ...payload })),
+        solar: new SolarProductionProducer((payload) => observationEmit({ ...payload })),
+        evCarLink,
+        evNoDraw,
+        tickEv: (nowMs) => {
+            evCarLink.tick(nowMs);
+            evNoDraw.tick(nowMs);
+        },
+        carLinkEvents,
+    };
 };
