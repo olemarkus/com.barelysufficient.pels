@@ -1,3 +1,5 @@
+import type { EvChargingSessionSmoothingPreference }
+  from '../../packages/shared-domain/src/settings/evChargingSessionSmoothing';
 import type { PowerFigureCheckEntry } from '../device/powerFigureCheck';
 import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
 import type { ContinuousBatteryPlanRead } from '../../packages/contracts/src/continuousBatteryPlan';
@@ -79,6 +81,8 @@ export type SupportReportReads = AppDataSizeReads & CarLinkReportReads & {
   getEvChargingCurrentDiagnostics(deviceId: string, nowMs: number): EvChargingCurrentDiagnostics | undefined;
   /** The charger's learned maximum as the reachability owner holds it. */
   describeTargetPowerReachability(deviceId: string): TargetPowerReachabilityDescription;
+  /** The charger's "Avoid charging breaks" choice as the planner reads it; `false` when off. */
+  readChargingBreaksPreference(deviceId: string): EvChargingSessionSmoothingPreference | false;
   /** Every device on the Homey, whether or not PELS lists it. Rejects when Homey cannot be read. */
   readHomeyDevices: CollectHomeyDeviceInventory;
   /** Installed versions from Homey's app manager. Rejects when Homey cannot be read. */
@@ -248,7 +252,8 @@ const readHomeSections = (
     // Main's committed plan is the only one that says which chargers follow solar.
     const committed = homeId === MAIN_HOME_ID ? host.getLatestDevicePlan() : null;
     return committed ? reportEvChargers(committed, (deviceId) => host.getDeviceSnapshot(deviceId),
-      (deviceId) => host.describeTargetPowerReachability(deviceId)) : null;
+      (deviceId) => host.describeTargetPowerReachability(deviceId),
+      (deviceId) => host.readChargingBreaksPreference(deviceId)) : null;
   }),
   readSection('Current daily budget', () => {
     // The current budget owner publishes Main only. Never substitute it for an area's budget.

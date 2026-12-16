@@ -10,6 +10,8 @@ import type {
   ChargerPhaseCurrentsObservedProbe, DeviceDescriptor, EvObservedProbe, MeasuredPowerObservedProbe,
   ObservedDeviceState, StateOfChargeObservedProbe, SteppedLoadDescriptorProbe, TemperatureObservedProbe,
 } from '../../packages/contracts/src/types';
+import type { EvChargingSessionSmoothingPreference }
+  from '../../packages/shared-domain/src/settings/evChargingSessionSmoothing';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { hasObservedTemperature } from '../../packages/shared-domain/src/temperatureObservedState';
 import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
@@ -128,6 +130,14 @@ const plannedWattsPerAmp = (device: SupportReportDeviceSnapshot): number | undef
   return step?.planningCurrentA ? Math.round(step.planningPowerW / step.planningCurrentA) : undefined;
 };
 
+const reportChargingBreaks = (preference: EvChargingSessionSmoothingPreference | false): SupportReportValue => {
+  if (preference === false) return 'off';
+  if (preference === true) return 'automatic';
+  return {
+    maxExtraCostPerBreak: preference.maxExtraCostPerBreak, ...present('priceUnit', preference.priceUnit),
+  };
+};
+
 /**
  * Main's chargers as solar charging sees them: whether "Charge on solar
  * surplus" is on, the watts PELS plans per amp and its current step, beside
@@ -140,12 +150,14 @@ const plannedWattsPerAmp = (device: SupportReportDeviceSnapshot): number | undef
  * the current across integrations, so the report gives the facts the gates
  * read: whether activation is offered and on, and whether the charging current
  * goes through the built-in route. Its learned power says how high PELS will
- * plan it.
+ * plan it. Its "Avoid charging breaks" choice says whether a new task plan joins its
+ * charging runs, and at what extra cost.
  */
 export const reportEvChargers = (
   plan: DevicePlan,
   snapshotOf: (deviceId: string) => SupportReportDeviceSnapshot | undefined,
   learnedPowerOf: (deviceId: string) => TargetPowerReachabilityDescription,
+  chargingBreaksOf: (deviceId: string) => EvChargingSessionSmoothingPreference | false,
 ): SupportReportSection | null => {
   const chargers = plan.devices.filter((device) => device.isEvCharger);
   if (chargers.length === 0) return null;
@@ -158,6 +170,7 @@ export const reportEvChargers = (
           id: device.id,
           name: device.name,
           chargeOnSolarSurplus: device.surplusTracking,
+          avoidChargingBreaks: reportChargingBreaks(chargingBreaksOf(device.id)),
           ...present('reportedStepId', device.reportedStepId),
           learnedPower: reportLearnedPower(learnedPowerOf(device.id)),
           ...(snapshot ? {
