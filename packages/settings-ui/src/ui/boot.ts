@@ -96,7 +96,7 @@ import {
 } from './priceConfig.ts';
 import {
   initDailyBudgetHandlers,
-  refreshDailyBudgetPlan,
+  refreshDailyBudgetPlan, renderBootDailyBudget,
   updateBudgetPower,
 } from './dailyBudget.ts';
 import { loadBudgetAdjust } from './budgetAdjustController.ts';
@@ -472,7 +472,7 @@ const loadInitialData = async (bootstrap: SettingsUiBootstrap | null) => {
   // daily-history chart sources its budget overlay from the active
   // daily-budget payload (`activeDailyBudget.ts`), so the mark line and
   // readout context are present from first paint.
-  await refreshDailyBudgetPlan(bootstrap?.dailyBudget);
+  await renderBootDailyBudget(bootstrap?.dailyBudget);
   // The bootstrap Usage paint goes through the generation-fenced refresh, not
   // a directly captured read: handlers are interactive before this point, so a
   // scope pick made mid-boot has already painted the picked home via its own
