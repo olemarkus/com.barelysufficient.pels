@@ -136,11 +136,20 @@ const resolveHighestReachedPower = (
     ? { highestReachedPowerKw: reachedW / 1000 } : {};
 };
 
+/** The ladder for the car's session as it is now: what it draws, or the minimum once it has finished. */
+const resolveSessionProfile = (device: ToPlanDeviceInput, profile: SteppedLoadProfile): SteppedLoadProfile => (
+  device.chargingInstallationLoad
+    ? profile
+    : resolveSelfLimitedProfile(device, resolveFinishedSessionProfile(device, profile))
+);
+
 /** Resolve the command ladder and an incompatible car range together at the input boundary. */
 const resolveSteppedPlanInputFields = (
   source: PlanInputProjectionSource,
   device: ToPlanDeviceInput,
-): SteppedClusterFields & Pick<ResolvedPlanInputFacts, 'carCurrentRangeUnavailable' | 'highestReachedPowerKw'> => {
+): SteppedClusterFields & Pick<
+  ResolvedPlanInputFacts, 'carCurrentRangeUnavailable' | 'highestReachedPowerKw' | 'bookingLoadProfile'
+> => {
   const isSteppedDevice = isSteppedLoadSnapshot(device);
   const limitedSteppedLoadProfile = isSteppedDevice
     ? resolveEvTargetPowerPlannerProfile({
@@ -158,12 +167,13 @@ const resolveSteppedPlanInputFields = (
   // control channel. Retain the real usable ladder so the pause can execute.
   const plannerSteppedLoadProfile = carCurrentRangeUnavailable && isSteppedDevice
     ? device.steppedLoadProfile
-    : limitedSteppedLoadProfile && (device.chargingInstallationLoad
-      ? limitedSteppedLoadProfile
-      : resolveSelfLimitedProfile(device, resolveFinishedSessionProfile(device, limitedSteppedLoadProfile)));
+    : limitedSteppedLoadProfile && resolveSessionProfile(device, limitedSteppedLoadProfile);
+  const sessionCutsLadder = !carCurrentRangeUnavailable && limitedSteppedLoadProfile !== undefined
+    && plannerSteppedLoadProfile !== limitedSteppedLoadProfile;
   return {
     ...resolveSteppedClusterFields(plannerSteppedLoadProfile, device),
     ...(isSteppedDevice ? resolveHighestReachedPower(device.steppedLoadProfile, plannerSteppedLoadProfile) : {}),
+    ...(sessionCutsLadder ? { bookingLoadProfile: limitedSteppedLoadProfile } : {}),
     ...(carCurrentRangeUnavailable ? { carCurrentRangeUnavailable: true as const } : {}),
   };
 };

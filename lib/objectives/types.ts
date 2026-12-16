@@ -96,6 +96,8 @@ export type ObjectiveDeviceInput = {
   steppedLoadProfile?: SteppedLoadProfile;
   /** Set while the ladder ends in a step the charger has not reached; see `PlanInputDevice`. */
   highestReachedPowerKw?: number;
+  /** The ladder future bookings use while the live one is cut to the car's present draw; see `PlanInputDevice`. */
+  bookingLoadProfile?: SteppedLoadProfile;
   /**
    * Producer-resolved "there is no creditable session to make progress in",
    * structurally assignable from `PlanInputDevice`. A plain boolean carrying no
