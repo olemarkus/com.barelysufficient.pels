@@ -1162,6 +1162,10 @@ describe('MyApp initialization', () => {
   });
 
   it('emits power_updated when power samples arrive', async () => {
+    // The wall clock has to stand still with the frozen monotonic one: a real
+    // millisecond passing between them reads as a clock correction.
+    const now = new Date('2026-03-03T10:20:00.000Z').getTime();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date', 'performance'], now });
     const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
     await heater.setCapabilityValue('onoff', true);
     await heater.setCapabilityValue('measure_power', 1000);
@@ -1174,7 +1178,6 @@ describe('MyApp initialization', () => {
     await waitForSnapshot();
     mockHomeyInstance.api.clearRealtimeEvents();
 
-    const now = new Date('2026-03-03T10:20:00.000Z').getTime();
     await app['powerSamplePipeline'].recordPowerSample(2000, now);
 
     const powerEvents = mockHomeyInstance.api._realtimeEvents.filter((event) => event.event === 'power_updated');
