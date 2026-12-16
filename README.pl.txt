@@ -2,7 +2,7 @@ PELS zwiększa autokonsumpcję prądu z fotowoltaiki. Na podstawie odczytów z l
 
 Przy taryfie dynamicznej PELS planuje zużycie prądu na podstawie cen z aplikacji Power by the Hour. Stawki z taryfy strefowej możesz przekazać przez Homey Flow. W obu przypadkach PELS uwzględnia zawarte w cenach opłaty dystrybucyjne i podatki. Bierze też pod uwagę cenę sprzedaży energii do sieci, nawet gdy jest ujemna.
 
-Magazyn energii może zasilać dom w godzinach szczytu, a na życzenie także sprzedawać prąd do sieci, gdy to opłacalne. Jeśli masz kilka magazynów, PELS planuje ich ładowanie i rozładowywanie tak, by jeden nie ładował drugiego. Obsługuje m.in. urządzenia Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy i Anker SOLIX.
+Magazyn energii może zasilać dom w godzinach szczytu, a na życzenie także sprzedawać prąd do sieci, gdy to opłacalne. Jeśli masz kilka magazynów, PELS planuje ich ładowanie i rozładowywanie tak, by jeden nie ładował drugiego. PELS współpracuje m.in. z takimi magazynami energii jak Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy i Anker SOLIX.
 
 Do sterowania według cen prądu nie musisz podłączać licznika do Homey. Wystarczy określić, do której godziny i do jakiej temperatury ogrzać dom albo do ilu procent naładować auto przed wyjazdem. PELS wybiera tańsze godziny, uwzględniając czas potrzebny na ogrzewanie lub ładowanie.
 
