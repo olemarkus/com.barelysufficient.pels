@@ -243,9 +243,12 @@ decision, and the card's bold state word already reads **Manual** to say so.
 ### A car that does not start
 
 A car that takes no power for 10 minutes after its charger starts offering it
-gets a reason line under the same **Waiting for car** fact, when the card has no
-other reason to give: `The car is not taking power. Check its charge limit and
-schedule, wake it in its app, or replug the cable.`
+gets a reason line under the same **Waiting for car** fact: `The car is not
+taking power. Check its charge limit and schedule, wake it in its app, or replug
+the cable.` It replaces a wait to raise the current, which cannot help that car.
+A charger PELS is limiting or pausing keeps its own reason. From then on PELS
+does not plan a step above the reported one until the car draws power
+(`resolveUnansweredOfferProfile`).
 
 `EvNoDrawWatch` (`lib/device/evNoDrawWatch.ts`) decides it from the charger
 alone, so it needs no car device. The clock starts when PELS sees the offer

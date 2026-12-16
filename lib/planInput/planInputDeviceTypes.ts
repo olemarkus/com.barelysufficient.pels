@@ -22,6 +22,8 @@ import type { ContinuousBatteryPlanRead } from '../../packages/contracts/src/con
 export type PlanInputProjectionSource = {
   getNow: () => Date;
   isWaitingForCarAssociation: (deviceId: string) => boolean;
+  /** Whether a charger's car has left its running offer unanswered (`DeviceTransport.isCarNotTakingPower`). */
+  isCarNotTakingPower: (deviceId: string) => boolean;
   /** When an EV charger's current connection started; absent when it is not plugged in. */
   readChargerConnectedAtMs: (deviceId: string) => number | undefined;
   /** Homey's control of a watt-stepped device, from its owner (`DeviceTransport.getTargetPowerControlClaim`). */

@@ -287,14 +287,19 @@ describe('toPlanDevice — R7b per-home options', () => {
       ...(currents ? { chargerPhaseCurrentsA: currents } : {}),
     } satisfies DecoratedDeviceSnapshot & MeasuredPowerObservedProbe & EvObservedProbe;
 
-    const result = toPlanDevice(ctx, withDeviceConfiguration(charger));
-
-    const { steppedLoadProfile } = result as { steppedLoadProfile?: SteppedLoadProfile };
-    expect(steppedLoadProfile?.steps.map((step) => step.id)).toEqual(stepIds);
+    const idsOf = (profile?: SteppedLoadProfile) => profile?.steps.map((step) => step.id);
+    const planned = () => {
+      const result = toPlanDevice(ctx, withDeviceConfiguration(charger));
+      const { steppedLoadProfile } = result as { steppedLoadProfile?: SteppedLoadProfile };
+      return { live: idsOf(steppedLoadProfile), booking: idsOf(result.bookingLoadProfile) };
+    };
     // What the car takes now says nothing about the hours a task books ahead.
     const full = ['off', '6a', '10a', '16a'];
-    expect(result.bookingLoadProfile?.steps.map((step) => step.id))
-      .toEqual(stepIds.length === full.length ? undefined : full);
+    expect(planned()).toEqual({ live: stepIds, booking: stepIds.length === full.length ? undefined : full });
+
+    // Once the offer has gone unanswered, no state or phase current gets a higher step.
+    ctx.deviceManager!.isCarNotTakingPower = (id) => id === 'charger';
+    expect(planned()).toEqual({ live: stepIds.filter((id) => id !== '16a'), booking: full });
   });
 
   it('DEFAULT stamps surplusOnly for a surplusWilling metered dump load (main-home behavior)', () => {
