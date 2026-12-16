@@ -128,19 +128,19 @@ test('heatmap cell tap drives the pinned readout between distinct cells', async 
   // The first tap must move OFF the default too — a missed first tap with a
   // landed second tap would otherwise still pass the inequality below.
   expect(firstTapText).not.toBe(defaultText);
-  expect(await countSelectBorders(page, '#power-list')).toBe(1);
+  await expect.poll(() => countSelectBorders(page, '#power-list')).toBe(1);
 
   await tapChart(page, '#power-list', 0.55, 0.7);
   await expect(readoutPrimary).toHaveText(/ · \d{2}:00–\d{2}:00$/);
   const secondTapText = await readoutPrimary.textContent();
   expect(secondTapText).not.toBe(firstTapText);
-  expect(await countSelectBorders(page, '#power-list')).toBe(1);
+  await expect.poll(() => countSelectBorders(page, '#power-list')).toBe(1);
 
   // A tap above the plot grid restores the default selection — and leaves no
   // stale ring on the previously tapped cell next to the default's ring.
   await tapChart(page, '#power-list', 0.5, 0.005);
   await expect(readoutPrimary).toHaveText(defaultText ?? '');
-  expect(await countSelectBorders(page, '#power-list')).toBe(1);
+  await expect.poll(() => countSelectBorders(page, '#power-list')).toBe(1);
 });
 
 const openBudgetTab = async (page: Page) => {

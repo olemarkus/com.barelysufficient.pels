@@ -177,6 +177,8 @@ test.describe('Deadline plan', () => {
     ).first();
     await expect(deviceTargetSubline).toContainText('Target 65.0 °C');
 
+    // Startup reads the bootstrap too; count from when it has finished.
+    await expect(page.locator('html')).toHaveAttribute('data-settings-ui-ready', 'true');
     const initialBootstrapCalls = await page.evaluate(() => (
       (window as unknown as DeadlinePlanStubWindow).Homey.__stub.getApiCallCount('GET /ui_bootstrap')
     ));
@@ -251,8 +253,7 @@ test.describe('Deadline plan', () => {
     await expect(stateline).toHaveText(/^Projected \d+(\.\d+)? °C at the deadline · \d+(\.\d+)? °C short$/);
     // Danger deadline marker carries the clock time (the on-track variant is
     // the bare word) — user-visible text inside the chart SVG.
-    const svgText = await panel.locator('.deadline-trajectory-chart svg').evaluate((svg) => svg.textContent ?? '');
-    expect(svgText).toMatch(/deadline \d{2}:\d{2}/);
+    await expect(panel.locator('.deadline-trajectory-chart svg')).toContainText(/deadline \d{2}:\d{2}/);
   });
 
   for (const width of [320, 480] as const) {

@@ -5,6 +5,7 @@ import {
   readMdValue,
   setMdSwitch,
   setMdValue,
+  waitForMenuOpened,
 } from './fixtures/materialWeb';
 
 const openDevices = async (page: Page) => {
@@ -827,6 +828,7 @@ test.describe('Device detail panel', () => {
       const select = page.locator(selectSelector);
       const choosePolicy = async (value: string) => {
         await select.click();
+        await waitForMenuOpened(select, select.locator(`md-select-option[value="${value}"]`));
         await Promise.all([
           select.evaluate((element) => new Promise<void>((resolve) => {
             element.addEventListener('closed', () => resolve(), { once: true });
