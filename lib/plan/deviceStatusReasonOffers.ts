@@ -95,7 +95,12 @@ export function resolveControlFailureReason(device: DeviceStatusInput, dryRun: b
 export const CAR_NOT_TAKING_POWER_REASON_TEXT = 'The car is not taking power. Check its charge limit and schedule, '
   + 'wake it in its app, or replug the cable.';
 
-/** `line`, or on a card with none, that the started car takes no power. */
-export const resolveCarNotTakingPowerLine = (device: DeviceStatusInput, line: string | null): string | null => (
-  device.carNotTakingPower && (line === null || line === '') ? CAR_NOT_TAKING_POWER_REASON_TEXT : line
+/**
+ * The line of a started charger whose car takes no power. It replaces a line
+ * about raising the current, which cannot help that car. A charger PELS is
+ * limiting or pausing keeps its own line.
+ */
+export const resolveCarNotTakingPowerReason = (device: DeviceStatusInput): DeviceStatus['reason'] => (
+  device.carNotTakingPower && device.plannedState === 'keep'
+    ? { text: CAR_NOT_TAKING_POWER_REASON_TEXT, ...resolveCarConfirmationOffer(device) } : null
 );
