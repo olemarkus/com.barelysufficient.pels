@@ -58,6 +58,7 @@ const setup = async (device: MockDevice) => {
   };
   await refresh();
   const actuator = createDeviceActuator({
+requestCarWake: async () => false,
 requestChargingPhaseControl: async () => false,
 requestProductionControl: async () => { throw new Error('Unexpected inverter control'); },
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),

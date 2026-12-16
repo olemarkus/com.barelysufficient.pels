@@ -38,6 +38,8 @@ export type ObservationProducers = {
     evNoDraw: EvNoDrawWatch;
     /** The elapsed-time decisions of both EV producers. */
     tickEv: (nowMs: number) => void;
+    /** PELS told a charger to charge or to stop, whichever control carries it. */
+    noteChargingCommand: (chargerId: string, command: 'start' | 'stop', nowMs: number) => void;
     /** Where car-link events go: the structured log and the device journal (`createCarLinkEventEmitter`). */
     carLinkEvents: EvCarLinkEventEmitter;
 };
@@ -121,6 +123,10 @@ export const createObservationProducers = (
         tickEv: (nowMs) => {
             evCarLink.tick(nowMs);
             evNoDraw.tick(nowMs);
+        },
+        noteChargingCommand: (chargerId, command, nowMs) => {
+            if (command === 'stop') evCarLink.noteStopCommand(chargerId, nowMs);
+            evNoDraw.noteCommand(chargerId, command);
         },
         carLinkEvents,
     };

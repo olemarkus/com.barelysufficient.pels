@@ -81,6 +81,7 @@ const buildExecutor = (snapshot: Array<Record<string, unknown>>) => {
     // This proof never drives a step write; supply an actuator over the device
     // manager's writes so the executor's stepped binding has a seam to call.
       actuator: createDeviceActuator({
+requestCarWake: async () => false,
 requestChargingPhaseControl: async () => false,
 requestProductionControl: async () => { throw new Error('Unexpected inverter control'); },
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),

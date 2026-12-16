@@ -11,7 +11,8 @@ import { standardDeviceAdapter } from '../standardDeviceAdapter';
 // charging states (Disconnected, Starting, Charging, Stopped, Complete,
 // NoPower) instead of Homey's `ev_charging_state`. PELS reads that state as
 // `ev_charging_state`, so the car can be matched to the charger it is plugged
-// into like any other car. PELS never writes to it.
+// into like any other car. PELS sends it nothing but the app's wake card
+// (`carWakeAction`).
 const TESSIE_CAR_DRIVER_IDS: ReadonlySet<string> = new Set(['homey:app:com.adamnoren.tessie:car']);
 
 const VENDOR_STATE = 'charging_status';
@@ -60,6 +61,10 @@ function projectTessieRead(device: HomeyDeviceLike): HomeyDeviceLike {
 export const tessieCarAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isTessieCar,
+  carWakeAction: (device) => ({
+    kind: 'app_action', appUri: 'homey:app:com.adamnoren.tessie',
+    step: { deviceId: device.id, actionId: 'wake', args: {} },
+  }),
   projectRead: (device) => [car.project(projectTessieRead(device))],
   // `device` is the accepted read: once renamed, a live state report reads as the standard one.
   routeReport: (device, capabilityId, value) => (

@@ -50,6 +50,10 @@ export const teslaAdapter: DeviceAdapter = {
     supportsAppAction: true,
     currentArguments: (currentA) => ({ current: currentA }),
   }] : [],
+  carWakeAction: (device) => (teslaDriver(device) === 'car' ? {
+    kind: 'app_action', appUri: 'homey:app:com.tesla.car',
+    step: { deviceId: device.id, actionId: 'car_wake_up', args: { wait: 'continue' } },
+  } : { kind: 'none' }),
   readBackAfterWrite: false,
   createSession: (home) => new TeslaChargingSession(home),
 };

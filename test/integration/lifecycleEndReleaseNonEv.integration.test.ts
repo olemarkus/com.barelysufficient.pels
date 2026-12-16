@@ -65,6 +65,7 @@ type SetCapabilityCall = {
 const buildActuatorTransport = (
   setCapability: (deviceId: string, capabilityId: string, value: unknown) => Promise<unknown>,
 ): ActuatorTransport => ({
+requestCarWake: async () => false,
 requestChargingPhaseControl: async () => false,
 requestProductionControl: async () => { throw new Error('Unexpected inverter control'); },
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),

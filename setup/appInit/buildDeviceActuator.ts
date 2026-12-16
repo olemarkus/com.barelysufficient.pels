@@ -87,6 +87,7 @@ export const buildDeviceActuator = (ctx: AppContext): Actuator | null => {
   const actuatorTransport: ActuatorTransport = {
     requestChargingPhaseControl: (command) => transport.requestChargingPhaseControl(command),
     requestProductionControl: (command) => transport.requestProductionControl(command),
+    requestCarWake: (carId) => transport.carWake.request(carId),
     getNativeRelayBinding: (deviceId) => transport.getNativeRelayBinding(deviceId),
     canTurnOnDevice: (deviceId) => transport.canTurnOnDevice(deviceId),
     requestBinaryControl: (deviceId, desired, generation, lastResortMaximumW) => transport.requestBinaryControl(

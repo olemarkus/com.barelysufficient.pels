@@ -6,6 +6,7 @@ import { createDeviceActuator } from '../../lib/actuator/deviceActuator';
 import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
 
 const buildTransport = (overrides: Partial<ActuatorTransport> = {}): ActuatorTransport => ({
+  requestCarWake: async () => false,
   requestChargingPhaseControl: vi.fn(async () => true),
 requestProductionControl: async () => { throw new Error('Unexpected inverter control'); },
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),

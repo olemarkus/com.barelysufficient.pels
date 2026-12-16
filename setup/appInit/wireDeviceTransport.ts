@@ -22,6 +22,7 @@ import { createEvCarLinkAccessForApp } from './evCarLinkAccess';
 import { createDeviceEventStore } from '../../lib/diagnostics/deviceEventStore';
 import { emitSettingsUiDevicesUpdatedForApp } from '../settingsUiAppRuntime';
 import type { AppContext } from '../../lib/app/appContext';
+import { createCarWake } from './createCarWake';
 
 // The probe's decisions are time-based; mirrors the pre-extraction constant in
 // `appServiceWiring.ts` (30 s — well inside the shortest 90 s probe deadline).
@@ -148,8 +149,9 @@ export async function startDeviceTransport(
   // are only evaluated when unrelated telemetry happens to arrive, so a car
   // sitting quietly at its charge limit (the single most valuable thing the
   // probe records) is never noticed. Well inside the shortest deadline.
-  ctx.timers.registerInterval('evCarLinkTick', setInterval(
-    () => ctx.deviceManager?.tickEvCarLink(Date.now()),
-    EV_CAR_LINK_TICK_INTERVAL_MS,
-  ));
+  const carWake = createCarWake(ctx, deviceManager.carWake);
+  ctx.timers.registerInterval('evCarLinkTick', setInterval(() => {
+    ctx.deviceManager?.tickEvCarLink(Date.now());
+    void carWake.tick(Date.now());
+  }, EV_CAR_LINK_TICK_INTERVAL_MS));
 }

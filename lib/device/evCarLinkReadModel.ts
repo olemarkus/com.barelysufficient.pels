@@ -88,7 +88,7 @@ export const resolveFinalLinkedCar = (
     if (carId === undefined || car === undefined) return undefined;
     const limitPct = car.configuredLimit?.percent ?? resolveEvCarChargeLimit(snapshot, carId);
     const atChargeLimit = limitPct !== null && car.socPct !== undefined && car.socPct >= limitPct;
-    return { carId, carName: car.name, atChargeLimit };
+    return { carId, carName: car.name, chargingState: car.state, atChargeLimit };
 };
 
 /**

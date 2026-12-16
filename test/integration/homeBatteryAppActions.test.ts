@@ -96,6 +96,7 @@ const setup = async (
 const claimOwner = (transport: DeviceTransport) => {
   const settings = mockHomeyInstance.settings;
   const actuator = createDeviceActuator({
+    requestCarWake: async () => false,
     requestChargingPhaseControl: async () => false,
     requestProductionControl: (command) => transport.requestProductionControl(command),
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),

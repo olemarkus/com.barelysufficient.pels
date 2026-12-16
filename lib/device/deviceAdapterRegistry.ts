@@ -50,6 +50,7 @@ import { hyundaiKiaCarAdapter } from './hyundaiKia';
 import { skodaCarAdapter } from './skoda';
 import { audiCarAdapter } from './audi';
 import { volvoCarAdapter } from './volvo';
+import { stellantisCarAdapter } from './stellantis';
 import { heatitSettingsAdapter, heatitTfThermostatAdapter } from './heatit';
 import { plainDeviceAdapter } from './standardDeviceAdapter';
 import type {
@@ -74,7 +75,7 @@ const adapters: readonly DeviceAdapter[] = [
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
   homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter, nousEnergyMonitorAdapter, evaMeterReaderAdapter,
   tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,
-  audiCarAdapter, volvoCarAdapter,
+  audiCarAdapter, volvoCarAdapter, stellantisCarAdapter,
 ];
 
 export function getDeviceAdapter(device: HomeyDeviceLike): DeviceAdapter {

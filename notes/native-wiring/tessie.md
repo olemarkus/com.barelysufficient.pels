@@ -16,4 +16,5 @@ elsewhere: `Disconnected` is `plugged_out`, `Charging` is `plugged_in_charging`,
 so the read carries no value and car matching keeps the last accepted state.
 
 The car is then offered in the charger's **Car** section and matched to the
-charger it is plugged into like any other car. The read-only adapter also converts `charge_limit` from a fraction to a percentage.
+charger it is plugged into like any other car. PELS sends it nothing but the app's
+`wake` Flow action card (`notes/ev-car-link/README.md` § Waking a car). The adapter also converts `charge_limit` from a fraction to a percentage.
