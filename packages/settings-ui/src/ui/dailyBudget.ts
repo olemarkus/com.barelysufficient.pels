@@ -74,7 +74,13 @@ export const updateBudgetPower = (
   updateBudgetPriceLevel(power?.priceLevel ?? null);
 };
 
-export const refreshDailyBudgetPlan = async (readOverride?: DailyBudgetUiRead) => {
+// Refreshes overlap: opening Budget while the page is still starting runs one
+// beside the boot paint. The newest read wins, whichever finishes last.
+const BOOT_SNAPSHOT_ORDER = 0;
+let latestStartedOrder = BOOT_SNAPSHOT_ORDER;
+let latestPaintedOrder = BOOT_SNAPSHOT_ORDER;
+
+const loadAndRenderDailyBudget = async (order: number, readOverride?: DailyBudgetUiRead) => {
   try {
     const hasExplicitPayload = readOverride !== undefined;
     const [read, combinedPrices, exportEnabled] = await Promise.all([
@@ -84,13 +90,26 @@ export const refreshDailyBudgetPlan = async (readOverride?: DailyBudgetUiRead) =
       getPricesReadModel().then((prices) => prices.combinedPrices).catch(() => null),
       getSetting(EXPORT_PRICE_ENABLED).then((value) => value === true).catch(() => false),
     ]);
+    if (order < latestPaintedOrder) return;
+    latestPaintedOrder = order;
     costDisplay = resolveCostDisplayFromCombinedPrices(combinedPrices);
     latestPriceRows = gateExportPriceRows(normalizeCombinedPrices(combinedPrices), exportEnabled);
     renderDailyBudget(read);
   } catch (error) {
     await logSettingsError('Failed to load daily budget plan', error, 'refreshDailyBudgetPlan');
-    renderDailyBudget({ kind: 'unavailable' });
+    if (order >= latestPaintedOrder) renderDailyBudget({ kind: 'unavailable' });
   }
+};
+
+export const refreshDailyBudgetPlan = async (readOverride?: DailyBudgetUiRead) => {
+  latestStartedOrder += 1;
+  await loadAndRenderDailyBudget(latestStartedOrder, readOverride);
+};
+
+/** Paint the bootstrap's budget, which is older than any refresh started since the page opened. */
+export const renderBootDailyBudget = async (bootstrapRead: DailyBudgetUiRead | undefined) => {
+  if (bootstrapRead === undefined) await refreshDailyBudgetPlan();
+  else await loadAndRenderDailyBudget(BOOT_SNAPSHOT_ORDER, bootstrapRead);
 };
 
 const setDailyBudgetView = (view: BudgetDayView) => {
