@@ -257,16 +257,7 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
       this.closeNamespacedSocket();
       this.callbacks.onInventoryInvalidated?.();
       this.health.subscriptionState = 'disconnected';
-      if (!this.stopped) {
-        this.health.reconnectCount += 1;
-        this.health.lastReconnectMs = Date.now();
-        this.logger.structuredLog.info({
-          component: 'devices', source: 'web_api_subscription',
-          event: 'device_live_feed_reconnect_scheduled',
-          reason, reconnectAttempt: this.health.reconnectCount,
-          subscriptionState: this.health.subscriptionState,
-        });
-      }
+      this.recordReconnect(reason);
     });
 
     this.recovery = new LiveFeedRecovery(this.rootSocket, () => {
@@ -295,6 +286,18 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
     });
     this.health.subscriptionState = 'connected';
     await this.subscribe(details);
+  }
+
+  // The reconnect count also marks the observation boundary for in-flight inventory reads.
+  private recordReconnect(reason: string): void {
+    if (this.stopped) return;
+    this.health.reconnectCount += 1;
+    this.health.lastReconnectMs = Date.now();
+    this.logger.structuredLog.info({
+      component: 'devices', source: 'web_api_subscription',
+      event: 'device_live_feed_reconnect_scheduled', reason,
+      reconnectAttempt: this.health.reconnectCount, subscriptionState: this.health.subscriptionState,
+    });
   }
 
   private async subscribe(initial?: ConnectionDetails): Promise<void> {
@@ -332,7 +335,9 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
       this.namespaceAttempt = undefined;
       this.health.subscriptionState = 'disconnected';
       this.callbacks.onInventoryInvalidated?.();
-      if (reason === 'io server disconnect') this.recovery?.schedule();
+      if (reason !== 'io server disconnect') return;
+      this.recordReconnect(reason);
+      this.recovery?.schedule();
     });
     await this.waitForNamespaceConnect(sub, handshake.namespace);
     if (this.stopped || this.namespaceAttempt !== attempt) return;
