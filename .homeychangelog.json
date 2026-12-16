@@ -1033,5 +1033,8 @@
   },
   "3.58.2": {
     "en": "A charger whose car has finished charging now shows as Idle instead of Running when the car draws no power. The Car section no longer asks you to confirm a car PELS has already matched, and you can still pick another car if the match is wrong.\n\nIf Homey Energy cannot supply the list of meters during setup, PELS now says so and offers to try again. PELS also does less work when many devices change at once and when it saves energy history."
+  },
+  "3.59.0": {
+    "en": "When a car takes no power 10 minutes after charging starts, its charger's card now says what to check. If the car may have fallen asleep while charging was paused, PELS can wake it through Tesla Car & Energy, Tessie or Stellantis Vehicles. This needs a saved Homey API key.\n\nPELS now keeps receiving live device updates after its connection to Homey drops and comes back. PELS now requires Homey 12.9.0 or newer."
   }
 }
