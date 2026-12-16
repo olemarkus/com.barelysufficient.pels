@@ -15,6 +15,7 @@
  * startup. As Futurehome's saved limit, it is the limit Homey last sent and
  * the charger accepted, not proof the car draws it.
  */
+import { currentBeforeStartOverlay } from '../currentBeforeStartOverlay';
 import type { DeviceAdapter, DeviceEvOverlay } from '../deviceAdapter';
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
@@ -105,18 +106,7 @@ function withAminaObservation(device: HomeyDeviceLike, values: DeviceCapabilityM
 function aminaOverlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {
   if (!isAminaCharger(device)) return { kind: 'standard', capabilities, capabilityObj: values };
   const capabilityObj = withAminaObservation(device, values);
-  const derived = ['evcharger_charging', 'evcharger_charging_state'].filter((id) => capabilityObj[id] !== undefined);
-  return {
-    kind: 'adapted',
-    capabilities: [...new Set([...capabilities, ...derived])],
-    capabilityObj,
-    // The charger keeps its last level across a stop, so the planned current
-    // goes out before the switch: an old 32 A level cannot start the session.
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
-      activationOrder: 'current_before_start' },
-    binaryTarget: { kind: 'capability', writeCapabilityId: SWITCH_CAPABILITY,
-      observationCapabilityId: 'evcharger_charging' },
-  };
+  return currentBeforeStartOverlay(capabilities, capabilityObj, SWITCH_CAPABILITY);
 }
 
 // The single-phase setting says how the charger charges. Three phases on a

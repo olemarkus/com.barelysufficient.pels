@@ -21,7 +21,6 @@ import type { DeferredObjectiveKind } from './types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import type {
-  BaseDeferredObjectiveDiagnostic,
   DeferredObjectiveDiagnostic,
   DeferredObjectiveDiagnosticReasonCode,
 } from './diagnosticTypes';
@@ -92,26 +91,11 @@ export const resolveProgressEnergy = (
   );
 };
 
-// Variant-preserving merge of the progress reading onto an existing diagnostic.
-// The reading is in the task's own unit; the diagnostic's own `objectiveKind`
-// says which column holds it besides the unit-agnostic `currentValue`. The
-// discriminated union forbids `currentTemperatureC` on the other variants.
-export const mergeProgressFields = (
-  base: DeferredObjectiveDiagnostic,
-  currentValue: number | null,
-): DeferredObjectiveDiagnostic => {
-  if (base.objectiveKind === 'temperature') {
-    return { ...base, currentPercent: null, currentTemperatureC: currentValue, currentValue };
-  }
-  if (base.objectiveKind === 'energy') return { ...base, currentPercent: null, currentValue };
-  return { ...base, currentPercent: currentValue, currentValue };
-};
-
 // The diagnostic of a task whose progress is not resolved (yet): its progress
 // fields are empty, and the trajectory builders fill them in once it is.
 function departureModeField(
   objective: DeferredObjectiveSettingsEntry,
-): Pick<BaseDeferredObjectiveDiagnostic, 'departureMode'> {
+): Pick<DeferredObjectiveDiagnostic, 'departureMode'> {
   return objective.kind === 'ev_soc' && objective.departureMode ? { departureMode: objective.departureMode } : {};
 }
 
@@ -135,10 +119,11 @@ export const buildDiagnosticBase = (
     device === undefined ? { deviceId, carId: null } : resolveObjectiveProfileSubject(device),
     progressDirection,
   );
-  const common: BaseDeferredObjectiveDiagnostic = {
-    deviceId: deviceId,
-    evaluation: { ...inactiveTaskEvaluation(deviceId, objective.deadlineAtMs,
-      resolveObjectiveTargetValue(objective)),
+  const targetValue = resolveObjectiveTargetValue(objective);
+  return {
+    deviceId,
+    objectiveKind: objective.kind,
+    evaluation: { ...inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, targetValue),
       permissions: taskPermissionsForObjective(objective) },
     progressDirection,
     deviceName: device?.name,
@@ -150,11 +135,8 @@ export const buildDiagnosticBase = (
     trajectory: { kind: 'unavailable', reasonCode: 'objective_progress_stale' },
     reasonCode: 'objective_progress_stale',
     completion: { kind: 'inactive' },
-    targetPercent: objective.kind === 'ev_soc' ? objective.targetPercent : null,
-    currentPercent: null,
-    // Unit-agnostic pair, in the task's own unit for every kind.
     currentValue: null,
-    targetValue: resolveObjectiveTargetValue(objective),
+    targetValue,
     reachableTargetValue: resolveReachableTargetValue(objective, device),
     deadlineAtMs,
     deadlineLocalTime: deadlineAtMs !== null ? formatDeadlineLocalTime(deadlineAtMs, timeZone) : '',
@@ -172,25 +154,6 @@ export const buildDiagnosticBase = (
     currentDrawKw: device === undefined ? null : device.currentDrawKw,
     horizonBucketCount: 0,
     expectedStepId: null,
-  };
-  if (objective.kind === 'temperature') {
-    return {
-      ...common,
-      objectiveKind: 'temperature',
-      targetTemperatureC: objective.targetTemperatureC,
-      currentTemperatureC: null,
-    };
-  }
-  if (objective.kind === 'energy') {
-    return {
-      ...common,
-      objectiveKind: 'energy',
-      targetEnergyKWh: objective.targetEnergyKWh,
-    };
-  }
-  return {
-    ...common,
-    objectiveKind: 'ev_soc',
   };
 };
 
@@ -310,7 +273,8 @@ export const buildWaitingForPlanDiagnostic = (
 ): DeferredObjectiveDiagnostic => {
   const evaluation = buildUnallocatedTaskEvaluation(base.deviceId, objective, progress);
   return withUnavailableTrajectory({
-    ...mergeProgressFields(base, progress.currentValue),
+    ...base,
+    currentValue: progress.currentValue,
     evaluation: progress.reasonCode ? evaluation : {
       ...evaluation, permissions: NO_TASK_PERMISSIONS, planning: { kind: 'awaiting_plan', device },
     },

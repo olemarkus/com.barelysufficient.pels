@@ -1,3 +1,4 @@
+import { applyManagedOptIn, readManagedOptInWiring } from './deviceDetail/managedOptIn.ts';
 import * as deviceSetup from './devicePowerSetup.ts';
 import { render } from 'preact';
 import { SetupDevicePicker } from './views/SetupJourney.tsx';
@@ -60,13 +61,7 @@ import {
 } from './deviceListPresentation.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { appendHomeBadge, hasResolvedHomeBadges, refreshHomeBadges } from './homeBadges.ts';
-import { applyManagedOptInControlMode } from './deviceDetail/targetPowerConfig.ts';
-import {
-  applyChargerPhasePresetsRead,
-  ensureChargerPhasePresetsRead,
-} from './chargerPhasePresets.ts';
-import { applyManagedOptInLimit } from './deviceDetail/managedOptInLimit.ts';
-import { applyManagedOptInSolarCharging } from './deviceDetail/managedOptInSolarCharging.ts';
+import { applyChargerPhasePresetsRead } from './chargerPhasePresets.ts';
 import {
   beginManagedControlIntent,
   isCurrentManagedControlIntent,
@@ -168,10 +163,8 @@ const buildManagedToggleHandler = (deviceId: string) => withInitialLoadGuard('ma
     await writeBatteryManaged(deviceId, checked, 'device list', rerender, rerender);
     return;
   }
-  const device = state.latestDevices.find((entry) => entry.id === deviceId);
-  const phaseRead = checked && device?.isEvCharger === true
-    ? await ensureChargerPhasePresetsRead()
-    : { state: 'resolved' as const, presets: state.chargerPhasePresets };
+  const wiring = readManagedOptInWiring(deviceId, checked);
+  const phaseRead = wiring ? await wiring : { state: 'resolved' as const, presets: state.chargerPhasePresets };
   if (!isCurrentManagedControlIntent(deviceId, intentGeneration)) return;
   if (phaseRead.state === 'unavailable') {
     await showToast('Could not read the charger wiring. Refresh devices and try again.', 'warn');
@@ -192,21 +185,13 @@ const buildManagedToggleHandler = (deviceId: string) => withInitialLoadGuard('ma
     await showToastError(error, 'Failed to update managed devices.');
     return;
   }
-  if (checked && isCurrentManagedControlIntent(deviceId, intentGeneration)) {
-    await applyManagedOptInControlMode(deviceId, phaseRead.presets, () => renderDevices(state.latestDevices));
-    // The write above awaited: an owner who has turned Managed back off since
-    // must not get Limit switched on for a device they just let go of.
-    if (!isCurrentManagedControlIntent(deviceId, intentGeneration)) return;
-    await applyManagedOptInLimit(deviceId, () => {
-      renderDevices(state.latestDevices);
-      renderPriorities(state.latestDevices);
-    }, () => isCurrentManagedControlIntent(deviceId, intentGeneration))
-      // Then solar charging, which needs the control mode and Limit in place.
-      .then(() => applyManagedOptInSolarCharging(
-        deviceId,
-        () => renderDevices(state.latestDevices),
-        () => isCurrentManagedControlIntent(deviceId, intentGeneration),
-      ));
+  if (checked) {
+    const refresh = () => renderDevices(state.latestDevices);
+    await applyManagedOptIn(deviceId, intentGeneration, phaseRead.presets,
+      refresh, () => {
+        refresh();
+        renderPriorities(state.latestDevices);
+      });
   }
 });
 

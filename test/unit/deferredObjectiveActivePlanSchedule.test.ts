@@ -378,7 +378,6 @@ describe('hasMetadataDriftedWithinSchedule — budget contribution', () => {
     partialDouble<Parameters<typeof withTaskDiagnosticFixture>[0]>({
       deviceId: 'heater', objectiveId: 'heater:temperature', objectiveKind: 'temperature',
       deadlineAtMs: TWELVE, progressDirection: 'increasing', currentValue: 50, targetValue: 65,
-      targetTemperatureC: 65, currentTemperatureC: 50,
       reasonCode: 'target_cannot_be_met',
       trajectory: { kind: 'resolved', status: 'cannot_meet' },
       horizonPlan,

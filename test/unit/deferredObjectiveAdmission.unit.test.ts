@@ -42,10 +42,8 @@ const buildDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & { dev
     enforcement: 'soft',
     trajectory: { kind: 'resolved', status: 'on_track' },
     reasonCode: 'planned_with_margin',
-    targetPercent: null,
-    currentPercent: null,
-    targetTemperatureC: 65,
-    currentTemperatureC: 50,
+    targetValue: 65,
+    currentValue: 50,
     deadlineAtMs: Date.UTC(2026, 4, 11, 7, 0, 0),
     deadlineLocalTime: '07:00',
     energyNeededKWh: 1.5,
@@ -56,8 +54,7 @@ const buildDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & { dev
     expectedStepId: 'low',
     ...overrides,
   } as DeferredObjectiveDiagnostic;
-  const requestedTarget = diagnostic.objectiveKind === 'temperature'
-    ? diagnostic.targetTemperatureC ?? 65 : diagnostic.targetPercent ?? 80;
+  const requestedTarget = diagnostic.targetValue;
   return {
     ...diagnostic,
     completion: overrides.completion ?? { kind: 'unmet' },
@@ -181,8 +178,8 @@ describe('applyDeferredObjectiveAdmission', () => {
       deviceId: 'ev1',
       objectiveId: 'ev1:ev_soc',
       objectiveKind: 'ev_soc',
-      targetPercent: 80,
-      currentPercent: 40,
+      targetValue: 80,
+      currentValue: 40,
       kWhPerUnitBanded: 1,
       horizonPlan: buildHorizonPlan({ kind: 'ev_soc', objectiveId: 'ev1:ev_soc' }),
     });
@@ -214,8 +211,8 @@ describe('applyDeferredObjectiveAdmission', () => {
       deviceId: 'ev1',
       objectiveId: 'ev1:ev_soc',
       objectiveKind: 'ev_soc',
-      targetPercent: 80,
-      currentPercent: 40,
+      targetValue: 80,
+      currentValue: 40,
       kWhPerUnitBanded: 1,
       horizonPlan: buildHorizonPlan({
         kind: 'ev_soc',
@@ -688,7 +685,7 @@ describe('planned admission temperature floor', () => {
   it('includes the temperature target for a planned temperature diagnostic', () => {
     const diagnostic = buildDiagnostic({
       deviceId: 'heater1',
-      targetTemperatureC: 65,
+      targetValue: 65,
       horizonPlan: buildHorizonPlan(),
     });
     const device = buildEvDevice({ id: 'heater1', controllable: true });
@@ -702,8 +699,8 @@ describe('planned admission temperature floor', () => {
       deviceId: 'ev1',
       objectiveId: 'ev1:ev_soc',
       objectiveKind: 'ev_soc',
-      targetPercent: 80,
-      currentPercent: 40,
+      targetValue: 80,
+      currentValue: 40,
       kWhPerUnitBanded: 1,
       horizonPlan: buildHorizonPlan({ kind: 'ev_soc', objectiveId: 'ev1:ev_soc' }),
     });
@@ -728,7 +725,7 @@ describe('planned admission temperature floor', () => {
     // it only keeps the mode target from being written over the task's.
     const diagnostic = buildDiagnostic({
       deviceId: 'heater1',
-      targetTemperatureC: 65,
+      targetValue: 65,
       horizonPlan: buildHorizonPlan({ currentHourClaim: 'released' }),
     });
     expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation)).get(diagnostic.deviceId)).toHaveProperty('deadlineFloorTargetC', 65);

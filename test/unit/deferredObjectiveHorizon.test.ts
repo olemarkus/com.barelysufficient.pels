@@ -275,7 +275,7 @@ describe('planDeferredObjectiveHorizon', () => {
     // An UNCOMMITTED current bucket has no settled budget to protect, so
     // expansion fills it like any other hour rather than leaving the device off
     // while behind target (the production strand fix — see
-    // `bucketAllocation.expandCommittedAllocation`). The cheapest-first sort
+    // `bucketAllocation.allocateCommittedEnergyToBuckets`). The cheapest-first sort
     // still defers an expensive current hour behind cheaper future hours, so
     // "wait for a cheaper hour" is preserved; here all hours are equal price so
     // the current hour (h0) is filled first by the ascending-time tiebreak.

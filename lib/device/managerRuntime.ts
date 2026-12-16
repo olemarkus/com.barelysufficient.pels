@@ -37,8 +37,6 @@ import { diffTemperatureTarget } from './transport/temperatureObservation';
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
 
-type RealtimeControlCapabilityId = NonNullable<TransportDeviceSnapshot['binaryCapabilityId']>;
-
 type RealtimeReconcileResult = {
   observedControlStateChanged: boolean;
   changes: ObservedCapabilityChange[];
@@ -306,14 +304,11 @@ function resolveExplicitControlObservation(
 ): ExplicitControlObservation | null {
   const binaryCapabilityId = parsed.binaryCapabilityId;
   if (typeof binaryCapabilityId !== 'string') return null;
-  const observation = getExplicitObservedBinaryObservation(
-    device,
-    binaryCapabilityId,
-    parsed.binaryObservationCapabilityId ?? previous?.binaryObservationCapabilityId ?? binaryCapabilityId,
-    previous?.evCharging,
-  );
-  if (!observation) return null;
-  return { binaryCapabilityId, ...observation };
+  const observedCapabilityId = binaryCapabilityId === 'evcharger_charging'
+    ? binaryCapabilityId
+    : parsed.binaryObservationCapabilityId ?? previous?.binaryObservationCapabilityId ?? binaryCapabilityId;
+  const value = device.capabilitiesObj[observedCapabilityId]?.value;
+  return typeof value === 'boolean' ? { binaryCapabilityId, observedCapabilityId, value } : null;
 }
 
 function getPreservedBinaryControlObservation(
@@ -368,45 +363,6 @@ function applyBinaryControlObservation(
   };
 }
 /* eslint-enable functional/immutable-data, no-param-reassign */
-
-type ExplicitBinaryObservation = Pick<ExplicitControlObservation, 'value' | 'observedCapabilityId'>;
-
-function getChangedEvBinaryObservation(
-  device: HomeyDeviceLike,
-  binaryCapabilityId: RealtimeControlCapabilityId,
-  previousEvCharging: boolean | undefined,
-): ExplicitBinaryObservation | undefined {
-  if (binaryCapabilityId !== 'evcharger_charging') return undefined;
-  const rawControlValue = device.capabilitiesObj.evcharger_charging?.value;
-  if (typeof rawControlValue === 'boolean' && rawControlValue !== previousEvCharging) {
-    return { value: rawControlValue, observedCapabilityId: 'evcharger_charging' };
-  }
-  return undefined;
-}
-
-function getExplicitObservedBinaryObservation(
-  device: HomeyDeviceLike,
-  binaryCapabilityId: RealtimeControlCapabilityId,
-  binaryObservationCapabilityId: string,
-  previousEvCharging: boolean | undefined,
-): ExplicitBinaryObservation | undefined {
-  const changedEvObservation = getChangedEvBinaryObservation(device, binaryCapabilityId, previousEvCharging);
-  if (changedEvObservation) return changedEvObservation;
-  const value = device.capabilitiesObj[binaryObservationCapabilityId]?.value;
-  if (typeof value === 'boolean') {
-    return { value, observedCapabilityId: binaryObservationCapabilityId };
-  }
-  // An EV commonly observes effective session state through
-  // `evcharger_charging_state`, but its raw boolean control axis is still a
-  // distinct explicit user/Flow action. When state itself did not change, retain
-  // that raw observation so external-off provenance can see ON/OFF transitions.
-  const rawControlValue = binaryCapabilityId === 'evcharger_charging'
-    ? device.capabilitiesObj[binaryCapabilityId]?.value
-    : undefined;
-  return typeof rawControlValue === 'boolean'
-    ? { value: rawControlValue, observedCapabilityId: 'evcharger_charging' }
-    : undefined;
-}
 
 function resolveBinaryReconcileChange(
   previous: TransportDeviceSnapshot,

@@ -66,12 +66,12 @@ export const buildDeferredObjectiveDebugPayload = (
   // would have planned strictly more energy, INCLUDING the case the cause above
   // reports as `time_capacity` because uncapping helps without closing the gap.
   budgetContributedToShortfall: diagnostic.horizonPlan?.budgetContributedToShortfall === true,
-  targetPercent: diagnostic.targetPercent,
+  targetPercent: diagnostic.objectiveKind === 'ev_soc' ? diagnostic.targetValue : null,
   // Below `targetPercent` only while the car's own charge limit caps the task.
   reachableTargetPercent: diagnostic.objectiveKind === 'ev_soc' ? diagnostic.reachableTargetValue : null,
-  currentPercent: diagnostic.currentPercent,
-  targetTemperatureC: diagnostic.objectiveKind === 'temperature' ? diagnostic.targetTemperatureC : null,
-  currentTemperatureC: diagnostic.objectiveKind === 'temperature' ? diagnostic.currentTemperatureC : null,
+  currentPercent: diagnostic.objectiveKind === 'ev_soc' ? diagnostic.currentValue : null,
+  targetTemperatureC: diagnostic.objectiveKind === 'temperature' ? diagnostic.targetValue : null,
+  currentTemperatureC: diagnostic.objectiveKind === 'temperature' ? diagnostic.currentValue : null,
   // Target and reading in the task's own unit, for every kind (an energy
   // task's kWh, delivered so far, has no column of its own above).
   targetValue: diagnostic.targetValue,

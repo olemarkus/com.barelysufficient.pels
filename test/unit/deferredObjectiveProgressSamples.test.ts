@@ -20,13 +20,10 @@ const HOUR_MS = 60 * 60 * 1000;
 
 // Fully-typed temperature diagnostic so the spec needs no `as any`. Only the
 // fields the progress-sample helpers read (`objectiveKind`, `reasonCode`,
-// `currentTemperatureC`, `currentValue`) vary per test.
+// `currentValue`) vary per test.
 const makeDiag = (
   overrides: Partial<DeferredObjectiveDiagnostic> = {},
 ): DeferredObjectiveDiagnostic => {
-  // Spreading a `Partial<DeferredObjectiveDiagnostic>` (a kind-discriminated
-  // union) widens the literal back to the union; the temperature defaults above
-  // keep it a valid temperature diagnostic at runtime, so cast rather than annotate.
   const diag = {
     deviceId: 'dev',
     deviceName: 'Water Heater',
@@ -36,10 +33,6 @@ const makeDiag = (
     enforcement: 'soft',
     trajectory: { kind: 'resolved', status: 'on_track' },
     reasonCode: 'planned_with_margin',
-    targetPercent: null,
-    currentPercent: null,
-    targetTemperatureC: 65,
-    currentTemperatureC: 50,
     currentValue: 50,
     targetValue: 65,
     reachableTargetValue: 65,
@@ -58,15 +51,11 @@ const makeDiag = (
     expectedStepId: 'low',
     ...overrides,
   } as DeferredObjectiveDiagnostic;
-  return withTaskDiagnosticFixture({
-    ...diag,
-    currentValue: overrides.currentValue
-      ?? (diag.objectiveKind === 'temperature' ? diag.currentTemperatureC : diag.currentPercent),
-  });
+  return withTaskDiagnosticFixture(diag);
 };
 
 const tempDiag = (currentTemperatureC: number): DeferredObjectiveDiagnostic => (
-  makeDiag({ currentTemperatureC, currentValue: currentTemperatureC })
+  makeDiag({ currentValue: currentTemperatureC })
 );
 
 describe('progressSampleBucketMs', () => {
@@ -124,7 +113,6 @@ describe('recordProgressSample (15-minute grid)', () => {
     const next = recordProgressSample(
       ring,
       makeDiag({
-        currentTemperatureC: 99,
         currentValue: 99,
         reasonCode: 'objective_progress_stale',
       }).evaluation,

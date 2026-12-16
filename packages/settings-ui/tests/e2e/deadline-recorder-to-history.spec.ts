@@ -35,7 +35,7 @@ type DeferredObjectiveDiagnosticLike = {
   objectiveId: string;
   objectiveKind: DeferredObjectiveSettingsKind;
   enforcement: 'soft' | 'hard';
-  // Mirrors `BaseDeferredObjectiveDiagnostic.trajectory`. The recorder reads this
+  // Mirrors `DeferredObjectiveDiagnostic.trajectory`. The recorder reads this
   // through `resolvedTrajectoryStatus`, so a fixture carrying the retired flat
   // `status` dereferences `undefined` and the lane throws before any history is
   // produced. This shape is duplicated rather than imported (see above), so it
@@ -44,12 +44,7 @@ type DeferredObjectiveDiagnosticLike = {
     | { kind: 'resolved'; status: 'invalid' | 'at_risk' | 'cannot_meet' | 'on_track' | 'satisfied' }
     | { kind: 'unavailable'; reasonCode: string };
   reasonCode: string;
-  targetPercent: number | null;
-  currentPercent: number | null;
-  targetTemperatureC: number | null;
-  currentTemperatureC: number | null;
   // The reading and target in the task's own unit, which the recorder reads.
-  // The producer sets them for every diagnostic, equal to the kind's columns.
   currentValue: number | null;
   targetValue: number;
   progressDirection: 'increasing' | 'decreasing' | 'unknown';
@@ -161,10 +156,6 @@ const buildTemperatureDiag = (overrides: TemperatureDiagOverrides): DeferredObje
   enforcement: 'soft',
   trajectory: overrides.trajectory,
   reasonCode: 'planned_with_margin',
-  targetPercent: null,
-  currentPercent: null,
-  targetTemperatureC: overrides.targetTemperatureC,
-  currentTemperatureC: overrides.currentTemperatureC,
   currentValue: overrides.currentTemperatureC,
   targetValue: overrides.targetTemperatureC,
   progressDirection: 'increasing',

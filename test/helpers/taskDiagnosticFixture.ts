@@ -2,8 +2,7 @@ import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredO
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 
-type WithoutEvaluation<T> = T extends unknown ? Omit<T, 'evaluation' | 'completion'> : never;
-type Fixture = WithoutEvaluation<DeferredObjectiveDiagnostic>;
+type Fixture = Omit<DeferredObjectiveDiagnostic, 'evaluation' | 'completion'>;
 
 /** Resolve synthetic fixture inputs once; production decisions never read these reports. */
 export const withTaskDiagnosticFixture = <T extends Fixture>(diagnostic: T): T & {
@@ -24,6 +23,6 @@ export const withTaskDiagnosticFixture = <T extends Fixture>(diagnostic: T): T &
   evaluation.permissions = { budgetExempt: diagnostic.budgetExemptApplied === true,
     limitLowerPriority: diagnostic.limitLowerPriorityApplied === true, pauseLowerPriority: diagnostic.pauseLowerPriorityApplied === true };
   evaluation.targetControl = diagnostic.objectiveKind === 'temperature'
-    ? { kind: 'temperature', value: diagnostic.targetTemperatureC } : { kind: 'none' };
+    ? { kind: 'temperature', value: diagnostic.targetValue } : { kind: 'none' };
   return { ...diagnostic, evaluation, completion: evaluation.completion };
 };

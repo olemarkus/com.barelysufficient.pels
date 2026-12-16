@@ -1,3 +1,4 @@
+import { isEvTargetPowerPreset } from '../../../shared-domain/src/evTargetPowerConfig.ts';
 import {
   normalizeDeviceControlProfiles,
 } from '../../../shared-domain/src/deviceControlProfiles.ts';
@@ -97,10 +98,9 @@ export const appliesChargingCurrentLimits = (device: SettingsUiDeviceView): bool
   return chargingLadderCarriesCurrent(profile, getEffectiveTargetPowerConfig(device)?.preset);
 };
 
-const hasEnabledEvTargetPowerPreset = (device: SettingsUiDeviceView): boolean => {
-  const targetPowerConfig = getEffectiveTargetPowerConfig(device);
-  return targetPowerConfig?.enabled !== false
-    && (targetPowerConfig?.preset === 'ev_charger_1_phase' || targetPowerConfig?.preset === 'ev_charger_3_phase');
+export const hasEvTargetPowerPreset = (device: SettingsUiDeviceView | null | undefined): boolean => {
+  const config = device ? getEffectiveTargetPowerConfig(device) : undefined;
+  return config?.enabled !== false && isEvTargetPowerPreset(config?.preset);
 };
 
 /**
@@ -119,7 +119,7 @@ export const isSteppedLoadProfileActive = (device?: SettingsUiDeviceView | null)
   if (!device) return false;
   if (isNativeSteppedLoadProfileActive(device)) return true;
   if (device.steppedLoadProfile) return true;
-  return hasEnabledEvTargetPowerPreset(device);
+  return hasEvTargetPowerPreset(device);
 };
 
 /**
@@ -209,9 +209,7 @@ export const normalizeDeviceTargetPowerConfigs = (value: unknown): DeviceTargetP
 export const normalizeTargetPowerConfig = (value: unknown): TargetPowerSteppedLoadConfig | null => {
   if (!isUnknownRecord(value)) return null;
   const record = value;
-  const preset = record.preset === 'ev_charger_1_phase' || record.preset === 'ev_charger_3_phase'
-    ? record.preset
-    : undefined;
+  const preset = isEvTargetPowerPreset(record.preset) ? record.preset : undefined;
   const pickNumber = (key: string) => (
     typeof record[key] === 'number' && Number.isFinite(record[key])
       ? record[key]

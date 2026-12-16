@@ -15,20 +15,8 @@ const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
   progressDirection: 'increasing',
   enforcement: 'soft',
   reasonCode: overrides.reasonCode ?? 'objective_invalid_deadline',
-  targetPercent: null,
-  currentPercent: null,
-  targetTemperatureC: 55,
-  currentTemperatureC: 50,
-  // Mirror the production invariant: currentValue/targetValue track the kind's
-  // unit (°C for temperature, % for ev_soc), so the fixture stays consistent when
-  // a test overrides objectiveKind. An explicit currentValue/targetValue override
-  // still wins via the `...overrides` spread below.
-  currentValue: (overrides.objectiveKind ?? 'temperature') === 'temperature'
-    ? (overrides.currentTemperatureC ?? 50)
-    : (overrides.currentPercent ?? null),
-  targetValue: (overrides.objectiveKind ?? 'temperature') === 'temperature'
-    ? (overrides.targetTemperatureC ?? 55)
-    : (overrides.targetPercent ?? null),
+  currentValue: 50,
+  targetValue: 55,
   deadlineAtMs: overrides.deadlineAtMs ?? 1_700_000_000_000,
   deadlineLocalTime: '07:00',
   energyNeededKWh: 1.5,
@@ -37,9 +25,6 @@ const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
   horizonBucketCount: 1,
   expectedStepId: null,
   ...overrides,
-  // Spreading a `Partial<DeferredObjectiveDiagnostic>` (itself a union) widens
-  // the literal back to the union of both kind-discriminated members; the
-  // temperature defaults above keep it a valid temperature diagnostic at runtime.
 } as DeferredObjectiveDiagnostic);
 
 const emitLifecycle = (params: {
@@ -77,8 +62,8 @@ describe('emitDeferredObjectiveStatusTransitions', () => {
       deviceId: 'cooler-1',
       trajectory: { kind: 'resolved', status: 'on_track' },
       progressDirection: 'decreasing',
-      targetTemperatureC: 22,
-      currentTemperatureC: 26,
+      targetValue: 22,
+      currentValue: 26,
     });
 
     emitDeferredObjectiveStatusTransitions([diag], bus, 1);
@@ -92,8 +77,8 @@ describe('emitDeferredObjectiveStatusTransitions', () => {
       deviceId: 'cooler-1',
       trajectory: { kind: 'resolved', status: 'satisfied' },
       progressDirection: 'decreasing',
-      targetTemperatureC: 22,
-      currentTemperatureC: 20,
+      targetValue: 22,
+      currentValue: 20,
     });
 
     emitDeferredObjectiveStatusTransitions([diag], bus, 1);
