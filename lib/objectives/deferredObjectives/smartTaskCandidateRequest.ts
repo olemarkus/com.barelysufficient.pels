@@ -46,7 +46,9 @@ const isObjectiveKind = (value: unknown): value is DeferredObjectiveSettingsKind
 function validCandidateOptions(candidate: Partial<SmartTaskCandidateRequest>): boolean {
   const validDepartureMode = candidate.departureMode === undefined || (candidate.kind === 'ev_soc'
     && ['ordinary', 'latest', 'preheat'].includes(candidate.departureMode));
-  return validDepartureMode && permissionsAreWellFormed(candidate);
+  const revision = candidate.expectedGoalRevision;
+  const validRevision = revision === undefined || (typeof revision === 'string' && revision.length === 64);
+  return validDepartureMode && validRevision && permissionsAreWellFormed(candidate);
 }
 
 export const parseSmartTaskCandidateRequest = (body: unknown): SmartTaskCandidateRequest | null => {
@@ -76,13 +78,14 @@ export const parseSmartTaskCandidateRequest = (body: unknown): SmartTaskCandidat
   // for limit-lower-priority is re-gated server-side against the device, so a
   // tampered `true` here can never persist a permission the device can't honour.
   if (!validCandidateOptions(candidate)) return null;
-  const { departureMode } = candidate;
+  const { departureMode, expectedGoalRevision } = candidate;
   return {
     deviceId,
     kind: candidate.kind,
     target: candidate.target,
     readyByLocalTime,
     deadlineAtMs,
+    ...(expectedGoalRevision === undefined ? {} : { expectedGoalRevision }),
     ...(departureMode !== undefined ? { departureMode } : {}),
     exemptFromBudget: readPermission(candidate.exemptFromBudget),
     limitLowerPriorityDevices: readPermission(candidate.limitLowerPriorityDevices),

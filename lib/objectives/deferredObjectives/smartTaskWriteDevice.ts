@@ -23,7 +23,7 @@ const resolveWriteDevice = <Device extends SmartTaskWriteDevice>(
   reads: SmartTaskWriteReads<Device>,
   deviceId: string,
 ): { ok: true; device: Device & MeasuredPowerObservedFields }
-  | { ok: false; reason: 'device_not_planned' | 'device_not_found' } => {
+  | { ok: false; reason: 'device_unavailable' | 'device_not_found' } => {
   // Persist ONLY against the runtime-planned snapshot — see PLANNED-SET
   // HONESTY in the request service. A device that exists
   // in the picker but not here, OR that is in the runtime snapshot but
@@ -35,7 +35,7 @@ const resolveWriteDevice = <Device extends SmartTaskWriteDevice>(
   const meteredDevice = device && asMeteredSnapshot(device);
   if (!meteredDevice || !reads.isRuntimePlanned(meteredDevice)) {
     const inPickerOrSnapshot = device !== undefined || reads.isPickerDevice(deviceId);
-    return { ok: false, reason: inPickerOrSnapshot ? 'device_not_planned' : 'device_not_found' };
+    return { ok: false, reason: inPickerOrSnapshot ? 'device_unavailable' : 'device_not_found' };
   }
   return { ok: true, device: meteredDevice };
 };

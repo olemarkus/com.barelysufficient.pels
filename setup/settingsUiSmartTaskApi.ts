@@ -1,7 +1,7 @@
 import type {
   SettingsUiSmartTaskCancelResponse,
   SettingsUiSmartTaskDevicesResponse,
-  SettingsUiSmartTaskPreviewResponse,
+  SettingsUiExistingSmartTaskPreviewResponse, SettingsUiSmartTaskPreviewResponse,
   SettingsUiSmartTaskUpdateResponse,
 } from '../packages/contracts/src/smartTaskEdit';
 import type { HomeyRuntime } from '../lib/ports/homeyRuntime';
@@ -27,7 +27,7 @@ const requestPorts = (homey: ApiContext['homey']) => ({
 
 export const previewSettingsUiSmartTask = (
   { homey, body }: ApiContext & { body?: unknown },
-): SettingsUiSmartTaskPreviewResponse => previewSmartTaskEdit(requestPorts(homey), body);
+): SettingsUiExistingSmartTaskPreviewResponse => previewSmartTaskEdit(requestPorts(homey), body);
 
 export const updateSettingsUiSmartTask = (
   { homey, body }: ApiContext & { body?: unknown },

@@ -1,4 +1,4 @@
-import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerDeadlineObjectiveCards } from '../../flowCards/deadlineObjectiveCards';
 import { registerAllowSmartTaskRescueCard } from '../../flowCards/smartTaskRescueCard';
@@ -107,6 +107,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
     nowMs: OCCURRENCE_MS + 10_000,
     activePlanRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['activePlanRecorder']>({ markPending, clearForDevice: vi.fn(), flushIfDirty: vi.fn() }),
     planHistoryRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['planHistoryRecorder']>({ finalizeForUserChange, finalizeElapsedDeadline, flushIfDirty: vi.fn() }),
+    resolveDeviceHomeScope: () => 'main',
     validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
     readCurrentTaskEvaluation: (deviceId, objective) => inactiveTaskEvaluation(
       deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective),
@@ -117,9 +118,13 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
       upsertObjectiveForDevice(writeDeps, deviceId, deviceName, entry, rescue, departure)
     ),
   );
-  const host = {
+  const host: SmartTaskCommandPort & {
+    resolveSmartTaskHomeScope: () => SmartTaskHomeScope;
+    handleOperatingModeChange: () => Promise<void>;
+    listTaskDevices: () => ReturnType<typeof buildSmartTaskCandidateDevices>;
+  } = {
     getDeferredObjectiveSettings: () => readAllObjectives(settings),
-    readObjective: (deviceId) => readObjectiveForDeviceState(settings, deviceId),
+    updateUserObjectivePermission: (deviceId, key, mode) => updateUserObjectivePermission(writeDeps, deviceId, key, mode),
     upsertDeferredObjectiveForDevice: upsert,
     resolveSmartTaskHomeScope: vi.fn<() => SmartTaskHomeScope>(() => 'main'),
     handleOperatingModeChange: vi.fn(async () => {}),

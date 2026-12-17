@@ -1,6 +1,7 @@
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
-import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
+import type { DeferredObjectiveDeviceWriteDeps } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/deferredObjectiveValues';
@@ -280,7 +281,7 @@ const buildDeps = (overrides: {
   // Wire the device-scoped write ops over the mock homey settings + recorders,
   // exactly as appInit does in production — so the cards exercise the real
   // per-device-key write + notify/flush chokepoint.
-  const buildWriteDeps = () => ({
+  const buildWriteDeps = (): DeferredObjectiveDeviceWriteDeps => ({
     store: mock.homey.settings,
     activePlanRecorder: recorders.activePlanRecorder,
     planHistoryRecorder: recorders.planHistoryRecorder,
@@ -290,9 +291,7 @@ const buildDeps = (overrides: {
       inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective))
     ),
     clearPreparationDisplacedUser: overrides.clearPreparationDisplacedUser,
-    ...(overrides.resolveDeviceHomeScope
-      ? { resolveDeviceHomeScope: overrides.resolveDeviceHomeScope }
-      : {}),
+    resolveDeviceHomeScope: overrides.resolveDeviceHomeScope ?? (() => 'main'),
   });
   const deps = {
     homey: mock.homey,
@@ -334,7 +333,7 @@ const buildDeps = (overrides: {
       ?? overrides.isDeviceInMainHome
       ?? (() => true),
     getDeferredObjectiveSettings: () => readAllObjectives(mock.homey.settings),
-    readObjective: (deviceId) => readObjectiveForDeviceState(mock.homey.settings, deviceId),
+    updateUserObjectivePermission: (id, key, mode) => updateUserObjectivePermission(buildWriteDeps(), id, key, mode),
     getDeferredObjectiveActivePlans: () => (
       Object.prototype.hasOwnProperty.call(overrides, 'activePlans')
         ? overrides.activePlans

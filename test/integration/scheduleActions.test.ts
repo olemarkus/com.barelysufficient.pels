@@ -22,10 +22,6 @@ const host = () => {
     resolveSmartTaskHomeScope: vi.fn<ActionHost['resolveSmartTaskHomeScope']>(() => 'main'),
     listTaskDevices: () => [partialDouble<SmartTaskCandidateDevice>({ deviceId: 'charger', deviceName: 'Charger' })],
     getDeferredObjectiveSettings: () => ({ objectivesByDeviceId }),
-    readObjective: (deviceId: string) => {
-      const entry = objectivesByDeviceId[deviceId];
-      return entry ? { state: 'present' as const, entry } : { state: 'none' as const };
-    },
     upsertDeferredObjectiveForDevice: vi.fn<ActionHost['upsertDeferredObjectiveForDevice']>((deviceId, _name, entry) => {
       objectivesByDeviceId[deviceId] = entry;
       return { persisted: true };

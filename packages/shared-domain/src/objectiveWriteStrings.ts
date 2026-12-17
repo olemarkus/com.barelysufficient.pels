@@ -36,5 +36,6 @@ export const SMART_TASK_METER_DEVICE_UNAVAILABLE
 export const resolveObjectiveWriteRefusalMessage = (reason: string): string => {
   if (reason === 'device_in_sub_home') return SMART_TASK_SUB_HOME_UNAVAILABLE;
   if (reason === 'device_not_planned') return SMART_TASK_METER_DEVICE_UNAVAILABLE;
+  if (reason === 'device_unavailable') return 'This device is unavailable for Smart tasks.';
   return OBJECTIVE_WRITE_REFUSED_RETRY;
 };

@@ -87,12 +87,13 @@ export type SmartTaskCandidateRequest = {
   // rolled to the next day. The server never trusts it as the persisted value
   // without that validation.
   deadlineAtMs?: number;
+  expectedGoalRevision?: string;
   // The "Extra permissions" for this task. `exemptFromBudget` lets it exceed the
   // soft daily budget; `limitLowerPriorityDevices` lets it limit lower-priority
   // devices; `pauseLowerPriorityDevices` lets it reserve the power it needs to
   // start. All are re-gated SERVER-side (the client's visibility is not
   // trusted): a NEW `limitLowerPriorityDevices` grant is dropped unless the
-  // device is stepped-load eligible; a STANDING (or unreadable) limit grant
+  // device is stepped-load eligible; a confirmed standing limit grant
   // always survives, so a transient ineligible read during an edit cannot erase
   // it. The permissions are independent of each other. The server maps an
   // opted-in permission to the `'always'` mode.
@@ -154,6 +155,7 @@ export type SmartTaskWriteRejectReason =
 
 export type SettingsUiSmartTaskRejectReason =
   | SmartTaskWriteRejectReason
+  | 'goal_changed'
   // The device has no active smart task to edit/clear (it completed, expired,
   // or was cleared elsewhere while the editor was open). The editor closes and
   // the surface refreshes rather than offering a retry.
@@ -187,6 +189,10 @@ export type SettingsUiSmartTaskPreviewResponse = {
   ok: false;
   reason: SettingsUiSmartTaskRejectReason;
 };
+
+export type SettingsUiExistingSmartTaskPreviewResponse =
+  | (Extract<SettingsUiSmartTaskPreviewResponse, { ok: true }> & { goalRevision: string })
+  | Extract<SettingsUiSmartTaskPreviewResponse, { ok: false }>;
 
 export type SettingsUiSmartTaskUpdateResponse = {
   ok: true;

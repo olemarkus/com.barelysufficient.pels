@@ -74,9 +74,10 @@ type WriteMode = 'fresh' | 'rescue' | 'replace_existing';
 /** Durable scope failures remain specific; unreadable ownership or settings retry. */
 const mapWriteRefusal = (
   reason: Extract<ObjectiveWriteOutcome, { persisted: false }>['reason'],
-): Extract<WidgetObjectiveWriteResult, { ok: false }>['reason'] => (
-  reason === 'untrusted_absence' || reason === 'ownership_unavailable' ? 'write_refused' : reason
-);
+): Extract<WidgetObjectiveWriteResult, { ok: false }>['reason'] => {
+  if (reason === 'untrusted_absence' || reason === 'ownership_unavailable') return 'write_refused';
+  return reason === 'device_unavailable' ? 'device_not_planned' : reason;
+};
 
 function taskWriteResult(outcome: CreateObjectiveWriteOutcome, mode: WriteMode): NewSmartTaskWriteResult {
   if (outcome.persisted) return { ok: true };

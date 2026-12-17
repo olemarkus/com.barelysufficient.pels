@@ -77,6 +77,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
       activePlanRecorder,
       planHistoryRecorder,
       nowMs: NOW_MS,
+      resolveDeviceHomeScope: () => 'main',
       validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
       readCurrentTaskEvaluation: (deviceId, objective) => inactiveTaskEvaluation(
         deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective),

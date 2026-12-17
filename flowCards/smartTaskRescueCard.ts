@@ -2,7 +2,6 @@ import {
   type DeferredObjectiveRescueMode,
   type DeferredObjectiveRescuePermissions,
 } from '../lib/objectives/deferredObjectives';
-import { setSmartTaskRescuePermission } from '../lib/objectives/deferredObjectives/smartTaskCommands';
 import {
   getDropdownId,
   type DropdownArg,
@@ -50,7 +49,7 @@ export function registerAllowSmartTaskRescueCard(deps: FlowCardDeps): void {
     if (!deviceId) throw new Error(SMART_TASK_RESCUE_MISSING_DEVICE);
     const key = RESCUE_PROPERTY_KEYS[resolveRescuePropertyId(payload?.property)];
     const mode = resolveWhen(payload?.when);
-    const outcome = setSmartTaskRescuePermission(deps, deviceId, key, mode);
+    const outcome = deps.updateUserObjectivePermission(deviceId, key, mode);
     // A refused write must surface as a failure, not a silent success that
     // leaves the rescue permission unchanged. Transient refusals (an
     // untrustworthy settings read) get the retry framing; durable scope
@@ -58,6 +57,7 @@ export function registerAllowSmartTaskRescueCard(deps: FlowCardDeps): void {
     // lines (shared with the other smart-task surfaces).
     if (!outcome.persisted) {
       if (outcome.reason === 'no_task') throw new Error(SMART_TASK_RESCUE_NO_TASK);
+      if (outcome.reason === 'grant_unavailable') throw new Error('This permission is unavailable for the Smart task.');
       throw new Error(resolveObjectiveWriteRefusalMessage(outcome.reason));
     }
     return true;
