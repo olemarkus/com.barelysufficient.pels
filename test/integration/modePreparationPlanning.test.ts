@@ -194,6 +194,19 @@ describe('price-aware mode preparation', () => {
     expect(size(snapshot(), readers(100, 1))).toEqual({ kind: 'planned', targetTemperatureC: 21, atRisk: false });
   });
 
+  it('quotes the chain without also planning the candidate as a single task', () => {
+    const source = readers(1, 100);
+    const readPrices = vi.fn(source.buildPriceHorizon);
+    expect(size(snapshot(), { ...source, buildPriceHorizon: readPrices }))
+      .toEqual({ kind: 'planned', targetTemperatureC: 23, atRisk: false });
+    expect(readPrices).toHaveBeenCalledExactlyOnceWith(nowMs, atHour(7.5), 'planning');
+  });
+
+  it('returns unavailable when the preparation candidate is excluded from the walk', () => {
+    expect(size(snapshot(), { ...readers(1, 100), resolveDeviceExclusion: () => 'unmanaged' }))
+      .toEqual({ kind: 'unavailable' });
+  });
+
   it('quotes deadline risk for a chained preparation at the observed delivery rate', () => {
     const input = { ...snapshot(), devices: [{ ...heater('preparation'), expectedPowerKw: 1 }] };
     const firstLeg = { ...first, targetTemperatureC: 20, deadlineAtMs: atHour(5) };

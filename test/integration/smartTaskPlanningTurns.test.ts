@@ -861,6 +861,19 @@ describe('bounded smart-task planning turns', () => {
     expect(freshIds(home.tick(START_MS))).toEqual(['load-1']);
     expect(freshIds(home.tick(START_MS + 30_000))).toEqual(['load-2']);
   });
+
+  it('evaluates higher priorities and the candidate without planning lower tasks', () => {
+    const home = createHarness(3);
+    home.devices[2] = { ...home.devices[2]!, energyIdleCapable: true };
+    const readLowerIdleState = vi.fn(() => undefined);
+    home.setEnergyIdleRead(readLowerIdleState);
+
+    const preview = home.evaluate(START_MS, { kind: 'preview', candidateDeviceId: 'load-2' });
+
+    expect(preview.map(({ evaluation }) => evaluation.deviceId)).toEqual(['load-1', 'load-2']);
+    expect(freshIds(preview)).toContain('load-2');
+    expect(readLowerIdleState).not.toHaveBeenCalled();
+  });
 });
 
 describe('device control during a queued replan', () => {

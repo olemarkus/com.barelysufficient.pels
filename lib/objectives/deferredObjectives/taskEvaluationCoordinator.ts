@@ -37,7 +37,7 @@ import {
   buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
   buildTaskAllocationContextSignature,
   orderDeferredObjectives, withChargingContinuity,
-  type CoordinatedDeferredObjective,
+  type ContextualDeferredObjective, type CoordinatedDeferredObjective,
   type OrderedDeferredObjective, type ChargingContinuityPreference, type ChargingContinuityAllowance,
 } from './priorityAllocation';
 import {
@@ -171,28 +171,23 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
 
 export { buildTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 
-// Which lane evaluates. The live lanes (lifecycle emitter, decoration) serve
-// settled commitments between settles. A preview solves its candidate fresh while
-// the tasks ahead of it keep their settled commitments; the recorder never writes it.
+// A preview walks through its candidate in priority order. A mode preparation
+// quote only needs the reservations in front of the candidate.
 export type TaskEvaluationLane =
   | { kind: 'live' }
   | { kind: 'serving' }
   | { kind: 'scheduled'; turns: TaskPlanningTurns }
-  | { kind: 'preview'; candidateDeviceId: string; observeReservations?: (
-    task: CoordinatedDeferredObjective, reservations: readonly DeferredObjectivePriorityReservation[],
-  ) => void };
+  | {
+    kind: 'preview';
+    candidateDeviceId: string;
+    stopAfterReservations?: true;
+    observeReservations?: (
+      task: CoordinatedDeferredObjective, reservations: readonly DeferredObjectivePriorityReservation[],
+    ) => void;
+  };
 
 export const LIVE_LANE: TaskEvaluationLane = { kind: 'live' };
 export const SERVING_LANE: TaskEvaluationLane = { kind: 'serving' };
-
-const reportPreviewCandidate = (
-  lane: TaskEvaluationLane, task: CoordinatedDeferredObjective,
-  reservations: readonly DeferredObjectivePriorityReservation[],
-): boolean => {
-  if (lane.kind !== 'preview' || lane.candidateDeviceId !== task.deviceId) return false;
-  lane.observeReservations?.(task, reservations);
-  return true;
-};
 
 // A task holds its bookings against the tasks below while it may reserve, has not
 // been accepted as finished at its target, and its reservations are not
@@ -268,6 +263,22 @@ const accountHigherPriorityTask = (
   };
 };
 
+const orderTasksForEvaluation = (
+  snapshot: TaskEvaluationSnapshot,
+  readers: TaskEvaluationReaders,
+  deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
+): ContextualDeferredObjective[] => {
+  const isDeviceExcluded = buildObjectiveDeviceExclusionPredicate(readers.resolveDeviceExclusion);
+  return withTaskAllocationContexts(orderDeferredObjectives(
+    snapshot.settings,
+    deviceById,
+    isDeviceExcluded,
+    snapshot.allocationRoster,
+    snapshot.activePlans,
+    readers.getPrioritiesForDevices,
+  ), snapshot.activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision, snapshot.powerLimits);
+};
+
 export const buildDeferredObjectiveTaskResults = (
   snapshot: TaskEvaluationSnapshot,
   liveReaders: TaskEvaluationReaders,
@@ -278,15 +289,7 @@ export const buildDeferredObjectiveTaskResults = (
     ? { ...liveReaders, currentPeriodNeedChecks: new CurrentPeriodNeedChecks() } : liveReaders;
   const { nowMs, activePlans } = snapshot;
   const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
-  const isDeviceExcluded = buildObjectiveDeviceExclusionPredicate(readers.resolveDeviceExclusion);
-  const ordered = withTaskAllocationContexts(orderDeferredObjectives(
-    snapshot.settings,
-    deviceById,
-    isDeviceExcluded,
-    snapshot.allocationRoster,
-    activePlans,
-    readers.getPrioritiesForDevices,
-  ), activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision, snapshot.powerLimits);
+  const ordered = orderTasksForEvaluation(snapshot, readers, deviceById);
   const needsSignedContext = (snapshot.operatingGeneration ?? 0) > 0
     || snapshot.powerLimits.tariffSchedule !== undefined;
   const bounded = lane.kind === 'scheduled' || lane.kind === 'serving';
@@ -299,20 +302,15 @@ export const buildDeferredObjectiveTaskResults = (
   let higherTaskBootstrapped = false;
   const knownLoadHigherDeviceIds = new Set<string>();
   const higherLoad = new HigherRankedLoad(deviceById);
-  const results = ordered.map((orderedTask, taskIndex) => {
-    const task: CoordinatedDeferredObjective = {
-      ...orderedTask,
-      ...higherLoad.advance(orderedTask, knownLoadHigherDeviceIds),
-      lowerRankedPowerKw: resolveLowerRankedPowerKw(orderedTask, deviceById),
-      rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
-    };
-    const { deviceId, objective } = task;
+  const evaluate = (
+    task: CoordinatedDeferredObjective & ContextualDeferredObjective, taskIndex: number, isCandidate: boolean,
+  ): TaskEvaluationReport => {
+    const { deviceId, objective, rosterSignature } = task;
     const hasTurn = selected.has(deviceId);
     const energyIdle = resolveEnergyIdlePlanning(task, snapshot, readers.getEnergyIdleState, hasTurn);
     // Lower-priority edits cannot churn an already-committed higher task.
-    const { rosterSignature } = orderedTask;
     const allocationContextSignature = bounded
-      ? orderedTask.planningContextSignature
+      ? task.planningContextSignature
       : buildTaskAllocationContextSignature({ rosterSignature, higherPriorityReservations: reservations });
     const latestSignature = activePlans.plansByDeviceId[deviceId]?.latest?.allocationContextSignature;
     // Legacy single-task revisions have no coordination signature, but their
@@ -334,7 +332,7 @@ export const buildDeferredObjectiveTaskResults = (
     const forceFreshAllocation = shouldForceFreshAllocation(
       higherTaskBootstrapped,
       latestSignature === undefined && reservations.length > 0,
-      reportPreviewCandidate(lane, task, reservations),
+      isCandidate,
     );
     const allocation = resolveTaskAllocationMode(bounded, hasTurn, context.needsTurn, forceFreshAllocation);
     const planned = resolveTaskAllocationDiagnostic(
@@ -373,12 +371,14 @@ export const buildDeferredObjectiveTaskResults = (
       evaluation: withAcceptedCompletion(evaluation, acceptedCompletion),
     }, nowMs);
     const evaluationResult = recovered.evaluation;
-    const claims = accountHigherPriorityTask(
-      task, evaluationResult, diagnostic, snapshot, readers, reservationEndMs, serveLiveRelease,
-    );
-    reservations.push(...claims.reservations);
-    if (freshAllocation && claims.hasTimedBookings) higherTaskBootstrapped = true;
-    if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(deviceId);
+    if (!isCandidate) {
+      const claims = accountHigherPriorityTask(
+        task, evaluationResult, diagnostic, snapshot, readers, reservationEndMs, serveLiveRelease,
+      );
+      reservations.push(...claims.reservations);
+      if (freshAllocation && claims.hasTimedBookings) higherTaskBootstrapped = true;
+      if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(deviceId);
+    }
     return {
       evaluation: evaluationResult,
       diagnostic: {
@@ -386,7 +386,26 @@ export const buildDeferredObjectiveTaskResults = (
         ...reportAppliedPermissions(evaluationResult),
       },
     };
+  };
+
+  const coordinate = (orderedTask: ContextualDeferredObjective) => ({
+    ...orderedTask,
+    ...higherLoad.advance(orderedTask, knownLoadHigherDeviceIds),
+    lowerRankedPowerKw: resolveLowerRankedPowerKw(orderedTask, deviceById),
+    rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
   });
+  // Ranking and booking protection use the full roster even when a preview stops early.
+  const results: TaskEvaluationReport[] = [];
+  for (const [taskIndex, orderedTask] of ordered.entries()) {
+    const task = coordinate(orderedTask);
+    const isCandidate = lane.kind === 'preview' && lane.candidateDeviceId === task.deviceId;
+    if (isCandidate) {
+      lane.observeReservations?.(task, reservations);
+      if (lane.stopAfterReservations) return results;
+    }
+    results.push(evaluate(task, taskIndex, isCandidate));
+    if (isCandidate) return results;
+  }
   results.push(...buildExcludedObjectiveDiagnostics(
     snapshot, readers.resolveDeviceExclusion, deviceById,
   ).map((diagnostic) => ({ evaluation: diagnostic.evaluation, diagnostic })));

@@ -68,8 +68,8 @@ export const previewDeferredObjectivePlan = (
   priceRateLabel: string,
 ): DeferredObjectivePlanPreviewEstimate => {
   // The candidate joins the live roster, so the tasks ahead of it reserve first
-  // and it sees only their residual capacity. It is always in the result: the
-  // batch returns every enabled objective, excluded ones included.
+  // and it sees only their residual capacity. Even an excluded candidate gets
+  // a diagnostic explaining its exclusion.
   const diag = buildDeferredObjectiveDiagnostics({
     ...snapshot,
     settings: {
