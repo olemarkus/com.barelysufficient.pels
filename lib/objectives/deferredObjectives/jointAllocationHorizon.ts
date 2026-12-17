@@ -100,7 +100,9 @@ export function allocateGoalsOnDeviceHorizon(
   const steps = new Map(active.map((step) => [step.id, step]));
   const witnesses = collectWitnesses(standalones, steps);
   const held = commitment.kind === 'committed' ? commitment.hours : [];
-  const slices = normalizeHorizonBuckets(ordinary.nowMs, objective.deadlineAtMs, 0, ordinary.buckets)
+  const goalDeadlines = standalones.map(({ goal }) => goal.deadlineAtMs);
+  const horizonEndMs = Math.max(objective.deadlineAtMs, ...goalDeadlines);
+  const slices = normalizeHorizonBuckets(ordinary.nowMs, horizonEndMs, 0, ordinary.buckets)
     .flatMap((bucket) => divideBucket(bucket, resolveStepForBucket(
       bucket, active, objective.fullyReserved, objective.lowerRankedReserveKw, powerLimit,
     ), witnesses, held));
