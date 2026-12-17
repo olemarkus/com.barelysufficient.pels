@@ -1,3 +1,5 @@
+import { singletonAllocation, type RecordedDevicePlans } from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import { readDeviceAuthority } from '../../lib/objectives/deferredObjectives/activePlanAuthority';
 import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
@@ -25,6 +27,7 @@ import type {
 import {
   buildPriorityReservations,
   buildTaskAllocationContextSignature,
+  withTaskAllocationContexts,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { buildReservationSegmentsFromHorizonPlan } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
 import { buildFrozenHorizonPlan } from '../../lib/objectives/deferredObjectives/frozenHorizonPlan';
@@ -178,10 +181,10 @@ const buildSeed = (overrides: Partial<ActivePlanFlowCardSeed> = {}): ActivePlanF
 
 const buildPersistDeps = (initial?: DeferredObjectiveActivePlansV2): {
   deps: ActivePlanPersistDeps;
-  saved: () => DeferredObjectiveActivePlansV2 | null;
+  saved: () => RecordedDevicePlans | null;
   saveCount: () => number;
 } => {
-  let saved: DeferredObjectiveActivePlansV2 | null = null;
+  let saved: RecordedDevicePlans | null = null;
   let saveCount = 0;
   return {
     deps: {
@@ -191,6 +194,34 @@ const buildPersistDeps = (initial?: DeferredObjectiveActivePlansV2): {
     saved: () => saved,
     saveCount: () => saveCount,
   };
+};
+
+const heatingContext = (plans: RecordedDevicePlans, limits: PowerLimitSettings = capacityOnlyPowerLimits(10)) => (
+  withTaskAllocationContexts([{
+    deviceId: 'dev', priority: 1, reservationEligible: true,
+    higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
+    objective: { enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: 6 * HOUR_MS },
+  }], plans, 0, undefined, limits)[0]!
+);
+
+const heatingAllocation = (input: Parameters<typeof makeDiag>[0]) => {
+  const diagnostic = makeDiag(input);
+  const { objective, planningContextSignature } = heatingContext(createEmptyActivePlans());
+  const buckets = diagnostic.horizonPlan!.plannedBuckets.map((bucket) => ({
+    ...bucket, availableStepId: bucket.plannedAdmissionPowerKw === 2 ? 'high' : 'low',
+  }));
+  const allocation = singletonAllocation(objective, planningContextSignature, buckets);
+  if (!allocation) throw new Error('Expected a complete allocation');
+  return { ...diagnostic, allocation, allocationContextSignature: planningContextSignature, scheduledReplan: true as const };
+};
+
+const restoreHeatingAllocation = (saved: RecordedDevicePlans): RecordedDevicePlans => {
+  const normalized = normalizeDeferredObjectiveActivePlans(saved);
+  const plan = normalized.plansByDeviceId.dev!;
+  const authority = readDeviceAuthority(saved.plansByDeviceId.dev?.authority, plan);
+  const restored = { version: 2 as const, plansByDeviceId: { dev: { ...plan, authority } } };
+  expect(heatingContext(restored).commitment.kind).toBe('accepted');
+  return restored;
 };
 
 describe('DeferredObjectiveActivePlanRecorder', () => {
@@ -687,7 +718,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const bookedKWh = 1.25 / 3600;
     const persist = buildPersistDeps();
     const recorder = new DeferredObjectiveActivePlanRecorder(persist.deps);
-    const diagnostic = makeDiag({
+    const diagnostic = heatingAllocation({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
       displayConfidence: 'high',
@@ -705,7 +736,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     });
     recorder.observe([diagnostic], nowMs);
     recorder.flushIfDirty();
-    const restored = normalizeDeferredObjectiveActivePlans(persist.saved());
+    const restored = restoreHeatingAllocation(persist.saved()!);
     const latest = restored.plansByDeviceId.dev!.latest!;
     expect(latest.hours[0]?.plannedKWh).toBe(bookedKWh);
     expect(latest.reservationSegments?.[0]).toMatchObject({
@@ -729,13 +760,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(frozen.currentBucket?.expectedStepId).toBe('low');
 
     const noPlans = createEmptyActivePlans();
-    for (const activePlans of [noPlans, restored, {
-      ...restored,
-      plansByDeviceId: { dev: {
-        ...restored.plansByDeviceId.dev!,
-        latest: { ...latest, reservationSegments: undefined },
-      } },
-    }]) {
+    for (const activePlans of [noPlans, restored]) {
       const reservations = buildPriorityReservations(
         {
           ...diagnostic.evaluation,
@@ -787,7 +812,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const firstStartMs = 2 * HOUR_MS + 5 * 60 * 1000;
     const splitMs = 2 * HOUR_MS + 30 * 60 * 1000;
     const secondEndMs = 3 * HOUR_MS + 30 * 60 * 1000;
-    const diagnostic = makeDiag({
+    const diagnostic = heatingAllocation({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
       displayConfidence: 'high',
@@ -810,7 +835,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([diagnostic], 0);
     recorder.flushIfDirty();
 
-    const normalized = normalizeDeferredObjectiveActivePlans(persist.saved());
+    const normalized = restoreHeatingAllocation(persist.saved()!);
     const latest = normalized.plansByDeviceId.dev?.latest;
     expect(latest?.hours).toHaveLength(2);
     expect(latest?.reservationSegments).toEqual([
@@ -885,11 +910,11 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(reserveFor({ ...evaluation, planning: { kind: 'inactive' } })).toEqual([]);
   });
 
-  it('persists a higher live admission step within the same committed hour', () => {
+  it('persists only the new higher-rung span when a late replan shrinks the remaining work', () => {
     const persist = buildPersistDeps();
     const recorder = new DeferredObjectiveActivePlanRecorder(persist.deps);
     const hourStartMs = 2 * HOUR_MS;
-    recorder.observe([makeDiag({
+    recorder.observe([heatingAllocation({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
       displayConfidence: 'high',
@@ -901,7 +926,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     })], 0);
 
     const lateStartMs = hourStartMs + SETTLE_OFFSET_MS;
-    recorder.observe([makeDiag({
+    recorder.observe([heatingAllocation({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
       displayConfidence: 'high',
@@ -921,11 +946,13 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const saved = persist.saved();
     expect(saved?.plansByDeviceId.dev?.latest).toMatchObject({
       revision: 2,
-      hours: [{ startsAtMs: hourStartMs, endsAtMs: (hourStartMs) + 3_600_000, plannedKWh: 1, plannedAdmissionPowerKw: 2 }],
+      hours: [{
+        startsAtMs: lateStartMs, endsAtMs: hourStartMs + HOUR_MS, plannedKWh: 2 / 60, plannedAdmissionPowerKw: 2,
+      }],
       reservationSegments: [{
-        startMs: hourStartMs,
+        startMs: lateStartMs,
         endMs: hourStartMs + HOUR_MS,
-        plannedKWh: 1,
+        plannedKWh: 2 / 60,
         plannedAdmissionPowerKw: 2,
         sourceBucketId: `s-${hourStartMs}`,
       }],
@@ -938,7 +965,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       targetTemperatureC: 65,
       deadlineAtMs: 6 * HOUR_MS,
     };
-    const normalized = normalizeDeferredObjectiveActivePlans(saved);
+    const normalized = restoreHeatingAllocation(saved!);
     expect(normalized.plansByDeviceId.dev).toBeDefined();
     const restartReservations = buildPriorityReservations(
       inactiveTaskEvaluation('dev', 6 * HOUR_MS, 65),
@@ -951,7 +978,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(restartReservations).toMatchObject([{ admissionPowerKw: 2 }]);
   });
 
-  it('reserves a legacy hour with no rung at the planning ceiling, or at its own rate with no ceiling', () => {
+  it('requires a new turn for an unproved legacy hour with or without a power limit', () => {
     const persist = buildPersistDeps();
     const recorder = new DeferredObjectiveActivePlanRecorder(persist.deps);
     recorder.observe([makeDiag({
@@ -975,22 +1002,9 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         hours: plan.latest!.hours.map(({ plannedAdmissionPowerKw: _power, ...hour }) => hour),
       } } },
     };
-    const reserve = (limits: PowerLimitSettings) => buildPriorityReservations(
-      inactiveTaskEvaluation('dev', 6 * HOUR_MS, 65),
-      {
-        enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: 6 * HOUR_MS,
-      },
-      undefined,
-      legacy,
-      limits,
-      0,
-    );
-
-    // Any enabled limit (capacity-only included): the whole planning ceiling, as before.
-    expect(reserve(capacityOnlyPowerLimits(10, 0.2))).toMatchObject([{ plannedKWh: 1.5, admissionPowerKw: 9.8 }]);
-    // No power limit: no ceiling to take, so the booking's own rate, 1.5 kWh over its hour.
-    expect(reserve(powerLimits({ enabled: false, limitKw: 10, marginKw: 0.2 }, null)))
-      .toMatchObject([{ plannedKWh: 1.5, admissionPowerKw: 1.5 }]);
+    for (const limits of [capacityOnlyPowerLimits(10, 0.2), powerLimits({ enabled: false, limitKw: 10, marginKw: 0.2 }, null)]) {
+      expect(heatingContext(legacy, limits).commitment.kind).toBe('waiting');
+    }
   });
 
   it('gives a legacy full-hour floor a full-hour reservation shape on a late settle', () => {

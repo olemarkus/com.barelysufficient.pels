@@ -5,8 +5,7 @@ import {
   withTaskAllocationContexts, type OrderedDeferredObjective,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { resolveObjectiveProgressDirectionRead, type ObjectiveDeviceInput } from '../../lib/objectives/types';
-import { matchesTaskCapacityContext } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
-import { reviewedContextSignature } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
+import { matchesTaskCapacityContext, taskCapacityFingerprint } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';
 
@@ -98,8 +97,16 @@ it('serializes tariff and operating mode context together without losing escapin
   if (!contextual) throw new Error('Expected task context');
   expect(JSON.parse(contextual.planningContextSignature)[0]).toBe(contextual.rosterSignature);
   expect(matchesTaskCapacityContext(contextual.planningContextSignature, tariff)).toBe(true);
-  expect(matchesTaskCapacityContext(reviewedContextSignature(contextual.planningContextSignature), tariff)).toBe(true);
+  expect(matchesTaskCapacityContext(JSON.stringify(['reviewed', contextual.planningContextSignature]), tariff)).toBe(true);
   expect(matchesTaskCapacityContext(contextual.planningContextSignature, ordinary)).toBe(false);
-  expect(matchesTaskCapacityContext(oldPlanningContext(ordered, plans), ordinary)).toBe(true);
+  expect(matchesTaskCapacityContext(oldPlanningContext(ordered, plans), ordinary)).toBe(false);
   expect(matchesTaskCapacityContext(oldPlanningContext(ordered, plans), tariff)).toBe(false);
+});
+
+it('tracks configured static power limits independently of measured monthly peaks', () => {
+  const limits = capacityOnlyPowerLimits(9);
+  const base = taskCapacityFingerprint(limits);
+  expect(taskCapacityFingerprint({ ...limits, limitKw: 8 })).not.toBe(base);
+  expect(taskCapacityFingerprint({ ...limits, marginKw: 0.75 })).not.toBe(base);
+  expect(taskCapacityFingerprint({ ...limits, monthPeak: { limitKw: 11, endsAtMs: 2000 } })).toBe(base);
 });

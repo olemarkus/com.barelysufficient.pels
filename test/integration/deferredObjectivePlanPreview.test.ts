@@ -761,7 +761,7 @@ describe('previewDeferredObjectivePlan', () => {
     });
     const { recorder } = buildRecorder();
     recorder.observe([highDiagnostic!], NOW_MS);
-    const activePlans = recorder.getActivePlansSnapshot();
+    const activePlans = recorder.getPlanningSnapshot();
     const highHours = new Set(
       hoursWithPlannedEnergy(activePlans.plansByDeviceId['z-high']?.latest?.hours ?? []).map((hour) => hour.startsAtMs),
     );

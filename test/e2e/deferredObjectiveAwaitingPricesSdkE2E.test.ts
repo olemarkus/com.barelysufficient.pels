@@ -178,7 +178,7 @@ const runScenario = (
   let tempC = START_C;
   for (let nowMs = START_MS; nowMs < DEADLINE_MS; nowMs += STEP_MS) {
     if (publishAtMs === null && nowMs === DAY + 25 * HOUR_MS) {
-      const saved = recorder.getActivePlansSnapshot();
+      const saved = recorder.getPlanningSnapshot();
       recorder = new DeferredObjectiveActivePlanRecorder({ load: () => saved, save: () => true });
       turns = new TaskPlanningTurns();
     }
@@ -202,7 +202,7 @@ const runScenario = (
         priceHorizonFromStore(buildCombinedPrices(nowMs, publishAtMs, todayPublished), n, deadlineAtMs)
       ),
       priceOptimizationEnabled: true,
-      activePlans: recorder.getActivePlansSnapshot(),
+      activePlans: recorder.getPlanningSnapshot(),
     }, { kind: 'scheduled', turns });
     recorder.observe(diag ? [diag] : [], nowMs);
     const decision = diag ? applyDeferredObjectiveAdmission([diag.evaluation], [device]).get(DEVICE_ID) : undefined;

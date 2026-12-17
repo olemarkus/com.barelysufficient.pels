@@ -265,7 +265,7 @@ const commitPlanAndPersist = (): DeferredObjectiveActivePlansV2 => {
   // Negative control on the join: with the ladder present the producer derives NO
   // gap, so the commitment below is built from real steps.
   expect(device.steppedLadderMissing).toBeUndefined();
-  const diag = buildDiagnostic(START_MS, device, recorder.getActivePlansSnapshot());
+  const diag = buildDiagnostic(START_MS, device, recorder.getPlanningSnapshot());
   expect(diag && resolvedTrajectoryStatus(diag)).toBe('on_track');
   recorder.observe(diag ? [diag] : [], START_MS);
   recorder.flushIfDirty();
@@ -290,7 +290,7 @@ describe('committed smart task through a planner-input projection gap', () => {
     // incomplete projection (chosen ladder, selected step omitted). Everything below
     // rides on this bit reaching the smart-task stack.
     expect(device.steppedLadderMissing).toBe(true);
-    const diag = buildDiagnostic(RESTART_MS, device, restartedRecorder().getActivePlansSnapshot());
+    const diag = buildDiagnostic(RESTART_MS, device, restartedRecorder().getPlanningSnapshot());
 
     expect(diag).toBeDefined();
     // The 2026-08-01 failure mode: status collapsed to `unknown`
@@ -311,7 +311,7 @@ describe('committed smart task through a planner-input projection gap', () => {
 
   it('keeps serving frozen on a replan-due settle cycle (replan deferred, not the commitment dropped)', () => {
     const device = buildDevice(START_C, SETTLE_MS, 'missing_step');
-    const diag = buildDiagnostic(SETTLE_MS, device, restartedRecorder().getActivePlansSnapshot());
+    const diag = buildDiagnostic(SETTLE_MS, device, restartedRecorder().getPlanningSnapshot());
 
     // Past the `:58` settle mark the fresh allocator would normally run; without
     // a complete projected cluster it cannot, and the commitment stays served rather than
@@ -323,7 +323,7 @@ describe('committed smart task through a planner-input projection gap', () => {
   it('still resolves unknown when there is no commitment to serve', () => {
     const device = buildDevice(START_C, RESTART_MS, 'missing_step');
     const freshRecorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
-    const diag = buildDiagnostic(RESTART_MS, device, freshRecorder.getActivePlansSnapshot());
+    const diag = buildDiagnostic(RESTART_MS, device, freshRecorder.getPlanningSnapshot());
 
     expect(diag && resolvedTrajectoryStatus(diag)).toBeUndefined();
     expect(diag?.reasonCode).toBe('objective_missing_charge_rate');
@@ -381,7 +381,7 @@ describe('committed smart task through a planner-input projection gap', () => {
 
     for (const nowMs of cycleTimes) {
       const device = buildDevice(START_C, nowMs, 'missing_step');
-      const diag = buildDiagnostic(nowMs, device, recorder.getActivePlansSnapshot());
+      const diag = buildDiagnostic(nowMs, device, recorder.getPlanningSnapshot());
       // Never `unknown` while the commitment covers the hour — including the
       // settle cycles, where the replan is deferred.
       expect(diag && resolvedTrajectoryStatus(diag)).toBe('on_track');

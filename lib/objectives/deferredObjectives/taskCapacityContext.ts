@@ -1,9 +1,16 @@
-import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
+import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 
 /** A tariff policy is part of the commitment's allocation context, not a live
  * reading of the target. Its stable identity includes all dated transitions. */
-export const taskCapacityFingerprint = (limits: ScheduledPowerLimits): string | undefined =>
-  planningCeilingSchedule(limits).fingerprint;
+export function taskCapacityFingerprint(limits: ScheduledPowerLimits): string | undefined {
+  if (!limits.capacityEnabled && limits.gridImportLimitKw === null) return undefined;
+  const choice = limits.monthlyCapacityChoice;
+  // The measured month peak is a changing observation, never a policy change.
+  return JSON.stringify([
+    limits.capacityEnabled, limits.limitKw, limits.marginKw, limits.periodMinutes, limits.gridImportLimitKw,
+    choice?.startsAtMs, choice?.endsAtMs, choice?.limitKw, limits.tariffSchedule?.fingerprint,
+  ]);
+}
 
 export const TARIFF_CAPACITY_CONTEXT = 'tariff_capacity';
 

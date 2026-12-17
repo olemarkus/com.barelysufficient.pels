@@ -84,7 +84,7 @@ export const buildDiagnosticWithPolicyHorizon = (
     const unknown = unknownWithProgress(profileEnergy.reasonCode);
     // A committed task whose rate samples aged out keeps its settled bookings'
     // authority: a learning run would heat through an interval the task released.
-    if (frozenFallback) return unknown;
+    if (frozenFallback || task.commitment.kind === 'waiting') return unknown;
     // Nothing to allocate yet, but a temperature task still heats toward its
     // target so its device produces the readings its rate is learned from.
     const evaluation = buildLearningTaskEvaluation(deviceId, objective, progress);
@@ -110,9 +110,7 @@ export const buildDiagnosticWithPolicyHorizon = (
     return unknownWithProgress('objective_missing_charge_rate', buildKnownEnergyFields({ objective, profileEnergy }));
   }
 
-  const activeCommittedPlan = resolveActiveCommittedPlan(
-    deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
-  );
+  const activeCommittedPlan = resolveAllocationPreference(task, progress.progressDirection, snapshot);
   // Between settles the saved commitment is served without running the allocator.
   if (effectiveFrozenRead) {
     const frozenPlan = buildFrozenHorizonPlan(
@@ -142,3 +140,21 @@ export const buildDiagnosticWithPolicyHorizon = (
   );
   return withHeatingDeliveryRevision(diagnostic, activeCommittedPlan, task, heatingPowerKw);
 };
+
+/** Legacy positive floors may guide a fresh solve. They cannot confer authority or fallback policy. */
+function resolveAllocationPreference(
+  task: ScheduledDeferredObjective,
+  direction: DeferredObjectiveDiagnostic['progressDirection'],
+  snapshot: TaskEvaluationSnapshot,
+): ResolvedActiveCommittedPlan | undefined {
+  const { deviceId, objective, commitment } = task;
+  if (commitment.kind === 'accepted') return { latest: commitment.latest, commitmentHours: commitment.latest.hours };
+  const saved = snapshot.activePlans.plansByDeviceId[deviceId];
+  if (!saved || 'authority' in saved && saved.authority) return undefined;
+  const legacy = resolveActiveCommittedPlan(deviceId, objective, direction, snapshot.activePlans);
+  if (!legacy) return undefined;
+  return {
+    commitmentHours: legacy.commitmentHours.filter((hour) => hour.plannedKWh > 0),
+    latest: { ...legacy.latest, partialPriceSchedule: undefined },
+  };
+}

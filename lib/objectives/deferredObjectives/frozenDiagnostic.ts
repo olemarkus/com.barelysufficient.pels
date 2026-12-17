@@ -1,27 +1,22 @@
-import type { AssessedTaskProgress } from './taskCompletion';
-import { bookingStartMs } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { isInDeadlineReserve } from './deadline';
+import type { AssessedTaskProgress } from './taskCompletion';
 import { buildAllocatedTaskEvaluation } from './taskEvaluationProducer';
 import type {
   DeferredObjectiveActivePlanFloorShortfallCause,
-  DeferredObjectiveActivePlanRevisionV1,
-  DeferredObjectiveActivePlansV2,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
 import { isObjectiveProgressSatisfied, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
-import { resolveActiveCommittedPlan } from './resolveCommittedHours';
-import type { FrozenDrawWindow, FrozenReadInputs } from './frozenHorizonPlan';
+import type { FrozenReadInputs } from './frozenHorizonPlan';
 import {
   buildDeferredObjectivePolicyHorizon,
   type DeferredObjectivePolicyHorizonInputs,
   type DeferredObjectivePolicyHorizonResult,
 } from './policyHorizon';
-import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeferredObjectiveHorizonPlan, DeferredObjectiveStep } from './types';
 import { shouldPreserveFrozenDeparture } from './departureTail';
-import type { OrderedDeferredObjective } from './priorityAllocation';
+import type { ContextualDeferredObjective, OrderedDeferredObjective } from './priorityAllocation';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
-import type { ObjectiveDeviceInput, ObjectiveProgressDirectionRead } from '../../objectives/types';
+import type { ObjectiveDeviceInput } from '../../objectives/types';
 import {
   buildKnownEnergyFields,
 } from './diagnosticFields';
@@ -51,82 +46,26 @@ const toKnownFloorShortfallCause = (
   typeof value === 'string' && KNOWN_FLOOR_SHORTFALL_CAUSES.has(value) ? value : 'none'
 );
 
-// Resolve the frozen-read inputs for the per-cycle (mid-hour) path, or null when
-// the allocator must run instead. A frozen read requires a coherent active plan
-// (`commitment` + `latest`) whose commitment still covers the active hour; legacy
-// or corrupt shapes without `latest` are left to the fresh path. See
-// execution-adaptation.md ("Interaction with the per-cycle frozen read"). The
-// caller decides whether to use this vs re-plan — re-planning runs the allocator only at
-// the `:58` settle AND when the price horizon is available, so a committed device
-// is never dropped to inactive on a transient horizon gap.
-const resolveFrozenReadInputs = (
-  deviceId: string,
-  objective: DeferredObjectiveSettingsEntry,
-  progressDirection: ObjectiveProgressDirectionRead,
-  nowMs: number,
-  activePlans: DeferredObjectiveActivePlansV2,
-  keepElapsedSchedule: boolean,
-): FrozenReadInputs | null => {
-  const activePlan = resolveActiveCommittedPlan(
-    deviceId,
-    objective,
-    progressDirection,
-    activePlans,
-  );
-  if (activePlan === undefined) return null;
-  const { latest } = activePlan;
-  // Keep the existing all-elapsed recovery on the hourly clock. Ending the last
-  // quarter is a control transition, not permission for an extra allocation.
+export function resolveDeadlineBoundFrozenReadInputs(
+  task: ContextualDeferredObjective, nowMs: number, keepElapsedSchedule = false,
+): FrozenReadInputs | null {
+  const { objective, commitment } = task;
+  if (objective.deadlineAtMs <= nowMs || commitment.kind !== 'accepted') return null;
+  const { latest, authority } = commitment;
   const currentHourStartMs = Math.floor(nowMs / 3_600_000) * 3_600_000;
-  // An idle task still governs the intervals it intentionally did not book.
-  if (!keepElapsedSchedule && latest.partialPriceSchedule?.fallbackStartsAtMs === undefined
-    && !activePlan.commitmentHours.some((hour) => hour.endsAtMs > currentHourStartMs)) {
-    return null;
-  }
+  if (!keepElapsedSchedule && !isInDeadlineReserve(nowMs, objective.deadlineAtMs)
+    && latest.partialPriceSchedule?.fallbackStartsAtMs === undefined
+    && !latest.hours.some((hour) => hour.endsAtMs > currentHourStartMs)) return null;
   return {
     planStatus: latest.planStatus,
     floorShortfallCause: toKnownFloorShortfallCause(latest.floorShortfallCause),
     budgetContributedToShortfall: latest.budgetContributedToShortfall === true,
-    // Settled revision's hours (freshest floored plan). The active-plan accessor
-    // already rejected legacy/corrupt shapes without a latest revision, so the
-    // frozen path never falls back to the commitment floor for control data.
     hours: latest.hours,
-    ...(activePlan.departureTail ? { departureTail: activePlan.departureTail } : {}),
-    drawWindows: resolveDrawWindows(latest, objective.deadlineAtMs),
-    ...(latest.partialPriceSchedule === undefined ? {} : { partialPriceSchedule: latest.partialPriceSchedule }),
+    drawWindows: authority.actions,
+    departureTail: commitment.departureTail,
+    partialPriceSchedule: latest.partialPriceSchedule,
   };
-};
-
-// The settled revision's exact segments, or, for a revision saved before they
-// were recorded, one window per booked hour from its covered start to the hour's
-// end, clipped to the deadline (the same shape the recorder synthesizes for such
-// an hour, `buildReservationSegmentsFromHorizonPlan`).
-const resolveDrawWindows = (
-  latest: DeferredObjectiveActivePlanRevisionV1,
-  deadlineAtMs: number,
-): FrozenDrawWindow[] => latest.reservationSegments?.map(({ startMs, endMs, plannedKWh }) => ({
-  startMs, endMs, plannedKWh,
-})) ?? latest.hours.flatMap((hour) => {
-  const startMs = bookingStartMs(hour);
-  const endMs = Math.min(hour.endsAtMs, deadlineAtMs);
-  return hour.plannedKWh > 0 && endMs > startMs ? [{ startMs, endMs, plannedKWh: hour.plannedKWh }] : [];
-});
-
-export const resolveDeadlineBoundFrozenReadInputs = (
-  deviceId: string,
-  objective: DeferredObjectiveSettingsEntry,
-  progressDirection: ObjectiveProgressDirectionRead,
-  nowMs: number,
-  activePlans: DeferredObjectiveActivePlansV2,
-  keepElapsedSchedule = false,
-): FrozenReadInputs | null => (
-  objective.deadlineAtMs > nowMs
-    ? resolveFrozenReadInputs(
-      deviceId, objective, progressDirection, nowMs, activePlans,
-      keepElapsedSchedule || isInDeadlineReserve(nowMs, objective.deadlineAtMs),
-    )
-    : null
-);
+}
 
 // Stand-in for the frozen mid-hour path, where the allocator is skipped so the
 // policy horizon is unused. (Also reused when the price horizon is temporarily

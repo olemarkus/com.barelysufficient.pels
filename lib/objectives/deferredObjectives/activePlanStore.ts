@@ -14,8 +14,7 @@
  * own damage and is deleted as read (`lib/store/jsonRowTable.ts`).
  */
 import type {
-  DeferredObjectiveActivePlanV1,
-  DeferredObjectiveActivePlansV2,
+  DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlansV2,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../../logging/logger';
@@ -30,6 +29,9 @@ import { createJsonRowTable } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
 import { normalizeError } from '../../utils/errorUtils';
 import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING } from '../../utils/settingsKeys';
+import { readDeviceAuthority } from './activePlanAuthority';
+import { publicActivePlans, publicDevicePlan, type DevicePlanAuthority, type RecordedDevicePlans,
+  type RecordedDevicePlan } from './deviceCommitment';
 import type { ActivePlanPersistDeps } from './activePlanRevisionBuild';
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
@@ -40,22 +42,23 @@ const storeLogger = getLogger('deferred-objectives/active-plan-store');
 
 export type ActivePlanStore = {
   /** The stored plans, or `null` when the store holds none. Throws only on I/O. */
-  read(): DeferredObjectiveActivePlansV2 | null;
+  read(): RecordedDevicePlans | null;
   /** Make the store hold exactly `plans`, touching only the devices whose plan differs. */
-  write(plans: DeferredObjectiveActivePlansV2): void;
+  write(plans: RecordedDevicePlans): void;
 };
 
 /** The store as this module builds it: the recorder's port, and the legacy import's. */
-export type ActivePlanRepository = ActivePlanStore & MarkedLegacyImport<DeferredObjectiveActivePlansV2>;
+export type ActivePlanRepository = ActivePlanStore & MarkedLegacyImport<RecordedDevicePlans>;
 
 type StoredActivePlan = {
   version: typeof DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION;
   plan: DeferredObjectiveActivePlanV1;
+  authority?: DevicePlanAuthority;
 };
 
 const envelopeOf = (
-  plansByDeviceId: Record<string, DeferredObjectiveActivePlanV1>,
-): DeferredObjectiveActivePlansV2 => ({
+  plansByDeviceId: Record<string, RecordedDevicePlan>,
+): RecordedDevicePlans => ({
   version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
   plansByDeviceId,
 });
@@ -71,23 +74,26 @@ const acceptRow = (value: unknown, deviceId: string): StoredActivePlan | undefin
     version,
     plansByDeviceId: { [deviceId]: 'version' in value ? value.plan : value },
   }).plansByDeviceId[deviceId];
-  return plan !== undefined && plan.deviceId === deviceId
-    ? { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plan }
-    : undefined;
+  if (!plan || plan.deviceId !== deviceId) return undefined;
+  const authority = version === 2 ? readDeviceAuthority(value.authority, plan) : undefined;
+  return { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plan, ...(authority ? { authority } : {}) };
 };
 
 export const createActivePlanStore = (db: UserdataDatabase): ActivePlanRepository => {
   const table = createJsonRowTable(db, 'deferred_objective_active_plans', ['device_id', 'plan_json'], acceptRow);
-  const write = (plans: DeferredObjectiveActivePlansV2): void => {
+  const write = (plans: RecordedDevicePlans): void => {
     table.write(new Map(Object.entries(plans.plansByDeviceId).map(([deviceId, plan]): [string, StoredActivePlan] => (
-      [deviceId, { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plan }]
+      [deviceId, { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plan: publicDevicePlan(plan),
+        ...(plan.authority ? { authority: plan.authority } : {}) }]
     ))));
   };
   return {
     read: () => db.transaction(() => {
       const rows = table.read();
       return rows.size === 0 ? null : envelopeOf(Object.fromEntries(
-        [...rows].map(([deviceId, row]) => [deviceId, row.plan]),
+        [...rows].map(([deviceId, row]) => [
+          deviceId, row.authority ? { ...row.plan, authority: row.authority } : row.plan,
+        ]),
       ));
     }),
     write: (plans) => db.transaction(() => write(plans)),
@@ -104,7 +110,7 @@ export const createActivePlanStore = (db: UserdataDatabase): ActivePlanRepositor
  * plans envelope at all (an unknown version included), so a blob that vouches
  * for nothing keeps its key instead of being taken as "no plans".
  */
-const parseLegacyActivePlans = (raw: unknown): DeferredObjectiveActivePlansV2 | null => {
+const parseLegacyActivePlans = (raw: unknown): RecordedDevicePlans | null => {
   if (!isUnknownRecord(raw)
     || (raw.version !== 1 && raw.version !== DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION)) return null;
   if (!isUnknownRecord(raw.plansByDeviceId)) return null;
@@ -185,7 +191,7 @@ export const createActivePlanPersistence = (
       storeLogger.error({ event: 'deferred_objective_active_plans_persist_failed', err: normalizeError(error) });
     }
     try {
-      onSaved(plans);
+      onSaved(publicActivePlans(plans));
     } catch (error) {
       storeLogger.error({ event: 'deferred_objective_active_plans_push_failed', err: normalizeError(error) });
     }

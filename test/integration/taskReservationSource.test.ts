@@ -18,8 +18,9 @@ import { decoratedSnapshotFixture } from '../utils/deviceSnapshotFixture';
 import { toPlanDevice } from '../../setup/appInit/toPlanDevice';
 import { partialDouble } from '../helpers/partialDouble';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
-import { reviewedContextSignature } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
-import { fixturePlanningTurnContext } from '../helpers/taskAllocationContext';
+import {
+  planningGoalKey, bindDeviceAuthority, type RecordedDevicePlan,
+} from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import { committedPriorityReservations, orderDeferredObjectives, withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import type { ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
@@ -42,20 +43,30 @@ const device: ReservationDevice = {
 };
 const limits = { limitKw: 5, marginKw: 0, periodMinutes: 60 as const, capacityEnabled: true, gridImportLimitKw: null };
 const booking = { startsAtMs: START, endsAtMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 };
-const plan = (latest: Partial<DeferredObjectiveActivePlanRevisionV1> = {}): DeferredObjectiveActivePlanV1 => (
+const booked = (record: DeferredObjectiveActivePlanV1): RecordedDevicePlan => {
+  const latest = record.latest!;
+  const context = latest.allocationContextSignature;
+  if (!context || !latest.reservationSegments) return record;
+  const actions = latest.reservationSegments.map((segment) => ({
+    ...segment, stepId: 'on', sponsor: 0, sourceBucketId: 'price-1',
+  }));
+  const authority = bindDeviceAuthority(record.deviceId, latest, { context, goals: [planningGoalKey(objective)], actions });
+  return { ...record, authority };
+};
+const plan = (latest: Partial<DeferredObjectiveActivePlanRevisionV1> = {}): DeferredObjectiveActivePlanV1 => booked(
   partialDouble<DeferredObjectiveActivePlanV1>({
     deviceId: device.id, objectiveKind: objective.kind, deadlineAtMs: END, pending: false,
     objectiveSignature: buildObjectiveSignatureForEntry(objective, 'increasing'),
     commitment: { committedAtMs: NOW, hours: [booking] }, liveCompletion: { kind: 'unmet', status: 'on_track' },
     latest: partialDouble<DeferredObjectiveActivePlanRevisionV1>({
       revision: 1, revisedAtMs: NOW,
-      allocationContextSignature: fixturePlanningTurnContext([{
+      allocationContextSignature: withTaskAllocationContexts([{
         deviceId: device.id, objective, device, priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
-      }], { version: 2, plansByDeviceId: {} }),
+      }], { version: 2, plansByDeviceId: {} }, 0, undefined, limits)[0]!.planningContextSignature,
       hours: [booking], reservationSegments: [{ startMs: START, endMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 }],
       ...latest,
     }),
-  })
+  }),
 );
 const roster = (entry = objective): DeferredObjectiveRoster => ({ objectivesByDeviceId: { heater: entry } });
 const active = (task = plan()): DeferredObjectiveActivePlansV2 => ({ version: 2, plansByDeviceId: { heater: task } });
@@ -82,9 +93,10 @@ const withPlanningContexts = (
   return { ...tasks, plansByDeviceId: Object.fromEntries(ordered.map((entry, index) => {
     const record = tasks.plansByDeviceId[entry.deviceId];
     if (!record?.latest) throw new Error('Expected a committed fixture');
-    return [entry.deviceId, { ...record, latest: {
-      ...record.latest, allocationContextSignature: fixturePlanningTurnContext(ordered.slice(0, index + 1), tasks),
-    } }];
+    return [entry.deviceId, booked({ ...record, latest: {
+      ...record.latest, allocationContextSignature:
+        withTaskAllocationContexts(ordered.slice(0, index + 1), tasks, 0, undefined, limits)[index]!.planningContextSignature,
+    } })];
   })) };
 };
 
@@ -119,21 +131,20 @@ describe('objective-owned battery task reservations', () => {
     expect(reservationEnergy(read.energy, nowMs, END)).toBeCloseTo(0.56 / 6);
   });
 
-  it('uses useful delivery for duration and caps stale admission at the current ladder', () => {
+  it('uses useful delivery for duration and rejects an incompatible admission rung', () => {
     const calibrated = { ...device, stepPowerCalibration: { on: 1.5 } };
     const task = plan({ reservationSegments: [{ startMs: START, endMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 7 }] });
-    const read = source(active(task), roster(), [calibrated]).read(NOW, ids);
+    expect(source(active(task), roster(), [calibrated]).read(NOW, ids)).toEqual({ kind: 'waiting' });
+    const read = source(active(), roster(), [calibrated]).read(NOW, ids);
     if (read.kind !== 'ready') throw new Error('Expected reservations');
     expect(read.admission[0].admissionPowerKw).toBe(3);
     expect(read.admission[0].endMs).toBeCloseTo(START + 0.56 / 1.5 * HOUR_MS, 4);
   });
 
-  it.each([true, false])('resolves legacy admission from a known rung or conservative ceiling (device present: %s)', (present) => {
+  it.each([true, false])('does not grant legacy admission from a guessed rung or ceiling (device present: %s)', (present) => {
     const task = plan({ reservationSegments: undefined, hours: [{ ...booking, plannedAdmissionPowerKw: undefined }] });
     const read = source(active(task), roster(), present ? [device] : []).read(NOW, ids);
-    if (read.kind !== 'ready') throw new Error('Expected reservations');
-    expect(read.admission[0].admissionPowerKw).toBe(present ? 3 : 5);
-    expect(read.admission[0].endMs).toBe(present ? START + 0.56 / 3 * HOUR_MS : END);
+    expect(read).toEqual({ kind: 'waiting' });
   });
 
   it('keeps the original booking key while sizing legacy draw over the covered span', () => {
@@ -160,7 +171,7 @@ describe('objective-owned battery task reservations', () => {
     }]);
   });
 
-  it('uses the held ceiling for a legacy booking that crosses its expiry', () => {
+  it('does not substitute a held ceiling for unproven booking power', () => {
     const task = plan({ reservationSegments: undefined, hours: [{ ...booking, plannedAdmissionPowerKw: undefined }] });
     const devices: ReservationDevice[] = [];
     const getCapacitySettings = vi.fn(() => ({
@@ -173,10 +184,7 @@ describe('objective-owned battery task reservations', () => {
 
     const read = reader.read(NOW, ids);
     expect(getCapacitySettings).toHaveBeenCalledWith(NOW);
-    expect(read).toMatchObject({
-      kind: 'ready',
-      admission: [{ startMs: START, endMs: END, admissionPowerKw: 7.5 }],
-    });
+    expect(read).toEqual({ kind: 'waiting' });
   });
 
   it('uses the applicable hard cap across Oslo month-end for legacy bookings without an admission rate', () => {
@@ -290,10 +298,10 @@ describe('objective-owned battery task reservations', () => {
     const high = coordinated.plansByDeviceId.heater;
     if (!high.latest) throw new Error('Expected higher revision');
     const changed: DeferredObjectiveActivePlansV2 = { ...coordinated, plansByDeviceId: {
-      ...coordinated.plansByDeviceId, heater: { ...high, latest: {
+      ...coordinated.plansByDeviceId, heater: booked({ ...high, latest: {
         ...high.latest, revision: high.latest.revision + 1, revisedAtMs: NOW + 30_000,
         reservationSegments: [{ startMs: START, endMs: END, plannedKWh: 0.8, plannedAdmissionPowerKw: 3 }],
-      } },
+      } }),
     } };
     expect(changed.plansByDeviceId.lower.diagnosticReasonCode).toBeUndefined();
 
@@ -307,9 +315,9 @@ describe('objective-owned battery task reservations', () => {
     if (!lower.latest || current === undefined) throw new Error('Expected lower revision');
     const reviewed: DeferredObjectiveActivePlansV2 = { ...changed, plansByDeviceId: {
       ...changed.plansByDeviceId,
-      lower: { ...lower, latest: { ...lower.latest, allocationContextSignature: reviewedContextSignature(current) } },
+      lower: { ...lower, latest: { ...lower.latest, allocationContextSignature: JSON.stringify(['reviewed', current]) } },
     } };
-    expect(source(reviewed, settings, [device, lowerDevice]).read(NOW + 30_000, managedIds).kind).toBe('ready');
+    expect(source(reviewed, settings, [device, lowerDevice]).read(NOW + 30_000, managedIds).kind).toBe('waiting');
 
     // A revision saved before planning turns: the roster, then device and topology pairs.
     const [rosterSignature] = JSON.parse(current) as [string, unknown];
@@ -319,7 +327,7 @@ describe('objective-owned battery task reservations', () => {
         ...lower.latest, allocationContextSignature: JSON.stringify([rosterSignature, [['heater', 'main']]]),
       } },
     } };
-    expect(source(earlier, settings, [device, lowerDevice]).read(NOW + 30_000, managedIds).kind).toBe('ready');
+    expect(source(earlier, settings, [device, lowerDevice]).read(NOW + 30_000, managedIds).kind).toBe('waiting');
   });
 
   it('includes managed non-task devices when resolving the task priority', () => {

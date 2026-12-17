@@ -206,7 +206,7 @@ const createScenario = (
       dailyBudgetSnapshot: buildHouseLoadForecastSnapshot(Date.parse('2026-10-25T00:00:00Z'), 0),
       buildPriceHorizon: (startMs, endMs) => service.buildPriceHorizon(startMs, endMs),
       priceOptimizationEnabled: true,
-      activePlans: recorder.getActivePlansSnapshot(),
+      activePlans: recorder.getPlanningSnapshot(),
     }, { kind: 'scheduled', turns });
     recorder.observe(diagnostics, nowMs);
     recorder.flushIfDirty();

@@ -346,8 +346,10 @@ export const resolveCoordinatedScheduleUpdate = (
   const replaceCommitment = [
     objectiveChanged,
     diag.replaceCommitment === true,
+    diag.allocation !== undefined,
   ].includes(true);
-  const preservesElapsedHours = diag.releasesIdleBookings === true || diag.restoresIdleBookings === true;
+  const preservesElapsedHours = !diag.allocation
+    && (diag.releasesIdleBookings === true || diag.restoresIdleBookings === true);
   const replacedHours = preservesElapsedHours
     ? [...latest.hours.filter((hour) => hour.endsAtMs <= nowMs), ...liveHours]
     : liveHours;
@@ -363,7 +365,7 @@ export const resolveCoordinatedScheduleUpdate = (
   const scheduleChanged = !sameHourSchedule(latest.hours, effectiveHours);
   const priorityAllocationChanged = !samePriorityAllocation(latest.hours, effectiveHours);
   const coordinatedAllocationChanged = !sameAdmissionAllocation(latest.hours, effectiveHours)
-    || (diag.replaceCommitment === true && priorityAllocationChanged);
+    || ((diag.allocation !== undefined || diag.replaceCommitment === true) && priorityAllocationChanged);
   const metadataDriftedWithinSchedule = !scheduleChanged && [
     latest.allocationContextSignature !== diag.allocationContextSignature,
     coordinatedAllocationChanged,

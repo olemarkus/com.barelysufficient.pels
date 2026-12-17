@@ -14,7 +14,10 @@ import {
   resolveObjectiveProgressDirectionRead,
   type ObjectiveDeviceInput,
 } from '../../objectives/types';
-import { buildObjectiveSignatureForEntry } from './activePlanSignature';
+import {
+  planningGoalKey, resolveDeviceCommitment, type DeviceCommitment, type RecordedDevicePlans,
+} from './deviceCommitment';
+import { buildObjectiveSignatureForEntry, compareObjectiveSignatures } from './activePlanSignature';
 import { buildLiveReservationSegments } from './activePlanSchedule';
 import type { TaskEvaluation } from './taskEvaluation';
 import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
@@ -55,7 +58,7 @@ export type OrderedDeferredObjective = {
 
 // An ordered task as the coordinator evaluates it, in the context of the tasks
 // already evaluated ahead of it this cycle.
-export type CoordinatedDeferredObjective = OrderedDeferredObjective & {
+export type CoordinatedDeferredObjective = ContextualDeferredObjective & {
   /** Power reserved for higher-ranked devices outside task control. */
   higherPriorityUnbookedPowerKw: number;
   /** Every higher-ranked device is task-governed, confirmed not taking power, or has a known maximum step. */
@@ -241,10 +244,28 @@ const allocationRosterEntry = (entry: OrderedDeferredObjective): string => JSON.
     ? [entry.device.usableEvBatteryKWh] : []),
 ]);
 
+function resolveTaskCommitment(
+  task: OrderedDeferredObjective, activePlans: RecordedDevicePlans, context: string,
+): DeviceCommitment {
+  const { device, objective } = task;
+  const plan = activePlans.plansByDeviceId[task.deviceId];
+  if (!plan?.latest || plan.pending) return { kind: 'absent' };
+  if (plan.deviceId !== task.deviceId || plan.deadlineAtMs !== objective.deadlineAtMs
+    || plan.objectiveKind !== objective.kind
+    || compareObjectiveSignatures(plan.objectiveSignature, objectiveSignature(task)).changed) {
+    return { kind: 'waiting' };
+  }
+  // Only a configured ladder contradicts a saved rung. A transient heater draw is not a new ladder.
+  const steps = plan.authority && device && (device.steppedLoadProfile || device.permittedChargingEnvelopes)
+    ? resolveObjectiveSteps(onBookingLadder(device)) : [];
+  return resolveDeviceCommitment(plan, [planningGoalKey(objective)], context, steps);
+}
+
 /** An ordered task with the stable context of its complete allocation prefix. */
 export type ContextualDeferredObjective = OrderedDeferredObjective & {
   rosterSignature: string;
   planningContextSignature: string;
+  commitment: DeviceCommitment;
 };
 
 /**
@@ -253,7 +274,7 @@ export type ContextualDeferredObjective = OrderedDeferredObjective & {
  */
 export const withTaskAllocationContexts = (
   ordered: readonly OrderedDeferredObjective[],
-  activePlans: DeferredObjectiveActivePlansV2,
+  activePlans: RecordedDevicePlans,
   operatingGeneration = 0, nativePriceRevision?: string, powerLimits?: ScheduledPowerLimits,
 ): ContextualDeferredObjective[] => {
   // Bookings from a previous operating mode must settle against the new constraints.
@@ -270,12 +291,14 @@ export const withTaskAllocationContexts = (
     roster += separator + entry;
     // Escape each entry once rather than re-escaping every complete prefix.
     quotedRoster += separator + JSON.stringify(entry).slice(1, -1);
+    const plan = activePlans.plansByDeviceId[task.deviceId];
+    const planningContextSignature = `[${quotedRoster}]",${higherClaims}]]`;
     const contextual = {
       ...task,
       rosterSignature: `${roster}]`,
-      planningContextSignature: `[${quotedRoster}]",${higherClaims}]]`,
+      planningContextSignature,
+      commitment: resolveTaskCommitment(task, activePlans, planningContextSignature),
     };
-    const plan = activePlans.plansByDeviceId[task.deviceId];
     const identity = plan?.latest?.lowerPriorityContext ?? plan?.latest;
     higherClaims += separator + JSON.stringify([
       task.deviceId, plan?.objectiveSignature, identity?.revision, identity?.revisedAtMs,

@@ -475,8 +475,9 @@ function resolveLoadedDepartureTail(
 }
 
 const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | undefined => {
-  const { targetTemperatureC: _legacyC, targetPercent: _legacyPercent, preparation: rawPreparation,
-    departureTail: rawDepartureTail, ...current } = plan;
+  const { authority: _untrusted, targetTemperatureC: _legacyC, targetPercent: _legacyPercent,
+    preparation: rawPreparation,
+    departureTail: rawDepartureTail, ...current } = plan as StoredActivePlan & { authority?: unknown };
   const departureTail = resolveLoadedDepartureTail(plan, rawDepartureTail);
   const targetValue = readStoredTargetValue(plan);
   if (targetValue === undefined) return undefined;

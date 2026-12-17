@@ -1,3 +1,6 @@
+import { createActivePlanStore, createActivePlanPersistence } from '../../lib/objectives/deferredObjectives/activePlanStore';
+import { planningGoalKey, resolveDeviceCommitment } from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
 import { taskReaderDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
@@ -11,7 +14,7 @@ import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskP
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
-import { createEmptyActivePlans, normalizeDeferredObjectiveActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
+import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission, buildDeferredReleaseIntents } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
@@ -91,7 +94,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     roster.observe(devices, nowMs, () => false);
     return {
       nowMs, timeZone: 'UTC', priceBasis: 'planning', devices, settings, allocationRoster: roster.read(nowMs),
-      profiles: powerTracker, budgetOverlays: [], activePlans: recorder.getActivePlansSnapshot(),
+      profiles: powerTracker, budgetOverlays: [], activePlans: recorder.getPlanningSnapshot(),
       priceOptimizationEnabled, powerLimits, hasSolarProduction: false,
       ...(powerLimits.tariffSchedule ? {
         tariffBackground: { timeZone: 'UTC', grossKwhByHour: Array.from({ length: 24 }, () => 0) },
@@ -146,6 +149,90 @@ const freshIds = (reports: readonly TaskEvaluationReport[]): string[] => reports
 
 describe('bounded smart-task planning turns', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('commits exact private actions atomically and withholds mismatched authority on restart', () => {
+    const home = createHarness(1);
+    const id = 'load-1';
+    const [report] = home.tick(START_MS);
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const store = createActivePlanStore(db);
+    const pushed = vi.fn();
+    const recorder = new DeferredObjectiveActivePlanRecorder(createActivePlanPersistence(store, pushed));
+    recorder.observe([report.diagnostic], START_MS);
+    recorder.flushIfDirty();
+    const saved = store.read()!.plansByDeviceId[id]!;
+    expect(saved.authority?.actions[0]).toMatchObject({
+      startMs: START_MS, plannedAdmissionPowerKw: 1, stepId: 'run', sponsor: 0,
+    });
+    const key = planningGoalKey(home.settings.objectivesByDeviceId[id]!);
+    const context = saved.latest!.allocationContextSignature!;
+    const steps = [{ id: 'run', admissionPowerKw: 1, usefulPowerKw: 1 }];
+    expect(resolveDeviceCommitment(saved, [key], context, steps).kind).toBe('accepted');
+    expect(resolveDeviceCommitment(saved, [key], context, []).kind).toBe('accepted');
+    expect(resolveDeviceCommitment(saved, ['replacement'], context, steps).kind).toBe('waiting');
+    expect(resolveDeviceCommitment(saved, [key], 'different', steps).kind).toBe('waiting');
+    expect(resolveDeviceCommitment(saved, [key], context, [{ ...steps[0]!, admissionPowerKw: 2 }]).kind)
+      .toBe('waiting');
+    expect(recorder.getActivePlansSnapshot().plansByDeviceId[id]).not.toHaveProperty('authority');
+    expect(recorder.getActivePlan(id)).not.toHaveProperty('authority');
+    expect(pushed.mock.calls[0][0].plansByDeviceId[id]).not.toHaveProperty('authority');
+    const sql = 'SELECT plan_json FROM deferred_objective_active_plans WHERE device_id = ?';
+    const row = db.prepare(sql).get(id) as { plan_json: string };
+    const { plan, authority, version } = JSON.parse(row.plan_json);
+    expect(version).toBe(2);
+    expect(plan).not.toHaveProperty('authority');
+    const [action, ...other] = authority.actions;
+    for (const damaged of [
+      undefined, { ...authority, revision: 99 }, { ...authority, context: 'other' },
+      ...[{ plannedKWh: 0.4 }, { sourceBucketId: 'other' }, { sponsor: 1 }, { plannedAdmissionPowerKw: 2 }]
+        .map((change) => ({ ...authority, actions: [{ ...action, ...change }, ...other] })),
+    ]) {
+      db.prepare('UPDATE deferred_objective_active_plans SET plan_json = ? WHERE device_id = ?')
+        .run(JSON.stringify({ version, plan: { ...plan, authority }, authority: damaged }), id);
+      const unverified = createActivePlanStore(db).read()!.plansByDeviceId[id]!;
+      expect(unverified.latest?.hours).toEqual(saved.latest!.hours);
+      expect(resolveDeviceCommitment(unverified, [key], context, steps).kind).toBe('waiting');
+    }
+    db.close();
+  });
+
+  it('does not increase newly allocated work to a previous floor when remaining need falls', () => {
+    const home = createHeatingHarness();
+    home.tick(START_MS);
+    const previous = home.recorder.getPlanningSnapshot().plansByDeviceId[home.id]!;
+    expect(previous.authority).toBeDefined();
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 20.5 };
+    const [report] = home.tick(START_MS + HOUR_MS);
+    const saved = home.recorder.getPlanningSnapshot().plansByDeviceId[home.id]!;
+    const total = (work: typeof saved) => work.latest!.hours.reduce((sum, hour) => sum + hour.plannedKWh, 0);
+    expect(total(saved)).toBeLessThan(total(previous));
+    expect(total(saved)).toBeCloseTo(report.diagnostic.horizonPlan!.plannedUsefulEnergyKWh);
+    expect(saved.authority!.revision).toBe(saved.latest!.revision);
+    expect(saved.latest?.reservationSegments?.reduce((sum, segment) => sum + segment.plannedKWh, 0))
+      .toBeCloseTo(total(saved));
+  });
+
+  it('withholds legacy work and grants until a fresh turn, even within a settled generation', () => {
+    const home = createHarness(1);
+    const id = 'load-1';
+    const original = home.settings.objectivesByDeviceId[id]!;
+    home.settings.objectivesByDeviceId[id] = { ...original, rescue: { exemptFromBudget: 'always' } };
+    home.tick(START_MS);
+    home.settings.objectivesByDeviceId[id] = original;
+    const revoked = home.evaluate(START_MS + 1_000, SERVING_LANE)[0]!;
+    expect(revoked.evaluation.planning).toEqual({ kind: 'awaiting_plan', device: 'replanning' });
+    expect(revoked.evaluation.permissions.budgetExempt).toBe(false);
+    expect(freshIds(home.tick(START_MS + 30_000))).toEqual([id]);
+    const legacy = home.recorder.getActivePlansSnapshot();
+    const restarted = createHarness(1, () => legacy);
+    const now = START_MS + 60_000;
+    expect(restarted.evaluate(now, SERVING_LANE)[0]!.evaluation.planning)
+      .toEqual({ kind: 'awaiting_plan', device: 'replanning' });
+    expect(freshIds(restarted.tick(now))).toEqual([id]);
+    expect(restarted.recorder.getPlanningSnapshot().plansByDeviceId[id]!.authority).toBeDefined();
+    expect(restarted.evaluate(now + 1_000, SERVING_LANE)[0]!.evaluation.planning)
+      .toMatchObject({ kind: 'allocated', plan: { frozenRead: true } });
+  });
 
   it('keeps a known tariff transition stable and revokes stale bookings when future capacity changes', () => {
     const home = createHarness(1);
@@ -215,8 +302,10 @@ describe('bounded smart-task planning turns', () => {
     home.tick(START_MS);
     home.tick(START_MS + 30_000);
     const lower = home.recorder.getActivePlan('load-2')?.latest;
-    const reopening = START_MS + 2 * 60_000;
-    expect(lower?.hours.find((hour) => hour.startsAtMs === reopening)?.plannedKWh).toBeGreaterThan(0);
+    const reopening = START_MS + HOUR_MS;
+    const current = lower?.hours.find((hour) => hour.startsAtMs <= reopening && hour.endsAtMs > reopening);
+    expect(current?.plannedKWh).toBeGreaterThan(0);
+    const original = home.settings.objectivesByDeviceId['load-1']!;
     home.setEnergyIdleRead((id) => id === 'load-1' ? { kind: 'reopened', sinceMs: reopening } : undefined);
     home.settings.objectivesByDeviceId['load-1'] = {
       enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1.2, deadlineAtMs: DEADLINE_MS,
@@ -224,6 +313,8 @@ describe('bounded smart-task planning turns', () => {
     const [preview] = home.evaluate(reopening, { kind: 'preview', candidateDeviceId: 'load-1' });
     expect(preview.evaluation.usesAvailablePower).toBe(true);
     expect(home.recorder.getActivePlan('load-2')?.latest).toBe(lower);
+    // The edit was only previewed. Saving it would change the lower plan's allocation context.
+    home.settings.objectivesByDeviceId['load-1'] = original;
     const [reopened] = home.tick(reopening);
     expect(reopened.diagnostic.restoresIdleBookings).toBe(true);
     expect(reopened.diagnostic.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh).toBe(0);
@@ -313,8 +404,8 @@ describe('bounded smart-task planning turns', () => {
     home.devices.shift();
     home.setPriceRead(() => []);
     const [reviewed] = home.tick(START_MS + 30_000);
-    expect(reviewed?.diagnostic.contextReviewed).toBe(true);
-    expect(reviewed?.evaluation.planning).toMatchObject({ kind: 'allocated', plan: { frozenRead: true } });
+    expect(reviewed?.diagnostic.allocationContextSignature).toBe(before?.allocationContextSignature);
+    expect(reviewed?.evaluation.planning).toMatchObject({ kind: 'awaiting_plan', device: 'replanning' });
     expect(home.recorder.getActivePlan('load-2')?.latest).toMatchObject({
       revision: before?.revision, allocationRank: 2,
     });
@@ -339,7 +430,7 @@ describe('bounded smart-task planning turns', () => {
     before.setPriceRead(laterIsCheaper);
     before.tick(START_MS);
     before.tick(START_MS + 30_000);
-    const saved = structuredClone(before.recorder.getActivePlansSnapshot());
+    const saved = structuredClone(before.recorder.getPlanningSnapshot());
     for (const { latest, original } of Object.values(saved.plansByDeviceId)) {
       if (latest === null) throw new Error('Expected a committed plan');
       delete latest.allocationRank;
@@ -365,7 +456,7 @@ describe('bounded smart-task planning turns', () => {
     expect(lower?.diagnostic.reasonCode).not.toBe('objective_waiting_for_plan');
 
     if (savedRank === undefined) expect(home.recorder.flushIfDirty()).toBe(true);
-    const persisted = structuredClone(home.recorder.getActivePlansSnapshot());
+    const persisted = structuredClone(home.recorder.getPlanningSnapshot());
     const restarted = createHarness(2, () => persisted);
     restarted.setPriceRead(laterIsCheaper);
     restarted.tick(settleAt + HOUR_MS);
@@ -465,7 +556,7 @@ describe('bounded smart-task planning turns', () => {
     expect(home.recorder.getActivePlansSnapshot()).toEqual(saved);
   });
 
-  it('keeps ordinary heater bookings through live power changes without sustainable-power samples', () => {
+  it('records the latest heater work and power without enlarging the fresh allocation', () => {
     const home = createHeatingHarness();
     const { id, objective } = home;
     const firstBooking = Date.UTC(2026, 0, 14, 20);
@@ -479,16 +570,16 @@ describe('bounded smart-task planning turns', () => {
       hours: expect.arrayContaining([expect.objectContaining({ startsAtMs: firstBooking, plannedAdmissionPowerKw: 2 })]),
     });
 
-    // More demand adds a booking while the existing interval keeps its admission power.
+    // Every replacement interval carries its own current power.
     const settleAt = START_MS + HOUR_MS;
     home.devices[0] = { ...home.devices[0]!, currentDrawKw: 1.6, currentTemperature: 17 };
     expect(freshIds(home.tick(settleAt))).toEqual([id]);
-    const saved = normalizeDeferredObjectiveActivePlans(home.recorder.getActivePlansSnapshot());
+    const saved = home.recorder.getPlanningSnapshot();
     const latest = saved.plansByDeviceId[id]?.latest;
     expect(latest).toMatchObject({
       revision: 2, planningSpeedKw: 1.6,
       hours: expect.arrayContaining([expect.objectContaining({
-        startsAtMs: firstBooking, plannedAdmissionPowerKw: 2, plannedKWh: 1.75,
+        startsAtMs: firstBooking, plannedAdmissionPowerKw: 1.6, plannedKWh: 1.6,
       })]),
     });
 
@@ -498,7 +589,7 @@ describe('bounded smart-task planning turns', () => {
     expect(next?.diagnostic).toMatchObject({ scheduledReplan: true, planningSpeedKw: 2 });
     expect(next?.diagnostic.replaceCommitment).toBeUndefined();
     const floor = home.recorder.getActivePlan(id)?.commitment?.hours.find(({ startsAtMs }) => startsAtMs === firstBooking);
-    expect(floor).toMatchObject({ plannedKWh: 1.75, plannedAdmissionPowerKw: 2 });
+    expect(floor).toMatchObject({ plannedKWh: 0.5, plannedAdmissionPowerKw: 2 });
 
     const restarted = createHeatingHarness(() => saved);
     restarted.devices[0] = idleHeater;
@@ -512,7 +603,7 @@ describe('bounded smart-task planning turns', () => {
     const reserved = reservations.flatMap(({ energySegments }) => energySegments)
       .find(({ startMs }) => startMs === firstBooking);
     expect(reserved).toEqual({
-      startMs: firstBooking, endMs: firstBooking + 52.5 * 60_000, plannedKWh: 1.75,
+      startMs: firstBooking, endMs: firstBooking + HOUR_MS, plannedKWh: 1.6,
     });
   });
 
@@ -531,7 +622,7 @@ describe('bounded smart-task planning turns', () => {
     };
 
     expect(freshIds(home.tick(START_MS))).toEqual([id]);
-    const saved = normalizeDeferredObjectiveActivePlans(home.recorder.getActivePlansSnapshot());
+    const saved = home.recorder.getPlanningSnapshot();
     expect(saved.plansByDeviceId[id]?.latest).toMatchObject({ planningSpeedKw: 0.8, learnedHeatingDeliveryKw: 0.8 });
 
     // One of four power samples ages out while the scheduler is stopped.
@@ -544,7 +635,7 @@ describe('bounded smart-task planning turns', () => {
     expect(restarted.recorder.getActivePlan(id)?.latest?.learnedHeatingDeliveryKw).toBeUndefined();
   });
 
-  it('keeps the learned reservation for a retained floor through a temporary low draw', () => {
+  it('saves only the learned delivery constraint that sized the latest work', () => {
     const home = createHeatingHarness();
     const { id, objective } = home;
     const firstBooking = Date.UTC(2026, 0, 14, 20);
@@ -577,9 +668,10 @@ describe('bounded smart-task planning turns', () => {
     expect(settled?.diagnostic).toMatchObject({ scheduledReplan: true, planningSpeedKw: 0.48 });
     expect(settled?.diagnostic.replaceCommitment).toBeUndefined();
     expect(home.recorder.getActivePlan(id)?.latest).toMatchObject({
-      revision: 2, planningSpeedKw: 0.48, learnedHeatingDeliveryKw: 0.5,
+      revision: 2, planningSpeedKw: 0.48,
     });
 
+    expect(home.recorder.getActivePlan(id)?.latest?.learnedHeatingDeliveryKw).toBeUndefined();
     home.devices[0] = { ...home.devices[0], currentDrawKw: 2 };
     const readAt = settleAt + 10 * 60_000;
     const reports = home.tick(readAt);
@@ -590,7 +682,7 @@ describe('bounded smart-task planning turns', () => {
     );
     const retained = reservations.flatMap(({ energySegments }) => energySegments)
       .find(({ startMs }) => startMs === firstBooking);
-    expect(retained).toEqual({ startMs: firstBooking, endMs: firstBooking + HOUR_MS, plannedKWh: 0.5 });
+    expect(retained).toEqual({ startMs: firstBooking, endMs: firstBooking + HOUR_MS, plannedKWh: 0.48 });
   });
 
   it('opens one due turn when a restarted queue reaches the next settle generation', () => {
@@ -757,7 +849,7 @@ describe('bounded smart-task planning turns', () => {
       .find(({ evaluation }) => evaluation.deviceId === 'load-2')?.evaluation.planning.kind).toBe('allocated');
   });
 
-  it('records a lower task’s review while its learned rate is missing without granting authority', () => {
+  it('keeps a lower task waiting when its learned rate is missing after a higher change', () => {
     const home = createHarness(2);
     const higherId = 'load-1';
     const lowerId = 'load-2';
@@ -788,7 +880,7 @@ describe('bounded smart-task planning turns', () => {
     expect(unchangedContext).toMatchObject({
       diagnostic: { reasonCode: 'objective_missing_capacity' }, evaluation: { planning: { kind: 'inactive' } },
     });
-    expect(unchangedContext?.diagnostic.contextReviewed).toBeUndefined();
+    expect(unchangedContext?.diagnostic.allocationContextSignature).toBe(initial.allocationContextSignature);
 
     home.settings.objectivesByDeviceId[higherId] = {
       enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1.2, deadlineAtMs: DEADLINE_MS,
@@ -796,7 +888,7 @@ describe('bounded smart-task planning turns', () => {
     expect(freshIds(home.tick(now))).toEqual([higherId]);
     const reviewed = lowerReport(home.tick(now + 30_000));
     expect(reviewed).toMatchObject({
-      diagnostic: { reasonCode: 'objective_missing_capacity', contextReviewed: true },
+      diagnostic: { reasonCode: 'objective_missing_capacity' },
       evaluation: { planning: { kind: 'inactive' } },
     });
     expect(home.recorder.getActivePlan(lowerId)?.latest).toMatchObject({
@@ -808,9 +900,9 @@ describe('bounded smart-task planning turns', () => {
     expect(initial.hours.some(hour =>
       hour.plannedKWh > 0 && hour.startsAtMs <= duringBooking && duringBooking < hour.endsAtMs)).toBe(true);
     const serving = home.evaluate(duringBooking, SERVING_LANE);
-    expect(lowerReport(serving)?.evaluation.planning.kind).toBe('inactive');
+    expect(lowerReport(serving)?.evaluation.planning.kind).toBe('awaiting_plan');
     const decisions = applyDeferredObjectiveAdmission(serving.map(({ evaluation }) => evaluation));
-    expect(decisions.get(lowerId)).toEqual({ kind: 'inactive', budgetExempt: false });
+    expect(decisions.get(lowerId)).toEqual({ kind: 'waiting', budgetExempt: false });
     expect(buildDeferredReleaseIntents(decisions)[lowerId]).toBeUndefined();
 
     home.powerTracker.objectiveProfiles = { [lowerId]: learnRate(duringBooking) };
@@ -819,11 +911,11 @@ describe('bounded smart-task planning turns', () => {
       .not.toBe(reviewed?.diagnostic.allocationContextSignature);
   });
 
-  it('serves a lower commitment saved before planning turns until its queued turn replans it', () => {
+  it('withholds a lower commitment saved before planning turns until its queued turn replans it', () => {
     const before = createHarness(2);
     before.tick(START_MS);
     before.tick(START_MS + 30_000);
-    const saved = structuredClone(before.recorder.getActivePlansSnapshot());
+    const saved = structuredClone(before.recorder.getPlanningSnapshot());
     const lowerLatest = saved.plansByDeviceId['load-2']?.latest;
     const planned = lowerLatest?.allocationContextSignature;
     if (!lowerLatest || planned === undefined) throw new Error('the lower task did not commit a plan');
@@ -838,7 +930,7 @@ describe('bounded smart-task planning turns', () => {
 
     const frozen = restarted.evaluate(START_MS + 60_000, SERVING_LANE);
     expect(lowerOf(frozen)?.evaluation.planning)
-      .toMatchObject({ kind: 'allocated', plan: { frozenRead: true } });
+      .toMatchObject({ kind: 'awaiting_plan', device: 'replanning' });
     restarted.recorder.observe(frozen.map(({ diagnostic }) => diagnostic), START_MS + 60_000);
     expect(restarted.recorder.getActivePlan('load-2')?.latest).not.toHaveProperty('allocationRank');
     expect(freshIds(restarted.tick(START_MS + 60_000))).toEqual(['load-2']);
@@ -847,7 +939,7 @@ describe('bounded smart-task planning turns', () => {
     expect(lowerOf(restarted.evaluate(START_MS + 90_000, SERVING_LANE))?.evaluation.planning.kind).toBe('allocated');
   });
 
-  it('serves a lower commitment whose turn cannot replan after a higher change, and replans it later', () => {
+  it('withholds a lower commitment whose turn cannot replan after a higher change, and replans it later', () => {
     const home = createHarness(2);
     home.tick(START_MS);
     home.tick(START_MS + 30_000);
@@ -865,7 +957,7 @@ describe('bounded smart-task planning turns', () => {
     expect(freshIds(home.tick(START_MS + 90_000))).toEqual([]);
 
     expect(lowerOf(home.evaluate(START_MS + 105_000, SERVING_LANE))?.evaluation.planning)
-      .toMatchObject({ kind: 'allocated', plan: { frozenRead: true } });
+      .toMatchObject({ kind: 'awaiting_plan', device: 'replanning' });
     expect(home.recorder.getActivePlan('load-2')?.latest?.revision).toBe(lowerBefore?.revision);
     home.setPriceRead(() => prices());
     expect(freshIds(home.tick(START_MS + 120_000))).toEqual(['load-2']);

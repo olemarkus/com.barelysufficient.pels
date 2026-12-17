@@ -57,6 +57,8 @@ import {
   hasPriceHorizonAdvanced,
   resolveReplanReason,
 } from './replanReason';
+import { actionHours, sameDeviceAllocation, bindDeviceAuthority, publicActivePlans, publicDevicePlan,
+  type RecordedDevicePlan, type RecordedDevicePlans } from './deviceCommitment';
 import { getDebugEmitter } from '../../logging/logger';
 import { buildActivePlanLifecycleFields } from './activePlanLifecycleFields';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
@@ -139,7 +141,7 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 // notes/deferred-load-objectives/execution-adaptation.md.
 
 export class DeferredObjectiveActivePlanRecorder {
-  private plans: Record<string, DeferredObjectiveActivePlanV1>;
+  private plans: Record<string, RecordedDevicePlan>;
 
   // In-memory only. Records the last cycle that emitted a diagnostic for the
   // device so abandon-grace works after settings reads. Initialized to
@@ -243,7 +245,8 @@ export class DeferredObjectiveActivePlanRecorder {
     const current = this.plans[diag.deviceId];
     if (!current || current.pending || current.latest === null) {
       const reason = current?.pending && current.startedAtMs < nowMs ? 'prices_arrived' : 'flow_card';
-      this.writeFirstRevision(diag, signature, buildHoursFromAllocatedPlan(planning.plan), reason, nowMs);
+      const hours = diag.allocation ? actionHours(diag.allocation) : buildHoursFromAllocatedPlan(planning.plan);
+      this.writeFirstRevision(diag, signature, hours, reason, nowMs);
       return;
     }
     // Capture before refreshing live causes. A price-paused task compares
@@ -423,7 +426,9 @@ export class DeferredObjectiveActivePlanRecorder {
       withDiagnosticReasonCode(firstRecord, firstDiagnosticReasonCode),
       resolveCarChargeLimitOverlay(diag, firstRecord.carChargeLimit),
     );
-    this.plans[diag.deviceId] = written;
+    this.plans[diag.deviceId] = {
+      ...written, authority: bindDeviceAuthority(diag.deviceId, revision, diag.allocation),
+    };
     this.dirty = true;
     this.emit({
       event: 'active_plan_revision_written',
@@ -500,7 +505,7 @@ export class DeferredObjectiveActivePlanRecorder {
       objectiveChanged,
       current.commitment?.hours ?? [],
       latest,
-      buildHoursFromAllocatedPlan(horizonPlan),
+      diag.allocation ? actionHours(diag.allocation) : buildHoursFromAllocatedPlan(horizonPlan),
       nowMs,
       hasMetadataDriftedWithinSchedule(latest, horizonPlan, diag),
     );
@@ -537,6 +542,7 @@ export class DeferredObjectiveActivePlanRecorder {
     const measuredDeviation = hasLearnedRateDeviated(current, diag, objectiveChanged);
     if (![
       objectiveChanged,
+      allocationChangedSince(this.plans[diag.deviceId], diag),
       scheduleChanged,
       metadataDriftedWithinSchedule,
       hasPartialPriceHorizonAdvanced(latest, diag.evaluation),
@@ -589,6 +595,7 @@ export class DeferredObjectiveActivePlanRecorder {
     } = current;
     this.plans[diag.deviceId] = {
       ...currentWithoutSnapshot,
+      authority: bindDeviceAuthority(diag.deviceId, revision, diag.allocation),
       deviceName: diag.deviceName ?? current.deviceName,
       objectiveKind: diag.objectiveKind,
       targetValue: diag.targetValue,
@@ -703,10 +710,15 @@ export class DeferredObjectiveActivePlanRecorder {
 
   /** One device's recorded plan, without copying the others. */
   getActivePlan(deviceId: string): DeferredObjectiveActivePlanV1 | undefined {
-    return this.plans[deviceId];
+    const plan = this.plans[deviceId];
+    return plan && publicDevicePlan(plan);
   }
 
   getActivePlansSnapshot(): DeferredObjectiveActivePlansV2 {
+    return publicActivePlans(this.getPlanningSnapshot());
+  }
+
+  getPlanningSnapshot(): RecordedDevicePlans {
     return {
       version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
       plansByDeviceId: { ...this.plans },
@@ -716,4 +728,10 @@ export class DeferredObjectiveActivePlanRecorder {
   private emit(payload: Record<string, unknown>): void {
     emitDeferredDebug(payload);
   }
+}
+
+function allocationChangedSince(
+  record: RecordedDevicePlan | undefined, diagnostic: DeferredObjectiveDiagnostic,
+): boolean {
+  return diagnostic.allocation !== undefined && !sameDeviceAllocation(record?.authority, diagnostic.allocation);
 }

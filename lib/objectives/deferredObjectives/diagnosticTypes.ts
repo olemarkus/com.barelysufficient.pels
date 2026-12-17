@@ -177,6 +177,8 @@ export type DeferredObjectiveDiagnostic = {
   // revisions and may replace (rather than floor-merge) a lower-priority
   // commitment when higher-priority claims changed its future schedule.
   allocationContextSignature?: string;
+  /** Fresh physical actions from the selected lifecycle turn only. */
+  allocation?: import('./deviceCommitment').DeviceAllocation;
   /** Position in the eligible device roster used for this fresh allocation. */
   allocationRank?: number;
   replaceCommitment?: true;
@@ -192,8 +194,6 @@ export type DeferredObjectiveDiagnostic = {
   releasesIdleBookings?: true;
   /** This reopened task's new bookings fit around all committed tasks. */
   restoresIdleBookings?: true;
-  /** The task's queue turn could not allocate and served its commitment in this context. */
-  contextReviewed?: true;
   // True only while the current bucket is a planned bucket for a smart task whose "exempt
   // from budget" rescue permission is active. Admission consumes this flat flag to set the
   // device's existing `budgetExempt` for that bucket; idle/background cycles stay normal.

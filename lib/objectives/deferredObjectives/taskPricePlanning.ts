@@ -1,7 +1,7 @@
 import type {
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { CoordinatedDeferredObjective, OrderedDeferredObjective } from './priorityAllocation';
+import type { CoordinatedDeferredObjective, ContextualDeferredObjective } from './priorityAllocation';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
 import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import { taskReplanRequested, type TaskAllocationMode } from './taskPlanningTurns';
@@ -56,11 +56,11 @@ const hasExpandedCoverage = (
   && pricedUntilMs !== null && pricedUntilMs > latest.computedFromPricesUpTo;
 
 export const hasNewTaskPrices = (
-  task: OrderedDeferredObjective,
+  task: ContextualDeferredObjective,
   snapshot: TaskEvaluationSnapshot,
   readPrices: TaskEvaluationReaders['buildPriceHorizon'],
 ): boolean => {
-  const latest = snapshot.activePlans.plansByDeviceId[task.deviceId]?.latest;
+  const latest = task.commitment.kind === 'accepted' ? task.commitment.latest : undefined;
   if (latest?.partialPriceSchedule === undefined) return false;
   const { nowMs } = snapshot;
   const { deadlineAtMs } = task.objective;
