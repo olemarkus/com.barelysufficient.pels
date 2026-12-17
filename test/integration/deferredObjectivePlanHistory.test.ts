@@ -1,13 +1,12 @@
 import type { MeteredPricePeriod } from '../../packages/planner-types/src/priceHorizon';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
-import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
-import { completionFromEvaluation } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
+import { assessTaskProgress, resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
+import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { everyReadingLive, inertPlanHistoryDeps } from '../helpers/deferredObjectiveWiringFixtures';
 import { DeviceDelivery } from '../../lib/objectives/deferredObjectives/deviceDelivery';
 import { resolveTaskDeliveryFacts } from '../../lib/objectives/deferredObjectives/deliveryEvidence';
-import type { DeferredObjectiveStallClassificationReader } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import {
   DeferredObjectivePlanHistoryRecorder as PlanHistoryRecorder,
   type PlanHistoryPersistDeps,
@@ -409,7 +408,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
       observeTemperature(recorder, 0, 50);
       observeTemperature(recorder, HOUR_MS, stalled ? 62 : 65, 65,
-        stalled ? { kind: 'accepted_near_target' } : undefined);
+        stalled ? acceptedThermalCompletion : undefined);
       expect(recorder.flushIfDirty()).toBe(true);
       return persisted;
     };
@@ -445,15 +444,15 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     it('lets the live observer confirm the same accepted plateau on the first restored tick', () => {
       const persisted = saveCompletedRun(true);
       const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
-      const diag = makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61 });
       const objective = {
         kind: 'temperature' as const, enabled: true, enforcement: 'soft' as const,
         targetTemperatureC: 65, deadlineAtMs,
       };
       expect(recorder.hasObservedTask('dev', { ...objective, targetTemperatureC: 64 })).toBe(false);
-      const completion = completionFromEvaluation(diag.evaluation, () => ({
-        classification: 'near_target_idle', classifiedAgainstTargetValue: 65, temperatureGapC: 4,
-      }), recorder.hasObservedTask('dev', objective));
+      expect(recorder.hasObservedTask('dev', objective)).toBe(true);
+      const { completion } = assessTaskProgress(objective, {
+        reasonCode: null, remainingUnits: 4, currentValue: 61, progressDirection: 'increasing',
+      }, { kind: 'accepted', evidence: acceptedThermalCompletion.evidence });
       expect(completion.kind).toBe('accepted_near_target');
       observeTemperature(recorder, 4 * HOUR_MS, 61, 65, completion);
       observeTemperature(recorder, 5 * HOUR_MS, 60, 65, completion);
@@ -465,7 +464,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     it('preserves the prior reading when a reached target becomes an accepted plateau', () => {
       const persisted = saveCompletedRun();
       const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
-      observeTemperature(recorder, 4 * HOUR_MS, 62, 65, { kind: 'accepted_near_target' });
+      observeTemperature(recorder, 4 * HOUR_MS, 62, 65, acceptedThermalCompletion);
       expect(finish(recorder, persisted)).toMatchObject({
         outcome: 'met', metAtMs: HOUR_MS, metReason: 'stalled', finalProgressValue: 65,
       });
@@ -526,6 +525,21 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       recorder.flushIfDirty();
       expect(persisted.saved()!.entries[0]).toMatchObject({ outcome: 'met', metAtMs: HOUR_MS });
       expect(persisted.savedMeteredDelivery()).toEqual([future]);
+    });
+
+    it('retains saved delivery when an expired goal has no new progress reading', () => {
+      const savedRun = saveCompletedRun().savedMeteredDelivery()[0]!;
+      const persisted = buildPersistDeps(undefined, [{ ...savedRun, completion: undefined }]);
+      const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      recorder.finalizeElapsedDeadline('dev', deadlineAtMs, {
+        enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs,
+      });
+      recorder.flushIfDirty();
+      expect(persisted.saved()!.entries).toEqual([
+        expect.objectContaining({ deviceId: 'dev', deadlineAtMs, outcome: 'abandoned',
+          finalProgressValue: null, deliveredKWh: savedRun.deliveredKWh }),
+      ]);
+      expect(persisted.savedMeteredDelivery()).toEqual([]);
     });
 
     it('clears a restored completion when a trusted reading reopens the task', () => {
@@ -745,14 +759,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
 
   it('does not mark a cooling task met from a stall above its lower target', () => {
     const { deps, saved } = buildPersistDeps();
-    const recorder = new DeferredObjectivePlanHistoryRecorder({
-      ...deps,
-      getStallClassification: () => ({
-        classification: 'near_target_idle',
-        classifiedAgainstTargetValue: 25,
-        temperatureGapC: -3,
-      }),
-    });
+    const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
     const deadlineAtMs = 6 * HOUR_MS;
     const coolingDiag = (temperatureC: number): DeferredObjectiveDiagnostic => makeDiag({
       deviceId: 'cooling-device',
@@ -1478,19 +1485,17 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       const { deps, saved } = buildPersistDeps();
       const ended = vi.fn();
       deps.endedBus.onEnded(ended);
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps,
-        getStallClassification: () => ({ classification: 'near_target_idle',
-          classifiedAgainstTargetValue: 65, temperatureGapC: 0 }),
-      });
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
       const initial = makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: scenario.initial,
-        completion: { kind: scenario.initial >= 65 ? 'target_reached' : 'accepted_near_target' } });
+        completion: scenario.initial >= 65 ? { kind: 'target_reached' } : acceptedThermalCompletion });
       recorder.observe([initial], 0, createEmptyActivePlans());
       recorder.observe([initial], 30_000, createEmptyActivePlans());
       // Current observer state is read at the edit, before the next recorder tick.
       const current = makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: scenario.current });
       recorder.finalizeForUserChange('dev', 35_000, 'replaced', {
-        ...current.evaluation, completion: { kind: scenario.completion },
+        ...current.evaluation, completion: scenario.completion === 'accepted_near_target'
+          ? acceptedThermalCompletion : { kind: scenario.completion },
       });
       recorder.flushIfDirty();
       const entry = saved()!.entries[0]!;
@@ -3323,8 +3328,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     // device's "as warm as it'll hold" plateau as a success.
     it('records accepted near-target completion while the forecast remains unmet', () => {
       const { deps, saved } = buildPersistDeps();
-      const stallNearTarget = () => ({ classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stallNearTarget });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
 
       // Run starts cold; classifier hasn't fired yet.
@@ -3337,7 +3342,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // reports `near_target_idle`. The horizon planner still says
       // `on_track` because (target − current) > 0.
       recorder.observe(
-        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, completion: { kind: 'accepted_near_target' } })],
+        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, completion: acceptedThermalCompletion })],
         3 * HOUR_MS,
         createEmptyActivePlans(),
       );
@@ -3345,7 +3350,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // the freeze, `finalProgressC` would track this drift; with the
       // freeze it should stay at 61.8.
       recorder.observe(
-        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 60.4, completion: { kind: 'accepted_near_target' } })],
+        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 60.4, completion: acceptedThermalCompletion })],
         5 * HOUR_MS,
         createEmptyActivePlans(),
       );
@@ -3374,12 +3379,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     // ordinary-mode setpoint must never satisfy a higher smart-task target."
     it('does not promote when the stall was classified against a setback below the task target', () => {
       const { deps, saved } = buildPersistDeps();
-      const stallAgainstSetback = () => ({
-        classification: 'near_target_idle' as const,
-        classifiedAgainstTargetValue: 40,
-        temperatureGapC: 0,
-      });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stallAgainstSetback });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
       // Tank parked at the 40 °C setback PELS wrote; the task wants 65 °C.
 
@@ -3404,12 +3405,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     // Completion is an input to history even when no price allocation exists.
     it('trusts resolved near-target completion without an allocated plan', () => {
       const { deps, saved } = buildPersistDeps();
-      const stallAtTaskTarget = () => ({
-        classification: 'near_target_idle' as const,
-        classifiedAgainstTargetValue: 65,
-        temperatureGapC: 0,
-      });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stallAtTaskTarget });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
 
       recorder.observe(
@@ -3422,7 +3419,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       recorder.observe(
         [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, horizonPlan: undefined,
           trajectory: { kind: 'unavailable', reasonCode: 'objective_missing_price_horizon' },
-          reasonCode: 'objective_missing_price_horizon', completion: { kind: 'accepted_near_target' } })],
+          reasonCode: 'objective_missing_price_horizon', completion: acceptedThermalCompletion })],
         3 * HOUR_MS,
         createEmptyActivePlans(),
       );
@@ -3442,8 +3439,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // interaction at the new cadence: quarter-hour post-stall readings keep
       // landing as samples without thawing the frozen headline values.
       const { deps, saved } = buildPersistDeps();
-      const stallNearTarget = () => ({ classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stallNearTarget });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
       const QUARTER_MS = 15 * 60 * 1000;
 
@@ -3454,7 +3451,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       );
       // Plateau reached; classifier promotes the run to met(stalled).
       recorder.observe(
-        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, completion: { kind: 'accepted_near_target' } })],
+        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, completion: acceptedThermalCompletion })],
         3 * HOUR_MS,
         createEmptyActivePlans(),
       );
@@ -3462,7 +3459,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       const coast = [61.6, 61.3, 61.1, 60.8];
       coast.forEach((temperature, i) => {
         recorder.observe(
-          [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: temperature, completion: { kind: 'accepted_near_target' } })],
+          [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: temperature, completion: acceptedThermalCompletion })],
           3 * HOUR_MS + (i + 1) * QUARTER_MS,
           createEmptyActivePlans(),
         );
@@ -3495,14 +3492,14 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // Completion records the observer's reason independently of the raw
       // trajectory and its satisfied presentation overlay.
       const { deps, saved } = buildPersistDeps();
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: () => ({ classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 }) });
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
       const resolvedDiag = (currentTemperatureC: number) => makeDiag({
         deviceId: 'dev',
         deadlineAtMs,
         currentValue: currentTemperatureC,
         trajectory: { kind: 'resolved', status: 'satisfied' },
-        reasonCode: 'objective_stalled_near_target', completion: { kind: 'accepted_near_target' },
+        reasonCode: 'objective_stalled_near_target', completion: acceptedThermalCompletion,
         horizonPlan: makeHorizon({ status: 'cannot_meet', statusDetail: 'target_cannot_be_met' }),
       });
 
@@ -3648,8 +3645,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
 
     it('ignores `unresponsive` — only the stall classifications trigger stall met', () => {
       const { deps, saved } = buildPersistDeps();
-      const stuckUnresponsive = () => ({ classification: 'unresponsive' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stuckUnresponsive });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
 
       recorder.observe(
@@ -3681,8 +3678,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // `metReason` so the postmortem can name the device's own setpoint
       // cap rather than the generic stalled copy.
       const { deps, saved } = buildPersistDeps();
-      const cappedIdle = () => ({ classification: 'capped_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: cappedIdle });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
 
       recorder.observe(
@@ -3710,12 +3707,10 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // accepted the run against its own cap is terminal even if the
       // A capped-device classification never overrides an unmet evaluation.
       const { deps, saved } = buildPersistDeps();
-      let classify: DeferredObjectiveStallClassificationReader = () => undefined;
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: (id) => classify(id) });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
-      const cappedIdle = () => ({ classification: 'capped_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const noClassifier = () => undefined;
-      classify = cappedIdle;
+
 
       recorder.observe(
         [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 58 })],
@@ -3729,7 +3724,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       );
       // Classifier exits capped_idle (e.g. user lowered PELS target);
       // the already-promoted record must not retract.
-      classify = noClassifier;
+
       recorder.observe(
         [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 55 })],
         4 * HOUR_MS,
@@ -3746,12 +3741,10 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
 
     it('reopens near-target completion after the observer exits its accepted band', () => {
       const { deps, saved } = buildPersistDeps();
-      let classify: DeferredObjectiveStallClassificationReader = () => undefined;
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: (id) => classify(id) });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
-      const stallNearTarget = () => ({ classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const noClassifier = () => undefined;
-      classify = stallNearTarget;
+
 
       // The first evaluator verdict is unmet.
       recorder.observe(
@@ -3762,13 +3755,13 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // Second tick: existing record, classifier still reports
       // near_target_idle → promotion fires here.
       recorder.observe(
-        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, completion: { kind: 'accepted_near_target' } })],
+        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, completion: acceptedThermalCompletion })],
         2 * HOUR_MS,
         createEmptyActivePlans(),
       );
       // Classifier subsequently exits idle (tank cooled below the
       // hysteresis exit threshold) — the live acceptance must reopen.
-      classify = noClassifier;
+
       recorder.observe(
         [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 55 })],
         4 * HOUR_MS,
@@ -3787,8 +3780,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // The evaluator owns carryover eligibility. History records the tick
       // where its input first accepts completion, independently of allocation.
       const { deps, saved } = buildPersistDeps();
-      const stallNearTarget = () => ({ classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stallNearTarget });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
 
       // The evaluator has not accepted completion on this first observation.
@@ -3799,7 +3792,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       );
       // Subsequent tick: classification is fresh and authoritative.
       recorder.observe(
-        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 51, completion: { kind: 'accepted_near_target' } })],
+        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 51, completion: acceptedThermalCompletion })],
         HOUR_MS,
         createEmptyActivePlans(),
       );
@@ -3817,8 +3810,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // A non-plannable tick with known progress must capture its live
       // plateau rather than freezing the previous plannable reading.
       const { deps, saved } = buildPersistDeps();
-      const stallNearTarget = () => ({ classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stallNearTarget });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
       const unknown = (): DeferredObjectiveDiagnostic['trajectory'] => (
         { kind: 'unavailable', reasonCode: 'objective_progress_stale' }
@@ -3836,7 +3829,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
         [makeDiag({
           deviceId: 'dev',
           deadlineAtMs,
-          currentValue: 61.8, completion: { kind: 'accepted_near_target' },
+          currentValue: 61.8, completion: acceptedThermalCompletion,
           trajectory: unknown(),
           // `objective_missing_charge_rate` is a non-plannable reason
           // outside the untrustworthy set — the diag carries a real
@@ -3862,8 +3855,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     it('does not promote when only the first tick fires near_target_idle (no subsequent ticks)', () => {
       // Device-keyed evidence cannot override the evaluator's unmet verdict.
       const { deps, saved } = buildPersistDeps();
-      const stallNearTarget = () => ({ classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stallNearTarget });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
 
       recorder.observe(
@@ -3882,8 +3875,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     it('a near-target run still satisfied at replacement finalizes as met', () => {
       // Current acceptance counts as success; a trusted exit must reopen it.
       const { deps, saved } = buildPersistDeps();
-      const stallNearTarget = () => ({ classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0 });
-      const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getStallClassification: stallNearTarget });
+
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
 
       // The evaluator accepts completion on the second observation.
@@ -3893,7 +3886,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
         createEmptyActivePlans(),
       );
       recorder.observe(
-        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, completion: { kind: 'accepted_near_target' } })],
+        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 61.8, completion: acceptedThermalCompletion })],
         2 * HOUR_MS,
         createEmptyActivePlans(),
       );
@@ -3910,17 +3903,12 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       // at ~60 °C with a 65 °C smart-task target. The classifier
       // observes a cycling+stable-temp+gap-too-big pattern over the
       // window and reports `capped_idle`; the recorder's
-      // getStallClassification bridge promotes the run to
-      // met/stalled_device_capped instead of finalising it as missed.
       const { createIdleClassifier } = await import('../../lib/observer/idleClassifier.js');
       const { CAPPED_IDLE_MIN_WINDOW_MS } = await import('../../lib/observer/idleDetector.js');
 
       const classifier = createIdleClassifier(testLogger);
       const { deps, saved } = buildPersistDeps();
-      const recorder = new DeferredObjectivePlanHistoryRecorder({
-        ...deps,
-        getStallClassification: (deviceId) => classifier.getStallEvidence(deviceId),
-      });
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
       const deadlineAtMs = 6 * HOUR_MS;
 
       // Drive the classifier with cycling+stable-temp ticks across the

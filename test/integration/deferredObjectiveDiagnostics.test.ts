@@ -4050,6 +4050,9 @@ describe('buildDeferredObjectiveDiagnostics — stall-classification status reso
     // satisfied. A satisfied task holds no rescue permission, so "exempt from
     // budget" must not lift the cap on its top-ups.
     const plannedHours = (rescue: Record<string, string> | undefined) => {
+      const getStallClassification = vi.fn(() => ({
+        classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0,
+      }));
       const [diagnostic] = buildDeferredObjectiveDiagnostics({
         devices: [buildTemperatureDevice({ currentTemperature: 64.5 })],
         settings: objectiveRosterFor(buildTemperatureSettings(rescue ? { rescue } : {})),
@@ -4059,10 +4062,9 @@ describe('buildDeferredObjectiveDiagnostics — stall-classification status reso
           plannedControlledKWh: Array.from({ length: 24 }, () => 0),
         }),
         hasObservedTask: () => true,
-        getStallClassification: () => ({
-          classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 0,
-        }),
+        getStallClassification,
       });
+      expect(getStallClassification).toHaveBeenCalledOnce();
       expect(diagnostic?.evaluation.completion.kind).toBe('accepted_near_target');
       return diagnostic?.horizonPlan?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)

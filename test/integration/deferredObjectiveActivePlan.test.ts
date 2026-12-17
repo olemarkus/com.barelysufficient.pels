@@ -1,3 +1,4 @@
+import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -488,7 +489,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder(persist.deps);
     recorder.observe([makeDiag({
       deviceId: 'heater', deadlineAtMs: 6 * HOUR_MS, currentValue: 61,
-      trajectory: { kind: 'resolved', status: 'satisfied' }, reasonCode: 'objective_stalled_near_target', completion: { kind: 'accepted_near_target' },
+      trajectory: { kind: 'resolved', status: 'satisfied' }, reasonCode: 'objective_stalled_near_target', completion: acceptedThermalCompletion,
     })], HOUR_MS);
     recorder.flushIfDirty();
     const before = persist.saved()!.plansByDeviceId.heater!;
@@ -878,8 +879,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       reservedEvaluation, objective, undefined, createEmptyActivePlans(), capacityOnlyPowerLimits(10), 0,
     );
     expect(reserveFor(evaluation)).toMatchObject([{ plannedKWh: 1, exemptFromBudget: true }]);
-    for (const kind of ['target_reached', 'accepted_near_target'] as const) {
-      expect(reserveFor({ ...evaluation, completion: { kind } })).toEqual([]);
+    for (const completion of [{ kind: 'target_reached' } as const, acceptedThermalCompletion]) {
+      expect(reserveFor({ ...evaluation, completion })).toEqual([]);
     }
     expect(reserveFor({ ...evaluation, planning: { kind: 'inactive' } })).toEqual([]);
   });

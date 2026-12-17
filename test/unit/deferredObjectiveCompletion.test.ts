@@ -4,12 +4,12 @@ import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjec
 import { buildAllocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { buildUnallocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { describe, expect, it } from 'vitest';
-import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
+import { assessTaskProgress, recordTaskCompletion, resolveTaskCompletion, resolveTaskOutcome } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
-import { completionFromEvaluation, reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
+import { reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
 import type { StallEvidence } from '../../packages/contracts/src/idleClassification';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
-import { mergeRecord, startRecord } from '../../lib/objectives/deferredObjectives/planHistoryInProgressState';
+import { finalizeRecord, mergeRecord, startRecord } from '../../lib/objectives/deferredObjectives/planHistoryInProgressState';
 import { applySatisfiedTaskControl } from '../../lib/objectives/deferredObjectives/diagnosticFields';
 import { partialDouble } from '../helpers/partialDouble';
 import { CAPACITY_ONLY_HORIZON_LIMIT } from '../helpers/powerLimitSettings';
@@ -45,9 +45,16 @@ const resolvedDiagnostic = (
   evidence: StallEvidence,
   hasObservedTask: boolean,
 ): DeferredObjectiveDiagnostic => {
-  const completion = completionFromEvaluation(diagnostic.evaluation, () => evidence, hasObservedTask);
-  return reportTaskCompletionDiagnostic({ ...diagnostic,
-    evaluation: { ...diagnostic.evaluation, completion } });
+  const { evaluation } = diagnostic;
+  const { progress } = evaluation;
+  if (progress.kind === 'unobserved' || !hasObservedTask || evaluation.targetControl.kind !== 'temperature') {
+    return reportTaskCompletionDiagnostic(diagnostic);
+  }
+  const completion = resolveTaskCompletion({
+    currentValue: progress.value, requestedTarget: evaluation.requestedTarget, direction: progress.direction,
+    thermalEvidence: { kind: 'accepted', evidence },
+  });
+  return reportTaskCompletionDiagnostic({ ...diagnostic, evaluation: { ...evaluation, completion } });
 };
 
 describe('task completion evidence', () => {
@@ -66,7 +73,7 @@ describe('task completion evidence', () => {
     const evaluation = buildUnallocatedTaskEvaluation('heater', {
       enabled: true, kind: 'temperature', enforcement: 'soft',
       targetTemperatureC: 65, deadlineAtMs: 3_600_000,
-    }, { reasonCode: null, remainingUnits: 4, currentValue: 61, progressDirection: 'increasing' });
+    }, { reasonCode: null, remainingUnits: 4, currentValue: 61, progressDirection: 'increasing', completion: { kind: 'unmet' } });
     expect(evaluation.planning).toEqual({ kind: 'inactive' });
     expect(evaluation.targetControl).toEqual({ kind: 'temperature', value: 65 });
     for (const objectiveKind of ['temperature', 'ev_soc', 'energy'] as const) {
@@ -76,7 +83,7 @@ describe('task completion evidence', () => {
         trajectory: { kind: 'unavailable', reasonCode: 'objective_missing_price_horizon' },
       });
       expect(resolvedDiagnostic(reported, nearTarget, true).evaluation.completion)
-        .toEqual({ kind: 'accepted_near_target' });
+        .toEqual({ kind: 'accepted_near_target', evidence: nearTarget });
       expect(resolvedDiagnostic(reported, nearTarget, false).evaluation.completion)
         .toEqual({ kind: 'unmet' });
     }
@@ -153,6 +160,7 @@ describe('operational task completion', () => {
       targetPercent: 80, deadlineAtMs: 3_600_000 };
     const evaluation = buildUnallocatedTaskEvaluation('ev', objective, {
       reasonCode: null, remainingUnits: 0, currentValue: 70, carLimitPercent: 70, progressDirection: 'increasing',
+      completion: { kind: 'car_limit_reached' },
     });
     expect(evaluation).toMatchObject({ requestedTarget: 80, completion: { kind: 'car_limit_reached' } });
     const report = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, evaluation });
@@ -163,7 +171,7 @@ describe('operational task completion', () => {
   it('accepts only eligible observer evidence covering the requested target', () => {
     expect(resolveTaskCompletion({ currentValue: 61, requestedTarget: 65,
       direction: 'increasing', thermalEvidence: { kind: 'accepted', evidence: nearTarget } }))
-      .toEqual({ kind: 'accepted_near_target' });
+      .toEqual({ kind: 'accepted_near_target', evidence: nearTarget });
     expect(resolveTaskCompletion({ currentValue: 55, requestedTarget: 65,
       direction: 'increasing', thermalEvidence: { kind: 'accepted',
         evidence: { ...nearTarget, classifiedAgainstTargetValue: 55 } } })).toEqual({ kind: 'unmet' });
@@ -184,6 +192,7 @@ describe('operational task completion', () => {
     expect(plan.status).toBe('satisfied');
     const evaluation = buildAllocatedTaskEvaluation('heater', objective, {
       reasonCode: null, remainingUnits: 0.0005, currentValue: 0.9995, progressDirection: 'increasing',
+      completion: { kind: 'unmet' },
     }, plan);
     expect(evaluation.completion).toEqual({ kind: 'unmet' });
     for (const status of ['satisfied', 'cannot_meet', 'on_track'] as const) {
@@ -208,12 +217,53 @@ describe('operational task completion', () => {
       diagnostic({ reasonCode: 'objective_stalled_near_target' }), 60_000, undefined);
     expect(misleadingReason.satisfied).toBe(false);
     const accepted = mergeRecord(initial,
-      diagnostic({ completion: { kind: 'accepted_near_target' } }), 60_000, undefined);
+      diagnostic({ completion: { kind: 'accepted_near_target', evidence: nearTarget } }), 60_000, undefined);
     expect(accepted.satisfied).toBe(true);
     expect(accepted.metReason).toBe('stalled');
     const reached = startRecord(diagnostic({ currentValue: 65,
       completion: { kind: 'target_reached' }, trajectory: { kind: 'unavailable', reasonCode: 'objective_missing_price_horizon' } }),
     60_000, undefined);
     expect(reached.satisfied).toBe(true);
+  });
+});
+
+describe('goal outcome boundaries', () => {
+  it('ignores temperature evidence on an energy goal even when the numeric target looks eligible', () => {
+    const objective = {
+      enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 7, deadlineAtMs: 3_600_000,
+      rescue: { exemptFromBudget: 'always' },
+    } as const;
+    const assessed = assessTaskProgress(objective, {
+      reasonCode: null, remainingUnits: 0.1, currentValue: 6.9, progressDirection: 'increasing',
+    }, { kind: 'accepted', evidence: nearTarget });
+    expect(assessed.completion).toEqual({ kind: 'unmet' });
+    expect(buildUnallocatedTaskEvaluation('heater', objective, assessed).permissions.budgetExempt).toBe(true);
+    expect(resolveTaskOutcome({
+      objectiveKind: 'energy', targetValue: 7, satisfied: false, finalProgressValue: 6.9,
+      finalProgressDirection: 'increasing',
+    }, 'deadline_passed', false)).toBe('met');
+  });
+
+  it('reports a confirmed energy stop as idle but leaves a recovering stop missed', () => {
+    const record = startRecord(diagnostic({
+      objectiveKind: 'energy', currentValue: 3, targetValue: 7,
+    }), 0, undefined);
+    const accepted = { ...record, deliveryEvidence: {
+      ...record.deliveryEvidence, energyIdle: { kind: 'accepted' as const },
+    } };
+    expect(finalizeRecord(accepted, 3_600_000, 'deadline_passed').outcome).toBe('device_idle');
+    const recovering = { ...record, deliveryEvidence: {
+      ...record.deliveryEvidence, energyIdle: { kind: 'recovering' as const, startedKWh: 3, previouslyAccepted: true },
+    } };
+    expect(finalizeRecord(recovering, 3_600_000, 'deadline_passed').outcome).toBe('missed');
+  });
+
+  it('records an accepted plateau only after the first observation', () => {
+    const completion = { kind: 'accepted_near_target', evidence: nearTarget } as const;
+    const progress = { kind: 'known', value: 61, direction: 'increasing' } as const;
+    const first = recordTaskCompletion(undefined, completion, progress, 1_000);
+    expect(first).toMatchObject({ satisfied: false, metAtMs: null, finalProgressValue: 61 });
+    expect(recordTaskCompletion(first, completion, progress, 2_000))
+      .toMatchObject({ satisfied: true, metAtMs: 2_000, metReason: 'stalled', finalProgressValue: 61 });
   });
 });

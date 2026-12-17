@@ -49,7 +49,7 @@ export const createInertEnergyDelivery = (): EnergyTaskDeliveryTracker => (
  */
 export const inertPlanHistoryDeps = (): Pick<
   PlanHistoryPersistDeps,
-  'endedBus' | 'getMeteredPricePeriods' | 'getStallClassification' | 'deliveryEvidence'
+  'endedBus' | 'getMeteredPricePeriods' | 'deliveryEvidence'
   | 'getLiveDrawAt' | 'offlineRecovery' | 'heldDelivery'
 > => ({
   offlineRecovery: {
@@ -62,7 +62,6 @@ export const inertPlanHistoryDeps = (): Pick<
   getLiveDrawAt: () => null,
   endedBus: createDeferredObjectiveEndedBus(),
   getMeteredPricePeriods: () => [],
-  getStallClassification: noStallEvidence,
 });
 
 /** No confirmed device-side cutoff suppresses a reservation. */

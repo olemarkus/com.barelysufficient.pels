@@ -186,8 +186,7 @@ const resolveAllocatedDecision = (
   // device-modality question the producer cannot answer.
   if (horizonPlan.currentHourClaim === 'released') return resolveReleasedDecision(evaluation, horizonPlan, device);
   // A satisfied task keeps the hours it booked, as top-ups that promise nothing.
-  // It holds no rescue permission (the coordinator strips them on acceptance,
-  // `withAcceptedCompletion`), so nothing below escalates for it.
+  // The evaluator strips rescue permission on acceptance, so nothing below escalates for it.
   //
   // Taking capacity from other loads (boost past the shed invariant, holding startup
   // power back from lower-priority admission) backs a promise, so it applies only

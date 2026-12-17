@@ -1,3 +1,4 @@
+import type { AssessedTaskProgress } from './taskCompletion';
 import { buildUnallocatedTaskEvaluation, taskPermissionsForObjective } from './taskEvaluationProducer';
 import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 import type { PowerTrackerState } from '../../power/tracker';
@@ -207,7 +208,7 @@ export const resolveBatteryLevelWaitReason = (
 export const buildBatteryLevelWaitDiagnostic = (
   base: DeferredObjectiveDiagnostic,
   objective: DeferredObjectiveSettingsEntry,
-  progress: DeferredObjectiveProgressResolution,
+  progress: AssessedTaskProgress,
   reasonCode: 'objective_waiting_for_car' | 'objective_progress_stale',
 ): DeferredObjectiveDiagnostic => {
   const evaluation: TaskEvaluation = {
@@ -263,7 +264,7 @@ export const buildKnownEnergyFields = (params: {
 export const buildWaitingForPlanDiagnostic = (
   base: DeferredObjectiveDiagnostic,
   objective: DeferredObjectiveSettingsEntry,
-  progress: DeferredObjectiveProgressResolution,
+  progress: AssessedTaskProgress,
   device: Extract<TaskEvaluation['planning'], { kind: 'awaiting_plan' }>['device'],
 ): DeferredObjectiveDiagnostic => {
   const evaluation = buildUnallocatedTaskEvaluation(base.deviceId, objective, progress);

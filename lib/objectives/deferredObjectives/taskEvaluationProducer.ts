@@ -1,13 +1,12 @@
 import { isInDeadlineReserve } from './deadline';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
-import type { DeferredObjectiveProgressResolution } from './diagnosticProgress';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectiveHorizonPlan } from './types';
-import { resolveTaskCompletion } from './taskCompletion';
-import { inactiveTaskEvaluation, type TaskEvaluation } from './taskEvaluation';
+import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
+import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 
-type KnownProgress = Extract<DeferredObjectiveProgressResolution, { reasonCode: null }>;
+type KnownProgress = Extract<AssessedTaskProgress, { reasonCode: null }>;
 
 export const taskPermissionsForObjective = (
   objective: DeferredObjectiveSettingsEntry,
@@ -21,12 +20,12 @@ export const taskPermissionsForObjective = (
 export const buildUnallocatedTaskEvaluation = (
   deviceId: string,
   objective: DeferredObjectiveSettingsEntry,
-  progress: DeferredObjectiveProgressResolution,
+  progress: AssessedTaskProgress,
 ): TaskEvaluation => {
   const requestedTarget = resolveObjectiveTargetValue(objective);
   const inactive: TaskEvaluation = {
     ...inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, requestedTarget),
-    permissions: taskPermissionsForObjective(objective),
+    permissions: isTaskSatisfied(progress.completion) ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective),
     targetControl: objective.kind === 'temperature'
       ? { kind: 'temperature', value: objective.targetTemperatureC }
       : { kind: 'none' },
@@ -35,9 +34,7 @@ export const buildUnallocatedTaskEvaluation = (
   return {
     ...inactive,
     progress: { kind: 'known', value: progress.currentValue, direction: progress.progressDirection },
-    completion: resolveTaskCompletion({ currentValue: progress.currentValue, requestedTarget,
-      carLimitPercent: progress.carLimitPercent,
-      direction: progress.progressDirection, thermalEvidence: { kind: 'none' } }),
+    completion: progress.completion,
   };
 };
 
