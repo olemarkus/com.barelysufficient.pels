@@ -89,7 +89,7 @@ export type SmartTaskEditContext = {
 // "If you save: runs 02:00–04:00 · Ready by Tomorrow 07:00": explicitly
 // conditional (`composeSmartTaskDraftLandingLine`), because the hero above
 // still shows the CURRENT plan and the draft must not read as committed.
-export type SmartTaskEditPreviewView = SmartTaskPreviewView & { goalRevision: string };
+export type SmartTaskEditPreviewView = SmartTaskPreviewView;
 
 export type SmartTaskEditBusy = 'clearing' | 'idle' | 'previewing' | 'saving';
 
@@ -110,9 +110,9 @@ export type SmartTaskEditSnapshot = {
   clearOnly: boolean;
 };
 
-type ControllerState = SmartTaskEditSnapshot | null;
+type EditorState = SmartTaskEditSnapshot & { goalRevision: string | null };
 
-let state: ControllerState = null;
+let state: EditorState | null = null;
 let revision = 0;
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
 let renderRequested: () => void = () => {};
@@ -195,7 +195,7 @@ const changedPermissions = (s: SmartTaskEditSnapshot): Partial<SmartTaskEditPerm
   };
 };
 
-const buildRequestBody = (s: SmartTaskEditSnapshot): SmartTaskCandidateRequest => ({
+const buildRequestBody = (s: EditorState): SmartTaskCandidateRequest => ({
   deviceId: s.context.deviceId,
   kind: s.context.kind,
   // Callers gate on `isValidDraft`, so the NaN fallback is unreachable; if it
@@ -204,17 +204,15 @@ const buildRequestBody = (s: SmartTaskEditSnapshot): SmartTaskCandidateRequest =
   readyByLocalTime: s.draft.readyBy,
   ...(s.draft.departureMode !== s.context.departure?.baselineMode ? { departureMode: s.draft.departureMode } : {}),
   ...changedPermissions(s),
+  ...(s.goalRevision === null ? {} : { expectedGoalRevision: s.goalRevision }),
 });
 
 const toPreviewView = (
   response: Extract<SettingsUiExistingSmartTaskPreviewResponse, { ok: true }>,
-): SmartTaskEditPreviewView => ({
-  ...toSmartTaskPreviewView(response, composeSmartTaskDraftLandingLine({
-    scheduledWindowLabel: response.scheduledWindowLabel,
-    deadlineLabel: response.deadlineLabel,
-  })),
-  goalRevision: response.goalRevision,
-});
+): SmartTaskEditPreviewView => toSmartTaskPreviewView(response, composeSmartTaskDraftLandingLine({
+  scheduledWindowLabel: response.scheduledWindowLabel,
+  deadlineLabel: response.deadlineLabel,
+}));
 
 const runPreview = async (): Promise<void> => {
   const s = state;
@@ -231,6 +229,7 @@ const runPreview = async (): Promise<void> => {
     if (revision !== requestRevision || state !== s) return;
     if (response.ok) {
       s.preview = toPreviewView(response);
+      s.goalRevision = response.goalRevision;
       // Deliberately does NOT clear `errorLine`: draft edits already clear it
       // (`applyDraftChange`), so an error still standing here belongs to the
       // deadline_passed re-preview flow — the rejection copy and the fresh
@@ -242,8 +241,8 @@ const runPreview = async (): Promise<void> => {
       // A failed preview never blocks saving (the server re-resolves on save);
       // it only loses the readout. `task_not_found` is terminal, though — the
       // task ended while editing, so close instead of previewing a ghost.
-      if (reason === 'task_not_found') {
-        await closeAndRefreshTask(SMART_TASK_EDIT_COPY.taskEnded);
+      if (reason === 'task_not_found' || reason === 'goal_changed') {
+        await closeAndRefreshTask(resolveSmartTaskEditRejectCopy(reason));
         return;
       }
       s.errorLine = resolveSmartTaskEditRejectCopy(reason);
@@ -285,6 +284,7 @@ const openController = (context: SmartTaskEditContext, clearOnly: boolean): void
     valid: true,
     busy: 'idle',
     preview: null,
+    goalRevision: null,
     errorLine: null,
     clearArmed: false,
     clearOnly,
@@ -403,14 +403,13 @@ const settleRejectedSave = async (reason: string | undefined): Promise<void> => 
 // next-future-occurrence resolution is exactly what the user just typed.
 // Callers capture the body BEFORE the revision bump that invalidates
 // in-flight previews.
-const buildSaveBody = (s: SmartTaskEditSnapshot): SmartTaskCandidateRequest => {
+const buildSaveBody = (s: EditorState): SmartTaskCandidateRequest => {
   const readyByUnchanged = s.draft.readyBy === s.context.baselineReadyBy;
   const echoedDeadlineAtMs = s.preview?.deadlineAtMs
     ?? (readyByUnchanged ? s.context.baselineDeadlineAtMs : undefined);
   return {
     ...buildRequestBody(s),
     ...(echoedDeadlineAtMs === undefined ? {} : { deadlineAtMs: echoedDeadlineAtMs }),
-    ...(s.preview?.goalRevision === undefined ? {} : { expectedGoalRevision: s.preview.goalRevision }),
   };
 };
 

@@ -263,6 +263,25 @@ describe('smartTaskEdit controller', () => {
 
   // ─── Extra permissions ────────────────────────────────────────────────────
 
+  it('retains the previewed goal revision during an immediate save after another draft edit', async () => {
+    const calls: ApiCall[] = [];
+    await installHomey((call) => {
+      calls.push(call);
+      return call.uri === SETTINGS_UI_SMART_TASK_PREVIEW_PATH ? okPreview : { ok: true };
+    });
+    const controller = await loadController();
+    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.openSmartTaskEditor(CONTEXT);
+    controller.setSmartTaskEditTarget('70');
+    await vi.advanceTimersByTimeAsync(500);
+    controller.setSmartTaskEditTarget('71');
+    const saved = controller.submitSmartTaskUpdate();
+    await vi.runAllTimersAsync();
+    await saved;
+    const update = calls.find((call) => call.uri === SETTINGS_UI_SMART_TASK_UPDATE_PATH);
+    expect(update?.body).toMatchObject({ target: 71, expectedGoalRevision: okPreview.goalRevision });
+  });
+
   it('sends only the permissions the owner changed, so an open editor keeps a Flow grant', async () => {
     const calls: ApiCall[] = [];
     await installHomey((call) => {

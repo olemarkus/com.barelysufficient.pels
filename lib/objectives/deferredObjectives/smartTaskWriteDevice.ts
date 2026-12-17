@@ -10,7 +10,7 @@ import type { SmartTaskWriteCheck } from './objectiveWrite';
  * `setup/`. Read lazily and in order, so a refused device never costs the
  * later reads.
  */
-export type SmartTaskWriteReads<Device extends SmartTaskWriteDevice> = {
+type SmartTaskWriteReads<Device extends SmartTaskWriteDevice> = {
   /** The device in the runtime plan input, or `undefined` when it is not there. */
   findPlanInputDevice(deviceId: string): Device | undefined;
   /** The planner's own planned-set rule, so the write and the planner agree on which devices it plans. */
