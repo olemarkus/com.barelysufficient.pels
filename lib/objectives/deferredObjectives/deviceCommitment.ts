@@ -34,16 +34,22 @@ export type DeviceAllocation = {
  * Display facts attached to the committed revision. Indices reference its one action ledger.
  * Neither compatibility nor admission reads this projection.
  */
-export type CommittedUserProjection = {
+export type CommittedGoalProjection = {
   goalIndex: number;
-  historyRunId: string;
   actionIndices: readonly number[];
-  energyNeededKWh: number;
-  energyExpectedKWh: number;
   planStatus: Exclude<DeferredObjectiveActivePlanRevisionV1['planStatus'], 'invalid'>;
 };
 
-export type RecordedAllocation = DeviceAllocation & { userProjection?: CommittedUserProjection };
+export type CommittedUserProjection = CommittedGoalProjection & {
+  historyRunId: string;
+  energyNeededKWh: number;
+  energyExpectedKWh: number;
+};
+
+export type RecordedAllocation = DeviceAllocation & {
+  userProjection?: CommittedUserProjection;
+  preparationProjections?: readonly CommittedGoalProjection[];
+};
 
 export type DevicePlanAuthority = RecordedAllocation & {
   version: 1;

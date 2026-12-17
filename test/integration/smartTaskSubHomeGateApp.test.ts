@@ -50,7 +50,7 @@ describe('smart-task sub-home gate (app lanes)', () => {
     expect(app.rescueDeviceWithBudgetExemption('heater-sub', rescueCandidate(60)))
       .toEqual({ ok: false, reason: 'device_in_sub_home' });
     // Nothing persisted for the sub-home device.
-    expect(readAllObjectives(mockHomeyInstance.settings).objectivesByDeviceId['heater-sub'])
+    expect(readAllObjectives(app.readUserObjectiveStore()).objectivesByDeviceId['heater-sub'])
       .toBeUndefined();
 
     // Candidate list excludes the sub-home device but keeps the main one.
@@ -62,7 +62,7 @@ describe('smart-task sub-home gate (app lanes)', () => {
 
     // Main-home device: unaffected — the create persists.
     expect(app.createDeferredObjective('heater-main', tempCandidate(60))).toEqual({ ok: true });
-    expect(readAllObjectives(mockHomeyInstance.settings).objectivesByDeviceId['heater-main'])
+    expect(readAllObjectives(app.readUserObjectiveStore()).objectivesByDeviceId['heater-main'])
       .toMatchObject({ enabled: true, kind: 'temperature', targetTemperatureC: 60 });
   });
 
@@ -142,7 +142,7 @@ describe('smart-task sub-home gate (app lanes)', () => {
     })).toEqual({ ok: false, reason: 'device_in_sub_home' });
     // …but clearing the existing task still works: the cancel lane is ungated.
     expect(app.cancelDeferredObjective('heater-main')).toEqual({ ok: true });
-    expect(readAllObjectives(mockHomeyInstance.settings).objectivesByDeviceId['heater-main'])
+    expect(readAllObjectives(app.readUserObjectiveStore()).objectivesByDeviceId['heater-main'])
       .toBeUndefined();
   });
 });

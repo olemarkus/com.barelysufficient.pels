@@ -4,7 +4,9 @@ import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards
 import { readGoalIdentity } from './goalIdentity';
 import { NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
-import type { CommittedUserProjection, DeviceAction, DevicePlanAuthority } from './deviceCommitment';
+import type {
+  CommittedGoalProjection, CommittedUserProjection, DeviceAction, DevicePlanAuthority,
+} from './deviceCommitment';
 
 const isKey = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
@@ -141,19 +143,17 @@ function hasValidActions(actions: unknown[], goals: string[]): actions is Device
     && actions.every((action) => isAction(action, bounds));
 }
 
-function isUserStatus(value: unknown): value is CommittedUserProjection['planStatus'] {
+function isGoalStatus(value: unknown): value is CommittedGoalProjection['planStatus'] {
   return value === 'on_track' || value === 'at_risk' || value === 'cannot_meet' || value === 'satisfied';
 }
 
 /** A broken view is discarded independently of the validated physical commitment. */
-function readUserProjection(
-  value: unknown, goals: string[], actions: DeviceAction[],
-): CommittedUserProjection | undefined {
+function readGoalProjection(
+  value: unknown, goals: readonly string[], actions: readonly DeviceAction[],
+): CommittedGoalProjection | undefined {
   if (!isUnknownRecord(value) || goals.length < 2) return undefined;
-  const { goalIndex, historyRunId, actionIndices, energyNeededKWh, energyExpectedKWh, planStatus } = value;
-  if (!isFiniteNumber(goalIndex) || !Number.isSafeInteger(goalIndex) || !isKey(historyRunId)
-    || !isFiniteNumber(energyNeededKWh) || !isFiniteNumber(energyExpectedKWh)
-    || energyExpectedKWh < 0 || energyNeededKWh < energyExpectedKWh || !isUserStatus(planStatus)) return undefined;
+  const { goalIndex, actionIndices, planStatus } = value;
+  if (typeof goalIndex !== 'number' || !Number.isSafeInteger(goalIndex) || !isGoalStatus(planStatus)) return undefined;
   const goal = readActionGoal(goals[goalIndex]);
   if (!goal || !Array.isArray(actionIndices)) return undefined;
   const indices = actions.flatMap((action, index) => (
@@ -163,7 +163,18 @@ function readUserProjection(
   if (indices.length !== actionIndices.length || indices.some((index, i) => index !== actionIndices[i])) {
     return undefined;
   }
-  return { goalIndex, historyRunId, actionIndices: indices, energyNeededKWh, energyExpectedKWh, planStatus };
+  return { goalIndex, actionIndices: indices, planStatus };
+}
+
+function readUserProjection(
+  value: unknown, goals: readonly string[], actions: readonly DeviceAction[],
+): CommittedUserProjection | undefined {
+  if (!isUnknownRecord(value)) return undefined;
+  const { historyRunId, energyNeededKWh, energyExpectedKWh } = value;
+  if (!isKey(historyRunId) || !isFiniteNumber(energyNeededKWh) || !isFiniteNumber(energyExpectedKWh)
+    || energyExpectedKWh < 0 || energyNeededKWh < energyExpectedKWh) return undefined;
+  const goal = readGoalProjection(value, goals, actions);
+  return goal && { ...goal, historyRunId, energyNeededKWh, energyExpectedKWh };
 }
 
 /** Invalid evidence never destroys a readable display record, or becomes legacy control authority. */
@@ -179,8 +190,11 @@ export function readDeviceAuthority(
   const { goals, actions } = raw;
   if (!hasValidActions(actions, goals) || !matchesSchedule(actions, latest, plan.deadlineAtMs)) return undefined;
   const userProjection = readUserProjection(raw.userProjection, goals, actions);
+  const preparationProjections = Array.isArray(raw.preparationProjections)
+    ? raw.preparationProjections.flatMap((value: unknown) => readGoalProjection(value, goals, actions) ?? [])
+    : undefined;
   return {
     version: 1, deviceId: plan.deviceId, revision: latest.revision, revisedAtMs: latest.revisedAtMs,
-    context: raw.context, goals, actions, userProjection,
+    context: raw.context, goals, actions, userProjection, preparationProjections,
   };
 }

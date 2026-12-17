@@ -83,7 +83,7 @@ export const createAppModePreparationSchedules = (
     if (goals) {
       const smart = readSmartModePreparationPreview(
         goals.readPreviewParticipants(occurrence, nowMs), occurrence,
-        requireDeferredObjectiveActivePlanRecorder(ctx).getActivePlansSnapshot(),
+        requireDeferredObjectiveActivePlanRecorder(ctx).getPlanningSnapshot(),
         catalog.getModeDeviceTargets()[catalog.getOperatingMode()] ?? {}, nowMs,
       );
       return [...goals.readFixedStartPreview(occurrence, nowMs),
@@ -105,7 +105,8 @@ export const createAppModePreparationSchedules = (
     lifecycle ? fixedStart.readiness(requirePlanService(ctx).getPlanDevices(), occurrence) : { ready: 0, total: 0 },
     readSmartModePreparationReadiness(ctx, goals ?? lifecycle, occurrence),
   ), preparationWrites);
-  const legacy = authority === 'unavailable' ? undefined : createModePreparationLifecycleStore(ctx.getUserdataDatabase());
+  const legacy = authority === 'unavailable' ? undefined
+    : createModePreparationLifecycleStore(ctx.getUserdataDatabase());
   const lifecycle = authority === 'legacy' && legacy ? new ModePreparationLifecycle({
     store: legacy,
     readChain: () => schedules.readModePreparationChain(),

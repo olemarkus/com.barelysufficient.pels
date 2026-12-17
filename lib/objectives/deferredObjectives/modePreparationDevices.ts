@@ -3,7 +3,7 @@ import type {
   DeferredObjectiveSettingsEntry, DeferredObjectiveTemperatureSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type {
-  DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlansV2, DeferredObjectiveActivePlanStatusV1,
+  DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlanStatusV1, DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ModePreparationPlanDevice } from '../../../packages/contracts/src/schedules';
 import type {
@@ -14,6 +14,7 @@ import type {
 import type { DeviceObjectiveProfile, ObjectiveDeviceInput } from '../types';
 import { resolveObjectiveProfileSubject } from '../profileLadder';
 import { SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
+import { actionHours, type RecordedDevicePlan, type RecordedDevicePlans } from './deviceCommitment';
 import { isSmartTaskOpen } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import type { ModePriorityOrder } from '../../../packages/shared-domain/src/settings/modePriorities';
 import { samePreparationOrigin } from './activePlanSignature';
@@ -48,23 +49,41 @@ export const readModePreparationReadiness = (
   }).length,
 });
 
+function preparationBooking(
+  plan: RecordedDevicePlan | undefined,
+  occurrence: ModePreparationOccurrence,
+  goalKey: string | undefined,
+): { planStatus?: DeferredObjectiveActivePlanStatusV1; hours: readonly DeferredObjectivePlanInterval[] } | undefined {
+  if (!plan?.latest || plan.pending) return undefined;
+  const { authority, latest } = plan;
+  if (authority && authority.goals.length > 1) {
+    const projection = authority.preparationProjections?.find(({ goalIndex }) => authority.goals[goalIndex] === goalKey);
+    if (!projection) return undefined;
+    const hours = actionHours({ ...authority, actions: projection.actionIndices.map((i) => authority.actions[i]!) });
+    return { planStatus: projection.planStatus, hours };
+  }
+  if (goalKey !== undefined && authority?.goals[0] !== goalKey) return undefined;
+  if (plan.preparation?.scheduleId !== occurrence.scheduleId || plan.deadlineAtMs !== occurrence.atMs
+    || plan.preparation.mode !== occurrence.mode) return undefined;
+  return latest;
+}
+
 export const readSmartModePreparationPreview = (
   participants: readonly ModePreparationPreviewParticipant[],
   occurrence: ModePreparationOccurrence,
-  plans: DeferredObjectiveActivePlansV2,
+  plans: RecordedDevicePlans,
   modeTargets: Readonly<Record<string, number>>,
   nowMs: number,
 ): ModePreparationPlanDevice[] => participants.flatMap<ModePreparationPlanDevice>((participant) => {
-  const { deviceId, deviceName, targetC, atRisk } = participant;
+  const { deviceId, deviceName, targetC, atRisk, goalKey } = participant;
   const fromC = modeTargets[deviceId];
   if (fromC === undefined) return [];
   const row = { deviceId, name: deviceName, fromC, targetC };
   const pending = { ...row, ...preparationRisk(atRisk), state: 'awaiting_booking' as const };
-  const plan = plans.plansByDeviceId[deviceId];
-  if (plan?.preparation?.scheduleId !== occurrence.scheduleId || plan.deadlineAtMs !== occurrence.atMs
-    || plan.preparation.mode !== occurrence.mode || plan.pending) return [pending];
-  const plannedRow = { ...row, ...preparationRisk(atRisk, plan.latest?.planStatus) };
-  const slot = plan.latest?.hours.find((hour) => hour.endsAtMs > nowMs && hour.plannedKWh > 0);
+  const plan = preparationBooking(plans.plansByDeviceId[deviceId], occurrence, goalKey);
+  if (!plan) return [pending];
+  const plannedRow = { ...row, ...preparationRisk(atRisk, plan.planStatus) };
+  const slot = plan.hours.find((hour) => hour.endsAtMs > nowMs && hour.plannedKWh > 0);
   if (!slot) return [{ ...plannedRow, state: 'awaiting_booking' }];
   return slot.startsAtMs > nowMs
     ? [{ ...plannedRow, state: 'estimated', startAtMs: slot.startsAtMs }]

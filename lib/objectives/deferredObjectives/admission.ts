@@ -476,25 +476,35 @@ function decorateModePreparation(
   };
 }
 
+function resolveGoalTemperatureIntent(
+  decision: DeferredAdmissionDecision,
+  override: boolean,
+  claims: DeferredHourClaims,
+): GoalTemperatureIntent | undefined {
+  if (decision.kind !== 'planned' && decision.kind !== 'idle') return undefined;
+  const targetC = decision.deadlineFloorTargetC;
+  if (targetC === undefined) return undefined;
+  return {
+    source: decision.kind === 'planned' ? decision.goalTemperatureSource ?? 'user_goal' : 'user_goal',
+    authority: usesBorrowedTemperatureAuthority(override, claims) ? 'borrowed' : 'standing',
+    targetC,
+  };
+}
+
 function finishAdmissionDecoration(
   decision: Exclude<DeferredAdmissionDecision, { kind: 'mode_preparation' | 'waiting' | 'hold_charge_target' }>,
   device: PlanInputDevice,
   override: boolean,
   deferredHold: PlanInputDevice['deferredHold'],
 ): PlanInputDevice {
-  const targetC = decision.kind === 'inactive' ? undefined : decision.deadlineFloorTargetC;
   const claims = resolveHourClaims(decision, device);
-  const maximumStepId = decision.kind === 'planned' ? decision.maximumStepId : undefined;
-  const maximumStepPowerW = decision.kind === 'planned' ? decision.maximumStepPowerW : undefined;
-  const source = decision.kind === 'planned' ? decision.goalTemperatureSource ?? 'user_goal' : 'user_goal';
-  if (!override && !deferredHold && targetC === undefined && !claimsAnything(claims)
+  const temperature = resolveGoalTemperatureIntent(decision, override, claims);
+  const { maximumStepId, maximumStepPowerW } = decision.kind === 'planned' ? decision : {};
+  if (!override && !deferredHold && !temperature && !claimsAnything(claims)
     && maximumStepId === undefined && maximumStepPowerW === undefined) return device;
   return {
     ...device,
-    ...buildAdmissionDecoration(device, override, claims, targetC === undefined ? undefined : {
-      source, authority: usesBorrowedTemperatureAuthority(override, claims) ? 'borrowed' : 'standing',
-      targetC,
-    }),
+    ...buildAdmissionDecoration(device, override, claims, temperature),
     ...(deferredHold ? { deferredHold } : {}),
     ...(maximumStepId !== undefined ? { maximumStepId } : {}),
     ...(maximumStepPowerW !== undefined ? { maximumStepPowerW } : {}),

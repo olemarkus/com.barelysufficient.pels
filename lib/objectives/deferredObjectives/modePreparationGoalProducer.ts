@@ -1,6 +1,7 @@
 import type { ModePreparationPlanDevice } from '../../../packages/contracts/src/schedules';
 import type { DeferredObjectivePreparationOrigin } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { PreparedModeTarget, TemperatureHoldsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
+import type { PreparedModeTarget, TemperatureHoldsByDevice }
+  from '../../../packages/planner-types/src/temperatureSetpoints';
 import { getLogger } from '../../logging/logger';
 import {
   MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink,
@@ -8,6 +9,7 @@ import {
   type ModePreparationPreviewParticipant, type ModePreparationReadinessTarget,
 } from '../../ports/modePreparation';
 import { sameJson } from '../../store/jsonRowTable';
+import { planningGoalKey } from './deviceCommitment';
 import { normalizeError } from '../../utils/errorUtils';
 import { samePreparationOrigin } from './activePlanSignature';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
@@ -248,7 +250,7 @@ export class ModePreparationGoalProducer {
       if (state !== 'ready' || strategy !== 'fixed_start' || held) continue;
       const current = targets.get(deviceId);
       if (current === undefined || leg.targetC > current.targetC) {
-        targets.set(deviceId, { ...leg.link, targetC: leg.targetC });
+        targets.set(deviceId, Object.assign({}, leg.link, { targetC: leg.targetC }));
       }
     }
     return targets;
@@ -277,8 +279,9 @@ export class ModePreparationGoalProducer {
     occurrence: ModePreparationOccurrence, nowMs: number,
   ): readonly ModePreparationPreviewParticipant[] {
     return this.goalsForPreview(occurrence, nowMs).filter(({ strategy }) => strategy === 'smart')
-      .map(({ deviceId, deviceName, leg }) => ({
+      .map(({ deviceId, deviceName, leg, entry }) => ({
         deviceId, deviceName, targetC: leg.milestoneTargetC, atRisk: leg.atRisk === true,
+        goalKey: planningGoalKey(entry),
       }));
   }
 

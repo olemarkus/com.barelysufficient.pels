@@ -93,9 +93,7 @@ import {
   invalidateApiCacheForAllHomes,
   invalidateApiCacheForScopedHomes,
   invalidateSettingCache,
-  primeApiCache,
 } from './homey.ts';
-import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import { notifyInverterCurtailmentSettingChanged, reloadPriceConfigSettings } from './priceConfig.ts';
 import { refreshBudgetAdjust } from './budgetAdjustController.ts';
 import { refreshDailyBudgetPlan } from './dailyBudget.ts';
@@ -446,12 +444,9 @@ const refreshAreaPowerTracker = (homeId: string, context: string) => {
 // dropped + reloaded too, or the deadline list + PlanDeviceCards chips keep
 // showing the pre-change state for the rest of the WebView session. Fires for
 // BOTH `settings.set` (create/change) and `settings.unset` (clear).
-const reloadObjectiveRoster = (context: string, roster?: unknown): void => {
+const reloadObjectiveRoster = (context: string): void => {
   invalidateDeferredObjectiveHistoryRead();
   invalidateApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH);
-  if (isUnknownRecord(roster) && isUnknownRecord(roster.objectivesByDeviceId)) {
-    primeApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, roster);
-  }
   runLoggedTask(loadDeferredObjectiveSettings(), 'Failed to reload deferred objectives', context);
   // Each page refreshes on activation when hidden.
   if (isPanelVisible('#deadlines-panel')) {
@@ -462,13 +457,7 @@ const reloadObjectiveRoster = (context: string, roster?: unknown): void => {
   }
 };
 
-const reloadObjectivesIfObjectiveKey = (key: string, context: string): void => {
-  if (key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) reloadObjectiveRoster(context);
-};
-
-export const handleDeferredObjectiveRosterUpdated = (roster?: unknown): void => (
-  reloadObjectiveRoster('smartTaskRosterUpdated', roster)
-);
+export const handleDeferredObjectiveRosterUpdated = (): void => reloadObjectiveRoster('smartTaskRosterUpdated');
 
 /**
  * The runtime saved the smart-task active plans
@@ -562,7 +551,7 @@ export const createSettingsUnsetHandler = () => (key: string) => {
   // roster — the posture must narrow with it, and no other unset route
   // re-resolves it.
   notifyAreaSimulationSettingChanged(key);
-  reloadObjectivesIfObjectiveKey(key, 'settings.unset');
+  if (key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) reloadObjectiveRoster('settings.unset');
   reloadWeatherInsightIfWeatherKey(key, 'settings.unset');
   reloadRecommendationsIfKey(key, 'settings.unset');
   if (key === EV_CAR_CURRENT_LIMITS || key === EV_CHARGER_CURRENT_LIMITS) {
@@ -659,7 +648,7 @@ export const createSettingsSetHandler = () => (key: string) => {
   notifySchedulesSettingChanged(key);
   notifyDeviceOverrideSettingChanged(key);
 
-  reloadObjectivesIfObjectiveKey(key, 'settings.set');
+  if (key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) reloadObjectiveRoster('settings.set');
   reloadWeatherInsightIfWeatherKey(key, 'settings.set');
   reloadRecommendationsIfKey(key, 'settings.set');
 

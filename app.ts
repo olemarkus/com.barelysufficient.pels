@@ -3,12 +3,7 @@
 import { withAppApi } from './setup/appRuntimeApi';
 import type { ScheduleService } from './lib/schedules';
 import { bindAppModePreparation, createAppModePreparationSchedules } from './setup/appInit/modePreparationRuntime';
-import { createModePreparationLifecycleStore } from './lib/objectives/deferredObjectives/modePreparationLifecycleStore';
-import { resolveUserGoalAuthority, type UserGoalAuthority } from './lib/objectives/deferredObjectives/shadowUserGoalImport';
-import { emitDeferredObjectiveRosterUpdatedForApp } from './setup/settingsUiAppRuntime';
-import {
-  UNAVAILABLE_USER_OBJECTIVES, type ObjectiveGoalWriteSource,
-} from './lib/objectives/deferredObjectives/objectiveStore';
+import { bindRuntimeUserObjectives, unavailableUserObjectives } from './setup/appInit/runtimeUserObjectives';
 import type { SchedulesResponse } from './packages/contracts/src/schedules';
 import { createHomeModeCatalog } from './lib/home/homeModeCatalog';
 import { readDeviceDiagnosticConfiguration } from './lib/diagnostics/deviceDiagnosticConfiguration';
@@ -424,39 +419,8 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private learnedPowerPeakStore?: LearnedPowerPeakStore;
   private lastControlledStore?: LastControlledStore;
   private acceptedFlowStores?: ReturnType<typeof createAcceptedFlowStores>;
-  private userObjectives: { kind: UserGoalAuthority['kind']; store: ObjectiveGoalWriteSource } = {
-    kind: 'unavailable', store: UNAVAILABLE_USER_OBJECTIVES,
-  };
-  public readUserObjectiveStore = (): ObjectiveGoalWriteSource => this.userObjectives.store;
-
-  private bindUserObjectiveAuthority = (): void => {
-    const db = this.userdataDatabase;
-    if (db === undefined) return;
-    const preparation = createModePreparationLifecycleStore(db);
-    const authority = resolveUserGoalAuthority(db, this.homey.settings, preparation, this.getNow().getTime());
-    if (authority.kind === 'unavailable') return;
-    if (authority.kind === 'legacy') {
-      this.userObjectives = { kind: 'legacy', store: this.homey.settings };
-      return;
-    }
-    const { goals } = authority;
-    const publish = () => emitDeferredObjectiveRosterUpdatedForApp(this.homey, this.error.bind(this));
-    this.userObjectives = { kind: 'canonical', store: {
-      readGoal: (deviceId) => goals.readGoal(deviceId),
-      readRoster: () => goals.readRoster(),
-      writeGoal: (deviceId, expected, entry) => {
-        if (goals.compareWrite(deviceId, expected, entry) !== 'applied') return false;
-        publish();
-        return true;
-      },
-      removeGoal: (deviceId, expected) => {
-        if (goals.compareRemove(deviceId, expected) !== 'applied') return false;
-        publish();
-        return true;
-      },
-    } };
-    publish();
-  };
+  private userObjectives = unavailableUserObjectives;
+  public readUserObjectiveStore = () => this.userObjectives.store;
 
   private openUserdata(): void {
     // The database first: the repositories are built on the one this holds.
@@ -490,7 +454,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     return this.opened(this.userdataDatabase);
   }
   private closeUserdataDatabase(): void {
-    this.userObjectives = { kind: 'unavailable', store: UNAVAILABLE_USER_OBJECTIVES };
+    this.userObjectives = unavailableUserObjectives;
     this.userdataDatabase?.close();
     this.userdataDatabase = undefined;
     this.trackerStore = undefined;
@@ -652,7 +616,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     reportActivePreparation: (occurrences) => this.scheduleService?.reportActivePreparation(occurrences),
     readPreparedTemperatureC: (deviceId) => this.userObjectives.kind === 'legacy'
       ? this.modePreparation.readPreparedTemperatureC(deviceId)
-      : this.runtime.modePreparationGoals?.readFixedStartTargets(this.getNow().getTime()).get(deviceId)?.targetC ?? null,
+      : this.readFixedStartPreparationTargets()?.get(deviceId)?.targetC ?? null,
     resolveOperatingModeForDevice: (deviceId) => this.homeModeCatalog.resolveOperatingModeForDevice(deviceId),
     createHomeRuntimeRegistry: (membership) => createHomeRuntimeRegistryForApp(
       this, this.homeModeCatalog, membership, this.controlContests, this.meterMonthlyPeaks,
@@ -671,7 +635,9 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     observedHomePower: this.observedHomePower,
     observedDeviceStateProjection: this.observer,
     openUserdataStores: () => this.openUserdata(),
-    bindUserObjectiveAuthority: this.bindUserObjectiveAuthority,
+    bindUserObjectiveAuthority: () => {
+      this.userObjectives = bindRuntimeUserObjectives(this, this.getUserdataDatabase());
+    },
     reloadMainModeCatalog: () => this.homeModeCatalog.reload(),
     closeUserdataDatabase: () => this.closeUserdataDatabase(),
   }, this.gridTariffOwner);
@@ -690,6 +656,10 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Schedules are unavailable. Try again.' };
     }
+  }
+
+  private readFixedStartPreparationTargets() {
+    return this.runtime.modePreparationGoals?.readFixedStartTargets(this.getNow().getTime());
   }
 
   private readonly scheduleSettingsChanged = (key: string): void => { this.scheduleService?.onSettingsChanged(key); };

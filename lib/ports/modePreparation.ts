@@ -38,6 +38,7 @@ export type ModePreparationReadinessTarget = { deviceId: string; targetC: number
 export type ModePreparationPreviewParticipant = ModePreparationReadinessTarget & {
   deviceName: string;
   atRisk: boolean;
+  goalKey?: string;
 };
 
 /** A pending occurrence may still run within this much time after its scheduled instant. */
