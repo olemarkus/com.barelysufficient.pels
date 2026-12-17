@@ -2,7 +2,7 @@ import type { ObjectiveDeviceInput } from '../types';
 import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import type { ScheduledDeferredObjective } from './priorityAllocation';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
-import type { DeferredObjectiveProgressResolution } from './diagnosticProgress';
+import type { AssessedTaskProgress } from './taskCompletion';
 import { countDeferredObjectivePolicyHorizonBuckets, type DeferredObjectivePolicyHorizonInputs } from './policyHorizon';
 import type { DeferredObjectiveDiagnostic, DeferredObjectiveDiagnosticReasonCode } from './diagnosticTypes';
 import { buildLearningTaskEvaluation, buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
@@ -53,7 +53,7 @@ const withHeatingDeliveryRevision = (
 export const buildDiagnosticWithPolicyHorizon = (
   snapshot: TaskEvaluationSnapshot,
   task: ScheduledDeferredObjective & { device: ObjectiveDeviceInput },
-  progress: DeferredObjectiveProgressResolution,
+  progress: AssessedTaskProgress,
   horizonInputs: DeferredObjectivePolicyHorizonInputs,
   frozenFallback: FrozenReadInputs | null,
   replan: boolean,

@@ -6,17 +6,16 @@ import type {
   DeferredObjectivePlanHistoryCostDisplay,
   DeferredObjectivePlanHistoryHourStartBooking,
   DeferredObjectivePlanHistoryHourlyContribution,
-  DeferredObjectivePlanMetReason,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { isCostDisplay, isHourStartBooking, isMetReason, isProgressDirection } from './planHistorySettings';
 import type {
-  DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsKind,
+  DeferredObjectivePreparationOrigin,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
   normalizeDeferredObjectivePreparationOrigin,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
-import type { ObjectiveProgressDirectionRead } from '../types';
+import type { SavedTaskCompletion } from './taskCompletion';
 
 /**
  * What the run set out to need, as saved with its in-progress delivery.
@@ -33,19 +32,8 @@ export type MeteredRunCommitment =
   | { kind: 'unknown' }
   | { kind: 'learning'; startProgressValue: number };
 
-// The last accepted completion of this exact obligation. An unavailable read
-// after restart must not replace its time, reason or trusted reading.
-type MeteredRunCompletion = {
-  objectiveKind: DeferredObjectiveSettingsKind;
-  targetValue: number;
-  metAtMs: number;
-  metReason: DeferredObjectivePlanMetReason | null;
-  finalProgressValue: number | null;
-  finalProgressDirection: ObjectiveProgressDirectionRead;
-};
-
 type MeteredPreparationProgress = Pick<
-  MeteredRunCompletion, 'targetValue' | 'finalProgressValue' | 'finalProgressDirection'
+  SavedTaskCompletion, 'targetValue' | 'finalProgressValue' | 'finalProgressDirection'
 >;
 
 export type PersistedMeteredDeliveryState = {
@@ -60,7 +48,7 @@ export type PersistedMeteredDeliveryState = {
   // The run's first trusted progress reading, or null when none was trusted
   // before the save. After a restart it stays the run's start reading.
   startProgressValue: number | null;
-  completion?: MeteredRunCompletion;
+  completion?: SavedTaskCompletion;
   deliveredKWh: number;
   totalCost: number;
   costDisplay: DeferredObjectivePlanHistoryCostDisplay | null;

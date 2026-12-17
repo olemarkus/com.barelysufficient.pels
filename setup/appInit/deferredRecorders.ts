@@ -36,8 +36,6 @@ export function createDeferredObjectivePlanHistoryRecorder(
     ...createPlanHistoryPersistence(store, ctx.getStructuredLogger('deferred_objectives')),
     endedBus: ctx.deferredObjectiveEndedBus,
     getMeteredPricePeriods: (startMs, endMs) => requirePriceCoordinator(ctx).getMeteredPricePeriods(startMs, endMs),
-    // Read lazily on the lifecycle clock, after the plan service exists.
-    getStallClassification: (deviceId) => requirePlanService(ctx).getStallEvidence(deviceId),
     deliveryEvidence: delivery.deliveryEvidence,
     heldDelivery: (deviceId, nowMs) => delivery.deviceDelivery.heldInterval(deviceId, nowMs),
     getLiveDrawAt: (deviceId, atMs) => ctx.observer.getLiveDrawAt(deviceId, atMs),

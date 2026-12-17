@@ -64,6 +64,10 @@ The lifecycle clock advances one draw interval per device. The progress owner cr
 
 Energy checkpoints carry goal identity and the last credited boundary. A target revision keeps its goal's delivery and active evidence. A recreated goal starts a new checkpoint. The old device/deadline row is imported only for one compatible goal window. Live non-delivery and reservation suppression follow the evidence tracker. History records the resulting evidence and restores its persisted checkpoint on boot.
 
+## Completion
+
+`taskCompletion.ts` owns the checks for satisfaction, regression and terminal outcomes. Resolve live completion once before allocation. Thermal evidence can only satisfy a temperature goal. History records the resolved result, preserves trusted regressions across delayed persistence recovery and applies end-of-run tolerance only when deciding the terminal outcome.
+
 ## Testing and review
 
 For a cross-cycle reproduction, drive the real bridge, recorder, allocator, and admission through the Homey SDK boundary: device temperature/SoC, prices, and clock. Do not mock fresh/frozen dispatch or the current-period check. `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts` is the reference harness.

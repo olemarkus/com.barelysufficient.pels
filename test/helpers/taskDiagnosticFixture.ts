@@ -1,6 +1,6 @@
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
-import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
+import { resolveTaskCompletion, type TaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 
 type Fixture = Omit<DeferredObjectiveDiagnostic, 'evaluation'>;
 
@@ -24,4 +24,10 @@ export const withTaskDiagnosticFixture = <T extends Fixture>(diagnostic: T): T &
   evaluation.targetControl = diagnostic.objectiveKind === 'temperature'
     ? { kind: 'temperature', value: diagnostic.targetValue } : { kind: 'none' };
   return { ...diagnostic, evaluation };
+};
+
+/** A synthetic completion for consumers that receive an already accepted verdict. */
+export const acceptedThermalCompletion: Extract<TaskCompletion, { kind: 'accepted_near_target' }> = {
+  kind: 'accepted_near_target',
+  evidence: { classification: 'near_target_idle', classifiedAgainstTargetValue: 65, temperatureGapC: 3 },
 };

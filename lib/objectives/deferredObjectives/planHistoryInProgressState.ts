@@ -17,14 +17,11 @@ import type {
   DeferredObjectivePlanHistoryRecord,
   DeferredObjectivePlanHistoryRevisionLogEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
-  DeferredObjectivePlanMetReason,
-  DeferredObjectivePlanTerminalOutcome,
   ResolvedDeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryProgressSample,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
-import type { ObjectiveProgressDirectionRead } from '../../objectives/types';
 import {
   appendRevisionLogIfNew,
   captureRevisionSnapshot,
@@ -34,10 +31,11 @@ import {
 } from './planHistoryV4Helpers';
 import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/energyQuantities';
 import { randomUUID } from 'node:crypto';
-import { isTaskSatisfied } from './taskCompletion';
-import { isDeviceIdleOutcome } from './deviceIdleOutcome';
-import { endedNearTarget } from './nearTargetOutcome';
+import {
+  isTaskSatisfied, recordTaskCompletion, resolveTaskOutcome, type GoalEndReason, type RecordedTaskCompletion,
+} from './taskCompletion';
 import { samePreparationOrigin } from './activePlanSignature';
+import { hasConfirmedDeadlineIdle } from './deviceIdleOutcome';
 
 type ObservedInterval = DeferredObjectivePlanHistoryObservedInterval;
 
@@ -84,7 +82,7 @@ export type InProgressRecord = Omit<
   | 'initialEnergyExpectedKWh'
   | 'progressDirection'
   | 'targetValue'
-> & {
+> & RecordedTaskCompletion & {
   // The stored row takes both from the device at the API boundary; the
   // recorder has them from the diagnostic.
   deviceName: string | null;
@@ -92,16 +90,6 @@ export type InProgressRecord = Omit<
   targetValue: number;
   deliveryEvidence: TaskDeliveryEvidence;
   commitment: InProgressCommitment;
-  // Direction paired with `finalProgressValue`; persisted as the finalized
-  // row's `progressDirection`.
-  finalProgressDirection: ObjectiveProgressDirectionRead;
-  satisfied: boolean;
-  // Local observations since this record began. A late settings recovery must
-  // not resurrect a completion that a trusted reading has already reopened.
-  trustedUnmetSinceStart: boolean;
-  // `null` for target-reached / in-flight; `'stalled'` once the idle
-  // classifier promoted the run. Retained while completion remains accepted.
-  metReason: DeferredObjectivePlanMetReason | null;
   // True original plan for this run, captured the first cycle an active plan
   // exists for `(deviceId, deadlineAtMs)`. We snapshot `plan.original` when
   // it's present so a recorder picking up mid-run (app restart, back-fill)
@@ -219,10 +207,6 @@ export const isPlannableStatus = (
   status: ReturnType<typeof resolvedTrajectoryStatus>,
 ): boolean => status !== undefined && status !== 'invalid';
 
-export const isSatisfiedStatus = (
-  status: ReturnType<typeof resolvedTrajectoryStatus>,
-): boolean => status === 'satisfied';
-
 // Operational planning and completion determine which history update applies.
 export const rawHorizonStatus = (
   diag: DeferredObjectiveDiagnostic,
@@ -241,13 +225,6 @@ const usesDeadlineReserve = (diag: DeferredObjectiveDiagnostic): boolean => (
 const captureTrustedProgress = (diag: DeferredObjectiveDiagnostic): number | null => (
   diag.evaluation.progress.kind === 'known' ? diag.evaluation.progress.value : null
 );
-
-const captureTrustedDirection = (
-  diag: DeferredObjectiveDiagnostic,
-  fallback: InProgressRecord['finalProgressDirection'],
-): InProgressRecord['finalProgressDirection'] => diag.evaluation.progress.kind === 'known'
-  ? diag.evaluation.progress.direction
-  : fallback;
 
 export const lastObservedAtMs = (record: InProgressRecord): number => {
   const { observedIntervals } = record;
@@ -294,18 +271,12 @@ const resolveCommitment = (diag: DeferredObjectiveDiagnostic): InProgressCommitm
   return kwh === null ? { kind: 'learning' } : { kind: 'known', kwh };
 };
 
-const isTrustedUnmet = (evaluation: TaskEvaluation): boolean => (
-  evaluation.progress.kind === 'known'
-    && (evaluation.completion.kind === 'unmet' || evaluation.completion.kind === 'device_idle')
-);
-
 export const startRecord = (
   diag: DeferredObjectiveDiagnostic,
   nowMs: number,
   plan: DeferredObjectiveActivePlanV1 | undefined,
 ): InProgressRecord => {
-  const metAtCarLimit = diag.evaluation.completion.kind === 'car_limit_reached';
-  const currentlySatisfied = metAtCarLimit || diag.evaluation.completion.kind === 'target_reached';
+  const { completion, progress } = diag.evaluation;
   const originalRevision = pickRevisionForOriginal(plan);
   const finalRevision = pickRevisionForFinal(plan);
   const originalSnapshot = originalRevision ? captureRevisionSnapshot(originalRevision, plan) : null;
@@ -315,12 +286,11 @@ export const startRecord = (
     deviceName: diag.deviceName ?? null,
     objectiveKind: diag.objectiveKind,
     ...(diag.preparation === undefined ? {} : { preparation: diag.preparation }),
-    finalProgressDirection: captureTrustedDirection(diag, 'unknown'),
+    ...recordTaskCompletion(undefined, completion, progress, nowMs),
     targetValue: diag.evaluation.requestedTarget,
     deadlineAtMs: diag.deadlineAtMs,
     startedAtMs: nowMs,
     startProgressValue: captureTrustedProgress(diag),
-    finalProgressValue: captureTrustedProgress(diag),
     initialEnergyNeededKWh: diag.energyNeededKWh ?? 0,
     // Seeded here when the producer can already state it; otherwise filled by
     // `backfillCommitment` on the first cycle that can. Never read back off a
@@ -328,12 +298,8 @@ export const startRecord = (
     // ever achieved (freely replaced mid-run) and every revision's own figure
     // is a shrinking remainder.
     commitment: resolveCommitment(diag),
-    metAtMs: currentlySatisfied ? nowMs : null,
     usedDeadlineReserve: usesDeadlineReserve(diag),
     observedIntervals: [{ fromMs: nowMs, toMs: nowMs }],
-    satisfied: currentlySatisfied,
-    trustedUnmetSinceStart: isTrustedUnmet(diag.evaluation),
-    metReason: metAtCarLimit ? 'observed_limit' : null,
     // Seed `originalPlan` with the richer of `plan.original` / `plan.latest`
     // so a recorder picking up mid-run after the planner has already expanded
     // the schedule does not anchor on a stale first revision. Subsequent
@@ -479,7 +445,7 @@ const backfillCommitment = (
     const { progress } = diag.evaluation;
     // For the type only: this runs on plannable or satisfied ticks, and the
     // producer allocates a plan or accepts completion only from known progress
-    // (`buildAllocatedTaskEvaluation`, `completionFromDiagnostic`).
+    // See `assessTaskProgress`.
     if (progress.kind !== 'known') return commitment;
     if (hasMovedSinceResumedStart(commitment.startProgressValue, record.objectiveKind, progress)) {
       return { kind: 'unknown' };
@@ -516,71 +482,20 @@ const hasMovedSinceResumedStart = (
 };
 
 
-const resolveMetReason = (
-  acceptedNearTarget: boolean,
-  metAtCarLimit: boolean,
-  preserved: DeferredObjectivePlanMetReason | null,
-): DeferredObjectivePlanMetReason | null => {
-  if (acceptedNearTarget) return 'stalled';
-  if (metAtCarLimit) return 'observed_limit';
-  return preserved;
-};
-
-// The live completion owner retains near-target acceptance while the observer's
-// hysteresis evidence holds. A trusted exit reopens the run; unavailable progress
-// preserves the last accepted result until the owner can decide again.
-const computeMergedMetState = (
-  record: InProgressRecord,
-  evaluation: TaskEvaluation,
-  nowMs: number,
-): {
-  satisfied: boolean;
-  trustedUnmetSinceStart: boolean;
-  metAtMs: number | null;
-  metReason: DeferredObjectivePlanMetReason | null;
-  finalProgressValue: number | null;
-  finalProgressDirection: InProgressRecord['finalProgressDirection'];
-} => {
-  const acceptedNearTarget = evaluation.completion.kind === 'accepted_near_target';
-  const preserveAccepted = record.satisfied && evaluation.completion.kind === 'inactive';
-  const metAtCarLimit = evaluation.completion.kind === 'car_limit_reached';
-  const currentlySatisfied = acceptedNearTarget || preserveAccepted || metAtCarLimit
-    || evaluation.completion.kind === 'target_reached';
-  const preservedMetReason = preserveAccepted ? record.metReason : null;
-  const preservePlateau = acceptedNearTarget && record.satisfied;
-  const currentValue = evaluation.progress.kind === 'known' ? evaluation.progress.value : record.finalProgressValue;
-  const currentDirection = evaluation.progress.kind === 'known'
-    ? evaluation.progress.direction : record.finalProgressDirection;
-  return {
-    satisfied: currentlySatisfied,
-    trustedUnmetSinceStart: record.trustedUnmetSinceStart || isTrustedUnmet(evaluation),
-    metAtMs: currentlySatisfied ? (record.metAtMs ?? nowMs) : null,
-    metReason: resolveMetReason(acceptedNearTarget, metAtCarLimit, preservedMetReason),
-    finalProgressValue: preservePlateau ? record.finalProgressValue : currentValue,
-    finalProgressDirection: preservePlateau ? record.finalProgressDirection : currentDirection,
-  };
-};
-
 export const mergeRecord = (
   record: InProgressRecord,
   diag: DeferredObjectiveDiagnostic,
   nowMs: number,
   plan: DeferredObjectiveActivePlanV1 | undefined,
 ): InProgressRecord => {
-  const merged = computeMergedMetState(record, diag.evaluation, nowMs);
   return {
     ...record,
     deviceName: diag.deviceName ?? record.deviceName,
     startProgressValue: backfillStartProgress(record, diag),
     commitment: backfillCommitment(record, diag),
-    finalProgressValue: merged.finalProgressValue,
-    finalProgressDirection: merged.finalProgressDirection,
+    ...recordTaskCompletion(record, diag.evaluation.completion, diag.evaluation.progress, nowMs),
     usedDeadlineReserve: record.usedDeadlineReserve || usesDeadlineReserve(diag),
     observedIntervals: extendIntervals(record.observedIntervals, nowMs),
-    satisfied: merged.satisfied,
-    trustedUnmetSinceStart: merged.trustedUnmetSinceStart,
-    metAtMs: merged.metAtMs,
-    metReason: merged.metReason,
     progressSamples: recordProgressSample(record.progressSamples, diag.evaluation, nowMs),
     ...refreshPlanSnapshots(record, plan),
   };
@@ -593,7 +508,7 @@ export const refreshRecordCompletion = (
   nowMs: number,
 ): InProgressRecord => ({
   ...record,
-  ...computeMergedMetState(record, evaluation, nowMs),
+  ...recordTaskCompletion(record, evaluation.completion, evaluation.progress, nowMs),
   startProgressValue: record.startProgressValue
     ?? (evaluation.progress.kind === 'known' ? evaluation.progress.value : null),
   observedIntervals: extendIntervals(record.observedIntervals, nowMs),
@@ -611,27 +526,16 @@ export const recordNonPlannableTick = (
   ...refreshPlanSnapshots(record, plan),
 });
 
-const classifyOutcome = (
-  record: InProgressRecord,
-  reason: 'deadline_passed' | 'replaced' | 'abandoned',
-): DeferredObjectivePlanTerminalOutcome => {
-  if (record.satisfied || endedNearTarget(record)) return 'met';
-  if (reason === 'abandoned') return 'abandoned';
-  if (reason === 'replaced') return 'replaced';
-  if (record.finalProgressValue === null) return 'abandoned';
-  return isDeviceIdleOutcome(record) ? 'device_idle' : 'missed';
-};
-
 // The finalized run, resolved like the API resolves a stored row: the device
 // name the recorder last saw (its id when it never saw one), and the kind.
 // The stored row drops both (`toStoredPlanHistoryRecord`).
 export const finalizeRecord = (
   record: InProgressRecord,
   nowMs: number,
-  reason: 'deadline_passed' | 'replaced' | 'abandoned',
+  reason: GoalEndReason,
 ): ResolvedDeferredObjectivePlanHistoryEntry => {
   const drainedSamples = drainProgressSamples(record.progressSamples);
-  const outcome = classifyOutcome(record, reason);
+  const outcome = resolveTaskOutcome(record, reason, hasConfirmedDeadlineIdle(record.deliveryEvidence));
   return {
     id: randomUUID(),
     deliveryExplanation: record.deliveryEvidence.explanation,

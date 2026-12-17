@@ -1,15 +1,14 @@
-import type { ObjectiveProgressDirection } from '../types';
 import type { HeldChargeTarget } from '../../../packages/planner-types/src/planInputDevice';
 import type { DeferredObjectiveHorizonPlan } from './types';
-import type { TaskCompletion } from './taskCompletion';
+import type { LiveTaskCompletion, TaskProgress } from './taskCompletion';
 
 /** Operational result. Reporting metadata cannot change these decisions. */
 export type TaskEvaluation = {
   deviceId: string;
   deadlineAtMs: number;
   requestedTarget: number;
-  progress: { kind: 'unobserved' } | { kind: 'known'; value: number; direction: ObjectiveProgressDirection };
-  completion: TaskCompletion | { kind: 'inactive' };
+  progress: TaskProgress;
+  completion: LiveTaskCompletion;
   /** This interval can use available power without making a task promise. */
   usesAvailablePower?: true;
   /**

@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { TaskDeliveryEvidence } from '../../packages/contracts/src/taskDelivery';
-import { isDeviceIdleOutcome, reconcileIdleAtDeadline } from '../../lib/objectives/deferredObjectives/deviceIdleOutcome';
+import { hasConfirmedDeadlineIdle, reconcileIdleAtDeadline } from '../../lib/objectives/deferredObjectives/deviceIdleOutcome';
+import { resolveTaskOutcome } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import type { InProgressRecord } from '../../lib/objectives/deferredObjectives/planHistoryInProgressState';
 import { partialDouble } from '../helpers/partialDouble';
 
@@ -22,11 +23,17 @@ const run = (overrides: Partial<InProgressRecord> = {}): InProgressRecord => par
   objectiveKind: 'energy',
   targetValue: 10,
   finalProgressValue: 3,
+  finalProgressDirection: 'increasing',
+  satisfied: false,
   startedAtMs: 0,
   deadlineAtMs: 8 * HOUR_MS,
   deliveryEvidence: accepted,
   ...overrides,
 });
+
+const isDeviceIdleOutcome = (record: InProgressRecord): boolean => (
+  resolveTaskOutcome(record, 'deadline_passed', hasConfirmedDeadlineIdle(record.deliveryEvidence)) === 'device_idle'
+);
 
 describe('energy task device-idle outcome', () => {
   it('ends a short run whose device stopped taking power while permitted as device idle', () => {

@@ -1,6 +1,6 @@
+import type { AssessedTaskProgress } from './taskCompletion';
 import { bookingStartMs } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { isInDeadlineReserve } from './deadline';
-import { reportAppliedPermissions } from './completionDiagnostic';
 import { buildAllocatedTaskEvaluation } from './taskEvaluationProducer';
 import type {
   DeferredObjectiveActivePlanFloorShortfallCause,
@@ -160,7 +160,7 @@ export const buildTaskAllocationPolicyHorizon = (
 export const buildFrozenDiagnostic = (
   task: OrderedDeferredObjective,
   base: DeferredObjectiveDiagnostic,
-  progress: Extract<DeferredObjectiveProgressResolution, { reasonCode: null }>,
+  progress: Extract<AssessedTaskProgress, { reasonCode: null }>,
   profileEnergy: Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>,
   frozenRead: FrozenReadInputs,
   horizonPlan: DeferredObjectiveHorizonPlan,
@@ -180,7 +180,6 @@ export const buildFrozenDiagnostic = (
     ...buildKnownEnergyFields({ objective, profileEnergy }),
     horizonBucketCount: frozenRead.hours.length,
     ...(liveStepsUnavailable ? { liveStepsUnavailable: true as const } : {}),
-    ...reportAppliedPermissions(evaluation),
     horizonPlan,
   };
 };

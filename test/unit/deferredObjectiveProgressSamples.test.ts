@@ -1,3 +1,4 @@
+import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import { withTaskDiagnosticFixture } from '../helpers/taskDiagnosticFixture';
 import type { ResolvedDeferredObjectivePlanHistoryProgressSample } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives';
@@ -202,7 +203,7 @@ describe('mergeRecord with accepted near-target progress', () => {
     const record = startRecord(tempDiag(60.9), 0, undefined);
     const plateau = tempDiag(61.8);
     const stalled = refreshRecordCompletion(record, {
-      ...plateau.evaluation, completion: { kind: 'accepted_near_target' },
+      ...plateau.evaluation, completion: acceptedThermalCompletion,
     }, 3 * HOUR_MS);
     // Post-stall cooling tick a quarter-hour later: the sample ring is
     // deliberately NOT frozen (the coast is what the trajectory chart should
@@ -210,7 +211,7 @@ describe('mergeRecord with accepted near-target progress', () => {
     const coast = tempDiag(61.5);
     const stillAccepted: DeferredObjectiveDiagnostic = {
       ...coast,
-      evaluation: { ...coast.evaluation, completion: { kind: 'accepted_near_target' } },
+      evaluation: { ...coast.evaluation, completion: acceptedThermalCompletion },
     };
     const merged = mergeRecord(stalled, stillAccepted, 3 * HOUR_MS + QUARTER_MS, undefined);
     expect(merged.satisfied).toBe(true);

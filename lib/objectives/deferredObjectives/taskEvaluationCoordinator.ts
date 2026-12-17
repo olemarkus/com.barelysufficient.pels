@@ -3,12 +3,11 @@ import type { TaskAllocationRoster, TaskAllocationRosterSnapshot } from './taskA
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
 import {
-  buildUnallocatedTaskEvaluation, taskPermissionsForObjective, withDeadlineRecovery,
+  taskPermissionsForObjective, withDeadlineRecovery,
 } from './taskEvaluationProducer';
-import {
-  completionFromEvaluation, reportAppliedPermissions, withAcceptedCompletion, withPlanningPermissions,
-} from './completionDiagnostic';
-import type { TaskEvaluation } from './taskEvaluation';
+import { reportAppliedPermissions } from './completionDiagnostic';
+import { NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
+import { assessTaskProgress, isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
 import type { TaskReservationReader } from './taskDeliveryState';
 import {
   preserveOtherTaskBookings, resolveEnergyIdlePlanning, resolveTaskAllocationDiagnostic, type EnergyTaskIdleReader,
@@ -305,7 +304,7 @@ export const buildDeferredObjectiveTaskResults = (
   const evaluate = (
     task: CoordinatedDeferredObjective & ContextualDeferredObjective, taskIndex: number, isCandidate: boolean,
   ): TaskEvaluationReport => {
-    const { deviceId, objective, rosterSignature } = task;
+    const { deviceId, rosterSignature } = task;
     const hasTurn = selected.has(deviceId);
     const energyIdle = resolveEnergyIdlePlanning(task, snapshot, readers.getEnergyIdleState, hasTurn);
     // Lower-priority edits cannot churn an already-committed higher task.
@@ -335,10 +334,11 @@ export const buildDeferredObjectiveTaskResults = (
       isCandidate,
     );
     const allocation = resolveTaskAllocationMode(bounded, hasTurn, context.needsTurn, forceFreshAllocation);
+    const progress = captureTaskProgress(task, readers);
     const planned = resolveTaskAllocationDiagnostic(
       task,
       (allocationTask, claims, mode) => (
-        buildDeferredObjectiveDiagnostic(snapshot, readers, allocationTask, claims, mode)
+        buildDeferredObjectiveDiagnostic(snapshot, readers, allocationTask, claims, mode, progress)
       ),
       allocation, energyIdle, hasTurn, reservations,
       () => preserveOtherTaskBookings(
@@ -363,13 +363,7 @@ export const buildDeferredObjectiveTaskResults = (
         ? { replaceCommitment: true as const }
         : {}),
     };
-    const acceptedCompletion = completionFromEvaluation(
-      evaluation, readers.getStallClassification, readers.hasObservedTask(deviceId, objective),
-    );
-    const recovered = withDeadlineRecovery({
-      ...coordinated,
-      evaluation: withAcceptedCompletion(evaluation, acceptedCompletion),
-    }, nowMs);
+    const recovered = withDeadlineRecovery(coordinated, nowMs);
     const evaluationResult = recovered.evaluation;
     if (!isCandidate) {
       const claims = accountHigherPriorityTask(
@@ -451,6 +445,20 @@ const buildTaskDiagnosticBase = (
   task.deviceId, task.device, task.objective, snapshot,
 );
 
+const captureTaskProgress = (
+  task: CoordinatedDeferredObjective,
+  readers: TaskEvaluationReaders,
+): AssessedTaskProgress | undefined => {
+  const { device, deviceId, objective } = task;
+  if (!device || !Number.isFinite(objective.deadlineAtMs) || objective.deadlineAtMs <= 0) return undefined;
+  const progress = resolveObjectiveProgress(objective, device, readers.getDeliveredEnergyKWh);
+  const evidence = objective.kind === 'temperature' && progress.reasonCode === null
+    && readers.hasObservedTask(deviceId, objective) ? readers.getStallClassification(deviceId) : undefined;
+  return assessTaskProgress(
+    objective, progress, evidence === undefined ? { kind: 'none' } : { kind: 'accepted', evidence },
+  );
+};
+
 // One objective, given the reservations of the tasks ahead of it. Every caller
 // goes through `buildDeferredObjectiveTaskResults`, which supplies that ledger.
 const buildDeferredObjectiveDiagnostic = (
@@ -459,6 +467,7 @@ const buildDeferredObjectiveDiagnostic = (
   task: CoordinatedDeferredObjective,
   higherPriorityReservations: readonly DeferredObjectivePriorityReservation[],
   allocation: TaskAllocationMode,
+  progress: AssessedTaskProgress | undefined,
 ): DeferredObjectiveDiagnostic => {
   const { nowMs, powerTracker, activePlans } = snapshot;
   const { deviceId, objective } = task;
@@ -467,10 +476,9 @@ const buildDeferredObjectiveDiagnostic = (
     return withUnavailableTrajectory(buildTaskDiagnosticBase(snapshot, task), 'objective_missing_device');
   }
 
-  if (!Number.isFinite(objective.deadlineAtMs) || objective.deadlineAtMs <= 0) {
+  if (progress === undefined) {
     return withUnavailableTrajectory(buildTaskDiagnosticBase(snapshot, task), 'objective_invalid_deadline');
   }
-  const progress = resolveObjectiveProgress(objective, task.device, readers.getDeliveredEnergyKWh);
   const batteryLevelWait = resolveBatteryLevelWaitReason(objective, progress, snapshot.priceOptimizationEnabled, nowMs);
   if (batteryLevelWait) {
     return buildBatteryLevelWaitDiagnostic(
@@ -486,25 +494,17 @@ const buildDeferredObjectiveDiagnostic = (
   );
   const continuity = isEvDevice(task.device) && readers.prefersContinuousCharging(deviceId);
   const scheduledTask = withChargingContinuity(task, continuity, readers.getPlanPriceCostDisplay);
+  const planningTask = isTaskSatisfied(progress.completion)
+    ? { ...scheduledTask, rescuePermissions: NO_TASK_PERMISSIONS } : scheduledTask;
   if (isObjectiveProgressSatisfied(progress)) {
     const satisfied = buildDiagnosticWithPolicyHorizon(
-      snapshot, scheduledTask, progress, horizonInputs, null, true,
+      snapshot, planningTask, progress, horizonInputs, null, true,
     );
     // A satisfied task governs its device until the deadline, but the task is
     // price-dependent: with price optimization off it governs nothing, exactly as
     // an unmet task goes inactive below. It still reports its satisfaction.
     return applySatisfiedTaskControl(satisfied, objective, snapshot.priceOptimizationEnabled, nowMs);
   }
-
-  // A task the observer accepted near its target is satisfied: it keeps the hours
-  // it booked as top-ups, and plans them with no rescue permission, the same
-  // acceptance the caller settles the evaluation on (`withAcceptedCompletion`).
-  const planningTask = withPlanningPermissions(
-    scheduledTask,
-    buildUnallocatedTaskEvaluation(deviceId, objective, progress),
-    readers.getStallClassification,
-    readers.hasObservedTask(deviceId, objective),
-  );
 
   const { horizonReason, replan } = resolveTaskPricePlanning(
     horizonInputs, allocation, frozenFallback, activePlans.plansByDeviceId[deviceId]?.latest,

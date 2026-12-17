@@ -2,7 +2,7 @@ import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceSource } from '../types';
-import { completionFromEvaluation } from './completionDiagnostic';
+import { assessTaskProgress } from './taskCompletion';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import { resolveObjectiveProgress } from './diagnosticProgress';
 import type { DeferredObjectiveStallClassificationReader } from './diagnosticTypes';
@@ -37,9 +37,8 @@ export const createCurrentTaskEvaluationReader = (deps: CurrentTaskEvaluationDep
     return inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective));
   }
   const progress = resolveObjectiveProgress(objective, device, deps.getDeliveredEnergyKWh);
-  const evaluation = buildUnallocatedTaskEvaluation(deviceId, objective, progress);
-  return {
-    ...evaluation,
-    completion: completionFromEvaluation(evaluation, deps.getStallClassification, true),
-  };
+  const evidence = objective.kind === 'temperature' && progress.reasonCode === null
+    ? deps.getStallClassification(deviceId) : undefined;
+  return buildUnallocatedTaskEvaluation(deviceId, objective, assessTaskProgress(objective, progress,
+    evidence === undefined ? { kind: 'none' } : { kind: 'accepted', evidence }));
 };

@@ -1,5 +1,7 @@
+import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import type { TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
-import { withAcceptedCompletion } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
+import { assessTaskProgress } from '../../lib/objectives/deferredObjectives/taskCompletion';
+import { buildAllocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { withDeadlineRecovery } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { resolvedTrajectoryStatus } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import {
@@ -388,7 +390,7 @@ describe('applyDeferredObjectiveAdmission', () => {
 
   it('holds a satisfied task the same way on a device it near-target accepted', () => {
     const diagnostic = buildDiagnostic({
-      deviceId: 'dev1', ...satisfiedUnbooked, completion: { kind: 'accepted_near_target' },
+      deviceId: 'dev1', ...satisfiedUnbooked, completion: acceptedThermalCompletion,
     });
     const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
     expect(decisions.get('dev1')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'task_done', deadlineFloorTargetC: 65 });
@@ -441,15 +443,15 @@ describe('applyDeferredObjectiveAdmission', () => {
   });
 
   it('lets a satisfied task top up in an hour it booked, without its rescue permissions', () => {
-    const diagnostic = buildDiagnostic({
-      deviceId: 'dev1',
-      trajectory: { kind: 'resolved', status: 'satisfied' },
-      budgetExemptApplied: true,
-      limitLowerPriorityApplied: true,
-      pauseLowerPriorityApplied: true,
-      horizonPlan: buildHorizonPlan(),
-    });
-    const accepted = withAcceptedCompletion(diagnostic.evaluation, { kind: 'accepted_near_target' });
+    const objective = {
+      enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: 3_600_000,
+      rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always' },
+    } as const;
+    const assessment = assessTaskProgress(objective, {
+      reasonCode: null, remainingUnits: 3, currentValue: 62, progressDirection: 'increasing',
+    }, { kind: 'accepted', evidence: acceptedThermalCompletion.evidence });
+    if (assessment.reasonCode !== null) throw new Error('Expected known temperature progress');
+    const accepted = buildAllocatedTaskEvaluation('dev1', objective, assessment, buildHorizonPlan());
     expect(accepted.permissions).toEqual({ budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false });
     const decisions = applyDeferredObjectiveAdmission([accepted]);
     expect(decisions.get('dev1')).toEqual({

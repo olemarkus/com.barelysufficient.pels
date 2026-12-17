@@ -1,3 +1,4 @@
+import { restoreTaskCompletion } from './taskCompletion';
 import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type { MeteredRunCommitment, PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import type { InProgressCommitment, InProgressRecord } from './planHistoryInProgressState';
@@ -85,62 +86,44 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
   hourStartBookings: record.hourStartBookings.slice(),
 });
 
-const restoreCompletion = (
-  record: InProgressRecord,
-  state: PersistedMeteredDeliveryState,
-  evaluation: TaskEvaluation | null,
-): Partial<Pick<InProgressRecord,
-  'satisfied' | 'metAtMs' | 'metReason' | 'finalProgressValue' | 'finalProgressDirection'
->> => {
-  const saved = state.completion;
-  if (saved === undefined || record.trustedUnmetSinceStart
-    || saved.targetValue !== record.targetValue || saved.objectiveKind !== record.objectiveKind) return {};
-  // An ongoing accepted plateau retains the previously accepted reading, just
-  // as it does on an ordinary (non-restart) observation.
-  if (evaluation?.completion.kind === 'accepted_near_target' || record.metReason === 'stalled') {
-    return {
-      satisfied: true,
-      metAtMs: saved.metAtMs,
-      metReason: 'stalled',
-      finalProgressValue: saved.finalProgressValue,
-      finalProgressDirection: saved.finalProgressDirection,
-    };
-  }
-  return {
-    satisfied: true,
-    metAtMs: saved.metAtMs,
-    metReason: record.satisfied ? record.metReason : saved.metReason,
-    finalProgressValue: record.finalProgressValue ?? saved.finalProgressValue,
-    finalProgressDirection: record.finalProgressDirection === 'unknown'
-      ? saved.finalProgressDirection : record.finalProgressDirection,
-  };
-};
+type EndingGoal = Pick<InProgressRecord, 'objectiveKind' | 'targetValue'>;
 
-// An explicit task change can end a restored run before its first diagnostic.
-// A completed run or saved preparation progress identifies the obligation.
-export const restoreRecordedRun = (state: PersistedMeteredDeliveryState): InProgressRecord | null => {
-  const completion = state.completion;
-  const progress = completion ?? state.preparationProgress;
+const UNOBSERVED_RESTORED_PROGRESS = {
+  finalProgressValue: null,
+  finalProgressDirection: 'unknown',
+  satisfied: false,
+  trustedUnmetSinceStart: false,
+  metAtMs: null,
+  metReason: null,
+} as const;
+
+function readRestoredProgress(state: PersistedMeteredDeliveryState, endingGoal: EndingGoal | undefined) {
+  if (state.completion) return { ...state.completion, satisfied: true, trustedUnmetSinceStart: false };
+  if (state.preparationProgress) {
+    return { ...UNOBSERVED_RESTORED_PROGRESS, ...state.preparationProgress, objectiveKind: 'temperature' as const };
+  }
+  return endingGoal ? { ...UNOBSERVED_RESTORED_PROGRESS, ...endingGoal } : null;
+}
+
+// A saved result or an independently verified ending goal identifies the run.
+export const restoreRecordedRun = (
+  state: PersistedMeteredDeliveryState, endingGoal?: EndingGoal,
+): InProgressRecord | null => {
+  const progress = readRestoredProgress(state, endingGoal);
   if (!progress) return null;
+  const { metAtMs } = progress;
   return {
+    ...progress,
     deviceId: state.deviceId,
     deviceName: null,
-    objectiveKind: completion?.objectiveKind ?? 'temperature',
-    targetValue: progress.targetValue,
     deadlineAtMs: state.deadlineAtMs,
     ...(state.preparation === undefined ? {} : { preparation: state.preparation }),
     startedAtMs: state.startedAtMs,
     startProgressValue: state.startProgressValue,
-    finalProgressValue: progress.finalProgressValue,
-    finalProgressDirection: progress.finalProgressDirection,
-    satisfied: completion !== undefined,
-    trustedUnmetSinceStart: false,
-    metAtMs: completion?.metAtMs ?? null,
-    metReason: completion?.metReason ?? null,
     initialEnergyNeededKWh: state.commitment.kind === 'known' ? state.commitment.kwh : 0,
     commitment: resumeSavedCommitment(state),
     usedDeadlineReserve: false,
-    observedIntervals: completion ? [{ fromMs: completion.metAtMs, toMs: completion.metAtMs }] : [],
+    observedIntervals: metAtMs === null ? [] : [{ fromMs: metAtMs, toMs: metAtMs }],
     originalPlan: null,
     finalPlan: null,
     revisionCount: 0,
@@ -206,7 +189,7 @@ export const mergeSavedRun = (
   }
   return {
     ...record,
-    ...restoreCompletion(record, state, evaluation),
+    ...restoreTaskCompletion(record, state.completion, evaluation?.completion),
     startedAtMs: Math.min(record.startedAtMs, state.startedAtMs),
     // The run began where it stood before the restart, not at the first
     // reading after it. A run saved before any trusted reading keeps the

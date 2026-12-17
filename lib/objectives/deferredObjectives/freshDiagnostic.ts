@@ -1,10 +1,9 @@
 import { DEADLINE_RESERVE_MS } from './deadline';
-import { reportAppliedPermissions } from './completionDiagnostic';
 import { buildAllocatedTaskEvaluation, buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
 import type { PowerTrackerState } from '../../power/tracker';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
 import type { OrderedDeferredObjective } from './priorityAllocation';
-import type { DeferredObjectiveProgressResolution } from './diagnosticProgress';
+import type { AssessedTaskProgress } from './taskCompletion';
 import {
   resolvePriceHorizonAvailableUpToMs,
   type DeferredObjectivePolicyHorizonResult,
@@ -26,7 +25,7 @@ type PresentOrderedObjective = OrderedDeferredObjective & { device: ObjectiveDev
 
 export const buildPolicyGatedKnownInputs = (
   base: DeferredObjectiveDiagnostic,
-  progress: DeferredObjectiveProgressResolution,
+  progress: AssessedTaskProgress,
   policyReasonCode: DeferredObjectivePolicyHorizonUnavailableReason,
   task: PresentOrderedObjective,
   powerTracker: PowerTrackerState,
@@ -62,7 +61,7 @@ type UnavailablePolicyHorizon = Extract<
 
 export const buildHorizonUnavailableDiagnostic = (
   base: DeferredObjectiveDiagnostic,
-  progress: DeferredObjectiveProgressResolution,
+  progress: AssessedTaskProgress,
   rawPolicyHorizon: UnavailablePolicyHorizon,
   task: PresentOrderedObjective,
   powerTracker: PowerTrackerState,
@@ -117,7 +116,7 @@ export const withAwaitingPricesPlanning = (
 export const buildFreshDiagnostic = (
   task: OrderedDeferredObjective,
   base: DeferredObjectiveDiagnostic,
-  progress: Extract<DeferredObjectiveProgressResolution, { reasonCode: null }>,
+  progress: Extract<AssessedTaskProgress, { reasonCode: null }>,
   profileEnergy: Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>,
   policyHorizon: Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>,
   horizonPlan: DeferredObjectiveHorizonPlan,
@@ -144,7 +143,6 @@ export const buildFreshDiagnostic = (
     reasonCode: planWithPriceWatermark.statusDetail,
     ...buildKnownEnergyFields({ objective, profileEnergy }),
     horizonBucketCount: policyHorizon.horizonBucketCount,
-    ...reportAppliedPermissions(evaluation),
     ...(task.reservationEligible ? { allocationRank: task.priority } : {}),
     horizonPlan: planWithPriceWatermark,
   };
