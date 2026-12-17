@@ -11,7 +11,7 @@ export const reportHigherPriorityContention = (
   if (evaluation.planning.kind !== 'allocated') return { ...diagnostic, evaluation };
   const { plan } = evaluation.planning;
   return {
-    ...diagnostic, evaluation, completion: evaluation.completion,
+    ...diagnostic, evaluation,
     trajectory: { kind: 'resolved', status: plan.status },
     reasonCode: plan.statusDetail,
     horizonPlan: plan,

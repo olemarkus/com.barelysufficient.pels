@@ -35,7 +35,7 @@ export const buildPolicyGatedKnownInputs = (
   const { remainingUnits } = progress;
   const evaluation = buildUnallocatedTaskEvaluation(deviceId, objective, progress);
   if (!canReportFreshProgressWhileUnknown(policyReasonCode)) {
-    return { ...base, evaluation, completion: evaluation.completion };
+    return { ...base, evaluation };
   }
 
   const profileEnergy = !progress.reasonCode && remainingUnits > 0
@@ -47,7 +47,6 @@ export const buildPolicyGatedKnownInputs = (
     ...base,
     currentValue: progress.reasonCode ? null : progress.currentValue,
     evaluation,
-    completion: evaluation.completion,
     ...(!progress.reasonCode && remainingUnits <= 0 ? { energyNeededKWh: 0 } : {}),
     ...(profileEnergy && !profileEnergy.reasonCode ? buildKnownEnergyFields({ objective, profileEnergy }) : {}),
   };
@@ -141,12 +140,10 @@ export const buildFreshDiagnostic = (
     ...base,
     currentValue: progress.currentValue,
     evaluation,
-    completion: evaluation.completion,
     trajectory: { kind: 'resolved', status: planWithPriceWatermark.status },
     reasonCode: planWithPriceWatermark.statusDetail,
     ...buildKnownEnergyFields({ objective, profileEnergy }),
     horizonBucketCount: policyHorizon.horizonBucketCount,
-    expectedStepId: planWithPriceWatermark.expectedStepId,
     ...reportAppliedPermissions(evaluation),
     ...(task.reservationEligible ? { allocationRank: task.priority } : {}),
     horizonPlan: planWithPriceWatermark,

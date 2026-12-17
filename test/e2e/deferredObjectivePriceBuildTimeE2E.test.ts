@@ -131,9 +131,6 @@ const objective = (energyNeededKWh: number): DeferredObjective => ({
 });
 
 const diagnosticFor = (plan: DeferredObjectiveHorizonPlan, energyNeededKWh: number): DeferredObjectiveDiagnostic => ({
-  completion: resolveTaskCompletion({
-    currentValue: 50, requestedTarget: 65, direction: 'increasing', thermalEvidence: { kind: 'none' },
-  }),
   evaluation: {
     deviceId: DEVICE_ID, deadlineAtMs: DEADLINE_MS, requestedTarget: 65,
     progress: { kind: 'known', value: 50, direction: 'increasing' },
@@ -169,7 +166,6 @@ const diagnosticFor = (plan: DeferredObjectiveHorizonPlan, energyNeededKWh: numb
   planningSpeedKw: null,
   currentDrawKw: null,
   horizonBucketCount: plan.plannedBuckets.length,
-  expectedStepId: plan.expectedStepId,
   horizonPlan: plan,
 });
 

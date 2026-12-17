@@ -489,7 +489,6 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       planningSpeedKw: 1,
       currentDrawKw: null,
       horizonBucketCount: 6,
-      expectedStepId: null,
     })], 0, createEmptyActivePlans());
     recorder.observe([], 6 * 60 * 60 * 1000, createEmptyActivePlans()); // deadline-passed → finalized → dirty
     expect(recorder.flushIfDirty()).toBe(false);
@@ -627,7 +626,6 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       planningSpeedKw: 1,
       currentDrawKw: 2,
       horizonBucketCount: 6,
-      expectedStepId: null,
     });
 
     for (let tick = 0; tick < 6; tick += 1) observe([drawing], baseMs + tick * 30_000, createEmptyActivePlans());
@@ -676,7 +674,6 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       planningSpeedKw: 1,
       currentDrawKw: null,
       horizonBucketCount: 6,
-      expectedStepId: null,
     })], 0, createEmptyActivePlans());
     recorder.observe([], 1_000, createEmptyActivePlans());
     expect(recorder.isDirty()).toBe(true);

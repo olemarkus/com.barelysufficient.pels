@@ -66,7 +66,6 @@ const makeHorizon = (
   energyNeededKWh: 1.5,
   plannedUsefulEnergyKWh: 1.5,
   unplannedUsefulEnergyKWh: 0,
-  expectedStepId: 'low',
   currentBucket: null,
   plannedBuckets: [],
   usesDeadlineReserve: false,
@@ -76,7 +75,9 @@ const makeHorizon = (
 });
 
 const makeDiag = (
-  overrides: Partial<DeferredObjectiveDiagnostic> & { deviceId: string; deadlineAtMs: number },
+  { completion: accepted, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
+    deviceId: string; deadlineAtMs: number; completion?: TaskEvaluation['completion'];
+  },
 ): DeferredObjectiveDiagnostic => {
   const diag = {
     deviceName: 'Water Heater',
@@ -95,7 +96,6 @@ const makeDiag = (
     kwhPerUnitSource: 'learned' as const,
     horizonBucketCount: 6,
     dailyBudgetExhaustedBucketCount: 0,
-    expectedStepId: 'low',
     currentDrawKw: null,
     horizonPlan: makeHorizon(),
     ...overrides,
@@ -107,7 +107,7 @@ const makeDiag = (
     && diag.progressDirection !== 'unknown' && !untrusted
     ? { kind: 'known', value: currentValue, direction: diag.progressDirection }
     : { kind: 'unobserved' };
-  const completion = overrides.completion ?? (progress.kind === 'known'
+  const completion = accepted ?? (progress.kind === 'known'
     ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue,
       direction: progress.direction, thermalEvidence: { kind: 'none' } })
     : { kind: 'inactive' as const });
@@ -129,9 +129,7 @@ const makeDiag = (
       ? { kind: 'temperature', value: targetValue }
       : { kind: 'none' },
   };
-  return { ...diag,
-    reachableTargetValue: overrides.reachableTargetValue ?? targetValue,
-    completion: evaluation.completion, evaluation };
+  return { ...diag, reachableTargetValue: overrides.reachableTargetValue ?? targetValue, evaluation };
 };
 
 const buildPersistDeps = (

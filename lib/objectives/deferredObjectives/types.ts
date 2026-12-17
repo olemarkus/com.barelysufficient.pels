@@ -290,7 +290,6 @@ export type DeferredObjectiveHorizonPlan = {
   energyNeededKWh: number;
   plannedUsefulEnergyKWh: number;
   unplannedUsefulEnergyKWh: number;
-  expectedStepId: string | null;
   currentBucket: DeferredObjectiveCurrentBucketPlan | null;
   plannedBuckets: DeferredObjectivePlannedBucket[];
   usesDeadlineReserve: boolean;

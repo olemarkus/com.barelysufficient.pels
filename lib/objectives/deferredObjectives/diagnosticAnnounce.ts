@@ -111,6 +111,7 @@ const rateSignature = (diagnostic: DeferredObjectiveDiagnostic): string => [
 // re-announce on noise; what a reader must not miss is the crossing — the cycle
 // where the horizon first could not place all of the need.
 const horizonSignature = (plan: DeferredObjectiveHorizonPlan | undefined): string => [
+  plan?.currentBucket?.expectedStepId ?? '-',
   plan?.currentHourClaim ?? '-',
   plan?.coveredByCheaperPeriods === true ? 'covered_later' : '-',
   plan?.usesDeadlineReserve === true ? 'reserve' : '-',
@@ -136,7 +137,6 @@ const plannedSignature = (diagnostic: DeferredObjectiveDiagnostic): string => [
   sharedPayloadSignature(diagnostic),
   rescueSignature(diagnostic),
   rateSignature(diagnostic),
-  diagnostic.expectedStepId ?? '-',
   String(diagnostic.deadlineAtMs ?? '-'),
   horizonSignature(diagnostic.horizonPlan),
 ].join('|');

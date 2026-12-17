@@ -129,7 +129,7 @@ describe('EV scheduled charging session smoothing', () => {
     const fixture = scenario([1, 1.08, 1], {
       steps: [{ id: 'fast', usefulPowerKw: 4, admissionPowerKw: 4 }, ...STEPS],
     });
-    expect(fixture.smooth().expectedStepId).toBe('charge');
+    expect(fixture.smooth().currentBucket?.expectedStepId).toBe('charge');
   });
 
   it('moves delivery into a short gap, removes the cheap donor booking and conserves energy', () => {

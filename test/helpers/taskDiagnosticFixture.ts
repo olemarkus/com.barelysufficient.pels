@@ -2,12 +2,11 @@ import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredO
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 
-type Fixture = Omit<DeferredObjectiveDiagnostic, 'evaluation' | 'completion'>;
+type Fixture = Omit<DeferredObjectiveDiagnostic, 'evaluation'>;
 
 /** Resolve synthetic fixture inputs once; production decisions never read these reports. */
 export const withTaskDiagnosticFixture = <T extends Fixture>(diagnostic: T): T & {
   evaluation: TaskEvaluation;
-  completion: DeferredObjectiveDiagnostic['completion'];
 } => {
   const evaluation = inactiveTaskEvaluation(diagnostic.deviceId, diagnostic.deadlineAtMs ?? 0, diagnostic.targetValue);
   const progressValid = diagnostic.currentValue !== null && diagnostic.progressDirection !== 'unknown'
@@ -24,5 +23,5 @@ export const withTaskDiagnosticFixture = <T extends Fixture>(diagnostic: T): T &
     limitLowerPriority: diagnostic.limitLowerPriorityApplied === true, pauseLowerPriority: diagnostic.pauseLowerPriorityApplied === true };
   evaluation.targetControl = diagnostic.objectiveKind === 'temperature'
     ? { kind: 'temperature', value: diagnostic.targetValue } : { kind: 'none' };
-  return { ...diagnostic, evaluation, completion: evaluation.completion };
+  return { ...diagnostic, evaluation };
 };

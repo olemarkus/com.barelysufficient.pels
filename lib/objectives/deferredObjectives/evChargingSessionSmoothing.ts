@@ -240,7 +240,6 @@ const refreshPlan = (
 ): DeferredObjectiveHorizonPlan => {
   const currentBucket = resolveCurrentBucketPlan(plannedBuckets, normalizeObjectiveSteps(steps), ENERGY_EPSILON_KWH);
   return { ...plan, plannedBuckets, currentBucket,
-    expectedStepId: currentBucket?.expectedStepId ?? null,
     currentHourClaim: resolveCurrentHourClaim(
       resolveCurrentHourBooking(currentBucket), resolveFloorShortfallCause(plan.statusDetail),
     ) };

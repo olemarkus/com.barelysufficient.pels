@@ -71,7 +71,6 @@ export const buildDiagnosticWithPolicyHorizon = (
       ...base,
       currentValue: progress.currentValue,
       evaluation,
-      completion: evaluation.completion,
       ...(extra ?? {}),
       horizonBucketCount: countDeferredObjectivePolicyHorizonBuckets(horizonInputs),
     }, reasonCode);
@@ -89,7 +88,7 @@ export const buildDiagnosticWithPolicyHorizon = (
     // Nothing to allocate yet, but a temperature task still heats toward its
     // target so its device produces the readings its rate is learned from.
     const evaluation = buildLearningTaskEvaluation(deviceId, objective, progress);
-    return { ...unknown, evaluation, completion: evaluation.completion };
+    return { ...unknown, evaluation };
   }
 
   const steps = profileEnergy.energyNeededKWh > 0 ? resolveObjectiveSteps(onBookingLadder(device), heatingPowerKw) : [];

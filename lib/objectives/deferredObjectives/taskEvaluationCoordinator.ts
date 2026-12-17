@@ -371,7 +371,6 @@ export const buildDeferredObjectiveTaskResults = (
     const recovered = withDeadlineRecovery({
       ...coordinated,
       evaluation: withAcceptedCompletion(evaluation, acceptedCompletion),
-      completion: acceptedCompletion,
     }, nowMs);
     const evaluationResult = recovered.evaluation;
     const claims = accountHigherPriorityTask(

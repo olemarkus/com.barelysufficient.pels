@@ -127,7 +127,6 @@ const diagnosticFor = (
   planningSpeedKw: null,
   currentDrawKw: null,
   horizonBucketCount: plan.plannedBuckets.length,
-  expectedStepId: plan.expectedStepId,
   horizonPlan: plan,
 }));
 

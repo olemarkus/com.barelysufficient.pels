@@ -309,11 +309,9 @@ export const reportTaskDeliveryStatus = (
   const cause = resolveDeliveryRiskCause(evidence);
   if (hasAcceptedIdle(evidence.energyIdle) && cause !== 'device_limit' && cause !== 'device_schedule'
     && diagnostic.energyIdleEligible && diagnostic.evaluation.completion.kind === 'unmet') {
-    const completion = { kind: 'device_idle' } as const;
     return {
       ...diagnostic,
-      completion,
-      evaluation: { ...diagnostic.evaluation, completion },
+      evaluation: { ...diagnostic.evaluation, completion: { kind: 'device_idle' } },
       reasonCode: 'objective_not_accepting_energy',
     };
   }

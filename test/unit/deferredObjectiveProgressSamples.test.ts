@@ -48,7 +48,6 @@ const makeDiag = (
     kwhPerUnitLastAcceptedAtMs: 0,
     planningSpeedKw: 2,
     horizonBucketCount: 6,
-    expectedStepId: 'low',
     ...overrides,
   } as DeferredObjectiveDiagnostic;
   return withTaskDiagnosticFixture(diag);
@@ -211,7 +210,7 @@ describe('mergeRecord with accepted near-target progress', () => {
     // show) but the headline plateau values are.
     const coast = tempDiag(61.5);
     const stillAccepted: DeferredObjectiveDiagnostic = {
-      ...coast, completion: { kind: 'accepted_near_target' },
+      ...coast,
       evaluation: { ...coast.evaluation, completion: { kind: 'accepted_near_target' } },
     };
     const merged = mergeRecord(stalled, stillAccepted, 3 * HOUR_MS + QUARTER_MS, undefined);
