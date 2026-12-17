@@ -1,4 +1,4 @@
-import { readRuntimeUserObjectives } from './runtimeUserObjectives';
+import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
 import { observeFlowSamplePhases } from '../phaseSourceFeed';
 import {
   requireBatteryControl,
@@ -7,7 +7,6 @@ import {
   requirePriceCoordinator,
 } from './contextGuards';
 import { registerFlowCards, type FlowCardDeps } from '../../flowCards/registerFlowCards';
-import type { AppContext } from '../../lib/app/appContext';
 import { createFlowPowerSampleReceiver } from '../../lib/power/flowPowerSample';
 import { usesHouseholdMeter } from '../../lib/app/mainControlMode';
 import { readMeteredHeadroom } from '../../lib/power/lastTotalPower';
@@ -26,7 +25,7 @@ import {
 } from '../powerSourceSettings';
 
 export function registerAppFlowCards(
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   resolveModeName: (mode: string) => string,
   getAllModes: () => Set<string>,
   getCurrentOperatingMode: () => string,

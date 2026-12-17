@@ -8,6 +8,7 @@ import type { BatteryEfficiencyMeasurement } from '../../packages/contracts/src/
 import type { ControlContestReading } from '../ports/controlContest';
 import type { DeviceControlHelpers } from '../ports/applicationRuntime';
 import type { AppContext } from './appContext';
+import type { ObjectiveGoalWriteSource } from '../objectives/deferredObjectives/objectiveStore';
 import type { GridTariffOwner } from '../tariff/gridTariffOwner';
 import type { SupportReportService } from '../diagnostics/supportReportService';
 import type { DeviceDiagnosticConfiguration } from '../diagnostics/deviceDiagnosticConfiguration';
@@ -49,7 +50,7 @@ export type CancelDeferredObjectiveOutcome = SmartTaskCancelResult;
  * signature change fails to compile on both sides instead of degrading to a
  * runtime "unavailable".
  *
- * Every member is required: the app always has it. A service handle that is
+ * The app implements every host member. A service handle that is
  * genuinely absent during startup (`priceCoordinator`, `batteryControl`, the
  * device transport) keeps the optionality `AppContext` declares for it.
  */
@@ -67,7 +68,6 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'powerTracker'
   | 'getTrackerStore'
   | 'getUserdataDatabase'
-  | 'readUserObjectiveStore'
   | 'observer'
   | 'surplusPool'
   | 'getLatestPlanSnapshotForUi'
@@ -86,6 +86,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'steppedCommandStore'
   | 'flowBacked'
 > & {
+  readUserObjectiveStore?(): ObjectiveGoalWriteSource;
   readonly gridTariffOwner: Pick<GridTariffOwner, 'readOptions'>;
   readDeviceDiagnosticConfiguration(deviceId: string): DeviceDiagnosticConfiguration;
   readSchedules(includeModePreparation?: boolean): SchedulesResponse;

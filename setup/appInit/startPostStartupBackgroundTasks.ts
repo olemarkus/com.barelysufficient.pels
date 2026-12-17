@@ -1,3 +1,4 @@
+import type { UserObjectiveSourceHost } from './runtimeUserObjectives';
 import type { MainTaskEvaluationSource } from './taskEvaluationSource';
 import type { InitializedAppContext } from '../../lib/app/appContext';
 import { normalizeError } from '../../lib/utils/errorUtils';
@@ -23,7 +24,7 @@ const NATIVE_WIRING_REQUERY_INTERVAL_MS = 30 * 60 * 1000;
  * them at uninit.
  */
 export const startPostStartupBackgroundTasks = (
-  ctx: InitializedAppContext,
+  ctx: InitializedAppContext & UserObjectiveSourceHost,
   taskEvaluationSource: MainTaskEvaluationSource,
   backgroundTasks: BackgroundTasksController,
   timers: TimerRegistry,

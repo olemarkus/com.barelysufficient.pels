@@ -14,7 +14,7 @@ import { readSettingsSizes } from '../../lib/diagnostics/settingsSizes';
 import { readStartupHeapSteps } from '../../lib/diagnostics/startupHeapSteps';
 import { readUserdataTableSizes } from '../../lib/store/userdataTableSizes';
 import {
-  readObjectiveForDeviceState, type ObjectiveSettingsStore,
+  readObjectiveForDeviceState, type ObjectiveGoalReadSource, type ObjectiveSettingsStore,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { SmartTaskCycleRecord } from '../../lib/objectives/deferredObjectives/smartTaskCycleRecord';
 import type { AppContext } from '../../lib/app/appContext';
@@ -32,8 +32,8 @@ export type SupportReportApp = Pick<PelsHost,
   & Pick<PelsHost,
     'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings' | 'deviceControlHelpers'
     | 'deviceControlSettings'>
-  & Pick<AppContext, 'deferredObjectiveActivePlanRecorder' | 'deferredObjectivePlanHistoryRecorder'
-    | 'readUserObjectiveStore'>;
+  & Pick<AppContext, 'deferredObjectiveActivePlanRecorder' | 'deferredObjectivePlanHistoryRecorder'>
+  & { readUserObjectiveStore?(): ObjectiveGoalReadSource };
 
 // Each read reaches the app when a report is captured. A service that is not
 // running yet throws its guard's error, which capture records as unavailable.

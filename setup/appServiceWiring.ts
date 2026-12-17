@@ -1,3 +1,4 @@
+import type { SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import type { ReadTaskBudgetExemptions } from '../lib/ports/taskBudgetExemption';
 import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import {
@@ -20,7 +21,7 @@ import type { SupportReportService } from '../lib/diagnostics/supportReportServi
 import { normalizeError } from '../lib/utils/errorUtils';
 import type { TimerRegistry } from '../lib/utils/timerRegistry';
 import {
-  requireInitializedAppContext, type AppContext, type StartupBootstrapConfig,
+  requireInitializedAppContext, type StartupBootstrapConfig,
 } from '../lib/app/appContext';
 import type { ModePriorityOrder } from '../packages/shared-domain/src/settings/modePriorities';
 import { buildTaskEvaluationSource } from './appInit/taskEvaluationSource';
@@ -119,7 +120,7 @@ const MEMBERSHIP_TEARDOWN_KEY = 'homeMembership';
 const SETTINGS_HANDLER_TEARDOWN_KEY = 'settingsHandler';
 
 export type AppServiceWiringDeps = {
-  ctx: AppContext;
+  ctx: SmartTaskAppContext;
   getDailyKwh: Parameters<typeof startPostStartupBackgroundTasks>[6];
   getHomeOperatingMode: () => string;
   getPrioritiesForDevices: (ids: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder;

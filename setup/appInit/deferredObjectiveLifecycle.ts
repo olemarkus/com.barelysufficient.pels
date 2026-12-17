@@ -1,4 +1,4 @@
-import { readRuntimeUserObjectives } from './runtimeUserObjectives';
+import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
 import type { MainTaskEvaluationSource } from './taskEvaluationSource';
 import { createDeadlineLifecycle } from '../../lib/objectives/deferredObjectives/deadlineLifecycleRuntime';
 import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
@@ -57,7 +57,7 @@ const convergeLifecycleFallback = (
 };
 
 export const bindDeadlineLifecycle = (
-  ctx: AppContext, source?: Pick<MainTaskEvaluationSource, 'readPreparationContinuation'>,
+  ctx: SmartTaskAppContext, source?: Pick<MainTaskEvaluationSource, 'readPreparationContinuation'>,
 ) => createDeadlineLifecycle({
   readGoal: (deviceId) => readObjectiveForDeviceState(readRuntimeUserObjectives(ctx), deviceId),
   readScope: (deviceId) => resolveSmartTaskHomeScope(ctx, deviceId),
@@ -87,7 +87,7 @@ export const bindDeadlineLifecycle = (
 
 /** Wire the lifecycle clock to the existing task, history and executor owners. */
 export function createDeferredObjectiveLifecycleEmitter(
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   taskEvaluationSource: MainTaskEvaluationSource,
   reconcileModePreparation?: DeferredObjectiveLifecycleEmitterDeps['reconcileModePreparation'],
 ): DeferredObjectiveLifecycleEmitter {
