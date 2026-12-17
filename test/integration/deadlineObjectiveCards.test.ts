@@ -1,3 +1,4 @@
+import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -93,17 +94,23 @@ const seedObjectives = (
     settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`, entry);
   }
 };
+const withoutGoalIdentity = (row: unknown): unknown => {
+  if (!isUnknownRecord(row)) return row;
+  const { goalIdentity: _identity, ...fields } = row;
+  return fields;
+};
+
 const readObjective = (
   settings: Map<string, unknown>,
   deviceId: string,
-): unknown => settings.get(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`);
+): unknown => withoutGoalIdentity(settings.get(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`));
 const readObjectivesMap = (
   settings: Map<string, unknown>,
 ): DeferredObjectiveRoster['objectivesByDeviceId'] => {
   const out: DeferredObjectiveRoster['objectivesByDeviceId'] = {};
   for (const [key, value] of settings.entries()) {
     if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) continue;
-    out[key.slice(PER_DEVICE_OBJECTIVE_KEY_PREFIX.length)] = value as never;
+    out[key.slice(PER_DEVICE_OBJECTIVE_KEY_PREFIX.length)] = withoutGoalIdentity(value) as never;
   }
   return out;
 };
