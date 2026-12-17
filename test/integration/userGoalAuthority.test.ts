@@ -9,7 +9,9 @@ import {
   refreshUserGoalShadow, resolveUserGoalAuthority, type UserGoalAuthority,
 } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import { createUserGoalStore, type CanonicalUserGoals } from '../../lib/objectives/deferredObjectives/userGoalStore';
-import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
+import {
+  backupUserdataIfDue, IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase,
+} from '../../lib/store/userdataDatabase';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 
 const NOW = 1_000;
@@ -265,16 +267,36 @@ describe('user goal cutover', () => {
     expect(first.resolve()).toEqual({ kind: 'unavailable' });
   });
 
+  it.each(['missing', 'different pending identity'])(
+    'refuses a %s sidecar beside an established, unmarked database', (damage) => {
+      const location = filepath();
+      const h = fixture(location);
+      const first = h.open();
+      expect(first.readMark()).toBeUndefined();
+      first.db.close();
+      const marker = `${location}.continuity`;
+      if (damage === 'missing') fs.rmSync(marker);
+      else fs.writeFileSync(marker, 'pending:12345678-1234-4234-8234-123456789abc');
+      for (const _boot of [1, 2]) {
+        const retry = h.open();
+        expect(retry.resolve()).toEqual({ kind: 'unavailable' });
+        retry.db.close();
+      }
+      expect(h.settings.getKeys).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(['missing', 'invalid', 'pending', 'lost primary with backup'])(
     'never reimports settings after canonical sidecar damage (%s)', (damage) => {
       const location = filepath();
       const h = fixture(location);
       const first = h.open();
       expect(first.resolve().kind).toBe('canonical');
+      if (damage === 'lost primary with backup') expect(backupUserdataIfDue(location)).toBeUndefined();
       first.db.close();
       const marker = `${location}.continuity`;
       const uuid = fs.readFileSync(marker, 'utf8');
-      if (damage === 'lost primary with backup') fs.renameSync(location, `${location}.backup-a`);
+      if (damage === 'lost primary with backup') fs.rmSync(location);
       if (damage === 'pending') fs.writeFileSync(marker, `pending:${uuid}`);
       else if (damage === 'invalid') fs.writeFileSync(marker, 'bad identity');
       else fs.rmSync(marker);
