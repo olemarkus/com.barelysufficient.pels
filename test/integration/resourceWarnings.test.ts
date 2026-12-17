@@ -242,25 +242,28 @@ describe('Homey resource warning perf logging', () => {
     }
   });
 
-  it('skips first cpuwarn count/limit after startup', async () => {
-    const app = createApp();
-    const logSpy = vi.spyOn(app, 'log');
-    const errorSpy = vi.spyOn(app, 'error').mockImplementation(() => undefined);
+  // Homey's first warning in a run is usually a passing peak: it stays off the
+  // error channel and out of the context budget, but is still on record.
+  it('records the first warning at info with PELS CPU use and no perf context', () => {
+    const capture = captureLogger('info', []);
+    const stop = startListeners();
     try {
-      await app.onInit();
-      // A trigger no other lane emits during this test. `unknown` is the power
-      // lane's own fallback label (`rebuildScheduler/policy.ts`), so a stray
-      // power sample would satisfy the count assertions below on its own.
-      await app.planService.rebuildPlanFromCache('target_power_probe_due');
-      logSpy.mockClear();
-      errorSpy.mockClear();
-
       mockHomeyInstance.emit('cpuwarn', { count: 1, limit: 12 });
+      mockHomeyInstance.emit('memwarn', { count: 1, limit: 5 });
 
-      expect(logSpy).not.toHaveBeenCalled();
+      expect(capture.findEvent('homey_cpuwarn')).toBeUndefined();
+      expect(capture.findEvent('homey_memwarn')).toBeUndefined();
+      const firsts = capture.findEvents('homey_resource_warning_first');
+      expect(firsts.map(({ kind, limit, level }) => ({ kind, limit, level }))).toEqual([
+        { kind: 'cpuwarn', limit: 12, level: 30 },
+        { kind: 'memwarn', limit: 5, level: 30 },
+      ]);
+      expect(firsts[0]).toHaveProperty('cpu');
+      expect(firsts[0]).not.toHaveProperty('perf');
+      expect(firsts[1]).not.toHaveProperty('cpu');
     } finally {
-      logSpy.mockRestore();
-      errorSpy.mockRestore();
+      stop?.();
+      capture.restore();
     }
   });
 
@@ -297,6 +300,9 @@ describe('Homey resource warning perf logging', () => {
       expect(record.count).toBe(2);
       expect(record.limit).toBe(12);
       expect(errorMessages[0]).not.toContain('\n');
+      // PELS's own CPU use, read in the same tick as the warning; app start is too
+      // recent for a completed 5 s step, so a summary may not be there yet.
+      expect(record).toHaveProperty('cpu');
 
       const payload = record.perf as {
         uptimeSec?: number;
