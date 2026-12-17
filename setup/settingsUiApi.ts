@@ -706,10 +706,8 @@ export const getSettingsUiDeferredObjectivePlanHistoryPayload = (
 // Serve the current objectives assembled from per-device keys: the settings
 // UI's reload after a task changes, and its load when the bootstrap failed.
 // The same roster `buildSettingsUiBootstrap` serves.
-export const getSettingsUiDeferredObjectiveSettingsPayload = (
-  { homey }: ApiContext,
-): DeferredObjectiveRoster => requireUserObjectiveRoster(
-  readPelsHost(homey)?.readUserObjectiveStore?.() ?? homey.settings,
+export const getSettingsUiDeferredObjectiveSettingsPayload = ({ homey }: ApiContext): DeferredObjectiveRoster => (
+  requireUserObjectiveRoster(readPelsHost(homey)?.readUserObjectiveStore?.() ?? homey.settings)
 );
 
 // 1-line delegation to the app's readout assembler; `inactive` when the app is

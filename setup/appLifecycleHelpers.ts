@@ -12,7 +12,6 @@ import { unsetRetiredSettingsKeys } from '../lib/store/retiredSettingsKeys';
 import { migrateManagedDevices } from './appManagedDeviceMigration';
 import { runBootMigrations } from './appBootMigrations';
 
-import type { AppRuntimeHandles } from './appRuntimeHandles';
 import { bindRuntimeUserObjectives } from './appInit/runtimeUserObjectives';
 
 /** The boot's settings migrations, in order, before any step reads the keys they move. */
@@ -24,9 +23,9 @@ export function runStartupSettingsMigrations(homey: AppContext['homey']): void {
   unsetRetiredSettingsKeys(homey.settings);
 }
 
-export function migrateStartupSettingsAndBindGoals(ctx: AppContext, handles: AppRuntimeHandles): void {
+export function readUserGoalAuthorityAfterMigrations(ctx: AppContext) {
   runStartupSettingsMigrations(ctx.homey);
-  handles.userObjectives = bindRuntimeUserObjectives(ctx, ctx.getUserdataDatabase());
+  return bindRuntimeUserObjectives(ctx, ctx.getUserdataDatabase());
 }
 
 /** Shutdown flush for the daily-budget state blob; never throws into `onUninit`. */
