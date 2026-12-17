@@ -8,7 +8,6 @@ import {
   CONTROLLABLE_DEVICES,
   MANAGED_DEVICES,
   OPERATING_MODE_SETTING,
-  PER_DEVICE_OBJECTIVE_KEY_PREFIX,
   PRICE_SCHEME,
 } from '../../lib/utils/settingsKeys';
 import {
@@ -39,6 +38,7 @@ type EaseeChargingState =
   | 'mystery';
 
 type InternalApp = {
+  createNewDeferredObjective: ReturnType<typeof createApp>['createNewDeferredObjective'];
   deviceManager: DeviceTransport;
   priceCoordinator: PriceCoordinator;
   planEngine: PlanEngine;
@@ -715,7 +715,13 @@ async function createEvApp(
   }
   await app.refreshTargetDevicesSnapshot({ fast: false });
   if (options?.evDeadlinePricesByRelativeHour) {
-    configureEvDeadlineObjective(charger, options.evDeadlineTargetPercent);
+    const result = app.createNewDeferredObjective(charger.idValue, {
+      kind: 'ev_soc',
+      enforcement: 'soft',
+      targetPercent: options.evDeadlineTargetPercent ?? 42,
+      deadlineAtMs: currentTimeMs + 3 * HOUR_MS,
+    });
+    expect(result).toEqual(expect.objectContaining({ ok: true }));
     await vi.advanceTimersByTimeAsync(30_000);
     currentTimeMs = Date.now();
     await flushPromises();
@@ -805,17 +811,6 @@ function buildEvDeadlineDay(params: {
       price: pricesByHour,
     },
   };
-}
-
-function configureEvDeadlineObjective(charger: EaseeMockCharger, targetPercent: number = 42): void {
-  // Per-device-key storage: the objective lives under the charger's own key.
-  mockHomeyInstance.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${charger.idValue}`, {
-    enabled: true,
-    kind: 'ev_soc',
-    enforcement: 'soft',
-    targetPercent,
-    deadlineAtMs: currentTimeMs + 3 * HOUR_MS,
-  });
 }
 
 async function rebuildPlan(
