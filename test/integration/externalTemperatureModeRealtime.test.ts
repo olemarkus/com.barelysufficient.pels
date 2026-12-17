@@ -348,7 +348,7 @@ describe('external temperature changes reach the mode through observation', () =
       expect(targetFor(app)?.manualTemperatureHold).toBeUndefined();
     });
 
-    it('releases when a Smart task is set and does not re-arm during it', async () => {
+    it('keeps a manual temperature when a Smart task is set and accepts later adjustments', async () => {
       const app = await startHoldPolicy();
       emitDeviceUpdate(update(26));
       expect(await rebuildWithPower(app, 1000)).toMatchObject({ plannedTarget: 26 });
@@ -356,11 +356,13 @@ describe('external temperature changes reach the mode through observation', () =
         enabled: true, kind: 'temperature', enforcement: 'soft',
         targetTemperatureC: 24, deadlineAtMs: Date.now() + 6 * 60 * 60_000,
       });
-      await rebuildWithPower(app, 1000);
-      expect(targetFor(app)?.manualTemperatureHold).toBeUndefined();
+      expect(await rebuildWithPower(app, 1000)).toMatchObject({
+        plannedTarget: 26, manualTemperatureHold: { targetC: 26 },
+      });
       emitDeviceUpdate(update(29));
-      await rebuildWithPower(app, 1000);
-      expect(targetFor(app)?.manualTemperatureHold).toBeUndefined();
+      expect(await rebuildWithPower(app, 1000)).toMatchObject({
+        plannedTarget: 29, manualTemperatureHold: { targetC: 29 },
+      });
     });
 
     it('blocks a stale normal write to the limit value and still lowers the target to limit power', async () => {

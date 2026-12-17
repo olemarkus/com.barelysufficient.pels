@@ -71,7 +71,7 @@ const buildBuilderDeps = (
   capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
   // Roomy: nothing presses on capacity, so only the task can hold the device off.
   getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 50, marginKw: 0.2, periodMinutes: 60 }),
-  resolveTemperatureSetpoints: fixtureTemperatureSetpoints({ getShedBehavior: () => ({ action: 'set_step' }) }),
+  prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getShedBehavior: () => ({ action: 'set_step' }) }),
   getPowerTracker: () => ({ lastTimestamp: Date.now(), lastPowerW: 500 }),
   // The owner's limiting floor is a rung, which is what the hold must NOT stop at.
   getShedBehavior: () => ({ action: 'set_step' }),
@@ -267,7 +267,7 @@ describe('a smart task’s deferred hour', () => {
     const builder = new PlanBuilder({
       ...buildBuilderDeps(idleDecision),
       getShedBehavior: () => setback,
-      resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getOperatingMode: () => 'Home',
         getModeDeviceTargets: () => ({}),
         getPriceOptimizationEnabled: () => false,

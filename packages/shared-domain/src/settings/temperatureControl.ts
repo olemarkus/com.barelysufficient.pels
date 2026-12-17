@@ -4,6 +4,11 @@ import { isUnknownRecord } from '../recordGuards';
 export type TemperatureControlMode = 'mode' | 'external' | 'update_mode' | 'hold_until_change';
 export type TemperatureControlModes = Record<string, TemperatureControlMode>;
 
+/** These policies reserve the setpoint outside the normal temperature plan. */
+export const blocksTemperatureSmartTasks = (mode: TemperatureControlMode): boolean => (
+  mode === 'external' || mode === 'update_mode'
+);
+
 export function readTemperatureControlModes(value: unknown): TemperatureControlModes | null {
   if (!isUnknownRecord(value)) return null;
   const entries = Object.entries(value);

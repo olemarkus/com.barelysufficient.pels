@@ -127,7 +127,7 @@ const makeHarness = (params: {
       leaveOffOnRelease: params.leaveOffOnRelease ?? ((): ReleaseHoldOutcome => 'released'),
     capacityGuard: guard,
     getCapacitySettings: () => configuredHardCap(capacitySettings),
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getPriceOptimizationSettings: () => params.priceOptSettings ?? {},
     }),
     getPriceOptimizationSettings: () => params.priceOptSettings ?? {},

@@ -162,7 +162,7 @@ function registerTemperatureControlModeCard(deps: FlowCardDeps): void {
     );
     if (outcome === 'blocked_by_smart_task') {
       throw new Error(
-        'Clear this device\'s active Smart task first. Until then, only Return to mode target is allowed.',
+        'Clear this device\'s active Smart task before selecting this temperature control mode.',
       );
     }
     if (outcome === 'unavailable') throw new Error('PELS could not save the choice. Try again shortly.');

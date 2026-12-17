@@ -4,7 +4,7 @@ import {
 } from '../../lib/thermostat/temperatureSetpoints';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import type {
-  ResolveTemperatureSetpoints,
+  PrepareTemperatureSetpoints,
   ResolvedShedBehavior,
   TemperatureSetpoints,
   TemperatureSetpointsByDevice,
@@ -18,7 +18,7 @@ import type { PlanInputDevice } from '../../packages/planner-types/src/planInput
  */
 export const fixtureTemperatureSetpoints = (
   reads: Partial<TemperatureIntentReads> = {},
-): ResolveTemperatureSetpoints => createTemperatureSetpointResolver({
+): PrepareTemperatureSetpoints => createTemperatureSetpointResolver({
   getOperatingMode: () => 'Home',
   getModeDeviceTargets: () => ({}),
   getPriceOptimizationEnabled: () => false,
@@ -36,7 +36,7 @@ export const fixtureTemperatureSetpoints = (
 export const resolveFixtureTemperatureSetpoints = (
   devices: readonly PlanInputDevice[],
   reads: Partial<TemperatureIntentReads> = {},
-): TemperatureSetpointsByDevice => fixtureTemperatureSetpoints(reads)(devices);
+): TemperatureSetpointsByDevice => fixtureTemperatureSetpoints(reads)(devices).resolveSetpoints(devices);
 
 /**
  * One device's setpoints, pinned rather than resolved, for a spec about how a

@@ -1,6 +1,6 @@
 import type { ExternalTemperatureAdjustment } from '../../packages/contracts/src/temperatureAdjustment';
 import {
-  MAIN_HOME_ID, TEMPERATURE_CONTROL_MODES, MODE_DEVICE_TARGETS, homeScopedSettingsKey,
+  TEMPERATURE_CONTROL_MODES, MODE_DEVICE_TARGETS, homeScopedSettingsKey,
 } from '../utils/settingsKeys';
 import {
   readTemperatureControlModes, type TemperatureControlModes,
@@ -9,7 +9,6 @@ import { isWritableModeDeviceTargets } from '../../packages/shared-domain/src/se
 import type {
   ResolveManualTemperatureHold, TemperaturePlanPriceLevel,
 } from '../../packages/planner-types/src/temperatureSetpoints';
-import type { SmartTaskInProgressRead } from '../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { getLogger } from '../logging/logger';
@@ -76,7 +75,6 @@ export class ObservedTemperatureModeUpdates {
     /** A temperature override while it is in force, as stored, or `null`. */
     private readonly readTemporaryTemperatureC: (deviceId: string) => number | null,
     private readonly readPreparedTemperatureC: (deviceId: string) => number | null,
-    private readonly readSmartTaskInProgress: (deviceId: string) => SmartTaskInProgressRead,
     private readonly readCommittedHomeId: (deviceId: string) => string | null,
   ) {}
 
@@ -109,9 +107,12 @@ export class ObservedTemperatureModeUpdates {
    * shed-behaviour producer's, so a limit the planner derives is one the fence
    * admits. A queued price or solar offset is neither.
    */
-  allowsTarget(deviceId: string, value: number, purpose: 'plan' | 'limit'): boolean {
+  allowsTarget(deviceId: string, value: number, purpose: 'plan' | 'limit' | 'task_release'): boolean {
     const read = this.readControlModes();
     if (read.state !== 'resolved' || read.modes[deviceId] === 'external') return false;
+    const overrideC = this.readTemporaryTemperatureC(deviceId);
+    if (purpose === 'task_release' && (overrideC !== null || this.hasManualTemperatureHold(deviceId))) return false;
+    if (purpose === 'plan' && overrideC !== null) return value === this.normalizeTarget(deviceId, overrideC);
     if (read.modes[deviceId] === 'hold_until_change') return this.allowsManualHoldTarget(deviceId, value, purpose);
     return read.modes[deviceId] !== 'update_mode' || this.allowsAdoptedModeTarget(deviceId, value);
   }
@@ -120,12 +121,6 @@ export class ObservedTemperatureModeUpdates {
     if (this.readLimitTemperatures(deviceId).some((limit) => this.normalizeTarget(deviceId, limit) === value)) {
       return true;
     }
-    // A temperature override is the owner's own choice for now, the way
-    // the saved target is; the resolver applies no offset to it.
-    // Compared as the resolver commands it: a stored value off the device's step is
-    // commanded on it.
-    const overrideC = this.readTemporaryTemperatureC(deviceId);
-    if (overrideC !== null && this.normalizeTarget(deviceId, overrideC) === value) return true;
     const preparedC = this.readPreparedTemperatureC(deviceId);
     if (preparedC !== null && this.normalizeTarget(deviceId, preparedC) === value) return true;
     try {
@@ -167,7 +162,6 @@ export class ObservedTemperatureModeUpdates {
     return {
       targetC: previous.targetC,
       releasesOnPriceLevelChange: current.priceLevel !== 'not_applied',
-      releasesOnSmartTask: current.homeId === MAIN_HOME_ID,
     };
   }
 
@@ -176,12 +170,11 @@ export class ObservedTemperatureModeUpdates {
   ): boolean {
     return previous.homeId !== plan.homeId || previous.mode !== plan.mode
       || priceLevelChanged(previous.priceLevel, plan.priceLevel)
-      || timedOverrideActive || !this.isManaged(deviceId)
-      || this.readTaskState(deviceId, plan.homeId) === 'in_progress';
+      || timedOverrideActive || !this.isManaged(deviceId);
   }
 
-  private readTaskState(deviceId: string, homeId: string): SmartTaskInProgressRead {
-    return homeId === MAIN_HOME_ID ? this.readSmartTaskInProgress(deviceId) : 'none';
+  hasTemperatureHold(deviceId: string): boolean {
+    return this.readTemporaryTemperatureC(deviceId) !== null || this.hasManualTemperatureHold(deviceId);
   }
 
   hasManualTemperatureHold(deviceId: string): boolean {
@@ -198,13 +191,12 @@ export class ObservedTemperatureModeUpdates {
     return homeId === null || homeId === plan.homeId;
   }
 
-  private allowsManualHoldTarget(deviceId: string, value: number, purpose: 'plan' | 'limit'): boolean {
+  private allowsManualHoldTarget(deviceId: string, value: number, purpose: 'plan' | 'limit' | 'task_release'): boolean {
     const hold = this.manualTemperatures.get(deviceId);
     if (hold?.kind !== 'held' || !this.isManualPlanCurrent(deviceId, hold.plan)) return true;
     // Only the resolver releases on a mode or price change. Until then an
     // ordinary queued command must still agree with the hold.
-    const overrideC = this.readTemporaryTemperatureC(deviceId);
-    return purpose === 'limit' || value === this.normalizeTarget(deviceId, overrideC ?? hold.targetC);
+    return purpose === 'limit' || value === this.normalizeTarget(deviceId, hold.targetC);
   }
 
   /** Existing policy can survive a transient read failure. Adopting a new target requires fresh authority. */
@@ -304,14 +296,6 @@ export class ObservedTemperatureModeUpdates {
       logger.info({
         event: 'observed_temperature_adjustment_skipped', policy: 'hold_until_change',
         reasonCode: 'mode_unresolved', ...adjustment,
-      });
-      return;
-    }
-    const task = this.readTaskState(deviceId, active.homeId);
-    if (task !== 'none') {
-      logger.info({
-        event: 'observed_temperature_adjustment_skipped', policy: 'hold_until_change',
-        reasonCode: task === 'in_progress' ? 'smart_task_in_progress' : 'smart_task_unavailable', ...adjustment,
       });
       return;
     }

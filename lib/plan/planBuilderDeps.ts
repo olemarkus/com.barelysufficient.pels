@@ -19,7 +19,7 @@ import type {
   DeferredDecorationBundle,
   DeferredDecorationInput,
 } from '../../packages/planner-types/src/deferredDecoration';
-import type { ResolveTemperatureSetpoints } from '../../packages/planner-types/src/temperatureSetpoints';
+import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { MainFuse } from '../../packages/contracts/src/capacitySettings';
 import type { HeldPowerLimitSettings } from '../power/heldCapacityLimit';
 import type { SoleSwitchOffFallRecording } from '../ports/soleSwitchOffFalls';
@@ -42,8 +42,7 @@ export type PlanBuilderDeps = {
   /** The owner's main fuse; off for a meter area. */
   getMainFuse: () => MainFuse;
   // The surplus allocator's opt-in (`surplusWilling`, a lift configured at all).
-  // The lift's VALUE is not read here: it is a setpoint, resolved before the
-  // planner with every other one (`resolveTemperatureSetpoints`).
+  // The thermostat owner resolves the lift setpoint alongside the other targets.
   getPriceOptimizationSettings: () => Record<string, PriceOptDeviceConfig>;
   // Producer-resolved inferred curtailed-surplus term (kW, >= 0) for the surplus
   // allocator (zero-export homes); forwarded untouched to the per-device prep
@@ -82,10 +81,7 @@ export type PlanBuilderDeps = {
   // shape) rather than leaving the member off: "no smart tasks here" is a thing
   // a home says, not a hole the builder papers over with a default of its own.
   decorateDeferredObjectives: (input: DeferredDecorationInput, meterMeasured: boolean) => DeferredDecorationBundle;
-  // What each temperature device's outcomes command, resolved once per build
-  // right after the decoration above has stamped any deadline floor. The planner
-  // decides outcomes and reads setpoints from this; the mode targets, price
-  // shift, deadline floor, surplus lift and the device's heating/cooling
-  // direction never reach it (`lib/thermostat/temperatureSetpoints.ts`).
-  resolveTemperatureSetpoints: ResolveTemperatureSetpoints;
+  // Capture the accepted holds before admission, then resolve setpoints from
+  // the admitted devices. The planner selects among these setpoints.
+  prepareTemperatureSetpoints: PrepareTemperatureSetpoints;
 };

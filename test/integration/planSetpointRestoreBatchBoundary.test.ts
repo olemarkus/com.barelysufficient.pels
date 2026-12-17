@@ -49,7 +49,7 @@ async function recoveryPlan(
     // The meter sees the pump's 1 kW, or a 1 kW background while a pump is OFF.
     getPowerTracker: () => withCapacityPace({ lastTimestamp: Date.now(), lastPowerW: 1000 }, settings, paceKw),
     getShedBehavior,
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getShedBehavior,
       getModeDeviceTargets: () => ({ Home: Object.fromEntries([...temperatureIds].map((id) => [id, REQUESTED_TARGET])) }),
     }),

@@ -74,7 +74,6 @@ import {
   resolvePostureExcludeIds,
   runStandingPostureHolds,
   withHeldOffOnRelease,
-  type PriceOptDeviceConfig,
   resolveStorageSurplus,
 } from './planBuilderSurplus';
 import { resolveSurplusEligibility, selectSurplusCandidates, type StorageSurplusOffer } from './planSurplusAbsorb';
@@ -129,10 +128,6 @@ export class PlanBuilder {
    */
   private get capacitySettings(): HeldPowerLimitSettings { return this.deps.getCapacitySettings(); }
 
-  private get priceOptimizationSettings(): Record<string, PriceOptDeviceConfig> {
-    return this.deps.getPriceOptimizationSettings();
-  }
-
   private get powerTracker(): PowerTrackerState {
     return this.deps.getPowerTracker();
   }
@@ -162,9 +157,11 @@ export class PlanBuilder {
     return new ChargingInstallationPlan(decoration);
   }
 
-  private readDecorationInput(devices: PlanInputDevice[], nowTs: number): DeferredDecorationInput {
+  private readDecorationInput(
+    devices: PlanInputDevice[], nowTs: number, temperatureHolds: DeferredDecorationInput['temperatureHolds'],
+  ): DeferredDecorationInput {
     return {
-      devices, nowTs, dailyBudgetSnapshot: this.deps.getDailyBudgetSnapshot(),
+      devices, nowTs, temperatureHolds, dailyBudgetSnapshot: this.deps.getDailyBudgetSnapshot(),
       storageDischargeObservations: this.deps.getStorageDischargeObservations(),
     };
   }
@@ -338,26 +335,25 @@ export class PlanBuilder {
     });
     // The injected decoration resolves the battery strategy and task admission
     // before capacity planning. It reads committed tasks without allocating them.
-    const input = this.readDecorationInput(devices, nowTs);
+    const temperature = this.deps.prepareTemperatureSetpoints(devices);
+    const input = this.readDecorationInput(devices, nowTs, temperature.holds);
     const installations = this.prepareDevicePlanningInputs(input, reading.isMeasured);
     const decoration = installations.forCapacity();
 
     const { context, run } = trackPlanStage('plan_context_ms', () => {
       const timedRun = this.resolveCapacityTimedRun(capacity, settings, reading, decoration, nowTs);
-      const cycleContext = buildPlanContext(
+      const context = buildPlanContext(
         decoration.admittedDevices,
         settings,
         this.getPacingTracker(),
         // Every stage reads the capacity axis with the timed-run allowance.
-        buildPlanLimits(
-          settings, timedRun.limit,
+        buildPlanLimits(settings, timedRun.limit,
           this.computeDailySoftLimit(input.dailyBudgetSnapshot, installations.usageDevices, nowTs),
         ),
-        // After the decoration, which is what stamps a smart task's deadline floor.
-        this.deps.resolveTemperatureSetpoints(decoration.admittedDevices),
+        temperature.resolveSetpoints(decoration.admittedDevices),
         nowTs,
       );
-      return { context: cycleContext, run: timedRun.run };
+      return { context, run: timedRun.run };
     });
     // THE seam. The ordinary pipeline below is entered only with a measurement,
     // so nothing inside it asks whether power was measured; the one unmeasured
@@ -394,7 +390,7 @@ export class PlanBuilder {
       sheddingPlan,
       decoration,
       postureExcludeIds,
-      (deviceId) => this.priceOptimizationSettings[deviceId],
+      (deviceId) => this.deps.getPriceOptimizationSettings()[deviceId],
       this.deps.leaveOffOnRelease,
       this.deps.pendingBinaryCommandStore,
     ));
@@ -412,11 +408,7 @@ export class PlanBuilder {
     );
     this.auditShedRelief(heldContext, power, restoreResult);
 
-    const holdResult = this.stages.applyHoldPlan(
-      restoreResult,
-      sheddingPlan,
-      heldContext.temperatureSetpoints,
-    );
+    const holdResult = this.stages.applyHoldPlan(restoreResult, sheddingPlan, heldContext.temperatureSetpoints);
     const reasoned = this.stages.normalizeReasons(
       heldContext, admissionPower, restoreResult, sheddingPlan, {
         deferredHoldCauseByDeviceId: decoration.deferredHoldCauseByDeviceId,
@@ -425,6 +417,7 @@ export class PlanBuilder {
     );
     const planDevices = attachDeferredReleaseIntents(
       reasoned.planDevices, decoration.deferredReleaseIntentByDeviceId, true, this.deps.getShedBehavior,
+      heldContext.temperatureSetpoints,
     );
     const decidedDevices = attachStorageDecisions(
       this.stages.finalizePlan(planDevices, heldContext.temperatureSetpoints, nowTs).planDevices, storageRelief,
@@ -511,7 +504,7 @@ export class PlanBuilder {
     return trackPlanStage('plan_surplus_eligibility_ms', () => resolveSurplusEligibility(
       selectSurplusCandidates(
         context.devices, this.state,
-        (deviceId) => resolvePriceOptimizationConfig(this.priceOptimizationSettings, deviceId), excludeIds,
+        (deviceId) => resolvePriceOptimizationConfig(this.deps.getPriceOptimizationSettings(), deviceId), excludeIds,
       ),
       this.state,
       // Producer-resolved: the signed net is always a number (the carried reading).
@@ -575,7 +568,7 @@ export class PlanBuilder {
         overshootDecision, heldStorage,
       ),
     );
-    this.applySheddingOutcome(sheddingPlan);
+    this.state.applySheddingOutcome(sheddingPlan.outcome, sheddingPlan.recoveredAtMs);
     // The restore lane reads these holds next and admits managed idle in priority order.
     const limited = applyStorageLimits(heldStorage, sheddingPlan.storageSetpoints, nowTs);
     const storageRelief = deferGridChargeIncreases(limited, context.devices);
@@ -741,9 +734,4 @@ export class PlanBuilder {
     );
     for (const fall of soleSwitchOffs) this.deps.soleSwitchOffFalls.recordSoleSwitchOffFall(fall);
   }
-
-  private applySheddingOutcome(sheddingPlan: SheddingPlan): void {
-    this.state.applySheddingOutcome(sheddingPlan.outcome, sheddingPlan.recoveredAtMs);
-  }
-
 }

@@ -39,6 +39,7 @@ type TargetCommandDispatchResult =
   };
 
 type TargetSkipContext = 'plan' | 'shedding' | 'shed_release';
+const TARGET_COMMAND_PURPOSE = { plan: 'plan', shedding: 'limit', shed_release: 'task_release' } as const;
 
 const resolveTargetCommandReasonCode = (
   isRestoring: boolean,
@@ -61,9 +62,10 @@ const resolveTargetCommandSkipReasonCode = (
 export const applyShedTemperaturePlan = async (
   ctx: ExecutorCommandContext,
   command: ExecutableTargetCommand,
+  purpose: 'shedding' | 'shed_release' = 'shedding',
 ): Promise<boolean> => {
   try {
-    const result = await dispatchTargetCommand(ctx, command, 'shedding');
+    const result = await dispatchTargetCommand(ctx, command, purpose);
     if (!result.applied) return false;
     logger.info({
       event: 'target_command_applied',
@@ -81,7 +83,8 @@ export const applyShedTemperaturePlan = async (
     // the restore back-off. A thermostat that reverts every write would
     // otherwise hold every limited device in the home for as long as it keeps
     // doing so.
-    const record = result.reasserted ? ctx.recordReleaseShedActuation : ctx.recordShedActuation;
+    const record = result.reasserted || purpose === 'shed_release'
+      ? ctx.recordReleaseShedActuation : ctx.recordShedActuation;
     record(command.deviceId, command.name, Date.now());
     return true;
   } catch (error) {
@@ -138,10 +141,11 @@ export const dispatchTargetCommand = async (
   forceAgainstReleasedOpposing = false,
 ): Promise<TargetCommandDispatchResult> => {
   const { deviceId } = command;
-  const resolved: ExecutableTargetCommand = {
-    ...command,
-    desired: ctx.actuator.resolveTemperatureTarget(deviceId, command.desired),
-  };
+  const desired = ctx.actuator.resolveTemperatureTarget(deviceId, command.desired);
+  if (ctx.requiresExactTemperatureTarget && desired !== command.desired) {
+    return { applied: false, reason: 'not_requested' };
+  }
+  const resolved: ExecutableTargetCommand = { ...command, desired };
   const latestObservedValue = readObservedTemperature(ctx, deviceId);
   const preflightResult = handleTargetCommandPreflight(
     ctx, resolved, latestObservedValue, skipContext, forceAgainstReleasedOpposing,
@@ -285,7 +289,7 @@ const executeTargetCommandDispatch = async (
       kind: 'target',
       deviceId,
       target: 'temperature',
-      purpose: skipContext === 'plan' ? 'plan' : 'limit',
+      purpose: TARGET_COMMAND_PURPOSE[skipContext],
       value: desired,
     }));
     if (!outcome.requested) return { applied: false, reason: 'not_requested' };

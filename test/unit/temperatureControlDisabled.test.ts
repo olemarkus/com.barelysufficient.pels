@@ -249,6 +249,7 @@ describe('disabled temperature control', () => {
         resolveTemperatureTarget: (_deviceId, desired) => desired,
       },
       () => disabled,
+      () => false,
     );
 
     await expect(actuator.apply({

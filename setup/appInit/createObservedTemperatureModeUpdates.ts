@@ -2,7 +2,6 @@ import type { AppContext } from '../../lib/app/appContext';
 import { ObservedTemperatureModeUpdates } from '../../lib/home/observedTemperatureModeUpdates';
 import type { ResolveOperatingModeForDevice } from '../../lib/home/homeModeDeviceRead';
 import type { HomeRuntimeRegistry } from '../homeRuntime/homeRuntimeRegistry';
-import { bindSmartTaskInProgressRead } from './smartTaskHomeScope';
 import { resolveHomeIdForModeCatalogSeed } from '../homeRuntime/homeOperatingMode';
 import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
 import type { AppServiceWiringDeps } from '../appServiceWiring';
@@ -28,7 +27,6 @@ export function createObservedTemperatureModeUpdates(
     (deviceId) => ctx.getShedLimitTemperaturesC(deviceId),
     bindTemporaryTemperatureRead(ctx),
     readPreparedTemperatureC,
-    bindSmartTaskInProgressRead(ctx),
     (deviceId) => resolveHomeIdForModeCatalogSeed(ctx, deviceId),
   );
 }

@@ -24,8 +24,10 @@ import {
   syncPendingBinaryCommands,
 } from '../../lib/observer/pendingBinaryCommands';
 import { createDeviceActuator, type Actuator } from '../../lib/actuator/deviceActuator';
-import { makeFlowBackedBinaryTrigger } from '../../setup/appInit/buildDeviceActuator';
+import { createTemperatureControlFencedActuator, makeFlowBackedBinaryTrigger } from '../../setup/appInit/buildDeviceActuator';
 import { NativeSteppedLoadCommandAdapters } from '../../lib/device/managerNativeSteppedCommand';
+import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
+import { assertDeviceWriteCurrent } from '../../lib/utils/deviceWriteFence';
 import { DEVICE_LAST_CONTROLLED_MS } from '../../lib/utils/settingsKeys';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
 import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
@@ -504,6 +506,60 @@ describe('PlanExecutor temporary authority', () => {
     await executor.applyPlanActions(buildExecutionPlan(target));
     expect(deviceManager.setCapability).toHaveBeenCalledExactlyOnceWith('dev-1', 'target_temperature', 23);
   });
+  it('refuses a borrowed setpoint when the live capability would round it differently', async () => {
+    const { executor, deviceManager } = buildExecutor(undefined, [
+      { id: 'dev-1', name: 'Heater', available: true, targets: [{ id: 'target_temperature', value: 18, step: 1, unit: '°C' }] },
+    ]);
+    const plan = buildTargetPlan(18, 22.5);
+    const heater = { ...plan.devices[0]!, temperatureGoalControl: 'borrowed' as const };
+    await executor.applyPlanActions(buildExecutionPlan({
+      ...plan, devices: [heater], authorityValidUntilMs: Date.now() + 1_000,
+    }));
+
+    expect(deviceManager.setCapability).not.toHaveBeenCalled();
+    await executor.applyPlanActions(buildExecutionPlan(plan));
+    expect(deviceManager.setCapability).toHaveBeenCalledExactlyOnceWith('dev-1', 'target_temperature', 23);
+  });
+
+  it.each(['hold', 'expiry', 'current'] as const)('checks a queued thermal step with %s at the write', async (outcome) => {
+    const referenceMs = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(referenceMs);
+    onTestFinished(() => { clock.mockRestore(); });
+    const endsAtMs = referenceMs + 1_000;
+    const profile = { steps: [{ id: 'low', planningPowerW: 500 }, { id: 'high', planningPowerW: 2_000 }] };
+    let held = false;
+    const capabilityWrite = vi.fn();
+    const requestSteppedLoadStep = vi.fn<ActuatorTransport['requestSteppedLoadStep']>(async () => {
+      await Promise.resolve();
+      if (outcome === 'hold') held = true;
+      if (outcome === 'expiry') clock.mockReturnValue(endsAtMs);
+      assertDeviceWriteCurrent();
+      capabilityWrite();
+      return { requested: true, acknowledged: true, transport: 'native_capability' };
+    });
+    const actuator = createTemperatureControlFencedActuator(
+      createDeviceActuator(partialDouble<ActuatorTransport>({
+        canTurnOnDevice: () => true, requestSteppedLoadStep, resolveTemperatureTarget: (_id, desired) => desired,
+      })),
+      () => false, () => held,
+    );
+    const observed = {
+      id: 'dev-1', name: 'Heater', available: true, deviceType: 'temperature' as const,
+      targets: [{ id: 'target_temperature', value: 18, unit: '°C' }],
+      steppedLoadProfile: profile, reportedStepId: 'low',
+    };
+    const plan = buildTargetPlan(18, 18);
+    const heater = pd({
+      ...plan.devices[0], steppedLoadProfile: profile, selectedStepId: 'low', desiredStepId: 'high',
+      maximumStepId: 'high', maximumStepPowerW: 2_000, temperatureGoalControl: 'borrowed',
+    });
+    const { executor } = buildExecutor(undefined, [observed], { actuator });
+    await executor.applyPlanActions(buildExecutionPlan({ ...plan, devices: [heater], authorityValidUntilMs: endsAtMs }));
+
+    expect(requestSteppedLoadStep).toHaveBeenCalledOnce();
+    expect(capabilityWrite).toHaveBeenCalledTimes(outcome === 'current' ? 1 : 0);
+  });
+
 });
 
 describe('PlanExecutor declined actuator requests', () => {

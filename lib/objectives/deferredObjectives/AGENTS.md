@@ -38,7 +38,7 @@ A device on a solar-surplus posture (`surplusOnly`, `surplusTracking`) is the ex
 
 A continuous priced window starting now can be allocated before prices reach the deadline. The remaining work determines the latest start on available power using the slowest useful step and the ordinary deadline reserve. Save this fallback with the revision so it survives a restart or the end of the priced window. It carries no commitment floor, priority reservation, or rescue permission. Newly published coverage queues a planning turn, and a transient shorter read keeps the compatible saved revision.
 
-The task governs until its deadline, also once satisfied (owner ruling 2026-10-17). Satisfaction strips the rescue permissions; it does not hand the device back to normal running, and it has no lifecycle fallback of its own. A temperature task's setpoint rides every decision as `deadlineFloorTargetC`, so neither satisfaction nor a mode change writes a mode target below the task's mid-task (a more demanding one still wins, as the floor has always worked); a released interval's shed posture carries its own limit.
+The task governs until its deadline, also once satisfied (owner ruling 2026-10-17). Satisfaction strips the rescue permissions; it does not hand the device back to normal running, and it has no lifecycle fallback of its own. Admission supplies the selected thermal intent to the thermostat owner. A standing target sets the minimum demand. A borrowed target bounds every setpoint sent using the claim. An accepted temperature hold suspends admission while evaluation keeps measuring progress.
 
 ## The step-ladder gap is the producer's answer
 

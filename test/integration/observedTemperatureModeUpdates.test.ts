@@ -26,7 +26,7 @@ describe('observation-origin mode edits', () => {
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, reloadMain, () => [{ reloadModeCatalog: reloadArea }], (_id, value) => value,
       isLimited, () => [], readOverrideC, readPreparedC,
-      () => 'none', readCommittedHomeId,
+      readCommittedHomeId,
     );
     return { settings, key, service, reloadMain, reloadArea, resolveMode, readCommittedHomeId, isLimited, readOverrideC, readPreparedC };
   };
@@ -62,11 +62,24 @@ describe('observation-origin mode edits', () => {
     expect(service.hasManualTemperatureHold('heater')).toBe(true);
   });
 
+  it('fences queued task setpoints through a hold and still allows genuine power limits', () => {
+    const { settings, service, readOverrideC } = start();
+    settings.set('temperature_control_modes', { heater: 'hold_until_change' });
+    service.accept(adjustment);
+    expect(service.allowsTarget('heater', 16, 'task_release')).toBe(false);
+    expect(service.allowsTarget('heater', 16, 'limit')).toBe(true);
+
+    readOverrideC.mockReturnValue(18);
+    expect(service.allowsTarget('heater', 16, 'task_release')).toBe(false);
+    expect(service.allowsTarget('heater', 22, 'plan')).toBe(false);
+    expect(service.allowsTarget('heater', 18, 'plan')).toBe(true);
+  });
+
   it('authorizes the normalized saved target rather than an old adjusted target', () => {
     const { settings, resolveMode } = start();
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, vi.fn(), () => [], (_id, value) => Math.round(value), () => false, () => [], () => null, () => null,
-      () => 'none', () => null,
+      () => null,
     );
     expect(service.allowsTarget('heater', 24, 'plan')).toBe(true);
     expect(service.allowsTarget('heater', 23.5, 'plan')).toBe(false);
@@ -83,7 +96,7 @@ describe('observation-origin mode edits', () => {
     const readLimits = vi.fn(() => [16.4, 26.2]);
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, vi.fn(), () => [], (_id, value) => Math.round(value), () => false, readLimits, () => null, () => null,
-      () => 'none', () => null,
+      () => null,
     );
     expect(service.allowsTarget('heater', 16, 'plan')).toBe(true);
     expect(service.allowsTarget('heater', 26, 'plan')).toBe(true);
@@ -96,7 +109,7 @@ describe('observation-origin mode edits', () => {
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, vi.fn(), () => [], (_id, value) => Math.round(value), () => false, () => [],
       () => 18, () => null,
-      () => 'none', () => null,
+      () => null,
     );
     expect(service.allowsTarget('heater', 18, 'plan')).toBe(true);
     expect(service.allowsTarget('heater', 19, 'plan')).toBe(false);
@@ -105,7 +118,7 @@ describe('observation-origin mode edits', () => {
     const offStep = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, vi.fn(), () => [], (_id, value) => Math.round(value), () => false, () => [],
       () => 21.3, () => null,
-      () => 'none', () => null,
+      () => null,
     );
     expect(offStep.allowsTarget('heater', 21, 'plan')).toBe(true);
   });
@@ -188,7 +201,7 @@ describe('observation-origin mode edits', () => {
     const service = new ObservedTemperatureModeUpdates(
       mockHomeyInstance.settings, () => ({ state: 'unavailable' }), () => true, vi.fn(), () => [],
       (_id, value) => value, () => false, () => [], () => null, () => null,
-      () => 'none', () => null,
+      () => null,
     );
     expect(service.allowsAutomaticAdjustments('heater')).toBe(true);
     expect(service.allowsLimiting('heater')).toBe(true);

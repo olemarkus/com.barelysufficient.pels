@@ -848,7 +848,7 @@ describe('decoration controller: resolveDeviceExclusion dep threading', () => {
       objectivesByDeviceId: { 'heater-sub': heaterEntry },
     }), () => false);
     const bundle = controller.decorate({
-      storageDischargeObservations: new Map(), devices: [buildHeaterDevice()],
+      temperatureHolds: new Map(), storageDischargeObservations: new Map(), devices: [buildHeaterDevice()],
       dailyBudgetSnapshot: null,
       nowTs: NOW_MS,
     }, noBatteryEvStrategy);

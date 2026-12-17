@@ -26,7 +26,7 @@ import type {
  * See `notes/state-management/actuator-write-seam.md` for the two-write-contracts
  * design (transport input = channel-shaped; actuator input = intent-shaped).
  */
-export type DeviceCommand =
+export type DeviceCommand = { requiresTemperatureGoalControl?: true } & (
   | import('../ports/chargingPhases').ChargingPhaseCommand
   | import('../ports/inverterControl').InverterCommand
   | CarWakeCommand
@@ -43,7 +43,7 @@ export type DeviceCommand =
     /** Producer-resolved target family used by policy fences before transport routing. */
     target: 'temperature';
     /** A resolved limit can still be applied during a manual temperature hold. */
-    purpose: 'plan' | 'limit';
+    purpose: 'plan' | 'limit' | 'task_release';
     value: number;
   }
   | {
@@ -60,7 +60,8 @@ export type DeviceCommand =
   // A home battery's signed setpoint and its hand-back (`lib/ports/storageCommand.ts`).
   | StoragePowerCommand
   | StorageOwnModeCommand
-  | StorageReleaseCommand;
+  | StorageReleaseCommand
+);
 
 /**
  * The Homey SDK write surface the actuator delegates to. Transport stays the

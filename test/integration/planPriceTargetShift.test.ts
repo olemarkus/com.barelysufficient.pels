@@ -31,7 +31,7 @@ const planDevice = (params: {
         currentTemperature: 20,
         expectedPowerKw: 1,
         targets: [{ id: 'target_temperature', value: MODE_C, unit: 'C', min: 5, max: 30, step: 0.5 }],
-        ...(params.deadlineFloorTargetC === undefined ? {} : { deadlineFloorTargetC: params.deadlineFloorTargetC }),
+        ...(params.deadlineFloorTargetC === undefined ? {} : { goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: params.deadlineFloorTargetC } }),
       }),
     ],
     intent: {

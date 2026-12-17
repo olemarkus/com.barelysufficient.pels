@@ -2,7 +2,8 @@ import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
 import { TEMPERATURE_CONTROL_DISABLED_DEVICES, TEMPERATURE_CONTROL_MODES } from '../utils/settingsKeys';
 import { isBooleanMap } from '../utils/appTypeGuards';
 import {
-  readTemperatureControlModes, temperatureControlDisabledDevices, type TemperatureControlMode,
+  blocksTemperatureSmartTasks, readTemperatureControlModes, temperatureControlDisabledDevices,
+  type TemperatureControlMode,
 } from '../../packages/shared-domain/src/settings/temperatureControl';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
@@ -89,9 +90,8 @@ export type TemperatureControlModeWrite = 'written' | 'unchanged' | 'blocked_by_
  * disable toggle (`resolveTemperatureControlMode`), so the modes key is the
  * only one written, and every other device's entry is kept as read.
  *
- * A temperature Smart task needs PELS to set the temperature, so while one is
- * in progress only the default choice is written. A Smart-task read that could
- * not tell refuses the other choices as `unavailable`.
+ * A running temperature task needs temperature control between manual holds.
+ * Switching to a policy that takes away that control requires no active task.
  */
 export function writeTemperatureControlMode(
   settings: SettingsPort,
@@ -99,7 +99,7 @@ export function writeTemperatureControlMode(
   mode: TemperatureControlMode,
   smartTask: SmartTaskInProgressRead,
 ): TemperatureControlModeWrite {
-  if (mode !== 'mode' && smartTask !== 'none') {
+  if (blocksTemperatureSmartTasks(mode) && smartTask !== 'none') {
     return smartTask === 'in_progress' ? 'blocked_by_smart_task' : 'unavailable';
   }
   let current: Record<string, TemperatureControlMode> | null;

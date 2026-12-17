@@ -1,24 +1,27 @@
 import { currentHomeOperatingMode } from './operatingModeDecisionScope';
 import type { ChargingInstallationPlan } from './chargingInstallationPlan';
 import type { PlanInputDevice } from './planTypes';
+import type { TemperatureSetpointsByDevice } from '../../packages/planner-types/src/temperatureSetpoints';
 import type {
   DeferredDecorationBundle, DeferredDecorationInput,
 } from '../../packages/planner-types/src/deferredDecoration';
 import type { DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import type { PlanBuilderDeps } from './planBuilderDeps';
 import { attachDeferredReleaseIntents } from './planBuilderDecoration';
-import { buildInitialPlanDevices } from './planDevices';
+import { buildInitialPlanDevices, type PlanDevicesDeps } from './planDevices';
 import { finalizePlanDevices } from './planReasonsValidation';
 import { deferredHoldReason } from './planReasons';
 import { NO_SHEDDING_OUTCOME, type PlanEngineState } from './planState';
 import { clampStepToMaximum, isSteppedLoadDevice } from './planSteppedLoad';
 import { getSteppedLoadLowestActiveStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isTemperaturePlanDevice } from './planTemperatureDevice';
-import type { DevicePlan, DevicePlanDevice } from './planTypes';
+import type { DevicePlan, DevicePlanDevice, SteppedPlanDevice } from './planTypes';
 import { resolveChargeTargetHold } from './shedding/chargeTargetHold';
 import { resolveCarCurrentRangeHold } from './shedding/carCurrentRangeHold';
 import type { SheddingPlan } from './shedding/types';
 import { buildPriceOnlyStoragePlan } from './battery/priceOnlyStorage';
+
+type PriceOnlyPlanDeps = PlanDevicesDeps & Pick<PlanBuilderDeps, 'prepareTemperatureSetpoints' | 'inverterCurtailment'>;
 
 function taskHolds(decoration: DeferredDecorationBundle): SheddingPlan {
   const shedReasons = new Map<string, DeviceReason>();
@@ -39,26 +42,42 @@ function taskHolds(decoration: DeferredDecorationBundle): SheddingPlan {
 
 /** Price plans own a thermostat target or the current task's device. They spend no household headroom. */
 export function buildPriceOnlyPlan(
-  devices: PlanInputDevice[], deps: PlanBuilderDeps, state: PlanEngineState,
+  devices: PlanInputDevice[], deps: PriceOnlyPlanDeps, state: PlanEngineState,
   prepare: (input: DeferredDecorationInput) => ChargingInstallationPlan, nowTs: number,
 ): DevicePlan | null {
   const operating = currentHomeOperatingMode();
   if (operating?.mode !== 'price_only') return null;
+  const priceDevices = devices.map(({ surplusOnly: _solarOnly, ...device }) => ({
+    ...device, surplusTracking: false, budgetExempt: false,
+  }));
+  const temperature = deps.prepareTemperatureSetpoints(priceDevices);
   const installations = prepare({
-    devices: devices.map(({ surplusOnly: _solarOnly, ...device }) => ({
-      ...device, surplusTracking: false, budgetExempt: false,
-    })), nowTs, dailyBudgetSnapshot: null, storageDischargeObservations: new Map(),
+    devices: priceDevices, nowTs, dailyBudgetSnapshot: null, storageDischargeObservations: new Map(),
+    temperatureHolds: temperature.holds,
   });
-  const plan = decidePricePlan(deps, state, installations.forCapacity(), operating.generation, nowTs);
+  const decoration = installations.forCapacity();
+  const plan = decidePricePlan(
+    deps, state, decoration, temperature.resolveSetpoints(decoration.admittedDevices), operating.generation, nowTs,
+  );
   return installations.withSwitches(plan);
 }
 
+function resolvePriceOnlyBookedStep(row: SteppedPlanDevice, bookedKw: number | undefined) {
+  // An unpriced learning hour uses the lowest active setting from the accepted ladder.
+  let desired = getSteppedLoadLowestActiveStep(row.steppedLoadProfile);
+  if (bookedKw === undefined) return clampStepToMaximum(row, desired);
+  const maximumW = bookedKw * 1000 + 1;
+  for (const step of row.steppedLoadProfile.steps) {
+    if (step.planningPowerW > (desired?.planningPowerW ?? 0) && step.planningPowerW <= maximumW) desired = step;
+  }
+  return clampStepToMaximum(row, desired);
+}
+
 function decidePricePlan(
-  deps: PlanBuilderDeps, state: PlanEngineState, decoration: DeferredDecorationBundle,
-  generation: number, nowTs: number,
+  deps: PriceOnlyPlanDeps, state: PlanEngineState, decoration: DeferredDecorationBundle,
+  temperatureSetpoints: TemperatureSetpointsByDevice, generation: number, nowTs: number,
 ): DevicePlan {
   const devices = decoration.admittedDevices;
-  const temperatureSetpoints = deps.resolveTemperatureSetpoints(devices);
   const selected = deps.getPriceOptimizationSettings();
   const sharedCurrentWriters = new Set<string>();
   const bookedPower = new Map(decoration.bookedPowerKwByDeviceId);
@@ -76,25 +95,16 @@ function decidePricePlan(
     { devices, temperatureSetpoints, nowTs }, state, taskHolds(decoration), deps, false,
   );
   const stepped = rows.map(row => {
+    // All deferred holds in a price-only plan come from the task. This also
+    // tags its queued temperature writes for the manual-hold fence.
+    if (row.plannedState === 'shed' && row.deferredHoldActive) return { ...row, nonCapacityHoldShed: true as const };
     if (!isSteppedLoadDevice(row) || row.plannedState !== 'keep' || !row.commandableNow
       || (!decoration.drivingDeviceIds.has(row.id) && !sharedCurrentWriters.has(row.id))) return row;
-    const kw = bookedPower.get(row.id);
-
-    // The observer already narrowed this ladder to the charger and car limits. An
-    // unpriced learning hour uses its lowest active setting.
-    let desired = getSteppedLoadLowestActiveStep(row.steppedLoadProfile);
-    if (kw !== undefined) {
-      for (const step of row.steppedLoadProfile.steps) {
-        if (step.planningPowerW > (desired?.planningPowerW ?? 0) && step.planningPowerW <= kw * 1000 + 1) {
-          desired = step;
-        }
-      }
-    }
-    const permitted = clampStepToMaximum(row, desired);
-    return { ...row, desiredStepId: permitted?.id, stepDownToRetire: undefined };
+    const desired = resolvePriceOnlyBookedStep(row, bookedPower.get(row.id));
+    return { ...row, desiredStepId: desired?.id, stepDownToRetire: undefined };
   });
   const released = attachDeferredReleaseIntents(
-    stepped, decoration.deferredReleaseIntentByDeviceId, true, deps.getShedBehavior,
+    stepped, decoration.deferredReleaseIntentByDeviceId, true, deps.getShedBehavior, temperatureSetpoints,
   );
   const { planDevices } = finalizePlanDevices(released, temperatureSetpoints, new Set());
   const finalized = planDevices.map((row): DevicePlanDevice => {

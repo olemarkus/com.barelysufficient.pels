@@ -3175,6 +3175,11 @@ describe('rebuild ordering', () => {
       }), Date.now());
       expect(service.isDeviceLimitedInLatestPlan('dev-1')).toBe(false);
 
+      service['rebuildHost'].publishPlan(buildPlan(20, 'shed due to capacity', {}, {
+        plannedState: 'shed', shedAction: 'set_temperature', deferredHoldActive: true, nonCapacityHoldShed: true,
+      }), Date.now());
+      expect(service.isDeviceLimitedInLatestPlan('dev-1')).toBe(false);
+
       service['rebuildHost'].publishPlan(buildPlan(20, 'keep', {}, { plannedState: 'keep' }), Date.now());
       expect(service.isDeviceLimitedInLatestPlan('dev-1')).toBe(false);
     });

@@ -310,7 +310,7 @@ describe('buildInitialPlanDevices', () => {
     });
 
     const [planDevice] = buildInitialPlanDevicesForSpec({
-      context: buildContext([steppedDevice]),
+      context: buildContext([steppedDevice], { getShedBehavior: () => ({ action: 'set_temperature', temperature: 55 }) }),
       sheddingPlan: sheddingPlanFixture({
         shedSet: new Set(['dev-1']),
         shedReasons: shedReasonMap([['dev-1', 'shed due to capacity']]),
@@ -1239,7 +1239,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('lifts plannedTarget to the deadline target when it exceeds the mode target', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice({ deadlineFloorTargetC: 60 })], tankTargets(50)),
+        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 60 } })], tankTargets(50)),
         deps: defaultDeps,
       });
 
@@ -1248,7 +1248,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('keeps the mode target when it already exceeds the deadline target', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice({ deadlineFloorTargetC: 60 })], tankTargets(65)),
+        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 60 } })], tankTargets(65)),
         deps: defaultDeps,
       });
 
@@ -1257,7 +1257,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('does not double-apply the cheap-hour delta on top of the deadline target', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice({ deadlineFloorTargetC: 60 })], { ...tankTargets(50), ...cheapHour(2) }),
+        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 60 } })], { ...tankTargets(50), ...cheapHour(2) }),
         deps: defaultDeps,
       });
 
@@ -1267,7 +1267,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('lets mode + cheap delta win when the result still exceeds the deadline target', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice({ deadlineFloorTargetC: 56 })], { ...tankTargets(55), ...cheapHour(3) }),
+        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 56 } })], { ...tankTargets(55), ...cheapHour(3) }),
         deps: defaultDeps,
       });
 
@@ -1280,7 +1280,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
       // deadline target. A heating-shaped `max` would take it back up.
       const [planDevice] = buildInitialPlanDevicesForSpec({
         context: buildContext([tempInputDevice({
-          deadlineFloorTargetC: 22,
+          goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 22 },
           currentTemperature: 26,
           currentTarget: 25,
           targets: [{ id: 'target_temperature', value: 25, unit: '°C', min: 16, max: 32 }],
@@ -1293,7 +1293,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('seeds plannedTarget from the deadline target when no mode target is configured', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice({ deadlineFloorTargetC: 58 })]),
+        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 58 } })]),
         deps: defaultDeps,
       });
 
@@ -1302,7 +1302,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('clips the deadline target to the device capability max', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice({ deadlineFloorTargetC: 95 })], tankTargets(50)),
+        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 95 } })], tankTargets(50)),
         deps: defaultDeps,
       });
 
@@ -1320,17 +1320,14 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
     });
 
     it('shed temperature still wins over the deadline override when shedding via set_temperature', () => {
-      const device = tempInputDevice({ binaryControl: { on: true }, deadlineFloorTargetC: 60 });
+      const device = tempInputDevice({ binaryControl: { on: true }, goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 60 } });
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([device], tankTargets(50)),
+        context: buildContext([device], { ...tankTargets(50), getShedBehavior: () => ({ action: 'set_temperature', temperature: 40 }) }),
         sheddingPlan: sheddingPlanFixture({
           shedSet: new Set(['tank']),
           shedReasons: shedReasonMap([['tank', 'shed due to capacity']]),
         }),
-        deps: {
-          ...defaultDeps,
-          getShedBehavior: () => ({ action: 'set_temperature', temperature: 40 }),
-        },
+        deps: defaultDeps,
       });
 
       expect(planDevice.plannedState).toBe('shed');
@@ -1342,7 +1339,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
     // active task the task's setpoint is the device's (owner ruling 2026-10-17).
     it('holds a device off in an hour its task skipped, at the task setpoint', () => {
       const device = tempInputDevice({
-        binaryControl: { on: true }, deadlineFloorTargetC: 65, deferredHold: 'off',
+        binaryControl: { on: true }, goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 65 }, deferredHold: 'off',
       });
       const [planDevice] = buildInitialPlanDevicesForSpec({
         context: buildContext([device], tankTargets(40)),
@@ -1365,16 +1362,13 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
         targets: [{ id: 'target_temperature', value: 50, unit: '°C', min: 30, max: 70 }],
         // No on/off axis: the builder reads an explicitly absent capability as none.
         binaryCapabilityId: undefined,
-        deadlineFloorTargetC: 65,
+        goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 65 },
         deferredHold: 'off',
       });
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([device], tankTargets(40)),
+        context: buildContext([device], { ...tankTargets(40), getShedBehavior: () => ({ action: 'set_temperature', temperature: 35 }) }),
         sheddingPlan: sheddingPlanFixture({ shedSet: new Set(['tank']) }),
-        deps: {
-          ...defaultDeps,
-          getShedBehavior: () => ({ action: 'set_temperature', temperature: 35 }),
-        },
+        deps: defaultDeps,
       });
 
       expect(planDevice.plannedState).toBe('shed');
@@ -1416,7 +1410,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('combines a filled target with an active deferred objective', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice({ deadlineFloorTargetC: 58 })], { getModeDeviceTargets: () => ({ Home: { tank: 50 } }) }),
+        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 58 } })], { getModeDeviceTargets: () => ({ Home: { tank: 50 } }) }),
         deps: defaultDeps,
       });
 

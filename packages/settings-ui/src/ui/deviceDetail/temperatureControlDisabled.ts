@@ -4,6 +4,7 @@ import { manualTemperaturePowerHint } from './temperaturePolicy.ts';
 import { confirmTemperatureControlChange, turnsOffTemperatureAdjustments } from './temperatureControlConfirmation.ts';
 import { TEMPERATURE_CONTROL_MODES } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import {
+  blocksTemperatureSmartTasks,
   readTemperatureControlModes,
   resolveTemperatureControlMode,
   temperatureControlDisabledDevices,
@@ -34,7 +35,7 @@ const HINTS: Record<TemperatureControlMode, string> = {
     + 'are saved as this device’s target in the current mode. PELS uses saved targets when modes change. '
     + 'Price and solar temperature adjustments are not applied.',
   hold_until_change: 'PELS keeps temperature changes made on the device, in Homey, or from another app or Flow. '
-    + 'Normal control resumes when the price level or mode changes, or a Smart task is set.',
+    + 'Normal control resumes when the price level or mode changes.',
 };
 
 const temperatureHint = (deviceId: string, selected: TemperatureControlMode): string => {
@@ -60,7 +61,7 @@ export const syncTemperatureControlDisabledRow = (device: SettingsUiDeviceDetail
   selectEl.value = selected;
   selectEl.disabled = pendingSelections.has(id);
   const hasTask = hasActiveDeadlineObjective(id);
-  for (const value of ['external', 'update_mode', 'hold_until_change']) {
+  for (const value of ['external', 'update_mode']) {
     selectEl.querySelector(`[value="${value}"]`)?.toggleAttribute('disabled', hasTask && selected !== value);
   }
   syncPowerHint(device, selected);
@@ -105,7 +106,7 @@ export const initTemperatureControlDisabledHandler = (deps: HandlerDeps): void =
   selectEl?.addEventListener('change', async () => {
     const deviceId = deps.getCurrentDetailDeviceId();
     const next = readTemperatureControlModes({ selected: selectEl.value })?.selected;
-    if (!deviceId || !next || (next !== 'mode' && hasActiveDeadlineObjective(deviceId))) {
+    if (!deviceId || !next || (blocksTemperatureSmartTasks(next) && hasActiveDeadlineObjective(deviceId))) {
       deps.refreshOpenDeviceDetail();
       return;
     }
@@ -120,7 +121,7 @@ export const initTemperatureControlDisabledHandler = (deps: HandlerDeps): void =
     if (!turnsOffTemperatureAdjustments(previous) && turnsOffTemperatureAdjustments(next)
       && !await confirmTemperatureControlChange(device, next)) return;
     if (deps.getCurrentDetailDeviceId() !== deviceId
-      || (next !== 'mode' && hasActiveDeadlineObjective(deviceId))
+      || (blocksTemperatureSmartTasks(next) && hasActiveDeadlineObjective(deviceId))
       || resolveTemperatureControlMode(state.temperatureControlModes, state.temperatureControlDisabledMap, deviceId)
         !== previous) return;
     saveSelection(deviceId, next);

@@ -94,7 +94,7 @@ const buildHarness = (scenario: Scenario) => {
     getMainFuse: () => ({ kind: 'off' }),
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
     getCapacitySettings: () => configuredHardCap(scenario.settings),
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getOperatingMode: () => 'Home',
       getModeDeviceTargets: () => ({}),
       getPriceOptimizationEnabled: () => false,

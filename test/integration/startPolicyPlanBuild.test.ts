@@ -629,7 +629,7 @@ describe('start policy through a whole plan build', () => {
       getPowerTracker: () => ({ lastTimestamp: Date.now(), lastPowerW: 500 }),
       decorateDeferredObjectives: decorateWithDecision('heater', { ...idleDecision, deadlineFloorTargetC: 65 }),
       getShedBehavior: () => setback,
-      resolveTemperatureSetpoints: fixtureTemperatureSetpoints({ getShedBehavior: () => setback }),
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getShedBehavior: () => setback }),
     }, state);
     const loose: Partial<PlanInputDevice>
     & BinaryControlDiscriminantProbe

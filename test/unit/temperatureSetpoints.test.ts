@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PriceLevel } from '../../lib/price/priceLevels';
-import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { resolveFixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
 import type { TemperatureIntentReads } from '../../lib/thermostat/temperatureSetpoints';
 import type { PlanInputDevice, TemperaturePlanInputKind } from '../../packages/planner-types/src/planInputDevice';
 import { partialDouble } from '../helpers/partialDouble';
@@ -10,7 +10,7 @@ import { partialDouble } from '../helpers/partialDouble';
 const device = (overrides: {
   currentTarget: number;
   currentTemperature: number;
-  deadlineFloorTargetC?: number;
+  goalTemperatureIntent?: PlanInputDevice['goalTemperatureIntent'];
   step?: number;
 }): PlanInputDevice => partialDouble<PlanInputDevice & TemperaturePlanInputKind>({
   id: 'unit',
@@ -18,11 +18,11 @@ const device = (overrides: {
   currentTarget: overrides.currentTarget,
   currentTemperature: overrides.currentTemperature,
   targets: [{ id: 'target_temperature', value: overrides.currentTarget, unit: '°C', min: 5, max: 35, step: overrides.step ?? 0.5 }],
-  ...(overrides.deadlineFloorTargetC !== undefined ? { deadlineFloorTargetC: overrides.deadlineFloorTargetC } : {}),
+  goalTemperatureIntent: overrides.goalTemperatureIntent,
 });
 
 const resolve = (dev: PlanInputDevice, reads: Partial<TemperatureIntentReads>) => {
-  const entry = fixtureTemperatureSetpoints(reads)([dev]).get('unit');
+  const entry = resolveFixtureTemperatureSetpoints([dev], reads).get('unit');
   if (!entry) throw new Error('expected an entry for a temperature device');
   return entry;
 };
@@ -68,22 +68,72 @@ describe('temperature setpoints, resolved before the planner', () => {
 
   it('reports no price shift when the smart-task floor already puts the setpoint there', () => {
     // The floor at 24 °C holds the kept setpoint above both the shifted 23 and the unshifted 21.
-    expect(resolve(device({ currentTarget: 21, currentTemperature: 20, deadlineFloorTargetC: 24 }), {
+    expect(resolve(device({ currentTarget: 21, currentTemperature: 20, goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 24 } }), {
       ...modeTarget(21), ...priced(PriceLevel.CHEAP, 2, -2),
     }).keepPriceShift).toEqual({ kind: 'none' });
   });
 
   it('holds the deadline floor on the demand side of the kept setpoint, per direction', () => {
     // A heater is kept at least as warm as the floor, a cooling unit at least as cold.
-    expect(resolve(device({ currentTarget: 20, currentTemperature: 19, deadlineFloorTargetC: 23 }), modeTarget(20)).keepC)
+    expect(resolve(device({ currentTarget: 20, currentTemperature: 19, goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 23 } }), modeTarget(20)).keepC)
       .toBe(23);
-    expect(resolve(device({ currentTarget: 25, currentTemperature: 26, deadlineFloorTargetC: 22 }), {
+    expect(resolve(device({ currentTarget: 25, currentTemperature: 26, goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 22 } }), {
       ...modeTarget(25), getThermalDirection: () => 'cooling',
     }).keepC).toBe(22);
     // A floor the kept setpoint already passes changes nothing.
-    expect(resolve(device({ currentTarget: 20, currentTemperature: 26, deadlineFloorTargetC: 24 }), {
+    expect(resolve(device({ currentTarget: 20, currentTemperature: 26, goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 24 } }), {
       ...modeTarget(20), getThermalDirection: () => 'cooling',
     }).keepC).toBe(20);
+  });
+
+  it.each([
+    { direction: 'heating', capC: 22.3, permittedC: 22, standingC: 22.5, strongerModeC: 24 },
+    { direction: 'cooling', capC: 21.7, permittedC: 22, standingC: 21.5, strongerModeC: 20 },
+  ] as const)('uses the right side of the capability step for $direction', (scenario) => {
+    const { direction, capC, permittedC, standingC, strongerModeC } = scenario;
+    const goal = { source: 'user_goal', targetC: capC } as const;
+    const current = { currentTarget: 22, currentTemperature: 22 };
+    const reads = {
+      getThermalDirection: () => direction,
+      ...priced(PriceLevel.CHEAP, 2, -2),
+      ...modeTarget(strongerModeC),
+      getPriceOptimizationSettings: () => ({
+        unit: { enabled: true, cheapDelta: 2, expensiveDelta: -2, surplusWilling: true, surplusDelta: 3 },
+      }),
+      getShedBehavior: () => ({ action: 'set_temperature' as const, temperature: strongerModeC }),
+    };
+    const borrowed = resolve(device({ ...current, goalTemperatureIntent: { ...goal, authority: 'borrowed' } }), reads);
+    expect(borrowed).toMatchObject({
+      intendedC: permittedC, desiredC: permittedC, keepC: permittedC, surplusC: permittedC,
+      keepPriceShift: { kind: 'none' }, shed: { limitC: permittedC },
+    });
+    const ordinary = resolve(device({ ...current, goalTemperatureIntent: { ...goal, authority: 'standing' } }), {
+      getThermalDirection: () => direction, ...modeTarget(22),
+    });
+    expect(ordinary.keepC).toBe(standingC);
+  });
+
+  it('waits for ordinary authority before moving beyond the privileged witness', () => {
+    const preparation = { scheduleId: 'schedule', mode: 'Morning', at: '08:00', atMs: 480_000, targetC: 24 };
+    const current = { currentTarget: 21, currentTemperature: 20 };
+    const reads = {
+      ...modeTarget(21), ...priced(PriceLevel.CHEAP, 2, -2),
+      getPreparedModeTargets: () => new Map([['unit', preparation]]),
+    };
+    const borrowed = resolve(device({
+      ...current, goalTemperatureIntent: { source: 'user_goal', authority: 'borrowed', targetC: 22 },
+    }), reads);
+    expect(borrowed.keepC).toBe(22);
+    const standing = resolve(device(current), reads);
+    expect(standing).toMatchObject({ keepC: 24, modePreparation: preparation });
+  });
+
+  it('disables the target command when no supported step is within the witness bound', () => {
+    const entry = resolve(device({
+      currentTarget: 22, currentTemperature: 22,
+      goalTemperatureIntent: { source: 'user_goal', authority: 'borrowed', targetC: 4.9 },
+    }), modeTarget(25));
+    expect(entry).toMatchObject({ keepC: 22, targetCommandUnavailable: true });
   });
 
   it('lifts for surplus off the bare mode target, towards more work, and wins over an expensive hour', () => {
@@ -164,7 +214,7 @@ describe('temperature setpoints, resolved before the planner', () => {
     const devices = ['a', 'b', 'c'].map((id) => partialDouble<PlanInputDevice & TemperaturePlanInputKind>({
       id, deviceType: 'temperature', currentTarget: 20, currentTemperature: 19, targets: [],
     }));
-    fixtureTemperatureSetpoints({
+    resolveFixtureTemperatureSetpoints(devices, {
       getPriceOptimizationEnabled: () => true,
       getPriceOptimizationSettings: () => ({
         b: {
@@ -172,14 +222,14 @@ describe('temperature setpoints, resolved before the planner', () => {
         },
       }),
       getCurrentHourPriceLevel,
-    })(devices);
+    });
     expect(getCurrentHourPriceLevel).toHaveBeenCalledTimes(1);
 
     const unconfigured = vi.fn(() => PriceLevel.CHEAP);
-    fixtureTemperatureSetpoints({
+    resolveFixtureTemperatureSetpoints(devices, {
       getPriceOptimizationEnabled: () => true,
       getCurrentHourPriceLevel: unconfigured,
-    })(devices);
+    });
     expect(unconfigured).not.toHaveBeenCalled();
   });
 
@@ -228,6 +278,6 @@ describe('temperature setpoints, resolved before the planner', () => {
 
   it('resolves nothing for a device that is not a temperature device', () => {
     const plug = partialDouble<PlanInputDevice>({ id: 'plug', deviceType: 'onoff', targets: [] });
-    expect(fixtureTemperatureSetpoints()([plug]).size).toBe(0);
+    expect(resolveFixtureTemperatureSetpoints([plug]).size).toBe(0);
   });
 });

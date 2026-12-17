@@ -303,6 +303,7 @@ describe('createSettingsHandler', () => {
         resolveTemperatureTarget: (_deviceId, desired) => desired,
       },
       () => temperatureControlDisabled,
+      () => false,
     );
     const temperatureToggle = handler(TEMPERATURE_CONTROL_DISABLED_DEVICES);
 

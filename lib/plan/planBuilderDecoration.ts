@@ -8,6 +8,9 @@ import type { DevicePlanDevice, PlanInputDevice, ShedBehavior } from './planType
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import { isSteppedLoadDevice } from './planSteppedLoad';
 import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
+import type {
+  TemperatureSetpoints, TemperatureSetpointsByDevice,
+} from '../../packages/planner-types/src/temperatureSetpoints';
 import type { ShedReleasePosture } from '../planContract/releaseIntent';
 import { getDebugEmitter } from '../logging/logger';
 import type {
@@ -62,6 +65,7 @@ export function attachDeferredReleaseIntents(
   intentByDeviceId: Record<string, DeferredReleaseIntent>,
   binaryRestoreAllowed: boolean,
   getShedBehavior: (deviceId: string) => ShedBehavior,
+  setpoints: TemperatureSetpointsByDevice,
 ): DevicePlanDevice[] {
   if (Object.keys(intentByDeviceId).length === 0) return planDevices;
   return planDevices.map((device) => {
@@ -71,14 +75,22 @@ export function attachDeferredReleaseIntents(
     if (deferredReleaseIntent !== 'shed_release') {
       return { ...device, deferredReleaseIntent: { kind: deferredReleaseIntent } };
     }
-    const posture = resolveShedReleasePosture(device, getShedBehavior(device.id));
+    const posture = resolveShedReleasePosture(device, setpoints.get(device.id), getShedBehavior);
     return posture ? { ...device, deferredReleaseIntent: { kind: 'shed_release', posture } } : device;
   });
 }
 
-/** The idle-task lane honors its configured policy even after task authority ends. */
-function resolveShedReleasePosture(device: DevicePlanDevice, behavior: ShedBehavior): ShedReleasePosture | undefined {
-  if (behavior.action === 'set_temperature') return { kind: 'target_value', target: behavior.temperature };
+/** The idle-task lane commands the same accepted setpoint as the ordinary lane. */
+function resolveShedReleasePosture(
+  device: DevicePlanDevice,
+  setpoints: TemperatureSetpoints | undefined,
+  getShedBehavior: (deviceId: string) => ShedBehavior,
+): ShedReleasePosture | undefined {
+  const resolved = setpoints?.shed;
+  if (resolved?.action === 'set_temperature') {
+    return setpoints?.targetCommandUnavailable ? undefined : { kind: 'target_value', target: resolved.limitC };
+  }
+  const behavior = resolved ?? getShedBehavior(device.id);
   if (behavior.action === 'turn_off' || isBinaryPlanDevice(device)) return { kind: 'binary_off' };
   if (isSteppedLoadDevice(device) && device.releaseShedStepId
     && getSteppedLoadStep(device.steppedLoadProfile, device.releaseShedStepId)) {

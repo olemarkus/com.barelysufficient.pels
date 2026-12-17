@@ -8,7 +8,7 @@ import type {
   MeteredPlanInputKind, PlanInputDevice, TemperaturePlanInputKind,
 } from '../../packages/planner-types/src/planInputDevice';
 import { partialDouble } from '../helpers/partialDouble';
-import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { resolveFixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
 import { PriceLevel } from '../../lib/price/priceLevels';
 
 const HOUR_MS = 3_600_000;
@@ -68,11 +68,13 @@ const fixture = (modeTargets: Readonly<Record<string, Readonly<Record<string, nu
       resolveModePreparationLeadMs(tracker, device, fromC, targetC, nowMs) * leadScale
     ),
   });
-  const setpoints = fixtureTemperatureSetpoints({
+  const setpoints = (devices: readonly PlanInputDevice[]) => resolveFixtureTemperatureSetpoints(devices, {
     getOperatingMode: () => mode,
     getModeDeviceTargets: () => modeTargets,
     getPreparedModeTargets: preparation.getPreparedModeTargets,
     getTemporaryTemperatureC: (id) => overrides.has(id) ? 19 : null,
+    beginManualTemperaturePlan: () => (id) => manualHolds.has(id)
+      ? { targetC: 19, releasesOnPriceLevelChange: false } : undefined,
   });
   return { preparation, setpoints, tasks, failedTaskReads, overrides, manualHolds, external, smartPreparation,
     setPreviewDevices: (devices: PlanInputDevice[]) => { previewDevices = devices; },
@@ -151,7 +153,10 @@ describe('scheduled mode preparation', () => {
   it('raises only the claimed setpoint, with ordinary price behavior and manual holds outside that claim', () => {
     const target = { ...occurrence, targetC: 21 };
     const base = heater('slow', 17);
-    const claimed: MeteredHeater = { ...base, modePreparationTemperature: { kind: 'claimed', target } };
+    const claimed: MeteredHeater = {
+      ...base, modePreparationTemperature: { kind: 'claimed', target },
+      goalTemperatureIntent: { source: 'mode_preparation', authority: 'standing', targetC: target.targetC },
+    };
     const atRisk: MeteredHeater = {
       ...base, modePreparationTemperature: { kind: 'unclaimed_at_risk', target: { ...target, atRisk: true } },
     };
@@ -164,17 +169,38 @@ describe('scheduled mode preparation', () => {
         slow: { enabled: true, cheapDelta: 0, expensiveDelta: -1, surplusWilling: false, surplusDelta: 0 },
       }),
     };
-    const setpoints = fixtureTemperatureSetpoints(reads);
+    const setpoints = (devices: readonly PlanInputDevice[]) => resolveFixtureTemperatureSetpoints(devices, reads);
     expect(setpoints([claimed]).get('slow')).toMatchObject({ keepC: 21, modePreparation: target });
     expect(setpoints([atRisk]).get('slow')).toMatchObject({ keepC: 16, modePreparation: { atRisk: true } });
-    const manual = fixtureTemperatureSetpoints({
+    const manual = resolveFixtureTemperatureSetpoints([claimed], {
       ...reads,
       beginManualTemperaturePlan: () => () => ({
-        targetC: 19, releasesOnPriceLevelChange: true, releasesOnSmartTask: true,
+        targetC: 19, releasesOnPriceLevelChange: true,
       }),
-    })([claimed]).get('slow');
+    }).get('slow');
     expect(manual).toMatchObject({ keepC: 19 });
     expect(manual?.modePreparation).toBeUndefined();
+  });
+
+  it('protects fixed preparation from its own price shifts and keeps a stronger ordinary target', () => {
+    const f = fixture();
+    f.setRemaining(1);
+    const unit = heater('slow', 17);
+    const withPrice = (level: PriceLevel, cheapDelta: number) => resolveFixtureTemperatureSetpoints([unit], {
+      getOperatingMode: () => 'Night',
+      getModeDeviceTargets: () => ({ Night: { slow: 17 } }),
+      getPreparedModeTargets: f.preparation.getPreparedModeTargets,
+      getPriceOptimizationEnabled: () => true,
+      getCurrentHourPriceLevel: () => level,
+      getPriceOptimizationSettings: () => ({
+        slow: { enabled: true, cheapDelta, expensiveDelta: -2, surplusWilling: true, surplusDelta: 1 },
+      }),
+    }).get('slow');
+    expect(withPrice(PriceLevel.EXPENSIVE, 2)).toMatchObject({
+      intendedC: 21, keepC: 21, surplusC: 21, keepPriceShift: { kind: 'none' },
+    });
+    expect(withPrice(PriceLevel.CHEAP, 2)).toMatchObject({ keepC: 21, surplusC: 21 });
+    expect(withPrice(PriceLevel.CHEAP, 6)).toMatchObject({ keepC: 23, surplusC: 23 });
   });
 
   it('leaves a device routed to Smart preparation out of fixed-start targets, preview, and readiness', () => {
@@ -231,9 +257,13 @@ describe('scheduled mode preparation', () => {
     const readings = [heater('slow', 20.5), heater('fast', 20.4)];
     expect(f.preparation.result(readings, occurrence)).toBe('The device was ready.');
     expect(f.preparation.result(readings, { ...occurrence, scheduleId: 'other' })).toBe('');
-    expect(f.setpoints(devices).get('fast')?.keepC).toBe(21);
+    expect(f.setpoints(devices).get('fast')?.keepC).toBe(17);
+    expect(f.preparation.readPreparedTemperatureC('slow')).toBeNull();
     expect(f.setpoints(devices).get('cooler')?.keepC).toBe(24);
     expect(f.setpoints(devices).get('lower')?.keepC).toBe(21);
+    f.setRemaining(1 / 60);
+    expect(f.setpoints(devices).get('fast')?.keepC).toBe(21);
+    f.setRemaining(0);
     expect(f.preparation.result(readings, occurrence)).toBe('1 of 2 devices were ready.');
     f.setOccurrence('unavailable');
     f.setRemaining(-2 / 60);

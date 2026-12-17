@@ -334,7 +334,7 @@ describe('main plan input (buildMainHomeScope.getPlanDevices)', () => {
       const scope = buildMainHomeScopeForTest(ctx, () => false);
       expect(scope.getPlanDevices()).toEqual([]);
       return scope.decorateDeferredObjectives({
-        devices: [battery], storageDischargeObservations: new Map(), dailyBudgetSnapshot: null, nowTs: 1,
+        devices: [battery], temperatureHolds: new Map(), storageDischargeObservations: new Map(), dailyBudgetSnapshot: null, nowTs: 1,
       }, true).admittedDevices;
     };
     expect(decisions()).toEqual([battery]);
