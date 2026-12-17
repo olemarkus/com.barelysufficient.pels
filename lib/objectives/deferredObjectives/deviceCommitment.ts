@@ -3,6 +3,7 @@ import type {
   DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
+import type { TaskEvaluation } from './taskEvaluation';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectivePlannedBucket, DeferredObjectiveStep } from './types';
 
@@ -18,6 +19,9 @@ export type DeviceAction = {
   keepCharging?: true;
   /** Index into the revision's goals. No privileged action can have two sponsors. */
   sponsor?: number;
+  /** Joint actions persist the solver's actual bound and grants, including ordinary spans. */
+  target?: { kind: 'energy' } | { kind: 'temperature'; targetC: number };
+  permissions?: TaskEvaluation['permissions'];
 };
 
 export type DeviceAllocation = {
@@ -26,7 +30,22 @@ export type DeviceAllocation = {
   actions: readonly DeviceAction[];
 };
 
-export type DevicePlanAuthority = DeviceAllocation & {
+/**
+ * Display facts attached to the committed revision. Indices reference its one action ledger.
+ * Neither compatibility nor admission reads this projection.
+ */
+export type CommittedUserProjection = {
+  goalIndex: number;
+  historyRunId: string;
+  actionIndices: readonly number[];
+  energyNeededKWh: number;
+  energyExpectedKWh: number;
+  planStatus: Exclude<DeferredObjectiveActivePlanRevisionV1['planStatus'], 'invalid'>;
+};
+
+export type RecordedAllocation = DeviceAllocation & { userProjection?: CommittedUserProjection };
+
+export type DevicePlanAuthority = RecordedAllocation & {
   version: 1;
   deviceId: string;
   revision: number;
@@ -95,7 +114,7 @@ export function actionSegments(allocation: DeviceAllocation) {
 }
 
 export function bindDeviceAuthority(
-  deviceId: string, latest: DeferredObjectiveActivePlanRevisionV1, allocation: DeviceAllocation | undefined,
+  deviceId: string, latest: DeferredObjectiveActivePlanRevisionV1, allocation: RecordedAllocation | undefined,
 ): DevicePlanAuthority | undefined {
   if (!allocation) return undefined;
   return { version: 1, deviceId, revision: latest.revision, revisedAtMs: latest.revisedAtMs, ...allocation };

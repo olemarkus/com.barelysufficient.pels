@@ -169,7 +169,7 @@ export const readSmartTaskInProgress = (
  * than overwrite an objective it could not read.
  */
 export const objectiveAbsenceIsTrustworthy = (
-  store: ObjectiveSettingsStore,
+  store: Pick<ObjectiveSettingsStore, 'getKeys'>,
   deviceId: string,
 ): boolean => {
   const keyList = readSettingsKeyList(store);

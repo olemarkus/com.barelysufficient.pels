@@ -1,6 +1,6 @@
 import type { ModePreparationPlanDevice } from '../../../packages/contracts/src/schedules';
 import type { DeferredObjectivePreparationOrigin } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { PreparedModeTarget } from '../../../packages/planner-types/src/temperatureSetpoints';
+import type { PreparedModeTarget, TemperatureHoldsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
 import { getLogger } from '../../logging/logger';
 import {
   MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink,
@@ -239,12 +239,13 @@ export class ModePreparationGoalProducer {
     return byDeviceId;
   }
 
-  readFixedStartTargets(nowMs: number): ReadonlyMap<string, PreparedModeTarget> {
+  readFixedStartTargets(nowMs: number, holds?: TemperatureHoldsByDevice): ReadonlyMap<string, PreparedModeTarget> {
     const read = this.readGoals(nowMs);
     const targets = new Map<string, PreparedModeTarget>();
     if (read.kind === 'unavailable') return targets;
     for (const { deviceId, leg, state, strategy } of read.goals) {
-      if (state !== 'ready' || strategy !== 'fixed_start' || this.deps.readHold(deviceId)) continue;
+      const held = holds ? holds.has(deviceId) : this.deps.readHold(deviceId) !== undefined;
+      if (state !== 'ready' || strategy !== 'fixed_start' || held) continue;
       const current = targets.get(deviceId);
       if (current === undefined || leg.targetC > current.targetC) {
         targets.set(deviceId, { ...leg.link, targetC: leg.targetC });

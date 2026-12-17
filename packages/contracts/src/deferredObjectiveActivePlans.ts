@@ -473,6 +473,9 @@ type ResolvedDeferredObjectiveActivePlanBase = Omit<
   DeferredObjectiveActivePlanV1,
   'progressDirection' | 'objectiveKind'
 > & {
+  /** Planned progress credited to a user sharing one physical schedule with other goals. */
+  creditedKWh?: number;
+  shortfallKWh?: number;
   // Resolved from the latest revision at the producer boundary. Legacy plans
   // without a direction retain their historical increasing interpretation.
   progressDirection: 'increasing' | 'decreasing' | 'unknown';

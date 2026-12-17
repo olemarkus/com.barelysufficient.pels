@@ -115,7 +115,7 @@ const buildPayloads = (
   devices: ReadonlyArray<HistoryDevice> = DEFAULT_HISTORY_DEVICES,
 ): AppSmartTaskPayloads => {
   const activePlanRecorder = {
-    getActivePlansSnapshot: () => options.activePlans ?? null,
+    getPlanningSnapshot: () => options.activePlans ?? null,
   } as unknown as DeferredObjectiveActivePlanRecorder;
   const historyRecorder = {
     getUserHistoryEntries: () => options.history?.entries,

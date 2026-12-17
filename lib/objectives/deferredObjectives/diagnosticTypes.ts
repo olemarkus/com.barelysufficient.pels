@@ -178,7 +178,7 @@ export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
   // commitment when higher-priority claims changed its future schedule.
   allocationContextSignature?: string;
   /** Fresh physical actions from the selected lifecycle turn only. */
-  allocation?: import('./deviceCommitment').DeviceAllocation;
+  allocation?: import('./deviceCommitment').RecordedAllocation;
   /** Position in the eligible device roster used for this fresh allocation. */
   allocationRank?: number;
   replaceCommitment?: true;

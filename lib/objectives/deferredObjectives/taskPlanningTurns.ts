@@ -46,7 +46,8 @@ export function resolveTaskPlanningFallback(
 
 const hasPlanningCommitment = (
   task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot,
-): boolean => resolveDeadlineBoundFrozenReadInputs(task, snapshot.nowMs) !== null;
+): boolean => task.groupedGoals ? task.commitment.kind === 'accepted'
+  : resolveDeadlineBoundFrozenReadInputs(task, snapshot.nowMs) !== null;
 
 function hasSettledPlanningContext(
   task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot, generation: number,
@@ -78,6 +79,9 @@ export class TaskPlanningTurns {
   }>();
 
   complete(selected: ReadonlySet<string>, reports: readonly TaskEvaluationReport[]): void {
+    for (const { grouped, diagnostic } of reports) {
+      if (grouped?.replan) this.waiting.add(diagnostic.deviceId);
+    }
     for (const deviceId of selected) {
       const fresh = reports.some(({ diagnostic }) => (
         diagnostic.deviceId === deviceId && diagnostic.allocation !== undefined

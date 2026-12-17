@@ -15,8 +15,6 @@ export const objectiveRosterFor = (
     .map(([deviceId, entry]) => [`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`, entry]));
   return readAllObjectives({
     get: (key) => keys.get(key),
-    set: () => { throw new Error('objectiveRosterFor is read-only'); },
-    unset: () => { throw new Error('objectiveRosterFor is read-only'); },
     getKeys: () => [...keys.keys()],
   });
 };

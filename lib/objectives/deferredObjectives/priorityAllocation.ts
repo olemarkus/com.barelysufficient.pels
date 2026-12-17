@@ -47,6 +47,8 @@ const POWER_EPSILON_KW = 0.001;
 export type OrderedDeferredObjective = {
   deviceId: string;
   objective: StoredObjectiveEntry;
+  /** Sorted by identity. The representative carries the last deadline in the group. */
+  groupedGoals?: readonly StoredObjectiveEntry[];
   device?: ObjectiveDeviceInput;
   priority: number;
   reservationEligible: boolean;
@@ -240,6 +242,7 @@ const allocationRosterEntry = (entry: OrderedDeferredObjective): string => JSON.
   entry.deviceId,
   entry.priority,
   objectiveSignature(entry),
+  ...(entry.groupedGoals ? [entry.groupedGoals.map(planningGoalKey)] : []),
   ...(entry.objective.kind === 'ev_soc' && entry.device?.usableEvBatteryKWh !== undefined
     ? [entry.device.usableEvBatteryKWh] : []),
 ]);
@@ -258,7 +261,8 @@ function resolveTaskCommitment(
   // Only a configured ladder contradicts a saved rung. A transient heater draw is not a new ladder.
   const steps = plan.authority && device && (device.steppedLoadProfile || device.permittedChargingEnvelopes)
     ? resolveObjectiveSteps(onBookingLadder(device)) : [];
-  return resolveDeviceCommitment(plan, [planningGoalKey(objective)], context, steps);
+  const keys = task.groupedGoals?.map(planningGoalKey) ?? [planningGoalKey(objective)];
+  return resolveDeviceCommitment(plan, keys, context, steps);
 }
 
 /** An ordered task with the stable context of its complete allocation prefix. */
@@ -336,7 +340,7 @@ const legacyBookingCeilingKw = (
   return limits.length > 0 ? Math.max(...limits) : null;
 };
 
-const reservationsFromSegments = (
+export const reservationsFromSegments = (
   deviceId: string,
   segments: readonly DeferredObjectiveActivePlanReservationSegmentV1[],
   exemptFromBudget: boolean,

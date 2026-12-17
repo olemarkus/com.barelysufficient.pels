@@ -25,6 +25,26 @@ import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelectio
 
 type ResolvedHorizonBuckets = Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>['buckets'];
 
+export function horizonRankReserves(task: ScheduledDeferredObjective, limitLowerPriority: boolean) {
+  // `fullyReserved` resolved here, at the rescue boundary that already owns
+  // rescue-permission interpretation. Each bucket then plans the highest step its
+  // forecast room admits (`resolveStepForBucket`), where the room is the planning
+  // ceiling less the house-load forecast and higher-priority reserves. Two
+  // conditions:
+  //  1. every higher-ranked device has either its governing task's timed
+  //     booking or a maximum-step reserve in that forecast. A higher-ranked
+  //     device can never be displaced, so its draw must be in the forecast. A
+  //     missing device or ladder cannot provide that bound, so its lower task
+  //     stays at the minimum-step floor until the producer can resolve it.
+  //  2. the lower-ranked devices' draw is known, or the task may limit them
+  //     ("May limit lower-priority devices" 'always'). Without the permission the
+  //     task does not step up into their room, so a promoted step leaves it to them.
+  // The daily budget bounds each bucket's energy, not the step, so "May go over
+  // daily budget" plays no part here.
+  const reserve = limitLowerPriority ? 0 : task.lowerRankedPowerKw;
+  return { fullyReserved: task.higherRankedLoadAccountedFor && reserve !== null, lowerRankedReserveKw: reserve ?? 0 };
+}
+
 // Resolve the horizon plan, applying the "exempt from budget" permission when it is set
 // to 'always' (the only mode the action card sets in phase 1): the policy horizon is
 // rebuilt with the per-bucket daily-budget cap lifted, so the device plans against the
@@ -52,24 +72,8 @@ export const resolveHorizonPlanWithRescue = (
 ): DeferredObjectiveHorizonPlan => {
   const { deviceId, objective, departure, chargingContinuity } = task;
   const commitment = activeCommitment?.commitmentHours;
-  // `fullyReserved` resolved here, at the rescue boundary that already owns
-  // rescue-permission interpretation. Each bucket then plans the highest step its
-  // forecast room admits (`resolveStepForBucket`), where the room is the planning
-  // ceiling less the house-load forecast and higher-priority reserves. Two
-  // conditions:
-  //  1. every higher-ranked device has either its governing task's timed
-  //     booking or a maximum-step reserve in that forecast. A higher-ranked
-  //     device can never be displaced, so its draw must be in the forecast. A
-  //     missing device or ladder cannot provide that bound, so its lower task
-  //     stays at the minimum-step floor until the producer can resolve it.
-  //  2. the lower-ranked devices' draw is known, or the task may limit them
-  //     ("May limit lower-priority devices" 'always'). Without the permission the
-  //     task does not step up into their room, so a promoted step leaves it to them.
-  // The daily budget bounds each bucket's energy, not the step, so "May go over
-  // daily budget" plays no part here.
   const { rescuePermissions } = task;
-  const lowerRankedReserveKw = rescuePermissions.limitLowerPriority ? 0 : task.lowerRankedPowerKw;
-  const fullyReserved = task.higherRankedLoadAccountedFor && lowerRankedReserveKw !== null;
+  const reserves = horizonRankReserves(task, rescuePermissions.limitLowerPriority);
   const powerLimit = resolveDeferredObjectivePowerLimit(horizonInputs.powerLimits, horizonInputs.hasSolarProduction);
   const coveredUntilMs = resolveKnownPriceCoverageEnd(horizonInputs);
   const isPartial = coveredUntilMs !== null && coveredUntilMs < objective.deadlineAtMs;
@@ -85,8 +89,7 @@ export const resolveHorizonPlanWithRescue = (
         enforcement: objective.enforcement,
         energyNeededKWh: profileEnergy.energyNeededKWh,
         energyExpectedKWh: profileEnergy.energyExpectedKWh ?? undefined,
-        fullyReserved,
-        lowerRankedReserveKw: lowerRankedReserveKw ?? 0,
+        ...reserves,
         deadlineAtMs: objective.deadlineAtMs,
         deadlineMarginMs: DEADLINE_RESERVE_MS,
         ...(latest ? { allocationOrder: 'latest' as const } : {}),

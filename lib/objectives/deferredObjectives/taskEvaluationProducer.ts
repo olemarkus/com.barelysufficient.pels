@@ -3,13 +3,17 @@ import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectiveHorizonPlan } from './types';
-import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
+import { assessTaskProgress, isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
 import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
+
+import { resolveObjectiveProgress } from './diagnosticProgress';
+import type { CoordinatedDeferredObjective } from './priorityAllocation';
+import type { TaskEvaluationReaders } from './taskEvaluationCoordinator';
 
 type KnownProgress = Extract<AssessedTaskProgress, { reasonCode: null }>;
 
 export const taskPermissionsForObjective = (
-  objective: DeferredObjectiveSettingsEntry,
+  objective: Pick<DeferredObjectiveSettingsEntry, 'rescue'>,
 ): TaskEvaluation['permissions'] => ({
   budgetExempt: objective.rescue?.exemptFromBudget === 'always',
   limitLowerPriority: objective.rescue?.limitLowerPriorityDevices === 'always',
@@ -87,4 +91,18 @@ export const withDeadlineRecovery = (
     horizonPlan: recoveryPlan,
     evaluation: { ...evaluation, planning: { kind: 'allocated', plan: recoveryPlan } },
   };
+};
+
+export const captureTaskProgress = (
+  task: CoordinatedDeferredObjective,
+  readers: TaskEvaluationReaders,
+): AssessedTaskProgress | undefined => {
+  const { device, deviceId, objective } = task;
+  if (!device || !Number.isFinite(objective.deadlineAtMs) || objective.deadlineAtMs <= 0) return undefined;
+  const progress = resolveObjectiveProgress(objective, device, readers.getDeliveredEnergyKWh);
+  const evidence = objective.kind === 'temperature' && progress.reasonCode === null
+    && readers.hasObservedTask(deviceId, objective) ? readers.getStallClassification(deviceId) : undefined;
+  return assessTaskProgress(
+    objective, progress, evidence === undefined ? { kind: 'none' } : { kind: 'accepted', evidence },
+  );
 };

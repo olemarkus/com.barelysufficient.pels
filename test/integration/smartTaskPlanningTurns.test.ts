@@ -1,3 +1,4 @@
+import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives/deferredObjectives/activePlansUiView';
 import { createActivePlanStore, createActivePlanPersistence } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import { planningGoalKey, resolveDeviceCommitment } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
@@ -6,7 +7,7 @@ import { taskReaderDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildDeferredObjectiveTaskResults, SERVING_LANE,
+  buildDeferredObjectiveTaskResults, resolveCandidatePrefix, SERVING_LANE, type StampedPreparationGoal,
   type TaskEvaluationLane, type TaskEvaluationReaders, type TaskEvaluationReport,
   type TaskEvaluationSnapshot,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
@@ -90,11 +91,13 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     getEnergyIdleState: (deviceId, deadlineAtMs) => readEnergyIdle?.(deviceId, deadlineAtMs),
     buildPriceHorizon: (startMs, endMs) => { priceReads += 1; return readPrices(startMs, endMs); },
   };
+  const preparationGoals = new Map<string, StampedPreparationGoal[]>();
+  const budgetOverlays: Array<TaskEvaluationSnapshot['budgetOverlays'][number]> = [];
   const snapshotAt = (nowMs: number): TaskEvaluationSnapshot => {
     roster.observe(devices, nowMs, () => false);
     return {
       nowMs, timeZone: 'UTC', priceBasis: 'planning', devices, settings, allocationRoster: roster.read(nowMs),
-      profiles: powerTracker, budgetOverlays: [], activePlans: recorder.getPlanningSnapshot(),
+      profiles: powerTracker, budgetOverlays, preparationGoals, activePlans: recorder.getPlanningSnapshot(),
       priceOptimizationEnabled, powerLimits, hasSolarProduction: false,
       ...(powerLimits.tariffSchedule ? {
         tariffBackground: { timeZone: 'UTC', grossKwhByHour: Array.from({ length: 24 }, () => 0) },
@@ -110,7 +113,8 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     return reports;
   };
   return {
-    devices, settings, recorder, evaluate, tick, powerTracker,
+    devices, settings, recorder, evaluate, tick, powerTracker, preparationGoals, budgetOverlays,
+    prefix: (at: number, id: string) => resolveCandidatePrefix(snapshotAt(at), readers, id),
     priceReadCount: () => priceReads,
     setPowerLimits: (limits: ScheduledPowerLimits) => { powerLimits = limits; },
     setPriceRead: (read: typeof readPrices) => { readPrices = read; },
@@ -119,8 +123,8 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   };
 };
 
-const createHeatingHarness = (load?: () => DeferredObjectiveActivePlansV2) => {
-  const home = createHarness(1, load);
+const createHeatingHarness = (load?: () => DeferredObjectiveActivePlansV2, count = 1) => {
+  const home = createHarness(count, load);
   const id = 'load-1';
   home.devices[0] = {
     ...home.devices[0]!, deviceType: 'temperature', steppedLoadProfile: undefined,
@@ -142,6 +146,33 @@ const createHeatingHarness = (load?: () => DeferredObjectiveActivePlansV2) => {
   return { ...home, id, objective };
 };
 
+function createGroupedHarness(load?: () => DeferredObjectiveActivePlansV2) {
+  const home = createHeatingHarness(load, 2);
+  const now = Date.UTC(2026, 0, 14, 18);
+  const deadlineAtMs = now + HOUR_MS;
+  const { id } = home;
+  home.devices[0] = { ...home.devices[0]!, currentTemperature: 10, expectedPowerKw: 8 };
+  home.budgetOverlays.push({ startMs: now, grossBackgroundKWh: 0, backgroundKWh: 0, controlledShareKWh: 1 });
+  const user = {
+    ...home.objective, deadlineAtMs, targetTemperatureC: 22,
+    rescue: { exemptFromBudget: 'always' as const },
+    goalIdentity: { version: 1 as const, id: 'user', revision: 1, startsAtMs: now },
+  };
+  const prepare: StampedPreparationGoal = {
+    ...home.objective, deadlineAtMs, targetTemperatureC: 24,
+    goalIdentity: { version: 1, id: 'prepare', revision: 1, startsAtMs: now },
+    preparation: { scheduleId: 'schedule', occurrenceKey: '2026-01-14|19:00', atMs: deadlineAtMs, mode: 'home' },
+  };
+  home.settings.objectivesByDeviceId[id] = user;
+  home.preparationGoals.set(id, [prepare]);
+  let groupPriceReads = 0;
+  home.setPriceRead((_start, end) => {
+    if (end === deadlineAtMs) groupPriceReads += 1;
+    return prices();
+  });
+  return { ...home, now, deadlineAtMs, user, prepare, groupPriceReads: () => groupPriceReads };
+}
+
 const freshIds = (reports: readonly TaskEvaluationReport[]): string[] => reports.flatMap(({ evaluation }) => (
   evaluation.planning.kind === 'allocated' && evaluation.planning.plan.frozenRead !== true
     ? [evaluation.deviceId] : []
@@ -149,6 +180,123 @@ const freshIds = (reports: readonly TaskEvaluationReport[]): string[] => reports
 
 describe('bounded smart-task planning turns', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('gives coexisting goals one turn, one physical reservation and two scoped reports', () => {
+    const home = createGroupedHarness();
+    const { now, id } = home;
+    const reports = home.tick(now);
+    expect(freshIds(reports)).toEqual([id]);
+    const grouped = reports[0]!.grouped!;
+    expect(grouped.currentAction).toMatchObject({
+      startMs: now, endMs: now + 0.75 * HOUR_MS, target: { targetC: 22 },
+      witness: { id: 'user' }, permissions: { budgetExempt: true },
+    });
+    expect(grouped.goals.map(({ projection }) => projection?.shortfallKWh)).toEqual([0, 0]);
+    expect(grouped.goals[1]?.diagnostic.run?.goalId).toBe('user');
+    expect(grouped.goals.every(({ diagnostic }) => !diagnostic.allocation)).toBe(true);
+    expect(home.groupPriceReads()).toBe(1);
+    expect(freshIds(home.tick(now + 30_000))).toEqual(['load-2']);
+    const prefix = home.prefix(now, 'load-2')!;
+    expect(prefix.reservations.filter((claim) => !claim.admissionOnly)).toMatchObject([
+      { plannedKWh: 6, exemptFromBudget: true }, { plannedKWh: 1, exemptFromBudget: false },
+    ]);
+  });
+
+  it('replays the exact grant boundary on restart and waits on a revised sponsor without allocating', () => {
+    const first = createGroupedHarness();
+    const { now, id } = first;
+    first.tick(now);
+    const home = createGroupedHarness(() => first.recorder.getPlanningSnapshot());
+    const serve = (at: number) => home.evaluate(at, SERVING_LANE)[0]!.grouped!;
+    expect(serve(now + 1)).toMatchObject({
+      kind: 'frozen', currentAction: { target: { targetC: 22 }, witness: { id: 'user' } },
+    });
+    const ordinary = serve(now + 0.75 * HOUR_MS);
+    expect(ordinary.currentAction).toMatchObject({ target: { targetC: 24 }, permissions: { budgetExempt: false } });
+    expect(ordinary.currentAction).not.toHaveProperty('witness');
+    expect(serve(now + 0.875 * HOUR_MS).currentAction).toBeUndefined();
+    const revised = { ...home.user, goalIdentity: { ...home.user.goalIdentity, revision: 2 } };
+    home.settings.objectivesByDeviceId[id] = revised;
+    const stale = serve(now + 1);
+    expect(stale.kind).toBe('waiting');
+    expect(stale.currentAction).toBeUndefined();
+    expect(stale.goals.every(({ evaluation }) => !evaluation.permissions.budgetExempt)).toBe(true);
+    expect(home.groupPriceReads()).toBe(0);
+  });
+
+  it('withdraws a satisfied sponsor and retains the independently ordinary continuation', () => {
+    const home = createGroupedHarness();
+    const { now } = home;
+    home.tick(now);
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 22 };
+    const [report] = home.evaluate(now + 30_000, SERVING_LANE);
+    expect(report!.grouped?.currentAction).toBeUndefined();
+    expect(report!.grouped?.allocation?.actions).toMatchObject([
+      { target: { targetC: 24 }, permissions: { budgetExempt: false } },
+    ]);
+    expect(report!.grouped?.goals[1]?.evaluation.completion.kind).toBe('target_reached');
+    expect(home.groupPriceReads()).toBe(1);
+  });
+
+  it('waits without a grant or reservation when preparation and user goals use different progress bases', () => {
+    const home = createGroupedHarness();
+    const { id, user, now } = home;
+    home.settings.objectivesByDeviceId[id] = { ...user, kind: 'energy', targetEnergyKWh: 4 };
+    const [report] = home.tick(now);
+    expect(report!.grouped).toMatchObject({ kind: 'waiting', reason: 'mixed_goal_kinds' });
+    expect(report!.grouped?.currentAction).toBeUndefined();
+    expect(report!.diagnostic.allocation).toBeUndefined();
+    expect(home.prefix(now, 'load-2')?.reservations).toEqual([]);
+  });
+
+  it('restores a user view from one shared commitment when preparation owns the later deadline', () => {
+    const home = createGroupedHarness();
+    const { user, prepare, id, now, deadlineAtMs } = home;
+    home.devices[0] = { ...home.devices[0]!, expectedPowerKw: 4 };
+    home.preparationGoals.set(id, [{
+      ...prepare, deadlineAtMs: deadlineAtMs + HOUR_MS,
+      preparation: { ...prepare.preparation, occurrenceKey: '2026-01-14|20:00', atMs: deadlineAtMs + HOUR_MS },
+    }]);
+    const [report] = home.tick(now);
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const store = createActivePlanStore(db);
+    const persistence = createActivePlanPersistence(store, () => undefined);
+    const recorder = new DeferredObjectiveActivePlanRecorder(persistence);
+    recorder.observe([report!.diagnostic], now);
+    recorder.flushIfDirty();
+    const restarted = new DeferredObjectiveActivePlanRecorder(persistence);
+    const snapshot = restarted.getPlanningSnapshot();
+    expect(Object.keys(snapshot.plansByDeviceId)).toEqual([id]);
+    const record = snapshot.plansByDeviceId[id]!;
+    expect(record.preparation?.atMs).toBe(deadlineAtMs + HOUR_MS);
+    expect(record.latest?.hours.at(-1)?.endsAtMs).toBeGreaterThan(deadlineAtMs);
+    const view = (goal = user) => userPlanReports(snapshot, {
+      status: 'resolved', settings: { objectivesByDeviceId: { [id]: goal } },
+    }, () => false);
+    const plans = assembleActivePlansUiView(view(), undefined, () => 0);
+    const visible = plans.plansByDeviceId[id]!;
+    expect(visible).toMatchObject({
+      targetValue: 22, deadlineAtMs, creditedKWh: 4, shortfallKWh: 2,
+      latest: { energyNeededKWh: 6, planStatus: 'cannot_meet' },
+    });
+    expect(visible.latest!.hours.every(({ endsAtMs }) => endsAtMs <= deadlineAtMs)).toBe(true);
+    expect(JSON.stringify(visible)).not.toContain('prepare');
+    expect(visible).not.toHaveProperty('authority');
+    expect(visible).not.toHaveProperty('preparation');
+    expect(view({ ...user, goalIdentity: { ...user.goalIdentity, revision: 2 } })).toEqual([]);
+    expect(view({ ...user, goalIdentity: { ...user.goalIdentity, id: 'replacement' } })).toEqual([]);
+
+    const damaged = { ...record.authority!.userProjection!, actionIndices: [0, 0] };
+    store.write({ version: 2, plansByDeviceId: {
+      [id]: { ...record, authority: { ...record.authority!, userProjection: damaged } },
+    } });
+    const read = store.read()!;
+    expect(read.plansByDeviceId[id]!.authority?.actions).toEqual(record.authority!.actions);
+    expect(userPlanReports(read, {
+      status: 'resolved', settings: { objectivesByDeviceId: { [id]: user } },
+    }, () => false)).toEqual([]);
+    db.close();
+  });
 
   it('commits exact private actions atomically and withholds mismatched authority on restart', () => {
     const home = createHarness(1);
@@ -173,6 +321,10 @@ describe('bounded smart-task planning turns', () => {
     expect(resolveDeviceCommitment(saved, [key], 'different', steps).kind).toBe('waiting');
     expect(resolveDeviceCommitment(saved, [key], context, [{ ...steps[0]!, admissionPowerKw: 2 }]).kind)
       .toBe('waiting');
+    const publicView = assembleActivePlansUiView(userPlanReports(recorder.getPlanningSnapshot(), {
+      status: 'resolved', settings: home.settings,
+    }, () => false), undefined, () => 0);
+    expect(publicView.plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlansSnapshot().plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlan(id)).not.toHaveProperty('authority');
     expect(pushed.mock.calls[0][0].plansByDeviceId[id]).not.toHaveProperty('authority');

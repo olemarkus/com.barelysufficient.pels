@@ -94,10 +94,11 @@ export function requireDeferredObjectivePlanHistoryRecorder(
 
 type GoalReportContext = Pick<AppContext,
   'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder' | 'deviceControlSettings'
+    | 'readUserObjectiveStore'
 > & { homey: { settings: ObjectiveSettingsStore } };
 
 export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
-  const reports = userPlanReports(plans, readDeferredObjectiveRoster(ctx.homey.settings),
+  const reports = userPlanReports(plans, readDeferredObjectiveRoster(ctx.readUserObjectiveStore?.() ?? ctx.homey.settings),
     (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId));
   return assembleActivePlansUiView(
     reports, ctx.deferredObjectivePlanHistoryRecorder, requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
@@ -109,16 +110,17 @@ export function createDeferredObjectiveActivePlanRecorder(
 ): DeferredObjectiveActivePlanRecorder {
   const store = createActivePlanStore(ctx.getUserdataDatabase());
   importLegacyActivePlans(ctx.homey.settings, store);
-  return new DeferredObjectiveActivePlanRecorder({
-    ...createActivePlanPersistence(store, (plans) => emitDeferredObjectiveActivePlansUpdatedForApp(
+  const recorder = new DeferredObjectiveActivePlanRecorder({
+    ...createActivePlanPersistence(store, () => emitDeferredObjectiveActivePlansUpdatedForApp(
       ctx.homey,
       // The view the bootstrap serves (`AppSmartTaskPayloads`), so the
       // WebView applies a push exactly as it applies the bootstrap.
-      readUserPlanView(ctx, plans),
+      readUserPlanView(ctx, recorder.getPlanningSnapshot()),
       (message, error) => ctx.error(message, error),
     )),
     onRevisionWritten: (event) => ctx.deferredObjectivePlanRevisionBus.publish(event),
   });
+  return recorder;
 }
 
 export function requireDeferredObjectiveActivePlanRecorder(

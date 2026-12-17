@@ -207,8 +207,9 @@ describe('goal-scoped history', () => {
   it('keeps same-deadline histories independent and closes only the addressed goal', () => {
     const { deps } = buildPersistDeps();
     const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
-    const preparation = { scheduleId: 'schedule', occurrenceKey: 'key', mode: 'Home', atMs: deadlineAtMs };
-    const other = goalRunFor({ ...goal, goalIdentity: undefined, preparation })!;
+    const preparation = { scheduleId: 'schedule', occurrenceKey: '2026-01-01|02:00', mode: 'Home', atMs: deadlineAtMs };
+    const preparationGoal = { ...goal, goalIdentity: { ...goal.goalIdentity, id: 'prepare' }, preparation };
+    const other = goalRunFor(preparationGoal)!;
     const events = vi.fn();
     deps.endedBus.onEnded(events);
     recorder.observe([diag, makeDiag({ deviceId, deadlineAtMs, preparation, run: other })], 0, plans);
@@ -216,7 +217,7 @@ describe('goal-scoped history', () => {
     expect(recorder.getInProgressTrajectory(deviceId, { ...run, historyRunId: 'old' })).toBeNull();
     recorder.finalizeForUserChange(deviceId, 1000, 'abandoned', undefined, goal);
     expect(recorder.getInProgressTrajectory(deviceId, run)).toBeNull();
-    expect(recorder.hasObservedTask(deviceId, { ...goal, preparation })).toBe(true);
+    expect(recorder.hasObservedTask(deviceId, preparationGoal)).toBe(true);
     recorder.finalizeElapsedDeadline(deviceId, deadlineAtMs);
     expect(events).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ historyRunId: run.historyRunId }));
     expect(recorder.getUserHistoryEntries()).toHaveLength(1);
