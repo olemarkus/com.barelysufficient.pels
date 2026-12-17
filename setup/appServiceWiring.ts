@@ -57,7 +57,7 @@ import type { HomeMembershipWiring } from './homeMembershipWiring';
 import type { AppRuntimeHandles } from './appRuntimeHandles';
 import type { ShutdownLatch } from '../lib/utils/shutdownLatch';
 import {
-  flushDailyBudgetStateOnUninit, migrateStartupSettingsAndBindGoals, runStartupStep, startAppServices,
+  flushDailyBudgetStateOnUninit, readUserGoalAuthorityAfterMigrations, runStartupStep, startAppServices,
 } from './appLifecycleHelpers';
 import { wireHomeMembership } from './appInit/wireHomeMembership';
 import { buildAppHomeMembershipOptions } from './appInit/appHomeMembershipOptions';
@@ -240,7 +240,7 @@ export class AppServiceWiring {
     await runStartupStep('initPriceCoordinator', () => this.initPriceCoordinator(), logStartupStepFailure);
     await runStartupStep(
       'runStartupSettingsMigrations',
-      () => migrateStartupSettingsAndBindGoals(ctx, this.deps.handles),
+      () => { this.deps.handles.userObjectives = readUserGoalAuthorityAfterMigrations(ctx); },
       logStartupStepFailure,
     );
     await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));

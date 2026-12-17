@@ -556,8 +556,8 @@ describe('settingsUiApi', () => {
 
   it('keeps the rest of the bootstrap available while the accepted task roster is unreadable', async () => {
     const homey = createHomey({ settings: { capacity_limit_kw: 10 } });
-    const app = { ...homey.app, readUserObjectiveStore: () => UNAVAILABLE_USER_OBJECTIVES };
-    const context = { homey: { ...homey, app } as never };
+    Object.assign(homey.app, { readUserObjectiveStore: () => UNAVAILABLE_USER_OBJECTIVES });
+    const context = { homey: homey as never };
     const bootstrap = await buildSettingsUiBootstrap(context);
     expect(bootstrap).toMatchObject({
       settings: { capacity_limit_kw: 10 },

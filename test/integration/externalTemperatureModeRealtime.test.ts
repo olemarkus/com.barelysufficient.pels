@@ -1,5 +1,5 @@
 import { PriceLevel } from '../../lib/price/priceLevels';
-import { readObjectiveForDevice, writeObjectiveForDevice } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { writeObjectiveForDevice } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { ownWriteTransactionId, pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { buildDeviceActuator } from '../../setup/appInit/buildDeviceActuator';
 import { drainPending, drainUntil } from '../utils/asyncDrain';
@@ -329,9 +329,6 @@ describe('external temperature changes reach the mode through observation', () =
       expect(await rebuildWithPower(app, 1000)).toMatchObject({ plannedTarget: 25 });
       await mockHomeyInstance.flow._actionCardListeners.prepare_operating_mode({ mode: 'Morning', ready_by: '14:12' });
       expect(await rebuildWithPower(app, 1000)).toMatchObject({ plannedTarget: 25 });
-      expect(readObjectiveForDevice(mockHomeyInstance.settings, deviceId)).toMatchObject({
-        preparation: { mode: 'Morning' },
-      });
       expect(app.readSchedules(true)).toMatchObject({
         ok: true,
         data: { preparationPlan: { devices: [{ deviceId, state: 'manual_temperature_hold' }] } },
