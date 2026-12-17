@@ -12,7 +12,8 @@ import { FLOW_PRICES_TODAY, PRICE_SCHEME } from '../../lib/utils/settingsKeys';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import type { DeferredObjectiveSettingsKind, EvDepartureMode } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
-import { normalizeDeferredObjectiveActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
+import { createActivePlanStore } from '../../lib/objectives/deferredObjectives/activePlanStore';
+import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { applyDeferredObjectiveAdmission, applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
@@ -172,11 +173,8 @@ const createScenario = (
   });
   const energyStore = createMemoryEnergyDeliveryStore();
   let energyTracker = new EnergyTaskDeliveryTracker(energyStore, everyReadingLive);
-  let persisted: unknown;
-  const createRecorder = () => new DeferredObjectiveActivePlanRecorder({
-    load: () => persisted === undefined ? null : normalizeDeferredObjectiveActivePlans(persisted),
-    save: (plans) => { persisted = JSON.parse(JSON.stringify(plans)); },
-  });
+  const store = createActivePlanStore(openUserdataDatabase(IN_MEMORY_DATABASE));
+  const createRecorder = () => new DeferredObjectiveActivePlanRecorder({ load: store.read, save: store.write });
   let turns = new TaskPlanningTurns();
   let recorder = createRecorder();
 

@@ -242,9 +242,9 @@ describe('smart task created before the next day\'s prices (SDK-boundary e2e)', 
     const revised = cycles.find((cycle) => cycle.nowMs === PUBLISH_MS)?.plan;
     expect(revised?.reason).toBe('prices_revised');
     expect(revised?.partialPriceSchedule).toBeUndefined();
-    expect(revised?.hours).toEqual(expect.arrayContaining([
-      expect.objectContaining({ startsAtMs: START_MS, endsAtMs: START_MS + HOUR_MS, plannedKWh: 1 }),
-    ]));
+    expect(first?.plan?.hours[0]).toMatchObject({ startsAtMs: START_MS, endsAtMs: START_MS + HOUR_MS, plannedKWh: 1 });
+    expect(revised?.hours[0]?.startsAtMs).toBe(PUBLISH_MS);
+    expect(revised?.hours.every((hour) => hour.startsAtMs >= PUBLISH_MS)).toBe(true);
     expect(revised?.hours.some((hour) => hour.startsAtMs >= DAY + 24 * HOUR_MS && hour.plannedKWh > 0)).toBe(true);
     expect(finalTempC).toBeGreaterThanOrEqual(TARGET_C - 1);
   });
