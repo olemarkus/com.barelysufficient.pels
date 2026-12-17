@@ -278,7 +278,7 @@ const resolveClimbedBandFeasibility = (
 // step cannot grow the bucket's committed energy beyond what the forecast
 // also allows. Keep step selection and the kWh ceiling using the same
 // `reservedHeadroomKw` source so this invariant doesn't decouple.
-const resolveStepForBucket = (
+export const resolveStepForBucket = (
   bucket: { reservedHeadroomKw?: number | undefined },
   activeSteps: NonEmptyObjectiveSteps,
   fullyReserved: boolean,
@@ -543,7 +543,7 @@ const normalizeVarianceMarginKWh = (
   return Math.max(0, energyNeededKWh - energyExpectedKWh);
 };
 
-const hasObjectiveSteps = (
+export const hasObjectiveSteps = (
   steps: DeferredObjectiveStep[],
 ): steps is NonEmptyObjectiveSteps => steps.length > 0;
 
