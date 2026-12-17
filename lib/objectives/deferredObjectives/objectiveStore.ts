@@ -189,28 +189,26 @@ export type DeferredObjectiveRosterRead = {
  * unavailable result instead of an optimistic empty roster. An empty list is a
  * store with no tasks.
  */
-/* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
 export const readDeferredObjectiveRoster = (
-  store: ObjectiveSettingsStore,
+  store: Pick<ObjectiveSettingsStore, 'get' | 'getKeys'>,
 ): DeferredObjectiveRosterRead => {
   const keyList = readSettingsKeyList(store);
   if (keyList.status !== 'resolved') return { status: 'unavailable' };
-  const settings = createEmptyDeferredObjectiveRoster();
+  const byDeviceId = new Map<string, StoredObjectiveEntry>();
   try {
     for (const key of keyList.keys) {
       if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) continue;
       const deviceId = deviceIdFromKey(key).trim();
-      if (!deviceId) return { status: 'unavailable' };
+      if (!deviceId || byDeviceId.has(deviceId)) return { status: 'unavailable' };
       const entry = normalizeStoredObjectiveEntry(store.get(key));
       if (!entry) return { status: 'unavailable' };
-      settings.objectivesByDeviceId[deviceId] = entry;
+      byDeviceId.set(deviceId, entry);
     }
   } catch {
     return { status: 'unavailable' };
   }
-  return { status: 'resolved', settings };
+  return { status: 'resolved', settings: { objectivesByDeviceId: Object.fromEntries(byDeviceId) } };
 };
-/* eslint-enable functional/immutable-data */
 
 /**
  * Whether the device has an open Smart task (`isSmartTaskOpen`), for the

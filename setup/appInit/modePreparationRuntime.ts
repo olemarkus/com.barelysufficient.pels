@@ -11,6 +11,7 @@ import {
   createModePreparationLifecycleStore,
 } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import { readSmartTaskOpen } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { refreshUserGoalShadow } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import type { PreparationObjectiveWrites } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { resolveModePreparationLeadMs } from '../../lib/objectives/deferredObjectives/modePreparationLead';
@@ -86,8 +87,11 @@ export const createAppModePreparationSchedules = (
     fixedStart.readiness(requirePlanService(ctx).getPlanDevices(), occurrence),
     readSmartModePreparationReadiness(ctx, lifecycle, occurrence),
   ), preparationWrites);
+  const database = ctx.getUserdataDatabase();
+  const store = createModePreparationLifecycleStore(database);
+  refreshUserGoalShadow(database, ctx.homey.settings, store, ctx.getNow().getTime());
   const lifecycle = new ModePreparationLifecycle({
-    store: createModePreparationLifecycleStore(ctx.getUserdataDatabase()),
+    store,
     readChain: () => schedules.readModePreparationChain(),
     readOccurrence: (link) => schedules.readModePreparationOccurrence(link),
     plan: planning.plan,

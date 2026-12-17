@@ -26,7 +26,7 @@
  * tables commits them together.
  */
 import { getLogger } from '../logging/logger';
-import type { UserdataDatabase } from './userdataDatabase';
+import type { PreparedStatement, UserdataDatabase } from './userdataDatabase';
 
 const storeLogger = getLogger('store');
 
@@ -56,8 +56,13 @@ export type JsonRowTable<T> = {
   write(next: ReadonlyMap<string, T>): void;
 };
 
+export type RetainedJsonRow<T> = { kind: 'present'; value: T } | { kind: 'unavailable' };
+
 export type JsonRowAccess<T> = {
   read(): Map<string, T>;
+  /** Neither read cleans a damaged row or treats it as an affirmative absence. */
+  readRetained(key: string): RetainedJsonRow<T> | { kind: 'absent' };
+  readAllRetained(): Map<string, RetainedJsonRow<T>>;
   upsert(key: string, value: T): void;
   remove(key: string): void;
 };
@@ -81,11 +86,20 @@ export const createJsonRowAccess = <T>(
     + `ON CONFLICT (${keyColumn}) DO UPDATE SET ${jsonColumn} = excluded.${jsonColumn}`);
   const remove = db.prepare(`DELETE FROM ${table} WHERE ${keyColumn} = ?`);
 
+  let loadOne: PreparedStatement | undefined;
+  type StoredJsonRow = { key: string; json: unknown };
+  const decode = (row: StoredJsonRow): T | typeof DROP_JSON_ROW | undefined => {
+    const parsed = typeof row.json === 'string' ? parseJsonRow(row.json) : undefined;
+    return parsed === undefined ? undefined : accept(parsed, row.key);
+  };
+  const retained = (row: StoredJsonRow): RetainedJsonRow<T> => {
+    const value = decode(row);
+    return value === undefined || value === DROP_JSON_ROW ? { kind: 'unavailable' } : { kind: 'present', value };
+  };
   const read = (): Map<string, T> => {
     const rows = new Map<string, T>();
-    for (const row of load.all() as Array<{ key: string; json: string }>) {
-      const parsed = parseJsonRow(row.json);
-      const value = parsed === undefined ? undefined : accept(parsed, row.key);
+    for (const row of load.all() as StoredJsonRow[]) {
+      const value = decode(row);
       if (value !== undefined && value !== DROP_JSON_ROW) {
         rows.set(row.key, value);
         continue;
@@ -98,6 +112,12 @@ export const createJsonRowAccess = <T>(
 
   return {
     read,
+    readRetained: (key) => {
+      loadOne ??= db.prepare(`SELECT ${keyColumn} AS key, ${jsonColumn} AS json FROM ${table} WHERE ${keyColumn} = ?`);
+      const row = loadOne.get(key) as StoredJsonRow | undefined;
+      return row === undefined ? { kind: 'absent' } : retained(row);
+    },
+    readAllRetained: () => new Map((load.all() as StoredJsonRow[]).map((row) => [row.key, retained(row)])),
     upsert: (key, value) => { upsert.run(key, JSON.stringify(value)); },
     remove: (key) => { remove.run(key); },
   };
