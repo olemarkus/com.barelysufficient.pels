@@ -1,4 +1,4 @@
-import { readRuntimeUserObjectives } from './runtimeUserObjectives';
+import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
 import type { AppContext } from '../../lib/app/appContext';
 import type {
   StarvationNotListedDevice,
@@ -79,7 +79,7 @@ export const resolveSmartTaskHomeScope = (ctx: AppContext, deviceId: string): Sm
 };
 
 export const readCreateSmartTaskCandidateDevices = (
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   readModeTargetC: (deviceId: string) => number | null,
 ): CreateSmartTaskCandidateDevicesRead => {
   const membership = ctx.homeMembership;
@@ -113,7 +113,7 @@ const resolveHeldBackWidgetScope = (
 // never shown with a stale name) and by `resolveHeldBackWidgetScope`. A
 // transient Main authority fence keeps the diagnostic row visible but marks its
 // rescue unavailable.
-export const buildStarvedRescueDevices = (ctx: AppContext): StarvationRescueDevice[] => {
+export const buildStarvedRescueDevices = (ctx: SmartTaskAppContext): StarvationRescueDevice[] => {
   const entries = ctx.deviceDiagnosticsService?.getStarvedRescueEntries?.() ?? [];
   const configurationById = new Map(ctx.deviceConfiguration.getAll().map((device) => [device.id, device]));
   const nowMs = ctx.getNow().getTime();

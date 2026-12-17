@@ -1,3 +1,4 @@
+import type { SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import { readMeteredDailyBudgetUi } from '../lib/dailyBudget/dailyBudgetService';
 import { usesHouseholdMeter } from '../lib/app/mainControlMode';
 import type { DeviceControlProjectionPurpose } from '../lib/planInput/deviceControlProjection';
@@ -16,7 +17,6 @@ import {
   resolveTemperaturePolicyShedLimitsC,
 } from '../lib/device/temperatureControlPosture';
 import type Homey from 'homey';
-import type { AppContext } from '../lib/app/appContext';
 import {
   readRuntimeDevice,
   readRuntimeDevices,
@@ -104,7 +104,7 @@ import type {
 // eslint-disable-next-line max-lines-per-function
 export const withAppHostApi = (Base: typeof Homey.App) => {
 abstract class AppHostApi extends Base implements PelsWidgetHostApi {
-  protected abstract readonly context: AppContext;
+  protected abstract readonly context: SmartTaskAppContext;
   protected abstract readonly getHomeOperatingMode: () => string;
   protected abstract readonly setHomeOperatingMode: (
     mode: string,

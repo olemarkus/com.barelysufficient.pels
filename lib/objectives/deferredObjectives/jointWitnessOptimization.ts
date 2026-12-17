@@ -20,7 +20,6 @@ const MAX_PROGRAMS = 64;
 // A full binary search uses at most two programs per leaf, including its relaxation.
 const MAX_EXACT_LEAVES = MAX_PROGRAMS / 2;
 const MAX_WITNESSES_PER_SLICE = 16;
-const STAGED_PROGRAMS_PER_ENVELOPE = 4;
 const MAX_STAGED_PROGRAMS = 16;
 
 export type WitnessOptimality = 'exact' | 'bounded';
@@ -192,38 +191,61 @@ function stageWitnessChoices(
   return constraints;
 }
 
+type RelaxedEnvelope = { constraints: readonly EnergyConstraint[]; relaxed: ScoredPrefix | undefined };
+
+function compareRelaxedEnvelopes(left: RelaxedEnvelope, right: RelaxedEnvelope): number {
+  // Unknown bounds are promising too. Equal bounds keep the original envelope order.
+  const a = left.relaxed;
+  const b = right.relaxed;
+  if (!a) return b ? -1 : 0;
+  if (!b) return 1;
+  return isBetter(a.score, b.score) ? -1 : Number(isBetter(b.score, a.score));
+}
+
 function searchStaged(
   solve: SolveProgram, capacities: readonly number[], envelopes: readonly EnergyConstraint[][],
   slices: readonly WitnessSlice[], bounded: readonly WitnessSlice[],
 ): AllocationPrefix | 'witness_states' | undefined {
-  if (envelopes.length * STAGED_PROGRAMS_PER_ENVELOPE > MAX_STAGED_PROGRAMS) return 'witness_states';
-  const ordinary = ordinaryOnly(bounded);
+  // An envelope needs at least its relaxation to establish a bound.
+  if (envelopes.length > MAX_STAGED_PROGRAMS) return 'witness_states';
+  let remaining = MAX_STAGED_PROGRAMS;
+  const run: SolveProgram = (constraints) => {
+    if (remaining === 0) return undefined;
+    remaining -= 1;
+    return solve(constraints);
+  };
   let best: ScoredPrefix | undefined;
-  let upperBound: ScoredPrefix | undefined;
-  let completeBound = true;
-  const consider = (candidate: ScoredPrefix | undefined): void => {
-    if (!candidate || (best && !isBetter(candidate.score, best.score))) return;
-    if (!bounded.some((slice) => witnessConflict(candidate.prefix, slice))) best = candidate;
+  const accept = (candidate: ScoredPrefix | undefined): boolean => {
+    if (!candidate || bounded.some((slice) => witnessConflict(candidate.prefix, slice))) return false;
+    if (canImprove(candidate.score, best)) best = candidate;
+    return true;
   };
+  const unresolved = envelopes.flatMap((constraints): RelaxedEnvelope[] => {
+    const relaxed = run(constraints);
+    return accept(relaxed) ? [] : [{ constraints, relaxed }];
+  }).sort(compareRelaxedEnvelopes);
+  const canStillImprove = ({ relaxed }: RelaxedEnvelope): boolean => canImprove(relaxed?.score, best);
 
-  for (const envelope of envelopes) {
-    const relaxed = solve(envelope);
-    if (!relaxed) completeBound = false;
-    else if (!upperBound || isBetter(relaxed.score, upperBound.score)) upperBound = relaxed;
-    if (relaxed && !bounded.some((slice) => witnessConflict(relaxed.prefix, slice))) {
-      consider(relaxed);
-      continue;
-    }
-
-    consider(solve(envelope.concat(ordinary)));
-    if (relaxed) consider(solve(envelope.concat(stageWitnessChoices(capacities, slices, relaxed.prefix))));
-    consider(solve(envelope.concat(stageWitnessChoices(capacities, slices))));
+  // Compare all relevant ordinary alternatives before spending budget on complete witness leaves.
+  const ordinary = ordinaryOnly(bounded);
+  for (const envelope of unresolved) {
+    if (!canStillImprove(envelope)) continue;
+    if (remaining === 0) return 'witness_states';
+    accept(run(envelope.constraints.concat(ordinary)));
   }
-  if (!best) return undefined;
-  return {
-    prefix: best.prefix,
-    optimality: completeBound && upperBound && !isBetter(upperBound.score, best.score) ? 'exact' : 'bounded',
+  const tryWholeLeaves = (envelope: RelaxedEnvelope): void => {
+    if (!canStillImprove(envelope)) return;
+    const { constraints, relaxed } = envelope;
+    if (relaxed) accept(run(constraints.concat(stageWitnessChoices(capacities, slices, relaxed.prefix))));
+    if (remaining > 0 && canStillImprove(envelope)) {
+      accept(run(constraints.concat(stageWitnessChoices(capacities, slices))));
+    }
   };
+  for (const envelope of unresolved) {
+    if (remaining === 0) break;
+    tryWholeLeaves(envelope);
+  }
+  return best && { prefix: best.prefix, optimality: unresolved.some(canStillImprove) ? 'bounded' : 'exact' };
 }
 
 /**

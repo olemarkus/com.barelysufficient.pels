@@ -1,5 +1,4 @@
-import { readRuntimeUserObjectives } from './runtimeUserObjectives';
-import type { AppContext } from '../../lib/app/appContext';
+import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
 import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
 import {
   CurrentPeriodNeedChecks, TaskAllocationRoster, type TaskEvaluationSource,
@@ -34,7 +33,7 @@ export type MainTaskEvaluationSource = TaskEvaluationSource & {
 };
 
 export const buildTaskEvaluationSource = (
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
   handles?: Pick<AppRuntimeHandles, 'modePreparationLifecycle' | 'modePreparationGoals' | 'userObjectives'>,
 ): MainTaskEvaluationSource => ({

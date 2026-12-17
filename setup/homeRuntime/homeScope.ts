@@ -1,3 +1,4 @@
+import type { SmartTaskAppContext } from '../appInit/runtimeUserObjectives';
 import type { ReadTaskBudgetExemptions } from '../../lib/ports/taskBudgetExemption';
 /**
  * Per-home closure bundle for the plan factories
@@ -270,7 +271,7 @@ export type MainHomeScope = HomeScope & {
 };
 
 export function buildMainHomeScope(
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   taskEvaluationSource: MainTaskEvaluationSource,
   getPrioritiesForDevices: (deviceIds: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder,
   getOperatingMode: () => string,

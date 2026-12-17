@@ -1,6 +1,7 @@
 // First: its first import sets the V8 memory flags (`lib/diagnostics/v8MemoryFlags.ts`)
 // before the rest of the app is parsed and compiled.
 import { withAppApi } from './setup/appRuntimeApi';
+import type { SmartTaskAppContext } from './setup/appInit/runtimeUserObjectives';
 import type { ScheduleService } from './lib/schedules';
 import { bindAppModePreparation, createAppModePreparationSchedules } from './setup/appInit/modePreparationRuntime';
 import type { SchedulesResponse } from './packages/contracts/src/schedules';
@@ -101,7 +102,7 @@ import type { EnergyTaskDeliveryTracker } from './lib/objectives/deferredObjecti
 const PelsAppBase = withAppApi(Homey.App);
 
 class PelsApp extends PelsAppBase implements AppContext, PelsHost {
-  protected readonly context: AppContext = this;
+  protected readonly context: SmartTaskAppContext = this;
   // Handles to the services ordered startup constructs. They live here — the
   // composition root — rather than inside `AppServiceWiring`, which builds them
   // and hands them over.

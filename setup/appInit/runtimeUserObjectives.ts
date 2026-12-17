@@ -12,6 +12,9 @@ import { emitDeferredObjectiveRosterUpdatedForApp } from '../settingsUiAppRuntim
 
 export { UNAVAILABLE_USER_OBJECTIVES };
 
+export type UserObjectiveSourceHost = { readUserObjectiveStore?: () => ObjectiveGoalWriteSource };
+export type SmartTaskAppContext = AppContext & UserObjectiveSourceHost;
+
 type RuntimeUserObjectives = { kind: UserGoalAuthority['kind']; store: ObjectiveGoalWriteSource };
 
 export function bindRuntimeUserObjectives(
@@ -42,5 +45,5 @@ export function bindRuntimeUserObjectives(
 
 /** Each production boot binds its goal store once. Older host contexts still use the legacy adapter. */
 export const readRuntimeUserObjectives = (
-  ctx: Pick<AppContext, 'homey' | 'readUserObjectiveStore'>,
+  ctx: Pick<AppContext, 'homey'> & UserObjectiveSourceHost,
 ): ObjectiveGoalWriteSource => ctx.readUserObjectiveStore?.() ?? ctx.homey.settings;

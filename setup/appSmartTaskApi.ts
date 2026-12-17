@@ -1,5 +1,4 @@
-import { readRuntimeUserObjectives } from './appInit/runtimeUserObjectives';
-import type { AppContext } from '../lib/app/appContext';
+import { readRuntimeUserObjectives, type SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../lib/planInput/runtimeDeviceRead';
 import type { WidgetObjectiveWriteResult } from '../packages/contracts/src/widgetHostApi';
 import type { TaskEvaluationSource } from '../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
@@ -11,7 +10,7 @@ export type AppSmartTaskApi = SmartTaskRequests<PlanInputSnapshotDevice>;
 
 /** Bind live owner reads; the objectives service owns preview and write decisions. */
 export const createAppSmartTaskApi = (
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   evaluation: TaskEvaluationSource,
   preparationWrites?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ): AppSmartTaskApi => (

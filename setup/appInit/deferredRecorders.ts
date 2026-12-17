@@ -1,9 +1,9 @@
-import { readRuntimeUserObjectives } from './runtimeUserObjectives';
+import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
 import { isRuntimePlannedDevice } from '../appDeviceSupport';
 import {
-  readDeferredObjectiveRoster, type ObjectiveSettingsStore,
+  readDeferredObjectiveRoster, type ObjectiveGoalReadSource, type ObjectiveSettingsStore,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
@@ -31,7 +31,7 @@ import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives
 import { emitDeferredObjectiveActivePlansUpdatedForApp } from '../settingsUiAppRuntime';
 
 export function createDeferredObjectivePlanHistoryRecorder(
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
 ): DeferredObjectivePlanHistoryRecorder {
   const store = createPlanHistoryStoreForApp(ctx);
   const delivery = requireDeferredObjectiveEnergyDelivery(ctx);
@@ -94,8 +94,10 @@ export function requireDeferredObjectivePlanHistoryRecorder(
 
 type GoalReportContext = Pick<AppContext,
   'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder' | 'deviceControlSettings'
-    | 'readUserObjectiveStore'
-> & { homey: { settings: ObjectiveSettingsStore } };
+> & {
+  homey: { settings: ObjectiveSettingsStore };
+  readUserObjectiveStore?(): ObjectiveGoalReadSource;
+};
 
 export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
   const roster = readDeferredObjectiveRoster(ctx.readUserObjectiveStore?.() ?? ctx.homey.settings);
@@ -107,7 +109,7 @@ export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeo
 }
 
 export function createDeferredObjectiveActivePlanRecorder(
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
 ): DeferredObjectiveActivePlanRecorder {
   const store = createActivePlanStore(ctx.getUserdataDatabase());
   importLegacyActivePlans(ctx.homey.settings, store);
@@ -142,7 +144,7 @@ export function requireDeferredObjectiveActivePlanRecorder(
  * `homey.settings` directly (it structurally satisfies `ObjectiveSettingsStore`).
  */
 export const buildDeferredObjectiveDeviceWriteDeps = (
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   nowMs: number,
   preparationWrites?: import('../../lib/objectives/deferredObjectives/objectiveWrite').PreparationObjectiveWrites,
 ): DeferredObjectiveDeviceWriteDeps => {
