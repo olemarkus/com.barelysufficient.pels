@@ -22,6 +22,13 @@ const pump = async (minutes: number) => {
   }
 };
 
+const readRelayEnergyPlan = async () => {
+  const { deferredObjectiveActivePlans } = await api.ui_bootstrap({ homey: mockHomeyInstance as never });
+  const plan = deferredObjectiveActivePlans?.plansByDeviceId[DEVICE_ID];
+  if (plan?.objectiveKind !== 'energy') throw new Error('Expected an active energy plan for the relay');
+  return plan;
+};
+
 /** A managed 2 kW relay water heater with a 6 kWh smart task due at DEADLINE_MS. */
 const startHeaterTask = async (params: { heaterOn: boolean; heldOff?: boolean }) => {
   const heater = new MockDevice(DEVICE_ID, 'Relay water heater', ['onoff', 'measure_power'], 'socket');
@@ -113,14 +120,14 @@ describe('relay energy cutoff through Homey SDK and the real control owner', () 
     expect(await heater.getCapabilityValue('onoff')).toBe(true);
 
     if (scenario === 'starts drawing again') {
-      const deliveredBefore = app.deferredObjectiveEnergyDelivery?.getDeliveredKWh(DEVICE_ID, DEADLINE_MS) ?? 0;
+      const deliveredBefore = (await readRelayEnergyPlan()).deliveredKWh;
       setWholeHomeW(2_500);
       await heater.setCapabilityValue('measure_power', 2_000);
       await api.ui_refresh_devices({ homey: mockHomeyInstance as never });
       await pump(10);
-      const reopened = app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[DEVICE_ID];
-      expect(reopened?.liveCompletion.kind).toBe('unmet');
-      expect(app.deferredObjectiveEnergyDelivery?.getDeliveredKWh(DEVICE_ID, DEADLINE_MS)).toBeGreaterThan(deliveredBefore);
+      const reopened = await readRelayEnergyPlan();
+      expect(reopened.liveCompletion.kind).toBe('unmet');
+      expect(reopened.deliveredKWh).toBeGreaterThan(deliveredBefore);
       await pump(55);
       const rebooked = app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[DEVICE_ID];
       expect(rebooked?.latest?.hours.some((hour) => hour.endsAtMs > Date.now() && hour.plannedKWh > 0)).toBe(true);
