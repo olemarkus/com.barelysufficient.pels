@@ -23,10 +23,10 @@ describe('goal identity', () => {
     const changed = { ...entry, targetEnergyKWh: 7 };
     const previous = { ...entry, goalIdentity: identity };
     const targetRevision = resolveGoalIdentity(previous, changed, EDIT, 'unused');
-    expect(targetRevision).toEqual({ ...identity, revision: 2 });
+    expect(targetRevision).toEqual({ ...identity, revision: 2, runRevision: 2 });
     expect(resolveGoalIdentity({ ...changed, goalIdentity: targetRevision }, {
       ...changed, rescue: { exemptFromBudget: 'always' },
-    }, EDIT, 'unused')).toEqual({ ...identity, revision: 3 });
+    }, EDIT, 'unused')).toEqual({ ...identity, revision: 3, runRevision: 2 });
   });
 
   it('preserves the revision when the effective goal is unchanged', () => {
