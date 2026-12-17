@@ -1,6 +1,9 @@
 /* eslint-disable functional/immutable-data -- Private assembly of one device's physical allocation. */
 import { comparePrice, resolvePriceAnchor } from './priceBand';
-import { optimizeGoalWindows, type EnergyConstraint, type GoalWindow } from './goalWindowOptimization';
+import type { EnergyConstraint, GoalWindow } from './goalWindowOptimization';
+import {
+  solveWitnessedGoalWindows, windowProgress, type WitnessSlice, type WitnessTranche,
+} from './jointWitnessOptimization';
 import type { DeferredObjectiveStep } from './types';
 import type { TaskEvaluation } from './taskEvaluation';
 
@@ -59,7 +62,7 @@ type JointGoalResult = GoalRevision & {
 
 export type JointDeviceAllocation =
   | { kind: 'allocated'; bookings: JointDeviceBooking[]; goals: JointGoalResult[] }
-  | { kind: 'unsupported'; reason: 'overlapping_slices' | 'mixed_goal_kinds' | 'thermal_authority' | 'thermal_states' }
+  | { kind: 'unsupported'; reason: 'overlapping_slices' | 'mixed_goal_kinds' | 'thermal_states' | 'witness_states' }
   | { kind: 'unavailable' };
 
 const HOUR_MS = 3_600_000;
@@ -85,35 +88,60 @@ const grantsPermission = (grants: Permissions, uses: Permissions): boolean => (
   && (!uses.pauseLowerPriority || grants.pauseLowerPriority)
 );
 
-type AcceptedWitness = { witness: GoalBookingWitness; goal: JointDeviceGoal };
+type AcceptedWitness = {
+  witness: GoalBookingWitness;
+  goal: JointDeviceGoal;
+  capacityKWh: number;
+  lowerTarget: boolean;
+  wholeRung: boolean;
+};
 
-function chooseWitness(
-  slice: JointDeviceSlice,
-  span: TimeSpan,
-  goals: readonly JointDeviceGoal[],
-  target: JointTarget,
-): AcceptedWitness | undefined {
-  let selected: AcceptedWitness | undefined;
-  let largest = slice.ordinary.maxUsefulKWh;
-  for (const goal of goals) {
-    if (!covers(goal, span)) continue;
-    for (const witness of slice.witnesses) {
+type WitnessRoom = {
+  source: JointDeviceSlice;
+  span: TimeSpan;
+  target: JointTarget;
+  ordinaryKWh: number;
+};
+
+function compareWitnesses(left: GoalBookingWitness, right: GoalBookingWitness): number {
+  return right.maxUsefulKWh - left.maxUsefulKWh || compareId(left.step.id, right.step.id)
+    || left.step.usefulPowerKw - right.step.usefulPowerKw || left.step.admissionPowerKw - right.step.admissionPowerKw
+    || Number(left.permissions.budgetExempt) - Number(right.permissions.budgetExempt)
+    || Number(left.permissions.limitLowerPriority) - Number(right.permissions.limitLowerPriority)
+    || Number(left.permissions.pauseLowerPriority) - Number(right.permissions.pauseLowerPriority);
+}
+
+function collectWitnesses(room: WitnessRoom, goals: readonly JointDeviceGoal[]): AcceptedWitness[] {
+  const { source, span, ordinaryKWh, target } = room;
+  const fraction = (span.endMs - span.startMs) / (source.endMs - source.startMs);
+  const hours = (span.endMs - span.startMs) / HOUR_MS;
+  const physicalKWh = Math.min(
+    (source.sameRungPhysicalKWh ?? 0) * fraction, source.ordinary.step.usefulPowerKw * hours,
+  );
+  const options = source.witnesses.slice().sort(compareWitnesses);
+  return goals.flatMap((goal) => {
+    if (!covers(goal, span)) return [];
+    const lowerTarget = hasLowerHeatTarget(goal, target);
+    return options.flatMap((witness) => {
       if (witness.goalId !== goal.goalId || witness.revision !== goal.revision
-        || !grantsPermission(goal.permissions, witness.permissions)) continue;
-      const available = witnessCapacity(slice, witness, hasLowerHeatTarget(goal, target));
-      if (available <= largest) continue;
-      largest = available;
-      selected = { witness, goal };
-    }
-  }
-  return selected;
+        || !grantsPermission(goal.permissions, witness.permissions)) return [];
+      const wholeRung = !sameRung(source.ordinary.step, witness.step);
+      const witnessKWh = Math.min(witness.maxUsefulKWh * fraction, witness.step.usefulPowerKw * hours);
+      // A lower-target exemption can run before the ordinary target on the same
+      // rung. In other cases the standalone proof is the entire alternate room.
+      const canAdd = lowerTarget && !wholeRung && witness.permissions.budgetExempt;
+      const capacityKWh = canAdd ? Math.max(witnessKWh, Math.min(physicalKWh, ordinaryKWh + witnessKWh)) : witnessKWh;
+      return capacityKWh > ordinaryKWh + FLOAT_EPSILON
+        ? [{ witness, goal, lowerTarget, wholeRung, capacityKWh }] : [];
+    });
+  });
 }
 
 type HeatEnvelope = { kind: 'heating'; targetC: number; ceilingKWh: number };
 type JointTarget = { kind: 'energy' } | HeatEnvelope;
 
-const hasLowerHeatTarget = (goal: JointDeviceGoal | undefined, target: JointTarget): boolean => (
-  goal?.kind === 'heating' && target.kind === 'heating' && goal.targetC < target.targetC
+const hasLowerHeatTarget = (goal: JointDeviceGoal, target: JointTarget): boolean => (
+  goal.kind === 'heating' && target.kind === 'heating' && goal.targetC < target.targetC
 );
 
 function resolveHeatEnvelope(goals: readonly JointDeviceGoal[], span: TimeSpan): JointTarget {
@@ -130,27 +158,13 @@ function resolveHeatEnvelope(goals: readonly JointDeviceGoal[], span: TimeSpan):
 type AvailableSlice = TimeSpan & {
   source: JointDeviceSlice;
   ordinaryKWh: number;
-  capacityKWh: number;
   committedKWh: number;
   target: JointTarget;
-  authority: AcceptedWitness | undefined;
+  authorities: readonly AcceptedWitness[];
 };
 
-type ThermalWitnessSlot = { end: number; targetC: number; ceilingKWh: number };
-type SlicePlan = { slice: AvailableSlice; start: number; end: number; thermalWitness?: ThermalWitnessSlot };
-
-function witnessCapacity(source: JointDeviceSlice, witness: GoalBookingWitness, isLowerTarget: boolean): number {
-  const hours = (source.endMs - source.startMs) / HOUR_MS;
-  const { ordinary } = source;
-  const witnessCap = Math.min(witness.maxUsefulKWh, witness.step.usefulPowerKw * hours);
-  const standaloneCap = Math.max(ordinary.maxUsefulKWh, witnessCap);
-  if (!isLowerTarget || !witness.permissions.budgetExempt || source.sameRungPhysicalKWh === undefined
-    || !sameRung(ordinary.step, witness.step)) {
-    return standaloneCap;
-  }
-  const physicalKWh = Math.min(source.sameRungPhysicalKWh, ordinary.step.usefulPowerKw * hours);
-  return Math.max(standaloneCap, Math.min(physicalKWh, ordinary.maxUsefulKWh + witnessCap));
-}
+type BookingTranche = WitnessTranche & { authority: AcceptedWitness };
+type SlicePlan = WitnessSlice & { slice: AvailableSlice; witnesses: readonly BookingTranche[] };
 
 function projectSlice(
   source: JointDeviceSlice, span: TimeSpan, goals: readonly JointDeviceGoal[],
@@ -162,13 +176,9 @@ function projectSlice(
     source.ordinary.maxUsefulKWh * fraction, source.ordinary.step.usefulPowerKw * durationHours,
   );
   const target = resolveHeatEnvelope(goals, span);
-  const authority = chooseWitness(source, span, goals, target);
-  const capacityKWh = authority === undefined ? ordinaryKWh
-    : witnessCapacity(source, authority.witness, hasLowerHeatTarget(authority.goal, target)) * fraction;
   return {
-    ...span, source, authority, ordinaryKWh, capacityKWh,
-    committedKWh: Math.min(capacityKWh, source.committedKWh * fraction),
-    target,
+    ...span, source, ordinaryKWh, committedKWh: source.committedKWh * fraction, target,
+    authorities: collectWitnesses({ source, span, ordinaryKWh, target }, goals),
   };
 }
 
@@ -209,25 +219,41 @@ function pushCostedCapacity(
   }
 }
 
+function appendWitnessTranche(
+  result: PhysicalTimeline, slice: AvailableSlice, authority: AcceptedWitness,
+): BookingTranche {
+  const { capacityKWh, wholeRung, goal } = authority;
+  const start = result.capacities.length;
+  // Same-rung proofs only add room over ordinary capacity. An alternative rung
+  // occupies the whole action and cannot be combined with any ordinary draw.
+  const ordinaryKWh = wholeRung ? 0 : slice.ordinaryKWh;
+  const heldKWh = Math.max(0, slice.committedKWh - ordinaryKWh);
+  pushCostedCapacity(result, capacityKWh - ordinaryKWh, heldKWh, true, slice.source);
+  const end = result.capacities.length;
+  return {
+    authority, start, end, wholeRung, sliceCapacityKWh: capacityKWh,
+    goalCeiling: {
+      from: goal.kind === 'heating' ? 0 : result.boundaries.get(goal.startsAtMs)!,
+      to: end, limit: goal.remainingKWh,
+    },
+  };
+}
+
 function appendPhysicalSlice(result: PhysicalTimeline, slice: AvailableSlice): void {
   const start = result.capacities.length;
-  const { authority, target } = slice;
-  const grantGoal = authority?.goal;
-  if (target.kind !== 'heating' || grantGoal?.kind !== 'heating' || grantGoal.targetC >= target.targetC
-    || slice.capacityKWh <= FLOAT_EPSILON || !authority) {
-    pushCostedCapacity(result, slice.capacityKWh, slice.committedKWh, false, slice.source);
-    result.slices.push({ slice, start, end: result.capacities.length });
-    return;
-  }
-  const ordinaryCommitment = Math.min(slice.committedKWh, slice.ordinaryKWh);
-  const witnessKWh = authority.witness.maxUsefulKWh
-    * (slice.endMs - slice.startMs) / (slice.source.endMs - slice.source.startMs);
-  pushCostedCapacity(result, witnessKWh, slice.committedKWh - ordinaryCommitment, true, slice.source);
-  const thermalWitness = {
-    end: result.capacities.length, targetC: grantGoal.targetC, ceilingKWh: grantGoal.remainingKWh,
-  };
-  pushCostedCapacity(result, slice.ordinaryKWh, ordinaryCommitment, false, slice.source);
-  result.slices.push({ slice, start, end: result.capacities.length, thermalWitness });
+  const { authorities, ordinaryKWh, committedKWh, source } = slice;
+  const earlier = authorities.filter(({ lowerTarget }) => lowerTarget)
+    .map((authority) => appendWitnessTranche(result, slice, authority));
+  const ordinaryStart = result.capacities.length;
+  pushCostedCapacity(result, ordinaryKWh, committedKWh, false, source);
+  const ordinary = { start: ordinaryStart, end: result.capacities.length };
+  const later = authorities.filter(({ lowerTarget }) => !lowerTarget)
+    .map((authority) => appendWitnessTranche(result, slice, authority));
+  let capacityKWh = ordinaryKWh;
+  for (const authority of authorities) capacityKWh = Math.max(capacityKWh, authority.capacityKWh);
+  result.slices.push({
+    slice, start, end: result.capacities.length, ordinary, capacityKWh, witnesses: earlier.concat(later),
+  });
 }
 
 function buildPhysicalTimeline(
@@ -315,14 +341,6 @@ function thermalEnvelopes(runs: readonly ThermalRun[]): EnergyConstraint[][] | u
   return alternatives;
 }
 
-const differences = (prefix: readonly number[]): number[] => (
-  prefix.slice(1).map((value, i) => Math.max(0, value - prefix[i]!))
-);
-
-const windowProgress = (prefix: readonly number[], from: number, to: number): number => (
-  Math.max(0, prefix[to]! - prefix[from]!)
-);
-
 function planningCosts(physical: PhysicalTimeline): number[][] {
   const { priceKeys, previouslyBooked, capacities } = physical;
   const hasCommittedWork = previouslyBooked.some((held, i) => held && capacities[i]! > FLOAT_EPSILON);
@@ -335,104 +353,15 @@ function planningCosts(physical: PhysicalTimeline): number[][] {
   ];
 }
 
-const objectiveScore = (
-  prefix: readonly number[], windows: readonly GoalWindow[], costs: readonly (readonly number[])[],
-): number[] => {
-  const amounts = differences(prefix);
-  return [
-    ...windows.map((goal) => -Math.min(goal.needKWh, windowProgress(prefix, goal.start, goal.end))),
-    ...windows.map((goal) => -Math.min(goal.needKWh, windowProgress(prefix, goal.start, goal.reserveStart))),
-    ...costs.map((weights) => weights.reduce((sum, weight, i) => sum + weight * amounts[i]!, 0)),
-  ];
-};
-
-function isBetter(left: readonly number[], right: readonly number[]): boolean {
-  for (const [i, value] of left.entries()) {
-    const diff = value - right[i]!;
-    if (Math.abs(diff) > FLOAT_EPSILON) return diff < 0;
-  }
-  return false;
-}
-
-const witnessSatisfied = (prefix: readonly number[], { start, thermalWitness }: SlicePlan): boolean => (
-  thermalWitness === undefined || windowProgress(prefix, start, thermalWitness.end) <= FLOAT_EPSILON
-    || prefix[thermalWitness.end]! <= thermalWitness.ceilingKWh + FLOAT_EPSILON
-);
-
-const disableWitness = (slot: SlicePlan & { thermalWitness: ThermalWitnessSlot }): EnergyConstraint => ({
-  from: slot.start, to: slot.thermalWitness.end, limit: 0,
-});
-
-type ThermalWitnessSlice = SlicePlan & { thermalWitness: ThermalWitnessSlot };
-
-function thermalAuthorityEnvelopes(
-  slots: readonly ThermalWitnessSlice[], relaxed: readonly number[],
-): EnergyConstraint[][] {
-  // For a fixed witness ceiling there is one threshold crossing. Before the
-  // chosen cutoff, the prefix through the last privileged portion must fit that
-  // witness. After that cutoff, other goals can keep using ordinary room.
-  const groups = new Map<number, ThermalWitnessSlice[]>();
-  for (const slot of slots) {
-    const ceiling = slot.thermalWitness.ceilingKWh;
-    const group = groups.get(ceiling);
-    if (group) group.push(slot);
-    else groups.set(ceiling, [slot]);
-  }
-  let variants: EnergyConstraint[][] = [[]];
-  for (const group of groups.values()) {
-    const choices: EnergyConstraint[][] = [group.map(disableWitness)];
-    const candidateCount = group.length * variants.length;
-    const cutoffCandidates = candidateCount <= 16 ? group : usefulCutoffs(group, relaxed);
-    for (const cutoff of cutoffCandidates) {
-      const prefixCap = { from: 0, to: cutoff.thermalWitness.end, limit: cutoff.thermalWitness.ceilingKWh };
-      choices.push([prefixCap].concat(group.filter(({ start }) => start > cutoff.start).map(disableWitness)));
-    }
-    variants = variants.flatMap((variant) => choices.map((choice) => variant.concat(choice)));
-    if (variants.length > 64) return [slots.map(disableWitness)];
-  }
-  return variants;
-}
-
-function usefulCutoffs(group: readonly ThermalWitnessSlice[], relaxed: readonly number[]): ThermalWitnessSlice[] {
-  const lastSafe = group.filter(({ thermalWitness }) => (
-    relaxed[thermalWitness.end]! <= thermalWitness.ceilingKWh + FLOAT_EPSILON
-  )).at(-1);
-  return [...new Set([group[0]!, group.at(-1)!, lastSafe ?? group[0]!])];
-}
-
-function solveTimeline(
-  physical: PhysicalTimeline, windows: readonly GoalWindow[], envelopes: readonly EnergyConstraint[][],
-): readonly number[] | undefined {
-  const costs = planningCosts(physical);
-  const witnesses = physical.slices.filter((slice): slice is ThermalWitnessSlice => slice.thermalWitness !== undefined);
-  const sharedCaps = witnesses.map(({ start, end, slice }) => ({ from: start, to: end, limit: slice.capacityKWh }));
-  let chosen: { prefix: readonly number[]; score: number[] } | undefined;
-  for (const envelope of envelopes) {
-    const caps = envelope.concat(sharedCaps);
-    const relaxed = optimizeGoalWindows(physical.capacities, windows, caps, costs);
-    if (!relaxed) continue;
-    const variants = witnesses.every((slice) => witnessSatisfied(relaxed, slice))
-      ? [relaxed] : thermalAuthorityEnvelopes(witnesses, relaxed).flatMap((restrictions) => {
-        const candidate = optimizeGoalWindows(physical.capacities, windows, caps.concat(restrictions), costs);
-        return candidate ? [candidate] : [];
-      });
-    for (const prefix of variants) {
-      if (!witnesses.every((slice) => witnessSatisfied(prefix, slice))) continue;
-      const score = objectiveScore(prefix, windows, costs);
-      if (chosen === undefined || isBetter(score, chosen.score)) chosen = { prefix, score };
-    }
-  }
-  return chosen?.prefix;
-}
-
 const sameRung = (a: DeferredObjectiveStep, b: DeferredObjectiveStep): boolean => (
   a.id === b.id && a.usefulPowerKw === b.usefulPowerKw && a.admissionPowerKw === b.admissionPowerKw
 );
 
-function book(slice: AvailableSlice, draw: AdmissibleDraw, authority: JointBookingAuthority,
-  usefulKWh: number, startMs: number,
+function book(
+  slice: AvailableSlice, draw: AdmissibleDraw, authority: JointBookingAuthority,
+  usefulKWh: number, startMs: number, target = slice.target,
 ): JointDeviceBooking {
-  const { target, source } = slice;
+  const { source } = slice;
   return {
     sourceBucketId: source.sourceBucketId, physicalSpanStartMs: source.physicalSpanStartMs,
     startMs, endMs: Math.min(slice.endMs, startMs + usefulKWh / draw.step.usefulPowerKw * HOUR_MS),
@@ -442,57 +371,29 @@ function book(slice: AvailableSlice, draw: AdmissibleDraw, authority: JointBooki
   };
 }
 
-function lowerTargetBookings(
-  slice: AvailableSlice, goal: AcceptedWitness, thermalWitness: ThermalWitnessSlot, privilegedKWh: number,
-  ordinaryKWh: number,
-): JointDeviceBooking[] {
+function bookingsForSlice({ slice, ordinary, witnesses }: SlicePlan, prefix: readonly number[]): JointDeviceBooking[] {
+  const portions = [
+    { ...ordinary, authority: undefined },
+    ...witnesses,
+  ].sort((a, b) => a.start - b.start);
   const bookings: JointDeviceBooking[] = [];
-  if (privilegedKWh > FLOAT_EPSILON) {
-    const privilegedAction = book({
-      ...slice, target: { kind: 'heating', targetC: thermalWitness.targetC, ceilingKWh: thermalWitness.ceilingKWh },
-    }, goal.witness, {
-      kind: 'goal', goal: { goalId: goal.goal.goalId, revision: goal.goal.revision },
-      permissions: goal.witness.permissions,
-    }, privilegedKWh, slice.startMs);
-    bookings.push(privilegedAction);
-  }
-  if (ordinaryKWh > FLOAT_EPSILON) {
-    bookings.push(book(slice, slice.source.ordinary, { kind: 'ordinary' },
-      ordinaryKWh, bookings.at(-1)?.endMs ?? slice.startMs));
+  for (const { start, end, authority } of portions) {
+    const usefulKWh = windowProgress(prefix, start, end);
+    if (usefulKWh <= FLOAT_EPSILON) continue;
+    const startMs = bookings.at(-1)?.endMs ?? slice.startMs;
+    if (!authority) {
+      bookings.push(book(slice, slice.source.ordinary, { kind: 'ordinary' }, usefulKWh, startMs));
+      continue;
+    }
+    const { witness, goal, lowerTarget } = authority;
+    const target = lowerTarget && goal.kind === 'heating'
+      ? { kind: 'heating' as const, targetC: goal.targetC, ceilingKWh: goal.remainingKWh } : slice.target;
+    bookings.push(book(slice, witness, {
+      kind: 'goal', goal: { goalId: goal.goalId, revision: goal.revision }, permissions: witness.permissions,
+    }, usefulKWh, startMs, target));
   }
   return bookings;
 }
-
-function bookingsForSlice(
-  { slice, start, end, thermalWitness }: SlicePlan, prefix: readonly number[],
-): JointDeviceBooking[] {
-  const usefulKWh = windowProgress(prefix, start, end);
-  if (usefulKWh <= FLOAT_EPSILON) return [];
-  const { authority, source, ordinaryKWh, startMs } = slice;
-  if (thermalWitness && authority) {
-    return lowerTargetBookings(slice, authority, thermalWitness,
-      windowProgress(prefix, start, thermalWitness.end), windowProgress(prefix, thermalWitness.end, end));
-  }
-  if (usefulKWh <= ordinaryKWh + FLOAT_EPSILON || !authority) {
-    return [book(slice, source.ordinary, { kind: 'ordinary' }, usefulKWh, startMs)];
-  }
-  const { witness, goal } = authority;
-  const privileged: JointBookingAuthority = {
-    kind: 'goal', goal: { goalId: goal.goalId, revision: goal.revision }, permissions: witness.permissions,
-  };
-  if (ordinaryKWh <= FLOAT_EPSILON || !sameRung(source.ordinary.step, witness.step)) {
-    // When the privileged rung is faster, charging at the ordinary rung first
-    // might exceed the interval. Use one whole action justified by one witness.
-    return [book(slice, witness, privileged, usefulKWh, startMs)];
-  }
-  const ordinary = book(slice, source.ordinary, { kind: 'ordinary' }, ordinaryKWh, startMs);
-  return [ordinary, book(slice, witness, privileged, usefulKWh - ordinaryKWh, ordinary.endMs)];
-}
-
-const safelyBoundedHeat = ({ thermalWitness, slice }: SlicePlan): boolean => (
-  thermalWitness === undefined || slice.authority !== undefined
-    && sameRung(slice.source.ordinary.step, slice.authority.witness.step)
-);
 
 function reportGoalProgress(goal: JointDeviceGoal, window: GoalWindow, prefix: readonly number[]): JointGoalResult {
   const creditedKWh = windowProgress(prefix, window.start, window.end);
@@ -516,11 +417,13 @@ export function allocateJointDeviceGoals(
     return { kind: 'unsupported', reason: 'overlapping_slices' };
   }
   const physical = buildPhysicalTimeline(orderedSlices, rankedGoals);
-  if (!physical.slices.every(safelyBoundedHeat)) return { kind: 'unsupported', reason: 'thermal_authority' };
   const envelopes = thermalEnvelopes(thermalRuns(physical.slices));
   if (!envelopes) return { kind: 'unsupported', reason: 'thermal_states' };
   const windows = goalWindows(rankedGoals, physical.boundaries);
-  const prefix = solveTimeline(physical, windows, envelopes);
+  const prefix = solveWitnessedGoalWindows(
+    physical.capacities, windows, envelopes, planningCosts(physical), physical.slices,
+  );
+  if (prefix === 'witness_states') return { kind: 'unsupported', reason: prefix };
   if (!prefix) return { kind: 'unavailable' };
   return {
     kind: 'allocated',

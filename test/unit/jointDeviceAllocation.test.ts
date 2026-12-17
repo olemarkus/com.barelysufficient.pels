@@ -87,6 +87,31 @@ describe('joint device allocation', () => {
     expect(plan.goals.map(({ shortfallKWh }) => shortfallKWh)).toEqual([0, 0]);
   });
 
+  it('uses the supplied ordinary room through the latest included deadline', () => {
+    const ordinary: DeferredObjectiveHorizonInput = {
+      nowMs: 0, powerLimit: { kind: 'unlimited' }, steps: [stage], commitment: { kind: 'uncommitted' },
+      objective: {
+        id: 'device', kind: 'energy', enforcement: 'soft', fullyReserved: true, lowerRankedReserveKw: 0,
+        deadlineAtMs: HOUR, deadlineMarginMs: 0, energyNeededKWh: 1,
+      },
+      buckets: [0, 1].map((hour) => ({
+        id: String(hour), sourceBucketId: String(hour),
+        startMs: hour * HOUR, endMs: (hour + 1) * HOUR, price: 5, maxUsefulEnergyKWh: 1,
+      })),
+    };
+    const plan = allocateGoalsOnDeviceHorizon(ordinary, [
+      { goal: goal('A', 0, 1, 1), plan: planDeferredObjectiveHorizon(ordinary) },
+      { goal: goal('B', 1, 2, 1), plan: planDeferredObjectiveHorizon({
+        ...ordinary, objective: { ...ordinary.objective, deadlineAtMs: 2 * HOUR },
+      }) },
+    ]);
+    expect(plan).toMatchObject({
+      kind: 'allocated',
+      bookings: [{ startMs: 0, usefulKWh: 1 }, { startMs: HOUR, usefulKWh: 1 }],
+      goals: [{ shortfallKWh: 0 }, { shortfallKWh: 0 }],
+    });
+  });
+
   it('uses the ordinary policy cap and a real standalone plan to bound a thermal witness', () => {
     const user = { ...heat('user', 0, 1, 22), permissions: { ...NO_GRANTS, budgetExempt: true }, priority: 0 };
     const prepare = heat('prepare', 0, 1, 24);
@@ -145,6 +170,126 @@ describe('joint device allocation', () => {
     expect(allocated([later, earlier, user], slices.slice().reverse())).toEqual(plan);
   });
 
+  it('uses the smaller higher-temperature witness after the lower target is satisfied', () => {
+    const permissions = { ...NO_GRANTS, budgetExempt: true };
+    const early = heat('early', 0, 1, 17);
+    const low = { ...heat('low', 0, 2, 17), permissions };
+    const high = { ...heat('high', 0, 2, 17.75), permissions };
+    const power = [slice(0, 1, 2), {
+      ...slice(1, 0, 1),
+      witnesses: [
+        { goalId: low.goalId, revision: 1, maxUsefulKWh: 1, step: stage, permissions },
+        { goalId: high.goalId, revision: 1, maxUsefulKWh: 0.75, step: stage, permissions },
+      ],
+    }];
+    const plan = allocated([early, low, high], power);
+
+    expect(bySlice(plan.bookings, 2)).toEqual([1, 0.75]);
+    expect(plan.bookings.at(-1)).toMatchObject({
+      target: { kind: 'heating', targetC: 17.75 }, authority: { kind: 'goal', goal: { goalId: 'high' } },
+    });
+    expect(plan.goals.every(({ shortfallKWh }) => shortfallKWh === 0)).toBe(true);
+    expect(allocated([high, low, early], [power[0]!, { ...power[1]!, witnesses: power[1]!.witnesses.slice().reverse() }]))
+      .toEqual(plan);
+  });
+
+  it.each(['same interval', 'later interval'])('withdraws a completed energy goal grant in the %s', (placement) => {
+    const permissions = { ...NO_GRANTS, budgetExempt: true };
+    const source = { ...goal('A', 0, 2, 1), permissions };
+    const sibling = goal('B', 0, 2, 2);
+    const witness = { goalId: source.goalId, revision: 1, step: stage, permissions };
+    const power = placement === 'same interval' ? [{
+      ...slice(0, 1, 1), witnesses: [{ ...witness, maxUsefulKWh: 2 }],
+    }] : [slice(0, 1, 1), {
+      ...slice(1, 0, 2), witnesses: [{ ...witness, maxUsefulKWh: 1 }],
+    }];
+
+    const plan = allocated([source, sibling], power);
+    expect(plan.bookings).toMatchObject([{ usefulKWh: 1, authority: { kind: 'ordinary' } }]);
+    expect(plan.goals.find(({ goalId }) => goalId === 'B')?.shortfallKWh).toBe(1);
+  });
+
+  it('uses another energy witness whose own window still has work', () => {
+    const budget = { ...NO_GRANTS, budgetExempt: true };
+    const limit = { ...NO_GRANTS, limitLowerPriority: true };
+    const completed = { ...goal('A', 0, 2, 1), permissions: budget, priority: 0 };
+    const available = { ...goal('B', 0, 2, 2), permissions: limit, priority: 1 };
+    const plan = allocated([completed, available], [slice(0, 1, 1), {
+      ...slice(1, 0, 2), witnesses: [
+        { goalId: 'A', revision: 1, maxUsefulKWh: 1, step: stage, permissions: budget },
+        { goalId: 'B', revision: 1, maxUsefulKWh: 1, step: stage, permissions: limit },
+      ],
+    }]);
+    expect(plan.bookings.at(-1)?.authority).toEqual({ kind: 'goal', goal: { goalId: 'B', revision: 1 }, permissions: limit });
+    expect(plan.goals.every(({ shortfallKWh }) => shortfallKWh === 0)).toBe(true);
+  });
+
+  it('books a different rung as one complete witness without adding ordinary room', () => {
+    const permissions = { ...NO_GRANTS, limitLowerPriority: true };
+    const sponsor = { ...goal('A', 0, 1, 2), permissions };
+    const sibling = goal('B', 0, 1, 3);
+    const ordinary = { id: 'low', usefulPowerKw: 1, admissionPowerKw: 1 };
+    const higher = { id: 'high', usefulPowerKw: 2, admissionPowerKw: 2 };
+    const plan = allocated([sponsor, sibling], [{
+      ...slice(0, 1, 1), ordinary: { maxUsefulKWh: 1, step: ordinary },
+      witnesses: [{ goalId: 'A', revision: 1, maxUsefulKWh: 2, step: higher, permissions }],
+    }]);
+
+    expect(plan.bookings).toMatchObject([
+      { startMs: 0, endMs: HOUR, usefulKWh: 2, step: higher, authority: { kind: 'goal', goal: { goalId: 'A' } } },
+    ]);
+    expect(plan.goals.find(({ goalId }) => goalId === 'B')?.shortfallKWh).toBe(1);
+  });
+
+  it('retains the feasible witnesses after an early thermal proof becomes unusable', () => {
+    const permissions = { ...NO_GRANTS, budgetExempt: true };
+    const ceilings = [0.25, 0.75, 1, 1.25, 1.5, 1.75, 2];
+    const witnessed = ceilings.map((ceiling, index) => ({
+      ...heat(String(index), 0, 8, 16 + ceiling), permissions,
+    }));
+    const power = [slice(0, 0.5, 1), ...witnessed.map((goal, index) => ({
+      ...slice(index + 1, 0, 2),
+      witnesses: [{ goalId: goal.goalId, revision: 1, maxUsefulKWh: 0.25, step: stage, permissions }],
+    }))];
+    const plan = allocated([
+      { ...heat('high', 0, 8, 19), priority: 0 },
+      { ...heat('early', 0, 1, 16.5), priority: 1 },
+      ...witnessed,
+    ], power);
+    expect(bySlice(plan.bookings, 8)).toEqual([0.5, 0, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25]);
+    expect(plan.goals.find(({ goalId }) => goalId === 'high')?.creditedKWh).toBe(2);
+  });
+
+  it('reports an unsupported horizon when the required witness alternatives exceed its search bound', () => {
+    const permissions = { ...NO_GRANTS, budgetExempt: true };
+    const witnessed = Array.from({ length: 65 }, (_unused, i) => ({
+      ...heat(String(i), 0, 2, 16 + (i + 1) / 100), permissions,
+    }));
+    const power = [slice(0, 1, 1), {
+      ...slice(1, 0, 2),
+      witnesses: witnessed.map(({ goalId }) => ({ goalId, revision: 1, maxUsefulKWh: 0.5, step: stage, permissions })),
+    }];
+    expect(allocateJointDeviceGoals([heat('high', 0, 2, 19), ...witnessed], power)).toEqual({
+      kind: 'unsupported', reason: 'witness_states',
+    });
+  });
+
+  it('shares the program limit across falling thermal ceilings and witness choices', () => {
+    const permissions = { ...NO_GRANTS, budgetExempt: true };
+    const high = { ...heat('high', 0, 1, 23), permissions };
+    const lower = [22, 21, 20, 19, 18, 17].map((targetC, index) => (
+      heat(String(index), index + 1, index + 2, targetC)
+    ));
+    const windows = [{
+      ...slice(0, 6, 1),
+      witnesses: [{ goalId: 'high', revision: 1, maxUsefulKWh: 7, step: stage, permissions }],
+    }, ...lower.map((_goal, index) => slice(index + 1, 1, 2))];
+
+    expect(allocateJointDeviceGoals([high, ...lower], windows)).toEqual({
+      kind: 'unsupported', reason: 'witness_states',
+    });
+  });
+
   it('does not impose a lower deadline target on heat already carried from a higher one', () => {
     const plan = allocated([
       heat('high now', 0, 1, 23),
@@ -176,6 +321,14 @@ describe('joint device allocation', () => {
       slice(2, 1, 1),
     ]);
     expect(bySlice(plan.bookings, 3)).toEqual([1, 0, 0]);
+  });
+
+  it('keeps preferred progress before reserve ahead of compatible saved energy', () => {
+    const a = { ...goal('A', 0, 2, 1), reserveStartsAtMs: HOUR };
+    const result = allocated([a, goal('B', 0, 2, 1)], [
+      slice(0, 1, 8), { ...slice(1, 1, 1), committedKWh: 1 },
+    ]);
+    expect(bySlice(result.bookings, 2)).toEqual([1, 0]);
   });
 
   it('requires one witness for every privilege and books non-overlapping physical spans', () => {
