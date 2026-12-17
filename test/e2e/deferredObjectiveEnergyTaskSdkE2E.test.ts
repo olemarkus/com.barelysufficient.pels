@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { resolveDeferredObjectiveDeadline } from '../../lib/objectives/deferredObjectives';
+import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
@@ -139,6 +140,7 @@ const runScenario = (tankFullAfterKWh: number, meterOnlyHourOfDay: number | null
   });
   let liveReading = true;
   const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), () => liveReading);
+  const turns = new TaskPlanningTurns();
   const recorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
   const byHour = new Map<number, HourOutcome>();
   let relayOn = false;
@@ -171,7 +173,7 @@ const runScenario = (tankFullAfterKWh: number, meterOnlyHourOfDay: number | null
       buildPriceHorizon: (n, deadline) => priceHorizonFromStore(buildCombinedPrices(), n, deadline),
       priceOptimizationEnabled: true,
       activePlans: recorder.getActivePlansSnapshot(),
-    });
+    }, { kind: 'scheduled', turns });
     recorder.observe(diag ? [diag] : [], nowMs);
     const decision = diag ? applyDeferredObjectiveAdmission([diag.evaluation], [device]).get(DEVICE_ID) : undefined;
     relayOn = decision?.kind === 'planned';

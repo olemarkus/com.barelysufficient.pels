@@ -273,7 +273,7 @@ export class DeferredObjectiveActivePlanRecorder {
 
   // Plans persisted before the stable-schedule commitment shipped (v2.7.3 and
   // earlier) carry `latest.hours` but no `commitment`, which causes
-  // `maybeWriteReplanRevision` and `resolveCommittedHours` to keep treating the
+  // `maybeWriteReplanRevision` and `resolveActiveCommittedPlan` to keep treating the
   // allocation as advisory — the executor re-optimises every cycle. Quietly
   // adopt the existing `latest.hours` as the committed envelope so the
   // post-upgrade behaviour matches new plans. No revision is emitted: this is

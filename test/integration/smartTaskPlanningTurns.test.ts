@@ -2,7 +2,7 @@ import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferre
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildDeferredObjectiveTaskResults, LIVE_LANE, SERVING_LANE,
+  buildDeferredObjectiveTaskResults, SERVING_LANE,
   type TaskEvaluationLane, type TaskEvaluationReaders, type TaskEvaluationReport,
   type TaskEvaluationSnapshot,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
@@ -375,7 +375,7 @@ describe('bounded smart-task planning turns', () => {
       const buildPolicyHorizon = vi.spyOn(policyHorizon, 'buildDeferredObjectivePolicyHorizon');
 
       const reports = path === 'frozen'
-        ? home.evaluate(START_MS - 5 * 60_000, LIVE_LANE)
+        ? home.evaluate(START_MS - 5 * 60_000, SERVING_LANE)
         : home.evaluate(START_MS);
       const report = reports[0];
 
@@ -848,6 +848,16 @@ describe('bounded smart-task planning turns', () => {
     expect(home.recorder.getActivePlan('load-2')?.latest?.revision).toBeGreaterThan(lowerBefore?.revision ?? 0);
     expect(lowerOf(home.evaluate(START_MS + 150_000, SERVING_LANE))?.evaluation.planning)
       .toMatchObject({ kind: 'allocated' });
+  });
+
+  it('serves a higher saved task until the settle mark when previewing a lower task', () => {
+    const home = createHarness(2);
+    home.tick(START_MS - 10 * 60_000);
+    const preview = (at: number) => home.evaluate(at, { kind: 'preview', candidateDeviceId: 'load-2' });
+    expect(preview(START_MS - 1)[0]?.evaluation.planning).toMatchObject({
+      kind: 'allocated', plan: { frozenRead: true },
+    });
+    expect(freshIds(preview(START_MS))).toContain('load-1');
   });
 
   it('does not let previews spend the pending live planning turn', () => {

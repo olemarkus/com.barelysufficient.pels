@@ -18,7 +18,7 @@ import {
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import {
-  buildDeferredObjectiveTaskResults, LIVE_LANE, type TaskEvaluationReaders,
+  buildDeferredObjectiveTaskResults, type TaskEvaluationReaders,
   type TaskEvaluationSnapshot, type TaskEvaluationSource,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { buildPolicyHorizonInputs } from '../../lib/objectives/deferredObjectives/taskPricePlanning';
@@ -229,7 +229,7 @@ describe('price-aware mode preparation', () => {
       devices: [{ ...heater('preparation'), expectedPowerKw: 1 }],
       powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55) } },
     };
-    const [report] = buildDeferredObjectiveTaskResults(input, hourlyReaders(), LIVE_LANE);
+    const [report] = buildDeferredObjectiveTaskResults(input, hourlyReaders(), { kind: 'scheduled', turns: new TaskPlanningTurns() });
     expect(report?.diagnostic.planningSpeedKw).toBeCloseTo(0.55);
     const planning = report?.evaluation.planning;
     if (planning?.kind !== 'allocated') throw new Error('Expected a heating plan.');
@@ -248,7 +248,7 @@ describe('price-aware mode preparation', () => {
       powerLimits: capacityOnlyPowerLimits(1.5),
     };
     const source = hourlyReaders();
-    const [fresh] = buildDeferredObjectiveTaskResults(input, source, LIVE_LANE);
+    const [fresh] = buildDeferredObjectiveTaskResults(input, source, { kind: 'scheduled', turns: new TaskPlanningTurns() });
     const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
     if (!fresh) throw new Error('Expected a higher-ranked heating plan.');
     recorder.observe([fresh.diagnostic], nowMs);
@@ -475,7 +475,7 @@ describe('price-aware mode preparation', () => {
           commitment: { committedAtMs: nowMs, hours }, latest, original: latest,
         },
       } },
-    }, readers(1, 100), LIVE_LANE);
+    }, readers(1, 100), { kind: 'scheduled', turns: new TaskPlanningTurns() });
     expect(reports.find(({ evaluation }) => evaluation.deviceId === 'preparation')?.evaluation.planning)
       .toMatchObject({ kind: 'allocated', plan: { frozenRead: true } });
   });
