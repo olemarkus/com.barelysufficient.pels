@@ -43,7 +43,6 @@ export {
   type ObjectiveWriteOutcome,
 } from './objectiveWrite';
 export {
-  createTrustedDeferredObjectiveSettingsReader,
   hasOpenDeferredObjective,
   readAllObjectives,
   readObjectiveForDevice,
