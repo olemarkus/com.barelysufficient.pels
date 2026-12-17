@@ -21,7 +21,7 @@ import { samePreparationOrigin } from './activePlanSignature';
 import { resolveModePreparationTarget } from './modePreparationPlanning';
 import { isUserObjective } from './objectiveStore';
 import { budgetHorizonSignature } from './policyHorizon';
-import { selectLearnedRate } from './profileEnergyResolution';
+import { MODE_PREPARATION_FALLBACK_LEAD_MS, readModePreparationHeatingRate } from './modePreparationLead';
 import { isMaterialHeatingPowerChange, isMaterialRateChange, resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 
@@ -32,7 +32,6 @@ import {
 export type { ModePreparationModeReads } from './modePreparationMilestones';
 
 const HOUR_MS = 3_600_000;
-const UNLEARNED_LEAD_MS = 2 * HOUR_MS;
 
 const preparationRisk = (atRisk: boolean, planStatus?: DeferredObjectiveActivePlanStatusV1): { atRisk?: true } => (
   atRisk || planStatus === 'at_risk' || planStatus === 'cannot_meet' ? { atRisk: true } : {}
@@ -199,7 +198,7 @@ export class ModePreparationDevicePlanner {
       if (userTaskOpen) return [];
       const existing = snapshot.settings.objectivesByDeviceId[device.id];
       const rate = this.fittedHeatingRate(snapshot, device);
-      if (rate === null && legs[0].link.atMs - snapshot.nowMs > UNLEARNED_LEAD_MS
+      if (rate === null && legs[0].link.atMs - snapshot.nowMs > MODE_PREPARATION_FALLBACK_LEAD_MS
         && !samePreparationLeg(existing, legs[0].link)) return [];
       const priority = priorities.getPriority(device.id);
       const higherPlans = Object.values(snapshot.activePlans.plansByDeviceId)
@@ -268,9 +267,7 @@ export class ModePreparationDevicePlanner {
     if (!profile) return null;
     const cached = this.fittedRates.get(profile);
     if (cached !== undefined) return cached;
-    const rate = selectLearnedRate(
-      snapshot.profiles, resolveObjectiveProfileSubject(device), 'increasing',
-    )?.kwhPerUnit.mean ?? null;
+    const rate = readModePreparationHeatingRate(snapshot.profiles, resolveObjectiveProfileSubject(device));
     this.fittedRates.set(profile, rate);
     return rate;
   }
