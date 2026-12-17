@@ -1,5 +1,4 @@
 import { PriceLevel } from '../../lib/price/priceLevels';
-import { writeObjectiveForDevice } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { ownWriteTransactionId, pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { buildDeviceActuator } from '../../setup/appInit/buildDeviceActuator';
 import { drainPending, drainUntil } from '../utils/asyncDrain';
@@ -349,10 +348,10 @@ describe('external temperature changes reach the mode through observation', () =
       const app = await startHoldPolicy();
       emitDeviceUpdate(update(26));
       expect(await rebuildWithPower(app, 1000)).toMatchObject({ plannedTarget: 26 });
-      writeObjectiveForDevice(mockHomeyInstance.settings, deviceId, {
-        enabled: true, kind: 'temperature', enforcement: 'soft',
+      expect(app.createDeferredObjective(deviceId, {
+        kind: 'temperature', enforcement: 'soft',
         targetTemperatureC: 24, deadlineAtMs: Date.now() + 6 * 60 * 60_000,
-      });
+      })).toEqual({ ok: true });
       expect(await rebuildWithPower(app, 1000)).toMatchObject({
         plannedTarget: 26, manualTemperatureHold: { targetC: 26 },
       });

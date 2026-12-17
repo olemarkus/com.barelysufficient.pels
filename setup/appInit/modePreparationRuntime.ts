@@ -44,7 +44,7 @@ export const bindAppModePreparation = (
       getPriceOptimizationEnabled: () => ctx.priceCoordinator?.getPriceOptimizationEnabled(),
       getPriceSettings: (id) => ctx.priceOptimizationSettings[id],
     }),
-    smartTaskState: (id) => readSmartTaskOpen(ctx.homey.settings, id, ctx.getNow().getTime()),
+    smartTaskState: (id) => readSmartTaskOpen(ctx.readUserObjectiveStore(), id, ctx.getNow().getTime()),
     leadMs: (device, fromC, targetC, nowMs) => (
       resolveModePreparationLeadMs(ctx.powerTracker, device, fromC, targetC, nowMs)
     ),
@@ -67,12 +67,12 @@ export const createAppModePreparationSchedules = (
   fixedStart: ReturnType<typeof bindModePreparationResolver>,
   source: TaskEvaluationSource,
   preparationWrites: PreparationObjectiveWrites,
-  authority: UserGoalAuthority['kind'] = 'legacy',
+  authority: UserGoalAuthority['kind'],
 ) => {
   const planning = bindModePreparationPlanning(source, {
     currentMode: catalog.getOperatingMode,
     modeTargets: catalog.getModeDeviceTargets,
-    settings: ctx.homey.settings,
+    settings: ctx.readUserObjectiveStore(),
     readDevices: () => requirePlanService(ctx).getPlanDevices(),
     readChain: () => schedules.readModePreparationChain(),
     readBudget: () => ctx.dailyBudgetService?.getSnapshot() ?? null,

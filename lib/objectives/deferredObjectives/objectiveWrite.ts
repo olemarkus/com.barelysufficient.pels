@@ -9,13 +9,11 @@ import type { DeferredObjectiveChangeInput } from './objectiveChange';
 import type { DeferredObjectiveActivePlanRecorder } from './activePlanRecorder';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import {
-  clearObjectiveForDevice as clearObjectiveKey,
   isUserObjective,
   normalizeStoredObjectiveEntry,
   readObjectiveForDeviceState,
-  writeObjectiveForDevice,
   type ObjectiveForDeviceRead,
-  type ObjectiveGoalWriteSource,
+  type UserObjectiveRepository,
   type TrustedObjectiveSlot,
 } from './objectiveStore';
 import type {
@@ -84,7 +82,7 @@ export type PreparationObjectiveWrites = {
 };
 
 export type DeferredObjectiveDeviceWriteDeps = PreparationObjectiveWrites & {
-  store: ObjectiveGoalWriteSource;
+  store: UserObjectiveRepository;
   planHistoryRecorder: DeferredObjectivePlanHistoryRecorder;
   activePlanRecorder: DeferredObjectiveActivePlanRecorder;
   nowMs: number;
@@ -128,7 +126,7 @@ const preparePreparationTakeover = (
 
 /** Settings listeners may throw after the write. Resolve the slot before treating it as a takeover. */
 const checkTakeoverAfterThrow = (
-  store: ObjectiveGoalWriteSource, deviceId: string, takeover: PreparedObjectiveTakeover | undefined,
+  store: UserObjectiveRepository, deviceId: string, takeover: PreparedObjectiveTakeover | undefined,
   expected: StoredObjectiveEntry | undefined,
 ): void => {
   if (!takeover) return;
@@ -147,11 +145,11 @@ const stampGoal = (
 };
 
 const persistReplacement = (
-  store: ObjectiveGoalWriteSource, deviceId: string, entry: StoredObjectiveEntry, expected: TrustedObjectiveSlot,
+  store: UserObjectiveRepository, deviceId: string, entry: StoredObjectiveEntry, expected: TrustedObjectiveSlot,
   takeover: PreparedObjectiveTakeover | undefined,
 ): boolean => {
   try {
-    if (!writeObjectiveForDevice(store, deviceId, entry, expected)) return false;
+    if (!store.writeGoal(deviceId, expected, entry)) return false;
   } catch (error) {
     checkTakeoverAfterThrow(store, deviceId, takeover, entry);
     throw error;
@@ -342,7 +340,7 @@ export const updateUserObjectivePermission = (
 
   if (previous.rescue?.[key] === mode) return { persisted: true };
   const next = stampGoal(candidate, previous, deps.nowMs);
-  if (!writeObjectiveForDevice(deps.store, deviceId, next, stored)) return refuse(deviceId, 'untrusted_absence');
+  if (!deps.store.writeGoal(deviceId, stored, next)) return refuse(deviceId, 'untrusted_absence');
   notifyAndFlush(deps, { deviceId, deviceName: null, prevEntry: previous, nextEntry: next, nowMs: deps.nowMs });
   return { persisted: true };
 };
@@ -369,7 +367,7 @@ export function expireUserObjective(
   if (current.state !== 'present' || !isEndingUserGoal(expected, current.entry, deps.nowMs)) return false;
   const previous = current.entry;
   const ended = stampGoal({ ...previous, enabled: false }, previous, deps.nowMs);
-  if (!writeObjectiveForDevice(deps.store, deviceId, ended, current)) return false;
+  if (!deps.store.writeGoal(deviceId, current, ended)) return false;
   finishGoalChange(deps, {
     deviceId, deviceName: null, prevEntry: previous, nextEntry: ended, nowMs: deps.nowMs,
   });
@@ -386,7 +384,7 @@ const clearCurrentObjective = (
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
   const takeover = isUserObjective(prevEntry) ? preparePreparationTakeover(deps, deviceId, prevEntry) : undefined;
   try {
-    if (!clearObjectiveKey(deps.store, deviceId, slot.state === 'unavailable' ? undefined : slot)) return false;
+    if (!deps.store.removeGoal(deviceId, slot)) return false;
   } catch (error) {
     checkTakeoverAfterThrow(deps.store, deviceId, takeover, undefined);
     throw error;
@@ -398,7 +396,7 @@ const clearCurrentObjective = (
   return true;
 };
 
-/** Clear a device's slot, including a listed entry that could not be decoded. */
+/** Clear the device's current slot through the boot-selected repository. */
 export function clearObjectiveForDevice(deps: DeferredObjectiveDeviceWriteDeps, device: GoalDevice): void {
   const slot = readObjectiveForDeviceState(deps.store, device.deviceId);
   if (slot.state === 'none') return;
@@ -470,8 +468,8 @@ export const reconcilePreparationObjective = (
   if (sameJson(prevEntry, normalized)) return 'unchanged';
   if (!allowsPreparationTransition(deps, deviceId, prevEntry, normalized)) return 'refused';
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
-  const written = normalized === undefined ? clearObjectiveKey(deps.store, deviceId, current)
-    : writeObjectiveForDevice(deps.store, deviceId, normalized, current);
+  const written = normalized === undefined ? deps.store.removeGoal(deviceId, current)
+    : deps.store.writeGoal(deviceId, current, normalized);
   if (!written) return 'refused';
   notifyAndFlush(deps, {
     deviceId, deviceName, prevEntry, nextEntry: normalized, nowMs: deps.nowMs, previousEvaluation,

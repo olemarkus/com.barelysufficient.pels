@@ -1,4 +1,4 @@
-import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
+import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { AppContext } from '../../lib/app/appContext';
 import type {
   StarvationNotListedDevice,
@@ -86,7 +86,7 @@ export const readCreateSmartTaskCandidateDevices = (
   if (!membership) return { state: 'unavailable' };
   const planService = requirePlanService(ctx);
   return readCreateSmartTaskCandidates(
-    membership, ctx.getPlanInputSnapshot('smart_task_eligibility'), readModeTargetC, readRuntimeUserObjectives(ctx),
+    membership, ctx.getPlanInputSnapshot('smart_task_eligibility'), readModeTargetC, ctx.readUserObjectiveStore(),
     (deviceId) => planService.readChargingPhaseControl(deviceId),
   );
 };
@@ -133,7 +133,7 @@ export const buildStarvedRescueDevices = (ctx: SmartTaskAppContext): StarvationR
       // or paused future task. A disabled task whose deadline is already in the
       // past no longer blocks rescue; it is history, not an open task. Same
       // open-task predicate as the app's `hasDeferredObjectiveForDevice`.
-      hasSmartTask: hasOpenDeferredObjective(readRuntimeUserObjectives(ctx), entry.deviceId, nowMs),
+      hasSmartTask: hasOpenDeferredObjective(ctx.readUserObjectiveStore(), entry.deviceId, nowMs),
     }];
   });
 };

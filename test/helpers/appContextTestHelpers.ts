@@ -1,3 +1,4 @@
+import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { NO_CHARGING_PHASE_OWNER } from '../../lib/ports/chargingPhases';
 import { PhaseFootprintLearner } from '../../lib/phaseFootprint/phaseFootprintLearner';
@@ -298,7 +299,9 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     () => context.canContributeCurtailmentSurplus?.() === true,
   );
   surplusPoolReachability.observeExportEvidence(powerTracker);
+  const userObjectiveRepository = bindLegacyUserObjectiveRepository(homey.settings);
   const context: AppContext & HomeModePriorityDevices = {
+    readUserObjectiveStore: () => userObjectiveRepository,
     readContinuousBatteryPlan: () => ({ status: 'disabled', config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
     hasEnabledContinuousBatteryPlan: () => false,
     forecastBatteryBackground: () => undefined,

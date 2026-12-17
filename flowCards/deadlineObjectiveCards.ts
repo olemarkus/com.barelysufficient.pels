@@ -231,8 +231,7 @@ function registerClearDeadlineCard(deps: FlowCardDeps): void {
     const payload = args as { device?: RawFlowDeviceArg } | null;
     const deviceId = getDeviceIdFromFlowArg(payload?.device);
     if (!deviceId) throw new Error('Device must be provided.');
-    const entry = deps.getDeferredObjectiveSettings().objectivesByDeviceId[deviceId];
-    const deviceName = isUserObjective(entry) ? await resolveDeviceName(deps, deviceId) : null;
+    const deviceName = await resolveDeviceName(deps, deviceId);
     // Resolve visibility in the write owner after the device-name lookup.
     deps.clearDeferredObjectiveForDevice({ deviceId, deviceName });
     return true;

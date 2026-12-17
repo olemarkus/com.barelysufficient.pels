@@ -19,7 +19,7 @@ import {
   tempCandidate,
 } from '../utils/smartTaskSubHomeHarness';
 import { readAllObjectives } from '../../lib/objectives/deferredObjectives';
-import { DEVICE_HOME_ASSIGNMENTS } from '../../lib/utils/settingsKeys';
+import { DEVICE_HOME_ASSIGNMENTS, PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import { updateSettingsUiSmartTask } from '../../setup/settingsUiSmartTaskApi';
 
 describe('smart-task sub-home gate (app lanes)', () => {
@@ -64,6 +64,23 @@ describe('smart-task sub-home gate (app lanes)', () => {
     expect(app.createDeferredObjective('heater-main', tempCandidate(60))).toEqual({ ok: true });
     expect(readAllObjectives(app.readUserObjectiveStore()).objectivesByDeviceId['heater-main'])
       .toMatchObject({ enabled: true, kind: 'temperature', targetTemperatureC: 60 });
+  });
+
+  it('creates, replaces and cancels canonical goals without writing legacy objective keys', async () => {
+    const app = await initAppWithSubHome({ assertMembership: true });
+    const settings = mockHomeyInstance.settings;
+    const set = vi.spyOn(settings, 'set');
+    const unset = vi.spyOn(settings, 'unset');
+    const id = 'heater-main';
+    expect(app.createDeferredObjective(id, tempCandidate(55))).toEqual({ ok: true });
+    expect(app.createDeferredObjective(id, tempCandidate(60))).toEqual({ ok: true });
+    expect(app.readUserObjectiveStore().readGoal(id)).toMatchObject({
+      state: 'present', entry: { targetTemperatureC: 60 },
+    });
+    expect(app.cancelDeferredObjective(id)).toEqual({ ok: true });
+    expect(app.readUserObjectiveStore().readGoal(id)).toEqual({ state: 'none' });
+    expect([...set.mock.calls, ...unset.mock.calls].map(([key]) => key)
+      .filter((key) => key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX))).toEqual([]);
   });
 
   it('the starved rescue list excludes sub-home devices (the rescue is a main-home smart-task create)', async () => {

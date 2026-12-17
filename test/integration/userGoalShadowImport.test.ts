@@ -1,7 +1,8 @@
+import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
-import { readObjectiveForDeviceState, writeObjectiveForDevice } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { refreshUserGoalShadow } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import { createUserGoalStore } from '../../lib/objectives/deferredObjectives/userGoalStore';
 import type { ModePreparationChainLink } from '../../lib/ports/modePreparation';
@@ -56,7 +57,7 @@ describe('user goal shadow import', () => {
     const entry: StoredObjectiveEntry = {
       ...target, goalIdentity: { version: 1, id: 'existing', revision: 3, startsAtMs: NOW - HOUR_MS },
     };
-    writeObjectiveForDevice(settings, 'heater', entry);
+    writeLegacyObjective(settings, 'heater', entry);
     expect(refresh()).toEqual({ kind: 'ready' });
     expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry, receipt: { kind: 'stamped' } } });
     expect(readObjectiveForDeviceState(settings, 'heater')).toEqual({ state: 'present', entry });
@@ -67,14 +68,14 @@ describe('user goal shadow import', () => {
 
   it('retains the first migration boundary and deterministic ID across repeated boot reads', () => {
     const { db, settings, store, refresh, preparation } = fixture();
-    writeObjectiveForDevice(settings, 'heater', target);
+    writeLegacyObjective(settings, 'heater', target);
     expect(refresh()).toEqual({ kind: 'ready' });
     const first = store.read('heater');
     expect(first).toMatchObject({ kind: 'present', value: {
       entry: { goalIdentity: { id: expect.stringMatching(/^legacy:/), startsAtMs: NOW, revision: 1 } },
       receipt: { kind: 'migration', firstImportedAtMs: NOW },
     } });
-    writeObjectiveForDevice(settings, 'heater', {
+    writeLegacyObjective(settings, 'heater', {
       targetTemperatureC: 23, deadlineAtMs: NOW + 2 * HOUR_MS, kind: 'temperature', enforcement: 'soft', enabled: true,
     });
     const writes = db.prepare('SELECT total_changes() AS n');
@@ -87,7 +88,7 @@ describe('user goal shadow import', () => {
   it('recovers the disabled displaced user and grants only for the exact accepted preparation origin', () => {
     const { settings, store, refresh, holdDisplaced } = fixture();
     holdDisplaced();
-    writeObjectiveForDevice(settings, 'heater', preparationEntry);
+    writeLegacyObjective(settings, 'heater', preparationEntry);
     expect(refresh()).toEqual({ kind: 'ready' });
     const imported = store.read('heater');
     expect(imported).toMatchObject({ kind: 'present', value: {
@@ -95,7 +96,7 @@ describe('user goal shadow import', () => {
     } });
     expect(imported.kind === 'present' && imported.value.entry.goalIdentity).toBeUndefined();
 
-    writeObjectiveForDevice(settings, 'heater', {
+    writeLegacyObjective(settings, 'heater', {
       ...preparationEntry, preparation: { ...link, mode: 'a different mode' },
     });
     expect(refresh()).toEqual({ kind: 'ready' });
@@ -105,17 +106,17 @@ describe('user goal shadow import', () => {
   it('takes a present user slot ahead of a matching displaced copy during a cross-store write', () => {
     const { settings, store, refresh, holdDisplaced } = fixture();
     holdDisplaced();
-    writeObjectiveForDevice(settings, 'heater', target);
+    writeLegacyObjective(settings, 'heater', target);
     expect(refresh()).toEqual({ kind: 'ready' });
     expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: target } });
-    writeObjectiveForDevice(settings, 'heater', preparationEntry);
+    writeLegacyObjective(settings, 'heater', preparationEntry);
     expect(refresh()).toEqual({ kind: 'ready' });
     expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: displaced } });
   });
 
   it('distinguishes a trusted empty roster from an unreadable listed objective', () => {
     const { settings, store, refresh } = fixture();
-    writeObjectiveForDevice(settings, 'heater', target);
+    writeLegacyObjective(settings, 'heater', target);
     expect(refresh()).toEqual({ kind: 'ready' });
     const original = store.read('heater');
     settings.get.mockReturnValueOnce(undefined);
@@ -129,7 +130,7 @@ describe('user goal shadow import', () => {
 
   it('defers a partial legacy read that reports conflicting keys for one device', () => {
     const { settings, store, refresh } = fixture();
-    writeObjectiveForDevice(settings, 'heater', target);
+    writeLegacyObjective(settings, 'heater', target);
     expect(refresh()).toEqual({ kind: 'ready' });
     const first = store.read('heater');
     settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater `, { ...target, targetTemperatureC: 25 });
@@ -140,7 +141,7 @@ describe('user goal shadow import', () => {
   it('defers a damaged preparation chain even when it could recover a displaced entry', () => {
     const { db, preparation, settings, store, refresh, holdDisplaced } = fixture();
     holdDisplaced();
-    writeObjectiveForDevice(settings, 'heater', preparationEntry);
+    writeLegacyObjective(settings, 'heater', preparationEntry);
     const accepted = preparation.read();
     expect(accepted.kind).toBe('accepted');
     if (accepted.kind !== 'accepted') throw Error('Expected the accepted preparation fixture');
@@ -159,14 +160,14 @@ describe('user goal shadow import', () => {
     expect(store.read('heater')).toEqual({ kind: 'unavailable' });
     expect(store.read('missing')).toEqual({ kind: 'absent' });
     expect(store.readAll()).toEqual({ kind: 'unavailable' });
-    writeObjectiveForDevice(settings, 'heater', target);
+    writeLegacyObjective(settings, 'heater', target);
     expect(refresh()).toEqual({ kind: 'pending', reason: 'store_unavailable' });
     expect(readRaw()).toEqual({ value_json: damage });
   });
 
   it('rejects a row copied to another device without retiring either row', () => {
     const { db, settings, store, refresh } = fixture();
-    writeObjectiveForDevice(settings, 'heater', target);
+    writeLegacyObjective(settings, 'heater', target);
     expect(refresh()).toEqual({ kind: 'ready' });
     db.prepare(`INSERT INTO user_goals (device_id, value_json)
       SELECT 'other', value_json FROM user_goals WHERE device_id = 'heater'`).run();
@@ -177,11 +178,11 @@ describe('user goal shadow import', () => {
 
   it.each(['changed', 'unavailable'])('rolls back after a %s final source read', (change) => {
     const { settings, store, refresh, db } = fixture();
-    writeObjectiveForDevice(settings, 'heater', target);
+    writeLegacyObjective(settings, 'heater', target);
     expect(refresh()).toEqual({ kind: 'ready' });
     const original = store.read('heater');
     settings.unset(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`);
-    writeObjectiveForDevice(settings, 'charger', target);
+    writeLegacyObjective(settings, 'charger', target);
     settings.getKeys.mockReturnValueOnce([`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}charger`]).mockImplementationOnce(() => {
       if (change === 'unavailable') throw Error('Settings reading failed');
       return [];
@@ -199,8 +200,8 @@ describe('user goal shadow import', () => {
     const { db, settings, store, refresh } = fixture();
     db.exec(`CREATE TRIGGER reject_charger BEFORE INSERT ON user_goals WHEN NEW.device_id = 'z'
       BEGIN SELECT RAISE(ABORT, 'write refused'); END;`);
-    writeObjectiveForDevice(settings, 'a', target);
-    writeObjectiveForDevice(settings, 'z', target);
+    writeLegacyObjective(settings, 'a', target);
+    writeLegacyObjective(settings, 'z', target);
     expect(refresh()).toEqual({ kind: 'pending', reason: 'store_unavailable' });
     expect(db.rollbacks()).toBe(1);
     expect(store.readAll()).toEqual({ kind: 'present', byDeviceId: new Map() });

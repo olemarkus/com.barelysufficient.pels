@@ -1,11 +1,11 @@
+import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
+import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { describe, expect, it } from 'vitest';
 import {
-  clearObjectiveForDevice,
   createTrustedDeferredObjectiveSettingsReader,
   readAllObjectives,
   readDeferredObjectiveRoster,
   readObjectiveForDevice,
-  writeObjectiveForDevice,
   type ObjectiveSettingsStore,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
@@ -58,7 +58,7 @@ const roster = (
 describe('objectiveStore round-trips', () => {
   it('write → read one device', () => {
     const store = new FakeStore();
-    writeObjectiveForDevice(store, 'ev-1', evEntry);
+    writeLegacyObjective(store, 'ev-1', evEntry);
     expect(readObjectiveForDevice(store, 'ev-1')).toEqual(evEntry);
   });
 
@@ -74,34 +74,48 @@ describe('objectiveStore round-trips', () => {
 
   it('clear removes the device key', () => {
     const store = new FakeStore();
-    writeObjectiveForDevice(store, 'ev-1', evEntry);
-    clearObjectiveForDevice(store, 'ev-1');
+    writeLegacyObjective(store, 'ev-1', evEntry);
+    store.unset(keyFor('ev-1'));
     expect(readObjectiveForDevice(store, 'ev-1')).toBeUndefined();
     expect(store.getKeys()).not.toContain(keyFor('ev-1'));
   });
 
   it('readAll assembles the roster from per-device keys', () => {
     const store = new FakeStore();
-    writeObjectiveForDevice(store, 'ev-1', evEntry);
-    writeObjectiveForDevice(store, 'heater-1', tempEntry);
+    writeLegacyObjective(store, 'ev-1', evEntry);
+    writeLegacyObjective(store, 'heater-1', tempEntry);
     expect(readAllObjectives(store)).toEqual(roster({ 'ev-1': evEntry, 'heater-1': tempEntry }));
   });
 
-  it('readAll skips malformed entries and foreign (non-prefixed) keys', () => {
+  it('ignores foreign keys and reports a malformed listed goal as unavailable', () => {
     const store = new FakeStore();
-    writeObjectiveForDevice(store, 'ev-1', evEntry);
-    store.set(keyFor('bad-1'), { enabled: 'nope' }); // malformed → skipped
-    store.set('capacity_limit_kw', 5); // foreign key → not matched by prefix
+    writeLegacyObjective(store, 'ev-1', evEntry);
+    store.set('capacity_limit_kw', 5);
     expect(readAllObjectives(store)).toEqual(roster({ 'ev-1': evEntry }));
+    store.set(keyFor('bad-1'), { enabled: 'nope' });
+    expect(() => readAllObjectives(store)).toThrow('Current Smart tasks are unavailable');
+  });
+
+  it('requires the same accepted slot before a legacy repository changes it', () => {
+    const store = new FakeStore();
+    const repository = bindLegacyUserObjectiveRepository(store);
+    writeLegacyObjective(store, 'heater', tempEntry);
+    const expected = repository.readGoal('heater');
+    if (expected.state !== 'present') throw Error('Expected the verified legacy fixture');
+    const changed = { ...tempEntry, targetTemperatureC: 25 };
+    writeLegacyObjective(store, 'heater', changed);
+    expect(repository.writeGoal('heater', expected, tempEntry)).toBe(false);
+    expect(repository.removeGoal('heater', expected)).toBe(false);
+    expect(repository.readGoal('heater')).toEqual({ state: 'present', entry: changed });
   });
 
   it('PER-KEY ISOLATION: writing device A leaves device B\'s key untouched', () => {
     const store = new FakeStore();
-    writeObjectiveForDevice(store, 'a', evEntry);
-    writeObjectiveForDevice(store, 'b', tempEntry);
-    writeObjectiveForDevice(store, 'a', { ...evEntry, targetPercent: 55 });
+    writeLegacyObjective(store, 'a', evEntry);
+    writeLegacyObjective(store, 'b', tempEntry);
+    writeLegacyObjective(store, 'a', { ...evEntry, targetPercent: 55 });
     expect(readObjectiveForDevice(store, 'b')).toEqual(tempEntry); // B never moved
-    clearObjectiveForDevice(store, 'a');
+    store.unset(keyFor('a'));
     expect(readObjectiveForDevice(store, 'b')).toEqual(tempEntry); // still untouched
   });
 });
@@ -113,7 +127,7 @@ describe('readDeferredObjectiveRoster', () => {
     const store = new FakeStore();
     store.set('capacity_limit_kw', 5);
     store.set('deferred_objectives', roster({ ghost: tempEntry }));
-    writeObjectiveForDevice(store, 'ev-1', evEntry);
+    writeLegacyObjective(store, 'ev-1', evEntry);
 
     expect(readDeferredObjectiveRoster(store)).toEqual({
       status: 'resolved',
@@ -151,7 +165,7 @@ describe('readDeferredObjectiveRoster', () => {
 describe('createTrustedDeferredObjectiveSettingsReader', () => {
   it('retains the last trusted roster when a listed task becomes unreadable', () => {
     const store = new FakeStore();
-    writeObjectiveForDevice(store, 'ev-1', evEntry);
+    writeLegacyObjective(store, 'ev-1', evEntry);
     const read = createTrustedDeferredObjectiveSettingsReader(store, () => 0);
 
     expect(read()).toEqual(roster({ 'ev-1': evEntry }));
@@ -161,7 +175,7 @@ describe('createTrustedDeferredObjectiveSettingsReader', () => {
 
   it('expires an unreadable roster after the abandon-grace window and recovers on a healthy read', () => {
     const store = new FakeStore();
-    writeObjectiveForDevice(store, 'ev-1', evEntry);
+    writeLegacyObjective(store, 'ev-1', evEntry);
     let nowMs = 0;
     const read = createTrustedDeferredObjectiveSettingsReader(store, () => nowMs);
 
@@ -173,13 +187,13 @@ describe('createTrustedDeferredObjectiveSettingsReader', () => {
     expect(read()).toBeUndefined();
 
     const recovered = { ...evEntry, targetPercent: 90 };
-    writeObjectiveForDevice(store, 'ev-1', recovered);
+    writeLegacyObjective(store, 'ev-1', recovered);
     expect(read()).toEqual(roster({ 'ev-1': recovered }));
   });
 
   it('stays unavailable before the first trusted roster and later recovers', () => {
     const store = new FakeStore();
-    writeObjectiveForDevice(store, 'ev-1', evEntry);
+    writeLegacyObjective(store, 'ev-1', evEntry);
     store.failKeys = true;
     const read = createTrustedDeferredObjectiveSettingsReader(store, () => 0);
 

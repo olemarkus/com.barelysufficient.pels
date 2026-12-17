@@ -6,6 +6,7 @@ import type {
 } from '../packages/contracts/src/smartTaskEdit';
 import type { HomeyRuntime } from '../lib/ports/homeyRuntime';
 import { readPelsHost } from '../lib/app/pelsHost';
+import { UNAVAILABLE_USER_OBJECTIVES } from '../lib/objectives/deferredObjectives/objectiveStore';
 import { readSmartTaskCandidateDevices } from '../lib/objectives/deferredObjectives/smartTaskCandidateDevices';
 import {
   createNewSmartTask, previewNewSmartTask,
@@ -21,7 +22,7 @@ type ApiContext = {
 // All request lanes share the same startup host, settings store and clock.
 const requestPorts = (homey: ApiContext['homey']) => {
   const host = readPelsHost(homey);
-  return { host, store: host?.readUserObjectiveStore?.() ?? homey.settings, clock: homey.clock };
+  return { host, store: host?.readUserObjectiveStore() ?? UNAVAILABLE_USER_OBJECTIVES, clock: homey.clock };
 };
 
 export const previewSettingsUiSmartTask = (

@@ -1,10 +1,10 @@
+import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
-import { writeObjectiveForDevice } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import {
   refreshUserGoalShadow, resolveUserGoalAuthority, type UserGoalAuthority,
 } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
@@ -76,9 +76,9 @@ describe('user goal cutover', () => {
   it('re-reads the live legacy settings and gives canonical writes exclusive authority across restart', () => {
     const h = fixture(filepath());
     const first = h.open();
-    writeObjectiveForDevice(h.settings, 'heater', legacy);
+    writeLegacyObjective(h.settings, 'heater', legacy);
     expect(refreshUserGoalShadow(first.db, h.settings, first.preparation, NOW - 1)).toEqual({ kind: 'ready' });
-    writeObjectiveForDevice(h.settings, 'heater', { ...legacy, targetTemperatureC: 23 });
+    writeLegacyObjective(h.settings, 'heater', { ...legacy, targetTemperatureC: 23 });
     const goals = requireGoals(first.resolve());
     expect(first.readMark()).toEqual({ value: 'sqlite-v1' });
 
@@ -119,7 +119,7 @@ describe('user goal cutover', () => {
   it('rolls back both goal rows and the mark when marking authority fails', () => {
     const h = fixture();
     const { db, resolve, readMark } = h.open();
-    writeObjectiveForDevice(h.settings, 'heater', legacy);
+    writeLegacyObjective(h.settings, 'heater', legacy);
     db.exec(`CREATE TRIGGER reject_goal_authority BEFORE INSERT ON meta WHEN NEW.key = '${mark}'
       BEGIN SELECT RAISE(ABORT, 'authority mark failed'); END;`);
     expect(resolve()).toEqual({ kind: 'unavailable' });
@@ -144,7 +144,7 @@ describe('user goal cutover', () => {
   it('does not mark authority when the normalized source changes before commit', () => {
     const h = fixture();
     const first = h.open();
-    writeObjectiveForDevice(h.settings, 'heater', legacy);
+    writeLegacyObjective(h.settings, 'heater', legacy);
     h.settings.getKeys.mockReturnValueOnce([`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`]).mockReturnValueOnce([]);
     expect(first.resolve()).toEqual({ kind: 'legacy' });
     expect(first.readMark()).toBeUndefined();
@@ -169,7 +169,7 @@ describe('user goal cutover', () => {
     const location = filepath();
     const h = fixture(location);
     const first = h.open();
-    writeObjectiveForDevice(h.settings, 'heater', legacy);
+    writeLegacyObjective(h.settings, 'heater', legacy);
     expect(first.resolve().kind).toBe('canonical');
     first.db.close();
     if (damage === 'missing') fs.rmSync(location);
@@ -206,7 +206,7 @@ describe('user goal cutover', () => {
     previousVersion.db.prepare('DELETE FROM meta WHERE key = ?').run(identityKey);
     previousVersion.db.close();
     fs.rmSync(`${location}.continuity`);
-    writeObjectiveForDevice(h.settings, 'heater', legacy);
+    writeLegacyObjective(h.settings, 'heater', legacy);
     const upgrade = h.open();
     expect(upgrade.db.continuity).toBe('verified');
     expect(requireGoals(upgrade.resolve()).readGoal('heater')).toMatchObject({ state: 'present' });
@@ -220,7 +220,7 @@ describe('user goal cutover', () => {
       if (failure === 'historical quarantine') fs.writeFileSync(`${location}.corrupt-old`, 'old quarantine');
       if (failure === 'first quarantine') fs.writeFileSync(location, 'corrupt database'.repeat(100));
       if (failure === 'orphaned backup') fs.writeFileSync(`${location}.backup-b`, 'old backup');
-      writeObjectiveForDevice(h.settings, 'heater', legacy);
+      writeLegacyObjective(h.settings, 'heater', legacy);
       const first = h.open();
       expect(first.db.continuity).toBe('pending');
       expect(first.resolve()).toEqual({ kind: 'legacy' });
@@ -229,7 +229,7 @@ describe('user goal cutover', () => {
       expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
       expect(first.readMark()).toBeUndefined();
       expect(h.settings.getKeys).not.toHaveBeenCalled();
-      writeObjectiveForDevice(h.settings, 'heater', { ...legacy, targetTemperatureC: 25 });
+      writeLegacyObjective(h.settings, 'heater', { ...legacy, targetTemperatureC: 25 });
       first.db.close();
 
       if (failure === 'blocked write') fs.rmdirSync(`${location}.continuity.tmp`);
@@ -330,7 +330,7 @@ describe('canonical user goal compare-and-write', () => {
   it('preserves the import receipt through compatible revisions and drops it on replacement', () => {
     const h = fixture();
     const boot = h.open();
-    writeObjectiveForDevice(h.settings, 'heater', legacy);
+    writeLegacyObjective(h.settings, 'heater', legacy);
     const goals = requireGoals(boot.resolve());
     const current = readExpected(goals, 'heater');
     const edit = revision(current.entry, 23);
@@ -355,7 +355,7 @@ describe('canonical user goal compare-and-write', () => {
   it('disarms an elapsed unstamped import and refuses to mint an invalid legacy window', () => {
     const h = fixture();
     const boot = h.open();
-    writeObjectiveForDevice(h.settings, 'heater', { ...legacy, deadlineAtMs: NOW - 1, rescue: { exemptFromBudget: 'always' } });
+    writeLegacyObjective(h.settings, 'heater', { ...legacy, deadlineAtMs: NOW - 1, rescue: { exemptFromBudget: 'always' } });
     const goals = requireGoals(boot.resolve());
     const current = readExpected(goals, 'heater');
     expect(current.entry.goalIdentity).toBeUndefined();

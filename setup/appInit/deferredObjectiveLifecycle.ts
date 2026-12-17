@@ -1,4 +1,4 @@
-import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
+import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { MainTaskEvaluationSource } from './taskEvaluationSource';
 import { createDeadlineLifecycle } from '../../lib/objectives/deferredObjectives/deadlineLifecycleRuntime';
 import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
@@ -59,7 +59,7 @@ const convergeLifecycleFallback = (
 export const bindDeadlineLifecycle = (
   ctx: SmartTaskAppContext, source?: Pick<MainTaskEvaluationSource, 'readPreparationContinuation'>,
 ) => createDeadlineLifecycle({
-  readGoal: (deviceId) => readObjectiveForDeviceState(readRuntimeUserObjectives(ctx), deviceId),
+  readGoal: (deviceId) => readObjectiveForDeviceState(ctx.readUserObjectiveStore(), deviceId),
   readScope: (deviceId) => resolveSmartTaskHomeScope(ctx, deviceId),
   // An empty managed map carries no decision during startup. The
   // fallback's fresh observer and writable-axis gate still applies.
@@ -76,7 +76,7 @@ export const bindDeadlineLifecycle = (
   abandonFallback: (deviceId) => ctx.lifecycleFallback?.abandon(deviceId),
   expireGoal: (deviceId, expected, nowMs) => {
     expireUserObjective({
-      store: readRuntimeUserObjectives(ctx),
+      store: ctx.readUserObjectiveStore(),
       activePlanRecorder: requireDeferredObjectiveActivePlanRecorder(ctx),
       planHistoryRecorder: requireDeferredObjectivePlanHistoryRecorder(ctx),
       hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,

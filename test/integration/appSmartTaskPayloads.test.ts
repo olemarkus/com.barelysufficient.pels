@@ -1,3 +1,4 @@
+import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import { describe, expect, it } from 'vitest';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
@@ -131,10 +132,11 @@ const buildPayloads = (
       kind: 'energy', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetEnergyKWh: 16, goalIdentity,
     }],
   ]);
+  const userObjectives = bindLegacyUserObjectiveRepository({
+    getKeys: () => [...goals.keys()], get: (key) => goals.get(key), set: () => undefined, unset: () => undefined,
+  });
   const ctx: SmartTaskPayloadsContext = {
-    homey: { settings: {
-      getKeys: () => [...goals.keys()], get: (key) => goals.get(key), set: () => undefined, unset: () => undefined,
-    } },
+    readUserObjectiveStore: () => userObjectives,
     deferredObjectiveActivePlanRecorder: activePlanRecorder,
     deferredObjectivePlanHistoryRecorder: options.wireHistoryRecorder === false ? undefined : historyRecorder,
     deferredObjectiveEnergyDelivery: new EnergyTaskDeliveryTracker(

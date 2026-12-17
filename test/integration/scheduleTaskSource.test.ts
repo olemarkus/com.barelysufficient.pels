@@ -1,3 +1,5 @@
+import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeferredObjectivePlanPreviewCandidate } from '../../packages/contracts/src/deferredObjectivePlanPreview';
 import {
@@ -7,7 +9,6 @@ import { gateCandidateExtraPermissions } from '../../lib/objectives/deferredObje
 import {
   objectiveAbsenceIsTrustworthy,
   readObjectiveForDevice,
-  writeObjectiveForDevice,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createSettingsUiSmartTask, updateSettingsUiSmartTask } from '../../setup/settingsUiSmartTaskApi';
 import { pelsHostDouble } from '../helpers/pelsHostDouble';
@@ -35,7 +36,7 @@ function context() {
   const save = vi.fn((deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate) => {
     const entry = normalizeDeferredObjectiveSettingsEntry({ ...candidate, enabled: true });
     if (!entry) throw new Error('Invalid test candidate');
-    writeObjectiveForDevice(settings, deviceId, entry);
+    writeLegacyObjective(settings, deviceId, entry);
     return { ok: true as const };
   });
   return {
@@ -44,6 +45,7 @@ function context() {
     homey: {
       settings, clock: { getTimezone: () => 'Europe/Oslo' },
       app: pelsHostDouble({
+        readUserObjectiveStore: () => bindLegacyUserObjectiveRepository(settings),
         resolveSmartTaskHomeScope: () => 'main',
         createDeferredObjective: save,
         createNewDeferredObjective: save,
