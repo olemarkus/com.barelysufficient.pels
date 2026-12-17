@@ -10,12 +10,9 @@
 // (`succeeded` / `missed` / `abandoned`) and surface non-zero counts only, so
 // misses and abandons don't vanish from the strip while still showing up in the
 // per-row chips. See notes/ui-terminology.md "Chip adjectives vs divider verbs".
-//
-// `deferredPlanHistoryReceipt.ts` re-exports every public symbol below so its
-// consumers (runtime + the smart_tasks widget) keep their existing import path.
 
-import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../contracts/src/deferredObjectivePlanHistory';
-import { APPROX_GLYPH } from './smartTaskCopy/valueFormat';
+import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../../contracts/src/deferredObjectivePlanHistory.ts';
+import { APPROX_GLYPH } from '../../../shared-domain/src/smartTaskCopy/valueFormat.ts';
 import {
   formatReceiptOtherTasksHeading,
   formatReceiptOutcomeAbandoned,
@@ -32,14 +29,14 @@ import {
   RECEIPT_FRAGMENT_SEPARATOR,
   RECEIPT_WEEK_LAST,
   RECEIPT_WEEK_THIS,
-} from './deferredPlanHistoryReceiptStrings';
-import { priceRateLabelToAmountUnit } from './price/priceUnitLabel';
+} from '../../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
+import { priceRateLabelToAmountUnit } from '../../../shared-domain/src/price/priceUnitLabel.ts';
 import {
   formatDateInTimeZone,
   getPreviousLocalDayStartUtcMs,
   getWeekStartInTimeZone,
   getZonedParts,
-} from './utils/dateUtils';
+} from '../../../shared-domain/src/utils/dateUtils.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 

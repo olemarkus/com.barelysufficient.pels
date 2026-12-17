@@ -9,7 +9,7 @@ import {
   formatPlanHistoryShortfallChip,
   groupPlanHistoryByIsoWeek,
   resolvePlanHistory7DayHitRateStrip,
-} from '../../packages/shared-domain/src/deferredPlanHistoryReceipt';
+} from '../src/ui/deferredPlanHistoryReceipt.ts';
 import {
   formatReceiptDeliveredOf,
   formatReceiptOutcomeSucceeded,
@@ -17,15 +17,15 @@ import {
   RECEIPT_ROW_LABEL_READY,
   RECEIPT_ROW_LABEL_STARTED,
   RECEIPT_WEEK_THIS,
-} from '../../packages/shared-domain/src/deferredPlanHistoryReceiptStrings';
+} from '../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
 import type {
   DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
-} from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toResolvedLegacyPlanHistoryEntry } from '../utils/planHistoryFixtures';
-import { filterSevenDayWindowEntries } from '../../packages/shared-domain/src/deferredPlanHistory7DayStrip';
-import { resolveMissStreakBadges } from '../../packages/shared-domain/src/deferredPlanHistory';
+} from '../../contracts/src/deferredObjectivePlanHistory.ts';
+import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { filterSevenDayWindowEntries } from '../src/ui/deferredPlanHistory7DayStrip.ts';
+import { resolveMissStreakBadges } from '../../shared-domain/src/deferredPlanHistory.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEADLINE_MS = Date.UTC(2026, 4, 16, 7, 0, 0); // Sat 16 May 07:00 UTC

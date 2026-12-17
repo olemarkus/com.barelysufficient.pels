@@ -56,16 +56,15 @@
 // Empty cards return `null` so the existing empty-state stanza stays in charge
 // — this resolver only owns the populated-state hero.
 //
-// Time formatting is provider-supplied (`formatTime`) so shared-domain stays
-// free of locale / Date helpers, matching the rest of the deadline copy.
+// The caller supplies the local time formatter.
 
-import type { DeferredObjectiveSettingsKind } from '../../contracts/src/deferredObjectiveSettings';
-import type { SmartTaskListStatusId } from './smartTaskCopy/listStatus';
-import { SMART_TASK_SUB_HOME_UNAVAILABLE } from './objectiveWriteStrings';
+import type { DeferredObjectiveSettingsKind } from '../../../contracts/src/deferredObjectiveSettings.ts';
+import type { SmartTaskListStatusId } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
+import { SMART_TASK_SUB_HOME_UNAVAILABLE } from '../../../shared-domain/src/objectiveWriteStrings.ts';
 
 // Minimal card payload the hero consumes. Mirrors the relevant subset of
 // `DeadlinesListCard` so the renderer (settings-ui) can pass cards through
-// without coupling shared-domain to the view's full card type.
+// without coupling the hero to the view's full card type.
 //
 // `deviceId` is the stable list identifier the renderer attaches as
 // `data-device-id`; the hero only forwards it so the named-subline affordance
@@ -121,17 +120,10 @@ export type DeadlinesListBaselineState =
   | 'empty'
   | 'empty_between_runs';
 
-// Eyebrow rendered on the baseline Smart tasks header. Kept as the same
-// literal the populated hero emits via `DeadlinesListHeroCopy.eyebrow` so
-// runtime logs and screenshots quote one canonical label.
+// Match the populated hero’s eyebrow on the baseline header.
 export const DEADLINES_LIST_BASELINE_EYEBROW = 'Smart tasks';
 
-// Headlines rendered under the persistent Smart tasks header when the list is
-// loading / failing / empty. Sibling panels (Overview / Budget / Usage /
-// Settings) keep a persistent header in non-populated states; pulling the
-// labels into shared-domain mirrors the populated-hero copy chain so any
-// runtime log that references one of these states can quote the same wording
-// (Rule 4 — UI text shared with logs).
+// Keep a persistent header while loading, on failure and when the list is empty.
 export const DEADLINES_LIST_BASELINE_HEADLINE_BY_STATE: Record<
   DeadlinesListBaselineState,
   string
@@ -150,9 +142,7 @@ export const DEADLINES_LIST_BASELINE_HEADLINE_BY_STATE: Record<
 // Body copy for the between-runs empty state. Sits under the
 // `empty_between_runs` headline and points the user at the Past tasks archive
 // below rather than repeating the first-run Flow setup instructions (they
-// already know how — they have finished runs). Kept in shared-domain so
-// runtime log breadcrumbs and the UI render the same sentence (Rule 4 — UI
-// text shared with logs).
+// already know how — they have finished runs).
 export const DEADLINES_LIST_BETWEEN_RUNS_BODY
   = 'Your finished tasks are in Past tasks.';
 

@@ -41,7 +41,7 @@ import {
   type HistoryPlanChangeMarker,
   type HistoryRunBand,
   type HistoryStripReadout,
-} from '../../../../shared-domain/src/deferredPlanHistoryDetailInteraction.ts';
+} from '../deferredPlanHistoryDetailInteraction.ts';
 import { deadlineLabels } from '../../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
 import {
   SMART_TASK_HISTORY_EYEBROW,

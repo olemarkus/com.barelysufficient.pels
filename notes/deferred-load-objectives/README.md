@@ -607,8 +607,8 @@ keeping per-device persistence ≈60 KB worst case (48-bucket horizon × 20 revi
 per bucket; the recorder comment is the authoritative reference). Legacy persisted plans
 without the field load as if the array were empty and start populating on the next replan.
 
-The shared helper `buildActivePlanRevisionLog`
-(`packages/shared-domain/src/activePlanRevisionLog.ts`) turns `latest` + `history` into the
+The settings UI helper `buildActivePlanRevisionLog`
+(`packages/settings-ui/src/ui/activePlanRevisionLog.ts`) turns `latest` + `history` into the
 most-recent-first row list the inline `<details>` panel on the smart-task detail page
 renders; the same row shape is reused on the post-finalization history-detail page via the
 `.plan-revision-*` CSS classes. Companion helper `buildActivePlanRevisionLogSummary` resolves

@@ -6,13 +6,8 @@
 // above the list lets the user collapse the view to a single device, which is
 // the question recovering-from-mistake personas almost always ask first
 // ("show me just the Connected 300").
-//
-// Helpers below live in shared-domain so the same strings (and the same
-// "unique devices in newest-first order" derivation) can feed structured log
-// breadcrumbs alongside the UI (per `feedback_ui_text_shared_with_logs.md`).
-// Extracted from `deferredPlanHistory.ts` so that file stays under its
-// ESLint max-lines budget; consumers import directly from here.
-import type { DeferredObjectivePlanHistoryEntry } from '../../contracts/src/deferredObjectivePlanHistory';
+
+import type { DeferredObjectivePlanHistoryEntry } from '../../../contracts/src/deferredObjectivePlanHistory.ts';
 
 // Unique-device summary used by the chip row. Entries are returned in the
 // order their device first appears in `entries`; callers MUST already pass
@@ -61,8 +56,6 @@ export const filterPlanHistoryByDevice = <T extends Pick<DeferredObjectivePlanHi
   return filtered;
 };
 
-// Chip-row copy. Kept here so the same strings can appear in runtime log
-// breadcrumbs that mention which device the user filtered to.
 export const SMART_TASK_HISTORY_FILTER_ALL_LABEL = 'All';
 export const SMART_TASK_HISTORY_FILTER_GROUP_LABEL = 'Filter past tasks by device';
 

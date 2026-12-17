@@ -3,10 +3,10 @@ import {
   DEADLINES_LIST_BETWEEN_RUNS_BODY,
   resolveDeadlinesListHero,
   type DeadlinesListHeroCard,
-} from '../../packages/shared-domain/src/deadlinesListHero';
-import { SMART_TASK_SUB_HOME_UNAVAILABLE } from '../../packages/shared-domain/src/objectiveWriteStrings';
+} from '../src/ui/deadlinesListHero.ts';
+import { SMART_TASK_SUB_HOME_UNAVAILABLE } from '../../shared-domain/src/objectiveWriteStrings.ts';
 
-// Pre-resolved HH:MM formatter — shared-domain stays free of locale helpers,
+// Pre-resolved HH:MM formatter — the hero stays free of locale helpers,
 // so the test supplies a deterministic UTC stub. Mirrors what the settings UI
 // passes in (`formatTimeInTimeZone(..., browser zone)`); fixing it to UTC
 // here keeps the assertions stable across CI / dev clocks.
@@ -199,6 +199,18 @@ describe('resolveDeadlinesListHero', () => {
       formatTime,
     });
     expect(hero?.subline).toBe('Boiler due 06:30 — cannot finish in time.');
+  });
+
+  it.each([
+    ['paused_unmanaged', 'not managed by PELS'],
+    ['paused_prices_off', 'Respond to prices is off'],
+  ] as const)('names the cause of %s in the paused task summary', (statusId, reason) => {
+    const hero = resolveDeadlinesListHero({
+      cards: [buildCard({ deviceName: 'Bathroom heater', kind: 'temperature', statusId, firstActionAtMs: null })],
+      formatTime,
+    });
+    expect(hero?.tone).toBe('warn');
+    expect(hero?.subline).toBe(`Bathroom heater due 06:30 — ${reason}.`);
   });
 
   // `paused_unplugged` is its own warn-tone bucket: the user must act

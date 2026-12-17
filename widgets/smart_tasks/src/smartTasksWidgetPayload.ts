@@ -18,7 +18,7 @@ import {
   resolveLiveRemainingEnergy,
   type LiveRemainingEnergy,
 } from '../../../packages/shared-domain/src/deferredActivePlanLiveRemaining';
-import { resolveActivePlanChartData } from '../../../packages/shared-domain/src/deferredActivePlanChartData';
+import { resolveActivePlanChartData } from '../../../lib/objectives/deferredObjectives/deferredActivePlanChartData';
 import {
   resolveSmartTaskRowFacts,
   smartTaskScheduleNoLongerGoverns,

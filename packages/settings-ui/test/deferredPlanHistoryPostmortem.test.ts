@@ -1,4 +1,4 @@
-import type { TaskDeliveryCause } from '../../packages/contracts/src/taskDelivery';
+import type { TaskDeliveryCause } from '../../contracts/src/taskDelivery.ts';
 // Unit tests for the smart-task history-detail postmortem resolver (v2.7.2 PR 3).
 // Outcome-shaped variants split across `met` / `missed` / `abandoned`.
 // Each test constructs a minimal entry and asserts
@@ -17,17 +17,17 @@ import {
   formatPlanHistoryPostmortem,
   formatPlanHistoryProgressLine,
   formatPlanHistoryUsageDayLinkLabel,
-} from '../../packages/shared-domain/src/deferredPlanHistory';
+} from '../../shared-domain/src/deferredPlanHistory.ts';
 import {
   formatPlanHistoryListCostAndDelivered,
   groupPlanHistoryByIsoWeek,
-} from '../../packages/shared-domain/src/deferredPlanHistoryReceipt';
+} from '../src/ui/deferredPlanHistoryReceipt.ts';
 import type {
   DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
-} from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toResolvedLegacyPlanHistoryEntry } from '../utils/planHistoryFixtures';
+} from '../../contracts/src/deferredObjectivePlanHistory.ts';
+import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEADLINE_MS = Date.UTC(2026, 4, 16, 16, 0, 0); // Sat 16 May 16:00 UTC

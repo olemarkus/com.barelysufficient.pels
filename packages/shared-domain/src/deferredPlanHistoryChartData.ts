@@ -125,7 +125,7 @@ export type DeferredPlanHistoryChartData = {
 // (the same coverage semantics as the staircase integration below), clamped to
 // the chart window; contiguous/overlapping spans merge into one band so a
 // 3-hour block reads as one shaded run, not three abutting rects. Exported so
-// the live-task producer (`deferredActivePlanChartData.ts`) resolves bands from
+// the runtime’s widget chart (`deferredActivePlanChartData.ts`) resolves bands from
 // `latest.hours` with identical semantics.
 export const resolveRunBands = (
   hours: readonly ScheduledHistoryHour[],
@@ -195,7 +195,7 @@ const clampProgressToDirection = (
     : Math.max(progressValue, limit);
 };
 
-// Exported so the live-task producer (`deferredActivePlanChartData.ts`) can
+// Exported so the runtime’s widget chart (`deferredActivePlanChartData.ts`) can
 // reuse the exact planned-staircase math. History and active-plan revisions
 // carry the same schedule/rate/direction shape under different names.
 export const integratePlannedStaircase = (
@@ -294,7 +294,7 @@ export const integratePlannedStaircase = (
 // the final sample, and `null` when `atMs` precedes the first sample (no
 // measured progress yet to anchor on → caller falls back to the start anchor).
 // `observed` is sorted ascending by `atMs` (see `pickObservedSamples`).
-// Exported for the pinned-readout producer
+// Exported for the settings UI’s pinned readout
 // (`deferredPlanHistoryDetailInteraction.ts`), which reads the measured value
 // at each hour boundary with the same interpolation the staircase anchors use.
 export const observedValueAt = (

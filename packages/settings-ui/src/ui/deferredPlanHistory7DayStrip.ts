@@ -1,10 +1,5 @@
 // 7-day hit-rate strip for the past-tasks surface (PR-10).
 //
-// Sliced out of `deferredPlanHistoryReceipt.ts` so that file stays under the
-// 500-LOC eslint cap (v2.14 decomposition pass). `deferredPlanHistoryReceipt.ts`
-// re-exports the public symbols below so consumers (runtime + the smart_tasks
-// widget) keep their existing import path.
-//
 // The past-tasks surface had no single "how have my deadlines been doing this
 // week?" signal — the user had to scan miss-streak chips per device + week-
 // divider headings to piece together a mental aggregate. The 7-day strip is
@@ -20,11 +15,11 @@
 // Replaced runs have their own muted count. Unknown entries are not counted
 // in an outcome bucket because they do not represent a meaningful result.
 
-import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../contracts/src/deferredObjectivePlanHistory';
+import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../../contracts/src/deferredObjectivePlanHistory.ts';
 import {
   formatSmartTaskHitRateFragment,
   SMART_TASK_LIST_7DAY_HIT_RATE_LABEL,
-} from './smartTaskCopy/listCopy';
+} from '../../../shared-domain/src/smartTaskCopy/listCopy.ts';
 import {
   formatReceiptOutcomeAbandoned,
   formatReceiptOutcomeReplaced,
@@ -32,11 +27,11 @@ import {
   formatReceiptOutcomeDeviceIdle,
   formatReceiptOutcomeSucceeded,
   RECEIPT_FRAGMENT_SEPARATOR,
-} from './deferredPlanHistoryReceiptStrings';
+} from '../../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
 import {
   getPreviousLocalDayStartUtcMs,
   getStartOfDayInTimeZone,
-} from './utils/dateUtils';
+} from '../../../shared-domain/src/utils/dateUtils.ts';
 
 const SEVEN_DAY_WINDOW_DAYS = 7;
 // Today's local date is the 7th (most recent) bucket, so the cutoff steps back
@@ -143,9 +138,7 @@ export type PlanHistory7DayHitRateStrip = {
   // doesn't read as a contradiction against the calendar-week dividers below;
   // the percent names its denominator (succeeded + missed = the finished runs)
   // so it reconciles with the counts beside it. Renders verbatim; the view
-  // never branches on the counts. Retained as the canonical single-string form
-  // for runtime log breadcrumbs and the strip's `aria-label`
-  // (`feedback_ui_text_shared_with_logs.md`).
+  // never branches on the counts. The strip uses this text for its `aria-label`.
   text: string;
   // Per-fragment breakdown so the view can COLOUR each count to match the
   // history-row badges (PR2 spec §7) without re-parsing `text` or deciding
@@ -200,9 +193,7 @@ export type PlanHistory7DayHitRateStrip = {
  * runs aren't hidden from the user.
  *
  * Per `feedback_layering_resolution_in_producer.md` the producer composes
- * the visible string; the view only renders. Per
- * `feedback_ui_text_shared_with_logs.md` the same helper feeds runtime
- * log breadcrumbs so structured logs and the UI never drift.
+ * the visible string for the view.
  */
 export const resolvePlanHistory7DayHitRateStrip = (
   entries: ReadonlyArray<ResolvedDeferredObjectivePlanHistoryEntry>,

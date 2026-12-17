@@ -10,14 +10,14 @@ import type {
   DeferredObjectivePlanHistoryRecord,
   ResolvedDeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryProgressSample,
-} from '../../contracts/src/deferredObjectivePlanHistory';
+} from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import {
   resolveFinalProgressValue,
   resolveSampleValue,
   resolveStartProgressValue,
   resolveTargetValue,
-} from './deferredObjectiveValues';
-import type { DeferredObjectiveSettingsKind } from '../../contracts/src/deferredObjectiveSettings';
+} from '../../../packages/shared-domain/src/deferredObjectiveValues';
+import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
 
 const isCompactHistoryRecord = (
   entry: DeferredObjectivePlanHistoryEntry | DeferredObjectivePlanHistoryRecord,
@@ -49,23 +49,21 @@ export const toPlanHistoryRecord = (
     progressSamples,
     ...rest
   } = entry;
-  const resolved: DeferredObjectivePlanHistoryRecord = {
+  const samples = Array.isArray(progressSamples)
+    ? progressSamples.map((sample): ResolvedDeferredObjectivePlanHistoryProgressSample => ({
+      atMs: sample.atMs,
+      value: resolveSampleValue(sample),
+    }))
+    : undefined;
+  return {
     ...rest,
     deliveryExplanation: { kind: 'legacy_unrecorded' },
     outcome: entry.outcome === 'unknown' ? 'abandoned' : entry.outcome,
     targetValue: resolveTargetValue(entry),
     startProgressValue: resolveStartProgressValue(entry),
     finalProgressValue: resolveFinalProgressValue(entry),
+    ...(samples ? { progressSamples: samples } : {}),
   };
-  if (Array.isArray(progressSamples)) {
-    resolved.progressSamples = progressSamples.map(
-      (sample): ResolvedDeferredObjectivePlanHistoryProgressSample => ({
-        atMs: sample.atMs,
-        value: resolveSampleValue(sample),
-      }),
-    );
-  }
-  return resolved;
 };
 
 export const toResolvedPlanHistoryEntry = (

@@ -11,7 +11,7 @@ import type { DeferredObjectiveSettingsKind } from '../../../../contracts/src/de
 import type {
   ActivePlanRevisionLogRow,
   ActivePlanRevisionLogSummary,
-} from '../../../../shared-domain/src/activePlanRevisionLog.ts';
+} from '../activePlanRevisionLog.ts';
 import {
   CREATE_SMART_TASK_WIDGET_COPY,
   SMART_TASK_AFTER_TASK_COPY,

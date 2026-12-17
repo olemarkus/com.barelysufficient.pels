@@ -2,7 +2,7 @@
 // widget). Mirrors the finished-run history producer's shape but anchors a
 // single planned staircase at the run's start progress and overlays the
 // observed-so-far line — no revised line, no "reached" marker.
-import { resolveActivePlanChartData } from '../../packages/shared-domain/src/deferredActivePlanChartData';
+import { resolveActivePlanChartData } from '../../lib/objectives/deferredObjectives/deferredActivePlanChartData';
 import { type ActivePlanFixture, resolveActivePlanFixture } from '../helpers/activePlanFixtures';
 
 const HOUR_MS = 60 * 60 * 1000;

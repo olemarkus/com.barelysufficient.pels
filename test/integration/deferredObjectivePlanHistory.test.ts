@@ -30,7 +30,7 @@ import type {
 import {
   resolveDeferredPlanHistoryMissAttribution,
 } from '../../packages/shared-domain/src/deferredPlanHistoryAttribution';
-import { toResolvedPlanHistoryEntry } from '../../packages/shared-domain/src/deferredPlanHistoryResolvedView';
+import { toResolvedPlanHistoryEntry } from '../../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
 import { formatPlanHistoryObservedCoverage } from '../../packages/shared-domain/src/deferredPlanHistory';
 import {
   isPersistedMeteredDeliveryState, type PersistedMeteredDeliveryState,

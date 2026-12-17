@@ -36,7 +36,7 @@ import {
   resolveDeadlinesListHero,
   type DeadlinesListBaselineState,
   type DeadlinesListHeroCopy,
-} from '../../../../shared-domain/src/deadlinesListHero.ts';
+} from '../deadlinesListHero.ts';
 import { formatDisplayDeviceName } from '../../../../shared-domain/src/displayDeviceName.ts';
 import { resolveBrowserTimeZone } from '../deadlinePlanHistoryFetch.ts';
 import { DEADLINES_HISTORY_PANEL } from '../shellRoutes.ts';

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DeferredObjectivePlanHistoryEntry } from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toPlanHistoryRecord, toResolvedPlanHistoryEntry } from '../../packages/shared-domain/src/deferredPlanHistoryResolvedView';
+import {
+  toPlanHistoryRecord, toResolvedPlanHistoryEntry,
+} from '../../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEADLINE_MS = Date.UTC(2026, 4, 16, 7, 0, 0);

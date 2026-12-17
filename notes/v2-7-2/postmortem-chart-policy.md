@@ -60,13 +60,11 @@ Three asymmetric hero affordances were folded in on top of the chart policy:
   view layer renders a Material `<details>` element with an Android
   chevron summary; no chart card, no recourse, no second sentence.
 
-All four helpers live in `packages/shared-domain/src/deferredPlanHistoryReceipt.ts`
-so the runtime log breadcrumbs can read the same strings (per
-`notes/ui-terminology.md` § "Smart task history detail (receipt-first)").
+All four helpers live in `packages/settings-ui/src/ui/deferredPlanHistoryReceipt.ts`. See `notes/ui-terminology.md` § "Smart task history detail (receipt-first)".
 
 ## v2.7.3 past-tasks list — weekly archive
 
-`groupPlanHistoryByIsoWeek` (`packages/shared-domain/src/deferredPlanHistoryIsoWeekArchive.ts`,
+`groupPlanHistoryByIsoWeek` (`packages/settings-ui/src/ui/deferredPlanHistoryIsoWeekArchive.ts`,
 re-exported from the receipt file) groups the past-tasks list into
 ISO-week sections. Each section renders a quiet heading
 ("This week · 4 succeeded · ≈ 41 kr") above the existing card list: `This week`,

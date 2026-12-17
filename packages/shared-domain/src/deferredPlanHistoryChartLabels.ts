@@ -11,7 +11,7 @@ import type { DeferredPlanHistoryChartMode } from './deferredPlanHistoryChartDat
 // view read identical strings.
 //
 // The Phase 1B receipt-first redesign retired the ECharts legend (the DOM
-// legend row's labels live in `deferredPlanHistoryDetailInteraction.ts`) so
+// settings UI’s legend labels live in `deferredPlanHistoryDetailInteraction.ts`) so
 // the series-name fields and the floating-tooltip absence line were removed
 // here — the trajectory chart no longer renders a floating tooltip at all
 // (pinned readout is the one interaction grammar).
