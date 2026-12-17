@@ -6,7 +6,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectiveHorizonPlan } from './types';
-import { hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
+import { bookingStartMs, hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { roundKWh } from './activePlanMath';
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
@@ -67,7 +67,7 @@ const clipSegmentToBooking = (
   segment: DeferredObjectiveActivePlanReservationSegmentV1,
   hour: DeferredObjectivePlanInterval,
 ): DeferredObjectiveActivePlanReservationSegmentV1[] => {
-  const startMs = Math.max(segment.startMs, hour.coversFromMs ?? hour.startsAtMs);
+  const startMs = Math.max(segment.startMs, bookingStartMs(hour));
   const endMs = Math.min(segment.endMs, hour.endsAtMs);
   if (endMs <= startMs) return [];
   if (startMs === segment.startMs && endMs === segment.endMs) return [segment];
@@ -184,7 +184,7 @@ export const buildReservationSegmentsFromHorizonPlan = (
     const previousForHour = previousSegments.flatMap((segment) => clipSegmentToBooking(segment, hour));
     const exactSegments = selectExactSegmentsForHour(hour, liveForHour, previousForHour);
     if (exactSegments.length > 0) return scaleSegmentsToHour({ segments: exactSegments, hour });
-    const startMs = hour.coversFromMs ?? hour.startsAtMs;
+    const startMs = bookingStartMs(hour);
     const endMs = Math.min(hour.endsAtMs, diag.deadlineAtMs ?? Number.POSITIVE_INFINITY);
     if (endMs <= startMs) return [];
     const durationHours = (endMs - startMs) / ONE_HOUR_MS;
@@ -285,8 +285,6 @@ const sameAdmissionAllocation = (
   return true;
 };
 
-const bookingStart = (hour: DeferredObjectivePlanInterval): number => hour.coversFromMs ?? hour.startsAtMs;
-
 // Only release an unneeded suffix. If a forecast left a hole in the
 // still-needed part of the run, the ordinary commitment floor keeps it booked.
 const releasableJoinedSuffixes = (
@@ -305,15 +303,15 @@ const releasableJoinedSuffixes = (
   return scheduleCoverage(marked).flatMap((run) => {
     let lastAllocatedEnd = run.startsAtMs;
     for (const hour of allocated) {
-      if (bookingStart(hour) < run.endsAtMs) lastAllocatedEnd = Math.max(lastAllocatedEnd, hour.endsAtMs);
+      if (bookingStartMs(hour) < run.endsAtMs) lastAllocatedEnd = Math.max(lastAllocatedEnd, hour.endsAtMs);
     }
-    const suffix = marked.filter((hour) => bookingStart(hour) >= lastAllocatedEnd
-      && bookingStart(hour) > nowMs && hour.endsAtMs <= run.endsAtMs);
+    const suffix = marked.filter((hour) => bookingStartMs(hour) >= lastAllocatedEnd
+      && bookingStartMs(hour) > nowMs && hour.endsAtMs <= run.endsAtMs);
     let releaseFrom = lastAllocatedEnd;
     for (const hour of suffix) {
       if (!hasUsableEmptyCoverage(plan, hour)) releaseFrom = Math.max(releaseFrom, hour.endsAtMs);
     }
-    return suffix.filter((hour) => bookingStart(hour) >= releaseFrom);
+    return suffix.filter((hour) => bookingStartMs(hour) >= releaseFrom);
   });
 };
 
@@ -321,7 +319,7 @@ const hasUsableEmptyCoverage = (
   plan: DeferredObjectiveHorizonPlan,
   hour: DeferredObjectivePlanInterval,
 ): boolean => {
-  let edge = bookingStart(hour);
+  let edge = bookingStartMs(hour);
   for (const bucket of plan.plannedBuckets) {
     if (bucket.endMs <= edge) continue;
     if (bucket.startMs > edge || bucket.plannedUsefulEnergyKWh > 0 || bucket.usefulEnergyCapacityKWh <= 0) return false;
@@ -357,7 +355,7 @@ export const resolveCoordinatedScheduleUpdate = (
   const releasable = new Set(released);
   const retained = committedHours.filter((hour) => !releasable.has(hour));
   const trimmedLive = liveHours.filter((hour) => hour.plannedKWh > 0 || !released.some((suffix) => (
-    bookingStart(suffix) <= bookingStart(hour) && suffix.endsAtMs >= hour.endsAtMs
+    bookingStartMs(suffix) <= bookingStartMs(hour) && suffix.endsAtMs >= hour.endsAtMs
   )));
   const effectiveHours = replaceCommitment
     ? replacedHours
@@ -391,20 +389,20 @@ export const mergeHoursPreservingCommitment = (
   const resolvedLive = retainUnsplitFloorCoverage(floors, live);
   const coverage = scheduleCoverage(resolvedLive);
   const missingFloor = floors.some((floor) => floor.endsAtMs > nowMs && !coverage.some((span) => (
-    span.startsAtMs <= Math.max(nowMs, floor.coversFromMs ?? floor.startsAtMs)
+    span.startsAtMs <= Math.max(nowMs, bookingStartMs(floor))
       && span.endsAtMs >= floor.endsAtMs
   )));
   if (missingFloor) return [...committed];
   const retained = committed.filter((interval) => interval.plannedKWh > 0 || interval.endsAtMs <= nowMs);
   const boundaries = [...new Set([...retained, ...resolvedLive].flatMap((interval) => [
-    interval.coversFromMs ?? interval.startsAtMs, interval.endsAtMs,
+    bookingStartMs(interval), interval.endsAtMs,
   ]))].sort((left, right) => left - right);
   return boundaries.slice(0, -1).flatMap((startsAtMs, index) => {
     const endsAtMs = boundaries[index + 1];
     if (endsAtMs === undefined) return [];
-    const old = retained.find((interval) => (interval.coversFromMs ?? interval.startsAtMs) <= startsAtMs
+    const old = retained.find((interval) => bookingStartMs(interval) <= startsAtMs
       && interval.endsAtMs >= endsAtMs);
-    const fresh = resolvedLive.find((interval) => (interval.coversFromMs ?? interval.startsAtMs) <= startsAtMs
+    const fresh = resolvedLive.find((interval) => bookingStartMs(interval) <= startsAtMs
       && interval.endsAtMs >= endsAtMs);
     if (!old && !fresh) return [];
     const oldEnergy = old ? intervalEnergy(old, startsAtMs, endsAtMs) : 0;
@@ -443,10 +441,10 @@ const retainUnsplitFloorCoverage = (
   live: readonly DeferredObjectivePlanInterval[],
 ): DeferredObjectivePlanInterval[] => live.map((fresh) => {
   const floor = floors.find((old) => old.endsAtMs === fresh.endsAtMs
-    && (old.coversFromMs ?? old.startsAtMs) <= (fresh.coversFromMs ?? fresh.startsAtMs)
+    && bookingStartMs(old) <= bookingStartMs(fresh)
     && old.plannedKWh >= fresh.plannedKWh
     && live.filter((candidate) => candidate.startsAtMs < old.endsAtMs
-      && candidate.endsAtMs > (old.coversFromMs ?? old.startsAtMs)).length === 1);
+      && candidate.endsAtMs > bookingStartMs(old)).length === 1);
   if (!floor) return fresh;
   const admissionPower = Math.max(floor.plannedAdmissionPowerKw ?? 0, fresh.plannedAdmissionPowerKw ?? 0);
   return withJoinedRun(
@@ -455,7 +453,7 @@ const retainUnsplitFloorCoverage = (
 });
 
 const intervalEnergy = (interval: DeferredObjectivePlanInterval, startMs: number, endMs: number): number => (
-  interval.plannedKWh * (endMs - startMs) / (interval.endsAtMs - (interval.coversFromMs ?? interval.startsAtMs))
+  interval.plannedKWh * (endMs - startMs) / (interval.endsAtMs - bookingStartMs(interval))
 );
 
 const scheduleCoverage = (
@@ -466,7 +464,7 @@ const scheduleCoverage = (
   // Mutate only the local coverage accumulator, never the caller's bookings.
   /* eslint-disable functional/immutable-data */
   for (const interval of ordered) {
-    const startsAtMs = interval.coversFromMs ?? interval.startsAtMs;
+    const startsAtMs = bookingStartMs(interval);
     const previous = coverage.at(-1);
     if (previous && startsAtMs <= previous.endsAtMs) previous.endsAtMs = Math.max(previous.endsAtMs, interval.endsAtMs);
     else coverage.push({ startsAtMs, endsAtMs: interval.endsAtMs });

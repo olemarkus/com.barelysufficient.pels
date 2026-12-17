@@ -1,3 +1,4 @@
+import { bookingStartMs } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type {
   DeferredObjectiveActivePlanRevisionV1,
@@ -20,7 +21,7 @@ export const bookedKWhForInterval = (
 ): number => {
   let total = 0;
   for (const interval of revision.hours) {
-    const coverageStartMs = interval.coversFromMs ?? interval.startsAtMs;
+    const coverageStartMs = bookingStartMs(interval);
     const overlapMs = Math.max(0, Math.min(endMs, interval.endsAtMs) - Math.max(startMs, coverageStartMs));
     total += interval.plannedKWh * overlapMs / (interval.endsAtMs - coverageStartMs);
   }
@@ -74,7 +75,7 @@ export const captureHourStartBooking = (
   // Keep booking geometry, including a first period trimmed to task creation,
   // and never overlay a previously captured span after a source-grid change.
   const boundaries = [period.startMs, Math.min(period.endMs, record.deadlineAtMs),
-    ...revision.hours.flatMap((interval) => [interval.coversFromMs ?? interval.startsAtMs, interval.endsAtMs]),
+    ...revision.hours.flatMap((interval) => [bookingStartMs(interval), interval.endsAtMs]),
     ...recorded.flatMap((booking) => [booking.atMs, booking.endsAtMs]),
   ];
   const startMs = Math.max(period.startMs, ...boundaries.filter((atMs) => atMs <= nowMs));

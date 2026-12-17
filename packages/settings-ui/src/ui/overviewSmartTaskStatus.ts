@@ -29,7 +29,9 @@ import { buildDeadlineHref } from './deadlineUrls.ts';
 import { getHomeyTimezone } from './homey.ts';
 import { formatLocalHHMM } from '../../../shared-domain/src/smartTaskDeadlineFormat.ts';
 import { resolveObjectiveTargetValue } from '../../../shared-domain/src/deferredObjectiveValues.ts';
-import { hasPlannedEnergy, scheduledTaskIntervals } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
+import {
+  bookingStartMs, hasPlannedEnergy, scheduledTaskIntervals,
+} from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 import type { OverviewDecisionItem } from './overviewDecision.ts';
 
 export type OverviewSmartTaskStatus = {
@@ -98,9 +100,9 @@ const resolveScheduledTaskStatus = (
   // Only describe a future interval when no booking is in effect now.
   if (plan.latest?.planStatus !== 'on_track') return null;
   const next = scheduledTaskIntervals(plan.latest).find((hour) => hour.endsAtMs > nowMs
-    && ((hour.coversFromMs ?? hour.startsAtMs) <= nowMs || hasPlannedEnergy(hour)));
-  if (!next || (next.coversFromMs ?? next.startsAtMs) <= nowMs) return null;
-  const startsAt = formatLocalHHMM(next.coversFromMs ?? next.startsAtMs, getHomeyTimezone());
+    && (bookingStartMs(hour) <= nowMs || hasPlannedEnergy(hour)));
+  if (!next || bookingStartMs(next) <= nowMs) return null;
+  const startsAt = formatLocalHHMM(bookingStartMs(next), getHomeyTimezone());
   return {
     deviceId,
     deviceName,

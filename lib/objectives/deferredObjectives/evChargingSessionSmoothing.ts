@@ -1,6 +1,6 @@
 import type { PriceHorizonEntry } from '../../../packages/planner-types/src/priceHorizon';
 import type { DeferredObjectivePlanInterval } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import { hasPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
+import { bookingStartMs, hasPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { resolveCurrentBucketPlan } from './horizonPlanner';
 import { needsEveryHour, resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
 import { resolveFloorShortfallCause } from './floorShortfallCause';
@@ -254,7 +254,7 @@ const replayCommittedRuns = (
   const needsFreeCapacity = needsEveryHour(resolveFloorShortfallCause(plan.statusDetail));
   const plannedBuckets = plan.plannedBuckets.map((bucket) => {
     const coverage = commitment.filter((interval) => (
-      (interval.coversFromMs ?? interval.startsAtMs) <= bucket.startMs && interval.endsAtMs >= bucket.endMs
+      bookingStartMs(interval) <= bucket.startMs && interval.endsAtMs >= bucket.endMs
     ));
     return { ...bucket,
       // Preserve selected coverage: a pricier bridge must not rebook its cheap donor at zero energy.
@@ -274,7 +274,7 @@ const resolveSavedBucketIds = (
 ): SavedBucketIds => {
   const floors = commitment.filter(hasPlannedEnergy);
   return new Set(buckets.filter((bucket) => floors.some((floor) => (
-    (floor.coversFromMs ?? floor.startsAtMs) < bucket.endMs && floor.endsAtMs > bucket.startMs
+    bookingStartMs(floor) < bucket.endMs && floor.endsAtMs > bucket.startMs
   ))).map((bucket) => bucket.id));
 };
 

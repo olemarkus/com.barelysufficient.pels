@@ -13,7 +13,9 @@ import {
   NOW_MARKER_WORD,
 } from '../../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
-import { hasPlannedEnergy, scheduledTaskIntervals } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
+import {
+  bookingStartMs, hasPlannedEnergy, scheduledTaskIntervals,
+} from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 import {
   PLANNING_PRICE_REASON_LINE,
   planningPriceDivergesFromImport,
@@ -102,7 +104,7 @@ export const buildTimeline = (
     const measuredKwh = resolveDisplayedPeriodKwh(input, hour);
     const revisionLine = hourChanged ? (labels.revisionReasonTooltipLine[latest.reason] ?? null) : null;
     const inContinuousRun = currentKwh > 0 && continuousBookings.some((booking) => (
-      (booking.coversFromMs ?? booking.startsAtMs) < hour.endMs && booking.endsAtMs > hour.startsAtMs
+      bookingStartMs(booking) < hour.endMs && booking.endsAtMs > hour.startsAtMs
     ));
     const inDepartureTail = currentKwh > 0 && isInDepartureWindow(ctx, hour);
     const readoutNotes = [

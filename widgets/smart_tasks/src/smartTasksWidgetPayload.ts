@@ -12,7 +12,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
 import { formatDeliveredEnergyOfTarget } from '../../../packages/shared-domain/src/smartTaskCopy/liveDetailCopy';
-import { hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
+import { bookingStartMs, hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/energyQuantities';
 import {
   resolveLiveRemainingEnergy,
@@ -513,7 +513,7 @@ export type SmartTaskDeviceView = {
 const resolveRunTiming = (plan: ResolvedDeferredObjectiveActivePlanV1, nowMs: number): SmartTaskRunTiming => {
   if (isSmartTaskPricePaused(plan)) return { kind: 'none_ahead' };
   const booked = hoursWithPlannedEnergy(plan.latest?.hours ?? []);
-  if (booked.some((hour) => (hour.coversFromMs ?? hour.startsAtMs) <= nowMs && nowMs < hour.endsAtMs)) {
+  if (booked.some((hour) => bookingStartMs(hour) <= nowMs && nowMs < hour.endsAtMs)) {
     return { kind: 'running_now' };
   }
   const next = booked

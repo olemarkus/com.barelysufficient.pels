@@ -22,7 +22,7 @@ import {
 } from '../../../packages/shared-domain/src/deferredPlanHistoryAttribution';
 import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/energyQuantities';
 import {
-  hoursWithPlannedEnergy,
+  bookingStartMs, hoursWithPlannedEnergy,
 } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { plannedDurationHours } from './plannedDuration';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
@@ -345,7 +345,7 @@ const diffHourSchedules = (
 ): { hoursAdded: number; hoursRemoved: number } => {
   const overlaps = hoursWithPlannedEnergy(previous).flatMap((left) => (
     hoursWithPlannedEnergy(next).flatMap((right) => {
-      const startsAtMs = Math.max(left.coversFromMs ?? left.startsAtMs, right.coversFromMs ?? right.startsAtMs);
+      const startsAtMs = Math.max(bookingStartMs(left), bookingStartMs(right));
       const endsAtMs = Math.min(left.endsAtMs, right.endsAtMs);
       return endsAtMs > startsAtMs ? [{ startsAtMs, endsAtMs, plannedKWh: 1 }] : [];
     })

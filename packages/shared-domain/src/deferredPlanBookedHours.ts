@@ -2,6 +2,11 @@ import type {
   DeferredObjectiveActivePlanRevisionV1, DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
 } from '../../contracts/src/deferredObjectiveActivePlans';
 
+/** Legacy bookings may cover only the tail of their original price interval. */
+export const bookingStartMs = (
+  interval: Pick<DeferredObjectivePlanInterval, 'startsAtMs' | 'coversFromMs'>,
+): number => interval.coversFromMs ?? interval.startsAtMs;
+
 // The saved intervals of a smart-task plan are its bookings, with `plannedKWh`
 // the energy each booking promises. An interval booked on price, or
 // because the task cannot finish without it, that the forecast left no room for
@@ -33,7 +38,7 @@ export const scheduledTaskIntervals = (
 export const resolveRemainingPlannedKWh = (
   interval: DeferredObjectivePlanInterval, nowMs: number, deadlineAtMs: number,
 ): number => {
-  const startsAtMs = interval.coversFromMs ?? interval.startsAtMs;
+  const startsAtMs = bookingStartMs(interval);
   const endsAtMs = Math.min(interval.endsAtMs, deadlineAtMs);
   if (endsAtMs <= Math.max(nowMs, startsAtMs)) return 0;
   return interval.plannedKWh * (endsAtMs - Math.max(nowMs, startsAtMs)) / (endsAtMs - startsAtMs);

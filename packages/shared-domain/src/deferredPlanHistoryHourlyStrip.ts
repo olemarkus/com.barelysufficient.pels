@@ -1,3 +1,4 @@
+import { bookingStartMs } from './deferredPlanBookedHours';
 import type {
   DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryHourlyTone,
@@ -106,15 +107,15 @@ const resolveStripBookings = (
   const original = (entry.originalPlan?.hours ?? []).filter((period) => period.plannedKWh > 0);
   const final = (entry.finalPlan?.hours ?? []).filter((period) => period.plannedKWh > 0);
   const boundaries = [...new Set([...original, ...final]
-    .flatMap((period) => [period.coversFromMs ?? period.startsAtMs, period.endsAtMs]))].sort((a, b) => a - b);
+    .flatMap((period) => [bookingStartMs(period), period.endsAtMs]))].sort((a, b) => a - b);
   return boundaries.slice(0, -1).flatMap((atMs, index) => {
     const coversStart = (period: ScheduledHistoryHour): boolean => (
-      (period.coversFromMs ?? period.startsAtMs) <= atMs && atMs < period.endsAtMs
+      bookingStartMs(period) <= atMs && atMs < period.endsAtMs
     );
     const period = final.find(coversStart) ?? original.find(coversStart);
     if (period === undefined) return [];
     const endsAtMs = boundaries[index + 1]!;
-    const coveredStartMs = period.coversFromMs ?? period.startsAtMs;
+    const coveredStartMs = bookingStartMs(period);
     return [{
       startsAtMs: atMs,
       endsAtMs,
@@ -130,7 +131,7 @@ export const resolveHistoryDetailHourlyStrip = (
   const spans = collectRecordedCostSpans(entry.hourlyContributions ?? [], entry.startedAtMs, entry.deadlineAtMs);
   if (spans.length === 0) return { mode: 'absent' };
   const bookings = resolveStripBookings(entry);
-  const bookingBoundaries = bookings.flatMap((period) => [period.coversFromMs ?? period.startsAtMs, period.endsAtMs])
+  const bookingBoundaries = bookings.flatMap((period) => [bookingStartMs(period), period.endsAtMs])
     .filter((atMs) => atMs > entry.startedAtMs && atMs < entry.deadlineAtMs
       && !spans.some((span) => span.atMs < atMs && atMs < span.endsAtMs));
   const boundaries = [...new Set([
@@ -142,7 +143,7 @@ export const resolveHistoryDetailHourlyStrip = (
     const contribution = spans.find((period) => period.atMs === atMs && period.endsAtMs === endsAtMs);
     const deliveredKWh = contribution?.deliveredKWh ?? 0;
     const plannedKWh = bookings.reduce((sum, period) => {
-      const startMs = period.coversFromMs ?? period.startsAtMs;
+      const startMs = bookingStartMs(period);
       const overlap = Math.max(0, Math.min(endsAtMs, period.endsAtMs) - Math.max(atMs, startMs));
       return sum + (overlap > 0 ? period.plannedKWh * overlap / (period.endsAtMs - startMs) : 0);
     }, 0);

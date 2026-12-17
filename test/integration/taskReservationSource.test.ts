@@ -134,6 +134,30 @@ describe('objective-owned battery task reservations', () => {
     expect(read.admission[0].endMs).toBe(present ? START + 0.56 / 3 * HOUR_MS : END);
   });
 
+  it('keeps the original booking key while sizing legacy draw over the covered span', () => {
+    const startMs = START + HOUR_MS / 4;
+    const endMs = START + HOUR_MS / 2;
+    const { latest } = plan({
+      reservationSegments: undefined,
+      hours: [
+        { ...booking, coversFromMs: startMs, plannedKWh: 0.5, plannedAdmissionPowerKw: undefined },
+        { ...booking, plannedKWh: 0 },
+        { ...booking, coversFromMs: endMs },
+      ],
+    });
+    if (!latest) throw new Error('Expected a committed fixture');
+    const uncapped = { ...limits, capacityEnabled: false };
+    expect(committedPriorityReservations(device.id, latest, undefined, uncapped, endMs, true)).toEqual([{
+      deviceId: device.id,
+      topologyKey: `legacy:${START}:${startMs}-${endMs}`,
+      startsAtMs: START,
+      plannedKWh: 0.5,
+      admissionPowerKw: 2,
+      exemptFromBudget: true,
+      energySegments: [{ startMs, endMs, plannedKWh: 0.5 }],
+    }]);
+  });
+
   it('uses the held ceiling for a legacy booking that crosses its expiry', () => {
     const task = plan({ reservationSegments: undefined, hours: [{ ...booking, plannedAdmissionPowerKw: undefined }] });
     const devices: ReservationDevice[] = [];

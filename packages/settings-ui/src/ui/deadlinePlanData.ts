@@ -1,3 +1,4 @@
+import { bookingStartMs } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 import type { SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import type { SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
 import type { DeferredObjectiveSettingsEntry } from '../../../contracts/src/deferredObjectiveSettings.ts';
@@ -106,7 +107,7 @@ export const splitHorizonAtBookings = (
     ...(plan.original?.hours ?? []),
     ...(plan.latest?.hours ?? []),
     ...(plan.latest?.partialPriceSchedule?.fallbackWindows ?? []),
-  ].flatMap((booking) => [booking.coversFromMs ?? booking.startsAtMs, booking.endsAtMs]);
+  ].flatMap((booking) => [bookingStartMs(booking), booking.endsAtMs]);
   const splitPoints = tail?.kind === 'scheduled' ? [...boundaries, tail.startsAtMs] : boundaries;
   return hours.flatMap((hour) => {
     const cuts = [...new Set([hour.startsAtMs, hour.endMs,

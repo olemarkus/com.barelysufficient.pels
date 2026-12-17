@@ -9,6 +9,7 @@
 // DOM and never inspects the entry's optional fields. Per
 // `feedback_ui_text_shared_with_logs.md` all visible strings are composed in
 // shared-domain so runtime log breadcrumbs can echo identical wording.
+import { bookingStartMs } from './deferredPlanBookedHours';
 import type {
   DeferredObjectivePlanHistoryRevisionLogEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
@@ -375,7 +376,7 @@ const snapshotHasHour = (
   atMs: number,
 ): boolean => (
   snapshot !== null && snapshot.hours.some((hour) => (
-    (hour.coversFromMs ?? hour.startsAtMs) <= atMs && hour.endsAtMs > atMs
+    bookingStartMs(hour) <= atMs && hour.endsAtMs > atMs
     && Number.isFinite(hour.plannedKWh)
     && hour.plannedKWh > 0
   ))
