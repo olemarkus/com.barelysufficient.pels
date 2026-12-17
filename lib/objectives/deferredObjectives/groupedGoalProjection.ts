@@ -51,10 +51,13 @@ function frozenProgress(goal: ReadyGoal, device: DeviceProjection): Projection {
   };
 }
 
-function status(projection: Projection, goal: ReadyGoal): DeferredObjectiveHorizonPlan['status'] {
+function status(
+  projection: Projection, goal: ReadyGoal, optimality: DeviceAllocation['optimality'],
+): DeferredObjectiveHorizonPlan['status'] {
   if (goal.profileEnergy.energyNeededKWh === 0) return 'satisfied';
   if (projection.shortfallKWh > 0.001) {
-    return projection.creditedKWh >= goal.profileEnergy.energyExpectedKWh ? 'at_risk' : 'cannot_meet';
+    return optimality !== 'exact' || projection.creditedKWh >= goal.profileEnergy.energyExpectedKWh
+      ? 'at_risk' : 'cannot_meet';
   }
   return projection.usesDeadlineReserve ? 'at_risk' : 'on_track';
 }
@@ -64,7 +67,7 @@ function projectPlan(
 ): DeferredObjectiveHorizonPlan {
   const { allocation, nowMs, fresh } = device;
   const actions = physical ? allocation.actions : projection.actionIndices.map((i) => allocation.actions[i]!);
-  const planStatus = status(projection, goal);
+  const planStatus = status(projection, goal, allocation.optimality);
   const { frozenRead: _marker, ...plan } = buildFrozenHorizonPlan(nowMs, goal.task, {
     planStatus, drawWindows: actions, hours: actionHours({ ...allocation, actions }),
     floorShortfallCause: 'none', budgetContributedToShortfall: false,

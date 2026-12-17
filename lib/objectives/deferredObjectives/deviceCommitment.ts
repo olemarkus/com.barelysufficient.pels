@@ -3,6 +3,7 @@ import type {
   DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
+import type { WitnessOptimality } from './jointWitnessOptimization';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectivePlannedBucket, DeferredObjectiveStep } from './types';
@@ -28,6 +29,7 @@ export type DeviceAllocation = {
   context: string;
   goals: readonly string[];
   actions: readonly DeviceAction[];
+  optimality?: WitnessOptimality;
 };
 
 /**
@@ -151,7 +153,7 @@ export function resolveDeviceCommitment(
 }
 
 export function sameDeviceAllocation(held: DevicePlanAuthority | undefined, allocation: DeviceAllocation): boolean {
-  return held !== undefined && held.context === allocation.context
+  return held !== undefined && held.context === allocation.context && held.optimality === allocation.optimality
     && JSON.stringify(held.goals) === JSON.stringify(allocation.goals)
     && JSON.stringify(held.actions) === JSON.stringify(allocation.actions);
 }

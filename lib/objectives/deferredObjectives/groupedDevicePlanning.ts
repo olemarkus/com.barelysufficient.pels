@@ -119,7 +119,7 @@ export function planGroupedDeviceGoals(portfolio: DeviceGoalPortfolio): GroupedD
   return {
     kind: 'allocated',
     allocation: {
-      context, goals: goals.map(({ task }) => planningGoalKey(task.objective)),
+      context, goals: goals.map(({ task }) => planningGoalKey(task.objective)), optimality: result.optimality,
       actions: result.bookings.map((booking) => physicalAction(booking, indices, first.direction === 'decreasing')),
     },
     goals: result.goals.map((resultGoal) => {
