@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Schedule } from '../../packages/contracts/src/schedules';
 import type { TargetCapabilitySnapshot } from '../../packages/contracts/src/types';
-import type { ObjectiveDeviceSource } from '../../lib/objectives/types';
+import type {
+  DeviceObjectiveProfile, ObjectiveDeviceSource, ObjectiveProgressDirection,
+} from '../../lib/objectives/types';
+import { collectDeviceGoals } from '../../lib/objectives/deferredObjectives/groupedTaskEvaluation';
+import type { TaskEvaluationSnapshot } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import {
   ModePreparationGoalProducer, type PreparationGoalProducerDeps,
 } from '../../lib/objectives/deferredObjectives/modePreparationGoalProducer';
@@ -41,13 +45,25 @@ afterEach(async () => {
   databases.splice(0).forEach((db) => db.close());
 });
 
-function fixture() {
+function learnedProfile(progressDirection: ObjectiveProgressDirection): DeviceObjectiveProfile {
+  const observedAtMs = at(7);
+  return {
+    updatedAtMs: observedAtMs,
+    lastSample: { observedAtMs, value: 20, progressDirection },
+    samples: [{ observedAtMs, inputValue: 20, kwhPerUnit: 0.6, progressDirection }],
+    acceptedSamples: 1,
+    rejectedSamples: 0,
+  };
+}
+
+function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasing') {
   const db = openUserdataDatabase(IN_MEMORY_DATABASE);
   databases.push(db);
   const receipts = createScheduleReceiptStore(db);
   const legacy = createModePreparationLifecycleStore(db);
   let nowMs = at(7, 30);
   let mode = 'Night';
+  let profile = initialDirection === null ? undefined : learnedProfile(initialDirection);
   let hold: ReturnType<PreparationGoalProducerDeps['readHold']>;
   let devices = [heater('smart'), heater('fixed', false), heater('cooling')];
   let producer: ModePreparationGoalProducer;
@@ -76,7 +92,8 @@ function fixture() {
     execute, preparationResult: result, previewPreparation: () => [], notifyPreparation: () => {},
   };
   const project = bindModePreparationGoalCandidates({
-    getOperatingMode: () => ({ mode: 'metered', generation: 1 }), getPowerTracker: () => ({}),
+    getOperatingMode: () => ({ mode: 'metered', generation: 1 }),
+    getPowerTracker: () => ({ objectiveProfiles: profile ? { smart: profile } : {} }),
     getPriceOptimizationEnabled: () => true,
     getThermalDirection: (id) => id === 'cooling' ? 'cooling' : 'heating',
     resolveDeviceExclusion: () => null,
@@ -103,6 +120,7 @@ function fixture() {
     createSchedules, createProducer, legacy, targets, execute, result, values, db,
     setNow: (value: number) => { nowMs = value; }, setHold: (value: typeof hold) => { hold = value; },
     setDevices: (value: typeof devices) => { devices = value; },
+    learnHeatingRate: () => { profile = learnedProfile('increasing'); },
   };
 }
 
@@ -146,6 +164,42 @@ describe('accepted preparation occurrence goals', () => {
     expect(read(restarted, at(8))[2]?.state).toBe('ready');
     expect(restarted.tick(at(8))).toBe(false);
   });
+
+  it.each([null, 'decreasing'] as const)('keeps the learning start with profile direction %s after restart',
+    (direction) => {
+      const h = fixture(direction);
+      h.values.delete('schedule.office');
+      h.setDevices([heater('smart')]);
+      const schedules = h.createSchedules();
+      const first = h.createProducer(schedules);
+      const start = at(8);
+      const deadline = at(10);
+      first.tick(at(7, 30));
+      const accepted = read(first, at(7, 30));
+      expect(accepted).toMatchObject([{
+        strategy: 'smart', state: 'dormant', entry: { goalIdentity: { startsAtMs: start } },
+      }]);
+
+      h.learnHeatingRate();
+      h.setNow(at(7, 45));
+      const restarted = h.createProducer(schedules);
+      restarted.tick(at(7, 45));
+      const rosterAt = (timeMs: number) => collectDeviceGoals(partialDouble<TaskEvaluationSnapshot>({
+        nowMs: timeMs, settings: { objectivesByDeviceId: {} },
+        preparationGoals: restarted.readSmartGoalsByDevice(timeMs),
+      })).roster.objectivesByDeviceId;
+      expect(read(restarted, at(7, 45))).toEqual(accepted);
+      h.setNow(start - 1);
+      expect(restarted.tick(start - 1)).toBe(false);
+      expect(rosterAt(start - 1)).toEqual({});
+      h.setNow(start);
+      expect(restarted.tick(start)).toBe(true);
+      expect(restarted.tick(start)).toBe(false);
+      expect(read(restarted, start)).toMatchObject([{ state: 'ready' }]);
+      expect(rosterAt(start)).toEqual({ smart: accepted[0]?.entry });
+      h.setNow(deadline);
+      expect(rosterAt(deadline)).toEqual({});
+    });
 
   it('checks the actual milestone at the mode transition and never replays a consumed occurrence', async () => {
     const h = fixture();

@@ -5,6 +5,7 @@ import type { TargetCapabilitySnapshot } from '../../../packages/contracts/src/t
 import type {
   ModePreparationChainLink, ModePreparationChainRead, ModePreparationLeg, ModePreparationOccurrence,
 } from '../../ports/modePreparation';
+import { resolveObjectiveProfileSubject } from '../profileLadder';
 import { isMeteredObjectiveDevice, type ObjectiveDeviceSource } from '../types';
 import {
   ModePreparationDevicePlanner, type ModePreparationModeReads, type ModePreparationPlanningInput,
@@ -13,7 +14,9 @@ import { readDeferredObjectiveRoster, type ObjectiveSettingsStore } from './obje
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
 import { captureTaskInputs, readTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 import type { PreparationGoalCandidate, PreparationGoalProducerDeps } from './modePreparationGoalProducer';
-import { resolveModePreparationLeadMs } from './modePreparationLead';
+import {
+  MODE_PREPARATION_FALLBACK_LEAD_MS, readModePreparationHeatingRate, resolveModePreparationLeadMs,
+} from './modePreparationLead';
 import { resolvePreparationMilestones, supportsPreparation } from './modePreparationMilestones';
 
 type TemperaturePolicyReads = {
@@ -125,11 +128,14 @@ export function bindModePreparationGoalCandidates(
       if (!milestones) return [];
       const { fromC, legs } = milestones;
       const strategy = usesSmartPreparation(priceOptimizationEnabled, device) ? 'smart' : 'fixed_start';
-      return legs.map((leg) => ({
-        deviceId, deviceName: device.name, fromC, leg, strategy,
-        startsAtMs: strategy === 'smart' ? nowMs : Math.max(nowMs,
-          leg.link.atMs - resolveModePreparationLeadMs(tracker, device, fromC, leg.targetC, nowMs)),
-      }));
+      const hasHeatingRate = strategy === 'smart'
+        && readModePreparationHeatingRate(tracker, resolveObjectiveProfileSubject(device)) !== null;
+      return legs.map((leg) => {
+        const leadMs = strategy === 'smart' ? MODE_PREPARATION_FALLBACK_LEAD_MS
+          : resolveModePreparationLeadMs(tracker, device, fromC, leg.targetC, nowMs);
+        const startsAtMs = hasHeatingRate ? nowMs : Math.max(nowMs, leg.link.atMs - leadMs);
+        return { deviceId, deviceName: device.name, fromC, leg, strategy, startsAtMs };
+      });
     });
   };
 }

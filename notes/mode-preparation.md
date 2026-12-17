@@ -32,9 +32,10 @@ can prompt a top-up. A deadline can still be at risk when there is too little ti
 power or budget. Without future prices the leg aims for its own mode's target, marked at
 risk, and PELS tries again a few minutes later.
 
-Until PELS has learned the heater's rate, it opens the preparation task two hours
-before the deadline and includes any higher target from a later milestone. The task
-learns from the resulting heating, and the full target may take longer than two hours.
+When PELS accepts a preparation milestone without a learned heating rate, its window
+opens two hours before that milestone's deadline, or immediately if less time remains.
+The resulting heating can teach PELS the rate, and the full target may take longer
+than two hours. Learning a rate leaves the accepted start in place.
 
 Only the active leg can raise the setpoint. Outside its claimed intervals the heater
 follows the current mode and its ordinary temperature policy. Preparation has no rescue
