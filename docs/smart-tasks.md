@@ -57,7 +57,9 @@ The Smart task plan uses the price source’s whole hours or 15-minute periods a
 
 On an eligible charger's device page, under **Charging**, **Avoid charging breaks** keeps Smart task charging together. It works with hourly and 15-minute prices. PELS joins charging runs when that raises the planned cost by no more than **Extra cost allowed per avoided break** for each break it avoids. Leave the amount empty for **Automatic**, which values each avoided break at 1 kWh at the plan's average price. It moves energy from a later run rather than adding extra charging. The setting is off by default.
 
-The setting applies when PELS plans a new Smart task. A task already planned keeps its schedule when you turn the setting on, turn it off or change the amount. To use the new setting for that task, change its goal or ready-by time, or remove it and add it again. Power limits, higher-priority devices and the task's target still apply.
+Power limits, higher-priority devices and the task's target still apply.
+
+Some settings, such as **Avoid charging breaks**, take effect on the next plan: a new task, or a task whose goal or ready-by time you change. A task already planned keeps its schedule until then.
 
 When several Smart tasks want the same period, PELS plans the highest-priority device first. The next task uses only the power and budget still available: it may share the period when both devices fit, move to another period, or warn that it cannot finish. Give the devices different priorities when their order matters.
 
