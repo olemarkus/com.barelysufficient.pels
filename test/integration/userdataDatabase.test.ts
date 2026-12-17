@@ -88,43 +88,43 @@ describe('userdata backups', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('captures committed WAL writes, waits a day across restarts, and replaces only the older snapshot', async () => {
+  it('captures committed WAL writes, waits a day across restarts, and replaces only the older snapshot', () => {
     fs.writeFileSync(`${location}.backup-tmp-journal`, 'left by an interrupted backup');
-    await backupUserdataIfDue(location);
+    backupUserdataIfDue(location);
     expect(readBackup(first)).toBe(1);
     expect(fs.readdirSync(dir).filter((file) => file.includes('.backup-'))).toEqual([path.basename(first)]);
 
     db.close();
     db = openUserdataDatabase(location);
     db.exec('UPDATE data SET v = 2');
-    await backupUserdataIfDue(location);
+    backupUserdataIfDue(location);
     expect(fs.existsSync(second)).toBe(false);
 
     makeDue(first);
-    await backupUserdataIfDue(location);
+    backupUserdataIfDue(location);
     expect(readBackup(second)).toBe(2);
 
     makeDue(second);
     db.exec('UPDATE data SET v = 3');
-    await backupUserdataIfDue(location);
+    backupUserdataIfDue(location);
     expect(readBackup(first)).toBe(3);
     expect(readBackup(second)).toBe(2);
   });
 
-  it('leaves snapshots intact when capacity is low or publishing fails', async () => {
-    await backupUserdataIfDue(location);
+  it('leaves snapshots intact when capacity is low or publishing fails', () => {
+    backupUserdataIfDue(location);
     makeDue(first);
     db.exec('UPDATE data SET v = 2');
-    await backupUserdataIfDue(location);
+    backupUserdataIfDue(location);
     makeDue(second);
     db.exec('UPDATE data SET v = 3');
     const lowSpace = {
       bavail: 1, bsize: 4096, blocks: 65536, bfree: 2, type: 0, files: 100, frsize: 4096, ffree: 90,
     };
     const statfs = vi.spyOn(fs, 'statfsSync').mockReturnValue(lowSpace);
-    await expect(backupUserdataIfDue(location)).resolves.toMatchObject({ reason: 'insufficient_space' });
+    expect(backupUserdataIfDue(location)).toMatchObject({ reason: 'insufficient_space' });
     statfs.mockReturnValueOnce({ ...lowSpace, bavail: 32768, bfree: 32768 });
-    await expect(backupUserdataIfDue(location)).resolves.toMatchObject({ reason: 'insufficient_space' });
+    expect(backupUserdataIfDue(location)).toMatchObject({ reason: 'insufficient_space' });
     expect(statfs).toHaveBeenCalledTimes(3);
     expect(fs.existsSync(`${location}.backup-tmp`)).toBe(false);
     expect(readBackup(first)).toBe(1);
@@ -134,7 +134,7 @@ describe('userdata backups', () => {
     const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => {
       throw new Error('cannot publish');
     });
-    await expect(backupUserdataIfDue(location)).rejects.toThrow('cannot publish');
+    expect(() => backupUserdataIfDue(location)).toThrow('cannot publish');
     rename.mockRestore();
     expect(readBackup(first)).toBe(1);
     expect(readBackup(second)).toBe(2);
@@ -142,22 +142,22 @@ describe('userdata backups', () => {
     expect(files).toEqual([path.basename(first), path.basename(second)]);
   });
 
-  it('refreshes a future-dated snapshot when there is no protected quarantine', async () => {
-    await backupUserdataIfDue(location);
+  it('refreshes a future-dated snapshot when there is no protected quarantine', () => {
+    backupUserdataIfDue(location);
     const future = new Date(Date.now() + DAY_MS);
     fs.utimesSync(first, future, future);
     db.exec('UPDATE data SET v = 2');
-    await backupUserdataIfDue(location);
+    backupUserdataIfDue(location);
     expect(readBackup(first)).toBe(2);
-    await backupUserdataIfDue(location);
+    backupUserdataIfDue(location);
     expect(fs.existsSync(second)).toBe(false);
   });
 
-  it('protects pre-corruption backups across a reopen and a clock correction', async () => {
-    await backupUserdataIfDue(location);
+  it('protects pre-corruption backups across a reopen and a clock correction', () => {
+    backupUserdataIfDue(location);
     makeDue(first);
     db.exec('UPDATE data SET v = 2');
-    await backupUserdataIfDue(location);
+    backupUserdataIfDue(location);
 
     db.close();
     fs.writeFileSync(location, 'bad database');
@@ -172,20 +172,27 @@ describe('userdata backups', () => {
     db = openUserdataDatabase(location);
 
     makeDue(second);
-    await expect(backupUserdataIfDue(location)).resolves.toEqual({ reason: 'quarantined_database' });
+    expect(backupUserdataIfDue(location)).toEqual({ reason: 'quarantined_database' });
     expect(readBackup(first)).toBe(1);
     expect(readBackup(second)).toBe(2);
   });
 
-  it('skips a database larger than the snapshot cap', async () => {
+  it('skips a database larger than the snapshot cap', () => {
     db.exec('CREATE TABLE big(v BLOB); INSERT INTO big VALUES (zeroblob(17 * 1024 * 1024))');
-    await expect(backupUserdataIfDue(location)).resolves.toMatchObject({ reason: 'size_limit' });
+    expect(backupUserdataIfDue(location)).toMatchObject({ reason: 'size_limit' });
     expect(fs.existsSync(first)).toBe(false);
   });
 
-  it('skips a rollback-journal database to avoid blocking live writers', async () => {
+  it('leaves freed pages out of the snapshot and its size limit', () => {
+    db.exec('CREATE TABLE big(v BLOB); INSERT INTO big VALUES (zeroblob(17 * 1024 * 1024)); DROP TABLE big');
+    expect(backupUserdataIfDue(location)).toBeUndefined();
+    expect(fs.statSync(first).size).toBeLessThan(64 * 1024);
+    expect(readBackup(first)).toBe(1);
+  });
+
+  it('skips a rollback-journal database to avoid blocking live writers', () => {
     db.exec('PRAGMA journal_mode = DELETE');
-    await expect(backupUserdataIfDue(location)).resolves.toEqual({ reason: 'wal_unavailable' });
+    expect(backupUserdataIfDue(location)).toEqual({ reason: 'wal_unavailable' });
     expect(fs.existsSync(first)).toBe(false);
   });
 });

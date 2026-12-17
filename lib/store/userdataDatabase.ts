@@ -28,7 +28,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { backup, DatabaseSync, type StatementSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { getLogger } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
 
@@ -50,6 +50,9 @@ const BACKUP_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const BACKUP_INTERVAL_MS = 24 * BACKUP_CHECK_INTERVAL_MS;
 const BACKUP_MAX_BYTES = 16 * 1024 * 1024;
 const BACKUP_FREE_RESERVE_BYTES = 64 * 1024 * 1024;
+// glibc keeps the page cache a snapshot connection frees, so it counts against the
+// app's RSS until restart. 128 KiB is enough for a sequential copy and its check.
+const BACKUP_CACHE_PRAGMA = 'PRAGMA cache_size = -128';
 /** SQLite's in-memory database, for tests and for the harnesses. */
 export const IN_MEMORY_DATABASE = ':memory:';
 
@@ -192,6 +195,7 @@ const cleanupBackupTemp = (temp: string): void => {
 const verifyBackup = (temp: string): void => {
   const snapshot = new DatabaseSync(temp);
   try {
+    snapshot.exec(BACKUP_CACHE_PRAGMA);
     // The published snapshot must be a standalone file, even on a WAL source.
     if (snapshot.prepare('PRAGMA journal_mode = DELETE').get()?.journal_mode !== 'delete'
       || snapshot.prepare('PRAGMA quick_check(1)').get()?.quick_check !== 'ok') {
@@ -211,29 +215,34 @@ const availableBackupBytes = (dir: string): number => {
   return bavail * bsize;
 };
 
-const writeBackup = async (location: string, dir: string, temp: string): Promise<BackupSkip | undefined> => {
+type BackupWrite = { skip: BackupSkip } | { databaseBytes: number };
+
+/**
+ * Copy the live pages into `temp` with `VACUUM INTO`, which leaves out the
+ * database's free pages. It runs on the main thread in one read of the source,
+ * so no write can land between sizing the copy and making it. Node's `backup()`
+ * would yield between steps, but its full-size page caches left about 4 MB
+ * resident after every daily snapshot.
+ */
+const writeBackup = (location: string, dir: string, temp: string): BackupWrite => {
   const source = new DatabaseSync(location, { readOnly: true });
   try {
+    source.exec(BACKUP_CACHE_PRAGMA);
     if (source.prepare('PRAGMA journal_mode').get()?.journal_mode !== 'wal') {
-      return { reason: 'wal_unavailable' };
+      return { skip: { reason: 'wal_unavailable' } };
     }
 
-    // Pin the snapshot before sizing it. This read transaction allows live WAL writes
-    // and keeps them from changing which pages the backup reads between steps.
-    source.exec('BEGIN; SELECT 1 FROM sqlite_schema LIMIT 1;');
-    const { bytes } = source.prepare(
-      'SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()',
-    ).get() as { bytes: number };
+    const { databaseBytes, bytes } = source.prepare(`
+      SELECT page_count * page_size AS databaseBytes, (page_count - freelist_count) * page_size AS bytes
+      FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()
+    `).get() as { databaseBytes: number; bytes: number };
     const freeBytes = availableBackupBytes(dir);
-    if (bytes > BACKUP_MAX_BYTES || freeBytes < bytes + BACKUP_FREE_RESERVE_BYTES) {
-      return {
-        reason: bytes > BACKUP_MAX_BYTES ? 'size_limit' : 'insufficient_space',
-        bytes,
-        freeBytes,
-      };
+    if (bytes > BACKUP_MAX_BYTES) return { skip: { reason: 'size_limit', bytes, freeBytes } };
+    if (freeBytes < bytes + BACKUP_FREE_RESERVE_BYTES) {
+      return { skip: { reason: 'insufficient_space', bytes, freeBytes } };
     }
-    await backup(source, temp);
-    return undefined;
+    source.prepare('VACUUM INTO ?').run(temp);
+    return { databaseBytes };
   } finally {
     source.close();
   }
@@ -254,7 +263,7 @@ const syncPath = (location: string): void => {
 };
 
 /** Preserve up to two daily snapshots. The app owns the only writer of the backup slots. */
-export const backupUserdataIfDue = async (location: string): Promise<BackupSkip | undefined> => {
+export const backupUserdataIfDue = (location: string): BackupSkip | undefined => {
   const dir = path.dirname(location);
   const temp = `${location}.backup-tmp`;
   cleanupBackupTemp(temp);
@@ -270,8 +279,9 @@ export const backupUserdataIfDue = async (location: string): Promise<BackupSkip 
   }
 
   try {
-    const skip = await writeBackup(location, dir, temp);
-    if (skip) return skip;
+    const startedAtMs = performance.now();
+    const written = writeBackup(location, dir, temp);
+    if ('skip' in written) return written.skip;
     verifyBackup(temp);
     const { size } = fs.statSync(temp);
     syncPath(temp);
@@ -284,7 +294,12 @@ export const backupUserdataIfDue = async (location: string): Promise<BackupSkip 
     const replaceFirst = clockMovedBack ? firstMtime >= secondMtime : firstMtime <= secondMtime;
     fs.renameSync(temp, replaceFirst ? first : second);
     syncPath(dir);
-    storeLogger.info({ event: 'userdata_backup_created', bytes: size });
+    storeLogger.info({
+      event: 'userdata_backup_created',
+      bytes: size,
+      databaseBytes: written.databaseBytes,
+      durationMs: Math.round(performance.now() - startedAtMs),
+    });
     return undefined;
   } finally {
     cleanupBackupTemp(temp);
@@ -298,15 +313,18 @@ const scheduleBackups = (location: string): (() => void) => {
   const schedule = (delayMs: number): void => {
     if (stopped) return;
     timer = setTimeout(() => {
-      void backupUserdataIfDue(location).then((skip) => {
+      try {
+        const skip = backupUserdataIfDue(location);
         if (skip && skip.reason !== lastSkip) {
           storeLogger.warn({ event: 'userdata_backup_skipped', ...skip });
         }
         lastSkip = skip?.reason;
-      }).catch((error: unknown) => {
+      } catch (error) {
         lastSkip = undefined;
         storeLogger.warn({ event: 'userdata_backup_failed', err: normalizeError(error) });
-      }).finally(() => schedule(BACKUP_CHECK_INTERVAL_MS));
+      } finally {
+        schedule(BACKUP_CHECK_INTERVAL_MS);
+      }
     }, delayMs);
     timer.unref();
   };
