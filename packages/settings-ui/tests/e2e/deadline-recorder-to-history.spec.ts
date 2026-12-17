@@ -61,14 +61,17 @@ type DeferredObjectiveDiagnosticLike = {
 type ActivePlansLike = { readonly plansByDeviceId: Readonly<Record<string, unknown>> };
 
 type PlanHistoryRecorderLike = {
-  observe(diagnostics: ReadonlyArray<DeferredObjectiveDiagnosticLike>, nowMs: number, activePlans: ActivePlansLike): void;
+  observe(
+    diagnostics: ReadonlyArray<DeferredObjectiveDiagnosticLike>, nowMs: number, activePlans: ActivePlansLike,
+    intervals: ReadonlyMap<string, never>,
+  ): void;
   flushIfDirty(): boolean;
 };
 
-// Mirrors `PlanHistoryPersistDeps` by hand: the recorder is loaded from a bundle
-// at run time, so tsc cannot hold this seam to the real contract.
+// The Node bundle supplies the runtime test ports. The browser spec owns its saved snapshot.
 type PlanHistoryRuntimeModule = {
   createEmptyActivePlans: () => ActivePlansLike;
+  inertPlanHistoryDeps: () => object;
   DeferredObjectivePlanHistoryRecorder: new (deps: {
     load: () => {
       snapshot: DeferredObjectivePlanHistoryV7;
@@ -76,12 +79,6 @@ type PlanHistoryRuntimeModule = {
       meteredDeliveryStates: readonly unknown[];
     };
     save: (history: DeferredObjectivePlanHistoryV7) => boolean;
-    endedBus: { publish: (event: unknown) => void; onEnded: (listener: unknown) => () => void };
-    getMeteredPricePeriods: () => [];
-    getStallClassification: (deviceId: string) => undefined;
-    getDeviceConstraint: (deviceId: string) => { kind: 'none' };
-    getDeliveryControl: (deviceId: string) => { kind: 'permitted' };
-    isLiveMeasuredDraw: (deviceId: string) => boolean;
   }) => PlanHistoryRecorderLike;
 };
 
@@ -98,6 +95,7 @@ const loadPlanHistoryRuntime = (): Promise<PlanHistoryRuntimeModule> => {
         contents: [
           "export { DeferredObjectivePlanHistoryRecorder } from './lib/objectives/deferredObjectives/planHistory';",
           "export { createEmptyActivePlans } from './lib/objectives/deferredObjectives/activePlanSettings';",
+          "export { inertPlanHistoryDeps } from './test/helpers/deferredObjectiveWiringFixtures';",
         ].join('\n'),
         resolveDir: repoRoot,
         sourcefile: path.join(repoRoot, 'plan-history-recorder.runtime.ts'),
@@ -165,18 +163,14 @@ const buildTemperatureDiag = (overrides: TemperatureDiagOverrides): DeferredObje
 });
 
 const runRecorder = async (): Promise<DeferredObjectivePlanHistoryV7> => {
-  const { DeferredObjectivePlanHistoryRecorder, createEmptyActivePlans } = await loadPlanHistoryRuntime();
-  const activePlans = createEmptyActivePlans();
+  const runtime = await loadPlanHistoryRuntime();
+  const activePlans = runtime.createEmptyActivePlans();
+  const noDelivery = new Map<string, never>();
   let saved: DeferredObjectivePlanHistoryV7 | null = null;
-  const recorder = new DeferredObjectivePlanHistoryRecorder({
+  const recorder = new runtime.DeferredObjectivePlanHistoryRecorder({
+    ...runtime.inertPlanHistoryDeps(),
     load: () => ({ snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [] }),
     save: (history) => { saved = history; return true; },
-    endedBus: { publish: () => undefined, onEnded: () => () => undefined },
-    getMeteredPricePeriods: () => [],
-    getStallClassification: () => undefined,
-    getDeviceConstraint: () => ({ kind: 'none' }),
-    getDeliveryControl: () => ({ kind: 'permitted' }),
-    isLiveMeasuredDraw: () => true,
   });
 
   // Both devices are observed on every planning tick, mirroring how the runtime hands the
@@ -208,18 +202,18 @@ const runRecorder = async (): Promise<DeferredObjectivePlanHistoryV7> => {
   recorder.observe([
     connected300Diag({ kind: 'resolved', status: 'on_track' }, 50),
     poolPumpDiag({ kind: 'resolved', status: 'at_risk' }, 50),
-  ], T0, activePlans);
+  ], T0, activePlans, noDelivery);
   recorder.observe([
     connected300Diag({ kind: 'resolved', status: 'on_track' }, 60),
     poolPumpDiag({ kind: 'resolved', status: 'at_risk' }, 55),
-  ], T0 + 3 * HOUR_MS, activePlans);
+  ], T0 + 3 * HOUR_MS, activePlans, noDelivery);
   recorder.observe([
     connected300Diag({ kind: 'resolved', status: 'satisfied' }, 65),
     poolPumpDiag({ kind: 'resolved', status: 'cannot_meet' }, 58),
-  ], T0 + 5 * HOUR_MS, activePlans);
+  ], T0 + 5 * HOUR_MS, activePlans, noDelivery);
 
   // Final tick past both deadlines — no live diagnostics, both records finalize as deadline_passed.
-  recorder.observe([], MISSED_DEADLINE_MS + 1, activePlans);
+  recorder.observe([], MISSED_DEADLINE_MS + 1, activePlans, noDelivery);
   recorder.flushIfDirty();
 
   if (!saved) {
