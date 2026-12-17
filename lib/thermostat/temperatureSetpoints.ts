@@ -236,12 +236,23 @@ function resolveTemperaturePreference(
   };
 }
 
-function resolveFixedPreparationTarget(
-  direction: ThermalDirection, goal: GoalTemperatureIntent | undefined, target: PreparedModeTarget | undefined,
-): PreparedModeTarget | undefined {
-  if (!target) return undefined;
-  if (goal && !setpointAddsDemand(direction, goal.targetC, target.targetC)) return undefined;
-  return { ...target, standing: true };
+function resolvePreparationTemperature(
+  direction: ThermalDirection,
+  device: TemperatureInputDevice,
+  hold: AcceptedTemperatureHold | undefined,
+  prepared: PreparedModeTarget | undefined,
+): { goal?: GoalTemperatureIntent; modePreparation?: PreparedModeTarget } {
+  if (hold) return {};
+  const { goalTemperatureIntent: goal, modePreparationTemperature: posture } = device;
+  if (posture) return { goal, modePreparation: posture.target };
+  if (!prepared || goal?.authority === 'borrowed') return { goal };
+  if (goal && !setpointAddsDemand(direction, goal.targetC, prepared.targetC)) {
+    return { goal, modePreparation: prepared };
+  }
+  return {
+    goal: { source: 'mode_preparation', authority: 'standing', targetC: prepared.targetC },
+    modePreparation: { ...prepared, standing: true },
+  };
 }
 
 function composeTemperatureTargets(
@@ -292,13 +303,7 @@ function resolveDeviceSetpoints(
 ): TemperatureSetpoints {
   const direction = reads.getThermalDirection(device.id);
   const target = getPrimaryTargetCapability(device.targets);
-  const posture = hold ? undefined : device.modePreparationTemperature;
-  const otherGoal = hold ? undefined : device.goalTemperatureIntent;
-  const eligibleFixed = hold || posture || otherGoal?.authority === 'borrowed' ? undefined : preparedTarget;
-  const fixed = resolveFixedPreparationTarget(direction, otherGoal, eligibleFixed);
-  const goal: GoalTemperatureIntent | undefined = fixed
-    ? { source: 'mode_preparation', authority: 'standing', targetC: fixed.targetC } : otherGoal;
-  const modePreparation = posture?.target ?? fixed ?? eligibleFixed;
+  const { goal, modePreparation } = resolvePreparationTemperature(direction, device, hold, preparedTarget);
   const preference = resolveTemperaturePreference(intent, device, direction, target, hold);
   const { unavailable, intendedC, desiredC, keepC, surplusC, unshiftedKeepC, resolveLimit } = composeTemperatureTargets(
     direction, target, preference, device.currentTarget, goal,
