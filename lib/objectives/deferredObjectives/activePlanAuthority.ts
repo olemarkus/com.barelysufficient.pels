@@ -177,6 +177,8 @@ function readUserProjection(
   return goal && { ...goal, historyRunId, energyNeededKWh, energyExpectedKWh };
 }
 
+const readOptimality = (value: unknown) => value === 'exact' || value === 'bounded' ? value : undefined;
+
 function readPreparationProjections(raw: unknown, goals: readonly string[], actions: readonly DeviceAction[]) {
   return Array.isArray(raw)
     ? raw.flatMap((value: unknown) => readGoalProjection(value, goals, actions) ?? [])
@@ -197,8 +199,9 @@ export function readDeviceAuthority(
   if (!hasValidActions(actions, goals) || !matchesSchedule(actions, latest, plan.deadlineAtMs)) return undefined;
   const userProjection = readUserProjection(raw.userProjection, goals, actions);
   const preparationProjections = readPreparationProjections(raw.preparationProjections, goals, actions);
+  const optimality = readOptimality(raw.optimality);
   return {
     version: 1, deviceId: plan.deviceId, revision: latest.revision, revisedAtMs: latest.revisedAtMs,
-    context: raw.context, goals, actions, userProjection, preparationProjections,
+    context: raw.context, goals, actions, optimality, userProjection, preparationProjections,
   };
 }

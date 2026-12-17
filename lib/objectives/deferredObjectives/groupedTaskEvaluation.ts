@@ -254,7 +254,7 @@ export function evaluateGroupedTask(
   const { plan, fresh, pricedUntil } = selected;
   const remaining = plan.actions.filter((action) => action.endMs > nowMs);
   const actions = remaining.filter((action) => canServe(action, goals));
-  const allocation = { context, goals: plan.goals, actions };
+  const allocation = { context, goals: plan.goals, actions, optimality: plan.optimality };
   const currentAction = lane === 'fresh' || lane === 'serve'
     ? readCurrentAction(actions, goals, nowMs) : undefined;
   const report = projectDeviceGoals({
