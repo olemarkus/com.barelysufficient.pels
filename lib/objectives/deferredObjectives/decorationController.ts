@@ -389,7 +389,11 @@ function resolveChargingPhaseRequirements(
   return requirements;
 }
 
-const currentAuthorityEnd = (evaluation: TaskEvaluation, nowMs: number): number | undefined => {
+const currentAuthorityEnd = ({ evaluation, grouped }: TaskEvaluationReport, nowMs: number): number | undefined => {
+  if (grouped) {
+    const action = grouped.currentAction;
+    return action && action.startMs <= nowMs && nowMs < action.endMs ? action.endMs : undefined;
+  }
   if (evaluation.planning.kind !== 'allocated') return undefined;
   const endMs = evaluation.planning.plan.currentBucket?.authorityEndsAtMs;
   return endMs !== undefined && endMs > nowMs ? endMs : undefined;
@@ -402,10 +406,11 @@ function resolveAuthorityEnd(
   nowMs: number,
 ): number | undefined {
   let earliest = Number.POSITIVE_INFINITY;
-  for (const { evaluation } of reports) {
+  for (const report of reports) {
+    const { evaluation } = report;
     const decision = decisions.get(evaluation.deviceId);
     if (!decision || decision.kind === 'inactive') continue;
-    earliest = Math.min(earliest, evaluation.deadlineAtMs, currentAuthorityEnd(evaluation, nowMs) ?? Infinity);
+    earliest = Math.min(earliest, evaluation.deadlineAtMs, currentAuthorityEnd(report, nowMs) ?? Infinity);
   }
   for (const { endsAtMs } of preparation.values()) earliest = Math.min(earliest, endsAtMs);
   return Number.isFinite(earliest) ? earliest : undefined;
@@ -425,11 +430,15 @@ const recordBudgetExemptClaims = (
   previous: ReadonlyMap<string, TaskIntervalClaim>,
 ): ReadonlyMap<string, TaskIntervalClaim> => {
   const claims = new Map<string, TaskIntervalClaim>();
-  for (const { evaluation } of reports) {
+  for (const report of reports) {
+    const { evaluation, grouped } = report;
     if (decisions.get(evaluation.deviceId)?.budgetExempt !== true || evaluation.planning.kind !== 'allocated') continue;
-    const task = settings?.objectivesByDeviceId[evaluation.deviceId];
-    const intervalEnd = currentAuthorityEnd(evaluation, nowMs);
-    const plannedKWh = evaluation.planning.plan.currentBucket?.plannedUsefulEnergyKWh ?? 0;
+    const task: StoredObjectiveEntry | undefined = settings?.objectivesByDeviceId[evaluation.deviceId];
+    const intervalEnd = currentAuthorityEnd(report, nowMs);
+    const action = grouped?.currentAction;
+    if (grouped && (!action?.witness || task?.goalIdentity?.id !== action.witness.id
+      || task.goalIdentity.revision !== action.witness.revision)) continue;
+    const plannedKWh = action?.plannedKWh ?? evaluation.planning.plan.currentBucket?.plannedUsefulEnergyKWh ?? 0;
     if (!task || intervalEnd === undefined || plannedKWh <= 0) continue;
     const taskSignature = budgetClaimSignature(task);
     const endsAtMs = Math.min(intervalEnd, evaluation.deadlineAtMs);

@@ -26,7 +26,7 @@ export class AppSmartTaskPayloads {
   constructor(private readonly ctx: SmartTaskPayloadsContext) {}
 
   public getDeferredObjectiveActivePlansUiPayload(): ResolvedDeferredObjectiveActivePlansV2 | null {
-    const snapshot = this.ctx.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot() ?? null;
+    const snapshot = this.ctx.deferredObjectiveActivePlanRecorder?.getPlanningSnapshot() ?? null;
     if (snapshot === null) return null;
     return readUserPlanView(this.ctx, snapshot);
   }

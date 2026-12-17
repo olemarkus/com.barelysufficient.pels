@@ -485,16 +485,19 @@ function finishAdmissionDecoration(
   const targetC = decision.kind === 'inactive' ? undefined : decision.deadlineFloorTargetC;
   const claims = resolveHourClaims(decision, device);
   const maximumStepId = decision.kind === 'planned' ? decision.maximumStepId : undefined;
+  const maximumStepPowerW = decision.kind === 'planned' ? decision.maximumStepPowerW : undefined;
+  const source = decision.kind === 'planned' ? decision.goalTemperatureSource ?? 'user_goal' : 'user_goal';
   if (!override && !deferredHold && targetC === undefined && !claimsAnything(claims)
-    && maximumStepId === undefined) return device;
+    && maximumStepId === undefined && maximumStepPowerW === undefined) return device;
   return {
     ...device,
     ...buildAdmissionDecoration(device, override, claims, targetC === undefined ? undefined : {
-      source: 'user_goal', authority: usesBorrowedTemperatureAuthority(override, claims) ? 'borrowed' : 'standing',
+      source, authority: usesBorrowedTemperatureAuthority(override, claims) ? 'borrowed' : 'standing',
       targetC,
     }),
     ...(deferredHold ? { deferredHold } : {}),
     ...(maximumStepId !== undefined ? { maximumStepId } : {}),
+    ...(maximumStepPowerW !== undefined ? { maximumStepPowerW } : {}),
   };
 }
 

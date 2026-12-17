@@ -3,11 +3,11 @@ import type { TaskAllocationRoster, TaskAllocationRosterSnapshot } from './taskA
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
 import {
-  taskPermissionsForObjective, withDeadlineRecovery,
+  captureTaskProgress, taskPermissionsForObjective, withDeadlineRecovery,
 } from './taskEvaluationProducer';
 import { reportAppliedPermissions } from './completionDiagnostic';
 import { allocatedTaskPlan, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
-import { assessTaskProgress, isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
+import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
 import type { TaskReservationReader } from './taskDeliveryState';
 import {
   preserveOtherTaskBookings, resolveEnergyIdlePlanning, resolveTaskAllocationDiagnostic, type EnergyTaskIdleReader,
@@ -24,7 +24,6 @@ import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeliveredEnergyReader } from './energyDelivery';
 import { resolveHighestObjectiveAdmissionPowerKw } from './objectiveSteps';
 import {
-  resolveObjectiveProgress,
   isObjectiveProgressSatisfied,
 } from './diagnosticProgress';
 import type { DeferredObjectivePriorityReservation, TariffBackgroundForecast } from './policyHorizon';
@@ -57,12 +56,19 @@ import {
 } from './diagnosticFields';
 import { buildDiagnosticWithPolicyHorizon } from './allocationDiagnostic';
 import { singletonAllocation } from './deviceCommitment';
+import {
+  collectDeviceGoals, evaluateGroupedTask, type GroupedDeviceReport, type StampedPreparationGoal,
+} from './groupedTaskEvaluation';
+
+export type {
+  CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport, StampedPreparationGoal,
+} from './groupedTaskEvaluation';
 import { CurrentPeriodNeedChecks, withCurrentPeriodNeed } from './currentPeriodNeed';
 import {
   buildHorizonUnavailableDiagnostic, withAwaitingPricesPlanning,
 } from './freshDiagnostic';
 import {
-  isFreshTaskEvaluation,
+  isFreshTaskEvaluation, taskReplanRequested,
   resolveTaskAllocationMode, resolveTaskPlanningFallback,
   type TaskAllocationMode, type TaskPlanningTurns,
 } from './taskPlanningTurns';
@@ -71,7 +77,11 @@ import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 
 export type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-export type TaskEvaluationReport = { evaluation: TaskEvaluation; diagnostic: DeferredObjectiveDiagnostic };
+export type TaskEvaluationReport = {
+  evaluation: TaskEvaluation;
+  diagnostic: DeferredObjectiveDiagnostic;
+  grouped?: GroupedDeviceReport;
+};
 
 const shouldReplaceCommitment = (
   diagnostic: DeferredObjectiveDiagnostic, fresh: boolean, contextChanged: boolean, higherPriorityLoad: boolean,
@@ -97,6 +107,7 @@ export type TaskEvaluationSnapshot = {
   timeZone: string;
   devices: ObjectiveDeviceInput[];
   settings: DeferredObjectiveRoster;
+  preparationGoals?: ReadonlyMap<string, readonly StampedPreparationGoal[]>;
   profiles: ObjectiveProfiles;
   budgetOverlays: readonly BudgetOverlay[];
   tariffBackground?: TariffBackgroundForecast;
@@ -145,6 +156,7 @@ export type TaskEvaluationReaders = {
 // create-task preview all evaluate through it, so they differ only in the
 // per-cycle inputs they hand `captureTaskInputs`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
+  readPreparationGoals?: (nowMs: number) => TaskEvaluationSnapshot['preparationGoals'];
   isCurrentPreparation: (
     origin: import('../../../packages/contracts/src/deferredObjectiveSettings').DeferredObjectivePreparationOrigin,
   ) => boolean;
@@ -265,14 +277,19 @@ const orderTasksForEvaluation = (
   deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
 ): ContextualDeferredObjective[] => {
   const isDeviceExcluded = buildObjectiveDeviceExclusionPredicate(readers.resolveDeviceExclusion);
-  return withTaskAllocationContexts(orderDeferredObjectives(
-    snapshot.settings,
+  const { roster, groups } = collectDeviceGoals(snapshot);
+  const ordered = orderDeferredObjectives(
+    roster,
     deviceById,
     isDeviceExcluded,
     snapshot.allocationRoster,
     snapshot.activePlans,
     readers.getPrioritiesForDevices,
-  ), snapshot.activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision, snapshot.powerLimits);
+  );
+  return withTaskAllocationContexts(
+    ordered.map((entry) => groups.has(entry.deviceId) ? { ...entry, groupedGoals: groups.get(entry.deviceId) } : entry),
+    snapshot.activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision, snapshot.powerLimits,
+  );
 };
 
 export const buildDeferredObjectiveTaskResults = (
@@ -308,11 +325,25 @@ function walkTasks(
   let higherTaskBootstrapped = false;
   const knownLoadHigherDeviceIds = new Set<string>();
   const higherLoad = new HigherRankedLoad(deviceById);
+  const evaluateGroup = (task: CoordinatedDeferredObjective, isCandidate: boolean): TaskEvaluationReport => {
+    const turn = selected.has(task.deviceId) ? 'fresh' : 'serve';
+    const preview = isCandidate || higherTaskBootstrapped
+      || taskReplanRequested('ordinary', task.commitment.kind === 'accepted', nowMs);
+    const quote = preview ? 'preview' : 'preview_frozen';
+    const result = evaluateGroupedTask(task, snapshot, readers, reservations, reservationEndMs, bounded ? turn : quote);
+    if (!isCandidate) {
+      reservations.push(...result.reservations);
+      if (result.loadAccountedFor) knownLoadHigherDeviceIds.add(task.deviceId);
+      if (result.report.grouped?.kind === 'fresh' && result.reservations.length > 0) higherTaskBootstrapped = true;
+    }
+    return result.report;
+  };
   const evaluate = (
     task: CoordinatedDeferredObjective & ContextualDeferredObjective, taskIndex: number, isCandidate: boolean,
   ): TaskEvaluationReport => {
     const { deviceId, rosterSignature } = task;
     const hasTurn = selected.has(deviceId);
+    if (task.groupedGoals) return evaluateGroup(task, isCandidate);
     const energyIdle = resolveEnergyIdlePlanning(task, snapshot, readers.getEnergyIdleState, hasTurn);
     // Lower-priority edits cannot churn an already-committed higher task.
     const allocationContextSignature = bounded
@@ -433,20 +464,6 @@ const buildTaskDiagnosticBase = (
 ): DeferredObjectiveDiagnostic => buildDiagnosticBase(
   task.deviceId, task.device, task.objective, snapshot,
 );
-
-const captureTaskProgress = (
-  task: CoordinatedDeferredObjective,
-  readers: TaskEvaluationReaders,
-): AssessedTaskProgress | undefined => {
-  const { device, deviceId, objective } = task;
-  if (!device || !Number.isFinite(objective.deadlineAtMs) || objective.deadlineAtMs <= 0) return undefined;
-  const progress = resolveObjectiveProgress(objective, device, readers.getDeliveredEnergyKWh);
-  const evidence = objective.kind === 'temperature' && progress.reasonCode === null
-    && readers.hasObservedTask(deviceId, objective) ? readers.getStallClassification(deviceId) : undefined;
-  return assessTaskProgress(
-    objective, progress, evidence === undefined ? { kind: 'none' } : { kind: 'accepted', evidence },
-  );
-};
 
 // One objective, given the reservations of the tasks ahead of it. Every caller
 // goes through `buildDeferredObjectiveTaskResults`, which supplies that ledger.

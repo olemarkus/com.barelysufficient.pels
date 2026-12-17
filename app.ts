@@ -646,9 +646,9 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     getHomeOperatingMode: this.getHomeOperatingMode,
     getPrioritiesForDevices: this.homeModeCatalog.getPrioritiesForDevices,
     getModeDeviceTargets: () => this.homeModeCatalog.getModeDeviceTargets(),
-    getPreparedModeTargets: (devices) => this.userObjectives.kind === 'legacy'
-      ? this.modePreparation.getPreparedModeTargets(devices)
-      : this.runtime.modePreparationGoals?.readFixedStartTargets(this.getNow().getTime()) ?? new Map(),
+    getPreparedModeTargets: (devices, holds) => this.userObjectives.kind === 'legacy'
+      ? this.modePreparation.getPreparedModeTargets(devices, holds)
+      : this.runtime.modePreparationGoals?.readFixedStartTargets(this.getNow().getTime(), holds) ?? new Map(),
     reportActivePreparation: (occurrences) => this.scheduleService?.reportActivePreparation(occurrences),
     readPreparedTemperatureC: (deviceId) => this.userObjectives.kind === 'legacy'
       ? this.modePreparation.readPreparedTemperatureC(deviceId)

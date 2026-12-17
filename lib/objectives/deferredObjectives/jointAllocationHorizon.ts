@@ -19,7 +19,8 @@ import type {
 /** A goal and the result of solving for it alone on the device's remaining room. */
 export type StandaloneGoalAllocation = {
   goal: JointDeviceGoal;
-  plan: DeferredObjectiveHorizonPlan;
+  /** Only a goal with a grant needs its own independent proof. */
+  plan: DeferredObjectiveHorizonPlan | undefined;
 };
 
 type TimedWitness = {
@@ -28,11 +29,15 @@ type TimedWitness = {
   witness: GoalBookingWitness;
 };
 
+export const needsIndependentPlan = (permissions: JointDeviceGoal['permissions']): boolean => (
+  permissions.budgetExempt || permissions.limitLowerPriority || permissions.pauseLowerPriority
+);
+
 const collectWitnesses = (
   standalones: readonly StandaloneGoalAllocation[], steps: ReadonlyMap<string, DeferredObjectiveStep>,
 ): TimedWitness[] => standalones.flatMap(({ goal, plan }) => {
   const { permissions } = goal;
-  if (!permissions.budgetExempt && !permissions.limitLowerPriority && !permissions.pauseLowerPriority) return [];
+  if (!plan || !needsIndependentPlan(permissions)) return [];
   return plan.plannedBuckets.flatMap((bucket) => {
     const step = bucket.availableStepId === undefined ? undefined : steps.get(bucket.availableStepId);
     if (!step || !bucket.booked || bucket.plannedUsefulEnergyKWh <= 0) return [];
@@ -58,10 +63,10 @@ function divideBucket(
 ): JointDeviceSlice[] {
   const matches = witnesses.filter(({ startMs, endMs }) => overlapping(startMs, endMs, bucket));
   const held = commitments.filter((span) => overlapping(bookingStartMs(span), span.endsAtMs, bucket));
-  const boundaries = [
-    ...matches.flatMap(({ startMs, endMs }) => [startMs, endMs]),
-    ...held.flatMap((span) => [bookingStartMs(span), span.endsAtMs]),
-  ].filter((atMs) => atMs > bucket.startMs && atMs < bucket.endMs);
+  // An old draw end is a preference, never a new capacity or grant boundary.
+  // Splitting on it would prorate a full-window witness again on each replan.
+  const boundaries = matches.flatMap(({ startMs, endMs }) => [startMs, endMs])
+    .filter((atMs) => atMs > bucket.startMs && atMs < bucket.endMs);
   const ends = [...new Set(boundaries)].sort((left, right) => left - right).concat(bucket.endMs);
   const ordinaryKWh = resolveBucketStepCapacityKWh(bucket, step);
   const physicalKWh = resolveBucketStepCapacityKWh({ ...bucket, budgetCapPolicy: 'lifted' }, step);
@@ -72,9 +77,8 @@ function divideBucket(
     let committedKWh = 0;
     for (const span of held) {
       const from = bookingStartMs(span);
-      if (from <= startMs && span.endsAtMs >= endMs) {
-        committedKWh += span.plannedKWh * durationMs / (span.endsAtMs - from);
-      }
+      const overlap = Math.min(endMs, span.endsAtMs) - Math.max(startMs, from);
+      if (overlap > 0) committedKWh += span.plannedKWh * overlap / (span.endsAtMs - from);
     }
     return {
       sourceBucketId: bucket.sourceBucketId, physicalSpanStartMs: bucket.physicalSpanStartMs ?? bucket.startMs,
@@ -89,9 +93,14 @@ function divideBucket(
   });
 }
 
+type OrdinaryHorizon = Omit<DeferredObjectiveHorizonInput, 'objective'> & {
+  objective: Pick<DeferredObjectiveHorizonInput['objective'],
+    'deadlineAtMs' | 'fullyReserved' | 'lowerRankedReserveKw'>;
+};
+
 /** Resolve one physical horizon. Ordinary room and each standalone witness use the existing ladder. */
 export function allocateGoalsOnDeviceHorizon(
-  ordinary: DeferredObjectiveHorizonInput, standalones: readonly StandaloneGoalAllocation[],
+  ordinary: OrdinaryHorizon, standalones: readonly StandaloneGoalAllocation[],
 ): JointDeviceAllocation {
   const { powerLimit, objective, commitment } = ordinary;
   const normalized = getActiveObjectiveSteps(normalizeObjectiveSteps(ordinary.steps));

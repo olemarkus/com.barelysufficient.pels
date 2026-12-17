@@ -31,6 +31,7 @@ function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoa
 
 function reachedActionBound(action: CurrentDeviceAction, device: PlanInputDevice): boolean {
   if (device.controlModel !== 'stepped_load') return true;
+  if (!('steppedLoadProfile' in device)) return false;
   const step = device.steppedLoadProfile?.steps.find(({ id }) => id === action.stepId);
   return step !== undefined && step.planningPowerW <= action.plannedAdmissionPowerKw * 1000 + 1e-6;
 }

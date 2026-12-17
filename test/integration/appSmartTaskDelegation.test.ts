@@ -102,6 +102,7 @@ const buildAppWithRecorders = (options: {
   app.deferredObjectiveActivePlanRecorder = partialDouble<MyApp['deferredObjectiveActivePlanRecorder']>({
     getActivePlansSnapshot: () => options.activePlans ?? createEmptyActivePlans(),
     getPlanningSnapshot: () => options.activePlans ?? createEmptyActivePlans(),
+    getPlanningSnapshot: () => options.activePlans ?? createEmptyActivePlans(),
   });
   app.deferredObjectivePlanHistoryRecorder = partialDouble<MyApp['deferredObjectivePlanHistoryRecorder']>({
     getHistorySnapshot: () => options.history as DeferredObjectivePlanHistoryV7,

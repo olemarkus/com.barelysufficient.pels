@@ -55,6 +55,7 @@ export type JointDeviceBooking = TimeSpan & {
 };
 
 type JointGoalResult = GoalRevision & {
+  actionIndices: number[];
   creditedKWh: number;
   shortfallKWh: number;
   usesDeadlineReserve: boolean;
@@ -395,11 +396,14 @@ function bookingsForSlice({ slice, ordinary, witnesses }: SlicePlan, prefix: rea
   return bookings;
 }
 
-function reportGoalProgress(goal: JointDeviceGoal, window: GoalWindow, prefix: readonly number[]): JointGoalResult {
+function reportGoalProgress(
+  goal: JointDeviceGoal, window: GoalWindow, prefix: readonly number[], bookings: readonly { start: number }[],
+): JointGoalResult {
   const creditedKWh = windowProgress(prefix, window.start, window.end);
   const primaryKWh = windowProgress(prefix, window.start, window.reserveStart);
   return {
     goalId: goal.goalId, revision: goal.revision, creditedKWh,
+    actionIndices: bookings.flatMap(({ start }, i) => start >= window.start && start < window.end ? [i] : []),
     shortfallKWh: Math.max(0, window.needKWh - creditedKWh),
     usesDeadlineReserve: Math.min(creditedKWh, window.needKWh) - primaryKWh > FLOAT_EPSILON,
   };
@@ -426,9 +430,13 @@ export function allocateJointDeviceGoals(
   if (solved === 'witness_states') return { kind: 'unsupported', reason: solved };
   if (!solved) return { kind: 'unavailable' };
   const { prefix, optimality } = solved;
+  // Goal windows align to slice boundaries, including carry for thermal progress.
+  const bookings = physical.slices.flatMap((slice) => (
+    bookingsForSlice(slice, prefix).map((booking) => ({ booking, start: slice.start }))
+  ));
   return {
     kind: 'allocated', optimality,
-    bookings: physical.slices.flatMap((slice) => bookingsForSlice(slice, prefix)),
-    goals: rankedGoals.map((goal, i) => reportGoalProgress(goal, windows[i]!, prefix)),
+    bookings: bookings.map(({ booking }) => booking),
+    goals: rankedGoals.map((goal, i) => reportGoalProgress(goal, windows[i]!, prefix, bookings)),
   };
 }
