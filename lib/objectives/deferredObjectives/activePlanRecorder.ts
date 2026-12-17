@@ -214,10 +214,9 @@ export class DeferredObjectiveActivePlanRecorder {
   // the persisted plan iff a replan trigger fires.
   observe(diagnostics: readonly DeferredObjectiveDiagnostic[], nowMs: number): void {
     for (const diag of diagnostics) {
-      if (diag.deadlineAtMs <= nowMs) {
-        this.dropPlanForRuntimeReason(diag.deviceId, 'deadline_passed');
-        continue;
-      }
+      // An ended-history subscriber may already have seeded the next plan.
+      // Retire the plan by its own deadline in the sweep below.
+      if (diag.deadlineAtMs <= nowMs) continue;
       this.lastSeenAtMs.set(diag.deviceId, nowMs);
       this.observeDiagnostic(diag, nowMs);
     }

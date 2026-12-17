@@ -105,6 +105,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
   const writeDeps: DeferredObjectiveDeviceWriteDeps = {
     store: settings,
     nowMs: OCCURRENCE_MS + 10_000,
+    hoursRemaining: { forgetDevice: vi.fn() },
     activePlanRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['activePlanRecorder']>({ markPending, clearForDevice: vi.fn(), flushIfDirty: vi.fn() }),
     planHistoryRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['planHistoryRecorder']>({ finalizeForUserChange, finalizeElapsedDeadline, flushIfDirty: vi.fn() }),
     resolveDeviceHomeScope: () => 'main',

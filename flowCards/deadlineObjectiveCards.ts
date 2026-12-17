@@ -235,7 +235,6 @@ function registerClearDeadlineCard(deps: FlowCardDeps): void {
     const deviceName = isUserObjective(entry) ? await resolveDeviceName(deps, deviceId) : null;
     // Resolve visibility in the write owner after the device-name lookup.
     deps.clearDeferredObjectiveForDevice({ deviceId, deviceName });
-    deps.deferredObjectiveHoursRemainingTracker.forgetDevice(deviceId);
     return true;
   });
   card.registerArgumentAutocompleteListener('device', async (query: string) => {

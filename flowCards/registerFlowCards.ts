@@ -48,7 +48,6 @@ import type { SmartTaskInProgressRead } from '../packages/shared-domain/src/sett
 import type {
   DeferredObjectiveEndedBus,
   DeferredObjectiveHoursRemainingBus,
-  DeferredObjectiveHoursRemainingTracker,
   DeferredObjectivePlanRevisionBus,
 } from '../lib/objectives/deferredObjectives';
 import type { SmartTaskCommandPort } from '../lib/objectives/deferredObjectives/smartTaskCommands';
@@ -159,7 +158,6 @@ export type FlowCardDeps = SmartTaskCommandPort & {
   deferredObjectivePlanRevisionBus: DeferredObjectivePlanRevisionBus;
   deferredObjectiveEndedBus: DeferredObjectiveEndedBus;
   deferredObjectiveHoursRemainingBus: DeferredObjectiveHoursRemainingBus;
-  deferredObjectiveHoursRemainingTracker: DeferredObjectiveHoursRemainingTracker;
   evaluateHeadroomForDevice: (query: HeadroomCardQuery) => HeadroomForDeviceDecision;
   getCombinedHourlyPrices: () => CombinedHourlyPrice[];
   getTimeZone: () => string;

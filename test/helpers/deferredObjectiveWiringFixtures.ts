@@ -52,8 +52,13 @@ export const createInertEnergyDelivery = (): EnergyTaskDeliveryTracker => (
 export const inertPlanHistoryDeps = (): Pick<
   PlanHistoryPersistDeps,
   'endedBus' | 'getMeteredPricePeriods' | 'getStallClassification' | 'getDeliveryControl' | 'isLiveMeasuredDraw'
-  | 'getDeviceConstraint' | 'getLiveDrawAt'
+  | 'getDeviceConstraint' | 'getLiveDrawAt' | 'offlineRecovery'
 > => ({
+  offlineRecovery: {
+    watermarkStore: { read: () => ({ kind: 'present', atMs: 0 }), write: () => true },
+    readFreshRoster: () => ({ status: 'resolved', settings: { objectivesByDeviceId: {} } }),
+    bootAtMs: 0,
+  },
   getDeviceConstraint: () => ({ kind: 'none' }),
   getDeliveryControl: () => ({ kind: 'permitted' }),
   isLiveMeasuredDraw: everyReadingLive,

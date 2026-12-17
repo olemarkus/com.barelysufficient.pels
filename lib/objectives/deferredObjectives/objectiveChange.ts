@@ -67,10 +67,9 @@ const seedFromEntry = (
  * pending plan for the replacement objective.
  *
  * Caller responsibility: pass the entries actually persisted in settings before/after the
- * write, so this helper does not need to read settings itself. The runtime auto-disable path
- * (deadline elapsed) does *not* go through here — that runs through
- * `deadlineJustPassed` / `finalizeStaleRecords` which classifies the run as
- * `'deadline_passed'`, not `'replaced'`/`'abandoned'`.
+ * write, so this helper does not need to read settings itself. The deadline
+ * observer may already have finalized an elapsed run. Finalization there and
+ * here is idempotent.
  *
  * Deadline-passed gate: when the prior entry's deadline has already elapsed at `nowMs`, the
  * user-change path swaps `finalizeForUserChange` for `finalizeElapsedDeadline`, which pushes
@@ -98,27 +97,19 @@ export const applyDeferredObjectiveChange = (
 
   const prevActive = isActive(prevEntry);
   const nextActive = isActive(nextEntry);
-  const prevDeadlineFuture = prevActive && prevEntry !== undefined && prevEntry.deadlineAtMs > nowMs;
+  if (prevActive && nextActive && objectivesMatch(prevEntry, nextEntry)) return;
 
-  if (prevActive && !nextActive) {
-    if (prevDeadlineFuture) {
-      planHistoryRecorder.finalizeForUserChange(deviceId, nowMs, 'abandoned', previousEvaluation);
-    } else {
-      planHistoryRecorder.finalizeElapsedDeadline(deviceId, nowMs);
-    }
-    activePlanRecorder.clearForDevice(deviceId);
-    return;
-  }
-  if (prevActive && nextActive && !objectivesMatch(prevEntry, nextEntry)) {
-    if (prevDeadlineFuture) {
-      planHistoryRecorder.finalizeForUserChange(deviceId, nowMs, 'replaced', previousEvaluation);
-    } else {
-      planHistoryRecorder.finalizeElapsedDeadline(deviceId, nowMs);
-    }
-    activePlanRecorder.markPending(seedFromEntry(deviceId, deviceName, nextEntry), nowMs);
-    return;
-  }
-  if (!prevActive && nextActive) {
-    activePlanRecorder.markPending(seedFromEntry(deviceId, deviceName, nextEntry), nowMs);
+  // History can publish during finalization. Apply the plan change first so a
+  // subscriber that writes a newer goal can leave its pending plan in place.
+  if (nextActive) activePlanRecorder.markPending(seedFromEntry(deviceId, deviceName, nextEntry), nowMs);
+  else if (prevActive) activePlanRecorder.clearForDevice(deviceId);
+
+  if (!prevActive) return;
+  if (prevEntry.deadlineAtMs <= nowMs) {
+    planHistoryRecorder.finalizeElapsedDeadline(deviceId, nowMs, prevEntry);
+  } else {
+    planHistoryRecorder.finalizeForUserChange(
+      deviceId, nowMs, nextActive ? 'replaced' : 'abandoned', previousEvaluation,
+    );
   }
 };

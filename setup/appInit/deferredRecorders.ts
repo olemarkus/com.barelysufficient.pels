@@ -1,23 +1,16 @@
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
 import { isRuntimePlannedDevice } from '../appDeviceSupport';
-import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { readDeferredObjectiveRoster } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
 import { createCurrentTaskEvaluationReader } from '../../lib/objectives/deferredObjectives/currentTaskEvaluation';
 import {
   DeferredObjectiveActivePlanRecorder,
   DeferredObjectivePlanHistoryRecorder,
-  readAllObjectives,
-  writeObjectiveForDevice,
-  type DeferredObjectiveBackfillConfig,
   type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives';
-import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
-import { DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK } from '../../lib/utils/settingsKeys';
 import { resolveSmartTaskHomeScope } from './smartTaskHomeScope';
-import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
-import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/deferredObjectiveValues';
-import { normalizeError } from '../../lib/utils/errorUtils';
 import type { AppContext } from '../../lib/app/appContext';
 import { createPlanHistoryStoreForApp } from './planHistoryStore';
 import { coversTaskDeliveryInterval } from '../../lib/objectives/deferredObjectives/taskOperatingMode';
@@ -34,61 +27,11 @@ import {
 import { assembleActivePlansUiView } from '../../lib/objectives/deferredObjectives/activePlansUiView';
 import { emitDeferredObjectiveActivePlansUpdatedForApp } from '../settingsUiAppRuntime';
 
-export { WATERMARK_IDLE_REFRESH_MS } from '../../lib/objectives/deferredObjectives/planHistoryObservation';
-
-const toBackfillConfig = (
-  deviceId: string,
-  entry: DeferredObjectiveSettingsEntry,
-): DeferredObjectiveBackfillConfig | null => {
-  // Deadlines are one-shot and the runtime auto-disables on pass, so a still-enabled
-  // objective with a past `deadlineAtMs` is exactly the "PELS was off through the deadline"
-  // case we want to back-fill. Disabled entries either have an existing observed history row
-  // (runtime saw the pass) or were cleared by the user before passing — either way back-fill
-  // should ignore them.
-  // An offline preparation occurrence does not establish that this device participated.
-  if (!entry.enabled || entry.preparation !== undefined) return null;
-  return {
-    deviceId,
-    deadlineAtMs: entry.deadlineAtMs,
-    targetValue: resolveObjectiveTargetValue(entry),
-  };
-};
-
-const readWatermark = (ctx: AppContext): number | null => {
-  const raw: unknown = ctx.homey.settings.get(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK);
-  return isFiniteNumber(raw) ? raw : null;
-};
-
-/**
- * Advance the deferred-objective observation watermark to "now". The watermark is left
- * alone while the recorder is still dirty (its `save` callback returned `false`, meaning the
- * last flush attempt didn't actually persist): advancing would skip the window containing
- * the entries that never made it to disk.
- */
-export const persistDeferredObjectiveObservationWatermark = (
-  ctx: AppContext,
-  recorder: DeferredObjectivePlanHistoryRecorder | undefined,
-): void => {
-  if (recorder?.isDirty()) return;
-  writeWatermark(ctx, Date.now());
-};
-
-export const writeWatermark = (ctx: AppContext, ms: number): void => {
-  try {
-    ctx.homey.settings.set(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK, ms);
-  } catch (error) {
-    ctx.getStructuredLogger('deferred_objectives').error({
-      event: 'deferred_objective_observation_watermark_persist_failed',
-      err: normalizeError(error),
-    });
-  }
-};
-
 export function createDeferredObjectivePlanHistoryRecorder(
   ctx: AppContext,
 ): DeferredObjectivePlanHistoryRecorder {
   const store = createPlanHistoryStoreForApp(ctx);
-  const recorder = new DeferredObjectivePlanHistoryRecorder({
+  return new DeferredObjectivePlanHistoryRecorder({
     ...createPlanHistoryPersistence(store, ctx.getStructuredLogger('deferred_objectives')),
     endedBus: ctx.deferredObjectiveEndedBus,
     getMeteredPricePeriods: (startMs, endMs) => requirePriceCoordinator(ctx).getMeteredPricePeriods(startMs, endMs),
@@ -101,79 +44,13 @@ export function createDeferredObjectivePlanHistoryRecorder(
       getMainDecisionMode(ctx), ctx.observer, deviceId, sinceMs, 'history',
     ),
     getLiveDrawAt: (deviceId, atMs) => ctx.observer.getLiveDrawAt(deviceId, atMs),
-  });
-  runStartupBackfill(ctx, recorder);
-  return recorder;
-}
-
-function runStartupBackfill(
-  ctx: AppContext,
-  recorder: DeferredObjectivePlanHistoryRecorder,
-): void {
-  const watermark = readWatermark(ctx);
-  if (watermark === null) {
-    // First boot with this version (or the setting was lost). Seed the watermark to now so a
-    // future crash/restart can back-fill from this moment forward — otherwise a deadline that
-    // elapses during a PELS-off window before the first history flush would be lost. We
-    // intentionally don't back-fill on this path: there's no prior observation window, and
-    // inventing one (e.g. 30 days back) could fabricate "unknown" entries for objectives the
-    // user only just configured.
-    writeWatermark(ctx, Date.now());
-    return;
-  }
-  backfillOfflineWindow(ctx, recorder, watermark);
-}
-
-/**
- * Back-fill the `(watermark, now]` offline window, then advance the watermark. When the
- * back-filled entries did not persist, the dirty recorder keeps them for a later flush and
- * the watermark stays put: advancing it then would PERMANENTLY skip the window. Every other
- * watermark write also waits for a clean recorder.
- */
-function backfillOfflineWindow(
-  ctx: AppContext,
-  recorder: DeferredObjectivePlanHistoryRecorder,
-  watermark: number,
-): void {
-  const log = ctx.getStructuredLogger('deferred_objectives');
-  const settings = readAllObjectives(ctx.homey.settings);
-  const configs = Object.entries(settings.objectivesByDeviceId)
-    .map(([deviceId, entry]) => toBackfillConfig(deviceId, entry))
-    .filter((c): c is DeferredObjectiveBackfillConfig => c !== null);
-  const nowMs = Date.now();
-  if (configs.length === 0) {
-    // No enabled objectives — advance the watermark anyway.
-    // We successfully scanned a window that produced nothing, and on the next restart we don't
-    // need to re-scan it.
-    // Caveat: a future "enable an objective" action can't retroactively recover deadlines
-    // that elapsed inside this skipped window — that fidelity gap is acknowledged in
-    // PR-description and would need per-objective enable timestamps to fix.
-    writeWatermark(ctx, nowMs);
-    log.info({
-      event: 'deferred_objective_backfill_watermark_advanced',
-      reason: 'no_enabled_objectives',
-      windowStartMs: watermark,
-      windowEndMs: nowMs,
-    });
-    return;
-  }
-  const entriesBefore = recorder.getHistorySnapshot().entries.length;
-  recorder.backfillFromConfig(configs, watermark, nowMs);
-  if (recorder.isDirty()) {
-    // Back-fill produced new entries — only advance the watermark if we actually persisted
-    // them. A failed save keeps the entries in memory for a later flush; leaving the
-    // watermark in place means the next boot re-runs the scan idempotently.
-    if (!recorder.flushIfDirty()) {
-      log.info({ event: 'deferred_objective_backfill_deferred', reason: 'persist_failed' });
-      return;
-    }
-  }
-  writeWatermark(ctx, nowMs);
-  log.info({
-    event: 'deferred_objective_backfill_completed',
-    addedEntryCount: Math.max(0, recorder.getHistorySnapshot().entries.length - entriesBefore),
-    windowStartMs: watermark,
-    windowEndMs: nowMs,
+    offlineRecovery: {
+      watermarkStore: createPlanHistoryWatermarkStore(
+        ctx.homey.settings, ctx.getStructuredLogger('deferred_objectives'),
+      ),
+      readFreshRoster: () => readDeferredObjectiveRoster(ctx.homey.settings),
+      bootAtMs: ctx.getNow().getTime(),
+    },
   });
 }
 
@@ -193,7 +70,7 @@ export function createDeferredObjectiveEnergyDelivery(ctx: AppContext): EnergyTa
 
 /** Persist whatever the smart-task stores hold unwritten, before shutdown. */
 export function flushDeferredObjectiveRecorders(ctx: AppContext): void {
-  ctx.deferredObjectivePlanHistoryRecorder?.flushIfDirty();
+  ctx.deferredObjectivePlanHistoryRecorder?.finish(ctx.getNow().getTime());
   ctx.deferredObjectiveActivePlanRecorder?.flushIfDirty();
   ctx.deferredObjectiveEnergyDelivery?.flushIfDirty();
 }
@@ -266,6 +143,7 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
     store: ctx.homey.settings,
     activePlanRecorder,
     planHistoryRecorder,
+    hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,
     nowMs,
     ...preparationWrites,
     readCurrentTaskEvaluation: createCurrentTaskEvaluationReader({
@@ -287,19 +165,4 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
       isPickerDevice: (deviceId) => ctx.getUiPickerDevices().some((entry) => entry.id === deviceId),
     }, () => getMainDecisionMode(ctx)),
   };
-};
-
-export const disableDeferredObjectiveInSettings = (ctx: AppContext, deviceId: string): void => {
-  // Per-device key: read THIS device's entry, flip its `enabled` flag, and
-  // write it back under its own key. A missing or malformed read of this one
-  // key can never drop a SIBLING device's objective (each lives under its own
-  // key), so there is no clobber risk and no refusal branch.
-  const current = readObjectiveForDeviceState(ctx.homey.settings, deviceId);
-  if (current.state !== 'present' || !current.entry.enabled) return;
-  writeObjectiveForDevice(ctx.homey.settings, deviceId, { ...current.entry, enabled: false });
-  // Re-arm the hours-remaining crossing latch so a later re-enabled task with
-  // the same deadline still fires its lead-time trigger rather than treating
-  // the stale boundary as already crossed.
-  ctx.deferredObjectiveHoursRemainingTracker.forgetDevice(deviceId);
-  ctx.deferredObjectiveActivePlanRecorder?.clearForDevice(deviceId);
 };

@@ -51,7 +51,6 @@ export type SmartTaskRequestSource<Device extends SmartTaskWriteDevice> = {
   getPlanHistoryRecorder(): DeferredObjectiveDeviceWriteDeps['planHistoryRecorder'] | undefined;
   openWrite(nowMs: number): DeferredObjectiveDeviceWriteDeps;
   getDeviceConfiguration(): { get(deviceId: string): { name: string } | undefined };
-  hoursRemaining: { forgetDevice(deviceId: string): void };
 };
 
 type PreviewSession<Device> = {
@@ -226,7 +225,6 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     });
     if (result === 'unavailable') return { ok: false, reason: 'unavailable' };
     if (result === 'not_found') return { ok: false, reason: 'task_not_found' };
-    this.source.hoursRemaining.forgetDevice(deviceId);
     return { ok: true };
   }
 

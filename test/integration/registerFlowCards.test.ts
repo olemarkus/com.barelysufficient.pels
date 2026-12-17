@@ -5,7 +5,6 @@ import { readAllObjectives } from '../../lib/objectives/deferredObjectives/objec
 import {
   createDeferredObjectiveEndedBus,
   createDeferredObjectiveHoursRemainingBus,
-  createDeferredObjectiveHoursRemainingTracker,
   createDeferredObjectivePlanRevisionBus,
 } from '../../lib/objectives/deferredObjectives';
 import type { FlowBackedCapabilityReportOutcome } from '../../lib/device/flowBackedCapabilityReport';
@@ -157,7 +156,6 @@ const buildDeps = (overrides: Partial<FlowCardDeps> = {}) => {
     deferredObjectivePlanRevisionBus: createDeferredObjectivePlanRevisionBus(),
     deferredObjectiveEndedBus: createDeferredObjectiveEndedBus(),
     deferredObjectiveHoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),
-    deferredObjectiveHoursRemainingTracker: createDeferredObjectiveHoursRemainingTracker(),
     ...overrides,
   };
   return {

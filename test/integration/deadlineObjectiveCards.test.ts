@@ -286,6 +286,7 @@ const buildDeps = (overrides: {
     activePlanRecorder: recorders.activePlanRecorder,
     planHistoryRecorder: recorders.planHistoryRecorder,
     nowMs: MOCK_NOW_MS,
+    hoursRemaining: overrides.hoursRemainingTracker ?? { forgetDevice: vi.fn() },
     validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
     readCurrentTaskEvaluation: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => (
       inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective))
@@ -344,8 +345,6 @@ const buildDeps = (overrides: {
     deferredObjectivePlanRevisionBus: overrides.planRevisionBus ?? createDeferredObjectivePlanRevisionBus(),
     deferredObjectiveEndedBus: overrides.endedBus ?? createDeferredObjectiveEndedBus(),
     deferredObjectiveHoursRemainingBus: overrides.hoursRemainingBus ?? createDeferredObjectiveHoursRemainingBus(),
-    deferredObjectiveHoursRemainingTracker: overrides.hoursRemainingTracker
-      ?? createDeferredObjectiveHoursRemainingTracker(),
   } as unknown as FlowCardDeps;
   return { deps, mock, recorders };
 };
@@ -1869,17 +1868,18 @@ describe('deadline objective flow cards', () => {
     );
 
     // ---- Boot 1: pre-restart ----
+    const beforeTracker = buildPersistentTracker();
     const before = buildDeps({
       snapshot: [buildDevice({ id: 'ev-1', name: 'Garage charger', deviceClass: 'evcharger' })],
       hoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),
-      hoursRemainingTracker: buildPersistentTracker(),
+      hoursRemainingTracker: beforeTracker,
     });
     registerDeadlineObjectiveCards(before.deps);
     const beforeTrigger = before.mock.triggers.get('smart_task_hours_remaining')!;
     const deadlineAtMs = HH_MM_TO_UTC_MS(7, 0);
     const diagnostics = [buildHoursRemainingDiagnostic({ deviceId: 'ev-1', deadlineAtMs })];
     // Pre-restart cycle: ev-1 crosses the 2h boundary, fires once.
-    before.deps.deferredObjectiveHoursRemainingTracker.observe(
+    beforeTracker.observe(
       diagnostics,
       deadlineAtMs - 2 * 60 * 60 * 1000,
       before.deps.deferredObjectiveHoursRemainingBus,
@@ -1894,14 +1894,15 @@ describe('deadline objective flow cards', () => {
     // the persisted latch, `previous = 2` → the 2h flow's
     // `previous > threshold` gate is false (2 > 2 is false) and it stays
     // silent.
+    const afterTracker = buildPersistentTracker();
     const after = buildDeps({
       snapshot: [buildDevice({ id: 'ev-1', name: 'Garage charger', deviceClass: 'evcharger' })],
       hoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),
-      hoursRemainingTracker: buildPersistentTracker(),
+      hoursRemainingTracker: afterTracker,
     });
     registerDeadlineObjectiveCards(after.deps);
     const afterTrigger = after.mock.triggers.get('smart_task_hours_remaining')!;
-    after.deps.deferredObjectiveHoursRemainingTracker.observe(
+    afterTracker.observe(
       diagnostics,
       deadlineAtMs - (60 * 60 * 1000),
       after.deps.deferredObjectiveHoursRemainingBus,

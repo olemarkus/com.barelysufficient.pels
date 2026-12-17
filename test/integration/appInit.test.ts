@@ -47,11 +47,12 @@ import {
   createDeferredObjectivePlanHistoryRecorder,
   createPlanEngineComposition,
   createPlanService,
-  persistDeferredObjectiveObservationWatermark,
 } from '../../setup/appInit';
 import { DeferredObjectivePlanHistoryRecorder, normalizeDeferredObjectivePlanHistory } from '../../lib/objectives/deferredObjectives';
 import { createPlanHistoryStore } from '../../lib/objectives/deferredObjectives/planHistoryStore';
-import { disableDeferredObjectiveInSettings } from '../../setup/appInit/deferredRecorders';
+import { WATERMARK_IDLE_REFRESH_MS } from '../../lib/objectives/deferredObjectives/planHistoryObservation';
+import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
+import { readDeferredObjectiveRoster } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK } from '../../lib/utils/settingsKeys';
 import type { AppContext } from '../../lib/app/appContext';
 import type { Actuator } from '../../lib/actuator/deviceActuator';
@@ -229,116 +230,6 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     );
   });
 
-  it('disableDeferredObjective also forgets hours remaining and the active plan for the device', () => {
-    // Regression: previously the auto-disable hook only wrote enabled=false to
-    // settings, leaving the last published status snapshot live in the bus
-    // until the next plan cycle's forget-sweep. Flow conditions like
-    // deadline_status_is would still match the stale snapshot in that window.
-    capturedEmitterDeps.current = null;
-    const settingsStore = new Map<string, unknown>();
-    // Per-device key: this device's objective lives under its own key.
-    settingsStore.set('deferred_objective.heater-1', {
-      enabled: true,
-      kind: 'temperature',
-      enforcement: 'soft',
-      targetTemperatureC: 55,
-      deadlineAtMs: Date.now() + 60_000,
-    });
-    const forgetDevice = vi.fn();
-    const clearForDevice = vi.fn();
-    const homey = {
-      flow: {
-        getTriggerCard: vi.fn(),
-        getConditionCard: vi.fn(),
-        getActionCard: vi.fn(),
-      },
-      settings: {
-        get: vi.fn((key: string) => settingsStore.get(key)),
-        set: vi.fn((key: string, value: unknown) => { settingsStore.set(key, value); }),
-        unset: vi.fn((key: string) => { settingsStore.delete(key); }),
-        getKeys: vi.fn(() => [...settingsStore.keys()]),
-        on: vi.fn(),
-        off: vi.fn(),
-      },
-    } as unknown as AppContext['homey'];
-
-    const ctx = createAppContextMock({
-      homey,
-      deviceManager: {} as AppContext['deviceManager'],
-      deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice },
-      deferredObjectiveActivePlanRecorder: {
-        clearForDevice,
-        getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),
-      } as unknown as AppContext['deferredObjectiveActivePlanRecorder'],
-    });
-    disableDeferredObjectiveInSettings(ctx, 'heater-1');
-
-    const stored = settingsStore.get('deferred_objective.heater-1') as { enabled: boolean };
-    expect(stored?.enabled).toBe(false);
-    expect(forgetDevice).toHaveBeenCalledWith('heater-1');
-    expect(clearForDevice).toHaveBeenCalledWith('heater-1');
-  });
-
-  it('disableDeferredObjective is per-device-key: never touches a sibling device\'s key', () => {
-    // Per-device-key storage: disabling heater-1 writes ONLY its own key. A
-    // sibling task under its own key is structurally untouchable — there is no
-    // shared map to clobber.
-    capturedEmitterDeps.current = null;
-    const settingsStore = new Map<string, unknown>();
-    settingsStore.set('deferred_objective.heater-1', {
-      enabled: true,
-      kind: 'temperature',
-      enforcement: 'soft',
-      targetTemperatureC: 55,
-      deadlineAtMs: Date.now() + 60_000,
-    });
-    const siblingEntry = {
-      enabled: true,
-      kind: 'ev_soc',
-      enforcement: 'soft',
-      targetPercent: 80,
-      deadlineAtMs: Date.now() + 120_000,
-    };
-    settingsStore.set('deferred_objective.other-1', siblingEntry);
-    const forgetDevice = vi.fn();
-    const clearForDevice = vi.fn();
-    const homey = {
-      flow: {
-        getTriggerCard: vi.fn(),
-        getConditionCard: vi.fn(),
-        getActionCard: vi.fn(),
-      },
-      settings: {
-        get: vi.fn((key: string) => settingsStore.get(key)),
-        set: vi.fn((key: string, value: unknown) => { settingsStore.set(key, value); }),
-        unset: vi.fn((key: string) => { settingsStore.delete(key); }),
-        getKeys: vi.fn(() => [...settingsStore.keys()]),
-        on: vi.fn(),
-        off: vi.fn(),
-      },
-    } as unknown as AppContext['homey'];
-
-    const ctx = createAppContextMock({
-      homey,
-      deviceManager: {} as AppContext['deviceManager'],
-      deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice },
-      deferredObjectiveActivePlanRecorder: {
-        clearForDevice,
-        getActivePlansSnapshot: () => ({
-          version: 1,
-          plansByDeviceId: { 'heater-1': {}, 'other-1': {} } as never,
-        }),
-      } as unknown as AppContext['deferredObjectiveActivePlanRecorder'],
-    });
-    disableDeferredObjectiveInSettings(ctx, 'heater-1');
-
-    // heater-1 disabled in its own key; the sibling's key is byte-for-byte intact.
-    expect((settingsStore.get('deferred_objective.heater-1') as { enabled: boolean }).enabled).toBe(false);
-    expect(settingsStore.get('deferred_objective.other-1')).toEqual(siblingEntry);
-    expect(forgetDevice).toHaveBeenCalledWith('heater-1');
-    expect(clearForDevice).toHaveBeenCalledWith('heater-1');
-  });
-
   it('seeds the deferred-objective observation watermark on first install', () => {
     // First boot: settings.get returns undefined for everything. The recorder must seed the
     // watermark to "now" so a future restart can back-fill cleanly from this point forward.
@@ -430,7 +321,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const ctx = createAppContextMock();
     const getSpy = ctx.homey.settings.get as unknown as ReturnType<typeof vi.fn>;
     const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
-    const oldWatermark = Date.now() - 24 * 60 * 60 * 1000;
+    const oldWatermark = ctx.getNow().getTime() - 24 * 60 * 60 * 1000;
     getSpy.mockImplementation((key: string) => {
       if (key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK) return oldWatermark;
       return undefined;
@@ -448,94 +339,6 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     );
     expect(watermarkSets).toHaveLength(1);
     expect((watermarkSets[0]![1] as number)).toBeGreaterThan(oldWatermark);
-  });
-
-  it('persistDeferredObjectiveObservationWatermark skips the write when the recorder is still dirty', () => {
-    // Models the onUninit failure path: flushIfDirty was called, save returned false, the
-    // recorder stayed dirty. Advancing the watermark in this state would cause next startup's
-    // back-fill to skip the window containing the entries that were never persisted.
-    const ctx = createAppContextMock();
-    const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
-    setSpy.mockClear();
-    const recorder = new DeferredObjectivePlanHistoryRecorder({
-      ...inertPlanHistoryDeps(),
-      load: () => ({ snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [] }),
-      save: () => false,
-    });
-    // Drive the recorder into a dirty-and-couldn't-flush state.
-    recorder.observe([withTaskDiagnosticFixture({
-      deviceId: 'dev',
-      deviceName: 'Connected 300',
-      objectiveId: 'dev:temperature',
-      objectiveKind: 'temperature',
-      progressDirection: 'increasing',
-      enforcement: 'soft',
-      trajectory: { kind: 'resolved', status: 'on_track' },
-      reasonCode: 'planned_with_margin',
-      deadlineAtMs: 6 * 60 * 60 * 1000,
-      deadlineLocalTime: '06:00',
-      energyNeededKWh: 1,
-      kWhPerUnitBanded: 1,
-      currentValue: 50,
-      targetValue: 65,
-      reachableTargetValue: 65,
-      kwhPerUnitLearnedMean: 1,
-      rateConfidence: 'high',
-      displayConfidence: 'high',
-      kwhPerUnitSource: 'learned',
-      evRateRung: null,
-      kwhPerUnitAcceptedSamples: 50,
-      kwhPerUnitLastAcceptedAtMs: 0,
-      planningSpeedKw: 1,
-      currentDrawKw: null,
-      horizonBucketCount: 6,
-    })], 0, createEmptyActivePlans());
-    recorder.observe([], 6 * 60 * 60 * 1000, createEmptyActivePlans()); // deadline-passed → finalized → dirty
-    expect(recorder.flushIfDirty()).toBe(false);
-    expect(recorder.isDirty()).toBe(true);
-
-    persistDeferredObjectiveObservationWatermark(ctx, recorder);
-
-    const watermarkSets = setSpy.mock.calls.filter(
-      ([key]) => key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK,
-    );
-    expect(watermarkSets).toHaveLength(0);
-  });
-
-  it('persistDeferredObjectiveObservationWatermark writes when the recorder is clean', () => {
-    const ctx = createAppContextMock();
-    const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
-    setSpy.mockClear();
-    const recorder = new DeferredObjectivePlanHistoryRecorder({
-      ...inertPlanHistoryDeps(),
-      load: () => ({ snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [] }),
-      save: () => true,
-    });
-    expect(recorder.isDirty()).toBe(false);
-
-    persistDeferredObjectiveObservationWatermark(ctx, recorder);
-
-    const watermarkSets = setSpy.mock.calls.filter(
-      ([key]) => key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK,
-    );
-    expect(watermarkSets).toHaveLength(1);
-    expect(watermarkSets[0]![1] as number).toBeGreaterThan(0);
-  });
-
-  it('persistDeferredObjectiveObservationWatermark writes when no recorder exists', () => {
-    // If the recorder was never constructed (e.g. plan engine never initialized), there is no
-    // unflushed history to protect — the watermark should still advance so the next startup
-    // doesn't redundantly re-scan from a stale point.
-    const ctx = createAppContextMock();
-    const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
-    setSpy.mockClear();
-
-    persistDeferredObjectiveObservationWatermark(ctx, undefined);
-
-    const watermarkSets = setSpy.mock.calls.filter(
-      ([key]) => key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK,
-    );
-    expect(watermarkSets).toHaveLength(1);
   });
 
   it('throttle-advances the deferred-objective watermark when observe ticks idle for 5+ minutes', () => {
@@ -558,22 +361,18 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       ) => void;
     }).observeDeferredObjectivePlanHistory;
 
-    const baseMs = 1_000_000_000_000;
+    const baseMs = ctx.getNow().getTime();
     const countWatermarkWrites = () => setSpy.mock.calls.filter(
       ([key]) => key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK,
     ).length;
 
-    // First idle observe — closure-state `lastWatermarkPersistMs` is 0, the difference vs a
-    // real-clock nowMs is far above the threshold, so the watermark advances on this first tick.
     observe([], baseMs, createEmptyActivePlans());
+    expect(countWatermarkWrites()).toBe(0);
+    observe([], baseMs + WATERMARK_IDLE_REFRESH_MS, createEmptyActivePlans());
     expect(countWatermarkWrites()).toBe(1);
-
-    // Second observe one minute later, still idle. Below the 5-minute throttle → no write.
-    observe([], baseMs + 60_000, createEmptyActivePlans());
+    observe([], baseMs + WATERMARK_IDLE_REFRESH_MS + 60_000, createEmptyActivePlans());
     expect(countWatermarkWrites()).toBe(1);
-
-    // Third observe past the throttle threshold → second write.
-    observe([], baseMs + 60_000 + 5 * 60_000 + 1, createEmptyActivePlans());
+    observe([], baseMs + 2 * WATERMARK_IDLE_REFRESH_MS, createEmptyActivePlans());
     expect(countWatermarkWrites()).toBe(2);
   });
 
@@ -586,6 +385,11 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       ...inertPlanHistoryDeps(),
       load: () => ({ snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [] }),
       save: () => true,
+      offlineRecovery: {
+        watermarkStore: createPlanHistoryWatermarkStore(ctx.homey.settings, ctx.getStructuredLogger('deferred_objectives')),
+        readFreshRoster: () => readDeferredObjectiveRoster(ctx.homey.settings),
+        bootAtMs: ctx.getNow().getTime(),
+      },
     });
     const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
     setSpy.mockClear();
@@ -599,7 +403,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
         activePlans: ReturnType<typeof createEmptyActivePlans>,
       ) => void;
     }).observeDeferredObjectivePlanHistory;
-    const baseMs = 1_000_000_000_000;
+    const baseMs = ctx.getNow().getTime() + WATERMARK_IDLE_REFRESH_MS;
     const drawing: DeferredObjectiveDiagnostic = withTaskDiagnosticFixture({
       deviceId: 'dev',
       deviceName: 'd',
@@ -646,6 +450,11 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       ...inertPlanHistoryDeps(),
       load: () => ({ snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [] }),
       save: () => false,
+      offlineRecovery: {
+        watermarkStore: createPlanHistoryWatermarkStore(ctx.homey.settings, ctx.getStructuredLogger('deferred_objectives')),
+        readFreshRoster: () => readDeferredObjectiveRoster(ctx.homey.settings),
+        bootAtMs: ctx.getNow().getTime(),
+      },
     });
     // Force a dirty record using a directly-pushed entry via observe.
     recorder.observe([withTaskDiagnosticFixture({
@@ -706,8 +515,8 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const ctx = createAppContextMock();
     const getSpy = ctx.homey.settings.get as unknown as ReturnType<typeof vi.fn>;
     const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
-    const oldWatermark = Date.now() - 48 * 60 * 60 * 1000;
-    const passedDeadlineMs = Date.now() - 24 * 60 * 60 * 1000;
+    const oldWatermark = ctx.getNow().getTime() - 48 * 60 * 60 * 1000;
+    const passedDeadlineMs = ctx.getNow().getTime() - 24 * 60 * 60 * 1000;
     // Per-device-key storage: the enabled-but-elapsed objective lives under its
     // own `deferred_objective.<id>` key, discovered via getKeys()/get().
     getSpy.mockImplementation((key: string) => {

@@ -26,7 +26,7 @@ import { MockSettings } from '../mocks/homey';
 import { updateSettingsUiSmartTask } from '../../setup/settingsUiSmartTaskApi';
 import {
   handleDeferredDeadlineReached,
-} from '../../setup/appInit/deferredObjectiveLifecycle';
+} from '../helpers/deferredDeadlineFixture';
 import {
   buildStarvedRescueDevices,
   hasMainHomeSmartTaskAuthority,
@@ -120,6 +120,7 @@ const buildDeviceDeps = (
     planHistoryRecorder,
     nowMs: NOW_MS,
     resolveDeviceHomeScope: () => 'main',
+    hoursRemaining: { forgetDevice: vi.fn() },
     validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
     readCurrentTaskEvaluation: (deviceId, objective) => inactiveTaskEvaluation(
       deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective),
@@ -648,6 +649,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
       } as unknown as AppContext['planService'],
       deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice },
       deferredObjectiveActivePlanRecorder: {
+        flushIfDirty: vi.fn(),
         clearForDevice: vi.fn(),
         getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),
       } as unknown as AppContext['deferredObjectiveActivePlanRecorder'],

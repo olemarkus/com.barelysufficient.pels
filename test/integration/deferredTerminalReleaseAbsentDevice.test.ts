@@ -1,5 +1,5 @@
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
-import { handleDeferredDeadlineReached } from '../../setup/appInit/deferredObjectiveLifecycle';
+import { handleDeferredDeadlineReached } from '../helpers/deferredDeadlineFixture';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import type { AppContext } from '../../lib/app/appContext';
 
@@ -44,6 +44,7 @@ const buildCtx = () => {
     // Device temporarily absent from the descriptor/observer projections.
     deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice },
     deferredObjectiveActivePlanRecorder: {
+      flushIfDirty: vi.fn(),
       clearForDevice,
       getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),
     } as unknown as AppContext['deferredObjectiveActivePlanRecorder'],

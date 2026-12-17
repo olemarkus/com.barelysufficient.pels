@@ -102,7 +102,6 @@ export function registerAppFlowCards(
     deferredObjectivePlanRevisionBus: ctx.deferredObjectivePlanRevisionBus,
     deferredObjectiveEndedBus: ctx.deferredObjectiveEndedBus,
     deferredObjectiveHoursRemainingBus: ctx.deferredObjectiveHoursRemainingBus,
-    deferredObjectiveHoursRemainingTracker: ctx.deferredObjectiveHoursRemainingTracker,
     evaluateHeadroomForDevice: (params) => ctx.evaluateHeadroomForDevice(params),
     getCombinedHourlyPrices: () => requirePriceCoordinator(ctx).getCombinedHourlyPrices(),
     getTimeZone: () => ctx.getTimeZone(),
