@@ -1,3 +1,4 @@
+import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { projectFlowInventoryDevice } from '../../lib/device/transport/flowReportedCapabilities';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { registerFlowCards, type FlowCardDeps } from '../../flowCards/registerFlowCards';
@@ -113,6 +114,7 @@ const buildDeps = (overrides: Partial<FlowCardDeps> = {}) => {
     hasMainHomeSmartTaskAuthority: () => true,
     getDeferredObjectiveActivePlans: () => null,
     getDeferredObjectiveSettings: () => readAllObjectives(deps.homey.settings),
+    readObjective: (deviceId) => readObjectiveForDeviceState(deps.homey.settings, deviceId),
     structuredLog: { info: vi.fn() },
     resolveModeName: (mode) => mode,
     getAllModes: () => new Set(['Home']),

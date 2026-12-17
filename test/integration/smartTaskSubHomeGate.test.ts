@@ -119,6 +119,7 @@ const buildDeviceDeps = (
     activePlanRecorder,
     planHistoryRecorder,
     nowMs: NOW_MS,
+    validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
     readCurrentTaskEvaluation: (deviceId, objective) => inactiveTaskEvaluation(
       deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective),
     ),

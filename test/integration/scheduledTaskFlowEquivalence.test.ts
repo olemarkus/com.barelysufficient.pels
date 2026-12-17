@@ -1,3 +1,4 @@
+import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerDeadlineObjectiveCards } from '../../flowCards/deadlineObjectiveCards';
 import { registerAllowSmartTaskRescueCard } from '../../flowCards/smartTaskRescueCard';
@@ -106,6 +107,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
     nowMs: OCCURRENCE_MS + 10_000,
     activePlanRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['activePlanRecorder']>({ markPending, clearForDevice: vi.fn(), flushIfDirty: vi.fn() }),
     planHistoryRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['planHistoryRecorder']>({ finalizeForUserChange, finalizeElapsedDeadline, flushIfDirty: vi.fn() }),
+    validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
     readCurrentTaskEvaluation: (deviceId, objective) => inactiveTaskEvaluation(
       deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective),
     ),
@@ -117,6 +119,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
   );
   const host = {
     getDeferredObjectiveSettings: () => readAllObjectives(settings),
+    readObjective: (deviceId) => readObjectiveForDeviceState(settings, deviceId),
     upsertDeferredObjectiveForDevice: upsert,
     resolveSmartTaskHomeScope: vi.fn<() => SmartTaskHomeScope>(() => 'main'),
     handleOperatingModeChange: vi.fn(async () => {}),
@@ -220,7 +223,8 @@ describe('scheduled task and Flow command equivalence', () => {
         if (hasTask) expect(scheduled.finalizeForUserChange).toHaveBeenCalledWith(
           DEVICE_ID, OCCURRENCE_MS + 10_000, 'replaced', expect.any(Object),
         );
-        expect(scheduled.upsert).toHaveBeenCalledTimes(flow.upsert.mock.calls.length);
+        expect(scheduled.upsert).toHaveBeenCalledOnce();
+        expect(scheduled.markPending.mock.calls[0]?.[0].rescue).toEqual(flowEntry?.rescue);
         expect(scheduled.receipts.get(schedule.id)?.lastResult).toBe('Smart task created.');
         expect(scheduled.service.read().entries[0]?.lastResult).toBe('Smart task created.');
         const writes = scheduled.upsert.mock.calls.length;
@@ -308,25 +312,23 @@ describe('scheduled task and Flow command equivalence', () => {
     expect(f.markPending).not.toHaveBeenCalled();
   });
 
-  it('keeps the deadline write and records failure if a later permission write refuses, without retrying', async () => {
+  it('keeps the old task when the one combined write refuses, without retrying', async () => {
     const f = fixture('temperature', taskEntry('temperature'));
     const schedule = scheduleFor({
       deviceId: DEVICE_ID, kind: 'temperature', target: 85, readyByLocalTime: '06:00', exemptFromBudget: true,
     });
-    const normalWrite = f.upsert.getMockImplementation();
-    if (!normalWrite) throw new Error('Missing objective writer');
-    f.upsert.mockImplementationOnce(normalWrite).mockReturnValueOnce({ persisted: false, reason: 'untrusted_absence' });
+    f.upsert.mockReturnValueOnce({ persisted: false, reason: 'untrusted_absence' });
     f.settings.set(`schedule.${schedule.id}`, schedule);
     f.service.start();
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await f.service.tick();
-    expect(readObjectiveForDevice(f.settings, DEVICE_ID)).toMatchObject({ targetTemperatureC: 85, deadlineAtMs: DEADLINE_MS });
+    expect(readObjectiveForDevice(f.settings, DEVICE_ID)).toEqual(taskEntry('temperature'));
     expect(f.receipts.get(schedule.id)?.lastResult).toBe(
-      'Could not run. The Smart task was saved, but an extra permission could not be saved.',
+      'Could not run. The Smart task could not be saved.',
     );
     vi.setSystemTime(OCCURRENCE_MS + 7 * 60_000);
     await f.service.tick();
     expect(f.execute).toHaveBeenCalledOnce();
-    expect(f.upsert).toHaveBeenCalledTimes(2);
+    expect(f.upsert).toHaveBeenCalledOnce();
   });
 });

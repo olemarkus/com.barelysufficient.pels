@@ -16,11 +16,7 @@ import {
   buildSmartTaskCandidateBase,
   resolveSmartTaskWriteDeadline,
 } from '../objectives/deferredObjectives/smartTaskCandidateRequest';
-import {
-  setSmartTaskDeadline,
-  setSmartTaskRescuePermission,
-  type SmartTaskCommandPort,
-} from '../objectives/deferredObjectives/smartTaskCommands';
+import { setSmartTaskDeadline, type SmartTaskCommandPort } from '../objectives/deferredObjectives/smartTaskCommands';
 import type {
   DeparturePreferencePolicy, ObjectiveWriteOutcome,
 } from '../objectives/deferredObjectives/objectiveWrite';
@@ -37,6 +33,9 @@ const requireTaskWrite = (outcome: ObjectiveWriteOutcome): void => {
   switch (reason) {
     case 'device_not_planned': throw new Error('PELS does not manage this device.');
     case 'device_in_sub_home': throw new Error('This device is in a separately metered home.');
+    case 'device_not_found': throw new Error('The device was not found.');
+    case 'device_not_eligible':
+    case 'invalid_candidate': throw new Error('The Smart task is unavailable for this device.');
     case 'untrusted_absence':
     case 'ownership_unavailable': throw new Error('The Smart task could not be saved.');
     default: {
@@ -84,12 +83,18 @@ export class ScheduleActionExecutor {
     if (deadlineAtMs === undefined) {
       throw new ScheduleSkip('Skipped because the ready-by time does not exist on this date.');
     }
-    const deadline = resolveSmartTaskWriteDeadline({ ...request, deadlineAtMs }, timeZone, Date.now());
+    const deadline = resolveSmartTaskWriteDeadline({ ...request, deadlineAtMs }, timeZone, this.host.getNowMs());
     if (!deadline.ok) throw new ScheduleSkip('Skipped because the ready-by time had already passed.');
     const entry = normalizeDeferredObjectiveSettingsEntry({
       ...buildSmartTaskCandidateBase(request.kind, request.target, deadline.deadlineAtMs),
       departureMode: request.departureMode,
       enabled: true,
+      // Unchecked options leave the standing grant alone.
+      rescue: {
+        ...(request.exemptFromBudget ? { exemptFromBudget: 'always' } : {}),
+        ...(request.limitLowerPriorityDevices ? { limitLowerPriorityDevices: 'always' } : {}),
+        ...(request.pauseLowerPriorityDevices ? { pauseLowerPriorityDevices: 'always' } : {}),
+      },
       scheduleSource: { id: schedule.id, name: schedule.name },
     });
     if (!entry) throw new Error('The task target is invalid.');
@@ -98,15 +103,6 @@ export class ScheduleActionExecutor {
     requireTaskWrite(setSmartTaskDeadline(
       this.host, request.deviceId, device.deviceName, entry, departurePolicy(request.departureMode),
     ));
-    // An unchecked permission means its Flow card did not run, so keep its standing mode.
-    for (const permission of ['exemptFromBudget', 'limitLowerPriorityDevices', 'pauseLowerPriorityDevices'] as const) {
-      if (request[permission]) {
-        const outcome = setSmartTaskRescuePermission(this.host, request.deviceId, permission, 'always');
-        if (!outcome.persisted) {
-          throw new Error('The Smart task was saved, but an extra permission could not be saved.');
-        }
-      }
-    }
   }
 
   /**

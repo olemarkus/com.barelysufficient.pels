@@ -1,4 +1,5 @@
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
+import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -284,6 +285,7 @@ const buildDeps = (overrides: {
     activePlanRecorder: recorders.activePlanRecorder,
     planHistoryRecorder: recorders.planHistoryRecorder,
     nowMs: MOCK_NOW_MS,
+    validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
     readCurrentTaskEvaluation: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => (
       inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective))
     ),
@@ -332,6 +334,7 @@ const buildDeps = (overrides: {
       ?? overrides.isDeviceInMainHome
       ?? (() => true),
     getDeferredObjectiveSettings: () => readAllObjectives(mock.homey.settings),
+    readObjective: (deviceId) => readObjectiveForDeviceState(mock.homey.settings, deviceId),
     getDeferredObjectiveActivePlans: () => (
       Object.prototype.hasOwnProperty.call(overrides, 'activePlans')
         ? overrides.activePlans
