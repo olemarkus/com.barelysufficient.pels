@@ -191,7 +191,7 @@ describe('accepted preparation occurrence goals', () => {
       const rosterAt = (timeMs: number) => collectDeviceGoals(partialDouble<TaskEvaluationSnapshot>({
         nowMs: timeMs, settings: { objectivesByDeviceId: {} },
         preparationGoals: restarted.readSmartGoalsByDevice(timeMs),
-      })).roster.objectivesByDeviceId;
+      }), new Map()).roster.objectivesByDeviceId;
       expect(read(restarted, at(7, 45))).toEqual(accepted);
       h.setNow(start - 1);
       expect(restarted.tick(start - 1)).toBe(false);

@@ -4,6 +4,7 @@ import {
   CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW,
   CONTROLLABLE_DEVICES, MANAGED_DEVICES, OPERATING_MODE_SETTING,
 } from '../../lib/utils/settingsKeys';
+import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { seedHourlyFlowPricesForTests } from '../helpers/smartTaskPriceSourceFixture';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp, seedStoredPowerTrackerForTests } from '../utils/appTestUtils';
@@ -12,7 +13,7 @@ import { drainPending } from '../utils/asyncDrain';
 const DEVICE = 'living-room-thermostat';
 const NOW = Date.UTC(2026, 10, 14, 15, 10);
 
-async function bootScheduledThermostat() {
+async function bootScheduledThermostat(withLearnedRate = true) {
   const { settings } = mockHomeyInstance;
   settings.set('power_source', 'homey_energy');
   settings.set('homey_energy_meter_device_id', 'meter-main');
@@ -31,17 +32,19 @@ async function bootScheduledThermostat() {
     action: { type: 'mode', mode: 'Home', prepare: true },
   });
   seedHourlyFlowPricesForTests(Date.UTC(2026, 10, 14), Array.from({ length: 24 }, () => 70));
-  seedStoredPowerTrackerForTests({
-    objectiveProfiles: {
-      [DEVICE]: {
-        updatedAtMs: NOW, lastSample: { observedAtMs: NOW, value: 20 },
-        kwhPerUnit: {
-          sampleCount: 50, mean: 0.5, m2: 0, min: 0.5, max: 0.5, confidence: 'high', lastUpdatedMs: NOW,
+  if (withLearnedRate) {
+    seedStoredPowerTrackerForTests({
+      objectiveProfiles: {
+        [DEVICE]: {
+          updatedAtMs: NOW, lastSample: { observedAtMs: NOW, value: 20 },
+          kwhPerUnit: {
+            sampleCount: 50, mean: 0.5, m2: 0, min: 0.5, max: 0.5, confidence: 'high', lastUpdatedMs: NOW,
+          },
+          acceptedSamples: 50, rejectedSamples: 0,
         },
-        acceptedSamples: 50, rejectedSamples: 0,
       },
-    },
-  });
+    });
+  }
   const thermostat = new MockDevice(DEVICE, 'Thermostat',
     ['onoff', 'measure_power', 'measure_temperature', 'target_temperature'], 'thermostat');
   thermostat.setCapabilityMetadata('target_temperature', { min: 4, max: 40, step: 0.5 });
@@ -82,6 +85,31 @@ describe('a smart task and a scheduled preparation on the same thermostat', () =
     await cleanupApps();
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it('gives an unprofiled thermostat one learning target while both goals are open', async () => {
+    vi.setSystemTime(Date.UTC(2026, 10, 14, 14, 55));
+    const writes = vi.spyOn(mockHomeyInstance.api, 'put');
+    const targetPath = `manager/devices/device/${DEVICE}/capability/target_temperature`;
+    const { homey } = await bootScheduledThermostat(false);
+    expect(await api.ui_smart_task_create({
+      homey, body: {
+        deviceId: DEVICE, kind: 'temperature', target: 22,
+        readyByLocalTime: '16:30', deadlineAtMs: Date.UTC(2026, 10, 14, 16, 30),
+      },
+    })).toEqual({ ok: true });
+    for (let minute = 0; minute < 8; minute += 1) await tick();
+    expect(writes).toHaveBeenCalledWith(targetPath, pelsCapabilityWrite(22));
+    expect(writes).not.toHaveBeenCalledWith(targetPath, pelsCapabilityWrite(24));
+    const preparing = () => mockHomeyInstance.flow._conditionCardListeners
+      .is_preparing_operating_mode({ mode: 'Home' });
+    await expect(preparing()).resolves.toBe(false);
+
+    expect(await api.ui_smart_task_cancel({ homey, body: { deviceId: DEVICE } })).toEqual({ ok: true });
+    await tick();
+    expect(writes).toHaveBeenCalledWith(targetPath, pelsCapabilityWrite(24));
+    await expect(preparing()).resolves.toBe(true);
+    expect(await api.ui_deferred_objective_settings({ homey })).toEqual({ objectivesByDeviceId: {} });
   });
 
   it('cancels just the user goal and completes the original mode change', async () => {
