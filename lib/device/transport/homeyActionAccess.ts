@@ -1,5 +1,6 @@
-import { assertDeviceWriteCurrent, DeviceWriteSuperseded } from '../../utils/deviceWriteFence';
+import { assertDeviceWriteCurrent } from '../../utils/deviceWriteFence';
 import { HomeyActionAccessError } from './homeyActionAccessError';
+import { HomeyActionRunError } from './homeyActionRunError';
 import type { ChargingAccessStatus } from '../../../packages/contracts/src/chargingControl';
 import type { Logger } from '../../utils/types';
 import type { SettingsPort } from '../../ports/homeyRuntime';
@@ -158,9 +159,8 @@ export class HomeyActionAccess {
     const run = () => this.request(
       this.key, path, 'POST', { args: action.args }, generation, assertAuthorized,
     ).then((result) => {
-      if (result === false || !isUnknownRecord(result) || result.error !== null) {
-        throw new HomeyActionAccessError('unavailable');
-      }
+      if (!isUnknownRecord(result)) throw new HomeyActionRunError('unreadable_answer');
+      if (result.error !== null) throw new HomeyActionRunError('action_error');
     });
     // Both actions retain the device's lane through a late answer, so a mode
     // read cannot publish an old value across a later command. Only writes
@@ -176,8 +176,7 @@ export class HomeyActionAccess {
       if (generation === this.generation && error instanceof HomeyActionAccessError
         && error.reason === 'permission_denied') this.noteFailure(error);
       this.logger.structuredLog.warn({
-        event: ACTION_FAILED_EVENT[purpose], deviceId,
-        reasonCode: error instanceof HomeyActionAccessError ? error.reason : 'unavailable',
+        event: ACTION_FAILED_EVENT[purpose], deviceId, ...describeActionFailure(error),
       });
     }).finally(() => {
       if (this.inFlight.get(deviceId) === operation) this.inFlight.delete(deviceId);
@@ -222,7 +221,10 @@ export class HomeyActionAccess {
   }
 
   private async verify(key: string): Promise<void> {
-    const session = await this.request(key, 'manager/sessions/session/me', 'GET');
+    // A key that could not be confirmed is an access answer, whatever stopped the check.
+    const session = await this.request(key, 'manager/sessions/session/me', 'GET').catch((error: unknown) => {
+      throw error instanceof HomeyActionAccessError ? error : new HomeyActionAccessError('unavailable');
+    });
     if (!isUnknownRecord(session) || !Array.isArray(session.intersectedScopes)) {
       throw new HomeyActionAccessError('unavailable');
     }
@@ -237,50 +239,87 @@ export class HomeyActionAccess {
       return await Promise.race([
         Promise.all([this.homey.api.getLocalUrl(), this.homey.cloud.getHomeyId()]),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new HomeyActionAccessError('unavailable')), READ_TIMEOUT_MS);
+          timer = setTimeout(() => reject(new HomeyActionRunError('homey_address_unavailable')), READ_TIMEOUT_MS);
         }),
       ]);
+    } catch (error) {
+      if (error instanceof HomeyActionRunError) throw error;
+      throw new HomeyActionRunError('homey_address_unavailable');
     } finally {
       if (timer) clearTimeout(timer);
     }
   }
 
+  /**
+   * Throws `HomeyActionAccessError` only for the key itself; the write fence
+   * and `assertAuthorized` throw their own errors, and every other failure is
+   * a `HomeyActionRunError` naming what went wrong.
+   */
   private async request(
     key: string, path: string, method: 'GET' | 'POST',
     body?: unknown, generation?: number, assertAuthorized?: () => void,
   ): Promise<unknown> {
-    try {
-      const [address, homeyId] = await this.resolveHomeyTarget();
-      const url = new URL(address);
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !homeyId) {
+    const [address, homeyId] = await this.resolveHomeyTarget();
+    const url = readHomeyUrl(address, homeyId);
+    if (method === 'POST') {
+      assertDeviceWriteCurrent();
+      this.sync();
+      if (generation !== this.generation || key !== this.key || this.accessState !== 'ready') {
         throw new HomeyActionAccessError('unavailable');
       }
-      if (method === 'POST') {
-        assertDeviceWriteCurrent();
-        this.sync();
-        if (generation !== this.generation || key !== this.key || this.accessState !== 'ready') {
-          throw new HomeyActionAccessError('unavailable');
-        }
-      }
-      assertAuthorized?.();
-      const response = await fetch(new URL(`/api/${path}`, url), {
+    }
+    assertAuthorized?.();
+    let response: Awaited<ReturnType<typeof fetch>>;
+    try {
+      response = await fetch(new URL(`/api/${path}`, url), {
         method,
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         redirect: 'error',
         signal: AbortSignal.timeout(method === 'GET' ? READ_TIMEOUT_MS : LATE_RESPONSE_TIMEOUT_MS),
       });
-      return await readResponse(response, homeyId);
     } catch (error) {
-      if (error instanceof HomeyActionAccessError || error instanceof DeviceWriteSuperseded) throw error;
-      throw new HomeyActionAccessError('unavailable');
+      const timedOut = error instanceof Error && error.name === 'TimeoutError';
+      throw new HomeyActionRunError(timedOut ? 'no_answer' : 'request_failed');
     }
+    return readResponse(response, homeyId);
   }
 }
 
+function readHomeyUrl(address: string, homeyId: string): URL {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    throw new HomeyActionRunError('homey_address_unavailable');
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !homeyId) {
+    throw new HomeyActionRunError('homey_address_unavailable');
+  }
+  return url;
+}
+
 async function readResponse(response: Awaited<ReturnType<typeof fetch>>, homeyId: string): Promise<unknown> {
-  if (response.headers.get('X-Homey-ID') !== homeyId) throw new HomeyActionAccessError('unavailable');
+  if (response.headers.get('X-Homey-ID') !== homeyId) throw new HomeyActionRunError('wrong_homey');
   if (response.status === 401 || response.status === 403) throw new HomeyActionAccessError('permission_denied');
-  if (!response.ok) throw new HomeyActionAccessError('unavailable');
-  return response.json();
+  if (!response.ok) throw new HomeyActionRunError('http_status', response.status);
+  try {
+    return await response.json();
+  } catch {
+    throw new HomeyActionRunError('unreadable_answer');
+  }
+}
+
+/**
+ * The failure event's reason. A command that never left PELS, because its
+ * write was superseded or it was no longer authorized, is `withdrawn`.
+ */
+function describeActionFailure(error: unknown): { reasonCode: string; statusCode?: number } {
+  if (error instanceof HomeyActionAccessError) return { reasonCode: error.reason };
+  if (error instanceof HomeyActionRunError) {
+    return error.statusCode === undefined
+      ? { reasonCode: error.failure }
+      : { reasonCode: error.failure, statusCode: error.statusCode };
+  }
+  return { reasonCode: 'withdrawn' };
 }

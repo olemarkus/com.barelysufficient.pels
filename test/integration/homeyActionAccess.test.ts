@@ -1,6 +1,7 @@
 import { HomeyActionAccess, HOMEY_FLOW_API_KEY, type HomeyActionAccessHomey } from '../../lib/device/transport/homeyActionAccess';
-import { getLogger } from '../../lib/logging/logger';
+import type { Logger } from '../../lib/utils/types';
 import { HomeyActionAccessError } from '../../lib/device/transport/homeyActionAccessError';
+import { HomeyActionRunError } from '../../lib/device/transport/homeyActionRunError';
 import { HomeyRequestInFlightError } from '../../lib/utils/homeyRequestInFlightError';
 import { newWriteAnswerTimes } from '../helpers/confirmationWindows';
 import { WARM_UP_MS, WriteAnswerTimes } from '../../lib/device/transport/writeAnswerTimes';
@@ -17,7 +18,9 @@ function fixture(answerTimes: WriteAnswerTimes = newWriteAnswerTimes()) {
     api: { getLocalUrl: async () => 'http://homey.local' },
     cloud: { getHomeyId: async () => 'test-homey' },
   };
-  return { values, homey, access: new HomeyActionAccess(homey, { structuredLog: getLogger('test') }, answerTimes) };
+  const warn = vi.fn();
+  const structuredLog = { info: vi.fn(), error: vi.fn(), debug: vi.fn(), warn } as unknown as Logger['structuredLog'];
+  return { values, homey, warn, access: new HomeyActionAccess(homey, { structuredLog }, answerTimes) };
 }
 function response(body: unknown, status = 200) {
   return { status, ok: status < 400, headers: { get: () => 'test-homey' }, json: async () => body };
@@ -172,7 +175,11 @@ test('does not leak failed response bodies or network errors', async () => {
   expect(await access.check()).toEqual({ configured: false, state: 'not_configured' });
 });
 
-test.each(['vendor', 'server', 'network'])('a %s command failure preserves access for other devices and later planned commands', async (failure) => {
+test.each([
+  ['vendor', 'The device app reported an error for the Flow action.'],
+  ['server', 'Homey refused the Flow action (HTTP 503).'],
+  ['network', 'The Flow action request to Homey failed.'],
+])('a %s command failure preserves access for other devices and later planned commands', async (failure, message) => {
   const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }));
   if (failure === 'network') fetchMock.mockRejectedValueOnce(new Error('Connection closed'));
   else fetchMock.mockResolvedValueOnce(response({ error: 'Vehicle unavailable' }, failure === 'server' ? 503 : 200));
@@ -180,7 +187,9 @@ test.each(['vendor', 'server', 'network'])('a %s command failure preserves acces
   vi.stubGlobal('fetch', fetchMock);
   const { access } = fixture();
   await access.save({ key: KEY });
-  await expect(access.runAction('charger', action, 'charging_current', () => {})).rejects.toThrow('unavailable');
+  const failed = access.runAction('charger', action, 'charging_current', () => {});
+  await expect(failed).rejects.toThrow(HomeyActionRunError);
+  await expect(failed).rejects.toThrow(message);
   expect(access.status()).toEqual({ configured: true, state: 'ready' });
   await access.runAction('other-charger', action, 'charging_current', () => {});
   await access.runAction('charger', action, 'charging_current', () => {});
@@ -275,4 +284,36 @@ test.each(['address', 'identity'])('bounds a stalled Homey %s lookup before maki
   resolveLookup(lookup === 'address' ? 'http://homey.local' : 'test-homey');
   await vi.advanceTimersByTimeAsync(0);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['an HTTP error', () => Promise.resolve(response({ error: 'Vehicle unavailable' }, 500)), { reasonCode: 'http_status', statusCode: 500 }],
+  ['a card error', () => Promise.resolve(response({ error: 'Vehicle unavailable' })), { reasonCode: 'action_error' }],
+  ['an unreadable answer', () => Promise.resolve(response(null)), { reasonCode: 'unreadable_answer' }],
+  ['a network failure', () => Promise.reject(new Error('Connection closed')), { reasonCode: 'request_failed' }],
+])('logs %s as itself, not as a key problem, and keeps the vendor text out', async (_name, answer, logged) => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
+    .mockImplementationOnce(answer);
+  vi.stubGlobal('fetch', fetchMock);
+  const { access, warn } = fixture();
+  await access.save({ key: KEY });
+  const failed = access.runAction('car', action, 'charging_current', () => {});
+  await expect(failed).rejects.toThrow(HomeyActionRunError);
+  await expect(failed).rejects.not.toThrow('Check the key');
+  await expect(failed).rejects.not.toThrow('Vehicle');
+  expect(warn).toHaveBeenCalledWith({ event: 'charging_current_action_failed', deviceId: 'car', ...logged });
+  expect(access.status()).toEqual({ configured: true, state: 'ready' });
+});
+
+test('a command withdrawn before sending keeps its own reason and is not blamed on the key', async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }));
+  vi.stubGlobal('fetch', fetchMock);
+  const { access, warn } = fixture();
+  await access.save({ key: KEY });
+  const withdrawn = access.runAction('car', action, 'charging_current', () => {
+    throw new Error('Charging-current control changed.');
+  });
+  await expect(withdrawn).rejects.toThrow('Charging-current control changed.');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith({ event: 'charging_current_action_failed', deviceId: 'car', reasonCode: 'withdrawn' });
 });
