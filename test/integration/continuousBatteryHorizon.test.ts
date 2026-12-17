@@ -5,15 +5,18 @@ import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces
 import type { BatteryControlOwner, BatteryLeverRead } from '../../lib/ports/batteryControlOwner';
 import type { ContinuousBatteryPlanConfig } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { ContinuousBatteryHorizonRead } from '../../lib/ports/continuousBatteryPlan';
-import type { DeferredObjectiveActivePlansV2, DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlanRevisionV1 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
+import type { DeferredObjectiveActivePlanRevisionV1 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
+import { actionHours, actionSegments, bindDeviceAuthority, planningGoalKey,
+  type DeviceAllocation, type RecordedDevicePlan, type RecordedDevicePlans,
+} from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import { withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
-import { planningCeilingSchedule, resolveScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
+import { planningCeilingSchedule, resolveScheduledPowerLimits, type ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { ObjectiveTaskReservationSource } from '../../lib/objectives/deferredObjectives/taskReservationSource';
 import { buildObjectiveSignatureForEntry } from '../../lib/objectives/deferredObjectives/activePlanSignature';
 import type { ObjectiveDeviceSource } from '../../lib/objectives/types';
 import { partialDouble } from '../helpers/partialDouble';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
-import { fixturePlanningTurnContext } from '../helpers/taskAllocationContext';
 import { noDeviceExclusion } from '../helpers/deferredObjectiveWiringFixtures';
 
 const NOW = Date.parse('2026-10-27T00:00:00Z');
@@ -33,8 +36,10 @@ const taskObjective = (deadlineAtMs: number): DeferredObjectiveSettingsEntry => 
   kind: 'energy', enabled: true, targetEnergyKWh: 1, enforcement: 'soft', deadlineAtMs,
 });
 
+const taskPowerLimits: ScheduledPowerLimits = { limitKw: 5, marginKw: 0, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null };
+
 const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
-  getActiveTasks?: () => DeferredObjectiveActivePlansV2;
+  getActiveTasks?: () => RecordedDevicePlans;
 } = {}): ContinuousBatteryHorizonSources => ({
   getNowMs: () => NOW,
   getDevices: () => [partialDouble<DeviceSurfaces>({
@@ -54,7 +59,7 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
     ...taskSourceDefaults,
     getChargingPhaseEnvelopes: () => new Map(),
     getDeferredObjectiveActivePlans: () => overrides.getActiveTasks?.() ?? { version: 2, plansByDeviceId: {} },
-    getCapacitySettings: () => ({ limitKw: 5, marginKw: 0, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null }),
+    getCapacitySettings: () => taskPowerLimits,
     getThermalDirection: () => 'heating',
     allocationRoster: new TaskAllocationRoster(() => new Date(NOW)), resolveDeviceExclusion: noDeviceExclusion,
     getPrioritiesForDevices: (deviceIds) => ({ getPriority: (deviceId) => deviceIds.indexOf(deviceId) + 1 }),
@@ -68,22 +73,29 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
   ...overrides,
 });
 
-const task = (plannedKWh: number, startMs = NOW, endMs = NOW + HOUR_MS): DeferredObjectiveActivePlanV1 => (
-  partialDouble<DeferredObjectiveActivePlanV1>({
+const task = (plannedKWh: number, startMs = NOW, endMs = NOW + HOUR_MS): RecordedDevicePlan => {
+  const objective = taskObjective(endMs);
+  const [quoted] = withTaskAllocationContexts([{
+    deviceId: 'ev', objective, priority: 1,
+    reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
+  }], { version: 2, plansByDeviceId: {} }, 0, undefined, taskPowerLimits);
+  const allocation: DeviceAllocation = {
+    context: quoted.planningContextSignature, goals: [planningGoalKey(objective)],
+    actions: [{ startMs, endMs, sourceBucketId: 'synthetic-slot', plannedKWh,
+      plannedAdmissionPowerKw: 7, stepId: 'charge', sponsor: 0 }],
+  };
+  const hours = actionHours(allocation);
+  const latest = partialDouble<DeferredObjectiveActivePlanRevisionV1>({
+    revision: 1, revisedAtMs: NOW, allocationContextSignature: allocation.context,
+    hours, reservationSegments: actionSegments(allocation),
+  });
+  return partialDouble<RecordedDevicePlan>({
     deviceId: 'ev', deadlineAtMs: endMs, pending: false, objectiveKind: 'energy',
-    objectiveSignature: buildObjectiveSignatureForEntry(taskObjective(endMs), 'increasing'),
-    commitment: { committedAtMs: NOW, hours: [] },
-    liveCompletion: { kind: 'unmet', status: 'on_track' },
-    latest: partialDouble<DeferredObjectiveActivePlanRevisionV1>({
-      revision: 1, revisedAtMs: NOW,
-      allocationContextSignature: fixturePlanningTurnContext([{
-        deviceId: 'ev', objective: taskObjective(endMs), priority: 1,
-        reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
-      }], { version: 2, plansByDeviceId: {} }),
-      hours: [], reservationSegments: [{ startMs, endMs, plannedKWh, plannedAdmissionPowerKw: 7 }],
-    }),
-  })
-);
+    objectiveSignature: buildObjectiveSignatureForEntry(objective, 'increasing'),
+    commitment: { committedAtMs: NOW, hours }, liveCompletion: { kind: 'unmet', status: 'on_track' },
+    latest, authority: bindDeviceAuthority('ev', latest, allocation),
+  });
+};
 
 /** One battery's horizon, read the way the plan owner reads every enabled battery. */
 const horizonSource = (input: ContinuousBatteryHorizonSources) => {
@@ -252,23 +264,11 @@ describe('continuous battery horizon projection', () => {
     expect(result.horizon.periods[0].gridImportLimitKW).toBe(5);
   });
 
-  it('keeps a native quarter booking inside its bounds when reservation segments were not saved', () => {
-    const committed = task(0.5);
-    if (!committed.latest) throw new Error('Expected a committed fixture');
-    const scheduled = { ...committed, latest: {
-      ...committed.latest, reservationSegments: undefined,
-      hours: [{ startsAtMs: NOW + HOUR_MS / 4, endsAtMs: NOW + HOUR_MS / 2,
-        plannedKWh: 0.5, plannedAdmissionPowerKw: 7 }],
-    } };
-    const result = horizonSource(sources({
-      getActiveTasks: () => ({ version: 2, plansByDeviceId: { ev: scheduled } }),
-    })).readHorizon('battery', config);
-    if (result.kind !== 'ready') throw new Error('Expected horizon');
-    expect(result.horizon.periods.map(period => period.startsAtMs)).toEqual([
-      NOW, NOW + HOUR_MS / 4, NOW + HOUR_MS / 2,
-    ]);
-    expect(result.horizon.periods.map(period => period.otherManagedDemandKWh)).toEqual([0, 0.5, 0]);
-    expect(result.horizon.periods.map(period => period.maxChargeKW)).toEqual([4.5, 0, 4.5]);
+  it('waits for a legacy booking without exact reservation evidence', () => {
+    const { authority: _legacy, ...committed } = task(0.5, NOW + HOUR_MS / 4, NOW + HOUR_MS / 2);
+    expect(horizonSource(sources({
+      getActiveTasks: () => ({ version: 2, plansByDeviceId: { ev: committed } }),
+    })).readHorizon('battery', config)).toEqual({ kind: 'waiting', reason: 'smart_tasks_planning' });
   });
 
   it.each(['unmanaged', 'other_home'])('ignores committed and pending tasks outside the participating roster: %s', (scope) => {

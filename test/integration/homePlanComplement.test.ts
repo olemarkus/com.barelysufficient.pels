@@ -328,7 +328,7 @@ describe('main plan input (buildMainHomeScope.getPlanDevices)', () => {
         homeMembership: makeMembershipService(membershipInputs),
         readContinuousBatteryPlan: () => scheduledBatteryRead(true),
         deferredObjectiveActivePlanRecorder: partialDouble<NonNullable<AppContext['deferredObjectiveActivePlanRecorder']>>({
-          getActivePlansSnapshot: createEmptyActivePlans,
+          getPlanningSnapshot: createEmptyActivePlans,
         }),
       });
       const scope = buildMainHomeScopeForTest(ctx, () => false);

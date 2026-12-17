@@ -224,7 +224,16 @@ describe('stepped charger keeps energy for cheaper booked hours ahead', () => {
     await chargeMinutes(app, charger, car, 50);
     expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
 
-    await chargeMinutes(app, charger, car, 90);
+    // The :58 replan has enough booked energy in the cheap hours, so it leaves 13:00 unbooked.
+    await chargeMinutes(app, charger, car, 20);
+    expect(await readCharger(charger)).toEqual({ charging: false, amps: 0 });
+
+    await chargeMinutes(app, charger, car, 60);
+    const cheap = await readCharger(charger);
+    expect(cheap.charging).toBe(true);
+    expect(cheap.amps).toBeGreaterThan(6);
+
+    await chargeMinutes(app, charger, car, 40);
     expect(car.percent).toBeGreaterThanOrEqual(56);
   }, 60_000);
 });
