@@ -40,7 +40,7 @@ import {
   requireHomeMembership,
   requirePlanService,
   resolvePlanService,
-  subscribePlanObservedState, bindRuntimeUserObjectives, unavailableUserObjectives,
+  subscribePlanObservedState, UNAVAILABLE_USER_OBJECTIVES,
 } from './appInit';
 import { buildMainHomeScope, type MainHomeScope } from './homeRuntime/homeScope';
 import { createHomePlanRuntime, createLastControlledStoreForApp } from './homeRuntime/createHomePlanRuntime';
@@ -57,7 +57,7 @@ import type { HomeMembershipWiring } from './homeMembershipWiring';
 import type { AppRuntimeHandles } from './appRuntimeHandles';
 import type { ShutdownLatch } from '../lib/utils/shutdownLatch';
 import {
-  flushDailyBudgetStateOnUninit, runStartupSettingsMigrations, runStartupStep, startAppServices,
+  flushDailyBudgetStateOnUninit, migrateStartupSettingsAndBindGoals, runStartupStep, startAppServices,
 } from './appLifecycleHelpers';
 import { wireHomeMembership } from './appInit/wireHomeMembership';
 import { buildAppHomeMembershipOptions } from './appInit/appHomeMembershipOptions';
@@ -201,9 +201,7 @@ export class AppServiceWiring {
     );
   }
 
-  readUserObjectiveStore() {
-    return (this.deps.handles.userObjectives ?? unavailableUserObjectives).store;
-  }
+  readUserObjectiveStore = () => this.deps.handles.userObjectives?.store ?? UNAVAILABLE_USER_OBJECTIVES;
 
   createObservedTemperatureModeUpdates() {
     return bindMainObservedTemperatureModeUpdates(
@@ -242,10 +240,7 @@ export class AppServiceWiring {
     await runStartupStep('initPriceCoordinator', () => this.initPriceCoordinator(), logStartupStepFailure);
     await runStartupStep(
       'runStartupSettingsMigrations',
-      () => {
-        runStartupSettingsMigrations(ctx.homey);
-        this.deps.handles.userObjectives = bindRuntimeUserObjectives(ctx, ctx.getUserdataDatabase());
-      },
+      () => migrateStartupSettingsAndBindGoals(ctx, this.deps.handles),
       logStartupStepFailure,
     );
     await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));

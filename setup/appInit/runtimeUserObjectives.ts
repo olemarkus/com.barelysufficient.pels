@@ -10,18 +10,16 @@ import {
 } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import { emitDeferredObjectiveRosterUpdatedForApp } from '../settingsUiAppRuntime';
 
-type RuntimeUserObjectives = { kind: UserGoalAuthority['kind']; store: ObjectiveGoalWriteSource };
+export { UNAVAILABLE_USER_OBJECTIVES };
 
-export const unavailableUserObjectives: RuntimeUserObjectives = {
-  kind: 'unavailable', store: UNAVAILABLE_USER_OBJECTIVES,
-};
+type RuntimeUserObjectives = { kind: UserGoalAuthority['kind']; store: ObjectiveGoalWriteSource };
 
 export function bindRuntimeUserObjectives(
   ctx: Pick<AppContext, 'homey' | 'getNow' | 'error'>, db: UserdataDatabase,
 ): RuntimeUserObjectives {
   const preparation = createModePreparationLifecycleStore(db);
   const authority = resolveUserGoalAuthority(db, ctx.homey.settings, preparation, ctx.getNow().getTime());
-  if (authority.kind === 'unavailable') return unavailableUserObjectives;
+  if (authority.kind === 'unavailable') return { kind: 'unavailable', store: UNAVAILABLE_USER_OBJECTIVES };
   if (authority.kind === 'legacy') return { kind: 'legacy', store: ctx.homey.settings };
   const { goals } = authority;
   const publish = () => emitDeferredObjectiveRosterUpdatedForApp(ctx.homey, ctx.error.bind(ctx));

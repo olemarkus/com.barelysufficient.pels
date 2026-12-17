@@ -12,6 +12,9 @@ import { unsetRetiredSettingsKeys } from '../lib/store/retiredSettingsKeys';
 import { migrateManagedDevices } from './appManagedDeviceMigration';
 import { runBootMigrations } from './appBootMigrations';
 
+import type { AppRuntimeHandles } from './appRuntimeHandles';
+import { bindRuntimeUserObjectives } from './appInit/runtimeUserObjectives';
+
 /** The boot's settings migrations, in order, before any step reads the keys they move. */
 export function runStartupSettingsMigrations(homey: AppContext['homey']): void {
   migrateManagedDevices({ homey });
@@ -19,6 +22,11 @@ export function runStartupSettingsMigrations(homey: AppContext['homey']): void {
   // Nothing to import: a status is a fact of the run that publishes it.
   retireLegacyPlanStatusKeys(homey.settings);
   unsetRetiredSettingsKeys(homey.settings);
+}
+
+export function migrateStartupSettingsAndBindGoals(ctx: AppContext, handles: AppRuntimeHandles): void {
+  runStartupSettingsMigrations(ctx.homey);
+  handles.userObjectives = bindRuntimeUserObjectives(ctx, ctx.getUserdataDatabase());
 }
 
 /** Shutdown flush for the daily-budget state blob; never throws into `onUninit`. */
