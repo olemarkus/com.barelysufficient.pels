@@ -220,7 +220,7 @@ describe('user goal cutover', () => {
       if (failure === 'historical quarantine') fs.writeFileSync(`${location}.corrupt-old`, 'old quarantine');
       if (failure === 'first quarantine') fs.writeFileSync(location, 'corrupt database'.repeat(100));
       if (failure === 'orphaned backup') fs.writeFileSync(`${location}.backup-b`, 'old backup');
-      writeLegacyObjective(h.settings, 'heater', legacy);
+      writeObjectiveForDevice(h.settings, 'heater', legacy);
       const first = h.open();
       expect(first.db.continuity).toBe('pending');
       expect(first.resolve()).toEqual({ kind: 'legacy' });
@@ -229,7 +229,7 @@ describe('user goal cutover', () => {
       expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
       expect(first.readMark()).toBeUndefined();
       expect(h.settings.getKeys).not.toHaveBeenCalled();
-      writeLegacyObjective(h.settings, 'heater', { ...legacy, targetTemperatureC: 25 });
+      writeObjectiveForDevice(h.settings, 'heater', { ...legacy, targetTemperatureC: 25 });
       first.db.close();
 
       if (failure === 'blocked write') fs.rmdirSync(`${location}.continuity.tmp`);

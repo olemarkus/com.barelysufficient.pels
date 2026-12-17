@@ -124,8 +124,9 @@ describe('temperature setpoints, resolved before the planner', () => {
       ...current, goalTemperatureIntent: { source: 'user_goal', authority: 'borrowed', targetC: 22 },
     }), reads);
     expect(borrowed.keepC).toBe(22);
+    expect(borrowed.modePreparation).toBeUndefined();
     const standing = resolve(device(current), reads);
-    expect(standing).toMatchObject({ keepC: 24, modePreparation: preparation });
+    expect(standing).toMatchObject({ keepC: 24, modePreparation: { ...preparation, standing: true } });
   });
 
   it('disables the target command when no supported step is within the witness bound', () => {

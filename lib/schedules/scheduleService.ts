@@ -362,7 +362,7 @@ export class ScheduleService {
     )) ?? [];
   }
 
-  readModePreparationOccurrence(link: ModePreparationChainLink): ModePreparationOccurrenceState {
+  readModePreparationOccurrence(link: ModePreparationChainLink, purpose?: 'handoff'): ModePreparationOccurrenceState {
     const now = this.port.getNowMs();
     if (!this.running || !this.configurationTrusted || now < this.latestTickAt) return 'unavailable';
     try {
@@ -371,18 +371,19 @@ export class ScheduleService {
       if (this.readPreparationReceipt(link.scheduleId) >= link.occurrenceKey) return 'settled';
       const since = Math.max(this.lastCheckAt, this.armedAt.get(link.scheduleId) ?? now, now - SCHEDULE_CATCH_UP_MS);
       if (link.atMs <= since) return 'lapsed';
-      return this.matchesPreparationLink(link) ? 'pending' : 'lapsed';
+      return this.matchesPreparationLink(link, purpose) ? 'pending' : 'lapsed';
     } catch (error) {
       logger.error({ event: 'schedule_preparation_occurrence_unavailable', err: error });
       return 'unavailable';
     }
   }
 
-  private matchesPreparationLink(link: ModePreparationChainLink): boolean {
+  private matchesPreparationLink(link: ModePreparationChainLink, purpose?: 'handoff'): boolean {
     const schedule = this.schedules.get(link.scheduleId);
     if (!this.controls.modeChangesEnabled || !schedule?.enabled || !isModeSchedule(schedule)) return false;
     if (Boolean(schedule.action.prepare) !== link.prepare) return false;
     if (this.port.resolveModeName(schedule.action.mode) !== link.mode) return false;
+    if (purpose === 'handoff' && this.skipReason(schedule, link.occurrenceKey.slice(0, 10))) return false;
     const occurrence = nextScheduleOccurrence(schedule, link.atMs - 1, this.port.clock.getTimezone());
     return occurrence?.key === link.occurrenceKey && occurrence.atMs === link.atMs;
   }
