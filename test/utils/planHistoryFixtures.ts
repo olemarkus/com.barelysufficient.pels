@@ -2,7 +2,7 @@ import type {
   DeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toResolvedPlanHistoryEntry } from '../../packages/shared-domain/src/deferredPlanHistoryResolvedView';
+import { toResolvedPlanHistoryEntry } from '../../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
 
 /**
  * Resolves a self-describing legacy fixture row, taking the device name and

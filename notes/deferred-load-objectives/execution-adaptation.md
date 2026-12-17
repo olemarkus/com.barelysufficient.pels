@@ -304,7 +304,7 @@ and hours are untouched.
 staircase (at `revisedAtMs`). WI-3 generalizes "anchor at observed reality" to the **primary**
 staircase too — both the finished-run history chart
 (`packages/shared-domain/src/deferredPlanHistoryChartData.ts`) and the live smart-tasks widget chart
-(`deferredActivePlanChartData.ts`).
+(`lib/objectives/deferredObjectives/deferredActivePlanChartData.ts`).
 
 **The defect.** `integratePlannedStaircase` models planned progress as monotonic from the *run
 start*: `startProgress + Σ(plannedKWh)/rate`. That holds for "heat from below" but breaks for a
@@ -347,7 +347,7 @@ reads flat at / re-climbs from the 65 °C start (cap-flattened). The widget's li
 Builds on / supersedes the cap + omit-stopgap introduced with the smart-tasks-widget chart work
 (PR #1433); WI-3 lands on top of that branch.
 
-**Tests.** `deferredActivePlanChartData`: anchors at the observed value where booked heating starts
+**Tests.** `test/unit/deferredActivePlanChartData.test.ts` checks the anchor at the observed value where booked heating starts
 (capped); a succeeded drain-reheat anchors at the ~20 °C trough, non-descending, ends at target;
 live-"now" fallback before any booked hour. `deferredPlanHistoryChartData`: the no-original fallback
 anchors at observed reality; a succeeded drain-reheat is trough-anchored + capped with the full

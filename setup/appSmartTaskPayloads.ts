@@ -4,7 +4,7 @@ import type { ResolvedDeferredObjectiveActivePlansV2 } from '../packages/contrac
 import type {
   SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../packages/contracts/src/deferredObjectivePlanHistory';
-import { toResolvedPlanHistoryEntry } from '../packages/shared-domain/src/deferredPlanHistoryResolvedView';
+import { toResolvedPlanHistoryEntry } from '../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
 import { assembleActivePlansUiView } from '../lib/objectives/deferredObjectives/activePlansUiView';
 import { requireDeferredObjectiveEnergyDelivery } from './appInit/deferredRecorders';
 import { resolveDefaultSmartTaskKind } from '../packages/shared-domain/src/smartTaskDeviceKind';

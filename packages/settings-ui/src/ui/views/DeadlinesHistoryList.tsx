@@ -12,11 +12,11 @@ import {
   SMART_TASK_HISTORY_FILTER_ALL_LABEL,
   SMART_TASK_HISTORY_FILTER_GROUP_LABEL,
   type SmartTaskHistoryFilterDevice,
-} from '../../../../shared-domain/src/deferredPlanHistoryDeviceFilter.ts';
+} from '../deferredPlanHistoryDeviceFilter.ts';
 import {
   groupPlanHistoryByIsoWeek,
   resolvePlanHistory7DayHitRateStrip,
-} from '../../../../shared-domain/src/deferredPlanHistoryReceipt.ts';
+} from '../deferredPlanHistoryReceipt.ts';
 import { formatDisplayDeviceName } from '../../../../shared-domain/src/displayDeviceName.ts';
 import { PlanHistoryCard } from './DeadlinePlanHistory.tsx';
 import { MdTextButton } from './materialWebJSX.tsx';

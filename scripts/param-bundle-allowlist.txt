@@ -13,7 +13,7 @@
 # Regenerate with `node scripts/check-param-bundles.mjs --seed` — never by hand,
 # and never with a second script.
 #
-# Seeded 2026-12-08: 148 files, 273 bundles.
+# Seeded 2026-12-17: 144 files, 268 bundles.
 lib/dailyBudget/dailyBudgetBreakdown.ts 1
 lib/dailyBudget/dailyBudgetConfidence.ts 4
 lib/dailyBudget/dailyBudgetHistory.ts 1
@@ -87,6 +87,7 @@ lib/utils/cpuSpikeMonitor.ts 1
 lib/weather/energySignatureService.ts 1
 lib/weather/weatherAdvisorReadout.ts 1
 lib/weather/weatherHistory.ts 3
+packages/settings-ui/src/ui/activePlanRevisionLog.ts 2
 packages/settings-ui/src/ui/budgetPlanningPriceOverlay.ts 1
 packages/settings-ui/src/ui/budgetRedesignChartData.ts 2
 packages/settings-ui/src/ui/budgetRedesignChartOptions.ts 4
@@ -95,6 +96,8 @@ packages/settings-ui/src/ui/chartReadout.ts 1
 packages/settings-ui/src/ui/chartTooltipFormat.ts 6
 packages/settings-ui/src/ui/deadlinePlanPending.ts 1
 packages/settings-ui/src/ui/deadlinePlanRevisionPanelFeed.ts 1
+packages/settings-ui/src/ui/deadlinesListHero.ts 1
+packages/settings-ui/src/ui/deferredPlanHistoryDetailInteraction.ts 1
 packages/settings-ui/src/ui/deviceControlAvailability.ts 2
 packages/settings-ui/src/ui/deviceDetail/activityLog.ts 1
 packages/settings-ui/src/ui/deviceDetail/controlState.ts 1
@@ -127,12 +130,9 @@ packages/settings-ui/src/ui/views/PlanOverview.tsx 1
 packages/settings-ui/src/ui/views/PlanSteppedCard.tsx 1
 packages/settings-ui/src/ui/views/WeatherInsight.tsx 1
 packages/settings-ui/src/ui/views/WeatherSettingsSection.tsx 1
-packages/shared-domain/src/activePlanRevisionLog.ts 2
 packages/shared-domain/src/dailyBudget/attributionSplit.ts 1
 packages/shared-domain/src/dailyBudgetHeroStrings.ts 1
-packages/shared-domain/src/deadlinesListHero.ts 1
 packages/shared-domain/src/deferredPlanHistoryChartData.ts 2
-packages/shared-domain/src/deferredPlanHistoryDetailInteraction.ts 1
 packages/shared-domain/src/energySignature/energySignature.ts 1
 packages/shared-domain/src/evChargingStateLabel.ts 1
 packages/shared-domain/src/homesManagement.ts 3

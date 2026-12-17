@@ -1,5 +1,5 @@
 import type { DeferredObjectivePlanHistoryEntry } from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toPlanHistoryRecord } from '../../packages/shared-domain/src/deferredPlanHistoryResolvedView';
+import { toPlanHistoryRecord } from '../../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
 import {
   DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
   normalizeDeferredObjectivePlanHistory,

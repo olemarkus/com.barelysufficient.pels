@@ -44,7 +44,7 @@ import {
 } from '../../../shared-domain/src/overviewSmartTaskRow.ts';
 import { flattenPlanHistoryEntries, resolveMissStreakBadges } from '../../../shared-domain/src/deferredPlanHistory.ts';
 import { resolveSmartTaskListStatus } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
-import { filterSevenDayWindowEntries } from '../../../shared-domain/src/deferredPlanHistory7DayStrip.ts';
+import { filterSevenDayWindowEntries } from './deferredPlanHistory7DayStrip.ts';
 import { resolveBrowserTimeZone } from './deadlinePlanHistoryFetch.ts';
 import type { OverviewDeferredObjectiveActivePlan } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
 import type { PlanSnapshot } from './planTypes.ts';

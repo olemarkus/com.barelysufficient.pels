@@ -2,11 +2,6 @@
 // (v2.7.3 "history loveable" pass — see notes/v2-7-2/postmortem-chart-policy.md
 // for the three-outcome asymmetry this set of helpers encodes).
 //
-// Lives alongside `deferredPlanHistory.ts` rather than inside it so the
-// formatter file stays under the 500-LOC eslint cap. The producer/view layering
-// per `feedback_layering_resolution_in_producer.md` continues to hold — every
-// visible string is composed here so the view layer only renders.
-//
 // Why these helpers exist (per outcome shape):
 //
 //   - Succeeded: a 3-row receipt timeline beneath the outcome line.
@@ -54,8 +49,8 @@
 import type {
   ResolvedDeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryProgressSample,
-} from '../../contracts/src/deferredObjectivePlanHistory';
-import { APPROX_GLYPH } from './smartTaskCopy/valueFormat';
+} from '../../../contracts/src/deferredObjectivePlanHistory.ts';
+import { APPROX_GLYPH } from '../../../shared-domain/src/smartTaskCopy/valueFormat.ts';
 import {
   formatReceiptAbandonedDelivered,
   formatCostFigure,
@@ -90,19 +85,15 @@ import {
   RECEIPT_ROW_LABEL_LARGEST_PLANNED_HOUR,
   RECEIPT_ROW_LABEL_READY,
   RECEIPT_ROW_LABEL_STARTED,
-} from './deferredPlanHistoryReceiptStrings';
-import { pickScheduledHours, type ScheduledHistoryHour } from './deferredPlanHistoryShared';
-import { priceRateLabelToAmountUnit } from './price/priceUnitLabel';
-import { formatTimeInTimeZone } from './utils/dateUtils';
+} from '../../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
+import { pickScheduledHours, type ScheduledHistoryHour } from '../../../shared-domain/src/deferredPlanHistoryShared.ts';
+import { priceRateLabelToAmountUnit } from '../../../shared-domain/src/price/priceUnitLabel.ts';
+import { formatTimeInTimeZone } from '../../../shared-domain/src/utils/dateUtils.ts';
 
 const MINUTE_MS = 60 * 1000;
 
-// The ISO-week archive grouping and the 7-day hit-rate strip were sliced into
-// sibling modules so this file stays under the 500-LOC eslint cap. Re-export
-// their public symbols here so every consumer (runtime + the smart_tasks
-// widget) keeps importing from this single entry point.
-export { groupPlanHistoryByIsoWeek } from './deferredPlanHistoryIsoWeekArchive';
-export { resolvePlanHistory7DayHitRateStrip } from './deferredPlanHistory7DayStrip';
+export { groupPlanHistoryByIsoWeek } from './deferredPlanHistoryIsoWeekArchive.ts';
+export { resolvePlanHistory7DayHitRateStrip } from './deferredPlanHistory7DayStrip.ts';
 
 // ─── Receipt timeline (Succeeded shape) ───────────────────────────────────────
 

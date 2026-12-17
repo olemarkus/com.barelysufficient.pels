@@ -6,34 +6,36 @@
 // Per `feedback_layering_resolution_in_producer.md` every conditional —
 // which staircase is visible, which revision explains a skipped hour, what a
 // tapped hour reads — is resolved here. The view layer maps flat rows onto
-// DOM and never inspects the entry's optional fields. Per
-// `feedback_ui_text_shared_with_logs.md` all visible strings are composed in
-// shared-domain so runtime log breadcrumbs can echo identical wording.
-import { bookingStartMs } from './deferredPlanBookedHours';
+// DOM and never inspects the entry's optional fields.
+import { bookingStartMs } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 import type {
   DeferredObjectivePlanHistoryRevisionLogEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
-} from '../../contracts/src/deferredObjectivePlanHistory';
-import { deadlineLabels } from './smartTaskCopy/deadlineLabels';
-import { formatSmartTaskTargetLabel, SMART_TASK_READOUT_NOT_SCHEDULED } from './smartTaskCopy/liveDetailCopy';
-import { formatProgressValueForUnit, APPROX_GLYPH } from './smartTaskCopy/valueFormat';
-import { formatPlanHistoryRevisionEntry } from './deferredPlanHistory';
+} from '../../../contracts/src/deferredObjectivePlanHistory.ts';
+import { deadlineLabels } from '../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
+import {
+  formatSmartTaskTargetLabel, SMART_TASK_READOUT_NOT_SCHEDULED,
+} from '../../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts';
+import { formatProgressValueForUnit, APPROX_GLYPH } from '../../../shared-domain/src/smartTaskCopy/valueFormat.ts';
+import { formatPlanHistoryRevisionEntry } from '../../../shared-domain/src/deferredPlanHistory.ts';
 import {
   observedValueAt,
   type DeferredPlanHistoryChartData,
   type DeferredPlanHistoryChartPoint,
-} from './deferredPlanHistoryChartData';
-import type { DeferredPlanHistoryHourlyStripData, HourlyStripBucket } from './deferredPlanHistoryHourlyStrip';
+} from '../../../shared-domain/src/deferredPlanHistoryChartData.ts';
+import type {
+  DeferredPlanHistoryHourlyStripData, HourlyStripBucket,
+} from '../../../shared-domain/src/deferredPlanHistoryHourlyStrip.ts';
 import {
   formatCostFigure,
   resolveEntryCostDisplay,
   scaleRawCostToDisplay,
   RECEIPT_NBSP,
-} from './deferredPlanHistoryReceiptStrings';
-import { priceRateLabelToAmountUnit } from './price/priceUnitLabel';
-import { formatTimeInTimeZone } from './utils/dateUtils';
-import type { DeferredObjectiveUnit } from '../../contracts/src/deferredObjectiveSettings';
+} from '../../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
+import { priceRateLabelToAmountUnit } from '../../../shared-domain/src/price/priceUnitLabel.ts';
+import { formatTimeInTimeZone } from '../../../shared-domain/src/utils/dateUtils.ts';
+import type { DeferredObjectiveUnit } from '../../../contracts/src/deferredObjectiveSettings.ts';
 
 // `h23` keeps midnight as "00:00" (a bare `hour12: false` can pick `h24` →
 // "24:00" in some locales) and matches PELS's 24h labels.

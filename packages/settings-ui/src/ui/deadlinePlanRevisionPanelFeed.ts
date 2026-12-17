@@ -8,7 +8,7 @@ import {
   buildActivePlanRevisionLogSummary,
   type ActivePlanRevisionLogRow,
   type ActivePlanRevisionLogSummary,
-} from '../../../shared-domain/src/activePlanRevisionLog.ts';
+} from './activePlanRevisionLog.ts';
 import { resolveBrowserTimeZone } from './deadlinePlanHistoryFetch.ts';
 import type {
   DeferredObjectiveActivePlanRevisionV1,

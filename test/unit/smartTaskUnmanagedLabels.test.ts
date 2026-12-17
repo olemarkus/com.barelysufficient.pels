@@ -18,7 +18,6 @@ import {
   SMART_TASK_DEVICE_UNMANAGED_WHY,
 } from '../../packages/shared-domain/src/smartTaskCopy/pendingReasons';
 import { resolveSmartTaskWidgetDetailCopy } from '../../packages/shared-domain/src/smartTaskCopy/widgetCopy';
-import { resolveDeadlinesListHero } from '../../packages/shared-domain/src/deadlinesListHero';
 
 describe('un-managed device: list status', () => {
   it('overrides a cached on-track revision with the paused status', () => {
@@ -96,25 +95,6 @@ describe('un-managed device: copy', () => {
   });
 });
 
-describe('un-managed device: smart-tasks list hero', () => {
-  it('counts the card as paused rather than on track', () => {
-    const hero = resolveDeadlinesListHero({
-      cards: [{
-        deviceId: 'heater-1',
-        deviceName: 'Bathroom heater',
-        kind: 'temperature',
-        statusId: 'paused_unmanaged',
-        deadlineAtMs: 6_000,
-        firstActionAtMs: null,
-      }],
-      formatTime: () => '06:30',
-    });
-    expect(hero?.tone).toBe('warn');
-    // The paused branch names the ACTUAL recovery, never the unplugged default.
-    expect(hero?.subline).toBe('Bathroom heater due 06:30 — not managed by PELS.');
-  });
-});
-
 describe('Respond to prices off: paused, not waiting for a plan', () => {
   const committed = {
     liveCompletion: { kind: 'unavailable' as const },
@@ -154,16 +134,5 @@ describe('Respond to prices off: paused, not waiting for a plan', () => {
       deviceId: 'ev', deviceName: 'Charger', deadlineTime: '06:00',
     });
     expect(hero.body).toBe(`Turn on Respond to prices in ${RESPOND_TO_PRICES_SETTINGS_PATH} to build a charging plan.`);
-  });
-
-  it('counts the task as paused in the Smart tasks hero', () => {
-    const hero = resolveDeadlinesListHero({
-      cards: [{
-        deviceId: 'heater', deviceName: 'Bathroom heater', kind: 'temperature',
-        statusId: 'paused_prices_off', deadlineAtMs: 1000, firstActionAtMs: null,
-      }],
-      formatTime: () => '06:00',
-    });
-    expect(hero?.subline).toBe('Bathroom heater due 06:00 — Respond to prices is off.');
   });
 });

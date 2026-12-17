@@ -34,7 +34,7 @@ import {
   formatPlanHistoryShortfallChip,
   type PlanHistoryAbandonedDetails,
   type PlanHistoryReceiptRow,
-} from '../../../shared-domain/src/deferredPlanHistoryReceipt.ts';
+} from './deferredPlanHistoryReceipt.ts';
 import {
   resolveMissedHistoryRecourse,
 } from '../../../shared-domain/src/smartTaskCopy/missedHistoryRecourse.ts';

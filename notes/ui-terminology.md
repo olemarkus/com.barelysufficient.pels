@@ -1794,7 +1794,7 @@ The smart-task list distinguishes two zero-active-card states by whether the
 Past tasks archive has any finished runs. The `Past tasks` action opens the
 archive on its own page. Headlines come from
 `DEADLINES_LIST_BASELINE_HEADLINE_BY_STATE` in
-`packages/shared-domain/src/deadlinesListHero.ts`; the first-run body is
+`packages/settings-ui/src/ui/deadlinesListHero.ts`; the first-run body is
 `SMART_TASK_LIST_CREATE_HINT` in `smartTaskCopy/createEditCopy.ts`.
 
 | State | Headline | When |
@@ -2089,7 +2089,7 @@ The live smart-task detail page renders two question-titled chart cards. All str
 
 ### Smart task history detail (receipt-first)
 
-The finalized-run detail page (chart-overhaul Phase 1B). All strings live in `packages/shared-domain/src/deferredPlanHistoryDetailInteraction.ts`, `deferredPlanHistoryChartLabels.ts` (`historyDetailChartLabels`), and `deferredPlanHistoryReceipt.ts` so the UI and runtime log breadcrumbs share one vocabulary.
+The settings UI composes the receipt and chart readouts in `packages/settings-ui/src/ui/deferredPlanHistoryReceipt.ts` and `deferredPlanHistoryDetailInteraction.ts`. Chart titles come from `historyDetailChartLabels` in `packages/shared-domain/src/deferredPlanHistoryChartLabels.ts`.
 
 **Card titles** (question-shaped, like the live page):
 

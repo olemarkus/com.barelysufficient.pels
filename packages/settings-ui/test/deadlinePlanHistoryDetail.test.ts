@@ -854,9 +854,9 @@ describe('DeadlinePlanHistoryDetail', () => {
       entry: ResolvedDeferredObjectivePlanHistoryEntry,
       showInitialPlan = false,
     ) => {
-      const { resolveHistoryDetailChartData } = await import('../../shared-domain/src/deferredPlanHistory');
+      const { resolveHistoryDetailChartData } = await import('../../shared-domain/src/deferredPlanHistory.ts');
       const { resolveHistoryPlanChangeMarker, resolveHistoryRunBands } =
-        await import('../../shared-domain/src/deferredPlanHistoryDetailInteraction');
+        await import('../src/ui/deferredPlanHistoryDetailInteraction.ts');
       const data = resolveHistoryDetailChartData(entry);
       return {
         data,
@@ -1118,7 +1118,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const { buildHistoryDetailTrajectoryOption } =
         await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
       const { resolveHistoryDetailChartData } =
-        await import('../../shared-domain/src/deferredPlanHistory');
+        await import('../../shared-domain/src/deferredPlanHistory.ts');
       const entry = buildEntry({
         objectiveKind: 'ev_soc',
         targetTemperatureC: null,

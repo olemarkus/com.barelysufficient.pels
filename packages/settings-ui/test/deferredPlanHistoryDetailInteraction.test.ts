@@ -9,19 +9,19 @@ import {
   resolveHistoryTrajectoryReadout,
   HISTORY_STRIP_PLANNED_NOT_RUN,
   HISTORY_STRIP_RAN_AS_PLANNED,
-} from '../../packages/shared-domain/src/deferredPlanHistoryDetailInteraction';
+} from '../src/ui/deferredPlanHistoryDetailInteraction.ts';
 import {
   resolveHistoryDetailChartData,
-} from '../../packages/shared-domain/src/deferredPlanHistoryChartData';
+} from '../../shared-domain/src/deferredPlanHistoryChartData.ts';
 import {
   resolveHistoryDetailHourlyStrip,
-} from '../../packages/shared-domain/src/deferredPlanHistoryHourlyStrip';
+} from '../../shared-domain/src/deferredPlanHistoryHourlyStrip.ts';
 import type {
   DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
-} from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toResolvedLegacyPlanHistoryEntry } from '../utils/planHistoryFixtures';
+} from '../../contracts/src/deferredObjectivePlanHistory.ts';
+import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 // 2026-05-15: start 19:00 UTC, deadline 01:00 UTC next day (the mock's window).

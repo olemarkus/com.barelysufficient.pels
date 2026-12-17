@@ -9,10 +9,10 @@
 import {
   filterPlanHistoryByDevice,
   resolveSmartTaskHistoryFilterDevices,
-} from '../../packages/shared-domain/src/deferredPlanHistoryDeviceFilter';
+} from '../src/ui/deferredPlanHistoryDeviceFilter.ts';
 import type {
   DeferredObjectivePlanHistoryEntry,
-} from '../../packages/contracts/src/deferredObjectivePlanHistory';
+} from '../../contracts/src/deferredObjectivePlanHistory.ts';
 
 type EntryShape = Pick<DeferredObjectivePlanHistoryEntry, 'deviceId' | 'deviceName'>;
 

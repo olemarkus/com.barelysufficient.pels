@@ -22,7 +22,7 @@ import type {
   DeferredObjectivePlanMetReason,
   DeferredObjectivePlanOutcome,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toPlanHistoryRecord } from '../../../packages/shared-domain/src/deferredPlanHistoryResolvedView';
+import { toPlanHistoryRecord } from './deferredPlanHistoryResolvedView';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import {

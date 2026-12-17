@@ -1,18 +1,16 @@
 // Producer for the smart-tasks widget's LIVE (still-running) trajectory chart.
 //
-// Sibling to `deferredPlanHistoryChartData.ts` (which serves FINISHED runs).
-// Both emit the same flat `DeferredPlanHistoryChartData` shape so the widget's
+// This runtime projection and the shared chart for finished tasks emit the
+// same flat `DeferredPlanHistoryChartData` shape so the widget's
 // SVG renderer has a single code path regardless of whether the tapped task is
 // on-going or recently ended. Per `feedback_layering_resolution_in_producer.md`
 // the producer resolves the mode + flat point arrays here; the view never
 // inspects revisions, rates, or sample internals.
-//
-// Lives in its own file (alongside the history producer) so each stays under
-// the 500-LOC cap and the live/finished concerns don't entangle.
+
 import type {
   ResolvedDeferredObjectiveActivePlanProgressSampleV1,
   ResolvedDeferredObjectiveActivePlanV1,
-} from '../../contracts/src/deferredObjectiveActivePlans';
+} from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   anchorObservedAtStart,
   type DeferredPlanHistoryChartData,
@@ -20,9 +18,9 @@ import {
   integratePlannedStaircase,
   resolveRunBands,
   resolveStaircaseAnchor,
-} from './deferredPlanHistoryChartData';
-import { deadlineLabels } from './smartTaskCopy/deadlineLabels';
-import { resolvePlanKwhPerUnit } from './deferredActivePlanResolvedView';
+} from '../../../packages/shared-domain/src/deferredPlanHistoryChartData';
+import { deadlineLabels } from '../../../packages/shared-domain/src/smartTaskCopy/deadlineLabels';
+import { resolvePlanKwhPerUnit } from '../../../packages/shared-domain/src/deferredActivePlanResolvedView';
 
 const finiteOrNull = (raw: number | null | undefined): number | null => (
   raw === null || raw === undefined || !Number.isFinite(raw) ? null : raw
@@ -39,15 +37,13 @@ const pickStartProgress = (plan: ResolvedDeferredObjectiveActivePlanV1): number 
 const pickObservedSamples = (
   samples: ResolvedDeferredObjectiveActivePlanProgressSampleV1[] | undefined,
 ): DeferredPlanHistoryChartPoint[] => {
-  if (!Array.isArray(samples) || samples.length === 0) return [];
-  const out: DeferredPlanHistoryChartPoint[] = [];
-  for (const sample of samples) {
-    if (!sample || !Number.isFinite(sample.atMs)) continue;
-    const { value } = sample;
-    if (value === null || !Number.isFinite(value)) continue;
-    out.push({ atMs: sample.atMs, value });
-  }
-  return out.sort((a, b) => a.atMs - b.atMs);
+  if (!Array.isArray(samples)) return [];
+  return samples
+    .filter((sample): sample is DeferredPlanHistoryChartPoint => (
+      Number.isFinite(sample?.atMs) && Number.isFinite(sample.value)
+    ))
+    .map(({ atMs, value }) => ({ atMs, value }))
+    .sort((a, b) => a.atMs - b.atMs);
 };
 
 // Where the live planned staircase should anchor. With a known run-start
@@ -83,8 +79,6 @@ const appendNowReading = (
   currentValue: number | null,
 ): DeferredPlanHistoryChartPoint[] => {
   if (nowMs === undefined || !Number.isFinite(nowMs) || currentValue === null) return samples;
-  // ES2020-safe last-element access (no Array#at): shared-domain is bundled
-  // into the settings UI, which esbuild targets at es2020.
   const lastSample = samples[samples.length - 1];
   if (lastSample !== undefined && lastSample.atMs >= nowMs) return samples;
   return [...samples, { atMs: nowMs, value: currentValue }];

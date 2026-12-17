@@ -13,7 +13,7 @@ import {
   getPlanHistoryOutcomeLabel,
   getPlanHistoryOutcomeTone,
 } from '../../../../shared-domain/src/deferredPlanHistory.ts';
-import { formatPlanHistoryListCostAndDelivered } from '../../../../shared-domain/src/deferredPlanHistoryReceipt.ts';
+import { formatPlanHistoryListCostAndDelivered } from '../deferredPlanHistoryReceipt.ts';
 import { formatDisplayDeviceName } from '../../../../shared-domain/src/displayDeviceName.ts';
 import { buildDeadlineHistoryHref } from '../deadlineUrls.ts';
 

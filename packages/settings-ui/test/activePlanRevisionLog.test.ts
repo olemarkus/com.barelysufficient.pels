@@ -4,10 +4,10 @@
 import {
   buildActivePlanRevisionLog,
   buildActivePlanRevisionLogSummary,
-} from '../../packages/shared-domain/src/activePlanRevisionLog';
+} from '../src/ui/activePlanRevisionLog.ts';
 import type {
   DeferredObjectiveActivePlanRevisionV1,
-} from '../../packages/contracts/src/deferredObjectiveActivePlans';
+} from '../../contracts/src/deferredObjectiveActivePlans.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 const TZ = 'Europe/Oslo';
