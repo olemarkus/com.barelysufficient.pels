@@ -1,4 +1,4 @@
-import type { DevicePlanDevice, PlanInputDevice, ShedBehavior } from './planTypes';
+import type { DevicePlan, DevicePlanDevice, PlanInputDevice, ShedBehavior } from './planTypes';
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import { resolveSurplusCeilingStepId, type PlanEngineState } from './planState';
 import type { PlanContext } from './planContext';
@@ -22,11 +22,19 @@ import { emitBoostStateChange, resolveBoostActive } from './planBoost';
 import { isTemperaturePlanDevice } from './planTemperatureDevice';
 import { temperatureSetpointsFor } from './planTemperatureSetpoints';
 import type {
+  PreparedModeTarget,
   PriceTargetShift,
   TemperatureSetpointsByDevice,
 } from '../../packages/planner-types/src/temperatureSetpoints';
 import { addPerfDuration } from '../utils/perfCounters';
 import type { PlanBuilderDeps } from './planBuilderDeps';
+
+/** Standing preparation selected in the last published plan. */
+export function readAcceptedFixedPreparationTargets(plan: DevicePlan | null): ReadonlyMap<string, PreparedModeTarget> {
+  return new Map(plan?.devices.flatMap(({ id, modePreparation }) => (
+    modePreparation?.standing ? [[id, modePreparation] as const] : []
+  )));
+}
 
 /** The slice of the builder's deps the per-device materialization reads. */
 export type PlanDevicesDeps = Pick<PlanBuilderDeps,

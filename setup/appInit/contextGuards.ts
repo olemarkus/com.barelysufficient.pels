@@ -1,6 +1,7 @@
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import type { AppContext } from '../../lib/app/appContext';
 import type { PlanService } from '../../lib/plan/planService';
+import { readAcceptedFixedPreparationTargets } from '../../lib/plan/planDevices';
 import type { FlowHomeyLike } from '../../lib/utils/types';
 
 /**
@@ -61,6 +62,10 @@ export function requirePlanService(ctx: Pick<AppContext, 'planService'>): PlanSe
   }
   return ctx.planService;
 }
+
+export const readAcceptedFixedPreparation = (ctx: Pick<AppContext, 'planService'>) => (
+  readAcceptedFixedPreparationTargets(requirePlanService(ctx).getLatestPlanSnapshot())
+);
 
 /**
  * The plan service as an explicit semantic result, for lanes that can genuinely

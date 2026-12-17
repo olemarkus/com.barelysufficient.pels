@@ -24,7 +24,7 @@ import { resolveModePreparationLeadMs } from '../../lib/objectives/deferredObjec
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import type { ModePreparationOccurrence, ModePreparationReadiness } from '../../lib/ports/modePreparation';
 import type { ScheduleService } from '../../lib/schedules/scheduleService';
-import { getMainDecisionMode, requirePlanService } from './contextGuards';
+import { getMainDecisionMode, readAcceptedFixedPreparation, requirePlanService } from './contextGuards';
 import { buildDeferredObjectiveDeviceWriteDeps, requireDeferredObjectiveActivePlanRecorder } from './deferredRecorders';
 import { bindModePreparationResolver } from './temperatureSetpointsSeam';
 import { createAppSchedules } from '../appSchedules';
@@ -134,7 +134,7 @@ export const bindAppPreparationGoalProducer = (
   readChain: () => schedules.readModePreparationChain(),
   readOccurrence: (link) => schedules.readModePreparationOccurrence(link),
   awaitsHandoff: (link) => schedules.readModePreparationOccurrence(link, 'handoff') === 'pending',
-  readAcceptedFixedTargets: () => requirePlanService(ctx).readAcceptedFixedPreparationTargets(),
+  readAcceptedFixedTargets: () => readAcceptedFixedPreparation(ctx),
   project: bindModePreparationGoalCandidates(source, {
     ...modes,
     readDevices: () => requirePlanService(ctx).getPlanDevices(),
