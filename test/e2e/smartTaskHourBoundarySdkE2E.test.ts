@@ -11,6 +11,7 @@ import {
   CAPACITY_PRIORITIES,
   CONTROLLABLE_DEVICES,
   DEBUG_LOGGING_TOPICS,
+  EV_CHARGE_TARGET_SETTINGS,
   MANAGED_DEVICES,
   NATIVE_EV_WIRING_DEVICES,
   OPERATING_MODE_SETTING,
@@ -104,6 +105,23 @@ const bootHeater = async (nowMs: number, cheaperAhead = false) => {
   return { app, heater, writes, plans, pollTimes };
 };
 
+const buildTaskCharger = async (): Promise<MockDevice> => {
+  const settings = mockHomeyInstance.settings;
+  settings.set(NATIVE_EV_WIRING_DEVICES, { second: true });
+  settings.set(EV_CHARGE_TARGET_SETTINGS, { second: { targetPercent: 40, chargeBeforeLevelKnown: true } });
+  settings.set('deferred_objective.second', {
+    enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DAY_MS + 5 * HOUR_MS,
+  });
+  const charger = new MockDevice('second', 'Charger', [
+    'evcharger_charging', 'evcharger_charging_state', 'measure_power', 'measure_battery',
+  ], 'evcharger');
+  await charger.setCapabilityValue('measure_battery', 79);
+  await charger.setCapabilityValue('evcharger_charging', true);
+  await charger.setCapabilityValue('evcharger_charging_state', 'plugged_in_charging');
+  await charger.setCapabilityValue('measure_power', 1000);
+  return charger;
+};
+
 describe('smart-task hour boundary (SDK-boundary e2e)', () => {
   beforeEach(() => {
     vi.useFakeTimers({
@@ -137,11 +155,11 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     },
   );
 
-  it('leaves a running lower-priority heater untouched while its hourly replan waits', async () => {
+  it.each(['heater', 'charger'])('keeps a running lower-priority %s on through the :58 replan wait', async (kind) => {
     const nowMs = DAY_MS + 54 * 60_000 + 8_000;
     vi.setSystemTime(nowMs);
     vi.spyOn(mockHomeyInstance.clock, 'getTimezone').mockReturnValue('UTC');
-    const heaterIds = ['first', 'second'];
+    const heaterIds = kind === 'charger' ? ['first'] : ['first', 'second'];
     const enabled = { first: true, second: true };
     const settings = mockHomeyInstance.settings;
     settings.set(DEBUG_LOGGING_TOPICS, ['deferred_objectives', 'plan']);
@@ -183,7 +201,9 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
       await heater.setCapabilityValue('target_temperature', 23);
       return heater;
     }));
-    setMockDrivers({ heaters: new MockDriver('heaters', heaters) });
+    const devices = kind === 'charger' ? [...heaters, await buildTaskCharger()] : heaters;
+    const switchId = kind === 'charger' ? 'evcharger_charging' : 'onoff';
+    setMockDrivers({ devices: new MockDriver('devices', devices) });
     const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
     let homePowerW = 2000;
     vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => (
@@ -209,9 +229,9 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     await app.onInit();
     await vi.advanceTimersByTimeAsync(3 * 60_000 + 30_000);
     await drainPending();
-    const before = heaterIds.map(revision);
+    const before = ['first', 'second'].map(revision);
     expect(before.every((value) => value !== undefined)).toBe(true);
-    await expect(heaters[1]!.getCapabilityValue('onoff')).resolves.toBe(true);
+    await expect(devices[1]!.getCapabilityValue(switchId)).resolves.toBe(true);
     writes.mockClear();
     waitingTimes.length = 0;
 
@@ -224,10 +244,10 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     expect(revision('first')).toBeGreaterThan(before[0]!);
     const writtenPaths = writes.mock.calls.map(([path]) => path);
     const lowerCapability = (capability: string) => `manager/devices/device/second/capability/${capability}`;
-    expect(writtenPaths).not.toContain(lowerCapability('onoff'));
-    expect(writtenPaths).not.toContain(lowerCapability('target_temperature'));
-    expect(waitingTimes.length).toBeGreaterThan(0);
-    await expect(heaters[1]!.getCapabilityValue('onoff')).resolves.toBe(true);
+    expect(writtenPaths).not.toContain(lowerCapability(switchId));
+    if (kind === 'heater') expect(writtenPaths).not.toContain(lowerCapability('target_temperature'));
+    expect(waitingTimes.some((time) => time >= DAY_MS + 58 * 60_000 && time < DAY_MS + HOUR_MS)).toBe(true);
+    await expect(devices[1]!.getCapabilityValue(switchId)).resolves.toBe(true);
   });
 
   it('still releases the heater when a genuinely cheaper booked hour is ahead', async () => {

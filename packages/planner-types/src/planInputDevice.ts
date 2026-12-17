@@ -869,16 +869,10 @@ export type PlanInputDeviceBase = {
    */
   chargeTargetHold: ChargeTargetHold;
   /**
-   * A smart task is ACTIVELY DRIVING this device this cycle, so its charge
-   * target does not hold it: a task that booked this hour may charge past the
-   * target (owner ruling: a smart task wins during its booked hours).
-   *
-   * Stamped by `applyDeferredAdmissionToInput` on a `planned` admission decision,
-   * and only there, beside {@link startPolicyHoldLifted} and for the same reasons:
-   * a per-cycle derivation, never a rewrite of the producer's
-   * {@link chargeTargetHold}, and narrower than `admittedDeviceIds`, because an
-   * `idle` or `inactive` task is not driving the device. A task with no battery
-   * level is `inactive`, so it never lifts a hold that waits for one.
+   * A planned smart task may charge past the standing target. During a
+   * replan wait, an already-on charger keeps this lift for `target_reached`
+   * only. The wait grants no start and never overrides `awaiting_level`.
+   * Admission derives this each cycle without changing {@link chargeTargetHold}.
    */
   chargeTargetHoldLifted?: true;
 };

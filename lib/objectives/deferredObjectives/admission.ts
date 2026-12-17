@@ -422,7 +422,8 @@ const resolveHourClaims = (
     liftsStartPolicyHold: planned && device.startPolicyInForce === 'pels_only',
     // A charger's target battery level gives way the same way: a smart task wins
     // during its booked hours, so a task that books this hour may charge past the
-    // target. Again only on `planned`: an `idle` task wants the charger off
+    // target. The separate replan wait preserves a running charger's lift
+    // for a reached target only. An `idle` task wants the charger off
     // anyway, and a percentage task waiting for its level supplies its own
     // hold. The producer's answer, read directly, for the boundary reason
     // above (`resolveHeldChargeTarget`, `lib/plan/shedding/chargeTargetHold.ts`).
@@ -437,11 +438,14 @@ const claimsAnything = (claims: DeferredHourClaims): boolean => (
 );
 
 // Keep limiting authority while withdrawing task requests. An already-running
-// device keeps its start-policy lift; the wait itself grants no start.
+// device keeps its start-policy lift and can continue past the standing
+// charge target. A missing level or the task's own battery hold still stops it.
 const decoratePlanningWait = (device: PlanInputDevice, override: boolean): PlanInputDevice => ({
   ...device,
   ...overrideCommandAuthority(device, override),
   waitingForTaskPlan: true,
+  ...(device.currentState === 'on' && device.chargeTargetHold.kind === 'target_reached'
+    ? { chargeTargetHoldLifted: true as const } : {}),
   ...(device.startPolicyInForce === 'pels_only' && device.currentState === 'on'
     ? { startPolicyHoldLifted: true as const } : {}),
 });

@@ -927,6 +927,16 @@ describe('device control during a queued replan', () => {
     const decisions = applyDeferredObjectiveAdmission(evaluations);
     expect(decisions.get(lower.id)).toEqual({ kind: 'waiting', budgetExempt: false });
     expect(buildDeferredReleaseIntents(decisions)[lower.id]).toBeUndefined();
+
+    if (objective.kind === 'ev_soc') {
+      // A new reading can complete the task before the next allocation turn.
+      home.devices[1] = {
+        ...home.devices[1]!, stateOfCharge: { level: { kind: 'known', percent: 55, carId: null } },
+      };
+      const met = home.evaluate(START_MS + 91_000, SERVING_LANE);
+      expect(applyDeferredObjectiveAdmission(met.map(({ evaluation }) => evaluation)).get(lower.id))
+        .toMatchObject({ kind: 'hold_charge_target', hold: { kind: 'target_reached', targetPercent: 55 } });
+    }
   });
 
   it('keeps an already-running heater on without task authority or a new command while it awaits its turn', () => {
