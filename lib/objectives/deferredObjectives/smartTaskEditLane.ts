@@ -18,7 +18,7 @@ import {
 import {
   isUserObjective,
   readObjectiveForDeviceState,
-  type ObjectiveSettingsStore,
+  type ObjectiveGoalReadSource,
 } from './objectiveStore';
 import {
   buildValidSmartTaskCandidate,
@@ -54,7 +54,7 @@ export type SmartTaskEditLaneHost = Pick<
  * the boot window), the stored tasks, and the Homey clock.
  */
 export type SmartTaskEditLanePorts = SmartTaskLanePorts<SmartTaskEditLaneHost> & {
-  store: ObjectiveSettingsStore;
+  store: ObjectiveGoalReadSource;
 };
 
 const withExistingDepartureMode = (
@@ -92,7 +92,7 @@ const updateReject = (reason: SettingsUiSmartTaskRejectReason): SettingsUiSmartT
 //   discard an open draft and declare a still-live task "ended". A read that
 //   throws is the same unknown.
 const gateEditableTask = (
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalReadSource,
   deviceId: string,
 ): { editable: true; entry: StoredObjectiveEntry }
   | { editable: false; reason: 'task_not_found' | 'write_conflict' } => {

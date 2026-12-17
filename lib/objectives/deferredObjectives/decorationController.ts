@@ -36,6 +36,7 @@ import { getDebugEmitter } from '../../logging/logger';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import { resolveModePreparationAdmission, type ModePreparationAdmission } from './modePreparationAdmission';
+import { resolveGroupedAdmission } from './groupedAdmission';
 import type { ChargingPhaseEnvelope } from '../../../packages/planner-types/src/chargingPhases';
 
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
@@ -148,14 +149,23 @@ export class DeferredObjectiveDecorationController {
     const reports = this.evaluate(devices, dailyBudgetSnapshot, nowTs, settings);
     const evaluations: TaskEvaluation[] = [];
     const preparation = new Map<string, ModePreparationAdmission>();
+    const grouped = new Map<string, DeferredAdmissionDecision>();
+    const byId = new Map(devices.map((device) => [device.id, device]));
     for (const report of reports) {
+      const { deviceId } = report.evaluation;
+      if (report.grouped) {
+        const device = byId.get(deviceId);
+        if (device) grouped.set(deviceId, resolveGroupedAdmission(
+          report.grouped, device, nowTs, this.readSuppressedGoalIds(report),
+        ));
+        continue;
+      }
       if (!report.diagnostic.preparation) {
         evaluations.push(report.evaluation);
         continue;
       }
       if (!this.source.isCurrentPreparation(report.diagnostic.preparation)) continue;
-      const { deviceId } = report.evaluation;
-      const resolved = resolveModePreparationAdmission(report, devices.find((device) => device.id === deviceId), nowTs);
+      const resolved = resolveModePreparationAdmission(report, byId.get(deviceId), nowTs);
       if (resolved) preparation.set(deviceId, resolved);
     }
     // The active-plan RECORD (revisions) is written on the lifecycle clock
@@ -165,6 +175,7 @@ export class DeferredObjectiveDecorationController {
     // every cycle; only the write rides the clock. See the carve-out note.
     const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
     for (const [id, { decision }] of preparation) taskDecisions.set(id, decision);
+    for (const [id, decision] of grouped) taskDecisions.set(id, decision);
     const admitted = withoutTemperatureHolds(taskDecisions, input.temperatureHolds);
     const evTaskBooking: EvTaskBooking = devices
       .some(device => isEvDevice(device) && hasAdmittedBooking(admitted.get(device.id))) ? 'booked' : 'not_booked';
@@ -205,6 +216,15 @@ export class DeferredObjectiveDecorationController {
       lentAuthorityDeviceIds: admission.lentAuthorityDeviceIds,
       externalOffHoldLiftedDeviceIds: admission.externalOffHoldLiftedDeviceIds,
     };
+  }
+
+  private readSuppressedGoalIds(report: TaskEvaluationReport): ReadonlySet<string> {
+    const { deviceId } = report.evaluation;
+    return new Set(report.grouped?.goals.flatMap(({ objective }) => {
+      const { preparation, deadlineAtMs, goalIdentity } = objective;
+      return goalIdentity && this.source.isReservationSuppressed(deviceId, deadlineAtMs, preparation, goalIdentity)
+        ? [goalIdentity.id] : [];
+    }));
   }
 
   private findProtectedCharger(devices: PlanInputDevice[], deviceId: string): PlanInputDevice | undefined {
@@ -430,7 +450,10 @@ const recordCycles = (
   previousCycles: ReadonlyMap<string, SmartTaskCycleRecord>,
 ): ReadonlyMap<string, SmartTaskCycleRecord> => {
   const records = new Map<string, SmartTaskCycleRecord>();
-  for (const { diagnostic } of reports) {
+  for (const report of reports) {
+    const diagnostic = report.grouped
+      ? report.grouped.goals.find(({ objective }) => objective.preparation === undefined)?.diagnostic : report.diagnostic;
+    if (!diagnostic) continue;
     const decision = decisions.get(diagnostic.deviceId);
     if (!decision) continue;
     const { deviceId } = diagnostic;

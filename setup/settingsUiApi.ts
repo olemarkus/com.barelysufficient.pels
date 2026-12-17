@@ -444,7 +444,7 @@ export const buildSettingsUiBootstrap = async ({ homey }: ApiContext): Promise<S
   return {
     settings: readSettingsUiBootstrapSettings(homey.settings),
     dailyBudget: host ? host.getDailyBudgetUiPayload() : NOT_READY_DAILY_BUDGET,
-    deferredObjectives: readUserObjectiveRoster(homey.settings),
+    deferredObjectives: readUserObjectiveRoster(host?.readUserObjectiveStore?.() ?? homey.settings),
     deferredObjectiveActivePlans: host ? host.getDeferredObjectiveActivePlansUiPayload() : null,
     plan: getSettingsUiPlan(homey),
     power: host ? getSettingsUiPower(host) : NOT_READY_POWER_PAYLOAD,
@@ -707,7 +707,7 @@ export const getSettingsUiDeferredObjectivePlanHistoryPayload = (
 // The same roster `buildSettingsUiBootstrap` serves.
 export const getSettingsUiDeferredObjectiveSettingsPayload = (
   { homey }: ApiContext,
-): DeferredObjectiveRoster => readUserObjectiveRoster(homey.settings);
+): DeferredObjectiveRoster => readUserObjectiveRoster(readPelsHost(homey)?.readUserObjectiveStore?.() ?? homey.settings);
 
 // 1-line delegation to the app's readout assembler; `inactive` when the app is
 // not wired (restart window) or the feature flag is off.

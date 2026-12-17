@@ -186,6 +186,8 @@ export const PLAN_STATUS_PUBLISHED_EVENT = 'plan_status_published';
 // `DeferredObjectiveActivePlansUpdatedPayload` in
 // `packages/contracts/src/realtimeEventPayloads.ts`.
 export const DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT = 'deferred_objective_active_plans_updated';
+/** Invalidate the user Smart task roster after the authoritative repository changes. */
+export const DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT = 'deferred_objective_roster_updated';
 
 // Multi-home roster blob. Read/written by the runtime only through
 // lib/home/homeRegistryStore.ts (ports in lib/home/homeConfig.ts). The per-home

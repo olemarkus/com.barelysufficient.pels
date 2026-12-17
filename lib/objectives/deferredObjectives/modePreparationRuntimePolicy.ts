@@ -12,6 +12,9 @@ import {
 import { readDeferredObjectiveRoster, type ObjectiveSettingsStore } from './objectiveStore';
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
 import { captureTaskInputs, readTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
+import type { PreparationGoalCandidate, PreparationGoalProducerDeps } from './modePreparationGoalProducer';
+import { resolveModePreparationLeadMs } from './modePreparationLead';
+import { resolvePreparationMilestones, supportsPreparation } from './modePreparationMilestones';
 
 type TemperaturePolicyReads = {
   getOperatingMode(): HomeOperatingModeState | null | undefined;
@@ -19,12 +22,15 @@ type TemperaturePolicyReads = {
   getPriceSettings(deviceId: string): { enabled: boolean } | undefined;
 };
 
+const usesSmartPreparation = (priceOptimizationEnabled: boolean | undefined, device: ObjectiveDeviceSource): boolean => (
+  priceOptimizationEnabled === true && isMeteredObjectiveDevice(device) && device.currentTemperature !== undefined
+);
+
 export const bindFixedStartPreparation = (reads: TemperaturePolicyReads) => (
   device: ObjectiveDeviceSource,
 ): boolean => (
   allowsOrdinaryTemperature(reads.getOperatingMode(), reads.getPriceSettings(device.id))
-  && (!reads.getPriceOptimizationEnabled() || !isMeteredObjectiveDevice(device)
-    || device.currentTemperature === undefined)
+  && !usesSmartPreparation(reads.getPriceOptimizationEnabled(), device)
 );
 
 const allowsOrdinaryTemperature = (
@@ -83,6 +89,48 @@ export const bindModePreparationPlanning = (source: TaskEvaluationSource, reads:
     },
   };
 };
+
+type PreparationGoalPlanningReads = Pick<
+  PreparationPlanningReads, 'currentMode' | 'modeTargets' | 'allowsLimiting' | 'getPriceSettings'
+> & {
+  readDevices(): readonly (ObjectiveDeviceSource & {
+    targets: TargetCapabilitySnapshot[];
+    externalOffHoldActive?: boolean;
+  })[];
+};
+
+type PreparationGoalPlanningSource = Pick<
+  TaskEvaluationSource, 'getOperatingMode' | 'getPriceOptimizationEnabled' | 'getThermalDirection'
+  | 'getPowerTracker' | 'resolveDeviceExclusion'
+>;
+
+/** The schedule supplies windows and the ordinary device policy supplies eligibility. */
+export function bindModePreparationGoalCandidates(
+  source: PreparationGoalPlanningSource, reads: PreparationGoalPlanningReads,
+): PreparationGoalProducerDeps['project'] {
+  return (links, nowMs) => {
+    const operating = source.getOperatingMode();
+    if (operating === null) return 'unavailable';
+    const window = { links, nowMs, mode: reads.currentMode(), targets: reads.modeTargets() };
+    const tracker = source.getPowerTracker();
+    const priceOptimizationEnabled = source.getPriceOptimizationEnabled();
+    return reads.readDevices().flatMap<PreparationGoalCandidate>((device) => {
+      const deviceId = device.id;
+      if (!supportsPreparation(device, source.getThermalDirection(deviceId)) || !reads.allowsLimiting(deviceId)
+        || device.externalOffHoldActive || !allowsOrdinaryTemperature(operating, reads.getPriceSettings(deviceId))
+        || source.resolveDeviceExclusion(deviceId) !== null) return [];
+      const milestones = resolvePreparationMilestones(deviceId, device.targets, window);
+      if (!milestones) return [];
+      const { fromC, legs } = milestones;
+      const strategy = usesSmartPreparation(priceOptimizationEnabled, device) ? 'smart' : 'fixed_start';
+      return legs.map((leg) => ({
+        deviceId, deviceName: device.name, fromC, leg, strategy,
+        startsAtMs: strategy === 'smart' ? nowMs : Math.max(nowMs,
+          leg.link.atMs - resolveModePreparationLeadMs(tracker, device, fromC, leg.targetC, nowMs)),
+      }));
+    });
+  };
+}
 
 type TemperatureRead = { kind: 'absent' } | { kind: 'observed'; value: { currentTemperature: number } };
 

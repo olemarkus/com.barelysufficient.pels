@@ -112,8 +112,14 @@ export class EnergyTaskDeliveryTracker {
     devices: readonly DeviceDraw[],
     settings: DeferredObjectiveRoster,
     nowMs: number,
+    preparationGoals?: ReadonlyMap<string, readonly StoredObjectiveEntry[]>,
   ): DeviceDeliveryIntervals {
-    const entries = Object.entries(settings.objectivesByDeviceId);
+    const entries: [string, StoredObjectiveEntry][] = Object.entries(settings.objectivesByDeviceId);
+    if (preparationGoals) {
+      for (const [deviceId, goals] of preparationGoals) {
+        for (const goal of goals) entries.push([deviceId, goal]);
+      }
+    }
     const devicesWithGoals = new Set(entries.filter(([, entry]) => entry.enabled).map(([id]) => id));
     const goals = entries.flatMap(([id, entry]) => (
       entry.enabled && entry.kind === 'energy' ? [goalWindow(id, entry)] : []

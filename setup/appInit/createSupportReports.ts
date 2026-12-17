@@ -32,7 +32,8 @@ export type SupportReportApp = Pick<PelsHost,
   & Pick<PelsHost,
     'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings' | 'deviceControlHelpers'
     | 'deviceControlSettings'>
-  & Pick<AppContext, 'deferredObjectiveActivePlanRecorder' | 'deferredObjectivePlanHistoryRecorder'>;
+  & Pick<AppContext, 'deferredObjectiveActivePlanRecorder' | 'deferredObjectivePlanHistoryRecorder'
+    | 'readUserObjectiveStore'>;
 
 // Each read reaches the app when a report is captured. A service that is not
 // running yet throws its guard's error, which capture records as unavailable.
@@ -76,7 +77,7 @@ export const createSupportReportReads = (
     requireDeviceManager(app).getCarLinkDiagnostics(deviceId, capturedAtMs)),
   readEvCarAssociationDiagnostics: () => app.deviceControlSettings.readEvCarAssociationDiagnostics(),
   readSmartTask: (deviceId) => {
-    const read = readObjectiveForDeviceState(objectiveSettings, deviceId);
+    const read = readObjectiveForDeviceState(app.readUserObjectiveStore?.() ?? objectiveSettings, deviceId);
     if (read.state === 'unavailable') throw new Error('Smart task settings are unavailable');
     if (read.state === 'none') return read;
     return {
@@ -85,7 +86,7 @@ export const createSupportReportReads = (
       cycle: readSmartTaskCycle(deviceId),
     };
   },
-  readSmartTaskDeviceIds: () => readSmartTaskDeviceIds(objectiveSettings),
+  readSmartTaskDeviceIds: () => readSmartTaskDeviceIds(app.readUserObjectiveStore?.() ?? objectiveSettings),
   readSmartTaskRuns: () => {
     if (!app.deferredObjectivePlanHistoryRecorder) throw new Error('Smart task history is not running');
     return readSmartTaskRuns(app.deferredObjectivePlanHistoryRecorder);

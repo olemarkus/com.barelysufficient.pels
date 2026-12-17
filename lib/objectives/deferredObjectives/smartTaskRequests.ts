@@ -17,7 +17,7 @@ import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
 import type { ObjectiveDeviceSource } from '../types';
 import { gateCandidateExtraPermissions } from './limitGrantGate';
 import {
-  hasOpenDeferredObjective, isUserObjective, readDeferredObjectiveRoster, type ObjectiveSettingsStore,
+  hasOpenDeferredObjective, isUserObjective, readDeferredObjectiveRoster, type ObjectiveGoalReadSource,
 } from './objectiveStore';
 import {
   cancelUserObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
@@ -48,7 +48,7 @@ export type SmartTaskPreviewSource<Device extends SmartTaskWriteDevice> = {
 /** Persistence and runtime-device reads for every request lane. */
 export type SmartTaskRequestSource<Device extends SmartTaskWriteDevice> = {
   findPlanInputDevice(deviceId: string): Device | undefined;
-  store: ObjectiveSettingsStore;
+  store: ObjectiveGoalReadSource;
   getNow(): Date;
   getActivePlanRecorder(): DeferredObjectiveDeviceWriteDeps['activePlanRecorder'] | undefined;
   getPlanHistoryRecorder(): DeferredObjectiveDeviceWriteDeps['planHistoryRecorder'] | undefined;

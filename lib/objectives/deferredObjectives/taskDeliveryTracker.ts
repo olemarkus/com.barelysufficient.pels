@@ -14,6 +14,7 @@ type DeliveryRun = import('./goalRun').RunScope & {
   deadlineAtMs: number;
   preparation?: DeferredObjectivePreparationOrigin;
   startedAtMs?: number;
+  run?: { goalId: string };
 };
 
 type DeliveryGoal = DeliveryRun & { identity?: GoalIdentity };
@@ -35,10 +36,11 @@ export const restoreDeliveryEvidence = (saved: TaskDeliveryEvidence): TaskDelive
   };
 };
 
-// The current roster has one goal per device. Keep a distinct map entry for a
-// previous deadline until its final observation. Origin guards against a same-
-// deadline swap between a user task and preparation.
-const keyFor = (deviceId: string, deadlineAtMs: number): string => `${deviceId}|${deadlineAtMs}`;
+const slotKey = ({ deviceId, deadlineAtMs, preparation }: DeliveryRun): string => JSON.stringify([
+  deviceId, deadlineAtMs, preparation?.scheduleId, preparation?.occurrenceKey, preparation?.atMs, preparation?.mode,
+]);
+
+const keyFor = (slot: string, goalId: string | undefined): string => JSON.stringify([slot, goalId]);
 
 /** The clock advances evidence once, regardless of whether history can save it. */
 export class TaskDeliveryTracker {
@@ -47,11 +49,19 @@ export class TaskDeliveryTracker {
   private goals = new Map<string, DeliveryGoal>();
 
   getDeliveryEvidence: TaskDeliveryReader = (id, deadline, origin, identity) => {
-    const current = this.observations.get(keyFor(id, deadline));
+    const slot = slotKey({ deviceId: id, deadlineAtMs: deadline, preparation: origin });
+    const effectiveIdentity = identity ?? this.goals.get(slot)?.identity;
+    const current = this.readObservation(slot, effectiveIdentity);
     return current && samePreparationOrigin(current.preparation, origin)
-      && (identity === undefined || hasSameGoalIdentity(current, identity))
       ? current.evidence : EMPTY_DELIVERY_EVIDENCE;
   };
+
+  private readObservation(slot: string, identity?: GoalIdentity): Observation | undefined {
+    const exact = this.observations.get(keyFor(slot, identity?.id));
+    if (exact || !identity) return exact;
+    const legacy = this.observations.get(keyFor(slot, undefined));
+    return legacy && hasSameGoalIdentity(legacy, identity) ? legacy : undefined;
+  }
 
   isReservationSuppressed: TaskReservationReader = (...args) => (
     this.getDeliveryEvidence(...args).nonDelivery.kind === 'confirmed'
@@ -61,20 +71,19 @@ export class TaskDeliveryTracker {
   restore(run: DeliveryRun, saved: TaskDeliveryEvidence): TaskDeliveryEvidence {
     const evidence = restoreDeliveryEvidence(saved);
     const { deviceId, deadlineAtMs, preparation, startedAtMs } = run;
-    this.observations.set(keyFor(deviceId, deadlineAtMs), {
-      deviceId, deadlineAtMs, preparation, startedAtMs, evidence,
-      goalId: preparation ? undefined : run.run?.goalId,
+    const goalId = run.run?.goalId;
+    this.observations.set(keyFor(slotKey(run), goalId), {
+      deviceId, deadlineAtMs, preparation, startedAtMs, evidence, goalId,
     });
     return evidence;
   }
 
   retainGoals(goals: readonly DeliveryGoal[]): void {
-    this.goals = new Map(goals.map((goal) => [goal.deviceId, goal]));
+    this.goals = new Map(goals.map((goal) => [slotKey(goal), goal]));
     for (const [key, observation] of this.observations) {
-      const goal = this.goals.get(observation.deviceId);
-      if (!goal || goal.deadlineAtMs !== observation.deadlineAtMs
-        || !samePreparationOrigin(goal.preparation, observation.preparation)
-        || !hasSameGoalIdentity(observation, goal.identity)) {
+      if (!goals.some((goal) => (
+        slotKey(goal) === slotKey(observation) && hasSameGoalIdentity(observation, goal.identity)
+      ))) {
         this.observations.delete(key);
       }
     }
@@ -82,9 +91,11 @@ export class TaskDeliveryTracker {
 
   observe(run: DeliveryRun, facts: TaskDeliveryFacts, nowMs: number): void {
     const { deviceId, deadlineAtMs, preparation } = run;
-    const key = keyFor(deviceId, deadlineAtMs);
-    const previous = this.observations.get(key);
-    const prior = previous && samePreparationOrigin(previous.preparation, preparation) ? previous : undefined;
+    const slot = slotKey(run);
+    const identity = this.goals.get(slot)?.identity;
+    const goalId = run.run?.goalId ?? identity?.id;
+    const key = keyFor(slot, goalId);
+    const prior = goalId === identity?.id ? this.readObservation(slot, identity) : this.observations.get(key);
     // A cold expired diagnostic has no live obligation or history run.
     if (!prior && nowMs >= deadlineAtMs) return;
     const before = prior?.evidence ?? EMPTY_DELIVERY_EVIDENCE;
@@ -96,9 +107,9 @@ export class TaskDeliveryTracker {
         before: activeDeliveryCause(before), after: activeDeliveryCause(evidence),
         nonDelivery: evidence.nonDelivery.kind, facts });
     }
-    const goal = this.goals.get(deviceId);
+    if (goalId !== undefined && prior?.goalId === undefined) this.observations.delete(keyFor(slot, undefined));
     this.observations.set(key, { deviceId, deadlineAtMs, preparation, evidence, observedAtMs: nowMs,
-      startedAtMs: prior?.startedAtMs ?? nowMs, goalId: goal?.identity?.id });
+      startedAtMs: prior?.startedAtMs ?? nowMs, goalId });
   }
 }
 

@@ -14,7 +14,7 @@ import { plannedDurationHours } from '../objectives/deferredObjectives/plannedDu
 import type { DeferredObjectivePlanHistoryRecorder } from '../objectives/deferredObjectives/planHistory';
 import type { SmartTaskCycleRecord } from '../objectives/deferredObjectives/smartTaskCycleRecord';
 import {
-  readDeferredObjectiveRoster, type ObjectiveSettingsStore,
+  readDeferredObjectiveRoster, type ObjectiveGoalReadSource,
 } from '../objectives/deferredObjectives/objectiveStore';
 import { present } from './supportReportProjection';
 
@@ -69,7 +69,7 @@ export const readSmartTaskRuns = (
  * The devices with a saved smart task. A roster the store cannot read throws,
  * so the report marks its smart task section unavailable rather than empty.
  */
-export const readSmartTaskDeviceIds = (store: ObjectiveSettingsStore): string[] => {
+export const readSmartTaskDeviceIds = (store: ObjectiveGoalReadSource): string[] => {
   const roster = readDeferredObjectiveRoster(store);
   if (roster.status === 'unavailable') throw new Error('Smart task settings are unavailable');
   return Object.keys(roster.settings.objectivesByDeviceId);

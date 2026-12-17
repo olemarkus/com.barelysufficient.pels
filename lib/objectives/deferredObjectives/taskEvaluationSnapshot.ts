@@ -50,6 +50,7 @@ export const captureTaskInputs = (
       Object.entries(settings.objectivesByDeviceId).map(([id, { rescue: _rescue, ...objective }]) => [id, objective]),
     ) } : settings,
     profiles: { objectiveProfiles, carObjectiveProfiles },
+    preparationGoals: source.readPreparationGoals?.(nowMs),
     budgetOverlays: priceOnly ? [] : collectBudgetOverlays(dailyBudgetSnapshot),
     tariffBackground: readTariffBackground(source, powerLimits, timeZone),
     priceOptimizationEnabled: source.getPriceOptimizationEnabled(),
@@ -77,6 +78,8 @@ export const observeTaskEvaluationSnapshot = (
   const { allocationRoster, resolveDeviceExclusion } = source;
   const excluded = buildObjectiveDeviceExclusionPredicate(resolveDeviceExclusion);
   allocationRoster.observe(inputs.devices, inputs.nowMs, excluded);
-  allocationRoster.retainObjectiveDeviceIds(new Set(Object.keys(inputs.settings.objectivesByDeviceId)));
+  allocationRoster.retainObjectiveDeviceIds(new Set([
+    ...Object.keys(inputs.settings.objectivesByDeviceId), ...(inputs.preparationGoals?.keys() ?? []),
+  ]));
   return readTaskEvaluationSnapshot(allocationRoster, inputs);
 };

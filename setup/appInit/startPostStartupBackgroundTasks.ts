@@ -99,7 +99,8 @@ export const startPostStartupBackgroundTasks = (
   ctx.canContributeCurtailmentSurplus = () => curtailment.canContributeSurplus();
   backgroundTasks.startDeferredObjectiveLifecycleClock(
     createDeferredObjectiveLifecycleEmitter(
-      ctx, taskEvaluationSource, (nowMs) => handles.modePreparationLifecycle?.tick(nowMs) ?? false,
+      ctx, taskEvaluationSource,
+      (nowMs) => handles.modePreparationGoals?.tick(nowMs) ?? handles.modePreparationLifecycle?.tick(nowMs) ?? false,
     ),
   );
   ctx.builtInControlFlowConflicts.runBackgroundScan();

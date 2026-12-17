@@ -31,6 +31,8 @@ export type DeferredAdmissionDecision = (
       reservesStartupPower: boolean;
       deadlineFloorTargetC?: number;
       maximumStepId?: string;
+      maximumStepPowerW?: number;
+      goalTemperatureSource?: 'user_goal' | 'mode_preparation';
       releaseIntent?: 'binary_restore';
     }
   | {

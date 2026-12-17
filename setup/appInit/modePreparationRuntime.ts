@@ -4,15 +4,20 @@ import {
   type ModePreparationModeReads,
 } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import {
-  bindFixedStartPreparation, bindModePreparationPlanning, bindPreparationTemperatureRead,
+  bindFixedStartPreparation, bindModePreparationGoalCandidates, bindModePreparationPlanning,
+  bindPreparationTemperatureRead,
 } from '../../lib/objectives/deferredObjectives/modePreparationRuntimePolicy';
+import {
+  ModePreparationGoalProducer, type PreparationGoalProducerDeps,
+} from '../../lib/objectives/deferredObjectives/modePreparationGoalProducer';
+import { createModePreparationGoalStore } from '../../lib/objectives/deferredObjectives/modePreparationGoalStore';
 import { ModePreparationLifecycle } from '../../lib/objectives/deferredObjectives/modePreparationLifecycle';
 import {
   createModePreparationLifecycleStore,
 } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import { readSmartTaskOpen } from '../../lib/objectives/deferredObjectives/objectiveStore';
-import { refreshUserGoalShadow } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import type { UserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import type { PreparationObjectiveWrites } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { resolveModePreparationLeadMs } from '../../lib/objectives/deferredObjectives/modePreparationLead';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
@@ -47,7 +52,9 @@ export const bindAppModePreparation = (
 );
 
 const readSmartModePreparationReadiness = (
-  ctx: AppContext, lifecycle: ModePreparationLifecycle | undefined, occurrence: ModePreparationOccurrence,
+  ctx: AppContext,
+  lifecycle: Pick<ModePreparationLifecycle, 'readReadinessTargets'> | undefined,
+  occurrence: ModePreparationOccurrence,
 ): ModePreparationReadiness => readModePreparationReadiness(
   lifecycle?.readReadinessTargets(occurrence) ?? [],
   bindPreparationTemperatureRead((id) => ctx.observer.getObservedTemperature(id)),
@@ -59,6 +66,7 @@ export const createAppModePreparationSchedules = (
   fixedStart: ReturnType<typeof bindModePreparationResolver>,
   source: TaskEvaluationSource,
   preparationWrites: PreparationObjectiveWrites,
+  authority: UserGoalAuthority['kind'] = 'legacy',
 ) => {
   const planning = bindModePreparationPlanning(source, {
     currentMode: catalog.getOperatingMode,
@@ -72,6 +80,16 @@ export const createAppModePreparationSchedules = (
   });
   const preview: typeof fixedStart.preview = (occurrence) => {
     const nowMs = ctx.getNow().getTime();
+    if (goals) {
+      const smart = readSmartModePreparationPreview(
+        goals.readPreviewParticipants(occurrence, nowMs), occurrence,
+        requireDeferredObjectiveActivePlanRecorder(ctx).getActivePlansSnapshot(),
+        catalog.getModeDeviceTargets()[catalog.getOperatingMode()] ?? {}, nowMs,
+      );
+      return [...goals.readFixedStartPreview(occurrence, nowMs),
+        ...applySmartPreparationTemperatureHolds(smart, fixedStart.readTemperatureHold)];
+    }
+    if (!lifecycle) return [];
     const accepted = readSmartModePreparationPreview(
       lifecycle.readPreviewParticipants(occurrence), occurrence,
       requireDeferredObjectiveActivePlanRecorder(ctx).getActivePlansSnapshot(),
@@ -84,21 +102,43 @@ export const createAppModePreparationSchedules = (
     return [...fixedStart.preview(occurrence), ...smart];
   };
   const schedules = createAppSchedules(ctx, catalog, preview, (occurrence) => formatModePreparationReadiness(
-    fixedStart.readiness(requirePlanService(ctx).getPlanDevices(), occurrence),
-    readSmartModePreparationReadiness(ctx, lifecycle, occurrence),
+    lifecycle ? fixedStart.readiness(requirePlanService(ctx).getPlanDevices(), occurrence) : { ready: 0, total: 0 },
+    readSmartModePreparationReadiness(ctx, goals ?? lifecycle, occurrence),
   ), preparationWrites);
-  const database = ctx.getUserdataDatabase();
-  const store = createModePreparationLifecycleStore(database);
-  refreshUserGoalShadow(database, ctx.homey.settings, store, ctx.getNow().getTime());
-  const lifecycle = new ModePreparationLifecycle({
-    store,
+  const legacy = authority === 'unavailable' ? undefined : createModePreparationLifecycleStore(ctx.getUserdataDatabase());
+  const lifecycle = authority === 'legacy' && legacy ? new ModePreparationLifecycle({
+    store: legacy,
     readChain: () => schedules.readModePreparationChain(),
     readOccurrence: (link) => schedules.readModePreparationOccurrence(link),
     plan: planning.plan,
     objectiveWrites: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs),
-  });
-  return { schedules, lifecycle };
+  }) : undefined;
+  const goals = authority === 'canonical' && legacy ? bindAppPreparationGoalProducer(ctx, {
+    currentMode: catalog.getOperatingMode, modeTargets: catalog.getModeDeviceTargets,
+  }, schedules, source, fixedStart.readTemperatureHold, legacy) : undefined;
+  return { schedules, lifecycle, goals };
 };
+
+/** Bind the occurrence producer for the accepted user-goal authority path. */
+export const bindAppPreparationGoalProducer = (
+  ctx: AppContext,
+  modes: ModePreparationModeReads,
+  schedules: Pick<ScheduleService, 'readModePreparationChain' | 'readModePreparationOccurrence'>,
+  source: TaskEvaluationSource,
+  readHold: PreparationGoalProducerDeps['readHold'],
+  legacy: ReturnType<typeof createModePreparationLifecycleStore>,
+): ModePreparationGoalProducer => new ModePreparationGoalProducer({
+  store: createModePreparationGoalStore(ctx.getUserdataDatabase(), legacy),
+  readChain: () => schedules.readModePreparationChain(),
+  readOccurrence: (link) => schedules.readModePreparationOccurrence(link),
+  project: bindModePreparationGoalCandidates(source, {
+    ...modes,
+    readDevices: () => requirePlanService(ctx).getPlanDevices(),
+    getPriceSettings: (id) => ctx.priceOptimizationSettings[id],
+    allowsLimiting: (id) => ctx.observedTemperatureModeUpdates.allowsLimiting(id),
+  }),
+  readHold,
+});
 
 export const bindPreparationObjectiveWrites = (
   readHandles: () => AppRuntimeHandles,

@@ -4,6 +4,7 @@ import {
   PLAN_STATUS_PUBLISHED_EVENT,
   POWER_TRACKER_PERSISTED_EVENT,
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT,
+  DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT,
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { syncSettingsHubChips } from './settingsHubChips.ts';
 import { classifyPowerReadingsFact } from '../../../shared-domain/src/powerReadingsBanner.ts';
@@ -43,6 +44,7 @@ import {
   handlePlanStatusPublished,
   handlePowerTrackerPersisted,
   handleDeferredObjectiveActivePlansUpdated,
+  handleDeferredObjectiveRosterUpdated,
 } from './settingsChangeRouter.ts';
 import {
   isPanelVisible,
@@ -225,6 +227,7 @@ export const initRealtimeListeners = () => {
   homey.on(POWER_TRACKER_PERSISTED_EVENT, handlePowerTrackerPersisted);
   homey.on(PLAN_STATUS_PUBLISHED_EVENT, handlePlanStatusPublished);
   homey.on(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, handleDeferredObjectiveActivePlansUpdated);
+  homey.on(DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT, handleDeferredObjectiveRosterUpdated);
   homey.on('settings.set', withSettingsKey('settings.set', createSettingsSetHandler()));
   homey.on('settings.unset', withSettingsKey('settings.unset', createSettingsUnsetHandler()));
 

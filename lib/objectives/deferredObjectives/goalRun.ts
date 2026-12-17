@@ -15,9 +15,9 @@ export type RunScope = { run?: GoalRun };
 
 export const goalRunFor = (entry: StoredObjectiveEntry): GoalRun | undefined => {
   const { preparation, goalIdentity, kind: objectiveKind } = entry;
-  const goalId = preparation
-    ? JSON.stringify([preparation.scheduleId, preparation.occurrenceKey, preparation.atMs, preparation.mode])
-    : goalIdentity?.id;
+  const goalId = goalIdentity?.id ?? (preparation && JSON.stringify([
+    preparation.scheduleId, preparation.occurrenceKey, preparation.atMs, preparation.mode,
+  ]));
   if (!goalId) return undefined;
   const targetValue = resolveObjectiveTargetValue(entry);
   const historyRunId = JSON.stringify([goalId, goalIdentity?.runRevision ?? 1, objectiveKind, targetValue]);
