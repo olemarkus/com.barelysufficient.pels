@@ -1,4 +1,6 @@
-import { UNAVAILABLE_USER_OBJECTIVES } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import {
+  bindLegacyUserObjectiveRepository, UNAVAILABLE_USER_OBJECTIVES,
+} from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { DeviceTransport } from '../../lib/device/deviceTransport';
 import { partialDouble } from '../helpers/partialDouble';
 import { ModePriorityCatalog } from '../../packages/shared-domain/src/settings/modePriorities';
@@ -245,12 +247,14 @@ describe('settingsUiApi', () => {
       getUiPickerDevices: () => [],
     });
     const capacitySettings = options.capacitySettings ?? { limitKw: 12, marginKw: 0.5, periodMinutes: 60 as const };
+    const userObjectives = bindLegacyUserObjectiveRepository({
+      get: (key) => store.get(key),
+      getKeys: () => [...store.keys()],
+      set: (key, value) => { store.set(key, value); },
+      unset: (key) => { store.delete(key); },
+    });
     const app = pelsHostDouble({
-      readUserObjectiveStore: () => ({
-        get: (key: string) => store.get(key), getKeys: () => [...store.keys()],
-        set: (key: string, value: unknown) => { store.set(key, value); },
-        unset: (key: string) => { store.delete(key); },
-      }),
+      readUserObjectiveStore: () => userObjectives,
       readContinuousBatteryPlan: () => ({ status: 'disabled' as const, config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
       readBatteryEfficiencyMeasurement: () => ({ status: 'measuring' as const, cycles: 1, cyclesNeeded: 3 }),
       getModePrioritiesForUi: createFixturePriorityQuery(),

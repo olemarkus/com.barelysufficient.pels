@@ -1,3 +1,4 @@
+import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerDeadlineObjectiveCards } from '../../flowCards/deadlineObjectiveCards';
@@ -30,6 +31,7 @@ import type { SmartTaskHomeScope } from '../../packages/contracts/src/smartTaskH
 import type { DecoratedDeviceSnapshot } from '../../packages/contracts/src/types';
 import type { CreateSmartTaskCandidateDevice } from '../../packages/contracts/src/widgetHostApi';
 import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/deferredObjectiveValues';
+import { normalizeDeferredObjectiveSettingsEntry } from '../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { partialDouble } from '../helpers/partialDouble';
 import { MockSettings } from '../mocks/homey';
 import { decoratedSnapshotFixture } from '../utils/deviceSnapshotFixture';
@@ -103,7 +105,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
   const finalizeForUserChange = vi.fn();
   const finalizeElapsedDeadline = vi.fn();
   const writeDeps: DeferredObjectiveDeviceWriteDeps = {
-    store: settings,
+    store: bindLegacyUserObjectiveRepository(settings),
     nowMs: OCCURRENCE_MS + 10_000,
     hoursRemaining: { forgetDevice: vi.fn() },
     activePlanRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['activePlanRecorder']>({ markPending, clearForDevice: vi.fn(), flushIfDirty: vi.fn() }),
@@ -214,8 +216,9 @@ describe('scheduled task and Flow command equivalence', () => {
 
         const flowEntry = readObjectiveForDevice(flow.settings, DEVICE_ID);
         expect(flowEntry).toBeDefined();
-        expect(readObjectiveForDevice(scheduled.settings, DEVICE_ID)).toEqual({
-          ...flowEntry, scheduleSource: { id: schedule.id, name: schedule.name },
+        const scheduledEntry = readObjectiveForDevice(scheduled.settings, DEVICE_ID);
+        expect(normalizeDeferredObjectiveSettingsEntry(scheduledEntry)).toEqual({
+          ...normalizeDeferredObjectiveSettingsEntry(flowEntry), scheduleSource: { id: schedule.id, name: schedule.name },
         });
         expect(flowEntry?.deadlineAtMs).toBe(DEADLINE_MS);
         for (const permission of ['exemptFromBudget', 'limitLowerPriorityDevices', 'pauseLowerPriorityDevices'] as const) {
@@ -270,7 +273,7 @@ describe('scheduled task and Flow command equivalence', () => {
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await scheduled.service.tick();
 
-    expect(readObjectiveForDevice(scheduled.settings, DEVICE_ID)).toEqual({
+    expect(normalizeDeferredObjectiveSettingsEntry(readObjectiveForDevice(scheduled.settings, DEVICE_ID))).toEqual({
       enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DEADLINE_MS,
       ...(expected === undefined ? {} : { departureMode: expected }),
       rescue: { exemptFromBudget: 'always', pauseLowerPriorityDevices: 'at_risk' },

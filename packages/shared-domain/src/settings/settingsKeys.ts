@@ -104,11 +104,9 @@ export const DEVICE_POWER_CONTROL_MODES = 'device_power_control_modes';
 // always counts; a typed one only for a device without on/off control that has
 // a power reading (absent entry = PELS resolves the figure itself).
 export const DEVICE_EXPECTED_POWER_OVERRIDES = 'device_expected_power_overrides';
-// Smart tasks: one key per device (`deferred_objective.<deviceId>`), each
-// holding one `DeferredObjectiveSettingsEntry`. Owned by
-// `lib/objectives/deferredObjectives/objectiveStore.ts`, the only writer; the
-// settings UI watches the prefix to reload, and creates and ends tasks through
-// the smart-task routes.
+// Legacy per-device Smart task input. The verified forward import reads this
+// prefix. Only the pending-import repository can write it. The settings UI
+// listens for changes from that repository and the canonical roster event.
 export const PER_DEVICE_OBJECTIVE_KEY_PREFIX = 'deferred_objective.';
 // Legacy key: the smart-task active plans live in the userdata store
 // (`lib/objectives/deferredObjectives/activePlanStore.ts`), which imports this

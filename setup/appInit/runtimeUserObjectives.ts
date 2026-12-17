@@ -1,6 +1,6 @@
 import type { AppContext } from '../../lib/app/appContext';
 import {
-  UNAVAILABLE_USER_OBJECTIVES, type ObjectiveGoalWriteSource,
+  bindLegacyUserObjectiveRepository, UNAVAILABLE_USER_OBJECTIVES, type UserObjectiveRepository,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { createModePreparationLifecycleStore }
@@ -12,10 +12,10 @@ import { emitDeferredObjectiveRosterUpdatedForApp } from '../settingsUiAppRuntim
 
 export { UNAVAILABLE_USER_OBJECTIVES };
 
-export type UserObjectiveSourceHost = { readUserObjectiveStore?: () => ObjectiveGoalWriteSource };
+export type UserObjectiveSourceHost = { readUserObjectiveStore: () => UserObjectiveRepository };
 export type SmartTaskAppContext = AppContext & UserObjectiveSourceHost;
 
-type RuntimeUserObjectives = { kind: UserGoalAuthority['kind']; store: ObjectiveGoalWriteSource };
+type RuntimeUserObjectives = { kind: UserGoalAuthority['kind']; store: UserObjectiveRepository };
 
 export function bindRuntimeUserObjectives(
   ctx: Pick<AppContext, 'homey' | 'getNow' | 'error'>, db: UserdataDatabase,
@@ -23,7 +23,9 @@ export function bindRuntimeUserObjectives(
   const preparation = createModePreparationLifecycleStore(db);
   const authority = resolveUserGoalAuthority(db, ctx.homey.settings, preparation, ctx.getNow().getTime());
   if (authority.kind === 'unavailable') return { kind: 'unavailable', store: UNAVAILABLE_USER_OBJECTIVES };
-  if (authority.kind === 'legacy') return { kind: 'legacy', store: ctx.homey.settings };
+  if (authority.kind === 'legacy') {
+    return { kind: 'legacy', store: bindLegacyUserObjectiveRepository(ctx.homey.settings) };
+  }
   const { goals } = authority;
   const publish = () => emitDeferredObjectiveRosterUpdatedForApp(ctx.homey, ctx.error.bind(ctx));
   publish();
@@ -36,14 +38,9 @@ export function bindRuntimeUserObjectives(
       return true;
     },
     removeGoal: (deviceId, expected) => {
-      if (goals.compareRemove(deviceId, expected) !== 'applied') return false;
+      if (expected.state === 'unavailable' || goals.compareRemove(deviceId, expected) !== 'applied') return false;
       publish();
       return true;
     },
   } };
 }
-
-/** Each production boot binds its goal store once. Older host contexts still use the legacy adapter. */
-export const readRuntimeUserObjectives = (
-  ctx: Pick<AppContext, 'homey'> & UserObjectiveSourceHost,
-): ObjectiveGoalWriteSource => ctx.readUserObjectiveStore?.() ?? ctx.homey.settings;

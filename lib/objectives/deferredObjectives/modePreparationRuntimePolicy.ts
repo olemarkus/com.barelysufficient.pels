@@ -10,7 +10,7 @@ import { isMeteredObjectiveDevice, type ObjectiveDeviceSource } from '../types';
 import {
   ModePreparationDevicePlanner, type ModePreparationModeReads, type ModePreparationPlanningInput,
 } from './modePreparationDevices';
-import { readDeferredObjectiveRoster, type ObjectiveSettingsStore } from './objectiveStore';
+import { readDeferredObjectiveRoster, type ObjectiveGoalReadSource } from './objectiveStore';
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
 import { captureTaskInputs, readTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 import type { PreparationGoalCandidate, PreparationGoalProducerDeps } from './modePreparationGoalProducer';
@@ -43,7 +43,7 @@ const allowsOrdinaryTemperature = (
 ): boolean => operating !== null && (operating?.mode !== 'price_only' || priceSetting?.enabled === true);
 
 type PreparationPlanningReads = ModePreparationModeReads & {
-  settings: ObjectiveSettingsStore;
+  settings: ObjectiveGoalReadSource;
   readDevices(): readonly (ObjectiveDeviceSource & { targets: TargetCapabilitySnapshot[] })[];
   readChain(): ModePreparationChainRead;
   readBudget(): DailyBudgetUiPayload | null;

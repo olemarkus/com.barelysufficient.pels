@@ -1,10 +1,8 @@
-import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
+import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
 import { isRuntimePlannedDevice } from '../appDeviceSupport';
-import {
-  readDeferredObjectiveRoster, type ObjectiveGoalReadSource, type ObjectiveSettingsStore,
-} from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { readDeferredObjectiveRoster } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
 import { createCurrentTaskEvaluationReader } from '../../lib/objectives/deferredObjectives/currentTaskEvaluation';
@@ -46,7 +44,7 @@ export function createDeferredObjectivePlanHistoryRecorder(
       watermarkStore: createPlanHistoryWatermarkStore(
         ctx.homey.settings, ctx.getStructuredLogger('deferred_objectives'),
       ),
-      readFreshRoster: () => readDeferredObjectiveRoster(readRuntimeUserObjectives(ctx)),
+      readFreshRoster: () => readDeferredObjectiveRoster(ctx.readUserObjectiveStore()),
       bootAtMs: ctx.getNow().getTime(),
     },
   });
@@ -94,13 +92,11 @@ export function requireDeferredObjectivePlanHistoryRecorder(
 
 type GoalReportContext = Pick<AppContext,
   'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder' | 'deviceControlSettings'
-> & {
-  homey: { settings: ObjectiveSettingsStore };
-  readUserObjectiveStore?(): ObjectiveGoalReadSource;
-};
+    | 'readUserObjectiveStore'
+>;
 
 export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
-  const roster = readDeferredObjectiveRoster(ctx.readUserObjectiveStore?.() ?? ctx.homey.settings);
+  const roster = readDeferredObjectiveRoster(ctx.readUserObjectiveStore());
   const reports = userPlanReports(plans, roster,
     (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId));
   return assembleActivePlansUiView(
@@ -135,14 +131,7 @@ export function requireDeferredObjectiveActivePlanRecorder(
   return ctx.deferredObjectiveActivePlanRecorder;
 }
 
-/**
- * Build the shared device-scoped write deps for the per-device-key objective
- * write ops. Both the create-smart-task widget path (app.ts) and the deadline
- * Flow cards (via appInit) route their settings writes through ops built on
- * this. Each op touches only the target device's own settings key, so there is
- * no shared-map read-modify-write to clobber a sibling — the store is
- * `homey.settings` directly (it structurally satisfies `ObjectiveSettingsStore`).
- */
+/** Bind Smart task commands to the device-scoped repository selected at boot. */
 export const buildDeferredObjectiveDeviceWriteDeps = (
   ctx: SmartTaskAppContext,
   nowMs: number,
@@ -151,7 +140,7 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
   const activePlanRecorder = requireDeferredObjectiveActivePlanRecorder(ctx);
   const planHistoryRecorder = requireDeferredObjectivePlanHistoryRecorder(ctx);
   return {
-    store: readRuntimeUserObjectives(ctx),
+    store: ctx.readUserObjectiveStore(),
     activePlanRecorder,
     planHistoryRecorder,
     hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,

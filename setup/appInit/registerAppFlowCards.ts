@@ -1,4 +1,4 @@
-import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
+import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import { observeFlowSamplePhases } from '../phaseSourceFeed';
 import {
   requireBatteryControl,
@@ -68,7 +68,7 @@ export function registerAppFlowCards(
     listDeviceTargetModes,
     setDeviceModeTarget,
     readSmartTaskInProgress: (deviceId) => (
-      readSmartTaskInProgress(readRuntimeUserObjectives(ctx), deviceId, ctx.getNow().getTime())
+      readSmartTaskInProgress(ctx.readUserObjectiveStore(), deviceId, ctx.getNow().getTime())
     ),
     normalizeTemperatureTarget: (deviceId, temperatureC) => (
       requireDeviceManager(ctx).resolveTemperatureTarget(deviceId, temperatureC)

@@ -1,3 +1,4 @@
+import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
@@ -283,7 +284,7 @@ const buildDeps = (overrides: {
   // exactly as appInit does in production — so the cards exercise the real
   // per-device-key write + notify/flush chokepoint.
   const buildWriteDeps = (): DeferredObjectiveDeviceWriteDeps => ({
-    store: mock.homey.settings,
+    store: bindLegacyUserObjectiveRepository(mock.homey.settings),
     activePlanRecorder: recorders.activePlanRecorder,
     planHistoryRecorder: recorders.planHistoryRecorder,
     nowMs: MOCK_NOW_MS,

@@ -77,7 +77,7 @@ export const createSupportReportReads = (
     requireDeviceManager(app).getCarLinkDiagnostics(deviceId, capturedAtMs)),
   readEvCarAssociationDiagnostics: () => app.deviceControlSettings.readEvCarAssociationDiagnostics(),
   readSmartTask: (deviceId) => {
-    const read = readObjectiveForDeviceState(app.readUserObjectiveStore?.() ?? objectiveSettings, deviceId);
+    const read = readObjectiveForDeviceState(app.readUserObjectiveStore(), deviceId);
     if (read.state === 'unavailable') throw new Error('Smart task settings are unavailable');
     if (read.state === 'none') return read;
     return {
@@ -86,7 +86,7 @@ export const createSupportReportReads = (
       cycle: readSmartTaskCycle(deviceId),
     };
   },
-  readSmartTaskDeviceIds: () => readSmartTaskDeviceIds(app.readUserObjectiveStore?.() ?? objectiveSettings),
+  readSmartTaskDeviceIds: () => readSmartTaskDeviceIds(app.readUserObjectiveStore()),
   readSmartTaskRuns: () => {
     if (!app.deferredObjectivePlanHistoryRecorder) throw new Error('Smart task history is not running');
     return readSmartTaskRuns(app.deferredObjectivePlanHistoryRecorder);

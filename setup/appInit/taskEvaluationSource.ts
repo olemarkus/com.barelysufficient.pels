@@ -1,4 +1,4 @@
-import { readRuntimeUserObjectives, type SmartTaskAppContext } from './runtimeUserObjectives';
+import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
 import {
   CurrentPeriodNeedChecks, TaskAllocationRoster, type TaskEvaluationSource,
@@ -38,7 +38,7 @@ export const buildTaskEvaluationSource = (
   handles?: Pick<AppRuntimeHandles, 'modePreparationLifecycle' | 'modePreparationGoals' | 'userObjectives'>,
 ): MainTaskEvaluationSource => ({
   readTrustedObjectiveSettings: createTrustedDeferredObjectiveSettingsReader(
-    () => readRuntimeUserObjectives(ctx), () => ctx.getNow().getTime(),
+    ctx.readUserObjectiveStore, () => ctx.getNow().getTime(),
   ),
   isCurrentPreparation: (origin) => handles?.modePreparationGoals?.isCurrent(origin, ctx.getNow().getTime())
     ?? handles?.modePreparationLifecycle?.isCurrent(origin) ?? false,

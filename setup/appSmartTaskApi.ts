@@ -1,4 +1,4 @@
-import { readRuntimeUserObjectives, type SmartTaskAppContext } from './appInit/runtimeUserObjectives';
+import type { SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../lib/planInput/runtimeDeviceRead';
 import type { WidgetObjectiveWriteResult } from '../packages/contracts/src/widgetHostApi';
 import type { TaskEvaluationSource } from '../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
@@ -17,7 +17,7 @@ export const createAppSmartTaskApi = (
   new SmartTaskRequests<PlanInputSnapshotDevice>({
     findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
       .find((entry) => entry.id === deviceId),
-    get store() { return readRuntimeUserObjectives(ctx); },
+    get store() { return ctx.readUserObjectiveStore(); },
     getNow: () => ctx.getNow(),
     getActivePlanRecorder: () => ctx.deferredObjectiveActivePlanRecorder,
     getPlanHistoryRecorder: () => ctx.deferredObjectivePlanHistoryRecorder,

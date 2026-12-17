@@ -1,9 +1,9 @@
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../utils/settingsKeys';
 import { readSettingsKeyList } from '../../utils/settingsKeyList';
+import { sameJson } from '../../store/jsonRowTable';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { readGoalIdentity, type StoredObjectiveEntry } from './goalIdentity';
 import {
-  createEmptyDeferredObjectiveRoster,
   isSmartTaskInProgress,
   isSmartTaskOpen,
   normalizeDeferredObjectiveSettingsEntry,
@@ -14,24 +14,7 @@ import type {
   DeferredObjectiveRoster,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 
-// ─── Per-device-key objective store ─────────────────────────────────────────
-//
-// Each device's deferred objective is persisted under its OWN settings key
-// (`deferred_objective.<deviceId>`), holding a single
-// `DeferredObjectiveSettingsEntry`. This structurally dissolves the
-// whole-map read-modify-write clobber class: a device-scoped create/clear
-// touches only that device's key, so a malformed read of one key can never
-// drop a SIBLING device's task. There is no shared map to guard.
-//
-// These keys are the only place a task is stored. Whole-map consumers read
-// `readAllObjectives` or `readDeferredObjectiveRoster`, which assemble the
-// in-memory roster from them; the roster itself is never persisted. Anything
-// outside PELS creates and ends tasks through the smart-task routes, never by
-// writing these keys.
-
-// The minimal settings surface this store needs. Structurally matches the
-// `homey.settings` manager (and the test `MockSettings`), so callers pass
-// `homey.settings` directly without an adapter.
+/** Legacy settings are a forward import source. A pending first import can bind its legacy writer. */
 export type ObjectiveSettingsStore = {
   get(key: string): unknown;
   set(key: string, value: unknown): void;
@@ -49,11 +32,11 @@ export type TrustedObjectiveSlot = Exclude<ObjectiveForDeviceRead, { state: 'una
 /** Commands on the authoritative user roster use the slot that was validated. */
 export type UserObjectiveRepository = UserObjectiveReader & {
   writeGoal(deviceId: string, expected: TrustedObjectiveSlot, entry: StoredObjectiveEntry): boolean;
-  removeGoal(deviceId: string, expected: TrustedObjectiveSlot): boolean;
+  removeGoal(deviceId: string, expected: ObjectiveForDeviceRead): boolean;
 };
 
-export type ObjectiveGoalReadSource = Pick<ObjectiveSettingsStore, 'get' | 'getKeys'> | UserObjectiveReader;
-export type ObjectiveGoalWriteSource = ObjectiveSettingsStore | UserObjectiveRepository;
+type LegacyObjectiveReader = Pick<ObjectiveSettingsStore, 'get' | 'getKeys'>;
+export type ObjectiveGoalReadSource = LegacyObjectiveReader | UserObjectiveReader;
 
 export const UNAVAILABLE_USER_OBJECTIVES: UserObjectiveRepository = {
   readGoal: () => ({ state: 'unavailable' }),
@@ -79,12 +62,9 @@ const deviceIdFromKey = (key: string): string => key.slice(PER_DEVICE_OBJECTIVE_
 export const readObjectiveForDevice = (
   store: ObjectiveGoalReadSource,
   deviceId: string,
-): DeferredObjectiveSettingsEntry | undefined => {
-  if ('readGoal' in store) {
-    const read = store.readGoal(deviceId);
-    return read.state === 'present' ? read.entry : undefined;
-  }
-  return normalizeDeferredObjectiveSettingsEntry(store.get(perDeviceKey(deviceId))) ?? undefined;
+): StoredObjectiveEntry | undefined => {
+  const read = readObjectiveForDeviceState(store, deviceId);
+  return read.state === 'present' ? read.entry : undefined;
 };
 
 export const isUserObjective = (
@@ -176,34 +156,15 @@ export const objectiveAbsenceIsTrustworthy = (
   return keyList.status === 'resolved' && !keyList.keys.includes(perDeviceKey(deviceId));
 };
 
-/**
- * Assemble the roster from the per-device keys. Enumerates only keys carrying
- * the per-device prefix; skips malformed/empty entries. A decision that must
- * not read a failed key-list read or a malformed listed value as "no task"
- * uses `readDeferredObjectiveRoster` instead.
- */
-/* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
+/** A display roster comes from the same accepted read as the command and planning paths. */
 export const readAllObjectives = (store: ObjectiveGoalReadSource): DeferredObjectiveRoster => {
-  if ('readRoster' in store) {
-    const read = store.readRoster();
-    if (read.status === 'unavailable') throw new Error('Current Smart tasks are unavailable. Try again.');
-    return { objectivesByDeviceId: Object.fromEntries(
-      Object.entries(read.settings.objectivesByDeviceId)
-        .map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
-    ) };
-  }
-  const result = createEmptyDeferredObjectiveRoster();
-  for (const key of store.getKeys()) {
-    if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) continue;
-    const deviceId = deviceIdFromKey(key).trim();
-    if (!deviceId) continue;
-    const entry = normalizeDeferredObjectiveSettingsEntry(store.get(key));
-    if (!entry) continue;
-    result.objectivesByDeviceId[deviceId] = entry;
-  }
-  return result;
+  const read = readDeferredObjectiveRoster(store);
+  if (read.status === 'unavailable') throw new Error('Current Smart tasks are unavailable. Try again.');
+  return { objectivesByDeviceId: Object.fromEntries(
+    Object.entries(read.settings.objectivesByDeviceId)
+      .map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
+  ) };
 };
-/* eslint-enable functional/immutable-data */
 
 export function readUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster | null {
   const read = readDeferredObjectiveRoster(store);
@@ -273,28 +234,37 @@ export const readSmartTaskOpen = (
   return isUserObjective(read.entry) && isSmartTaskOpen(read.entry, nowMs) ? 'open' : 'none';
 };
 
-/** Persist one device's objective under its own key. */
-export const writeObjectiveForDevice = (
-  store: ObjectiveGoalWriteSource,
-  deviceId: string,
-  entry: StoredObjectiveEntry,
-  expected?: TrustedObjectiveSlot,
-): boolean => {
-  if ('writeGoal' in store) return expected !== undefined && store.writeGoal(deviceId, expected, entry);
-  store.set(perDeviceKey(deviceId), entry);
-  return true;
-};
+function isListedUnreadableLegacyGoal(settings: LegacyObjectiveReader, deviceId: string): boolean {
+  const key = perDeviceKey(deviceId);
+  const keys = readSettingsKeyList(settings);
+  if (keys.status !== 'resolved' || !keys.keys.includes(key)) return false;
+  try {
+    return normalizeStoredObjectiveEntry(settings.get(key)) === undefined;
+  } catch {
+    return false;
+  }
+}
 
-/** Remove one device's objective key. */
-export const clearObjectiveForDevice = (
-  store: ObjectiveGoalWriteSource,
-  deviceId: string,
-  expected?: TrustedObjectiveSlot,
-): boolean => {
-  if ('removeGoal' in store) return expected !== undefined && store.removeGoal(deviceId, expected);
-  store.unset(perDeviceKey(deviceId));
-  return true;
-};
+/** Bind only while boot has verified pending first import and selected the legacy owner. */
+export function bindLegacyUserObjectiveRepository(settings: ObjectiveSettingsStore): UserObjectiveRepository {
+  const readGoal = (deviceId: string) => readObjectiveForDeviceState(settings, deviceId);
+  return {
+    readGoal,
+    readRoster: () => readDeferredObjectiveRoster(settings),
+    writeGoal: (deviceId, expected, entry) => {
+      if (!sameJson(readGoal(deviceId), expected)) return false;
+      settings.set(perDeviceKey(deviceId), entry);
+      return true;
+    },
+    removeGoal: (deviceId, expected) => {
+      const matches = expected.state === 'unavailable'
+        ? isListedUnreadableLegacyGoal(settings, deviceId) : sameJson(readGoal(deviceId), expected);
+      if (!matches) return false;
+      settings.unset(perDeviceKey(deviceId));
+      return true;
+    },
+  };
+}
 
 export type TrustedObjectiveSettingsReader = () => DeferredObjectiveRoster | undefined;
 

@@ -1,3 +1,4 @@
+import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
@@ -115,7 +116,7 @@ const buildDeviceDeps = (
     flushIfDirty: vi.fn(),
   } as unknown as DeferredObjectivePlanHistoryRecorder;
   const deps: DeferredObjectiveDeviceWriteDeps = {
-    store,
+    store: bindLegacyUserObjectiveRepository(store),
     activePlanRecorder,
     planHistoryRecorder,
     nowMs: NOW_MS,

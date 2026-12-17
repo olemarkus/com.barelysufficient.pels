@@ -72,6 +72,25 @@ Energy checkpoints carry goal identity and the last credited boundary. A target 
 
 `taskEvaluationSnapshot.ts` projects learned profile maps, resolved device capabilities, scheduled limits and hourly budget overlays before the allocator sees them. The lifecycle and live decoration update the household allocation roster. Previews read it and use their own quarter decisions. The preview adapter reads measured household draw for the current-limit note.
 
+## Goal and device-plan ownership
+
+The accepted user repository owns commands and revisions. The preparation producer
+owns scheduled occurrence goals and their start conditions. Each goal has a
+half-open window, independently assessed completion and a separate report. A mode
+schedule consumes its occurrence and runs its configured action on its own clock.
+
+The allocator chooses one set of timed actions per device. A physical action can
+credit several eligible goals while consuming household room once. Goals sharing
+compatible progress are fitted together. When they cannot all be met, a user goal
+ranks first, then deadline and goal ID. Reserve avoidance, saved commitments and
+price rank after goal feasibility. Every privileged action requires one unfinished
+in-window goal that independently authorizes its complete grant and target. Live
+admission checks the saved action's bound and current authority. An accepted
+manual temperature hold governs control while goal assessment continues.
+
+Only user goal reports feed Smart task history and Flow events. Preparation
+readiness and preview use the occurrence goal and its own committed view.
+
 ## Testing and review
 
 For a cross-cycle reproduction, drive the real bridge, recorder, allocator, and admission through the Homey SDK boundary: device temperature/SoC, prices, and clock. Do not mock fresh/frozen dispatch or the current-period check. `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts` is the reference harness.

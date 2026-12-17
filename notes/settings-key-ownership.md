@@ -633,11 +633,18 @@ a mode change; it never holds a mode, cancels an existing task, or
 replaces an open task or an override already in force. Task definitions snapshot their Extra permissions and each
 created task carries its source schedule ID/name independently of later edits.
 
-Mode preparation stores its accepted chain and its per-device handoff state in the userdata
-`mode_preparation_chain` table. The objective owner records user takeovers in
-`mode_preparation_takeovers` before replacing a preparation task. A takeover expires with
-its chain. Preparation uses an optional occurrence origin on the existing
-`deferred_objective.<deviceId>` entry.
+The Smart task owner stores accepted user goals in the userdata `user_goals`
+table. The verified forward import reads the old `deferred_objective.<deviceId>`
+keys and any user goal displaced into `mode_preparation_chain`. A boot whose
+import is still pending retains the previous writer through the legacy adapter.
+After acceptance, task commands use the userdata repository and the old keys
+are inert. The settings UI reads the resolved roster and refreshes it on the
+Smart task roster event.
+
+Mode preparation owns accepted occurrence goals in `mode_preparation_goals`,
+including readiness and the applicable start. It uses `schedule_receipts` to
+recognize consumed occurrences. User tasks and mode preparation keep independent
+goals, with one physical allocation per device.
 
 The Settings UI owns `setup_intent`, one optional preference per Homey. It
 orders and labels the guided setup choices. The runtime does not read it, and

@@ -1,3 +1,4 @@
+import { UNAVAILABLE_USER_OBJECTIVES } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { PhaseReadingTracker } from '../../lib/power/phaseReading';
 import { PhaseFootprintLearner } from '../../lib/phaseFootprint/phaseFootprintLearner';
 import { deviceControlSettingsFixture } from './deviceControlSettingsFixture';
@@ -31,6 +32,7 @@ const notWired = (member: string) => (): never => {
  */
 export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
   const defaults: PelsHost = {
+    readUserObjectiveStore: () => UNAVAILABLE_USER_OBJECTIVES,
     hasLiveMainMeterForControl: () => false,
     readNorwayMonthlyCapacity: () => ({ state: 'hidden' }),
     readPowerHistoryRecovery: () => ({ state: 'idle' }),

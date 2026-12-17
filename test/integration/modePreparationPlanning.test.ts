@@ -534,7 +534,7 @@ describe('price-aware mode preparation', () => {
     const observe = vi.spyOn(source.allocationRoster, 'observe');
     const retain = vi.spyOn(source.allocationRoster, 'retainObjectiveDeviceIds');
     const runtime = bindModePreparationPlanning(source, {
-      settings: { get: () => null, set: vi.fn(), unset: vi.fn(), getKeys: () => [] },
+      settings: { get: () => null, getKeys: () => [] },
       currentMode: () => 'Night',
       modeTargets: () => modes,
       readDevices: () => [{ ...heater('preparation'), expectedPowerSource: 'default', targets: [capability] }],

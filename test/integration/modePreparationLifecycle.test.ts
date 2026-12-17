@@ -1,3 +1,5 @@
+import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import {
@@ -11,7 +13,7 @@ import {
 } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import type { DeferredObjectivePlanHistoryRecorder } from '../../lib/objectives/deferredObjectives/planHistory';
 import {
-  readObjectiveForDevice, readObjectiveForDeviceState, writeObjectiveForDevice,
+  readObjectiveForDevice, readObjectiveForDeviceState,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import {
   cancelUserObjectiveForDevice, clearObjectiveForDevice, clearUserObjectiveForDevice, upsertObjectiveForDevice,
@@ -55,7 +57,7 @@ const fixture = (deviceIds = ['heater']) => {
     getKeys: () => [...settings.keys()],
   };
   const writes = (nowMs: number): DeferredObjectiveDeviceWriteDeps => ({
-    store, nowMs, activePlanRecorder: activePlans, planHistoryRecorder: history,
+    store: bindLegacyUserObjectiveRepository(store), nowMs, activePlanRecorder: activePlans, planHistoryRecorder: history,
     hoursRemaining: { forgetDevice: vi.fn() },
     resolveDeviceHomeScope: () => 'main',
     validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
@@ -152,7 +154,7 @@ describe('mode preparation lifecycle', () => {
       throw new Error('listener failed');
     });
     expect(() => upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toThrow('listener failed');
-    expect(h.active()).toEqual(userTask);
+    expect(h.active()).toMatchObject(userTask);
     clearObjectiveForDevice(h.writes(first.atMs - 1), { deviceId: 'heater', deviceName: 'Heater' });
     expect(h.create().tick(first.atMs - 1)).toBe(false);
     expect(h.active()).toBeUndefined();
@@ -160,7 +162,7 @@ describe('mode preparation lifecycle', () => {
 
   it('clears the archived user task while leaving the active preparation slot alone', () => {
     const h = fixture();
-    writeObjectiveForDevice(h.store, 'heater', {
+    writeLegacyObjective(h.store, 'heater', {
       kind: 'temperature', enforcement: 'soft', enabled: false,
       deadlineAtMs: first.atMs - 60_000, targetTemperatureC: 21,
     });
@@ -211,13 +213,13 @@ describe('mode preparation lifecycle', () => {
       deadlineAtMs: first.atMs - 60_000, targetTemperatureC: 21, rescue: { exemptFromBudget: 'always' },
     };
     const goalIdentity = { version: 1, id: 'completed', revision: 3, startsAtMs: first.atMs - 3_600_000 } as const;
-    writeObjectiveForDevice(h.store, 'heater', { ...completed, goalIdentity });
+    writeLegacyObjective(h.store, 'heater', { ...completed, goalIdentity });
     const lifecycle = h.create();
     expect(lifecycle.tick(first.atMs - gap)).toBe(true);
     expect(h.active()).not.toHaveProperty('rescue');
     h.setChain([]);
     expect(h.create().tick(first.atMs - 1)).toBe(true);
-    expect(h.active()).toEqual(completed);
+    expect(h.active()).toEqual({ ...completed, goalIdentity });
     expect(readObjectiveForDeviceState(h.store, 'heater')).toEqual({
       state: 'present', entry: { ...completed, goalIdentity },
     });
@@ -230,8 +232,8 @@ describe('mode preparation lifecycle', () => {
       deadlineAtMs: first.atMs - 60_000, targetTemperatureC: 21, rescue: { exemptFromBudget: 'always' },
     };
     const other: DeferredObjectiveSettingsEntry = { ...completed, enabled: true, deadlineAtMs: second.atMs };
-    writeObjectiveForDevice(h.store, 'heater', completed);
-    writeObjectiveForDevice(h.store, 'other-heater', other);
+    writeLegacyObjective(h.store, 'heater', completed);
+    writeLegacyObjective(h.store, 'other-heater', other);
     const lifecycle = h.create();
     expect(lifecycle.tick(first.atMs - gap)).toBe(true);
     const saved = h.persistence.read();
@@ -300,7 +302,7 @@ describe('mode preparation lifecycle', () => {
     lifecycle.tick(first.atMs - gap);
     const { preparation: _preparation, ...entry } = h.active()!;
     const completed = { ...entry, enabled: false, targetTemperatureC: 22 };
-    writeObjectiveForDevice(h.store, 'heater', completed);
+    writeLegacyObjective(h.store, 'heater', completed);
     h.setChain([second]);
     h.occurrences.set(first.scheduleId, 'settled');
     const restarted = h.create();
