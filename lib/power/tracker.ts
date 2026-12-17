@@ -62,6 +62,7 @@ function buildNextPowerState(params: {
   currentUncontrolledPowerW?: number;
   currentExemptPowerW?: number;
   currentUncontrolledExemptPowerW?: number;
+  currentTaskExemptPowerWindows: PowerTrackerState['lastTaskExemptPowerWindows'];
   currentGenerationW?: number;
   currentDevicePowerWById?: Record<string, number>;
   heldReading: HeldReading;
@@ -88,6 +89,7 @@ function buildNextPowerState(params: {
     currentUncontrolledPowerW,
     currentExemptPowerW,
     currentUncontrolledExemptPowerW,
+    currentTaskExemptPowerWindows,
     currentGenerationW,
     currentDevicePowerWById,
     heldReading,
@@ -138,6 +140,7 @@ function buildNextPowerState(params: {
     lastUncontrolledPowerW: currentUncontrolledPowerW,
     lastExemptPowerW: currentExemptPowerW,
     lastUncontrolledExemptPowerW: currentUncontrolledExemptPowerW,
+    lastTaskExemptPowerWindows: currentTaskExemptPowerWindows,
     unreliablePeriods: unreliablePeriods || state.unreliablePeriods,
   };
 }
@@ -471,6 +474,7 @@ export function bookPowerSample(params: PowerSampleBooking): PowerTrackerState {
     currentUncontrolledPowerW: sample.uncontrolledPowerW,
     currentExemptPowerW: sample.exemptPowerW,
     currentUncontrolledExemptPowerW: sample.uncontrolledExemptPowerW,
+    currentTaskExemptPowerWindows: sample.taskExemptPowerWindows,
     currentGenerationW,
     currentDevicePowerWById: sample.devicePowerWById,
     heldReading,
@@ -518,6 +522,7 @@ export function bookPowerSample(params: PowerSampleBooking): PowerTrackerState {
       uncontrolledPowerW: state.lastUncontrolledPowerW,
       exemptPowerW: state.lastExemptPowerW,
       uncontrolledExemptPowerW: state.lastUncontrolledExemptPowerW,
+      taskExemptPowerWindows: state.lastTaskExemptPowerWindows,
       devicePowerWById: state.lastDevicePowerWById,
     },
     next: sample,

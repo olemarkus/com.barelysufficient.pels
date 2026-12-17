@@ -85,7 +85,7 @@ export type ChargingPhaseOwner = {
   readPlanning(nowMs: number): ChargingPhasePlanningRead;
   readPermittedEnvelopes(): ReadonlyMap<string, readonly ChargingPhaseEnvelope[]>;
   read(deviceId: string): ChargingPhaseRead;
-  apply(decision: ChargingPhaseDecision, nowMs: number): Promise<{ requested: boolean }>;
+  apply(decision: ChargingPhaseDecision, nowMs: number, isCurrent?: () => boolean): Promise<{ requested: boolean }>;
   /** Step-ups and starts cannot race a pending physical transition. Reductions remain available. */
   blocksIncrease(deviceId: string): boolean;
   cancelForSafety(deviceId: string): void;

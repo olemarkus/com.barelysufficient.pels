@@ -28,7 +28,7 @@ import {
   resolveConfirmedBinaryCommandReasonCode,
 } from './planExecutorPredicates';
 import { selectShedActuationRecorder } from './lifecycleReleaseRecording';
-import { dispatchPlanActions } from './planExecutorDispatch';
+import { dispatchPlanActions, isPlanAuthorityCurrent } from './planExecutorDispatch';
 import { ShortfallExecutor, type ShortfallExecutorDeps } from './shortfallExecutor';
 import {
   LifecycleFallbackDispatcher,
@@ -576,7 +576,8 @@ export class PlanExecutor {
     }
     this.controlPersistenceBatchDepth += 1;
     try {
-      const phaseWork = this.chargingPhases.apply(plan.chargingPhaseDecisions, Date.now());
+      const isCurrent = () => isPlanAuthorityCurrent(plan);
+      const phaseWork = this.chargingPhases.apply(plan.chargingPhaseDecisions, Date.now(), isCurrent);
       const [result, phaseResult] = await Promise.all([
         dispatchPlanActions(this.ctx, plan, readExecutorDevices(this.deps), this.storage, this.chargingPhases, {
           isCurrent: () => resolveMeterEvidenceAtMs(this.deps.getPowerTracker()) === meterSilenceStamp,
@@ -589,8 +590,10 @@ export class PlanExecutor {
         }),
         phaseWork,
       ]);
-      this.deps.evDischargeHold?.apply(plan.activeEvTask === true, () => !this.deps.getCapacityDryRun());
-      const inverterResult = await this.deps.inverterLane.apply(plan.inverterDecisions);
+      this.deps.evDischargeHold?.apply(
+        plan.activeEvTask === true && isCurrent(), () => isCurrent() && !this.deps.getCapacityDryRun(),
+      );
+      const inverterResult = await this.deps.inverterLane.apply(plan.inverterDecisions, isCurrent);
       return {
         ...result,
         commandRequestCount: result.commandRequestCount

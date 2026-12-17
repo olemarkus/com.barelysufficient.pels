@@ -1,6 +1,6 @@
 import { truncateToUtcHour } from '../utils/hourBuckets';
 import { addToHourlyBuckets } from './trackerBucketChanges';
-import type { PowerTrackerState, PowerSampleReading } from './trackerTypes';
+import type { PowerTrackerState, PowerSampleReading, TaskExemptPowerWindow } from './trackerTypes';
 
 export const calculateEnergyAcrossBoundaries = (params: {
   startTs: number;
@@ -196,21 +196,7 @@ export function accrueTrackedSampleFamilies(params: {
     endTs,
     buckets: params.uncontrolledBuckets,
   });
-  accumulatePowerIfAvailable({
-    previousPowerW: previous.exemptPowerW,
-    nextPowerW: next.exemptPowerW,
-    startTs,
-    endTs,
-    buckets: params.exemptBuckets,
-  });
-  accumulatePowerIfAvailable({
-    // Before this share existed, every recorded exempt watt belonged to managed load.
-    previousPowerW: previous.exemptPowerW === undefined ? undefined : previous.uncontrolledExemptPowerW ?? 0,
-    nextPowerW: next.exemptPowerW === undefined ? undefined : next.uncontrolledExemptPowerW ?? 0,
-    startTs,
-    endTs,
-    buckets: params.uncontrolledExemptBuckets,
-  });
+  accrueExemptEnergy(previous, next, params);
   accumulateDevicePowerIfAvailable({
     previousPowerWById: previous.devicePowerWById,
     nextPowerWById: next.devicePowerWById,
@@ -218,6 +204,54 @@ export function accrueTrackedSampleFamilies(params: {
     endTs,
     bucketsByDeviceId: params.deviceBuckets,
   });
+}
+
+type ExemptAccrualInterval = {
+  startTs: number;
+  endTs: number;
+  exemptBuckets: Map<string, number>;
+  uncontrolledExemptBuckets: Map<string, number>;
+};
+
+function accrueExemptEnergy(previous: TrackedSample, next: TrackedSample, interval: ExemptAccrualInterval): void {
+  if (previous.exemptPowerW === undefined || next.exemptPowerW === undefined) return;
+  const { startTs, endTs } = interval;
+  const windows = previous.taskExemptPowerWindows ?? [];
+  const edges = windows.flatMap(({ startsAtMs, endsAtMs }) => (
+    [startsAtMs, endsAtMs].filter((atMs) => startTs < atMs && atMs < endTs)
+  ));
+  const boundaries = [...new Set([startTs, endTs, ...edges])].sort((a, b) => a - b);
+  for (const [index, from] of boundaries.entries()) {
+    const to = boundaries[index + 1];
+    if (to === undefined) break;
+    const exempt = exemptPowerAt(previous, windows, from);
+    accumulatePowerIfAvailable({
+      previousPowerW: exempt.exemptPowerW, nextPowerW: next.exemptPowerW,
+      startTs: from, endTs: to, buckets: interval.exemptBuckets,
+    });
+    accumulatePowerIfAvailable({
+      previousPowerW: exempt.uncontrolledExemptPowerW ?? 0, nextPowerW: next.uncontrolledExemptPowerW ?? 0,
+      startTs: from, endTs: to, buckets: interval.uncontrolledExemptBuckets,
+    });
+  }
+}
+
+function exemptPowerAt(
+  sample: TrackedSample, windows: readonly TaskExemptPowerWindow[], atMs: number,
+): Pick<TrackedSample, 'exemptPowerW' | 'uncontrolledExemptPowerW'> {
+  const { controlledPowerW, uncontrolledPowerW } = sample;
+  if (windows.length === 0 || controlledPowerW === undefined || uncontrolledPowerW === undefined) return sample;
+  let taskW = 0;
+  let uncontrolledTaskW = 0;
+  for (const window of windows) {
+    if (atMs < window.startsAtMs || atMs >= window.endsAtMs) continue;
+    taskW += window.powerW;
+    if (window.uncontrolled) uncontrolledTaskW += window.powerW;
+  }
+  return resolveExemptSample(
+    controlledPowerW + uncontrolledPowerW, controlledPowerW, uncontrolledPowerW, (sample.exemptPowerW ?? 0) + taskW,
+    (sample.uncontrolledExemptPowerW ?? 0) + uncontrolledTaskW,
+  );
 }
 
 export function accumulateDevicePowerIfAvailable(params: {
@@ -254,6 +288,7 @@ type TrackedSample = {
   uncontrolledPowerW?: number;
   exemptPowerW?: number;
   uncontrolledExemptPowerW?: number;
+  taskExemptPowerWindows?: readonly TaskExemptPowerWindow[];
   devicePowerWById?: Record<string, number>;
 };
 
@@ -271,6 +306,7 @@ export function resolveTrackedSample(sample: PowerSampleReading): TrackedSample 
     ...resolveExemptSample(
       grossPowerW, controlledPowerW, uncontrolledPowerW, sample.exemptPowerW, sample.uncontrolledExemptPowerW,
     ),
+    taskExemptPowerWindows: sample.taskExemptPowerWindows,
     devicePowerWById: normalizeDevicePowerWById(sample.currentDevicePowerWById),
   };
 }

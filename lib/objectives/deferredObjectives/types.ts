@@ -274,6 +274,8 @@ export type DeferredObjectiveCurrentBucketPlan = {
   plannedUsefulEnergyKWh: number;
   booked: boolean;
   expectedStepId: string | null;
+  /** End of this live claim, including a draw window inside a saved price interval. */
+  authorityEndsAtMs?: number;
 };
 
 export type DeferredObjectiveHorizonPlan = {

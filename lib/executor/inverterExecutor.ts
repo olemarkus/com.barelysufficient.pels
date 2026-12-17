@@ -8,6 +8,7 @@ import { inverterBindingsMatch, inverterLimitDeadbandW, inverterLimitToleranceW,
 import type { InverterClaimStore } from './inverterClaimStore';
 import { resolveInverterReleaseTarget } from './inverterRestoration';
 import { getLogger } from '../logging/logger';
+import { withDeviceWriteFence } from '../utils/deviceWriteFence';
 
 const logger = getLogger('executor/inverter');
 const REQUEST_INTERVAL_MS = 30_000;
@@ -101,14 +102,20 @@ export class InverterExecutor implements InverterExecution {
     });
   }
 
-  async apply(decisions: readonly InverterDecision[]): ReturnType<InverterExecution['apply']> {
+  async apply(
+    decisions: readonly InverterDecision[], isCurrent?: () => boolean,
+  ): ReturnType<InverterExecution['apply']> {
     let commandRequestCount = 0;
     let failureCount = 0;
     for (const decision of decisions) {
+      if (decision.kind === 'limit' && isCurrent?.() === false) continue;
       if (Date.now() < this.notBeforeMs(decision.deviceId)
         && (decision.kind === 'limit' || this.releaseRequests.has(decision.deviceId))) continue;
       try {
-        if (await this.applyOne(decision)) commandRequestCount += 1;
+        const apply = () => this.applyOne(decision);
+        const requested = decision.kind === 'release' || !isCurrent ? await apply()
+          : await withDeviceWriteFence(() => !isCurrent(), apply);
+        if (requested) commandRequestCount += 1;
       } catch (error) {
         failureCount += 1;
         logger.error({ event: 'inverter_command_failed', deviceId: decision.deviceId, err: error });

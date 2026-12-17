@@ -1,7 +1,10 @@
+import type { ReadTaskBudgetExemptions, TaskBudgetExemption } from '../ports/taskBudgetExemption';
 import { getDebugEmitter } from '../logging/logger';
 import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import type { PowerTrackerState } from './tracker';
-import type { GenerationSegment, ManagedLoadDraw, PowerSampleReading, RecordPowerSampleParams } from './trackerTypes';
+import type {
+  GenerationSegment, ManagedLoadDraw, PowerSampleReading, RecordPowerSampleParams, TaskExemptPowerWindow,
+} from './trackerTypes';
 import type { MeterImportCounter } from '../ports/homeMeterReadings';
 import { resolveTrackedSample } from './trackerEnergy';
 import { resolveManagedLoadKey } from './heldReading';
@@ -249,20 +252,36 @@ export type UpdateObjectiveProfiles = (params: {
 // projected demand is a control threshold, never energy.
 const resolveSampleExemption = (
   devices: readonly (UsageDevice & { id: string })[],
-  taskExemptDeviceIds: ReadonlySet<string>,
-): Pick<RecordPowerSampleParams, 'exemptPowerW' | 'uncontrolledExemptPowerW'> => {
+  taskExemptions: ReadonlyMap<string, TaskBudgetExemption>,
+): Pick<RecordPowerSampleParams, 'exemptPowerW' | 'uncontrolledExemptPowerW' | 'taskExemptPowerWindows'> => {
   if (devices.length === 0) return {};
-  const exemptDevices = devices.map((device) => ({
-    ...device,
-    budgetExempt: device.budgetExempt === true || taskExemptDeviceIds.has(device.id),
-  }));
+  const taskExemptPowerWindows = devices.flatMap((device) => {
+    if (device.budgetExempt === true || device.currentDrawKw <= 0) return [];
+    const window = taskExemptions.get(device.id);
+    return window ? [{
+      ...window, powerW: device.currentDrawKw * 1000, uncontrolled: !device.countsAsManagedUsage,
+    }] : [];
+  });
   return {
-    exemptPowerW: sumBudgetExemptMeasuredUsageKwFor(exemptDevices, () => true) * 1000,
+    exemptPowerW: sumBudgetExemptMeasuredUsageKwFor(devices, () => true) * 1000,
     uncontrolledExemptPowerW: sumBudgetExemptMeasuredUsageKwFor(
-      exemptDevices, (device) => !device.countsAsManagedUsage,
+      devices, (device) => !device.countsAsManagedUsage,
     ) * 1000,
+    taskExemptPowerWindows: taskExemptPowerWindows.length > 0 ? taskExemptPowerWindows : undefined,
   };
-};
+}
+
+function sameExemptionWindows(
+  current: readonly TaskExemptPowerWindow[] | undefined,
+  renewed: readonly TaskExemptPowerWindow[] | undefined,
+): boolean {
+  if (current === undefined || renewed === undefined) return current === renewed;
+  return current.length === renewed.length && current.every((window, index) => {
+    const next = renewed[index];
+    return next !== undefined && window.startsAtMs === next.startsAtMs && window.endsAtMs === next.endsAtMs
+      && window.powerW === next.powerW && window.uncontrolled === next.uncontrolled;
+  });
+}
 
 export async function recordPowerSampleForApp(params: {
   currentPowerW: number;
@@ -291,7 +310,7 @@ export async function recordPowerSampleForApp(params: {
    * static flag (the owner's effective smart-task claim).
    * Their measured draw books as exempt energy, as the threshold already treats it.
    */
-  readTaskBudgetExemptDeviceIds: (nowMs: number) => ReadonlySet<string>;
+  readTaskBudgetExemptions: ReadTaskBudgetExemptions;
   getPowerTracker: () => PowerTrackerState;
   schedulePlanRebuild: () => Promise<void>;
   saveState: RecordPowerSampleParams['saveState'];
@@ -305,7 +324,7 @@ export async function recordPowerSampleForApp(params: {
     timeZone,
     capacitySettings,
     getDeviceSurfaces,
-    readTaskBudgetExemptDeviceIds,
+    readTaskBudgetExemptions,
     getPowerTracker,
     schedulePlanRebuild,
     saveState,
@@ -357,7 +376,7 @@ export async function recordPowerSampleForApp(params: {
     generationW,
     generationSegments: params.generationSegments,
     controlledPowerW,
-    ...resolveSampleExemption(usageDevices, readTaskBudgetExemptDeviceIds(nowMs)),
+    ...resolveSampleExemption(usageDevices, readTaskBudgetExemptions(nowMs)),
     currentDevicePowerWById,
     managedDraw,
     ...(params.importCounter === undefined ? {} : { importCounter: params.importCounter }),
@@ -376,17 +395,19 @@ export async function recordPowerSampleForApp(params: {
   // measurement, never fresh device watts or another energy integration.
   const renewedReading: PowerSampleReading = {
     ...reading,
-    ...resolveSampleExemption(usageDevices, readTaskBudgetExemptDeviceIds(Date.now())),
+    ...resolveSampleExemption(usageDevices, readTaskBudgetExemptions(nowMs)),
   };
   const renewed = resolveTrackedSample(renewedReading);
   const current = getPowerTracker();
   if (current.lastTimestamp !== nowMs
     || (current.lastExemptPowerW === renewed.exemptPowerW
-      && current.lastUncontrolledExemptPowerW === renewed.uncontrolledExemptPowerW)) return;
+      && current.lastUncontrolledExemptPowerW === renewed.uncontrolledExemptPowerW
+      && sameExemptionWindows(current.lastTaskExemptPowerWindows, renewed.taskExemptPowerWindows))) return;
   saveState({
     ...current,
     lastExemptPowerW: renewed.exemptPowerW,
     lastUncontrolledExemptPowerW: renewed.uncontrolledExemptPowerW,
+    lastTaskExemptPowerWindows: renewed.taskExemptPowerWindows,
   }, renewedReading);
 }
 

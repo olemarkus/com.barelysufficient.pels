@@ -308,8 +308,7 @@ describe('applyDeferredObjectiveAdmission', () => {
 
   // An hour the plan wants on price, or a hour of a task that cannot finish, is booked
   // even when the forecast left it no room: it carries 0 kWh, promises nothing, and is
-  // claimed like any booked hour. The device is driven on whatever capacity is free,
-  // with the task's permissions.
+  // claimed like any booked hour. The device may use capacity that is free.
   const bookedEmptyHour = {
     currentBucket: { bucketId: 'b1', sourceBucketId: 'b1', plannedUsefulEnergyKWh: 0, keepCharging: false, booked: true, expectedStepId: null },
     status: 'cannot_meet' as const,
@@ -347,7 +346,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     expect(decision).toMatchObject({ kind: 'planned', releaseIntent: 'binary_restore' });
   });
 
-  it('carries the budget exemption, but not escalation, into a hour booked at 0 kWh', () => {
+  it('withholds extra permissions in an hour booked at 0 kWh', () => {
     const diagnostic = buildDiagnostic({
       deviceId: 'ev1',
       objectiveId: 'ev1:ev_soc',
@@ -364,7 +363,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     // Managed through the authority the task lends, never force-shed.
     expect(applied.devices[0]?.control.commandAuthority).toBe(true);
     expect(applied.forceShedSet.has('ev1')).toBe(false);
-    expect(applied.devices[0]?.budgetExempt).toBe(true);
+    expect(applied.devices[0]?.budgetExempt).not.toBe(true);
     // Nothing is promised in this hour, so the task takes no capacity from others:
     // boost there could take an hour a higher-priority task reserved.
     expect(applied.devices[0]).not.toHaveProperty('forceBoostActive');

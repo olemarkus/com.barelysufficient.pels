@@ -135,8 +135,8 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
   }
 
   public getDesiredForceSingle(deviceId: string): boolean | null {
-    if (this.recovering.has(deviceId) || this.releaseAttempts.has(deviceId)) return null;
-    return this.desired.get(deviceId) ?? null;
+    return this.recovering.has(deviceId) || this.releaseAttempts.has(deviceId)
+      ? null : this.desired.get(deviceId) ?? null;
   }
 
   public cancelForSafety(deviceId: string): void { this.invalidate(deviceId, Date.now()); }
@@ -162,13 +162,15 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
     return this.commands.run(deviceId, operation);
   }
 
-  public apply(decision: ChargingPhaseDecision, nowMs: number): Promise<{ requested: boolean }> {
+  public apply(decision: ChargingPhaseDecision, nowMs: number, isCurrent?: () => boolean,
+  ): Promise<{ requested: boolean }> {
     const generation = this.generation(decision.deviceId);
     return this.runDeviceCommand(decision.deviceId, async () => {
       if (generation !== this.generation(decision.deviceId)) return { requested: false };
       if (decision.kind === 'release') return this.release(decision.deviceId, nowMs, generation);
-      if (decision.kind === 'prepare') return this.prepare(decision, nowMs, generation);
-      return this.switch(decision, nowMs, generation);
+      if (isCurrent?.() === false) return { requested: false };
+      if (decision.kind === 'prepare') return this.prepare(decision, nowMs, generation, isCurrent);
+      return this.switch(decision, nowMs, generation, isCurrent);
     });
   }
 
@@ -218,8 +220,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
 
   private syncPending(device: ChargingPhaseDevice, nowMs: number): void {
     const pending = this.pending.get(device.deviceId);
-    if (!pending) return;
-    if (pending.generation !== this.generation(device.deviceId)) return;
+    if (!pending || pending.generation !== this.generation(device.deviceId)) return;
     if (pending.requestCompleted && this.confirmsPending(device, pending)) {
       if (!this.claims.clearReservation(device.deviceId)) return;
       this.pending.delete(device.deviceId);
@@ -340,13 +341,13 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
   }
 
   private authority(
-    deviceId: string, generation: number, kind: ChargingPhaseDecision['kind'],
+    deviceId: string, generation: number, kind: ChargingPhaseDecision['kind'], isCurrent?: () => boolean,
   ): ChargingPhaseCommandAuthority {
     const admittedDevice = this.source.readDevices().find((entry) => entry.deviceId === deviceId);
     const admittedEnvelopes = admittedDevice ? JSON.stringify(this.source.envelopes(admittedDevice)) : '';
     return { isCurrent: () => {
       this.refreshPolicy();
-      if (generation !== this.generation(deviceId)) return false;
+      if (isCurrent?.() === false || generation !== this.generation(deviceId)) return false;
       const device = this.source.readDevices().find((entry) => entry.deviceId === deviceId);
       if (!device?.available) return false;
       if (kind === 'release') return true;
@@ -378,9 +379,10 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
   }
 
   private async prepare(
-    decision: Extract<ChargingPhaseDecision, { kind: 'prepare' }>, nowMs: number, generation: number,
+    decision: Extract<ChargingPhaseDecision, { kind: 'prepare' }>,
+    nowMs: number, generation: number, isCurrent?: () => boolean,
   ): Promise<{ requested: boolean }> {
-    const authority = this.authority(decision.deviceId, generation, 'prepare');
+    const authority = this.authority(decision.deviceId, generation, 'prepare', isCurrent);
     if (!authority.isCurrent()) return { requested: false };
     const device = this.source.readDevices().find((entry) => entry.deviceId === decision.deviceId);
     if (!device || !this.canPrepare(device, decision)) return { requested: false };
@@ -423,6 +425,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
 
   private async switch(
     decision: Extract<ChargingPhaseDecision, { kind: 'switch' }>, nowMs: number, generation: number,
+    isCurrent?: () => boolean,
   ): Promise<{ requested: boolean }> {
     this.refreshPolicy();
     const device = this.source.readDevices().find((candidate) => candidate.deviceId === decision.deviceId);
@@ -430,7 +433,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
     const preparation = this.preparing.get(decision.deviceId);
     if (preparation) this.preparing.set(decision.deviceId, { ...preparation, seenCycle: this.cycle });
     if (!device || !configured || !this.canDispatchSwitch(device, decision, nowMs)) return { requested: false };
-    const authority = this.authority(decision.deviceId, generation, 'switch');
+    const authority = this.authority(decision.deviceId, generation, 'switch', isCurrent);
     if (!authority.isCurrent()) return { requested: false };
     if (configured.mode !== 'automatic'
       && decision.target.phases !== (configured.mode === 'single' ? 1 : 3)) return { requested: false };
@@ -545,12 +548,9 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
     const deviceId = device.deviceId;
     const phases = device.planningPhases;
     const proposal = this.proposals.get(deviceId);
-    const history = this.claims.read(deviceId)?.switchesMs ?? [];
     if (proposal) return { kind: 'waiting', phases, untilMs: proposal.sinceMs + CHARGING_PHASE_CHOICE_DELAY_MS };
-    const lastSwitch = history.at(-1);
-    if (lastSwitch !== undefined && lastSwitch + CHARGING_PHASE_DWELL_MS > this.nowMs) {
-      return { kind: 'waiting', phases, untilMs: lastSwitch + CHARGING_PHASE_DWELL_MS };
-    }
-    return { kind: 'ready', phases };
+    const lastSwitch = this.claims.read(deviceId)?.switchesMs.at(-1);
+    return lastSwitch !== undefined && lastSwitch + CHARGING_PHASE_DWELL_MS > this.nowMs
+      ? { kind: 'waiting', phases, untilMs: lastSwitch + CHARGING_PHASE_DWELL_MS } : { kind: 'ready', phases };
   }
 }

@@ -76,7 +76,7 @@ const buildPipeline = (
       },
       clearStartupRestoreStabilization: vi.fn(),
     } as unknown as PlanEngine),
-    readTaskBudgetExemptDeviceIds: () => new Set(),
+    readTaskBudgetExemptions: () => new Map(),
     getPlanService: () => ({
       getLatestPlanSnapshot: () => null,
       getHeatingDemandObservations: () => new Map(),

@@ -2,8 +2,9 @@ import { sortSteppedLoadSteps } from '../../../packages/shared-domain/src/device
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 import type { ObjectiveDeviceInput } from '../types';
 import { planningGoalKey } from './deviceCommitment';
+import type { StoredObjectiveEntry } from './goalIdentity';
 import {
-  allocateEnergyToBuckets, normalizeHorizonBuckets, selectBucketsInIntervals, type StepForBucket,
+  normalizeHorizonBuckets, resolveBucketStepCapacityKWh, selectBucketsInIntervals,
 } from './bucketAllocation';
 import { resolveCurrentHourBooking } from './currentHourClaim';
 import { DEADLINE_RESERVE_MS } from './deadline';
@@ -25,6 +26,7 @@ const CHECK_INTERVAL_MS = 15 * 60_000;
 const POWER_EPSILON_KW = 0.001;
 
 type HeldCheck = { interval: number; taskSignature: string; coveredLater: boolean };
+type CurrentPeriodObligation = { objective: StoredObjectiveEntry; revisionKey: string };
 
 /**
  * One home's answers to "does this task need the current period?".
@@ -37,23 +39,32 @@ type HeldCheck = { interval: number; taskSignature: string; coveredLater: boolea
 export class CurrentPeriodNeedChecks {
   private readonly heldByDeviceId = new Map<string, HeldCheck>();
 
-  /** `check` returns null when it cannot answer; nothing is held then and the task keeps its period. */
+  /** An unavailable check keeps the period for this revision and segment. */
   isCoveredLater(
-    task: CoordinatedDeferredObjective, nowMs: number, frozen: boolean, check: () => boolean | null,
+    deviceId: string, obligation: CurrentPeriodObligation, nowMs: number, check: () => boolean | null,
   ): boolean {
     const interval = Math.floor(nowMs / CHECK_INTERVAL_MS);
-    const { deviceId, objective, commitment } = task;
-    // A fresh turn and the first frozen read of its revision share the same answer.
-    const revisedAtMs = frozen && commitment.kind === 'accepted' ? commitment.latest.revisedAtMs : nowMs;
-    const taskSignature = JSON.stringify([planningGoalKey(objective), revisedAtMs]);
+    const taskSignature = JSON.stringify([planningGoalKey(obligation.objective), obligation.revisionKey]);
     const held = this.heldByDeviceId.get(deviceId);
     if (held?.interval === interval && held.taskSignature === taskSignature) return held.coveredLater;
-    const coveredLater = check();
-    if (coveredLater === null) return false;
+    const coveredLater = check() ?? false;
     this.heldByDeviceId.set(deviceId, { interval, taskSignature, coveredLater });
     return coveredLater;
   }
 }
+
+/** Use the saved action's actual span, including edges inside a native price period. */
+const currentPeriodRevisionKey = (
+  task: CoordinatedDeferredObjective, plan: DeferredObjectiveHorizonPlan, nowMs: number,
+): string => {
+  if (plan.frozenRead && task.commitment.kind === 'accepted') {
+    const { authority, latest } = task.commitment;
+    const action = authority.actions.find(({ startMs, endMs }) => startMs <= nowMs && nowMs < endMs);
+    return JSON.stringify([latest.revisedAtMs, action?.sourceBucketId, action?.startMs, action?.endMs]);
+  }
+  const bucket = plan.plannedBuckets.find(({ id }) => id === plan.currentBucket?.bucketId);
+  return JSON.stringify([nowMs, bucket?.sourceBucketId, bucket?.startMs, bucket?.endMs]);
+};
 
 /**
  * The steps the device is known to deliver. A charger's ladder can end in one
@@ -130,11 +141,14 @@ const fitsInCheaperBookedPeriods = (
   ));
   if (lowest === undefined) return false;
   const highest = higher.at(-1) ?? lowest;
-  const stepForBucket: StepForBucket = (bucket) => (
-    resolveHighestStepWithinHeadroom([lowest, ...higher], bucket.reservedHeadroomKw) ?? highest
-  );
-  return allocateEnergyToBuckets(cheaper, stepForBucket, plan.energyNeededKWh, ENERGY_EPSILON_KWH)
-    .unplannedUsefulEnergyKWh <= ENERGY_EPSILON_KWH;
+  const reached: [DeferredObjectiveStep, ...DeferredObjectiveStep[]] = [lowest, ...higher];
+  let roomKWh = 0;
+  for (const bucket of cheaper) {
+    const step = resolveHighestStepWithinHeadroom(reached, bucket.reservedHeadroomKw) ?? highest;
+    roomKWh += resolveBucketStepCapacityKWh(bucket, step);
+    if (plan.energyNeededKWh - roomKWh <= ENERGY_EPSILON_KWH) return true;
+  }
+  return false;
 };
 
 // A long trip's timing, and the latest start of work without prices, are chosen
@@ -176,7 +190,8 @@ export const withCurrentPeriodNeed = (
   const fromMs = booking === 'booked_continuous' && lowestStepId === null
     ? resolveRunEndMs(plan) : snapshot.nowMs;
   const coveredLater = readers.currentPeriodNeedChecks.isCoveredLater(
-    task, snapshot.nowMs, plan.frozenRead === true,
+    task.deviceId, { objective: task.objective, revisionKey: currentPeriodRevisionKey(task, plan, snapshot.nowMs) },
+    snapshot.nowMs,
     () => fitsInCheaperBookedPeriods({ ...task, device }, plan, snapshot, readers, reservations, fromMs),
   );
   if (!coveredLater) return diagnostic;

@@ -1,5 +1,8 @@
-import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
-import { getSteppedLoadStep, isSteppedLoadOffStep } from '../../packages/shared-domain/src/deviceControlProfiles';
+import type { SteppedLoadProfile, SteppedLoadStep } from '../../packages/contracts/src/types';
+import type { PlanInputDevice } from './planTypes';
+import {
+  getSteppedLoadHighestStep, getSteppedLoadStep, isSteppedLoadOffStep,
+} from '../../packages/shared-domain/src/deviceControlProfiles';
 
 /**
  * Step-axis "is this device parked at its off step?" — eligibility-free, kind-free.
@@ -30,3 +33,27 @@ export const isSteppedDeviceAtActiveStep = (
   const step = getSteppedLoadStep(profile, selectedStepId);
   return step ? !isSteppedLoadOffStep(profile, step.id) : false;
 };
+
+export type MaximumStep = Pick<PlanInputDevice, 'maximumStepId' | 'maximumStepPowerW'>;
+
+export const hasMaximumStep = (device: MaximumStep): boolean => (
+  device.maximumStepId !== undefined || device.maximumStepPowerW !== undefined
+);
+
+/** The highest available rung within the accepted ID and physical power ceiling. */
+export function resolveHighestPermittedStep(
+  device: { steppedLoadProfile: SteppedLoadProfile } & MaximumStep,
+): SteppedLoadStep | null {
+  const { steppedLoadProfile: profile, maximumStepId, maximumStepPowerW } = device;
+  if (!hasMaximumStep(device)) return getSteppedLoadHighestStep(profile);
+  const known = maximumStepId === undefined ? null : getSteppedLoadStep(profile, maximumStepId);
+  const ceiling = Math.min(known?.planningPowerW ?? Infinity, maximumStepPowerW ?? Infinity);
+  // A missing legacy ID supplies no usable power evidence. Off is the most
+  // demanding remaining step we can prove safe.
+  const permittedW = Number.isFinite(ceiling) ? ceiling : 0;
+  let highest: SteppedLoadStep | null = null;
+  for (const step of profile.steps) {
+    if (step.planningPowerW <= permittedW && (!highest || step.planningPowerW > highest.planningPowerW)) highest = step;
+  }
+  return highest;
+}

@@ -10,8 +10,7 @@ import type { RestoreHeadroomAxes } from './restore/headroomLedger';
 import type { PhaseRoomAxis } from './phase/phaseRoom';
 import { computeRestoreBufferKw } from './restore/accounting';
 import type { DevicePlanDevice } from './planTypes';
-import { isSteppedLoadDevice } from './planSteppedLoad';
-import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
+import { resolveMaximumStepKw } from './planSteppedLoad';
 import { getDebugEmitter } from '../logging/logger';
 
 const debug = getDebugEmitter('plan', 'plan');
@@ -294,9 +293,8 @@ export class ChargingPhasePlanningCycle {
       && !device.externalOffHoldActive && !heldIds.has(device.id)
     )).map((device) => device.id));
     const maxima = new Map(devices.flatMap((device) => {
-      if (!isSteppedLoadDevice(device)) return [];
-      const maximum = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
-      return maximum ? [[device.id, maximum.planningPowerW / 1000] as const] : [];
+      const maximum = resolveMaximumStepKw(device);
+      return maximum === undefined ? [] : [[device.id, maximum] as const];
     }));
     const controls = [
       ...this.read.continuations,

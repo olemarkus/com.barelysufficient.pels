@@ -1,3 +1,4 @@
+import type { ReadTaskBudgetExemptions } from '../lib/ports/taskBudgetExemption';
 import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import {
   bindMainObservedTemperatureModeUpdates, bindPreparationObjectiveWrites, type createObservedTemperatureModeUpdates,
@@ -187,9 +188,7 @@ export class AppServiceWiring {
     );
   }
 
-  readTaskBudgetExemptDeviceIds(nowMs: number): ReadonlySet<string> {
-    return this.mainHomeScope.readTaskBudgetExemptDeviceIds(nowMs);
-  }
+  readTaskBudgetExemptions: ReadTaskBudgetExemptions = (nowMs) => this.mainHomeScope.readTaskBudgetExemptions(nowMs);
 
   createSupportReports(
     app: SupportReportApp,

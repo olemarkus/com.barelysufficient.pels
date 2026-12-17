@@ -486,7 +486,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
 
   it('serves a capacity-off task claim without reevaluating or publishing a plan', () => {
     const { controller, device, buildPriceHorizon, readRoster } = buildExemptController();
-    expect(controller.readBudgetExemptDeviceIds(startMs)).toEqual(new Set());
+    expect(controller.readBudgetExemptions(startMs)).toEqual(new Map());
     expect(readRoster).not.toHaveBeenCalled();
     const result = controller.decorate({
       storageDischargeObservations: new Map(),
@@ -496,11 +496,13 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const evaluations = buildPriceHorizon.mock.calls.length;
     readRoster.mockClear();
 
-    expect(controller.readBudgetExemptDeviceIds(startMs + quarterMs - 1)).toEqual(new Set(['dev']));
+    expect(controller.readBudgetExemptions(startMs + quarterMs - 1).get('dev')).toEqual({
+      startsAtMs: startMs, endsAtMs: startMs + quarterMs,
+    });
     expect(buildPriceHorizon).toHaveBeenCalledTimes(evaluations);
-    expect(controller.readBudgetExemptDeviceIds(startMs - 1)).toEqual(new Set());
-    expect(controller.readBudgetExemptDeviceIds(startMs + quarterMs)).toEqual(new Set());
-    expect(readRoster).toHaveBeenCalledTimes(1);
+    expect(controller.readBudgetExemptions(startMs - 1).get('dev')?.startsAtMs).toBe(startMs);
+    expect(controller.readBudgetExemptions(startMs + quarterMs)).toEqual(new Map());
+    expect(readRoster).toHaveBeenCalledTimes(2);
   });
 
   it.each(['clear', 'disable', 'replace', 'permission'] as const)(
@@ -510,12 +512,12 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
         storageDischargeObservations: new Map(),
         devices: [device], dailyBudgetSnapshot: null, nowTs: startMs,
       }, noBatteryEvStrategy);
-      expect(controller.readBudgetExemptDeviceIds(startMs + 1)).toEqual(new Set(['dev']));
+      expect(controller.readBudgetExemptions(startMs + 1).has('dev')).toBe(true);
       if (change === 'clear') delete settings.objectivesByDeviceId.dev;
       if (change === 'disable') settings.objectivesByDeviceId.dev.enabled = false;
       if (change === 'replace') settings.objectivesByDeviceId.dev.deadlineAtMs += quarterMs;
       if (change === 'permission') settings.objectivesByDeviceId.dev.rescue = {};
-      expect(controller.readBudgetExemptDeviceIds(startMs + 2)).toEqual(new Set());
+      expect(controller.readBudgetExemptions(startMs + 2)).toEqual(new Map());
     },
   );
 
@@ -532,7 +534,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     expect(result.admittedDeviceIds.size).toBe(0);
     expect(result.forceShedSet.size).toBe(0);
     expect(result.lentAuthorityDeviceIds.size).toBe(0);
-    expect(controller.readBudgetExemptDeviceIds(startMs + 1)).toEqual(new Set());
+    expect(controller.readBudgetExemptions(startMs + 1)).toEqual(new Map());
     expect(settings.objectivesByDeviceId.dev.enabled).toBe(true);
   });
 
@@ -542,7 +544,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: deadlineAtMs - 60_000,
     }, noBatteryEvStrategy);
-    expect(controller.readBudgetExemptDeviceIds(deadlineAtMs - 1)).toEqual(new Set(['dev']));
-    expect(controller.readBudgetExemptDeviceIds(deadlineAtMs)).toEqual(new Set());
+    expect(controller.readBudgetExemptions(deadlineAtMs - 1).get('dev')?.endsAtMs).toBe(deadlineAtMs);
+    expect(controller.readBudgetExemptions(deadlineAtMs)).toEqual(new Map());
   });
 });

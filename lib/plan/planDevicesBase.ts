@@ -238,8 +238,12 @@ export type BasePlanDeviceInputs = {
   surplusCeilingStepId: string | undefined;
 };
 
-function maximumStepField(dev: PlanInputDevice): Pick<DevicePlanDevice, 'maximumStepId'> {
-  return dev.maximumStepId !== undefined ? { maximumStepId: dev.maximumStepId } : {};
+function maximumStepField(dev: PlanInputDevice): Pick<DevicePlanDevice, 'maximumStepId' | 'maximumStepPowerW'> {
+  const { maximumStepId, maximumStepPowerW } = dev;
+  return {
+    ...(maximumStepId === undefined ? {} : { maximumStepId }),
+    ...(maximumStepPowerW === undefined ? {} : { maximumStepPowerW }),
+  };
 }
 
 function buildLastResortFields(inputs: BasePlanDeviceInputs): Pick<

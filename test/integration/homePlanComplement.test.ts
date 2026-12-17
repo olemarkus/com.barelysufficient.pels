@@ -514,7 +514,7 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
       homeId: MAIN_HOME_ID,
       planRebuildThrottle: throttle,
       getPlanEngine: () => planEngine,
-      readTaskBudgetExemptDeviceIds: () => new Set(),
+      readTaskBudgetExemptions: () => new Map(),
       getPlanService: () => planService,
       getPowerTracker: () => ctx.powerTracker,
       getHeldPowerLimits: () => configuredHardCap(ctx.capacitySettings),

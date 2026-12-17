@@ -110,7 +110,10 @@ type CoveredKey =
  * field on `PowerTrackerState` fails to compile here until it is placed, so it
  * can never be silently dropped on the way to disk.
  */
-type UncoveredKey = Exclude<keyof PowerTrackerState, CoveredKey>;
+// An active exemption window belongs to its live admission. Reloading energy
+// history never reintroduces one from a previous runtime.
+type RuntimeOnlyKey = 'lastTaskExemptPowerWindows';
+type UncoveredKey = Exclude<keyof PowerTrackerState, CoveredKey | RuntimeOnlyKey>;
 const EVERY_KEY_IS_COVERED: UncoveredKey extends never ? true : never = true;
 void EVERY_KEY_IS_COVERED;
 

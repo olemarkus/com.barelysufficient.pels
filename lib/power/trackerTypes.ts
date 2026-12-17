@@ -98,6 +98,14 @@ export type ImportCounterAnchor = MeterImportCounter & {
   readonly pendingBookedKWh: number;
 };
 
+/** A held device reading can be exempt only while this authority is active. */
+export type TaskExemptPowerWindow = {
+  startsAtMs: number;
+  endsAtMs: number;
+  powerW: number;
+  uncontrolled: boolean;
+};
+
 /** The contract's tracker state, plus the runtime's own freshness and capacity state. */
 export type PowerTrackerState = SharedPowerTrackerState & {
   /**
@@ -114,6 +122,8 @@ export type PowerTrackerState = SharedPowerTrackerState & {
    * carried a counter: a Flow-reported home, or a meter without one.
    */
   importCounter?: ImportCounterAnchor;
+  /** Runtime evidence only. A restart cannot resume task exemption from old watts. */
+  lastTaskExemptPowerWindows?: readonly TaskExemptPowerWindow[];
   capacityQuarter?: CapacityQuarter;
   capacityMonthlyPeak?: CapacityMonthlyPeak;
 };
@@ -163,6 +173,7 @@ export type RecordPowerSampleParams = {
   exemptPowerW?: number;
   /** Background portion of exemptPowerW. Legacy callers omit it for managed-only exemption. */
   uncontrolledExemptPowerW?: number;
+  taskExemptPowerWindows?: readonly TaskExemptPowerWindow[];
   currentDevicePowerWById?: Record<string, number>;
   /** The evidence a held reading is checked against (`lib/power/heldReading.ts`). */
   managedDraw: ManagedLoadDraw;
