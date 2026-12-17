@@ -9,6 +9,7 @@ import type {
   NewSmartTaskWriteResult, SmartTaskCancelResult,
 } from '../../../packages/contracts/src/smartTaskEdit';
 import type { StarvationRescuePlanPreview } from '../../../packages/contracts/src/starvationRescue';
+import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTaskHomeScope';
 import type { MeasuredPowerObservedFields } from '../../../packages/contracts/src/types';
 import type {
   CreateSmartTaskCandidateDevicesRead, WidgetObjectiveWriteResult,
@@ -16,7 +17,9 @@ import type {
 import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
 import type { ObjectiveDeviceSource } from '../types';
 import { gateCandidateExtraPermissions } from './limitGrantGate';
-import { hasOpenDeferredObjective, readDeferredObjectiveRoster } from './objectiveStore';
+import {
+  hasOpenDeferredObjective, readDeferredObjectiveRoster, readObjectiveForDeviceState, type ObjectiveSettingsStore,
+} from './objectiveStore';
 import {
   cancelUserObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
   type CreateObjectiveWriteOutcome, type DeferredObjectiveDeviceWriteDeps, type ObjectiveWriteOutcome,
@@ -24,7 +27,7 @@ import {
 import { buildUnavailableDeferredObjectivePlanEstimate, previewDeferredObjectivePlan } from './planPreview';
 import { previewSmartTaskQuickTargetsForDevice, type SmartTaskQuickTargetPreview } from './smartTaskQuickTargets';
 import {
-  validateSmartTaskWrite, type SmartTaskWriteDevice, type SmartTaskWriteReads,
+  validateSmartTaskWrite, type SmartTaskWriteDevice,
 } from './smartTaskWriteValidation';
 import { buildTaskEvaluationSnapshot, type TaskEvaluationSource } from './taskEvaluationCoordinator';
 
@@ -37,8 +40,25 @@ export type SmartTaskPreviewSource<Device extends SmartTaskWriteDevice> = {
   projectDevice(device: Device & MeasuredPowerObservedFields): ObjectiveDeviceSource;
 };
 
+/**
+ * The owner reads the check runs on, resolved by their owners and bound by
+ * `setup/`. Read lazily and in order, so a refused device never costs the
+ * later reads.
+ */
+type SmartTaskWriteReads<Device extends SmartTaskWriteDevice> = {
+  /** The device in the runtime plan input, or `undefined` when it is not there. */
+  findPlanInputDevice(deviceId: string): Device | undefined;
+  /** The planner's own planned-set rule, so the write and the planner agree on which devices it plans. */
+  isRuntimePlanned(device: Device & MeasuredPowerObservedFields): boolean;
+  /** Whether the settings-UI device picker lists the device. */
+  isPickerDevice(deviceId: string): boolean;
+  /** The device's Main-home scope from the membership owner. */
+  resolveHomeScope(deviceId: string): SmartTaskHomeScope;
+};
+
 /** Persistence and runtime-device reads for every request lane. */
 export type SmartTaskRequestSource<Device extends SmartTaskWriteDevice> = SmartTaskWriteReads<Device> & {
+  store: ObjectiveSettingsStore;
   getNow(): Date;
   getActivePlanRecorder(): DeferredObjectiveDeviceWriteDeps['activePlanRecorder'] | undefined;
   getPlanHistoryRecorder(): DeferredObjectiveDeviceWriteDeps['planHistoryRecorder'] | undefined;
@@ -58,9 +78,7 @@ function previewCandidate<Device extends SmartTaskWriteDevice>(
   session: PreviewSession<Device>, candidate: DeferredObjectivePlanPreviewCandidate,
 ): DeferredObjectivePlanPreviewEstimate {
   if (session.state === 'unavailable') return buildUnavailableDeferredObjectivePlanEstimate('settings_unavailable');
-  return session.preview(gateCandidateExtraPermissions(session.device, candidate, {
-    entry: session.storedEntry, absenceTrustworthy: true,
-  }));
+  return session.preview(gateCandidateExtraPermissions(session.device, candidate, session.storedEntry));
 }
 
 type WriteMode = 'fresh' | 'rescue' | 'replace_existing';
@@ -79,6 +97,36 @@ function taskWriteResult(outcome: CreateObjectiveWriteOutcome, mode: WriteMode):
   }
   return { ok: false, reason: mapWriteRefusal(outcome.reason) };
 }
+
+const resolveWriteDevice = <Device extends SmartTaskWriteDevice>(
+  reads: SmartTaskWriteReads<Device>,
+  deviceId: string,
+): { ok: true; device: Device & MeasuredPowerObservedFields }
+  | Extract<WidgetObjectiveWriteResult, { ok: false }> => {
+  // Persist ONLY against the runtime-planned snapshot — see PLANNED-SET
+  // HONESTY in the request service. A device that exists
+  // in the picker but not here, OR that is in the runtime snapshot but
+  // `managed: false` (so the planner's `isRuntimePlannedDevice` filter drops
+  // it — possible when the managed filter is inactive), is reported as
+  // `device_not_planned`, not silently persisted. Uses the SAME predicate the
+  // plan service and the candidate listing use so the three never diverge.
+  const device = reads.findPlanInputDevice(deviceId);
+  const meteredDevice = device && asMeteredSnapshot(device);
+  if (!meteredDevice || !reads.isRuntimePlanned(meteredDevice)) {
+    const inPickerOrSnapshot = device !== undefined || reads.isPickerDevice(deviceId);
+    return { ok: false, reason: inPickerOrSnapshot ? 'device_not_planned' : 'device_not_found' };
+  }
+  // Multi-home v1 scope: a sub-home device is rejected with its own honest
+  // reason BEFORE kind/bounds validation — the admission math is main-only,
+  // so the task would be planned against the wrong meter's budget. Mirrors
+  // the candidate-list exclusion and the write-op gate so the three can
+  // never disagree.
+  const homeScope = reads.resolveHomeScope(deviceId);
+  if (homeScope === 'sub_home') return { ok: false, reason: 'device_in_sub_home' };
+  if (homeScope === 'source_device') return { ok: false, reason: 'device_not_planned' };
+  if (homeScope === 'unavailable') return { ok: false, reason: 'write_refused' };
+  return { ok: true, device: meteredDevice };
+};
 
 /** Owns preview assembly and validated persistence for create, edit, clear and rescue.
  * Request adapters bind owners; this service decides which operation may run. */
@@ -199,9 +247,15 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     if (operating === null) return { ok: false, reason: 'unavailable' };
     const priceOnly = operating.mode === 'price_only';
     if (priceOnly && candidate.rescue) return { ok: false, reason: 'invalid_candidate' };
-    const validated = validateSmartTaskWrite(this.source, deviceId, candidate);
+    const resolvedDevice = resolveWriteDevice(this.source, deviceId);
+    if (!resolvedDevice.ok) return resolvedDevice;
+    const stored = readObjectiveForDeviceState(this.source.store, deviceId);
+    if (stored.state === 'unavailable') return { ok: false, reason: 'write_refused' };
+    const previous = stored.state === 'present' ? stored.entry : undefined;
+    const validated = validateSmartTaskWrite(resolvedDevice.device, candidate, previous);
     if (!validated.ok) return validated;
-    const { device, entry } = validated;
+    const { device } = resolvedDevice;
+    const { entry } = validated;
     const write = this.source.openWrite(this.source.getNow().getTime());
     const effectivePolicy = priceOnly && mode === 'replace_existing' ? 'preserve' : rescuePolicy;
     const outcome = mode === 'replace_existing'

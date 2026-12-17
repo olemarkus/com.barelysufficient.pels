@@ -28,6 +28,7 @@
  * target with no capacity pressure at all — exactly as main does. That is the
  * restore anchor; see `getModeDeviceTargets` below.
  */
+import type { MainTaskEvaluationSource } from '../appInit/taskEvaluationSource';
 import {
   requireBatteryControl, requireHomeMembership, requirePlanService, requirePriceCoordinator,
 } from '../appInit/contextGuards';
@@ -56,9 +57,7 @@ import type { BinaryCommandLifecycleListener } from '../../lib/observer/pendingB
 // barrel would create a module cycle.
 import { buildHomePlanDevices } from './planDevicePrePass';
 import {
-  createTrustedDeferredObjectiveSettingsReader,
   DeferredObjectiveDecorationController,
-  type TaskEvaluationSource,
 } from '../../lib/objectives/deferredObjectives';
 import { bindTemporaryTemperatureRead } from '../appInit/temperatureSetpointsSeam';
 import type { SmartTaskCycleRecord } from '../../lib/objectives/deferredObjectives/smartTaskCycleRecord';
@@ -272,7 +271,7 @@ export type MainHomeScope = HomeScope & {
 
 export function buildMainHomeScope(
   ctx: AppContext,
-  taskEvaluationSource: TaskEvaluationSource,
+  taskEvaluationSource: MainTaskEvaluationSource,
   getPrioritiesForDevices: (deviceIds: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder,
   getOperatingMode: () => string,
   getModeDeviceTargets: () => Record<string, Record<string, number>>,
@@ -290,7 +289,7 @@ export function buildMainHomeScope(
   // services exist is safe.
   const deferredObjectiveController = new DeferredObjectiveDecorationController(
     taskEvaluationSource,
-    createTrustedDeferredObjectiveSettingsReader(ctx.homey.settings),
+    taskEvaluationSource.readTrustedObjectiveSettings,
     (deviceId) => bindTemporaryTemperatureRead(ctx)(deviceId) !== null,
   );
   const readHomeDevices = () => requireHomeMembership(ctx).filterDevicesForHome(ctx.getDeviceSurfaces(), homeId);

@@ -1,5 +1,5 @@
+import type { MainTaskEvaluationSource } from './taskEvaluationSource';
 import type { InitializedAppContext } from '../../lib/app/appContext';
-import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives';
 import { normalizeError } from '../../lib/utils/errorUtils';
 import type { TimerRegistry } from '../../lib/utils/timerRegistry';
 import type { BackgroundTasksController } from '../backgroundTasksController';
@@ -24,7 +24,7 @@ const NATIVE_WIRING_REQUERY_INTERVAL_MS = 30 * 60 * 1000;
  */
 export const startPostStartupBackgroundTasks = (
   ctx: InitializedAppContext,
-  taskEvaluationSource: TaskEvaluationSource,
+  taskEvaluationSource: MainTaskEvaluationSource,
   backgroundTasks: BackgroundTasksController,
   timers: TimerRegistry,
   handles: AppRuntimeHandles,

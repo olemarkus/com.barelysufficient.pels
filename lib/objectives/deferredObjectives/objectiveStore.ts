@@ -235,6 +235,8 @@ export const clearObjectiveForDevice = (
   store.unset(perDeviceKey(deviceId));
 };
 
+export type TrustedObjectiveSettingsReader = () => DeferredObjectiveRoster | undefined;
+
 /**
  * Runtime roster reader for control decisions. A healthy read replaces the
  * cached semantic settings snapshot; a thrown/malformed/partial SDK read keeps
@@ -246,23 +248,19 @@ export const clearObjectiveForDevice = (
  */
 export const createTrustedDeferredObjectiveSettingsReader = (
   store: ObjectiveSettingsStore,
-): (() => DeferredObjectiveRoster | undefined) => {
-  let lastTrusted: DeferredObjectiveRoster | undefined;
-  let lastTrustedAtMs: number | undefined;
-  const readUnavailable = (): DeferredObjectiveRoster | undefined => {
-    if (lastTrusted === undefined || lastTrustedAtMs === undefined) return undefined;
-    const nowMs = Date.now();
-    if (!Number.isFinite(nowMs)) return undefined;
-    return nowMs - lastTrustedAtMs < TRUSTED_ROSTER_ABANDON_GRACE_MS
-      ? lastTrusted
-      : undefined;
-  };
+  now: () => number,
+): TrustedObjectiveSettingsReader => {
+  let accepted: { roster: DeferredObjectiveRoster; atMs: number } | undefined;
   return () => {
+    const nowMs = now();
+    if (!Number.isFinite(nowMs)) return undefined;
     const roster = readDeferredObjectiveRoster(store);
-    if (roster.status === 'unavailable') return readUnavailable();
-    const nowMs = Date.now();
-    lastTrustedAtMs = Number.isFinite(nowMs) ? nowMs : undefined;
-    lastTrusted = roster.settings;
-    return lastTrusted;
+    if (roster.status === 'resolved') {
+      accepted = { roster: roster.settings, atMs: nowMs };
+      return roster.settings;
+    }
+    if (accepted === undefined) return undefined;
+    const ageMs = nowMs - accepted.atMs;
+    return ageMs >= 0 && ageMs < TRUSTED_ROSTER_ABANDON_GRACE_MS ? accepted.roster : undefined;
   };
 };

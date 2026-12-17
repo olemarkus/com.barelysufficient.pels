@@ -4,6 +4,9 @@ import {
   CurrentPeriodNeedChecks, TaskAllocationRoster, type TaskEvaluationSource,
 } from '../../lib/objectives/deferredObjectives';
 import {
+  createTrustedDeferredObjectiveSettingsReader, type TrustedObjectiveSettingsReader,
+} from '../../lib/objectives/deferredObjectives/objectiveStore';
+import {
   getMainDecisionMode, requireDailyBudgetService, requirePlanService, requirePriceCoordinator,
 } from './contextGuards';
 import {
@@ -24,11 +27,18 @@ import type { AppRuntimeHandles } from '../appRuntimeHandles';
  * re-read on each call, so building the source before the price and plan
  * services exist is safe.
  */
+export type MainTaskEvaluationSource = TaskEvaluationSource & {
+  readTrustedObjectiveSettings: TrustedObjectiveSettingsReader;
+};
+
 export const buildTaskEvaluationSource = (
   ctx: AppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
   handles?: Pick<AppRuntimeHandles, 'modePreparationLifecycle'>,
-): TaskEvaluationSource => ({
+): MainTaskEvaluationSource => ({
+  readTrustedObjectiveSettings: createTrustedDeferredObjectiveSettingsReader(
+    ctx.homey.settings, () => ctx.getNow().getTime(),
+  ),
   isCurrentPreparation: (origin) => handles?.modePreparationLifecycle?.isCurrent(origin) ?? false,
   getOperatingMode: () => getMainDecisionMode(ctx),
   getChargingPhaseEnvelopes: (_nowMs) => requirePlanService(ctx).readChargingPhaseEnvelopes(),

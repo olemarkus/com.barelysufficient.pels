@@ -1,3 +1,4 @@
+import type { MainTaskEvaluationSource } from './taskEvaluationSource';
 import { createPlanHistoryObservation } from '../../lib/objectives/deferredObjectives/planHistoryObservation';
 import type { AppContext } from '../../lib/app/appContext';
 import type { SmartTaskHomeScope } from '../../packages/contracts/src/smartTaskHomeScope';
@@ -8,10 +9,6 @@ import {
 import {
   DeferredObjectiveLifecycleEmitter, type DeferredObjectiveLifecycleEmitterDeps,
 } from '../../lib/objectives/deferredObjectives/lifecycleEmitter';
-import {
-  createTrustedDeferredObjectiveSettingsReader,
-  type TaskEvaluationSource,
-} from '../../lib/objectives/deferredObjectives';
 import {
   disableDeferredObjectiveInSettings,
   requireDeferredObjectiveActivePlanRecorder,
@@ -186,14 +183,13 @@ export const handleDeferredDeadlineReached = (
  */
 export function createDeferredObjectiveLifecycleEmitter(
   ctx: AppContext,
-  taskEvaluationSource: TaskEvaluationSource,
+  taskEvaluationSource: MainTaskEvaluationSource,
   reconcileModePreparation?: DeferredObjectiveLifecycleEmitterDeps['reconcileModePreparation'],
 ): DeferredObjectiveLifecycleEmitter {
-  const readTrustedObjectiveSettings = createTrustedDeferredObjectiveSettingsReader(ctx.homey.settings);
   return new DeferredObjectiveLifecycleEmitter({
     source: taskEvaluationSource,
     reconcileModePreparation,
-    getDeferredObjectiveSettings: readTrustedObjectiveSettings,
+    getDeferredObjectiveSettings: taskEvaluationSource.readTrustedObjectiveSettings,
     getDevices: () => requirePlanService(ctx).getPlanDevices(),
     getDailyBudgetSnapshot: () => ctx.dailyBudgetService?.getSnapshot() ?? null,
     deferredObjectiveHoursRemainingBus: ctx.deferredObjectiveHoursRemainingBus,

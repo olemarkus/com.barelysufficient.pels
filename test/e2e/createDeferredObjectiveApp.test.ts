@@ -302,6 +302,24 @@ describe('createDeferredObjective (app)', () => {
       await app.onUninit?.();
     });
 
+    it('refuses a grant when the current task cannot be read', async () => {
+      const app = await initApp();
+      const settings = mockHomeyInstance.settings;
+      const read = settings.get.bind(settings);
+      const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
+      const get = vi.spyOn(settings, 'get').mockImplementation((requestedKey) => {
+        if (requestedKey !== key) return read(requestedKey);
+        get.mockRestore();
+        throw new Error('Temporary settings failure');
+      });
+      const result = app.createDeferredObjective(
+        'heater-1', withRescue({ limitLowerPriorityDevices: 'always' }),
+      );
+      expect(result).toEqual({ ok: false, reason: 'write_refused' });
+      expect(readStored().objectivesByDeviceId['heater-1']).toBeUndefined();
+      await app.onUninit?.();
+    });
+
     it('STRIPS limit-lower-priority on a non-stepped device (binary has no step to promote)', async () => {
       const app = await initApp(); // default heater is non-stepped
       const result = app.createDeferredObjective(

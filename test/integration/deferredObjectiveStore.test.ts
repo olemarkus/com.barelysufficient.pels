@@ -1,6 +1,4 @@
-import {
-  afterEach, describe, expect, it, vi,
-} from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   clearObjectiveForDevice,
   createTrustedDeferredObjectiveSettingsReader,
@@ -18,10 +16,6 @@ import type {
 
 const DEADLINE_MS = Date.UTC(2026, 0, 1, 18, 0, 0);
 const HOUR_MS = 60 * 60 * 1000;
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 const evEntry: DeferredObjectiveSettingsEntry = {
   enabled: true,
@@ -158,7 +152,7 @@ describe('createTrustedDeferredObjectiveSettingsReader', () => {
   it('retains the last trusted roster when a listed task becomes unreadable', () => {
     const store = new FakeStore();
     writeObjectiveForDevice(store, 'ev-1', evEntry);
-    const read = createTrustedDeferredObjectiveSettingsReader(store);
+    const read = createTrustedDeferredObjectiveSettingsReader(store, () => 0);
 
     expect(read()).toEqual(roster({ 'ev-1': evEntry }));
     store.set(keyFor('ev-1'), { enabled: 'temporarily-malformed' });
@@ -166,15 +160,16 @@ describe('createTrustedDeferredObjectiveSettingsReader', () => {
   });
 
   it('expires an unreadable roster after the abandon-grace window and recovers on a healthy read', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(0);
     const store = new FakeStore();
     writeObjectiveForDevice(store, 'ev-1', evEntry);
-    const read = createTrustedDeferredObjectiveSettingsReader(store);
+    let nowMs = 0;
+    const read = createTrustedDeferredObjectiveSettingsReader(store, () => nowMs);
 
     expect(read()).toEqual(roster({ 'ev-1': evEntry }));
-    vi.setSystemTime(HOUR_MS);
     store.set(keyFor('ev-1'), { enabled: 'persistently-malformed' });
+    nowMs = HOUR_MS - 1;
+    expect(read()).toEqual(roster({ 'ev-1': evEntry }));
+    nowMs = HOUR_MS;
     expect(read()).toBeUndefined();
 
     const recovered = { ...evEntry, targetPercent: 90 };
@@ -186,7 +181,7 @@ describe('createTrustedDeferredObjectiveSettingsReader', () => {
     const store = new FakeStore();
     writeObjectiveForDevice(store, 'ev-1', evEntry);
     store.failKeys = true;
-    const read = createTrustedDeferredObjectiveSettingsReader(store);
+    const read = createTrustedDeferredObjectiveSettingsReader(store, () => 0);
 
     expect(read()).toBeUndefined();
     store.failKeys = false;
