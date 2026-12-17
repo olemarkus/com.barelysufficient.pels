@@ -17,6 +17,7 @@ const legacy = {
   kind: 'temperature', enabled: true, enforcement: 'soft', deadlineAtMs: 20_000, targetTemperatureC: 22,
 } satisfies StoredObjectiveEntry;
 const mark = 'authority:user_goals';
+const identityKey = 'userdata_database_identity';
 const registeredDatabases: UserdataDatabase[] = [];
 const directories: string[] = [];
 afterEach(() => {
@@ -200,6 +201,7 @@ describe('user goal cutover', () => {
     const location = filepath();
     const h = fixture(location);
     const previousVersion = h.open();
+    previousVersion.db.prepare('DELETE FROM meta WHERE key = ?').run(identityKey);
     previousVersion.db.close();
     fs.rmSync(`${location}.continuity`);
     writeObjectiveForDevice(h.settings, 'heater', legacy);
@@ -208,18 +210,84 @@ describe('user goal cutover', () => {
     expect(requireGoals(upgrade.resolve()).readGoal('heater')).toMatchObject({ state: 'present' });
   });
 
-  it('refuses to accept authority until the initial continuity record was written', () => {
+  it.each(['blocked write', 'historical quarantine', 'first quarantine', 'orphaned backup'])(
+    'keeps the legacy writer on a first %s and imports the latest settings on retry', (failure) => {
+      const location = filepath();
+      const h = fixture(location);
+      if (failure === 'blocked write') fs.mkdirSync(`${location}.continuity.tmp`);
+      if (failure === 'historical quarantine') fs.writeFileSync(`${location}.corrupt-old`, 'old quarantine');
+      if (failure === 'first quarantine') fs.writeFileSync(location, 'corrupt database'.repeat(100));
+      if (failure === 'orphaned backup') fs.writeFileSync(`${location}.backup-b`, 'old backup');
+      writeLegacyObjective(h.settings, 'heater', legacy);
+      const first = h.open();
+      expect(first.db.continuity).toBe('pending');
+      expect(first.resolve()).toEqual({ kind: 'legacy' });
+      expect(refreshUserGoalShadow(first.db, h.settings, first.preparation, NOW)).toMatchObject({ kind: 'pending' });
+      expect(first.db.rollbacks()).toBe(0);
+      expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
+      expect(first.readMark()).toBeUndefined();
+      expect(h.settings.getKeys).not.toHaveBeenCalled();
+      writeLegacyObjective(h.settings, 'heater', { ...legacy, targetTemperatureC: 25 });
+      first.db.close();
+
+      if (failure === 'blocked write') fs.rmdirSync(`${location}.continuity.tmp`);
+      const retry = h.open();
+      const goals = requireGoals(retry.resolve());
+      expect(readExpected(goals, 'heater').entry).toMatchObject({ targetTemperatureC: 25 });
+      retry.db.close();
+      h.settings.getKeys.mockClear();
+      expect(h.open().resolve().kind).toBe('canonical');
+      expect(h.settings.getKeys).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false])('resumes a pending first sidecar with SQLite identity present=%s', (inserted) => {
+    const location = filepath();
+    const h = fixture(location);
+    const first = h.open();
+    const uuid = fs.readFileSync(`${location}.continuity`, 'utf8');
+    if (!inserted) first.db.prepare('DELETE FROM meta WHERE key = ?').run(identityKey);
+    first.db.close();
+    fs.writeFileSync(`${location}.continuity`, `pending:${uuid}`);
+    const retry = h.open();
+    expect(retry.resolve().kind).toBe('canonical');
+    expect(fs.readFileSync(`${location}.continuity`, 'utf8')).toBe(uuid);
+  });
+
+  it('refuses legacy if a mark is observed after the initial pending read', () => {
     const location = filepath();
     const h = fixture(location);
     fs.mkdirSync(`${location}.continuity.tmp`);
     const first = h.open();
-    expect(first.db.continuity).toBe('unavailable');
+    first.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(mark, 'sqlite-v1');
     expect(first.resolve()).toEqual({ kind: 'unavailable' });
-    expect(first.readMark()).toBeUndefined();
     first.db.close();
-    fs.rmdirSync(`${location}.continuity.tmp`);
-    expect(h.open().resolve().kind).toBe('canonical');
+    expect(first.resolve()).toEqual({ kind: 'unavailable' });
   });
+
+  it.each(['missing', 'invalid', 'pending', 'lost primary with backup'])(
+    'never reimports settings after canonical sidecar damage (%s)', (damage) => {
+      const location = filepath();
+      const h = fixture(location);
+      const first = h.open();
+      expect(first.resolve().kind).toBe('canonical');
+      first.db.close();
+      const marker = `${location}.continuity`;
+      const uuid = fs.readFileSync(marker, 'utf8');
+      if (damage === 'lost primary with backup') fs.renameSync(location, `${location}.backup-a`);
+      if (damage === 'pending') fs.writeFileSync(marker, `pending:${uuid}`);
+      else if (damage === 'invalid') fs.writeFileSync(marker, 'bad identity');
+      else fs.rmSync(marker);
+
+      h.settings.getKeys.mockClear();
+      for (const _boot of [1, 2]) {
+        const retry = h.open();
+        expect(retry.resolve()).toEqual({ kind: 'unavailable' });
+        retry.db.close();
+      }
+      expect(h.settings.getKeys).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not recreate a lost database when recording its replacement fails', () => {
     const location = filepath();
