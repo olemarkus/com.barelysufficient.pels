@@ -2,7 +2,7 @@
 import { comparePrice, resolvePriceAnchor } from './priceBand';
 import type { EnergyConstraint, GoalWindow } from './goalWindowOptimization';
 import {
-  solveWitnessedGoalWindows, windowProgress, type WitnessSlice, type WitnessTranche,
+  solveWitnessedGoalWindows, windowProgress, type WitnessOptimality, type WitnessSlice, type WitnessTranche,
 } from './jointWitnessOptimization';
 import type { DeferredObjectiveStep } from './types';
 import type { TaskEvaluation } from './taskEvaluation';
@@ -61,7 +61,7 @@ type JointGoalResult = GoalRevision & {
 };
 
 export type JointDeviceAllocation =
-  | { kind: 'allocated'; bookings: JointDeviceBooking[]; goals: JointGoalResult[] }
+  | { kind: 'allocated'; optimality: WitnessOptimality; bookings: JointDeviceBooking[]; goals: JointGoalResult[] }
   | { kind: 'unsupported'; reason: 'overlapping_slices' | 'mixed_goal_kinds' | 'thermal_states' | 'witness_states' }
   | { kind: 'unavailable' };
 
@@ -420,13 +420,14 @@ export function allocateJointDeviceGoals(
   const envelopes = thermalEnvelopes(thermalRuns(physical.slices));
   if (!envelopes) return { kind: 'unsupported', reason: 'thermal_states' };
   const windows = goalWindows(rankedGoals, physical.boundaries);
-  const prefix = solveWitnessedGoalWindows(
+  const solved = solveWitnessedGoalWindows(
     physical.capacities, windows, envelopes, planningCosts(physical), physical.slices,
   );
-  if (prefix === 'witness_states') return { kind: 'unsupported', reason: prefix };
-  if (!prefix) return { kind: 'unavailable' };
+  if (solved === 'witness_states') return { kind: 'unsupported', reason: solved };
+  if (!solved) return { kind: 'unavailable' };
+  const { prefix, optimality } = solved;
   return {
-    kind: 'allocated',
+    kind: 'allocated', optimality,
     bookings: physical.slices.flatMap((slice) => bookingsForSlice(slice, prefix)),
     goals: rankedGoals.map((goal, i) => reportGoalProgress(goal, windows[i]!, prefix)),
   };

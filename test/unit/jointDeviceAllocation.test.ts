@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives/goalWindowOptimization';
 import { allocateGoalsOnDeviceHorizon } from '../../lib/objectives/deferredObjectives/jointAllocationHorizon';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
 import type { DeferredObjectiveHorizonInput } from '../../lib/objectives/deferredObjectives/types';
@@ -34,6 +35,39 @@ const bySlice = (bookings: ReturnType<typeof allocated>['bookings'], count: numb
     .filter(({ sourceBucketId }) => sourceBucketId === String(i))
     .reduce((total, { usefulKWh }) => total + usefulKWh, 0))
 );
+
+const QUARTERS = 96;
+const EXEMPT = { ...NO_GRANTS, budgetExempt: true };
+
+function witnessedQuarters(goals: readonly JointDeviceGoal[]): JointDeviceSlice[] {
+  return Array.from({ length: QUARTERS }, (_unused, i) => ({
+    ...slice(i / 4, 0.25, 1 + ((i * 7) % 5)),
+    endMs: (i + 1) * HOUR / 4,
+    sameRungPhysicalKWh: 2,
+    witnesses: goals.map(({ goalId, revision }) => ({ goalId, revision, maxUsefulKWh: 1, step: stage, permissions: EXEMPT })),
+  }));
+}
+
+function expectIndependentGrants(plan: ReturnType<typeof allocated>, goals: readonly JointDeviceGoal[]): void {
+  const claimed = new Set<string>();
+  for (const [index, booking] of plan.bookings.entries()) {
+    if (booking.authority.kind !== 'goal') continue;
+    const { authority } = booking;
+    const sponsor = goals.find(({ goalId }) => goalId === authority.goal.goalId)!;
+    expect(authority.goal.revision).toBe(sponsor.revision);
+    expect(authority.permissions).toEqual(sponsor.permissions);
+    expect(booking.startMs).toBeGreaterThanOrEqual(sponsor.startsAtMs);
+    expect(booking.endMs).toBeLessThanOrEqual(sponsor.deadlineAtMs);
+    expect(claimed.has(booking.sourceBucketId)).toBe(false);
+    claimed.add(booking.sourceBucketId);
+    const from = sponsor.kind === 'heating' ? 0 : sponsor.startsAtMs;
+    const progress = plan.bookings.slice(0, index + 1)
+      .filter(({ startMs }) => startMs >= from)
+      .reduce((sum, { usefulKWh }) => sum + usefulKWh, 0);
+    expect(progress).toBeLessThanOrEqual(sponsor.remainingKWh + 1e-8);
+    if (sponsor.kind === 'heating') expect(booking.target).toEqual({ kind: 'heating', targetC: sponsor.targetC });
+  }
+}
 
 describe('joint device allocation', () => {
   it('uses the single shared kWh a per-goal cheapest-first fill would miss', () => {
@@ -222,6 +256,44 @@ describe('joint device allocation', () => {
     }]);
     expect(plan.bookings.at(-1)?.authority).toEqual({ kind: 'goal', goal: { goalId: 'B', revision: 1 }, permissions: limit });
     expect(plan.goals.every(({ shortfallKWh }) => shortfallKWh === 0)).toBe(true);
+  });
+
+  it.each([2, 3])('keeps %i overlapping energy proofs usable across 96 native intervals', (goalCount) => {
+    const goals = Array.from({ length: goalCount }, (_unused, i) => ({
+      ...goal(String(i), 0, 24, 0.3 * QUARTERS * (i + 1)), priority: i, permissions: EXEMPT,
+    }));
+    const slices = witnessedQuarters(goals);
+    const solve = vi.spyOn(goalWindowOptimization, 'optimizeGoalWindows');
+    try {
+      const plan = allocated(goals, slices);
+      expect(solve.mock.calls.length).toBeLessThanOrEqual(4);
+      expect(plan.goals.every(({ shortfallKWh }) => shortfallKWh < 1e-8)).toBe(true);
+      expectIndependentGrants(plan, goals);
+      expect(allocated(goals.slice().reverse(), slices.slice().reverse())).toEqual(plan);
+    } finally {
+      solve.mockRestore();
+    }
+  });
+
+  it.each([0.45, 0.6])('bounds competing thermal grants while preparing for %f kWh per quarter', (rate) => {
+    const sponsors = [0.2, 0.4].map((share, i): JointDeviceGoal => ({
+      ...heat(String(i), 0, 24, 20 + i * 2), remainingKWh: share * QUARTERS, priority: i, permissions: EXEMPT,
+    }));
+    const preparation = { ...heat('preparation', 0, 24, 24), remainingKWh: rate * QUARTERS, priority: 2 };
+    const goals = [...sponsors, preparation];
+    const slices = witnessedQuarters(sponsors);
+    const plan = allocated(goals, slices);
+    expectIndependentGrants(plan, goals);
+    expect(plan.goals[0]?.shortfallKWh).toBeCloseTo(0);
+    expect(plan.goals[1]?.shortfallKWh).toBeCloseTo(0);
+    if (rate === 0.45) {
+      expect(plan.goals[2]?.shortfallKWh).toBeCloseTo(0);
+    } else {
+      expect(plan.optimality).toBe('bounded');
+      expect(plan.goals[2]?.shortfallKWh).toBeCloseTo(2.7);
+    }
+    const ordinary = allocated(goals, slices.map((entry) => ({ ...entry, witnesses: [] })));
+    expect(plan.goals[2]!.creditedKWh).toBeGreaterThan(ordinary.goals[2]!.creditedKWh);
   });
 
   it('books a different rung as one complete witness without adding ordinary room', () => {
