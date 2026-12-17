@@ -238,13 +238,21 @@ describe('set_device_temperature_control_mode', () => {
     expect(settings.get(TEMPERATURE_CONTROL_MODES)).toBeNull();
   });
 
-  it.each(['external', 'update_mode', 'hold_until_change'])('rejects %s while a Smart task is in progress', async (choice) => {
+  it.each(['external', 'update_mode'])('rejects %s while a Smart task is in progress', async (choice) => {
     const { run } = register('in_progress');
 
     await expect(run('set_device_temperature_control_mode', { device: HEATER, choice }))
       .rejects.toThrow('active Smart task');
     expect(settings.get(TEMPERATURE_CONTROL_MODES)).toBeNull();
     await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'mode' })).resolves.toBe(true);
+  });
+
+  it('allows the manual hold policy while a Smart task is active', async () => {
+    const { run } = register('in_progress');
+
+    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'hold_until_change' }))
+      .resolves.toBe(true);
+    expect(settings.get(TEMPERATURE_CONTROL_MODES)).toEqual({ heater: 'hold_until_change' });
   });
 
   it('refuses the other choices when it cannot tell whether a Smart task is in progress', async () => {

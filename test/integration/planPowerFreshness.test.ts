@@ -421,7 +421,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
-      resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getModeDeviceTargets: () => ({ Home: { thermo: 21 } }),
         getShedBehavior: () => ({ action: 'set_temperature', temperature: 16 }),
       }),
@@ -460,7 +460,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
-      resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getModeDeviceTargets: () => ({ Home: { unit: modeTargetC } }),
         getThermalDirection: () => direction,
         getShedBehavior: () => ({ action: 'set_temperature', temperature: limitC }),
@@ -601,7 +601,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
         ...planBuilderWiring(),
         capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
         getCapacitySettings: () => configuredHardCap(NO_LIMITS),
-        resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+        prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
           getModeDeviceTargets: () => ({ Home: { thermo: 23 } }),
           getShedBehavior: () => ({ action: 'set_temperature', temperature: 16 }),
         }),

@@ -301,15 +301,16 @@ export class PlanService {
    * target. Deliberately narrower than the Overview's "Limited": a device PELS
    * turned off, or is holding for surplus or a start policy, has not had its
    * setpoint touched — a change the owner makes there is a preference the
-   * executor would never write back over, so it is adopted as usual. No plan
-   * yet means nothing is limited.
+   * executor would never write back over, so it is adopted as usual. A
+   * deferred goal's own waiting setpoint also yields to a manual hold.
+   * No plan yet means nothing is limited.
    */
   isDeviceLimitedInLatestPlan(deviceId: string): boolean {
     const plan = this.getLatestPlanSnapshot();
-    if (plan === null) return false;
-    return plan.devices.some(
-      (device) => device.id === deviceId && device.plannedState === 'shed' && device.shedAction === 'set_temperature',
-    );
+    return plan?.devices.some(
+      (device) => device.id === deviceId && device.plannedState === 'shed' && device.shedAction === 'set_temperature'
+        && !(device.deferredHoldActive && device.nonCapacityHoldShed),
+    ) ?? false;
   }
 
   /**

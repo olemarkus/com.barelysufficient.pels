@@ -13,7 +13,7 @@ import type {
   TargetPowerSteppedLoadConfig,
 } from '../../contracts/src/types.js';
 import type { ChargingDrawPhases, PhaseFootprint } from './phaseFootprint.js';
-import type { ModePreparationTemperaturePosture } from './temperatureSetpoints.js';
+import type { GoalTemperatureIntent, ModePreparationTemperaturePosture } from './temperatureSetpoints.js';
 
 
 /**
@@ -651,18 +651,8 @@ export type PlanInputDeviceBase = {
   reservesStartupPower?: boolean;
   /** This task can use spare capacity and yields to committed demand. */
   usesAvailablePower?: true;
-  /**
-   * Producer-resolved floor for the thermostat setpoint, °C: the task's target.
-   * Stamped by `applyDeferredAdmissionToInput` for a temperature task on every
-   * decision until its deadline, also once satisfied (owner ruling 2026-10-17).
-   * In a booked hour, also one booked at 0 kWh, it is what lets the thermostat
-   * heat if capacity turns out to be free; in a released hour the shed posture
-   * carries its own limit, and the floor only keeps the mode target from being
-   * written over the task's. `resolvePlannedTarget` lifts the commanded setpoint
-   * to `max(modeTarget + priceOptDelta, deadlineFloorTargetC)`; without an active
-   * task the field is absent and the override drops out.
-   */
-  deadlineFloorTargetC?: number;
+  /** The admitted thermal target with the authority that may command it. */
+  goalTemperatureIntent?: GoalTemperatureIntent;
   modePreparationTemperature?: ModePreparationTemperaturePosture;
   /**
    * What PELS is permitted to do with this device — see {@link DeviceControlPosture}.

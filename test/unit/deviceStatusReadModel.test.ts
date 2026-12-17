@@ -785,7 +785,7 @@ describe('mode preparation reason', () => {
 });
 
 describe('manual temperature hold', () => {
-  const manualTemperatureHold = { targetC: 23, releasesOnPriceLevelChange: true, releasesOnSmartTask: true };
+  const manualTemperatureHold = { targetC: 23, releasesOnPriceLevelChange: true };
   const held = (overrides: Partial<DeviceStatusInput> = {}): DeviceStatusInput => runningPowerHold({
     manualTemperatureHold,
     plannedState: 'keep', reason: { code: PLAN_REASON_CODES.keep, detail: null },
@@ -799,7 +799,7 @@ describe('manual temperature hold', () => {
   it('names the held target and the changes that can end it', () => {
     expect(buildDeviceStatus(held(), false, 0)).toMatchObject({
       factText: '20.8 °C · target 23 °C',
-      reason: { text: 'Kept at 23 °C until the price level or mode changes, or a Smart task is set.' },
+      reason: { text: 'Kept at 23 °C until the price level or mode changes.' },
     });
   });
 
@@ -812,7 +812,7 @@ describe('manual temperature hold', () => {
         reportedStepId: 'low', targetStepId: 'low', selectedStepId: 'low', planningPowerKw: 1.25, commandPending: false,
       },
       execution: { ...base.execution, observedStepId: 'low', desiredStepId: 'low', stepProgress: 'settled' },
-      manualTemperatureHold: { targetC: 23, releasesOnPriceLevelChange: false, releasesOnSmartTask: false },
+      manualTemperatureHold: { targetC: 23, releasesOnPriceLevelChange: false },
     };
     expect(buildDeviceStatus(device, false, 0)).toMatchObject({
       cardKind: 'stepped',
@@ -828,7 +828,7 @@ describe('manual temperature hold', () => {
       temperature: { currentTemperature: 20.8, currentTarget: 21, plannedTarget: 18, thermalDirection: 'heating' },
     });
     const status = buildDeviceStatus(device, false, 0);
-    const hold = 'Manual target 23 °C until the price level or mode changes, or a Smart task is set.';
+    const hold = 'Manual target 23 °C until the price level or mode changes.';
     expect(status).toMatchObject({
       factText: '20.8 °C · set to 21 °C → planned 18 °C',
       reason: { text: `Waiting to resume — 30s. ${hold}`, countdown: { kind: 'in_text' } },

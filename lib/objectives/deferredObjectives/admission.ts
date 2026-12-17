@@ -2,7 +2,9 @@ import type { HeldChargeTarget, PlanInputDevice } from '../../../packages/planne
 import type {
   DeferredHoldCause, DeferredReleaseIntent,
 } from '../../../packages/planner-types/src/deferredDecoration';
-import type { ModePreparationTemperaturePosture } from '../../../packages/planner-types/src/temperatureSetpoints';
+import type {
+  GoalTemperatureIntent, ModePreparationTemperaturePosture,
+} from '../../../packages/planner-types/src/temperatureSetpoints';
 import { isTaskSatisfied } from './taskCompletion';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
@@ -350,12 +352,12 @@ const overrideCommandAuthority = (device: PlanInputDevice, override: boolean): P
 
 // The per-device decoration spread. Hoisted out of the map callback so that callback's
 // cyclomatic complexity stays within budget; each flag is only ever added when set.
-// `deadlineFloorTargetC` is `undefined` when this device has no deadline floor this cycle.
+
 const buildAdmissionDecoration = (
   device: PlanInputDevice,
   override: boolean,
   claims: DeferredHourClaims,
-  deadlineFloorTargetC: number | undefined,
+  goalTemperatureIntent: GoalTemperatureIntent | undefined,
 ): Partial<PlanInputDevice> => ({
   // OR'd onto the device's current posture, never assigned: the owner's two
   // settings are untouched and only the derived per-cycle authority moves.
@@ -366,7 +368,7 @@ const buildAdmissionDecoration = (
   ...(claims.usesAvailablePower ? { usesAvailablePower: true } : {}),
   ...(claims.liftsStartPolicyHold ? { startPolicyHoldLifted: true } : {}),
   ...(claims.liftsChargeTargetHold ? { chargeTargetHoldLifted: true } : {}),
-  ...(typeof deadlineFloorTargetC === 'number' ? { deadlineFloorTargetC } : {}),
+  ...(goalTemperatureIntent ? { goalTemperatureIntent } : {}),
 });
 
 /**
@@ -456,20 +458,39 @@ const decorateChargeTargetHold = (
     : device
 );
 
+function usesBorrowedTemperatureAuthority(override: boolean, claims: DeferredHourClaims): boolean {
+  return override || claims.budgetExempt || claims.engageBoost || claims.reservesStartupPower
+    || claims.liftsStartPolicyHold;
+}
+
+function decorateModePreparation(
+  device: PlanInputDevice, temperature: ModePreparationTemperaturePosture,
+): PlanInputDevice {
+  return {
+    ...device, modePreparationTemperature: temperature,
+    ...(temperature.kind === 'claimed' ? {
+      goalTemperatureIntent: { source: 'mode_preparation', authority: 'standing', targetC: temperature.target.targetC },
+    } : {}),
+  };
+}
+
 function finishAdmissionDecoration(
   decision: Exclude<DeferredAdmissionDecision, { kind: 'mode_preparation' | 'waiting' | 'hold_charge_target' }>,
   device: PlanInputDevice,
   override: boolean,
   deferredHold: PlanInputDevice['deferredHold'],
 ): PlanInputDevice {
-  const deadlineFloorTargetC = decision.kind === 'inactive' ? undefined : decision.deadlineFloorTargetC;
+  const targetC = decision.kind === 'inactive' ? undefined : decision.deadlineFloorTargetC;
   const claims = resolveHourClaims(decision, device);
   const maximumStepId = decision.kind === 'planned' ? decision.maximumStepId : undefined;
-  if (!override && !deferredHold && deadlineFloorTargetC === undefined && !claimsAnything(claims)
+  if (!override && !deferredHold && targetC === undefined && !claimsAnything(claims)
     && maximumStepId === undefined) return device;
   return {
     ...device,
-    ...buildAdmissionDecoration(device, override, claims, deadlineFloorTargetC),
+    ...buildAdmissionDecoration(device, override, claims, targetC === undefined ? undefined : {
+      source: 'user_goal', authority: usesBorrowedTemperatureAuthority(override, claims) ? 'borrowed' : 'standing',
+      targetC,
+    }),
     ...(deferredHold ? { deferredHold } : {}),
     ...(maximumStepId !== undefined ? { maximumStepId } : {}),
   };
@@ -495,7 +516,7 @@ export const applyDeferredAdmissionToInput = (
     const decision = decisions.get(heldOrFree.id);
     if (!decision) return heldOrFree;
     if (decision.kind === 'mode_preparation') {
-      return { ...heldOrFree, modePreparationTemperature: decision.temperature };
+      return decorateModePreparation(heldOrFree, decision.temperature);
     }
     const liftsHold = liftsExternalOffHold(decision, heldOrFree);
     if (liftsHold) externalOffHoldLiftedDeviceIds.add(heldOrFree.id);

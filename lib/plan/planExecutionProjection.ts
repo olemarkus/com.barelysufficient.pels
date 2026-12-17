@@ -61,6 +61,7 @@ function projectControlledAxes(
     name: planDevice.name,
     commandAuthority: planDevice.control.commandAuthority,
     projection: 'decided',
+    ...(planDevice.temperatureGoalControl ? { temperatureGoalControl: planDevice.temperatureGoalControl } : {}),
     ...buildDeviceLimitAttribution(planDevice, planMeta),
     ...(target ? { target } : {}),
     ...(binary ? { binary } : {}),

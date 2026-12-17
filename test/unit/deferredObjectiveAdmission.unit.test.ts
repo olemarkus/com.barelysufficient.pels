@@ -141,7 +141,10 @@ describe('mode preparation admission', () => {
       temperature: { kind: 'claimed', target: { scheduleId: 'morning', atMs, mode: 'Home', at: '07:00', targetC: 65 } },
     });
     const result = applyDeferredAdmissionToInput([heater], new Map([[heater.id, admission!.decision]]));
-    expect(result.devices[0]).toEqual({ ...heater, modePreparationTemperature: admission!.decision.temperature });
+    expect(result.devices[0]).toEqual({
+      ...heater, modePreparationTemperature: admission!.decision.temperature,
+      goalTemperatureIntent: { source: 'mode_preparation', authority: 'standing', targetC: 65 },
+    });
     expect(result.forceShedSet.size + result.lentAuthorityDeviceIds.size + result.externalOffHoldLiftedDeviceIds.size).toBe(0);
     expect(resolveModePreparationAdmission({ diagnostic, evaluation: diagnostic.evaluation }, {
       ...heater, externalOffHoldActive: true,
@@ -438,7 +441,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     expect(decisions.get('heater2')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'task_done', deadlineFloorTargetC: 65 });
     const applied = applyDeferredAdmissionToInput([device], decisions);
     expect(applied.forceShedSet.has('heater2')).toBe(true);
-    expect(applied.devices[0]).toMatchObject({ deferredHold: 'off', deadlineFloorTargetC: 65 });
+    expect(applied.devices[0]).toMatchObject({ deferredHold: 'off', goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 65 } });
   });
 
   it('lets a satisfied task top up in an hour it booked, without its rescue permissions', () => {
@@ -693,7 +696,7 @@ describe('planned admission temperature floor', () => {
     const device = buildEvDevice({ id: 'heater1', controllable: true });
     const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), [device]);
     expect(decisions.get('heater1')).toMatchObject({ kind: 'planned', deadlineFloorTargetC: 65 });
-    expect(applyDeferredAdmissionToInput([device], decisions).devices[0]).toHaveProperty('deadlineFloorTargetC', 65);
+    expect(applyDeferredAdmissionToInput([device], decisions).devices[0]).toHaveProperty('goalTemperatureIntent.targetC', 65);
   });
 
   it('skips EV diagnostics', () => {

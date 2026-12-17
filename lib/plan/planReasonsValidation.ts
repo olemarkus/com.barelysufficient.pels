@@ -300,7 +300,8 @@ export function finalizePlanDevices(
     const finalized = { ...dev, plannedShedTargetKind: resolvePlannedShedTargetKind(dev) };
     return {
       ...finalized,
-      targetCommand: wouldWriteDemandWhileWaiting(finalized, temperatureSetpoints)
+      targetCommand: temperatureSetpoints.get(dev.id)?.targetCommandUnavailable
+        || wouldWriteDemandWhileWaiting(finalized, temperatureSetpoints)
         ? undefined
         : buildPlannedTargetCommand(finalized, resolveRecordRestoreOnTargetApply(
           dev, temperatureSetpoints, normalizedShedFloorCByDevice, wasShedLastBuild,

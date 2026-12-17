@@ -74,7 +74,7 @@ describe('PlanBuilder overshoot diagnostics', () => {
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
-      resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getShedBehavior: (deviceId: string) => (
           deviceId === 'at-temp'
             ? { action: 'set_temperature', temperature: 15 }
@@ -265,7 +265,7 @@ describe('PlanBuilder overshoot diagnostics', () => {
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-      resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getShedBehavior: () => ({ action: 'set_temperature', temperature: 15 }),
       }),
       getPowerTracker: () => ({ lastTimestamp: Date.now() , lastPowerW }),

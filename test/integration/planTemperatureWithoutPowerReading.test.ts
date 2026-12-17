@@ -42,7 +42,7 @@ describe('temperature device without a power reading', () => {
     ...planBuilderWiring(),
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
     getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0, periodMinutes: 60 }),
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getModeDeviceTargets: () => MODE_TARGETS,
       getShedBehavior: () => shedBehavior,
     }),

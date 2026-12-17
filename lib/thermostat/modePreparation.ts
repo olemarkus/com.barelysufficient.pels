@@ -1,3 +1,4 @@
+import type { TemperatureHoldsByDevice } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { ModePreparationPlanDevice } from '../../packages/contracts/src/schedules';
 import type { PlanInputDevice, TemperaturePlanInputKind } from '../../packages/planner-types/src/planInputDevice';
 import type { PreparedModeTarget } from '../../packages/planner-types/src/temperatureSetpoints';
@@ -58,7 +59,9 @@ export class ModePreparationResolver {
   private readonly started = new Map<string, StartedPreparation>();
   constructor(private readonly reads: ModePreparationReads) {}
 
-  getPreparedModeTargets = (devices: readonly PlanInputDevice[]): ReadonlyMap<string, PreparedModeTarget> => {
+  getPreparedModeTargets = (
+    devices: readonly PlanInputDevice[], holds: TemperatureHoldsByDevice,
+  ): ReadonlyMap<string, PreparedModeTarget> => {
     const links = this.readLinks();
     const currentMode = this.reads.currentMode();
     const now = this.reads.nowMs();
@@ -67,9 +70,10 @@ export class ModePreparationResolver {
     const prepared = new Map<string, PreparedModeTarget>();
     for (const device of devices) {
       const candidate = this.candidate(device, currentMode, targets, links);
-      if (!candidate) continue;
+      if (!candidate || now >= candidate.occurrence.atMs) continue;
       const started = this.startedFor(device.id, candidate);
-      if (this.preparationBlocker(device.id, started) !== 'none') continue;
+      const hold = holds.get(device.id)?.kind;
+      if (this.preparationBlocker(device.id, started, hold) !== 'none') continue;
       if (!started && now < this.startAt(device, candidate)) continue;
       this.started.set(device.id, { ...candidate, smartTaskState: 'none' });
       prepared.set(device.id, asPreparationTarget(candidate));
@@ -82,9 +86,12 @@ export class ModePreparationResolver {
     const device = this.reads.readDevice(deviceId);
     if (!device) return null;
     const candidate = this.candidate(device, this.reads.currentMode(), this.reads.modeTargets(), this.readLinks());
-    if (!candidate) return null;
+    if (!candidate || this.reads.nowMs() >= candidate.occurrence.atMs) return null;
     const started = this.startedFor(deviceId, candidate);
-    return started && this.preparationBlocker(deviceId, started) === 'none' ? candidate.carryC : null;
+    if (!started || this.preparationBlocker(deviceId, started, this.readTemperatureHold(deviceId)) !== 'none') {
+      return null;
+    }
+    return candidate.carryC;
   };
 
   /** Estimate the next occurrence without marking a device as having started. */
@@ -100,7 +107,7 @@ export class ModePreparationResolver {
       if (!candidate || !sameOccurrence(candidate.occurrence, occurrence)) return [];
       const row = { deviceId: device.id, name: device.name, fromC: candidate.fromC, targetC: candidate.milestoneC };
       const started = this.startedFor(device.id, candidate);
-      const blocker = this.preparationBlocker(device.id, started);
+      const blocker = this.preparationBlocker(device.id, started, this.readTemperatureHold(device.id));
       if (blocker !== 'none') return [{ ...row, state: blocker }];
       if (started) return [{ ...row, state: 'preparing' }];
       const startAtMs = this.startAt(device, candidate);
@@ -183,8 +190,8 @@ export class ModePreparationResolver {
 
   private preparationBlocker(
     deviceId: string, started: StartedPreparation | undefined,
+    hold: ReturnType<ModePreparationResolver['readTemperatureHold']>,
   ): 'override' | 'manual_temperature_hold' | 'smart_task' | 'unavailable' | 'none' {
-    const hold = this.readTemperatureHold(deviceId);
     if (hold !== undefined) return hold;
     const task = this.reads.smartTaskState(deviceId);
     // A failed read preserves a started device's last accepted state for this window.
@@ -204,7 +211,7 @@ export class ModePreparationResolver {
       if (!started || started.currentMode !== currentMode || !sameOccurrence(started.occurrence, occurrence)) continue;
       const candidate = this.candidate(device, currentMode, targets, links);
       if (!candidate || !sameOccurrence(candidate.occurrence, occurrence)
-        || this.preparationBlocker(device.id, started) !== 'none') continue;
+        || this.preparationBlocker(device.id, started, this.readTemperatureHold(device.id)) !== 'none') continue;
       total += 1;
       if (isTemperatureDevice(device) && device.currentTemperature >= candidate.milestoneC - 0.5) ready += 1;
     }

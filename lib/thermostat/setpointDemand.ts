@@ -1,4 +1,5 @@
-import type { ThermalDirection } from '../../packages/contracts/src/types';
+import type { TargetCapabilitySnapshot, ThermalDirection } from '../../packages/contracts/src/types';
+import { normalizeTargetCapabilityValue } from '../../packages/shared-domain/src/targetCapabilities';
 
 /**
  * The one ordering of setpoints in PELS.
@@ -31,4 +32,14 @@ export function moreDemandingSetpoint(direction: ThermalDirection, aC: number, b
 /** `fromC` moved `deltaC` towards more work: up for a heater, down for a cooling unit. */
 export function towardDemand(direction: ThermalDirection, fromC: number, deltaC: number): number {
   return direction === 'cooling' ? fromC - deltaC : fromC + deltaC;
+}
+
+/** Quantize on the capability grid in the same direction as the thermal bound. */
+export function quantizeDemandTarget(
+  direction: ThermalDirection, target: TargetCapabilitySnapshot | null, value: number, toward: 'demand' | 'release',
+): number {
+  const up = (direction !== 'cooling') === (toward === 'demand');
+  const quantized = normalizeTargetCapabilityValue({ target, value }, up ? 'up' : 'down');
+  // An endpoint can be off-grid. Match the value the actuator will actually request.
+  return normalizeTargetCapabilityValue({ target, value: quantized });
 }

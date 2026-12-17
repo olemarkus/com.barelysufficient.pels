@@ -3,7 +3,7 @@ export type PlannedTargetCommand = {
   deviceId: string;
   name: string;
   desired: number;
-  purpose: 'target_update' | 'shed_temperature';
+  purpose: 'target_update' | 'shed_temperature' | 'task_release';
   /** Planner-resolved (`finalizePlanDevices`): applying this write counts as
    * a restore, so the executor stamps the restore clocks when it lands. The
    * executor never re-derives this from shed config — why the planner chose

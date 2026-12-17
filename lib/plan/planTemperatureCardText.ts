@@ -112,9 +112,7 @@ function formatManualTemperatureHold(hold: ManualTemperatureHold, targetKept: bo
   const temperature = `${formatTemperatureTarget(hold.targetC)} °C`;
   const target = targetKept ? `Kept at ${temperature}` : `Manual target ${temperature}`;
   const change = hold.releasesOnPriceLevelChange ? 'the price level or mode changes' : 'the mode changes';
-  if (!hold.releasesOnSmartTask) return `${target} until ${change}.`;
-  const conjunction = hold.releasesOnPriceLevelChange ? ', or' : ' or';
-  return `${target} until ${change}${conjunction} a Smart task is set.`;
+  return `${target} until ${change}.`;
 }
 
 /** Preserve the device's limiting reason and name the manual target beside it. */

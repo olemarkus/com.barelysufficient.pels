@@ -96,6 +96,8 @@ export type PlannedDeviceCommands = {
   id: string;
   name: string;
   commandAuthority: boolean;
+  /** A live temperature hold revokes this goal's pending writes on any device axis. */
+  temperatureGoalControl?: 'standing' | 'borrowed';
   /** Public attribution for actuation that implements this limit. */
   deviceLimit?: DeviceLimitDecision;
 } & (

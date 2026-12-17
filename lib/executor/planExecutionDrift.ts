@@ -117,7 +117,7 @@ function hasExecutableTargetExecutionDrift(
 ): boolean {
   if (!hasTargetCommand(intent)) return false;
   const { target } = intent;
-  if (target.purpose !== 'shed_temperature' && hasNonTemperatureShedIntent(intent)) return false;
+  if (target.purpose === 'target_update' && hasNonTemperatureShedIntent(intent)) return false;
   if (isPendingTargetCommandMatchingExpected(runtime.pendingTarget, target.desired)) return false;
   return !Object.is(observed.target?.observedValue, target.desired);
 }

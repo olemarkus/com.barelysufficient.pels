@@ -1,5 +1,6 @@
 import type { DailyBudgetUiPayload } from '../../contracts/src/dailyBudgetTypes.js';
 import type { PlanInputDevice } from './planInputDevice.js';
+import type { TemperatureHoldsByDevice } from './temperatureSetpoints.js';
 import type { StorageDischargeObservation } from './storageDischarge.js';
 
 /** The task's real booked operating power and its separately permitted future ceiling. */
@@ -59,6 +60,7 @@ export type DeferredDecorationInput = {
   /** Whole-home observations, including batteries outside the managed roster. */
   storageDischargeObservations: ReadonlyMap<string, StorageDischargeObservation>;
   dailyBudgetSnapshot: DailyBudgetUiPayload | null;
+  temperatureHolds: TemperatureHoldsByDevice;
   nowTs: number;
 };
 

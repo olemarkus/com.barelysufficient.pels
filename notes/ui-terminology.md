@@ -3445,16 +3445,16 @@ temperature, a change made outside PELS is not saved as the mode target.**; unde
 the new temperature it is what is left — binary on/off, power levels, or
 **PELS cannot limit this device’s power without changing its temperature.**
 **Keep until the next change** holds the outside setpoint until the mode or
-applicable price level changes, or a Smart task is set. Power limiting stays as
-configured. The card states what is held, for example **Kept at 23 °C until the
-price level or mode changes, or a Smart task is set.** Keep the usual observed
+applicable price level changes. This hold pauses Smart task control, and power
+limiting stays as configured. The card states what is held, for example
+**Kept at 23 °C until the price level or mode changes.** Keep the usual observed
 and planned target line. A power limit takes priority in the reason line and the
 hold is described separately. Include only the release events that can apply to
 this device.
 
 Temperature Smart tasks work with **Return to mode target** and **Keep until the
-next change**. With a task active, users can only switch to **Return to mode
-target**. Existing task history stays visible under every choice.
+next change**. Users can switch between those choices during an active task.
+Existing task history stays visible under every choice.
 
 Leaving **Return to mode target** or **Keep until the next change** asks for
 confirmation when price or solar adjustments will become inactive; for Keep the new temperature, also when

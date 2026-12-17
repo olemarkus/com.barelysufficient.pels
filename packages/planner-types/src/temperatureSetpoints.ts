@@ -64,7 +64,6 @@ export type ModePreparationTemperaturePosture =
 export type ManualTemperatureHold = {
   targetC: number;
   releasesOnPriceLevelChange: boolean;
-  releasesOnSmartTask: boolean;
 };
 
 /** The price level relevant to this device's planned temperature. */
@@ -77,6 +76,8 @@ export type ResolveManualTemperatureHold = (
 ) => ManualTemperatureHold | undefined;
 
 export type TemperatureSetpoints = {
+  /** The capability has no target permitted by the active thermal witness. */
+  targetCommandUnavailable?: true;
   /** The destination mode being applied early, while preparation is active. */
   modePreparation?: PreparedModeTarget;
   manualTemperatureHold?: ManualTemperatureHold;
@@ -125,8 +126,23 @@ export type TemperatureSetpoints = {
  */
 export type TemperatureSetpointsByDevice = ReadonlyMap<string, TemperatureSetpoints>;
 
-/**
- * The seam the plan builder calls once per build, after the smart-task
- * decoration has stamped any deadline floor onto the admitted devices.
- */
-export type ResolveTemperatureSetpoints = (devices: readonly PlanInputDevice[]) => TemperatureSetpointsByDevice;
+export type AcceptedTemperatureHold =
+  | { kind: 'override'; targetC: number }
+  | { kind: 'manual_temperature_hold'; manual: ManualTemperatureHold };
+
+export type TemperatureHoldsByDevice = ReadonlyMap<string, AcceptedTemperatureHold>;
+
+/** The target and authority of the one thermal claim selected for this device. */
+export type GoalTemperatureIntent = {
+  source: 'user_goal' | 'mode_preparation';
+  authority: 'standing' | 'borrowed';
+  targetC: number;
+};
+
+/** One accepted hold snapshot surrounds deferred admission in both plan modes. */
+export type TemperaturePlanningCycle = {
+  holds: TemperatureHoldsByDevice;
+  resolveSetpoints: (admittedDevices: readonly PlanInputDevice[]) => TemperatureSetpointsByDevice;
+};
+
+export type PrepareTemperatureSetpoints = (devices: readonly PlanInputDevice[]) => TemperaturePlanningCycle;

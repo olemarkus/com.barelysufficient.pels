@@ -25,6 +25,7 @@
  * the cap-off idle-bucket case, so the executor's view of the world is
  * production-faithful.
  */
+import { fixtureTemperatureSetpointsEntry, fixtureSetpointLimit } from '../helpers/temperatureSetpointsFixture';
 import { attachDeferredReleaseIntents } from '../../lib/plan/planBuilderDecoration';
 import { buildExecutablePlan } from '../utils/executionDecisionFixture';
 import { hasReleaseCommand } from '../../lib/executor/executablePlan';
@@ -222,7 +223,10 @@ const buildIntent = (snapshot: TargetDeviceSnapshot, behavior: ShedBehavior): Ex
     currentTemperature: 22,
     plannedTarget: 22,
   });
-  const devices = attachDeferredReleaseIntents([device], { [device.id]: 'shed_release' }, true, () => behavior);
+  const setpoints = behavior.action === 'set_temperature' ? new Map([[device.id,
+    fixtureTemperatureSetpointsEntry({ shed: fixtureSetpointLimit(behavior.temperature, true) }),
+  ]]) : new Map();
+  const devices = attachDeferredReleaseIntents([device], { [device.id]: 'shed_release' }, true, () => behavior, setpoints);
   const [intent] = buildExecutablePlan({
     meta: buildPlanMeta(), devices, chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
   }).devices;

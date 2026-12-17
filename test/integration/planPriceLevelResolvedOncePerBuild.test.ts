@@ -1,6 +1,8 @@
 import { withHomeOperatingMode } from '../../lib/plan/operatingModeDecisionScope';
 import { hasTargetCommand } from '../../lib/executor/executablePlan';
 import { buildExecutionPlan } from '../../lib/plan/planExecutionProjection';
+import { buildPriceOnlyPlan } from '../../lib/plan/priceOnlyPlan';
+import { buildIdentityDecorationBundle, ChargingInstallationPlan } from '../../lib/plan/planBuilderDecoration';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
@@ -103,7 +105,7 @@ const buildBuilder = (params: {
     ...planBuilderWiring(),
     capacityGuard: capacityGuard,
     getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getModeDeviceTargets: () => ({
         Home: Object.fromEntries(params.deviceIds.map((id) => [id, 20])),
       }),
@@ -160,6 +162,35 @@ describe('current-hour price level is resolved once per plan build', () => {
     const commands = buildExecutionPlan(expensive).devices[0]?.commands;
     if (!commands || !hasTargetCommand(commands)) throw new Error('Expected an expensive-period target');
     expect(commands.target.desired).toBe(18);
+  });
+
+  it('routes a price-only task setback through the manual-hold command fence', () => {
+    const heater = {
+      ...temperatureDevice('heater'), deferredHold: 'configured' as const,
+    };
+    const plan = withHomeOperatingMode({ mode: 'price_only', generation: 3 }, () => buildPriceOnlyPlan(
+      [heater],
+      {
+        ...planBuilderWiring(),
+        prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
+          getShedBehavior: () => ({ action: 'set_temperature', temperature: 16 }),
+        }),
+      },
+      createPlanEngineState(),
+      ({ devices }) => new ChargingInstallationPlan({
+        ...buildIdentityDecorationBundle(devices),
+        forceShedSet: new Set([heater.id]),
+        deferredHoldCauseByDeviceId: new Map([[heater.id, 'cheaper_hours']]),
+        admittedDeviceIds: new Set([heater.id]),
+      }),
+      Date.now(),
+    ));
+
+    expect(plan?.devices[0]).toMatchObject({
+      nonCapacityHoldShed: true,
+      priceOnlyControl: 'task',
+      targetCommand: { purpose: 'task_release', desired: 16 },
+    });
   });
 
   it('asks the price service at most once per build, not once per device', async () => {

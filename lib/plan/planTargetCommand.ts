@@ -4,6 +4,11 @@ import type { PlannedTargetCommand } from '../planContract/targetCommand';
 import { isTemperaturePlanDevice } from './planTemperatureDevice';
 import type { DevicePlanDevice } from './planTypes';
 
+function resolveTargetPurpose(device: DevicePlanDevice): PlannedTargetCommand['purpose'] {
+  if (device.plannedShedTargetKind !== 'target_value') return 'target_update';
+  return device.deferredHoldActive && device.nonCapacityHoldShed ? 'task_release' : 'shed_temperature';
+}
+
 /** Select the target axis after all stages have settled this build's decision. */
 export function buildPlannedTargetCommand(
   device: DevicePlanDevice,
@@ -17,7 +22,7 @@ export function buildPlannedTargetCommand(
     deviceId: device.id,
     name: device.name,
     desired: device.plannedTarget,
-    purpose: device.plannedShedTargetKind === 'target_value' ? 'shed_temperature' : 'target_update',
+    purpose: resolveTargetPurpose(device),
     recordRestoreOnTargetApply,
     restoreFromTarget: device.currentTarget,
   };

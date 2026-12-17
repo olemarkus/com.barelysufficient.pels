@@ -74,7 +74,7 @@ const makeBuilder = (params: {
     ...planBuilderWiring(),
     capacityGuard: capacityGuard,
     getCapacitySettings: () => configuredHardCap(capacitySettings),
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getShedBehavior: (deviceId: string) => params.shedBehaviors?.[deviceId]
         ?? { action: 'turn_off' },
     }),

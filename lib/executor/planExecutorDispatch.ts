@@ -136,7 +136,7 @@ const applyShedTemperatureIntent = async (
       + `for ${intent.name}, already at ${intent.desired}°C` });
     return false;
   }
-  return applyShedTemperaturePlan(ctx, command);
+  return applyShedTemperaturePlan(ctx, command, intent.purpose === 'task_release' ? 'shed_release' : 'shedding');
 };
 
 const applyTargetIntent = async (
@@ -146,7 +146,7 @@ const applyTargetIntent = async (
 ): Promise<boolean> => {
   if (!intent) return false;
   const latestObserved = resolveLatestObservedDevice(ctx, intent.deviceId, observed);
-  if (intent.purpose === 'shed_temperature') {
+  if (intent.purpose !== 'target_update') {
     return applyShedTemperatureIntent(ctx, intent, latestObserved);
   }
   const update = buildExecutableTargetUpdate(intent, latestObserved);
@@ -326,7 +326,7 @@ const applyDecidedCommands = async (
     return applySteppedRestoreFromOffIntent(ctx, device);
   }
   if (steppedCommand) return applySteppedShedRestoreIntent(ctx, device);
-  if (device.targetCommand?.purpose === 'shed_temperature') {
+  if (device.targetCommand && device.targetCommand.purpose !== 'target_update') {
     return (await applyTargetIntent(ctx, device.targetCommand, observed))
       ? delta(1, 0)
       : ZERO_DELTA;
@@ -369,15 +369,18 @@ function withPlanAuthority(
   plan: ExecutionPlan,
   intent: PlannedDeviceCommands,
 ): ExecutorCommandContext {
-  if (plan.authorityValidUntilMs === undefined) return ctx;
+  if (plan.authorityValidUntilMs === undefined && !intent.temperatureGoalControl) return ctx;
   return {
     ...ctx,
+    ...(intent.temperatureGoalControl === 'borrowed' ? { requiresExactTemperatureTarget: true as const } : {}),
     actuator: {
       ...ctx.actuator,
       apply: (command) => {
         if (isSafetyReduction(ctx, intent, command)) return ctx.actuator.apply(command);
         if (!isPlanAuthorityCurrent(plan)) return Promise.resolve({ requested: false, reason: 'command_unavailable' });
-        return withDeviceWriteFence(() => !isPlanAuthorityCurrent(plan), () => ctx.actuator.apply(command));
+        const authorized = intent.temperatureGoalControl
+          ? { ...command, requiresTemperatureGoalControl: true as const } : command;
+        return withDeviceWriteFence(() => !isPlanAuthorityCurrent(plan), () => ctx.actuator.apply(authorized));
       },
     },
   };

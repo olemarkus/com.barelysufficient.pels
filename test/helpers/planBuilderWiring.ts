@@ -36,6 +36,6 @@ export const planBuilderWiring = (): PlanBuilderWiring => ({
   drawEvidence: noDrawEvidence,
   pendingBinaryCommandStore: createPendingBinaryCommandStore({}, fixedConfirmationWindows),
   decorateDeferredObjectives: decorateWithoutDeferredObjectives,
-  resolveTemperatureSetpoints: fixtureTemperatureSetpoints(),
+  prepareTemperatureSetpoints: fixtureTemperatureSetpoints(),
   structuredLog: testLogger,
 });

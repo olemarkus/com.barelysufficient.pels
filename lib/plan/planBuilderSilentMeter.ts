@@ -181,6 +181,7 @@ export class SilentMeterPlanBuilder {
     // positive intent and needs a measured cycle, which this is not.
     planDevices = attachDeferredReleaseIntents(
       planDevices, decoration.deferredReleaseIntentByDeviceId, false, this.deps.getShedBehavior,
+      context.temperatureSetpoints,
     );
     const finalized = this.stages.finalizePlan(
       planDevices,

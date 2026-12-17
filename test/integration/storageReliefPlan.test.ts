@@ -259,7 +259,7 @@ const buildHarness = (scenario: Scenario) => {
     getStorageDischargeObservations,
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
     getCapacitySettings: () => configuredHardCap(capacitySettings),
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({ getPriceOptimizationSettings: () => SURPLUS_SETTINGS }),
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getPriceOptimizationSettings: () => SURPLUS_SETTINGS }),
     getPriceOptimizationSettings: () => SURPLUS_SETTINGS,
     getPowerTracker: () => (scenario.paceKw === null || capacitySettings.capacityEnabled === false
       ? tracker

@@ -119,11 +119,7 @@ export function buildInitialPlanDevices(
         && decision?.kind === 'rung'
         && decision.funded;
     }
-    const shedBehavior: ShedBehavior = (
-      isSteppedLoadDevice(dev) || isTemperaturePlanDevice(dev)
-    )
-      ? resolveCapacityShedBehavior(dev, deps.getShedBehavior)
-      : { action: 'turn_off' };
+    const shedBehavior = resolvePlanShedBehavior(dev, context.temperatureSetpoints, deps.getShedBehavior);
     const previousBoostActive = state.boostActiveByDevice[dev.id] === true;
     const boostActive = resolveBoostActive(dev);
     emitBoostStateChange(dev, previousBoostActive, boostActive);
@@ -165,6 +161,17 @@ export function buildInitialPlanDevices(
  * (`PlanContext.temperatureSetpoints`); this only picks. A limit is not decided
  * here — `resolveShedAction` swaps in the limit for a device the plan sheds.
  */
+function resolvePlanShedBehavior(
+  device: PlanInputDevice, setpoints: TemperatureSetpointsByDevice, getShedBehavior: PlanDevicesDeps['getShedBehavior'],
+): ShedBehavior {
+  if (isTemperaturePlanDevice(device)) {
+    const { shed } = temperatureSetpointsFor(setpoints, device.id);
+    return shed.action === 'set_temperature' ? { action: shed.action, temperature: shed.limitC } : shed;
+  }
+  return isSteppedLoadDevice(device)
+    ? resolveCapacityShedBehavior(device, getShedBehavior) : { action: 'turn_off' };
+}
+
 /* eslint-disable functional/immutable-data, no-param-reassign -- Stamps this device's surplus flag in place. */
 function resolvePlannedTarget(
   dev: PlanInputDevice,

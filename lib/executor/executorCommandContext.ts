@@ -84,6 +84,8 @@ export type ExecutorCommandContext = {
   onBinaryCommandClaimReleased?: (released: CommandClaimState<boolean>) => void;
   onSteppedCommandClaimReleased?: (released: CommandClaimState<string>) => void;
   onTargetCommandClaimReleased?: (released: CommandClaimState<number>) => void;
+  /** A borrowed setpoint must still resolve to the value certified by the goal. */
+  requiresExactTemperatureTarget?: true;
   /** Attribution for the ordinary lane's current device decision. */
   deviceLimit?: DeviceLimitDecision;
   recordDeviceLimitChange?: (deviceId: string, name: string, now: number, change: DeviceLimitChange) => void;

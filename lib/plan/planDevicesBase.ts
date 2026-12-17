@@ -238,11 +238,14 @@ export type BasePlanDeviceInputs = {
   surplusCeilingStepId: string | undefined;
 };
 
-function maximumStepField(dev: PlanInputDevice): Pick<DevicePlanDevice, 'maximumStepId' | 'maximumStepPowerW'> {
-  const { maximumStepId, maximumStepPowerW } = dev;
+function resolveGoalControlFields(
+  dev: PlanInputDevice,
+): Pick<DevicePlanDevice, 'maximumStepId' | 'maximumStepPowerW' | 'temperatureGoalControl'> {
+  const { maximumStepId, maximumStepPowerW, goalTemperatureIntent } = dev;
   return {
     ...(maximumStepId === undefined ? {} : { maximumStepId }),
     ...(maximumStepPowerW === undefined ? {} : { maximumStepPowerW }),
+    ...(goalTemperatureIntent ? { temperatureGoalControl: goalTemperatureIntent.authority } : {}),
   };
 }
 
@@ -288,7 +291,7 @@ export function buildBasePlanDevice(inputs: BasePlanDeviceInputs): DevicePlanDev
     plannedState,
     reportedStepId: dev.reportedStepId,
     desiredStepId: effectiveDesiredStepId,
-    ...maximumStepField(dev),
+    ...resolveGoalControlFields(dev),
     previousStepId: dev.previousStepId,
     lastDesiredStepId: dev.desiredStepId,
     lastStepCommandIssuedAt: dev.lastStepCommandIssuedAt,

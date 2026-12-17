@@ -69,7 +69,7 @@ const makeHarness = (shedBehavior: ShedBehavior = { action: 'turn_off' }): Harne
     ...planBuilderWiring(),
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
     getCapacitySettings: () => configuredHardCap(CAPACITY),
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({ getShedBehavior: () => shedBehavior }),
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getShedBehavior: () => shedBehavior }),
     getPowerTracker: () => withCapacityPace({ lastTimestamp: Date.now(), lastPowerW: totalW }, CAPACITY, paceKw),
     getShedBehavior: () => shedBehavior,
     // One record of PELS's in-flight writes, as in production: the builder and

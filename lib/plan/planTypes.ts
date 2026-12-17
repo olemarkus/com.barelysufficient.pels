@@ -558,6 +558,8 @@ type CarriedInputKey =
   | 'phaseFootprint' | 'binarySwitchGeneration' | 'lastResort' | 'usesAvailablePower';
 
 type DevicePlanDeviceBase = Pick<PlanInputDeviceBase, CarriedInputKey> & {
+  /** Non-safety writes in this decision depend on a thermal goal staying in control. */
+  temperatureGoalControl?: 'standing' | 'borrowed';
   lastResortCommand?: 'off' | 'on';
   lastResortOwnedOffAtMs?: number;
   relayShedDecision?: import('../planContract/executionPlan').RelayShedDecision;

@@ -175,7 +175,7 @@ export function createPlanEngineComposition(
     // binds `decorateWithoutDeferredObjectives`, the identity bundle in the
     // seam's own shape).
     decorateDeferredObjectives: scope.decorateDeferredObjectives,
-    resolveTemperatureSetpoints: bindTemperatureSetpoints(
+    prepareTemperatureSetpoints: bindTemperatureSetpoints(
       scope, ctx, options.getPreparedModeTargets, options.reportActivePreparation,
     ),
     pendingBinaryCommandStore,

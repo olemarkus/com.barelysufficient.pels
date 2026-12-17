@@ -3,7 +3,7 @@ import {
   createTemperatureSetpointResolver, type TemperatureIntentReads,
 } from '../../lib/thermostat/temperatureSetpoints';
 import { readActiveTemperatureOverride } from '../../lib/overrides/deviceOverrides';
-import type { ResolveTemperatureSetpoints } from '../../packages/planner-types/src/temperatureSetpoints';
+import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { AppContext } from '../../lib/app/appContext';
 import type { HomeScope } from '../homeRuntime/homeScope';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
@@ -31,7 +31,7 @@ export const bindTemperatureSetpoints = (
   ctx: AppContext,
   getPreparedModeTargets: TemperatureIntentReads['getPreparedModeTargets'],
   reportActivePreparation?: TemperatureIntentReads['reportActivePreparation'],
-): ResolveTemperatureSetpoints => (
+): PrepareTemperatureSetpoints => (
   createTemperatureSetpointResolver({
     getOperatingMode: scope.getOperatingMode,
     getModeDeviceTargets: scope.getModeDeviceTargets,

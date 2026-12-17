@@ -1,4 +1,5 @@
 import { captureTaskInputs, observeTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
+import type { TemperatureHoldsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type {
   DeferredDecorationBundle,
@@ -100,6 +101,14 @@ const getBatteryPauseEnd = (evaluation: TaskEvaluationReport['evaluation'], nowM
   return (Math.floor(nowMs / RETRY_QUARTER_MS) + 1) * RETRY_QUARTER_MS;
 };
 
+/** Holds suspend admission after evaluations have measured the devices. */
+function withoutTemperatureHolds(
+  decisions: ReadonlyMap<string, DeferredAdmissionDecision>, holds: TemperatureHoldsByDevice,
+): ReadonlyMap<string, DeferredAdmissionDecision> {
+  if (holds.size === 0) return decisions;
+  return new Map([...decisions].filter(([deviceId]) => !holds.has(deviceId)));
+}
+
 /**
  * Smart-task (deferred-objective) controller decoration stage. Turns the raw planner input into a
  * `DeferredDecorationBundle` the planner consumes while staying
@@ -126,12 +135,8 @@ export class DeferredObjectiveDecorationController {
   constructor(
     private readonly source: TaskEvaluationSource,
     private readonly getDeferredObjectiveSettings: () => DeferredObjectiveRoster | undefined,
-    /**
-     * A temperature override is in force on the device
-     * (`lib/overrides/deviceOverrides.ts`). It outranks the task:
-     * the task keeps its plan, but this cycle it decides nothing for the device.
-     */
-    private readonly isTemporaryTemperatureActive: (deviceId: string) => boolean,
+    /** A live fence for queued preparation and measured exemptions between builds. */
+    private readonly hasTemperatureHold: (deviceId: string) => boolean,
   ) {}
 
   public decorate(
@@ -160,7 +165,7 @@ export class DeferredObjectiveDecorationController {
     // every cycle; only the write rides the clock. See the carve-out note.
     const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
     for (const [id, { decision }] of preparation) taskDecisions.set(id, decision);
-    const admitted = this.withoutSuspendedDevices(taskDecisions);
+    const admitted = withoutTemperatureHolds(taskDecisions, input.temperatureHolds);
     const evTaskBooking: EvTaskBooking = devices
       .some(device => isEvDevice(device) && hasAdmittedBooking(admitted.get(device.id))) ? 'booked' : 'not_booked';
     const battery = resolveBatteryStrategy(devices, evTaskBooking);
@@ -239,20 +244,6 @@ export class DeferredObjectiveDecorationController {
     return result;
   }
 
-  /**
-   * The decisions with every device a temperature override holds left
-   * out, so no floor, deferred hold, lent authority or hour claim reaches it.
-   * The task is not touched: once the override ends, its next
-   * decision applies as usual.
-   */
-  private withoutSuspendedDevices(
-    decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-  ): ReadonlyMap<string, DeferredAdmissionDecision> {
-    const suspended = [...decisions.keys()].filter((deviceId) => this.isTemporaryTemperatureActive(deviceId));
-    if (suspended.length === 0) return decisions;
-    return new Map([...decisions].filter(([deviceId]) => !suspended.includes(deviceId)));
-  }
-
   /** The latest cycle's decision for the device's task; `undefined` with no live task. */
   public readLatestCycle(deviceId: string): SmartTaskCycleRecord | undefined {
     return this.latestCycles.get(deviceId);
@@ -262,7 +253,7 @@ export class DeferredObjectiveDecorationController {
   public readPreparedTemperatureC(deviceId: string, nowMs: number): number | null {
     const claim = this.preparationClaims.get(deviceId);
     if (!claim || nowMs < claim.startsAtMs || nowMs >= claim.endsAtMs
-      || this.isTemporaryTemperatureActive(deviceId) || !this.source.getPriceOptimizationEnabled()) return null;
+      || this.hasTemperatureHold(deviceId) || !this.source.getPriceOptimizationEnabled()) return null;
     if (!this.matchesActivePreparation(deviceId, claim.taskSignature)) return null;
     const plan = this.source.getDeferredObjectiveActivePlans().plansByDeviceId[deviceId];
     return plan?.latest?.revisedAtMs === claim.revisedAtMs && plan?.pending === claim.pending ? claim.targetC : null;
@@ -313,7 +304,7 @@ export class DeferredObjectiveDecorationController {
     for (const [deviceId, claim] of this.budgetExemptClaims) {
       // A claim issued by the sampled turn may start after the reading. The
       // power owner applies it only from its authority's actual starting edge.
-      if (sampledAtMs >= claim.endsAtMs || this.isTemporaryTemperatureActive(deviceId)) continue;
+      if (sampledAtMs >= claim.endsAtMs || this.hasTemperatureHold(deviceId)) continue;
       settings ??= this.getDeferredObjectiveSettings();
       if (settings === undefined) break;
       const task = settings.objectivesByDeviceId[deviceId];

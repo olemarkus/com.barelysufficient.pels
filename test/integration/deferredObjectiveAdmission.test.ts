@@ -238,7 +238,7 @@ const buildBuilder = (
     ...planBuilderWiring(),
     capacityGuard: capacityGuard,
     getCapacitySettings: () => configuredHardCap(capacitySettings),
-    resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+    prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getOperatingMode: () => overrides.modeRef?.current ?? 'Home',
       getPriceOptimizationEnabled: () => true,
     }),
@@ -391,7 +391,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
-      resolveTemperatureSetpoints: fixtureTemperatureSetpoints({
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getOperatingMode: () => modeRef.current,
         getModeDeviceTargets: () => ({ [modeRef.current]: { [DEVICE_ID]: TARGET_C - 3 } }),
         getPriceOptimizationEnabled: () => true,
@@ -660,7 +660,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
-      resolveTemperatureSetpoints: fixtureTemperatureSetpoints({ getPriceOptimizationEnabled: () => true }),
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getPriceOptimizationEnabled: () => true }),
       getPowerTracker: () => powerTracker,
       getDailyBudgetSnapshot: () => buildDailyBudgetSnapshot(),
       decorateDeferredObjectives: (input) => deferredController.decorate(input, noBatteryEvStrategy),

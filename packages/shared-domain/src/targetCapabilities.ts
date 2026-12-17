@@ -35,28 +35,36 @@ const clampTargetCapabilityValue = (
   return normalized;
 };
 
+type TargetRounding = 'nearest' | 'up' | 'down';
+
 const roundTargetCapabilityValue = (
   target: Partial<Pick<TargetCapabilitySnapshot, 'min' | 'max' | 'step'>> | null | undefined,
   value: number,
+  rounding: TargetRounding,
 ): number => {
-  if (!isFiniteNumber(target?.step) || target.step <= 0) return value;
+  const step = target?.step;
+  if (!isFiniteNumber(step) || step <= 0) return value;
   const base = isFiniteNumber(target?.min) ? target.min : 0;
   const decimals = Math.max(
-    getDecimalPlaces(target.step),
+    getDecimalPlaces(step),
     isFiniteNumber(target?.min) ? getDecimalPlaces(target.min) : 0,
     isFiniteNumber(target?.max) ? getDecimalPlaces(target.max) : 0,
   );
-  return Number(
-    (base + (Math.round((value - base) / target.step) * target.step)).toFixed(decimals),
-  );
+  const nearest = Math.round((value - base) / step);
+  const atStep = (index: number): number => Number((base + index * step).toFixed(decimals));
+  const result = atStep(nearest);
+  // A representable step adjacent to the bound still has to be on the chosen side.
+  if (rounding === 'down' && result > value) return atStep(nearest - 1);
+  if (rounding === 'up' && result < value) return atStep(nearest + 1);
+  return result;
 };
 
-export const normalizeTargetCapabilityValue = (params: {
-  target?: Partial<Pick<TargetCapabilitySnapshot, 'min' | 'max' | 'step'>> | null;
-  value: number;
-}): number => {
+export const normalizeTargetCapabilityValue = (
+  params: { target?: Partial<Pick<TargetCapabilitySnapshot, 'min' | 'max' | 'step'>> | null; value: number },
+  rounding: TargetRounding = 'nearest',
+): number => {
   const { target, value } = params;
   const clamped = clampTargetCapabilityValue(target, value);
-  const rounded = roundTargetCapabilityValue(target, clamped);
+  const rounded = roundTargetCapabilityValue(target, clamped, rounding);
   return clampTargetCapabilityValue(target, rounded);
 };

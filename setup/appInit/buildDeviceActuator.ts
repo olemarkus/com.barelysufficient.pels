@@ -1,4 +1,4 @@
-import { assertDeviceWriteCurrent } from '../../lib/utils/deviceWriteFence';
+import { assertDeviceWriteCurrent, withDeviceWriteFence } from '../../lib/utils/deviceWriteFence';
 import type { BinaryControlCapabilityId } from '../../packages/contracts/src/types';
 import type { AppContext } from '../../lib/app/appContext';
 import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';
@@ -27,11 +27,8 @@ export const makeFlowBackedBinaryTrigger = (
 };
 
 /**
- * The one command family the fence governs: a command that would reach the
- * `target_temperature` capability. Binary and stepped commands drive different
- * axes of the device and are none of this setting's business — fencing `step`
- * here made the planner believe it had trimmed a stepped device while the
- * actuator silently swallowed the command as `{ requested: false }`.
+ * Disabling temperature commands governs only the `target_temperature` capability.
+ * Binary and stepped axes keep their independent control authority.
  */
 const isTemperatureTargetCommand = (command: DeviceCommand): boolean => (
   command.kind === 'target' && command.target === 'temperature'
@@ -39,22 +36,26 @@ const isTemperatureTargetCommand = (command: DeviceCommand): boolean => (
 
 /**
  * Live point-of-use authorization fence for "Disable temperature control".
- * Binary and stepped capacity control remain available; a setpoint write is
- * refused before it reaches transport, including stale retries and lifecycle
- * fallback.
+ * A setpoint write is refused before transport if policy disallows it.
+ * A thermal goal's other axes also stand down when a temperature hold starts.
+ * Independent binary and stepped capacity control still use their own authority.
  */
 export const createTemperatureControlFencedActuator = (
   base: Actuator,
   shouldFence: (command: DeviceCommand) => boolean,
+  hasTemperatureHold: (deviceId: string) => boolean,
 ): Actuator => ({
   getNativeRelayBinding: base.getNativeRelayBinding,
   canTurnOnDevice: base.canTurnOnDevice.bind(base),
   resolveTemperatureTarget: base.resolveTemperatureTarget.bind(base),
-  apply: (command) => (
-    isTemperatureTargetCommand(command) && shouldFence(command)
-      ? Promise.resolve({ requested: false, reason: 'command_unavailable' })
-      : base.apply(command)
-  ),
+  apply: (command) => {
+    const holdForGoal = () => command.requiresTemperatureGoalControl === true && hasTemperatureHold(command.deviceId);
+    if ((isTemperatureTargetCommand(command) && shouldFence(command)) || holdForGoal()) {
+      return Promise.resolve({ requested: false, reason: 'command_unavailable' });
+    }
+    return command.requiresTemperatureGoalControl
+      ? withDeviceWriteFence(holdForGoal, () => base.apply(command)) : base.apply(command);
+  },
 });
 
 const shouldFenceTemperatureCommand = (ctx: AppContext, command: DeviceCommand): boolean => (
@@ -108,6 +109,7 @@ export const buildDeviceActuator = (ctx: AppContext): Actuator | null => {
   return createTemperatureControlFencedActuator(
     createWitnessedActuator(createDeviceActuator(actuatorTransport), ctx.flowBacked.meterResponseTimings),
     (command) => shouldFenceTemperatureCommand(ctx, command),
+    (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
   );
 };
 
