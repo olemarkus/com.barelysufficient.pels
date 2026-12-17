@@ -79,9 +79,15 @@ function acceptLeg(
   const { startsAtMs, ...participation } = candidate;
   const { deviceId, strategy, leg } = participation;
   const prior = previous?.identity;
-  const changed = previous?.strategy !== strategy || previous.leg.targetC !== leg.targetC
+  const strategyChanged = previous?.strategy !== strategy;
+  const changed = strategyChanged || previous.leg.targetC !== leg.targetC
     || previous.leg.milestoneTargetC !== leg.milestoneTargetC;
-  const identity: GoalIdentity = prior ? { ...prior, revision: prior.revision + Number(changed) } : {
+  const identity: GoalIdentity = prior ? {
+    ...prior,
+    revision: prior.revision + Number(changed),
+    startsAtMs: strategyChanged && strategy === 'fixed_start'
+      ? Math.max(prior.startsAtMs, startsAtMs) : prior.startsAtMs,
+  } : {
     version: 1, id: preparationGoalId(deviceId, leg.link), revision: 1, startsAtMs,
   };
   return { ...participation, identity, participating: true };

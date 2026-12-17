@@ -64,6 +64,7 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
   const legacy = createModePreparationLifecycleStore(db);
   let nowMs = at(7, 30);
   let mode = 'Night';
+  let priceOptimizationEnabled = true;
   let profile = initialDirection === null ? undefined : learnedProfile(initialDirection);
   let hold: ReturnType<PreparationGoalProducerDeps['readHold']>;
   const acceptedTargets = new Map<string, PreparedModeTarget>();
@@ -96,7 +97,7 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
   const project = bindModePreparationGoalCandidates({
     getOperatingMode: () => ({ mode: 'metered', generation: 1 }),
     getPowerTracker: () => ({ objectiveProfiles: profile ? { smart: profile } : undefined }),
-    getPriceOptimizationEnabled: () => true,
+    getPriceOptimizationEnabled: () => priceOptimizationEnabled,
     getThermalDirection: (id) => id === 'cooling' ? 'cooling' : 'heating',
     resolveDeviceExclusion: () => null,
   }, {
@@ -125,6 +126,7 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
     setNow: (value: number) => { nowMs = value; }, setHold: (value: typeof hold) => { hold = value; },
     setDevices: (value: typeof devices) => { devices = value; },
     learnHeatingRate: () => { profile = learnedProfile('increasing'); },
+    disablePriceOptimization: () => { priceOptimizationEnabled = false; },
   };
 }
 
@@ -167,6 +169,41 @@ describe('accepted preparation occurrence goals', () => {
     expect(restarted.tick(at(8))).toBe(true);
     expect(read(restarted, at(8))[2]?.state).toBe('ready');
     expect(restarted.tick(at(8))).toBe(false);
+  });
+
+  it('waits for the calculated lead after an early smart goal switches to fixed-start preparation', () => {
+    const h = fixture();
+    h.values.delete('schedule.office');
+    h.setDevices([{ ...heater('smart'), planningPowerKw: 8 }]);
+    const schedules = h.createSchedules();
+    const producer = h.createProducer(schedules);
+    const acceptedAt = at(7, 30);
+    expect(producer.tick(acceptedAt)).toBe(true);
+    const [smart] = read(producer, acceptedAt);
+    expect(smart).toMatchObject({
+      strategy: 'smart', state: 'ready', entry: { goalIdentity: { revision: 1, startsAtMs: acceptedAt } },
+    });
+
+    h.disablePriceOptimization();
+    const switchedAt = at(7, 45);
+    h.setNow(switchedAt);
+    expect(producer.tick(switchedAt)).toBe(true);
+    // Heating from 17 °C to 21 °C at 0.6 kWh per degree and 8 kW takes 18 minutes, plus 30 minutes of margin.
+    const fixedStart = at(9, 12);
+    const identity = { ...smart!.entry.goalIdentity, revision: 2, startsAtMs: fixedStart };
+    expect(read(producer, switchedAt)).toMatchObject([{
+      strategy: 'fixed_start', state: 'dormant', entry: { goalIdentity: identity },
+    }]);
+    expect(producer.readFixedStartTargets(switchedAt).size).toBe(0);
+    h.setDevices([{ ...heater('smart'), planningPowerKw: 16 }]);
+    const restarted = h.createProducer(schedules);
+    h.setNow(fixedStart - 1);
+    restarted.tick(fixedStart - 1);
+    expect(read(restarted, fixedStart - 1)[0]?.entry.goalIdentity).toEqual(identity);
+    expect(restarted.readFixedStartTargets(fixedStart - 1).size).toBe(0);
+    h.setNow(fixedStart);
+    expect(restarted.tick(fixedStart)).toBe(true);
+    expect(restarted.readFixedStartTargets(fixedStart).get('smart')).toMatchObject({ targetC: 21 });
   });
 
   it.each([null, 'decreasing'] as const)('keeps the learning start with profile direction %s after restart',
