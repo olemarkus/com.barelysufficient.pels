@@ -11,7 +11,7 @@ import {
 } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import type { DeferredObjectivePlanHistoryRecorder } from '../../lib/objectives/deferredObjectives/planHistory';
 import {
-  readObjectiveForDevice, writeObjectiveForDevice,
+  readObjectiveForDevice, readObjectiveForDeviceState, writeObjectiveForDevice,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import {
   cancelUserObjectiveForDevice, clearObjectiveForDevice, clearUserObjectiveForDevice, upsertObjectiveForDevice,
@@ -207,13 +207,17 @@ describe('mode preparation lifecycle', () => {
       kind: 'temperature', enforcement: 'soft', enabled: false,
       deadlineAtMs: first.atMs - 60_000, targetTemperatureC: 21, rescue: { exemptFromBudget: 'always' },
     };
-    writeObjectiveForDevice(h.store, 'heater', completed);
+    const goalIdentity = { version: 1, id: 'completed', revision: 3, startsAtMs: first.atMs - 3_600_000 } as const;
+    writeObjectiveForDevice(h.store, 'heater', { ...completed, goalIdentity });
     const lifecycle = h.create();
     expect(lifecycle.tick(first.atMs - gap)).toBe(true);
     expect(h.active()).not.toHaveProperty('rescue');
     h.setChain([]);
-    expect(lifecycle.tick(first.atMs - 1)).toBe(true);
+    expect(h.create().tick(first.atMs - 1)).toBe(true);
     expect(h.active()).toEqual(completed);
+    expect(readObjectiveForDeviceState(h.store, 'heater')).toEqual({
+      state: 'present', entry: { ...completed, goalIdentity },
+    });
   });
 
   it('recovers a safely displaced user task from a damaged chain without altering other user tasks', () => {

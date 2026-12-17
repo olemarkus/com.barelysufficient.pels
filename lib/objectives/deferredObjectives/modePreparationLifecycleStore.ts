@@ -1,10 +1,11 @@
+import { normalizeStoredObjectiveEntry } from './objectiveStore';
 import type {
   DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import {
-  normalizeDeferredObjectivePreparationOrigin, normalizeDeferredObjectiveSettingsEntry,
+  normalizeDeferredObjectivePreparationOrigin,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import {
   MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink, type ModePreparationLeg,
@@ -63,7 +64,7 @@ const parseLeg = (raw: unknown): ModePreparationLeg | undefined => {
 };
 
 const parseDisplacedUser = (raw: unknown): DeferredObjectiveSettingsEntry | undefined => {
-  const user = normalizeDeferredObjectiveSettingsEntry(raw);
+  const user = normalizeStoredObjectiveEntry(raw);
   return user && !user.enabled && user.preparation === undefined ? user : undefined;
 };
 

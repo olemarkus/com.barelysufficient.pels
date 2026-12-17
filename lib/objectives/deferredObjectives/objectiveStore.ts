@@ -1,5 +1,7 @@
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../utils/settingsKeys';
 import { readSettingsKeyList } from '../../utils/settingsKeyList';
+import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
+import { readGoalIdentity, type StoredObjectiveEntry } from './goalIdentity';
 import {
   createEmptyDeferredObjectiveRoster,
   isSmartTaskInProgress,
@@ -80,9 +82,18 @@ export const hasOpenDeferredObjective = (
   return isUserObjective(entry) && isSmartTaskOpen(entry, nowMs);
 };
 
+export const normalizeStoredObjectiveEntry = (raw: unknown): StoredObjectiveEntry | undefined => {
+  const entry = normalizeDeferredObjectiveSettingsEntry(raw);
+  if (!entry || !isUnknownRecord(raw)) return undefined;
+  const goalIdentity = entry.preparation === undefined
+    ? readGoalIdentity(raw.goalIdentity, entry.deadlineAtMs)
+    : undefined;
+  return goalIdentity === undefined ? entry : { ...entry, goalIdentity };
+};
+
 export type ObjectiveForDeviceRead =
   | { state: 'none' }
-  | { state: 'present'; entry: DeferredObjectiveSettingsEntry }
+  | { state: 'present'; entry: StoredObjectiveEntry }
   | { state: 'unavailable' };
 
 /**
@@ -97,7 +108,7 @@ export const readObjectiveForDeviceState = (
 ): ObjectiveForDeviceRead => {
   try {
     const raw = store.get(perDeviceKey(deviceId));
-    const entry = normalizeDeferredObjectiveSettingsEntry(raw);
+    const entry = normalizeStoredObjectiveEntry(raw);
     if (entry) return { state: 'present', entry };
     if (raw !== null && raw !== undefined) return { state: 'unavailable' };
     return objectiveAbsenceIsTrustworthy(store, deviceId) ? { state: 'none' } : { state: 'unavailable' };
@@ -166,7 +177,7 @@ export const readUserObjectiveRoster = (store: ObjectiveSettingsStore): Deferred
 
 export type DeferredObjectiveRosterRead = {
   status: 'resolved';
-  settings: DeferredObjectiveRoster;
+  settings: { objectivesByDeviceId: Record<string, StoredObjectiveEntry> };
 } | {
   status: 'unavailable';
 };
@@ -190,7 +201,7 @@ export const readDeferredObjectiveRoster = (
       if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) continue;
       const deviceId = deviceIdFromKey(key).trim();
       if (!deviceId) return { status: 'unavailable' };
-      const entry = normalizeDeferredObjectiveSettingsEntry(store.get(key));
+      const entry = normalizeStoredObjectiveEntry(store.get(key));
       if (!entry) return { status: 'unavailable' };
       settings.objectivesByDeviceId[deviceId] = entry;
     }
@@ -222,7 +233,7 @@ export const readSmartTaskOpen = (
 export const writeObjectiveForDevice = (
   store: ObjectiveSettingsStore,
   deviceId: string,
-  entry: DeferredObjectiveSettingsEntry,
+  entry: StoredObjectiveEntry,
 ): void => {
   store.set(perDeviceKey(deviceId), entry);
 };

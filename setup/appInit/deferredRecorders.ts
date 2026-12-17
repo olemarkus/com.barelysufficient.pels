@@ -1,10 +1,10 @@
+import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
 import { createCurrentTaskEvaluationReader } from '../../lib/objectives/deferredObjectives/currentTaskEvaluation';
 import {
   DeferredObjectiveActivePlanRecorder,
   DeferredObjectivePlanHistoryRecorder,
   readAllObjectives,
-  readObjectiveForDevice,
   writeObjectiveForDevice,
   type DeferredObjectiveBackfillConfig,
   type DeferredObjectiveDeviceWriteDeps,
@@ -285,9 +285,9 @@ export const disableDeferredObjectiveInSettings = (ctx: AppContext, deviceId: st
   // write it back under its own key. A missing or malformed read of this one
   // key can never drop a SIBLING device's objective (each lives under its own
   // key), so there is no clobber risk and no refusal branch.
-  const entry = readObjectiveForDevice(ctx.homey.settings, deviceId);
-  if (!entry || !entry.enabled) return;
-  writeObjectiveForDevice(ctx.homey.settings, deviceId, { ...entry, enabled: false });
+  const current = readObjectiveForDeviceState(ctx.homey.settings, deviceId);
+  if (current.state !== 'present' || !current.entry.enabled) return;
+  writeObjectiveForDevice(ctx.homey.settings, deviceId, { ...current.entry, enabled: false });
   // Re-arm the hours-remaining crossing latch so a later re-enabled task with
   // the same deadline still fires its lead-time trigger rather than treating
   // the stale boundary as already crossed.

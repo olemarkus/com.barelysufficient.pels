@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { resolveGoalIdentity, type StoredObjectiveEntry } from './goalIdentity';
 import type { TaskEvaluation } from './taskEvaluation';
 import { applyDeferredObjectiveChange } from './objectiveChange';
 import type { DeferredObjectiveChangeInput } from './objectiveChange';
@@ -6,6 +8,7 @@ import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import {
   clearObjectiveForDevice as clearObjectiveKey,
   isUserObjective,
+  normalizeStoredObjectiveEntry,
   objectiveAbsenceIsTrustworthy,
   readObjectiveForDevice,
   readObjectiveForDeviceState,
@@ -17,7 +20,7 @@ import type {
   DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
-  isSmartTaskOpen, normalizeDeferredObjectiveSettingsEntry,
+  isSmartTaskOpen,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { getDebugEmitter, getLogger } from '../../logging/logger';
 import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTaskHomeScope';
@@ -118,18 +121,25 @@ const preparePreparationTakeover = (
 /** Settings listeners may throw after the write. Resolve the slot before treating it as a takeover. */
 const checkTakeoverAfterThrow = (
   store: ObjectiveSettingsStore, deviceId: string, takeover: PreparedObjectiveTakeover | undefined,
-  expected: DeferredObjectiveSettingsEntry | undefined,
+  expected: StoredObjectiveEntry | undefined,
 ): void => {
   if (!takeover) return;
   const read = readObjectiveForDeviceState(store, deviceId);
   if (read.state === 'unavailable') takeover.rememberUncertain();
   else if (read.state === 'none' ? expected === undefined : sameJson(
-    read.entry, normalizeDeferredObjectiveSettingsEntry(expected),
+    read.entry, normalizeStoredObjectiveEntry(expected),
   )) takeover.commit();
 };
 
+const stampGoal = (
+  entry: DeferredObjectiveSettingsEntry, previous: StoredObjectiveEntry | undefined, nowMs: number,
+): StoredObjectiveEntry => {
+  const goalIdentity = resolveGoalIdentity(previous, entry, nowMs, randomUUID());
+  return goalIdentity === undefined ? entry : { ...entry, goalIdentity };
+};
+
 const persistReplacement = (
-  store: ObjectiveSettingsStore, deviceId: string, entry: DeferredObjectiveSettingsEntry,
+  store: ObjectiveSettingsStore, deviceId: string, entry: StoredObjectiveEntry,
   takeover: PreparedObjectiveTakeover | undefined,
 ): void => {
   try {
@@ -277,7 +287,8 @@ function writeObjective(
     ? { ...entry, rescue: savedRescue }
     : entry;
 
-  const nextEntry = retainDeparturePreference(withRescue, prevEntry, departurePolicy);
+  const candidate = retainDeparturePreference(withRescue, prevEntry, departurePolicy);
+  const nextEntry = stampGoal(candidate, prevEntry, deps.nowMs);
   persistReplacement(deps.store, deviceId, nextEntry, takeover);
   notifyAndFlush(deps, { deviceId, deviceName, prevEntry, nextEntry, nowMs: deps.nowMs, previousEvaluation });
   return { persisted: true };
@@ -375,7 +386,7 @@ export const reconcilePreparationObjective = (
   const current = readObjectiveForDeviceState(deps.store, deviceId);
   if (current.state === 'unavailable' || !sameJson(current, expected)) return 'refused';
   const prevEntry = current.state === 'present' ? current.entry : undefined;
-  const normalized = normalizeDeferredObjectiveSettingsEntry(nextEntry) ?? undefined;
+  const normalized = normalizeStoredObjectiveEntry(nextEntry);
   if (nextEntry !== undefined && normalized === undefined) return 'refused';
   if (sameJson(prevEntry, normalized)) return 'unchanged';
   if (!allowsPreparationTransition(deps, deviceId, prevEntry, normalized)) return 'refused';
