@@ -89,13 +89,18 @@ export class TaskDeliveryTracker {
     }
   }
 
-  observe(run: DeliveryRun, facts: TaskDeliveryFacts, nowMs: number): void {
-    const { deviceId, deadlineAtMs, preparation } = run;
-    const slot = slotKey(run);
+  private readPriorForRun(run: DeliveryRun, slot: string) {
     const identity = this.goals.get(slot)?.identity;
     const goalId = run.run?.goalId ?? identity?.id;
     const key = keyFor(slot, goalId);
     const prior = goalId === identity?.id ? this.readObservation(slot, identity) : this.observations.get(key);
+    return { goalId, key, prior };
+  }
+
+  observe(run: DeliveryRun, facts: TaskDeliveryFacts, nowMs: number): void {
+    const { deviceId, deadlineAtMs, preparation } = run;
+    const slot = slotKey(run);
+    const { goalId, key, prior } = this.readPriorForRun(run, slot);
     // A cold expired diagnostic has no live obligation or history run.
     if (!prior && nowMs >= deadlineAtMs) return;
     const before = prior?.evidence ?? EMPTY_DELIVERY_EVIDENCE;

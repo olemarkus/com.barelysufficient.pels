@@ -188,7 +188,8 @@ export const readAllObjectives = (store: ObjectiveGoalReadSource): DeferredObjec
     const read = store.readRoster();
     if (read.status === 'unavailable') throw new Error('Current Smart tasks are unavailable. Try again.');
     return { objectivesByDeviceId: Object.fromEntries(
-      Object.entries(read.settings.objectivesByDeviceId).map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
+      Object.entries(read.settings.objectivesByDeviceId)
+        .map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
     ) };
   }
   const result = createEmptyDeferredObjectiveRoster();

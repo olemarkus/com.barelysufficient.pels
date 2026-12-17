@@ -98,7 +98,8 @@ type GoalReportContext = Pick<AppContext,
 > & { homey: { settings: ObjectiveSettingsStore } };
 
 export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
-  const reports = userPlanReports(plans, readDeferredObjectiveRoster(ctx.readUserObjectiveStore?.() ?? ctx.homey.settings),
+  const roster = readDeferredObjectiveRoster(ctx.readUserObjectiveStore?.() ?? ctx.homey.settings);
+  const reports = userPlanReports(plans, roster,
     (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId));
   return assembleActivePlansUiView(
     reports, ctx.deferredObjectivePlanHistoryRecorder, requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,

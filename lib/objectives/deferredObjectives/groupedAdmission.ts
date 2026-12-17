@@ -36,6 +36,21 @@ function reachedActionBound(action: CurrentDeviceAction, device: PlanInputDevice
   return step !== undefined && step.planningPowerW <= action.plannedAdmissionPowerKw * 1000 + 1e-6;
 }
 
+function resolveGroupWithoutAction(
+  group: GroupedDeviceReport, device: PlanInputDevice, active: readonly GroupedGoalReport[],
+): DeferredAdmissionDecision {
+  const user = active.find(({ objective }) => objective.preparation === undefined);
+  if (!user) return INACTIVE;
+  if (group.kind === 'waiting' || user.evaluation.planning.kind !== 'allocated') return WAITING;
+
+  const { plan } = user.evaluation.planning;
+  const released = {
+    ...user.evaluation, permissions: NO_TASK_PERMISSIONS,
+    planning: { kind: 'allocated' as const, plan: { ...plan, currentHourClaim: 'released' as const } },
+  };
+  return applyDeferredObjectiveAdmission([released], [device]).get(device.id) ?? INACTIVE;
+}
+
 /** Use the current proof once. A missing proof leaves all of its grants with the goal. */
 export function resolveGroupedAdmission(
   group: GroupedDeviceReport, device: PlanInputDevice, nowMs: number, suppressed: ReadonlySet<string>,
@@ -45,20 +60,11 @@ export function resolveGroupedAdmission(
     && !suppressed.has(goal.objective.goalIdentity?.id ?? ''));
   if (active.length === 0) return INACTIVE;
   const { currentAction: action } = group;
-  if (!action) {
-    const user = active.find(({ objective }) => objective.preparation === undefined);
-    if (!user || group.kind === 'waiting' || user.evaluation.planning.kind !== 'allocated') {
-      return user ? WAITING : INACTIVE;
-    }
-    const plan = user.evaluation.planning.plan;
-    const released = {
-      ...user.evaluation, permissions: NO_TASK_PERMISSIONS,
-      planning: { kind: 'allocated' as const, plan: { ...plan, currentHourClaim: 'released' as const } },
-    };
-    return applyDeferredObjectiveAdmission([released], [device]).get(device.id) ?? INACTIVE;
-  }
+  if (!action) return resolveGroupWithoutAction(group, device, active);
   if (nowMs < action.startMs || nowMs >= action.endMs || action.plannedKWh <= 0
-    || !active.some(hasLiveWork) || !reachedActionBound(action, device) || !verifiesWitness(action, active)) return WAITING;
+    || !active.some(hasLiveWork) || !reachedActionBound(action, device) || !verifiesWitness(action, active)) {
+    return WAITING;
+  }
 
   const { permissions, target } = action;
   return {

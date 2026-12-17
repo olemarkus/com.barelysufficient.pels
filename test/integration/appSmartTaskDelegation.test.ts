@@ -74,6 +74,7 @@ const buildAppWithRecorders = (options: {
   history?: DeferredObjectivePlanHistoryV7;
 } = {}) => {
   const app = createApp();
+  vi.spyOn(app, 'readUserObjectiveStore').mockImplementation(() => app.homey.settings);
   app.deviceManager = partialDouble<MyApp['deviceManager']>({
     getSnapshot: () => [],
     getSnapshotByDeviceId: () => undefined,
@@ -101,7 +102,6 @@ const buildAppWithRecorders = (options: {
   }
   app.deferredObjectiveActivePlanRecorder = partialDouble<MyApp['deferredObjectiveActivePlanRecorder']>({
     getActivePlansSnapshot: () => options.activePlans ?? createEmptyActivePlans(),
-    getPlanningSnapshot: () => options.activePlans ?? createEmptyActivePlans(),
     getPlanningSnapshot: () => options.activePlans ?? createEmptyActivePlans(),
   });
   app.deferredObjectivePlanHistoryRecorder = partialDouble<MyApp['deferredObjectivePlanHistoryRecorder']>({

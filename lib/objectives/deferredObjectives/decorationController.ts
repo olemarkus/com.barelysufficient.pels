@@ -147,35 +147,7 @@ export class DeferredObjectiveDecorationController {
     const { devices, dailyBudgetSnapshot, nowTs } = input;
     const settings = this.getDeferredObjectiveSettings();
     const reports = this.evaluate(devices, dailyBudgetSnapshot, nowTs, settings);
-    const evaluations: TaskEvaluation[] = [];
-    const preparation = new Map<string, ModePreparationAdmission>();
-    const grouped = new Map<string, DeferredAdmissionDecision>();
-    const byId = new Map(devices.map((device) => [device.id, device]));
-    for (const report of reports) {
-      const { deviceId } = report.evaluation;
-      if (report.grouped) {
-        const device = byId.get(deviceId);
-        if (device) grouped.set(deviceId, resolveGroupedAdmission(
-          report.grouped, device, nowTs, this.readSuppressedGoalIds(report),
-        ));
-        continue;
-      }
-      if (!report.diagnostic.preparation) {
-        evaluations.push(report.evaluation);
-        continue;
-      }
-      if (!this.source.isCurrentPreparation(report.diagnostic.preparation)) continue;
-      const resolved = resolveModePreparationAdmission(report, byId.get(deviceId), nowTs);
-      if (resolved) preparation.set(deviceId, resolved);
-    }
-    // The active-plan RECORD (revisions) is written on the lifecycle clock
-    // (`DeferredObjectiveLifecycleEmitter`), not here. This stage only READS the
-    // committed plan (via the diagnostics build above, which consults
-    // `resolveActiveCommittedPlan`) to decorate the device inputs — reading is free
-    // every cycle; only the write rides the clock. See the carve-out note.
-    const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
-    for (const [id, { decision }] of preparation) taskDecisions.set(id, decision);
-    for (const [id, decision] of grouped) taskDecisions.set(id, decision);
+    const { taskDecisions, preparation } = this.resolveAdmission(reports, devices, nowTs);
     const admitted = withoutTemperatureHolds(taskDecisions, input.temperatureHolds);
     const evTaskBooking: EvTaskBooking = devices
       .some(device => isEvDevice(device) && hasAdmittedBooking(admitted.get(device.id))) ? 'booked' : 'not_booked';
@@ -216,6 +188,41 @@ export class DeferredObjectiveDecorationController {
       lentAuthorityDeviceIds: admission.lentAuthorityDeviceIds,
       externalOffHoldLiftedDeviceIds: admission.externalOffHoldLiftedDeviceIds,
     };
+  }
+
+  private resolveAdmission(
+    reports: readonly TaskEvaluationReport[], devices: PlanInputDevice[], nowTs: number,
+  ) {
+    const evaluations: TaskEvaluation[] = [];
+    const preparation = new Map<string, ModePreparationAdmission>();
+    const grouped = new Map<string, DeferredAdmissionDecision>();
+    const byId = new Map(devices.map((device) => [device.id, device]));
+    for (const report of reports) {
+      const { deviceId } = report.evaluation;
+      if (report.grouped) {
+        const device = byId.get(deviceId);
+        if (device) grouped.set(deviceId, resolveGroupedAdmission(
+          report.grouped, device, nowTs, this.readSuppressedGoalIds(report),
+        ));
+        continue;
+      }
+      if (!report.diagnostic.preparation) {
+        evaluations.push(report.evaluation);
+        continue;
+      }
+      if (!this.source.isCurrentPreparation(report.diagnostic.preparation)) continue;
+      const resolved = resolveModePreparationAdmission(report, byId.get(deviceId), nowTs);
+      if (resolved) preparation.set(deviceId, resolved);
+    }
+    // The active-plan RECORD (revisions) is written on the lifecycle clock
+    // (`DeferredObjectiveLifecycleEmitter`), not here. This stage only READS the
+    // committed plan (via the diagnostics build above, which consults
+    // `resolveActiveCommittedPlan`) to decorate the device inputs — reading is free
+    // every cycle; only the write rides the clock. See the carve-out note.
+    const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
+    for (const [id, { decision }] of preparation) taskDecisions.set(id, decision);
+    for (const [id, decision] of grouped) taskDecisions.set(id, decision);
+    return { taskDecisions, preparation };
   }
 
   private readSuppressedGoalIds(report: TaskEvaluationReport): ReadonlySet<string> {
@@ -422,6 +429,26 @@ function budgetClaimSignature(task: StoredObjectiveEntry): string {
     buildObjectiveSignatureForEntry(task, 'unknown')]);
 }
 
+function currentBudgetExemptionEnd(
+  report: TaskEvaluationReport, task: StoredObjectiveEntry, nowMs: number,
+): number | undefined {
+  const { evaluation, grouped } = report;
+  if (evaluation.planning.kind !== 'allocated') return undefined;
+  const intervalEnd = currentAuthorityEnd(report, nowMs);
+  if (intervalEnd === undefined) return undefined;
+
+  const action = grouped?.currentAction;
+  if (grouped) {
+    const witness = action?.witness;
+    if (!witness || task.goalIdentity?.id !== witness.id || task.goalIdentity.revision !== witness.revision) {
+      return undefined;
+    }
+  }
+  const plannedKWh = action?.plannedKWh ?? evaluation.planning.plan.currentBucket?.plannedUsefulEnergyKWh ?? 0;
+  if (plannedKWh <= 0) return undefined;
+  return Math.min(intervalEnd, evaluation.deadlineAtMs);
+}
+
 const recordBudgetExemptClaims = (
   reports: readonly TaskEvaluationReport[],
   decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
@@ -431,19 +458,15 @@ const recordBudgetExemptClaims = (
 ): ReadonlyMap<string, TaskIntervalClaim> => {
   const claims = new Map<string, TaskIntervalClaim>();
   for (const report of reports) {
-    const { evaluation, grouped } = report;
-    if (decisions.get(evaluation.deviceId)?.budgetExempt !== true || evaluation.planning.kind !== 'allocated') continue;
-    const task: StoredObjectiveEntry | undefined = settings?.objectivesByDeviceId[evaluation.deviceId];
-    const intervalEnd = currentAuthorityEnd(report, nowMs);
-    const action = grouped?.currentAction;
-    if (grouped && (!action?.witness || task?.goalIdentity?.id !== action.witness.id
-      || task.goalIdentity.revision !== action.witness.revision)) continue;
-    const plannedKWh = action?.plannedKWh ?? evaluation.planning.plan.currentBucket?.plannedUsefulEnergyKWh ?? 0;
-    if (!task || intervalEnd === undefined || plannedKWh <= 0) continue;
+    const { deviceId } = report.evaluation;
+    if (decisions.get(deviceId)?.budgetExempt !== true) continue;
+    const task = settings?.objectivesByDeviceId[deviceId];
+    if (!task) continue;
+    const endsAtMs = currentBudgetExemptionEnd(report, task, nowMs);
+    if (endsAtMs === undefined) continue;
     const taskSignature = budgetClaimSignature(task);
-    const endsAtMs = Math.min(intervalEnd, evaluation.deadlineAtMs);
-    const held = previous.get(evaluation.deviceId);
-    claims.set(evaluation.deviceId, {
+    const held = previous.get(deviceId);
+    claims.set(deviceId, {
       taskSignature,
       startsAtMs: held?.taskSignature === taskSignature && held.endsAtMs === endsAtMs ? held.startsAtMs : nowMs,
       endsAtMs,
@@ -461,7 +484,8 @@ const recordCycles = (
   const records = new Map<string, SmartTaskCycleRecord>();
   for (const report of reports) {
     const diagnostic = report.grouped
-      ? report.grouped.goals.find(({ objective }) => objective.preparation === undefined)?.diagnostic : report.diagnostic;
+      ? report.grouped.goals.find(({ objective }) => objective.preparation === undefined)?.diagnostic
+      : report.diagnostic;
     if (!diagnostic) continue;
     const decision = decisions.get(diagnostic.deviceId);
     if (!decision) continue;

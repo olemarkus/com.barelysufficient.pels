@@ -199,7 +199,8 @@ function verifyContinuity(
     const identity = row === undefined ? randomUUID() : row.value;
     if (!isDatabaseIdentity(identity)) return 'unavailable';
     if (row === undefined) {
-      withDurableWrites(db, () => db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(CONTINUITY_KEY, identity));
+      const insert = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
+      withDurableWrites(db, () => insert.run(CONTINUITY_KEY, identity));
     }
     // New authority is possible only after future file loss is detectable.
     writeContinuity(location, identity);

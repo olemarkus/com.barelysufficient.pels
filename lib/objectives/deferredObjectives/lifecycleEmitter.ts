@@ -16,6 +16,7 @@ import {
   type DeferredObjectiveDiagnostic,
   type DeferredObjectiveAnnounce,
   type TaskEvaluationSource,
+  type TaskEvaluationReport,
 } from './diagnosticsBridge';
 import {
   emitDeferredObjectiveLifecycleTransitions,
@@ -24,10 +25,30 @@ import type { DeferredObjectiveHoursRemainingBus } from './hoursRemainingBus';
 import type { DeferredObjectiveHoursRemainingTracker } from './hoursRemainingCrossings';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { captureTaskInputs, observeTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
+import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import { TaskPlanningTurns } from './taskPlanningTurns';
 import { isDeferredObjectiveExpired } from './diagnosticTypes';
 
 const emitObjectiveDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
+
+function recordGoalCompletion(
+  reports: readonly TaskEvaluationReport[], settings: DeferredObjectiveRoster,
+  preparationGoals: TaskEvaluationSnapshot['preparationGoals'],
+): DeferredObjectiveDiagnostic[] {
+  const record = (diagnostic: DeferredObjectiveDiagnostic): DeferredObjectiveDiagnostic => {
+    const report = reportTaskCompletionDiagnostic(diagnostic);
+    const entry = diagnostic.preparation
+      ? preparationGoals?.get(diagnostic.deviceId)?.find(({ preparation }) => (
+        samePreparationOrigin(preparation, diagnostic.preparation)
+      ))
+      : settings.objectivesByDeviceId[diagnostic.deviceId];
+    const run = entry && goalRunFor(entry);
+    return run ? { ...report, run } : report;
+  };
+  return reports.flatMap((report) => (
+    report.grouped?.goals.map((goal) => record(goal.diagnostic)) ?? [record(report.diagnostic)]
+  ));
+}
 
 /**
  * Clock-driven smart-task lifecycle emission.
@@ -154,11 +175,7 @@ export class DeferredObjectiveLifecycleEmitter {
       this.deps.energyDelivery.deviceDelivery.clearCoverage();
       // Expiry still observes its grace while mode authority is unavailable.
       // There is no allocation or actuation from guessed mode data.
-      for (const [deviceId, entry] of Object.entries(settings.objectivesByDeviceId)) {
-        if (entry.enabled && !entry.preparation && nowMs >= entry.deadlineAtMs) {
-          this.deps.onDeadlineReached?.(deviceId, entry, nowMs);
-        }
-      }
+      this.observeMissedDeadlines(settings, nowMs);
       return preparationChanged;
     }
     const inputs = captureTaskInputs(
@@ -171,19 +188,7 @@ export class DeferredObjectiveLifecycleEmitter {
     const reports = buildDeferredObjectiveTaskResults(
       snapshot, source, { kind: 'scheduled', turns: this.planningTurns },
     );
-    const record = (diagnostic: DeferredObjectiveDiagnostic): DeferredObjectiveDiagnostic => {
-      const report = reportTaskCompletionDiagnostic(diagnostic);
-      const entry = diagnostic.preparation
-        ? snapshot.preparationGoals?.get(diagnostic.deviceId)?.find(({ preparation }) => (
-          samePreparationOrigin(preparation, diagnostic.preparation)
-        ))
-        : settings.objectivesByDeviceId[diagnostic.deviceId];
-      const run = entry && goalRunFor(entry);
-      return run ? { ...report, run } : report;
-    };
-    let diagnostics = reports.flatMap((report) => (
-      report.grouped?.goals.map((goal) => record(goal.diagnostic)) ?? [record(report.diagnostic)]
-    ));
+    let diagnostics = recordGoalCompletion(reports, settings, snapshot.preparationGoals);
 
     this.observeDeliveryEvidence(diagnostics, nowMs);
 
@@ -219,11 +224,7 @@ export class DeferredObjectiveLifecycleEmitter {
     );
     // A surviving preparation goal can represent the device after its user
     // goal has ended. The user slot still needs its own expiry transition.
-    for (const [deviceId, entry] of Object.entries(settings.objectivesByDeviceId)) {
-      if (entry.enabled && !entry.preparation && nowMs >= entry.deadlineAtMs && !this.lifecycleDeviceIds.has(deviceId)) {
-        this.deps.onDeadlineReached?.(deviceId, entry, nowMs);
-      }
-    }
+    this.observeMissedDeadlines(settings, nowMs, this.lifecycleDeviceIds);
 
     // Finalization and terminal fallback still observe expired tasks. Their
     // history outcome is authoritative; no live verdict survives the deadline.
@@ -242,6 +243,16 @@ export class DeferredObjectiveLifecycleEmitter {
       this.deps.deferredObjectiveHoursRemainingBus,
     );
     return diagnostics.length > 0 || preparationChanged;
+  }
+
+  private observeMissedDeadlines(
+    settings: DeferredObjectiveRoster, nowMs: number, represented?: ReadonlySet<string>,
+  ): void {
+    for (const [deviceId, entry] of Object.entries(settings.objectivesByDeviceId)) {
+      if (entry.enabled && !entry.preparation && nowMs >= entry.deadlineAtMs && !represented?.has(deviceId)) {
+        this.deps.onDeadlineReached?.(deviceId, entry, nowMs);
+      }
+    }
   }
 
   private observeDeliveryEvidence(diagnostics: readonly DeferredObjectiveDiagnostic[], nowMs: number): void {

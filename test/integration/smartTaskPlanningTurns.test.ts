@@ -1,3 +1,4 @@
+import { readSmartModePreparationPreview } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives/deferredObjectives/activePlansUiView';
 import { createActivePlanStore, createActivePlanPersistence } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import { planningGoalKey, resolveDeviceCommitment } from '../../lib/objectives/deferredObjectives/deviceCommitment';
@@ -249,14 +250,15 @@ describe('bounded smart-task planning turns', () => {
     expect(home.prefix(now, 'load-2')?.reservations).toEqual([]);
   });
 
-  it('restores a user view from one shared commitment when preparation owns the later deadline', () => {
+  it('restores both goal views from one shared commitment when preparation owns the later deadline', () => {
     const home = createGroupedHarness();
     const { user, prepare, id, now, deadlineAtMs } = home;
     home.devices[0] = { ...home.devices[0]!, expectedPowerKw: 4 };
-    home.preparationGoals.set(id, [{
+    const laterPreparation = {
       ...prepare, deadlineAtMs: deadlineAtMs + HOUR_MS,
       preparation: { ...prepare.preparation, occurrenceKey: '2026-01-14|20:00', atMs: deadlineAtMs + HOUR_MS },
-    }]);
+    };
+    home.preparationGoals.set(id, [laterPreparation]);
     const [report] = home.tick(now);
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     const store = createActivePlanStore(db);
@@ -285,6 +287,14 @@ describe('bounded smart-task planning turns', () => {
     expect(visible).not.toHaveProperty('preparation');
     expect(view({ ...user, goalIdentity: { ...user.goalIdentity, revision: 2 } })).toEqual([]);
     expect(view({ ...user, goalIdentity: { ...user.goalIdentity, id: 'replacement' } })).toEqual([]);
+
+    const preview = (goalKey: string) => readSmartModePreparationPreview([{
+      goalKey, deviceId: id, deviceName: 'Heater', targetC: 24, atRisk: false,
+    }], { ...laterPreparation.preparation, at: '20:00' }, snapshot, { [id]: 20 }, now);
+    expect(preview(planningGoalKey(laterPreparation))).toEqual([
+      expect.objectContaining({ state: expect.stringMatching(/^(estimated|preparing)$/), targetC: 24 }),
+    ]);
+    expect(preview('other occurrence')).toMatchObject([{ state: 'awaiting_booking' }]);
 
     const damaged = { ...record.authority!.userProjection!, actionIndices: [0, 0] };
     store.write({ version: 2, plansByDeviceId: {

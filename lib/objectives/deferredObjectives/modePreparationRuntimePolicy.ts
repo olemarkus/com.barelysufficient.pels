@@ -22,7 +22,9 @@ type TemperaturePolicyReads = {
   getPriceSettings(deviceId: string): { enabled: boolean } | undefined;
 };
 
-const usesSmartPreparation = (priceOptimizationEnabled: boolean | undefined, device: ObjectiveDeviceSource): boolean => (
+const usesSmartPreparation = (
+  priceOptimizationEnabled: boolean | undefined, device: ObjectiveDeviceSource,
+): boolean => (
   priceOptimizationEnabled === true && isMeteredObjectiveDevice(device) && device.currentTemperature !== undefined
 );
 

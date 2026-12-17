@@ -1,5 +1,6 @@
 import { DEADLINE_RESERVE_MS } from './deadline';
-import { actionHours, type DeviceAllocation, type RecordedAllocation } from './deviceCommitment';
+import { actionHours, type CommittedGoalProjection, type DeviceAllocation, type RecordedAllocation }
+  from './deviceCommitment';
 import { buildKnownEnergyFields } from './diagnosticFields';
 import { buildFrozenHorizonPlan } from './frozenHorizonPlan';
 import { reportAppliedPermissions } from './completionDiagnostic';
@@ -100,20 +101,23 @@ function projectGoal(goal: ReadyGoal, device: DeviceProjection, physical = false
 }
 
 function recordedAllocation(allocation: DeviceAllocation, goals: readonly GroupedGoalReport[]): RecordedAllocation {
-  const goalIndex = goals.findIndex(({ objective }) => !objective.preparation);
-  const user = goals[goalIndex];
-  const projection = user?.projection;
-  const horizon = user?.diagnostic.horizonPlan;
-  if (!projection?.historyRunId || !horizon || horizon.status === 'invalid') return allocation;
-  return {
-    ...allocation,
-    userProjection: {
-      goalIndex, historyRunId: projection.historyRunId, actionIndices: projection.actionIndices,
-      energyNeededKWh: horizon.energyNeededKWh,
-      energyExpectedKWh: user.diagnostic.energyExpectedKWh ?? horizon.energyNeededKWh,
-      planStatus: horizon.status,
-    },
-  };
+  const preparationProjections: CommittedGoalProjection[] = [];
+  let userProjection: RecordedAllocation['userProjection'];
+  for (const [goalIndex, { objective, projection, diagnostic }] of goals.entries()) {
+    const horizon = diagnostic.horizonPlan;
+    if (!projection || !horizon || horizon.status === 'invalid') continue;
+    const view = { goalIndex, actionIndices: projection.actionIndices, planStatus: horizon.status };
+    if (objective.preparation) {
+      preparationProjections.push(view);
+    } else if (projection.historyRunId) {
+      userProjection = Object.assign(view, {
+        historyRunId: projection.historyRunId,
+        energyNeededKWh: horizon.energyNeededKWh,
+        energyExpectedKWh: diagnostic.energyExpectedKWh ?? horizon.energyNeededKWh,
+      });
+    }
+  }
+  return { ...allocation, userProjection, preparationProjections };
 }
 
 /** Only the device-level report may publish an allocation. Goal views are subscribers. */

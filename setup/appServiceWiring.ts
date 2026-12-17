@@ -238,10 +238,12 @@ export class AppServiceWiring {
     await runStartupStep('initPriceCoordinator', () => this.initPriceCoordinator(), logStartupStepFailure);
     await runStartupStep(
       'runStartupSettingsMigrations',
-      () => runStartupSettingsMigrations(ctx.homey),
+      () => {
+        runStartupSettingsMigrations(ctx.homey);
+        this.deps.bindUserObjectiveAuthority();
+      },
       logStartupStepFailure,
     );
-    await runStartupStep('bindUserObjectiveAuthority', this.deps.bindUserObjectiveAuthority, logStartupStepFailure);
     await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));
     await runStartupStep('loadCapacitySettings', () => ctx.loadCapacitySettings(), logStartupStepFailure);
     await runStartupStep('initDailyBudgetService', () => this.initDailyBudgetService(), logStartupStepFailure);
