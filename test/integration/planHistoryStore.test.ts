@@ -194,13 +194,13 @@ describe('importLegacyPlanHistory', () => {
     return { settings, ...open() };
   };
 
-  it('imports the v5 key, then the rollback v4 key under it, and retires both with the marker', () => {
+  it('imports the v5 key, then the older v4 key under it, and retires both with the marker', () => {
     const { settings, store } = rig();
     settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING, { version: 5, entries: [entry('a', 1_000), entry('b', 2_000)] });
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING, { version: 4, entries: [entry('a', 1_000), entry('rollback', 500)] });
+    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING, { version: 4, entries: [entry('a', 1_000), entry('older', 500)] });
     settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED, true);
     importLegacyPlanHistory(settings, store);
-    expect(store.read()?.entries.map((e) => e.id)).toEqual(['rollback', 'a', 'b']);
+    expect(store.read()?.entries.map((e) => e.id)).toEqual(['older', 'a', 'b']);
     expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toBeNull();
     expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING)).toBeNull();
     expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED)).toBeNull();
@@ -366,11 +366,13 @@ describe('planHistoryStore interval schema', () => {
     const { db, store } = open();
     const first = { version: 4, entries: [entry('a', 7_200_000)] };
     insertRow(db, 'a', first);
-    insertRow(db, 'b', { version: 4, entries: [entry('b', 7_200_000)] });
+    const second = v5(entry('b', 7_200_000)).entries[0]!;
+    insertRow(db, 'b', second);
     db.exec("CREATE TRIGGER refuse_b BEFORE UPDATE ON deferred_objective_plan_history WHEN NEW.id = 'b' "
       + "BEGIN SELECT RAISE(ABORT, 'disk full'); END");
     expect(() => store.read()).toThrow('disk full');
     expect(storedJson(db, 'a')).toBe(JSON.stringify(first));
+    expect(storedJson(db, 'b')).toBe(JSON.stringify(second));
     db.exec('DROP TRIGGER refuse_b');
     const before = totalChanges(db);
     expect(store.read()?.entries.map((record) => record.id)).toEqual(['a', 'b']);
@@ -388,10 +390,18 @@ describe('planHistoryStore interval schema', () => {
     insertRow(db, 'wrong-id', { version: 4, entries: [entry('other', 7_200_000)] });
     insertRow(db, 'bad-origin', { version: 6, entries: [{ ...record('bad-origin'), preparation: {} }] });
     insertRow(db, 'multiple', { version: 5, entries: [record('multiple'), record('other')] });
+    insertRow(db, 'mismatch', record('other'));
+    insertRow(db, 'bad-time', { ...record('bad-time'), finalizedAtMs: 42 });
+    insertRow(db, 'bad-value', 'corrupt');
+    insertRow(db, 'bare', record('bare'));
+    insertRow(db, 'current', { version: 7, entries: [record('current')] });
     insertRow(db, 'good', { version: 6, entries: [record('good')] });
     const before = totalChanges(db);
-    expect(store.read()?.entries).toEqual([record('good')]);
-    expect(totalChanges(db) - before).toBe(6);
+    const valid = [record('bare'), record('current'), record('good')];
+    expect(store.read()?.entries).toEqual(valid);
+    expect(createPlanHistoryStore(db).read()?.entries).toEqual(valid);
+    // Eight invalid rows removed and two legacy siblings upgraded once.
+    expect(totalChanges(db) - before).toBe(10);
   });
 
   it('reloads native quarters from a versioned row without applying hourly migration', () => {
@@ -415,13 +425,13 @@ describe('planHistoryStore interval schema', () => {
     expect(totalChanges(db)).toBe(before);
   });
 
-  it('reads a legacy unversioned SQL row with its recorded hourly cost intact', () => {
+  it('upgrades an unversioned row once and preserves its recorded hourly cost', () => {
     const { db, store } = open();
     const legacy = {
       ...v5(entry('legacy-hour', 7_200_000)).entries[0]!,
       totalCost: -2,
-      hourlyContributions: [{ atMs: 3_600_000, endsAtMs: (3_600_000) + 3_600_000, deliveredKWh: 1, priceValue: -2, tone: 'cheap' }],
-      hourStartBookings: [{ atMs: 3_600_000, endsAtMs: (3_600_000) + 3_600_000, bookedKWh: 1 }],
+      hourlyContributions: [{ atMs: 3_600_000, deliveredKWh: 1, priceValue: -2, tone: 'cheap' }],
+      hourStartBookings: [{ atMs: 3_600_000, bookedKWh: 1 }],
     };
     insertRow(db, legacy.id, legacy);
     const before = totalChanges(db);
@@ -431,8 +441,9 @@ describe('planHistoryStore interval schema', () => {
       hourlyContributions: [{ atMs: 3_600_000, endsAtMs: 7_200_000 }],
       hourStartBookings: [{ atMs: 3_600_000, endsAtMs: 7_200_000 }],
     });
+    expect(storedJson(db, legacy.id)).toBe(JSON.stringify(snapshot));
     store.write(snapshot);
-    expect(storedJson(db, legacy.id)).toBe(JSON.stringify(legacy));
-    expect(totalChanges(db)).toBe(before);
+    expect(createPlanHistoryStore(db).read()).toEqual(snapshot);
+    expect(totalChanges(db) - before).toBe(1);
   });
 });

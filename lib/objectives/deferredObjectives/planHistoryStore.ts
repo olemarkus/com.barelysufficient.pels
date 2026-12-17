@@ -2,17 +2,11 @@
  * The smart-task plan history's rows in the userdata database, behind the
  * load/save seam the recorder persists through.
  *
- * The history is a rolling cap of finalized runs (up to 30 per origin class, each a few kB
- * of observed intervals and plan snapshots) that used to ride
- * `homey.settings` as one blob under two keys — the current `_v5` envelope
- * and the v4 envelope kept for rollback. Each entry is one row keyed by its
- * id, diffed against what the store holds, so finalizing a run writes that
- * run and the one the cap retired, not the other 29. `read` answers `null`
- * when the store holds nothing. Every row re-entering from disk is a
- * persisted blob like any other and passes the recorder's own strict parser
- * on the way in; a row that does not parse or fails it is the store's own
- * damage — regenerable by ruling — so it is deleted on read and said once,
- * and never costs the rows around it.
+ * History holds up to 30 finalized runs per origin class. Older builds kept
+ * them in v4 and v5 settings blobs. The database stores one row per run id,
+ * so finalizing a run writes only the new row and removes the one it displaced.
+ * Reads validate each row, upgrade legacy records in place and delete malformed
+ * rows without discarding valid siblings. An empty store returns null.
  */
 import type {
   DeferredObjectivePlanHistoryRecord,
@@ -116,16 +110,13 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
     if (rows.length === 0) return null;
     const entries = rows.flatMap((row) => {
       const raw = parseJsonRow(row.entry_json);
-      // Pre-interval builds only understand bare rows. Keep those readable on
-      // rollback and interpret them as v5 even if they carry newer fields.
-      const versioned = isUnknownRecord(raw) && 'version' in raw;
-      const envelope = versioned ? raw : { version: 5, entries: [raw] };
+      // Unversioned rows used the v5 format, even when they carry newer fields.
+      const envelope = isUnknownRecord(raw) && 'version' in raw ? raw : { version: 5, entries: [raw] };
       const parsed = parseDeferredObjectivePlanHistory(envelope);
       const entry = parsed.state === 'resolved' && parsed.snapshot.entries.length === 1
         ? parsed.snapshot.entries[0] : undefined;
       if (entry !== undefined && entry.id === row.id && entry.finalizedAtMs === row.finalized_at_ms) {
-        // A different version guarantees the serialized envelope differs.
-        if (versioned && envelope.version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) writeEntry(entry);
+        if (envelope.version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) writeEntry(entry);
         return [entry];
       }
       storeLogger.error({ event: 'deferred_objective_plan_history_row_quarantined', id: row.id });
@@ -215,9 +206,9 @@ const logImport = (key: string, result: LegacyImportResult): void => {
 
 /**
  * The one-shot import of the legacy plan-history settings blobs into the
- * store, run at boot before the recorder loads: the current `_v5` key, then
- * the v4 key that was kept for rollback, each merged UNDER what the store
- * holds, then unset together with the `_v5_initialized` marker. Rules and
+ * store runs at boot before the recorder loads. Import the v5 key before v4,
+ * keeping existing records on duplicate ids, then unset both keys together
+ * with the `_v5_initialized` marker. Rules and
  * their reasons: `lib/store/legacySettingsImport.ts`. Only each key's own
  * import mark retires it: the recorder drops entries by the rolling cap
  * alone, and runs finalized in one tick share a finalisation time, so
