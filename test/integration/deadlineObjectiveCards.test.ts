@@ -36,7 +36,8 @@ import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
 import { resolveFixtureDescriptorIdentity } from '../utils/deviceSnapshotFixture';
 import type { SmartTaskHomeScope } from '../../packages/contracts/src/smartTaskHomeScope';
 import type { FlowCardDeps } from '../../flowCards/registerFlowCards';
-import { readAllObjectives } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { readAllObjectives, readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { goalRunFor } from '../../lib/objectives/deferredObjectives/goalRun';
 import type { HeadroomForDeviceDecision } from '../../lib/plan/planHeadroomDevice';
 
 // Fixed clock for deterministic deadlineAtMs assertions. 2026-01-01 05:00 UTC.
@@ -702,7 +703,10 @@ describe('deadline objective flow cards', () => {
     // The prior future-deadline run is finalized as replaced and a fresh
     // pending plan is seeded — the device-scoped op runs applyDeferredObjectiveChange.
     expect(recorders.planHistoryRecorder.finalizeForUserChange)
-      .toHaveBeenCalledWith('heater-1', MOCK_NOW_MS, 'replaced', expect.objectContaining({ completion: { kind: 'inactive' } }));
+      .toHaveBeenCalledWith(
+        'heater-1', MOCK_NOW_MS, 'replaced', expect.objectContaining({ completion: { kind: 'inactive' } }),
+        initial.objectivesByDeviceId['heater-1'],
+      );
     expect(recorders.activePlanRecorder.markPending).toHaveBeenCalledTimes(1);
     const storedMap = readObjectivesMap(mock.settings);
     expect(storedMap['heater-1']).toMatchObject({
@@ -765,7 +769,10 @@ describe('deadline objective flow cards', () => {
     // The prior future-deadline run is finalized as abandoned and the active
     // plan dropped — the device-scoped op runs applyDeferredObjectiveChange.
     expect(recorders.planHistoryRecorder.finalizeForUserChange)
-      .toHaveBeenCalledWith('heater-1', MOCK_NOW_MS, 'abandoned', expect.objectContaining({ completion: { kind: 'inactive' } }));
+      .toHaveBeenCalledWith(
+        'heater-1', MOCK_NOW_MS, 'abandoned', expect.objectContaining({ completion: { kind: 'inactive' } }),
+        initial.objectivesByDeviceId['heater-1'],
+      );
     expect(recorders.activePlanRecorder.clearForDevice).toHaveBeenCalledWith('heater-1');
   });
 
@@ -1739,23 +1746,31 @@ describe('deadline objective flow cards', () => {
     const trigger = mock.triggers.get('smart_task_hours_remaining')!;
     const deadlineAtMs = HH_MM_TO_UTC_MS(7, 0);
     const nowMs = deadlineAtMs - 2 * 60 * 60 * 1000;
-    const diagnostics = [buildHoursRemainingDiagnostic({ deviceId: 'ev-1', deadlineAtMs })];
+    const observeCurrentRun = () => {
+      const slot = readObjectiveForDeviceState(mock.homey.settings, 'ev-1');
+      if (slot.state !== 'present') throw new Error('Expected the task created by the Flow');
+      const run = goalRunFor(slot.entry);
+      expect(run).toBeDefined();
+      hoursRemainingTracker.observe([
+        { ...buildHoursRemainingDiagnostic({ deviceId: 'ev-1', deadlineAtMs }), run },
+      ], nowMs, hoursRemainingBus);
+    };
 
     await setCard.run!({ device: 'ev-1', target_percent: 80, ready_by: '07:00' });
-    hoursRemainingTracker.observe(diagnostics, nowMs, hoursRemainingBus);
+    observeCurrentRun();
     expect(trigger.trigger).toHaveBeenCalledTimes(1);
     let state = trigger.trigger.mock.calls[0]![1];
     expect(await trigger.run!({ device: 'ev-1', hours: 2 }, state)).toBe(true);
 
     await clearCard.run!({ device: 'ev-1' });
     await setCard.run!({ device: 'ev-1', target_percent: 80, ready_by: '07:00' });
-    hoursRemainingTracker.observe(diagnostics, nowMs, hoursRemainingBus);
+    observeCurrentRun();
     expect(trigger.trigger).toHaveBeenCalledTimes(2);
     state = trigger.trigger.mock.calls[1]![1];
     expect(state).toEqual({ deviceId: 'ev-1', hoursRemaining: 2, previousHoursRemaining: null });
     expect(await trigger.run!({ device: 'ev-1', hours: 2 }, state)).toBe(true);
 
-    hoursRemainingTracker.observe(diagnostics, nowMs, hoursRemainingBus);
+    observeCurrentRun();
     expect(trigger.trigger).toHaveBeenCalledTimes(2);
   });
 

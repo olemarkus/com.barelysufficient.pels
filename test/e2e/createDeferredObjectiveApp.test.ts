@@ -1,3 +1,4 @@
+import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
@@ -651,11 +652,13 @@ describe('createDeferredObjective (app)', () => {
     it('clears the stored task, then forgets the hours-tracker memory', async () => {
       const app = await initApp();
       expect(app.createDeferredObjective('heater-1', tempCandidate(60))).toEqual({ ok: true });
+      const goal = readObjectiveForDeviceState(mockHomeyInstance.settings, 'heater-1');
+      if (goal.state !== 'present' || !goal.entry.goalIdentity) throw new Error('Expected a stamped Smart task');
       const forgetHours = vi.spyOn(app.deferredObjectiveHoursRemainingTracker, 'forgetDevice');
 
       expect(app.cancelDeferredObjective('heater-1')).toEqual({ ok: true });
       expect(readStored().objectivesByDeviceId['heater-1']).toBeUndefined();
-      expect(forgetHours).toHaveBeenCalledWith('heater-1');
+      expect(forgetHours).toHaveBeenCalledWith('heater-1', goal.entry.goalIdentity.id);
       await app.onUninit?.();
     });
 
