@@ -189,6 +189,7 @@ export const resolveModePreparationTarget = (
   }, readers, {
     kind: 'preview',
     candidateDeviceId: deviceId,
+    stopAfterReservations: true,
     observeReservations: (task, reservations) => {
       const prices = readers.buildPriceHorizon(snapshot.nowMs, lastDeadlineAtMs, snapshot.priceBasis);
       const inputs = buildPolicyHorizonInputs(snapshot, task, reservations, lastDeadlineAtMs, prices);
