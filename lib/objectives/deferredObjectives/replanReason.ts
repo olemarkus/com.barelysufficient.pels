@@ -3,6 +3,7 @@ import type {
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 
+import type { ObjectiveSignatureDiff } from './activePlanSignature';
 import type { TaskEvaluation } from './taskEvaluation';
 
 // The "prices were valid through" watermark for a revision. Prefers
@@ -86,9 +87,7 @@ export const hasPartialPriceHorizonAdvanced = (
 // `prices_revised` and `schedule_revised` depends on whether the price horizon
 // actually advanced.
 export const resolveReplanReason = (
-  objectiveChanged: boolean,
-  directionChanged: boolean,
-  rescuePermissionOnlyChanged: boolean,
+  sigDiff: ObjectiveSignatureDiff,
   sourceRefined: boolean,
   // The live learned per-unit energy rate diverged from the rate the committed
   // plan was built against. The common slow-delivery case is "learned rate
@@ -98,9 +97,9 @@ export const resolveReplanReason = (
   measuredDeviation: boolean,
   pricesAdvanced: boolean,
 ): DeferredObjectiveActivePlanRevisionReason => {
-  if (rescuePermissionOnlyChanged) return 'flow_permission_changed';
-  if (directionChanged) return 'direction_changed';
-  if (objectiveChanged) return 'objective_changed';
+  if (sigDiff.rescueOnly) return 'flow_permission_changed';
+  if (sigDiff.directionOnly) return 'direction_changed';
+  if (sigDiff.changed) return 'objective_changed';
   if (sourceRefined) return 'rate_refined';
   if (measuredDeviation) return 'measured_deviation';
   if (pricesAdvanced) return 'prices_revised';

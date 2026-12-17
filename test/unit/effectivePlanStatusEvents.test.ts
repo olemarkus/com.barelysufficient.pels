@@ -53,7 +53,9 @@ describe('public status while an existing allocation waits for its planning turn
       progressDirection: 'increasing', evaluation: inactiveTaskEvaluation('heater', 10_000, 55),
     });
     expect(resolvePublicRevisionWrittenEvent(
-      diagnostic, plan(true), revision, 'schedule_revised', false, null, 'on_track',
-    )).toMatchObject({ previousPlanStatus: null, previousWasPending: true, effectivePlanStatus: 'on_track' });
+      diagnostic, plan(true), revision, false, null, 'on_track',
+    )).toMatchObject({
+      previousPlanStatus: null, previousWasPending: true, effectivePlanStatus: 'on_track', reason: revision.reason,
+    });
   });
 });

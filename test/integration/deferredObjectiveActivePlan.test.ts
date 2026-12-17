@@ -5005,6 +5005,27 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       expect(plan?.latest?.reason).toBe('objective_changed');
     });
 
+    it('publishes live status without reading booked intervals on ticks that cannot settle', () => {
+      const { deps } = buildPersistDeps();
+      const onRevisionWritten = vi.fn<(event: DeferredObjectivePlanRevisionEvent) => void>();
+      const recorder = new DeferredObjectiveActivePlanRecorder({ ...deps, onRevisionWritten });
+      const task = { deviceId: 'dev', deadlineAtMs: 8 * HOUR_MS };
+      recorder.observe([makeDiag(task)], HOUR_MS);
+      const horizon = makeHorizon([makeBucket(3 * HOUR_MS, 1.5)]);
+      const readBuckets = vi.fn(() => horizon.plannedBuckets);
+      recorder.observe([makeDiag({
+        ...task, reasonCode: 'objective_device_schedule',
+        horizonPlan: { ...horizon, get plannedBuckets() { return readBuckets(); } },
+      })], HOUR_MS + MID_HOUR_MS);
+      recorder.observe([makeDiag({
+        ...task, horizonPlan: { ...horizon, frozenRead: true, get plannedBuckets() { return readBuckets(); } },
+      })], HOUR_MS + SETTLE_OFFSET_MS);
+
+      expect(readBuckets).not.toHaveBeenCalled();
+      expect(onRevisionWritten.mock.calls.map(([event]) => event.effectivePlanStatus)).toEqual(['at_risk', 'on_track']);
+      expect(planOf(recorder, 'dev')?.latest?.revision).toBe(1);
+    });
+
     it('never settles from a frozen-served diagnostic — the same plan settles once served fresh', () => {
       const { deps } = buildPersistDeps();
       const recorder = new DeferredObjectiveActivePlanRecorder(deps);
