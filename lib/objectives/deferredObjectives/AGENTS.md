@@ -46,7 +46,11 @@ The task governs until its deadline, also once satisfied (owner ruling 2026-10-1
 
 ## Smart-task requests are decided here
 
-The request lanes own their smart-task write decisions: `smartTaskCreateLane.ts` (settings UI create, refuses an open task), `smartTaskEditLane.ts` (edit and clear, requires an open task, keeps unmentioned permissions and a left-on permission's mode) and `smartTaskWidgetCreateLane.ts` (widget create, may replace an open task, grants selected permissions outright). `smartTaskRequests.ts` assembles preview sessions and owns their final create, replace, clear and rescue operations. Rescue uses the fresh-create write so a newly opened task cannot be replaced. `smartTaskWriteValidation.ts` is their final check before persistence. `smartTaskCommands.ts` owns the Flow and scheduled deadline upserts and permission changes: a deadline replaces the goal and preserves standing permissions; each enabled schedule permission acts like its rescue card with `always`, while permissions left off stay unchanged. Missing recorders reject requests as retryable `unavailable`; preview still requires initialized services, since a missing budget owner is not an off budget. Request adapters bind ports and forward; change a rule here, not in an adapter.
+Request lanes translate user intent. Settings create refuses an open goal, settings edit requires an active goal, and widget create may replace one. When the editor echoes the revision from a preview, a changed goal closes the editor so it can refresh. The task store and writer own goal identity and revisions.
+
+`objectiveWrite.ts` owns user-goal writes for settings, widgets, Flow cards and schedules. It resolves the stored task and permission changes before using the shared device and target check bound by `smartTaskWriteDevice.ts`. Scheduled tasks save their goal and selected grants in one write. Unchecked schedule grants retain their standing modes. A Flow permission revocation reduces authority on the saved goal even if live device data is unavailable. New grants require live eligibility. Price-only goals carry no household rescue grants.
+
+`smartTaskRequests.ts` assembles previews and forwards commands with their intended create or replace policy. Rescue uses the fresh-create write so a newly opened task cannot be replaced. Missing recorders reject requests as retryable unavailable. Preview requires the initialized budget owner. Setup binds the owners and ports.
 
 ## Testing and review
 

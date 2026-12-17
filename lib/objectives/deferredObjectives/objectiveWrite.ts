@@ -18,7 +18,7 @@ import {
   type ObjectiveSettingsStore,
 } from './objectiveStore';
 import type {
-  DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
+  DeferredObjectiveRescueMode, DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
   isSmartTaskOpen,
@@ -54,7 +54,7 @@ export type ObjectiveWriteOutcome =
   | {
     persisted: false;
     reason: 'untrusted_absence' | 'device_in_sub_home' | 'device_not_planned' | 'ownership_unavailable'
-      | 'device_not_eligible' | 'device_not_found' | 'invalid_candidate';
+      | 'device_not_eligible' | 'device_not_found' | 'device_unavailable' | 'invalid_candidate';
   };
 
 /** `createObjectiveForDevice`'s outcome: an upsert's, plus the open-task refusal. */
@@ -94,12 +94,10 @@ export type DeferredObjectiveDeviceWriteDeps = PreparationObjectiveWrites & {
   // `device_not_planned`. Every write lane (widget create, settings-UI edit,
   // Flow cards, rescue) funnels through these deps, so this is the
   // defence-in-depth chokepoint.
-  // Optional: an absent resolver in bare test harnesses preserves the legacy
-  // pass-through behavior.
   // Clearing is deliberately NOT gated — a user must always be able to clear a
   // task whose device was later moved to a sub-home.
   validateUserGoal: SmartTaskWriteCheck;
-  resolveDeviceHomeScope?: (deviceId: string) => SmartTaskHomeScope;
+  resolveDeviceHomeScope: (deviceId: string) => SmartTaskHomeScope;
 };
 
 /** Capture against the old settings before a write can replace its obligation. */
@@ -230,7 +228,7 @@ const refuseForHomeScope = (
   deps: DeferredObjectiveDeviceWriteDeps,
   deviceId: string,
 ): ObjectiveWriteOutcome | null => {
-  const homeScope = deps.resolveDeviceHomeScope?.(deviceId) ?? 'main';
+  const homeScope = deps.resolveDeviceHomeScope(deviceId);
   if (homeScope === 'sub_home') return refuse(deviceId, 'device_in_sub_home');
   if (homeScope === 'source_device') return refuse(deviceId, 'device_not_planned');
   if (homeScope === 'unavailable') return refuse(deviceId, 'ownership_unavailable');
@@ -310,6 +308,38 @@ function writeObjective(
   notifyAndFlush(deps, { deviceId, deviceName, prevEntry, nextEntry, nowMs: deps.nowMs, previousEvaluation });
   return { persisted: true };
 }
+
+type Permission = keyof DeferredObjectiveRescuePermissions;
+
+export type SmartTaskPermissionWriteOutcome = ObjectiveWriteOutcome
+  | { persisted: false; reason: 'no_task' | 'grant_unavailable' };
+
+/** Change permission on the stored goal. Revocation needs no live device evidence. */
+export const updateUserObjectivePermission = (
+  deps: DeferredObjectiveDeviceWriteDeps, deviceId: string,
+  key: Permission, mode: DeferredObjectiveRescueMode | undefined,
+): SmartTaskPermissionWriteOutcome => {
+  const stored = readObjectiveForDeviceState(deps.store, deviceId);
+  if (stored.state === 'unavailable') return refuse(deviceId, 'untrusted_absence');
+  if (stored.state === 'none' || !isUserObjective(stored.entry)) return { persisted: false, reason: 'no_task' };
+
+  const previous = stored.entry;
+  const rescue = applyTaskPermissionChanges(previous.rescue, { [key]: mode ?? 'revoke' });
+  const candidate = { ...previous, rescue };
+  if (mode !== undefined) {
+    const scope = refuseForHomeScope(deps, deviceId);
+    if (scope !== null) return scope;
+    const checked = deps.validateUserGoal(deviceId, candidate, previous.rescue);
+    if (!checked.accepted) return { persisted: false, reason: checked.reason };
+    if (checked.entry.rescue?.[key] !== mode) return { persisted: false, reason: 'grant_unavailable' };
+  }
+
+  if (previous.rescue?.[key] === mode) return { persisted: true };
+  const next = stampGoal(candidate, previous, deps.nowMs);
+  writeObjectiveForDevice(deps.store, deviceId, next);
+  notifyAndFlush(deps, { deviceId, deviceName: null, prevEntry: previous, nextEntry: next, nowMs: deps.nowMs });
+  return { persisted: true };
+};
 
 /**
  * Clear a device's deferred objective. A clear never refuses: the key is

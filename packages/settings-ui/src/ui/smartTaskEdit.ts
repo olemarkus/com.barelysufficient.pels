@@ -12,7 +12,7 @@ import {
 import type {
   SettingsUiSmartTaskCancelRequest,
   SettingsUiSmartTaskCancelResponse,
-  SettingsUiSmartTaskPreviewResponse,
+  SettingsUiExistingSmartTaskPreviewResponse,
   SettingsUiSmartTaskUpdateResponse,
   SmartTaskCandidateRequest,
 } from '../../../contracts/src/smartTaskEdit.ts';
@@ -89,7 +89,7 @@ export type SmartTaskEditContext = {
 // "If you save: runs 02:00–04:00 · Ready by Tomorrow 07:00": explicitly
 // conditional (`composeSmartTaskDraftLandingLine`), because the hero above
 // still shows the CURRENT plan and the draft must not read as committed.
-export type SmartTaskEditPreviewView = SmartTaskPreviewView;
+export type SmartTaskEditPreviewView = SmartTaskPreviewView & { goalRevision: string };
 
 export type SmartTaskEditBusy = 'clearing' | 'idle' | 'previewing' | 'saving';
 
@@ -207,11 +207,14 @@ const buildRequestBody = (s: SmartTaskEditSnapshot): SmartTaskCandidateRequest =
 });
 
 const toPreviewView = (
-  response: Extract<SettingsUiSmartTaskPreviewResponse, { ok: true }>,
-): SmartTaskEditPreviewView => toSmartTaskPreviewView(response, composeSmartTaskDraftLandingLine({
-  scheduledWindowLabel: response.scheduledWindowLabel,
-  deadlineLabel: response.deadlineLabel,
-}));
+  response: Extract<SettingsUiExistingSmartTaskPreviewResponse, { ok: true }>,
+): SmartTaskEditPreviewView => ({
+  ...toSmartTaskPreviewView(response, composeSmartTaskDraftLandingLine({
+    scheduledWindowLabel: response.scheduledWindowLabel,
+    deadlineLabel: response.deadlineLabel,
+  })),
+  goalRevision: response.goalRevision,
+});
 
 const runPreview = async (): Promise<void> => {
   const s = state;
@@ -220,7 +223,7 @@ const runPreview = async (): Promise<void> => {
   s.busy = 'previewing';
   renderRequested();
   try {
-    const response = await callApi<SettingsUiSmartTaskPreviewResponse>(
+    const response = await callApi<SettingsUiExistingSmartTaskPreviewResponse>(
       'POST',
       SETTINGS_UI_SMART_TASK_PREVIEW_PATH,
       buildRequestBody(s),
@@ -240,7 +243,7 @@ const runPreview = async (): Promise<void> => {
       // it only loses the readout. `task_not_found` is terminal, though — the
       // task ended while editing, so close instead of previewing a ghost.
       if (reason === 'task_not_found') {
-        await handleTaskEnded();
+        await closeAndRefreshTask(SMART_TASK_EDIT_COPY.taskEnded);
         return;
       }
       s.errorLine = resolveSmartTaskEditRejectCopy(reason);
@@ -347,14 +350,14 @@ export const setSmartTaskEditPermission = (
 // The task ended (completed/expired/cleared elsewhere) while the editor was
 // open. Close the editor, tell the user honestly, and refresh the surface so
 // the page re-resolves to its completed/absent state.
-const handleTaskEnded = async (): Promise<void> => {
+const closeAndRefreshTask = async (message: string): Promise<void> => {
   closeSmartTaskEditor();
   // Both surfaces: the sibling Smart-tasks list (plan surface) AND this
   // page's own boot payload — without the re-boot the detail page would
   // rerender the ended task from the stale cached boot, edit offer included.
   refreshPlanSurface();
   refreshBoot();
-  await showToast(SMART_TASK_EDIT_COPY.taskEnded, 'warn');
+  await showToast(message, 'warn');
 };
 
 // Shared rejected-write handling: `task_not_found` is terminal (the task ended
@@ -364,8 +367,8 @@ const settleRejectedWrite = async (
   reason: string | undefined,
   errorLine: string,
 ): Promise<void> => {
-  if (reason === 'task_not_found') {
-    await handleTaskEnded();
+  if (reason === 'task_not_found' || reason === 'goal_changed') {
+    await closeAndRefreshTask(errorLine);
     return;
   }
   const s = state;
@@ -404,9 +407,11 @@ const buildSaveBody = (s: SmartTaskEditSnapshot): SmartTaskCandidateRequest => {
   const readyByUnchanged = s.draft.readyBy === s.context.baselineReadyBy;
   const echoedDeadlineAtMs = s.preview?.deadlineAtMs
     ?? (readyByUnchanged ? s.context.baselineDeadlineAtMs : undefined);
-  return echoedDeadlineAtMs !== undefined
-    ? { ...buildRequestBody(s), deadlineAtMs: echoedDeadlineAtMs }
-    : buildRequestBody(s);
+  return {
+    ...buildRequestBody(s),
+    ...(echoedDeadlineAtMs === undefined ? {} : { deadlineAtMs: echoedDeadlineAtMs }),
+    ...(s.preview?.goalRevision === undefined ? {} : { expectedGoalRevision: s.preview.goalRevision }),
+  };
 };
 
 // A save that changes ONLY permissions leaves the goal, the ready-by and the

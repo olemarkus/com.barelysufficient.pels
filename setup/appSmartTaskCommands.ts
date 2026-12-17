@@ -1,5 +1,5 @@
 import type { AppContext } from '../lib/app/appContext';
-import { readObjectiveForDeviceState } from '../lib/objectives/deferredObjectives/objectiveStore';
+import { updateUserObjectivePermission } from '../lib/objectives/deferredObjectives/objectiveWrite';
 import type { SmartTaskCommandPort } from '../lib/objectives/deferredObjectives/smartTaskCommands';
 import { readAllObjectives, upsertObjectiveForDevice } from '../lib/objectives/deferredObjectives';
 import { buildDeferredObjectiveDeviceWriteDeps } from './appInit/deferredRecorders';
@@ -11,7 +11,9 @@ export const createSmartTaskCommandPort = (
   ctx: AppContext, preparationWrites?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ): SmartTaskCommandPort => ({
   getDeferredObjectiveSettings: () => readAllObjectives(ctx.homey.settings),
-  readObjective: (deviceId) => readObjectiveForDeviceState(ctx.homey.settings, deviceId),
+  updateUserObjectivePermission: (deviceId, key, mode) => updateUserObjectivePermission(
+    buildDeferredObjectiveDeviceWriteDeps(ctx, ctx.getNow().getTime(), preparationWrites), deviceId, key, mode,
+  ),
   upsertDeferredObjectiveForDevice: (deviceId, deviceName, entry, rescue, departure = 'preserve') =>
     upsertObjectiveForDevice(
       buildDeferredObjectiveDeviceWriteDeps(ctx, ctx.getNow().getTime(), preparationWrites),

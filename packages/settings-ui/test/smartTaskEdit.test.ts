@@ -76,6 +76,7 @@ const okPreview = {
   ok: true,
   deadlineAtMs: 1_780_000_000_000,
   deadlineLabel: 'Tomorrow 07:00',
+  goalRevision: '0'.repeat(64),
   scheduledWindowLabel: '02:00–04:00',
   estimate: {
     budgetRole: 'none',
@@ -255,6 +256,7 @@ describe('smartTaskEdit controller', () => {
       deviceId: 'heater-1',
       target: 70,
       deadlineAtMs: okPreview.deadlineAtMs,
+      expectedGoalRevision: okPreview.goalRevision,
     });
     expect(controller.getSmartTaskEditSnapshot()).toBeNull();
   });

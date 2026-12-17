@@ -117,6 +117,16 @@ describe('allow_smart_task_rescue flow card', () => {
     await app.onUninit?.();
   });
 
+  it('revokes an existing grant after the device leaves the planned set', async () => {
+    seedTemperatureTask('dev-1');
+    const app = await initApp();
+    await listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' });
+    mockHomeyInstance.settings.set(MANAGED_DEVICES, { 'dev-1': false });
+    await expect(listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'never' })).resolves.toBe(true);
+    expect(readEntry('dev-1')?.rescue).toBeUndefined();
+    await app.onUninit?.();
+  });
+
   it('is idempotent — re-setting the same mode leaves the stored settings unchanged', async () => {
     seedTemperatureTask('dev-1');
     const app = await initApp();
@@ -163,7 +173,7 @@ describe('allow_smart_task_rescue flow card', () => {
       enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: Date.now() + 3.6e6,
     };
     const cardListeners: Record<string, (args: unknown) => Promise<boolean>> = {};
-    const upsertDeferredObjectiveForDevice = vi.fn(() => ({ persisted: false as const, reason: 'untrusted_absence' as const }));
+    const updateUserObjectivePermission = vi.fn(() => ({ persisted: false as const, reason: 'untrusted_absence' as const }));
     const deps = {
       homey: {
         flow: {
@@ -175,14 +185,13 @@ describe('allow_smart_task_rescue flow card', () => {
         settings: { get: () => undefined, set: () => {}, unset: () => {}, getKeys: () => [] },
       },
       getDeferredObjectiveSettings: () => ({ objectivesByDeviceId: { 'dev-1': existing } }),
-      readObjective: () => ({ state: 'present' as const, entry: existing }),
       getSnapshot: async () => [],
-      upsertDeferredObjectiveForDevice,
+      updateUserObjectivePermission,
     } as unknown as Parameters<typeof registerAllowSmartTaskRescueCard>[0];
     registerAllowSmartTaskRescueCard(deps);
     await expect(cardListeners.run({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' }))
       .rejects.toThrow(/try again/i);
-    expect(upsertDeferredObjectiveForDevice).toHaveBeenCalledOnce();
+    expect(updateUserObjectivePermission).toHaveBeenCalledOnce();
   });
 
   it('lists smart-task-capable devices in the autocomplete even with no active task', async () => {

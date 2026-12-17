@@ -268,6 +268,19 @@ describe('updateSettingsUiSmartTask', () => {
     );
   });
 
+  it('refuses to apply a previewed edit after another goal replaces the original', () => {
+    const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
+    const createDeferredObjective = vi.fn(() => ({ ok: true }));
+    const { homey, settings } = buildContext({ previewDeferredObjectivePlan, createDeferredObjective });
+    const preview = previewSettingsUiSmartTask({ homey, body: updateBody() });
+    if (!preview.ok) throw new Error('Expected a task preview');
+    settings.set(OBJECTIVE_KEY, { ...storedEntry(), targetTemperatureC: 64 });
+
+    const body = updateBody({ deadlineAtMs: preview.deadlineAtMs, expectedGoalRevision: preview.goalRevision });
+    expect(updateSettingsUiSmartTask({ homey, body })).toEqual({ ok: false, reason: 'goal_changed' });
+    expect(createDeferredObjective).not.toHaveBeenCalled();
+  });
+
   it('rejects an echoed deadline that slipped into the past instead of rolling it forward', () => {
     const createDeferredObjective = vi.fn(() => ({ ok: true }));
     const { homey } = buildContext({ createDeferredObjective });

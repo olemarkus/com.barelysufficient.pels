@@ -34,6 +34,7 @@ const requireTaskWrite = (outcome: ObjectiveWriteOutcome): void => {
     case 'device_not_planned': throw new Error('PELS does not manage this device.');
     case 'device_in_sub_home': throw new Error('This device is in a separately metered home.');
     case 'device_not_found': throw new Error('The device was not found.');
+    case 'device_unavailable':
     case 'device_not_eligible':
     case 'invalid_candidate': throw new Error('The Smart task is unavailable for this device.');
     case 'untrusted_absence':
@@ -51,7 +52,7 @@ export function requireScheduledTaskCandidates(read: CreateSmartTaskCandidateDev
 }
 
 /** Commands shared with manual/Flow actions; this executor owns no device writes. */
-type ScheduleActionHost = SmartTaskCommandPort & {
+type ScheduleActionHost = Pick<SmartTaskCommandPort, 'upsertDeferredObjectiveForDevice'> & {
   resolveSmartTaskHomeScope(deviceId: string): SmartTaskHomeScope;
   listTaskDevices(): SmartTaskCandidateDevice[];
   handleOperatingModeChange(mode: string): Promise<void>;

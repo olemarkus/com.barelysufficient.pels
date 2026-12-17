@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
+import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type {
   SettingsUiSmartTaskCancelResponse,
-  SettingsUiSmartTaskPreviewResponse,
+  SettingsUiExistingSmartTaskPreviewResponse,
   SettingsUiSmartTaskRejectReason,
   SettingsUiSmartTaskUpdateResponse,
 } from '../../../packages/contracts/src/smartTaskEdit';
@@ -12,8 +14,7 @@ import {
 } from '../../../packages/shared-domain/src/smartTaskDeadlineFormat';
 import {
   isUserObjective,
-  objectiveAbsenceIsTrustworthy,
-  readObjectiveForDevice,
+  readObjectiveForDeviceState,
   type ObjectiveSettingsStore,
 } from './objectiveStore';
 import {
@@ -60,7 +61,7 @@ const withExistingDepartureMode = (
   ? { ...request, departureMode: entry.departureMode ?? 'ordinary' }
   : request;
 
-const previewReject = (reason: SettingsUiSmartTaskRejectReason): SettingsUiSmartTaskPreviewResponse => ({
+const previewReject = (reason: SettingsUiSmartTaskRejectReason): SettingsUiExistingSmartTaskPreviewResponse => ({
   ok: false,
   reason,
 });
@@ -90,29 +91,25 @@ const updateReject = (reason: SettingsUiSmartTaskRejectReason): SettingsUiSmartT
 const gateEditableTask = (
   store: ObjectiveSettingsStore,
   deviceId: string,
-): { editable: true; entry: DeferredObjectiveSettingsEntry }
+): { editable: true; entry: StoredObjectiveEntry }
   | { editable: false; reason: 'task_not_found' | 'write_conflict' } => {
-  try {
-    const entry = readObjectiveForDevice(store, deviceId);
-    if (entry !== undefined) {
-      return isUserObjective(entry) && entry.enabled && entry.deadlineAtMs > Date.now()
-        ? { editable: true, entry }
-        : { editable: false, reason: 'task_not_found' };
-    }
-    return {
-      editable: false,
-      reason: objectiveAbsenceIsTrustworthy(store, deviceId) ? 'task_not_found' : 'write_conflict',
-    };
-  } catch {
-    return { editable: false, reason: 'write_conflict' };
-  }
+  const stored = readObjectiveForDeviceState(store, deviceId);
+  if (stored.state === 'unavailable') return { editable: false, reason: 'write_conflict' };
+  const entry = stored.state === 'present' ? stored.entry : undefined;
+  return isUserObjective(entry) && entry.enabled && entry.deadlineAtMs > Date.now()
+    ? { editable: true, entry }
+    : { editable: false, reason: 'task_not_found' };
 };
+
+const goalRevision = (entry: StoredObjectiveEntry): string => (
+  createHash('sha256').update(JSON.stringify(entry.goalIdentity ?? entry)).digest('hex')
+);
 
 /** Preview an edit of the device's open task. Read-only. */
 export const previewSmartTaskEdit = (
   ports: SmartTaskEditLanePorts,
   body: unknown,
-): SettingsUiSmartTaskPreviewResponse => {
+): SettingsUiExistingSmartTaskPreviewResponse => {
   const request = parseSmartTaskCandidateRequest(body);
   if (!request) return previewReject('invalid_request');
   const { host } = ports;
@@ -144,6 +141,7 @@ export const previewSmartTaskEdit = (
   return {
     ok: true,
     deadlineAtMs,
+    goalRevision: goalRevision(gate.entry),
     // Both labels are formatted server-side in the Homey timezone so the
     // browser does no Date math and the two can never disagree.
     deadlineLabel: formatSmartTaskDeadlineLong(deadlineAtMs, nowMs, timeZone),
@@ -166,6 +164,9 @@ export const updateSmartTask = (
   if (!host) return updateReject('unavailable');
   const gate = gateEditableTask(ports.store, request.deviceId);
   if (!gate.editable) return updateReject(gate.reason);
+  if (request.expectedGoalRevision !== undefined && request.expectedGoalRevision !== goalRevision(gate.entry)) {
+    return updateReject('goal_changed');
+  }
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
   if (scopeReject !== null) return updateReject(scopeReject);
 

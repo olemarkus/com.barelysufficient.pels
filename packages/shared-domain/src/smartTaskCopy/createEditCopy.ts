@@ -291,6 +291,7 @@ export const SMART_TASK_EDIT_COPY = {
   // it. Verb-neutral so the line reads correctly after a save AND after a
   // clear tap.
   taskEnded: 'This task has already ended.',
+  goalChanged: 'This Smart task changed while you were editing it. Open it again to make changes.',
   clearError: 'Could not clear the task just now. Try again.',
   // Save failure umbrella for an edit (mirrors `createError` but names the
   // save action — the task itself is unchanged and still running).
@@ -349,6 +350,7 @@ export const formatSmartTaskGoalRangeHint = (min: number, max: number, unit: str
 // edit-flavoured generic line.
 export const resolveSmartTaskEditRejectCopy = (reason: string | undefined): string => {
   if (reason === 'task_not_found') return SMART_TASK_EDIT_COPY.taskEnded;
+  if (reason === 'goal_changed') return SMART_TASK_EDIT_COPY.goalChanged;
   if (reason === 'deadline_passed') return SMART_TASK_EDIT_COPY.deadlinePassed;
   if (reason === 'write_conflict') return CREATE_SMART_TASK_WIDGET_COPY.writeConflict;
   // The device moved to a separate-meter sub-home while the task existed — the
