@@ -57,7 +57,6 @@ describe('buildFrozenHorizonPlan', () => {
     expect(plan.currentBucket?.plannedUsefulEnergyKWh).toBe(2);
     // 2 kWh in one hour ⇒ the lowest step that delivers it is 'low' (2 kW).
     expect(plan.currentBucket?.expectedStepId).toBe('low');
-    expect(plan.expectedStepId).toBe('low');
     // Source ids match the allocator's hour-aligned ISO convention.
     expect(plan.plannedBuckets.map((b) => b.sourceBucketId)).toEqual([
       new Date(NOW_MS).toISOString(),
@@ -77,14 +76,14 @@ describe('buildFrozenHorizonPlan', () => {
     const ownWindow = { startMs: NOW_MS + 24 * 60 * 1000, endMs: NOW_MS + HOUR_MS, plannedKWh: 1.2 };
     const beforeWindow = build({ committedHours, drawWindows: [ownWindow], nowMs: NOW_MS + 10 * 60 * 1000 });
     expect(beforeWindow.currentBucket?.plannedUsefulEnergyKWh).toBe(0);
-    expect(beforeWindow.expectedStepId).toBeNull();
+    expect(beforeWindow.currentBucket?.expectedStepId).toBeNull();
     // Booked at 0 kWh here: still claimed, running on whatever is free.
     expect(beforeWindow.currentHourClaim).toBe('claimed');
 
     const insideWindow = build({ committedHours, drawWindows: [ownWindow], nowMs: NOW_MS + 30 * 60 * 1000 });
     expect(insideWindow.currentBucket?.plannedUsefulEnergyKWh).toBe(1.2);
     // 1.2 kWh over the window's 36 minutes is 2 kW: the 'low' step.
-    expect(insideWindow.expectedStepId).toBe('low');
+    expect(insideWindow.currentBucket?.expectedStepId).toBe('low');
   });
 
   it('reads the step off the saved window, not the whole hour', () => {
@@ -96,7 +95,7 @@ describe('buildFrozenHorizonPlan', () => {
       drawWindows: [{ startMs: NOW_MS + 30 * 60 * 1000, endMs: NOW_MS + HOUR_MS, plannedKWh: 1.5 }],
       nowMs: NOW_MS + 40 * 60 * 1000,
     });
-    expect(plan.expectedStepId).toBe('high');
+    expect(plan.currentBucket?.expectedStepId).toBe('high');
   });
 
   it('releases (currentBucket null) when the current hour is not in the commitment', () => {

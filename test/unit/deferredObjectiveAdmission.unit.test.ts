@@ -35,7 +35,11 @@ const buildEvDevice = (
   available: overrides.available ?? true,
 })) as PlanInputDevice;
 
-const buildDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & { deviceId: string; completion?: TaskEvaluation['completion']; planningInactive?: boolean }): DeferredObjectiveDiagnostic => {
+const buildDiagnostic = (
+  { completion = { kind: 'unmet' }, planningInactive, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
+    deviceId: string; completion?: TaskEvaluation['completion']; planningInactive?: boolean;
+  },
+): DeferredObjectiveDiagnostic => {
   const diagnostic = {
     objectiveId: `${overrides.deviceId}:temperature`,
     objectiveKind: 'temperature',
@@ -51,20 +55,18 @@ const buildDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & { dev
     rateConfidence: 'high',
     kwhPerUnitSource: 'learned',
     horizonBucketCount: 6,
-    expectedStepId: 'low',
     ...overrides,
   } as DeferredObjectiveDiagnostic;
   const requestedTarget = diagnostic.targetValue;
   return {
     ...diagnostic,
-    completion: overrides.completion ?? { kind: 'unmet' },
     evaluation: overrides.evaluation ?? {
       deviceId: diagnostic.deviceId,
       deadlineAtMs: diagnostic.deadlineAtMs!,
       requestedTarget,
       progress: { kind: 'known', value: 50, direction: 'increasing' },
-      completion: overrides.completion ?? { kind: 'unmet' },
-      planning: diagnostic.horizonPlan && !overrides.planningInactive
+      completion,
+      planning: diagnostic.horizonPlan && !planningInactive
         ? { kind: 'allocated', plan: diagnostic.horizonPlan } : { kind: 'inactive' },
       permissions: {
         budgetExempt: diagnostic.budgetExemptApplied === true,
@@ -90,7 +92,6 @@ const buildHorizonPlan = (overrides: Partial<DeferredObjectiveHorizonPlan> = {})
   energyNeededKWh: 1.5,
   plannedUsefulEnergyKWh: 1.5,
   unplannedUsefulEnergyKWh: 0,
-  expectedStepId: 'low',
   currentBucket: {
     bucketId: 'b0',
     sourceBucketId: 'b0',

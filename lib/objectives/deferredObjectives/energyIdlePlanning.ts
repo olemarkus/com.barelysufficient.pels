@@ -68,7 +68,6 @@ const withoutIdleBookings = (
   const plan = {
     ...source,
     plannedUsefulEnergyKWh: 0,
-    expectedStepId: null,
     currentBucket: currentBucket === null ? null : {
       ...currentBucket, plannedUsefulEnergyKWh: 0, expectedStepId: null,
     },

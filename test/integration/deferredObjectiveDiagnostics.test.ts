@@ -1597,7 +1597,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       targetValue: 60,
       energyNeededKWh: 4,
       kWhPerUnitBanded: 0.2,
-      expectedStepId: 'low',
+      horizonPlan: { currentBucket: { expectedStepId: 'low' } },
       horizonBucketCount: 5,
     });
     expect(diagnostic?.horizonPlan?.plannedBuckets.every((bucket) => bucket.price === 5)).toBe(true);
@@ -1760,7 +1760,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
 
     const plannedBuckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
-    expect(diagnostic?.expectedStepId).toBe('low');
+    expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('low');
     expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS).toISOString())).toBeCloseTo(1);
     expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS + HOUR_MS).toISOString())).toBe(0);
     expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS + 2 * HOUR_MS).toISOString())).toBeCloseTo(1);
@@ -2282,7 +2282,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       targetValue: 65,
       energyNeededKWh: 8,
       kWhPerUnitBanded: 0.8,
-      expectedStepId: 'heat',
+      horizonPlan: { currentBucket: { expectedStepId: 'heat' } },
       horizonBucketCount: 4,
     });
   });
@@ -2329,7 +2329,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       currentValue: 26,
       targetValue: 22,
       energyNeededKWh: 3.2,
-      expectedStepId: 'heat',
+      horizonPlan: { currentBucket: { expectedStepId: 'heat' } },
     });
     expect(diagnostic?.horizonPlan?.plannedBuckets.length).toBeGreaterThan(0);
   });
@@ -2673,8 +2673,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       currentValue: 70,
       targetValue: 60,
       energyNeededKWh: 0,
-      expectedStepId: null,
     });
+    expect(buildDeferredObjectiveDebugPayload(diagnostic!).expectedStepId).toBeNull();
   });
 
   it('reports no rescue permission for a met task', () => {
@@ -2773,8 +2773,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
         currentValue: 66,
         targetValue: 65,
         energyNeededKWh: 0,
-        expectedStepId: null,
       });
+      expect(buildDeferredObjectiveDebugPayload(diagnostic!).expectedStepId).toBeNull();
     }
   });
 
@@ -3080,7 +3080,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // step the producer emitted; consumers that previously short-circuited
     // on a `null` minimum step now have an actionable plan to render.
     expect(diagnostic!.horizonPlan).toBeDefined();
-    expect(diagnostic!.expectedStepId).toBe('charge');
+    expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('charge');
     // The closing assertion: an active-plan recorder fed this diagnostic
     // would now write a non-pending revision (the schedule is non-empty),
     // so `pendingReason: 'missing_capacity'` no longer pins the hero.
@@ -3150,7 +3150,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
 
     expect(diagnostic!.reasonCode).not.toBe('objective_missing_charge_rate');
     expect(diagnostic!.horizonPlan).toBeDefined();
-    expect(diagnostic!.expectedStepId).toBe('charge');
+    expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('charge');
   });
 
   // `objective_missing_charge_rate` is no longer reachable for a plain thermostat.
@@ -3221,7 +3221,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
 
     expect(diagnostic!.reasonCode).not.toBe('objective_missing_charge_rate');
-    expect(diagnostic!.expectedStepId).toBe('charge');
+    expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('charge');
   });
 
   it('reports the step-ladder gap for a stepped-configured device with no live profile', () => {
@@ -3306,8 +3306,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       trajectory: { kind: 'resolved', status: 'satisfied' },
       reasonCode: 'energy_already_met',
       energyNeededKWh: 0,
-      expectedStepId: null,
     });
+    expect(buildDeferredObjectiveDebugPayload(diagnostic!).expectedStepId).toBeNull();
   });
 
   it('arms a 1-hour reserve and reports on_track when energy fits before it', () => {
@@ -3822,7 +3822,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       expect(byDevice.get('ev-2')).toMatchObject({
         trajectory: { kind: 'resolved', status: 'on_track' },
       });
-      expect(byDevice.get('ev-1')?.expectedStepId).toBe('min');
+      expect(byDevice.get('ev-1')?.horizonPlan?.currentBucket?.expectedStepId).toBe('min');
       expect(byDevice.get('ev-2')?.horizonPlan?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .every((bucket) => bucket.plannedAdmissionPowerKw === 2)).toBe(true);
@@ -4249,6 +4249,21 @@ describe('emitDeferredObjectiveDiagnostics — announces on change, not on tick'
 
     // 5 ticks = 150 s, inside the 5 min planned heartbeat.
     expect(emitAll(diagnostics, 5)).toHaveLength(1);
+  });
+
+  it('announces a new step even when its power and booked energy stay the same', () => {
+    const diagnostics = (id: string) => buildDeferredObjectiveDiagnostics({
+      devices: [buildDevice({ steppedLoadProfile: { steps: [
+        { id: 'off', planningPowerW: 0 }, { id, planningPowerW: 1000 },
+      ] } })],
+      settings: objectiveRosterFor(buildSettings({ deadlineLocalTime: '22:00' })),
+      dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 5) }),
+    });
+    const steps: unknown[] = [];
+    const collect = (payload: Record<string, unknown>): void => { steps.push(payload.expectedStepId); };
+    const announced = emitDeferredObjectiveDiagnostics(diagnostics('low'), NOW_MS, new Map(), collect);
+    emitDeferredObjectiveDiagnostics(diagnostics('slow'), NOW_MS + TICK_MS, announced, collect);
+    expect(steps).toEqual(['low', 'slow']);
   });
 
   // The progress values (`currentValue`, `energyNeededKWh`) are outside

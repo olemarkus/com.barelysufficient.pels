@@ -37,7 +37,6 @@ const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
   kwhPerUnitLastAcceptedAtMs: null,
   planningSpeedKw: null,
   horizonBucketCount: 1,
-  expectedStepId: null,
   ...overrides,
 } as DeferredObjectiveDiagnostic));
 

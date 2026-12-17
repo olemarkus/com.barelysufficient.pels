@@ -92,7 +92,7 @@ describe('planDeferredObjectiveHorizon', () => {
       expect(plan.currentBucket?.plannedUsefulEnergyKWh).toBeGreaterThan(0);
       expect(plan.currentBucket?.plannedUsefulEnergyKWh).toBeLessThan(0.001);
       expect(plan.currentHourClaim).toBe('claimed');
-      expect(plan.expectedStepId).toBe('low');
+      expect(plan.currentBucket?.expectedStepId).toBe('low');
     },
   );
 
@@ -111,7 +111,7 @@ describe('planDeferredObjectiveHorizon', () => {
     });
 
     expect(plan.status).toBe('on_track');
-    expect(plan.expectedStepId).toBeNull();
+    expect(plan.currentBucket?.expectedStepId).toBeNull();
     expect(plan.currentBucket?.plannedUsefulEnergyKWh).toBe(0);
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h1')).toBeCloseTo(1);
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h2')).toBeCloseTo(1);
@@ -145,7 +145,7 @@ describe('planDeferredObjectiveHorizon', () => {
     // longer a risk signal; status reflects only feasibility.
     expect(plan.status).toBe('on_track');
     expect(plan.statusDetail).toBe('planned_with_margin');
-    expect(plan.expectedStepId).toBe('low');
+    expect(plan.currentBucket?.expectedStepId).toBe('low');
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h0')).toBeCloseTo(1);
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h1')).toBeCloseTo(1);
   });
@@ -164,7 +164,7 @@ describe('planDeferredObjectiveHorizon', () => {
     });
 
     expect(plan.status).toBe('on_track');
-    expect(plan.expectedStepId).toBe('low');
+    expect(plan.currentBucket?.expectedStepId).toBe('low');
     expect(plan.currentBucket?.plannedUsefulEnergyKWh).toBeCloseTo(1);
   });
 
@@ -194,7 +194,7 @@ describe('planDeferredObjectiveHorizon', () => {
     // Honours the committed hours (h0, h2) over the cheaper fresh-optimal h1; the
     // need fits, and running in the dearer committed hours is not a risk signal.
     expect(plan.status).toBe('on_track');
-    expect(plan.expectedStepId).toBe('low');
+    expect(plan.currentBucket?.expectedStepId).toBe('low');
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h0')).toBeCloseTo(1);
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h1')).toBe(0);
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h2')).toBeCloseTo(1);
@@ -1274,7 +1274,6 @@ describe('planDeferredObjectiveHorizon', () => {
     // covers that comfortably, so the executor only needs to run at low.
     // The PER-BUCKET PROMOTION (max @ 3 kW useful) is a CEILING for the
     // commitment, not a floor for the executor's setpoint.
-    expect(plan.expectedStepId).toBe('low');
     expect(plan.currentBucket?.expectedStepId).toBe('low');
   });
 
@@ -1320,7 +1319,7 @@ describe('planDeferredObjectiveHorizon', () => {
 
     expect(plan.status).toBe('on_track');
     expect(plan.usesDeadlineReserve).toBe(false);
-    expect(plan.expectedStepId).toBe('low');
+    expect(plan.currentBucket?.expectedStepId).toBe('low');
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h0')).toBeCloseTo(1);
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h1')).toBeCloseTo(1);
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h2')).toBe(0);
@@ -1410,7 +1409,7 @@ describe('planDeferredObjectiveHorizon', () => {
     // The cheap hour caps at 0.4 kWh, so the remaining 0.8 kWh comes from the
     // dearer current hour. The need still fits before the deadline → on_track.
     expect(plan.status).toBe('on_track');
-    expect(plan.expectedStepId).toBe('low');
+    expect(plan.currentBucket?.expectedStepId).toBe('low');
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h1')).toBeCloseTo(0.4);
     expect(plannedBySourceBucket(plan.plannedBuckets, 'h0')).toBeCloseTo(0.8);
   });
@@ -1508,7 +1507,7 @@ describe('planDeferredObjectiveHorizon', () => {
     });
 
     expect(plan.status).toBe('satisfied');
-    expect(plan.expectedStepId).toBeNull();
+    expect(plan.currentBucket).toBeNull();
     expect(plan.plannedBuckets).toEqual([]);
   });
 

@@ -300,7 +300,7 @@ describe('committed smart task through a planner-input projection gap', () => {
     expect(diag?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh ?? 0).toBeGreaterThan(0);
     // The producer refused the incomplete stepped cluster, so this diagnostic
     // has no executable step to expect.
-    expect(diag?.expectedStepId).toBeNull();
+    expect(diag?.horizonPlan?.currentBucket?.expectedStepId).toBeNull();
 
     const decision = applyDeferredObjectiveAdmission((diag ? [diag] : []).map((diagnostic) => diagnostic.evaluation), [device]).get(DEVICE_ID);
     expect(decision?.kind).toBe('planned');

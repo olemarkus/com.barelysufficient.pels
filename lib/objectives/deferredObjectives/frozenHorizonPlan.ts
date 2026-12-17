@@ -227,7 +227,6 @@ export const buildFrozenHorizonPlan = (
     // current+future energy); the authoritative value is recomputed at the `:58`
     // settle. Keeps a `cannot_meet`/`at_risk` plan from reporting a 0 kWh shortfall.
     unplannedUsefulEnergyKWh,
-    expectedStepId: currentBucket?.expectedStepId ?? null,
     currentBucket,
     plannedBuckets,
     // Representative, kept consistent with the (representative) `statusDetail`; the

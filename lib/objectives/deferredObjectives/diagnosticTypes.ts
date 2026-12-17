@@ -1,5 +1,4 @@
 import type { TaskEvaluation } from './taskEvaluation';
-import type { TaskCompletion } from './taskCompletion';
 import type { DeferredObjectiveKwhPerUnitSource, EvRateRung } from './profileEnergyResolution';
 import type {
   DeferredObjectivePolicyHorizonUnavailableReason,
@@ -115,7 +114,6 @@ export type DeferredObjectiveDiagnostic = {
   // Reporting-only device ceiling in the same unit, capped by a known car limit.
   // Energy sizing, allocation and completion always use the requested targetValue.
   reachableTargetValue: number;
-  completion: TaskCompletion | { kind: 'inactive' };
   deadlineAtMs: number | null;
   deadlineLocalTime: string;
   energyNeededKWh: number | null;
@@ -169,7 +167,6 @@ export type DeferredObjectiveDiagnostic = {
   rescue?: DeferredObjectiveRescuePermissions;
   departureMode?: import('../../../packages/contracts/src/deferredObjectiveSettings').EvDepartureMode;
   horizonBucketCount: number;
-  expectedStepId: string | null;
   // The live step ladder was unavailable this cycle and the diagnostic was served
   // from the frozen committed plan instead of degrading to `unknown` (a
   // flow-registered stepped profile does not survive an app restart until the

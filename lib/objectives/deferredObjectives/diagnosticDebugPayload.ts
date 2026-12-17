@@ -21,6 +21,7 @@ const horizonPlanFields = (
   // falls short, with no forecast room), and a claim with no current bucket at all
   // comes from a shortfall cause that needs every hour.
   currentHourClaim: horizonPlan?.currentHourClaim ?? null,
+  expectedStepId: horizonPlan?.currentBucket?.expectedStepId ?? null,
   plannedBuckets: horizonPlan?.plannedBuckets.map((bucket) => ({
     id: bucket.id, startMs: bucket.startMs, endMs: bucket.endMs,
     price: bucket.price, reserve: bucket.reserve, current: bucket.current,
@@ -104,7 +105,6 @@ export const buildDeferredObjectiveDebugPayload = (
   deadlineAtMs: diagnostic.deadlineAtMs,
   deadlineLocalTime: diagnostic.deadlineLocalTime,
   horizonBucketCount: diagnostic.horizonBucketCount,
-  expectedStepId: diagnostic.expectedStepId,
   // Degradation marker: this cycle was served from the frozen committed plan
   // because the live step ladder was unavailable. Without it, a horizon_planned
   // event during a step gap is indistinguishable from a healthy one — the

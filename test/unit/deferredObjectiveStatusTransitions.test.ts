@@ -23,7 +23,6 @@ const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
   kWhPerUnitBanded: 0.3,
   rateConfidence: null,
   horizonBucketCount: 1,
-  expectedStepId: null,
   ...overrides,
 } as DeferredObjectiveDiagnostic);
 

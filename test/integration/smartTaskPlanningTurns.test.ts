@@ -1,3 +1,4 @@
+import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -186,6 +187,22 @@ describe('bounded smart-task planning turns', () => {
     const future = replanned?.hours.filter((hour) => hour.endsAtMs > afterRefresh && hour.plannedKWh > 0);
     expect(future?.length).toBeGreaterThan(0);
     expect(future?.every((hour) => hour.startsAtMs >= recovered)).toBe(true);
+  });
+
+  it('logs the final idle plan after the relay releases its saved step', () => {
+    const home = createHarness(1);
+    home.devices[0] = {
+      ...home.devices[0], steppedLoadProfile: undefined, energyIdleCapable: true,
+    };
+    home.tick(START_MS);
+    const nowMs = START_MS + 10 * 60_000;
+    const served = () => home.evaluate(nowMs, SERVING_LANE)[0]!.diagnostic;
+    expect(buildDeferredObjectiveDebugPayload(served()).expectedStepId).toBe('charge');
+
+    home.setEnergyIdleRead(() => ({ kind: 'accepted' }));
+    const idle = served();
+    expect(idle.horizonPlan?.currentBucket?.expectedStepId).toBeNull();
+    expect(buildDeferredObjectiveDebugPayload(idle).expectedStepId).toBeNull();
   });
 
   it('retries a failed idle reopening on the next planning turn', () => {

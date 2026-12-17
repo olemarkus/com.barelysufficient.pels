@@ -14,20 +14,24 @@ import { applySatisfiedTaskControl } from '../../lib/objectives/deferredObjectiv
 import { partialDouble } from '../helpers/partialDouble';
 import { CAPACITY_ONLY_HORIZON_LIMIT } from '../helpers/powerLimitSettings';
 
-const diagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> = {}): DeferredObjectiveDiagnostic => {
+const diagnostic = (
+  { completion = { kind: 'unmet' }, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
+    completion?: TaskEvaluation['completion'];
+  } = {},
+): DeferredObjectiveDiagnostic => {
   const resolved = partialDouble<DeferredObjectiveDiagnostic>({
     deviceId: 'heater', objectiveKind: 'temperature', deadlineAtMs: 3_600_000,
     targetValue: 65, reachableTargetValue: 65, currentValue: 61,
     progressDirection: 'increasing', reasonCode: 'planned_with_margin',
-    trajectory: { kind: 'resolved', status: 'on_track' }, completion: { kind: 'unmet' },
+    trajectory: { kind: 'resolved', status: 'on_track' },
     ...overrides,
   });
   const inactive = inactiveTaskEvaluation(resolved.deviceId, resolved.deadlineAtMs!, resolved.targetValue);
   const progress: TaskEvaluation['progress'] = resolved.currentValue !== null
-    && resolved.progressDirection !== 'unknown' && resolved.completion.kind !== 'inactive'
+    && resolved.progressDirection !== 'unknown' && completion.kind !== 'inactive'
     ? { kind: 'known', value: resolved.currentValue, direction: resolved.progressDirection }
     : { kind: 'unobserved' };
-  const evaluation: TaskEvaluation = { ...inactive, progress, completion: resolved.completion,
+  const evaluation: TaskEvaluation = { ...inactive, progress, completion,
     targetControl: resolved.objectiveKind === 'temperature'
       ? { kind: 'temperature', value: resolved.targetValue } : { kind: 'none' },
   };
@@ -42,7 +46,7 @@ const resolvedDiagnostic = (
   hasObservedTask: boolean,
 ): DeferredObjectiveDiagnostic => {
   const completion = completionFromEvaluation(diagnostic.evaluation, () => evidence, hasObservedTask);
-  return reportTaskCompletionDiagnostic({ ...diagnostic, completion,
+  return reportTaskCompletionDiagnostic({ ...diagnostic,
     evaluation: { ...diagnostic.evaluation, completion } });
 };
 

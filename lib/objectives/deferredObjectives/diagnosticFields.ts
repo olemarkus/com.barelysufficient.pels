@@ -134,7 +134,6 @@ export const buildDiagnosticBase = (
     ...(objective.preparation ? { preparation: objective.preparation } : {}),
     trajectory: { kind: 'unavailable', reasonCode: 'objective_progress_stale' },
     reasonCode: 'objective_progress_stale',
-    completion: { kind: 'inactive' },
     currentValue: null,
     targetValue,
     reachableTargetValue: resolveReachableTargetValue(objective, device),
@@ -153,7 +152,6 @@ export const buildDiagnosticBase = (
     planningSpeedKw: resolvePlanningSpeedKw(device, heatingPowerKw),
     currentDrawKw: device === undefined ? null : device.currentDrawKw,
     horizonBucketCount: 0,
-    expectedStepId: null,
   };
 };
 
@@ -192,7 +190,6 @@ export const withUnavailableTrajectory = (
   ...diagnostic,
   trajectory: { kind: 'unavailable', reasonCode },
   reasonCode,
-  expectedStepId: null,
 });
 
 export const resolveBatteryLevelWaitReason = (
@@ -220,7 +217,7 @@ export const buildBatteryLevelWaitDiagnostic = (
     permissions: NO_TASK_PERMISSIONS,
     targetControl: { kind: 'battery_hold', hold: { kind: 'awaiting_level' } },
   };
-  return withUnavailableTrajectory({ ...base, evaluation, completion: evaluation.completion }, reasonCode);
+  return withUnavailableTrajectory({ ...base, evaluation }, reasonCode);
 };
 
 export const applySatisfiedTaskControl = (
@@ -278,6 +275,5 @@ export const buildWaitingForPlanDiagnostic = (
     evaluation: progress.reasonCode ? evaluation : {
       ...evaluation, permissions: NO_TASK_PERMISSIONS, planning: { kind: 'awaiting_plan', device },
     },
-    completion: evaluation.completion,
   }, progress.reasonCode ?? 'objective_waiting_for_plan');
 };

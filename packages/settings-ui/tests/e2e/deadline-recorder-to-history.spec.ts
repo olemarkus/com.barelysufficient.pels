@@ -28,7 +28,6 @@ type TaskEvaluationLike = {
 };
 
 type DeferredObjectiveDiagnosticLike = {
-  completion: CompletionLike;
   evaluation: TaskEvaluationLike;
   deviceId: string;
   deviceName?: string;
@@ -54,7 +53,6 @@ type DeferredObjectiveDiagnosticLike = {
   kWhPerUnitBanded: number | null;
   rateConfidence: string | null;
   horizonBucketCount: number;
-  expectedStepId: string | null;
 };
 
 // The active-plan roster the recorder reads. Production always hands it one
@@ -140,7 +138,6 @@ type TemperatureDiagOverrides = {
 };
 
 const buildTemperatureDiag = (overrides: TemperatureDiagOverrides): DeferredObjectiveDiagnosticLike => ({
-  completion: { kind: overrides.currentTemperatureC >= overrides.targetTemperatureC ? 'target_reached' : 'unmet' },
   evaluation: {
     deviceId: overrides.deviceId, deadlineAtMs: overrides.deadlineAtMs, requestedTarget: overrides.targetTemperatureC,
     progress: { kind: 'known', value: overrides.currentTemperatureC, direction: 'increasing' },
@@ -165,7 +162,6 @@ const buildTemperatureDiag = (overrides: TemperatureDiagOverrides): DeferredObje
   kWhPerUnitBanded: 1.5,
   rateConfidence: 'high',
   horizonBucketCount: 6,
-  expectedStepId: null,
 });
 
 const runRecorder = async (): Promise<DeferredObjectivePlanHistoryV7> => {

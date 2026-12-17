@@ -94,7 +94,6 @@ const makeHorizon = (
     energyNeededKWh: planned,
     plannedUsefulEnergyKWh: planned,
     unplannedUsefulEnergyKWh: 0,
-    expectedStepId: 'low',
     currentBucket: null,
     plannedBuckets: buckets,
     usesDeadlineReserve: false,
@@ -108,7 +107,9 @@ const makeHorizon = (
 };
 
 const makeDiag = (
-  overrides: Partial<DeferredObjectiveDiagnostic> & { deviceId: string; deadlineAtMs: number },
+  { completion: accepted, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
+    deviceId: string; deadlineAtMs: number; completion?: TaskEvaluation['completion'];
+  },
 ): DeferredObjectiveDiagnostic => {
   const diag: DeferredObjectiveDiagnostic = {
     deviceName: 'Water Heater',
@@ -127,7 +128,6 @@ const makeDiag = (
     rateConfidence: 'high',
     kwhPerUnitSource: 'learned',
     horizonBucketCount: 3,
-    expectedStepId: 'low',
     horizonPlan: makeHorizon([
       makeBucket(2 * HOUR_MS, 1.5),
       makeBucket(3 * HOUR_MS, 1.5),
@@ -142,7 +142,7 @@ const makeDiag = (
     && diag.progressDirection !== 'unknown' && !untrusted
     ? { kind: 'known', value: currentValue, direction: diag.progressDirection }
     : { kind: 'unobserved' };
-  const completion = overrides.completion ?? (progress.kind === 'known'
+  const completion = accepted ?? (progress.kind === 'known'
     ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue,
       direction: progress.direction, thermalEvidence: { kind: 'none' } })
     : { kind: 'inactive' as const });
@@ -162,9 +162,7 @@ const makeDiag = (
       ? { kind: 'temperature', value: targetValue }
       : { kind: 'none' },
   };
-  return { ...diag,
-    reachableTargetValue: overrides.reachableTargetValue ?? targetValue,
-    completion: evaluation.completion, evaluation };
+  return { ...diag, reachableTargetValue: overrides.reachableTargetValue ?? targetValue, evaluation };
 };
 
 const buildSeed = (overrides: Partial<ActivePlanFlowCardSeed> = {}): ActivePlanFlowCardSeed => ({
@@ -711,7 +709,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       [{ id: 'low', usefulPowerKw: 1.25, admissionPowerKw: 1.25 }],
     );
     expect(frozen.currentHourClaim).toBe('claimed');
-    expect(frozen.expectedStepId).toBe('low');
+    expect(frozen.currentBucket?.expectedStepId).toBe('low');
 
     const noPlans = createEmptyActivePlans();
     for (const activePlans of [noPlans, restored, {
