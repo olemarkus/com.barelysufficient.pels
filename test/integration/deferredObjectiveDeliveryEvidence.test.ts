@@ -18,6 +18,7 @@ import {
 import { DeferredObjectivePlanHistoryRecorder, type PlanHistoryLoadResult } from '../../lib/objectives/deferredObjectives/planHistory';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import {
   SERVING_LANE,
@@ -176,7 +177,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
         resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
         hasObservedTask: () => false,
         getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: energy.deliveryEvidence.isReservationSuppressed,
-        getEnergyIdleState: (deviceId, deadlineAtMs) => energy.deliveryEvidence.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
+        getEnergyIdleState: (id, deadline, identity) => energy.deliveryEvidence.getDeliveryEvidence(id, deadline, undefined, identity).energyIdle,
       },
       getDeferredObjectiveSettings: () => settings,
       getDevices: () => devices, getDailyBudgetSnapshot: () => null,
@@ -238,7 +239,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
     hasObservedTask: () => false,
     getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: energy.deliveryEvidence.isReservationSuppressed,
-    getEnergyIdleState: (deviceId, deadlineAtMs) => energy.deliveryEvidence.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
+    getEnergyIdleState: (id, deadline, identity) => energy.deliveryEvidence.getDeliveryEvidence(id, deadline, undefined, identity).energyIdle,
   }, SERVING_LANE);
   return {
     tick, build, restart,
@@ -337,6 +338,31 @@ describe('task delivery evidence at the device boundary', () => {
     expect(served.evaluation.planning).toMatchObject({ kind: 'allocated', plan: { currentHourClaim: 'released' } });
     const decisions = applyDeferredObjectiveAdmission([served.evaluation], [relay(HIGH_ID, 0, nowMs)]);
     expect(decisions.get(HIGH_ID)).toMatchObject({ kind: 'idle' });
+  });
+
+  it('only serves a relay idle latch to the same goal before the next tick', () => {
+    const settings = energySettings();
+    const original: StoredObjectiveEntry = {
+      ...settings.objectivesByDeviceId[HIGH_ID]!,
+      goalIdentity: { version: 1, id: 'first', revision: 1, startsAtMs: START_MS },
+    };
+    settings.objectivesByDeviceId[HIGH_ID] = original;
+    const scenario = createScenario(settings);
+    for (let minute = 0; minute < 70; minute += 1) {
+      const nowMs = START_MS + minute * MIN_MS;
+      scenario.tick(nowMs, [relay(HIGH_ID, minute < 20 ? 2 : 0, nowMs), relay(LOW_ID, 0.02, nowMs)]);
+    }
+    const nowMs = START_MS + 70 * MIN_MS;
+    expect(scenario.evidence().energyIdle).toEqual({ kind: 'accepted' });
+    const revised: StoredObjectiveEntry = { ...original, goalIdentity: { ...original.goalIdentity!, revision: 2 } };
+    settings.objectivesByDeviceId[HIGH_ID] = revised;
+    expect(task(scenario.build(nowMs), HIGH_ID).evaluation.usesAvailablePower).toBe(true);
+    const replacement: StoredObjectiveEntry = {
+      ...original,
+      goalIdentity: { version: 1, id: 'second', revision: 1, startsAtMs: nowMs },
+    };
+    settings.objectivesByDeviceId[HIGH_ID] = replacement;
+    expect(task(scenario.build(nowMs), HIGH_ID).evaluation.usesAvailablePower).not.toBe(true);
   });
 
   it('rebooks a cycling relay around the lower task that used its released room', () => {

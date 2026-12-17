@@ -35,6 +35,7 @@ import type { PlanningCeilingSchedule } from '../../ports/planningCeilingSchedul
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { isTaskSatisfied } from './taskCompletion';
 import { taskCapacityFingerprint, TARIFF_CAPACITY_CONTEXT } from './taskCapacityContext';
+import type { StoredObjectiveEntry } from './goalIdentity';
 
 const HOUR_MS = 60 * 60 * 1000;
 const EPSILON_KWH = 0.001;
@@ -42,7 +43,7 @@ const POWER_EPSILON_KW = 0.001;
 
 export type OrderedDeferredObjective = {
   deviceId: string;
-  objective: DeferredObjectiveSettingsEntry;
+  objective: StoredObjectiveEntry;
   device?: ObjectiveDeviceInput;
   priority: number;
   reservationEligible: boolean;

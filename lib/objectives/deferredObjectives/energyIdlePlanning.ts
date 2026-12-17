@@ -18,6 +18,7 @@ import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import type { TaskReservationReader } from './taskDeliveryState';
 import type { TaskAllocationMode } from './taskPlanningTurns';
+import type { GoalIdentity } from './goalIdentity';
 
 const supportsEnergyIdle = (task: OrderedDeferredObjective): boolean => {
   const { objective, device } = task;
@@ -33,7 +34,9 @@ const hasBookingAfterDrawResumed = (
   && latest.hours.some((hour) => hour.endsAtMs > nowMs && hour.plannedKWh > 0);
 
 export type EnergyIdlePlanning = 'ineligible' | 'eligible' | 'available_power' | 'reopening' | 'rebooked';
-export type EnergyTaskIdleReader = (deviceId: string, deadlineAtMs: number) => EnergyTaskIdleState | undefined;
+export type EnergyTaskIdleReader = (
+  deviceId: string, deadlineAtMs: number, identity?: GoalIdentity,
+) => EnergyTaskIdleState | undefined;
 
 export const resolveEnergyIdlePlanning = (
   task: OrderedDeferredObjective, snapshot: TaskEvaluationSnapshot, read: EnergyTaskIdleReader,
@@ -41,7 +44,7 @@ export const resolveEnergyIdlePlanning = (
 ): EnergyIdlePlanning => {
   if (!supportsEnergyIdle(task)) return 'ineligible';
   const { deviceId, objective } = task;
-  const state = read(deviceId, objective.deadlineAtMs);
+  const state = read(deviceId, objective.deadlineAtMs, objective.goalIdentity);
   if (state === undefined) return 'eligible';
   const latest = snapshot.activePlans.plansByDeviceId[deviceId]?.latest;
   if (hasBookingAfterDrawResumed(state, latest, snapshot.nowMs)) return 'rebooked';
@@ -161,6 +164,8 @@ export const preserveOtherTaskBookings = (
   isSuppressed: TaskReservationReader, read: EnergyTaskIdleReader,
 ): DeferredObjectivePriorityReservation[] => tasks
   .filter((task) => task.reservationEligible
-    && !isSuppressed(task.deviceId, task.objective.deadlineAtMs, task.objective.preparation)
+    && !isSuppressed(
+      task.deviceId, task.objective.deadlineAtMs, task.objective.preparation, task.objective.goalIdentity,
+    )
     && resolveEnergyIdlePlanning(task, snapshot, read, false) !== 'available_power')
   .flatMap((task) => reserveExistingTaskBookings(snapshot, task));

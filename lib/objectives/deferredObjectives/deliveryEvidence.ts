@@ -9,9 +9,11 @@ import {
   observeTaskNonDelivery, restoreTaskNonDelivery,
 } from './taskDeliveryState';
 import { isTaskSatisfied } from './taskCompletion';
+import type { GoalIdentity } from './goalIdentity';
 
 export type TaskDeliveryReader = (
   deviceId: string, deadlineAtMs: number, origin?: DeferredObjectivePreparationOrigin,
+  identity?: GoalIdentity,
 ) => TaskDeliveryEvidence;
 export const EMPTY_DELIVERY_EVIDENCE = {
   explanation: { kind: 'recorded', primary: { kind: 'clear' }, contributors: [], intervals: [] },

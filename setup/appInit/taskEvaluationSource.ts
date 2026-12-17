@@ -80,7 +80,8 @@ export const buildTaskEvaluationSource = (
   isReservationSuppressed: (...args) => (
     requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence.isReservationSuppressed(...args)
   ),
-  getEnergyIdleState: (deviceId, deadlineAtMs) => (
-    requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle
+  getEnergyIdleState: (deviceId, deadlineAtMs, identity) => (
+    requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence
+      .getDeliveryEvidence(deviceId, deadlineAtMs, undefined, identity).energyIdle
   ),
 });
