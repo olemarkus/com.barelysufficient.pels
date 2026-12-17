@@ -494,7 +494,9 @@ export type ResolvedDeferredObjectiveActivePlanV1 =
   | (ResolvedDeferredObjectiveActivePlanBase & { objectiveKind: 'temperature' | 'ev_soc' });
 
 /** Energy fed to `deviceId` under its task ending at `deadlineAtMs`, in kWh. */
-export type DeliveredEnergyReader = (deviceId: string, deadlineAtMs: number) => number;
+export type DeliveredEnergyReader = (
+  deviceId: string, deadlineAtMs: number, identity?: Readonly<{ id: string; startsAtMs: number }>,
+) => number;
 
 export type ResolvedDeferredObjectiveActivePlansV2 = {
   version: 2;

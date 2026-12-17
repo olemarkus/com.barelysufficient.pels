@@ -40,7 +40,7 @@ export class AppSmartTaskPayloads {
       snapshot,
       this.ctx.deferredObjectivePlanHistoryRecorder,
       // Built right after the active-plan recorder (`appServiceWiring`).
-      requireDeferredObjectiveEnergyDelivery(this.ctx).getDeliveredKWh,
+      requireDeferredObjectiveEnergyDelivery(this.ctx).getActivePlanDeliveryKWh,
       (deviceId) => this.ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),
     );
   }

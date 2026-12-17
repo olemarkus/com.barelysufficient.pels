@@ -29,6 +29,7 @@ import {
 import type { PriceHorizonEntry } from '../../../packages/planner-types/src/priceHorizon';
 import type { BuildPriceHorizon } from './diagnosticTypes';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import { isSameGoalObligation, type StoredObjectiveEntry } from './goalIdentity';
 
 /**
  * Instant estimate of the plan the planner WOULD produce for a candidate that
@@ -70,16 +71,29 @@ export const previewDeferredObjectivePlan = (
   // The candidate joins the live roster, so the tasks ahead of it reserve first
   // and it sees only their residual capacity. Even an excluded candidate gets
   // a diagnostic explaining its exclusion.
+  const previous: StoredObjectiveEntry | undefined = snapshot.settings.objectivesByDeviceId[deviceId];
+  const next = withEnabled(candidate);
+  const continuesEnergyGoal = previous && next.kind === 'energy' && isSameGoalObligation(previous, next);
+  const previewEntry: StoredObjectiveEntry = {
+    ...next,
+    ...(continuesEnergyGoal && previous.goalIdentity ? { goalIdentity: previous.goalIdentity } : {}),
+  };
+  const previewReaders = continuesEnergyGoal || candidate.kind !== 'energy' ? readers : {
+    ...readers,
+    getDeliveredEnergyKWh: (...args: Parameters<TaskEvaluationReaders['getDeliveredEnergyKWh']>) => (
+      args[0] === deviceId ? 0 : readers.getDeliveredEnergyKWh(...args)
+    ),
+  };
   const diag = buildDeferredObjectiveDiagnostics({
     ...snapshot,
     settings: {
       ...snapshot.settings,
       objectivesByDeviceId: {
         ...snapshot.settings.objectivesByDeviceId,
-        [deviceId]: withEnabled(candidate),
+        [deviceId]: previewEntry,
       },
     },
-  }, readers,
+  }, previewReaders,
   { kind: 'preview', candidateDeviceId: deviceId },
   ).find((diagnostic) => diagnostic.deviceId === deviceId);
   if (!diag) throw new Error(`Preview candidate ${deviceId} missing from its own roster`);

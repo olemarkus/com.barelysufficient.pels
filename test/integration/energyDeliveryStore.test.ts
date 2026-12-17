@@ -30,6 +30,14 @@ describe('energyDeliveryStore', () => {
     ]);
   });
 
+  it('stores independent goals with the same device and deadline', () => {
+    const { db, store } = open();
+    const first = run({ goalId: 'first', creditedThroughMs: 2000 });
+    const second = run({ goalId: 'second', startedAtMs: 1500, deliveredKWh: 0.5, creditedThroughMs: 2000 });
+    store.write([first, second]);
+    expect(createEnergyDeliveryStore(db).read()).toEqual([first, second]);
+  });
+
   it('rewrites only the rows that changed, and removes the ones dropped', () => {
     const { db, store } = open();
     store.write([run(), run({ deviceId: 'relay' })]);

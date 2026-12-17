@@ -10,15 +10,13 @@ export function taskHasStandingControl(
 
 type DrawEvidence = {
   getDeviceDrawCoveredSince(deviceId: string): number | undefined;
-  isLiveMeasuredDraw(deviceId: string): boolean;
 };
 
 export function coversTaskDeliveryInterval(
   operating: HomeOperatingModeState | null, observer: DrawEvidence,
-  deviceId: string, sinceMs: number, purpose: 'history' | 'energy',
+  deviceId: string, sinceMs: number,
 ): boolean {
   if (!operating) return false;
-  if (operating.mode === 'metered') return purpose === 'history' || observer.isLiveMeasuredDraw(deviceId);
   const coveredSince = observer.getDeviceDrawCoveredSince(deviceId);
   return coveredSince !== undefined && coveredSince <= sinceMs;
 }

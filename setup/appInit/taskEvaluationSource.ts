@@ -76,13 +76,11 @@ export const buildTaskEvaluationSource = (
   getStallClassification: (deviceId) => requirePlanService(ctx).getStallEvidence(deviceId),
   // The count the lifecycle clock books, read lazily: the tracker is built
   // with the plan runtime.
-  getDeliveredEnergyKWh: (deviceId, deadlineAtMs) => (
-    requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh(deviceId, deadlineAtMs)
-  ),
+  getDeliveredEnergyKWh: (...args) => requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh(...args),
   isReservationSuppressed: (...args) => (
-    requireDeferredObjectivePlanHistoryRecorder(ctx).isReservationSuppressed(...args)
+    requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence.isReservationSuppressed(...args)
   ),
   getEnergyIdleState: (deviceId, deadlineAtMs) => (
-    requireDeferredObjectivePlanHistoryRecorder(ctx).getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle
+    requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle
   ),
 });

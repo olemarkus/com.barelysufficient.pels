@@ -150,6 +150,38 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     history = new DeferredObjectivePlanHistoryRecorder({
       ...inertPlanHistoryDeps(),
       getLiveDrawAt: (deviceId) => devices.find((entry) => entry.id === deviceId)?.currentDrawKw ?? null,
+      deliveryEvidence: energy.deliveryEvidence,
+      load: () => persistedHistory,
+      save: (snapshot, meteredDeliveryStates) => {
+        persistedHistory = JSON.parse(JSON.stringify({ snapshot, meteredDeliveryStates, persistenceSafe: true }));
+        return true;
+      },
+    });
+    lifecycle = new DeferredObjectiveLifecycleEmitter({
+      source: {
+        evSmartTaskSettings: () => undefined,
+        prefersContinuousCharging: () => false,
+        ...taskSourceDefaults,
+        getChargingPhaseEnvelopes: () => new Map(),
+        allocationRoster: new TaskAllocationRoster(() => new Date(START_MS)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+        hasSolarProduction: () => false,
+        getThermalDirection: () => 'heating',
+        getTimeZone: () => 'UTC',
+        getPowerTracker: () => powerTracker,
+        buildPriceHorizon: priceHorizon, getPriceOptimizationEnabled: () => true,
+        getDeferredObjectiveActivePlans: () => active.getActivePlansSnapshot(),
+        getGrossBackgroundKwh: () => undefined,
+        getCapacitySettings: () => capacityOnlyPowerLimits(2),
+        getPrioritiesForDevices: priorities,
+        resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
+        hasObservedTask: () => false,
+        getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: energy.deliveryEvidence.isReservationSuppressed,
+        getEnergyIdleState: (deviceId, deadlineAtMs) => energy.deliveryEvidence.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
+      },
+      getDeferredObjectiveSettings: () => settings,
+      getDevices: () => devices, getDailyBudgetSnapshot: () => null,
+      energyDelivery: energy,
+      isLiveMeasuredDraw: () => true,
       // The simulated relay/charger remains on at PELS' requested setting.
       // Whole-home control is not imposing any lower setting in this case.
       getDeliveryControl: (deviceId) => {
@@ -179,38 +211,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
           && level.carChargeLimitPercent !== undefined && level.percent >= level.carChargeLimitPercent
           ? { kind: 'limit_reached' } : { kind: 'none' };
       },
-      load: () => persistedHistory,
-      save: (snapshot, meteredDeliveryStates) => {
-        persistedHistory = JSON.parse(JSON.stringify({ snapshot, meteredDeliveryStates, persistenceSafe: true }));
-        return true;
-      },
-    });
-    lifecycle = new DeferredObjectiveLifecycleEmitter({
-      source: {
-        evSmartTaskSettings: () => undefined,
-        prefersContinuousCharging: () => false,
-        ...taskSourceDefaults,
-        getChargingPhaseEnvelopes: () => new Map(),
-        allocationRoster: new TaskAllocationRoster(() => new Date(START_MS)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
-        hasSolarProduction: () => false,
-        getThermalDirection: () => 'heating',
-        getTimeZone: () => 'UTC',
-        getPowerTracker: () => powerTracker,
-        buildPriceHorizon: priceHorizon, getPriceOptimizationEnabled: () => true,
-        getDeferredObjectiveActivePlans: () => active.getActivePlansSnapshot(),
-        getGrossBackgroundKwh: () => undefined,
-        getCapacitySettings: () => capacityOnlyPowerLimits(2),
-        getPrioritiesForDevices: priorities,
-        resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
-        hasObservedTask: () => false,
-        getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: history.isReservationSuppressed,
-        getEnergyIdleState: (deviceId, deadlineAtMs) => history.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
-      },
-      getDeferredObjectiveSettings: () => settings,
-      getDevices: () => devices, getDailyBudgetSnapshot: () => null,
-      energyDelivery: energy,
-      getDeliveryEvidence: history.getDeliveryEvidence,
-      observeDeferredObjectivePlanHistory: (diagnostics, nowMs, activePlans) => history.observe(diagnostics, nowMs, activePlans),
+      observeDeferredObjectivePlanHistory: (...args) => history.observe(...args),
       observeDeferredObjectiveActivePlans: (diagnostics, nowMs) => {
         reported = diagnostics;
         active.observe(diagnostics, nowMs);
@@ -236,8 +237,8 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     activePlans: active.getActivePlansSnapshot(), getPrioritiesForDevices: priorities,
     resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
     hasObservedTask: () => false,
-    getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: history.isReservationSuppressed,
-    getEnergyIdleState: (deviceId, deadlineAtMs) => history.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
+    getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: energy.deliveryEvidence.isReservationSuppressed,
+    getEnergyIdleState: (deviceId, deadlineAtMs) => energy.deliveryEvidence.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
   }, SERVING_LANE);
   return {
     tick, build, restart,
@@ -248,8 +249,8 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
       if (!plan) throw new Error('Missing active plan');
       return plan;
     },
-    evidence: () => history.getDeliveryEvidence(HIGH_ID, DEADLINE_MS),
-    reservationSuppressed: () => history.isReservationSuppressed(HIGH_ID, DEADLINE_MS),
+    evidence: () => energy.deliveryEvidence.getDeliveryEvidence(HIGH_ID, DEADLINE_MS),
+    reservationSuppressed: () => energy.deliveryEvidence.isReservationSuppressed(HIGH_ID, DEADLINE_MS),
     delivered: () => energy.getDeliveredKWh(HIGH_ID, DEADLINE_MS),
     archive: () => history.getHistorySnapshot(),
     persisted: () => persistedHistory,

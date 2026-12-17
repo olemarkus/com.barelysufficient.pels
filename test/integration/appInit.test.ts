@@ -233,7 +233,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
   it('seeds the deferred-objective observation watermark on first install', () => {
     // First boot: settings.get returns undefined for everything. The recorder must seed the
     // watermark to "now" so a future restart can back-fill cleanly from this point forward.
-    const ctx = createAppContextMock();
+    const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
     const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
     setSpy.mockClear();
 
@@ -248,7 +248,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
   });
 
   it('loads the history from the store and persists a finalized run back to it', () => {
-    const ctx = createAppContextMock();
+    const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
     const legacyEntry: DeferredObjectivePlanHistoryEntry = {
       id: 'stored-1',
       deviceId: 'dev',
@@ -290,7 +290,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
   });
 
   it('keeps persistence closed while the store cannot be read, and reopens on the next good read', () => {
-    const ctx = createAppContextMock();
+    const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
     const database = ctx.getUserdataDatabase();
     const store = createPlanHistoryStore(database);
     store.write(normalizeDeferredObjectivePlanHistory({ version: 6, entries: [] }));
@@ -318,7 +318,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
   it('advances the watermark to now after a successful startup back-fill scan', () => {
     // Watermark exists but the scan window contains no enabled objectives — the watermark
     // should still advance so the next restart doesn't redundantly re-scan the same window.
-    const ctx = createAppContextMock();
+    const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
     const getSpy = ctx.homey.settings.get as unknown as ReturnType<typeof vi.fn>;
     const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
     const oldWatermark = ctx.getNow().getTime() - 24 * 60 * 60 * 1000;
@@ -345,19 +345,21 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     // Regression for Codex P2: without idle advancement, a long-running app with no
     // finalized deadlines keeps a stale watermark. Enabling a new objective + crash would
     // then back-fill that objective into pre-enable periods.
-    const ctx = createAppContextMock({ deviceManager: {} as AppContext['deviceManager'] });
+    const ctx = createAppContextMock({
+      deviceManager: {} as AppContext['deviceManager'], deferredObjectiveEnergyDelivery: createInertEnergyDelivery(),
+    });
     ctx.deferredObjectivePlanHistoryRecorder = createDeferredObjectivePlanHistoryRecorder(ctx);
     const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
     setSpy.mockClear();
 
     capturedEmitterDeps.current = null;
-    ctx.deferredObjectiveEnergyDelivery = createInertEnergyDelivery();
     createDeferredObjectiveLifecycleEmitter(ctx, buildTaskEvaluationSourceForTest(ctx));
     const observe = (capturedEmitterDeps.current as unknown as {
       observeDeferredObjectivePlanHistory: (
         diagnostics: readonly unknown[],
         nowMs: number,
         activePlans: ReturnType<typeof createEmptyActivePlans>,
+        intervals: Parameters<DeferredObjectivePlanHistoryRecorder['observe']>[3],
       ) => void;
     }).observeDeferredObjectivePlanHistory;
 
@@ -366,13 +368,13 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       ([key]) => key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK,
     ).length;
 
-    observe([], baseMs, createEmptyActivePlans());
+    observe([], baseMs, createEmptyActivePlans(), new Map());
     expect(countWatermarkWrites()).toBe(0);
-    observe([], baseMs + WATERMARK_IDLE_REFRESH_MS, createEmptyActivePlans());
+    observe([], baseMs + WATERMARK_IDLE_REFRESH_MS, createEmptyActivePlans(), new Map());
     expect(countWatermarkWrites()).toBe(1);
-    observe([], baseMs + WATERMARK_IDLE_REFRESH_MS + 60_000, createEmptyActivePlans());
+    observe([], baseMs + WATERMARK_IDLE_REFRESH_MS + 60_000, createEmptyActivePlans(), new Map());
     expect(countWatermarkWrites()).toBe(1);
-    observe([], baseMs + 2 * WATERMARK_IDLE_REFRESH_MS, createEmptyActivePlans());
+    observe([], baseMs + 2 * WATERMARK_IDLE_REFRESH_MS, createEmptyActivePlans(), new Map());
     expect(countWatermarkWrites()).toBe(2);
   });
 
@@ -401,6 +403,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
         diagnostics: readonly DeferredObjectiveDiagnostic[],
         nowMs: number,
         activePlans: ReturnType<typeof createEmptyActivePlans>,
+        intervals: Parameters<DeferredObjectivePlanHistoryRecorder['observe']>[3],
       ) => void;
     }).observeDeferredObjectivePlanHistory;
     const baseMs = ctx.getNow().getTime() + WATERMARK_IDLE_REFRESH_MS;
@@ -432,7 +435,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       horizonBucketCount: 6,
     });
 
-    for (let tick = 0; tick < 6; tick += 1) observe([drawing], baseMs + tick * 30_000, createEmptyActivePlans());
+    for (let tick = 0; tick < 6; tick += 1) observe([drawing], baseMs + tick * 30_000, createEmptyActivePlans(), new Map());
 
     const watermarkWrites = setSpy.mock.calls.filter(
       ([key]) => key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK,
@@ -483,8 +486,8 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       planningSpeedKw: 1,
       currentDrawKw: null,
       horizonBucketCount: 6,
-    })], 0, createEmptyActivePlans());
-    recorder.observe([], 1_000, createEmptyActivePlans());
+    })], 0, createEmptyActivePlans(), new Map());
+    recorder.observe([], 1_000, createEmptyActivePlans(), new Map());
     expect(recorder.isDirty()).toBe(true);
     ctx.deferredObjectivePlanHistoryRecorder = recorder;
     setSpy.mockClear();
@@ -497,11 +500,12 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
         diagnostics: readonly unknown[],
         nowMs: number,
         activePlans: ReturnType<typeof createEmptyActivePlans>,
+        intervals: Parameters<DeferredObjectivePlanHistoryRecorder['observe']>[3],
       ) => void;
     }).observeDeferredObjectivePlanHistory;
 
-    observe([], 1_000_000_000_000, createEmptyActivePlans());
-    observe([], 1_000_000_000_000 + 10 * 60_000, createEmptyActivePlans());
+    observe([], 1_000_000_000_000, createEmptyActivePlans(), new Map());
+    observe([], 1_000_000_000_000 + 10 * 60_000, createEmptyActivePlans(), new Map());
     const watermarkWrites = setSpy.mock.calls.filter(
       ([key]) => key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK,
     ).length;
@@ -512,7 +516,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     // Existing watermark + enabled objective + the plan-history write fails.
     // The save callback returns false, flushIfDirty returns false, and runStartupBackfill
     // must leave the watermark in place so the next restart retries.
-    const ctx = createAppContextMock();
+    const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
     const getSpy = ctx.homey.settings.get as unknown as ReturnType<typeof vi.fn>;
     const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
     const oldWatermark = ctx.getNow().getTime() - 48 * 60 * 60 * 1000;

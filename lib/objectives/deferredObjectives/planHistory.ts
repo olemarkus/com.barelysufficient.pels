@@ -4,18 +4,11 @@ import {
   createPlanHistoryObservation, type PlanHistoryObservation, type PlanHistoryWatermarkStore,
 } from './planHistoryObservation';
 import type { DeferredObjectiveRosterRead } from './objectiveStore';
-import type {
-  DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsEntry,
-} from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
-import {
-  EMPTY_DELIVERY_EVIDENCE, activeDeliveryCause, observeTaskDelivery, resolveTaskDeliveryFacts, restoreEnergyTaskIdle,
-} from './deliveryEvidence';
-import { restoreTaskNonDelivery } from './taskDeliveryState';
 import { reconcileIdleAtDeadline } from './deviceIdleOutcome';
-import type {
-  TaskDeviceConstraint, TaskDeliveryControl, TaskDeliveryEvidence,
-} from '../../../packages/contracts/src/taskDelivery';
+import type { TaskDeliveryTracker } from './taskDeliveryTracker';
+import { clipDeviceDelivery, type DeviceDelivery, type DeviceDeliveryIntervals } from './deviceDelivery';
 import type {
   DeferredObjectiveActivePlansV2,
   DeferredObjectiveActivePlanTrajectory,
@@ -72,13 +65,6 @@ const emitObjectiveDebug = getDebugEmitter('deferred_objectives', 'deferred_obje
 // dropped to unknown for an extended stretch).
 const ABANDON_GRACE_MS = 60 * 60 * 1000;
 
-// The last draw booked for a device, and when. In memory only: after a restart
-// the first tick re-anchors, so the downtime is never billed.
-type DeliveryTick = {
-  atMs: number;
-  drawKw: number;
-};
-
 export type DeferredObjectiveBackfillConfig = {
   deviceId: string;
   deadlineAtMs: number;
@@ -129,10 +115,8 @@ export type PlanHistoryPersistDeps = {
   getMeteredPricePeriods: (startMs: number, endMs: number) => MeteredPricePeriod[];
   // Observer evidence for the operational completion verdict.
   getStallClassification: DeferredObjectiveStallClassificationReader;
-  getDeviceConstraint: (deviceId: string) => TaskDeviceConstraint;
-  getDeliveryControl: (deviceId: string) => TaskDeliveryControl;
-  isLiveMeasuredDraw: (deviceId: string) => boolean;
-  coversDeliveryInterval?: (deviceId: string, sinceMs: number) => boolean;
+  deliveryEvidence: TaskDeliveryTracker;
+  heldDelivery: DeviceDelivery['heldInterval'];
   getLiveDrawAt: (deviceId: string, atMs: number) => number | null;
   offlineRecovery: {
     watermarkStore: PlanHistoryWatermarkStore;
@@ -149,7 +133,6 @@ export type PlanHistoryLoadResult = {
 
 export class DeferredObjectivePlanHistoryRecorder {
   private inProgress = new Map<InProgressKey, InProgressRecord>();
-  private lastDeliveryTickByDeviceId = new Map<string, DeliveryTick>();
   private restoredMeteredDeliveryByKey = new Map<InProgressKey, PersistedMeteredDeliveryState>();
 
   private entries: DeferredObjectivePlanHistoryRecord[];
@@ -161,12 +144,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   private readonly observation: PlanHistoryObservation;
 
   private restoreDeliveryState(state: PersistedMeteredDeliveryState): void {
-    const energyIdle = restoreEnergyTaskIdle(state.deliveryEvidence.energyIdle);
-    const deliveryEvidence: TaskDeliveryEvidence = {
-      explanation: state.deliveryEvidence.explanation,
-      nonDelivery: restoreTaskNonDelivery(state.deliveryEvidence.nonDelivery),
-      ...(energyIdle ? { energyIdle } : {}),
-    };
+    const deliveryEvidence = this.deps.deliveryEvidence.restore(state, state.deliveryEvidence);
     this.restoredMeteredDeliveryByKey.set(buildKey(state.deviceId, state.deadlineAtMs), { ...state, deliveryEvidence });
   }
 
@@ -209,59 +187,27 @@ export class DeferredObjectivePlanHistoryRecorder {
     return readUserTaskTrajectory(this.inProgress.values(), deviceId);
   }
 
-  isReservationSuppressed = (
-    deviceId: string, deadlineAtMs: number, origin?: DeferredObjectivePreparationOrigin,
-  ): boolean =>
-    this.getDeliveryEvidence(deviceId, deadlineAtMs, origin).nonDelivery.kind === 'confirmed';
-
-  getDeliveryEvidence = (
-    deviceId: string, deadlineAtMs: number, origin?: DeferredObjectivePreparationOrigin,
-  ): TaskDeliveryEvidence => {
-    const key = buildKey(deviceId, deadlineAtMs);
-    const record = this.inProgress.get(key) ?? this.restoredMeteredDeliveryByKey.get(key);
-    return record && samePreparationOrigin(record.preparation, origin)
-      ? record.deliveryEvidence : EMPTY_DELIVERY_EVIDENCE;
-  };
-
   observe(
     diagnostics: readonly DeferredObjectiveDiagnostic[],
     nowMs: number,
     activePlans: DeferredObjectiveActivePlansV2,
+    intervals: DeviceDeliveryIntervals,
   ): void {
+    this.bookDelivery(intervals);
     const seenKeys = new Set<InProgressKey>();
     for (const diag of diagnostics) {
       const key = buildKey(diag.evaluation.deviceId, diag.evaluation.deadlineAtMs);
       seenKeys.add(key);
-      const previous = this.inProgress.get(key);
-      const previousAtMs = previous && samePreparationOrigin(previous.preparation, diag.preparation)
-        ? lastObservedAtMs(previous) : nowMs;
       this.observeDiagnostic(diag, key, nowMs, activePlans);
-      this.observeDeliveryEvidence(diag, key, nowMs, previousAtMs);
-    }
-    for (const diag of diagnostics) this.recordDeliveryTick(diag, nowMs);
-    this.finalizeStaleRecords(seenKeys, nowMs);
-  }
-
-  private observeDeliveryEvidence(
-    diag: DeferredObjectiveDiagnostic, key: InProgressKey, nowMs: number, previousAtMs: number,
-  ): void {
-    const record = this.inProgress.get(key);
+      const record = this.inProgress.get(key);
       if (record) {
-        const facts = resolveTaskDeliveryFacts(diag, this.deps.getDeliveryControl(diag.deviceId),
-          this.deps.isLiveMeasuredDraw(diag.deviceId), this.deps.getDeviceConstraint(diag.deviceId), nowMs);
-        const elapsedMs = nowMs - previousAtMs;
-        const deliveryEvidence = observeTaskDelivery(record.deliveryEvidence, facts, nowMs, elapsedMs);
-        // The latch keeps a task at risk while the tick's blocker names PELS's
-        // own hold, so its changes are logged beside the blocker's.
-        if (activeDeliveryCause(record.deliveryEvidence) !== activeDeliveryCause(deliveryEvidence)
-          || record.deliveryEvidence.nonDelivery.kind !== deliveryEvidence.nonDelivery.kind) {
-          emitObjectiveDebug({ event: 'smart_task_delivery_blocker_changed', deviceId: diag.deviceId,
-            deadlineAtMs: diag.deadlineAtMs, before: activeDeliveryCause(record.deliveryEvidence),
-            after: activeDeliveryCause(deliveryEvidence), nonDelivery: deliveryEvidence.nonDelivery.kind, facts });
-        }
-        this.inProgress.set(key, { ...record, deliveryEvidence });
+        record.deliveryEvidence = this.deps.deliveryEvidence.getDeliveryEvidence(
+          diag.deviceId, diag.deadlineAtMs, diag.preparation,
+        );
         this.dirty = true;
       }
+    }
+    this.finalizeStaleRecords(seenKeys, nowMs);
   }
 
   private emitCompletionChange(
@@ -304,7 +250,6 @@ export class DeferredObjectivePlanHistoryRecorder {
       return;
     }
     if (existing) {
-      this.bookHeldDraw(existing.deviceId, nowMs, key);
       const reason = existing.deadlineAtMs <= nowMs ? 'deadline_passed' : 'replaced';
       this.finalizeInProgress(key, this.inProgress.get(key) ?? existing, nowMs, reason);
     }
@@ -464,7 +409,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   finalizeElapsedDeadline(
     deviceId: string, nowMs: number, endingGoal?: DeferredObjectiveSettingsEntry,
   ): void {
-    this.bookHeldDraw(deviceId, nowMs);
+    this.bookHeldDraw(deviceId, nowMs, nowMs);
     this.restoreCompletedRunsForFinalization(deviceId, nowMs);
     for (const [key, record] of this.inProgress) {
       if (record.deviceId !== deviceId) continue;
@@ -480,41 +425,22 @@ export class DeferredObjectivePlanHistoryRecorder {
     }
   }
 
-  /**
-   * Book each device's draw over this recorder's own tick clock. A watt reading
-   * is a level that holds until the next report replaces it, so the draw seen
-   * on the previous tick is what ran between that tick and this one — however
-   * long the gap. A tick where the device is missing from the device list books
-   * up to that tick and nothing after it: the device left the plan (unmanaged,
-   * moved to a sub-home, deleted, no power reading), so its last draw is not a
-   * reading of what it drew since. It re-anchors on the tick it returns.
-   */
-  private recordDeliveryTick(diag: DeferredObjectiveDiagnostic, nowMs: number): void {
-    this.bookHeldDraw(diag.deviceId, nowMs);
-    if (diag.currentDrawKw === null) {
-      this.lastDeliveryTickByDeviceId.delete(diag.deviceId);
-    } else {
-      this.lastDeliveryTickByDeviceId.set(diag.deviceId, { atMs: nowMs, drawKw: diag.currentDrawKw });
-    }
+  private bookHeldDraw(deviceId: string, nowMs: number, throughMs = Number.POSITIVE_INFINITY): void {
+    const interval = this.deps.heldDelivery(deviceId, nowMs);
+    if (interval) this.bookDelivery(new Map([[deviceId, interval]]), throughMs);
   }
 
-  // A replacement can land between ticks. The prior draw holds until the
-  // replacement, capped at each run's deadline.
-  private bookHeldDraw(deviceId: string, nowMs: number, runKey?: InProgressKey): void {
-    const previous = this.lastDeliveryTickByDeviceId.get(deviceId);
-    if (previous && this.deps.coversDeliveryInterval?.(deviceId, previous.atMs) !== false) {
-      this.bookDelivery(deviceId, previous, nowMs, runKey);
-    }
-  }
-
-  private bookDelivery(deviceId: string, from: DeliveryTick, toMs: number, runKey?: InProgressKey): void {
+  private bookDelivery(intervals: DeviceDeliveryIntervals, throughMs = Number.POSITIVE_INFINITY): void {
     for (const [key, record] of this.inProgress) {
-      if (record.deviceId !== deviceId || (runKey !== undefined && key !== runKey)) continue;
-      const startMs = Math.max(from.atMs, record.startedAtMs);
-      const endMs = Math.min(toMs, record.deadlineAtMs);
-      if (endMs <= startMs) continue;
-      const prices = this.deps.getMeteredPricePeriods(startMs, endMs);
-      this.inProgress.set(key, integrateMeteredDelivery(record, startMs, endMs, from.drawKw, prices));
+      if (record.deadlineAtMs > throughMs) continue;
+      const interval = intervals.get(record.deviceId);
+      if (!interval) continue;
+      const clipped = clipDeviceDelivery(interval, { startsAtMs: record.startedAtMs, endsAtMs: record.deadlineAtMs });
+      if (!clipped) continue;
+      const prices = this.deps.getMeteredPricePeriods(clipped.startsAtMs, clipped.endsAtMs);
+      this.inProgress.set(key, integrateMeteredDelivery(
+        record, clipped.startsAtMs, clipped.endsAtMs, clipped.drawKw, prices,
+      ));
       this.dirty = true;
     }
   }
@@ -611,7 +537,7 @@ export class DeferredObjectivePlanHistoryRecorder {
 
   // Finalized runs that missed their deadline because of the daily budget
   // alone (`budgetOnlyMiss.ts`). The daily-budget correction reads these as
-  // budget damage; the recorder answers because it owns the delivery evidence.
+  // budget damage; the recorder answers because it owns the finalized outcomes.
   getBudgetOnlyMisses(): BudgetOnlyMissRecord[] {
     return this.entries.filter(isBudgetOnlyMiss);
   }
@@ -628,7 +554,9 @@ export class DeferredObjectivePlanHistoryRecorder {
       if (active === undefined) {
         this.restoreDeliveryState(state);
       } else if (samePreparationOrigin(active.preparation, state.preparation)) {
-        this.inProgress.set(key, mergeSavedRun(active, state, null));
+        const merged = mergeSavedRun(active, state, null);
+        this.deps.deliveryEvidence.restore(merged, state.deliveryEvidence);
+        this.inProgress.set(key, merged);
       } else {
         this.finalizeReplacedSavedRun(state, active.startedAtMs);
       }

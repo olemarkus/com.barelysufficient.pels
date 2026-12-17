@@ -96,9 +96,10 @@ export function createPlanHistoryObservation(
 
   recoverOfflineWindow();
   return {
-    observe: (diagnostics, nowMs, activePlans) => {
+    observe: (...args) => {
+      const [, nowMs] = args;
       scanOfflineWindow();
-      recorder.observe(diagnostics, nowMs, activePlans);
+      recorder.observe(...args);
       if (!flushObservation()) return;
       if (committedAtMs !== undefined && nowMs - committedAtMs < WATERMARK_IDLE_REFRESH_MS) return;
       commitWatermark(nowMs);

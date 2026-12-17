@@ -2,7 +2,7 @@ import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import type MyApp from '../../app.ts';
 import { partialDouble } from '../helpers/partialDouble';
-import { createInertEnergyDelivery, noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
+import { createInertEnergyDelivery } from '../helpers/deferredObjectiveWiringFixtures';
 /**
  * The smart-task surface `PelsApp` exposes to the widget host API and the
  * settings-UI handlers is a set of thin stubs delegating to two collaborators
@@ -106,7 +106,6 @@ const buildAppWithRecorders = (options: {
     getHistorySnapshot: () => options.history as DeferredObjectivePlanHistoryV7,
     getUserHistoryEntries: () => options.history?.entries ?? [],
     getInProgressTrajectory: () => null,
-    isReservationSuppressed: noReservationSuppression,
     hasObservedTask: () => false,
   });
   app.deferredObjectiveEnergyDelivery = createInertEnergyDelivery();

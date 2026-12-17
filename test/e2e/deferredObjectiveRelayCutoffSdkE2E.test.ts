@@ -84,8 +84,8 @@ describe('relay energy cutoff through Homey SDK and the real control owner', () 
     const { heater, app, setWholeHomeW } = await startHeaterTask({ heaterOn: true });
     await pump(3);
     expect(app.planService.getTaskDeliveryControl(DEVICE_ID)).toEqual({ kind: 'permitted' });
-    const recorder = app.deferredObjectivePlanHistoryRecorder;
-    if (!recorder) throw new Error('Real app must construct its history recorder');
+    const delivery = app.deferredObjectiveEnergyDelivery;
+    if (!delivery) throw new Error('Real app must construct its delivery tracker');
 
     // Only measured power changes: PELS' relay command remains on while its
     // mechanical thermostat cuts the heating element. The meter leaves 9.5 kW.
@@ -95,13 +95,13 @@ describe('relay energy cutoff through Homey SDK and the real control owner', () 
     await pump(16);
     expect(app.planService.getTaskDeliveryControl(DEVICE_ID)).toEqual({ kind: 'permitted' });
     expect(await heater.getCapabilityValue('onoff')).toBe(true);
-    expect(recorder.getDeliveryEvidence(DEVICE_ID, DEADLINE_MS)).toMatchObject({
+    expect(delivery.deliveryEvidence.getDeliveryEvidence(DEVICE_ID, DEADLINE_MS)).toMatchObject({
       nonDelivery: { kind: 'confirmed' },
       explanation: { kind: 'recorded', primary: { kind: 'blocked', cause: 'device_not_accepting' } },
     });
     const active = app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[DEVICE_ID];
     expect(active?.diagnosticReasonCode).toBe('objective_not_accepting_energy');
-    expect(recorder.getDeliveryEvidence(DEVICE_ID, DEADLINE_MS).energyIdle).toEqual({ kind: 'accepted' });
+    expect(delivery.deliveryEvidence.getDeliveryEvidence(DEVICE_ID, DEADLINE_MS).energyIdle).toEqual({ kind: 'accepted' });
     expect(active?.liveCompletion).toEqual({ kind: 'device_idle' });
 
     // The clock reaches ready-by with the device still refusing energy.
@@ -134,7 +134,7 @@ describe('relay energy cutoff through Homey SDK and the real control owner', () 
       await heater.setCapabilityValue('measure_power', 2_000);
       await api.ui_refresh_devices({ homey: mockHomeyInstance as never });
       await drainPending();
-      expect(recorder.getDeliveryEvidence(DEVICE_ID, DEADLINE_MS).energyIdle).toEqual({ kind: 'accepted' });
+      expect(delivery.deliveryEvidence.getDeliveryEvidence(DEVICE_ID, DEADLINE_MS).energyIdle).toEqual({ kind: 'accepted' });
     }
     const outcome = scenario === 'stays idle' ? 'device_idle' : 'missed';
     await pump(Math.ceil((DEADLINE_MS - Date.now()) / 60_000) + 1);
@@ -159,10 +159,10 @@ describe('relay energy cutoff through Homey SDK and the real control owner', () 
     // short: the heater later fills and its thermostat cuts out with the relay on.
     const { heater, app, setWholeHomeW } = await startHeaterTask({ heaterOn: false, heldOff: true });
     await pump(3);
-    const recorder = app.deferredObjectivePlanHistoryRecorder;
-    if (!recorder) throw new Error('Real app must construct its history recorder');
+    const delivery = app.deferredObjectiveEnergyDelivery;
+    if (!delivery) throw new Error('Real app must construct its delivery tracker');
     expect(await heater.getCapabilityValue('onoff')).toBe(true);
-    expect(recorder.getDeliveryEvidence(DEVICE_ID, DEADLINE_MS).explanation)
+    expect(delivery.deliveryEvidence.getDeliveryEvidence(DEVICE_ID, DEADLINE_MS).explanation)
       .toMatchObject({ contributors: ['uncontrolled'] });
     setWholeHomeW(2_500);
     await heater.setCapabilityValue('measure_power', 2_000);

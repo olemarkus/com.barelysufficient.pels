@@ -2,7 +2,7 @@
  * The energy-task delivery runs' rows in the userdata database, behind the
  * load/save seam `EnergyTaskDeliveryTracker` persists through.
  *
- * One row per open run, keyed like the tracker keys it (device and deadline).
+ * One row per open run, keyed by goal identity, with legacy device/deadline rows still readable.
  * Writes are diffed against what the store holds, so a tick that booked energy
  * for one task rewrites that one row. A row re-entering from disk is a persisted
  * blob and is validated here; a row that does not parse, or disagrees with its
@@ -13,11 +13,11 @@
 import { createJsonRowTable } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
-import type { EnergyDeliveryRun, EnergyDeliveryStore } from './energyDelivery';
+import { energyDeliveryRunKey, type EnergyDeliveryRun, type EnergyDeliveryStore } from './energyDelivery';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 
-const keyOf = (run: EnergyDeliveryRun): string => (
-  `${run.deviceId}|${run.deadlineAtMs}`
+const isValidDeliveryCheckpoint = (atMs: unknown, startMs: number, deadlineMs: number): boolean => (
+  atMs === undefined || (isFiniteNumber(atMs) && atMs >= startMs && atMs <= deadlineMs)
 );
 
 const isEnergyDeliveryRun = (value: unknown): value is EnergyDeliveryRun => {
@@ -28,15 +28,18 @@ const isEnergyDeliveryRun = (value: unknown): value is EnergyDeliveryRun => {
     && isFiniteNumber(candidate.deadlineAtMs)
     && isFiniteNumber(candidate.startedAtMs)
     && isFiniteNumber(candidate.deliveredKWh)
-    && candidate.deliveredKWh >= 0;
+    && candidate.deliveredKWh >= 0
+    && isValidDeliveryCheckpoint(candidate.creditedThroughMs, candidate.startedAtMs, candidate.deadlineAtMs)
+    && (candidate.goalId === undefined || (typeof candidate.goalId === 'string' && candidate.goalId.length > 0
+      && candidate.startedAtMs >= 0 && candidate.startedAtMs < candidate.deadlineAtMs));
 };
 
 export const createEnergyDeliveryStore = (db: UserdataDatabase): EnergyDeliveryStore => {
   const runs = createJsonRowTable(db, 'deferred_objective_energy_delivery', ['run_key', 'state_json'], (value, key) => (
-    isEnergyDeliveryRun(value) && keyOf(value) === key ? value : undefined
+    isEnergyDeliveryRun(value) && energyDeliveryRunKey(value) === key ? value : undefined
   ));
   return {
     read: () => db.transaction(() => [...runs.read().values()]),
-    write: (next) => db.transaction(() => runs.write(new Map(next.map((run) => [keyOf(run), run])))),
+    write: (next) => db.transaction(() => runs.write(new Map(next.map((run) => [energyDeliveryRunKey(run), run])))),
   };
 };
