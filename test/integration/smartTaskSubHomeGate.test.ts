@@ -152,15 +152,18 @@ describe('device-scoped write op: sub-home gate', () => {
   });
 
   it('upsert persists unchanged for a main-home device and when the dep is absent (single-home identity)', () => {
+    const persisted = {
+      ...heaterEntry, goalIdentity: { version: 1, id: expect.any(String), revision: 1, startsAtMs: NOW_MS },
+    };
     const gatedStore = buildStore();
     const gated = buildDeviceDeps(gatedStore, () => 'main');
     expect(upsertObjectiveForDevice(gated.deps, 'heater-main', 'Hall heater', heaterEntry)).toEqual({ persisted: true });
-    expect(readObjectiveForDevice(gatedStore, 'heater-main')).toEqual(heaterEntry);
+    expect(readObjectiveForDevice(gatedStore, 'heater-main')).toEqual(persisted);
 
     const bareStore = buildStore();
     const bare = buildDeviceDeps(bareStore);
     expect(upsertObjectiveForDevice(bare.deps, 'heater-main', 'Hall heater', heaterEntry)).toEqual({ persisted: true });
-    expect(readObjectiveForDevice(bareStore, 'heater-main')).toEqual(heaterEntry);
+    expect(readObjectiveForDevice(bareStore, 'heater-main')).toEqual(persisted);
   });
 
   it('clear stays UNGATED: a task on a device relocated to a sub-home can still be removed', () => {
@@ -318,6 +321,7 @@ describe('settings-UI smart-task edit lane: sub-home rejection', () => {
     const homey = {
       app: {
         createDeferredObjective,
+        readUserObjectiveStore: () => bindLegacyUserObjectiveRepository(settings),
         resolveSmartTaskHomeScope: (deviceId: string) => (
           deviceId === 'heater-sub' ? 'sub_home' : 'main'
         ),
@@ -351,6 +355,7 @@ describe('settings-UI smart-task edit lane: sub-home rejection', () => {
     const homey = {
       app: {
         createDeferredObjective,
+        readUserObjectiveStore: () => bindLegacyUserObjectiveRepository(settings),
         resolveSmartTaskHomeScope: (deviceId: string) => resolveSmartTaskHomeScope(ctx, deviceId),
       },
       clock: { getTimezone: () => 'UTC' },

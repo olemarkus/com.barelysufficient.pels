@@ -36,7 +36,7 @@ export type UserObjectiveRepository = UserObjectiveReader & {
 };
 
 type LegacyObjectiveReader = Pick<ObjectiveSettingsStore, 'get' | 'getKeys'>;
-export type ObjectiveGoalReadSource = LegacyObjectiveReader | UserObjectiveReader;
+type ObjectiveGoalReadSource = LegacyObjectiveReader | UserObjectiveReader;
 
 export const UNAVAILABLE_USER_OBJECTIVES: UserObjectiveRepository = {
   readGoal: () => ({ state: 'unavailable' }),

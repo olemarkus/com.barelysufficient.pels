@@ -10,7 +10,7 @@ import { isMeteredObjectiveDevice, type ObjectiveDeviceSource } from '../types';
 import {
   ModePreparationDevicePlanner, type ModePreparationModeReads, type ModePreparationPlanningInput,
 } from './modePreparationDevices';
-import { readDeferredObjectiveRoster, type ObjectiveGoalReadSource } from './objectiveStore';
+import type { UserObjectiveReader } from './objectiveStore';
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
 import { captureTaskInputs, readTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 import type { PreparationGoalCandidate, PreparationGoalProducerDeps } from './modePreparationGoalProducer';
@@ -43,7 +43,7 @@ const allowsOrdinaryTemperature = (
 ): boolean => operating !== null && (operating?.mode !== 'price_only' || priceSetting?.enabled === true);
 
 type PreparationPlanningReads = ModePreparationModeReads & {
-  settings: ObjectiveGoalReadSource;
+  settings: UserObjectiveReader;
   readDevices(): readonly (ObjectiveDeviceSource & { targets: TargetCapabilitySnapshot[] })[];
   readChain(): ModePreparationChainRead;
   readBudget(): DailyBudgetUiPayload | null;
@@ -56,7 +56,7 @@ export const bindModePreparationPlanning = (source: TaskEvaluationSource, reads:
   const readInputs = (
     links: readonly ModePreparationChainLink[], nowMs: number,
   ): ModePreparationPlanningInput | null => {
-    const roster = readDeferredObjectiveRoster(reads.settings);
+    const roster = reads.settings.readRoster();
     const operating = source.getOperatingMode();
     if (roster.status === 'unavailable' || operating === null) return null;
     const devices = reads.readDevices();
