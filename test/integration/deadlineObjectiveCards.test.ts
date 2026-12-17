@@ -333,7 +333,9 @@ const buildDeps = (overrides: {
       ?? overrides.isDeviceInMainHome
       ?? (() => true),
     getDeferredObjectiveSettings: () => readAllObjectives(mock.homey.settings),
-    updateUserObjectivePermission: (id, key, mode) => updateUserObjectivePermission(buildWriteDeps(), id, key, mode),
+    updateUserObjectivePermission: ((id, key, mode) => (
+      updateUserObjectivePermission(buildWriteDeps(), id, key, mode)
+    )) satisfies FlowCardDeps['updateUserObjectivePermission'],
     getDeferredObjectiveActivePlans: () => (
       Object.prototype.hasOwnProperty.call(overrides, 'activePlans')
         ? overrides.activePlans
