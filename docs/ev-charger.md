@@ -198,7 +198,7 @@ PELS does not wake a car that is at its charge limit or reports that it finished
 
 If it happens often:
 
-- Turn on **Avoid charging breaks** in the charger's **Charging** card. PELS then plans a Smart task in one go where possible. **Extra cost allowed per avoided break** sets how much more a plan may cost to avoid a break; leave it empty for **Automatic**. The setting applies when PELS plans a new Smart task. A task already planned keeps its schedule until you change its goal or ready-by time. Power limits still apply, so PELS can still pause charging to stay within them.
+- Turn on **Avoid charging breaks** in the charger's **Charging** card. PELS then plans a Smart task in one go where possible. **Extra cost allowed per avoided break** sets how much more a plan may cost to avoid a break; leave it empty for **Automatic**. It takes effect on the next plan; see [Smart Tasks](/smart-tasks). Power limits still apply, so PELS can still pause charging to stay within them.
 - For a charger with adjustable current, set **What PELS does when limiting this device** to a low step instead of **Turn off**, and give the charger a higher priority. PELS then pauses it less often.
 
 ## Step 6: Check the Setup

@@ -838,7 +838,7 @@ The Charging card on a managed charger eligible for Smart tasks offers
 When enabled it shows **Extra cost allowed per avoided break**. An empty field
 means **Automatic**, which values each avoided break at 1 kWh at the plan’s
 average price. The switch hint explains that charging breaks can make the car
-heat its battery again, that it applies to new Smart tasks, and that power limits
+heat its battery again, that it takes effect on the next plan, and that power limits
 still apply. The docs explain that a planned task keeps its schedule until its goal or
 ready-by time changes; the hint stays short. Changing the setting does not re-plan a saved task, so a
 run of setting changes cannot churn its schedule. A saved opt-in remains visible on a managed charger
