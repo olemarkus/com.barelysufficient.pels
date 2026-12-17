@@ -2615,9 +2615,9 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       priceOptimizationEnabled: false,
     });
 
-    recorder.observe([satisfied!], NOW_MS, createEmptyActivePlans());
-    recorder.observe([staleBelowTarget!], NOW_MS + HOUR_MS, createEmptyActivePlans());
-    recorder.observe([], deadlineAtMs, createEmptyActivePlans());
+    recorder.observe([satisfied!], NOW_MS, createEmptyActivePlans(), new Map());
+    recorder.observe([staleBelowTarget!], NOW_MS + HOUR_MS, createEmptyActivePlans(), new Map());
+    recorder.observe([], deadlineAtMs, createEmptyActivePlans(), new Map());
     recorder.flushIfDirty();
 
     const entry = saved()!.entries[0]!;

@@ -3,6 +3,7 @@ import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceSource } from '../types';
 import { completionFromEvaluation } from './completionDiagnostic';
+import type { StoredObjectiveEntry } from './goalIdentity';
 import { resolveObjectiveProgress } from './diagnosticProgress';
 import type { DeferredObjectiveStallClassificationReader } from './diagnosticTypes';
 import type { DeliveredEnergyReader } from './energyDelivery';
@@ -12,7 +13,7 @@ import { buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
 /** Undefined means history has not observed this exact obligation, including its kind. */
 export type CurrentTaskEvaluationReader = (
   deviceId: string,
-  objective: DeferredObjectiveSettingsEntry,
+  objective: StoredObjectiveEntry,
 ) => TaskEvaluation | undefined;
 
 type CurrentTaskEvaluationDeps = {

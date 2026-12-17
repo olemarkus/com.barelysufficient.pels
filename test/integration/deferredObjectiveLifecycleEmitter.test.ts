@@ -3,7 +3,6 @@ import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
-import { noDeliveryEvidence } from '../helpers/deferredObjectiveWiringFixtures';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import {
   createInertEnergyDelivery,
@@ -127,7 +126,9 @@ const buildDeps = (overrides: LifecycleFixture = {}): DeferredObjectiveLifecycle
     getDeferredObjectiveSettings: () => ({ objectivesByDeviceId: {} } as DeferredObjectiveRoster),
     getDevices: () => [],
     getDailyBudgetSnapshot: () => null,
-    getDeliveryEvidence: noDeliveryEvidence,
+    getDeviceConstraint: () => ({ kind: 'none' }),
+    getDeliveryControl: () => ({ kind: 'permitted' }),
+    isLiveMeasuredDraw: everyReadingLive,
     observeDeferredObjectivePlanHistory: () => undefined,
     observeDeferredObjectiveActivePlans: () => undefined,
     deferredObjectiveHoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),

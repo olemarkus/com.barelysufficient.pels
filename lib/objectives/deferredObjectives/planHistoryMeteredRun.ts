@@ -3,8 +3,8 @@ import type { MeteredRunCommitment, PersistedMeteredDeliveryState } from './plan
 import type { InProgressCommitment, InProgressRecord } from './planHistoryInProgressState';
 import { appendHourlyContribution } from './planHistoryV4Helpers';
 import { mergeHourStartBookings } from './planHistoryHourStartBookings';
-import { persistTaskNonDelivery, restoreTaskNonDelivery } from './taskDeliveryState';
-import { restoreEnergyTaskIdle } from './deliveryEvidence';
+import { persistTaskNonDelivery } from './taskDeliveryState';
+import { restoreDeliveryEvidence } from './taskDeliveryTracker';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectivePlanHistoryRecord } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { getLogger } from '../../logging/logger';
@@ -116,15 +116,6 @@ const restoreCompletion = (
   };
 };
 
-const restoreDeliveryEvidence = (state: PersistedMeteredDeliveryState): InProgressRecord['deliveryEvidence'] => {
-  const energyIdle = restoreEnergyTaskIdle(state.deliveryEvidence.energyIdle);
-  return {
-    explanation: state.deliveryEvidence.explanation,
-    nonDelivery: restoreTaskNonDelivery(state.deliveryEvidence.nonDelivery),
-    ...(energyIdle === undefined ? {} : { energyIdle }),
-  };
-};
-
 // An explicit task change can end a restored run before its first diagnostic.
 // A completed run or saved preparation progress identifies the obligation.
 export const restoreRecordedRun = (state: PersistedMeteredDeliveryState): InProgressRecord | null => {
@@ -155,7 +146,7 @@ export const restoreRecordedRun = (state: PersistedMeteredDeliveryState): InProg
     revisionCount: 0,
     revisions: [],
     progressSamples: new Map(),
-    deliveryEvidence: restoreDeliveryEvidence(state),
+    deliveryEvidence: restoreDeliveryEvidence(state.deliveryEvidence),
     deliveredKWh: state.deliveredKWh,
     totalCost: state.totalCost,
     costDisplay: state.costDisplay,
@@ -221,7 +212,7 @@ export const mergeSavedRun = (
     // reading after it. A run saved before any trusted reading keeps the
     // live record's own first trusted reading.
     startProgressValue: state.startProgressValue ?? record.startProgressValue,
-    deliveryEvidence: restoreDeliveryEvidence(state),
+    deliveryEvidence: restoreDeliveryEvidence(state.deliveryEvidence),
     commitment: resumeSavedCommitment(state),
     deliveredKWh: state.deliveredKWh + record.deliveredKWh,
     totalCost: state.totalCost + record.totalCost,

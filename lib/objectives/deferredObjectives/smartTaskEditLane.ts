@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { StoredObjectiveEntry } from './goalIdentity';
+import type {
+  DeferredObjectivePlanPreviewCandidate,
+} from '../../../packages/contracts/src/deferredObjectivePlanPreview';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type {
   SettingsUiSmartTaskCancelResponse,
@@ -105,6 +108,12 @@ const goalRevision = (entry: StoredObjectiveEntry): string => (
   createHash('sha256').update(JSON.stringify(entry.goalIdentity ?? entry)).digest('hex')
 );
 
+const withScheduleSource = (
+  candidate: DeferredObjectivePlanPreviewCandidate, previous: StoredObjectiveEntry,
+): DeferredObjectivePlanPreviewCandidate => (
+  previous.scheduleSource ? { ...candidate, scheduleSource: previous.scheduleSource } : candidate
+);
+
 /** Preview an edit of the device's open task. Read-only. */
 export const previewSmartTaskEdit = (
   ports: SmartTaskEditLanePorts,
@@ -141,7 +150,7 @@ export const previewSmartTaskEdit = (
     withExistingDepartureMode(request, gate.entry), deadlineAtMs, gate.entry.rescue,
   );
   if (!candidate) return previewReject('invalid_candidate');
-  const estimate = host.previewDeferredObjectivePlan(request.deviceId, candidate);
+  const estimate = host.previewDeferredObjectivePlan(request.deviceId, withScheduleSource(candidate, gate.entry));
   return {
     ok: true,
     deadlineAtMs,
@@ -191,16 +200,13 @@ export const updateSmartTask = (
   );
   if (!candidate) return updateReject('invalid_candidate');
   // A revision keeps the run's trusted origin; request bodies cannot supply one.
-  const candidateWithSource = gate.entry.scheduleSource
-    ? { ...candidate, scheduleSource: gate.entry.scheduleSource }
-    : candidate;
   // `'replace'` because that merge already happened here. The write layer's
   // `'preserve'` is a WHOLE-OBJECT fallback — it only fires when the entry
   // carries no rescue at all — so leaving it on would drop every standing
   // permission the moment the request granted any one of them.
   const result = host.createDeferredObjective(
     request.deviceId,
-    candidateWithSource,
+    withScheduleSource(candidate, gate.entry),
     'replace',
   );
   if (result.ok) return { ok: true };

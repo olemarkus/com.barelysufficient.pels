@@ -19,7 +19,9 @@ import { resolveLifecycleFallbackRequest } from '../lifecycleFallbackRequest';
 import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
 import { projectLifecycleFallbackCommandState } from '../../lib/planInput/lifecycleFallbackDeviceProjection';
 import { taskHasStandingControl } from '../../lib/objectives/deferredObjectives/taskOperatingMode';
-import { getMainDecisionMode, requirePlanService, requirePriceCoordinator } from './contextGuards';
+import {
+  getMainDecisionMode, requireDeviceManager, requirePlanService, requirePriceCoordinator,
+} from './contextGuards';
 
 const convergeLifecycleFallback = (
   ctx: AppContext,
@@ -107,6 +109,8 @@ export function createDeferredObjectiveLifecycleEmitter(
       recorder.flushIfDirty();
     },
     energyDelivery: requireDeferredObjectiveEnergyDelivery(ctx),
-    getDeliveryEvidence: history.getDeliveryEvidence,
+    getDeviceConstraint: (deviceId) => requireDeviceManager(ctx).getTaskDeliveryConstraint(deviceId),
+    getDeliveryControl: (deviceId) => requirePlanService(ctx).getTaskDeliveryControl(deviceId),
+    isLiveMeasuredDraw: (deviceId) => ctx.observer.isLiveMeasuredDraw(deviceId),
   });
 }

@@ -1,4 +1,4 @@
-import { EMPTY_DELIVERY_EVIDENCE, type TaskDeliveryReader } from '../../lib/objectives/deferredObjectives/deliveryEvidence';
+import { TaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import type { ResolveObjectiveDeviceExclusion } from '../../lib/objectives/deferredObjectives/deviceExclusion';
 import type { DeferredObjectiveStallClassificationReader } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { createDeferredObjectiveEndedBus } from '../../lib/objectives/deferredObjectives/endedEventBus';
@@ -20,8 +20,6 @@ export const noDeviceExclusion: ResolveObjectiveDeviceExclusion = () => null;
 export const noStallEvidence: DeferredObjectiveStallClassificationReader = () => undefined;
 
 /** No energy task has fed its device anything yet. */
-export const noDeliveryEvidence: TaskDeliveryReader = () => EMPTY_DELIVERY_EVIDENCE;
-
 export const noDeliveredEnergy: DeliveredEnergyReader = () => 0;
 
 /** An energy-delivery store held in memory, with the rows it was last given. */
@@ -51,17 +49,16 @@ export const createInertEnergyDelivery = (): EnergyTaskDeliveryTracker => (
  */
 export const inertPlanHistoryDeps = (): Pick<
   PlanHistoryPersistDeps,
-  'endedBus' | 'getMeteredPricePeriods' | 'getStallClassification' | 'getDeliveryControl' | 'isLiveMeasuredDraw'
-  | 'getDeviceConstraint' | 'getLiveDrawAt' | 'offlineRecovery'
+  'endedBus' | 'getMeteredPricePeriods' | 'getStallClassification' | 'deliveryEvidence'
+  | 'getLiveDrawAt' | 'offlineRecovery' | 'heldDelivery'
 > => ({
   offlineRecovery: {
     watermarkStore: { read: () => ({ kind: 'present', atMs: 0 }), write: () => true },
     readFreshRoster: () => ({ status: 'resolved', settings: { objectivesByDeviceId: {} } }),
     bootAtMs: 0,
   },
-  getDeviceConstraint: () => ({ kind: 'none' }),
-  getDeliveryControl: () => ({ kind: 'permitted' }),
-  isLiveMeasuredDraw: everyReadingLive,
+  deliveryEvidence: new TaskDeliveryTracker(),
+  heldDelivery: () => undefined,
   getLiveDrawAt: () => null,
   endedBus: createDeferredObjectiveEndedBus(),
   getMeteredPricePeriods: () => [],

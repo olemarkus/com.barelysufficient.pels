@@ -4,10 +4,12 @@ import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { completionFromEvaluation } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
-import { inertPlanHistoryDeps } from '../helpers/deferredObjectiveWiringFixtures';
+import { everyReadingLive, inertPlanHistoryDeps } from '../helpers/deferredObjectiveWiringFixtures';
+import { DeviceDelivery } from '../../lib/objectives/deferredObjectives/deviceDelivery';
+import { resolveTaskDeliveryFacts } from '../../lib/objectives/deferredObjectives/deliveryEvidence';
 import type { DeferredObjectiveStallClassificationReader } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import {
-  DeferredObjectivePlanHistoryRecorder,
+  DeferredObjectivePlanHistoryRecorder as PlanHistoryRecorder,
   type PlanHistoryPersistDeps,
 } from '../../lib/objectives/deferredObjectives/planHistory';
 import {
@@ -37,6 +39,34 @@ import {
 } from '../../lib/objectives/deferredObjectives/planHistoryMeteredState';
 import { parseDeferredObjectivePlanHistory } from '../../lib/objectives/deferredObjectives/planHistorySettings';
 import { testLogger } from '../utils/testLogger';
+
+class DeferredObjectivePlanHistoryRecorder extends PlanHistoryRecorder {
+  private readonly delivery: DeviceDelivery;
+
+  private readonly evidence: PlanHistoryPersistDeps['deliveryEvidence'];
+
+  constructor(deps: PlanHistoryPersistDeps) {
+    const delivery = new DeviceDelivery(everyReadingLive);
+    super({ ...deps, heldDelivery: (deviceId, nowMs) => delivery.heldInterval(deviceId, nowMs) });
+    this.delivery = delivery;
+    this.evidence = deps.deliveryEvidence;
+  }
+
+  override observe(
+    diagnostics: Parameters<PlanHistoryRecorder['observe']>[0], nowMs: number,
+    plans: Parameters<PlanHistoryRecorder['observe']>[2], suppliedIntervals?: Parameters<PlanHistoryRecorder['observe']>[3],
+  ): void {
+    const intervals = suppliedIntervals ?? this.delivery.observe(diagnostics.flatMap(({ deviceId, currentDrawKw }) => (
+      currentDrawKw === null ? [] : [{ id: deviceId, currentDrawKw }]
+    )), nowMs);
+    for (const diagnostic of diagnostics) {
+      this.evidence.observe(diagnostic, resolveTaskDeliveryFacts(
+        diagnostic, { kind: 'permitted' }, diagnostic.currentDrawKw !== null, { kind: 'none' }, nowMs,
+      ), nowMs);
+    }
+    super.observe(diagnostics, nowMs, plans, intervals);
+  }
+}
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -3239,8 +3269,9 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       let recovered = false;
       let savedHistory: DeferredObjectivePlanHistoryV7 | null = null;
       let savedMetered: readonly PersistedMeteredDeliveryState[] = [];
+      const deps = inertPlanHistoryDeps();
       const recorder = new DeferredObjectivePlanHistoryRecorder({
-        ...inertPlanHistoryDeps(),
+        ...deps,
         getMeteredPricePeriods: hourlyTestPrices,
         load: () => (recovered
           ? { snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [savedRun] }
@@ -3259,7 +3290,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       recovered = true;
       expect(recorder.flushIfDirty()).toBe(true);
       expect(savedMetered).toHaveLength(1);
-      expect(recorder.getDeliveryEvidence('dev', deadlineAtMs).energyIdle).toEqual({ kind: 'uncertain' });
+      expect(deps.deliveryEvidence.getDeliveryEvidence('dev', deadlineAtMs).energyIdle).toEqual({ kind: 'uncertain' });
       // The saved booking, captured when the hour began, replaces the live one.
       expect(savedMetered[0]).toMatchObject({ startedAtMs: H0, hourStartBookings: [{ atMs: H0, endsAtMs: (H0) + HOUR_MS, bookedKWh: 3 }] });
 
@@ -4000,7 +4031,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       const deadlineAtMs = 6 * HOUR_MS;
       // Observed below target throughout, then swept at the deadline → missed.
       recorder.observe(
-        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 50, trajectory: { kind: 'resolved', status: 'cannot_meet' } })],
+        [makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 50, currentDrawKw: null,
+          trajectory: { kind: 'resolved', status: 'cannot_meet' } })],
         0,
         plans,
       );
@@ -4037,11 +4069,8 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
         }),
       );
       const finalized = objectiveDebug.findEvents('deferred_objective_history_finalized')[0];
-      // The device sat at 50 °C and never progressed before the deadline sweep,
-      // so it delivered essentially nothing — `no_delivery` is the concrete
-      // cause and wins over the cold-start "still learning" fallback (which now
-      // only applies when delivery couldn't be measured). The raw provenance the
-      // log carries (low band, 3 samples) is still surfaced for correlation.
+      // Temperature was observed at 50 °C without a measured delivery span.
+      // Keep that distinction and record the learning sample count for correlation.
       expect(finalized).toMatchObject({
         outcome: 'missed',
         missCause: 'observation_unavailable',

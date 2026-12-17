@@ -1,59 +1,17 @@
-/**
- * The energy each device has taken under its energy smart task, since the task
- * started — the progress an `energy` task is measured by.
- *
- * An energy task ("feed the water heater 16 kWh by 06:00") has no level of the
- * device's own to read: a relay-switched water heater or an EV charger can
- * run toward an energy target without temperature or battery data. Its progress is the
- * energy PELS has seen it draw, so something has to count that energy, and has
- * to keep counting it across ticks and restarts. That is this tracker.
- *
- * One run per task, keyed by device and deadline. The key is the task's
- * identity for delivery on purpose: an owner who edits "16 kWh" to "20 kWh" for
- * the same deadline has not started a new night, and the energy already fed
- * counts toward the new target. A new deadline is a new run. A run is kept
- * until its deadline has passed and its task is gone, so a task missing from
- * one roster read keeps its count rather than restarting at 0. (Plan history
- * deliberately splits a same-deadline target edit into two entries, each judged
- * against a stable target; that is why its own delivery sum is not the progress
- * source — it resets at the edit.)
- *
- * The draw is booked the way plan history books it: a watt reading is a level
- * that holds until the next report replaces it, so the draw seen on the previous
- * tick is what ran between that tick and this one, however long the gap,
- * clipped to the run's `[startedAtMs, deadlineAtMs]` window. A tick where the
- * device is missing books up to that tick and nothing after it: a device that
- * left the objective roster (no power reading, unmanaged, removed) says nothing
- * about what it drew since.
- *
- * Two things are not readings of the level, and book nothing, because counting
- * energy a device never took makes the task stop asking for energy it still
- * needs:
- * - a draw that is not a live measurement (the observer's
- *   `isLiveMeasuredDraw`): a rate the device layer derived from a cumulative
- *   meter lingers after the device stops. The gate that lets an energy task be
- *   created asks the same question (`supportsSmartTaskKind`); asking it again
- *   here covers a device whose live reading goes away mid-run. The stretch
- *   ending at that tick is dropped and the count re-anchors on the next live
- *   reading;
- * - the downtime across a restart: the anchor is in memory only, so the draw
- *   last seen before the app stopped is not booked over the time it was down.
- *
- * The store is written when a run opens or closes, and otherwise at most every
- * `PERSIST_INTERVAL_MS` while energy is booked: a crash loses at most a few
- * minutes of count, and a smaller count only asks for more energy.
- *
- * Runs on the lifecycle clock only (`lifecycleEmitter.ts`), so there is one
- * booking clock; the decoration and preview paths read the result.
- */
+/** Maintain cumulative energy credits for each accepted goal window across restarts. */
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeliveredEnergyReader } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { getLogger } from '../../logging/logger';
 import { normalizeError } from '../../utils/errorUtils';
+import { TaskDeliveryTracker } from './taskDeliveryTracker';
+import type { StoredObjectiveEntry } from './goalIdentity';
+import {
+  DeviceDelivery, clipDeviceDelivery, deliveredEnergyKWh,
+  type DeviceDeliveryIntervals, type DeviceDraw, type DrawCoverageReader,
+} from './deviceDelivery';
 
 const logger = getLogger('deferred-objectives/energy-delivery');
 
-const ONE_HOUR_MS = 60 * 60 * 1000;
 const PERSIST_INTERVAL_MS = 5 * 60 * 1000;
 
 export type EnergyDeliveryRun = {
@@ -61,6 +19,8 @@ export type EnergyDeliveryRun = {
   deadlineAtMs: number;
   startedAtMs: number;
   deliveredKWh: number;
+  goalId?: string;
+  creditedThroughMs?: number;
 };
 
 /** The runs' rows in the userdata database. Both calls throw only on I/O. */
@@ -69,27 +29,41 @@ export type EnergyDeliveryStore = {
   write(runs: readonly EnergyDeliveryRun[]): void;
 };
 
-/** A device's measured draw on this tick, as the objective roster carries it. */
-export type EnergyDeliveryDevice = {
-  id: string;
-  currentDrawKw: number;
-};
+type GoalWindow = { deviceId: string; deadlineAtMs: number; goalId?: string; startedAtMs?: number };
 
-/** The observer's answer to "is this device's power reading a live measurement". */
-export type LiveMeasuredDrawReader = (deviceId: string, sinceMs: number) => boolean;
+export function energyDeliveryRunKey(goal: GoalWindow): string {
+  return goal.goalId === undefined
+    ? `${goal.deviceId}|${goal.deadlineAtMs}`
+    : JSON.stringify([goal.deviceId, goal.goalId, goal.startedAtMs, goal.deadlineAtMs]);
+}
 
 export type { DeliveredEnergyReader };
 
-type DrawTick = { atMs: number; drawKw: number };
+function goalWindow(deviceId: string, entry: StoredObjectiveEntry): GoalWindow {
+  const { deadlineAtMs, goalIdentity } = entry;
+  return goalIdentity === undefined ? { deviceId, deadlineAtMs }
+    : { deviceId, deadlineAtMs, goalId: goalIdentity.id, startedAtMs: goalIdentity.startsAtMs };
+}
 
-const runKey = (deviceId: string, deadlineAtMs: number): string => `${deviceId}|${deadlineAtMs}`;
+function canImportLegacyRun(goal: GoalWindow, run: EnergyDeliveryRun): boolean {
+  return goal.startedAtMs !== undefined && goal.startedAtMs <= run.startedAtMs && run.startedAtMs < run.deadlineAtMs;
+}
+
+function latestCredit(first: EnergyDeliveryRun | undefined, second: EnergyDeliveryRun | undefined): number | undefined {
+  const a = first?.creditedThroughMs;
+  const b = second?.creditedThroughMs;
+  if (a === undefined || b === undefined) return a ?? b;
+  return Math.max(a, b);
+}
 
 export class EnergyTaskDeliveryTracker {
+  readonly deliveryEvidence = new TaskDeliveryTracker();
+
   private runs = new Map<string, EnergyDeliveryRun>();
 
-  // Per device, in memory only: the anchor for the next booking. Never
-  // persisted, so a restart re-anchors instead of booking the downtime.
-  private lastDrawByDeviceId = new Map<string, DrawTick>();
+  private observedGoals?: ReadonlyMap<string, GoalWindow>;
+
+  readonly deviceDelivery: DeviceDelivery;
 
   private loaded = false;
 
@@ -111,8 +85,11 @@ export class EnergyTaskDeliveryTracker {
 
   constructor(
     private readonly store: EnergyDeliveryStore,
-    private readonly isLiveMeasuredDraw: LiveMeasuredDrawReader,
-  ) {}
+    coversDrawSince: DrawCoverageReader,
+    allowsMeteredDraw?: () => boolean,
+  ) {
+    this.deviceDelivery = new DeviceDelivery(coversDrawSince, allowsMeteredDraw);
+  }
 
   /**
    * Energy fed so far. A task with no run yet has fed nothing: it was created
@@ -122,20 +99,59 @@ export class EnergyTaskDeliveryTracker {
    * before the lifecycle clock's first tick after a restart, and reading an
    * unloaded tracker as "nothing fed" would re-feed a night's energy.
    */
-  readonly getDeliveredKWh: DeliveredEnergyReader = (deviceId, deadlineAtMs) => {
+  readonly getDeliveredKWh: DeliveredEnergyReader = (deviceId, deadlineAtMs, identity) => {
     this.loadIfNeeded();
-    return this.runs.get(runKey(deviceId, deadlineAtMs))?.deliveredKWh ?? 0;
+    const legacy = { deviceId, deadlineAtMs };
+    if (identity === undefined) return this.runs.get(energyDeliveryRunKey(legacy))?.deliveredKWh ?? 0;
+    const goal = { ...legacy, goalId: identity.id, startedAtMs: identity.startsAtMs };
+    const current = this.runs.get(energyDeliveryRunKey(goal));
+    if (current) return current.deliveredKWh;
+    const old = this.runs.get(energyDeliveryRunKey(legacy));
+    return old && canImportLegacyRun(goal, old) ? old.deliveredKWh : 0;
+  };
+
+  readonly getActivePlanDeliveryKWh: DeliveredEnergyReader = (deviceId, deadlineAtMs) => {
+    if (this.observedGoals) {
+      const goal = this.observedGoals.get(deviceId);
+      if (goal?.deadlineAtMs !== deadlineAtMs) return 0;
+      const identity = goal.goalId !== undefined && goal.startedAtMs !== undefined
+        ? { id: goal.goalId, startsAtMs: goal.startedAtMs } : undefined;
+      return this.getDeliveredKWh(deviceId, deadlineAtMs, identity);
+    }
+    // Before the first tick, the plan can use a unique restored checkpoint.
+    this.loadIfNeeded();
+    const matching = [...this.runs.values()].filter((run) => (
+      run.deviceId === deviceId && run.deadlineAtMs === deadlineAtMs
+    ));
+    return matching.length === 1 ? matching[0]?.deliveredKWh ?? 0 : 0;
   };
 
   observe(
-    devices: readonly EnergyDeliveryDevice[],
+    devices: readonly DeviceDraw[],
     settings: DeferredObjectiveRoster,
     nowMs: number,
-  ): void {
+  ): DeviceDeliveryIntervals {
+    const entries = Object.entries(settings.objectivesByDeviceId);
+    const devicesWithGoals = new Set(entries.filter(([, entry]) => entry.enabled).map(([id]) => id));
+    const goals = entries.flatMap(([id, entry]) => (
+      entry.enabled && entry.kind === 'energy' ? [goalWindow(id, entry)] : []
+    ));
+    this.observedGoals = new Map(goals.map((goal) => [goal.deviceId, goal]));
+    this.deliveryEvidence.retainGoals(entries.flatMap(([deviceId, entry]: [string, StoredObjectiveEntry]) => (
+      entry.enabled ? [{ deviceId, deadlineAtMs: entry.deadlineAtMs, preparation: entry.preparation,
+        identity: entry.goalIdentity }] : []
+    )));
+    const intervals = this.deviceDelivery.observe(devices.filter(({ id }) => devicesWithGoals.has(id)), nowMs);
+    this.creditIntervals(goals, intervals, nowMs);
+    return intervals;
+  }
+
+  /** Apply each accepted device span independently to every goal it overlaps. */
+  creditIntervals(goals: readonly GoalWindow[], intervals: DeviceDeliveryIntervals, nowMs: number): void {
     this.loadAttemptedThisTick = false;
     this.loadIfNeeded();
-    const activeKeys = this.openRuns(settings, nowMs);
-    this.bookDraw(devices, activeKeys, nowMs);
+    const activeKeys = this.openRuns(goals, nowMs);
+    this.bookDraw(intervals, activeKeys);
     this.dropEndedRuns(activeKeys, nowMs);
     if (this.runsChanged || this.lastPersistAtMs === null || nowMs - this.lastPersistAtMs >= PERSIST_INTERVAL_MS) {
       if (this.flushIfDirty()) this.lastPersistAtMs = nowMs;
@@ -188,13 +204,13 @@ export class EnergyTaskDeliveryTracker {
     // this process started, so it counted only energy since then; the stored
     // copy counted only energy before. Both are real and they do not overlap.
     for (const run of stored) {
-      const key = runKey(run.deviceId, run.deadlineAtMs);
+      const key = energyDeliveryRunKey(run);
       const held = this.runs.get(key);
       this.runs.set(key, held === undefined ? run : {
-        deviceId: run.deviceId,
-        deadlineAtMs: run.deadlineAtMs,
+        deviceId: run.deviceId, deadlineAtMs: run.deadlineAtMs, goalId: run.goalId,
         startedAtMs: Math.min(run.startedAtMs, held.startedAtMs),
         deliveredKWh: run.deliveredKWh + held.deliveredKWh,
+        creditedThroughMs: latestCredit(run, held),
       });
       if (held !== undefined) {
         this.dirty = true;
@@ -204,24 +220,39 @@ export class EnergyTaskDeliveryTracker {
     this.loaded = true;
   }
 
-  private openRuns(settings: DeferredObjectiveRoster, nowMs: number): Set<string> {
+  private openRuns(goals: readonly GoalWindow[], nowMs: number): Set<string> {
     const activeKeys = new Set<string>();
-    for (const [deviceId, objective] of Object.entries(settings.objectivesByDeviceId)) {
-      if (!objective.enabled || objective.kind !== 'energy') continue;
-      const key = runKey(deviceId, objective.deadlineAtMs);
+    const candidates = new Map<string, number>();
+    for (const { deviceId, deadlineAtMs } of goals) {
+      const key = energyDeliveryRunKey({ deviceId, deadlineAtMs });
+      candidates.set(key, (candidates.get(key) ?? 0) + 1);
+    }
+    for (const goal of goals) {
+      const key = energyDeliveryRunKey(goal);
       activeKeys.add(key);
-      if (this.runs.has(key)) continue;
-      this.runs.set(key, { deviceId, deadlineAtMs: objective.deadlineAtMs, startedAtMs: nowMs, deliveredKWh: 0 });
+      const { deviceId, deadlineAtMs, goalId, startedAtMs = nowMs } = goal;
+      const legacyKey = energyDeliveryRunKey({ deviceId, deadlineAtMs });
+      const imported = candidates.get(legacyKey) === 1 ? this.takeCompatibleLegacyRun(goal, legacyKey) : undefined;
+      const current = this.runs.get(key);
+      if (current && !imported) continue;
+      this.runs.set(key, {
+        deviceId, deadlineAtMs, startedAtMs, goalId,
+        deliveredKWh: (current?.deliveredKWh ?? 0) + (imported?.deliveredKWh ?? 0),
+        creditedThroughMs: latestCredit(current, imported),
+      });
       this.dirty = true;
       this.runsChanged = true;
-      logger.info({
-        event: 'energy_task_delivery_run_opened',
-        deviceId,
-        deadlineAtMs: objective.deadlineAtMs,
-        targetEnergyKWh: objective.targetEnergyKWh,
-      });
+      logger.info({ event: 'energy_task_delivery_run_opened', deviceId, deadlineAtMs });
     }
     return activeKeys;
+  }
+
+  private takeCompatibleLegacyRun(goal: GoalWindow, key: string): EnergyDeliveryRun | undefined {
+    if (goal.goalId === undefined) return undefined;
+    const run = this.runs.get(key);
+    if (!run || !canImportLegacyRun(goal, run)) return undefined;
+    this.runs.delete(key);
+    return run;
   }
 
   // A run ends when its deadline has passed and its task is gone. A task
@@ -245,52 +276,18 @@ export class EnergyTaskDeliveryTracker {
     }
   }
 
-  // Books only into runs whose task is on this tick's roster: a run kept for a
-  // task that is missing is not counting, and resumes when the task is back.
-  private bookDraw(devices: readonly EnergyDeliveryDevice[], activeKeys: ReadonlySet<string>, nowMs: number): void {
-    const deviceIdsWithRuns = new Set(
-      [...this.runs].filter(([key]) => activeKeys.has(key)).map(([, run]) => run.deviceId),
-    );
-    const seen = new Set<string>();
-    for (const device of devices) {
-      if (!deviceIdsWithRuns.has(device.id)) continue;
-      seen.add(device.id);
-      this.observeDraw(device, activeKeys, nowMs);
-    }
-    for (const [deviceId, previous] of this.lastDrawByDeviceId) {
-      if (seen.has(deviceId)) continue;
-      if (deviceIdsWithRuns.has(deviceId) && this.isLiveMeasuredDraw(deviceId, previous.atMs)) {
-        this.bookHeldDraw(deviceId, previous, activeKeys, nowMs);
-      }
-      this.lastDrawByDeviceId.delete(deviceId);
-    }
-  }
-
-  private observeDraw(device: EnergyDeliveryDevice, activeKeys: ReadonlySet<string>, nowMs: number): void {
-    if (!this.isLiveMeasuredDraw(device.id, nowMs)) {
-      this.lastDrawByDeviceId.delete(device.id);
-      return;
-    }
-    const previous = this.lastDrawByDeviceId.get(device.id);
-    if (previous && nowMs <= previous.atMs) return;
-    if (previous && this.isLiveMeasuredDraw(device.id, previous.atMs)) {
-      this.bookHeldDraw(device.id, previous, activeKeys, nowMs);
-    }
-    this.lastDrawByDeviceId.set(device.id, { atMs: nowMs, drawKw: device.currentDrawKw });
-  }
-
-  private bookHeldDraw(deviceId: string, from: DrawTick, activeKeys: ReadonlySet<string>, toMs: number): void {
-    if (from.drawKw <= 0) return;
+  private bookDraw(intervals: DeviceDeliveryIntervals, activeKeys: ReadonlySet<string>): void {
     for (const [key, run] of this.runs) {
-      if (run.deviceId !== deviceId || !activeKeys.has(key)) continue;
-      const startMs = Math.max(from.atMs, run.startedAtMs);
-      const endMs = Math.min(toMs, run.deadlineAtMs);
-      if (endMs <= startMs) continue;
+      if (!activeKeys.has(key)) continue;
+      const span = intervals.get(run.deviceId);
+      if (!span?.creditable) continue;
+      const clipped = clipDeviceDelivery(span, {
+        startsAtMs: run.creditedThroughMs ?? run.startedAtMs, endsAtMs: run.deadlineAtMs,
+      });
+      if (!clipped || clipped.drawKw <= 0) continue;
       this.runs.set(key, {
-        deviceId: run.deviceId,
-        deadlineAtMs: run.deadlineAtMs,
-        startedAtMs: run.startedAtMs,
-        deliveredKWh: run.deliveredKWh + from.drawKw * ((endMs - startMs) / ONE_HOUR_MS),
+        deviceId: run.deviceId, deadlineAtMs: run.deadlineAtMs, startedAtMs: run.startedAtMs, goalId: run.goalId,
+        deliveredKWh: run.deliveredKWh + deliveredEnergyKWh(clipped), creditedThroughMs: clipped.endsAtMs,
       });
       this.dirty = true;
     }

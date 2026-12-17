@@ -42,10 +42,10 @@ import {
   type ObjectiveProgressDirection,
 } from '../../objectives/types';
 import type {
-  DeferredObjectiveEnergySettingsEntry,
   DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeliveredEnergyReader } from './energyDelivery';
+import type { StoredObjectiveEntry } from './goalIdentity';
 
 // `currentValue` is the reading in the task's own unit (% for an EV task, °C
 // for a temperature task, kWh delivered for an energy task); the diagnostic
@@ -156,11 +156,11 @@ export const resolveReachableTargetValue = (
  * asks; a charger needs a chargeable session, but no battery reading.
  */
 const resolveEnergyObjectiveProgress = (
-  objective: DeferredObjectiveEnergySettingsEntry,
+  objective: Extract<StoredObjectiveEntry, { kind: 'energy' }>,
   device: ObjectiveDeviceInput,
   readDeliveredEnergy: DeliveredEnergyReader,
 ): DeferredObjectiveProgressResolution => {
-  const deliveredKWh = readDeliveredEnergy(device.id, objective.deadlineAtMs);
+  const deliveredKWh = readDeliveredEnergy(device.id, objective.deadlineAtMs, objective.goalIdentity);
   if (device.objectiveSessionInactive) {
     return {
       remainingUnits: 0,
@@ -181,7 +181,7 @@ const resolveEnergyObjectiveProgress = (
 // validity, temperature on the absence of the facet, energy on session validity
 // alone — all value questions.
 export const resolveObjectiveProgress = (
-  objective: DeferredObjectiveSettingsEntry,
+  objective: StoredObjectiveEntry,
   device: ObjectiveDeviceInput,
   readDeliveredEnergy: DeliveredEnergyReader,
 ): DeferredObjectiveProgressResolution => {

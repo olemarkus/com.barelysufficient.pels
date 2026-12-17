@@ -71,6 +71,43 @@ describe('EnergyTaskDeliveryTracker', () => {
     expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBeCloseTo(10 / 60);
   });
 
+  it('clips one device span to two independently credited goals with the same deadline', () => {
+    const store = createMemoryEnergyDeliveryStore();
+    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const laterStart = START_MS + HOUR_MS;
+    const goals = [
+      { deviceId: 'heater', deadlineAtMs: DEADLINE_MS, goalId: 'early', startedAtMs: START_MS },
+      { deviceId: 'heater', deadlineAtMs: DEADLINE_MS, goalId: 'late', startedAtMs: laterStart },
+    ];
+    const span = { startsAtMs: START_MS, endsAtMs: laterStart + HOUR_MS, drawKw: 2, creditable: true };
+    const intervals = new Map([['heater', span]]);
+    tracker.creditIntervals(goals, intervals, span.endsAtMs);
+    tracker.creditIntervals(goals, intervals, span.endsAtMs);
+    expect(store.rows().map(({ goalId, deliveredKWh }) => ({ goalId, deliveredKWh }))).toEqual([
+      { goalId: 'early', deliveredKWh: 4 }, { goalId: 'late', deliveredKWh: 2 },
+    ]);
+    const restarted = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, { id: 'early', startsAtMs: START_MS })).toBe(4);
+    expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, { id: 'late', startsAtMs: laterStart })).toBe(2);
+    expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, { id: 'new', startsAtMs: span.endsAtMs })).toBe(0);
+  });
+
+  it('imports a compatible legacy total once and keeps it through a same-window target change', () => {
+    const store = createMemoryEnergyDeliveryStore([
+      { deviceId: 'heater', deadlineAtMs: DEADLINE_MS, startedAtMs: START_MS, deliveredKWh: 2 },
+    ]);
+    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const goalIdentity = { version: 1, id: 'existing', startsAtMs: START_MS, revision: 1 } as const;
+    const revised = { ...energyTask({ targetEnergyKWh: 20 }), goalIdentity: { ...goalIdentity, revision: 2 } };
+    tracker.observe([heater(1)], settingsWith({ heater: revised }), START_MS + HOUR_MS);
+    expect(store.rows()).toMatchObject([
+      { deviceId: 'heater', deadlineAtMs: DEADLINE_MS, startedAtMs: START_MS, deliveredKWh: 2, goalId: 'existing' },
+    ]);
+    const restarted = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    restarted.observe([heater(1)], settingsWith({ heater: revised }), START_MS + 2 * HOUR_MS);
+    expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, revised.goalIdentity)).toBe(2);
+  });
+
   it('reports nothing delivered for a task it has not opened a run for', () => {
     const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
     expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBe(0);

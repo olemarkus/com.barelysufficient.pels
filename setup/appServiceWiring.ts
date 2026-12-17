@@ -459,9 +459,9 @@ export class AppServiceWiring {
    */
   initPlanRuntime(): void {
     const { ctx } = this.deps;
+    ctx.deferredObjectiveEnergyDelivery ??= createDeferredObjectiveEnergyDelivery(ctx);
     ctx.deferredObjectivePlanHistoryRecorder ??= createDeferredObjectivePlanHistoryRecorder(ctx);
     ctx.deferredObjectiveActivePlanRecorder ??= createDeferredObjectiveActivePlanRecorder(ctx);
-    ctx.deferredObjectiveEnergyDelivery ??= createDeferredObjectiveEnergyDelivery(ctx);
     // The warmup gate leads: the plan service reads it off `ctx` at
     // construction, and it holds the first `rebuildPlanFromCache` (any source)
     // until the bootstrap's first `refreshSnapshot()` resolves, so the planner

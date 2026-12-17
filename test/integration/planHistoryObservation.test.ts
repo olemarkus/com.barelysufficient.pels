@@ -54,14 +54,14 @@ describe('plan history observation', () => {
       { kind: 'present', atMs: priorAtMs }, { status: 'unavailable' },
     );
     const observation = createPlanHistoryObservation(recorder, store, readFreshRoster, bootAtMs);
-    observation.observe([], bootAtMs + 1000, createEmptyActivePlans());
+    observation.observe([], bootAtMs + 1000, createEmptyActivePlans(), new Map());
     observation.finish(bootAtMs + 1500);
     expect(recorder.observe).toHaveBeenCalledOnce();
     expect(recorder.backfillFromConfig).not.toHaveBeenCalled();
     expect(store.write).not.toHaveBeenCalled();
 
     readFreshRoster.mockReturnValue(trustedRoster);
-    observation.observe([], bootAtMs + 2000, createEmptyActivePlans());
+    observation.observe([], bootAtMs + 2000, createEmptyActivePlans(), new Map());
     expect(recorder.backfillFromConfig).toHaveBeenCalledOnce();
     expect(recorder.backfillFromConfig).toHaveBeenCalledWith(
       expect.arrayContaining([{ deviceId: 'heater', deadlineAtMs: offlineDeadline, targetValue: 65 }]),
@@ -72,17 +72,27 @@ describe('plan history observation', () => {
     expect(store.write.mock.calls).toEqual([[bootAtMs], [bootAtMs + 2000]]);
   });
 
+  it('forwards the accepted physical intervals alongside each lifecycle observation', () => {
+    const { recorder, store, readFreshRoster } = createHarness({ kind: 'absent' }, trustedRoster);
+    const observation = createPlanHistoryObservation(recorder, store, readFreshRoster, bootAtMs);
+    const atMs = bootAtMs + 30_000;
+    const plans = createEmptyActivePlans();
+    const intervals = new Map([['heater', { startsAtMs: bootAtMs, endsAtMs: atMs, drawKw: 1, creditable: true }]]);
+    observation.observe([], atMs, plans, intervals);
+    expect(recorder.observe).toHaveBeenCalledExactlyOnceWith([], atMs, plans, intervals);
+  });
+
   it('retries a history save without re-scanning the roster', () => {
     const { recorder, store, readFreshRoster, state } = createHarness(
       { kind: 'present', atMs: priorAtMs }, trustedRoster,
     );
     state.canPersistHistory = false;
     const observation = createPlanHistoryObservation(recorder, store, readFreshRoster, bootAtMs);
-    observation.observe([], bootAtMs + 1000, createEmptyActivePlans());
+    observation.observe([], bootAtMs + 1000, createEmptyActivePlans(), new Map());
     expect(store.write).not.toHaveBeenCalled();
 
     state.canPersistHistory = true;
-    observation.observe([], bootAtMs + 2000, createEmptyActivePlans());
+    observation.observe([], bootAtMs + 2000, createEmptyActivePlans(), new Map());
     expect(recorder.backfillFromConfig).toHaveBeenCalledOnce();
     expect(readFreshRoster).toHaveBeenCalledOnce();
     expect(store.write.mock.calls).toEqual([[bootAtMs]]);
@@ -122,10 +132,10 @@ describe('plan history observation', () => {
     const observation = createPlanHistoryObservation(recorder, store, readFreshRoster, bootAtMs);
     const firstAdvance = bootAtMs + WATERMARK_IDLE_REFRESH_MS;
     store.write.mockReturnValueOnce(false);
-    observation.observe([], firstAdvance - 1, createEmptyActivePlans());
-    observation.observe([], firstAdvance, createEmptyActivePlans());
-    observation.observe([], firstAdvance + 1000, createEmptyActivePlans());
-    observation.observe([], firstAdvance + 2000, createEmptyActivePlans());
+    observation.observe([], firstAdvance - 1, createEmptyActivePlans(), new Map());
+    observation.observe([], firstAdvance, createEmptyActivePlans(), new Map());
+    observation.observe([], firstAdvance + 1000, createEmptyActivePlans(), new Map());
+    observation.observe([], firstAdvance + 2000, createEmptyActivePlans(), new Map());
     expect(store.write.mock.calls).toEqual([[bootAtMs], [firstAdvance], [firstAdvance + 1000]]);
     expect(readFreshRoster).not.toHaveBeenCalled();
   });
@@ -137,7 +147,7 @@ describe('plan history observation', () => {
     expect(readFreshRoster).not.toHaveBeenCalled();
     expect(store.write).not.toHaveBeenCalled();
     store.read.mockReturnValue({ kind: 'absent' });
-    observation.observe([], bootAtMs + 1000, createEmptyActivePlans());
+    observation.observe([], bootAtMs + 1000, createEmptyActivePlans(), new Map());
     expect(store.write.mock.calls).toEqual([[bootAtMs]]);
   });
 });

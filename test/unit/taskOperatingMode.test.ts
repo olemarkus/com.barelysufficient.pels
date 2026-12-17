@@ -6,15 +6,12 @@ const sinceMs = 10_000;
 const deviceId = 'heater';
 
 describe('smart-task operating mode', () => {
-  it('leaves standing authority undecided and rejects both delivery records when the mode is unreadable', () => {
+  it('leaves standing authority undecided and drops delivery coverage when the mode is unreadable', () => {
     const permission = vi.fn(() => true);
-    const observer = { isLiveMeasuredDraw: vi.fn(() => true), getDeviceDrawCoveredSince: vi.fn(() => 0) };
+    const observer = { getDeviceDrawCoveredSince: vi.fn(() => 0) };
     expect(taskHasStandingControl(null, deviceId, permission, permission)).toBeUndefined();
     expect(permission).not.toHaveBeenCalled();
-    for (const purpose of ['history', 'energy'] as const) {
-      expect(coversTaskDeliveryInterval(null, observer, deviceId, sinceMs, purpose)).toBe(false);
-    }
-    expect(observer.isLiveMeasuredDraw).not.toHaveBeenCalled();
+    expect(coversTaskDeliveryInterval(null, observer, deviceId, sinceMs)).toBe(false);
     expect(observer.getDeviceDrawCoveredSince).not.toHaveBeenCalled();
   });
 
@@ -27,20 +24,11 @@ describe('smart-task operating mode', () => {
     expect(capacityEnabled).toHaveBeenCalledExactlyOnceWith(deviceId);
   });
 
-  it.each([false, true])('records metered history and counts energy only with a live draw (%s)', live => {
-    const observer = { isLiveMeasuredDraw: vi.fn(() => live), getDeviceDrawCoveredSince: vi.fn() };
-    expect(coversTaskDeliveryInterval(metered, observer, deviceId, sinceMs, 'history')).toBe(true);
-    expect(coversTaskDeliveryInterval(metered, observer, deviceId, sinceMs, 'energy')).toBe(live);
-    expect(observer.isLiveMeasuredDraw).toHaveBeenCalledExactlyOnceWith(deviceId);
-    expect(observer.getDeviceDrawCoveredSince).not.toHaveBeenCalled();
-  });
-
-  it.each([['history'], ['energy']] as const)('requires complete device coverage for price-only %s', purpose => {
+  it.each([metered, prices])('requires direct device coverage throughout a %s interval', operating => {
     for (const [coverage, expected] of [[undefined, false], [sinceMs + 1, false], [sinceMs, true]] as const) {
-      const observer = { isLiveMeasuredDraw: vi.fn(() => true), getDeviceDrawCoveredSince: vi.fn(() => coverage) };
-      expect(coversTaskDeliveryInterval(prices, observer, deviceId, sinceMs, purpose)).toBe(expected);
+      const observer = { getDeviceDrawCoveredSince: vi.fn(() => coverage) };
+      expect(coversTaskDeliveryInterval(operating, observer, deviceId, sinceMs)).toBe(expected);
       expect(observer.getDeviceDrawCoveredSince).toHaveBeenCalledExactlyOnceWith(deviceId);
-      expect(observer.isLiveMeasuredDraw).not.toHaveBeenCalled();
     }
   });
 });

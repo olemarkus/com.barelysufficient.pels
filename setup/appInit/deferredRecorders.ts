@@ -15,7 +15,7 @@ import type { AppContext } from '../../lib/app/appContext';
 import { createPlanHistoryStoreForApp } from './planHistoryStore';
 import { coversTaskDeliveryInterval } from '../../lib/objectives/deferredObjectives/taskOperatingMode';
 import {
-  getMainDecisionMode, requireDeviceManager, requirePlanService, requirePriceCoordinator,
+  getMainDecisionMode, requirePlanService, requirePriceCoordinator,
 } from './contextGuards';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { createEnergyDeliveryStore } from '../../lib/objectives/deferredObjectives/energyDeliveryStore';
@@ -31,18 +31,15 @@ export function createDeferredObjectivePlanHistoryRecorder(
   ctx: AppContext,
 ): DeferredObjectivePlanHistoryRecorder {
   const store = createPlanHistoryStoreForApp(ctx);
+  const delivery = requireDeferredObjectiveEnergyDelivery(ctx);
   return new DeferredObjectivePlanHistoryRecorder({
     ...createPlanHistoryPersistence(store, ctx.getStructuredLogger('deferred_objectives')),
     endedBus: ctx.deferredObjectiveEndedBus,
     getMeteredPricePeriods: (startMs, endMs) => requirePriceCoordinator(ctx).getMeteredPricePeriods(startMs, endMs),
     // Read lazily on the lifecycle clock, after the plan service exists.
     getStallClassification: (deviceId) => requirePlanService(ctx).getStallEvidence(deviceId),
-    getDeviceConstraint: (deviceId) => requireDeviceManager(ctx).getTaskDeliveryConstraint(deviceId),
-    getDeliveryControl: (deviceId) => requirePlanService(ctx).getTaskDeliveryControl(deviceId),
-    isLiveMeasuredDraw: (deviceId) => ctx.observer.isLiveMeasuredDraw(deviceId),
-    coversDeliveryInterval: (deviceId, sinceMs) => coversTaskDeliveryInterval(
-      getMainDecisionMode(ctx), ctx.observer, deviceId, sinceMs, 'history',
-    ),
+    deliveryEvidence: delivery.deliveryEvidence,
+    heldDelivery: (deviceId, nowMs) => delivery.deviceDelivery.heldInterval(deviceId, nowMs),
     getLiveDrawAt: (deviceId, atMs) => ctx.observer.getLiveDrawAt(deviceId, atMs),
     offlineRecovery: {
       watermarkStore: createPlanHistoryWatermarkStore(
@@ -63,8 +60,9 @@ export function createDeferredObjectiveEnergyDelivery(ctx: AppContext): EnergyTa
   return new EnergyTaskDeliveryTracker(
     createEnergyDeliveryStore(ctx.getUserdataDatabase()),
     (deviceId, sinceMs) => coversTaskDeliveryInterval(
-      getMainDecisionMode(ctx), ctx.observer, deviceId, sinceMs, 'energy',
+      getMainDecisionMode(ctx), ctx.observer, deviceId, sinceMs,
     ),
+    () => getMainDecisionMode(ctx)?.mode === 'metered',
   );
 }
 
@@ -106,7 +104,7 @@ export function createDeferredObjectiveActivePlanRecorder(
       assembleActivePlansUiView(
         plans,
         ctx.deferredObjectivePlanHistoryRecorder,
-        requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
+        requireDeferredObjectiveEnergyDelivery(ctx).getActivePlanDeliveryKWh,
         (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),
       ),
       (message, error) => ctx.error(message, error),

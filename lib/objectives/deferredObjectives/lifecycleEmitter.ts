@@ -1,10 +1,12 @@
 import type { StoredObjectiveEntry } from './goalIdentity';
-import { reportTaskDeliveryStatus, type TaskDeliveryReader } from './deliveryEvidence';
+import type { TaskDeviceConstraint, TaskDeliveryControl } from '../../../packages/contracts/src/taskDelivery';
+import { reportTaskDeliveryStatus, resolveTaskDeliveryFacts } from './deliveryEvidence';
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type { DeferredObjectiveActivePlansV2 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ObjectiveDeviceSource } from '../types';
 import { getDebugEmitter, isDebugTopicEnabled } from '../../logging/logger';
 import type { EnergyTaskDeliveryTracker } from './energyDelivery';
+import type { DeviceDeliveryIntervals } from './deviceDelivery';
 import {
   buildDeferredObjectiveDiagnostics,
   buildTaskEvaluationSnapshot,
@@ -94,6 +96,7 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
     diagnostics: DeferredObjectiveDiagnostic[],
     nowMs: number,
     activePlans: DeferredObjectiveActivePlansV2,
+    intervals: DeviceDeliveryIntervals,
   ) => void;
   /**
    * Active-plan commitment RECORD. Settles replan revisions on the clock — the
@@ -111,7 +114,9 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
   // booking clock: the tick books the draw before it builds the diagnostics, so
   // an energy task's progress is current as of this tick.
   energyDelivery: EnergyTaskDeliveryTracker;
-  getDeliveryEvidence: TaskDeliveryReader;
+  getDeliveryControl(deviceId: string): TaskDeliveryControl;
+  getDeviceConstraint(deviceId: string): TaskDeviceConstraint;
+  isLiveMeasuredDraw(deviceId: string): boolean;
 };
 
 export class DeferredObjectiveLifecycleEmitter {
@@ -129,7 +134,10 @@ export class DeferredObjectiveLifecycleEmitter {
   tick(nowMs: number): boolean {
     const preparationChanged = this.deps.reconcileModePreparation?.(nowMs) ?? false;
     const settings = this.deps.getDeferredObjectiveSettings();
-    if (!settings) return preparationChanged;
+    if (!settings) {
+      this.deps.energyDelivery.deviceDelivery.clearCoverage();
+      return preparationChanged;
+    }
 
     // The snapshot reads the active-plan recorder ONCE per tick; its
     // `activePlans` serves the diagnostics build and the plan-history observe.
@@ -141,6 +149,7 @@ export class DeferredObjectiveLifecycleEmitter {
     const { source } = this.deps;
     const operating = source.getOperatingMode();
     if (operating === null) {
+      this.deps.energyDelivery.deviceDelivery.clearCoverage();
       // Expiry still observes its grace while mode authority is unavailable.
       // There is no allocation or actuation from guessed mode data.
       for (const [deviceId, entry] of Object.entries(settings.objectivesByDeviceId)) {
@@ -155,17 +164,20 @@ export class DeferredObjectiveLifecycleEmitter {
       source, nowMs, this.deps.getDevices(), settings,
       operating.mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), lane, operating,
     );
-    const { activePlans } = snapshot;
-    this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs);
+    const intervals = this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs);
     // Reporting projects the evaluator's completion without re-reading evidence.
     let diagnostics = buildDeferredObjectiveDiagnostics(
       snapshot, source, lane,
     ).map(reportTaskCompletionDiagnostic);
 
-    // Plan-history record, using this tick's (pre-write) snapshot.
-    this.deps.observeDeferredObjectivePlanHistory(diagnostics, nowMs, activePlans);
+    this.observeDeliveryEvidence(diagnostics, nowMs);
 
-    diagnostics = diagnostics.map((diagnostic) => reportTaskDeliveryStatus(diagnostic, this.deps.getDeliveryEvidence));
+    // Plan-history record, using this tick's (pre-write) snapshot.
+    this.deps.observeDeferredObjectivePlanHistory(diagnostics, nowMs, snapshot.activePlans, intervals);
+
+    diagnostics = diagnostics.map((diagnostic) => reportTaskDeliveryStatus(
+      diagnostic, this.deps.energyDelivery.deliveryEvidence.getDeliveryEvidence,
+    ));
 
     // Active-plan commitment WRITE, on the clock. The recorder gates replan
     // revisions to once per hour at the :58 mark (a first revision is immediate).
@@ -205,5 +217,16 @@ export class DeferredObjectiveLifecycleEmitter {
       this.deps.deferredObjectiveHoursRemainingBus,
     );
     return diagnostics.length > 0 || preparationChanged;
+  }
+
+  private observeDeliveryEvidence(diagnostics: readonly DeferredObjectiveDiagnostic[], nowMs: number): void {
+    const evidence = this.deps.energyDelivery.deliveryEvidence;
+    for (const diagnostic of diagnostics) {
+      const { deviceId } = diagnostic;
+      evidence.observe(diagnostic, resolveTaskDeliveryFacts(
+        diagnostic, this.deps.getDeliveryControl(deviceId), this.deps.isLiveMeasuredDraw(deviceId),
+        this.deps.getDeviceConstraint(deviceId), nowMs,
+      ), nowMs);
+    }
   }
 }

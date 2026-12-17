@@ -27,7 +27,7 @@ export function readGoalIdentity(raw: unknown, deadlineAtMs: number): GoalIdenti
   return { version, id, revision, startsAtMs };
 }
 
-const sameObligation = (
+export const isSameGoalObligation = (
   a: DeferredObjectiveSettingsEntry,
   b: DeferredObjectiveSettingsEntry,
 ): boolean => (
@@ -45,7 +45,7 @@ export function resolveGoalIdentity(
   newId: string,
 ): GoalIdentity | undefined {
   if (entry.preparation !== undefined) return undefined;
-  if (!previous || !sameObligation(previous, entry)) {
+  if (!previous || !isSameGoalObligation(previous, entry)) {
     if (!isGoalStart(nowMs, entry.deadlineAtMs)) return undefined;
     return { version: 1, id: newId, revision: 1, startsAtMs: nowMs };
   }
