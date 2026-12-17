@@ -152,6 +152,30 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
     expect(nowMs).toBe(1_000_000_000_000);
   });
 
+  it('forwards the same stable run through history and plan reporting across authority edits', () => {
+    let revision = 1;
+    const history = vi.fn();
+    const plans = vi.fn();
+    const entry = buildEvSettings(NOW_MS + HOUR_MS).objectivesByDeviceId['ev-1'];
+    const emitter = new DeferredObjectiveLifecycleEmitter(buildDeps({
+      getDeferredObjectiveSettings: () => ({ objectivesByDeviceId: {
+        'ev-1': {
+          ...entry, goalIdentity: { version: 1, id: 'one', startsAtMs: NOW_MS, revision },
+          rescue: revision > 1 ? { exemptFromBudget: 'always' as const } : undefined,
+        },
+      } }),
+      observeDeferredObjectivePlanHistory: history,
+      observeDeferredObjectiveActivePlans: plans,
+    }));
+    emitter.tick(NOW_MS);
+    revision += 1;
+    emitter.tick(NOW_MS + 30_000);
+    const run = history.mock.calls[0][0][0].run;
+    expect(run).toMatchObject({ goalId: 'one', targetValue: 80 });
+    expect(history.mock.calls[1][0][0].run).toEqual(run);
+    expect(plans.mock.calls[1][0][0].run).toEqual(run);
+  });
+
   it('reads the active-plan snapshot once per tick and forwards that same instance to observe', () => {
     const activePlans: DeferredObjectiveActivePlansV2 = { version: 2, plansByDeviceId: {} };
     const getDeferredObjectiveActivePlans = vi.fn(() => activePlans);

@@ -348,7 +348,9 @@ type GoalEndEffects = Pick<
 >;
 
 const finishGoalChange = (deps: GoalEndEffects, change: DeferredObjectiveChangeInput): void => {
-  deps.hoursRemaining.forgetDevice(change.deviceId);
+  const previous: StoredObjectiveEntry | undefined = change.prevEntry;
+  if (previous?.goalIdentity) deps.hoursRemaining.forgetDevice(change.deviceId, previous.goalIdentity.id);
+  else if (!previous?.preparation) deps.hoursRemaining.forgetDevice(change.deviceId);
   notifyAndFlush(deps, change);
 };
 

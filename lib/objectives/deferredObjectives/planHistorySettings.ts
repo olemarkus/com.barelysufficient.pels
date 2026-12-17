@@ -24,6 +24,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { toPlanHistoryRecord } from './deferredPlanHistoryResolvedView';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
+import { isGoalRun } from './goalRun';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import {
   normalizeDeferredObjectivePreparationOrigin,
@@ -359,6 +360,7 @@ const hasValidRecordValues = (v: Record<string, unknown>): boolean => (
   typeof v.id === 'string'
     && v.id.length > 0
     && typeof v.deviceId === 'string'
+    && (v.run === undefined || isGoalRun(v.run))
     && (v.objectiveKind === undefined || isObjectiveKind(v.objectiveKind) || v.objectiveKind === 'energy')
     && isFiniteOrNull(v.targetValue)
     && isFiniteOrNull(v.startProgressValue)

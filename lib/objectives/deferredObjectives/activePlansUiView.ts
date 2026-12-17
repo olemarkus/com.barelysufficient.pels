@@ -1,54 +1,63 @@
 import type {
   DeferredObjectiveActivePlansV2,
+  DeferredObjectiveActivePlanV1,
   DeliveredEnergyReader,
   ResolvedDeferredObjectiveActivePlansV2,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { toResolvedActivePlan } from '../../../packages/shared-domain/src/deferredActivePlanResolvedView';
+import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import type { ChargingContinuityPreference } from './priorityAllocation';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
+import type { DeferredObjectiveRosterRead } from './objectiveStore';
+import { goalRunFor, type GoalRun } from './goalRun';
+import type { GoalIdentity } from './goalIdentity';
 
-// The active plans as the UI receives them: each plan resolved to the
-// `Resolved…` view (`toResolvedActivePlan`), with the live in-progress
-// trajectory (start progress + 15-minute-grid observed samples) stitched on so
-// the smart-tasks widget can draw a planned-vs-actual progress chart for a
-// still-running task, and an energy task's energy delivered so far. The observed
-// readings live on the plan-history recorder's in-flight records and the
-// delivered energy on the delivery tracker, not on the active-plan store, so
-// this is the one place the three are merged — and only on the UI payload,
-// never on the persisted snapshot (see `DeferredObjectiveActivePlanTrajectory`).
-//
-// Returns a fresh object graph (per-plan spread) so a caller can never mutate
-// the recorder's persisted snapshot through the returned payload. When no
-// history recorder is wired (degraded boot) the snapshot is still resolved
-// (just without a trajectory) — the widget falls back to a chartless detail
-// panel.
-export const assembleActivePlansUiView = (
-  snapshot: DeferredObjectiveActivePlansV2,
-  historyRecorder: DeferredObjectivePlanHistoryRecorder | undefined,
+type UserPlanReport = Readonly<{
+  plan: DeferredObjectiveActivePlanV1;
+  run?: GoalRun;
+  identity?: GoalIdentity;
+}>;
+
+function currentLabels(plan: DeferredObjectiveActivePlanV1, preference: ChargingContinuityPreference) {
+  const { latest } = plan;
+  if (!latest || preference !== false || (!latest.chargingContinuity && !latest.hours.some((h) => h.keepCharging))) {
+    return plan;
+  }
+  return { ...plan, latest: {
+    ...latest,
+    chargingContinuity: undefined,
+    hours: latest.hours.map(({ keepCharging: _marker, ...hour }) => hour),
+  } };
+}
+
+/** Join the current user goal to its matching singleton plan before reading progress. */
+export function userPlanReports(
+  snapshot: DeferredObjectiveActivePlansV2, roster: DeferredObjectiveRosterRead,
+  readPreference: (deviceId: string) => ChargingContinuityPreference,
+): readonly UserPlanReport[] {
+  if (roster.status === 'unavailable') return [];
+  return Object.entries(roster.settings.objectivesByDeviceId).flatMap(([deviceId, entry]) => {
+    if (!entry.enabled || entry.preparation) return [];
+    const plan = snapshot.plansByDeviceId[deviceId];
+    if (!plan || plan.preparation || plan.deviceId !== deviceId || plan.objectiveKind !== entry.kind
+      || plan.deadlineAtMs !== entry.deadlineAtMs || plan.targetValue !== resolveObjectiveTargetValue(entry)
+      || (entry.goalIdentity && plan.startedAtMs < entry.goalIdentity.startsAtMs)) return [];
+    const current = currentLabels(plan, readPreference(deviceId));
+    return [{ plan: current, identity: entry.goalIdentity, run: goalRunFor(entry) }];
+  });
+}
+
+export function assembleActivePlansUiView(
+  reports: readonly UserPlanReport[],
+  history: Pick<DeferredObjectivePlanHistoryRecorder, 'getInProgressTrajectory'> | undefined,
   readDeliveredEnergy: DeliveredEnergyReader,
-  readContinuityPreference: (deviceId: string) => ChargingContinuityPreference,
-): ResolvedDeferredObjectiveActivePlansV2 => {
-  const plansByDeviceId = Object.fromEntries(
-    Object.entries(snapshot.plansByDeviceId).filter(([, plan]) => !plan?.preparation).map(([deviceId, plan]) => {
-      // Defensive: pass a null/absent plan through untouched — resolving it (or
-      // spreading it) would synthesize a bogus partial object. The contract
-      // types plans as non-null, but the consuming widget already guards for
-      // null, so mirror it.
-      if (!plan) return [deviceId, plan] as const;
-      const trajectory = historyRecorder?.getInProgressTrajectory(deviceId) ?? null;
-      // Only the live revision reflects the current preference; historical and
-      // persisted commitments remain intact.
-      const latest = plan.latest
-        && (plan.latest.chargingContinuity || plan.latest.hours.some((hour) => hour.keepCharging))
-        && readContinuityPreference(deviceId) === false
-        ? {
-          ...plan.latest,
-          chargingContinuity: undefined,
-          hours: plan.latest.hours.map(({ keepCharging: _marker, ...hour }) => hour),
-        }
-        : plan.latest;
-      return [deviceId, toResolvedActivePlan({ ...plan, latest }, readDeliveredEnergy, trajectory)] as const;
-    }),
-  );
-  return { ...snapshot, plansByDeviceId };
-};
+): ResolvedDeferredObjectiveActivePlansV2 {
+  const plansByDeviceId = Object.fromEntries(reports.map(({ plan, run, identity }) => {
+    const trajectory = history?.getInProgressTrajectory(plan.deviceId, run) ?? null;
+    const resolved = toResolvedActivePlan(
+      plan, (id, deadline) => readDeliveredEnergy(id, deadline, identity), trajectory,
+    );
+    return [plan.deviceId, resolved];
+  }));
+  return { version: 2, plansByDeviceId };
+}

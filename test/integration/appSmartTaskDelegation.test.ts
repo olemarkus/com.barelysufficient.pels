@@ -124,6 +124,9 @@ describe('PelsApp smart-task delegation stubs', () => {
     const app = buildAppWithRecorders({
       activePlans: { version: 2, plansByDeviceId: { [DEVICE_ID]: buildActivePlan() } },
     });
+    app.homey.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`, {
+      kind: 'temperature', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetTemperatureC: 65,
+    });
     const payload = app.getDeferredObjectiveActivePlansUiPayload();
     // The resolved (unit-agnostic) view is the assembler's output, not the raw snapshot.
     expect(payload?.plansByDeviceId[DEVICE_ID]?.targetValue).toBe(65);

@@ -6,6 +6,7 @@ import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { TaskEvaluation } from './taskEvaluation';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
+import { goalRunFor } from './goalRun';
 import { samePreparationOrigin } from './activePlanSignature';
 
 export type DeferredObjectiveChangeInput = {
@@ -45,6 +46,7 @@ const seedFromEntry = (
   deviceName,
   objectiveKind: entry.kind,
   targetValue: resolveObjectiveTargetValue(entry),
+  historyRunId: goalRunFor(entry)?.historyRunId,
   deadlineAtMs: entry.deadlineAtMs,
   enforcement: entry.enforcement,
   ...(entry.rescue ? { rescue: entry.rescue } : {}),
@@ -105,11 +107,13 @@ export const applyDeferredObjectiveChange = (
   else if (prevActive) activePlanRecorder.clearForDevice(deviceId);
 
   if (!prevActive) return;
+  const previousRun = goalRunFor(prevEntry);
+  if (nextActive && previousRun && previousRun.historyRunId === goalRunFor(nextEntry)?.historyRunId) return;
   if (prevEntry.deadlineAtMs <= nowMs) {
     planHistoryRecorder.finalizeElapsedDeadline(deviceId, nowMs, prevEntry);
   } else {
     planHistoryRecorder.finalizeForUserChange(
-      deviceId, nowMs, nextActive ? 'replaced' : 'abandoned', previousEvaluation,
+      deviceId, nowMs, nextActive ? 'replaced' : 'abandoned', previousEvaluation, prevEntry,
     );
   }
 };

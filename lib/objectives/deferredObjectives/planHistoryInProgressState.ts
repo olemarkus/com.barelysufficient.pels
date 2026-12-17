@@ -35,6 +35,7 @@ import {
   isTaskSatisfied, recordTaskCompletion, resolveTaskOutcome, type GoalEndReason, type RecordedTaskCompletion,
 } from './taskCompletion';
 import { samePreparationOrigin } from './activePlanSignature';
+import type { RunScope } from './goalRun';
 import { hasConfirmedDeadlineIdle } from './deviceIdleOutcome';
 
 type ObservedInterval = DeferredObjectivePlanHistoryObservedInterval;
@@ -50,7 +51,7 @@ export type InProgressCommitment =
   | { kind: 'learning' }
   | { kind: 'resumed_learning'; startProgressValue: number };
 
-export type InProgressKey = string; // `${deviceId}|${deadlineAtMs}`
+export type InProgressKey = string;
 
 // Two consecutive observations closer than this are merged into one observed interval. A larger
 // gap leaves a hole the UI can surface as "we weren't watching during that span." Picked to
@@ -61,7 +62,7 @@ const INTERVAL_MERGE_GAP_MS = 5 * 60 * 1000;
 // Readings are held in the task's own unit, one value each (`targetValue`,
 // `startProgressValue`, `finalProgressValue`, sample `value`), as the stored
 // row keeps them; `objectiveKind` names the unit.
-export type InProgressRecord = Omit<
+export type InProgressRecord = RunScope & Omit<
   DeferredObjectivePlanHistoryRecord,
   'id'
   | 'deliveryExplanation'
@@ -199,10 +200,6 @@ export const findPlanForRecord = (
   return plan;
 };
 
-export const buildKey = (deviceId: string, deadlineAtMs: number): InProgressKey => (
-  `${deviceId}|${deadlineAtMs}`
-);
-
 export const isPlannableStatus = (
   status: ReturnType<typeof resolvedTrajectoryStatus>,
 ): boolean => status !== undefined && status !== 'invalid';
@@ -283,6 +280,7 @@ export const startRecord = (
   const finalSnapshot = finalRevision ? captureRevisionSnapshot(finalRevision, plan) : null;
   return {
     deviceId: diag.deviceId,
+    ...(diag.run && { run: diag.run }),
     deviceName: diag.deviceName ?? null,
     objectiveKind: diag.objectiveKind,
     ...(diag.preparation === undefined ? {} : { preparation: diag.preparation }),
@@ -533,11 +531,12 @@ export const finalizeRecord = (
   record: InProgressRecord,
   nowMs: number,
   reason: GoalEndReason,
-): ResolvedDeferredObjectivePlanHistoryEntry => {
+): ResolvedDeferredObjectivePlanHistoryEntry & RunScope => {
   const drainedSamples = drainProgressSamples(record.progressSamples);
   const outcome = resolveTaskOutcome(record, reason, hasConfirmedDeadlineIdle(record.deliveryEvidence));
   return {
     id: randomUUID(),
+    run: record.run,
     deliveryExplanation: record.deliveryEvidence.explanation,
     deviceId: record.deviceId,
     deviceName: record.deviceName ?? record.deviceId,

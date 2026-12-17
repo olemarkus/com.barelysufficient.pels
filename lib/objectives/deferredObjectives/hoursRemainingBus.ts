@@ -8,6 +8,7 @@
 // fan-out with no Homey SDK coupling, so `lib/plan` stays free of SDK objects.
 
 export type DeferredObjectiveHoursRemainingEvent = {
+  goalId?: string;
   deviceId: string;
   deviceName: string | null;
   // Remaining whole hours at this crossing, i.e. the integer-hour boundary the

@@ -1,3 +1,4 @@
+import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import { describe, expect, it } from 'vitest';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
 
@@ -77,6 +78,7 @@ type Recorders = {
   trajectoryByDeviceId?: Record<string, ReturnType<DeferredObjectivePlanHistoryRecorder['getInProgressTrajectory']>>;
   wireHistoryRecorder?: boolean;
   energyRuns?: readonly EnergyDeliveryRun[];
+  energyGoalId?: string;
 };
 
 type HistoryDevice = {
@@ -119,7 +121,20 @@ const buildPayloads = (
     getUserHistoryEntries: () => options.history?.entries,
     getInProgressTrajectory: (deviceId: string) => options.trajectoryByDeviceId?.[deviceId] ?? null,
   } as unknown as DeferredObjectivePlanHistoryRecorder;
+  const goalIdentity = options.energyGoalId
+    ? { id: options.energyGoalId, version: 1, revision: 1, startsAtMs: 1000 } : undefined;
+  const goals = new Map<string, unknown>([
+    [`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}dev-1`, {
+      kind: 'temperature', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetTemperatureC: 65,
+    }],
+    [`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}relay-1`, {
+      kind: 'energy', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetEnergyKWh: 16, goalIdentity,
+    }],
+  ]);
   const ctx: SmartTaskPayloadsContext = {
+    homey: { settings: {
+      getKeys: () => [...goals.keys()], get: (key) => goals.get(key), set: () => undefined, unset: () => undefined,
+    } },
     deferredObjectiveActivePlanRecorder: activePlanRecorder,
     deferredObjectivePlanHistoryRecorder: options.wireHistoryRecorder === false ? undefined : historyRecorder,
     deferredObjectiveEnergyDelivery: new EnergyTaskDeliveryTracker(
@@ -154,12 +169,12 @@ describe('AppSmartTaskPayloads.getDeferredObjectiveActivePlansUiPayload', () => 
     expect(payload?.plansByDeviceId['dev-1']).not.toHaveProperty('progressSamples');
   });
 
-  it('passes a null plan through untouched (degraded-state defense, no crash)', () => {
+  it('omits an unavailable plan from the user view', () => {
     const payload = buildPayloads({
       // The record type is non-null, but degraded runtime states can yield null.
       activePlans: { version: 2, plansByDeviceId: { 'dev-1': null as unknown as DeferredObjectiveActivePlanV1 } },
     }).getDeferredObjectiveActivePlansUiPayload();
-    expect(payload?.plansByDeviceId['dev-1']).toBeNull();
+    expect(payload?.plansByDeviceId['dev-1']).toBeUndefined();
   });
 
   it('does not mutate the recorder snapshot it was handed', () => {
@@ -266,6 +281,16 @@ describe('AppSmartTaskPayloads energy tasks', () => {
     }).getDeferredObjectiveActivePlansUiPayload();
     expect(payload?.plansByDeviceId['relay-1']).toMatchObject({ targetValue: 16, deliveredKWh: 6.5 });
     expect(payload?.plansByDeviceId['dev-1']).not.toHaveProperty('deliveredKWh');
+  });
+
+  it('binds cold-start delivery to the current goal even if only one same-deadline checkpoint exists', () => {
+    const read = (energyGoalId: string) => buildPayloads({
+      activePlans: { version: 2, plansByDeviceId: { 'relay-1': energyPlan } },
+      energyGoalId,
+      energyRuns: [{ deviceId: 'relay-1', deadlineAtMs: 5000, startedAtMs: 1000, goalId: 'old', deliveredKWh: 6.5 }],
+    }).getDeferredObjectiveActivePlansUiPayload()?.plansByDeviceId['relay-1'];
+    expect(read('old')).toMatchObject({ deliveredKWh: 6.5 });
+    expect(read('new')).toMatchObject({ deliveredKWh: 0 });
   });
 
   it('keeps energy and battery history distinct on the same charger', () => {

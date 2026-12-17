@@ -69,6 +69,7 @@ export type ActivePlanPersistDeps = {
 };
 
 export type ActivePlanFlowCardSeed = {
+  historyRunId?: string;
   deviceId: string;
   deviceName: string | null;
   objectiveKind: DeferredObjectiveSettingsKind;
@@ -103,6 +104,7 @@ export const resolvePublicRevisionWrittenEvent = (
   if (!allocationChanged && !publicStatusChanged) return null;
   return {
     eventType: 'revision_written',
+    historyRunId: diag.run?.historyRunId,
     deviceId: diag.deviceId,
     deviceName: diag.deviceName ?? current.deviceName,
     objectiveKind: diag.objectiveKind,

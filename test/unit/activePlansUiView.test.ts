@@ -1,4 +1,4 @@
-import { assembleActivePlansUiView } from '../../lib/objectives/deferredObjectives/activePlansUiView';
+import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives/deferredObjectives/activePlansUiView';
 import { normalizeDeferredObjectiveActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import type {
   DeferredObjectiveActivePlanRevisionV1, DeferredObjectiveActivePlanV1,
@@ -26,7 +26,14 @@ test('keeps persisted preparation plans in the recorder snapshot and out of the 
   });
   expect(snapshot.plansByDeviceId.heater?.preparation).toEqual(preparation);
   expect(snapshot.plansByDeviceId.malformed).toBeUndefined();
-  const publicView = assembleActivePlansUiView(snapshot, undefined, () => 0, () => false);
+  const goal = {
+    enabled: true, kind: 'temperature' as const, enforcement: 'soft' as const,
+    targetTemperatureC: 20, deadlineAtMs: user.deadlineAtMs,
+  };
+  const reports = userPlanReports(snapshot, {
+    status: 'resolved', settings: { objectivesByDeviceId: { user: goal, heater: { ...goal, preparation } } },
+  }, () => false);
+  const publicView = assembleActivePlansUiView(reports, undefined, () => 0);
   expect(Object.keys(publicView.plansByDeviceId)).toEqual(['user']);
 });
 
@@ -44,9 +51,12 @@ test.each([true, false])('publishes live continuity only while preferred (%s)', 
     deadlineAtMs: 3000, startedAtMs: 1000, pending: false, objectiveSignature: 'energy',
     original: revision, latest: revision, liveCompletion: { kind: 'unmet', status: 'on_track' },
   };
-  const view = assembleActivePlansUiView(
-    { version: 2, plansByDeviceId: { ev: plan } }, undefined, () => 0, (id) => id === 'ev' && enabled,
-  );
+  const reports = userPlanReports({ version: 2, plansByDeviceId: { ev: plan } }, {
+    status: 'resolved', settings: { objectivesByDeviceId: {
+      ev: { enabled: true, kind: 'energy', enforcement: 'soft', deadlineAtMs: 3000, targetEnergyKWh: 1.1 },
+    } },
+  }, (id) => id === 'ev' && enabled);
+  const view = assembleActivePlansUiView(reports, undefined, () => 0);
   expect(view.plansByDeviceId.ev?.latest?.hours).toEqual(enabled ? hours : [
     { startsAtMs: 1000, endsAtMs: 2000, plannedKWh: 0.8 },
     hours[1],

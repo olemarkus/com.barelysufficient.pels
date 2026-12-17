@@ -190,6 +190,7 @@ export class DeferredObjectiveActivePlanRecorder {
     if (!seed.preparation && previousPlanStatus !== null) {
       this.deps.onRevisionWritten?.({
         eventType: 'pending_written',
+        historyRunId: seed.historyRunId,
         deviceId: seed.deviceId,
         deviceName: seed.deviceName,
         objectiveKind: seed.objectiveKind,
@@ -268,7 +269,9 @@ export class DeferredObjectiveActivePlanRecorder {
       this.markReplanSettled(diag.deviceId, nowMs);
       return;
     }
-    publishOverlayOnlyStatusChange(this.deps, this.plans[diag.deviceId] ?? backfilled, previousEffective);
+    publishOverlayOnlyStatusChange(
+      this.deps, this.plans[diag.deviceId] ?? backfilled, previousEffective, diag.run,
+    );
   }
 
   // Plans persisted before the stable-schedule commitment shipped (v2.7.3 and
@@ -340,7 +343,7 @@ export class DeferredObjectiveActivePlanRecorder {
       if (!existing.pending) {
         const previousEffective = previousEffectivePlanStatusOf(existing);
         const refreshed = this.storeOverlay(existing, withDiagnosticOverlay(existing, diag));
-        publishOverlayOnlyStatusChange(this.deps, refreshed, previousEffective);
+        publishOverlayOnlyStatusChange(this.deps, refreshed, previousEffective, diag.run);
         return;
       }
       // Pending records refresh both `pendingReason` and `diagnosticReasonCode`.

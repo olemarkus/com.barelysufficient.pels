@@ -6,6 +6,7 @@ import type {
 import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
 
 type DeferredObjectivePlanRevisionEventBase = {
+  historyRunId?: string;
   deviceId: string;
   deviceName: string | null;
   objectiveKind: DeferredObjectiveSettingsKind;

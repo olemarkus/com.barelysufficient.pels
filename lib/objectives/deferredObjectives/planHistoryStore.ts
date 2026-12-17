@@ -36,6 +36,7 @@ import {
   parseDeferredObjectivePlanHistory,
   salvagePlanHistory,
 } from './planHistorySettings';
+import { historyKey } from './goalRun';
 import {
   parsePersistedMeteredDeliveryState,
   migrateMeteredDeliveryState,
@@ -81,10 +82,6 @@ const heldOf = (history: DeferredObjectivePlanHistoryV7): Held => (
   new Map(history.entries.map((entry) => [entry.id, entry]))
 );
 
-const meteredKey = (state: Pick<PersistedMeteredDeliveryState, 'deviceId' | 'deadlineAtMs'>): string => (
-  `${state.deviceId}|${state.deadlineAtMs}`
-);
-
 export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryRepository => {
   db.exec(SCHEMA);
   const s = prepareStatements(db);
@@ -92,7 +89,7 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
   const metered = createJsonRowTable(
     db, 'deferred_objective_metered_delivery', ['run_key', 'state_json'], (value, key) => {
       const parsed = parsePersistedMeteredDeliveryState(migrateMeteredDeliveryState(value));
-      return parsed && meteredKey(parsed) === key ? parsed : undefined;
+      return parsed && historyKey(parsed) === key ? parsed : undefined;
     },
   );
 
@@ -168,7 +165,7 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
     },
     readMeteredDelivery: () => db.transaction(() => [...metered.read().values()]),
     writeMeteredDelivery: (states) => db.transaction(() => (
-      metered.write(new Map(states.map((state) => [meteredKey(state), state])))
+      metered.write(new Map(states.map((state) => [historyKey(state), state])))
     )),
   };
 };
