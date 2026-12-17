@@ -4,7 +4,7 @@ import {
 } from '../lib/schedules';
 import { emitModePreparationFlow, registerScheduleFlowCards } from '../flowCards/scheduleCards';
 
-import type { AppContext } from '../lib/app/appContext';
+import type { SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import { createScheduledSmartTaskHost } from './appSmartTaskCommands';
 
 type ScheduledModeCatalog = {
@@ -14,7 +14,7 @@ type ScheduledModeCatalog = {
 };
 
 export const createAppSchedules = (
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   modes: ScheduledModeCatalog,
   previewPreparation: ScheduleRuntimePort['previewPreparation'],
   preparationResult: ScheduleRuntimePort['preparationResult'],

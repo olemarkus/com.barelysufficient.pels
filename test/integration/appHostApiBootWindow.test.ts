@@ -13,6 +13,8 @@ import { createWeatherHistoryStore } from '../../lib/weather/weatherHistoryStore
 // state it did not reach.
 import { describe, expect, it, vi } from 'vitest';
 import Homey from 'homey';
+import { UNAVAILABLE_USER_OBJECTIVES } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import type { SmartTaskAppContext } from '../../setup/appInit/runtimeUserObjectives';
 import { withAppHostApi } from '../../setup/appHostApi';
 import type { AppContext } from '../../lib/app/appContext';
 import type { DailyBudgetUiRead } from '../../lib/dailyBudget/dailyBudgetTypes';
@@ -30,7 +32,9 @@ const createHostApi = (
 ) => {
   const Base = withAppHostApi(Homey.App);
   class TestHostApi extends Base {
-    protected readonly context = partialDouble<AppContext>({ dailyBudgetService, ...overrides });
+    protected readonly context = partialDouble<SmartTaskAppContext>({
+      dailyBudgetService, readUserObjectiveStore: () => UNAVAILABLE_USER_OBJECTIVES, ...overrides,
+    });
     protected readonly getHomeOperatingMode = () => 'Home';
     protected readonly setHomeOperatingMode = (mode: string) => ({ previous: 'Home', resolved: mode });
     protected readonly reloadHomeModeCatalog = () => {};

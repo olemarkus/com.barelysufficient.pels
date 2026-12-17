@@ -1,3 +1,4 @@
+import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { AppServiceWiringDeps } from '../appServiceWiring';
 import type { AppContext } from '../../lib/app/appContext';
 import {
@@ -32,7 +33,7 @@ import type { AppRuntimeHandles } from '../appRuntimeHandles';
 import { formatModePreparationReadiness } from '../../lib/schedules/scheduleDisplay';
 
 export const bindAppModePreparation = (
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   modes: ModePreparationModeReads,
   readSchedules: () => ScheduleService | undefined,
   readDevice: (deviceId: string) => PlanInputSnapshotDevice | undefined,
@@ -62,7 +63,7 @@ const readSmartModePreparationReadiness = (
 );
 
 export const createAppModePreparationSchedules = (
-  ctx: AppContext,
+  ctx: SmartTaskAppContext,
   catalog: Parameters<typeof createAppSchedules>[1] & { getModeDeviceTargets: ModePreparationModeReads['modeTargets'] },
   fixedStart: ReturnType<typeof bindModePreparationResolver>,
   source: TaskEvaluationSource,

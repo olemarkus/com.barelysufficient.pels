@@ -2,7 +2,7 @@ import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
 import { isRuntimePlannedDevice } from '../appDeviceSupport';
-import { readDeferredObjectiveRoster } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { readDeferredObjectiveRoster, type UserObjectiveReader } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
 import { createCurrentTaskEvaluationReader } from '../../lib/objectives/deferredObjectives/currentTaskEvaluation';
@@ -92,8 +92,7 @@ export function requireDeferredObjectivePlanHistoryRecorder(
 
 type GoalReportContext = Pick<AppContext,
   'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder' | 'deviceControlSettings'
-    | 'readUserObjectiveStore'
->;
+> & { readUserObjectiveStore(): UserObjectiveReader };
 
 export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
   const roster = readDeferredObjectiveRoster(ctx.readUserObjectiveStore());

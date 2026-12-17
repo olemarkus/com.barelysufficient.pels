@@ -121,6 +121,14 @@ describe('objectiveStore round-trips', () => {
 });
 
 describe('readDeferredObjectiveRoster', () => {
+  it('resolves a legacy objective stored under a whitespace-padded device id', () => {
+    const store = new FakeStore();
+    writeLegacyObjective(store, ' ev-1 ', evEntry);
+    expect(bindLegacyUserObjectiveRepository(store).readRoster()).toEqual({
+      status: 'resolved', settings: roster({ 'ev-1': evEntry }),
+    });
+  });
+
   it('resolves from the per-device keys alone, whatever else the settings hold', () => {
     // An outside writer once stored a roster under the retired plural key; the
     // reader must neither surface it nor go unavailable over it.

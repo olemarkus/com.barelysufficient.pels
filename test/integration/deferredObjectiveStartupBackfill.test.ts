@@ -28,7 +28,7 @@ describe('deferred-objective startup back-fill', () => {
   let userdataDatabase: UserdataDatabase;
   let planHistoryStore: PlanHistoryStore;
 
-  const buildCtx = (now: number): AppContext => {
+  const buildCtx = (now: number) => {
     const homey = {
       settings: {
         get: vi.fn((key: string) => store.get(key)),
