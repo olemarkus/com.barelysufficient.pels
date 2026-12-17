@@ -8,6 +8,9 @@ import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { reclaimHeapPages } from './heapReclaim';
 import { type AppMemoryUsageSampler, captureAppMemorySnapshot } from './appMemoryFootprint';
 import { createCallRateLog } from './callRateLog';
+import {
+  CPU_USAGE_SAMPLE_INTERVAL_MS, CpuUsageHistory, readProcessCpuUsage,
+} from './cpuUsageHistory';
 
 const resourceWarningLogger = getLogger('perf/resource-warnings');
 const emitPerfDebug = getDebugEmitter('perf', 'perf');
@@ -285,20 +288,33 @@ const readWarningCount = (payload: unknown): number | null => (
     : null
 );
 
-// The WARNING itself is never throttled — every one is still logged, because
-// the arrival rate is itself the signal. Only the context is rationed, and a
-// record that goes without says how many preceded it, so a reader can tell a
-// quiet period from a suppressed burst.
+// The WARNING itself is never throttled — every one from the second on is
+// logged as an error, because the arrival rate is itself the signal. Only the
+// context is rationed, and a record that goes without says how many preceded
+// it, so a reader can tell a quiet period from a suppressed burst.
+//
+// Homey's first warning in a run is usually a passing peak, so it is logged at
+// info under its own event, without the context: it still shows when a run
+// began and, for CPU, how busy PELS was when it did.
+//
+// A CPU warning carries PELS's own CPU use over the last 30 s whether or not
+// the context rides along: a few numbers, and the only ones that say whether
+// PELS was the busy one.
 const createWarnLogger = (
   kind: 'cpuwarn' | 'memwarn',
   budget: WarningContextBudget,
+  cpuHistory: CpuUsageHistory,
 ): ((payload: unknown) => void) => {
   return (payload: unknown): void => {
     const count = readWarningCount(payload);
     const limit = isUnknownRecord(payload) && typeof payload.limit === 'number' && Number.isFinite(payload.limit)
       ? payload.limit
       : null;
-    if (count === 1) return;
+    const cpu = kind === 'cpuwarn' ? { cpu: cpuHistory.summarize(readProcessCpuUsage()) } : {};
+    if (count === 1) {
+      resourceWarningLogger.info({ event: 'homey_resource_warning_first', kind, limit, ...cpu });
+      return;
+    }
     const nowMs = Date.now();
     const { withContext, suppressedContext } = budget.claim(nowMs);
     resourceWarningLogger.error({
@@ -306,6 +322,7 @@ const createWarnLogger = (
       kind,
       count,
       limit,
+      ...cpu,
       ...(withContext
         ? { perf: buildWarningPerfPayload(nowMs) }
         : { perfContextSuppressed: true }),
@@ -392,13 +409,16 @@ export const startResourceWarningListeners = (
   // start rather than at module scope so a restart begins with a clean window
   // and tests do not inherit one another's.
   const contextBudget = createWarningContextBudget();
-  const cpuwarn = createWarnLogger('cpuwarn', contextBudget);
-  const logMemwarn = createWarnLogger('memwarn', contextBudget);
+  const cpuHistory = new CpuUsageHistory(readProcessCpuUsage());
+  const cpuSampler = setInterval(() => cpuHistory.record(readProcessCpuUsage()), CPU_USAGE_SAMPLE_INTERVAL_MS);
+  cpuSampler.unref();
+  const cpuwarn = createWarnLogger('cpuwarn', contextBudget, cpuHistory);
+  const logMemwarn = createWarnLogger('memwarn', contextBudget, cpuHistory);
   const footprint = createFootprintRecorder(memoryUsage);
   // The warning is logged first, so its perf payload records the state the
   // platform actually objected to; the reclaim then answers it. The first
-  // warning of a run (`count === 1`) goes unlogged but still answered — it is
-  // the earliest moment the pooled pages can be handed back.
+  // warning of a run (`count === 1`) is answered too — it is the earliest
+  // moment the pooled pages can be handed back.
   const reclaimer = createHeapReclaimer();
   const memwarn = (payload: unknown): void => {
     try {
@@ -426,6 +446,7 @@ export const startResourceWarningListeners = (
   callRateTimer.unref();
 
   return () => {
+    clearInterval(cpuSampler);
     clearInterval(backstop);
     stopFootprints();
     clearInterval(callRateTimer);
