@@ -27,7 +27,8 @@ function hasWorkForAction(action: CurrentDeviceAction, goals: readonly GroupedGo
 
 function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
   const { witness, permissions } = action;
-  if (!witness) return !permissions.budgetExempt && !permissions.limitLowerPriority && !permissions.pauseLowerPriority;
+  if (!witness) return action.sponsor === undefined && !permissions.budgetExempt
+    && !permissions.limitLowerPriority && !permissions.pauseLowerPriority;
   const goal = goals.find(({ objective }) => objective.goalIdentity?.id === witness.id
     && objective.goalIdentity.revision === witness.revision);
   if (!goal || !hasLiveWork(goal)) return false;
@@ -110,4 +111,15 @@ export function resolveGroupedAdmission(
     } : {}),
     ...(device.controlModel === 'binary_power' ? { releaseIntent: 'binary_restore' } : {}),
   };
+}
+
+/** Only ordinary standing preparation may authorize an update-mode setpoint write. */
+export function groupedStandingPreparationEnd(
+  action: CurrentDeviceAction | undefined, decision: DeferredAdmissionDecision,
+): number | undefined {
+  if (decision.kind !== 'planned' || !action || action.target.kind !== 'temperature') return undefined;
+  const { sponsor, witness, permissions } = action;
+  if (sponsor !== undefined || witness !== undefined
+    || permissions.budgetExempt || permissions.limitLowerPriority || permissions.pauseLowerPriority) return undefined;
+  return decision.modePreparationTemperature?.target.targetC === action.target.targetC ? action.endMs : undefined;
 }

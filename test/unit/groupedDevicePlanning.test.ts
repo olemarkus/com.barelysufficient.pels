@@ -9,6 +9,9 @@ import {
 import {
   planGroupedDeviceGoals, type DeviceGoalPortfolio, type GroupedPlanningGoal,
 } from '../../lib/objectives/deferredObjectives/groupedDevicePlanning';
+import { groupedStandingPreparationEnd } from '../../lib/objectives/deferredObjectives/groupedAdmission';
+import type { DeferredAdmissionDecision } from '../../lib/objectives/deferredObjectives/admission';
+import type { CurrentDeviceAction } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { NO_TASK_PERMISSIONS } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';
@@ -163,4 +166,22 @@ describe('fresh grouped planning', () => {
       expect(readDeviceAuthority({ ...stored, actions }, plan)).toBeUndefined();
     }
   });
+});
+
+it('bounds standing preparation by the exact ordinary action and never authorizes a sponsored action', () => {
+  const preparation = { scheduleId: 'home', mode: 'Home', at: '18:00', atMs: NOW + HOUR, targetC: 24 };
+  const decision: DeferredAdmissionDecision = {
+    kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false,
+    modePreparationTemperature: { kind: 'claimed', target: preparation },
+  };
+  const action: CurrentDeviceAction = {
+    sourceBucketId: 'period', startMs: NOW, endMs: NOW + HOUR / 2,
+    plannedKWh: 1, plannedAdmissionPowerKw: 2, stepId: 'heat',
+    target: { kind: 'temperature', targetC: 24 }, permissions: NO_TASK_PERMISSIONS,
+  };
+  expect(groupedStandingPreparationEnd(action, decision)).toBe(action.endMs);
+  expect(groupedStandingPreparationEnd({ ...action, sponsor: 0 }, decision)).toBeUndefined();
+  expect(groupedStandingPreparationEnd({ ...action, permissions: exempt }, decision)).toBeUndefined();
+  expect(groupedStandingPreparationEnd({ ...action, target: { kind: 'temperature', targetC: 22 } }, decision))
+    .toBeUndefined();
 });

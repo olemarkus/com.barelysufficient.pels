@@ -39,6 +39,7 @@ export const captureTaskInputs = (
     };
   });
   const { objectiveProfiles, carObjectiveProfiles } = source.getPowerTracker();
+  const preparation = source.readPreparationGoals(nowMs);
   return {
     priceBasis: priceOnly ? 'import' : 'planning',
     operatingGeneration: operating.generation,
@@ -50,7 +51,7 @@ export const captureTaskInputs = (
       Object.entries(settings.objectivesByDeviceId).map(([id, { rescue: _rescue, ...objective }]) => [id, objective]),
     ) } : settings,
     profiles: { objectiveProfiles, carObjectiveProfiles },
-    preparationGoals: source.readPreparationGoals?.(nowMs),
+    preparationGoals: preparation === 'legacy' ? undefined : preparation,
     budgetOverlays: priceOnly ? [] : collectBudgetOverlays(dailyBudgetSnapshot),
     tariffBackground: readTariffBackground(source, powerLimits, timeZone),
     priceOptimizationEnabled: source.getPriceOptimizationEnabled(),

@@ -95,7 +95,7 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
   };
   const project = bindModePreparationGoalCandidates({
     getOperatingMode: () => ({ mode: 'metered', generation: 1 }),
-    getPowerTracker: () => ({ objectiveProfiles: profile ? { smart: profile } : {} }),
+    getPowerTracker: () => ({ objectiveProfiles: profile ? { smart: profile } : undefined }),
     getPriceOptimizationEnabled: () => true,
     getThermalDirection: (id) => id === 'cooling' ? 'cooling' : 'heating',
     resolveDeviceExclusion: () => null,

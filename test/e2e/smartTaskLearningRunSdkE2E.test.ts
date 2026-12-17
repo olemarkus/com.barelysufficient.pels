@@ -136,6 +136,7 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
       expect(settings.get('mode_device_targets')).toEqual({
         Night: { [THERMOSTAT_ID]: MODE_TARGET_C }, Home: { [THERMOSTAT_ID]: TASK_TARGET_C },
       });
+      expect(writes).toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(TASK_TARGET_C));
       await expect(condition({ mode: 'Home' })).resolves.toBe(true);
       expect(started()).toEqual([event]);
       expect(finished()).toEqual([]);
