@@ -608,29 +608,25 @@ describe('createDeferredObjective (app)', () => {
   });
 
   // Settings-UI clear lane. The ordering contract mirrors the `clear_deadline`
-  // Flow card: the status-bus / hours-tracker memory is forgotten only AFTER
+  // Flow card: the hours-tracker memory is forgotten only AFTER
   // the task is cleared.
   describe('cancelDeferredObjective', () => {
-    it('clears the stored task, then forgets the status-bus and hours-tracker memory', async () => {
+    it('clears the stored task, then forgets the hours-tracker memory', async () => {
       const app = await initApp();
       expect(app.createDeferredObjective('heater-1', tempCandidate(60))).toEqual({ ok: true });
-      const forgetStatus = vi.spyOn(app.deferredObjectiveStatusBus, 'forgetDevice');
       const forgetHours = vi.spyOn(app.deferredObjectiveHoursRemainingTracker, 'forgetDevice');
 
       expect(app.cancelDeferredObjective('heater-1')).toEqual({ ok: true });
       expect(readStored().objectivesByDeviceId['heater-1']).toBeUndefined();
-      expect(forgetStatus).toHaveBeenCalledWith('heater-1');
       expect(forgetHours).toHaveBeenCalledWith('heater-1');
       await app.onUninit?.();
     });
 
     it('answers task_not_found for a device without a task and forgets nothing', async () => {
       const app = await initApp();
-      const forgetStatus = vi.spyOn(app.deferredObjectiveStatusBus, 'forgetDevice');
       const forgetHours = vi.spyOn(app.deferredObjectiveHoursRemainingTracker, 'forgetDevice');
 
       expect(app.cancelDeferredObjective('heater-1')).toEqual({ ok: false, reason: 'task_not_found' });
-      expect(forgetStatus).not.toHaveBeenCalled();
       expect(forgetHours).not.toHaveBeenCalled();
       await app.onUninit?.();
     });
@@ -638,7 +634,6 @@ describe('createDeferredObjective (app)', () => {
     it('GUARDRAIL: a listed task whose value does not read back never reads as "already ended"; the clear lands', async () => {
       const app = await initApp();
       expect(app.createDeferredObjective('heater-1', tempCandidate(60))).toEqual({ ok: true });
-      const forgetStatus = vi.spyOn(app.deferredObjectiveStatusBus, 'forgetDevice');
       const forgetHours = vi.spyOn(app.deferredObjectiveHoursRemainingTracker, 'forgetDevice');
       const settings = mockHomeyInstance.settings;
       const get = settings.get.bind(settings);
@@ -649,7 +644,6 @@ describe('createDeferredObjective (app)', () => {
       expect(app.cancelDeferredObjective('heater-1')).toEqual({ ok: true });
       getSpy.mockRestore();
       expect(readStored().objectivesByDeviceId['heater-1']).toBeUndefined();
-      expect(forgetStatus).toHaveBeenCalledWith('heater-1');
       expect(forgetHours).toHaveBeenCalledWith('heater-1');
       await app.onUninit?.();
     });

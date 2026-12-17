@@ -50,7 +50,6 @@ import type {
   DeferredObjectiveHoursRemainingBus,
   DeferredObjectiveHoursRemainingTracker,
   DeferredObjectivePlanRevisionBus,
-  DeferredObjectiveStatusBus,
 } from '../lib/objectives/deferredObjectives';
 import type { SmartTaskCommandPort } from '../lib/objectives/deferredObjectives/smartTaskCommands';
 
@@ -157,7 +156,6 @@ export type FlowCardDeps = SmartTaskCommandPort & {
   // while its enforcing write would be refused.
   hasMainHomeSmartTaskAuthority: (deviceId: string) => boolean;
   getDeferredObjectiveActivePlans: () => DeferredObjectiveActivePlansV2 | null;
-  deferredObjectiveStatusBus: DeferredObjectiveStatusBus;
   deferredObjectivePlanRevisionBus: DeferredObjectivePlanRevisionBus;
   deferredObjectiveEndedBus: DeferredObjectiveEndedBus;
   deferredObjectiveHoursRemainingBus: DeferredObjectiveHoursRemainingBus;

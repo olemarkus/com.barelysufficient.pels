@@ -39,7 +39,6 @@ import type {
   DeferredObjectiveHoursRemainingBus,
   DeferredObjectiveHoursRemainingTracker,
   DeferredObjectivePlanRevisionBus,
-  DeferredObjectiveStatusBus,
 } from '../objectives/deferredObjectives';
 import type { PlanEngine } from '../plan/planEngine';
 import type { ExternalOffHoldPolicy } from '../observer/externalOffHold';
@@ -258,7 +257,6 @@ export type AppContext = {
    * memory, never a settings key: `lib/plan/planStatusRegistry.ts`.
    */
   readonly planStatuses: PlanStatusRegistry;
-  readonly deferredObjectiveStatusBus: DeferredObjectiveStatusBus;
   readonly deferredObjectivePlanRevisionBus: DeferredObjectivePlanRevisionBus;
   readonly deferredObjectiveEndedBus: DeferredObjectiveEndedBus;
   readonly deferredObjectiveHoursRemainingBus: DeferredObjectiveHoursRemainingBus;

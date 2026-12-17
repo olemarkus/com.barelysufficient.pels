@@ -1,10 +1,8 @@
 # Status Hysteresis and Confidence Margins
 
 Extra hysteresis on smart-task status transitions and confidence-scaled deadline
-margins are **deferred from v1**. The shipped runtime still computes live
-diagnostic status immediately on every cycle
-(`lib/objectives/deferredObjectives/statusTransitions.ts`), but that live bus is
-internal lifecycle/debug state. Public Flow/UI status reads the active-plan
+margins are **deferred from v1**. The runtime computes diagnostic status on every cycle.
+Public Flow/UI status reads the active-plan
 record's saved `latest.planStatus`, so short mid-hour flips are damped by the
 active-plan recorder's settle gate before they become user-observable.
 
@@ -22,8 +20,7 @@ boundaries or at the satisfied target boundary.
 ## What already damps the noise (without hysteresis)
 
 1. **Saved active-plan status.** `deadline_status_changed` and
-   `deadline_status_is` read settled active-plan revisions, not the immediate
-   diagnostic status bus. Mid-hour diagnostic flips do not fire public Flow
+   `deadline_status_is` read settled active-plan revisions. Mid-hour diagnostic flips do not fire public Flow
    cards unless they survive to a saved revision.
 2. **Same-status public suppression.** The Flow trigger suppresses same-public-status
    revisions, including raw `cannot_meet` ↔ `invalid` transitions that both map to
@@ -58,11 +55,8 @@ by `resolveTaskCompletion` (`taskCompletion.ts`):
   - EV SoC: 5 percentage points (a 1-2% dip is integer rounding or idle
     drain; 5pp signals real loss worth resuming for)
 
-This needs a sticky-satisfied flag (the diagnostic must know whether the
-objective was satisfied recently, similar to the existing sticky
-`deadlineMissed` flag in `statusTransitions.ts`) so the asymmetric gate
-applies only after the up-cross. Not shipped today; deferred to the same
-hysteresis-implementation pass as the broader rules below.
+This needs a sticky-satisfied flag so the asymmetric gate applies only after
+the up-cross. It remains deferred with the broader hysteresis design.
 
 If telemetry shows non-boundary flapping (e.g. status flipping inside the
 plan-evaluation pipeline rather than at the target boundary), the full

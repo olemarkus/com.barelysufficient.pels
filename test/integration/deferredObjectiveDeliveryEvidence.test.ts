@@ -13,7 +13,6 @@ import { DeferredObjectiveLifecycleEmitter } from '../../lib/objectives/deferred
 import {
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectiveHoursRemainingTracker,
-  createDeferredObjectiveStatusBus,
 } from '../../lib/objectives/deferredObjectives';
 import { DeferredObjectivePlanHistoryRecorder, type PlanHistoryLoadResult } from '../../lib/objectives/deferredObjectives/planHistory';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
@@ -216,7 +215,6 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
         reported = diagnostics;
         active.observe(diagnostics, nowMs);
       },
-      deferredObjectiveStatusBus: createDeferredObjectiveStatusBus(),
       deferredObjectiveHoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),
       deferredObjectiveHoursRemainingTracker: createDeferredObjectiveHoursRemainingTracker(),
     });

@@ -15,9 +15,7 @@ import {
 } from './diagnosticsBridge';
 import {
   emitDeferredObjectiveLifecycleTransitions,
-  emitDeferredObjectiveStatusTransitions,
 } from './statusTransitions';
-import type { DeferredObjectiveStatusBus } from './statusBus';
 import type { DeferredObjectiveHoursRemainingBus } from './hoursRemainingBus';
 import type { DeferredObjectiveHoursRemainingTracker } from './hoursRemainingCrossings';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -61,8 +59,7 @@ const emitObjectiveDebug = getDebugEmitter('deferred_objectives', 'deferred_obje
  */
 export type DeferredObjectiveLifecycleEmitterDeps = {
   // The home's evaluation source. Its device-exclusion resolver gives THIS
-  // lane's diagnostics (the sole writers of plan-history/active-plan records and
-  // the drivers of the status buses) the dedicated unknown code for a device out
+  // lane's diagnostics the dedicated unknown code for a device out
   // of the main planning lane, and keeps an excluded task out of the
   // priority-allocation roster so it cannot shrink the runnable tasks' shares.
   source: TaskEvaluationSource;
@@ -72,7 +69,6 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
   getDevices: () => ObjectiveDeviceSource[];
   // The budget overlay; the allocation horizon's prices come from the source.
   getDailyBudgetSnapshot: () => DailyBudgetUiPayload | null;
-  deferredObjectiveStatusBus: DeferredObjectiveStatusBus;
   deferredObjectiveHoursRemainingBus: DeferredObjectiveHoursRemainingBus;
   deferredObjectiveHoursRemainingTracker: DeferredObjectiveHoursRemainingTracker;
   /** Releases executor-owned fallback suppression when this task no longer owns it. */
@@ -186,7 +182,6 @@ export class DeferredObjectiveLifecycleEmitter {
       ? emitDeferredObjectiveDiagnostics(liveDiagnostics, nowMs, this.announced, emitObjectiveDebug)
       : new Map();
     const userDiagnostics = liveDiagnostics.filter((diagnostic) => !diagnostic.preparation);
-    emitDeferredObjectiveStatusTransitions(userDiagnostics, this.deps.deferredObjectiveStatusBus, nowMs);
     this.deps.deferredObjectiveHoursRemainingTracker.observe(
       userDiagnostics,
       nowMs,

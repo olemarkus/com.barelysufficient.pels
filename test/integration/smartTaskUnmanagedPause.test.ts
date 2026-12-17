@@ -354,7 +354,6 @@ const buildTerminalFallbackCtx = (managedDevices: Record<string, boolean>) => {
         measuredPowerKw: 0,
       }),
     }),
-    deferredObjectiveStatusBus: { forgetDevice: vi.fn() } as unknown as AppContext['deferredObjectiveStatusBus'],
     deferredObjectiveActivePlanRecorder: {
       clearForDevice: vi.fn(),
       getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),

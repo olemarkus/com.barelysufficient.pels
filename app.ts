@@ -33,14 +33,12 @@ import {
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectiveHoursRemainingTracker,
   createDeferredObjectivePlanRevisionBus,
-  createDeferredObjectiveStatusBus,
   type DeferredObjectiveActivePlanRecorder,
   type DeferredObjectivePlanHistoryRecorder,
   type DeferredObjectiveEndedBus,
   type DeferredObjectiveHoursRemainingBus,
   type DeferredObjectiveHoursRemainingTracker,
   type DeferredObjectivePlanRevisionBus,
-  type DeferredObjectiveStatusBus,
 } from './lib/objectives/deferredObjectives';
 import { createPlanStatusRegistry, type PlanStatusRegistry } from './lib/plan/planStatusRegistry';
 import { createDeviceControlHelpers } from './setup/appDeviceControlHelpers';
@@ -117,7 +115,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public resetMainPowerTrackerFreshness(): void { this.mainTracker.resetFreshness(); }
   public capacityGuard!: CapacityGuard;
   public readonly planStatuses: PlanStatusRegistry = createPlanStatusRegistry();
-  public readonly deferredObjectiveStatusBus: DeferredObjectiveStatusBus = createDeferredObjectiveStatusBus();
   public readonly deferredObjectivePlanRevisionBus: DeferredObjectivePlanRevisionBus
     = createDeferredObjectivePlanRevisionBus();
   public readonly deferredObjectiveEndedBus: DeferredObjectiveEndedBus = createDeferredObjectiveEndedBus();

@@ -106,8 +106,8 @@ The smart-task (deferred-objective) lifecycle comes off the planner on **both en
 
 ## Target architecture (three components)
 
-1. **Smart-task controller** — the `lib/objectives/deferredObjectives/` subsystem (status
-   `statusBus`/`statusTransitions`, lifecycle `activePlanRecorder`, `endedEventBus`, horizon
+1. **Smart-task controller** — the `lib/objectives/deferredObjectives/` subsystem (lifecycle
+   `statusTransitions`, `activePlanRecorder`, `endedEventBus`, horizon
    `rescueReplan`/`policyHorizon`, `priorityAllocation`), **relocated out of `lib/plan`**
    (PR-B, into the objectives peer) and advanced on its **own clock tick** wired in `setup/`.
    It already has non-plan consumers

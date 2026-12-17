@@ -7,7 +7,6 @@ import {
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectiveHoursRemainingTracker,
   createDeferredObjectivePlanRevisionBus,
-  createDeferredObjectiveStatusBus,
 } from '../../lib/objectives/deferredObjectives';
 import type { FlowBackedCapabilityReportOutcome } from '../../lib/device/flowBackedCapabilityReport';
 import { PELS_MEASURE_STEP_CAPABILITY_ID } from '../../packages/shared-domain/src/steppedLoadSyntheticCapabilities';
@@ -154,7 +153,6 @@ const buildDeps = (overrides: Partial<FlowCardDeps> = {}) => {
     ),
     upsertDeferredObjectiveForDevice: vi.fn(() => ({ persisted: true }) as const),
     clearDeferredObjectiveForDevice: vi.fn(),
-    deferredObjectiveStatusBus: createDeferredObjectiveStatusBus(),
     deferredObjectivePlanRevisionBus: createDeferredObjectivePlanRevisionBus(),
     deferredObjectiveEndedBus: createDeferredObjectiveEndedBus(),
     deferredObjectiveHoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),

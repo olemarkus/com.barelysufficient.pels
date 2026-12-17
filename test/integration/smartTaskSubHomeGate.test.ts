@@ -643,7 +643,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
           isBatteryOrSolar: false,
         })) as PlanInputDevice],
       } as unknown as AppContext['planService'],
-      deferredObjectiveStatusBus: { forgetDevice } as unknown as AppContext['deferredObjectiveStatusBus'],
+      deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice },
       deferredObjectiveActivePlanRecorder: {
         clearForDevice: vi.fn(),
         getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),

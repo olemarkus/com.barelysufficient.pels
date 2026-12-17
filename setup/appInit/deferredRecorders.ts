@@ -288,12 +288,6 @@ export const disableDeferredObjectiveInSettings = (ctx: AppContext, deviceId: st
   const entry = readObjectiveForDevice(ctx.homey.settings, deviceId);
   if (!entry || !entry.enabled) return;
   writeObjectiveForDevice(ctx.homey.settings, deviceId, { ...entry, enabled: false });
-  // Run the in-memory cleanup now that the disable persisted.
-  // Drop in-memory status + active plan so flow conditions like
-  // `deadline_status_is` and the deadline UI agree with the persisted state
-  // immediately, instead of seeing the last published snapshot until the
-  // next plan cycle's forget-sweep runs.
-  ctx.deferredObjectiveStatusBus.forgetDevice(deviceId);
   // Re-arm the hours-remaining crossing latch so a later re-enabled task with
   // the same deadline still fires its lead-time trigger rather than treating
   // the stale boundary as already crossed.

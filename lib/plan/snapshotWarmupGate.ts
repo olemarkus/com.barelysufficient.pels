@@ -1,5 +1,5 @@
 /**
- * Holds the first plan rebuild and the first `statusBus` publish until the
+ * Holds the first plan rebuild until the
  * first device snapshot lands, so the planner does not run against an empty
  * `latestSnapshot` and emit a one-cycle
  * `deferred_objective_unknown reasonCode:objective_missing_device` event on
