@@ -10,7 +10,7 @@ import {
   type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import {
-  readObjectiveForDevice,
+  readObjectiveForDevice, readObjectiveForDeviceState,
   readSmartTaskInProgress,
   readSmartTaskOpen,
   type ObjectiveSettingsStore,
@@ -93,6 +93,31 @@ describe('device-scoped objective ops (per-device-key)', () => {
     expect(h.planHistoryRecorder.finalizeForUserChange).not.toHaveBeenCalled();
     expect(h.activePlanRecorder.flushIfDirty).toHaveBeenCalledOnce();
     expect(h.planHistoryRecorder.flushIfDirty).toHaveBeenCalledOnce();
+  });
+
+  it('persists goal identity across edits and assigns a new ID after clear', () => {
+    const store = buildStore();
+    const { deps } = buildDeviceDeps(store);
+    const readIdentity = (deviceId: string) => {
+      const current = readObjectiveForDeviceState(store, deviceId);
+      return current.state === 'present' ? current.entry.goalIdentity : undefined;
+    };
+    upsertObjectiveForDevice(deps, 'ev-1', 'Driveway', evEntry);
+    const initial = readIdentity('ev-1');
+    expect(initial).toMatchObject({ version: 1, revision: 1, startsAtMs: NOW_MS });
+    expect(initial?.id).toBeTruthy();
+
+    const edited = { ...evEntry, targetPercent: 90 };
+    const later = { ...deps, nowMs: NOW_MS + 60_000 };
+    upsertObjectiveForDevice(later, 'ev-1', 'Driveway', edited);
+    expect(readIdentity('ev-1')).toEqual({ ...initial, revision: 2 });
+    upsertObjectiveForDevice(later, 'ev-2', 'Garage', edited);
+    expect(readIdentity('ev-2')?.id).not.toBe(initial?.id);
+
+    clearObjectiveForDevice(later, { deviceId: 'ev-1', deviceName: 'Driveway' });
+    upsertObjectiveForDevice(later, 'ev-1', 'Driveway', edited);
+    expect(readIdentity('ev-1')).toMatchObject({ revision: 1, startsAtMs: later.nowMs });
+    expect(readIdentity('ev-1')?.id).not.toBe(initial?.id);
   });
 
   it.each([createObjectiveForDevice, upsertObjectiveForDevice])(
