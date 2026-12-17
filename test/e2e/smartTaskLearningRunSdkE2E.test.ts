@@ -6,6 +6,7 @@
  * is also what produces the readings the rate is learned from.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import api from '../../api';
 import { seedHourlyFlowPricesForTests } from '../helpers/smartTaskPriceSourceFixture';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
@@ -115,15 +116,22 @@ describe('smart task on a thermostat with no learned rate (SDK-boundary e2e)', (
       const event = { tokens: { mode: 'Home' }, state: {} };
       await expect(condition({ mode: 'Home' })).resolves.toBe(false);
       expect(started()).toEqual([]);
-      expect(settings.get(`deferred_objective.${THERMOSTAT_ID}`)).toBeFalsy();
+      const homey = mockHomeyInstance as never;
+      const userGoals = () => api.ui_deferred_objective_settings({ homey });
+      expect((await userGoals()).objectivesByDeviceId[THERMOSTAT_ID]).toBeUndefined();
       expect(writes).not.toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(TASK_TARGET_C));
       for (let minute = 0; minute < 5; minute += 1) {
         await vi.advanceTimersByTimeAsync(60_000);
         await drainPending();
       }
-      expect(settings.get(`deferred_objective.${THERMOSTAT_ID}`)).toMatchObject({
-        preparation: { scheduleId: 'afternoon', mode: 'Home' },
+      const preview = await api.ui_devices({ homey, query: { modePreparation: 'next' } });
+      expect(preview.schedules).toMatchObject({
+        ok: true, data: { preparationPlan: {
+          scheduleId: 'afternoon', destinationMode: 'Home',
+          devices: [{ deviceId: THERMOSTAT_ID, targetC: TASK_TARGET_C }],
+        } },
       });
+      expect((await userGoals()).objectivesByDeviceId[THERMOSTAT_ID]).toBeUndefined();
       expect(settings.get(OPERATING_MODE_SETTING)).toBe('Night');
       expect(settings.get('mode_device_targets')).toEqual({
         Night: { [THERMOSTAT_ID]: MODE_TARGET_C }, Home: { [THERMOSTAT_ID]: TASK_TARGET_C },

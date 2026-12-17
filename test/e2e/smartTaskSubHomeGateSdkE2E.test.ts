@@ -2,15 +2,15 @@
 // observed ONLY through the Homey SDK seams: membership is configured via
 // `homes_config` / `device_home_assignments` settings writes and the zone
 // route + device zone payloads; the observation is the flow card's thrown
-// error / return value, the card's device autocomplete, and the persisted
-// per-key objective settings. Nothing internal is mocked or read — the
+// error / return value, the card's device autocomplete, and the Smart task
+// roster route. Nothing internal is mocked or read — the
 // app-method lanes (create/rescue/candidates/starved list/relocation) live in
 // the integration-tier sibling `test/integration/smartTaskSubHomeGateApp.test.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockHomeyInstance, resetMockHomey, setMockZones } from '../mocks/homey';
 import { cleanupApps } from '../utils/appTestUtils';
 import { initAppWithSubHome, SUB_HOME_ZONES } from '../utils/smartTaskSubHomeHarness';
-import { readAllObjectives } from '../../lib/objectives/deferredObjectives';
+import { getSettingsUiDeferredObjectiveSettingsPayload } from '../../setup/settingsUiApi';
 import { SMART_TASK_SUB_HOME_UNAVAILABLE } from '../../packages/shared-domain/src/objectiveWriteStrings';
 
 describe('smart-task sub-home gate (SDK boundary)', () => {
@@ -37,7 +37,7 @@ describe('smart-task sub-home gate (SDK boundary)', () => {
       ready_by: '23:59',
     })).rejects.toThrow(SMART_TASK_SUB_HOME_UNAVAILABLE);
     // The rejected card left nothing behind.
-    expect(readAllObjectives(mockHomeyInstance.settings).objectivesByDeviceId['heater-sub'])
+    expect(getSettingsUiDeferredObjectiveSettingsPayload({ homey: mockHomeyInstance as never }).objectivesByDeviceId['heater-sub'])
       .toBeUndefined();
 
     // The device picker never offers the sub-home device for a new task.
@@ -55,7 +55,7 @@ describe('smart-task sub-home gate (SDK boundary)', () => {
       target_c: 60,
       ready_by: '23:59',
     })).resolves.toBe(true);
-    expect(readAllObjectives(mockHomeyInstance.settings).objectivesByDeviceId['heater-main'])
+    expect(getSettingsUiDeferredObjectiveSettingsPayload({ homey: mockHomeyInstance as never }).objectivesByDeviceId['heater-main'])
       .toMatchObject({ enabled: true, kind: 'temperature', targetTemperatureC: 60 });
   });
 });

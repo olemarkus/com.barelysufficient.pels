@@ -1,14 +1,17 @@
+import api from '../../api';
 import { registerAllowSmartTaskRescueCard } from '../../flowCards/smartTaskRescueCard';
 import type { DeferredObjectiveSettingsEntry } from '../../lib/objectives/deferredObjectives';
 import { setMockSteppedLoadFlow } from '../helpers/mockSteppedLoadFlow';
-import { DEVICE_CONTROL_PROFILES, MANAGED_DEVICES, PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
+import {
+  DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT, DEVICE_CONTROL_PROFILES, MANAGED_DEVICES, PER_DEVICE_OBJECTIVE_KEY_PREFIX,
+} from '../../lib/utils/settingsKeys';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 
 const keyFor = (deviceId: string): string => `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`;
 
 const seedTemperatureTask = (deviceId: string): void => {
-  // Per-device-key storage: the task lives under the device's own key.
+  // Seed the legacy slot before startup so the boot migration adopts it.
   mockHomeyInstance.settings.set(keyFor(deviceId), {
     enabled: true,
     kind: 'temperature',
@@ -18,8 +21,8 @@ const seedTemperatureTask = (deviceId: string): void => {
   });
 };
 
-const readEntry = (deviceId: string): DeferredObjectiveSettingsEntry | undefined => (
-  mockHomeyInstance.settings.get(keyFor(deviceId)) as DeferredObjectiveSettingsEntry | undefined
+const readEntry = async (deviceId: string): Promise<DeferredObjectiveSettingsEntry | undefined> => (
+  (await api.ui_deferred_objective_settings({ homey: mockHomeyInstance as never })).objectivesByDeviceId[deviceId]
 );
 
 describe('allow_smart_task_rescue flow card', () => {
@@ -59,7 +62,7 @@ describe('allow_smart_task_rescue flow card', () => {
     expect(listener()).toBeDefined();
 
     await expect(listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' })).resolves.toBe(true);
-    expect(readEntry('dev-1')?.rescue).toEqual({ exemptFromBudget: 'always' });
+    expect((await readEntry('dev-1'))?.rescue).toEqual({ exemptFromBudget: 'always' });
 
     await app.onUninit?.();
   });
@@ -69,15 +72,15 @@ describe('allow_smart_task_rescue flow card', () => {
     const app = await initApp();
 
     await expect(listener()({ device: 'dev-1', property: 'limit_lower_priority', when: 'always' })).resolves.toBe(true);
-    expect(readEntry('dev-1')?.rescue).toEqual({ limitLowerPriorityDevices: 'always' });
+    expect((await readEntry('dev-1'))?.rescue).toEqual({ limitLowerPriorityDevices: 'always' });
 
     // Adding exempt-from-budget keeps the existing limit permission.
     await listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' });
-    expect(readEntry('dev-1')?.rescue).toEqual({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' });
+    expect((await readEntry('dev-1'))?.rescue).toEqual({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' });
 
     // Clearing limit leaves exempt intact.
     await listener()({ device: 'dev-1', property: 'limit_lower_priority', when: 'never' });
-    expect(readEntry('dev-1')?.rescue).toEqual({ exemptFromBudget: 'always' });
+    expect((await readEntry('dev-1'))?.rescue).toEqual({ exemptFromBudget: 'always' });
 
     await app.onUninit?.();
   });
@@ -88,12 +91,12 @@ describe('allow_smart_task_rescue flow card', () => {
 
     // Independent toggle: pause stands alone (not gated on budget/limit).
     await expect(listener()({ device: 'dev-1', property: 'pause_lower_priority', when: 'always' })).resolves.toBe(true);
-    expect(readEntry('dev-1')?.rescue).toEqual({ pauseLowerPriorityDevices: 'always' });
+    expect((await readEntry('dev-1'))?.rescue).toEqual({ pauseLowerPriorityDevices: 'always' });
 
     // All three permissions coexist without clobbering one another.
     await listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' });
     await listener()({ device: 'dev-1', property: 'limit_lower_priority', when: 'always' });
-    expect(readEntry('dev-1')?.rescue).toEqual({
+    expect((await readEntry('dev-1'))?.rescue).toEqual({
       exemptFromBudget: 'always',
       limitLowerPriorityDevices: 'always',
       pauseLowerPriorityDevices: 'always',
@@ -101,7 +104,7 @@ describe('allow_smart_task_rescue flow card', () => {
 
     // Clearing pause leaves the other two intact.
     await listener()({ device: 'dev-1', property: 'pause_lower_priority', when: 'never' });
-    expect(readEntry('dev-1')?.rescue).toEqual({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' });
+    expect((await readEntry('dev-1'))?.rescue).toEqual({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' });
 
     await app.onUninit?.();
   });
@@ -112,7 +115,7 @@ describe('allow_smart_task_rescue flow card', () => {
 
     await listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' });
     await listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'never' });
-    expect(readEntry('dev-1')?.rescue).toBeUndefined();
+    expect((await readEntry('dev-1'))?.rescue).toBeUndefined();
 
     await app.onUninit?.();
   });
@@ -123,20 +126,22 @@ describe('allow_smart_task_rescue flow card', () => {
     await listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' });
     mockHomeyInstance.settings.set(MANAGED_DEVICES, { 'dev-1': false });
     await expect(listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'never' })).resolves.toBe(true);
-    expect(readEntry('dev-1')?.rescue).toBeUndefined();
+    expect((await readEntry('dev-1'))?.rescue).toBeUndefined();
     await app.onUninit?.();
   });
 
-  it('is idempotent — re-setting the same mode leaves the stored settings unchanged', async () => {
+  it('keeps the canonical goal and roster notifications unchanged when re-setting the same grant', async () => {
     seedTemperatureTask('dev-1');
     const app = await initApp();
 
     await listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' });
-    const before = JSON.stringify(mockHomeyInstance.settings.get(keyFor('dev-1')));
-    const write = vi.spyOn(mockHomeyInstance.settings, 'set');
+    const before = await readEntry('dev-1');
+    const events = () => mockHomeyInstance.api._realtimeEvents
+      .filter(({ event }) => event === DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT);
+    const updates = events().length;
     await expect(listener()({ device: 'dev-1', property: 'exempt_from_budget', when: 'always' })).resolves.toBe(true);
-    expect(write).not.toHaveBeenCalled();
-    expect(JSON.stringify(mockHomeyInstance.settings.get(keyFor('dev-1')))).toBe(before);
+    expect(events()).toHaveLength(updates);
+    expect(await readEntry('dev-1')).toEqual(before);
 
     await app.onUninit?.();
   });
