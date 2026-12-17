@@ -1,37 +1,21 @@
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
-import type {
-  DeferredObjectiveHoursRemainingBus,
-  DeferredObjectiveHoursRemainingEvent,
-} from './hoursRemainingBus';
+import type { DeferredObjectiveHoursRemainingBus } from './hoursRemainingBus';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
+import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 
 const HOUR_MS = 60 * 60 * 1000;
 
-// Per-device latch so the crossing is published once per integer-hour boundary
-// instead of every plan cycle. Keyed by deviceId; carries the deadline it was
-// armed against so a changed/cleared deadline re-arms (treats the next
-// observation as a fresh crossing rather than continuing a stale comparison).
 type CrossingLatchEntry = {
   deadlineAtMs: number;
   lastEmittedHoursRemaining: number;
 };
 
-// Persisted shape — restored by `load` on construction so an app restart while
-// an existing deadline is already below the user's threshold doesn't re-fire
-// the trigger on the first observation after boot. `load` returns `null` for
-// an absent / corrupt / never-written setting; the tracker treats that the
-// same as a cold-start with no latch (existing behaviour pre-persistence) so a
-// single transient settings read failure cannot wipe the latch permanently.
-// Per `feedback_homey_sdk_unreliable`.
-export type PersistedHoursRemainingLatch = {
-  // Bumped when the persisted shape changes. The validator rejects anything
-  // else so a tampered / downgraded payload is treated as missing rather than
-  // smuggled past type checks.
-  version: 1;
-  entriesByDeviceId: Record<string, CrossingLatchEntry>;
-};
+export const HOURS_REMAINING_LATCH_VERSION = 2 as const;
 
-export const HOURS_REMAINING_LATCH_VERSION = 1 as const;
+export type PersistedHoursRemainingLatch = {
+  version: 2;
+  entriesByGoalId: Record<string, CrossingLatchEntry>;
+};
 
 export type DeferredObjectiveHoursRemainingTracker = {
   observe: (
@@ -39,216 +23,93 @@ export type DeferredObjectiveHoursRemainingTracker = {
     nowMs: number,
     bus: DeferredObjectiveHoursRemainingBus,
   ) => void;
-  forgetDevice: (deviceId: string) => void;
+  forgetDevice: (deviceId: string, goalId?: string) => void;
 };
 
-// Persistence dependencies. Both are optional so the tracker stays usable in
-// pure-unit tests (no settings backend) and from constructors that haven't
-// wired settings yet. `load` is called once at construction; `save` is called
-// every time the in-memory latch changes (a crossing fires, a stale entry is
-// swept, or `forgetDevice` runs) so the persisted shape stays in sync with the
-// authoritative in-memory map. `save` is *not* called per cycle when nothing
-// changed — see `applyMutation` below.
 export type DeferredObjectiveHoursRemainingTrackerDeps = {
   load?: () => unknown;
   save?: (latch: PersistedHoursRemainingLatch) => void;
 };
 
-// Whole hours remaining until the deadline, rounded UP so the boundary fires at
-// the moment the task drops to/below that hour mark (e.g. remaining = 2.0h
-// yields 2, remaining = 1.99h yields 2, remaining = 1.0h yields 1). Only called
-// for a strictly-future deadline (`observeDiagnostic` guards passed deadlines),
-// so the result is always >= 1.
-const computeHoursRemaining = (deadlineAtMs: number, nowMs: number): number => (
-  Math.ceil((deadlineAtMs - nowMs) / HOUR_MS)
-);
+type Latches = Map<string, CrossingLatchEntry>;
 
-const isCrossingLatchEntry = (value: unknown): value is CrossingLatchEntry => {
-  if (!isUnknownRecord(value)) return false;
-  const v = value;
-  return typeof v.deadlineAtMs === 'number'
-    && Number.isFinite(v.deadlineAtMs)
-    && v.deadlineAtMs > 0
-    && typeof v.lastEmittedHoursRemaining === 'number'
-    && Number.isFinite(v.lastEmittedHoursRemaining)
-    && v.lastEmittedHoursRemaining >= 0;
-};
-
-// Validates the persisted payload against the v1 shape. Rejects everything
-// else (missing, wrong version, corrupt entries) so a single bad read cannot
-// pollute the in-memory map with garbage — the caller treats `null` as "no
-// persisted state" and falls back to first-observation seeding.
-/* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-const parsePersistedLatch = (raw: unknown): PersistedHoursRemainingLatch | null => {
-  if (!isUnknownRecord(raw)) return null;
-  const candidate = raw as Partial<PersistedHoursRemainingLatch>;
-  if (candidate.version !== HOURS_REMAINING_LATCH_VERSION) return null;
-  if (!isUnknownRecord(candidate.entriesByDeviceId)) {
-    return null;
+function readEntries(raw: unknown): Latches {
+  const entries: Latches = new Map();
+  if (!isUnknownRecord(raw)) return entries;
+  for (const [id, value] of Object.entries(raw)) {
+    if (!id || !isUnknownRecord(value)) continue;
+    const { deadlineAtMs, lastEmittedHoursRemaining } = value;
+    if (isFiniteNumber(deadlineAtMs) && deadlineAtMs > 0
+      && isFiniteNumber(lastEmittedHoursRemaining) && lastEmittedHoursRemaining >= 0) {
+      entries.set(id, { deadlineAtMs, lastEmittedHoursRemaining });
+    }
   }
-  const entries: [string, CrossingLatchEntry][] = [];
-  for (const [deviceId, entry] of Object.entries(candidate.entriesByDeviceId)) {
-    if (typeof deviceId !== 'string' || deviceId.length === 0) continue;
-    if (!isCrossingLatchEntry(entry)) continue;
-    entries.push([deviceId, entry]);
-  }
-  return {
-    version: HOURS_REMAINING_LATCH_VERSION,
-    entriesByDeviceId: Object.fromEntries(entries),
-  };
-};
-/* eslint-enable functional/immutable-data */
+  return entries;
+}
 
-const serializeLatch = (latch: Map<string, CrossingLatchEntry>): PersistedHoursRemainingLatch => ({
-  version: HOURS_REMAINING_LATCH_VERSION,
-  entriesByDeviceId: Object.fromEntries(latch.entries()),
-});
-
-const loadPersistedLatch = (
-  deps: DeferredObjectiveHoursRemainingTrackerDeps,
-): Map<string, CrossingLatchEntry> => {
-  const latch = new Map<string, CrossingLatchEntry>();
-  if (!deps.load) return latch;
-  // A throwing/missing read on cold-start is treated the same as "no persisted
-  // state" — the tracker falls back to first-observation seeding, which is the
-  // pre-persistence behaviour. Never crash startup; never wipe persisted state
-  // (the caller's `save` is the only path that ever overwrites the setting).
+function restoreLatches(load: DeferredObjectiveHoursRemainingTrackerDeps['load']) {
   let raw: unknown;
-  try {
-    raw = deps.load();
-  } catch {
-    return latch;
-  }
-  const parsed = parsePersistedLatch(raw);
-  if (!parsed) return latch;
-  for (const [deviceId, entry] of Object.entries(parsed.entriesByDeviceId)) {
-    latch.set(deviceId, entry);
-  }
-  return latch;
-};
+  try { raw = load?.(); } catch { raw = undefined; }
+  return {
+    legacy: readEntries(isUnknownRecord(raw) && raw.version === 1 && raw.entriesByDeviceId),
+    goals: readEntries(isUnknownRecord(raw) && raw.version === HOURS_REMAINING_LATCH_VERSION && raw.entriesByGoalId),
+  };
+}
 
-export const createDeferredObjectiveHoursRemainingTracker = (
+// A device latch only proves the crossing for a single user task with that deadline.
+// An ambiguous migration seeds the current boundary silently.
+function observeCrossing(
+  diagnostic: DeferredObjectiveDiagnostic, nowMs: number,
+  state: ReturnType<typeof restoreLatches>, bus: DeferredObjectiveHoursRemainingBus,
+): boolean {
+  const { deviceId, deadlineAtMs, run } = diagnostic;
+  const goalId = run?.goalId ?? deviceId;
+  const hoursRemaining = Math.max(0, Math.ceil((deadlineAtMs - nowMs) / HOUR_MS));
+  const legacy = state.legacy.get(deviceId);
+  const prior = state.goals.get(goalId) ?? legacy;
+  const previous = prior?.deadlineAtMs === deadlineAtMs ? prior.lastEmittedHoursRemaining : null;
+  if (!legacy && previous === hoursRemaining) return false;
+  state.goals.set(goalId, { deadlineAtMs, lastEmittedHoursRemaining: hoursRemaining });
+  if (hoursRemaining === 0 || (previous !== null && hoursRemaining >= previous)) return true;
+  if (legacy && previous === null) return true;
+  bus.publish({
+    deviceId, deviceName: diagnostic.deviceName ?? null, hoursRemaining, previousHoursRemaining: previous,
+    ...(run && { goalId: run.goalId }),
+  });
+  return true;
+}
+
+export function createDeferredObjectiveHoursRemainingTracker(
   deps: DeferredObjectiveHoursRemainingTrackerDeps = {},
-): DeferredObjectiveHoursRemainingTracker => {
-  const latchByDeviceId = loadPersistedLatch(deps);
-
-  // Persist whenever the in-memory map actually changed. Skipping no-op cycles
-  // matters: `observe` runs every plan cycle, but the latch only changes on a
-  // genuine downward crossing (a publish), a deadline-change reset, an upward
-  // refresh, a passed-deadline floor, or a sweep. Settings writes are
-  // synchronous on Homey; per-cycle writes would thrash flash.
-  const applyMutation = (mutate: () => boolean): void => {
-    const changed = mutate();
-    if (!changed) return;
-    if (!deps.save) return;
+): DeferredObjectiveHoursRemainingTracker {
+  const state = restoreLatches(deps.load);
+  const persist = (): void => {
     try {
-      deps.save(serializeLatch(latchByDeviceId));
+      deps.save?.({ version: HOURS_REMAINING_LATCH_VERSION, entriesByGoalId: Object.fromEntries(state.goals) });
     } catch {
-      // Persistence failure leaves the in-memory latch authoritative. Next
-      // mutation retries the write; a permanent failure degrades to in-memory
-      // only (the pre-persistence behaviour), which is strictly better than
-      // crashing the plan cycle.
+      // Preserve the live latch and retry on the next change.
     }
   };
-
-  const forgetDevice = (deviceId: string): void => {
-    applyMutation(() => latchByDeviceId.delete(deviceId));
-  };
-
-  const observe = (
-    diagnostics: DeferredObjectiveDiagnostic[],
-    nowMs: number,
-    bus: DeferredObjectiveHoursRemainingBus,
-  ): void => {
-    applyMutation(() => {
-      let changed = false;
+  return {
+    forgetDevice(deviceId, goalId = deviceId) {
+      const removed = state.legacy.delete(deviceId);
+      if (state.goals.delete(goalId) || removed) persist();
+    },
+    observe(diagnostics, nowMs, bus) {
       const seen = new Set<string>();
+      let changed = state.legacy.size > 0;
       for (const diagnostic of diagnostics) {
-        const result = observeDiagnostic(diagnostic, nowMs, latchByDeviceId);
-        seen.add(diagnostic.deviceId);
-        if (result.latchChanged) changed = true;
-        if (result.event) bus.publish(result.event);
+        if (diagnostic.preparation) continue;
+        seen.add(diagnostic.run?.goalId ?? diagnostic.deviceId);
+        if (observeCrossing(diagnostic, nowMs, state, bus)) changed = true;
       }
-      // Drop latches for devices that no longer have an active diagnostic so a
-      // later re-added task starts from a clean arm. Collect first, then delete —
-      // mutating the Map while iterating its key view is unsafe.
-      const staleDeviceIds = Array.from(latchByDeviceId.keys()).filter((id) => !seen.has(id));
-      for (const staleId of staleDeviceIds) {
-        latchByDeviceId.delete(staleId);
+      state.legacy.clear();
+      for (const id of state.goals.keys()) {
+        if (seen.has(id)) continue;
+        state.goals.delete(id);
         changed = true;
       }
-      return changed;
-    });
-  };
-
-  return { observe, forgetDevice };
-};
-
-type ObserveDiagnosticResult = {
-  event: DeferredObjectiveHoursRemainingEvent | null;
-  // `true` whenever the in-memory latch entry for this device was inserted,
-  // updated, or deleted in a way that the persisted shape would differ from
-  // the previous serialized snapshot. Drives the per-cycle dirty-bit used to
-  // decide whether to write to settings.
-  latchChanged: boolean;
-};
-
-const observeDiagnostic = (
-  diagnostic: DeferredObjectiveDiagnostic,
-  nowMs: number,
-  latchByDeviceId: Map<string, CrossingLatchEntry>,
-): ObserveDiagnosticResult => {
-  const { deviceId, deadlineAtMs } = diagnostic;
-  if (deadlineAtMs <= nowMs) {
-    // Deadline already reached/passed. This is a *lead-time* trigger ("act N
-    // hours before the deadline"); a passed deadline is the missed/ended
-    // surface's job, not ours. Refresh the latch to the floor (0) so a later
-    // reschedule to a future time re-arms against a clean baseline, but never
-    // emit a 0-hours "crossing" — e.g. on the first plan cycle after a restart
-    // with a stale-but-still-enabled past-deadline objective.
-    const prior = latchByDeviceId.get(deviceId);
-    const next: CrossingLatchEntry = { deadlineAtMs, lastEmittedHoursRemaining: 0 };
-    const changed = !prior
-      || prior.deadlineAtMs !== next.deadlineAtMs
-      || prior.lastEmittedHoursRemaining !== next.lastEmittedHoursRemaining;
-    latchByDeviceId.set(deviceId, next);
-    return { event: null, latchChanged: changed };
-  }
-
-  const hoursRemaining = computeHoursRemaining(deadlineAtMs, nowMs);
-  const latch = latchByDeviceId.get(deviceId);
-  // Re-arm when the deadline changed (reschedule) or was never armed. A
-  // persisted entry from a prior boot survives this check unchanged when the
-  // deadline still matches: the in-memory `latch` carries the previously
-  // emitted boundary, so the first post-restart observation sees the same
-  // `previousHoursRemaining` it would have seen pre-restart and suppresses the
-  // re-fire.
-  const armedForSameDeadline = latch?.deadlineAtMs === deadlineAtMs;
-  const previousHoursRemaining = armedForSameDeadline ? latch.lastEmittedHoursRemaining : null;
-
-  // Only the *downward* edge across an integer-hour boundary is a crossing.
-  // First observation (no prior for this deadline) counts as a crossing so a
-  // task created already under a threshold still fires once.
-  const isDownwardCrossing = previousHoursRemaining === null || hoursRemaining < previousHoursRemaining;
-  if (!isDownwardCrossing) {
-    // Same or increased boundary: refresh the latch (so a later decrease has an
-    // accurate comparison point) without emitting.
-    const next: CrossingLatchEntry = { deadlineAtMs, lastEmittedHoursRemaining: hoursRemaining };
-    const changed = !latch
-      || latch.deadlineAtMs !== next.deadlineAtMs
-      || latch.lastEmittedHoursRemaining !== next.lastEmittedHoursRemaining;
-    latchByDeviceId.set(deviceId, next);
-    return { event: null, latchChanged: changed };
-  }
-
-  latchByDeviceId.set(deviceId, { deadlineAtMs, lastEmittedHoursRemaining: hoursRemaining });
-  return {
-    event: {
-      deviceId,
-      deviceName: diagnostic.deviceName ?? null,
-      hoursRemaining,
-      previousHoursRemaining,
+      if (changed) persist();
     },
-    latchChanged: true,
   };
-};
+}

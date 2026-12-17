@@ -1,4 +1,5 @@
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
+import { goalRunFor } from './goalRun';
 import type { DeferredObjectiveRosterRead } from './objectiveStore';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 
@@ -64,7 +65,10 @@ export function createPlanHistoryObservation(
       if (roster.status === 'unavailable') return;
       const configs = Object.entries(roster.settings.objectivesByDeviceId).flatMap(([deviceId, entry]) => (
         entry.enabled && entry.preparation === undefined
-          ? [{ deviceId, deadlineAtMs: entry.deadlineAtMs, targetValue: resolveObjectiveTargetValue(entry) }]
+          ? [{
+            deviceId, deadlineAtMs: entry.deadlineAtMs,
+            targetValue: resolveObjectiveTargetValue(entry), run: goalRunFor(entry),
+          }]
           : []
       ));
       recorder.backfillFromConfig(configs, recovery.fromMs, bootAtMs);

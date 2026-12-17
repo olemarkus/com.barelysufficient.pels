@@ -5,8 +5,7 @@ import type {
   SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../packages/contracts/src/deferredObjectivePlanHistory';
 import { toResolvedPlanHistoryEntry } from '../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
-import { assembleActivePlansUiView } from '../lib/objectives/deferredObjectives/activePlansUiView';
-import { requireDeferredObjectiveEnergyDelivery } from './appInit/deferredRecorders';
+import { readUserPlanView } from './appInit/deferredRecorders';
 import { resolveDefaultSmartTaskKind } from '../packages/shared-domain/src/smartTaskDeviceKind';
 
 /**
@@ -14,14 +13,8 @@ import { resolveDefaultSmartTaskKind } from '../packages/shared-domain/src/smart
  * class needs nothing else, and the narrow type lets a test build a real
  * (non-cast) context.
  */
-export type SmartTaskPayloadsContext = Pick<
-  AppContext,
-  | 'deferredObjectiveActivePlanRecorder'
-  | 'deferredObjectivePlanHistoryRecorder'
-  | 'deferredObjectiveEnergyDelivery'
-  | 'getDeviceSurfaces'
-  | 'deviceControlSettings'
->;
+export type SmartTaskPayloadsContext = Pick<AppContext, 'deferredObjectiveActivePlanRecorder' | 'getDeviceSurfaces'>
+  & Parameters<typeof readUserPlanView>[0];
 
 /**
  * Read-only smart-task payload assembly for the settings UI and the widgets:
@@ -35,14 +28,7 @@ export class AppSmartTaskPayloads {
   public getDeferredObjectiveActivePlansUiPayload(): ResolvedDeferredObjectiveActivePlansV2 | null {
     const snapshot = this.ctx.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot() ?? null;
     if (snapshot === null) return null;
-    // UI-only view: never persisted (see `assembleActivePlansUiView`).
-    return assembleActivePlansUiView(
-      snapshot,
-      this.ctx.deferredObjectivePlanHistoryRecorder,
-      // Built right after the active-plan recorder (`appServiceWiring`).
-      requireDeferredObjectiveEnergyDelivery(this.ctx).getActivePlanDeliveryKWh,
-      (deviceId) => this.ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),
-    );
+    return readUserPlanView(this.ctx, snapshot);
   }
 
   private buildPlanHistoryUiPayload(

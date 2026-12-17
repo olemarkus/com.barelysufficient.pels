@@ -1,3 +1,5 @@
+import { goalRunFor } from '../../lib/objectives/deferredObjectives/goalRun';
+import { mergeRecoveredEntries } from '../../lib/objectives/deferredObjectives/planHistoryEntries';
 import type { MeteredPricePeriod } from '../../packages/planner-types/src/priceHorizon';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -189,6 +191,117 @@ const buildPersistDeps = (
     savedMeteredDelivery: () => savedMeteredDelivery,
   };
 };
+
+describe('goal-scoped history', () => {
+  const deadlineAtMs = 2 * HOUR_MS;
+  const goal = {
+    enabled: true, kind: 'temperature' as const, enforcement: 'soft' as const,
+    targetTemperatureC: 65, deadlineAtMs,
+    goalIdentity: { version: 1 as const, id: 'one', startsAtMs: 0, revision: 1 },
+  };
+  const run = goalRunFor(goal)!;
+  const deviceId = 'dev';
+  const diag = makeDiag({ deviceId, deadlineAtMs, run, currentValue: 65, currentDrawKw: 1 });
+  const plans = createEmptyActivePlans();
+
+  it('keeps same-deadline histories independent and closes only the addressed goal', () => {
+    const { deps } = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
+    const preparation = { scheduleId: 'schedule', occurrenceKey: 'key', mode: 'Home', atMs: deadlineAtMs };
+    const other = goalRunFor({ ...goal, goalIdentity: undefined, preparation })!;
+    const events = vi.fn();
+    deps.endedBus.onEnded(events);
+    recorder.observe([diag, makeDiag({ deviceId, deadlineAtMs, preparation, run: other })], 0, plans);
+    expect(recorder.getInProgressTrajectory(deviceId, run)?.startProgressValue).toBe(65);
+    expect(recorder.getInProgressTrajectory(deviceId, { ...run, historyRunId: 'old' })).toBeNull();
+    recorder.finalizeForUserChange(deviceId, 1000, 'abandoned', undefined, goal);
+    expect(recorder.getInProgressTrajectory(deviceId, run)).toBeNull();
+    expect(recorder.hasObservedTask(deviceId, { ...goal, preparation })).toBe(true);
+    recorder.finalizeElapsedDeadline(deviceId, deadlineAtMs);
+    expect(events).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ historyRunId: run.historyRunId }));
+    expect(recorder.getUserHistoryEntries()).toHaveLength(1);
+    expect(recorder.getUserHistoryEntries()[0]).not.toHaveProperty('run');
+    expect(recorder.getHistorySnapshot().entries).toHaveLength(2);
+  });
+
+  it('recovers the saved cost after the local run has already expired, without duplicating Flow', () => {
+    const saved = buildPersistDeps();
+    const first = new DeferredObjectivePlanHistoryRecorder({ ...saved.deps, getMeteredPricePeriods: hourlyTestPrices });
+    first.observe([diag], 0, plans);
+    first.observe([diag], HOUR_MS / 2, plans);
+    first.flushIfDirty();
+    const stored = saved.savedMeteredDelivery();
+    expect(stored[0]?.run).toEqual(run);
+    const local = buildPersistDeps();
+    const events = vi.fn();
+    let readable = false;
+    const second = new DeferredObjectivePlanHistoryRecorder({
+      ...local.deps, getMeteredPricePeriods: hourlyTestPrices,
+      load: () => ({ snapshot: { version: 7, entries: [] }, persistenceSafe: readable,
+        meteredDeliveryStates: readable ? stored : [] }),
+    });
+    local.deps.endedBus.onEnded(events);
+    second.observe([diag], HOUR_MS, plans);
+    second.observe([diag], deadlineAtMs, plans);
+    expect(second.flushIfDirty()).toBe(false);
+    readable = true;
+    expect(second.flushIfDirty()).toBe(true);
+    expect(local.saved()?.entries).toMatchObject([{ deliveredKWh: 1.5, totalCost: 1.5, outcome: 'met' }]);
+    expect(local.savedMeteredDelivery()).toEqual([]);
+    expect(events).toHaveBeenCalledTimes(1);
+
+    // A restart after a successful history write but a failed metered-row deletion.
+    const before = buildPersistDeps(local.saved()!, stored);
+    const third = new DeferredObjectivePlanHistoryRecorder(before.deps);
+    before.deps.endedBus.onEnded(events);
+    third.observe([diag], deadlineAtMs, plans);
+    third.flushIfDirty();
+    expect(before.saved()?.entries).toMatchObject([{ deliveredKWh: 1.5, totalCost: 1.5 }]);
+    expect(events).toHaveBeenCalledTimes(1);
+  });
+
+  it('silently replaces an offline backfill when its saved run becomes readable after expiry', () => {
+    const saved = buildPersistDeps();
+    const first = new DeferredObjectivePlanHistoryRecorder({ ...saved.deps, getMeteredPricePeriods: hourlyTestPrices });
+    first.observe([diag], 0, plans);
+    first.observe([diag], HOUR_MS, plans);
+    first.flushIfDirty();
+    const local = buildPersistDeps();
+    let readable = false;
+    const second = new DeferredObjectivePlanHistoryRecorder({
+      ...local.deps,
+      load: () => ({ snapshot: { version: 7, entries: [] }, persistenceSafe: readable,
+        meteredDeliveryStates: readable ? saved.savedMeteredDelivery() : [] }),
+    });
+    const events = vi.fn();
+    local.deps.endedBus.onEnded(events);
+    second.finalizeElapsedDeadline(deviceId, deadlineAtMs, goal);
+    expect(second.getUserHistoryEntries()).toMatchObject([{ discoveredFrom: 'backfill' }]);
+    readable = true;
+    second.flushIfDirty();
+    expect(second.getUserHistoryEntries()).toMatchObject([{
+      outcome: 'met', discoveredFrom: 'observation', deliveredKWh: 1, totalCost: 1,
+    }]);
+    expect(events).not.toHaveBeenCalled();
+    expect(local.savedMeteredDelivery()).toEqual([]);
+  });
+
+  it('keeps the durable observation and adds only unseen price periods for that run', () => {
+    const { deps } = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder({ ...deps, getMeteredPricePeriods: hourlyTestPrices });
+    recorder.observe([diag], 0, plans);
+    recorder.observe([diag], HOUR_MS, plans);
+    recorder.finalizeElapsedDeadline(deviceId, deadlineAtMs, goal);
+    const [durable] = recorder.getHistorySnapshot().entries;
+    const period = durable.hourlyContributions![0];
+    const local = { ...durable, id: 'local', deliveredKWh: 2, totalCost: 2, hourlyContributions: [
+      period, { ...period, atMs: HOUR_MS, endsAtMs: deadlineAtMs },
+    ] };
+    const merged = mergeRecoveredEntries([durable], [local, local]);
+    expect(merged).toMatchObject([{ id: durable.id, deliveredKWh: 2, totalCost: 2 }]);
+    expect(mergeRecoveredEntries(merged, [{ ...local, run: { ...run, historyRunId: 'next' } }])).toHaveLength(2);
+  });
+});
 
 describe('DeferredObjectivePlanHistoryRecorder', () => {
   it('exposes the live in-progress trajectory (start progress + sorted samples) for an open run', () => {

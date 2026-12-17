@@ -9,7 +9,7 @@ import {
 } from './deliveryEvidence';
 import { restoreTaskNonDelivery, type TaskReservationReader } from './taskDeliveryState';
 
-type DeliveryRun = {
+type DeliveryRun = import('./goalRun').RunScope & {
   deviceId: string;
   deadlineAtMs: number;
   preparation?: DeferredObjectivePreparationOrigin;
@@ -63,6 +63,7 @@ export class TaskDeliveryTracker {
     const { deviceId, deadlineAtMs, preparation, startedAtMs } = run;
     this.observations.set(keyFor(deviceId, deadlineAtMs), {
       deviceId, deadlineAtMs, preparation, startedAtMs, evidence,
+      goalId: preparation ? undefined : run.run?.goalId,
     });
     return evidence;
   }

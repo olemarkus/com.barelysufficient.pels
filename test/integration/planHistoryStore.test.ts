@@ -76,6 +76,11 @@ describe('planHistoryStore', () => {
     expect(store.readMeteredDelivery()).toEqual([state]);
     const row = db.prepare('SELECT COUNT(*) AS n FROM deferred_objective_metered_delivery').get() as { n: number };
     expect(row.n).toBe(1);
+    const scoped = ['one', 'two'].map((goalId) => ({
+      ...state, run: { goalId, historyRunId: goalId, objectiveKind: 'temperature' as const, targetValue: 65 },
+    }));
+    store.writeMeteredDelivery(scoped);
+    expect(createPlanHistoryStore(db).readMeteredDelivery()).toEqual(expect.arrayContaining(scoped));
     store.writeMeteredDelivery([]);
     expect(store.readMeteredDelivery()).toEqual([]);
   });

@@ -16,6 +16,7 @@ import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/
 export type DeferredObjectivePublicOutcome = 'succeeded' | 'missed' | 'device_idle' | 'abandoned';
 
 export type DeferredObjectiveEndedEvent = {
+  historyRunId?: string;
   deviceId: string;
   // The name the recorder last saw, or the device id when it never saw one
   // (`finalizeRecord`).
@@ -79,7 +80,7 @@ export const toPublicOutcome = (
 };
 
 export const buildEndedEventFromEntry = (
-  entry: ResolvedDeferredObjectivePlanHistoryEntry,
+  entry: ResolvedDeferredObjectivePlanHistoryEntry & import('./goalRun').RunScope,
 ): DeferredObjectiveEndedEvent | null => {
   // Only observed user tasks announce an ending through the public Flow.
   if (entry.preparation !== undefined || entry.discoveredFrom === 'backfill') return null;
@@ -87,6 +88,7 @@ export const buildEndedEventFromEntry = (
   if (publicOutcome === null) return null;
   return {
     deviceId: entry.deviceId,
+    ...(entry.run && { historyRunId: entry.run.historyRunId }),
     deviceName: entry.deviceName,
     objectiveKind: entry.objectiveKind,
     outcome: publicOutcome,

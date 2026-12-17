@@ -1,3 +1,4 @@
+import { goalRunFor } from './goalRun';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { TaskDeviceConstraint, TaskDeliveryControl } from '../../../packages/contracts/src/taskDelivery';
 import { reportTaskDeliveryStatus, resolveTaskDeliveryFacts } from './deliveryEvidence';
@@ -168,7 +169,12 @@ export class DeferredObjectiveLifecycleEmitter {
     // Reporting projects the evaluator's completion without re-reading evidence.
     let diagnostics = buildDeferredObjectiveDiagnostics(
       snapshot, source, { kind: 'scheduled', turns: this.planningTurns },
-    ).map(reportTaskCompletionDiagnostic);
+    ).map((diagnostic) => {
+      const report = reportTaskCompletionDiagnostic(diagnostic);
+      const entry = settings.objectivesByDeviceId[diagnostic.deviceId];
+      const run = entry && goalRunFor(entry);
+      return run ? { ...report, run } : report;
+    });
 
     this.observeDeliveryEvidence(diagnostics, nowMs);
 

@@ -1,3 +1,4 @@
+import { historyKey } from './goalRun';
 import { restoreTaskCompletion } from './taskCompletion';
 import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type { MeteredRunCommitment, PersistedMeteredDeliveryState } from './planHistoryMeteredState';
@@ -53,6 +54,7 @@ const resumeSavedCommitment = (state: PersistedMeteredDeliveryState): InProgress
 export const toPersistedMeteredDeliveryState = (record: InProgressRecord): PersistedMeteredDeliveryState => ({
   version: 1,
   deviceId: record.deviceId,
+  ...(record.run && { run: record.run }),
   deadlineAtMs: record.deadlineAtMs,
   ...(record.preparation === undefined ? {} : { preparation: record.preparation }),
   ...(record.preparation && record.metAtMs === null ? {
@@ -102,7 +104,10 @@ function readRestoredProgress(state: PersistedMeteredDeliveryState, endingGoal: 
   if (state.preparationProgress) {
     return { ...UNOBSERVED_RESTORED_PROGRESS, ...state.preparationProgress, objectiveKind: 'temperature' as const };
   }
-  return endingGoal ? { ...UNOBSERVED_RESTORED_PROGRESS, ...endingGoal } : null;
+  const goal = state.run ?? endingGoal;
+  return goal ? {
+    ...UNOBSERVED_RESTORED_PROGRESS, objectiveKind: goal.objectiveKind, targetValue: goal.targetValue,
+  } : null;
 }
 
 // A saved result or an independently verified ending goal identifies the run.
@@ -115,6 +120,7 @@ export const restoreRecordedRun = (
   return {
     ...progress,
     deviceId: state.deviceId,
+    ...(state.run && { run: state.run }),
     deviceName: null,
     deadlineAtMs: state.deadlineAtMs,
     ...(state.preparation === undefined ? {} : { preparation: state.preparation }),
@@ -149,6 +155,8 @@ export const isSupersededSavedRun = (
   state: PersistedMeteredDeliveryState,
   entries: readonly DeferredObjectivePlanHistoryRecord[],
 ): boolean => {
+  if (state.run) return entries.some((entry) => entry.discoveredFrom === 'observation'
+    && historyKey(entry) === historyKey(state));
   const superseding = state.preparation === undefined
     ? entries.find((entry) => entry.deviceId === state.deviceId && entry.preparation === undefined
       && entry.discoveredFrom !== 'backfill' && entry.startedAtMs > state.startedAtMs)

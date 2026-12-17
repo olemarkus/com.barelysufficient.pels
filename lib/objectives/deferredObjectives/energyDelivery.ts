@@ -61,8 +61,6 @@ export class EnergyTaskDeliveryTracker {
 
   private runs = new Map<string, EnergyDeliveryRun>();
 
-  private observedGoals?: ReadonlyMap<string, GoalWindow>;
-
   readonly deviceDelivery: DeviceDelivery;
 
   private loaded = false;
@@ -110,22 +108,6 @@ export class EnergyTaskDeliveryTracker {
     return old && canImportLegacyRun(goal, old) ? old.deliveredKWh : 0;
   };
 
-  readonly getActivePlanDeliveryKWh: DeliveredEnergyReader = (deviceId, deadlineAtMs) => {
-    if (this.observedGoals) {
-      const goal = this.observedGoals.get(deviceId);
-      if (goal?.deadlineAtMs !== deadlineAtMs) return 0;
-      const identity = goal.goalId !== undefined && goal.startedAtMs !== undefined
-        ? { id: goal.goalId, startsAtMs: goal.startedAtMs } : undefined;
-      return this.getDeliveredKWh(deviceId, deadlineAtMs, identity);
-    }
-    // Before the first tick, the plan can use a unique restored checkpoint.
-    this.loadIfNeeded();
-    const matching = [...this.runs.values()].filter((run) => (
-      run.deviceId === deviceId && run.deadlineAtMs === deadlineAtMs
-    ));
-    return matching.length === 1 ? matching[0]?.deliveredKWh ?? 0 : 0;
-  };
-
   observe(
     devices: readonly DeviceDraw[],
     settings: DeferredObjectiveRoster,
@@ -136,7 +118,6 @@ export class EnergyTaskDeliveryTracker {
     const goals = entries.flatMap(([id, entry]) => (
       entry.enabled && entry.kind === 'energy' ? [goalWindow(id, entry)] : []
     ));
-    this.observedGoals = new Map(goals.map((goal) => [goal.deviceId, goal]));
     this.deliveryEvidence.retainGoals(entries.flatMap(([deviceId, entry]: [string, StoredObjectiveEntry]) => (
       entry.enabled ? [{ deviceId, deadlineAtMs: entry.deadlineAtMs, preparation: entry.preparation,
         identity: entry.goalIdentity }] : []

@@ -98,7 +98,7 @@ describe('applyDeferredObjectiveChange', () => {
       nowMs: HOUR_MS,
     }, planHistoryRecorder, activePlanRecorder);
 
-    expect(finalizeSpy).toHaveBeenCalledWith('dev', HOUR_MS, 'replaced', undefined);
+    expect(finalizeSpy).toHaveBeenCalledWith('dev', HOUR_MS, 'replaced', undefined, tempEntry({ deadlineAtMs: 4 * HOUR_MS }));
     expect(clearSpy).not.toHaveBeenCalled();
     expect(markSpy).toHaveBeenCalledTimes(1);
     expect(markSpy.mock.calls[0]![0]!.deadlineAtMs).toBe(8 * HOUR_MS);
@@ -119,7 +119,7 @@ describe('applyDeferredObjectiveChange', () => {
       nowMs: HOUR_MS,
     }, planHistoryRecorder, activePlanRecorder);
 
-    expect(finalizeSpy).toHaveBeenCalledWith('dev', HOUR_MS, 'replaced', undefined);
+    expect(finalizeSpy).toHaveBeenCalledWith('dev', HOUR_MS, 'replaced', undefined, tempEntry({ targetTemperatureC: 60 }));
     expect(clearSpy).not.toHaveBeenCalled();
     expect(markSpy).toHaveBeenCalledTimes(1);
     expect(markSpy.mock.calls[0]![0]).toMatchObject({
@@ -161,7 +161,7 @@ describe('applyDeferredObjectiveChange', () => {
       nowMs: HOUR_MS,
     }, planHistoryRecorder, activePlanRecorder);
 
-    expect(finalizeSpy).toHaveBeenCalledWith('dev', HOUR_MS, 'abandoned', undefined);
+    expect(finalizeSpy).toHaveBeenCalledWith('dev', HOUR_MS, 'abandoned', undefined, tempEntry());
     expect(clearSpy).toHaveBeenCalledWith('dev');
     expect(markSpy).not.toHaveBeenCalled();
   });
@@ -179,7 +179,7 @@ describe('applyDeferredObjectiveChange', () => {
       nowMs: HOUR_MS,
     }, planHistoryRecorder, activePlanRecorder);
 
-    expect(finalizeSpy).toHaveBeenCalledWith('dev', HOUR_MS, 'replaced', undefined);
+    expect(finalizeSpy).toHaveBeenCalledWith('dev', HOUR_MS, 'replaced', undefined, tempEntry());
   });
 
   it('treats a disabled prior entry as no prior run', () => {
@@ -285,7 +285,7 @@ describe('applyDeferredObjectiveChange', () => {
         nowMs: 6 * HOUR_MS,
       }, planHistoryRecorder, activePlanRecorder);
 
-      expect(userChangeSpy).toHaveBeenCalledWith('dev', 6 * HOUR_MS, 'replaced', undefined);
+      expect(userChangeSpy).toHaveBeenCalledWith('dev', 6 * HOUR_MS, 'replaced', undefined, tempEntry({ deadlineAtMs: 6 * HOUR_MS + 1 }));
       expect(elapsedSpy).not.toHaveBeenCalled();
     });
   });

@@ -227,7 +227,7 @@ describe('scheduled task and Flow command equivalence', () => {
         expect(scheduled.finalizeForUserChange).toHaveBeenCalledTimes(hasTask ? 1 : 0);
         expect(scheduled.finalizeForUserChange.mock.calls).toEqual(flow.finalizeForUserChange.mock.calls);
         if (hasTask) expect(scheduled.finalizeForUserChange).toHaveBeenCalledWith(
-          DEVICE_ID, OCCURRENCE_MS + 10_000, 'replaced', expect.any(Object),
+          DEVICE_ID, OCCURRENCE_MS + 10_000, 'replaced', expect.any(Object), expect.any(Object),
         );
         expect(scheduled.upsert).toHaveBeenCalledOnce();
         expect(scheduled.markPending.mock.calls[0]?.[0].rescue).toEqual(flowEntry?.rescue);
@@ -304,7 +304,13 @@ describe('scheduled task and Flow command equivalence', () => {
     expect(scheduled.finalizeElapsedDeadline.mock.calls).toEqual(flow.finalizeElapsedDeadline.mock.calls);
     expect(scheduled.finalizeElapsedDeadline).toHaveBeenCalledTimes(elapsed ? 1 : 0);
     expect(scheduled.finalizeForUserChange).not.toHaveBeenCalled();
-    expect(scheduled.markPending.mock.calls).toEqual(flow.markPending.mock.calls);
+    // Independent writes allocate different run IDs. Compare the scheduling facts.
+    const pending = (lane: typeof scheduled) => lane.markPending.mock.calls.map(([seed, atMs]) => {
+      const { historyRunId: _run, ...plan } = seed;
+      return [plan, atMs];
+    });
+    expect(scheduled.markPending.mock.calls[0][0].historyRunId).toEqual(expect.any(String));
+    expect(pending(scheduled)).toEqual(pending(flow));
   });
 
   it('refuses an unreadable listed task without replacing its stored bytes', async () => {

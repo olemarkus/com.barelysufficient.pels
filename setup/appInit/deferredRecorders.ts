@@ -1,7 +1,9 @@
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
 import { isRuntimePlannedDevice } from '../appDeviceSupport';
-import { readDeferredObjectiveRoster } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import {
+  readDeferredObjectiveRoster, type ObjectiveSettingsStore,
+} from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
 import { createCurrentTaskEvaluationReader } from '../../lib/objectives/deferredObjectives/currentTaskEvaluation';
@@ -24,7 +26,7 @@ import {
   createActivePlanStore,
   importLegacyActivePlans,
 } from '../../lib/objectives/deferredObjectives/activePlanStore';
-import { assembleActivePlansUiView } from '../../lib/objectives/deferredObjectives/activePlansUiView';
+import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives/deferredObjectives/activePlansUiView';
 import { emitDeferredObjectiveActivePlansUpdatedForApp } from '../settingsUiAppRuntime';
 
 export function createDeferredObjectivePlanHistoryRecorder(
@@ -89,6 +91,18 @@ export function requireDeferredObjectivePlanHistoryRecorder(
   return ctx.deferredObjectivePlanHistoryRecorder;
 }
 
+type GoalReportContext = Pick<AppContext,
+  'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder' | 'deviceControlSettings'
+> & { homey: { settings: ObjectiveSettingsStore } };
+
+export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
+  const reports = userPlanReports(plans, readDeferredObjectiveRoster(ctx.homey.settings),
+    (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId));
+  return assembleActivePlansUiView(
+    reports, ctx.deferredObjectivePlanHistoryRecorder, requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
+  );
+}
+
 export function createDeferredObjectiveActivePlanRecorder(
   ctx: AppContext,
 ): DeferredObjectiveActivePlanRecorder {
@@ -99,12 +113,7 @@ export function createDeferredObjectiveActivePlanRecorder(
       ctx.homey,
       // The view the bootstrap serves (`AppSmartTaskPayloads`), so the
       // WebView applies a push exactly as it applies the bootstrap.
-      assembleActivePlansUiView(
-        plans,
-        ctx.deferredObjectivePlanHistoryRecorder,
-        requireDeferredObjectiveEnergyDelivery(ctx).getActivePlanDeliveryKWh,
-        (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),
-      ),
+      readUserPlanView(ctx, plans),
       (message, error) => ctx.error(message, error),
     )),
     onRevisionWritten: (event) => ctx.deferredObjectivePlanRevisionBus.publish(event),

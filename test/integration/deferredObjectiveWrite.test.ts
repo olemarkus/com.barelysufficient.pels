@@ -106,7 +106,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
       },
     });
     expect(expireUserObjective(expiry, 'ev-1', current)).toBe(false);
-    expect(deps.hoursRemaining.forgetDevice).toHaveBeenCalledExactlyOnceWith('ev-1');
+    expect(deps.hoursRemaining.forgetDevice).toHaveBeenCalledExactlyOnceWith('ev-1', 'existing');
     expect(activePlanRecorder.clearForDevice).toHaveBeenCalledExactlyOnceWith('ev-1');
     expect(planHistoryRecorder.finalizeElapsedDeadline).toHaveBeenCalledExactlyOnceWith('ev-1', DEADLINE_MS, current);
 
@@ -154,7 +154,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     const edited = { ...evEntry, targetPercent: 90 };
     const later = { ...deps, nowMs: NOW_MS + 60_000 };
     upsertObjectiveForDevice(later, 'ev-1', 'Driveway', edited);
-    expect(readIdentity('ev-1')).toEqual({ ...initial, revision: 2 });
+    expect(readIdentity('ev-1')).toEqual({ ...initial, revision: 2, runRevision: 2 });
     upsertObjectiveForDevice(later, 'ev-2', 'Garage', edited);
     expect(readIdentity('ev-2')?.id).not.toBe(initial?.id);
 
@@ -175,7 +175,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
       expect(write(h.deps, 'heater', 'Heater', temperatureEntry, 'preserve')).toEqual({ persisted: true });
       expect(readObjectiveForDevice(store, 'heater')).toEqual(temperatureEntry);
       expect(h.planHistoryRecorder.finalizeForUserChange)
-        .toHaveBeenCalledWith('heater', NOW_MS, 'replaced', expect.anything());
+        .toHaveBeenCalledWith('heater', NOW_MS, 'replaced', expect.anything(), { ...temperatureEntry, preparation });
       expect(h.activePlanRecorder.markPending)
         .toHaveBeenCalledWith(expect.not.objectContaining({ preparation: expect.anything() }), NOW_MS);
     },
@@ -199,7 +199,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     expect(readObjectiveForDevice(store, 'ev-1')).toBeUndefined();
     // Sibling key survives the clear.
     expect(readObjectiveForDevice(store, 'ev-2')).toEqual({ ...evEntry, targetPercent: 50 });
-    expect(h.planHistoryRecorder.finalizeForUserChange).toHaveBeenCalledWith('ev-1', NOW_MS, 'abandoned', expect.objectContaining({ completion: { kind: 'inactive' } }));
+    expect(h.planHistoryRecorder.finalizeForUserChange).toHaveBeenCalledWith('ev-1', NOW_MS, 'abandoned', expect.objectContaining({ completion: { kind: 'inactive' } }), evEntry);
     expect(h.activePlanRecorder.clearForDevice).toHaveBeenCalledWith('ev-1');
     expect(h.activePlanRecorder.flushIfDirty).toHaveBeenCalledOnce();
   });
@@ -260,7 +260,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     );
     expect(readCurrentTaskEvaluation).toHaveBeenCalledOnce();
     expect(h.planHistoryRecorder.finalizeForUserChange).toHaveBeenCalledWith(
-      'ev-1', NOW_MS, 'replaced', evaluation,
+      'ev-1', NOW_MS, 'replaced', evaluation, evEntry,
     );
   });
 
@@ -284,7 +284,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     );
     expect(hasObservedTask).toHaveBeenCalledWith('ev-1', evEntry);
     expect(getDevices).not.toHaveBeenCalled();
-    expect(h.planHistoryRecorder.finalizeForUserChange).toHaveBeenCalledWith('ev-1', NOW_MS, 'replaced', undefined);
+    expect(h.planHistoryRecorder.finalizeForUserChange).toHaveBeenCalledWith('ev-1', NOW_MS, 'replaced', undefined, evEntry);
   });
 
   it('does not finalize history when persisting the edit throws', () => {
@@ -304,7 +304,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     const store = buildStore({ 'ev-1': { ...evEntry, targetPercent: 50 } });
     const h = buildDeviceDeps(store);
     upsertObjectiveForDevice(h.deps, 'ev-1', 'Driveway', evEntry);
-    expect(h.planHistoryRecorder.finalizeForUserChange).toHaveBeenCalledWith('ev-1', NOW_MS, 'replaced', expect.objectContaining({ completion: { kind: 'inactive' } }));
+    expect(h.planHistoryRecorder.finalizeForUserChange).toHaveBeenCalledWith('ev-1', NOW_MS, 'replaced', expect.objectContaining({ completion: { kind: 'inactive' } }), { ...evEntry, targetPercent: 50 });
     expect(h.activePlanRecorder.markPending).toHaveBeenCalledOnce();
   });
 

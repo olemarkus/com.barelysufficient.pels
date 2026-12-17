@@ -2,15 +2,18 @@ import type { DeferredObjectivePlanHistoryRecord } from '../../../packages/contr
 import type {
   DeferredObjectiveActivePlanTrajectory,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import { historyKey, type GoalRun, type RunScope } from './goalRun';
+import { mergeHourStartBookings } from './planHistoryHourStartBookings';
+import { appendHourlyContribution, drainProgressSamples } from './planHistoryV4Helpers';
 import { samePreparationOrigin } from './activePlanSignature';
 import type { InProgressRecord } from './planHistoryInProgressState';
-import { drainProgressSamples } from './planHistoryV4Helpers';
 
 export const readUserTaskTrajectory = (
-  entries: Iterable<InProgressRecord>, deviceId: string,
+  entries: Iterable<InProgressRecord>, deviceId: string, run?: GoalRun,
 ): DeferredObjectiveActivePlanTrajectory | null => {
   for (const record of entries) {
     if (record.deviceId !== deviceId || record.preparation !== undefined) continue;
+    if (record.run?.goalId !== run?.goalId || record.run?.historyRunId !== run?.historyRunId) continue;
     return {
       startProgressValue: record.startProgressValue,
       progressSamples: drainProgressSamples(record.progressSamples),
@@ -32,28 +35,68 @@ export const capPlanHistoryEntries = (
   return [...user, ...preparation].sort((a, b) => a.finalizedAtMs - b.finalizedAtMs);
 };
 
+type Entry = DeferredObjectivePlanHistoryRecord & RunScope;
+
+export function sameHistoryRun(a: Entry, b: Entry): boolean {
+  if (a.run && b.run) return historyKey(a) === historyKey(b);
+  return a.deviceId === b.deviceId && a.deadlineAtMs === b.deadlineAtMs
+    && a.targetValue === b.targetValue && samePreparationOrigin(a.preparation, b.preparation)
+    && (!a.objectiveKind || !b.objectiveKind || a.objectiveKind === b.objectiveKind);
+}
+
+function combinedCost(current: Entry, cost: number | undefined) {
+  if (cost === undefined || (current.deliveredKWh !== undefined && current.totalCost === undefined)) return undefined;
+  return (current.totalCost ?? 0) + cost;
+}
+
+function missingMetering(current: Entry, other: Entry, checkpoint: boolean) {
+  const held = current.hourlyContributions ?? [];
+  const periods = (other.hourlyContributions ?? []).filter((period) => checkpoint || !held.some(
+    (part) => part.atMs < period.endsAtMs && part.endsAtMs > period.atMs,
+  ));
+  const complete = checkpoint || current.deliveredKWh === undefined
+    || (periods.length > 0 && periods.length === other.hourlyContributions?.length);
+  if (!complete && !periods.length) return undefined;
+  const energy = complete ? other.deliveredKWh : periods.reduce((sum, p) => sum + p.deliveredKWh, 0);
+  if (energy === undefined) return undefined;
+  const cost = complete ? other.totalCost : periods.reduce((sum, p) => sum + p.deliveredKWh * p.priceValue, 0);
+  return { energy, cost, periods };
+}
+
+// A checkpoint predates this process. Its metering and local observations are
+// disjoint even if both contribute to the same price period. Two finalized
+// records can overlap, so only add periods absent from the durable record.
+export function mergeHistoryDelivery(current: Entry, other: Entry, checkpoint = false): Entry {
+  const additional = missingMetering(current, other, checkpoint);
+  if (!additional) return current;
+  const { energy, cost, periods } = additional;
+  let hourlyContributions = current.hourlyContributions ?? [];
+  for (const period of periods) hourlyContributions = appendHourlyContribution(hourlyContributions, period);
+  const hourStartBookings = mergeHourStartBookings(other.hourStartBookings ?? [], current.hourStartBookings ?? []);
+  const initial = checkpoint ? other.startProgressValue : null;
+  return {
+    ...current,
+    startedAtMs: Math.min(current.startedAtMs, other.startedAtMs),
+    startProgressValue: initial ?? current.startProgressValue,
+    deliveredKWh: (current.deliveredKWh ?? 0) + energy,
+    totalCost: combinedCost(current, cost),
+    costDisplay: current.costDisplay ?? other.costDisplay,
+    ...(hourlyContributions.length ? { hourlyContributions } : {}),
+    ...(hourStartBookings.length ? { hourStartBookings } : {}),
+  };
+}
+
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
 export const mergeRecoveredEntries = (
-  durable: readonly DeferredObjectivePlanHistoryRecord[],
-  local: readonly DeferredObjectivePlanHistoryRecord[],
-): DeferredObjectivePlanHistoryRecord[] => {
+  durable: readonly Entry[], local: readonly Entry[],
+): Entry[] => {
   const merged = durable.slice();
-  const durableIds = new Set(durable.map((entry) => entry.id));
   for (const entry of local) {
-    if (durableIds.has(entry.id)) continue;
-    const existingIndex = merged.findIndex((candidate) => candidate.deviceId === entry.deviceId
-      && candidate.deadlineAtMs === entry.deadlineAtMs
-      && samePreparationOrigin(candidate.preparation, entry.preparation));
-    const existing = existingIndex < 0 ? undefined : merged[existingIndex];
-    if (existing === undefined) {
-      merged.push(entry);
-      continue;
-    }
-    if (existing.discoveredFrom === 'backfill' && entry.discoveredFrom === 'observation') {
-      merged[existingIndex] = entry;
-      continue;
-    }
-    if (entry.discoveredFrom === 'observation') merged.push(entry);
+    const index = merged.findIndex((candidate) => candidate.id === entry.id || sameHistoryRun(candidate, entry));
+    const existing = merged[index];
+    if (!existing) merged.push(entry);
+    else if (existing.discoveredFrom === 'backfill') merged[index] = entry;
+    else if (entry.discoveredFrom === 'observation') merged[index] = mergeHistoryDelivery(existing, entry);
   }
   return merged;
 };

@@ -1,3 +1,4 @@
+import { isGoalRun, type RunScope } from './goalRun';
 import { migrateLegacyHistoryIntervals } from './planHistoryIntervals';
 import { isTaskDeliveryEvidence } from './taskDeliveryValidation';
 import type { TaskDeliveryEvidence } from '../../../packages/contracts/src/taskDelivery';
@@ -36,7 +37,7 @@ type MeteredPreparationProgress = Pick<
   SavedTaskCompletion, 'targetValue' | 'finalProgressValue' | 'finalProgressDirection'
 >;
 
-export type PersistedMeteredDeliveryState = {
+export type PersistedMeteredDeliveryState = RunScope & {
   version: 1;
   deliveryEvidence: TaskDeliveryEvidence;
   commitment: MeteredRunCommitment;
@@ -185,6 +186,7 @@ const isMeteredDeliveryStateBase = (
 
 export const parsePersistedMeteredDeliveryState = (raw: unknown): PersistedMeteredDeliveryState | undefined => {
   if (!isMeteredDeliveryStateBase(raw)) return undefined;
+  if (raw.run !== undefined && !isGoalRun(raw.run)) return undefined;
   const { preparation: rawPreparation, ...state } = raw;
   if (state.preparationProgress !== undefined
     && (rawPreparation === undefined || !isPreparationProgress(state.preparationProgress))) return undefined;

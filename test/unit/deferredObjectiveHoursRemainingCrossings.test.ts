@@ -232,10 +232,29 @@ describe('deferred-objective hours-remaining crossings', () => {
       // This is the byte the restart path consumes to suppress the re-fire.
       expect(store.value).toEqual({
         version: HOURS_REMAINING_LATCH_VERSION,
-        entriesByDeviceId: {
+        entriesByGoalId: {
           'ev-1': { deadlineAtMs, lastEmittedHoursRemaining: 2 },
         },
       } satisfies PersistedHoursRemainingLatch);
+    });
+
+    it('migrates a matching device latch and keeps the new goal independent from preparation', () => {
+      const deadlineAtMs = 100 * HOUR_MS;
+      const before = bootWithSettings({
+        version: 1, entriesByDeviceId: { dev: { deadlineAtMs, lastEmittedHoursRemaining: 2 } },
+      });
+      const run = { goalId: 'goal', historyRunId: 'run', objectiveKind: 'temperature' as const, targetValue: 55 };
+      const user = baseDiagnostic({ deviceId: 'dev', deadlineAtMs, run });
+      const preparation = baseDiagnostic({
+        deviceId: 'dev', deadlineAtMs, preparation: { mode: 'Home', scheduleId: 'a', occurrenceKey: 'b', atMs: deadlineAtMs },
+      });
+      before.observe([user, preparation], deadlineAtMs - 1.5 * HOUR_MS);
+      expect(before.events).toHaveLength(0);
+      const after = bootWithSettings(before.store.value);
+      after.observe([user], deadlineAtMs - 1.4 * HOUR_MS);
+      expect(after.events).toHaveLength(0);
+      after.observe([{ ...user, run: { ...run, goalId: 'other' } }], deadlineAtMs - 1.4 * HOUR_MS);
+      expect(after.events).toMatchObject([{ goalId: 'other', hoursRemaining: 2 }]);
     });
 
     it('does not re-fire on cold-start when the threshold was already crossed pre-restart', () => {
@@ -313,7 +332,7 @@ describe('deferred-objective hours-remaining crossings', () => {
       // setting) rather than mis-interpret a possibly-incompatible shape.
       const { events, observe } = bootWithSettings({
         version: 99,
-        entriesByDeviceId: { 'ev-1': { deadlineAtMs: 1, lastEmittedHoursRemaining: 1 } },
+        entriesByGoalId: { 'ev-1': { deadlineAtMs: 1, lastEmittedHoursRemaining: 1 } },
       });
       const deadlineAtMs = 100 * HOUR_MS;
       observe([baseDiagnostic({ deviceId: 'ev-1', deadlineAtMs })], deadlineAtMs - 1.5 * HOUR_MS);
@@ -324,7 +343,7 @@ describe('deferred-objective hours-remaining crossings', () => {
     it('drops corrupt per-device entries but keeps valid ones from the same payload', () => {
       const { events, observe } = bootWithSettings({
         version: HOURS_REMAINING_LATCH_VERSION,
-        entriesByDeviceId: {
+        entriesByGoalId: {
           'ev-good': { deadlineAtMs: 100 * HOUR_MS, lastEmittedHoursRemaining: 2 },
           'ev-bad': { deadlineAtMs: 'not-a-number', lastEmittedHoursRemaining: 1 },
         },
@@ -356,7 +375,7 @@ describe('deferred-objective hours-remaining crossings', () => {
       tracker.observe([baseDiagnostic({ deviceId: 'ev-1', deadlineAtMs })], deadlineAtMs - 1.5 * HOUR_MS, bus);
       expect(events).toHaveLength(1);
       // The subsequent save() still runs so the next restart can read it.
-      expect(writes.at(-1)?.entriesByDeviceId['ev-1']).toEqual({
+      expect(writes.at(-1)?.entriesByGoalId['ev-1']).toEqual({
         deadlineAtMs,
         lastEmittedHoursRemaining: 2,
       });

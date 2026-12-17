@@ -263,9 +263,10 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(planOf(recorder, seed.deviceId)?.preparation).toBeUndefined();
     expect(onRevisionWritten).not.toHaveBeenCalled();
 
-    recorder.observe([makeDiag(diagnostic)], HOUR_MS + 90_000);
+    const run = { goalId: 'goal', historyRunId: 'run', objectiveKind: seed.objectiveKind, targetValue };
+    recorder.observe([makeDiag({ ...diagnostic, run })], HOUR_MS + 90_000);
     expect(onRevisionWritten).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      eventType: 'revision_written',
+      eventType: 'revision_written', historyRunId: 'run',
       previousWasPending: true,
     }));
   });

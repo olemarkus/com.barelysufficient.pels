@@ -16,6 +16,7 @@ import type {
   DeferredObjectiveActivePlanV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ActivePlanPersistDeps } from './activePlanRevisionBuild';
+import type { GoalRun } from './goalRun';
 
 /** Public status; price-paused tasks and tasks awaiting allocation have none. */
 export const effectivePlanStatusOf = (
@@ -44,14 +45,17 @@ export const publishOverlayOnlyStatusChange = (
   deps: ActivePlanPersistDeps,
   plan: DeferredObjectiveActivePlanV1,
   previousEffective: DeferredObjectiveReportedStatus | null,
+  run?: GoalRun,
 ): void => {
   const latest = plan.latest;
   if (plan.preparation || latest === null || isSmartTaskPricePaused(plan)) return;
   const after = effectivePlanStatusOf(plan);
   if (after === previousEffective) return;
+  const historyRunId = run?.historyRunId;
   if (after === null) {
     deps.onRevisionWritten?.({
       eventType: 'pending_written',
+      historyRunId,
       deviceId: plan.deviceId,
       deviceName: plan.deviceName,
       objectiveKind: plan.objectiveKind,
@@ -66,6 +70,7 @@ export const publishOverlayOnlyStatusChange = (
   }
   deps.onRevisionWritten?.({
     eventType: 'revision_written',
+    historyRunId,
     deviceId: plan.deviceId,
     deviceName: plan.deviceName,
     objectiveKind: plan.objectiveKind,
