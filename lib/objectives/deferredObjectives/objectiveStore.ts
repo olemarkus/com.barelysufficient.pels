@@ -205,11 +205,14 @@ export const readAllObjectives = (store: ObjectiveGoalReadSource): DeferredObjec
 };
 /* eslint-enable functional/immutable-data */
 
-export const readUserObjectiveRoster = (store: ObjectiveGoalReadSource): DeferredObjectiveRoster => ({
-  objectivesByDeviceId: Object.fromEntries(
-    Object.entries(readAllObjectives(store).objectivesByDeviceId).filter(([, entry]) => isUserObjective(entry)),
-  ),
-});
+export function readUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster | null {
+  const read = readDeferredObjectiveRoster(store);
+  if (read.status === 'unavailable') return null;
+  const userEntries = Object.entries(read.settings.objectivesByDeviceId).filter(([, entry]) => isUserObjective(entry));
+  return { objectivesByDeviceId: Object.fromEntries(
+    userEntries.map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
+  ) };
+}
 
 export type DeferredObjectiveRosterRead = {
   status: 'resolved';

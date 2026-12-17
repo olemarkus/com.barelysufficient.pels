@@ -57,7 +57,9 @@ function preparationBooking(
   if (!plan?.latest || plan.pending) return undefined;
   const { authority, latest } = plan;
   if (authority && authority.goals.length > 1) {
-    const projection = authority.preparationProjections?.find(({ goalIndex }) => authority.goals[goalIndex] === goalKey);
+    const projection = authority.preparationProjections?.find(
+      ({ goalIndex }) => authority.goals[goalIndex] === goalKey,
+    );
     if (!projection) return undefined;
     const hours = actionHours({ ...authority, actions: projection.actionIndices.map((i) => authority.actions[i]!) });
     return { planStatus: projection.planStatus, hours };

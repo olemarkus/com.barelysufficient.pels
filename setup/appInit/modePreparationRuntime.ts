@@ -1,3 +1,4 @@
+import type { AppServiceWiringDeps } from '../appServiceWiring';
 import type { AppContext } from '../../lib/app/appContext';
 import {
   applySmartPreparationTemperatureHolds, readModePreparationReadiness, readSmartModePreparationPreview,
@@ -156,4 +157,11 @@ export const bindPreparedTemperatureAuthorization = (
   fixedStart: (deviceId: string) => number | null,
 ) => (deviceId: string): number | null => (
   readClaim(deviceId, ctx.getNow().getTime()) ?? fixedStart(deviceId)
+);
+
+export const bindCurrentPreparedModeTargets = (
+  { ctx, handles, getPreparedModeTargets }: Pick<AppServiceWiringDeps, 'ctx' | 'handles' | 'getPreparedModeTargets'>,
+): AppServiceWiringDeps['getPreparedModeTargets'] => (devices, holds) => (
+  handles.userObjectives?.kind === 'legacy' ? getPreparedModeTargets(devices, holds)
+    : handles.modePreparationGoals?.readFixedStartTargets(ctx.getNow().getTime(), holds) ?? new Map()
 );

@@ -98,9 +98,8 @@ export type SettingsUiSettingsPatch = {
 
 export type SettingsUiBootstrap = SettingsUiSettingsPatch & {
   dailyBudget: DailyBudgetUiRead;
-  // The smart tasks, assembled from the per-device keys; the same read model
-  // as `SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH`.
-  deferredObjectives: DeferredObjectiveRoster;
+  // The accepted user roster. Null means its owner is currently unavailable.
+  deferredObjectives: DeferredObjectiveRoster | null;
   deferredObjectiveActivePlans: ResolvedDeferredObjectiveActivePlansV2 | null;
   plan: SettingsUiPlanSnapshot | null;
   power: SettingsUiPowerPayload;

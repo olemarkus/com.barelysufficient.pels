@@ -2,6 +2,7 @@ import type { ReadTaskBudgetExemptions } from '../lib/ports/taskBudgetExemption'
 import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import {
   bindMainObservedTemperatureModeUpdates, bindPreparationObjectiveWrites, type createObservedTemperatureModeUpdates,
+  bindCurrentPreparedModeTargets,
 } from './appInit/createObservedTemperatureModeUpdates';
 import type { bindTemperatureSetpoints } from './appInit/temperatureSetpointsSeam';
 import type { ControlContestRecording } from '../lib/ports/controlContest';
@@ -39,7 +40,7 @@ import {
   requireHomeMembership,
   requirePlanService,
   resolvePlanService,
-  subscribePlanObservedState,
+  subscribePlanObservedState, bindRuntimeUserObjectives, unavailableUserObjectives,
 } from './appInit';
 import { buildMainHomeScope, type MainHomeScope } from './homeRuntime/homeScope';
 import { createHomePlanRuntime, createLastControlledStoreForApp } from './homeRuntime/createHomePlanRuntime';
@@ -150,7 +151,6 @@ export type AppServiceWiringDeps = {
   controlContests: ControlContestRecording;
   /** First: every repository is open before any step can reach for one. */
   openUserdataStores: () => void;
-  bindUserObjectiveAuthority: () => void;
   /** Last: every tracker has flushed by now, and nothing reads the file after this. */
   closeUserdataDatabase: () => void;
   /** Reload Main's mode catalog (`HomeModeCatalog.reload`). */
@@ -201,6 +201,10 @@ export class AppServiceWiring {
     );
   }
 
+  readUserObjectiveStore() {
+    return (this.deps.handles.userObjectives ?? unavailableUserObjectives).store;
+  }
+
   createObservedTemperatureModeUpdates() {
     return bindMainObservedTemperatureModeUpdates(
       this.deps, this.mainHomeScope, (id) => this.isDeviceLimitedInOwningHome(id),
@@ -240,7 +244,7 @@ export class AppServiceWiring {
       'runStartupSettingsMigrations',
       () => {
         runStartupSettingsMigrations(ctx.homey);
-        this.deps.bindUserObjectiveAuthority();
+        this.deps.handles.userObjectives = bindRuntimeUserObjectives(ctx, ctx.getUserdataDatabase());
       },
       logStartupStepFailure,
     );
@@ -479,7 +483,7 @@ export class AppServiceWiring {
       storageLane: mainStorageLane(ctx), controlContests: this.deps.controlContests,
       evDischargeHold: bindMainDischargeHold(this.deps.evDischargeHold, () => this.isMainActuationFenced(),
         () => !this.isMainHomeWideFenced() && this.deps.powerTrackerHelpers.hasRecentMeterEvidence()),
-      getPreparedModeTargets: this.deps.getPreparedModeTargets,
+      getPreparedModeTargets: bindCurrentPreparedModeTargets(this.deps),
       reportActivePreparation: this.deps.reportActivePreparation,
       getChargingPhasePauseTarget: (deviceId) => {
         const route = this.deps.handles.homeRuntimeRegistry?.getOwningHomeRouteForDevice(deviceId);

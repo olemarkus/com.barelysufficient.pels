@@ -3,7 +3,6 @@
 import { withAppApi } from './setup/appRuntimeApi';
 import type { ScheduleService } from './lib/schedules';
 import { bindAppModePreparation, createAppModePreparationSchedules } from './setup/appInit/modePreparationRuntime';
-import { bindRuntimeUserObjectives, unavailableUserObjectives } from './setup/appInit/runtimeUserObjectives';
 import type { SchedulesResponse } from './packages/contracts/src/schedules';
 import { createHomeModeCatalog } from './lib/home/homeModeCatalog';
 import { readDeviceDiagnosticConfiguration } from './lib/diagnostics/deviceDiagnosticConfiguration';
@@ -419,8 +418,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private learnedPowerPeakStore?: LearnedPowerPeakStore;
   private lastControlledStore?: LastControlledStore;
   private acceptedFlowStores?: ReturnType<typeof createAcceptedFlowStores>;
-  private userObjectives = unavailableUserObjectives;
-  public readUserObjectiveStore = () => this.userObjectives.store;
+  public readUserObjectiveStore = () => this.serviceWiring.readUserObjectiveStore();
 
   private openUserdata(): void {
     // The database first: the repositories are built on the one this holds.
@@ -454,7 +452,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     return this.opened(this.userdataDatabase);
   }
   private closeUserdataDatabase(): void {
-    this.userObjectives = unavailableUserObjectives;
+    this.runtime.userObjectives = undefined;
     this.userdataDatabase?.close();
     this.userdataDatabase = undefined;
     this.trackerStore = undefined;
@@ -610,13 +608,9 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     getHomeOperatingMode: this.getHomeOperatingMode,
     getPrioritiesForDevices: this.homeModeCatalog.getPrioritiesForDevices,
     getModeDeviceTargets: () => this.homeModeCatalog.getModeDeviceTargets(),
-    getPreparedModeTargets: (devices, holds) => this.userObjectives.kind === 'legacy'
-      ? this.modePreparation.getPreparedModeTargets(devices, holds)
-      : this.runtime.modePreparationGoals?.readFixedStartTargets(this.getNow().getTime(), holds) ?? new Map(),
+    getPreparedModeTargets: this.modePreparation.getPreparedModeTargets,
     reportActivePreparation: (occurrences) => this.scheduleService?.reportActivePreparation(occurrences),
-    readPreparedTemperatureC: (deviceId) => this.userObjectives.kind === 'legacy'
-      ? this.modePreparation.readPreparedTemperatureC(deviceId)
-      : this.readFixedStartPreparationTargets()?.get(deviceId)?.targetC ?? null,
+    readPreparedTemperatureC: this.modePreparation.readPreparedTemperatureC,
     resolveOperatingModeForDevice: (deviceId) => this.homeModeCatalog.resolveOperatingModeForDevice(deviceId),
     createHomeRuntimeRegistry: (membership) => createHomeRuntimeRegistryForApp(
       this, this.homeModeCatalog, membership, this.controlContests, this.meterMonthlyPeaks,
@@ -635,9 +629,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     observedHomePower: this.observedHomePower,
     observedDeviceStateProjection: this.observer,
     openUserdataStores: () => this.openUserdata(),
-    bindUserObjectiveAuthority: () => {
-      this.userObjectives = bindRuntimeUserObjectives(this, this.getUserdataDatabase());
-    },
     reloadMainModeCatalog: () => this.homeModeCatalog.reload(),
     closeUserdataDatabase: () => this.closeUserdataDatabase(),
   }, this.gridTariffOwner);
@@ -658,20 +649,15 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     }
   }
 
-  private readFixedStartPreparationTargets() {
-    return this.runtime.modePreparationGoals?.readFixedStartTargets(this.getNow().getTime());
-  }
-
   private readonly scheduleSettingsChanged = (key: string): void => { this.scheduleService?.onSettingsChanged(key); };
 
   protected startSchedules(): void {
     const { schedules, lifecycle, goals } = createAppModePreparationSchedules(
       this.ctx, this.homeModeCatalog, this.modePreparation, this.serviceWiring.taskEvaluationSource,
-      this.serviceWiring.preparationObjectiveWrites, this.userObjectives.kind,
+      this.serviceWiring.preparationObjectiveWrites, this.runtime.userObjectives?.kind ?? 'unavailable',
     );
     this.scheduleService = schedules;
-    this.runtime.modePreparationLifecycle = lifecycle;
-    this.runtime.modePreparationGoals = goals;
+    Object.assign(this.runtime, { modePreparationLifecycle: lifecycle, modePreparationGoals: goals });
     for (const owner of [this.norwayMonthlyCapacity, this.powerHistoryRecovery]) owner.attach(this.homey.settings);
     this.homey.settings.on('set', this.scheduleSettingsChanged);
     this.homey.settings.on('unset', this.scheduleSettingsChanged);

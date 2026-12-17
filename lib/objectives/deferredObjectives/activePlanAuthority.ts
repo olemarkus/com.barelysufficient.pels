@@ -177,6 +177,12 @@ function readUserProjection(
   return goal && { ...goal, historyRunId, energyNeededKWh, energyExpectedKWh };
 }
 
+function readPreparationProjections(raw: unknown, goals: readonly string[], actions: readonly DeviceAction[]) {
+  return Array.isArray(raw)
+    ? raw.flatMap((value: unknown) => readGoalProjection(value, goals, actions) ?? [])
+    : undefined;
+}
+
 /** Invalid evidence never destroys a readable display record, or becomes legacy control authority. */
 export function readDeviceAuthority(
   raw: unknown, plan: DeferredObjectiveActivePlanV1,
@@ -190,9 +196,7 @@ export function readDeviceAuthority(
   const { goals, actions } = raw;
   if (!hasValidActions(actions, goals) || !matchesSchedule(actions, latest, plan.deadlineAtMs)) return undefined;
   const userProjection = readUserProjection(raw.userProjection, goals, actions);
-  const preparationProjections = Array.isArray(raw.preparationProjections)
-    ? raw.preparationProjections.flatMap((value: unknown) => readGoalProjection(value, goals, actions) ?? [])
-    : undefined;
+  const preparationProjections = readPreparationProjections(raw.preparationProjections, goals, actions);
   return {
     version: 1, deviceId: plan.deviceId, revision: latest.revision, revisedAtMs: latest.revisedAtMs,
     context: raw.context, goals, actions, userProjection, preparationProjections,

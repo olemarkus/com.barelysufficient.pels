@@ -416,7 +416,9 @@ const loadBootstrapData = async (): Promise<SettingsUiBootstrap | null> => {
     // on PR #884; chatgpt-codex finding).
     updateBudgetPower(liveStatusOrNull(bootstrap.power?.status));
     primeApiCache(SETTINGS_UI_PRICES_PATH, bootstrap.prices);
-    primeApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, bootstrap.deferredObjectives);
+    if (bootstrap.deferredObjectives) {
+      primeApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, bootstrap.deferredObjectives);
+    }
     // Persist active plans so device cards can read EV schedule state without
     // re-fetching the full bootstrap on every render cycle. Realtime replans
     // refresh this same state via `applyDeferredObjectiveActivePlansPush` on the

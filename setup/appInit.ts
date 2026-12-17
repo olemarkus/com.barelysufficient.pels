@@ -35,3 +35,5 @@ export { toPlanDevice } from './appInit/toPlanDevice';
 
 export { createDeyeDischargeHold } from './appInit/createDeyeDischargeHold';
 export { bindMainDischargeHold, type MainDischargeHold } from '../lib/executor/mainDischargeHold';
+
+export { bindRuntimeUserObjectives, unavailableUserObjectives } from './appInit/runtimeUserObjectives';
