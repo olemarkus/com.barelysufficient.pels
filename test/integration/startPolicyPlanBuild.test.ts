@@ -265,11 +265,16 @@ describe('start policy through a whole plan build', () => {
     expect(resolvePlannedShedTargetKind(device!)).toBe('binary_off');
   });
 
-  it.each([true, false])('leaves a stepped charger at its observed state during replanning (on=%s)', async (on) => {
+  it.each([
+    { on: true, chargeTargetHold: { kind: 'none' } },
+    { on: false, chargeTargetHold: { kind: 'none' } },
+    { on: true, chargeTargetHold: { kind: 'target_reached', targetPercent: 40 } },
+    { on: false, chargeTargetHold: { kind: 'target_reached', targetPercent: 40 } },
+  ] as const)('leaves a stepped charger as observed during replanning (%j)', async ({ on, chargeTargetHold }) => {
     const plan = await buildBuilder({
       getShedBehavior: () => ({ action: 'set_step' }),
       decorateDeferredObjectives: decorateWithDecision('charger', { kind: 'waiting', budgetExempt: false }),
-    }).buildDevicePlanSnapshot([steppedCharger('pels_only', on)]);
+    }).buildDevicePlanSnapshot([{ ...steppedCharger('pels_only', on), chargeTargetHold }]);
 
     const device = plan.devices[0];
     expect(device).toMatchObject({ plannedState: on ? 'keep' : 'inactive', waitingForTaskPlan: true });
@@ -279,16 +284,16 @@ describe('start policy through a whole plan build', () => {
     expect(intent).not.toHaveProperty('release');
   });
 
-  it('still holds a charger that has reached its configured charge target while replanning', async () => {
+  it('still holds a charger waiting for a battery reading while replanning', async () => {
     const plan = await buildBuilder({
       decorateDeferredObjectives: decorateWithDecision('charger', { kind: 'waiting', budgetExempt: false }),
     }).buildDevicePlanSnapshot([{
       ...steppedCharger('pels_only'),
-      chargeTargetHold: { kind: 'target_reached', targetPercent: 80 },
+      chargeTargetHold: { kind: 'awaiting_level' },
     }]);
 
     expect(plan.devices[0]).toMatchObject({
-      plannedState: 'shed', reason: { code: PLAN_REASON_CODES.chargeTargetReached },
+      plannedState: 'shed', reason: { code: PLAN_REASON_CODES.awaitingBatteryLevel },
     });
   });
 

@@ -30,10 +30,12 @@ import {
  * level that crosses the target is a device observation, and an observation
  * never rebuilds the plan (`lib/plan/planRebuildTrigger.ts`).
  *
- * ## Only a driving smart task lifts it
+ * ## Smart task overrides
  *
  * `PlanInputDevice.chargeTargetHoldLifted` is stamped by deferred admission on a
  * `planned` decision: the task booked this hour and may charge past the target.
+ * While queued for replanning, an already-on charger keeps the lift for a
+ * reached standing target only. A wait for a battery level still holds it.
  * `idle` and `inactive` decisions leave the hold in place. An active percentage
  * task supplies its own hold while its battery level is missing or its target
  * has been reached.
@@ -85,11 +87,8 @@ export function resolveChargeTargetHold(
  * Reads no control posture: the producer already resolved a device without
  * standing authority to `none`.
  */
-// `chargeTargetHoldLifted` is read here and stamped in
-// `applyDeferredAdmissionToInput` from its own `planned` test rather than through
-// a shared predicate, for the reason recorded on `isStartPolicyHeldDevice`: the
-// two backend readers cannot import each other (`no-objectives-to-peer`), and
-// shared-domain needs a real browser consumer.
+// Admission derives the lift in the objectives layer. The planner consumes it
+// here because the two domains cannot import one another.
 export function resolveHeldChargeTarget(device: PlanInputDevice): HeldChargeTarget | null {
   const hold = device.chargeTargetHold;
   if (device.chargeTargetHoldLifted === true) return null;
