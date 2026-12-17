@@ -72,7 +72,6 @@ import type { HomeModeCatalog, HomeModeCatalogSnapshot } from '../../lib/home/ho
 import type { HomeModePriorityDevices } from '../../lib/home/homeModeCatalogTypes';
 import { buildMainHomeScope } from '../../setup/homeRuntime/homeScope';
 import { buildTaskEvaluationSource } from '../../setup/appInit/taskEvaluationSource';
-import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives';
 import { resolveMainMeterRead } from '../../lib/home/homeMeters';
 import { testLogger } from '../utils/testLogger';
 import { meterSilenceLimitReads } from './meterSilenceLimitReads';
@@ -120,7 +119,7 @@ export function getHomeModeCatalogForTest(context: AppContext): HomeModeCatalog 
 }
 
 /** Main's smart-task evaluation source over the test context's mode catalog, as the app builds it. */
-export function buildTaskEvaluationSourceForTest(context: AppContext): TaskEvaluationSource {
+export function buildTaskEvaluationSourceForTest(context: AppContext): ReturnType<typeof buildTaskEvaluationSource> {
   return buildTaskEvaluationSource(
     context,
     (deviceIds) => getHomeModeCatalogForTest(context).getPrioritiesForDevices(deviceIds),

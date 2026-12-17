@@ -137,7 +137,7 @@ describe('scheduled Smart-task source', () => {
       scheduleSource: SOURCE, rescue: { limitLowerPriorityDevices: 'always', exemptFromBudget: 'always' },
     };
 
-    const gated = gateCandidateExtraPermissions(undefined, candidate, { entry: undefined, absenceTrustworthy: true });
+    const gated = gateCandidateExtraPermissions(undefined, candidate, undefined);
     expect(gated.scheduleSource).toEqual(SOURCE);
     expect(gated.rescue).toEqual({ exemptFromBudget: 'always' });
   });

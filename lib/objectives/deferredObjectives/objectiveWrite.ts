@@ -259,15 +259,9 @@ function writeObjective(
   // ungated so a task on a relocated device can always be removed.
   const scopeRefusal = refuseForHomeScope(deps, deviceId);
   if (scopeRefusal !== null) return scopeRefusal;
-  const prevEntry = readObjectiveForDevice(deps.store, deviceId);
-  // Unreadable-read guard: only proceed as a genuine create when the absence is
-  // TRUSTWORTHY (key list readable AND key absent). A listed key whose value does
-  // not read back, or a key list that cannot be read, means "can't trust this is
-  // objective-less", so refuse rather than overwrite the user's objective / drop
-  // a preserved rescue.
-  if (prevEntry === undefined && !objectiveAbsenceIsTrustworthy(deps.store, deviceId)) {
-    return refuse(deviceId, 'untrusted_absence');
-  }
+  const stored = readObjectiveForDeviceState(deps.store, deviceId);
+  if (stored.state === 'unavailable') return refuse(deviceId, 'untrusted_absence');
+  const prevEntry = stored.state === 'present' ? stored.entry : undefined;
   if (openTask === 'refuse' && isUserObjective(prevEntry) && isSmartTaskOpen(prevEntry, deps.nowMs)) {
     emitObjectiveDebug({ event: 'objective_write_refused', deviceId, reason: 'open_task_exists' });
     return { persisted: false, reason: 'open_task_exists' };

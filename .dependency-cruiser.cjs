@@ -2,6 +2,20 @@
 module.exports = {
   forbidden: [
     {
+      name: 'smart-task-write-rules-use-resolved-inputs',
+      comment: 'Task write validation receives device and grant facts from the request owner.',
+      severity: 'error',
+      from: { path: '^lib/objectives/deferredObjectives/smartTaskWriteValidation[.]ts$' },
+      to: { pathNot: '^(packages/(contracts|shared-domain)/src/|lib/objectives/deferredObjectives/limitGrantGate[.]ts$)' },
+    },
+    {
+      name: 'smart-task-grant-rule-has-no-store-access',
+      comment: 'Only request owners can read standing grants from persistence.',
+      severity: 'error',
+      from: { path: '^lib/objectives/deferredObjectives/limitGrantGate[.]ts$' },
+      to: { pathNot: '^(packages/(contracts|shared-domain)/src/|lib/logging/)' },
+    },
+    {
       name: 'charging-phase-control-is-a-leaf',
       comment: 'Phase-control claims and transitions consume typed ports, never concrete runtime peers.',
       severity: 'error',
