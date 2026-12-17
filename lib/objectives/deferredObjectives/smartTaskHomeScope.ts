@@ -1,4 +1,4 @@
-import { readDeferredObjectiveRoster, type ObjectiveGoalReadSource } from './objectiveStore';
+import type { UserObjectiveReader } from './objectiveStore';
 import type { HomeMembershipPort } from '../../home/membership';
 import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTaskHomeScope';
 import type { ChargingPhaseRead } from '../../../packages/contracts/src/chargingPhases';
@@ -75,13 +75,13 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
   membership: HomeMembershipPort,
   devices: readonly T[],
   readModeTargetC: (deviceId: string) => number | null,
-  store: ObjectiveGoalReadSource,
+  store: UserObjectiveReader,
   readChargingPhaseControl: (deviceId: string) => ChargingPhaseRead,
 ): CreateSmartTaskCandidateDevicesRead => {
   if (membership.isMainHomeActuationFenced()) return { state: 'unavailable' };
   const meterSources = membership.getConfiguredMeterSources();
   if (meterSources.state === 'unavailable') return { state: 'unavailable' };
-  const roster = readDeferredObjectiveRoster(store);
+  const roster = store.readRoster();
   if (roster.status === 'unavailable') return { state: 'unavailable' };
   return {
     state: 'ready',

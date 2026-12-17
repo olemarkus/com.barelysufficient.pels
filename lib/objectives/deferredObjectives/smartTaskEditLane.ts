@@ -15,11 +15,7 @@ import {
   formatScheduledHoursWindow,
   formatSmartTaskDeadlineLong,
 } from '../../../packages/shared-domain/src/smartTaskDeadlineFormat';
-import {
-  isUserObjective,
-  readObjectiveForDeviceState,
-  type ObjectiveGoalReadSource,
-} from './objectiveStore';
+import { isUserObjective, type UserObjectiveReader } from './objectiveStore';
 import {
   buildValidSmartTaskCandidate,
   mapSmartTaskAppReason,
@@ -54,7 +50,7 @@ export type SmartTaskEditLaneHost = Pick<
  * the boot window), the stored tasks, and the Homey clock.
  */
 export type SmartTaskEditLanePorts = SmartTaskLanePorts<SmartTaskEditLaneHost> & {
-  store: ObjectiveGoalReadSource;
+  store: UserObjectiveReader;
 };
 
 const withExistingDepartureMode = (
@@ -74,29 +70,15 @@ const updateReject = (reason: SettingsUiSmartTaskRejectReason): SettingsUiSmartT
   reason,
 });
 
-// The edit lane only ever REVISES an existing task, and the two reject lanes
-// are deliberately distinct:
-//
-// - `task_not_found` only on a TRUSTWORTHY absence (readable key list, key
-//   missing) or a stored entry that is disabled or already past its deadline.
-//   Disabled entries are not editable because the candidate always persists
-//   as `enabled: true` — an edit of a paused task would silently un-pause it.
-//   Expired-but-not-yet-disabled entries (the window before the lifecycle
-//   pass flips them) are not editable either: a "revision" there would
-//   finalize the already-ended run as replaced instead of letting it record
-//   as completed/missed, silently extending a task that just ended.
-// - An absence the key list cannot confirm (the key is listed but its value
-//   does not read back, or the list itself throws or answers malformed — the
-//   same reads the store's write guards refuse on) maps to the retryable
-//   `write_conflict` lane instead: an unreadable read must never make the UI
-//   discard an open draft and declare a still-live task "ended". A read that
-//   throws is the same unknown.
+// Revising a paused task would enable it again. Revising an expired one would
+// replace the run before its outcome is recorded. An unavailable read keeps
+// the draft open so the user can retry.
 const gateEditableTask = (
-  store: ObjectiveGoalReadSource,
+  store: UserObjectiveReader,
   deviceId: string,
 ): { editable: true; entry: StoredObjectiveEntry }
   | { editable: false; reason: 'task_not_found' | 'write_conflict' } => {
-  const stored = readObjectiveForDeviceState(store, deviceId);
+  const stored = store.readGoal(deviceId);
   if (stored.state === 'unavailable') return { editable: false, reason: 'write_conflict' };
   const entry = stored.state === 'present' ? stored.entry : undefined;
   return isUserObjective(entry) && entry.enabled && entry.deadlineAtMs > Date.now()

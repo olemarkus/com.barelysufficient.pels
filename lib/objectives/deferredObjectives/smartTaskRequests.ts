@@ -16,9 +16,7 @@ import type {
 import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
 import type { ObjectiveDeviceSource } from '../types';
 import { gateCandidateExtraPermissions } from './limitGrantGate';
-import {
-  hasOpenDeferredObjective, isUserObjective, readDeferredObjectiveRoster, type ObjectiveGoalReadSource,
-} from './objectiveStore';
+import { hasOpenDeferredObjective, isUserObjective, type UserObjectiveReader } from './objectiveStore';
 import {
   cancelUserObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
   type CreateObjectiveWriteOutcome, type DeferredObjectiveDeviceWriteDeps, type ObjectiveWriteOutcome,
@@ -48,7 +46,7 @@ export type SmartTaskPreviewSource<Device extends SmartTaskWriteDevice> = {
 /** Persistence and runtime-device reads for every request lane. */
 export type SmartTaskRequestSource<Device extends SmartTaskWriteDevice> = {
   findPlanInputDevice(deviceId: string): Device | undefined;
-  store: ObjectiveGoalReadSource;
+  store: UserObjectiveReader;
   getNow(): Date;
   getActivePlanRecorder(): DeferredObjectiveDeviceWriteDeps['activePlanRecorder'] | undefined;
   getPlanHistoryRecorder(): DeferredObjectiveDeviceWriteDeps['planHistoryRecorder'] | undefined;
@@ -150,7 +148,7 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     if (!this.source.getActivePlanRecorder()) {
       throw new Error('DeferredObjectiveActivePlanRecorder must be initialized before previewing a smart task.');
     }
-    const roster = readDeferredObjectiveRoster(this.source.store);
+    const roster = this.source.store.readRoster();
     if (roster.status === 'unavailable') return { state: 'unavailable' };
     const device = this.source.findPlanInputDevice(deviceId);
     const meteredDevice = device && asMeteredSnapshot(device);

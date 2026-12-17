@@ -14,7 +14,7 @@ import {
   formatScheduledHoursWindow,
   formatSmartTaskDeadlineLong,
 } from '../../../packages/shared-domain/src/smartTaskDeadlineFormat';
-import { readSmartTaskOpen, type ObjectiveGoalReadSource } from './objectiveStore';
+import { readSmartTaskOpen, type UserObjectiveReader } from './objectiveStore';
 import {
   buildValidSmartTaskCandidate,
   mapSmartTaskAppReason,
@@ -40,7 +40,7 @@ export type SmartTaskCreateLaneHost = Pick<
 
 /** The app, stored tasks and Homey clock for a create request. */
 export type SmartTaskCreateLanePorts = SmartTaskLanePorts<SmartTaskCreateLaneHost> & {
-  store: ObjectiveGoalReadSource;
+  store: UserObjectiveReader;
 };
 
 const previewReject = (reason: SettingsUiSmartTaskRejectReason): SettingsUiSmartTaskPreviewResponse => ({
