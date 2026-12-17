@@ -196,7 +196,6 @@ export function createDeferredObjectiveLifecycleEmitter(
     getDeferredObjectiveSettings: readTrustedObjectiveSettings,
     getDevices: () => requirePlanService(ctx).getPlanDevices(),
     getDailyBudgetSnapshot: () => ctx.dailyBudgetService?.getSnapshot() ?? null,
-    deferredObjectiveStatusBus: ctx.deferredObjectiveStatusBus,
     deferredObjectiveHoursRemainingBus: ctx.deferredObjectiveHoursRemainingBus,
     deferredObjectiveHoursRemainingTracker: ctx.deferredObjectiveHoursRemainingTracker,
     onFallbackInactive: (deviceId) => abandonLifecycleFallback(ctx, deviceId),

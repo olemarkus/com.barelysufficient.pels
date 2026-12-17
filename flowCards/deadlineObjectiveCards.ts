@@ -235,11 +235,6 @@ function registerClearDeadlineCard(deps: FlowCardDeps): void {
     const deviceName = isUserObjective(entry) ? await resolveDeviceName(deps, deviceId) : null;
     // Resolve visibility in the write owner after the device-name lookup.
     deps.clearDeferredObjectiveForDevice({ deviceId, deviceName });
-    // Flow-card-only side effects of forgetting a task: drop the live status bus
-    // / hours-tracker memory so lifecycle-only surfaces do not keep stale state.
-    // The public status-change trigger is active-plan-revision backed, so it no
-    // longer needs a separate suppression cache here.
-    deps.deferredObjectiveStatusBus.forgetDevice(deviceId);
     deps.deferredObjectiveHoursRemainingTracker.forgetDevice(deviceId);
     return true;
   });

@@ -42,7 +42,7 @@ const buildCtx = () => {
     } as unknown as AppContext['homeMembership'],
     deviceManager: { setCapability: vi.fn(), applyDeviceTargets: vi.fn() } as unknown as AppContext['deviceManager'],
     // Device temporarily absent from the descriptor/observer projections.
-    deferredObjectiveStatusBus: { forgetDevice } as unknown as AppContext['deferredObjectiveStatusBus'],
+    deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice },
     deferredObjectiveActivePlanRecorder: {
       clearForDevice,
       getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),

@@ -99,9 +99,7 @@ export type DeferredObjectiveDiagnostic = {
    *
    * With the union, "no verdict" cannot be mistaken for a verdict — reach the
    * status through `resolvedTrajectoryStatus`, which answers `undefined` when
-   * there is none. The `'unknown'` arm survives only on the PUBLISHED status
-   * (`DeferredObjectivePublishedStatus`), where the UI needs something to show;
-   * `statusTransitions` maps it at that boundary and nowhere else.
+   * there is none. Debug reporting maps that absence to `unknown`.
    */
   trajectory:
     | { kind: 'resolved'; status: DeferredObjectiveHorizonPlan['status'] }

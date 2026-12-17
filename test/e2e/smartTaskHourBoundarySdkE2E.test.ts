@@ -251,8 +251,9 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     // Establish real observer acceptance, without mocking completion milestones.
     await vi.advanceTimersByTimeAsync(6 * 60_000);
     await drainPending();
-    const published = app.deferredObjectiveStatusBus.getCurrent(HEATER_ID);
-    expect(published?.status).toBe('satisfied');
+    const completion = () => app.deferredObjectiveActivePlanRecorder!
+      .getActivePlansSnapshot().plansByDeviceId[HEATER_ID]!.liveCompletion.kind;
+    expect(completion()).toBe('satisfied');
     mockHomeyInstance.flow._triggerCardTriggers.deadline_ended = [];
     const beforeEdit = Date.now();
     await heater.setCapabilityValue('measure_temperature', scenario.temperature);
@@ -285,7 +286,7 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     // The new task cannot reuse acceptance against the old 65 °C goal.
     await vi.advanceTimersByTimeAsync(31_000);
     await drainPending();
-    expect(app.deferredObjectiveStatusBus.getCurrent(HEATER_ID)?.status).not.toBe('satisfied');
+    expect(completion()).toBe('unmet');
   });
 
   it('returns an expired task to normal control without shedding or publishing a live failure after met', async () => {

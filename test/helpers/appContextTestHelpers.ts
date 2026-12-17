@@ -471,20 +471,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     homeRuntimeRead: { readHome: () => ({ state: 'unavailable' }) },
     // Production builds the gate before any plan service; this one has released.
     snapshotWarmupGate: new SnapshotWarmupGate({ timeoutMs: 0 }),
-    // Mirror the real `DeferredObjectiveStatusBus` surface. The lifecycle emitter
-    // reads `getCurrent`/`hasActive` and writes via `publish`/`setCurrent`, so a
-    // `{ subscribe, emit }` shim crashes any code that touches the bus. Default
-    // reads return "no active objective"; writers are inert spies.
     planStatuses: createPlanStatusRegistry(),
-    deferredObjectiveStatusBus: {
-      publish: vi.fn(),
-      setCurrent: vi.fn(),
-      forgetDevice: vi.fn(),
-      getCurrent: vi.fn(() => null),
-      hasActive: vi.fn(() => false),
-      listDeviceIds: vi.fn(() => []),
-      onTransition: vi.fn(() => () => {}),
-    } as never,
     deferredObjectivePlanRevisionBus: { subscribe: vi.fn(() => () => {}), emit: vi.fn() } as never,
     deferredObjectiveEndedBus: { subscribe: vi.fn(() => () => {}), emit: vi.fn() } as never,
     deferredObjectiveHoursRemainingBus: { subscribe: vi.fn(() => () => {}), emit: vi.fn() } as never,

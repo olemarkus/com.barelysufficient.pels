@@ -229,7 +229,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     );
   });
 
-  it('disableDeferredObjective also forgets the status bus and active plan for the device', () => {
+  it('disableDeferredObjective also forgets hours remaining and the active plan for the device', () => {
     // Regression: previously the auto-disable hook only wrote enabled=false to
     // settings, leaving the last published status snapshot live in the bus
     // until the next plan cycle's forget-sweep. Flow conditions like
@@ -265,7 +265,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const ctx = createAppContextMock({
       homey,
       deviceManager: {} as AppContext['deviceManager'],
-      deferredObjectiveStatusBus: { forgetDevice } as unknown as AppContext['deferredObjectiveStatusBus'],
+      deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice },
       deferredObjectiveActivePlanRecorder: {
         clearForDevice,
         getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),
@@ -321,7 +321,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const ctx = createAppContextMock({
       homey,
       deviceManager: {} as AppContext['deviceManager'],
-      deferredObjectiveStatusBus: { forgetDevice } as unknown as AppContext['deferredObjectiveStatusBus'],
+      deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice },
       deferredObjectiveActivePlanRecorder: {
         clearForDevice,
         getActivePlansSnapshot: () => ({

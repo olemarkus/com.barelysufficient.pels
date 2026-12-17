@@ -130,8 +130,7 @@ As of this note, PELS already has internal/native EV state-of-charge plumbing:
   missed-deadline triggers (see `docs/flow-cards.md`); tasks are also created and edited from the
   Smart tasks page (New smart task, also reachable from a device page) and the Create smart task
   widget
-- an internal status bus publishes live status transitions before expiry; terminal outcomes
-  are recorded in history and published through the ended-event bus, while public status Flow
+- history records terminal outcomes and the ended-event bus publishes them. Public status Flow
   cards read the settled active-plan status
 - soft temperature objectives participate in planner admission: planned hours admit the device,
   idle hours keep cap-off devices off, and planned temperature targets are lifted to the deadline
@@ -185,7 +184,7 @@ Storage rules:
 - `targetTemperatureC` must be finite and within the bounded settings range. The Settings UI should
   further constrain it to the device target capability range when that range is available.
 - Clearing a deadline for a device that has no objective is a safe no-op: the store leaves the
-  settings unchanged, and the status bus / hours-tracker forget paths both no-op cleanly.
+  settings unchanged and the hours-remaining tracker has nothing to forget.
   Public status-change Flow cards are revision-backed and have no separate trigger cache.
 - `deadlineAtMs` is an absolute UTC timestamp. Flow cards take a `HH:mm` local-time argument and
   resolve it to the next future local moment **once at write time**; the persisted value never
@@ -203,10 +202,9 @@ Storage rules:
   exempt-from-budget, not by promoting `'hard'`.
 
 The bridge reads the roster during plan construction (each entry normalized as the store reads
-its key), evaluates each enabled objective, and emits structured `deferred_objectives` debug diagnostics. The bridge also
-publishes live status transitions before expiry to an in-process status bus. History and the
-ended-event bus own terminal outcomes. Public status Flow cards read the settled active-plan
-status instead; create/clear Flow cards
+its key), evaluates each enabled objective, and emits structured `deferred_objectives` debug diagnostics.
+History and the ended-event bus own terminal outcomes. Public status Flow cards read the settled
+active-plan status. Create and clear Flow cards
 remain the user-facing surface for managing deadlines. For soft temperature objectives, the
 planner uses the evaluation to decide planned/idle participation and deadline target overrides.
 
@@ -1324,9 +1322,7 @@ resolved in `taskEvaluationCoordinator.ts`):
   if a later reading moves away from target without applicable stall evidence, the next cycle
   returns to one of the values above.
 
-Live diagnostic status transitions still publish immediately on change (no hysteresis) for
-runtime lifecycle/debug handling. Public Flow/UI status is read from the active-plan record's
-settled `latest.planStatus`: replan revisions settle at the active-plan recorder's cadence,
+Public Flow/UI status reads the active-plan record. Replan revisions settle at the active-plan recorder's cadence,
 and short mid-hour diagnostic flips stay internal unless they survive to a saved revision. The
 shipped `deadlineMarginMs = 1 hour` is a flat reserve, not confidence-scaled. Deadlines closer
 than the reserve window collapse to a fully-reserve horizon: any allocation reads as `at_risk`
@@ -1585,8 +1581,7 @@ Four trigger cards registered in `flowCards/deadlineObjectiveCards.ts`:
   a settled task with a pending record emits saved status → `waiting`, and the first saved
   revision after a pending record emits `waiting` → saved status; a first discovered revision with
   no prior public status and same-status re-fires are suppressed. Tokens: `device_name`, `status`
-  (stable lowercase id). The immediate status bus remains internal; the missed transition is
-  surfaced via `deadline_ended` instead.
+  (stable lowercase id). A missed deadline is surfaced via `deadline_ended`.
 - **`deadline_ended`** — fires once per run conclusion with `outcome` = `succeeded` /
   `device_idle` / `missed` / `abandoned` (stable lowercase id). Tokens: `device_name`, `outcome`, `shortfall`
   (number, 0 when succeeded; flow UI label "Gap to target"), `shortfall_known` (false when the
@@ -1679,8 +1674,7 @@ Horizon planner result (`horizonPlanner.ts`):
 Plus the `trajectory` field on the diagnostic: `{ kind: 'resolved'; status }` with a horizon
 status (`on_track` / `at_risk` / `cannot_meet` / `satisfied` / `invalid`), or
 `{ kind: 'unavailable'; reasonCode }` when no verdict can be computed. Read it through
-`resolvedTrajectoryStatus`; the `'unknown'` arm exists only on the published status
-(`DeferredObjectivePublishedStatus`, `statusBus.ts`). The trajectory is separate from the reason code.
+`resolvedTrajectoryStatus`. Debug reporting uses `unknown` when no verdict is available.
 
 ### Reserved for pending slices
 
@@ -1734,8 +1728,8 @@ cover this surface:
 - **Feasibility & horizon**: `deferredObjectiveHorizon.test.ts`, `deferredObjectiveHoursRemainingCrossings.test.ts`,
   `dailyBudgetServiceDeadlineHorizon.test.ts`.
 - **Admission**: `deferredObjectiveAdmission.test.ts`, `test/unit/deferredObjectiveAdmission.unit.test.ts`.
-- **Diagnostics / status transitions**: `deferredObjectiveDiagnostics.test.ts`,
-  `deferredObjectiveStatusTransitions.test.ts`, `deferredObjectiveObjectiveChange.test.ts`.
+- **Diagnostics / lifecycle transitions**: `deferredObjectiveDiagnostics.test.ts`,
+  `deferredObjectiveLifecycleTransitions.test.ts`, `deferredObjectiveObjectiveChange.test.ts`.
 - **Active plan & history**: `deferredObjectiveActivePlan.test.ts`,
   `deferredObjectiveActivePlanSchedule.test.ts`, `deferredObjectivePlanHistory.test.ts`,
   `deferredPlanHistoryAttribution.test.ts`, `deferredObjectivePlanPreview.test.ts`.

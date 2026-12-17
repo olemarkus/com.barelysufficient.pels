@@ -99,7 +99,6 @@ export function registerAppFlowCards(
     getDeferredObjectiveActivePlans: () => (
       ctx.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot() ?? null
     ),
-    deferredObjectiveStatusBus: ctx.deferredObjectiveStatusBus,
     deferredObjectivePlanRevisionBus: ctx.deferredObjectivePlanRevisionBus,
     deferredObjectiveEndedBus: ctx.deferredObjectiveEndedBus,
     deferredObjectiveHoursRemainingBus: ctx.deferredObjectiveHoursRemainingBus,

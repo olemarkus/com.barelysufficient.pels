@@ -4,7 +4,6 @@ export {
   buildDeferredObjectiveDiagnostics,
   buildTaskEvaluationSnapshot,
 } from './diagnosticsBridge';
-export { createDeferredObjectiveStatusBus } from './statusBus';
 export { createDeferredObjectivePlanRevisionBus } from './planRevisionBus';
 export type {
   DeferredObjectivePlanRevisionBus,
@@ -25,11 +24,7 @@ export { createDeferredObjectiveHoursRemainingTracker } from './hoursRemainingCr
 export type { DeferredObjectiveHoursRemainingTracker } from './hoursRemainingCrossings';
 export {
   emitDeferredObjectiveLifecycleTransitions,
-  emitDeferredObjectiveStatusTransitions,
 } from './statusTransitions';
-export type {
-  DeferredObjectiveStatusBus,
-} from './statusBus';
 export {
   DeferredObjectivePlanHistoryRecorder,
   type DeferredObjectiveBackfillConfig,

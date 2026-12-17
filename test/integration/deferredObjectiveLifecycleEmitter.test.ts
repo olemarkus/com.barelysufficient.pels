@@ -23,10 +23,6 @@ import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectiv
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
-import {
-  createDeferredObjectiveStatusBus,
-  type DeferredObjectiveStatusSnapshot,
-} from '../../lib/objectives/deferredObjectives/statusBus';
 import { createDeferredObjectiveHoursRemainingBus } from '../../lib/objectives/deferredObjectives/hoursRemainingBus';
 import {
   createDeferredObjectiveHoursRemainingTracker,
@@ -132,7 +128,6 @@ const buildDeps = (overrides: LifecycleFixture = {}): DeferredObjectiveLifecycle
     getDeliveryEvidence: noDeliveryEvidence,
     observeDeferredObjectivePlanHistory: () => undefined,
     observeDeferredObjectiveActivePlans: () => undefined,
-    deferredObjectiveStatusBus: createDeferredObjectiveStatusBus(),
     deferredObjectiveHoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),
     deferredObjectiveHoursRemainingTracker: createDeferredObjectiveHoursRemainingTracker(),
     ...deps,
@@ -317,14 +312,11 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
   });
 
   // Emit-side contract (PR-C): the emitter is the clock-driven owner of the
-  // status-bus publish, the hours-remaining crossing, and terminal fallback /
+  // hours-remaining crossing, and terminal fallback /
   // deadline ending. These drive the SDK boundary only via the real buses and
   // the wired lifecycle hooks — no PELS internals are mocked.
 
   it('on a passed deadline, ends the task without publishing a stale live status', () => {
-    const statusBus = createDeferredObjectiveStatusBus();
-    const published: DeferredObjectiveStatusSnapshot[] = [];
-    statusBus.onTransition((snapshot) => published.push(snapshot));
     const onDeadlineReached = vi.fn();
     const objectiveDebug = captureDebugTopic('deferred_objectives');
 
@@ -334,7 +326,6 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
       getDeferredObjectiveSettings: () => buildEvSettings(NOW_MS - HOUR_MS),
       getDevices: () => [buildEvDevice()],
       getPriceOptimizationEnabled: () => true,
-      deferredObjectiveStatusBus: statusBus,
       onDeadlineReached,
     }));
 
@@ -345,37 +336,28 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
     expect(onDeadlineReached).toHaveBeenCalledTimes(1);
     expect(onDeadlineReached).toHaveBeenCalledWith('ev-1', NOW_MS - HOUR_MS, NOW_MS);
 
-    expect(published).toEqual([]);
-    expect(statusBus.getCurrent('ev-1')).toBeNull();
     expect(objectiveDebug.events()).toHaveLength(0);
   });
 
-  it('forgets the live status at expiry while retrying terminal fallback on later ticks', () => {
+  it('stops live diagnostics at expiry while retrying terminal fallback on later ticks', () => {
     const deadlineAtMs = NOW_MS + 30_000;
-    const statusBus = createDeferredObjectiveStatusBus();
-    const published: DeferredObjectiveStatusSnapshot[] = [];
-    statusBus.onTransition((snapshot) => published.push(snapshot));
     const onDeadlineReached = vi.fn();
     const objectiveDebug = captureDebugTopic('deferred_objectives');
     const emitter = new DeferredObjectiveLifecycleEmitter(buildDeps({
       getDeferredObjectiveSettings: () => buildEvSettings(deadlineAtMs),
       getDevices: () => [buildEvDevice()],
       getPriceOptimizationEnabled: () => true,
-      deferredObjectiveStatusBus: statusBus,
       onDeadlineReached,
     }));
 
     emitter.tick(NOW_MS);
-    expect(statusBus.getCurrent('ev-1')).not.toBeNull();
-    const livePublishCount = published.length;
+    expect(objectiveDebug.events().length).toBeGreaterThan(0);
     objectiveDebug.clear();
 
     emitter.tick(deadlineAtMs);
     emitter.tick(deadlineAtMs + 30_000);
 
     expect(onDeadlineReached).toHaveBeenCalledTimes(2);
-    expect(statusBus.getCurrent('ev-1')).toBeNull();
-    expect(published).toHaveLength(livePublishCount);
     expect(objectiveDebug.events()).toHaveLength(0);
   });
 
@@ -396,26 +378,18 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
   });
 
   it('does not fire terminal fallback while an unfinished deadline is still in the future', () => {
-    const statusBus = createDeferredObjectiveStatusBus();
-    const published: DeferredObjectiveStatusSnapshot[] = [];
-    statusBus.onTransition((snapshot) => published.push(snapshot));
     const onDeadlineReached = vi.fn();
 
     const emitter = new DeferredObjectiveLifecycleEmitter(buildDeps({
       getDeferredObjectiveSettings: () => buildEvSettings(NOW_MS + 3 * HOUR_MS),
       getDevices: () => [buildEvDevice()],
       getPriceOptimizationEnabled: () => true,
-      deferredObjectiveStatusBus: statusBus,
       onDeadlineReached,
     }));
 
     emitter.tick(NOW_MS);
 
-    // Deadline not yet reached: the disable hook must stay silent even though a
-    // status transition still publishes.
     expect(onDeadlineReached).not.toHaveBeenCalled();
-    expect(published).toHaveLength(1);
-    expect(published[0].deadlineMissed).toBe(false);
   });
 
   // A satisfied task keeps governing its device through admission until the
@@ -479,7 +453,7 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
     ]);
   });
 
-  it('keeps preparation off the status and hours buses and publishes for its same-deadline successor', () => {
+  it('keeps preparation off the hours-remaining bus and publishes for its same-deadline successor', () => {
     const deadlineAtMs = NOW_MS + 3 * HOUR_MS;
     const task = { enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 21, deadlineAtMs } as const;
     const preparation = {
@@ -492,7 +466,6 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
       currentTemperature: 17, objectiveSessionInactive: false, waitingForCarAssociation: false,
     } satisfies ObjectiveDeviceSource & { currentDrawKw: number };
     let settings: DeferredObjectiveRoster = { objectivesByDeviceId: { heater: { ...task, preparation } } };
-    const statusBus = createDeferredObjectiveStatusBus();
     const hoursRemainingBus = createDeferredObjectiveHoursRemainingBus();
     const crossing = vi.fn();
     const observeDeferredObjectivePlanHistory = vi.fn();
@@ -500,19 +473,16 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
     const emitter = new DeferredObjectiveLifecycleEmitter(buildDeps({
       getDeferredObjectiveSettings: () => settings,
       getDevices: () => [heater],
-      deferredObjectiveStatusBus: statusBus,
       deferredObjectiveHoursRemainingBus: hoursRemainingBus,
       observeDeferredObjectivePlanHistory,
     }));
 
     emitter.tick(NOW_MS);
     expect(observeDeferredObjectivePlanHistory.mock.calls[0]?.[0]).toMatchObject([{ deviceId: 'heater', preparation }]);
-    expect(statusBus.getCurrent('heater')).toBeNull();
     expect(crossing).not.toHaveBeenCalled();
 
     settings = { objectivesByDeviceId: { heater: task } };
     emitter.tick(NOW_MS + 30_000);
-    expect(statusBus.getCurrent('heater')).not.toBeNull();
     expect(crossing).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       deviceId: 'heater', previousHoursRemaining: null,
     }));

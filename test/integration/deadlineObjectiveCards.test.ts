@@ -10,7 +10,6 @@ import {
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectiveHoursRemainingTracker,
   createDeferredObjectivePlanRevisionBus,
-  createDeferredObjectiveStatusBus,
   upsertObjectiveForDevice,
   type DeferredObjectiveActivePlanRecorder,
   type DeferredObjectiveEndedBus,
@@ -21,7 +20,6 @@ import {
   type DeferredObjectivePlanRevisionEvent,
   type DeferredObjectivePlanRevisionBus,
   type DeferredObjectiveRoster,
-  type DeferredObjectiveStatusBus,
 } from '../../lib/objectives/deferredObjectives';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
@@ -257,7 +255,6 @@ const buildMockRecorders = (): MockRecorders => ({
 
 const buildDeps = (overrides: {
   snapshot: TargetDeviceSnapshot[];
-  bus?: DeferredObjectiveStatusBus;
   planRevisionBus?: DeferredObjectivePlanRevisionBus;
   endedBus?: DeferredObjectiveEndedBus;
   hoursRemainingBus?: DeferredObjectiveHoursRemainingBus;
@@ -333,7 +330,6 @@ const buildDeps = (overrides: {
         ? overrides.activePlans
         : recorders.activePlanRecorder.getActivePlansSnapshot()
     ),
-    deferredObjectiveStatusBus: overrides.bus ?? createDeferredObjectiveStatusBus(),
     deferredObjectivePlanRevisionBus: overrides.planRevisionBus ?? createDeferredObjectivePlanRevisionBus(),
     deferredObjectiveEndedBus: overrides.endedBus ?? createDeferredObjectiveEndedBus(),
     deferredObjectiveHoursRemainingBus: overrides.hoursRemainingBus ?? createDeferredObjectiveHoursRemainingBus(),
@@ -651,24 +647,12 @@ describe('deadline objective flow cards', () => {
     });
   });
 
-  it('clear_deadline forgets the bus snapshot after the clear persists', async () => {
-    const bus = createDeferredObjectiveStatusBus();
+  it('clear_deadline resets hours remaining after the clear persists', async () => {
+    const hoursRemainingTracker = createDeferredObjectiveHoursRemainingTracker();
+    const forgetHours = vi.spyOn(hoursRemainingTracker, 'forgetDevice');
     const { deps, mock } = buildDeps({
+      hoursRemainingTracker,
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-      bus,
-    });
-    bus.publish({
-      deviceId: 'heater-1',
-      deviceName: 'Boiler',
-      kind: 'temperature',
-      status: 'on_track',
-      previousStatus: 'none',
-      targetText: '55 °C',
-      deadlineLocalTime: '07:00',
-      deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
-      deadlineMissed: false,
-      shortfallKwh: null,
-      shortfallText: null,
     });
     seedObjectives(mock.settings, {
       'heater-1': {
@@ -682,7 +666,7 @@ describe('deadline objective flow cards', () => {
     registerDeadlineObjectiveCards(deps);
     await mock.actions.get('clear_deadline')!.run!({ device: 'heater-1' });
     expect(readObjective(mock.settings, 'heater-1')).toBeUndefined();
-    expect(bus.hasActive('heater-1')).toBe(false);
+    expect(forgetHours).toHaveBeenCalledWith('heater-1');
   });
 
   it('notifies the recorders (replace + reseed) on a set_temperature_deadline update', async () => {
@@ -1182,34 +1166,6 @@ describe('deadline objective flow cards', () => {
     expect(await condition.run!({ device: 'heater-1', status: '' })).toBe(false);
   });
 
-  it('does not fire status_changed from live status bus transitions', () => {
-    const bus = createDeferredObjectiveStatusBus();
-    const planRevisionBus = createDeferredObjectivePlanRevisionBus();
-    const { deps, mock } = buildDeps({
-      snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-      bus,
-      planRevisionBus,
-    });
-    registerDeadlineObjectiveCards(deps);
-    const trigger = mock.triggers.get('deadline_status_changed')!;
-
-    bus.publish({
-      deviceId: 'heater-1',
-      deviceName: 'Boiler',
-      kind: 'temperature',
-      status: 'at_risk',
-      previousStatus: 'on_track',
-      targetText: '55 °C',
-      deadlineLocalTime: '07:00',
-      deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
-      deadlineMissed: false,
-      shortfallKwh: null,
-      shortfallText: null,
-    });
-
-    expect(trigger.trigger).not.toHaveBeenCalled();
-  });
-
   it('publishes status_changed from settled active-plan revision events', async () => {
     const planRevisionBus = createDeferredObjectivePlanRevisionBus();
     const { deps, mock } = buildDeps({
@@ -1386,11 +1342,9 @@ describe('deadline objective flow cards', () => {
     expect(trigger.trigger).not.toHaveBeenCalled();
   });
 
-  it('deadline_status_is prefers settled active-plan status over the live status bus', async () => {
-    const bus = createDeferredObjectiveStatusBus();
+  it('deadline_status_is uses settled active-plan status', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-      bus,
       activePlans: buildActivePlans([buildActivePlan({ planStatus: 'on_track' })]),
     });
     seedObjectives(mock.settings, {
@@ -1403,19 +1357,6 @@ describe('deadline objective flow cards', () => {
       },
     });
     registerDeadlineObjectiveCards(deps);
-    bus.publish({
-      deviceId: 'heater-1',
-      deviceName: 'Boiler',
-      kind: 'temperature',
-      status: 'at_risk',
-      previousStatus: 'on_track',
-      targetText: '55 °C',
-      deadlineLocalTime: '07:00',
-      deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
-      deadlineMissed: false,
-      shortfallKwh: null,
-      shortfallText: null,
-    });
     const condition = mock.conditions.get('deadline_status_is')!;
     expect(await condition.run!({ device: 'heater-1', status: 'on_track' })).toBe(true);
     expect(await condition.run!({ device: 'heater-1', status: 'at_risk' })).toBe(false);
