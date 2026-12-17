@@ -116,6 +116,10 @@ export const previewSmartTaskEdit = (
   if (!host) return previewReject('unavailable');
   const gate = gateEditableTask(ports.store, request.deviceId);
   if (!gate.editable) return previewReject(gate.reason);
+  const revision = goalRevision(gate.entry);
+  if (request.expectedGoalRevision !== undefined && request.expectedGoalRevision !== revision) {
+    return previewReject('goal_changed');
+  }
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
   if (scopeReject !== null) return previewReject(scopeReject);
 
@@ -141,7 +145,7 @@ export const previewSmartTaskEdit = (
   return {
     ok: true,
     deadlineAtMs,
-    goalRevision: goalRevision(gate.entry),
+    goalRevision: revision,
     // Both labels are formatted server-side in the Homey timezone so the
     // browser does no Date math and the two can never disagree.
     deadlineLabel: formatSmartTaskDeadlineLong(deadlineAtMs, nowMs, timeZone),

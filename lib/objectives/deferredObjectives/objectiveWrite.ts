@@ -325,13 +325,14 @@ export const updateUserObjectivePermission = (
 
   const previous = stored.entry;
   const rescue = applyTaskPermissionChanges(previous.rescue, { [key]: mode ?? 'revoke' });
-  const candidate = { ...previous, rescue };
+  let candidate: DeferredObjectiveSettingsEntry = { ...previous, rescue };
   if (mode !== undefined) {
     const scope = refuseForHomeScope(deps, deviceId);
     if (scope !== null) return scope;
     const checked = deps.validateUserGoal(deviceId, candidate, previous.rescue);
     if (!checked.accepted) return { persisted: false, reason: checked.reason };
     if (checked.entry.rescue?.[key] !== mode) return { persisted: false, reason: 'grant_unavailable' };
+    candidate = checked.entry;
   }
 
   if (previous.rescue?.[key] === mode) return { persisted: true };
