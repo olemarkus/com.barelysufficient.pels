@@ -246,6 +246,10 @@ describe('settingsUiApi', () => {
     });
     const capacitySettings = options.capacitySettings ?? { limitKw: 12, marginKw: 0.5, periodMinutes: 60 as const };
     const app = pelsHostDouble({
+      readUserObjectiveStore: () => ({
+        get: (key) => store.get(key), getKeys: () => [...store.keys()],
+        set: (key, value) => { store.set(key, value); }, unset: (key) => { store.delete(key); },
+      }),
       readContinuousBatteryPlan: () => ({ status: 'disabled' as const, config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
       readBatteryEfficiencyMeasurement: () => ({ status: 'measuring' as const, cycles: 1, cyclesNeeded: 3 }),
       getModePrioritiesForUi: createFixturePriorityQuery(),
@@ -698,6 +702,7 @@ describe('settingsUiApi', () => {
 
     const bootstrap = await buildSettingsUiBootstrap({ homey: homey as never });
     expect(bootstrap.dailyBudget).toEqual({ kind: 'unavailable' });
+    expect(bootstrap.deferredObjectives).toBeNull();
     await expect(getSettingsUiWeatherAdvisorReadout({ homey: homey as never }))
       .resolves.toEqual({ kind: 'inactive' });
     expect(() => previewSettingsUiDailyBudgetModel({ homey: homey as never, body: {} })).toThrow();

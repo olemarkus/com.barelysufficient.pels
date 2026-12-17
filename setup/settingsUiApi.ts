@@ -17,7 +17,7 @@ import {
   SettingsUiHomeScopeAdapter,
   type ResolvedSubHomeScope,
 } from './settingsUiHomeScope';
-import { readUserObjectiveRoster, requireUserObjectiveRoster }
+import { readUserObjectiveRoster, requireUserObjectiveRoster, UNAVAILABLE_USER_OBJECTIVES }
   from '../lib/objectives/deferredObjectives/objectiveStore';
 import type { DeferredObjectiveRoster } from '../packages/contracts/src/deferredObjectiveSettings';
 import { readPelsHost, type PelsHost } from '../lib/app/pelsHost';
@@ -445,7 +445,7 @@ export const buildSettingsUiBootstrap = async ({ homey }: ApiContext): Promise<S
   return {
     settings: readSettingsUiBootstrapSettings(homey.settings),
     dailyBudget: host ? host.getDailyBudgetUiPayload() : NOT_READY_DAILY_BUDGET,
-    deferredObjectives: readUserObjectiveRoster(host?.readUserObjectiveStore?.() ?? homey.settings),
+    deferredObjectives: readUserObjectiveRoster(host?.readUserObjectiveStore?.() ?? UNAVAILABLE_USER_OBJECTIVES),
     deferredObjectiveActivePlans: host ? host.getDeferredObjectiveActivePlansUiPayload() : null,
     plan: getSettingsUiPlan(homey),
     power: host ? getSettingsUiPower(host) : NOT_READY_POWER_PAYLOAD,
@@ -707,7 +707,7 @@ export const getSettingsUiDeferredObjectivePlanHistoryPayload = (
 // UI's reload after a task changes, and its load when the bootstrap failed.
 // The same roster `buildSettingsUiBootstrap` serves.
 export const getSettingsUiDeferredObjectiveSettingsPayload = ({ homey }: ApiContext): DeferredObjectiveRoster => (
-  requireUserObjectiveRoster(readPelsHost(homey)?.readUserObjectiveStore?.() ?? homey.settings)
+  requireUserObjectiveRoster(readPelsHost(homey)?.readUserObjectiveStore?.() ?? UNAVAILABLE_USER_OBJECTIVES)
 );
 
 // 1-line delegation to the app's readout assembler; `inactive` when the app is
