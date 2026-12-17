@@ -5,7 +5,8 @@ import type { PreparedModeTarget, TemperatureHoldsByDevice }
 import { getLogger } from '../../logging/logger';
 import {
   MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink,
-  type ModePreparationChainRead, type ModePreparationOccurrence, type ModePreparationOccurrenceState,
+  type ModePreparationChainRead, type ModePreparationLeg, type ModePreparationOccurrence,
+  type ModePreparationOccurrenceState,
   type ModePreparationPreviewParticipant, type ModePreparationReadinessTarget,
 } from '../../ports/modePreparation';
 import { sameJson } from '../../store/jsonRowTable';
@@ -37,6 +38,8 @@ export type PreparationGoalProducerDeps = {
   store: PreparationGoalStore;
   readChain: () => ModePreparationChainRead;
   readOccurrence: (link: ModePreparationChainLink) => ModePreparationOccurrenceState;
+  awaitsHandoff: (link: ModePreparationChainLink) => boolean;
+  readAcceptedFixedTargets: () => ReadonlyMap<string, PreparedModeTarget>;
   project: (
     links: readonly ModePreparationChainLink[], nowMs: number,
   ) => readonly PreparationGoalCandidate[] | 'unavailable';
@@ -49,6 +52,10 @@ const occurrenceKey = (link: ModePreparationChainLink): string => preparationGoa
 
 function matchesOccurrence(link: ModePreparationChainLink, occurrence: ModePreparationOccurrence): boolean {
   return link.scheduleId === occurrence.scheduleId && link.mode === occurrence.mode && link.atMs === occurrence.atMs;
+}
+
+function matchesAcceptedFixedTarget(leg: ModePreparationLeg, target: PreparedModeTarget | undefined): boolean {
+  return target?.standing === true && target.targetC === leg.targetC && matchesOccurrence(leg.link, target);
 }
 
 function windowContains(
@@ -168,7 +175,10 @@ export class ModePreparationGoalProducer {
       anchor: scope.anchor, endsAtMs: scope.endsAtMs, links: persistedLinks, goals: [...retained.values()],
     };
     if (!sameJson(stored, next)) this.deps.store.save(next);
-    return this.setActive(active, nowMs);
+    const participating = next.goals.filter((goal) => (
+      goal.participating && (goal.leg.link.atMs > nowMs || goal.strategy === 'fixed_start')
+    ));
+    return this.setActive(participating, nowMs);
   }
 
   private selectWindow(
@@ -199,8 +209,9 @@ export class ModePreparationGoalProducer {
     const previous = this.active;
     this.active = { goals, atMs: nowMs };
     if (previous === 'unavailable') return goals.length > 0;
-    return !sameJson(goals, previous.goals) || goals.some(({ identity }) => (
-      previous.atMs < identity.startsAtMs && identity.startsAtMs <= nowMs
+    return !sameJson(goals, previous.goals) || goals.some(({ identity, leg }) => (
+      (previous.atMs < identity.startsAtMs && identity.startsAtMs <= nowMs)
+      || (previous.atMs < leg.link.atMs && leg.link.atMs <= nowMs)
     ));
   }
 
@@ -245,7 +256,8 @@ export class ModePreparationGoalProducer {
     const read = this.readGoals(nowMs);
     const targets = new Map<string, PreparedModeTarget>();
     if (read.kind === 'unavailable') return targets;
-    for (const { deviceId, leg, state, strategy } of read.goals) {
+    const goals = [...read.goals, ...this.readFixedHandoffGoals(nowMs)];
+    for (const { deviceId, leg, state, strategy } of goals) {
       const held = holds ? holds.has(deviceId) : this.deps.readHold(deviceId) !== undefined;
       if (state !== 'ready' || strategy !== 'fixed_start' || held) continue;
       const current = targets.get(deviceId);
@@ -254,6 +266,18 @@ export class ModePreparationGoalProducer {
       }
     }
     return targets;
+  }
+
+  private readFixedHandoffGoals(nowMs: number): readonly AcceptedPreparationGoal[] {
+    if (this.active === 'unavailable') return [];
+    const due = this.active.goals.filter(({ strategy, leg: { link } }) => (
+      strategy === 'fixed_start' && link.atMs <= nowMs && nowMs < link.atMs + SCHEDULE_CATCH_UP_MS
+    ));
+    if (due.length === 0) return [];
+    const accepted = this.deps.readAcceptedFixedTargets();
+    return due.filter(({ deviceId, leg }) => (
+      matchesAcceptedFixedTarget(leg, accepted.get(deviceId)) && this.deps.awaitsHandoff(leg.link)
+    )).map((goal) => exposeGoal(goal, nowMs));
   }
 
   readReadinessTargets(occurrence: ModePreparationOccurrence): readonly ModePreparationReadinessTarget[] {
@@ -286,13 +310,15 @@ export class ModePreparationGoalProducer {
   }
 
   readFixedStartPreview(occurrence: ModePreparationOccurrence, nowMs: number): readonly ModePreparationPlanDevice[] {
+    const accepted = this.deps.readAcceptedFixedTargets();
     return this.goalsForPreview(occurrence, nowMs).filter(({ strategy }) => strategy === 'fixed_start')
       .map<ModePreparationPlanDevice>(({ deviceId, deviceName, fromC, leg, state, entry }) => {
         const row = { deviceId, name: deviceName, fromC, targetC: leg.milestoneTargetC };
         const hold = this.deps.readHold(deviceId);
         if (hold) return { ...row, state: hold };
-        return state === 'ready' ? { ...row, state: 'waiting_to_start' }
-          : { ...row, state: 'estimated', startAtMs: entry.goalIdentity.startsAtMs };
+        if (state === 'dormant') return { ...row, state: 'estimated', startAtMs: entry.goalIdentity.startsAtMs };
+        const active = matchesAcceptedFixedTarget(leg, accepted.get(deviceId));
+        return { ...row, state: active ? 'preparing' : 'waiting_to_start' };
       });
   }
 

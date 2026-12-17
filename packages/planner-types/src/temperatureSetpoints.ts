@@ -54,7 +54,12 @@ export type PriceTargetShift =
 
 export type ModePreparationOccurrence = { scheduleId: string; mode: string; at: string; atMs: number };
 
-export type PreparedModeTarget = ModePreparationOccurrence & { targetC: number; atRisk?: true };
+export type PreparedModeTarget = ModePreparationOccurrence & {
+  targetC: number;
+  atRisk?: true;
+  /** The thermostat accepted a fixed-start target on standing authority. */
+  standing?: true;
+};
 
 /** Preparation asks for a setpoint only during a claimed interval. */
 export type ModePreparationTemperaturePosture =

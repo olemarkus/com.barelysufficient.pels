@@ -18,6 +18,7 @@ import { ScheduleService, type ScheduleRuntimePort } from '../../lib/schedules/s
 import { createScheduleReceiptStore } from '../../lib/schedules/scheduleReceipts';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
+import type { PreparedModeTarget } from '../../packages/planner-types/src/temperatureSetpoints';
 import { partialDouble } from '../helpers/partialDouble';
 import { fixtureControlPosture } from '../utils/planTestUtils';
 
@@ -65,6 +66,7 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
   let mode = 'Night';
   let profile = initialDirection === null ? undefined : learnedProfile(initialDirection);
   let hold: ReturnType<PreparationGoalProducerDeps['readHold']>;
+  const acceptedTargets = new Map<string, PreparedModeTarget>();
   let devices = [heater('smart'), heater('fixed', false), heater('cooling')];
   let producer: ModePreparationGoalProducer;
   const targets = {
@@ -112,12 +114,14 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
       store: createModePreparationGoalStore(db, legacy), project,
       readChain: () => service.readModePreparationChain(),
       readOccurrence: (link) => service.readModePreparationOccurrence(link),
+      awaitsHandoff: (link) => service.readModePreparationOccurrence(link, 'handoff') === 'pending',
+      readAcceptedFixedTargets: () => acceptedTargets,
       readHold: (id) => id === 'fixed' ? hold : undefined,
     });
     return producer;
   };
   return {
-    createSchedules, createProducer, legacy, targets, execute, result, values, db,
+    createSchedules, createProducer, legacy, targets, execute, result, values, db, acceptedTargets,
     setNow: (value: number) => { nowMs = value; }, setHold: (value: typeof hold) => { hold = value; },
     setDevices: (value: typeof devices) => { devices = value; },
     learnHeatingRate: () => { profile = learnedProfile('increasing'); },
@@ -200,6 +204,52 @@ describe('accepted preparation occurrence goals', () => {
       h.setNow(deadline);
       expect(rosterAt(deadline)).toEqual({});
     });
+  it('reports and hands off only the exact accepted standing target', async () => {
+    const h = fixture();
+    h.values.delete('schedule.office');
+    const schedules = h.createSchedules();
+    const producer = h.createProducer(schedules);
+    producer.tick(at(7, 30));
+    const chain = schedules.readModePreparationChain();
+    if (chain === 'unavailable' || !chain[0]) throw new Error('Expected next mode occurrence');
+    const first = chain[0];
+    h.setNow(at(8));
+    expect(producer.readFixedStartPreview(first, at(8))).toMatchObject([{ state: 'waiting_to_start' }]);
+    h.acceptedTargets.set('fixed', { ...first, targetC: 21, standing: true, atMs: at(10, 30) });
+    expect(producer.readFixedStartPreview(first, at(8))).toMatchObject([{ state: 'waiting_to_start' }]);
+    h.acceptedTargets.set('fixed', { ...first, targetC: 21, standing: true });
+    expect(producer.readFixedStartPreview(first, at(8))).toMatchObject([{ state: 'preparing' }]);
+    h.setHold('manual_temperature_hold');
+    expect(producer.readFixedStartPreview(first, at(8))).toMatchObject([{ state: 'manual_temperature_hold' }]);
+    h.setHold(undefined);
+
+    h.setNow(at(10));
+    expect(producer.tick(at(10))).toBe(true);
+    expect(read(producer, at(10))).toEqual([]);
+    expect(producer.readSmartGoalsByDevice(at(10))?.size).toBe(0);
+    // The observer uses this same read to recognize the prepared setpoint during handoff.
+    expect(producer.readFixedStartTargets(at(10)).get('fixed')).toMatchObject({ targetC: 21 });
+    h.acceptedTargets.clear();
+    expect(producer.readFixedStartTargets(at(10)).size).toBe(0);
+    const witness = { ...first, targetC: 21, standing: true } as const;
+    const mismatches: PreparedModeTarget[] = [
+      { ...first, targetC: 21 }, { ...witness, targetC: 22 }, { ...witness, atMs: at(10, 30) },
+    ];
+    for (const mismatch of mismatches) {
+      h.acceptedTargets.set('fixed', mismatch);
+      expect(producer.readFixedStartTargets(at(10)).size).toBe(0);
+    }
+    h.acceptedTargets.delete('fixed');
+    h.acceptedTargets.set('smart', witness);
+    expect(producer.readFixedStartTargets(at(10)).size).toBe(0);
+    h.acceptedTargets.set('fixed', witness);
+    h.setHold('manual_temperature_hold');
+    expect(producer.readFixedStartTargets(at(10)).has('fixed')).toBe(false);
+    h.setHold(undefined);
+    expect(producer.readFixedStartTargets(at(10) + SCHEDULE_CATCH_UP_MS).has('fixed')).toBe(false);
+    await schedules.tick();
+    expect(producer.readFixedStartTargets(at(10)).has('fixed')).toBe(false);
+  });
 
   it('checks the actual milestone at the mode transition and never replays a consumed occurrence', async () => {
     const h = fixture();

@@ -282,6 +282,12 @@ export class PlanService {
     return this.latestPublishedPlan?.plan ?? null;
   }
 
+  readAcceptedFixedPreparationTargets() {
+    return new Map(this.getLatestPlanSnapshot()?.devices.flatMap(({ id, modePreparation }) => (
+      modePreparation?.standing ? [[id, modePreparation] as const] : []
+    )));
+  }
+
   readMeteredHandoff() {
     return readMeteredHandoff(
       this.deps.planEngine, this.getLatestPlanSnapshot(), this.applyingPlanActions,

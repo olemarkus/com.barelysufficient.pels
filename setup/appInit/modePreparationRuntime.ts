@@ -133,6 +133,8 @@ export const bindAppPreparationGoalProducer = (
   store: createModePreparationGoalStore(ctx.getUserdataDatabase(), legacy),
   readChain: () => schedules.readModePreparationChain(),
   readOccurrence: (link) => schedules.readModePreparationOccurrence(link),
+  awaitsHandoff: (link) => schedules.readModePreparationOccurrence(link, 'handoff') === 'pending',
+  readAcceptedFixedTargets: () => requirePlanService(ctx).readAcceptedFixedPreparationTargets(),
   project: bindModePreparationGoalCandidates(source, {
     ...modes,
     readDevices: () => requirePlanService(ctx).getPlanDevices(),

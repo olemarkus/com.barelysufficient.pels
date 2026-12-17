@@ -236,13 +236,12 @@ function resolveTemperaturePreference(
   };
 }
 
-function resolveGoalTemperature(
-  direction: ThermalDirection, device: TemperatureInputDevice, fixedTarget?: PreparedModeTarget,
-): GoalTemperatureIntent | undefined {
-  const goal = device.goalTemperatureIntent;
-  if (!fixedTarget || goal?.authority === 'borrowed') return goal;
-  if (goal && !setpointAddsDemand(direction, goal.targetC, fixedTarget.targetC)) return goal;
-  return { source: 'mode_preparation', authority: 'standing', targetC: fixedTarget.targetC };
+function resolveFixedPreparationTarget(
+  direction: ThermalDirection, goal: GoalTemperatureIntent | undefined, target: PreparedModeTarget | undefined,
+): PreparedModeTarget | undefined {
+  if (!target) return undefined;
+  if (goal && !setpointAddsDemand(direction, goal.targetC, target.targetC)) return undefined;
+  return { ...target, standing: true };
 }
 
 function composeTemperatureTargets(
@@ -294,9 +293,12 @@ function resolveDeviceSetpoints(
   const direction = reads.getThermalDirection(device.id);
   const target = getPrimaryTargetCapability(device.targets);
   const posture = hold ? undefined : device.modePreparationTemperature;
-  const fixedTarget = hold || posture ? undefined : preparedTarget;
-  const modePreparation = posture?.target ?? fixedTarget;
-  const goal = hold ? undefined : resolveGoalTemperature(direction, device, fixedTarget);
+  const otherGoal = hold ? undefined : device.goalTemperatureIntent;
+  const eligibleFixed = hold || posture || otherGoal?.authority === 'borrowed' ? undefined : preparedTarget;
+  const fixed = resolveFixedPreparationTarget(direction, otherGoal, eligibleFixed);
+  const goal: GoalTemperatureIntent | undefined = fixed
+    ? { source: 'mode_preparation', authority: 'standing', targetC: fixed.targetC } : otherGoal;
+  const modePreparation = posture?.target ?? fixed ?? eligibleFixed;
   const preference = resolveTemperaturePreference(intent, device, direction, target, hold);
   const { unavailable, intendedC, desiredC, keepC, surplusC, unshiftedKeepC, resolveLimit } = composeTemperatureTargets(
     direction, target, preference, device.currentTarget, goal,
