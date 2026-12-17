@@ -55,7 +55,9 @@ For each active task, PELS evaluates:
 
 The Smart task plan uses the price source’s whole hours or 15-minute periods and prefers cheaper periods. When prices cover the time from now but fall short of the ready-by time, PELS can book the priced work and plan the remainder around available power. The remaining schedule can change as more prices arrive.
 
-On an eligible charger's device page, under **Charging**, **Avoid short charging breaks** is offered with 15-minute pricing. Turn it on to keep new Smart task charging together. PELS can charge through a pricier break of up to 15 minutes when that raises the total planned cost by no more than 5%. It moves energy from a later block rather than adding extra charging, and it does not move charging away from planned solar. The setting is off by default. Existing schedules keep their booked energy; turning the setting off allows ordinary price-based pauses again. Power limits, higher-priority devices and the task's target still apply.
+On an eligible charger's device page, under **Charging**, **Avoid charging breaks** keeps Smart task charging together. It works with hourly and 15-minute prices. PELS joins charging runs when that raises the planned cost by no more than **Extra cost allowed per avoided break** for each break it avoids. Leave the amount empty for **Automatic**, which values each avoided break at 1 kWh at the plan's average price. It moves energy from a later run rather than adding extra charging. The setting is off by default.
+
+The setting applies when PELS plans a new Smart task. A task already planned keeps its schedule when you turn the setting on, turn it off or change the amount. To use the new setting for that task, change its goal or ready-by time, or remove it and add it again. Power limits, higher-priority devices and the task's target still apply.
 
 When several Smart tasks want the same period, PELS plans the highest-priority device first. The next task uses only the power and budget still available: it may share the period when both devices fit, move to another period, or warn that it cannot finish. Give the devices different priorities when their order matters.
 
