@@ -820,6 +820,7 @@
     // it. Verb-neutral so the line reads correctly after a save AND after a
     // clear tap.
     taskEnded: "This task has already ended.",
+    goalChanged: "This Smart task changed while you were editing it. Open it again to make changes.",
     clearError: "Could not clear the task just now. Try again.",
     // Save failure umbrella for an edit (mirrors `createError` but names the
     // save action — the task itself is unchanged and still running).
