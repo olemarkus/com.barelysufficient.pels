@@ -1,3 +1,4 @@
+import type { SmartTaskAppContext } from '../../setup/appInit/runtimeUserObjectives';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { NO_CHARGING_PHASE_OWNER } from '../../lib/ports/chargingPhases';
@@ -89,7 +90,7 @@ type MockHomey = FlowHomeyLike & {
   };
 };
 
-type AppContextMockOptions = Omit<Partial<AppContext>, 'priceOptimizationSettings'> & {
+type AppContextMockOptions = Omit<Partial<SmartTaskAppContext>, 'priceOptimizationSettings'> & {
   latestTargetSnapshot?: TransportDeviceSnapshot[];
   priceOptimizationEnabled?: boolean;
   /** Entries as tests write them; the fields the shared reader resolves default as it would. */
@@ -97,7 +98,7 @@ type AppContextMockOptions = Omit<Partial<AppContext>, 'priceOptimizationSetting
   modeCatalog?: Partial<HomeModeCatalogSnapshot>;
 };
 
-type MutableAppContextMock = AppContext & HomeModePriorityDevices & {
+type MutableAppContextMock = SmartTaskAppContext & HomeModePriorityDevices & {
   latestTargetSnapshot: TransportDeviceSnapshot[];
 };
 
@@ -120,7 +121,7 @@ export function getHomeModeCatalogForTest(context: AppContext): HomeModeCatalog 
 }
 
 /** Main's smart-task evaluation source over the test context's mode catalog, as the app builds it. */
-export function buildTaskEvaluationSourceForTest(context: AppContext): ReturnType<typeof buildTaskEvaluationSource> {
+export function buildTaskEvaluationSourceForTest(context: SmartTaskAppContext): ReturnType<typeof buildTaskEvaluationSource> {
   return buildTaskEvaluationSource(
     context,
     (deviceIds) => getHomeModeCatalogForTest(context).getPrioritiesForDevices(deviceIds),
@@ -128,7 +129,7 @@ export function buildTaskEvaluationSourceForTest(context: AppContext): ReturnTyp
 }
 
 export function buildMainHomeScopeForTest(
-  context: AppContext,
+  context: SmartTaskAppContext,
   isHomeWideFenced: () => boolean,
 ): ReturnType<typeof buildMainHomeScope> {
   const catalog = getHomeModeCatalogForTest(context);
@@ -300,7 +301,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
   );
   surplusPoolReachability.observeExportEvidence(powerTracker);
   const userObjectiveRepository = bindLegacyUserObjectiveRepository(homey.settings);
-  const context: AppContext & HomeModePriorityDevices = {
+  const context: SmartTaskAppContext & HomeModePriorityDevices = {
     readUserObjectiveStore: () => userObjectiveRepository,
     readContinuousBatteryPlan: () => ({ status: 'disabled', config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
     hasEnabledContinuousBatteryPlan: () => false,
@@ -584,7 +585,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
 }
 
 /** A live-phase context with the smallest service surfaces used by lifecycle tests. */
-export function createInitializedAppContextMock(options: AppContextMockOptions = {}): InitializedAppContext {
+export function createInitializedAppContextMock(options: AppContextMockOptions = {}): InitializedAppContext & SmartTaskAppContext {
   const context = createAppContextMock({
     deviceDiagnosticsService: {
       getCurrentStarvedDeviceCount: vi.fn(() => 0),

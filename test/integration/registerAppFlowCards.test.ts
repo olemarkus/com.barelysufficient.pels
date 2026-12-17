@@ -6,6 +6,7 @@ vi.mock('../../flowCards/registerFlowCards', () => ({
   registerFlowCards: registerFlowCards,
 }));
 
+import { bindLegacyUserObjectiveRepository, UNAVAILABLE_USER_OBJECTIVES } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { registerAppFlowCards } from '../../setup/appInit';
 import type { AppContext, PowerSampleAdmission } from '../../lib/app/appContext';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
@@ -40,12 +41,12 @@ describe('registerAppFlowCards', () => {
     recordPowerSample?: AppContext['recordPowerSample'];
     timers?: TimerRegistry;
     powerTracker?: PowerTrackerState;
-  } = {}): AppContext => {
+  } = {}) => {
     const now = params.now ?? new Date('2026-04-16T00:00:00.000Z');
     const powerSourceKeyPresent = (
       params.powerSourceKeyPresent ?? params.powerSource !== undefined
     );
-    return {
+    const context = {
       homey: {
         flow: {
           getTriggerCard: vi.fn(),
@@ -56,6 +57,7 @@ describe('registerAppFlowCards', () => {
           get: vi.fn((key: string) => (key === 'power_source' ? params.powerSource : undefined)),
           getKeys: vi.fn(() => (powerSourceKeyPresent ? ['power_source'] : ['another_setting'])),
           set: vi.fn(),
+          unset: vi.fn(),
         },
       },
       resolveModeName: vi.fn((mode: string) => mode),
@@ -78,6 +80,8 @@ describe('registerAppFlowCards', () => {
       get powerTracker() { return params.powerTracker ?? {}; },
       set powerTracker(_value) {},
     } as unknown as AppContext;
+    const objectiveStore = bindLegacyUserObjectiveRepository(context.homey.settings);
+    return Object.assign(context, { readUserObjectiveStore: () => objectiveStore });
   };
 
   it('passes the validated flow homey surface through without erasing the contract', () => {
@@ -92,7 +96,7 @@ describe('registerAppFlowCards', () => {
         set: vi.fn(),
       },
     };
-    const ctx = {
+    const context = {
       homey,
       resolveModeName: vi.fn((mode: string) => mode),
       getAllModes: vi.fn(() => new Set<string>()),
@@ -113,6 +117,7 @@ describe('registerAppFlowCards', () => {
       timers: new TimerRegistry(),
       powerTracker: {},
     } as unknown as AppContext;
+    const ctx = Object.assign(context, { readUserObjectiveStore: () => UNAVAILABLE_USER_OBJECTIVES });
 
     registerAppFlowCards(
       ctx,

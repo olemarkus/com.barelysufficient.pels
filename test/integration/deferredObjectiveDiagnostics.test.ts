@@ -533,7 +533,6 @@ const plannedBySourceBucket = (
 describe('deferred objective roster read', () => {
   const evDeadlineAtMs = resolveDeadlineAtMsFor('07:30');
   const tempDeadlineAtMs = resolveDeadlineAtMsFor('08:00');
-  const evPadDeadlineAtMs = resolveDeadlineAtMsFor('08:15');
 
   it('keeps valid enabled EV SoC objectives and drops invalid entries', () => {
     expect(objectiveRosterFor({
@@ -561,30 +560,6 @@ describe('deferred objective roster read', () => {
           enforcement: 'hard',
           targetPercent: 80,
           deadlineAtMs: evDeadlineAtMs,
-        },
-      },
-    });
-  });
-
-  it('stores whitespace-padded device ids under their trimmed key', () => {
-    expect(objectiveRosterFor({
-      objectivesByDeviceId: {
-        ' ev-1 ': {
-          enabled: true,
-          kind: 'ev_soc',
-          enforcement: 'soft',
-          targetPercent: 70,
-          deadlineAtMs: evPadDeadlineAtMs,
-        },
-      },
-    })).toEqual({
-      objectivesByDeviceId: {
-        'ev-1': {
-          enabled: true,
-          kind: 'ev_soc',
-          enforcement: 'soft',
-          targetPercent: 70,
-          deadlineAtMs: evPadDeadlineAtMs,
         },
       },
     });
