@@ -707,9 +707,11 @@ export const getSettingsUiDeferredObjectivePlanHistoryPayload = (
 // The same roster `buildSettingsUiBootstrap` serves.
 export const getSettingsUiDeferredObjectiveSettingsPayload = (
   { homey }: ApiContext,
-): DeferredObjectiveRoster => readUserObjectiveRoster(
-  readPelsHost(homey)?.readUserObjectiveStore?.() ?? homey.settings,
-);
+): DeferredObjectiveRoster => {
+  const roster = readUserObjectiveRoster(readPelsHost(homey)?.readUserObjectiveStore?.() ?? homey.settings);
+  if (roster === null) throw new Error('Current Smart tasks are unavailable. Try again.');
+  return roster;
+};
 
 // 1-line delegation to the app's readout assembler; `inactive` when the app is
 // not wired (restart window) or the feature flag is off.

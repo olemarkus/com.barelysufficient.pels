@@ -108,13 +108,15 @@ function recordedAllocation(allocation: DeviceAllocation, goals: readonly Groupe
     if (!projection || !horizon || horizon.status === 'invalid') continue;
     const view = { goalIndex, actionIndices: projection.actionIndices, planStatus: horizon.status };
     if (objective.preparation) {
+      // eslint-disable-next-line functional/immutable-data -- Collect projections in physical roster order.
       preparationProjections.push(view);
     } else if (projection.historyRunId) {
-      userProjection = Object.assign(view, {
+      // eslint-disable-next-line no-restricted-syntax -- Construct one user view for this device.
+      userProjection = { ...view,
         historyRunId: projection.historyRunId,
         energyNeededKWh: horizon.energyNeededKWh,
         energyExpectedKWh: diagnostic.energyExpectedKWh ?? horizon.energyNeededKWh,
-      });
+      };
     }
   }
   return { ...allocation, userProjection, preparationProjections };

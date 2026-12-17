@@ -7,7 +7,7 @@ import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
 import type { AppServiceWiringDeps } from '../appServiceWiring';
 import type { MainHomeScope } from '../homeRuntime/homeScope';
 import { bindPreparedTemperatureAuthorization } from './modePreparationRuntime';
-export { bindPreparationObjectiveWrites } from './modePreparationRuntime';
+export { bindCurrentPreparedModeTargets, bindPreparationObjectiveWrites } from './modePreparationRuntime';
 
 export function createObservedTemperatureModeUpdates(
   ctx: AppContext,
@@ -36,10 +36,15 @@ export function bindMainObservedTemperatureModeUpdates(
   scope: MainHomeScope,
   isDeviceLimited: (deviceId: string) => boolean,
 ): ObservedTemperatureModeUpdates {
+  const { ctx, handles } = deps;
+  const readPreparedTemperatureC: AppServiceWiringDeps['readPreparedTemperatureC'] = (deviceId) => {
+    if (handles.userObjectives?.kind === 'legacy') return deps.readPreparedTemperatureC(deviceId);
+    return handles.modePreparationGoals?.readFixedStartTargets(ctx.getNow().getTime()).get(deviceId)?.targetC ?? null;
+  };
   return createObservedTemperatureModeUpdates(
     deps.ctx, deps.resolveOperatingModeForDevice, () => deps.handles.homeRuntimeRegistry?.getLiveBundles() ?? [],
     isDeviceLimited, bindPreparedTemperatureAuthorization(
-      deps.ctx, scope.readPreparedTemperatureC, deps.readPreparedTemperatureC,
+      ctx, scope.readPreparedTemperatureC, readPreparedTemperatureC,
     ),
   );
 }

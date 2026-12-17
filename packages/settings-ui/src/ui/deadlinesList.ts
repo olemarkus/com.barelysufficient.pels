@@ -360,6 +360,7 @@ export const refreshDeadlinesList = async (): Promise<void> => {
       callApi<SettingsUiDevicesPayload>('GET', SETTINGS_UI_DEVICES_PATH),
     ]);
     if (generation !== refreshGeneration) return;
+    if (bootstrap.deferredObjectives === null) throw new Error('Current Smart tasks are unavailable. Try again.');
     const objectiveSettings = normalizeDeferredObjectiveRoster(bootstrap.deferredObjectives);
     // An unavailable schedules read keeps the last count: it is not a home with no such schedule.
     if (devicesPayload.schedules?.ok === true) {

@@ -1,3 +1,4 @@
+import type { bindRuntimeUserObjectives } from './appInit/runtimeUserObjectives';
 import type { Logger as PinoLogger } from '../lib/logging/logger';
 import type { HomeMembershipWiring } from './homeMembershipWiring';
 import type { HomeRuntimeRegistry } from './homeRuntime/homeRuntimeRegistry';
@@ -31,4 +32,5 @@ export type AppRuntimeHandles = {
   backgroundCollectors?: BackgroundCollectors;
   modePreparationLifecycle?: ModePreparationLifecycle;
   modePreparationGoals?: ModePreparationGoalProducer;
+  userObjectives?: ReturnType<typeof bindRuntimeUserObjectives>;
 };

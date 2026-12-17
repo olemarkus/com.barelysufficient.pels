@@ -1,3 +1,4 @@
+import { UNAVAILABLE_USER_OBJECTIVES } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { DeviceTransport } from '../../lib/device/deviceTransport';
 import { partialDouble } from '../helpers/partialDouble';
 import { ModePriorityCatalog } from '../../packages/shared-domain/src/settings/modePriorities';
@@ -551,6 +552,19 @@ describe('settingsUiApi', () => {
     const roster = { objectivesByDeviceId: { 'heater-1': objective } };
     expect((await buildSettingsUiBootstrap(context)).deferredObjectives).toEqual(roster);
     expect(getSettingsUiDeferredObjectiveSettingsPayload(context)).toEqual(roster);
+  });
+
+  it('keeps the rest of the bootstrap available while the accepted task roster is unreadable', async () => {
+    const homey = createHomey({ settings: { capacity_limit_kw: 10 } });
+    const app = { ...homey.app, readUserObjectiveStore: () => UNAVAILABLE_USER_OBJECTIVES };
+    const context = { homey: { ...homey, app } as never };
+    const bootstrap = await buildSettingsUiBootstrap(context);
+    expect(bootstrap).toMatchObject({
+      settings: { capacity_limit_kw: 10 },
+      dailyBudget: { kind: 'budget' },
+      deferredObjectives: null,
+    });
+    expect(() => getSettingsUiDeferredObjectiveSettingsPayload(context)).toThrow('Current Smart tasks are unavailable');
   });
 
   it('returns refreshed devices from the app wrapper', async () => {

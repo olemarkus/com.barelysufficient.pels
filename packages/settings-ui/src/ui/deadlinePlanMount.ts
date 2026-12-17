@@ -213,6 +213,7 @@ const fetchDeadlinePlanBoot = async (): Promise<DeadlinePlanBoot> => {
     callApi<SettingsUiDevicesPayload>('GET', SETTINGS_UI_DEVICES_PATH),
     fetchPricesOrNull(),
   ]);
+  if (bootstrap.deferredObjectives === null) throw new Error('Current Smart tasks are unavailable. Try again.');
   return { bootstrap, devicesPayload, prices: prices ?? bootstrap.prices };
 };
 
