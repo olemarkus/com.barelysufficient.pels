@@ -58,9 +58,9 @@ export const buildDiagnosticWithPolicyHorizon = (
   frozenFallback: FrozenReadInputs | null,
   replan: boolean,
 ): DeferredObjectiveDiagnostic => {
-  const { nowMs, powerTracker } = snapshot;
+  const { nowMs, profiles } = snapshot;
   const { deviceId, objective, device } = task;
-  const heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, powerTracker, nowMs);
+  const heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, profiles, nowMs);
   const base = buildDiagnosticBase(deviceId, device, objective, snapshot, heatingPowerKw);
   const unknownWithProgress = (
     reasonCode: DeferredObjectiveDiagnosticReasonCode,
@@ -78,7 +78,7 @@ export const buildDiagnosticWithPolicyHorizon = (
   if (progress.reasonCode) return unknownWithProgress(progress.reasonCode);
 
   const profileEnergy: DeferredObjectiveEnergyResolution = progress.remainingUnits > 0
-    ? resolveProgressEnergy(powerTracker, device, objective, progress.remainingUnits, progress)
+    ? resolveProgressEnergy(profiles, device, objective, progress.remainingUnits, progress)
     : ZERO_ENERGY_RESOLUTION;
   if (profileEnergy.reasonCode) {
     const unknown = unknownWithProgress(profileEnergy.reasonCode);
@@ -132,7 +132,7 @@ export const buildDiagnosticWithPolicyHorizon = (
     deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
   );
   const horizonPlan = resolveHorizonPlanWithRescue(
-    { ...task, departure: resolveDepartureTailInput(objective, device, progress, powerTracker, steps, tail) },
+    { ...task, departure: resolveDepartureTailInput(objective, device, progress, profiles, steps, tail) },
     profileEnergy, steps, activeCommittedPlan, policyHorizon, horizonInputs,
   );
   const diagnostic = buildFreshDiagnostic(

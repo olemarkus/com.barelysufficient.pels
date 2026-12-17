@@ -23,7 +23,9 @@ import {
   cancelUserObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
   type CreateObjectiveWriteOutcome, type DeferredObjectiveDeviceWriteDeps, type ObjectiveWriteOutcome,
 } from './objectiveWrite';
-import { buildUnavailableDeferredObjectivePlanEstimate, previewDeferredObjectivePlan } from './planPreview';
+import {
+  buildUnavailableDeferredObjectivePlanEstimate, previewDeferredObjectivePlan, withMeasuredPowerLimit,
+} from './planPreview';
 import { previewSmartTaskQuickTargetsForDevice, type SmartTaskQuickTargetPreview } from './smartTaskQuickTargets';
 import {
   type SmartTaskWriteDevice,
@@ -31,7 +33,8 @@ import {
 import {
   normalizeDeferredObjectiveSettingsEntry,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
-import { buildTaskEvaluationSnapshot, type TaskEvaluationSource } from './taskEvaluationCoordinator';
+import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
+import { captureTaskInputs, readTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 
 /** Live owner ports for a read-only preview. Unwired services are a startup error,
  * distinct from their legitimate empty snapshots. No planner state is mutated. */
@@ -157,17 +160,22 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
       ? [...planDevices, candidateDevice] : planDevices;
     const priorities = this.evaluation.getPrioritiesForDevices(previewDevices.map((entry) => entry.id));
     const devices = previewDevices.map((entry) => ({ ...entry, priority: priorities.getPriority(entry.id) }));
-    const snapshot = buildTaskEvaluationSnapshot(
+    const inputs = captureTaskInputs(
       this.evaluation, this.source.getNow().getTime(), devices, roster.settings, dailyBudgetSnapshot,
-      { kind: 'preview', candidateDeviceId: deviceId }, operating,
+      operating,
     );
+    const snapshot = readTaskEvaluationSnapshot(this.evaluation.allocationRoster, inputs);
     const priceRateLabel = price.getPriceUnitLabel();
+    const { lastPowerW } = this.evaluation.getPowerTracker();
     return {
       state: 'ready', device, storedEntry: roster.settings.objectivesByDeviceId[deviceId],
-      preview: (candidate) => previewDeferredObjectivePlan(
-        snapshot, this.evaluation, deviceId,
-        priceOnly ? { ...candidate, rescue: undefined } : candidate,
-        priceRateLabel,
+      preview: (candidate) => withMeasuredPowerLimit(
+        previewDeferredObjectivePlan(
+          snapshot, this.evaluation, deviceId,
+          priceOnly ? { ...candidate, rescue: undefined } : candidate,
+          priceRateLabel,
+        ),
+        snapshot, lastPowerW,
       ),
     };
   }

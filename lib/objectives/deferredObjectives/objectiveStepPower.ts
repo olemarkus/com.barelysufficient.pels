@@ -1,7 +1,7 @@
 import type {
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { PowerTrackerState } from '../../../packages/contracts/src/powerTrackerTypes';
+import type { ObjectiveProfiles } from '../profileLadder';
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 import { isTemperatureControlDevice } from '../../../packages/shared-domain/src/temperatureDeviceKind';
 import { resolveSustainableHeatingPowerKw } from '../sustainableHeatingPower';
@@ -25,9 +25,9 @@ export const isNonSteppedHeatingTask = (
 
 /** A learned duty cycle can size an eligible temperature task's delivery only. */
 export const resolveTaskHeatingPowerKw = (
-  device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind, tracker: PowerTrackerState, nowMs: number,
+  device: ObjectiveDeviceInput | undefined, kind: DeferredObjectiveKind, profiles: ObjectiveProfiles, nowMs: number,
 ): number | null => (
-  isNonSteppedHeatingTask(device, kind) ? resolveSustainableHeatingPowerKw(tracker, device.id, nowMs) : null
+  isNonSteppedHeatingTask(device, kind) ? resolveSustainableHeatingPowerKw(profiles, device.id, nowMs) : null
 );
 
 /** The learned delivery constraint captured by an eligible heating booking. */

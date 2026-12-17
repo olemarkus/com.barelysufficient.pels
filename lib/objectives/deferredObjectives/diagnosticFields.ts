@@ -1,7 +1,6 @@
 import type { AssessedTaskProgress } from './taskCompletion';
 import { buildUnallocatedTaskEvaluation, taskPermissionsForObjective } from './taskEvaluationProducer';
 import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
-import type { PowerTrackerState } from '../../power/tracker';
 import {
   resolveProfileEnergy,
   selectLearnedRate,
@@ -12,7 +11,7 @@ import {
   type ObjectiveDeviceInput,
   type ObjectiveProgressDirectionRead,
 } from '../../objectives/types';
-import { resolveObjectiveProfileSubject, type ObjectiveProfileSubject } from '../profileLadder';
+import { resolveObjectiveProfileSubject, type ObjectiveProfileSubject, type ObjectiveProfiles } from '../profileLadder';
 import { formatDeadlineLocalTime } from './deadline';
 import { resolvePlanningSpeedKw } from './planningSpeed';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
@@ -74,7 +73,7 @@ export const canReportFreshProgressWhileUnknown = (
 // both diagnostic paths pass the objective's enforcement (which sets the
 // variance buffer `k`) and current value identically.
 export const resolveProgressEnergy = (
-  powerTracker: PowerTrackerState,
+  profiles: ObjectiveProfiles,
   device: ObjectiveDeviceInput,
   objective: DeferredObjectiveSettingsEntry,
   remainingUnits: number,
@@ -82,7 +81,7 @@ export const resolveProgressEnergy = (
 ): DeferredObjectiveEnergyResolution => {
   const input = progressCurrentValue({ progress, objectiveKind: objective.kind });
   return resolveProfileEnergy(
-    powerTracker,
+    profiles,
     resolveObjectiveProfileSubject(device),
     objective.kind,
     objective.enforcement,
@@ -105,8 +104,8 @@ export const buildDiagnosticBase = (
   // `undefined` when the device is missing from this tick's roster.
   device: ObjectiveDeviceInput | undefined,
   objective: DeferredObjectiveSettingsEntry,
-  { timeZone, powerTracker, nowMs }: Pick<TaskEvaluationSnapshot, 'timeZone' | 'powerTracker' | 'nowMs'>,
-  heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, powerTracker, nowMs),
+  { timeZone, profiles, nowMs }: Pick<TaskEvaluationSnapshot, 'timeZone' | 'profiles' | 'nowMs'>,
+  heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, profiles, nowMs),
 ): DeferredObjectiveDiagnostic => {
   const { deadlineAtMs } = objective;
   const progressDirection = resolveObjectiveProgressDirectionRead({
@@ -114,7 +113,7 @@ export const buildDiagnosticBase = (
     thermalDirection: device?.thermalDirection ?? 'unknown',
   });
   const profileSnapshot = resolveProfileSnapshot(
-    powerTracker,
+    profiles,
     device === undefined ? { deviceId, carId: null } : resolveObjectiveProfileSubject(device),
     progressDirection,
   );
@@ -158,13 +157,13 @@ export const buildDiagnosticBase = (
 // rung `selectLearnedRate` picks, or the device's own profile while no rung has a
 // rate (it is still learning). Returns zeros / nulls when there is none.
 const resolveProfileSnapshot = (
-  powerTracker: PowerTrackerState,
+  profiles: ObjectiveProfiles,
   subject: ObjectiveProfileSubject,
   progressDirection: ObjectiveProgressDirectionRead,
 ): { acceptedSamples: number; lastAcceptedAtMs: number | null } => {
   const profile = (
-    progressDirection === 'unknown' ? undefined : selectLearnedRate(powerTracker, subject, progressDirection)
-  )?.candidate.profile ?? powerTracker.objectiveProfiles?.[subject.deviceId];
+    progressDirection === 'unknown' ? undefined : selectLearnedRate(profiles, subject, progressDirection)
+  )?.candidate.profile ?? profiles.objectiveProfiles?.[subject.deviceId];
   if (!profile) {
     return { acceptedSamples: 0, lastAcceptedAtMs: null };
   }

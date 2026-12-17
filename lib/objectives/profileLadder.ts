@@ -2,6 +2,8 @@ import type { PowerTrackerState } from '../power/trackerTypes';
 import type { DeviceObjectiveProfile, ObjectiveDeviceInput } from './types';
 import { OBJECTIVE_PROFILE_SAMPLE_BUFFER_SIZE, fitBandsFromSamples, resolveKwhPerUnitStat } from './bands';
 
+export type ObjectiveProfiles = Readonly<Pick<PowerTrackerState, 'objectiveProfiles' | 'carObjectiveProfiles'>>;
+
 /**
  * Whose learned rate a smart task is sized from: the device, and the car whose
  * battery its level is when the producer knows it (`level.carId`). `carId` is
@@ -53,7 +55,7 @@ export type ObjectiveRateProfileCandidate = {
  * exists but has learned nothing yet falls through to the next.
  */
 export const listObjectiveRateProfileCandidates = (
-  state: PowerTrackerState,
+  state: ObjectiveProfiles,
   subject: ObjectiveProfileSubject,
 ): ObjectiveRateProfileCandidate[] => {
   const carProfiles = subject.carId === null ? undefined : state.carObjectiveProfiles?.[subject.carId];

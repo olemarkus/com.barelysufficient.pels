@@ -7,7 +7,6 @@ import {
 
 export {
   buildDeferredObjectiveTaskResults,
-  buildTaskEvaluationSnapshot,
   SERVING_LANE,
   type TaskEvaluationReport,
   type TaskEvaluationLane,

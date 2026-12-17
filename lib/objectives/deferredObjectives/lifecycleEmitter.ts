@@ -9,7 +9,6 @@ import type { EnergyTaskDeliveryTracker } from './energyDelivery';
 import type { DeviceDeliveryIntervals } from './deviceDelivery';
 import {
   buildDeferredObjectiveDiagnostics,
-  buildTaskEvaluationSnapshot,
   emitDeferredObjectiveDiagnostics,
   reportTaskCompletionDiagnostic,
   type DeferredObjectiveDiagnostic,
@@ -22,6 +21,7 @@ import {
 import type { DeferredObjectiveHoursRemainingBus } from './hoursRemainingBus';
 import type { DeferredObjectiveHoursRemainingTracker } from './hoursRemainingCrossings';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import { captureTaskInputs, observeTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 import { TaskPlanningTurns } from './taskPlanningTurns';
 import { isDeferredObjectiveExpired } from './diagnosticTypes';
 
@@ -159,15 +159,15 @@ export class DeferredObjectiveLifecycleEmitter {
       }
       return preparationChanged;
     }
-    const lane = { kind: 'scheduled' as const, turns: this.planningTurns };
-    const snapshot = buildTaskEvaluationSnapshot(
+    const inputs = captureTaskInputs(
       source, nowMs, this.deps.getDevices(), settings,
-      operating.mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), lane, operating,
+      operating.mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), operating,
     );
+    const snapshot = observeTaskEvaluationSnapshot(source, inputs);
     const intervals = this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs);
     // Reporting projects the evaluator's completion without re-reading evidence.
     let diagnostics = buildDeferredObjectiveDiagnostics(
-      snapshot, source, lane,
+      snapshot, source, { kind: 'scheduled', turns: this.planningTurns },
     ).map(reportTaskCompletionDiagnostic);
 
     this.observeDeliveryEvidence(diagnostics, nowMs);

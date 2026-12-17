@@ -1,3 +1,5 @@
+import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
+import type { DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { taskReaderDefaults } from './taskEvaluationDefaults';
 import {
@@ -9,14 +11,18 @@ import {
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type ObjectiveDeviceSource } from '../../lib/objectives/types';
+import type { PowerTrackerState } from '../../lib/power/tracker';
 
 // The flat shape specs build a cycle from: its snapshot and readers together,
 // with a shared roster owner for multi-cycle scenarios. Runtime keeps
 // the snapshot, readers and lane apart; a fixture is easier to read and override in one literal.
-export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot, 'allocationRoster' | 'devices' | 'priceBasis'>
+export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot,
+  'allocationRoster' | 'devices' | 'priceBasis' | 'budgetOverlays' | 'profiles'>
 & Omit<TaskEvaluationReaders, 'currentPeriodNeedChecks' | 'prefersContinuousCharging' | 'evSmartTaskSettings'
   | 'getPlanPriceCostDisplay' | 'getEnergyIdleState'> & {
   getEnergyIdleState?: TaskEvaluationReaders['getEnergyIdleState'];
+  powerTracker: PowerTrackerState;
+  dailyBudgetSnapshot: DailyBudgetUiPayload | null;
   priceBasis?: TaskEvaluationSnapshot['priceBasis'];
   devices: readonly (ObjectiveDeviceInput
     | (ObjectiveDeviceSource & Pick<ObjectiveDeviceInput, 'currentDrawKw' | 'thermalDirection'>))[];
@@ -45,17 +51,24 @@ export const buildFixtureDiagnostics = (
     allocationRosterOwner,
     currentPeriodNeedChecks = new CurrentPeriodNeedChecks(),
     devices,
+    dailyBudgetSnapshot,
+    powerTracker,
     ...snapshot
   } = fixture;
   const objectiveDevices = devices.flatMap((device) => 'energyIdleCapable' in device
     ? [device] : resolveObjectiveDeviceInputs([device], () => device.thermalDirection));
+  const { objectiveProfiles, carObjectiveProfiles } = powerTracker;
   const owner = allocationRosterOwner ?? new TaskAllocationRoster(() => new Date(snapshot.nowMs));
   if (lane.kind !== 'preview') {
     owner.observe(objectiveDevices, snapshot.nowMs, (deviceId) => resolveDeviceExclusion(deviceId) !== null);
     owner.retainObjectiveDeviceIds(new Set(Object.keys(snapshot.settings.objectivesByDeviceId)));
   }
   return buildDeferredObjectiveDiagnostics(
-    { priceBasis: 'planning', ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs) },
+    {
+      priceBasis: 'planning', ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs),
+      profiles: { objectiveProfiles, carObjectiveProfiles },
+      budgetOverlays: snapshot.priceBasis === 'import' ? [] : collectBudgetOverlays(dailyBudgetSnapshot),
+    },
     {
       ...taskReaderDefaults,
       currentPeriodNeedChecks,

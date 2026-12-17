@@ -223,7 +223,7 @@ export class ModePreparationDevicePlanner {
         .map(reservationIdentity);
       return [{
         deviceId: device.id, deviceName: device.name, legs, target, rate, device,
-        heatingPowerKw: resolveTaskHeatingPowerKw(device, 'temperature', snapshot.powerTracker, snapshot.nowMs),
+        heatingPowerKw: resolveTaskHeatingPowerKw(device, 'temperature', snapshot.profiles, snapshot.nowMs),
         key: JSON.stringify([pricesAndCapacity, priority, higherPlans, legs]),
       }];
     });
@@ -282,12 +282,12 @@ export class ModePreparationDevicePlanner {
   }
 
   private fittedHeatingRate(snapshot: TaskEvaluationSnapshot, device: ObjectiveDeviceInput): number | null {
-    const profile = snapshot.powerTracker.objectiveProfiles?.[device.id];
+    const profile = snapshot.profiles.objectiveProfiles?.[device.id];
     if (!profile) return null;
     const cached = this.fittedRates.get(profile);
     if (cached !== undefined) return cached;
     const rate = selectLearnedRate(
-      snapshot.powerTracker, resolveObjectiveProfileSubject(device), 'increasing',
+      snapshot.profiles, resolveObjectiveProfileSubject(device), 'increasing',
     )?.kwhPerUnit.mean ?? null;
     this.fittedRates.set(profile, rate);
     return rate;
@@ -361,7 +361,7 @@ export class ModePreparationDevicePlanner {
     const { tariffSchedule, ...powerLimits } = snapshot.powerLimits;
     return JSON.stringify([
       settledHour, priceRevision, powerLimits, tariffSchedule?.fingerprint, snapshot.tariffBackground,
-      budgetHorizonSignature(snapshot.dailyBudgetSnapshot, snapshot.nowMs, deadlineAtMs),
+      budgetHorizonSignature(snapshot.budgetOverlays, snapshot.nowMs, deadlineAtMs),
     ]);
   }
 }

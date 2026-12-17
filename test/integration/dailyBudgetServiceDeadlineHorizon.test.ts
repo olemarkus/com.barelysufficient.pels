@@ -1,3 +1,4 @@
+import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import type Homey from 'homey';
 import { partialDouble } from '../helpers/partialDouble';
 import { testLogger } from '../utils/testLogger';
@@ -149,7 +150,7 @@ describe('DailyBudgetService → deferred objective policy horizon', () => {
       deadlineAtMs: DEADLINE_MS,
       priceOptimizationEnabled: true,
       priceHorizon: priceHorizonFromStore(todayOnlyPrices, NOW_MS, DEADLINE_MS),
-      dailyBudgetSnapshot: snapshot,
+      budgetOverlays: collectBudgetOverlays(snapshot),
       exemptFromBudget: false,
       higherPriorityUnbookedPowerKw: 0,
       higherPriorityReservations: [],
@@ -183,7 +184,7 @@ describe('DailyBudgetService → deferred objective policy horizon', () => {
       deadlineAtMs: DEADLINE_MS,
       priceOptimizationEnabled: true,
       priceHorizon: priceHorizonFromStore(withTomorrowPrices, NOW_MS, DEADLINE_MS),
-      dailyBudgetSnapshot: snapshot,
+      budgetOverlays: collectBudgetOverlays(snapshot),
       exemptFromBudget: false,
       higherPriorityUnbookedPowerKw: 0,
       higherPriorityReservations: [],

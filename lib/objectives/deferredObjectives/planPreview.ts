@@ -162,26 +162,24 @@ const resolvePressedAt = (settings: PowerLimitSettings): { limit: PowerLimitAxis
 // capacity, so this corrects its "runs now" implication with a measured fact
 // (draw vs limit), NEVER a suggestion to raise the limit (the cap is physical).
 // It names that limit, so the note never blames a hard cap that is switched off.
-// Returns undefined when the inputs can't support the claim (no scheduled current
-// hour, no whole-home reading yet, no power limit enabled, the limit not reached)
-// so the UI omits the line rather than guessing. The last reading holds until the
+// Leave the estimate without the note if the current hour is unscheduled, a
+// whole-home reading is unavailable, or no enabled limit is reached. The last reading holds until the
 // next one: a meter that went silent is `lib/power`'s to escalate, not this
 // line's to second-guess.
-const resolveAtPowerLimitNow = (
-  scheduledHours: readonly DeferredObjectivePlanPreviewInterval[],
-  snapshot: TaskEvaluationSnapshot,
-): PowerLimitAxis | undefined => {
-  const { nowMs, powerTracker } = snapshot;
+export const withMeasuredPowerLimit = (
+  estimate: DeferredObjectivePlanPreviewEstimate,
+  snapshot: Pick<TaskEvaluationSnapshot, 'nowMs' | 'powerLimits'>,
+  lastPowerW: number | undefined,
+): DeferredObjectivePlanPreviewEstimate => {
+  if (lastPowerW === undefined) return estimate;
+  const { nowMs } = snapshot;
   // The power-limit settings carry the level `atPowerLimitNow` is measured
   // against; the probes ran at the planning ceiling the policy horizon resolved
   // from the same settings.
   const pressedAt = resolvePressedAt(powerLimitsAt(snapshot.powerLimits, nowMs));
-  if (pressedAt === null) return undefined;
-  const runsCurrentHour = scheduledHours.some((hour) => hour.startsAtMs <= nowMs && nowMs < hour.endsAtMs);
-  if (!runsCurrentHour) return undefined;
-  const { lastPowerW } = powerTracker;
-  if (lastPowerW === undefined) return undefined;
-  return lastPowerW / 1000 >= pressedAt.kw ? pressedAt.limit : undefined;
+  if (pressedAt === null || lastPowerW / 1000 < pressedAt.kw) return estimate;
+  const runsCurrentHour = estimate.scheduledHours.some((hour) => hour.startsAtMs <= nowMs && nowMs < hour.endsAtMs);
+  return runsCurrentHour ? { ...estimate, atPowerLimitNow: pressedAt.limit } : estimate;
 };
 
 // Re-attach `enabled: true`, building each union member explicitly per `kind`.
@@ -283,7 +281,6 @@ const buildEstimateFromDiagnostic = (
   // plan exists.
   const priceSeries = buildDeferredObjectivePolicyWindowPrices(priceHorizon, nowMs, deadlineAtMs)
     .map((point) => ({ startsAtMs: point.startMs, endsAtMs: point.endMs, price: point.price }));
-  const atPowerLimitNow = resolveAtPowerLimitNow(scheduledHours, snapshot);
   const floorShortfallCause = resolveFloorShortfallCause(diag.horizonPlan.statusDetail);
   let budgetRole: DeferredObjectivePlanPreviewEstimate['budgetRole'] = 'none';
   if (floorShortfallCause === 'budget') budgetRole = 'sole';
@@ -304,7 +301,6 @@ const buildEstimateFromDiagnostic = (
     costEstimate: cost,
     ...(cost !== null && costUnit ? { costUnit } : {}),
     ...(priceSeries.length > 0 ? { priceSeries } : {}),
-    ...(atPowerLimitNow !== undefined ? { atPowerLimitNow } : {}),
     ...granted,
   };
 };

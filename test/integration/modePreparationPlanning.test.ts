@@ -1,3 +1,4 @@
+import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { taskReaderDefaults, taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
@@ -10,7 +11,7 @@ import {
 } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import { bindModePreparationPlanning } from '../../lib/objectives/deferredObjectives/modePreparationRuntimePolicy';
 import {
-  buildDeferredObjectivePolicyHorizon, type DeferredObjectivePolicyHorizonInputs,
+  buildDeferredObjectivePolicyHorizon,
   type DeferredObjectivePriorityReservation,
 } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import {
@@ -19,7 +20,7 @@ import {
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import {
-  buildDeferredObjectiveTaskResults, type TaskEvaluationReaders,
+  buildDeferredObjectiveTaskResults, resolveCandidatePrefix, type TaskEvaluationReaders,
   type TaskEvaluationSnapshot, type TaskEvaluationSource,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { buildPolicyHorizonInputs } from '../../lib/objectives/deferredObjectives/taskPricePlanning';
@@ -110,8 +111,8 @@ const snapshot = (
   settings: { objectivesByDeviceId },
   activePlans: createEmptyActivePlans(),
   allocationRoster: new TaskAllocationRoster(() => new Date(nowMs)).read(nowMs),
-  powerTracker: { objectiveProfiles: { preparation: learned, higher: learned } },
-  dailyBudgetSnapshot, powerLimits: capacityOnlyPowerLimits(4),
+  profiles: { objectiveProfiles: { preparation: learned, higher: learned } },
+  budgetOverlays: collectBudgetOverlays(dailyBudgetSnapshot), powerLimits: capacityOnlyPowerLimits(4),
 });
 
 const readers = (night: number, gap: number): TaskEvaluationReaders => ({
@@ -168,7 +169,7 @@ const warmed = (
   ...snapshot({ preparation: { ...first, targetTemperatureC: 23 } }),
   nowMs: timestampMs,
   devices: [{ ...heater('preparation'), currentTemperature }],
-  powerTracker: {
+  profiles: {
     objectiveProfiles: {
       preparation: { ...learned, updatedAtMs: timestampMs, kwhPerUnit: { ...learned.kwhPerUnit, mean } },
     },
@@ -176,18 +177,16 @@ const warmed = (
 });
 
 const readLowerTaskPolicy = (input: TaskEvaluationSnapshot, source: TaskEvaluationReaders) => {
-  let policyInputs: DeferredObjectivePolicyHorizonInputs | undefined;
+  const prefix = resolveCandidatePrefix(input, source, 'preparation');
+  if (!prefix) throw new Error('Missing lower-ranked task');
+  const deadline = prefix.task.objective.deadlineAtMs;
+  const prices = source.buildPriceHorizon(input.nowMs, deadline, input.priceBasis);
+  const policyInputs = buildPolicyHorizonInputs(input, prefix.task, prefix.reservations, deadline, prices);
   const reports = buildDeferredObjectiveTaskResults(input, source, {
-    kind: 'preview',
-    candidateDeviceId: 'preparation',
-    observeReservations: (task, reservations) => {
-      const deadline = task.objective.deadlineAtMs;
-      const prices = source.buildPriceHorizon(input.nowMs, deadline, input.priceBasis);
-      policyInputs = buildPolicyHorizonInputs(input, task, reservations, deadline, prices);
-    },
+    kind: 'preview', candidateDeviceId: 'preparation',
   });
   const diagnostic = reports.find((report) => report.diagnostic.deviceId === 'preparation')?.diagnostic;
-  if (!policyInputs || !diagnostic) throw new Error('Missing lower-ranked task allocation');
+  if (!diagnostic) throw new Error('Missing lower-ranked task allocation');
   return { horizon: buildDeferredObjectivePolicyHorizon(policyInputs), diagnostic, policyInputs };
 };
 
@@ -195,6 +194,21 @@ describe('price-aware mode preparation', () => {
   it('uses cheaper earlier capacity and leaves cheaper available capacity for later', () => {
     expect(size(snapshot(), readers(1, 100))).toEqual({ kind: 'planned', targetTemperatureC: 23, atRisk: false });
     expect(size(snapshot(), readers(100, 1))).toEqual({ kind: 'planned', targetTemperatureC: 21, atRisk: false });
+  });
+
+  it('keeps the higher-task quarter decision private in both preview walks', () => {
+    const source = readers(1, 100);
+    const input = snapshot({ higher: higherTask, preparation: first });
+    const check = vi.spyOn(source.currentPeriodNeedChecks, 'isCoveredLater');
+    const prefix = resolveCandidatePrefix(input, source, 'preparation');
+    expect(prefix?.reservations.map(({ deviceId }) => deviceId)).toContain('higher');
+    const preview = buildDeferredObjectiveTaskResults(input, source, {
+      kind: 'preview', candidateDeviceId: 'preparation',
+    });
+    expect(preview.map(({ evaluation }) => evaluation.deviceId)).toEqual(['higher', 'preparation']);
+    expect(check).not.toHaveBeenCalled();
+    buildDeferredObjectiveTaskResults(input, source, { kind: 'scheduled', turns: new TaskPlanningTurns() });
+    expect(check).toHaveBeenCalled();
   });
 
   it('quotes the chain without also planning the candidate as a single task', () => {
@@ -219,7 +233,7 @@ describe('price-aware mode preparation', () => {
     );
     expect(quote(input)).toMatchObject({ kind: 'planned', atRisk: false });
     expect(quote({
-      ...input, powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55) } },
+      ...input, profiles: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55) } },
     })).toMatchObject({ kind: 'planned', atRisk: true });
   });
 
@@ -230,7 +244,7 @@ describe('price-aware mode preparation', () => {
     const input = {
       ...snapshot({ preparation: objective }),
       devices: [{ ...heater('preparation'), expectedPowerKw: 1 }],
-      powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55) } },
+      profiles: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55) } },
     };
     const [report] = buildDeferredObjectiveTaskResults(input, hourlyReaders(), { kind: 'scheduled', turns: new TaskPlanningTurns() });
     expect(report?.diagnostic.planningSpeedKw).toBeCloseTo(0.55);
@@ -247,7 +261,7 @@ describe('price-aware mode preparation', () => {
     const input = {
       ...snapshot({ higher: { ...higherTask, targetTemperatureC: 19.25 }, preparation: higherTask }),
       devices: [{ ...heater('higher'), expectedPowerKw: 1 }, { ...heater('preparation'), expectedPowerKw: 1 }],
-      powerTracker: { objectiveProfiles: { higher: withHeatingDeliveryRate(0.55), preparation: learned } },
+      profiles: { objectiveProfiles: { higher: withHeatingDeliveryRate(0.55), preparation: learned } },
       powerLimits: capacityOnlyPowerLimits(1.5),
     };
     const source = hourlyReaders();
@@ -261,7 +275,7 @@ describe('price-aware mode preparation', () => {
     const frozenRead = readLowerTaskPolicy({
       ...input,
       activePlans,
-      powerTracker: { objectiveProfiles: { higher: learned, preparation: learned } },
+      profiles: { objectiveProfiles: { higher: learned, preparation: learned } },
     }, source);
     for (const { policyInputs, horizon } of [freshRead, frozenRead]) {
       expect(policyInputs.higherPriorityReservations.filter(({ deviceId }) => deviceId === 'higher'))
@@ -302,7 +316,7 @@ describe('price-aware mode preparation', () => {
     const withRate = (averagePowerKw: number, seconds: number): TaskEvaluationSnapshot => ({
       ...input,
       nowMs: nowMs + seconds * 1000,
-      powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(averagePowerKw) } },
+      profiles: { objectiveProfiles: { preparation: withHeatingDeliveryRate(averagePowerKw) } },
     });
     expect(tick(withRate(0.95, 30)).scheduledReplan).toBeUndefined();
     expect(tick(withRate(0.55, 60)).scheduledReplan).toBe(true);
@@ -324,7 +338,7 @@ describe('price-aware mode preparation', () => {
     const input = {
       ...snapshot({ preparation: first }),
       devices: [{ ...heater('preparation'), expectedPowerKw: 1 }],
-      powerTracker: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55, lastWindowEndsAtMs) } },
+      profiles: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55, lastWindowEndsAtMs) } },
     };
     const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
     const start = (atMs: number) => {
@@ -517,20 +531,22 @@ describe('price-aware mode preparation', () => {
       allocationRoster: new TaskAllocationRoster(() => new Date(nowMs)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       getTimeZone: () => 'UTC',
       getThermalDirection: () => 'heating',
-      getPowerTracker: () => initial.powerTracker,
+      getPowerTracker: () => initial.profiles,
       getPriceOptimizationEnabled: () => true,
       getDeferredObjectiveActivePlans: createEmptyActivePlans,
       getCapacitySettings: () => initial.powerLimits,
       getGrossBackgroundKwh: () => undefined,
       hasSolarProduction: () => false,
     };
+    const observe = vi.spyOn(source.allocationRoster, 'observe');
+    const retain = vi.spyOn(source.allocationRoster, 'retainObjectiveDeviceIds');
     const runtime = bindModePreparationPlanning(source, {
       settings: { get: () => null, set: vi.fn(), unset: vi.fn(), getKeys: () => [] },
       currentMode: () => 'Night',
       modeTargets: () => modes,
       readDevices: () => [{ ...heater('preparation'), expectedPowerSource: 'default', targets: [capability] }],
       readChain: () => links,
-      readBudget: () => initial.dailyBudgetSnapshot,
+      readBudget: () => budget(4),
       getPriceSettings: () => ({ enabled: true }),
       allowsLimiting: () => true,
     });
@@ -540,6 +556,8 @@ describe('price-aware mode preparation', () => {
     expect(nativeTaskPriceRevision(periods)).toBe(importRevision);
     expect(runtime.plan(links, nowMs + 30_000)).toMatchObject([{ legs: [{ targetC: 23 }, { targetC: 23 }] }]);
     expect(revision.mock.calls).toEqual([['planning'], ['planning']]);
+    expect(observe).not.toHaveBeenCalled();
+    expect(retain).not.toHaveBeenCalled();
   });
 
   it('keeps the earlier reserve classification when comparing it with later regular time', () => {
@@ -559,7 +577,7 @@ describe('price-aware mode preparation', () => {
     expect(size(snapshot(), {
       ...source, buildPriceHorizon: () => source.buildPriceHorizon(nowMs, atHour(7.5), 'planning').slice(0, 1),
     })).toEqual({ kind: 'unavailable' });
-    expect(size({ ...snapshot(), powerTracker: { objectiveProfiles: {} } }, source)).toEqual({
+    expect(size({ ...snapshot(), profiles: { objectiveProfiles: {} } }, source)).toEqual({
       kind: 'planned', targetTemperatureC: 23, atRisk: true,
     });
   });
@@ -676,7 +694,7 @@ describe('price-aware mode preparation', () => {
     const source = readers(100, 1);
     const readPrices = vi.fn(source.buildPriceHorizon);
     const planner = new ModePreparationDevicePlanner({ ...source, buildPriceHorizon: readPrices });
-    const input = { ...snapshot(), powerTracker: { objectiveProfiles: {} } };
+    const input = { ...snapshot(), profiles: { objectiveProfiles: {} } };
     const beforeLead = planningInput({ ...input, nowMs: atHour(4) - 1 });
     expect(planner.preview(beforeLead, links[0]!, new Set())).toEqual([{
       deviceId: 'preparation', name: 'preparation', fromC: 19, targetC: 21, state: 'awaiting_booking',

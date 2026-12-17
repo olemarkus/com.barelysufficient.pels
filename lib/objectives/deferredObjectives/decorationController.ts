@@ -1,3 +1,4 @@
+import { captureTaskInputs, observeTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type {
   DeferredDecorationBundle,
@@ -22,7 +23,6 @@ import {
 } from './admission';
 import {
   buildDeferredObjectiveTaskResults,
-  buildTaskEvaluationSnapshot,
   SERVING_LANE,
   type TaskEvaluationReport,
   type TaskEvaluationSource,
@@ -331,10 +331,11 @@ export class DeferredObjectiveDecorationController {
     const rssBefore = safeRss();
     try {
       if (!settings) return [];
+      const inputs = captureTaskInputs(this.source, nowTs, devices, settings, dailyBudgetSnapshot);
       // The lifecycle clock may not have disarmed an elapsed task yet. Its
       // terminal fallback belongs to that clock; it has no admission claims.
       return buildDeferredObjectiveTaskResults(
-        buildTaskEvaluationSnapshot(this.source, nowTs, devices, settings, dailyBudgetSnapshot, SERVING_LANE),
+        observeTaskEvaluationSnapshot(this.source, inputs),
         this.source, SERVING_LANE,
       ).filter((report) => report.evaluation.deadlineAtMs > nowTs);
     } finally {

@@ -1,3 +1,4 @@
+import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { describe, expect, it } from 'vitest';
 import {
   buildDeferredObjectivePolicyHorizon,
@@ -19,7 +20,7 @@ const period = (start: number, end: number): PriceHorizonEntry => ({
 });
 const inputs = (): DeferredObjectivePolicyHorizonInputs => ({
   nowMs: NOW, deadlineAtMs: NOW + 2 * HOUR, priceOptimizationEnabled: true,
-  priceHorizon: [period(0, 1), period(1, 2)], dailyBudgetSnapshot: null,
+  priceHorizon: [period(0, 1), period(1, 2)], budgetOverlays: [],
   exemptFromBudget: false, powerLimits: capacityOnlyPowerLimits(10), hasSolarProduction: false,
   higherPriorityReservations: [], higherPriorityUnbookedPowerKw: 0,
 });
@@ -52,6 +53,27 @@ describe('policy horizon availability without allocation buckets', () => {
     expect(countDeferredObjectivePolicyHorizonBuckets(source)).toBe(0);
   });
 
+  it('captures independent hourly allowances and distinguishes zero from a disabled budget', () => {
+    const plannedControlledKWh = [0];
+    const day = partialDouble<DailyBudgetDayPayload>({
+      budget: { enabled: true, dailyBudgetKWh: 10, priceShapingEnabled: true },
+      buckets: partialDouble<DailyBudgetDayPayload['buckets']>({
+        startUtc: [new Date(NOW).toISOString()], plannedControlledKWh,
+        plannedUncontrolledKWh: [1], plannedGrossUncontrolledKWh: [2],
+      }),
+    });
+    const budget = partialDouble<DailyBudgetUiPayload>({
+      todayKey: '2026-01-14', tomorrowKey: null, days: { '2026-01-14': day },
+    });
+    const captured = collectBudgetOverlays(budget);
+    plannedControlledKWh[0] = 4;
+    expect(captured).toEqual([{ startMs: NOW, backgroundKWh: 1, grossBackgroundKWh: 2, controlledShareKWh: 0 }]);
+    expect(collectBudgetOverlays(budget)[0].controlledShareKWh).toBe(4);
+    day.budget.enabled = false;
+    expect(collectBudgetOverlays(budget)[0]).toMatchObject({ grossBackgroundKWh: 2, controlledShareKWh: null });
+    expect(collectBudgetOverlays(null)).toEqual([]);
+  });
+
   it('counts only source pieces, including budget boundaries outside the clipped window', () => {
     const budget = partialDouble<DailyBudgetUiPayload>({
       todayKey: '2026-01-14', tomorrowKey: null,
@@ -65,7 +87,7 @@ describe('policy horizon availability without allocation buckets', () => {
     });
     const source: DeferredObjectivePolicyHorizonInputs = {
       ...inputs(), nowMs: NOW + HOUR / 4, deadlineAtMs: NOW + 1.75 * HOUR,
-      priceHorizon: [period(-0.5, 1.5), period(1.5, 2.5)], dailyBudgetSnapshot: budget,
+      priceHorizon: [period(-0.5, 1.5), period(1.5, 2.5)], budgetOverlays: collectBudgetOverlays(budget),
       higherPriorityReservations: [{
         deviceId: 'higher', topologyKey: 'first', startsAtMs: NOW, admissionPowerKw: 1,
         plannedKWh: 0.5, exemptFromBudget: false,

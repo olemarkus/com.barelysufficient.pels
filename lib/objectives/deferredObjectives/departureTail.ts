@@ -7,7 +7,7 @@ import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolutio
 import type { DeferredObjectiveProgressResolution } from './diagnosticProgress';
 import { resolveProgressEnergy } from './diagnosticFields';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { PowerTrackerState } from '../../power/tracker';
+import type { ObjectiveProfiles } from '../profileLadder';
 import { planDeferredObjectiveHorizon } from './horizonPlanner';
 import type { DeferredObjectiveHorizonInput, DeferredObjectiveHorizonPlan, DeferredObjectiveStep } from './types';
 
@@ -32,7 +32,7 @@ export function resolveDepartureTailInput(
   objective: DeferredObjectiveSettingsEntry,
   device: ObjectiveDeviceInput,
   progress: KnownProgress,
-  powerTracker: PowerTrackerState,
+  profiles: ObjectiveProfiles,
   steps: DeferredObjectiveStep[],
   prior: DeferredObjectiveDepartureTail | undefined,
 ): DepartureTailInput | undefined {
@@ -52,7 +52,7 @@ export function resolveDepartureTailInput(
   const candidates = ceilings.flatMap((targetBeforePercent) => {
     const currentValue = Math.max(progress.currentValue, targetBeforePercent);
     if (currentValue >= reachableTarget) return [];
-    const energy = resolveProgressEnergy(powerTracker, device, objective, reachableTarget - currentValue,
+    const energy = resolveProgressEnergy(profiles, device, objective, reachableTarget - currentValue,
       { ...progress, currentValue, remainingUnits: reachableTarget - currentValue });
     return energy.reasonCode === null ? [{ targetBeforePercent, energy }] : [];
   });

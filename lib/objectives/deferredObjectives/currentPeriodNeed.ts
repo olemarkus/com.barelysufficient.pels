@@ -121,7 +121,7 @@ const fitsInCheaperBookedPeriods = (
   const cheaper = selectBucketsInIntervals(buckets, booked).filter((bucket) => (
     !bucket.current && !bucket.reserve && bucket.startMs >= fromMs && isMeaningfullyCheaper(bucket.price, currentPrice)
   ));
-  const heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, snapshot.powerTracker, nowMs);
+  const heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, snapshot.profiles, nowMs);
   const [lowest, ...higher] = resolveReachedSteps(device, admitUnderPowerLimit(
     getActiveObjectiveSteps(normalizeObjectiveSteps(resolveObjectiveSteps(device, heatingPowerKw))),
     resolveDeferredObjectivePowerLimit(inputs.powerLimits, inputs.hasSolarProduction),

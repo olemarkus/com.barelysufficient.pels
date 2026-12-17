@@ -10,7 +10,8 @@ import {
   ModePreparationDevicePlanner, type ModePreparationModeReads, type ModePreparationPlanningInput,
 } from './modePreparationDevices';
 import { readDeferredObjectiveRoster, type ObjectiveSettingsStore } from './objectiveStore';
-import { buildTaskEvaluationSnapshot, type TaskEvaluationSource } from './taskEvaluationCoordinator';
+import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
+import { captureTaskInputs, readTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 
 type TemperaturePolicyReads = {
   getOperatingMode(): HomeOperatingModeState | null | undefined;
@@ -49,9 +50,8 @@ export const bindModePreparationPlanning = (source: TaskEvaluationSource, reads:
     if (roster.status === 'unavailable' || operating === null) return null;
     const devices = reads.readDevices();
     const budget = operating.mode === 'price_only' ? null : reads.readBudget();
-    const snapshot = buildTaskEvaluationSnapshot(source, nowMs, devices, roster.settings, budget, {
-      kind: 'preview', candidateDeviceId: '',
-    }, operating);
+    const inputs = captureTaskInputs(source, nowMs, devices, roster.settings, budget, operating);
+    const snapshot = readTaskEvaluationSnapshot(source.allocationRoster, inputs);
     return {
       snapshot, devices, links, mode: reads.currentMode(), targets: reads.modeTargets(),
       canSetTemperature: (id) => (

@@ -1,8 +1,11 @@
+import {
+  captureTaskInputs, observeTaskEvaluationSnapshot,
+} from '../../lib/objectives/deferredObjectives/taskEvaluationSnapshot';
 import type { DeferredDecorationInput } from '../../packages/planner-types/src/deferredDecoration';
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import {
-  buildDeferredObjectiveTaskResults, buildTaskEvaluationSnapshot, type TaskEvaluationSource,
+  buildDeferredObjectiveTaskResults, type TaskEvaluationSource,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 
@@ -27,8 +30,8 @@ export const createCommittedTaskPlanning = (original: TaskEvaluationSource) => {
     ): void {
       const lane = { kind: 'scheduled' as const, turns };
       for (let turn = 0; turn < Object.keys(settings.objectivesByDeviceId).length; turn += 1) {
-        const snapshot = buildTaskEvaluationSnapshot(source, input.nowTs, input.devices, settings,
-          input.dailyBudgetSnapshot, lane);
+        const captured = captureTaskInputs(source, input.nowTs, input.devices, settings, input.dailyBudgetSnapshot);
+        const snapshot = observeTaskEvaluationSnapshot(source, captured);
         const reports = buildDeferredObjectiveTaskResults(snapshot, source, lane);
         recorder.observe(reports.map(({ diagnostic }) => diagnostic), input.nowTs);
       }

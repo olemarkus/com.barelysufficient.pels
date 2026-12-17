@@ -1,4 +1,4 @@
-import type { DailyBudgetDayPayload, DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
+import type { BudgetOverlay } from './taskBudgetOverlay';
 import type { PriceHorizonEntry } from '../../../packages/planner-types/src/priceHorizon';
 import type { DeferredObjectiveHorizonBucket, DeferredObjectivePowerLimit } from './types';
 import type { PowerLimitSettings } from '../../../packages/contracts/src/capacitySettings';
@@ -101,7 +101,7 @@ export type DeferredObjectivePolicyHorizonInputs = {
   // boundaries and receives its overlap share of controlled/background energy.
   // When absent, the bucket runs with no daily-budget cap and the per-hour
   // planning ceiling becomes the only constraint.
-  dailyBudgetSnapshot: DailyBudgetUiPayload | null;
+  budgetOverlays: readonly BudgetOverlay[];
   /** The tariff's physical background forecast, independent of Daily budget. */
   tariffBackground?: TariffBackgroundForecast;
   // When true (an at-risk smart task that was granted the "exempt from budget"
@@ -187,7 +187,7 @@ export const countDeferredObjectivePolicyHorizonBuckets = (
   inputs: DeferredObjectivePolicyHorizonInputs,
 ): number => {
   if (inputs.deadlineAtMs <= inputs.nowMs || resolveDeferredObjectivePolicyHorizonReason(inputs) !== null) return 0;
-  const overlays = collectBudgetOverlays(inputs.dailyBudgetSnapshot);
+  const overlays = inputs.budgetOverlays;
   const ceiling = planningCeilingSchedule(inputs.powerLimits);
   let count = 0;
   for (const entry of inputs.priceHorizon) {
@@ -271,20 +271,12 @@ const unavailable = (
   reasonCode,
 });
 
-// Budget overlay fields for a single horizon hour, looked up from the
-// daily-budget snapshot. `null` means there was no matching snapshot bucket.
-type BudgetOverlay = {
-  backgroundKWh: number | null;
-  grossBackgroundKWh: number | null;
-  controlledShareKWh: number | null;
-};
-
 // No matching snapshot bucket: no daily-budget cap and no house-load forecast.
 // `controlledShareKWh = null` keeps `resolveMaxUsefulEnergyKWh` null (no daily-budget
 // cap). The unknown house load leaves `reservedHeadroomKw` absent, so the bucket
 // plans its lowest step and the planning ceiling bounds its energy
 // (`capacityHeadroomKw`).
-const NO_BUDGET_OVERLAY: BudgetOverlay = {
+const NO_BUDGET_OVERLAY: Omit<BudgetOverlay, 'startMs'> = {
   backgroundKWh: 0,
   grossBackgroundKWh: null,
   controlledShareKWh: null,
@@ -297,8 +289,7 @@ const collectPriceBuckets = (
   inputs: DeferredObjectivePolicyHorizonInputs,
   transitions: ReturnType<typeof planningCeilingSchedule>['transitions'],
 ): PolicyBucketSource[] => {
-  const { nowMs, deadlineAtMs, priceHorizon, dailyBudgetSnapshot, tariffBackground } = inputs;
-  const overlays = collectBudgetOverlays(dailyBudgetSnapshot);
+  const { nowMs, deadlineAtMs, priceHorizon, budgetOverlays: overlays, tariffBackground } = inputs;
   const allBuckets = priceHorizon.flatMap((entry) => {
     if (entry.endMs <= nowMs || entry.startMs >= deadlineAtMs) return [];
     const boundaries = policyBucketBoundaries(entry, overlays, transitions, tariffBackground);
@@ -329,97 +320,18 @@ const collectPriceBuckets = (
   return allBuckets;
 };
 
-// Daily-budget learning stays hourly. Split each native price interval where an
-// hourly allowance changes and distribute that allowance by elapsed duration.
-const collectBudgetOverlays = (
-  snapshot: DailyBudgetUiPayload | null,
-): Array<BudgetOverlay & { startMs: number }> => {
-  if (!snapshot) return [];
-  const byStart = new Map<number, BudgetOverlay & { startMs: number }>();
-  for (const dateKey of [snapshot.todayKey, snapshot.tomorrowKey]) {
-    const day = dateKey ? snapshot.days[dateKey] : undefined;
-    if (!day) continue;
-    for (const overlay of collectDayBudgetOverlays(day)) {
-      if (!byStart.has(overlay.startMs)) byStart.set(overlay.startMs, overlay);
-    }
-  }
-  return [...byStart.values()];
-};
-
 /** The enabled hourly forecasts and allowances that can affect this allocation window. */
 export const budgetHorizonSignature = (
-  snapshot: DailyBudgetUiPayload | null,
+  overlays: readonly BudgetOverlay[],
   nowMs: number,
   deadlineAtMs: number,
 ): ReadonlyArray<readonly [number, number | null, number | null, number | null]> => (
-  collectBudgetOverlays(snapshot)
+  overlays
     .filter(({ startMs }) => startMs < deadlineAtMs && startMs + HOUR_MS > nowMs)
     .map(({ startMs, backgroundKWh, grossBackgroundKWh, controlledShareKWh }) => (
       [startMs, backgroundKWh, grossBackgroundKWh, controlledShareKWh] as const
     ))
 );
-
-const collectDayBudgetOverlays = (
-  day: DailyBudgetDayPayload,
-): Array<BudgetOverlay & { startMs: number }> => {
-  const starts = day.buckets.startUtc;
-  if (!Array.isArray(starts)) return [];
-  // A DISABLED daily budget imposes no soft cap. The disabled-state snapshot
-  // still carries an all-zero `plannedControlledKWh` array, which would read as a
-  // controlled share of 0 — clamping every smart task's allocation to zero useful
-  // energy (`cannot_meet`) whenever the user has daily budget off. Only the
-  // learned house-load forecast, which does not depend on the budget, is read,
-  // so the per-hour planning ceiling less that load is the only constraint.
-  if (!day.budget.enabled) {
-    const houseLoadKWh = day.buckets.plannedGrossUncontrolledKWh;
-    if (!Array.isArray(houseLoadKWh)) return [];
-    return starts.flatMap((startIso, index) => {
-      const startMs = new Date(startIso).getTime();
-      if (!Number.isFinite(startMs)) return [];
-      return [{
-        startMs,
-        backgroundKWh: 0,
-        grossBackgroundKWh: finiteOrNull(houseLoadKWh[index]),
-        controlledShareKWh: null,
-      }];
-    });
-  }
-  const plannedControlledKWh = Array.isArray(day.buckets.plannedControlledKWh)
-    ? day.buckets.plannedControlledKWh
-    : [];
-  const plannedUncontrolledKWh = Array.isArray(day.buckets.plannedUncontrolledKWh)
-    ? day.buckets.plannedUncontrolledKWh
-    : [];
-  const plannedGrossUncontrolledKWh = day.buckets.plannedGrossUncontrolledKWh;
-  return starts.flatMap((startIso, index) => {
-    const startMs = new Date(startIso).getTime();
-    if (!Number.isFinite(startMs)) return [];
-    const backgroundKWh = finiteOrNull(plannedUncontrolledKWh[index]);
-    return [{
-      startMs,
-      backgroundKWh,
-      grossBackgroundKWh: finiteOrNull(plannedGrossUncontrolledKWh?.[index]) ?? backgroundKWh,
-      controlledShareKWh: nonNegativeOrNull(plannedControlledKWh[index]),
-    }];
-  });
-};
-
-const finiteOrNull = (value: number | undefined): number | null => (
-  typeof value === 'number' && Number.isFinite(value) ? value : null
-);
-
-// A controlled share is an energy quantity: negative is malformed, not a valid
-// "no room this hour" decision. Resolve it to `null` (no daily-budget cap for
-// this bucket) rather than letting it read as a 0 cap, which would silently
-// make the hour unbookable on junk data — the same failure this PR fixes, from
-// a different direction. Mirrors `normalizeReservedHeadroomKw` in
-// `bucketAllocation.ts`, which resolves a negative headroom forecast to
-// "unavailable" at the same boundary. A genuine zero share is preserved: it is
-// the budget layer's real answer that this hour has nothing for managed load.
-const nonNegativeOrNull = (value: number | undefined): number | null => {
-  const finite = finiteOrNull(value);
-  return finite === null || finite < 0 ? null : finite;
-};
 
 // The gross forecast is an estimate per local clock hour. DST changes are
 // elapsed hours, so repeated hours share the same learned hour-of-day.
@@ -434,7 +346,7 @@ const backgroundBoundaries = (entry: PriceHorizonEntry, timeZone: string): numbe
 
 const policyBucketBoundaries = (
   entry: PriceHorizonEntry,
-  overlays: readonly (BudgetOverlay & { startMs: number })[],
+  overlays: readonly BudgetOverlay[],
   transitions: ReturnType<typeof planningCeilingSchedule>['transitions'],
   tariffBackground: TariffBackgroundForecast | undefined,
 ): number[] => [...new Set([
