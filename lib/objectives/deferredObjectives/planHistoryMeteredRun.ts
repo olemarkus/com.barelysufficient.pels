@@ -1,4 +1,5 @@
 import { historyKey } from './goalRun';
+import { precedesResumption } from './planHistoryEntries';
 import { restoreTaskCompletion } from './taskCompletion';
 import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type { MeteredRunCommitment, PersistedMeteredDeliveryState } from './planHistoryMeteredState';
@@ -156,7 +157,7 @@ export const isSupersededSavedRun = (
   entries: readonly DeferredObjectivePlanHistoryRecord[],
 ): boolean => {
   if (state.run) return entries.some((entry) => entry.discoveredFrom === 'observation'
-    && historyKey(entry) === historyKey(state));
+    && historyKey(entry) === historyKey(state) && !precedesResumption(entry, state));
   const superseding = state.preparation === undefined
     ? entries.find((entry) => entry.deviceId === state.deviceId && entry.preparation === undefined
       && entry.discoveredFrom !== 'backfill' && entry.startedAtMs > state.startedAtMs)

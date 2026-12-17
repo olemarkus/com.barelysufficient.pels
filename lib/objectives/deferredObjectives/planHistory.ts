@@ -49,7 +49,8 @@ import {
 import { isBudgetOnlyMiss } from './budgetOnlyMiss';
 import { samePreparationOrigin } from './activePlanSignature';
 import {
-  capPlanHistoryEntries, mergeHistoryDelivery, mergeRecoveredEntries, readUserTaskTrajectory, sameHistoryRun,
+  capPlanHistoryEntries, joinResumedHistory, mergeHistoryDelivery, mergeRecoveredEntries, precedesResumption,
+  readUserTaskTrajectory, sameHistoryRun,
 } from './planHistoryEntries';
 import { goalRunFor, historyKey, matchesEndingGoal, type GoalRun, type RunScope } from './goalRun';
 
@@ -495,9 +496,11 @@ export class DeferredObjectivePlanHistoryRecorder {
   // attribution to emit and an ending to announce.
   private pushObservedEntry(entry: ResolvedDeferredObjectivePlanHistoryEntry & RunScope): void {
     const existing = entry.run && this.entries.find((held) => held.run && sameHistoryRun(held, entry));
-    if (existing?.discoveredFrom === 'observation') return;
+    const prior = existing?.discoveredFrom === 'observation' ? existing : undefined;
+    if (prior && !precedesResumption(prior, entry)) return;
     if (existing) this.entries = this.entries.filter((held) => held !== existing);
-    this.pushRecord(toStoredPlanHistoryRecord(entry));
+    const stored = toStoredPlanHistoryRecord(entry);
+    this.pushRecord(prior ? joinResumedHistory(prior, stored) : stored);
     if (entry.run && !this.persistenceSafe) this.pendingEndings.push(entry);
     else this.announceEnding(entry);
   }
@@ -595,7 +598,7 @@ export class DeferredObjectivePlanHistoryRecorder {
     this.pendingEndings = [];
     for (const entry of pending) {
       if (!recovered.snapshot.entries.some((held) => held.discoveredFrom === 'observation'
-        && sameHistoryRun(held, entry))) this.announceEnding(entry);
+        && sameHistoryRun(held, entry) && !precedesResumption(held, entry))) this.announceEnding(entry);
     }
   }
 
@@ -604,7 +607,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   private recoverFinalizedDelivery(state: PersistedMeteredDeliveryState): boolean {
     const index = this.entries.findIndex((entry) => historyKey(entry) === historyKey(state)
       && samePreparationOrigin(entry.preparation, state.preparation)
-      && (state.run || entry.startedAtMs >= state.startedAtMs));
+      && !precedesResumption(entry, state) && (state.run || entry.startedAtMs >= state.startedAtMs));
     const entry = this.entries[index];
     if (!entry || entry.targetValue === null) return false;
     const objectiveKind = state.run?.objectiveKind ?? entry.objectiveKind;

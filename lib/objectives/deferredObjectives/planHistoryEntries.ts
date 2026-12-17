@@ -44,6 +44,16 @@ export function sameHistoryRun(a: Entry, b: Entry): boolean {
     && (!a.objectiveKind || !b.objectiveKind || a.objectiveKind === b.objectiveKind);
 }
 
+// A grace-period finalization closes an observation segment. A later sighting
+// before the deadline can still belong to that same stamped goal run.
+export function precedesResumption(
+  held: Entry, resumed: Pick<Entry, 'deviceId' | 'deadlineAtMs' | 'startedAtMs' | 'run'>,
+): boolean {
+  return held.run !== undefined && resumed.run !== undefined && historyKey(held) === historyKey(resumed)
+    && held.discoveredFrom === 'observation' && held.startedAtMs < resumed.startedAtMs
+    && held.finalizedAtMs <= resumed.startedAtMs && resumed.startedAtMs < resumed.deadlineAtMs;
+}
+
 function combinedCost(current: Entry, cost: number | undefined) {
   if (cost === undefined || (current.deliveredKWh !== undefined && current.totalCost === undefined)) return undefined;
   return (current.totalCost ?? 0) + cost;
@@ -86,6 +96,22 @@ export function mergeHistoryDelivery(current: Entry, other: Entry, checkpoint = 
   };
 }
 
+// The two observations are disjoint, even if they metered the same price period.
+// Preserve the original start and the resumed segment's final status and reading.
+export function joinResumedHistory(earlier: Entry, resumed: Entry): Entry {
+  return {
+    ...mergeHistoryDelivery(resumed, earlier, true),
+    startedAtMs: earlier.startedAtMs,
+    startProgressValue: earlier.startProgressValue ?? resumed.startProgressValue,
+    initialEnergyNeededKWh: earlier.initialEnergyNeededKWh ?? resumed.initialEnergyNeededKWh,
+    initialEnergyExpectedKWh: earlier.initialEnergyExpectedKWh ?? resumed.initialEnergyExpectedKWh,
+    originalPlan: earlier.originalPlan ?? resumed.originalPlan,
+    usedDeadlineReserve: earlier.usedDeadlineReserve || resumed.usedDeadlineReserve,
+    observedIntervals: earlier.observedIntervals.concat(resumed.observedIntervals),
+    progressSamples: (earlier.progressSamples ?? []).concat(resumed.progressSamples ?? []),
+  };
+}
+
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
 export const mergeRecoveredEntries = (
   durable: readonly Entry[], local: readonly Entry[],
@@ -96,7 +122,10 @@ export const mergeRecoveredEntries = (
     const existing = merged[index];
     if (!existing) merged.push(entry);
     else if (existing.discoveredFrom === 'backfill') merged[index] = entry;
-    else if (entry.discoveredFrom === 'observation') merged[index] = mergeHistoryDelivery(existing, entry);
+    else if (entry.discoveredFrom === 'observation') {
+      merged[index] = precedesResumption(existing, entry)
+        ? joinResumedHistory(existing, entry) : mergeHistoryDelivery(existing, entry);
+    }
   }
   return merged;
 };
