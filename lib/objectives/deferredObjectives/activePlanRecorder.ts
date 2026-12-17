@@ -61,7 +61,7 @@ import { getDebugEmitter } from '../../logging/logger';
 import { buildActivePlanLifecycleFields } from './activePlanLifecycleFields';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
 import {
-  buildHoursFromHorizonPlan,
+  buildHoursFromAllocatedPlan,
   resolveCoordinatedScheduleUpdate,
   shouldFireNotification,
 } from './activePlanSchedule';
@@ -69,6 +69,7 @@ import { SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
 import {
   buildObjectiveSignature,
   compareObjectiveSignatures,
+  type ObjectiveSignatureDiff,
   samePreparationOrigin,
 } from './activePlanSignature';
 import {
@@ -93,7 +94,6 @@ import {
   resolvePublicRevisionWrittenEvent,
   resolveProvenance,
   resolveSourceTransition,
-  shouldWriteReplanRevision,
   toInitialKwhPerUnitField,
 } from './activePlanRevisionBuild';
 
@@ -235,8 +235,8 @@ export class DeferredObjectiveActivePlanRecorder {
       delete this.plans[diag.deviceId];
       this.lastScheduleSettledHourMs.delete(diag.deviceId);
     }
-    const candidateHours = buildHoursFromHorizonPlan(diag.evaluation);
-    if (candidateHours === null) {
+    const { planning } = diag.evaluation;
+    if (planning.kind !== 'allocated') {
       // Diagnostic without horizonPlan (e.g. prices missing): can't compute a
       // revision. Auto-create a pending record so the UI knows the objective
       // is being tracked.
@@ -244,26 +244,16 @@ export class DeferredObjectiveActivePlanRecorder {
       return;
     }
     const current = this.plans[diag.deviceId];
-    if (!current) {
-      // No prior record; the recorder discovered the objective via the
-      // diagnostic itself (e.g. objective enabled before this code shipped, or
-      // app restarted without persisted state). Treat the original cause as
-      // the flow card.
-      this.writeFirstRevision(diag, signature, candidateHours, 'flow_card', nowMs);
-      return;
-    }
-    if (current.pending || current.latest === null) {
-      // Was waiting for prices (or freshly seeded); now we have an allocation.
-      const reason: DeferredObjectiveActivePlanRevisionReason = current.pending && current.startedAtMs < nowMs
-        ? 'prices_arrived'
-        : 'flow_card';
-      this.writeFirstRevision(diag, signature, candidateHours, reason, nowMs);
+    if (!current || current.pending || current.latest === null) {
+      const reason = current?.pending && current.startedAtMs < nowMs ? 'prices_arrived' : 'flow_card';
+      this.writeFirstRevision(diag, signature, buildHoursFromAllocatedPlan(planning.plan), reason, nowMs);
       return;
     }
     // Capture before refreshing live causes. A price-paused task compares
     // recovery against its retained verdict because pause has no public token.
     const previousEffective = previousEffectivePlanStatusOf(current);
-    const committed = this.backfillCommitmentIfMissing(current, signature, nowMs);
+    const sigDiff = compareObjectiveSignatures(current.objectiveSignature, signature);
+    const committed = this.backfillCommitmentIfMissing(current, sigDiff, nowMs);
     const withTail = withDepartureTailOverlay(committed, diag);
     const backfilled = this.storeOverlay(committed, withDiagnosticOverlay(withTail, diag));
     // End-of-hour settle gate: a replan revision settles at most once per clock
@@ -273,13 +263,8 @@ export class DeferredObjectiveActivePlanRecorder {
     // outcome. The hour's settle slot is consumed only when a revision is actually
     // written (`markReplanSettled` after a truthy write), so a no-op `:58` cycle
     // doesn't starve a real change later in the same `:58` window.
-    if (!this.isReplanDueThisCycle(
-      diag, hasImmediateRevisionTrigger(backfilled, diag, signature), nowMs,
-    )) {
-      publishOverlayOnlyStatusChange(this.deps, this.plans[diag.deviceId] ?? backfilled, previousEffective);
-      return;
-    }
-    if (this.maybeWriteReplanRevision(diag, signature, candidateHours, backfilled, nowMs, previousEffective)) {
+    if (this.isReplanDueThisCycle(diag, backfilled, sigDiff, nowMs)
+      && this.maybeWriteReplanRevision(diag, signature, sigDiff, backfilled, nowMs, previousEffective)) {
       this.markReplanSettled(diag.deviceId, nowMs);
       return;
     }
@@ -312,11 +297,11 @@ export class DeferredObjectiveActivePlanRecorder {
   // path.
   private backfillCommitmentIfMissing(
     current: DeferredObjectiveActivePlanV1,
-    currentSignature: string,
+    sigDiff: ObjectiveSignatureDiff,
     nowMs: number,
   ): DeferredObjectiveActivePlanV1 {
     if (current.commitment) return current;
-    if (compareObjectiveSignatures(current.objectiveSignature, currentSignature).changed) return current;
+    if (sigDiff.changed) return current;
     const latest = current.latest as DeferredObjectiveActivePlanRevisionV1;
     if (latest.hours.length === 0) return current;
     const backfilled: DeferredObjectiveActivePlanV1 = {
@@ -471,11 +456,12 @@ export class DeferredObjectiveActivePlanRecorder {
   // allocation still reacts (device stays controlled) — only the RECORD waits.
   private isReplanDueThisCycle(
     diag: DeferredObjectiveDiagnostic,
-    objectiveChanged: boolean,
+    current: DeferredObjectiveActivePlanV1,
+    sigDiff: ObjectiveSignatureDiff,
     nowMs: number,
   ): boolean {
     if (isFrozenServedDiagnostic(diag)) return false;
-    if (objectiveChanged || diag.scheduledReplan) return true;
+    if (diag.scheduledReplan || hasImmediateRevisionTrigger(current, diag, sigDiff)) return true;
     const currentHourMs = Math.floor(nowMs / ONE_HOUR_MS) * ONE_HOUR_MS;
     const pastSettleMark = nowMs - currentHourMs >= SCHEDULE_SETTLE_OFFSET_MS;
     return pastSettleMark && this.lastScheduleSettledHourMs.get(diag.deviceId) !== currentHourMs;
@@ -495,7 +481,7 @@ export class DeferredObjectiveActivePlanRecorder {
   private maybeWriteReplanRevision(
     diag: DeferredObjectiveDiagnostic,
     signature: string,
-    hours: DeferredObjectivePlanInterval[],
+    sigDiff: ObjectiveSignatureDiff,
     current: DeferredObjectiveActivePlanV1,
     nowMs: number,
     previousEffective: DeferredObjectiveReportedStatus | null,
@@ -506,7 +492,6 @@ export class DeferredObjectiveActivePlanRecorder {
     const horizonPlan = allocatedTaskPlan(diag.evaluation);
     // `rescueOnly` routes to `flow_permission_changed` below so the history detail
     // names the Flow permission change, not a generic objective edit.
-    const sigDiff = compareObjectiveSignatures(current.objectiveSignature, signature);
     const objectiveChanged = sigDiff.changed;
     // Coordination changes replace the commitment with the live residual schedule. Otherwise we
     // merge live into commitment so per-cycle growth (within-hour drift
@@ -518,7 +503,7 @@ export class DeferredObjectiveActivePlanRecorder {
       objectiveChanged,
       current.commitment?.hours ?? [],
       latest,
-      hours,
+      buildHoursFromAllocatedPlan(horizonPlan),
       nowMs,
       hasMetadataDriftedWithinSchedule(latest, horizonPlan, diag),
     );
@@ -553,20 +538,19 @@ export class DeferredObjectiveActivePlanRecorder {
     // be wired until device-level metering distinguishes "unreachable" from a
     // slow reading.
     const measuredDeviation = hasLearnedRateDeviated(current, diag, objectiveChanged);
-    if (!shouldWriteReplanRevision(
+    if (![
       objectiveChanged,
       scheduleChanged,
-      metadataDriftedWithinSchedule || hasPartialPriceHorizonAdvanced(latest, diag.evaluation),
+      metadataDriftedWithinSchedule,
+      hasPartialPriceHorizonAdvanced(latest, diag.evaluation),
       sourceChanged,
       measuredDeviation,
-    )) {
+    ].includes(true)) {
       this.storeOverlay(current, withBackfilledAllocationRank(current, diag.allocationRank));
       return false;
     }
     const reason = resolveReplanReason(
-      objectiveChanged,
-      sigDiff.directionOnly,
-      sigDiff.rescueOnly,
+      sigDiff,
       sourceRefined,
       measuredDeviation,
       hasPriceHorizonAdvanced(latest, diag.evaluation),
@@ -666,7 +650,6 @@ export class DeferredObjectiveActivePlanRecorder {
       diag,
       current,
       revision,
-      reason,
       allocationChanged,
       previousEffective,
       // The overlay is refreshed before the settle, so the plan on record already

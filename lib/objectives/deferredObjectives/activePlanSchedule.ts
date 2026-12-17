@@ -14,17 +14,22 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 // and physical reservations until their bucket ends.
 const PLANNED_EPSILON_KWH = 0.001;
 
+export const buildHoursFromHorizonPlan = (
+  evaluation: TaskEvaluation,
+): DeferredObjectivePlanInterval[] | null => (
+  evaluation.planning.kind === 'allocated' ? buildHoursFromAllocatedPlan(evaluation.planning.plan) : null
+);
+
 // Book actual allocation coverage. Adjacent pieces of one source period may
 // reunite after the deadline-reserve split; gaps, new prices and distinct
 // tariff/forecast spans stay separate in the persisted commitment floors.
-export const buildHoursFromHorizonPlan = (
-  evaluation: TaskEvaluation,
-): DeferredObjectivePlanInterval[] | null => {
-  if (evaluation.planning.kind !== 'allocated') return null;
+export const buildHoursFromAllocatedPlan = (
+  plan: DeferredObjectiveHorizonPlan,
+): DeferredObjectivePlanInterval[] => {
   const booked: Array<{
     sourceBucketId: string; physicalSpanStartMs?: number; interval: DeferredObjectivePlanInterval;
   }> = [];
-  const candidates = evaluation.planning.plan.plannedBuckets.filter((bucket) => bucket.booked).map((bucket) => ({
+  const candidates = plan.plannedBuckets.filter((bucket) => bucket.booked).map((bucket) => ({
     sourceBucketId: bucket.sourceBucketId,
     physicalSpanStartMs: bucket.physicalSpanStartMs,
     interval: {

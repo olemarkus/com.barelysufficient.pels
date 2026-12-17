@@ -43,7 +43,7 @@ import {
   resolveProjectedFinishAtMs,
 } from './activePlanSchedule';
 import { roundKWh } from './activePlanMath';
-import { buildObjectiveSignature, compareObjectiveSignatures } from './activePlanSignature';
+import { buildObjectiveSignature, type ObjectiveSignatureDiff } from './activePlanSignature';
 import type {
   DeferredObjectivePreparationOrigin,
   DeferredObjectiveRescuePermissions,
@@ -86,7 +86,6 @@ export const resolvePublicRevisionWrittenEvent = (
   diag: DeferredObjectiveDiagnostic,
   current: DeferredObjectiveActivePlanV1,
   revision: DeferredObjectiveActivePlanRevisionV1,
-  reason: DeferredObjectiveActivePlanRevisionReason,
   allocationChanged: boolean,
   /**
    * The status the task PUBLICLY had before this cycle — the committed verdict
@@ -108,7 +107,7 @@ export const resolvePublicRevisionWrittenEvent = (
     deviceName: diag.deviceName ?? current.deviceName,
     objectiveKind: diag.objectiveKind,
     revision,
-    reason,
+    reason: revision.reason,
     progressDirection: diag.progressDirection,
     previousPlanStatus: previousEffectivePlanStatus,
     previousWasPending: previousEffectivePlanStatus === null,
@@ -126,7 +125,7 @@ export const resolveFirstPublicRevisionEvent = (
 ): DeferredObjectivePlanRevisionWrittenEvent | null => {
   if (!previous || (!previous.pending && previous.latest !== null)) return null;
   return resolvePublicRevisionWrittenEvent(
-    diag, previous, revision, revision.reason, false, null, resolveEffectivePlanStatus(revision.planStatus, written),
+    diag, previous, revision, false, null, resolveEffectivePlanStatus(revision.planStatus, written),
   );
 };
 
@@ -343,8 +342,8 @@ const resolveSpeedMode = (
 export const hasImmediateRevisionTrigger = (
   current: DeferredObjectiveActivePlanV1,
   diag: DeferredObjectiveDiagnostic,
-  signature: string,
-): boolean => compareObjectiveSignatures(current.objectiveSignature, signature).changed
+  sigDiff: ObjectiveSignatureDiff,
+): boolean => sigDiff.changed
   || current.latest?.allocationContextSignature !== diag.allocationContextSignature
   || hasPartialPriceHorizonAdvanced(current.latest, diag.evaluation);
 
@@ -424,8 +423,7 @@ export const buildRevision = (
   previousPricesUpTo?: number | null,
   previousReservationSegments?: DeferredObjectiveActivePlanReservationSegmentV1[],
 ): DeferredObjectiveActivePlanRevisionV1 => {
-  // Callers only invoke buildRevision after `buildHoursFromHorizonPlan` returned
-  // allocated, which guarantees a complete operational plan.
+  // The recorder only builds revisions for allocated evaluations.
   const horizonPlan = allocatedTaskPlan(diag.evaluation);
   // Persist `kwhPerUnitSource` only when the diagnostic actually consulted a
   // profile (or its bootstrap fallback). `null` means the resolver short-
@@ -668,18 +666,6 @@ export const toInitialKwhPerUnitField = (
   value: number | undefined,
 ): { initialKwhPerUnit?: number } => (
   value !== undefined ? { initialKwhPerUnit: value } : {}
-);
-
-export const shouldWriteReplanRevision = (
-  objectiveChanged: boolean,
-  scheduleChanged: boolean,
-  metadataDriftedWithinSchedule: boolean,
-  sourceChanged: boolean,
-  measuredDeviation: boolean,
-): boolean => (
-  objectiveChanged || scheduleChanged
-    || metadataDriftedWithinSchedule || sourceChanged
-    || measuredDeviation
 );
 
 // Bounded most-recent-first log of past revisions kept on the active plan
