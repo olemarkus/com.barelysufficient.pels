@@ -34,7 +34,6 @@ import {
   initMainBatteryControl,
   createPriceCoordinator,
   createPriceFlowTagPublisher,
-  persistDeferredObjectiveObservationWatermark,
   mainStorageLane,
   requireHomeMembership,
   requirePlanService,
@@ -727,9 +726,6 @@ export class AppServiceWiring {
     // Persist any unflushed deferred-objective plan-history entries before shutting down.
     flushDeferredObjectiveRecorders(ctx);
     flushDailyBudgetStateOnUninit(ctx);
-    // Mark how far we've observed; back-fill on next startup picks up from here. Skipped if
-    // the recorder is still dirty (save failed), so the next start re-scans the missed window.
-    persistDeferredObjectiveObservationWatermark(ctx, ctx.deferredObjectivePlanHistoryRecorder);
     ctx.priceCoordinator?.stop();
     ctx.deviceManager?.destroy();
     ctx.settingsUiDeviceReads.disconnect();

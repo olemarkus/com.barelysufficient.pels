@@ -1,3 +1,4 @@
+import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type { MeteredRunCommitment, PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import type { InProgressCommitment, InProgressRecord } from './planHistoryInProgressState';
 import { appendHourlyContribution } from './planHistoryV4Helpers';
@@ -9,6 +10,7 @@ import type { DeferredObjectivePlanHistoryRecord } from '../../../packages/contr
 import { getLogger } from '../../logging/logger';
 
 const logger = getLogger('deferred_objectives');
+const ONE_HOUR_MS = 60 * 60 * 1000;
 
 /**
  * An in-progress run across a restart: the row the recorder (`planHistory.ts`)
@@ -230,3 +232,45 @@ export const mergeSavedRun = (
     hourStartBookings: mergeHourStartBookings(state.hourStartBookings, record.hourStartBookings),
   };
 };
+
+export function integrateMeteredDelivery(
+  record: InProgressRecord,
+  startMs: number,
+  endMs: number,
+  currentDrawKw: number,
+  prices: readonly MeteredPricePeriod[],
+): InProgressRecord {
+  let cursorMs = startMs;
+  const deliveredKWh = record.deliveredKWh + currentDrawKw * ((endMs - startMs) / ONE_HOUR_MS);
+  let totalCost = record.totalCost;
+  let costDisplay = record.costDisplay;
+  let hourlyContributions = record.hourlyContributions;
+  let deliveryPriceComplete = record.deliveryPriceComplete;
+  for (const price of prices) {
+    const sliceStartMs = Math.max(startMs, cursorMs, price.startMs);
+    const sliceEndMs = Math.min(endMs, price.endMs);
+    if (sliceEndMs <= sliceStartMs) continue;
+    if (sliceStartMs > cursorMs && currentDrawKw > 0) deliveryPriceComplete = false;
+    const sliceDeliveredKWh = currentDrawKw * ((sliceEndMs - sliceStartMs) / ONE_HOUR_MS);
+    totalCost += sliceDeliveredKWh * price.priceValue;
+    costDisplay ??= price.costDisplay;
+    hourlyContributions = appendHourlyContribution(hourlyContributions, {
+      atMs: price.startMs,
+      endsAtMs: price.endMs,
+      deliveredKWh: sliceDeliveredKWh,
+      priceValue: price.priceValue,
+      tone: price.tone,
+    });
+    cursorMs = sliceEndMs;
+  }
+  if (cursorMs < endMs && currentDrawKw > 0) deliveryPriceComplete = false;
+  return {
+    ...record,
+    hasDeliveryContribution: true,
+    deliveredKWh,
+    totalCost,
+    costDisplay,
+    hourlyContributions,
+    deliveryPriceComplete,
+  };
+}

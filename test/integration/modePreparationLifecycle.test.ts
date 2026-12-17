@@ -56,6 +56,7 @@ const fixture = (deviceIds = ['heater']) => {
   };
   const writes = (nowMs: number): DeferredObjectiveDeviceWriteDeps => ({
     store, nowMs, activePlanRecorder: activePlans, planHistoryRecorder: history,
+    hoursRemaining: { forgetDevice: vi.fn() },
     resolveDeviceHomeScope: () => 'main',
     validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
     readCurrentTaskEvaluation: () => undefined,

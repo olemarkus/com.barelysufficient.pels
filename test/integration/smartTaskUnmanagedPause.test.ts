@@ -18,7 +18,7 @@ import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helper
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import { ModePriorityCatalog } from '../../packages/shared-domain/src/settings/modePriorities';
 import { describe, expect, it, vi } from 'vitest';
-import { handleDeferredDeadlineReached } from '../../setup/appInit/deferredObjectiveLifecycle';
+import { handleDeferredDeadlineReached } from '../helpers/deferredDeadlineFixture';
 import type { AppContext } from '../../lib/app/appContext';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
@@ -355,6 +355,7 @@ const buildTerminalFallbackCtx = (managedDevices: Record<string, boolean>) => {
       }),
     }),
     deferredObjectiveActivePlanRecorder: {
+      flushIfDirty: vi.fn(),
       clearForDevice: vi.fn(),
       getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),
     } as unknown as AppContext['deferredObjectiveActivePlanRecorder'],

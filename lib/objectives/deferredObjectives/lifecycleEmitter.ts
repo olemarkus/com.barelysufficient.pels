@@ -1,3 +1,4 @@
+import type { StoredObjectiveEntry } from './goalIdentity';
 import { reportTaskDeliveryStatus, type TaskDeliveryReader } from './deliveryEvidence';
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type { DeferredObjectiveActivePlansV2 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
@@ -86,7 +87,7 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
    */
   onDeadlineReached?: (
     deviceId: string,
-    deadlineAtMs: number,
+    expected: StoredObjectiveEntry,
     nowMs: number,
   ) => void;
   observeDeferredObjectivePlanHistory: (
@@ -139,7 +140,16 @@ export class DeferredObjectiveLifecycleEmitter {
     // SDK call).
     const { source } = this.deps;
     const operating = source.getOperatingMode();
-    if (operating === null) return preparationChanged;
+    if (operating === null) {
+      // Expiry still observes its grace while mode authority is unavailable.
+      // There is no allocation or actuation from guessed mode data.
+      for (const [deviceId, entry] of Object.entries(settings.objectivesByDeviceId)) {
+        if (entry.enabled && !entry.preparation && nowMs >= entry.deadlineAtMs) {
+          this.deps.onDeadlineReached?.(deviceId, entry, nowMs);
+        }
+      }
+      return preparationChanged;
+    }
     const lane = { kind: 'scheduled' as const, turns: this.planningTurns };
     const snapshot = buildTaskEvaluationSnapshot(
       source, nowMs, this.deps.getDevices(), settings,
@@ -168,7 +178,14 @@ export class DeferredObjectiveLifecycleEmitter {
     this.deps.observeDeferredObjectiveActivePlans(diagnostics, nowMs);
 
     this.lifecycleDeviceIds = emitDeferredObjectiveLifecycleTransitions(
-      diagnostics, this.lifecycleDeviceIds, nowMs, this.deps,
+      diagnostics, this.lifecycleDeviceIds, nowMs, {
+        onFallbackInactive: this.deps.onFallbackInactive,
+        onDeadlineReached: (deviceId, deadlineAtMs, atMs) => {
+          // The original roster keeps the revision and the full legacy entry.
+          const expected = settings.objectivesByDeviceId[deviceId];
+          if (expected?.deadlineAtMs === deadlineAtMs) this.deps.onDeadlineReached?.(deviceId, expected, atMs);
+        },
+      },
     );
 
     // Finalization and terminal fallback still observe expired tasks. Their

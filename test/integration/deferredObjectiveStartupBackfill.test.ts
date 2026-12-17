@@ -88,4 +88,28 @@ describe('deferred-objective startup back-fill', () => {
     expect(backfilled[0]!.discoveredFrom).toBe('backfill');
     expect(store.get(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK)).toBe(bootMs);
   });
+
+  it('retains the offline window until the settings roster recovers', () => {
+    const bootMs = Date.UTC(2026, 3, 16, 12, 0, 0);
+    const oldWatermark = bootMs - HOUR_MS;
+    const goal = {
+      enabled: true, kind: 'temperature', enforcement: 'soft', deadlineAtMs: bootMs - 1000, targetTemperatureC: 65,
+    };
+    store.set(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK, oldWatermark);
+    store.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`, undefined);
+    store.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}future`, { ...goal, deadlineAtMs: bootMs + 1000 });
+    const ctx = buildCtx(bootMs);
+    const recorder = createDeferredObjectivePlanHistoryRecorder(ctx);
+
+    recorder.finish(bootMs + 2000);
+    expect(recorder.canFinalizeDeadline(goal.deadlineAtMs)).toBe(false);
+    expect(store.get(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK)).toBe(oldWatermark);
+    store.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`, goal);
+    expect(recorder.canFinalizeDeadline(goal.deadlineAtMs)).toBe(true);
+    recorder.finish(bootMs + 2000);
+    expect(planHistoryStore.read()?.entries).toEqual([
+      expect.objectContaining({ deviceId: DEVICE_ID, deadlineAtMs: goal.deadlineAtMs, discoveredFrom: 'backfill' }),
+    ]);
+    expect(store.get(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK)).toBe(bootMs + 2000);
+  });
 });

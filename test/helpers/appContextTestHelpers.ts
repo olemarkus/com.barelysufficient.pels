@@ -474,9 +474,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     deferredObjectivePlanRevisionBus: { subscribe: vi.fn(() => () => {}), emit: vi.fn() } as never,
     deferredObjectiveEndedBus: { subscribe: vi.fn(() => () => {}), emit: vi.fn() } as never,
     deferredObjectiveHoursRemainingBus: { subscribe: vi.fn(() => () => {}), emit: vi.fn() } as never,
-    // Mirror the real `DeferredObjectiveHoursRemainingTracker` surface
-    // (`observe` + `forgetDevice`); `disableDeferredObjectiveInSettings` calls
-    // `forgetDevice`, so the mock must expose it or the disable path crashes.
+    // The lifecycle observes crossings and the goal writer clears ended ones.
     deferredObjectiveHoursRemainingTracker: { observe: vi.fn(), forgetDevice: vi.fn() } as never,
     // Matches what the guard actually exposes now: the hard-cap incident, no
     // power and no thresholds.

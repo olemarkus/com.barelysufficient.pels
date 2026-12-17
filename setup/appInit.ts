@@ -17,7 +17,6 @@ export {
   flushDeferredObjectiveRecorders,
   requireDeferredObjectiveEnergyDelivery,
   createDeferredObjectivePlanHistoryRecorder,
-  persistDeferredObjectiveObservationWatermark,
 } from './appInit/deferredRecorders';
 export { createDeferredObjectiveLifecycleEmitter } from './appInit/deferredObjectiveLifecycle';
 export { subscribePlanObservedState } from './appInit/planObservedStateSubscription';

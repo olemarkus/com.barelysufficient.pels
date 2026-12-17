@@ -68,6 +68,21 @@ describe('applyDeferredObjectiveChange', () => {
     });
   });
 
+  it('records an elapsed deadline even when its goal had no live diagnostic', () => {
+    const history = buildHistoryRecorder();
+    const active = buildActiveRecorder();
+    const expired = tempEntry({ deadlineAtMs: HOUR_MS });
+    const change = {
+      deviceId: 'dev', deviceName: 'Boiler', prevEntry: expired, nextEntry: undefined, nowMs: 2 * HOUR_MS,
+    };
+    applyDeferredObjectiveChange(change, history, active);
+    applyDeferredObjectiveChange(change, history, active);
+
+    expect(history.getHistorySnapshot().entries).toEqual([
+      expect.objectContaining({ deviceId: 'dev', deadlineAtMs: HOUR_MS, discoveredFrom: 'backfill' }),
+    ]);
+  });
+
   it('finalizes the prior run as `replaced` when the deadline changes', () => {
     const planHistoryRecorder = buildHistoryRecorder();
     const activePlanRecorder = buildActiveRecorder();
@@ -210,7 +225,7 @@ describe('applyDeferredObjectiveChange', () => {
       }, planHistoryRecorder, activePlanRecorder);
 
       expect(userChangeSpy).not.toHaveBeenCalled();
-      expect(elapsedSpy).toHaveBeenCalledWith('dev', 6 * HOUR_MS);
+      expect(elapsedSpy).toHaveBeenCalledWith('dev', 6 * HOUR_MS, tempEntry());
       expect(clearSpy).not.toHaveBeenCalled();
       expect(markSpy).toHaveBeenCalledTimes(1);
       expect(markSpy.mock.calls[0]![0]!.deadlineAtMs).toBe(12 * HOUR_MS);
@@ -231,7 +246,7 @@ describe('applyDeferredObjectiveChange', () => {
       }, planHistoryRecorder, activePlanRecorder);
 
       expect(userChangeSpy).not.toHaveBeenCalled();
-      expect(elapsedSpy).toHaveBeenCalledWith('dev', 6 * HOUR_MS + 1);
+      expect(elapsedSpy).toHaveBeenCalledWith('dev', 6 * HOUR_MS + 1, tempEntry());
     });
 
     it('finalizes the clear branch via finalizeElapsedDeadline and drops the active plan', () => {
@@ -251,7 +266,7 @@ describe('applyDeferredObjectiveChange', () => {
       }, planHistoryRecorder, activePlanRecorder);
 
       expect(userChangeSpy).not.toHaveBeenCalled();
-      expect(elapsedSpy).toHaveBeenCalledWith('dev', 6 * HOUR_MS);
+      expect(elapsedSpy).toHaveBeenCalledWith('dev', 6 * HOUR_MS, tempEntry());
       expect(clearSpy).toHaveBeenCalledWith('dev');
       expect(markSpy).not.toHaveBeenCalled();
     });

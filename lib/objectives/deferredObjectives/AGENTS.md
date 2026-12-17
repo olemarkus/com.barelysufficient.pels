@@ -52,6 +52,12 @@ Request lanes translate user intent. Settings create refuses an open goal, setti
 
 `smartTaskRequests.ts` assembles previews and forwards commands with their intended create or replace policy. Rescue uses the fresh-create write so a newly opened task cannot be replaced. Missing recorders reject requests as retryable unavailable. Preview requires the initialized budget owner. Setup binds the owners and ports.
 
+## Deadline expiry and offline history
+
+`deadlineLifecycle.ts` decides whether an ending user goal can ask for fallback or should disarm. The runtime validates the captured revision against a fresh read before fallback. `objectiveWrite.ts` verifies the same revision again before persisting expiry. Manual control and standing device authority take precedence. Active plans retire according to their own deadlines, including when a history listener creates a replacement during the same tick.
+
+The history recorder claims the offline scan at boot and owns its periodic and shutdown watermark. If the roster is temporarily unreadable, it retries the original offline window. A deadline from that window stays eligible for backfill until the resulting history is saved. The lifecycle clock handles it even when Main control mode is unavailable.
+
 ## Testing and review
 
 For a cross-cycle reproduction, drive the real bridge, recorder, allocator, and admission through the Homey SDK boundary: device temperature/SoC, prices, and clock. Do not mock fresh/frozen dispatch or the current-period check. `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts` is the reference harness.

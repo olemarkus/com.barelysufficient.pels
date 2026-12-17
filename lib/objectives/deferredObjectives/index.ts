@@ -25,10 +25,7 @@ export type { DeferredObjectiveHoursRemainingTracker } from './hoursRemainingCro
 export {
   emitDeferredObjectiveLifecycleTransitions,
 } from './statusTransitions';
-export {
-  DeferredObjectivePlanHistoryRecorder,
-  type DeferredObjectiveBackfillConfig,
-} from './planHistory';
+export { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 export {
   normalizeDeferredObjectivePlanHistory,
 } from './planHistorySettings';
@@ -47,7 +44,6 @@ export {
   readAllObjectives,
   readObjectiveForDevice,
   readSmartTaskInProgress,
-  writeObjectiveForDevice,
 } from './objectiveStore';
 export { buildSmartTaskCandidateDevices } from './smartTaskCandidateDevices';
 export {

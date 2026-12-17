@@ -7,6 +7,7 @@ import {
   clearObjectiveForDevice,
   createObjectiveForDevice,
   upsertObjectiveForDevice,
+  expireUserObjective,
   type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import {
@@ -70,6 +71,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     const planHistoryRecorder = {
       finalizeForUserChange: vi.fn(),
       finalizeElapsedDeadline: vi.fn(),
+      canFinalizeDeadline: vi.fn(() => true),
       flushIfDirty: vi.fn(),
     } as unknown as DeferredObjectivePlanHistoryRecorder;
     const deps: DeferredObjectiveDeviceWriteDeps = {
@@ -77,6 +79,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
       activePlanRecorder,
       planHistoryRecorder,
       nowMs: NOW_MS,
+      hoursRemaining: { forgetDevice: vi.fn() },
       resolveDeviceHomeScope: () => 'main',
       validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
       readCurrentTaskEvaluation: (deviceId, objective) => inactiveTaskEvaluation(
@@ -85,6 +88,45 @@ describe('device-scoped objective ops (per-device-key)', () => {
     };
     return { deps, activePlanRecorder, planHistoryRecorder };
   };
+
+  it('disarms the matching goal once and leaves replacement and preparation entries alone', () => {
+    const store = buildStore();
+    const { deps, activePlanRecorder, planHistoryRecorder } = buildDeviceDeps(store);
+    const current = {
+      ...evEntry,
+      rescue: { exemptFromBudget: 'always' as const },
+      goalIdentity: { version: 1 as const, id: 'existing', revision: 1, startsAtMs: NOW_MS },
+    };
+    store.set(keyFor('ev-1'), current);
+    const expiry = { ...deps, nowMs: DEADLINE_MS };
+    expect(expireUserObjective(expiry, 'ev-1', current)).toBe(true);
+    expect(readObjectiveForDeviceState(store, 'ev-1')).toMatchObject({
+      state: 'present', entry: {
+        ...current, enabled: false, goalIdentity: { ...current.goalIdentity, revision: 2 },
+      },
+    });
+    expect(expireUserObjective(expiry, 'ev-1', current)).toBe(false);
+    expect(deps.hoursRemaining.forgetDevice).toHaveBeenCalledExactlyOnceWith('ev-1');
+    expect(activePlanRecorder.clearForDevice).toHaveBeenCalledExactlyOnceWith('ev-1');
+    expect(planHistoryRecorder.finalizeElapsedDeadline).toHaveBeenCalledExactlyOnceWith('ev-1', DEADLINE_MS, current);
+
+    const replacement = { ...current, targetPercent: 90, goalIdentity: { ...current.goalIdentity, id: 'new' } };
+    store.set(keyFor('ev-1'), replacement);
+    expect(expireUserObjective(expiry, 'ev-1', current)).toBe(false);
+    expect(store.get(keyFor('ev-1'))).toEqual(replacement);
+
+    const preparation = {
+      enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 22,
+      deadlineAtMs: DEADLINE_MS,
+      preparation: {
+        scheduleId: 'schedule', occurrenceKey: '2026-01-01|18:00', atMs: DEADLINE_MS, mode: 'Home',
+      },
+    };
+    store.set(keyFor('ev-1'), preparation);
+    expect(expireUserObjective(expiry, 'ev-1', current)).toBe(false);
+    expect(store.get(keyFor('ev-1'))).toEqual(preparation);
+  });
+
 
   it('upsert writes the device key and runs notify→flush for a fresh create', () => {
     const store = buildStore();

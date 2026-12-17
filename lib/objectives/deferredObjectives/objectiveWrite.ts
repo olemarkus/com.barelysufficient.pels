@@ -1,3 +1,5 @@
+import { isEndingUserGoal } from './deadlineLifecycle';
+import type { DeferredObjectiveHoursRemainingTracker } from './hoursRemainingCrossings';
 import { applyTaskPermissionChanges } from './taskPermissions';
 import { randomUUID } from 'node:crypto';
 import { resolveGoalIdentity, type StoredObjectiveEntry } from './goalIdentity';
@@ -10,8 +12,6 @@ import {
   clearObjectiveForDevice as clearObjectiveKey,
   isUserObjective,
   normalizeStoredObjectiveEntry,
-  objectiveAbsenceIsTrustworthy,
-  readObjectiveForDevice,
   readObjectiveForDeviceState,
   writeObjectiveForDevice,
   type ObjectiveForDeviceRead,
@@ -87,6 +87,7 @@ export type DeferredObjectiveDeviceWriteDeps = PreparationObjectiveWrites & {
   planHistoryRecorder: DeferredObjectivePlanHistoryRecorder;
   activePlanRecorder: DeferredObjectiveActivePlanRecorder;
   nowMs: number;
+  hoursRemaining: Pick<DeferredObjectiveHoursRemainingTracker, 'forgetDevice'>;
   readCurrentTaskEvaluation: CurrentTaskEvaluationReader;
   // Main-home scope gate, wired by `buildDeferredObjectiveDeviceWriteDeps`
   // from the membership service. A separate-meter sub-home refuses as
@@ -178,7 +179,7 @@ const refuse = (
 // drift from. The planner reads the new objective at the next power reading that
 // rebuilds; the write itself requests no rebuild.
 const notifyAndFlush = (
-  deps: DeferredObjectiveDeviceWriteDeps,
+  deps: Pick<DeferredObjectiveDeviceWriteDeps, 'activePlanRecorder' | 'planHistoryRecorder'>,
   change: DeferredObjectiveChangeInput,
 ): void => {
   applyDeferredObjectiveChange(change, deps.planHistoryRecorder, deps.activePlanRecorder);
@@ -342,23 +343,39 @@ export const updateUserObjectivePermission = (
   return { persisted: true };
 };
 
-/**
- * Clear a device's deferred objective. A clear never refuses: the key is
- * unset, or a trustworthy absence means there was nothing to clear. Both leave
- * the user's intent satisfied.
- */
-export const clearObjectiveForDevice = (
-  deps: DeferredObjectiveDeviceWriteDeps,
-  params: { deviceId: string; deviceName: string | null },
+type GoalEndEffects = Pick<
+  DeferredObjectiveDeviceWriteDeps, 'activePlanRecorder' | 'planHistoryRecorder' | 'hoursRemaining'
+>;
+
+const finishGoalChange = (deps: GoalEndEffects, change: DeferredObjectiveChangeInput): void => {
+  deps.hoursRemaining.forgetDevice(change.deviceId);
+  notifyAndFlush(deps, change);
+};
+
+type GoalExpiryWrite = GoalEndEffects & Pick<DeferredObjectiveDeviceWriteDeps, 'store' | 'nowMs'>;
+
+/** Record expiry only if the evaluated user goal still occupies the slot. */
+export function expireUserObjective(
+  deps: GoalExpiryWrite, deviceId: string, expected: StoredObjectiveEntry,
+): boolean {
+  if (!deps.planHistoryRecorder.canFinalizeDeadline(expected.deadlineAtMs)) return false;
+  const current = readObjectiveForDeviceState(deps.store, deviceId);
+  if (current.state !== 'present' || !isEndingUserGoal(expected, current.entry, deps.nowMs)) return false;
+  const previous = current.entry;
+  const ended = stampGoal({ ...previous, enabled: false }, previous, deps.nowMs);
+  writeObjectiveForDevice(deps.store, deviceId, ended);
+  finishGoalChange(deps, {
+    deviceId, deviceName: null, prevEntry: previous, nextEntry: ended, nowMs: deps.nowMs,
+  });
+  return true;
+}
+
+type GoalDevice = { deviceId: string; deviceName: string | null };
+
+const clearCurrentObjective = (
+  deps: DeferredObjectiveDeviceWriteDeps, { deviceId, deviceName }: GoalDevice,
+  prevEntry: StoredObjectiveEntry | undefined,
 ): void => {
-  const { deviceId, deviceName } = params;
-  // Skip ONLY when the absence is TRUSTWORTHY (key list readable AND key absent) —
-  // a genuine no-op worth skipping the notify for. A listed key OR a key list
-  // that cannot be read falls through to the (idempotent) unset, so an
-  // unreadable read can't make the clear silently no-op while the objective
-  // stays persisted.
-  if (objectiveAbsenceIsTrustworthy(deps.store, deviceId)) return;
-  const prevEntry = readObjectiveForDevice(deps.store, deviceId);
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
   const takeover = isUserObjective(prevEntry) ? preparePreparationTakeover(deps, deviceId, prevEntry) : undefined;
   try {
@@ -368,10 +385,17 @@ export const clearObjectiveForDevice = (
     throw error;
   }
   takeover?.commit();
-  notifyAndFlush(deps, {
+  finishGoalChange(deps, {
     deviceId, deviceName, prevEntry, nextEntry: undefined, nowMs: deps.nowMs, previousEvaluation,
   });
 };
+
+/** Clear a device's slot, including a listed entry that could not be decoded. */
+export function clearObjectiveForDevice(deps: DeferredObjectiveDeviceWriteDeps, device: GoalDevice): void {
+  const slot = readObjectiveForDeviceState(deps.store, device.deviceId);
+  if (slot.state === 'none') return;
+  clearCurrentObjective(deps, device, slot.state === 'present' ? slot.entry : undefined);
+}
 
 type UserObjectiveClearResult = 'cleared' | 'not_found' | 'unavailable';
 
@@ -383,14 +407,15 @@ const clearUserObjective = (
   const slot = readObjectiveForDeviceState(deps.store, params.deviceId);
   if (slot.state === 'none') return 'not_found';
   if (slot.state === 'present' && isUserObjective(slot.entry)) {
-    clearObjectiveForDevice(deps, params);
+    clearCurrentObjective(deps, params, slot.entry);
     return 'cleared';
   }
   if (slot.state === 'present' && policy === 'visible_only') return 'not_found';
   const result = deps.clearPreparationDisplacedUser?.(params.deviceId, slot) ?? 'none';
+  if (result === 'cleared') deps.hoursRemaining.forgetDevice(params.deviceId);
   if (result !== 'none') return result;
   if (slot.state === 'present') return 'not_found';
-  clearObjectiveForDevice(deps, params);
+  clearCurrentObjective(deps, params, undefined);
   return 'cleared';
 };
 

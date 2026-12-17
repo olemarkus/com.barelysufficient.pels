@@ -23,7 +23,6 @@ export const createAppSmartTaskApi = (
     getPlanHistoryRecorder: () => ctx.deferredObjectivePlanHistoryRecorder,
     openWrite: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs, preparationWrites),
     getDeviceConfiguration: () => ctx.deviceConfiguration,
-    hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,
   }, {
     getDailyBudget: () => ctx.dailyBudgetService,
     getPrice: () => ctx.priceCoordinator,

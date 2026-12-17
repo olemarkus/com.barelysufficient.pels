@@ -1,5 +1,9 @@
 import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type { TaskEvaluation } from './taskEvaluation';
+import {
+  createPlanHistoryObservation, type PlanHistoryObservation, type PlanHistoryWatermarkStore,
+} from './planHistoryObservation';
+import type { DeferredObjectiveRosterRead } from './objectiveStore';
 import type {
   DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -28,10 +32,7 @@ import { DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION } from './planHistorySettings';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
 import type { DeferredObjectiveStallClassificationReader } from './diagnosticTypes';
 import { buildEndedEventFromEntry, type DeferredObjectiveEndedBus } from './endedEventBus';
-import {
-  appendHourlyContribution,
-  buildFinalizedAttributionEvent,
-} from './planHistoryV4Helpers';
+import { buildFinalizedAttributionEvent } from './planHistoryV4Helpers';
 import {
   buildKey,
   finalizeRecord,
@@ -52,7 +53,7 @@ import { randomUUID } from 'node:crypto';
 import type { PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import { captureHourStartBooking } from './planHistoryHourStartBookings';
 import {
-  isSupersededSavedRun, mergeSavedRun, restoreRecordedRun, toPersistedMeteredDeliveryState,
+  integrateMeteredDelivery, isSupersededSavedRun, mergeSavedRun, restoreRecordedRun, toPersistedMeteredDeliveryState,
 } from './planHistoryMeteredRun';
 import { isBudgetOnlyMiss } from './budgetOnlyMiss';
 import { samePreparationOrigin } from './activePlanSignature';
@@ -70,7 +71,6 @@ const emitObjectiveDebug = getDebugEmitter('deferred_objectives', 'deferred_obje
 // in the future, treat the run as abandoned (settings disabled, device removed, evaluator
 // dropped to unknown for an extended stretch).
 const ABANDON_GRACE_MS = 60 * 60 * 1000;
-const ONE_HOUR_MS = 60 * 60 * 1000;
 
 // The last draw booked for a device, and when. In memory only: after a restart
 // the first tick re-anchors, so the downtime is never billed.
@@ -134,6 +134,11 @@ export type PlanHistoryPersistDeps = {
   isLiveMeasuredDraw: (deviceId: string) => boolean;
   coversDeliveryInterval?: (deviceId: string, sinceMs: number) => boolean;
   getLiveDrawAt: (deviceId: string, atMs: number) => number | null;
+  offlineRecovery: {
+    watermarkStore: PlanHistoryWatermarkStore;
+    readFreshRoster: () => DeferredObjectiveRosterRead;
+    bootAtMs: number;
+  };
 };
 
 export type PlanHistoryLoadResult = {
@@ -152,6 +157,8 @@ export class DeferredObjectivePlanHistoryRecorder {
   private dirty = false;
 
   private persistenceSafe: boolean;
+
+  private readonly observation: PlanHistoryObservation;
 
   private restoreDeliveryState(state: PersistedMeteredDeliveryState): void {
     const energyIdle = restoreEnergyTaskIdle(state.deliveryEvidence.energyIdle);
@@ -173,6 +180,22 @@ export class DeferredObjectivePlanHistoryRecorder {
       else this.restoreDeliveryState(state);
     }
     this.trimEntries();
+    const recovery = deps.offlineRecovery;
+    this.observation = createPlanHistoryObservation(
+      this, recovery.watermarkStore, recovery.readFreshRoster, recovery.bootAtMs,
+    );
+  }
+
+  observeTick(...args: Parameters<DeferredObjectivePlanHistoryRecorder['observe']>): void {
+    this.observation.observe(...args);
+  }
+
+  canFinalizeDeadline(deadlineAtMs: number): boolean {
+    return this.observation.canFinalizeDeadline(deadlineAtMs);
+  }
+
+  finish(nowMs: number): void {
+    this.observation.finish(nowMs);
   }
 
   // Live trajectory for an in-flight run, stitched into the active-plans UI
@@ -293,12 +316,12 @@ export class DeferredObjectivePlanHistoryRecorder {
     if (diag.evaluation.deadlineAtMs <= nowMs) {
       if (restored === undefined) return;
       const recovered = startRecord(diag, nowMs, plan);
+      this.restoredMeteredDeliveryByKey.delete(key);
       this.pushObservedEntry(finalizeRecord(
         mergeSavedRun(recovered, restored, diag.evaluation),
         nowMs,
         'deadline_passed',
       ));
-      this.restoredMeteredDeliveryByKey.delete(key);
       return;
     }
     let next = startRecord(diag, nowMs, plan);
@@ -318,8 +341,8 @@ export class DeferredObjectivePlanHistoryRecorder {
   ): PersistedMeteredDeliveryState | undefined {
     const saved = this.restoredMeteredDeliveryByKey.get(key);
     if (saved === undefined || samePreparationOrigin(saved.preparation, diag.preparation)) return saved;
-    this.finalizeReplacedSavedRun(saved, nowMs);
     this.restoredMeteredDeliveryByKey.delete(key);
+    this.finalizeReplacedSavedRun(saved, nowMs);
     return undefined;
   }
 
@@ -438,13 +461,22 @@ export class DeferredObjectivePlanHistoryRecorder {
    * Records whose deadline is still in the future are left untouched (caller is expected
    * to gate on that, but the guard is here too as a safety net).
    */
-  finalizeElapsedDeadline(deviceId: string, nowMs: number): void {
+  finalizeElapsedDeadline(
+    deviceId: string, nowMs: number, endingGoal?: DeferredObjectiveSettingsEntry,
+  ): void {
     this.bookHeldDraw(deviceId, nowMs);
     this.restoreCompletedRunsForFinalization(deviceId, nowMs);
     for (const [key, record] of this.inProgress) {
       if (record.deviceId !== deviceId) continue;
       if (record.deadlineAtMs > nowMs) continue;
       this.finalizeInProgress(key, record, nowMs, 'deadline_passed');
+    }
+    if (endingGoal?.enabled && endingGoal.preparation === undefined) {
+      this.backfillFromConfig([{
+        deviceId,
+        deadlineAtMs: endingGoal.deadlineAtMs,
+        targetValue: resolveObjectiveTargetValue(endingGoal),
+      }], Number.NEGATIVE_INFINITY, nowMs);
     }
   }
 
@@ -481,50 +513,10 @@ export class DeferredObjectivePlanHistoryRecorder {
       const startMs = Math.max(from.atMs, record.startedAtMs);
       const endMs = Math.min(toMs, record.deadlineAtMs);
       if (endMs <= startMs) continue;
-      this.inProgress.set(key, this.integrateMeteredDelivery(record, startMs, endMs, from.drawKw));
+      const prices = this.deps.getMeteredPricePeriods(startMs, endMs);
+      this.inProgress.set(key, integrateMeteredDelivery(record, startMs, endMs, from.drawKw, prices));
       this.dirty = true;
     }
-  }
-
-  private integrateMeteredDelivery(
-    record: InProgressRecord,
-    startMs: number,
-    endMs: number,
-    currentDrawKw: number,
-  ): InProgressRecord {
-    let cursorMs = startMs;
-    const deliveredKWh = record.deliveredKWh + currentDrawKw * ((endMs - startMs) / ONE_HOUR_MS);
-    let totalCost = record.totalCost;
-    let costDisplay = record.costDisplay;
-    let hourlyContributions = record.hourlyContributions;
-    let deliveryPriceComplete = record.deliveryPriceComplete;
-    for (const price of this.deps.getMeteredPricePeriods(startMs, endMs)) {
-      const sliceStartMs = Math.max(startMs, cursorMs, price.startMs);
-      const sliceEndMs = Math.min(endMs, price.endMs);
-      if (sliceEndMs <= sliceStartMs) continue;
-      if (sliceStartMs > cursorMs && currentDrawKw > 0) deliveryPriceComplete = false;
-      const sliceDeliveredKWh = currentDrawKw * ((sliceEndMs - sliceStartMs) / ONE_HOUR_MS);
-      totalCost += sliceDeliveredKWh * price.priceValue;
-      costDisplay ??= price.costDisplay;
-      hourlyContributions = appendHourlyContribution(hourlyContributions, {
-        atMs: price.startMs,
-        endsAtMs: price.endMs,
-        deliveredKWh: sliceDeliveredKWh,
-        priceValue: price.priceValue,
-        tone: price.tone,
-      });
-      cursorMs = sliceEndMs;
-    }
-    if (cursorMs < endMs && currentDrawKw > 0) deliveryPriceComplete = false;
-    return {
-      ...record,
-      hasDeliveryContribution: true,
-      deliveredKWh,
-      totalCost,
-      costDisplay,
-      hourlyContributions,
-      deliveryPriceComplete,
-    };
   }
 
   private finalizeStaleRecords(seenKeys: ReadonlySet<InProgressKey>, nowMs: number): void {
@@ -552,8 +544,8 @@ export class DeferredObjectivePlanHistoryRecorder {
     const finalRecord = reason === 'deadline_passed'
       ? reconcileIdleAtDeadline(record, lastObservedAtMs(record), this.deps.getLiveDrawAt)
       : record;
-    this.pushObservedEntry(finalizeRecord(finalRecord, nowMs, reason));
     this.inProgress.delete(key);
+    this.pushObservedEntry(finalizeRecord(finalRecord, nowMs, reason));
   }
 
   // A run the recorder observed finalizes as a full entry: it has an

@@ -336,7 +336,7 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
     // Deadline ending is independent of live status publication and still
     // carries the device and clock facts needed for terminal fallback.
     expect(onDeadlineReached).toHaveBeenCalledTimes(1);
-    expect(onDeadlineReached).toHaveBeenCalledWith('ev-1', NOW_MS - HOUR_MS, NOW_MS);
+    expect(onDeadlineReached).toHaveBeenCalledWith('ev-1', expect.objectContaining({ deadlineAtMs: NOW_MS - HOUR_MS }), NOW_MS);
 
     expect(objectiveDebug.events()).toHaveLength(0);
   });
@@ -375,7 +375,7 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
     emitter.tick(NOW_MS);
 
     expect(onDeadlineReached).toHaveBeenCalledWith(
-      'ev-1', NOW_MS - HOUR_MS, NOW_MS,
+      'ev-1', expect.objectContaining({ deadlineAtMs: NOW_MS - HOUR_MS }), NOW_MS,
     );
   });
 

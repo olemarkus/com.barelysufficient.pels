@@ -193,6 +193,22 @@ const buildPersistDeps = (initial?: DeferredObjectiveActivePlansV2): {
 };
 
 describe('DeferredObjectiveActivePlanRecorder', () => {
+  it('preserves a replacement plan when the expired diagnostic is observed after history', () => {
+    const recorder = new DeferredObjectiveActivePlanRecorder(buildPersistDeps().deps);
+    const old = buildSeed();
+    const replacement = buildSeed({ deadlineAtMs: old.deadlineAtMs + HOUR_MS, targetValue: 70 });
+    recorder.markPending(old, HOUR_MS);
+    // The after-deadline command can seed the next plan before the tick
+    // passes the previous plan's diagnostic to this recorder.
+    recorder.markPending(replacement, old.deadlineAtMs);
+    recorder.observe([makeDiag({
+      deviceId: old.deviceId, deadlineAtMs: old.deadlineAtMs, targetValue: old.targetValue,
+    })], old.deadlineAtMs);
+    expect(planOf(recorder, old.deviceId)).toMatchObject({
+      pending: true, deadlineAtMs: replacement.deadlineAtMs, targetValue: 70,
+    });
+  });
+
   it('keeps preparation revisions private and starts a fresh plan for a matching user goal', () => {
     const onRevisionWritten = vi.fn();
     const recorder = new DeferredObjectiveActivePlanRecorder({ ...buildPersistDeps().deps, onRevisionWritten });
