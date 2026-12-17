@@ -424,10 +424,10 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private openUserdata(): void {
     // The database first: the repositories are built on the one this holds.
     this.userdataDatabase = this.openUserdataDatabase();
-    this.trackerStore = createTrackerStoreForApp(this.ctx);
-    this.powerCalibrationStore = createPowerCalibrationStoreForApp(this.ctx);
-    this.learnedPowerPeakStore = createLearnedPowerPeakStoreForApp(this.ctx);
-    this.lastControlledStore = createLastControlledStoreForApp(this.ctx);
+    this.trackerStore = createTrackerStoreForApp(this.context);
+    this.powerCalibrationStore = createPowerCalibrationStoreForApp(this.context);
+    this.learnedPowerPeakStore = createLearnedPowerPeakStoreForApp(this.context);
+    this.lastControlledStore = createLastControlledStoreForApp(this.context);
     this.acceptedFlowStores = createAcceptedFlowStores(this.userdataDatabase);
     // Before the transport's first parse, so a known conflict holds built-in control back from boot.
     this.builtInControlFlowConflicts.restoreSaved();
@@ -576,13 +576,10 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     error: (...args) => this.error(...args),
     updateDailyBudgetAndRecordCap: (options) => this.updateDailyBudgetAndRecordCap(options),
   });
-  private readonly ctx = this.context;
-  protected readonly smartTaskPayloads = new AppSmartTaskPayloads(this.ctx);
-  // The snapshot refresh's mode-target fill pass, built once so the entries it
-  // already filled are remembered for the life of the process. Declared after
-  // `ctx`, which it reads at construction; the snapshot helpers above only call
-  // it once the app is running.
-  private readonly modeDeviceTargetFill = createModeDeviceTargetFill(this.ctx);
+  protected readonly smartTaskPayloads = new AppSmartTaskPayloads(this.context);
+  // The snapshot refresh's mode-target fill pass remembers which entries
+  // it already filled for the life of the process.
+  private readonly modeDeviceTargetFill = createModeDeviceTargetFill(this.context);
   // The settings UI's per-home read: a closure over the registry handle, so the
   // registry itself never reaches the context.
   public readonly homeRuntimeRead = buildHomeRuntimeReadPort(() => this.runtime.homeRuntimeRegistry);
@@ -592,19 +589,19 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   }
 
   private readonly modePreparation = bindAppModePreparation(
-    this.ctx, { currentMode: this.getHomeOperatingMode, modeTargets: this.homeModeCatalog.getModeDeviceTargets },
+    this.context, { currentMode: this.getHomeOperatingMode, modeTargets: this.homeModeCatalog.getModeDeviceTargets },
     () => this.scheduleService,
     (deviceId) => {
       const device = this.getRuntimeDevice(deviceId);
-      return device && filterDevicesForHome(this.ctx.homeMembership, [device], MAIN_HOME_ID)[0];
+      return device && filterDevicesForHome(this.context.homeMembership, [device], MAIN_HOME_ID)[0];
     },
-    () => filterDevicesForHome(this.ctx.homeMembership, this.getPlanInputSnapshot('runtime_control'), MAIN_HOME_ID),
+    () => filterDevicesForHome(this.context.homeMembership, this.getPlanInputSnapshot('runtime_control'), MAIN_HOME_ID),
   );
   public readonly deyeDischargeHold = createDeyeDischargeHold(this.homey.settings);
 
   // Boot/teardown orchestration + per-service construction.
   protected readonly serviceWiring: AppServiceWiring = new AppServiceWiring({
-    ctx: this.ctx,
+    ctx: this.context,
     getDailyKwh: (dateKey) => this.powerTrackerHelpers.readDailyKwh(dateKey, this.getTimeZone()),
     getHomeOperatingMode: this.getHomeOperatingMode,
     getPrioritiesForDevices: this.homeModeCatalog.getPrioritiesForDevices,
@@ -637,7 +634,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // payload bodies. Declared after `serviceWiring`, which builds the main
   // home's evaluation source the preview shares with the live lanes.
   protected readonly smartTaskApi = createAppSmartTaskApi(
-    this.ctx, this.serviceWiring.taskEvaluationSource, this.serviceWiring.preparationObjectiveWrites,
+    this.context, this.serviceWiring.taskEvaluationSource, this.serviceWiring.preparationObjectiveWrites,
   );
 
   private scheduleService?: ScheduleService;
@@ -654,7 +651,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
 
   protected startSchedules(): void {
     const { schedules, lifecycle, goals } = createAppModePreparationSchedules(
-      this.ctx, this.homeModeCatalog, this.modePreparation, this.serviceWiring.taskEvaluationSource,
+      this.context, this.homeModeCatalog, this.modePreparation, this.serviceWiring.taskEvaluationSource,
       this.serviceWiring.preparationObjectiveWrites, this.runtime.userObjectives?.kind ?? 'unavailable',
     );
     this.scheduleService = schedules;
