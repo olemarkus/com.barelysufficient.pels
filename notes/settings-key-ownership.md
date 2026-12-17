@@ -456,7 +456,9 @@ realtime push, never through a settings key.
 
 While PELS runs, the database owner keeps up to two daily snapshots in
 `/userdata/pels.sqlite.backup-a` and `/userdata/pels.sqlite.backup-b`. A snapshot
-can be at most 16 MiB. PELS requires room for the new copy plus 64 MiB of free
+can be at most 16 MiB and leaves out the pages the live database has freed. The
+copy runs on the main thread with a small page cache, because memory SQLite frees
+afterwards stays resident until PELS restarts. PELS requires room for the new copy plus 64 MiB of free
 space and verifies the copy before replacing a slot. The database, its WAL
 and any existing snapshots already count toward used space. The first check
 runs seven minutes after the database opens to offset the first device
