@@ -17,7 +17,8 @@ import {
   SettingsUiHomeScopeAdapter,
   type ResolvedSubHomeScope,
 } from './settingsUiHomeScope';
-import { readUserObjectiveRoster } from '../lib/objectives/deferredObjectives/objectiveStore';
+import { readUserObjectiveRoster, requireUserObjectiveRoster }
+  from '../lib/objectives/deferredObjectives/objectiveStore';
 import type { DeferredObjectiveRoster } from '../packages/contracts/src/deferredObjectiveSettings';
 import { readPelsHost, type PelsHost } from '../lib/app/pelsHost';
 import type {
@@ -707,11 +708,9 @@ export const getSettingsUiDeferredObjectivePlanHistoryPayload = (
 // The same roster `buildSettingsUiBootstrap` serves.
 export const getSettingsUiDeferredObjectiveSettingsPayload = (
   { homey }: ApiContext,
-): DeferredObjectiveRoster => {
-  const roster = readUserObjectiveRoster(readPelsHost(homey)?.readUserObjectiveStore?.() ?? homey.settings);
-  if (roster === null) throw new Error('Current Smart tasks are unavailable. Try again.');
-  return roster;
-};
+): DeferredObjectiveRoster => requireUserObjectiveRoster(
+  readPelsHost(homey)?.readUserObjectiveStore?.() ?? homey.settings,
+);
 
 // 1-line delegation to the app's readout assembler; `inactive` when the app is
 // not wired (restart window) or the feature flag is off.

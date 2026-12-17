@@ -214,6 +214,12 @@ export function readUserObjectiveRoster(store: ObjectiveGoalReadSource): Deferre
   ) };
 }
 
+export function requireUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster {
+  const roster = readUserObjectiveRoster(store);
+  if (roster === null) throw new Error('Current Smart tasks are unavailable. Try again.');
+  return roster;
+}
+
 export type DeferredObjectiveRosterRead = {
   status: 'resolved';
   settings: { objectivesByDeviceId: Record<string, StoredObjectiveEntry> };

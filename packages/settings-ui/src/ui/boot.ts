@@ -36,7 +36,6 @@ import {
 import { type SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import {
   SETTINGS_UI_BOOTSTRAP_PATH,
-  SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH,
   SETTINGS_UI_PLAN_PATH,
   SETTINGS_UI_POWER_PATH,
   SETTINGS_UI_PRICES_PATH,
@@ -122,7 +121,7 @@ import {
   loadRecommendationData,
   refreshRecommendationSurfaces,
 } from './recommendations.ts';
-import { loadDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
+import { loadDeferredObjectiveSettings, primeDeferredObjectiveRoster } from './deferredObjectiveSettings.ts';
 import { coerceDeferredObjectiveActivePlans } from './deferredObjectiveActivePlans.ts';
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import {
@@ -416,9 +415,7 @@ const loadBootstrapData = async (): Promise<SettingsUiBootstrap | null> => {
     // on PR #884; chatgpt-codex finding).
     updateBudgetPower(liveStatusOrNull(bootstrap.power?.status));
     primeApiCache(SETTINGS_UI_PRICES_PATH, bootstrap.prices);
-    if (bootstrap.deferredObjectives) {
-      primeApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, bootstrap.deferredObjectives);
-    }
+    primeDeferredObjectiveRoster(bootstrap.deferredObjectives);
     // Persist active plans so device cards can read EV schedule state without
     // re-fetching the full bootstrap on every render cycle. Realtime replans
     // refresh this same state via `applyDeferredObjectiveActivePlansPush` on the

@@ -1,7 +1,8 @@
+import type { DeferredObjectiveRoster } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
 import { SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
-import { getApiReadModel } from './homey.ts';
+import { getApiReadModel, primeApiCache } from './homey.ts';
 import { refreshPlanSurface } from './planSurfaceRefresh.ts';
 import { state } from './state.ts';
 
@@ -11,6 +12,10 @@ import { state } from './state.ts';
 let loadGeneration = 0;
 let pendingRead: Promise<void> | undefined;
 export const hasLoadedDeferredObjectiveSettings = (): boolean => state.deferredObjectiveSettingsReadState === 'ready';
+
+export function primeDeferredObjectiveRoster(roster: DeferredObjectiveRoster | null): void {
+  if (roster) primeApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, roster);
+}
 
 export const loadDeferredObjectiveSettings = (): Promise<void> => {
   const generation = ++loadGeneration;
@@ -29,9 +34,8 @@ export const waitForDeferredObjectiveSettings = async (): Promise<void> => {
 };
 
 const readDeferredObjectiveSettings = async (generation: number): Promise<void> => {
-  // The runtime assembles the roster from its per-device keys. The bootstrap
-  // primes this read model, so the boot load is a cache hit; a per-device key
-  // change invalidates it (`settingsChangeRouter.ts`) and the next load fetches.
+  // The bootstrap primes the accepted roster. A runtime change invalidates
+  // it (`settingsChangeRouter.ts`) and the next load fetches.
   let raw: unknown;
   try {
     raw = await getApiReadModel<unknown>(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH);
