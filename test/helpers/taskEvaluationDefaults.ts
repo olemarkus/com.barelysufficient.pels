@@ -1,0 +1,14 @@
+// Baseline household for hand-built evaluation sources. Tests override the
+// readers relevant to their scenario, just as runtime supplies all of them.
+export const taskReaderDefaults = {
+  getPlanPriceCostDisplay: () => ({ unit: '', divisor: 1 }),
+  getEnergyIdleState: () => undefined,
+};
+
+export const taskSourceDefaults = {
+  ...taskReaderDefaults,
+  isCurrentPreparation: () => true,
+  getOperatingMode: () => ({ mode: 'metered' as const, generation: 0 }),
+  getNativeTaskPriceRevision: () => 'initial',
+  getChargingPhaseControl: () => ({ kind: 'unsupported' as const }),
+};

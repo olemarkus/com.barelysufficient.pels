@@ -107,9 +107,7 @@ export const buildDiagnosticBase = (
   { timeZone, powerTracker, nowMs }: Pick<TaskEvaluationSnapshot, 'timeZone' | 'powerTracker' | 'nowMs'>,
   heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, powerTracker, nowMs),
 ): DeferredObjectiveDiagnostic => {
-  const deadlineAtMs = Number.isFinite(objective.deadlineAtMs) && objective.deadlineAtMs > 0
-    ? objective.deadlineAtMs
-    : null;
+  const { deadlineAtMs } = objective;
   const progressDirection = resolveObjectiveProgressDirectionRead({
     objectiveKind: objective.kind,
     thermalDirection: device?.thermalDirection ?? 'unknown',
@@ -123,7 +121,7 @@ export const buildDiagnosticBase = (
   return {
     deviceId,
     objectiveKind: objective.kind,
-    evaluation: { ...inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, targetValue),
+    evaluation: { ...inactiveTaskEvaluation(deviceId, deadlineAtMs, targetValue),
       permissions: taskPermissionsForObjective(objective) },
     progressDirection,
     deviceName: device?.name,
@@ -138,7 +136,7 @@ export const buildDiagnosticBase = (
     targetValue,
     reachableTargetValue: resolveReachableTargetValue(objective, device),
     deadlineAtMs,
-    deadlineLocalTime: deadlineAtMs !== null ? formatDeadlineLocalTime(deadlineAtMs, timeZone) : '',
+    deadlineLocalTime: formatDeadlineLocalTime(deadlineAtMs, timeZone),
     energyNeededKWh: null,
     kWhPerUnitBanded: null,
     // Base default; resolved diagnostics override via `buildKnownEnergyFields`.

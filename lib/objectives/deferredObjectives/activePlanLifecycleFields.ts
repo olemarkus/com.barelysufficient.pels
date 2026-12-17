@@ -14,7 +14,7 @@ export const buildActivePlanLifecycleFields = (
   startedAtMs: number,
 ): {
   startedAtMs: number;
-  deadlineAtMs: number | null;
+  deadlineAtMs: number;
   objectiveKind: DeferredObjectiveSettingsKind;
   targetTemperatureC: number | null;
   targetPercent: number | null;

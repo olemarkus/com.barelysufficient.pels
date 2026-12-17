@@ -1,3 +1,4 @@
+import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { captureDebugTopic } from '../utils/loggerCapture';
@@ -102,6 +103,7 @@ const buildDeps = (overrides: LifecycleFixture = {}): DeferredObjectiveLifecycle
     source: {
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
+      ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster,
       currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),

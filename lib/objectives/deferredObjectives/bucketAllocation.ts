@@ -362,12 +362,12 @@ const buildBucketSegment = (
   // split still respects the hour-aligned forecast.
   return {
     id: segmentId,
-    sourceBucketId: bucket.sourceBucketId ?? bucket.id,
+    sourceBucketId: bucket.sourceBucketId,
     ...(bucket.physicalSpanStartMs === undefined ? {} : { physicalSpanStartMs: bucket.physicalSpanStartMs }),
     startMs,
     endMs,
     durationHours,
-    price: normalizePrice(bucket.price),
+    price: bucket.price,
     reserve,
     current: startMs <= nowMs && endMs > nowMs,
     dailyBudgetCapKWh: usefulEnergyCapKWh,
@@ -396,13 +396,6 @@ const resolveOverlappingReservedEnergyKWh = (
   }
   return reservedKWh;
 };
-
-// Preserve finite prices, including negatives: a negative price (paid to
-// consume) is meaningful and the relative price comparison relies on it.
-// Non-finite / missing → null, treated as "no price" (non-comparable) there.
-const normalizePrice = (price: number | null | undefined): number | null => (
-  typeof price === 'number' && Number.isFinite(price) ? price : null
-);
 
 // Treat non-finite or negative inputs as "no forecast available" so the
 // per-hour cap falls back to step capacity ∧ daily-budget only. A zero

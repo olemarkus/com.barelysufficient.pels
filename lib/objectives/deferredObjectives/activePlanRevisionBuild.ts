@@ -129,9 +129,8 @@ export const resolveFirstPublicRevisionEvent = (
   );
 };
 
-export const buildSignatureFromDiagnostic = (diag: DeferredObjectiveDiagnostic): string | null => {
-  if (diag.deadlineAtMs === null) return null;
-  return buildObjectiveSignature({
+export const buildSignatureFromDiagnostic = (diag: DeferredObjectiveDiagnostic): string => (
+  buildObjectiveSignature({
     objectiveKind: diag.objectiveKind,
     targetValue: diag.targetValue,
     deadlineAtMs: diag.deadlineAtMs,
@@ -140,8 +139,8 @@ export const buildSignatureFromDiagnostic = (diag: DeferredObjectiveDiagnostic):
     rescue: diag.rescue,
     preparation: diag.preparation,
     departureMode: diag.departureMode,
-  });
-};
+  })
+);
 
 // Seeded from a flow-card / settings edit, before any diagnostic exists. The
 // reason must still be stated: leaving it absent let every consumer's local
@@ -305,7 +304,7 @@ export const createPlanFromDiagnostic = (
     objectiveKind: diag.objectiveKind,
     ...(diag.preparation ? { preparation: diag.preparation } : {}),
     targetValue: diag.targetValue,
-    deadlineAtMs: diag.deadlineAtMs as number,
+    deadlineAtMs: diag.deadlineAtMs,
     startedAtMs: nowMs,
     pending: true,
     pendingReason: resolvePendingReason(diag),

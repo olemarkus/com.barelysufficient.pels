@@ -62,10 +62,10 @@ const scenario = (
       lowerRankedReserveKw: 0,
     },
     steps,
-    buckets: priceHorizon.map((period, index) => ({
-      id: new Date(period.startMs).toISOString(), startMs: period.startMs, endMs: period.endMs, price: period.price,
-      ...options.bucketOverrides?.[index],
-    })),
+    buckets: priceHorizon.map(({ startMs, endMs, price }, index) => {
+      const id = new Date(startMs).toISOString();
+      return { id, sourceBucketId: id, startMs, endMs, price, ...options.bucketOverrides?.[index] };
+    }),
     powerLimit: { kind: 'limited', admissionCeilingKw: null },
     commitment: { kind: 'uncommitted' },
   };

@@ -114,7 +114,7 @@ export type TaskEvaluationReaders = {
   currentPeriodNeedChecks: CurrentPeriodNeedChecks;
   evSmartTaskSettings: (deviceId: string) => EvSmartTaskSettings | undefined;
   prefersContinuousCharging: (deviceId: string) => ChargingContinuityPreference;
-  getPlanPriceCostDisplay?: () => ChargingContinuityAllowance['costDisplay'];
+  getPlanPriceCostDisplay: () => ChargingContinuityAllowance['costDisplay'];
   // Price-layer source for the allocation horizon (price + grid). The snapshot's
   // daily budget is only the optional budget overlay.
   buildPriceHorizon: BuildPriceHorizon;
@@ -136,7 +136,7 @@ export type TaskEvaluationReaders = {
   resolveDeviceExclusion: ResolveObjectiveDeviceExclusion;
   getDeliveredEnergyKWh: DeliveredEnergyReader;
   isReservationSuppressed: TaskReservationReader;
-  getEnergyIdleState?: EnergyTaskIdleReader;
+  getEnergyIdleState: EnergyTaskIdleReader;
 };
 
 // Everything one home's task evaluations read, bound once by the wiring layer:
@@ -145,15 +145,15 @@ export type TaskEvaluationReaders = {
 // create-task preview all evaluate through it, so they differ only in the
 // per-cycle inputs they hand `buildTaskEvaluationSnapshot`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
-  isCurrentPreparation?: (
+  isCurrentPreparation: (
     origin: import('../../../packages/contracts/src/deferredObjectiveSettings').DeferredObjectivePreparationOrigin,
   ) => boolean;
-  getNativeTaskPriceRevision?: (basis?: TaskPriceBasis) => string;
-  getOperatingMode?: () => import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingModeState | null;
+  getNativeTaskPriceRevision: (basis?: TaskPriceBasis) => string;
+  getOperatingMode: () => import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingModeState | null;
   /** The phase owner's future permission, independent of its currently observed physical ladder. */
   getChargingPhaseEnvelopes: (nowMs: number) => ReadonlyMap<string,
     readonly import('../../../packages/planner-types/src/chargingPhases').ChargingPhaseEnvelope[]>;
-  getChargingPhaseControl?: (deviceId: string) => NonNullable<ObjectiveDeviceInput['chargingPhaseControl']>;
+  getChargingPhaseControl: (deviceId: string) => NonNullable<ObjectiveDeviceInput['chargingPhaseControl']>;
   allocationRoster: TaskAllocationRoster;
   getTimeZone: () => string;
   getThermalDirection: (deviceId: string) => ThermalDirection;

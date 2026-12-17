@@ -216,7 +216,7 @@ function tryNewTail(
 }
 
 const pricedUntilMs = (input: DeferredObjectiveHorizonInput): number => Math.max(input.nowMs, ...input.buckets
-  .filter((bucket) => bucket.price !== undefined && bucket.price !== null).map((bucket) => bucket.endMs));
+  .filter((bucket) => bucket.price !== null).map((bucket) => bucket.endMs));
 
 function planNewTail(
   input: DeferredObjectiveHorizonInput, step: DeferredObjectiveStep, candidates: TailNeed[],

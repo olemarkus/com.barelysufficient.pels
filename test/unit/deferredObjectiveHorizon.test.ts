@@ -32,6 +32,7 @@ const bucket = (
   overrides: Partial<DeferredObjectiveHorizonBucket> = {},
 ): DeferredObjectiveHorizonBucket => ({
   id: `h${hourOffset}`,
+  sourceBucketId: `h${hourOffset}`,
   startMs: NOW_MS + (hourOffset * HOUR_MS),
   endMs: NOW_MS + ((hourOffset + 1) * HOUR_MS),
   price: PRICE_BY_TIER[tier],

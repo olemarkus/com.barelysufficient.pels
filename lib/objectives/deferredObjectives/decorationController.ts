@@ -146,7 +146,7 @@ export class DeferredObjectiveDecorationController {
         evaluations.push(report.evaluation);
         continue;
       }
-      if (this.source.isCurrentPreparation?.(report.diagnostic.preparation) === false) continue;
+      if (!this.source.isCurrentPreparation(report.diagnostic.preparation)) continue;
       const { deviceId } = report.evaluation;
       const resolved = resolveModePreparationAdmission(report, devices.find((device) => device.id === deviceId), nowTs);
       if (resolved) preparation.set(deviceId, resolved);
@@ -267,7 +267,7 @@ export class DeferredObjectiveDecorationController {
   private matchesActivePreparation(deviceId: string, signature: string): boolean {
     const task = this.getDeferredObjectiveSettings()?.objectivesByDeviceId[deviceId];
     return Boolean(task?.enabled && task.preparation
-      && this.source.isCurrentPreparation?.(task.preparation) !== false
+      && this.source.isCurrentPreparation(task.preparation)
       && buildObjectiveSignatureForEntry(task, 'unknown') === signature);
   }
 

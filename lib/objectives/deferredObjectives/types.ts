@@ -128,7 +128,7 @@ export type DeferredObjectiveHorizonBucket = {
   // split one source hour at higher-task reservation boundaries so physical
   // power remains exact within each interval; allocation and persisted claims
   // still use this source id for price joins and topology identity.
-  sourceBucketId?: string;
+  sourceBucketId: string;
   /** The base tariff/forecast span, before reservation and deadline splits.
    * Adjacent spans must retain separate commitment floors even at one price. */
   physicalSpanStartMs?: number;
@@ -138,10 +138,9 @@ export type DeferredObjectiveHorizonBucket = {
   // series carries no unit at this layer; see `buildPriceHorizonFromPeriods`).
   // The SOLE price signal: the allocator fills hours cheapest-first by comparing
   // these prices relatively (currency-invariant band, see `bucketAllocation.ts`)
-  // and the live deferral compares them by ratio. Optional/back-compat: missing →
-  // no price → the hour sorts last in fill order and is non-comparable for
-  // deferral.
-  price?: number | null;
+  // and the live deferral compares them by ratio. A null price sorts last in
+  // fill order and cannot be compared for deferral.
+  price: number | null;
   maxUsefulEnergyKWh?: number;
   // Producer-resolved per-bucket forecast of the physical headroom a smart task
   // has in this hour: `planningCeilingKw` minus the gross background forecast

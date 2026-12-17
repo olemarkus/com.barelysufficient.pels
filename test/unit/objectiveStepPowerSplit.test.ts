@@ -92,7 +92,8 @@ describe('smart-task step power: learned for energy, nameplate for room', () => 
 
     const buckets = normalizeHorizonBuckets(NOW, NOW + hourCount * HOUR_MS, 0,
       Array.from({ length: hourCount }, (_, index) => ({
-        id: `hour-${index}`, startMs: NOW + index * HOUR_MS, endMs: NOW + (index + 1) * HOUR_MS,
+        id: `hour-${index}`, sourceBucketId: `hour-${index}`,
+        startMs: NOW + index * HOUR_MS, endMs: NOW + (index + 1) * HOUR_MS,
         price: hourCount - index, reservedHeadroomKw: 4.14,
       })));
     const allocated = allocateEnergyToBuckets(buckets, () => step, 8.28, 0.001);
@@ -167,11 +168,12 @@ describe('smart-task step power: learned for energy, nameplate for room', () => 
       NOW + 3 * HOUR_MS,
       0,
       [
-        { id: 'open', startMs: NOW, endMs: NOW + HOUR_MS, price: 1 },
+        { id: 'open', sourceBucketId: 'open', startMs: NOW, endMs: NOW + HOUR_MS, price: 1 },
         // A higher-priority task draws here at the same time and leaves 1.0 kW of
         // room: enough for the learned 0.79 kW, not for a rung that may draw 1.38.
         {
           id: 'contended',
+          sourceBucketId: 'contended',
           startMs: NOW + HOUR_MS,
           endMs: NOW + 2 * HOUR_MS,
           price: 1,

@@ -8,7 +8,7 @@ type Fixture = Omit<DeferredObjectiveDiagnostic, 'evaluation'>;
 export const withTaskDiagnosticFixture = <T extends Fixture>(diagnostic: T): T & {
   evaluation: TaskEvaluation;
 } => {
-  const evaluation = inactiveTaskEvaluation(diagnostic.deviceId, diagnostic.deadlineAtMs ?? 0, diagnostic.targetValue);
+  const evaluation = inactiveTaskEvaluation(diagnostic.deviceId, diagnostic.deadlineAtMs, diagnostic.targetValue);
   const progressValid = diagnostic.currentValue !== null && diagnostic.progressDirection !== 'unknown'
     && !['objective_invalid_session', 'objective_missing_temperature', 'objective_progress_stale'].includes(diagnostic.reasonCode);
   if (progressValid && diagnostic.currentValue !== null && diagnostic.progressDirection !== 'unknown') {

@@ -1,3 +1,4 @@
+import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -59,6 +60,7 @@ const plan = (latest: Partial<DeferredObjectiveActivePlanRevisionV1> = {}): Defe
 const roster = (entry = objective): DeferredObjectiveRoster => ({ objectivesByDeviceId: { heater: entry } });
 const active = (task = plan()): DeferredObjectiveActivePlansV2 => ({ version: 2, plansByDeviceId: { heater: task } });
 const reservationReaders = (tasks: DeferredObjectiveActivePlansV2, devices: ObjectiveDeviceInput[] = [device]) => ({
+  ...taskSourceDefaults,
   getChargingPhaseEnvelopes: () => new Map(), getDeferredObjectiveActivePlans: () => tasks,
   getCapacitySettings: () => limits, getThermalDirection: () => 'heating' as const,
   allocationRoster: new TaskAllocationRoster(() => new Date(NOW)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(), resolveDeviceExclusion: noDeviceExclusion,

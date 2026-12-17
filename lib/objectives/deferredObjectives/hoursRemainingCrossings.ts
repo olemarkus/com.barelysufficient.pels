@@ -199,13 +199,6 @@ const observeDiagnostic = (
   latchByDeviceId: Map<string, CrossingLatchEntry>,
 ): ObserveDiagnosticResult => {
   const { deviceId, deadlineAtMs } = diagnostic;
-  if (deadlineAtMs === null || !Number.isFinite(deadlineAtMs)) {
-    // No usable deadline — drop any stale latch so the device re-arms cleanly
-    // once a deadline reappears.
-    const had = latchByDeviceId.delete(deviceId);
-    return { event: null, latchChanged: had };
-  }
-
   if (deadlineAtMs <= nowMs) {
     // Deadline already reached/passed. This is a *lead-time* trigger ("act N
     // hours before the deadline"); a passed deadline is the missed/ended

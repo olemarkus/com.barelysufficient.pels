@@ -1,3 +1,4 @@
+import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { resolveTaskDeliveryControl } from '../../lib/plan/taskDeliveryControl';
@@ -92,9 +93,9 @@ const prices: CombinedPricesV2 = {
 const priceHorizon = (nowMs: number, deadlineMs: number) => priceHorizonFromStore(prices, nowMs, deadlineMs);
 const priorities = createFixturePriorityQuery([{ id: HIGH_ID, priority: 1 }, { id: LOW_ID, priority: 2 }]);
 
-const energySettings = (): DeferredObjectiveRoster => objectiveRosterFor({
+const energySettings = (targetEnergyKWh = 6): DeferredObjectiveRoster => objectiveRosterFor({
   objectivesByDeviceId: {
-    [HIGH_ID]: { enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 6, deadlineAtMs: DEADLINE_MS },
+    [HIGH_ID]: { enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh, deadlineAtMs: DEADLINE_MS },
     [LOW_ID]: { enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 4, deadlineAtMs: DEADLINE_MS },
   },
 });
@@ -113,7 +114,7 @@ const evSettings = (): DeferredObjectiveRoster => objectiveRosterFor({
 
 // Stores are the external persistence seam. Restart constructs fresh owners
 // against the same durable rows; no observation/time anchor is injected.
-const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = false) => {
+const createScenario = (settings: DeferredObjectiveRoster) => {
   const energyStore = createMemoryEnergyDeliveryStore();
   let persistedHistory: PlanHistoryLoadResult = {
     snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [],
@@ -188,6 +189,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
       source: {
         evSmartTaskSettings: () => undefined,
         prefersContinuousCharging: () => false,
+        ...taskSourceDefaults,
         getChargingPhaseEnvelopes: () => new Map(),
         allocationRoster: new TaskAllocationRoster(() => new Date(START_MS)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
         hasSolarProduction: () => false,
@@ -202,9 +204,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
         resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
         hasObservedTask: () => false,
         getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: history.isReservationSuppressed,
-        ...(provisionalIdle ? {
-          getEnergyIdleState: (deviceId, deadlineAtMs) => history.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
-        } : {}),
+        getEnergyIdleState: (deviceId, deadlineAtMs) => history.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
       },
       getDeferredObjectiveSettings: () => settings,
       getDevices: () => devices, getDailyBudgetSnapshot: () => null,
@@ -237,9 +237,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
     resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
     hasObservedTask: () => false,
     getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: history.isReservationSuppressed,
-    ...(provisionalIdle ? {
-      getEnergyIdleState: (deviceId, deadlineAtMs) => history.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
-    } : {}),
+    getEnergyIdleState: (deviceId, deadlineAtMs) => history.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
   }, SERVING_LANE);
   return {
     tick, build, restart,
@@ -266,9 +264,10 @@ const plannedKWh = (diagnostic: DeferredObjectiveDiagnostic) => diagnostic.horiz
 
 
 describe('task delivery evidence at the device boundary', () => {
-  it('keeps a relay energy task unmet at its mechanical cutoff, releases reservations, and recovers when drawing resumes', () => {
+  it('keeps a stopped charger energy task unmet, releases reservations, and recovers when drawing resumes', () => {
     const scenario = createScenario(energySettings());
-    const observed = (atMs: number, highKw: number) => [relay(HIGH_ID, highKw, atMs), relay(LOW_ID, 0, atMs)];
+    // A charger below the car limit can stop without qualifying for relay idle completion.
+    const observed = (atMs: number, highKw: number) => [charger(60, 80, highKw, atMs), relay(LOW_ID, 0.02, atMs)];
     for (let minutes = 0; minutes < 20; minutes += 5) {
       scenario.tick(START_MS + minutes * MIN_MS, observed(START_MS + minutes * MIN_MS, 2));
     }
@@ -326,7 +325,7 @@ describe('task delivery evidence at the device boundary', () => {
   });
 
   it('keeps governing the idle relay after its last booked interval', () => {
-    const scenario = createScenario(claimedEnergySettings(), true);
+    const scenario = createScenario(claimedEnergySettings());
     for (let minute = 0; minute <= 181; minute += 1) {
       const atMs = START_MS + minute * MIN_MS;
       scenario.tick(atMs, [relay(HIGH_ID, minute < 10 ? 2 : 0, atMs)]);
@@ -340,7 +339,7 @@ describe('task delivery evidence at the device boundary', () => {
   });
 
   it('rebooks a cycling relay around the lower task that used its released room', () => {
-    const scenario = createScenario(energySettings(), true);
+    const scenario = createScenario(energySettings());
     const sample = (minute: number, drawKw: number) => {
       const nowMs = START_MS + minute * MIN_MS;
       return scenario.tick(nowMs, [relay(HIGH_ID, drawKw, nowMs), relay(LOW_ID, 0.02, nowMs)]);
@@ -372,7 +371,7 @@ describe('task delivery evidence at the device boundary', () => {
     // shed/cooldown cycle and fired the status Flow trigger each time. Capacity
     // limiting and settles are PELS' own decisions, which the plan prices in.
     const scenario = createScenario(claimedEnergySettings());
-    const observed = (atMs: number, kw: number) => [relay(HIGH_ID, kw, atMs)];
+    const observed = (atMs: number, kw: number) => [charger(60, 80, kw, atMs)];
     const first = task(scenario.tick(START_MS, observed(START_MS, 2)), HIGH_ID);
     expect(first.trajectory).toEqual({ kind: 'resolved', status: 'on_track' });
     expect(first.evaluation.planning.kind === 'allocated'
@@ -408,12 +407,12 @@ describe('task delivery evidence at the device boundary', () => {
   });
 
   it('keeps a device that stopped taking power at risk through PELS\'s own holds, with one status event', () => {
-    // A water heater at its own thermostat cutoff is confirmed after 15 minutes
+    // A charger below its limit that stops drawing is confirmed after 15 minutes
     // of permitted delivery. A shed or settle tick afterwards is PELS's own
     // decision and no evidence the device would draw: the status must not flip
     // back to on track and fire the status Flow again each time.
     const scenario = createScenario(claimedEnergySettings());
-    const observed = (atMs: number, kw: number) => [relay(HIGH_ID, kw, atMs)];
+    const observed = (atMs: number, kw: number) => [charger(60, 80, kw, atMs)];
     scenario.tick(START_MS, observed(START_MS, 2));
     const eventsBefore = scenario.revisionEvents().length;
     scenario.setPlanDecision({ kind: 'permitted' });
@@ -471,7 +470,7 @@ describe('task delivery evidence at the device boundary', () => {
 
   it('keeps a stop across a restart, in a form older builds can read, and re-tests before freeing the room', () => {
     const scenario = createScenario(claimedEnergySettings());
-    const observed = (atMs: number, kw: number) => [relay(HIGH_ID, kw, atMs)];
+    const observed = (atMs: number, kw: number) => [charger(60, 80, kw, atMs)];
     scenario.tick(START_MS, observed(START_MS, 2));
     for (let minutes = 2; minutes <= 18; minutes += 1) {
       scenario.tick(START_MS + minutes * MIN_MS, observed(START_MS + minutes * MIN_MS, 0));
@@ -495,7 +494,7 @@ describe('task delivery evidence at the device boundary', () => {
     ['observed up to the deadline', 'device_idle', DEADLINE_MS],
     ['last observed an hour before the deadline', 'missed', DEADLINE_MS - HOUR_MS],
   ] as const)('archives a relay that stopped taking power and was %s as %s', (_label, outcome, lastTickBeforeMs) => {
-    const scenario = createScenario(energySettings(), true);
+    const scenario = createScenario(energySettings());
     const sample = (atMs: number, drawKw: number) => scenario.tick(atMs, [relay(HIGH_ID, drawKw, atMs)]);
     for (let minute = 0; START_MS + minute * MIN_MS < lastTickBeforeMs; minute += 1) {
       sample(START_MS + minute * MIN_MS, minute < 10 ? 2 : 0);
@@ -505,11 +504,17 @@ describe('task delivery evidence at the device boundary', () => {
     expect(scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID)?.outcome).toBe(outcome);
   });
 
-  it('persists a relay cutoff cause across restart and misses without inventing capacity pressure', () => {
-    const scenario = createScenario(energySettings());
+  it('persists a stop on an unsized relay across restart and misses without inventing capacity pressure', () => {
+    const scenario = createScenario(energySettings(3));
+    // A relay with no measured peak or configured rating still uses the default 1 kW estimate.
+    // Its zero draw is evidence of a stop, but cannot establish a normal idle cycle.
+    const observed = (atMs: number): Device[] => [
+      { ...relay(HIGH_ID, 0, atMs), expectedPowerKw: 1, expectedPowerSource: 'default' },
+      relay(LOW_ID, 0, atMs),
+    ];
     for (let minutes = 0; minutes <= 20; minutes += 1) {
       const atMs = START_MS + minutes * MIN_MS;
-      scenario.tick(atMs, [relay(HIGH_ID, 0, atMs), relay(LOW_ID, 0, atMs)]);
+      scenario.tick(atMs, observed(atMs));
     }
     expect(scenario.evidence().nonDelivery.kind).toBe('confirmed');
     expect(scenario.persisted().meteredDeliveryStates.find((row) => row.deviceId === HIGH_ID)?.deliveryEvidence.explanation)
@@ -518,14 +523,14 @@ describe('task delivery evidence at the device boundary', () => {
     // The stop survives for the status; its room is held again until re-tested.
     expect(scenario.evidence().nonDelivery.kind).toBe('stopped');
     const restoredAt = START_MS + 25 * MIN_MS;
-    scenario.tick(restoredAt, [relay(HIGH_ID, 0, restoredAt), relay(LOW_ID, 0, restoredAt)]);
+    scenario.tick(restoredAt, observed(restoredAt));
     // Restart resumes fresh observation instead of billing or counting its gap.
     expect(scenario.delivered()).toBe(0);
     expect(scenario.evidence().nonDelivery.kind).toBe('rechecking');
     for (let atMs = restoredAt + MIN_MS; atMs < DEADLINE_MS; atMs += MIN_MS) {
-      scenario.tick(atMs, [relay(HIGH_ID, 0, atMs), relay(LOW_ID, 0, atMs)]);
+      scenario.tick(atMs, observed(atMs));
     }
-    scenario.tick(DEADLINE_MS, [relay(HIGH_ID, 0, DEADLINE_MS), relay(LOW_ID, 0, DEADLINE_MS)]);
+    scenario.tick(DEADLINE_MS, observed(DEADLINE_MS));
     const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
     expect(archived?.outcome).toBe('missed');
     expect(archived?.deliveryExplanation).toMatchObject({
