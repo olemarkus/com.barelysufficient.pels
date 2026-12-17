@@ -242,7 +242,7 @@ describe('solar device as managed observe-only — control-path exclusion lock',
         capacitySettings: { limitKw: 10, marginKw: 0, periodMinutes: 60 },
         // The harness type expects a no-arg getter; close over the per-call nowMs.
         getDeviceSurfaces: () => getDeviceSurfaces(nowMs) as never,
-        readTaskBudgetExemptDeviceIds: () => new Set(),
+        readTaskBudgetExemptions: () => new Map(),
         getPowerTracker: () => tracker,
         updateObjectiveProfiles: ({ state }) => state,
         schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),

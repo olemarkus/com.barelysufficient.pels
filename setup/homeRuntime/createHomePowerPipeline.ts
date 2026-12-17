@@ -32,7 +32,7 @@ import { readMainDailyBudgetSnapshot, readMainFuse, readMainHeldPowerLimits } fr
 export type HomePowerPipelineDeps = Pick<PowerSamplePipelineDeps,
   | 'getPlanEngine'
   | 'getPlanService'
-  | 'readTaskBudgetExemptDeviceIds'
+  | 'readTaskBudgetExemptions'
   | 'savePowerTracker'
   | 'planRebuildThrottle'
   | 'getPowerTracker'
@@ -84,7 +84,7 @@ export function createHomePowerPipeline(deps: HomePowerPipelineDeps): PowerSampl
     getPlanService: deps.getPlanService,
     getDeviceDrawCoveredSince: (id) => ctx.observer.getDeviceDrawCoveredSince(id),
     usesDeviceProfileClock: () => deps.homeId === MAIN_HOME_ID && deps.getPlanService().isPriceOnlyControl(),
-    readTaskBudgetExemptDeviceIds: deps.readTaskBudgetExemptDeviceIds,
+    readTaskBudgetExemptions: deps.readTaskBudgetExemptions,
     planRebuildThrottle: deps.planRebuildThrottle,
     getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),
     // Power attribution needs inventory class and Observer measurements. Use

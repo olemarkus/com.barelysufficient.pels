@@ -3,6 +3,7 @@ import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
 import { HomeyRequestInFlightError } from '../../lib/utils/homeyRequestInFlightError';
 import { SteppedLoadTransportError } from '../../lib/ports/steppedLoadWrite';
 import { createDeviceActuator } from '../../lib/actuator/deviceActuator';
+import { assertDeviceWriteCurrent, withDeviceWriteFence } from '../../lib/utils/deviceWriteFence';
 import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
 
 const buildTransport = (overrides: Partial<ActuatorTransport> = {}): ActuatorTransport => ({
@@ -182,3 +183,25 @@ it.each([new HomeyHttpStatusError(503, 'Unavailable'), new Error('Step not allow
     await expect(actuator.apply(stepCommand)).rejects.toBe(err);
   },
 );
+
+it('declines a command whose authority expires after its adapter starts preparing the write', async () => {
+  let isCurrent = true;
+  let continueDispatch!: () => void;
+  const ready = new Promise<void>((resolve) => { continueDispatch = resolve; });
+  const send = vi.fn();
+  const actuator = createDeviceActuator(buildTransport({
+    requestTemperatureTarget: async (_id, value) => {
+      await ready;
+      assertDeviceWriteCurrent();
+      send();
+      return value;
+    },
+  }));
+  const outcome = withDeviceWriteFence(() => !isCurrent, () => actuator.apply({
+    kind: 'target', deviceId: 'heater', target: 'temperature', purpose: 'plan', value: 22,
+  }));
+  isCurrent = false;
+  continueDispatch();
+  await expect(outcome).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
+  expect(send).not.toHaveBeenCalled();
+});

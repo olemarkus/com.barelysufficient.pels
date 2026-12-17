@@ -284,7 +284,7 @@ function createBundleSamplePipeline(
     getPlanEngine: () => planEngine,
     getPlanService: () => planService,
     // Meter areas have no smart tasks.
-    readTaskBudgetExemptDeviceIds: () => new Set(),
+    readTaskBudgetExemptions: () => new Map(),
     savePowerTracker: tracker.save,
     getPowerTracker: tracker.getState,
     getHeldPowerLimits: scope.getCapacitySettings,

@@ -11,7 +11,7 @@ import { buildInitialPlanDevices } from './planDevices';
 import { finalizePlanDevices } from './planReasonsValidation';
 import { deferredHoldReason } from './planReasons';
 import { NO_SHEDDING_OUTCOME, type PlanEngineState } from './planState';
-import { isSteppedLoadDevice, isSteppedLoadStepBelow } from './planSteppedLoad';
+import { isSteppedLoadDevice, resolveMaximumStepKw } from './planSteppedLoad';
 import { getSteppedLoadLowestActiveStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isTemperaturePlanDevice } from './planTemperatureDevice';
 import type { DevicePlan, DevicePlanDevice } from './planTypes';
@@ -85,7 +85,7 @@ function decidePricePlan(
     let desired = getSteppedLoadLowestActiveStep(row.steppedLoadProfile);
     if (kw !== undefined) {
       for (const step of row.steppedLoadProfile.steps) {
-        if (row.maximumStepId !== undefined && isSteppedLoadStepBelow(row, row.maximumStepId, step.id)) continue;
+        if (step.planningPowerW / 1000 > (resolveMaximumStepKw(row) ?? Infinity)) continue;
         if (step.planningPowerW > (desired?.planningPowerW ?? 0) && step.planningPowerW <= kw * 1000 + 1) {
           desired = step;
         }
@@ -116,6 +116,8 @@ function decidePricePlan(
     meta: { operatingMode: 'price_only', generation, powerIsMeasured: false },
     ...buildPriceOnlyStoragePlan(finalized, devices, state, nowTs),
     inverterDecisions: deps.inverterCurtailment.releaseAll(),
+    ...(decoration.authorityValidUntilMs !== undefined
+      ? { authorityValidUntilMs: decoration.authorityValidUntilMs } : {}),
     chargingPhaseDecisions: state.chargingPhaseCycle.decisions().filter(decision => decision.kind === 'release'),
     ...(decoration.evTaskBooking === 'booked' ? { activeEvTask: true } : {}),
   };

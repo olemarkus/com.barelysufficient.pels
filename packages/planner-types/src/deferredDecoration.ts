@@ -99,6 +99,8 @@ export type DeferredDecorationInput = {
  *   records these on `PlanEngineState` and the executor's hold gate lets them run.
  */
 export type DeferredDecorationBundle = {
+  /** Earliest expiry of temporary authority that affected this plan. */
+  authorityValidUntilMs?: number;
   /** Percentage tasks holding the charger while at its target or waiting for its level. */
   chargeTargetTaskHoldIds?: ReadonlySet<string>;
   /** Local admission power the task booked in the current native interval. */

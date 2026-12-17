@@ -209,6 +209,7 @@ export const buildFrozenHorizonPlan = (
       plannedUsefulEnergyKWh: currentBookedKWh,
       booked: true,
       expectedStepId: requestedStep?.id ?? null,
+      authorityEndsAtMs: currentWindow?.endMs ?? currentHour.endsAtMs,
     }
     : null;
 

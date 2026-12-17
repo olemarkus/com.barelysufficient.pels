@@ -76,7 +76,7 @@ export type InverterExecution = {
   /** Retained claims whose devices are present and can still need hand-back. */
   pendingReleaseCount(decisions: readonly InverterDecision[]): number;
   hasWork(decisions: readonly InverterDecision[]): boolean;
-  apply(decisions: readonly InverterDecision[]): Promise<{
+  apply(decisions: readonly InverterDecision[], isCurrent?: () => boolean): Promise<{
     commandRequestCount: number; failureCount: number; pendingInverterReleaseCount: number;
   }>;
 };

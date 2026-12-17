@@ -318,7 +318,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     planRebuildThrottle: this.planRebuildThrottle,
     getPlanEngine: () => this.planEngine,
     getPlanService: () => this.planService,
-    readTaskBudgetExemptDeviceIds: (nowMs) => this.serviceWiring.readTaskBudgetExemptDeviceIds(nowMs),
+    readTaskBudgetExemptions: (nowMs) => this.serviceWiring.readTaskBudgetExemptions(nowMs),
     // The Main home's capacity state, named the same way a meter area names its
     // own. These reads are ambient on the app context, which is why the factory
     // used to default to them; the pipeline is a per-home component either way,

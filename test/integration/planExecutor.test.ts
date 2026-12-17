@@ -486,6 +486,26 @@ describe('PlanExecutor EV discharge hold', () => {
   });
 });
 
+describe('PlanExecutor temporary authority', () => {
+  it('skips an expired target while still handing back the battery', async () => {
+    const releaseClaim = vi.fn(async () => 'released' as const);
+    const { executor, deviceManager } = buildExecutor(undefined, [
+      { id: 'dev-1', name: 'Heater', available: true, targets: [{ id: 'target_temperature', value: 18, unit: '°C' }] },
+    ], {
+      storageLane: { kind: 'battery_control', owner: partialDouble<BatteryControlOwner>({ releaseClaim }) },
+    });
+    const target = buildTargetPlan();
+    await executor.applyPlanActions(buildExecutionPlan({
+      ...target, authorityValidUntilMs: Date.now(),
+      storageReleases: [{ deviceId: 'battery', reason: 'limit_off' }],
+    }));
+    expect(deviceManager.setCapability).not.toHaveBeenCalled();
+    expect(releaseClaim).toHaveBeenCalledExactlyOnceWith('battery', 'limit_off');
+    await executor.applyPlanActions(buildExecutionPlan(target));
+    expect(deviceManager.setCapability).toHaveBeenCalledExactlyOnceWith('dev-1', 'target_temperature', 23);
+  });
+});
+
 describe('PlanExecutor declined actuator requests', () => {
   it('does not record a fenced binary request as a write or leave pending state', async () => {
     const state = createPlanEngineState();

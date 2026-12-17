@@ -334,7 +334,7 @@ describe('P1 bug proofs', () => {
       timeZone: 'UTC',
       capacitySettings: { limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
       getDeviceSurfaces: () => [deviceSurfacesFixture(rawDevice)],
-      readTaskBudgetExemptDeviceIds: () => new Set(),
+      readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
       updateObjectiveProfiles: ({ state }) => state,
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),

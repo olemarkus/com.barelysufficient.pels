@@ -633,6 +633,8 @@ export type PlanInputDeviceBase = {
    * rung in this cycle's full ladder, resolved by the producer. Not a shed or
    * boost decision; absence means ordinary unrestricted admission. */
   maximumStepId?: string;
+  /** Physical power ceiling accepted with a task's step constraint. */
+  maximumStepPowerW?: number;
   /**
    * This device may hold back the power it needs to reach its LOWEST ACTIVE STEP from the
    * admission of lower-priority devices, so cycling loads cannot nibble away the contiguous

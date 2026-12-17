@@ -16,13 +16,16 @@ export class ChargingPhaseExecutor {
     return this.owner.runDeviceCommand(deviceId, operation);
   }
 
-  public async apply(decisions: readonly ChargingPhaseDecision[], nowMs: number): Promise<{
+  public async apply(
+    decisions: readonly ChargingPhaseDecision[], nowMs: number, isCurrent?: () => boolean,
+  ): Promise<{
     commandRequestCount: number; failureCount: number;
   }> {
-    this.owner.reconcilePlan(decisions, nowMs);
-    const results = await Promise.all(decisions.map(async (decision) => {
+    const current = isCurrent?.() === false ? decisions.filter((decision) => decision.kind === 'release') : decisions;
+    this.owner.reconcilePlan(current, nowMs);
+    const results = await Promise.all(current.map(async (decision) => {
       try {
-        return { requested: (await this.owner.apply(decision, nowMs)).requested, failed: false };
+        return { requested: (await this.owner.apply(decision, nowMs, isCurrent)).requested, failed: false };
       } catch (error) {
         logger.error({ event: 'charging_phase_execution_failed', deviceId: decision.deviceId, err: error });
         return { requested: false, failed: true };

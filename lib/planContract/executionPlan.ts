@@ -144,6 +144,8 @@ export type DroppedSteppedShedIntent = {
 };
 /** Execution gets command decisions and event attribution. Admission, UI reasons and raw inputs stay in planning. */
 export type ExecutionPlan = {
+  /** Half-open time fence of the temporary authority that affected the plan. */
+  authorityValidUntilMs?: number;
   /** Evidence stamp that still authorizes the shared fail-closed pauses. */
   meterSilenceStamp?: number;
   activeEvTask?: true;

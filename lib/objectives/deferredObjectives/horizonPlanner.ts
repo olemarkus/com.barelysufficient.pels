@@ -436,6 +436,7 @@ export const resolveCurrentBucketPlan = (
     plannedUsefulEnergyKWh: currentBucket.plannedUsefulEnergyKWh,
     booked: currentBucket.booked,
     expectedStepId: requestedStep?.id ?? null,
+    authorityEndsAtMs: currentBucket.endMs,
   };
 };
 

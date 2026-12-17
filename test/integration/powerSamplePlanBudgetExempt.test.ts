@@ -81,7 +81,9 @@ const buildPipeline = (
       computePhysicalPowerLimit: () => 9.5,
     } as unknown as PlanService),
     planRebuildThrottle: throttle,
-    readTaskBudgetExemptDeviceIds: () => taskExemptDeviceIds,
+    readTaskBudgetExemptions: (atMs) => new Map([...taskExemptDeviceIds].map((id) => (
+      [id, { startsAtMs: atMs, endsAtMs: atMs + 3600000 }]
+    ))),
     getDeviceSurfaces: () => deviceSurfacesFixtures([{
       available: true,
       id: 'dev-task',

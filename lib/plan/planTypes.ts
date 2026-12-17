@@ -553,7 +553,7 @@ type CarriedInputKey =
   | 'nextStepCommandRetryAtMs' | 'stepCommandPending' | 'stepCommandStatus' | 'controlAdapter'
   | 'commandableNow' | 'commandabilityReason' | 'objectiveKind' | 'hasStandingDemand'
   | 'priority' | 'expectedPowerSource' | 'control' | 'budgetExempt' | 'available'
-  | 'maximumStepId' | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive'
+  | 'maximumStepId' | 'maximumStepPowerW' | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive'
   | 'targetPowerClaimNeeded' | 'residualKw'
   | 'phaseFootprint' | 'binarySwitchGeneration' | 'lastResort' | 'usesAvailablePower';
 
@@ -920,6 +920,7 @@ export type PlanMeta = MeteredPlanMeta | PriceOnlyPlanMeta;
 
 export type DevicePlan = {
   generatedAtMs?: number;
+  authorityValidUntilMs?: number;
   meta: PlanMeta;
   devices: DevicePlanDevice[];
   /** A last-resort relay has the next turn, including against binary keep intents. */

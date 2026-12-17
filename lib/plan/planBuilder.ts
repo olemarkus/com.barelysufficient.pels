@@ -458,7 +458,7 @@ export class PlanBuilder {
     );
     return {
       plan: installations.withSwitches({
-        meta, devices: decidedDevices,
+        meta, devices: decidedDevices, authorityValidUntilMs: decoration.authorityValidUntilMs,
         ...(decoration.evTaskBooking === 'booked' ? { activeEvTask: true as const } : {}),
         ...(restoreResult.lastResortPriorityHold !== null ? { ordinaryStartsHeld: true as const } : {}),
         inverterDecisions: this.decideInverters(

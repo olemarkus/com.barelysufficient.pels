@@ -45,7 +45,7 @@ const buildTaskDevice = (controllable: boolean): PlanInputDevice => withBinaryDi
   control: fixtureControlPosture({ controllable }),
 })) as PlanInputDevice;
 
-const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
+const buildHarness = (controllable: boolean, decisionDelayMs = 0, authorityEndsAtMs?: number) => {
   let tracker: PowerTrackerState = {};
   let observedPowerKw = 3;
   let dropPowerOnDecision = false;
@@ -138,7 +138,8 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
       computePhysicalPowerLimit: () => 10,
     }),
     planRebuildThrottle: throttle,
-    readTaskBudgetExemptDeviceIds: (nowMs) => controller.readBudgetExemptDeviceIds(nowMs),
+    readTaskBudgetExemptions: (nowMs) => authorityEndsAtMs === undefined ? controller.readBudgetExemptions(nowMs)
+      : new Map(nowMs < authorityEndsAtMs ? [['task', { startsAtMs: START_MS, endsAtMs: authorityEndsAtMs }]] : []),
     getDeviceSurfaces: () => deviceSurfacesFixtures([{
       id: 'task', name: 'Task load', available: true, targets: [],
       expectedPowerKw: 3, expectedPowerSource: 'default', measuredPowerKw: observedPowerKw,
@@ -172,9 +173,9 @@ describe('meter-driven task exemption renewal', () => {
     for (const quarter of [0, 1, 2, 3, 4]) await sample(quarter);
     const tracker = getTracker();
     expect(tracker.buckets?.[HOUR_KEY]).toBeCloseTo(3);
-    expect(tracker.exemptBuckets?.[HOUR_KEY]).toBeCloseTo(3);
-    expect(tracker.uncontrolledExemptBuckets?.[HOUR_KEY] ?? 0).toBeCloseTo(controllable ? 0 : 3);
-    expect(new EnergyAccounting(tracker).bucket(HOUR_KEY).budgetCountedKwh).toBeCloseTo(0);
+    expect(tracker.exemptBuckets?.[HOUR_KEY]).toBeCloseTo(3 * (1 - 4 * 2000 / 3600000));
+    expect(tracker.uncontrolledExemptBuckets?.[HOUR_KEY] ?? 0).toBeCloseTo(controllable ? 0 : 3 * (1 - 4 * 2000 / 3600000));
+    expect(new EnergyAccounting(tracker).bucket(HOUR_KEY).budgetCountedKwh).toBeCloseTo(3 * 4 * 2000 / 3600000, 5);
     expect(tracker.hourlyBudgets?.[HOUR_KEY]).toBe(9.5);
   });
 
@@ -191,7 +192,7 @@ describe('meter-driven task exemption renewal', () => {
     await sample(3);
     expect(getTracker().buckets?.[HOUR_KEY]).toBeCloseTo(2.25);
     expect(getTracker().exemptBuckets?.[HOUR_KEY]).toBeCloseTo(1.5);
-    expect(getTracker().lastExemptPowerW).toBe(0);
+    expect(getTracker().lastTaskExemptPowerWindows).toBeUndefined();
   });
 
   it('retains the sample watts when observations change during its decision', async () => {
@@ -200,11 +201,10 @@ describe('meter-driven task exemption renewal', () => {
     const { sample, getTracker, dropPowerDuringDecision } = buildHarness(false);
     dropPowerDuringDecision();
     await sample(0);
-    expect(getTracker().lastExemptPowerW).toBe(3_000);
-    expect(getTracker().lastUncontrolledExemptPowerW).toBe(3_000);
+    expect(getTracker().lastTaskExemptPowerWindows).toEqual([expect.objectContaining({ powerW: 3_000, uncontrolled: true })]);
     await sample(1);
     expect(getTracker().exemptBuckets?.[HOUR_KEY]).toBeCloseTo(0.75);
-    expect(getTracker().lastExemptPowerW).toBe(0);
+    expect(getTracker().lastTaskExemptPowerWindows).toBeUndefined();
   });
 
   it('does not extend an expired claim when the new decision fails', async () => {
@@ -215,10 +215,22 @@ describe('meter-driven task exemption renewal', () => {
     await sample(1);
     failNextDecision();
     await sample(2);
-    expect(getTracker().lastExemptPowerW).toBe(0);
+    expect(getTracker().lastTaskExemptPowerWindows).toBeUndefined();
     await sample(3);
     expect(getTracker().exemptBuckets?.[HOUR_KEY]).toBeCloseTo(1.5);
     expect(getTracker().buckets?.[HOUR_KEY]).toBeCloseTo(2.25);
+  });
+
+  it('exempts only draw before an interior deadline', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START_MS);
+    const { sample, getTracker } = buildHarness(false, 0, START_MS + QUARTER_MS / 2);
+    await sample(0);
+    await sample(1);
+    expect(getTracker().buckets?.[HOUR_KEY]).toBeCloseTo(0.75);
+    expect(getTracker().exemptBuckets?.[HOUR_KEY]).toBeCloseTo(0.375);
+    expect(getTracker().uncontrolledExemptBuckets?.[HOUR_KEY]).toBeCloseTo(0.375);
+    expect(getTracker().lastTaskExemptPowerWindows).toBeUndefined();
   });
 
   it('does not renew the held exemption beyond the task deadline', async () => {
@@ -230,6 +242,6 @@ describe('meter-driven task exemption renewal', () => {
     expect(getTracker().exemptBuckets?.[HOUR_KEY]).toBeCloseTo(3);
     expect(getTracker().buckets?.[nextHour]).toBeCloseTo(0.75);
     expect(getTracker().exemptBuckets?.[nextHour] ?? 0).toBe(0);
-    expect(getTracker().lastExemptPowerW).toBe(0);
+    expect(getTracker().lastTaskExemptPowerWindows).toBeUndefined();
   });
 });

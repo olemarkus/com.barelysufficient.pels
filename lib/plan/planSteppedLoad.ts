@@ -1,5 +1,4 @@
 import {
-  getSteppedLoadHighestStep,
   getSteppedLoadLowestActiveStep,
   getSteppedLoadOffStep,
   getSteppedLoadRestoreStep,
@@ -10,8 +9,11 @@ import {
   sortSteppedLoadSteps,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import {
+  hasMaximumStep,
   isSteppedDeviceAtActiveStep,
   isSteppedDeviceAtOffStep,
+  resolveHighestPermittedStep,
+  type MaximumStep,
 } from './planSteppedDeviceStep';
 import {
   getSteppedLoadNextLowerStep,
@@ -77,6 +79,8 @@ type StepTransitionCapableDevice = {
    */
   plannedShedTargetKind?: PlannedShedTargetKind;
 };
+
+export { resolveHighestPermittedStep } from './planSteppedDeviceStep';
 
 export type SteppedLoadEffectiveTransition =
   | 'full_shed_to_off'
@@ -266,8 +270,7 @@ type SteppedKeepDevice = Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIde
   currentState?: string;
   currentOn?: boolean;
   plannedState?: string;
-  maximumStepId?: string;
-};
+} & MaximumStep;
 
 /**
  * `resolveSteppedKeepDesiredStepId` with this cycle's decision — `plannedState`
@@ -359,31 +362,23 @@ export const resolveSteppedKeepDesiredStepIdFor = (
   );
   const profile = getSteppedLoadProfileForDevice(device);
   if (!profile || plannedState !== 'keep') return ordinary;
-  if (ordinary === undefined || device.maximumStepId === undefined) return ordinary;
-  return clampStepToMaximum(
-    { steppedLoadProfile: profile, maximumStepId: device.maximumStepId }, getSteppedLoadStep(profile, ordinary),
-  )?.id ?? ordinary;
+  if (ordinary === undefined || !hasMaximumStep(device)) return ordinary;
+  return clampStepToMaximum({ ...device, steppedLoadProfile: profile }, getSteppedLoadStep(profile, ordinary))?.id;
 };
-
-/** The highest rung admission may offer, without narrowing the observed ladder. */
-export const resolveHighestPermittedStep = (
-  device: Pick<SteppedPlanDevice, 'steppedLoadProfile' | 'maximumStepId'>,
-): SteppedLoadStep | null => device.maximumStepId === undefined
-  ? getSteppedLoadHighestStep(device.steppedLoadProfile)
-  : getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
 
 export const clampStepToMaximum = (
-  device: { steppedLoadProfile: SteppedLoadProfile; maximumStepId?: string },
+  device: { steppedLoadProfile: SteppedLoadProfile } & MaximumStep,
   step: SteppedLoadStep | null,
 ): SteppedLoadStep | null => {
-  const maximum = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
-  return step && maximum && isSteppedLoadStepBelow(device, maximum.id, step.id) ? maximum : step;
+  if (!step || !hasMaximumStep(device)) return step;
+  const maximum = resolveHighestPermittedStep(device);
+  if (!maximum) return null;
+  return step.planningPowerW > maximum.planningPowerW ? maximum : step;
 };
 
-export const resolveMaximumStepKw = (device: StepCapableDevice & { maximumStepId?: string }): number | undefined => {
-  if (!device.maximumStepId || !isSteppedLoadDevice(device)) return undefined;
-  const step = getSteppedLoadStep(device.steppedLoadProfile, device.maximumStepId);
-  return step ? step.planningPowerW / 1000 : undefined;
+export const resolveMaximumStepKw = (device: StepCapableDevice & MaximumStep): number | undefined => {
+  if (!hasMaximumStep(device) || !isSteppedLoadDevice(device)) return undefined;
+  return (resolveHighestPermittedStep(device)?.planningPowerW ?? 0) / 1000;
 };
 
 export const resolveSteppedKeepDesiredStepId = (
@@ -481,7 +476,7 @@ export const resolveHighestStepWithinKw = (
 
 export const getSteppedLoadNextRestoreStep = (
   device: Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIdentityFields
-  & Pick<PlanInputDevice, 'maximumStepId'> & { currentState?: string; currentOn?: boolean },
+  & MaximumStep & { currentState?: string; currentOn?: boolean },
 ) => {
   const profile = getSteppedLoadProfileForDevice(device);
   if (!profile) return null;
@@ -491,12 +486,13 @@ export const getSteppedLoadNextRestoreStep = (
   // correct ONLY while the off step is the lowest step in the profile, so "next
   // higher from off" == the restore step (lowest active). A profile with extra
   // zero-power sub-steps below the first active step would break the equivalence.
+  const maximum = resolveHighestPermittedStep({ ...device, steppedLoadProfile: profile });
+  if (!maximum || maximum.planningPowerW === 0) return null;
   if (device.currentOn === false) {
-    return getSteppedLoadRestoreStep(profile);
+    const restore = getSteppedLoadRestoreStep(profile);
+    return restore && restore.planningPowerW <= maximum.planningPowerW ? restore : null;
   }
-
-  const highestStepId = device.maximumStepId ?? getSteppedLoadHighestStep(profile)?.id;
-  return getSteppedLoadNextHigherStep(profile, device.selectedStepId, highestStepId);
+  return getSteppedLoadNextHigherStep(profile, device.selectedStepId, maximum.id);
 };
 
 export const getSteppedLoadShedTargetStep = (

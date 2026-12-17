@@ -188,9 +188,8 @@ const resolveAllocatedDecision = (
   // A satisfied task keeps the hours it booked, as top-ups that promise nothing.
   // The evaluator strips rescue permission on acceptance, so nothing below escalates for it.
   //
-  // Taking capacity from other loads (boost past the shed invariant, holding startup
-  // power back from lower-priority admission) backs a promise, so it applies only
-  // where the hour books energy. A hour booked at 0 kWh runs on capacity that turns
+  // Extra authority backs a promise and applies only where the hour books energy.
+  // An hour booked at 0 kWh runs on capacity that turns
   // out to be free; escalating there would let a task take an hour a
   // higher-priority task reserved, because a boost yields only to a higher-priority
   // device that is already limited (`countFairnessLimitedDevices`), never to one
@@ -198,7 +197,7 @@ const resolveAllocatedDecision = (
   const promisesEnergy = (horizonPlan.currentBucket?.plannedUsefulEnergyKWh ?? 0) > 0;
   return {
     kind: 'planned',
-    budgetExempt: evaluation.permissions.budgetExempt,
+    budgetExempt: evaluation.permissions.budgetExempt && promisesEnergy,
     engageBoost: evaluation.permissions.limitLowerPriority && promisesEnergy,
     reservesStartupPower: evaluation.permissions.pauseLowerPriority && promisesEnergy,
     ...floor, ...maximumStep,

@@ -22,6 +22,9 @@ import type {
 } from './executablePlan';
 import type { ExecutorDeviceRead } from './executorDeviceRead';
 import type { ExecutorCommandContext } from './executorCommandContext';
+import type { DeviceCommand } from '../actuator/deviceCommand';
+import { withDeviceWriteFence } from '../utils/deviceWriteFence';
+import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { applyShedTemperaturePlan, applyTargetUpdate } from './targetExecutor';
 import {
   applySteppedLoadCommand,
@@ -344,6 +347,46 @@ export type SharedChargingPauses = {
   acknowledge: (command: PlannedBinaryCommand, issuedAtMs: number) => void;
 };
 
+const hasIndependentSafetyLimit = ({ deviceLimit }: PlannedDeviceCommands): boolean => (
+  deviceLimit?.reason === 'main_fuse' || deviceLimit?.reason === 'meter_unavailable'
+);
+
+function isSafetyReduction(
+  ctx: ExecutorCommandContext, intent: PlannedDeviceCommands, command: DeviceCommand,
+): boolean {
+  if (!hasIndependentSafetyLimit(intent)) return false;
+  if (command.kind === 'binary') return !command.desired;
+  if (command.kind === 'target') return command.purpose === 'limit';
+  if (command.kind !== 'step' || !hasPlannedStep(intent)) return false;
+  if (intent.steppedLoad.stepDirection === 'down_only') return true;
+  const live = ctx.readDevice(intent.id);
+  const reported = getSteppedLoadStep(command.profile, live?.reportedStepId);
+  return reported !== null && command.planningPowerW < reported.planningPowerW;
+}
+
+function withPlanAuthority(
+  ctx: ExecutorCommandContext,
+  plan: ExecutionPlan,
+  intent: PlannedDeviceCommands,
+): ExecutorCommandContext {
+  if (plan.authorityValidUntilMs === undefined) return ctx;
+  return {
+    ...ctx,
+    actuator: {
+      ...ctx.actuator,
+      apply: (command) => {
+        if (isSafetyReduction(ctx, intent, command)) return ctx.actuator.apply(command);
+        if (!isPlanAuthorityCurrent(plan)) return Promise.resolve({ requested: false, reason: 'command_unavailable' });
+        return withDeviceWriteFence(() => !isPlanAuthorityCurrent(plan), () => ctx.actuator.apply(command));
+      },
+    },
+  };
+}
+
+export function isPlanAuthorityCurrent(plan: ExecutionPlan): boolean {
+  return plan.authorityValidUntilMs === undefined || Date.now() < plan.authorityValidUntilMs;
+}
+
 export const dispatchPlanActions = async (
   ctx: ExecutorCommandContext,
   plan: ExecutionPlan,
@@ -365,18 +408,22 @@ export const dispatchPlanActions = async (
   // devices before storage runs or the caller flushes batched persistence.
   const results = await dispatchInSharedPauseOrder(plan.devices, async (device) => {
     const { commands } = device;
+    if (!isPlanAuthorityCurrent(plan) && !hasIndependentSafetyLimit(commands)) {
+      return { ok: true, delta: ZERO_DELTA };
+    }
+    const fencedContext = withPlanAuthority(ctx, plan, commands);
     const pause = hasBinaryCommand(commands) && commands.binary.meterSilencePausePrimaryId !== undefined
       ? commands.binary : undefined;
     if (pause && (!sharedPauses.isCurrent() || sharedPauses.wasAcknowledged(pause))) {
       return { ok: true, delta: ZERO_DELTA };
     }
     const commandContext: ExecutorCommandContext = pause ? {
-      ...ctx,
-      isAuthorityCurrent: sharedPauses.isCurrent,
+      ...fencedContext,
+      isAuthorityCurrent: () => fencedContext.isAuthorityCurrent() && sharedPauses.isCurrent(),
       onBinaryAcknowledged: ({ capacityShed, startedAtMs }) => {
         if (capacityShed === pause) sharedPauses.acknowledge(pause, startedAtMs);
       },
-    } : ctx;
+    } : fencedContext;
     try {
       const applied = await withChargingPhaseControl(chargingPhases, device.commands,
         observedMap.get(device.commands.id),
@@ -464,7 +511,12 @@ function logInstallationSwitches(plan: ExecutionPlan, results: readonly Dispatch
   }
 }
 
-/** The plan's home-battery decisions, through the storage lane (none in a meter area). */
+function preservesStorageSafety(device: ExecutionPlan['storageDevices'][number]): boolean {
+  const decision = device.storageDecision;
+  return decision.kind === 'release' || (decision.kind === 'setpoint' && decision.failClosed === true);
+}
+
+/** The plan's home-battery decisions, through the storage lane. */
 const dispatchStorageDecisions = async (
   storage: StorageLane,
   plan: ExecutionPlan,
@@ -472,8 +524,13 @@ const dispatchStorageDecisions = async (
   let commandRequestCount = 0;
   let failureCount = 0;
   for (const device of plan.storageDevices) {
+    const independent = preservesStorageSafety(device);
+    if (!independent && !isPlanAuthorityCurrent(plan)) continue;
     try {
-      if (await storage.apply(device, plan.storageDevices)) commandRequestCount += 1;
+      const apply = () => storage.apply(device, plan.storageDevices);
+      const requested = independent || plan.authorityValidUntilMs === undefined ? await apply()
+        : await withDeviceWriteFence(() => !isPlanAuthorityCurrent(plan), apply);
+      if (requested) commandRequestCount += 1;
     } catch (error) {
       failureCount += 1;
       logger.error({

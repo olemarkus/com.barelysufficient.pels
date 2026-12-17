@@ -34,12 +34,31 @@ function installationFootprint(
   return matchesMain ? main : { kind: 'unknown' };
 }
 
-function planInstallationLoad(device: PlanInputDevice, members: readonly PlanInputDevice[]): PlanInputDevice {
+function installationHasOneWriter(device: PlanInputDevice): boolean {
+  const installation = installationOf(device);
+  return installation?.memberIds.length === 1 && installation.memberIds[0] === device.id;
+}
+
+function installationStepBounds(device: PlanInputDevice, ownCurrent: boolean): Partial<PlanInputDevice> {
+  if (!ownCurrent) return {};
+  const { maximumStepId, maximumStepPowerW } = device;
+  return {
+    ...(maximumStepId === undefined ? {} : { maximumStepId }),
+    ...(maximumStepPowerW === undefined ? {} : { maximumStepPowerW }),
+  };
+}
+
+function planInstallationLoad(
+  device: PlanInputDevice, members: readonly PlanInputDevice[], borrowedAuthority: boolean,
+): PlanInputDevice {
   const load = device.chargingInstallationLoad;
   if (!load) return withoutDraw(device);
   const { externalOffHoldActive: _ownerHold, deferredHold: _taskHold, waitingForTaskPlan: _taskPending,
     carCurrentRangeUnavailable: _carRange, startPolicyHoldLifted: _taskLift, usesAvailablePower: _availablePower,
-    ...base } = withoutDraw(device);
+    maximumStepId: _stepLimit, maximumStepPowerW: _powerLimit, ...base } = withoutDraw(device);
+  // A member's task can authorize its switch. It proves nothing about a
+  // shared current command whose draw can reach other configured members.
+  const ownCurrent = installationHasOneWriter(device);
   const level = load.level;
   const canStep = load.control === 'step';
   const currentOn = load.running && level?.watts !== 0;
@@ -47,6 +66,7 @@ function planInstallationLoad(device: PlanInputDevice, members: readonly PlanInp
   const eligible = reachable.filter((member) => !member.waitingForTaskPlan);
   const capacityDevice = {
     ...base,
+    ...(!ownCurrent && borrowedAuthority ? { control: { ...base.control, commandAuthority: false } } : {}),
     // A command range may exclude the current rung. Keep the separately
     // observed level so a required correction is still recognized as a descent.
     ...(level ? { selectedStepId: level.stepId, planningPowerKw: level.watts / 1000 } : {}),
@@ -59,7 +79,8 @@ function planInstallationLoad(device: PlanInputDevice, members: readonly PlanInp
     // The current writer can be held off while another charger needs the shared current.
     startPolicyInForce: members.every(isStartPolicyHeldDevice) ? 'pels_only' as const : 'unrestricted' as const,
     ...(reachable.length > 0 && eligible.length === 0 ? { waitingForTaskPlan: true as const } : {}),
-    ...installationClaims(eligible, canStep && isSteppedLoadDevice(device)),
+    ...installationClaims(eligible, canStep && isSteppedLoadDevice(device), ownCurrent),
+    ...installationStepBounds(device, ownCurrent),
     chargeTargetHold: { kind: 'none' as const },
     confirmedNotDrawing: false,
     ...(load.currentDrawKw !== undefined ? { currentDrawKw: load.currentDrawKw } : {}),
@@ -96,15 +117,15 @@ function planSwitchOnlyInstallation(device: PlanInputDevice, members: readonly P
   return switchOnly;
 }
 
-function installationClaims(members: readonly PlanInputDevice[], stepped: boolean) {
+function installationClaims(members: readonly PlanInputDevice[], stepped: boolean, ownCurrent: boolean) {
+  const authorizer = ownCurrent ? members[0] : undefined;
   return {
     boostSupported: stepped && members.length > 0,
     boostRequested: members.some((member) => member.boostRequested),
-    forceBoostActive: members.some((member) => member.forceBoostActive === true),
-    // Admission protects the shared current. Exempt energy is still attributed
-    // from the members' separate power readings (usageDevices below).
-    budgetExempt: members.some((member) => member.budgetExempt),
-    reservesStartupPower: members.some((member) => member.reservesStartupPower === true),
+    forceBoostActive: authorizer?.forceBoostActive === true,
+    // Exempt energy still belongs to each member's separate usage reading.
+    budgetExempt: authorizer?.budgetExempt === true,
+    reservesStartupPower: authorizer?.reservesStartupPower === true,
     ...(members.length > 0 && members.every((member) => member.usesAvailablePower === true)
       ? { usesAvailablePower: true as const } : {}),
   };
@@ -132,7 +153,7 @@ export class ChargingInstallationPlan {
         if (!installation) return device;
         if (installation.mainId !== device.id) return withoutDraw(device);
         const members = membersOf(installation.memberIds, this.members);
-        return planInstallationLoad(device, members);
+        return planInstallationLoad(device, members, this.decoration.lentAuthorityDeviceIds.has(device.id));
       }),
       // A member's task may only pause that member's switch.
       forceShedSet: new Set([...forceShedSet].filter((id) => !this.members.has(id))),

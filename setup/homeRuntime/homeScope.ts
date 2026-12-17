@@ -1,3 +1,4 @@
+import type { ReadTaskBudgetExemptions } from '../../lib/ports/taskBudgetExemption';
 /**
  * Per-home closure bundle for the plan factories
  * (`setup/appInit/createPlanEngine.ts`, `setup/appInit/createPlanService.ts`)
@@ -266,7 +267,7 @@ export type HomeScope = {
 export type MainHomeScope = HomeScope & {
   readSmartTaskCycle: (deviceId: string) => SmartTaskCycleRecord | undefined;
   readPreparedTemperatureC: (deviceId: string, nowMs: number) => number | null;
-  readTaskBudgetExemptDeviceIds: (nowMs: number) => ReadonlySet<string>;
+  readTaskBudgetExemptions: ReadTaskBudgetExemptions;
 };
 
 export function buildMainHomeScope(
@@ -369,7 +370,7 @@ export function buildMainHomeScope(
     ),
     readSmartTaskCycle: (deviceId) => deferredObjectiveController.readLatestCycle(deviceId),
     readPreparedTemperatureC: (id, nowMs) => deferredObjectiveController.readPreparedTemperatureC(id, nowMs),
-    readTaskBudgetExemptDeviceIds: (nowMs) => deferredObjectiveController.readBudgetExemptDeviceIds(nowMs),
+    readTaskBudgetExemptions: (nowMs) => deferredObjectiveController.readBudgetExemptions(nowMs),
     syncLivePlanStateAfterTargetActuation: (source) => ctx.syncLivePlanStateAfterTargetActuation(source),
     // UI / side-effect singletons — the EXACT ctx reads `createPlanService`
     // hardwired. Byte-identical for the main home.

@@ -1,3 +1,4 @@
+import type { ReadTaskBudgetExemptions } from '../lib/ports/taskBudgetExemption';
 import type { GridImportCeiling } from '../lib/power/gridImportCeiling';
 import type CapacityGuard from '../lib/power/capacityGuard';
 import type { PlanEngine } from '../lib/plan/planEngine';
@@ -61,7 +62,7 @@ export type PowerSamplePipelineDeps = {
   getPlanService: () => PlanService;
   usesDeviceProfileClock?: () => boolean;
   getDeviceDrawCoveredSince?: (deviceId: string) => number | undefined;
-  readTaskBudgetExemptDeviceIds: (nowMs: number) => ReadonlySet<string>;
+  readTaskBudgetExemptions: ReadTaskBudgetExemptions;
   /** This home's rebuild throttle — the admitted sample's one exit into the planner. */
   planRebuildThrottle: PlanRebuildThrottle;
   getDeviceSurfaces: () => DeviceSurfaces[];
@@ -370,7 +371,7 @@ export class PowerSamplePipeline {
         tariffSchedule: heldLimits.tariffSchedule,
         timeZone: this.deps.getTimeZone(),
         getDeviceSurfaces: () => this.deps.getDeviceSurfaces(),
-        readTaskBudgetExemptDeviceIds: (atMs) => this.deps.readTaskBudgetExemptDeviceIds(atMs),
+        readTaskBudgetExemptions: (atMs) => this.deps.readTaskBudgetExemptions(atMs),
         getPowerTracker: () => this.deps.getPowerTracker(),
         updateObjectiveProfiles: this.deps.usesDeviceProfileClock?.()
           ? ({ state }) => state : this.updateObjectiveProfiles,

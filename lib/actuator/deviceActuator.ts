@@ -2,6 +2,7 @@ import { SteppedLoadTransportError } from '../ports/steppedLoadWrite';
 import { isHomeyRequestTimeout } from '../utils/errorUtils';
 import { isDeviceRefusal } from '../utils/homeyHttpStatusError';
 import { isHomeyRequestInFlight } from '../utils/homeyRequestInFlightError';
+import { assertDeviceWriteCurrent, DeviceWriteSuperseded } from '../utils/deviceWriteFence';
 import type { ActuatorOutcome, ActuatorTransport, DeviceCommand } from './deviceCommand';
 
 /**
@@ -145,6 +146,15 @@ const applyCommand = (transport: ActuatorTransport, command: DeviceCommand): Pro
 export const createDeviceActuator = (transport: ActuatorTransport): Actuator => ({
   getNativeRelayBinding: transport.getNativeRelayBinding,
   canTurnOnDevice: (deviceId) => transport.canTurnOnDevice(deviceId),
-  apply: (command) => applyCommand(transport, command),
+  apply: async (command) => {
+    try {
+      assertDeviceWriteCurrent();
+      return await applyCommand(transport, command);
+    } catch (error) {
+      const cause = error instanceof SteppedLoadTransportError ? error.cause : error;
+      if (cause instanceof DeviceWriteSuperseded) return { requested: false, reason: 'command_unavailable' };
+      throw error;
+    }
+  },
   resolveTemperatureTarget: (deviceId, desired) => transport.resolveTemperatureTarget(deviceId, desired),
 });

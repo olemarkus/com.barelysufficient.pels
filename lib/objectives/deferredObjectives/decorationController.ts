@@ -10,6 +10,7 @@ import type {
 } from '../../../packages/planner-types/src/deferredDecoration';
 import type { StorageDischargeObservation } from '../../../packages/planner-types/src/storageDischarge';
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
+import type { ReadTaskBudgetExemptions, TaskBudgetExemption } from '../../ports/taskBudgetExemption';
 import { addPerfDuration } from '../../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../../utils/opRssTracker';
 import {
@@ -32,6 +33,7 @@ import { buildSmartTaskCycleRecord, type SmartTaskCycleRecord } from './smartTas
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { getDebugEmitter } from '../../logging/logger';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
+import type { StoredObjectiveEntry } from './goalIdentity';
 import { resolveModePreparationAdmission, type ModePreparationAdmission } from './modePreparationAdmission';
 import type { ChargingPhaseEnvelope } from '../../../packages/planner-types/src/chargingPhases';
 
@@ -170,9 +172,11 @@ export class DeferredObjectiveDecorationController {
     );
     const admission = applyDeferredAdmissionToInput(battery.devices, decisions);
     this.latestCycles = recordCycles(reports, decisions, nowTs, this.latestCycles);
-    this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs);
+    this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs, this.budgetExemptClaims);
     this.preparationClaims = this.recordPreparationClaims(preparation, decisions, settings, nowTs);
+    const authorityValidUntilMs = resolveAuthorityEnd(reports, decisions, this.preparationClaims, nowTs);
     return {
+      ...(authorityValidUntilMs !== undefined ? { authorityValidUntilMs } : {}),
       chargeTargetTaskHoldIds: new Set([...decisions].filter(([, decision]) => decision.kind === 'hold_charge_target')
         .map(([id]) => id)),
       bookedPowerKwByDeviceId: new Map(reports.flatMap(({ evaluation }) => {
@@ -303,20 +307,22 @@ export class DeferredObjectiveDecorationController {
    * decision lasts only for the native interval it resolved and the same live
    * task. This read neither evaluates tasks nor depends on plan publication.
    */
-  public readBudgetExemptDeviceIds(nowMs: number): ReadonlySet<string> {
-    const exempt = new Set<string>();
+  public readBudgetExemptions: ReadTaskBudgetExemptions = (sampledAtMs) => {
+    const exempt = new Map<string, TaskBudgetExemption>();
     let settings: DeferredObjectiveRoster | undefined;
     for (const [deviceId, claim] of this.budgetExemptClaims) {
-      if (nowMs < claim.startsAtMs || nowMs >= claim.endsAtMs) continue;
+      // A claim issued by the sampled turn may start after the reading. The
+      // power owner applies it only from its authority's actual starting edge.
+      if (sampledAtMs >= claim.endsAtMs || this.isTemporaryTemperatureActive(deviceId)) continue;
       settings ??= this.getDeferredObjectiveSettings();
       if (settings === undefined) break;
       const task = settings.objectivesByDeviceId[deviceId];
-      if (task?.enabled && buildObjectiveSignatureForEntry(task, 'unknown') === claim.taskSignature) {
-        exempt.add(deviceId);
+      if (task?.enabled && budgetClaimSignature(task) === claim.taskSignature) {
+        exempt.set(deviceId, { startsAtMs: claim.startsAtMs, endsAtMs: claim.endsAtMs });
       }
     }
     return exempt;
-  }
+  };
 
   private evaluate(
     devices: DeferredDecorationInput['devices'],
@@ -372,23 +378,55 @@ function resolveChargingPhaseRequirements(
   return requirements;
 }
 
+const currentAuthorityEnd = (evaluation: TaskEvaluation, nowMs: number): number | undefined => {
+  if (evaluation.planning.kind !== 'allocated') return undefined;
+  const endMs = evaluation.planning.plan.currentBucket?.authorityEndsAtMs;
+  return endMs !== undefined && endMs > nowMs ? endMs : undefined;
+};
+
+function resolveAuthorityEnd(
+  reports: readonly TaskEvaluationReport[],
+  decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
+  preparation: ReadonlyMap<string, PreparationTemperatureClaim>,
+  nowMs: number,
+): number | undefined {
+  let earliest = Number.POSITIVE_INFINITY;
+  for (const { evaluation } of reports) {
+    const decision = decisions.get(evaluation.deviceId);
+    if (!decision || decision.kind === 'inactive') continue;
+    earliest = Math.min(earliest, evaluation.deadlineAtMs, currentAuthorityEnd(evaluation, nowMs) ?? Infinity);
+  }
+  for (const { endsAtMs } of preparation.values()) earliest = Math.min(earliest, endsAtMs);
+  return Number.isFinite(earliest) ? earliest : undefined;
+}
+
+function budgetClaimSignature(task: StoredObjectiveEntry): string {
+  const identity = task.goalIdentity;
+  return JSON.stringify([identity?.id, identity?.revision, identity?.startsAtMs,
+    buildObjectiveSignatureForEntry(task, 'unknown')]);
+}
+
 const recordBudgetExemptClaims = (
   reports: readonly TaskEvaluationReport[],
   decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
   settings: DeferredObjectiveRoster | undefined,
   nowMs: number,
+  previous: ReadonlyMap<string, TaskIntervalClaim>,
 ): ReadonlyMap<string, TaskIntervalClaim> => {
   const claims = new Map<string, TaskIntervalClaim>();
   for (const { evaluation } of reports) {
     if (decisions.get(evaluation.deviceId)?.budgetExempt !== true || evaluation.planning.kind !== 'allocated') continue;
     const task = settings?.objectivesByDeviceId[evaluation.deviceId];
-    const { plan } = evaluation.planning;
-    const interval = plan.plannedBuckets.find((bucket) => bucket.id === plan.currentBucket?.bucketId);
-    if (!task || !interval) continue;
+    const intervalEnd = currentAuthorityEnd(evaluation, nowMs);
+    const plannedKWh = evaluation.planning.plan.currentBucket?.plannedUsefulEnergyKWh ?? 0;
+    if (!task || intervalEnd === undefined || plannedKWh <= 0) continue;
+    const taskSignature = budgetClaimSignature(task);
+    const endsAtMs = Math.min(intervalEnd, evaluation.deadlineAtMs);
+    const held = previous.get(evaluation.deviceId);
     claims.set(evaluation.deviceId, {
-      taskSignature: buildObjectiveSignatureForEntry(task, 'unknown'),
-      startsAtMs: nowMs,
-      endsAtMs: Math.min(interval.endMs, evaluation.deadlineAtMs),
+      taskSignature,
+      startsAtMs: held?.taskSignature === taskSignature && held.endsAtMs === endsAtMs ? held.startsAtMs : nowMs,
+      endsAtMs,
     });
   }
   return claims;

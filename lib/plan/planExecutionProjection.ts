@@ -315,6 +315,7 @@ const buildPlannedReleaseCommand = (
 export function buildExecutionPlan(plan: DevicePlan): ExecutionPlan {
   const commands = buildExecutablePlan(plan);
   return {
+    ...(plan.authorityValidUntilMs !== undefined ? { authorityValidUntilMs: plan.authorityValidUntilMs } : {}),
     ...(plan.meta.operatingMode !== 'price_only' && !plan.meta.powerIsMeasured
       ? { meterSilenceStamp: plan.meta.lastPowerUpdateMs } : {}),
     ...(plan.activeEvTask ? { activeEvTask: plan.activeEvTask } : {}),

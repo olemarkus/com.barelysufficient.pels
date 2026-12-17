@@ -73,7 +73,7 @@ describe('buildFrozenHorizonPlan', () => {
   // heater draws (`admission.resolveDecision`).
   it('promises a shared hour\'s energy only inside the task\'s own saved window', () => {
     const committedHours = [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1.2 }];
-    const ownWindow = { startMs: NOW_MS + 24 * 60 * 1000, endMs: NOW_MS + HOUR_MS, plannedKWh: 1.2 };
+    const ownWindow = { startMs: NOW_MS + 24 * 60 * 1000, endMs: NOW_MS + 48 * 60 * 1000, plannedKWh: 0.8 };
     const beforeWindow = build({ committedHours, drawWindows: [ownWindow], nowMs: NOW_MS + 10 * 60 * 1000 });
     expect(beforeWindow.currentBucket?.plannedUsefulEnergyKWh).toBe(0);
     expect(beforeWindow.currentBucket?.expectedStepId).toBeNull();
@@ -81,9 +81,12 @@ describe('buildFrozenHorizonPlan', () => {
     expect(beforeWindow.currentHourClaim).toBe('claimed');
 
     const insideWindow = build({ committedHours, drawWindows: [ownWindow], nowMs: NOW_MS + 30 * 60 * 1000 });
-    expect(insideWindow.currentBucket?.plannedUsefulEnergyKWh).toBe(1.2);
-    // 1.2 kWh over the window's 36 minutes is 2 kW: the 'low' step.
+    expect(insideWindow.currentBucket?.plannedUsefulEnergyKWh).toBe(0.8);
+    expect(insideWindow.currentBucket?.authorityEndsAtMs).toBe(ownWindow.endMs);
+    // 0.8 kWh over the window's 24 minutes is 2 kW: the 'low' step.
     expect(insideWindow.currentBucket?.expectedStepId).toBe('low');
+    const afterWindow = build({ committedHours, drawWindows: [ownWindow], nowMs: ownWindow.endMs });
+    expect(afterWindow.currentBucket?.plannedUsefulEnergyKWh).toBe(0);
   });
 
   it('keeps exact source identity and cannot raise the requested rung beyond a saved power bound', () => {
