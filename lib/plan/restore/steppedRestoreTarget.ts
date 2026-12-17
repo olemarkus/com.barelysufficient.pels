@@ -2,7 +2,7 @@ import type { SteppedLoadStep } from '../../../packages/contracts/src/types';
 import { getSteppedLoadStep, sortSteppedLoadSteps } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import type { MeteredKind, SteppedPlanDevice } from '../planTypes';
 import { resolveSurplusCeilingStepId, type PlanEngineState } from '../planState';
-import { getSteppedLoadNextRestoreStep, resolveMaximumStepKw, resolveStepChangeKw } from '../planSteppedLoad';
+import { clampStepToMaximum, getSteppedLoadNextRestoreStep, resolveStepChangeKw } from '../planSteppedLoad';
 import { resolveSteppedRestoreAttemptState } from '../planSteppedRestorePending';
 import {
   applyActivationPenalty, getActivationPenaltyLevel, isReserveAdmitted, resolveReserveAdmission,
@@ -118,7 +118,7 @@ function admitStepUnderSurplusCeiling(
   nextStep: SteppedLoadStep | null,
 ): SteppedLoadStep | null {
   if (!nextStep) return null;
-  if (nextStep.planningPowerW / 1000 > (resolveMaximumStepKw(dev) ?? Infinity)) return null;
+  if (clampStepToMaximum(dev, nextStep)?.id !== nextStep.id) return null;
   if (!dev.surplusTracking || dev.boostActive) return nextStep;
   const ceilingStepId = resolveSurplusCeilingStepId(state, dev.id);
   if (ceilingStepId === undefined) return nextStep;
