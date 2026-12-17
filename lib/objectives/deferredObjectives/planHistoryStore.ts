@@ -18,6 +18,7 @@ import type {
   DeferredObjectivePlanHistoryRecord,
   DeferredObjectivePlanHistoryV7,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
+import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../../logging/logger';
 import type { SettingsPort } from '../../ports/homeyRuntime';
 import {
@@ -38,8 +39,8 @@ import {
 import { capPlanHistoryEntries } from './planHistoryEntries';
 import {
   DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
-  normalizeDeferredObjectivePlanHistory,
   parseDeferredObjectivePlanHistory,
+  salvagePlanHistory,
 } from './planHistorySettings';
 import {
   parsePersistedMeteredDeliveryState,
@@ -81,24 +82,6 @@ const prepareStatements = (db: UserdataDatabase) => ({
   ),
 });
 
-/**
- * What a legacy blob salvages to. The recorder's strict parser refuses a
- * whole envelope for one bad entry (so a partial snapshot is never written
- * over full history); an upgrade must not leave 165 kB in settings forever
- * for the same reason, so the import drops the entries the normaliser
- * refuses and names how many, like the tracker's salvage.
- */
-const salvageLegacyPlanHistory = (
-  raw: unknown,
-): { snapshot: DeferredObjectivePlanHistoryV7; dropped: number } | null => {
-  if (!raw || typeof raw !== 'object') return null;
-  const candidate = raw as Record<string, unknown>;
-  if (!Array.isArray(candidate.entries)) return null;
-  if (![3, 4, 5, 6, DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION].includes(candidate.version as number)) return null;
-  const snapshot = normalizeDeferredObjectivePlanHistory(raw);
-  return { snapshot, dropped: candidate.entries.length - snapshot.entries.length };
-};
-
 type Held = Map<string, DeferredObjectivePlanHistoryRecord>;
 const heldOf = (history: DeferredObjectivePlanHistoryV7): Held => (
   new Map(history.entries.map((entry) => [entry.id, entry]))
@@ -119,6 +102,11 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
     },
   );
 
+  const writeEntry = (entry: DeferredObjectivePlanHistoryRecord): void => {
+    const envelope = { version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, entries: [entry] };
+    s.upsert.run(entry.id, entry.finalizedAtMs, JSON.stringify(envelope));
+  };
+
   /**
    * Runs inside a transaction: a row that does not parse, fails the strict
    * parser, or disagrees with its own key columns is deleted as read.
@@ -128,12 +116,18 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
     if (rows.length === 0) return null;
     const entries = rows.flatMap((row) => {
       const raw = parseJsonRow(row.entry_json);
-      const envelope = raw && typeof raw === 'object' && 'version' in raw
-        ? raw : { version: 5, entries: [raw] };
+      // Pre-interval builds only understand bare rows. Keep those readable on
+      // rollback and interpret them as v5 even if they carry newer fields.
+      const versioned = isUnknownRecord(raw) && 'version' in raw;
+      const envelope = versioned ? raw : { version: 5, entries: [raw] };
       const parsed = parseDeferredObjectivePlanHistory(envelope);
       const entry = parsed.state === 'resolved' && parsed.snapshot.entries.length === 1
         ? parsed.snapshot.entries[0] : undefined;
-      if (entry !== undefined && entry.id === row.id && entry.finalizedAtMs === row.finalized_at_ms) return [entry];
+      if (entry !== undefined && entry.id === row.id && entry.finalizedAtMs === row.finalized_at_ms) {
+        // A different version guarantees the serialized envelope differs.
+        if (versioned && envelope.version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) writeEntry(entry);
+        return [entry];
+      }
       storeLogger.error({ event: 'deferred_objective_plan_history_row_quarantined', id: row.id });
       s.remove.run(row.id);
       return [];
@@ -144,10 +138,7 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
   const writeDiff = (next: Held, previous: Held | null): void => {
     for (const [id, entry] of next) {
       const before = previous?.get(id);
-      if (before === undefined || !sameJson(before, entry)) {
-        const envelope = { version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, entries: [entry] };
-        s.upsert.run(id, entry.finalizedAtMs, JSON.stringify(envelope));
-      }
+      if (before === undefined || !sameJson(before, entry)) writeEntry(entry);
     }
     for (const id of previous?.keys() ?? []) {
       if (!next.has(id)) s.remove.run(id);
@@ -168,11 +159,11 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
   };
 
   return {
-    read: () => db.transaction(() => {
-      const history = load();
+    read: () => {
+      const history = db.transaction(load);
       held = history === null ? null : heldOf(history);
       return history;
-    }),
+    },
     write: (history) => {
       held = db.transaction(() => writeRows(history));
     },
@@ -240,7 +231,7 @@ export const importLegacyPlanHistory = (settings: SettingsPort, store: PlanHisto
     const result = importLegacySettingsKey(settings, key, {
       holds: () => store.hasImportedLegacy(key),
       adopt: (raw) => {
-        const salvaged = salvageLegacyPlanHistory(raw);
+        const salvaged = salvagePlanHistory(raw);
         if (salvaged === null) return false;
         const stored = store.read();
         const merged = stored === null ? salvaged.snapshot : withLegacyUnder(stored, salvaged.snapshot);

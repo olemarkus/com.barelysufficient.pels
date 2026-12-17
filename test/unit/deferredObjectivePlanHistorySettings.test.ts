@@ -163,14 +163,18 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
     }).state).toBe('unavailable');
   });
 
-  it('rejects an invalid progress direction on a compact v5 record', () => {
-    const validRecord = normalizeDeferredObjectivePlanHistory({
-      version: 4,
-      entries: [v3Entry],
-    }).entries[0]!;
+  it('prefers complete compact values over split fields and rejects malformed compact values', () => {
+    const entry = { ...v3Entry, targetValue: 70, startProgressValue: 52, finalProgressValue: 70 };
+    const result = normalizeDeferredObjectivePlanHistory({ version: 5, entries: [entry] });
+    expect(result.entries[0]).toMatchObject({
+      targetValue: 70,
+      startProgressValue: 52,
+      finalProgressValue: 70,
+      deliveryExplanation: { kind: 'legacy_unrecorded' },
+    });
     expect(parseDeferredObjectivePlanHistory({
       version: 5,
-      entries: [{ ...validRecord, progressDirection: 'sideways' }],
+      entries: [{ ...entry, targetValue: 'invalid' }],
     }).state).toBe('unavailable');
   });
 

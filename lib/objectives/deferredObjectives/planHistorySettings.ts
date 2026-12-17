@@ -24,6 +24,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { toPlanHistoryRecord } from '../../../packages/shared-domain/src/deferredPlanHistoryResolvedView';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
+import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import {
   normalizeDeferredObjectivePreparationOrigin,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
@@ -405,27 +406,19 @@ const isPlanHistoryRecord = (
   if (!hasValidOutcome(v) || v.outcome === 'unknown') return false;
   if (!hasValidCoverage(v) || !hasValidPlanSnapshots(v)) return false;
   return hasValidRecordExtensions(v) && hasValidDeviceIdleOutcome(v)
-    && (v.deliveryExplanation === undefined || isTaskDeliveryExplanation(v.deliveryExplanation));
+    && isTaskDeliveryExplanation(v.deliveryExplanation);
 };
 
-// v3 and v4 entries share the same validation function: the v4-only fields
-// (`progressSamples`, `deliveredKWh`, `totalCost`, `revisions[]`,
-// `revisionSnapshot.kwhPerUnitMean`) are all optional, so v3 entries
-// satisfy the legacy validator. v3/v4 → v5 also compacts the kind-split values
-// while retaining every validated optional extension.
-const upgradeCompactRecord = (
-  entry: Omit<DeferredObjectivePlanHistoryRecord, 'preparation'> & { preparation?: unknown },
-): DeferredObjectivePlanHistoryRecord | null => {
-  const { preparation: rawPreparation, ...record } = entry;
+// A current entry has compact values, explicit interval ends and delivery evidence.
+const parseCurrentRecord = (value: unknown): DeferredObjectivePlanHistoryRecord | null => {
+  if (!isPlanHistoryRecord(value)) return null;
+  const { preparation: rawPreparation, ...record } = value;
+  if (rawPreparation === undefined) return record;
   const preparation = normalizeDeferredObjectivePreparationOrigin(rawPreparation);
-  if (rawPreparation !== undefined && (!preparation || preparation.atMs !== record.deadlineAtMs)) return null;
-  return toPlanHistoryRecord({
-    ...record,
-    ...(preparation ? { preparation } : {}),
-    deliveryExplanation: 'deliveryExplanation' in record
-      ? record.deliveryExplanation : { kind: 'legacy_unrecorded' },
-  });
+  if (!preparation || preparation.atMs !== record.deadlineAtMs) return null;
+  return { ...record, preparation };
 };
+
 const lacksDeliveryExplanation = (entry: unknown): boolean => (
   !entry || typeof entry !== 'object' || !('deliveryExplanation' in entry)
 );
@@ -446,42 +439,43 @@ const migrateLegacyRecordIntervals = (raw: unknown): unknown => {
   };
 };
 
-/* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-const normalizeV3OrV4 = (entries: unknown[]): DeferredObjectivePlanHistoryRecord[] => {
-  const normalized: DeferredObjectivePlanHistoryRecord[] = [];
-  for (const entry of entries) {
-    if (isPlanHistoryRecord(entry)) {
-      const record = upgradeCompactRecord(entry);
-      if (record) normalized.push(record);
-      continue;
-    }
-    if (isPlanHistoryEntry(entry)) normalized.push(toPlanHistoryRecord(entry));
+const migrateLegacyRecord = (raw: unknown): DeferredObjectivePlanHistoryRecord | null => {
+  const entry = migrateLegacyRecordIntervals(raw);
+  if (!isUnknownRecord(entry)) return null;
+  // A v3/v4 entry can carry individual compact fields as extensions. Only
+  // the complete set supersedes the split temperature and percentage fields.
+  if ('targetValue' in entry && 'startProgressValue' in entry && 'finalProgressValue' in entry) {
+    return parseCurrentRecord('deliveryExplanation' in entry
+      ? entry : { ...entry, deliveryExplanation: { kind: 'legacy_unrecorded' } });
   }
-  return normalized;
+  return isPlanHistoryEntry(entry) ? toPlanHistoryRecord(entry) : null;
 };
-/* eslint-enable functional/immutable-data */
+
+/** Legacy settings imports keep valid siblings and report the damaged entry count. */
+export const salvagePlanHistory = (
+  raw: unknown,
+): { snapshot: DeferredObjectivePlanHistoryV7; dropped: number } | null => {
+  if (!isUnknownRecord(raw)) return null;
+  const { version, entries } = raw;
+  if (!Array.isArray(entries)) return null;
+  if (![3, 4, 5, 6, DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION].includes(version as number)) return null;
+  if ((version === 6 || version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION)
+    && entries.some(lacksDeliveryExplanation)) {
+    return { snapshot: createEmptyDeferredObjectivePlanHistory(), dropped: entries.length };
+  }
+  const parseEntry = version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION ? parseCurrentRecord : migrateLegacyRecord;
+  const snapshot: DeferredObjectivePlanHistoryV7 = {
+    version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
+    entries: entries.flatMap((entry: unknown) => parseEntry(entry) ?? []),
+  };
+  return { snapshot, dropped: entries.length - snapshot.entries.length };
+};
 
 export const normalizeDeferredObjectivePlanHistory = (
   raw: unknown,
-): DeferredObjectivePlanHistoryV7 => {
-  if (!raw || typeof raw !== 'object') return createEmptyDeferredObjectivePlanHistory();
-  const r = raw as Record<string, unknown>;
-  if ((r.version === 6 || r.version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION)
-    && Array.isArray(r.entries) && r.entries.some(lacksDeliveryExplanation)) {
-    return createEmptyDeferredObjectivePlanHistory();
-  }
-  if (!Array.isArray(r.entries)) return createEmptyDeferredObjectivePlanHistory();
-  // v3/v4 reads upgrade to compact v5 in-place. New fields stay absent on
-  // legacy entries (graceful degrade per `feedback_homey_sdk_unreliable`).
-  if ([3, 4, 5, 6, DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION].includes(r.version as number)) {
-    return {
-      version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
-      entries: normalizeV3OrV4(r.version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION
-        ? r.entries : r.entries.map(migrateLegacyRecordIntervals)),
-    };
-  }
-  return createEmptyDeferredObjectivePlanHistory();
-};
+): DeferredObjectivePlanHistoryV7 => (
+  salvagePlanHistory(raw)?.snapshot ?? createEmptyDeferredObjectivePlanHistory()
+);
 
 /** Strict persistence parser. One malformed row makes the SDK read
  * unavailable so a partial snapshot can never be written over full history. */
@@ -492,13 +486,7 @@ export type DeferredObjectivePlanHistoryParseResult =
 export const parseDeferredObjectivePlanHistory = (
   raw: unknown,
 ): DeferredObjectivePlanHistoryParseResult => {
-  if (!raw || typeof raw !== 'object') return { state: 'unavailable' };
-  const candidate = raw as Record<string, unknown>;
-  if (!Array.isArray(candidate.entries)) return { state: 'unavailable' };
-  if (![3, 4, 5, 6, DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION].includes(candidate.version as number)) {
-    return { state: 'unavailable' };
-  }
-  const normalized = normalizeDeferredObjectivePlanHistory(raw);
-  if (normalized.entries.length !== candidate.entries.length) return { state: 'unavailable' };
-  return { state: 'resolved', snapshot: normalized };
+  const parsed = salvagePlanHistory(raw);
+  if (!parsed || parsed.dropped > 0) return { state: 'unavailable' };
+  return { state: 'resolved', snapshot: parsed.snapshot };
 };
