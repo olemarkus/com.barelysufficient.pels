@@ -4,20 +4,22 @@ import { resolveObjectiveDeviceInputs, withPermittedChargingEnvelopes, type Obje
 import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 import { taskPlanningPowerLimits } from './taskCapacityContext';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
-import type { TaskEvaluationLane, TaskEvaluationSnapshot, TaskEvaluationSource } from './taskEvaluationCoordinator';
+import { collectBudgetOverlays } from './taskBudgetOverlay';
+import type { TaskAllocationRoster } from './taskAllocationRoster';
+import type { TaskEvaluationSnapshot, TaskEvaluationSource } from './taskEvaluationCoordinator';
 
-// One cycle's snapshot: the lane supplies the clock, its device roster, the
-// objective roster it read and the daily-budget overlay; the source supplies the
-// rest of the household as it stands now.
-export const buildTaskEvaluationSnapshot = (
-  source: TaskEvaluationSource,
+type TaskCaptureSource = Omit<TaskEvaluationSource, 'allocationRoster' | 'currentPeriodNeedChecks'>;
+type CapturedTaskInputs = Omit<TaskEvaluationSnapshot, 'allocationRoster'>;
+
+/** Capture admits objective devices first. A preview never changes presence or starts a grace period. */
+export const captureTaskInputs = (
+  source: TaskCaptureSource,
   nowMs: number,
   devices: readonly ObjectiveDeviceSource[],
   settings: DeferredObjectiveRoster,
   dailyBudgetSnapshot: DailyBudgetUiPayload | null,
-  lane: TaskEvaluationLane,
   operating = source.getOperatingMode(),
-): TaskEvaluationSnapshot => {
+): CapturedTaskInputs => {
   if (operating === null) throw new Error('Main control mode is unavailable');
   const priceOnly = operating.mode === 'price_only';
   const limits = source.getCapacitySettings(nowMs);
@@ -36,25 +38,19 @@ export const buildTaskEvaluationSnapshot = (
       chargingPhaseControl: source.getChargingPhaseControl(device.id),
     };
   });
-  if (lane.kind !== 'preview') {
-    source.allocationRoster.observe(
-      objectiveDevices, nowMs, buildObjectiveDeviceExclusionPredicate(source.resolveDeviceExclusion),
-    );
-    source.allocationRoster.retainObjectiveDeviceIds(new Set(Object.keys(settings.objectivesByDeviceId)));
-  }
+  const { objectiveProfiles, carObjectiveProfiles } = source.getPowerTracker();
   return {
     priceBasis: priceOnly ? 'import' : 'planning',
     operatingGeneration: operating.generation,
     nativePriceRevision: priceOnly ? source.getNativeTaskPriceRevision() : undefined,
-    allocationRoster: source.allocationRoster.read(nowMs),
     nowMs,
     timeZone,
     devices: objectiveDevices,
     settings: priceOnly ? { objectivesByDeviceId: Object.fromEntries(
       Object.entries(settings.objectivesByDeviceId).map(([id, { rescue: _rescue, ...objective }]) => [id, objective]),
     ) } : settings,
-    powerTracker: source.getPowerTracker(),
-    dailyBudgetSnapshot: priceOnly ? null : dailyBudgetSnapshot,
+    profiles: { objectiveProfiles, carObjectiveProfiles },
+    budgetOverlays: priceOnly ? [] : collectBudgetOverlays(dailyBudgetSnapshot),
     tariffBackground: readTariffBackground(source, powerLimits, timeZone),
     priceOptimizationEnabled: source.getPriceOptimizationEnabled(),
     activePlans: source.getDeferredObjectiveActivePlans(),
@@ -63,9 +59,24 @@ export const buildTaskEvaluationSnapshot = (
   };
 };
 
-const readTariffBackground = (source: TaskEvaluationSource, limits: ScheduledPowerLimits, timeZone: string) => (
+const readTariffBackground = (source: TaskCaptureSource, limits: ScheduledPowerLimits, timeZone: string) => (
   limits.tariffSchedule === undefined ? undefined : {
     timeZone,
     grossKwhByHour: Array.from({ length: 24 }, (_, hour) => source.getGrossBackgroundKwh(hour)),
   }
 );
+
+export const readTaskEvaluationSnapshot = (
+  roster: Pick<TaskAllocationRoster, 'read'>, inputs: CapturedTaskInputs,
+): TaskEvaluationSnapshot => ({ ...inputs, allocationRoster: roster.read(inputs.nowMs) });
+
+/** Only the lifecycle and live decoration update the household roster. */
+export const observeTaskEvaluationSnapshot = (
+  source: Pick<TaskEvaluationSource, 'allocationRoster' | 'resolveDeviceExclusion'>, inputs: CapturedTaskInputs,
+): TaskEvaluationSnapshot => {
+  const { allocationRoster, resolveDeviceExclusion } = source;
+  const excluded = buildObjectiveDeviceExclusionPredicate(resolveDeviceExclusion);
+  allocationRoster.observe(inputs.devices, inputs.nowMs, excluded);
+  allocationRoster.retainObjectiveDeviceIds(new Set(Object.keys(inputs.settings.objectivesByDeviceId)));
+  return readTaskEvaluationSnapshot(allocationRoster, inputs);
+};

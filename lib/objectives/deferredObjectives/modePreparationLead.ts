@@ -1,5 +1,5 @@
 import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
-import type { PowerTrackerState } from '../../power/tracker';
+import type { ObjectiveProfiles } from '../profileLadder';
 import type { ObjectiveDeviceSource } from '../types';
 import { resolveObjectiveDeviceInputs } from '../types';
 import { resolvePlanningSpeedKw } from './planningSpeed';
@@ -10,7 +10,7 @@ const HOUR_MS = 3_600_000;
 
 /** The heating profile and delivery speed shared with Smart tasks. */
 export function resolveModePreparationLeadMs(
-  tracker: PowerTrackerState,
+  tracker: ObjectiveProfiles,
   device: ObjectiveDeviceSource,
   fromC: number,
   targetC: number,

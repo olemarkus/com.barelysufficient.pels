@@ -91,7 +91,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     roster.observe(devices, nowMs, () => false);
     return {
       nowMs, timeZone: 'UTC', priceBasis: 'planning', devices, settings, allocationRoster: roster.read(nowMs),
-      powerTracker, dailyBudgetSnapshot: null, activePlans: recorder.getActivePlansSnapshot(),
+      profiles: powerTracker, budgetOverlays: [], activePlans: recorder.getActivePlansSnapshot(),
       priceOptimizationEnabled, powerLimits, hasSolarProduction: false,
       ...(powerLimits.tariffSchedule ? {
         tariffBackground: { timeZone: 'UTC', grossKwhByHour: Array.from({ length: 24 }, () => 0) },
@@ -205,6 +205,28 @@ describe('bounded smart-task planning turns', () => {
     const idle = served();
     expect(idle.horizonPlan?.currentBucket?.expectedStepId).toBeNull();
     expect(buildDeferredObjectiveDebugPayload(idle).expectedStepId).toBeNull();
+  });
+
+  it('leaves lower bookings in place when previewing and then reopening an idle task', () => {
+    const home = createHarness(2);
+    home.devices[0] = { ...home.devices[0], steppedLoadProfile: undefined, energyIdleCapable: true };
+    home.setPowerLimits(capacityOnlyPowerLimits(1));
+    home.setEnergyIdleRead((id) => id === 'load-1' ? { kind: 'accepted' } : undefined);
+    home.tick(START_MS);
+    home.tick(START_MS + 30_000);
+    const lower = home.recorder.getActivePlan('load-2')?.latest;
+    const reopening = START_MS + 2 * 60_000;
+    expect(lower?.hours.find((hour) => hour.startsAtMs === reopening)?.plannedKWh).toBeGreaterThan(0);
+    home.setEnergyIdleRead((id) => id === 'load-1' ? { kind: 'reopened', sinceMs: reopening } : undefined);
+    home.settings.objectivesByDeviceId['load-1'] = {
+      enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1.2, deadlineAtMs: DEADLINE_MS,
+    };
+    const [preview] = home.evaluate(reopening, { kind: 'preview', candidateDeviceId: 'load-1' });
+    expect(preview.evaluation.usesAvailablePower).toBe(true);
+    expect(home.recorder.getActivePlan('load-2')?.latest).toBe(lower);
+    const [reopened] = home.tick(reopening);
+    expect(reopened.diagnostic.restoresIdleBookings).toBe(true);
+    expect(reopened.diagnostic.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh).toBe(0);
   });
 
   it('retries a failed idle reopening on the next planning turn', () => {

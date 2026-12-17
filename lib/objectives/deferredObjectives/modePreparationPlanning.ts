@@ -19,7 +19,7 @@ import { resolveLearnedHeatingEnergy } from './profileEnergyResolution';
 import { DEADLINE_RESERVE_MS } from './deadline';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelection';
 import {
-  buildDeferredObjectiveTaskResults, type TaskEvaluationReaders, type TaskEvaluationSnapshot,
+  resolveCandidatePrefix, type TaskEvaluationReaders, type TaskEvaluationSnapshot,
 } from './taskEvaluationCoordinator';
 import { buildPolicyHorizonInputs } from './taskPricePlanning';
 import type { DeferredObjectiveHorizonBucket, DeferredObjectiveStep } from './types';
@@ -115,7 +115,7 @@ const resolveQuotedTarget = (
     return { kind: 'planned', targetTemperatureC: first.targetTemperatureC, atRisk: false };
   }
   const energyFor = resolveLearnedHeatingEnergy(
-    snapshot.powerTracker, resolveObjectiveProfileSubject(device), currentTemperature,
+    snapshot.profiles, resolveObjectiveProfileSubject(device), currentTemperature,
   );
   if (!energyFor) return { kind: 'planned', targetTemperatureC: highestTargetC, atRisk: true };
   // Future prices may arrive later. Unknown coverage is different from a
@@ -124,7 +124,7 @@ const resolveQuotedTarget = (
   const policy = buildDeferredObjectivePolicyHorizon(inputs);
   if (policy.reasonCode !== null) return UNAVAILABLE;
   const steps = resolveObjectiveSteps(
-    device, resolveTaskHeatingPowerKw(device, 'temperature', snapshot.powerTracker, snapshot.nowMs),
+    device, resolveTaskHeatingPowerKw(device, 'temperature', snapshot.profiles, snapshot.nowMs),
   );
   if (steps.length === 0) return UNAVAILABLE;
   const powerLimit = resolveDeferredObjectivePowerLimit(inputs.powerLimits, inputs.hasSolarProduction);
@@ -182,19 +182,12 @@ export const resolveModePreparationTarget = (
   const minimumC = Math.max(first.targetTemperatureC, Math.min(ceilingC, retainedC));
   const milestones: Milestones = [{ ...first, targetTemperatureC: minimumC }, ...remaining];
   const lastDeadlineAtMs = milestones.at(-1)?.deadlineAtMs ?? first.deadlineAtMs;
-  let result: ModePreparationTargetResult = UNAVAILABLE;
-  buildDeferredObjectiveTaskResults({
+  const prefix = resolveCandidatePrefix({
     ...snapshot,
     settings: { objectivesByDeviceId: { ...snapshot.settings.objectivesByDeviceId, [deviceId]: initial } },
-  }, readers, {
-    kind: 'preview',
-    candidateDeviceId: deviceId,
-    stopAfterReservations: true,
-    observeReservations: (task, reservations) => {
-      const prices = readers.buildPriceHorizon(snapshot.nowMs, lastDeadlineAtMs, snapshot.priceBasis);
-      const inputs = buildPolicyHorizonInputs(snapshot, task, reservations, lastDeadlineAtMs, prices);
-      result = resolveQuotedTarget(snapshot, device, milestones, inputs, capability);
-    },
-  });
-  return result;
+  }, readers, deviceId);
+  if (!prefix) return UNAVAILABLE;
+  const prices = readers.buildPriceHorizon(snapshot.nowMs, lastDeadlineAtMs, snapshot.priceBasis);
+  const inputs = buildPolicyHorizonInputs(snapshot, prefix.task, prefix.reservations, lastDeadlineAtMs, prices);
+  return resolveQuotedTarget(snapshot, device, milestones, inputs, capability);
 };

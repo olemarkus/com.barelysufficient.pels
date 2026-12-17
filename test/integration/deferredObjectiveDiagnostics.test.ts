@@ -1,3 +1,4 @@
+import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { SERVING_LANE, type TaskEvaluationLane } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
@@ -450,7 +451,8 @@ const buildReportedDiagnostics = (
 // supplies, sourced through the production builder so the horizon entries match
 // what the live cycle would derive from the price layer.
 const buildDeferredObjectivePolicyHorizon = (
-  overrides: Partial<Omit<Parameters<typeof buildDeferredObjectivePolicyHorizonRaw>[0], 'priceHorizon'>> = {},
+  overrides: Partial<Omit<Parameters<typeof buildDeferredObjectivePolicyHorizonRaw>[0], 'priceHorizon' | 'budgetOverlays'>
+    & { dailyBudgetSnapshot: DailyBudgetUiPayload | null }> = {},
 ): ReturnType<typeof buildDeferredObjectivePolicyHorizonRaw> => {
   const params = {
     hasSolarProduction: false,
@@ -464,10 +466,12 @@ const buildDeferredObjectivePolicyHorizon = (
     higherPriorityReservations: [],
     ...overrides,
   };
+  const { dailyBudgetSnapshot, ...policy } = params;
   return buildDeferredObjectivePolicyHorizonRaw({
-    ...params,
+    ...policy,
+    budgetOverlays: collectBudgetOverlays(dailyBudgetSnapshot),
     priceHorizon: priceHorizonFromStore(
-      combinedFromSnapshot(params.dailyBudgetSnapshot),
+      combinedFromSnapshot(dailyBudgetSnapshot),
       params.nowMs,
       params.deadlineAtMs,
     ),
@@ -842,7 +846,7 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
         { startMs: sourceStartMs, endMs: (sourceStartMs) + 3_600_000, moneyPrice: 5, price: 5 },
         { startMs: sourceStartMs + HOUR_MS, endMs: (sourceStartMs + HOUR_MS) + 3_600_000, moneyPrice: 5, price: 5 },
       ],
-      dailyBudgetSnapshot: null,
+      budgetOverlays: [],
       powerLimits: capacityOnlyPowerLimits(10),
       higherPriorityUnbookedPowerKw: 0,
       higherPriorityReservations: [{

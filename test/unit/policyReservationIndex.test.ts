@@ -1,3 +1,4 @@
+import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { expect, it } from 'vitest';
 import {
   buildDeferredObjectivePolicyHorizon,
@@ -113,7 +114,7 @@ const compareWithOldScan = (
 ): void => {
   const inputs: DeferredObjectivePolicyHorizonInputs = {
     nowMs: START, deadlineAtMs: START + 2 * HOUR, priceOptimizationEnabled: true,
-    priceHorizon: prices, dailyBudgetSnapshot: budget, exemptFromBudget,
+    priceHorizon: prices, budgetOverlays: collectBudgetOverlays(budget), exemptFromBudget,
     powerLimits: capacityOnlyPowerLimits(12), hasSolarProduction: false,
     higherPriorityReservations: reservations, higherPriorityUnbookedPowerKw: unbookedPower,
   };

@@ -1,3 +1,4 @@
+import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 // End-to-end proof of the PRIMARY price mechanism in smart tasks: the build-time
 // allocator fills CHEAPER hours first and leaves more expensive ones empty,
@@ -189,7 +190,7 @@ const runBuildTime = (horizonPrices: readonly number[], energyNeededKWh: number)
     deadlineAtMs: DEADLINE_MS,
     priceOptimizationEnabled: true,
     priceHorizon: priceHorizonFromStore(combinedFor(snapshot), NOW_MS, DEADLINE_MS),
-    dailyBudgetSnapshot: snapshot,
+    budgetOverlays: collectBudgetOverlays(snapshot),
     exemptFromBudget: true, // lift the daily-budget cap so PRICE is the only allocation lever
     higherPriorityUnbookedPowerKw: 0,
     higherPriorityReservations: [],
@@ -239,7 +240,7 @@ const runBuildTimeSingleHour = (price: number): number => {
     deadlineAtMs: singleHourDeadlineMs,
     priceOptimizationEnabled: true,
     priceHorizon: priceHorizonFromStore(combinedFor(snapshot), singleHourNowMs, singleHourDeadlineMs),
-    dailyBudgetSnapshot: snapshot,
+    budgetOverlays: collectBudgetOverlays(snapshot),
     exemptFromBudget: true,
     higherPriorityUnbookedPowerKw: 0,
     higherPriorityReservations: [],
@@ -354,7 +355,7 @@ describe('smart-task horizon does not bridge gaps in the price feed', () => {
       deadlineAtMs: gapDeadlineMs,
       priceOptimizationEnabled: true,
       priceHorizon: [0, 1, 2].map((h) => ({ startMs: gapNowMs + h * HOUR_MS, endMs: (gapNowMs + h * HOUR_MS) + 3_600_000, moneyPrice: 50, price: 50 })),
-      dailyBudgetSnapshot: null,
+      budgetOverlays: [],
       exemptFromBudget: false,
       higherPriorityUnbookedPowerKw: 0,
       higherPriorityReservations: [],
@@ -377,7 +378,7 @@ describe('smart-task horizon does not bridge gaps in the price feed', () => {
         { startMs: gapNowMs, endMs: (gapNowMs) + 3_600_000, moneyPrice: 50, price: 50 },
         { startMs: gapNowMs + 2 * HOUR_MS, endMs: (gapNowMs + 2 * HOUR_MS) + 3_600_000, moneyPrice: 50, price: 50 },
       ],
-      dailyBudgetSnapshot: null,
+      budgetOverlays: [],
       exemptFromBudget: false,
       higherPriorityUnbookedPowerKw: 0,
       higherPriorityReservations: [],

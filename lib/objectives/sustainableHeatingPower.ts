@@ -1,3 +1,4 @@
+import type { ObjectiveProfiles } from './profileLadder';
 import type {
   DeviceObjectiveProfile, SustainableHeatingPowerSample,
 } from '../../packages/contracts/src/objectiveProfileTypes';
@@ -30,7 +31,7 @@ const isRecent = (sample: SustainableHeatingPowerSample, nowMs: number): boolean
 
 /** Resolve a planning delivery rate from completed demand windows. */
 export function resolveSustainableHeatingPowerKw(
-  tracker: PowerTrackerState,
+  tracker: ObjectiveProfiles,
   deviceId: string,
   nowMs: number,
 ): number | null {

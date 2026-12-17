@@ -2,7 +2,6 @@ import type { ContextualDeferredObjective, OrderedDeferredObjective } from './pr
 import type { TaskEvaluationReport, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import { resolveObjectiveProgressDirectionRead } from '../types';
 import { resolveDeadlineBoundFrozenReadInputs } from './frozenDiagnostic';
-import type { TaskEvaluationLane } from './taskEvaluationCoordinator';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
@@ -36,10 +35,6 @@ export const taskReplanRequested = (
 export const isFreshTaskEvaluation = (evaluation: TaskEvaluation): boolean => (
   evaluation.planning.kind === 'allocated' && evaluation.planning.plan.frozenRead !== true
 );
-
-export const isSelectedFreshTurn = (
-  lane: TaskEvaluationLane, selected: ReadonlySet<string>, evaluation: TaskEvaluation,
-): boolean => lane.kind === 'scheduled' && selected.has(evaluation.deviceId) && isFreshTaskEvaluation(evaluation);
 
 export const allocationContextChanged = (
   held: string | undefined, current: string, hasReservations: boolean,
@@ -229,7 +224,7 @@ export class TaskPlanningTurns {
   }
 
   private heatingPowerKw(task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot): number | null {
-    return resolveTaskHeatingPowerKw(task.device, task.objective.kind, snapshot.powerTracker, snapshot.nowMs);
+    return resolveTaskHeatingPowerKw(task.device, task.objective.kind, snapshot.profiles, snapshot.nowMs);
   }
 
   private enqueueIfNeeded(

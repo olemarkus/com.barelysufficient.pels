@@ -1,3 +1,4 @@
+import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { expect, it } from 'vitest';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
 import { buildHoursFromHorizonPlan, buildReservationSegmentsFromHorizonPlan, mergeHoursPreservingCommitment, sameHourSchedule, shouldFireNotification } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
@@ -135,7 +136,7 @@ it('prorates one hourly budget across four quarters and subtracts only overlappi
   });
   const horizon = buildDeferredObjectivePolicyHorizon({
     nowMs: START, deadlineAtMs: START + HOUR, priceOptimizationEnabled: true, priceHorizon: prices,
-    dailyBudgetSnapshot: budget, exemptFromBudget: false, powerLimits: capacityOnlyPowerLimits(10),
+    budgetOverlays: collectBudgetOverlays(budget), exemptFromBudget: false, powerLimits: capacityOnlyPowerLimits(10),
     hasSolarProduction: false, higherPriorityUnbookedPowerKw: 0,
     higherPriorityReservations: [{
       deviceId: 'higher', topologyKey: 'quarter0', startsAtMs: START, admissionPowerKw: 4,
@@ -170,7 +171,7 @@ it.each([
   const inputs = {
     nowMs: monthEndMs - 2 * 60_000, deadlineAtMs: endMs, priceOptimizationEnabled: true,
     priceHorizon: [{ startMs, endMs, price: 10, moneyPrice: 10 }],
-    dailyBudgetSnapshot: partialDouble<DailyBudgetUiPayload>({
+    budgetOverlays: collectBudgetOverlays(partialDouble<DailyBudgetUiPayload>({
       todayKey: '2026-09-30', tomorrowKey: null,
       days: { '2026-09-30': partialDouble<DailyBudgetDayPayload>({
         budget: { enabled: true, dailyBudgetKWh: 10, priceShapingEnabled: true },
@@ -179,7 +180,7 @@ it.each([
           plannedUncontrolledKWh: [0.5], plannedGrossUncontrolledKWh: [0.5],
         }),
       }) },
-    }),
+    })),
     exemptFromBudget: false,
     powerLimits: {
       ...capacityOnlyPowerLimits(4), periodMinutes: 15 as const, gridImportLimitKw,
@@ -210,7 +211,7 @@ it('splits every tariff transition and hourly gross forecast, with or without a 
   const inputs = {
     nowMs: startMs, deadlineAtMs, priceOptimizationEnabled: true,
     priceHorizon: [{ startMs, endMs: deadlineAtMs, price: 10, moneyPrice: 10 }],
-    dailyBudgetSnapshot: null,
+    budgetOverlays: [],
     tariffBackground: {
       timeZone: 'UTC', grossKwhByHour: Array.from({ length: 24 }, (_, hour) => {
         if (hour === 18) return 3;

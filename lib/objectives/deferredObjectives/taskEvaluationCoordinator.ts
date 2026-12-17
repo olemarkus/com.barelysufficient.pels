@@ -14,7 +14,8 @@ import {
 } from './energyIdlePlanning';
 import type { ModePriorityOrder } from '../../../packages/shared-domain/src/settings/modePriorities';
 import type { PowerTrackerState } from '../../power/tracker';
-import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
+import type { ObjectiveProfiles } from '../profileLadder';
+import type { BudgetOverlay } from './taskBudgetOverlay';
 import type {
   DeferredObjectiveActivePlansV2,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
@@ -60,7 +61,7 @@ import {
   buildHorizonUnavailableDiagnostic, withAwaitingPricesPlanning,
 } from './freshDiagnostic';
 import {
-  hasPlanningCommitment, isFreshTaskEvaluation, isReviewedTurn, isSelectedFreshTurn, readAllocationContext,
+  hasPlanningCommitment, isFreshTaskEvaluation, isReviewedTurn, readAllocationContext,
   resolveReportedContext,
   resolveTaskAllocationMode, resolveTaskPlanningFallback,
   type TaskAllocationMode, type TaskPlanningTurns,
@@ -96,8 +97,8 @@ export type TaskEvaluationSnapshot = {
   timeZone: string;
   devices: ObjectiveDeviceInput[];
   settings: DeferredObjectiveRoster;
-  powerTracker: PowerTrackerState;
-  dailyBudgetSnapshot: DailyBudgetUiPayload | null;
+  profiles: ObjectiveProfiles;
+  budgetOverlays: readonly BudgetOverlay[];
   tariffBackground?: TariffBackgroundForecast;
   priceOptimizationEnabled: boolean;
   activePlans: DeferredObjectiveActivePlansV2;
@@ -142,7 +143,7 @@ export type TaskEvaluationReaders = {
 // the readers each evaluation consults, and the live household facts a cycle's
 // snapshot captures. The decoration lane, the lifecycle clock and the
 // create-task preview all evaluate through it, so they differ only in the
-// per-cycle inputs they hand `buildTaskEvaluationSnapshot`.
+// per-cycle inputs they hand `captureTaskInputs`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
   isCurrentPreparation: (
     origin: import('../../../packages/contracts/src/deferredObjectiveSettings').DeferredObjectivePreparationOrigin,
@@ -168,21 +169,17 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   hasSolarProduction: () => boolean;
 };
 
-export { buildTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
-
 // A preview walks through its candidate in priority order. A mode preparation
 // quote only needs the reservations in front of the candidate.
 export type TaskEvaluationLane =
   | { kind: 'serving' }
   | { kind: 'scheduled'; turns: TaskPlanningTurns }
-  | {
-    kind: 'preview';
-    candidateDeviceId: string;
-    stopAfterReservations?: true;
-    observeReservations?: (
-      task: CoordinatedDeferredObjective, reservations: readonly DeferredObjectivePriorityReservation[],
-    ) => void;
-  };
+  | { kind: 'preview'; candidateDeviceId: string };
+
+type CandidatePrefix = {
+  task: CoordinatedDeferredObjective;
+  reservations: readonly DeferredObjectivePriorityReservation[];
+};
 
 export const SERVING_LANE: TaskEvaluationLane = { kind: 'serving' };
 
@@ -280,18 +277,30 @@ const orderTasksForEvaluation = (
 
 export const buildDeferredObjectiveTaskResults = (
   snapshot: TaskEvaluationSnapshot,
-  liveReaders: TaskEvaluationReaders,
+  readers: TaskEvaluationReaders,
   lane: TaskEvaluationLane,
-): TaskEvaluationReport[] => {
-  // A preview asks for itself; it neither reads nor settles the live answers.
-  const readers = lane.kind === 'preview'
-    ? { ...liveReaders, currentPeriodNeedChecks: new CurrentPeriodNeedChecks() } : liveReaders;
+): TaskEvaluationReport[] => walkTasks(snapshot, readers, lane).reports;
+
+/** A preparation quote needs the higher commitments, without allocating the candidate. */
+export const resolveCandidatePrefix = (
+  snapshot: TaskEvaluationSnapshot,
+  readers: TaskEvaluationReaders,
+  candidateDeviceId: string,
+): CandidatePrefix | undefined => walkTasks(snapshot, readers, { kind: 'quote', candidateDeviceId }).prefix;
+
+function walkTasks(
+  snapshot: TaskEvaluationSnapshot,
+  liveReaders: TaskEvaluationReaders,
+  lane: TaskEvaluationLane | { kind: 'quote'; candidateDeviceId: string },
+): { reports: TaskEvaluationReport[]; prefix?: CandidatePrefix } {
+  const bounded = lane.kind === 'scheduled' || lane.kind === 'serving';
+  // Both preview paths use private per-quarter answers for the entire walk.
+  const readers = bounded ? liveReaders : { ...liveReaders, currentPeriodNeedChecks: new CurrentPeriodNeedChecks() };
   const { nowMs, activePlans } = snapshot;
   const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
   const ordered = orderTasksForEvaluation(snapshot, readers, deviceById);
   const needsSignedContext = (snapshot.operatingGeneration ?? 0) > 0
     || snapshot.powerLimits.tariffSchedule !== undefined;
-  const bounded = lane.kind !== 'preview';
   const selected = lane.kind === 'scheduled'
     ? lane.turns.begin(ordered, snapshot, (task) => hasNewTaskPrices(task, snapshot, readers.buildPriceHorizon))
     : new Set<string>();
@@ -355,7 +364,7 @@ export const buildDeferredObjectiveTaskResults = (
         isReviewedTurn(hasTurn, allocationContextChanged, diagnostic, () => hasPlanningCommitment(task, snapshot)),
         latestSignature, allocationContextSignature,
       ),
-      ...(isSelectedFreshTurn(lane, selected, evaluation)
+      ...(hasTurn && freshAllocation
         ? { scheduledReplan: true as const } : {}),
       ...(shouldReplaceCommitment(
         diagnostic, freshAllocation, allocationContextChanged, holdsHigherPriorityLoad(task, reservations),
@@ -388,24 +397,23 @@ export const buildDeferredObjectiveTaskResults = (
     lowerRankedPowerKw: resolveLowerRankedPowerKw(orderedTask, deviceById),
     rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
   });
-  // Ranking and booking protection use the full roster even when a preview stops early.
-  const results: TaskEvaluationReport[] = [];
+  // The evaluator keeps the full ordered tail to protect lower commitments on idle recovery.
+  const reports: TaskEvaluationReport[] = [];
   for (const [taskIndex, orderedTask] of ordered.entries()) {
     const task = coordinate(orderedTask);
-    const isCandidate = lane.kind === 'preview' && lane.candidateDeviceId === task.deviceId;
-    if (isCandidate) {
-      lane.observeReservations?.(task, reservations);
-      if (lane.stopAfterReservations) return results;
-    }
-    results.push(evaluate(task, taskIndex, isCandidate));
-    if (isCandidate) return results;
+    const isCandidate = !bounded && lane.candidateDeviceId === task.deviceId;
+    if (isCandidate && lane.kind === 'quote') return { reports, prefix: { task, reservations } };
+    const report = evaluate(task, taskIndex, isCandidate);
+    if (lane.kind !== 'quote') reports.push(report);
+    if (isCandidate) return { reports };
   }
-  results.push(...buildExcludedObjectiveDiagnostics(
+  if (lane.kind === 'quote') return { reports };
+  reports.push(...buildExcludedObjectiveDiagnostics(
     snapshot, readers.resolveDeviceExclusion, deviceById,
   ).map((diagnostic) => ({ evaluation: diagnostic.evaluation, diagnostic })));
-  if (lane.kind === 'scheduled') lane.turns.complete(selected, results);
-  return results;
-};
+  if (lane.kind === 'scheduled') lane.turns.complete(selected, reports);
+  return { reports };
+}
 
 // Excluded objectives (sub-home device, or a device the owner no longer
 // manages) remain visible as explicit unknown diagnostics but do not
@@ -469,7 +477,7 @@ const buildDeferredObjectiveDiagnostic = (
   allocation: TaskAllocationMode,
   progress: AssessedTaskProgress | undefined,
 ): DeferredObjectiveDiagnostic => {
-  const { nowMs, powerTracker, activePlans } = snapshot;
+  const { nowMs, profiles, activePlans } = snapshot;
   const { deviceId, objective } = task;
   // Built on the path that returns it; the policy-horizon path builds its own.
   if (!hasDevice(task)) {
@@ -517,7 +525,7 @@ const buildDeferredObjectiveDiagnostic = (
   if (horizonReason === 'objective_price_feature_disabled') {
     return buildHorizonUnavailableDiagnostic(
       buildTaskDiagnosticBase(snapshot, task), progress,
-      { buckets: [], horizonBucketCount: 0, reasonCode: horizonReason }, task, powerTracker,
+      { buckets: [], horizonBucketCount: 0, reasonCode: horizonReason }, task, profiles,
     );
   }
   if (!frozenFallback && horizonReason !== null) {
@@ -527,7 +535,7 @@ const buildDeferredObjectiveDiagnostic = (
     // due the next day, so the task still governs its device (`withAwaitingPricesPlanning`).
     return withAwaitingPricesPlanning(buildHorizonUnavailableDiagnostic(
       buildTaskDiagnosticBase(snapshot, task), progress,
-      { buckets: [], horizonBucketCount: 0, reasonCode: horizonReason }, task, powerTracker,
+      { buckets: [], horizonBucketCount: 0, reasonCode: horizonReason }, task, profiles,
     ), horizonInputs.priceHorizon, nowMs);
   }
 

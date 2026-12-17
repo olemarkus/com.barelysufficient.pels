@@ -1,4 +1,4 @@
-import type { PowerTrackerState } from '../../power/tracker';
+import type { ObjectiveProfiles } from '../profileLadder';
 import { BOOTSTRAP_EV_SOC_KWH_PER_PERCENT } from '../../../packages/shared-domain/src/objectiveProfileBootstrap';
 import type {
   DeviceObjectiveProfile,
@@ -131,7 +131,7 @@ const bufferedRate = (mean: number, sigma: number, sampleCount: number, k: numbe
 const CONFIGURED_EV_AC_EFFICIENCY = 0.90;
 
 export const resolveProfileEnergy = (
-  powerTracker: PowerTrackerState,
+  profiles: ObjectiveProfiles,
   subject: ObjectiveProfileSubject,
   objectiveKind: DeferredObjectiveKind,
   enforcement: DeferredObjectiveEnforcement,
@@ -174,7 +174,7 @@ export const resolveProfileEnergy = (
       reasonCode: null,
     };
   }
-  const learned = selectLearnedRate(powerTracker, subject, progressDirection);
+  const learned = selectLearnedRate(profiles, subject, progressDirection);
   if (learned !== undefined) {
     return {
       ...buildLearnedResolution(
@@ -251,11 +251,11 @@ export const MIN_CAR_RATE_SAMPLES_OVER_CHARGER = 3;
  * nothing below it has learned anything.
  */
 export const selectLearnedRate = (
-  powerTracker: PowerTrackerState,
+  profiles: ObjectiveProfiles,
   subject: ObjectiveProfileSubject,
   progressDirection: ObjectiveProgressDirection,
 ): LearnedRate | undefined => {
-  const usable = listObjectiveRateProfileCandidates(powerTracker, subject).flatMap((candidate) => {
+  const usable = listObjectiveRateProfileCandidates(profiles, subject).flatMap((candidate) => {
     const directionProfile = resolveDirectionProfile(candidate.profile, progressDirection);
     const kwhPerUnit = directionProfile?.kwhPerUnit;
     return kwhPerUnit && Number.isFinite(kwhPerUnit.mean) && kwhPerUnit.mean > 0
@@ -294,12 +294,12 @@ const resolveDirectionProfile = (
 
 /** Freeze one learned heating curve while comparing multiple cumulative targets. */
 export const resolveLearnedHeatingEnergy = (
-  powerTracker: PowerTrackerState,
+  profiles: ObjectiveProfiles,
   subject: ObjectiveProfileSubject,
   temperatureC: number,
 ): ((targetC: number) => Pick<Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>,
   'energyNeededKWh' | 'energyExpectedKWh'>) | null => {
-  const rate = selectLearnedRate(powerTracker, subject, 'increasing');
+  const rate = selectLearnedRate(profiles, subject, 'increasing');
   if (!rate) return null;
   return (targetC) => {
     const remainingUnits = targetC - temperatureC;

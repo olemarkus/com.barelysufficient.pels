@@ -1,6 +1,6 @@
 import { DEADLINE_RESERVE_MS } from './deadline';
 import { buildAllocatedTaskEvaluation, buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
-import type { PowerTrackerState } from '../../power/tracker';
+import type { ObjectiveProfiles } from '../profileLadder';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
 import type { OrderedDeferredObjective } from './priorityAllocation';
 import type { AssessedTaskProgress } from './taskCompletion';
@@ -28,7 +28,7 @@ export const buildPolicyGatedKnownInputs = (
   progress: AssessedTaskProgress,
   policyReasonCode: DeferredObjectivePolicyHorizonUnavailableReason,
   task: PresentOrderedObjective,
-  powerTracker: PowerTrackerState,
+  profiles: ObjectiveProfiles,
 ): DeferredObjectiveDiagnostic => {
   const { deviceId, objective } = task;
   const { remainingUnits } = progress;
@@ -39,7 +39,7 @@ export const buildPolicyGatedKnownInputs = (
 
   const profileEnergy = !progress.reasonCode && remainingUnits > 0
     && policyReasonCode === 'objective_missing_price_horizon'
-    ? resolveProgressEnergy(powerTracker, task.device, objective, remainingUnits, progress)
+    ? resolveProgressEnergy(profiles, task.device, objective, remainingUnits, progress)
     : null;
 
   return {
@@ -64,9 +64,9 @@ export const buildHorizonUnavailableDiagnostic = (
   progress: AssessedTaskProgress,
   rawPolicyHorizon: UnavailablePolicyHorizon,
   task: PresentOrderedObjective,
-  powerTracker: PowerTrackerState,
+  profiles: ObjectiveProfiles,
 ): DeferredObjectiveDiagnostic => withUnavailableTrajectory({
-  ...buildPolicyGatedKnownInputs(base, progress, rawPolicyHorizon.reasonCode, task, powerTracker),
+  ...buildPolicyGatedKnownInputs(base, progress, rawPolicyHorizon.reasonCode, task, profiles),
   horizonBucketCount: rawPolicyHorizon.horizonBucketCount,
 }, rawPolicyHorizon.reasonCode);
 

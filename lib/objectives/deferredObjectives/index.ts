@@ -1,9 +1,6 @@
 export { planDeferredObjectiveHorizon } from './horizonPlanner';
 export { plannedDurationHours } from './plannedDuration';
-export {
-  buildDeferredObjectiveDiagnostics,
-  buildTaskEvaluationSnapshot,
-} from './diagnosticsBridge';
+export { buildDeferredObjectiveDiagnostics } from './diagnosticsBridge';
 export { createDeferredObjectivePlanRevisionBus } from './planRevisionBus';
 export type {
   DeferredObjectivePlanRevisionBus,

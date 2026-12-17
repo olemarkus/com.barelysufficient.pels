@@ -1,4 +1,6 @@
+import { captureTaskInputs, readTaskEvaluationSnapshot } from '../../lib/objectives/deferredObjectives/taskEvaluationSnapshot';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
+import { withMeasuredPowerLimit } from '../../lib/objectives/deferredObjectives/planPreview';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { ELIGIBILITY_ABANDON_GRACE_MS, TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -12,7 +14,6 @@ import { resolveSmartTaskPreviewStatusCopy } from '../../packages/shared-domain/
 import {
   buildDeferredObjectiveDiagnostics as buildDeferredObjectiveDiagnosticsRaw,
   DeferredObjectiveActivePlanRecorder,
-  buildTaskEvaluationSnapshot,
   estimateSmartTaskQuickTargets,
   previewDeferredObjectivePlan,
   type TaskEvaluationSource,
@@ -390,16 +391,17 @@ const runPreview = (params: {
     isReservationSuppressed: noReservationSuppression,
     getDeliveredEnergyKWh: params.ctx.getDeliveredEnergyKWh ?? noDeliveredEnergy,
   };
-  const snapshot = buildTaskEvaluationSnapshot(
+  const inputs = captureTaskInputs(
     source,
     params.ctx.nowMs ?? NOW_MS,
     devices,
     params.ctx.settings ?? { objectivesByDeviceId: {} },
     params.ctx.dailyBudgetSnapshot,
-    { kind: 'preview', candidateDeviceId: params.deviceId },
   );
-  return previewDeferredObjectivePlan(
-    snapshot, source, params.deviceId, params.candidate, params.ctx.priceRateLabel ?? 'øre/kWh',
+  const snapshot = readTaskEvaluationSnapshot(source.allocationRoster, inputs);
+  return withMeasuredPowerLimit(
+    previewDeferredObjectivePlan(snapshot, source, params.deviceId, params.candidate, params.ctx.priceRateLabel ?? 'øre/kWh'),
+    snapshot, params.ctx.powerTracker.lastPowerW,
   );
 };
 
