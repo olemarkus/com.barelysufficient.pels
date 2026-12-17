@@ -23,6 +23,10 @@ const steps = [{ id: 'on', usefulPowerKw: 4, admissionPowerKw: 4 }];
 const prices = [10, 100, -20, 100].map((price, index) => ({
   startMs: START + index * QUARTER, endMs: START + (index + 1) * QUARTER, price, moneyPrice: price,
 }));
+const buckets = prices.map((period) => {
+  const id = new Date(period.startMs).toISOString();
+  return { ...period, id, sourceBucketId: id };
+});
 const objective: DeferredObjectiveSettingsEntry = {
   enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 2, deadlineAtMs: START + HOUR,
 };
@@ -35,7 +39,7 @@ const allocate = (nowMs = START, deadlineAtMs = START + HOUR) => planDeferredObj
     fullyReserved: false, lowerRankedReserveKw: 0, deadlineMarginMs: 0, deadlineAtMs,
   },
   steps, powerLimit: { kind: 'unlimited' }, commitment: { kind: 'uncommitted' },
-  buckets: prices.map((period) => ({ ...period, id: new Date(period.startMs).toISOString() })),
+  buckets,
 });
 
 it('books separated cheap quarters inside one hour and preserves their real ends', () => {
@@ -257,7 +261,7 @@ it('preserves a committed quarter when a new hourly source crosses its edge', ()
       energyNeededKWh: 1, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
     steps, powerLimit: { kind: 'unlimited' },
     commitment: { kind: 'committed', hours: [interval(1, 2, 1)] },
-    buckets: [{ id: 'hour', startMs: START, endMs: START + HOUR, price: 10 }],
+    buckets: [{ id: 'hour', sourceBucketId: 'hour', startMs: START, endMs: START + HOUR, price: 10 }],
   });
   const positive = plan.plannedBuckets.filter((bucket) => bucket.plannedUsefulEnergyKWh > 0);
   expect(positive).toHaveLength(1);
@@ -280,7 +284,7 @@ it('carries a larger physical rung across every regridded reservation', () => {
       energyNeededKWh: 2, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
     steps: [{ id: 'run', usefulPowerKw: 2, admissionPowerKw: 4 }], powerLimit: { kind: 'unlimited' },
     commitment: { kind: 'uncommitted' },
-    buckets: prices.map((period) => ({ ...period, price: 10, id: new Date(period.startMs).toISOString() })),
+    buckets: buckets.map((bucket) => ({ ...bucket, price: 10 })),
   });
   const evaluation = { ...inactiveTaskEvaluation('task', START + HOUR, 2), planning: { kind: 'allocated' as const, plan } };
   const hours = mergeHoursPreservingCommitment([{ ...interval(0, 4, 2), plannedAdmissionPowerKw: 2 }],

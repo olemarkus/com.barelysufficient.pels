@@ -118,26 +118,26 @@ export class ObjectiveTaskReservationSource<Device extends { id: string }> imple
     ));
     const taskIds = new Set(tasks.map(([deviceId]) => deviceId));
     if (taskIds.size === 0) return { kind: 'ready', taskDeviceIds: taskIds, energy: [], admission: [] };
-    const operating = this.readers.getOperatingMode?.();
+    const operating = this.readers.getOperatingMode();
     if (operating === null) return { kind: 'waiting' };
     const devices = resolveObjectiveDeviceInputs(
       withPermittedChargingEnvelopes(
         this.getDevices().filter((device) => managedMainDeviceIds.has(device.id)).map(this.projectDevice),
-        operating?.mode === 'price_only' ? new Map() : this.readers.getChargingPhaseEnvelopes(nowMs),
+        operating.mode === 'price_only' ? new Map() : this.readers.getChargingPhaseEnvelopes(nowMs),
       ),
       this.readers.getThermalDirection,
     );
     const devicesById = new Map(devices.map((device) => [device.id, device]));
     const activePlans = this.readers.getDeferredObjectiveActivePlans();
     const powerLimits = taskPlanningPowerLimits(
-      this.readers.getCapacitySettings(nowMs), operating?.mode === 'price_only',
+      this.readers.getCapacitySettings(nowMs), operating.mode === 'price_only',
     );
     const ordered = withTaskAllocationContexts(orderDeferredObjectives(
       { objectivesByDeviceId: Object.fromEntries(tasks) }, devicesById,
       buildObjectiveDeviceExclusionPredicate(this.readers.resolveDeviceExclusion),
       this.readers.allocationRoster.read(nowMs), activePlans, this.readers.getPrioritiesForDevices,
-    ), activePlans, operating?.generation,
-    operating?.mode === 'price_only' ? this.readers.getNativeTaskPriceRevision?.() : undefined,
+    ), activePlans, operating.generation,
+    operating.mode === 'price_only' ? this.readers.getNativeTaskPriceRevision() : undefined,
     powerLimits);
     const ready = ordered.map((task) => readTaskReservations(
       task, activePlans, powerLimits, nowMs,

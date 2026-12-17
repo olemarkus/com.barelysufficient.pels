@@ -1,3 +1,4 @@
+import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { ELIGIBILITY_ABANDON_GRACE_MS, TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -364,7 +365,8 @@ const runPreview = (params: {
   // when the device is in neither snapshot) and no other smart task.
   const devices = params.ctx.devices ?? (params.ctx.device ? [params.ctx.device] : []);
   const source: TaskEvaluationSource = {
-    getOperatingMode: params.ctx.getOperatingMode,
+    ...taskSourceDefaults,
+    getOperatingMode: params.ctx.getOperatingMode ?? taskSourceDefaults.getOperatingMode,
     getGrossBackgroundKwh: params.ctx.getGrossBackgroundKwh ?? (() => undefined),
     prefersContinuousCharging: () => false,
     evSmartTaskSettings: params.ctx.evSmartTaskSettings ?? (() => undefined),

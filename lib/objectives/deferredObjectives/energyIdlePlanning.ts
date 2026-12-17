@@ -36,10 +36,10 @@ export type EnergyIdlePlanning = 'ineligible' | 'eligible' | 'available_power' |
 export type EnergyTaskIdleReader = (deviceId: string, deadlineAtMs: number) => EnergyTaskIdleState | undefined;
 
 export const resolveEnergyIdlePlanning = (
-  task: OrderedDeferredObjective, snapshot: TaskEvaluationSnapshot, read: EnergyTaskIdleReader | undefined,
+  task: OrderedDeferredObjective, snapshot: TaskEvaluationSnapshot, read: EnergyTaskIdleReader,
   selected: boolean,
 ): EnergyIdlePlanning => {
-  if (read === undefined || !supportsEnergyIdle(task)) return 'ineligible';
+  if (!supportsEnergyIdle(task)) return 'ineligible';
   const { deviceId, objective } = task;
   const state = read(deviceId, objective.deadlineAtMs);
   if (state === undefined) return 'eligible';
@@ -158,7 +158,7 @@ const reserveExistingTaskBookings = (
 
 export const preserveOtherTaskBookings = (
   snapshot: TaskEvaluationSnapshot, tasks: readonly OrderedDeferredObjective[],
-  isSuppressed: TaskReservationReader, read: EnergyTaskIdleReader | undefined,
+  isSuppressed: TaskReservationReader, read: EnergyTaskIdleReader,
 ): DeferredObjectivePriorityReservation[] => tasks
   .filter((task) => task.reservationEligible
     && !isSuppressed(task.deviceId, task.objective.deadlineAtMs, task.objective.preparation)

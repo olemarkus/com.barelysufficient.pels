@@ -89,7 +89,7 @@ describe('task completion evidence', () => {
   });
 
   it('reopens accepted temperature completion on trusted observer exit', () => {
-    const initial = startRecord(diagnostic(), 0, undefined)!;
+    const initial = startRecord(diagnostic(), 0, undefined);
     const accepted = mergeRecord(initial, resolvedDiagnostic(diagnostic(), nearTarget, true), 60_000, undefined);
     expect(accepted.satisfied).toBe(true);
     const reopened = mergeRecord(accepted, diagnostic({ currentValue: 55 }), 120_000, undefined);
@@ -99,7 +99,7 @@ describe('task completion evidence', () => {
   });
 
   it('preserves accepted completion while progress is unavailable', () => {
-    const initial = startRecord(diagnostic(), 0, undefined)!;
+    const initial = startRecord(diagnostic(), 0, undefined);
     const accepted = mergeRecord(initial, resolvedDiagnostic(diagnostic(), nearTarget, true), 60_000, undefined);
     const unavailable = diagnostic({ completion: { kind: 'inactive' }, currentValue: null, reasonCode: 'objective_progress_stale', trajectory: { kind: 'unavailable', reasonCode: 'objective_progress_stale' } });
     expect(mergeRecord(accepted, unavailable, 120_000, undefined).satisfied).toBe(true);
@@ -108,10 +108,10 @@ describe('task completion evidence', () => {
   it('records a run met at the car\'s lower charge limit, keeping the requested target', () => {
     const atLimit = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 70,
       completion: { kind: 'car_limit_reached' } });
-    const started = startRecord(atLimit, 0, undefined)!;
+    const started = startRecord(atLimit, 0, undefined);
     expect(started).toMatchObject({ satisfied: true, metReason: 'observed_limit', targetValue: 80 });
     const charging = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 60 });
-    const merged = mergeRecord(startRecord(charging, 0, undefined)!, atLimit, 60_000, undefined);
+    const merged = mergeRecord(startRecord(charging, 0, undefined), atLimit, 60_000, undefined);
     expect(merged).toMatchObject({ satisfied: true, metAtMs: 60_000, metReason: 'observed_limit', finalProgressValue: 70 });
   });
 });
@@ -203,7 +203,7 @@ describe('operational task completion', () => {
   });
 
   it('records completion from the verdict independently of reporting reason codes', () => {
-    const initial = startRecord(diagnostic(), 0, undefined)!;
+    const initial = startRecord(diagnostic(), 0, undefined);
     const misleadingReason = mergeRecord(initial,
       diagnostic({ reasonCode: 'objective_stalled_near_target' }), 60_000, undefined);
     expect(misleadingReason.satisfied).toBe(false);
@@ -213,7 +213,7 @@ describe('operational task completion', () => {
     expect(accepted.metReason).toBe('stalled');
     const reached = startRecord(diagnostic({ currentValue: 65,
       completion: { kind: 'target_reached' }, trajectory: { kind: 'unavailable', reasonCode: 'objective_missing_price_horizon' } }),
-    60_000, undefined)!;
+    60_000, undefined);
     expect(reached.satisfied).toBe(true);
   });
 });

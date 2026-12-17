@@ -1,3 +1,4 @@
+import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -61,6 +62,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0) => {
   const planning = createCommittedTaskPlanning({
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
+    ...taskSourceDefaults,
     getChargingPhaseEnvelopes: () => new Map(),
     allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     hasSolarProduction: () => false,

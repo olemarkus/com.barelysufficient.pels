@@ -83,10 +83,10 @@ export type ScheduledDeferredObjective = CoordinatedDeferredObjective & {
 export const withChargingContinuity = <Task extends CoordinatedDeferredObjective>(
   task: Task,
   preference: EvChargingSessionSmoothingPreference | false,
-  readCostDisplay: (() => ChargingContinuityAllowance['costDisplay']) | undefined,
+  readCostDisplay: () => ChargingContinuityAllowance['costDisplay'],
 ): Task & ScheduledDeferredObjective => {
   if (preference === false) return { ...task, chargingContinuity: { kind: 'off' } };
-  const costDisplay = readCostDisplay?.() ?? { unit: '', divisor: 1 };
+  const costDisplay = readCostDisplay();
   const amount = resolveEvChargingManualAllowance(preference, costDisplay.unit);
   return {
     ...task,

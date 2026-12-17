@@ -137,7 +137,7 @@ const plannedSignature = (diagnostic: DeferredObjectiveDiagnostic): string => [
   sharedPayloadSignature(diagnostic),
   rescueSignature(diagnostic),
   rateSignature(diagnostic),
-  String(diagnostic.deadlineAtMs ?? '-'),
+  String(diagnostic.deadlineAtMs),
   horizonSignature(diagnostic.horizonPlan),
 ].join('|');
 

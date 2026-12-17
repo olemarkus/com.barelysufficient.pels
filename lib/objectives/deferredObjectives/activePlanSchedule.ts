@@ -185,7 +185,7 @@ export const buildReservationSegmentsFromHorizonPlan = (
     const exactSegments = selectExactSegmentsForHour(hour, liveForHour, previousForHour);
     if (exactSegments.length > 0) return scaleSegmentsToHour({ segments: exactSegments, hour });
     const startMs = bookingStartMs(hour);
-    const endMs = Math.min(hour.endsAtMs, diag.deadlineAtMs ?? Number.POSITIVE_INFINITY);
+    const endMs = Math.min(hour.endsAtMs, diag.deadlineAtMs);
     if (endMs <= startMs) return [];
     const durationHours = (endMs - startMs) / ONE_HOUR_MS;
     const admissionPowerKw = hour.plannedAdmissionPowerKw ?? hour.plannedKWh / durationHours;

@@ -1,3 +1,4 @@
+import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
@@ -212,6 +213,7 @@ const buildBuilder = (
   const committedPlanning = createCommittedTaskPlanning({
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
+    ...taskSourceDefaults,
     getChargingPhaseEnvelopes: () => new Map(),
     allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     hasSolarProduction: () => false,
@@ -365,6 +367,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
     const committedPlanning = createCommittedTaskPlanning({
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
+      ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
@@ -624,6 +627,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
     const deferredController = new DeferredObjectiveDecorationController({
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
+      ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,

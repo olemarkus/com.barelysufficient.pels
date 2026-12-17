@@ -303,8 +303,7 @@ export const startRecord = (
   diag: DeferredObjectiveDiagnostic,
   nowMs: number,
   plan: DeferredObjectiveActivePlanV1 | undefined,
-): InProgressRecord | null => {
-  if (diag.deadlineAtMs === null) return null;
+): InProgressRecord => {
   const metAtCarLimit = diag.evaluation.completion.kind === 'car_limit_reached';
   const currentlySatisfied = metAtCarLimit || diag.evaluation.completion.kind === 'target_reached';
   const originalRevision = pickRevisionForOriginal(plan);

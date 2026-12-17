@@ -16,10 +16,10 @@ export const buildTaskEvaluationSnapshot = (
   settings: DeferredObjectiveRoster,
   dailyBudgetSnapshot: DailyBudgetUiPayload | null,
   lane: TaskEvaluationLane,
-  operating = source.getOperatingMode?.(),
+  operating = source.getOperatingMode(),
 ): TaskEvaluationSnapshot => {
   if (operating === null) throw new Error('Main control mode is unavailable');
-  const priceOnly = operating?.mode === 'price_only';
+  const priceOnly = operating.mode === 'price_only';
   const limits = source.getCapacitySettings(nowMs);
   const timeZone = source.getTimeZone();
   const powerLimits = taskPlanningPowerLimits(limits, priceOnly);
@@ -33,7 +33,7 @@ export const buildTaskEvaluationSnapshot = (
     return {
       ...device,
       ...(usableEvBatteryKWh === undefined ? {} : { usableEvBatteryKWh }),
-      ...(source.getChargingPhaseControl ? { chargingPhaseControl: source.getChargingPhaseControl(device.id) } : {}),
+      chargingPhaseControl: source.getChargingPhaseControl(device.id),
     };
   });
   if (lane.kind !== 'preview') {
@@ -44,8 +44,8 @@ export const buildTaskEvaluationSnapshot = (
   }
   return {
     priceBasis: priceOnly ? 'import' : 'planning',
-    operatingGeneration: operating?.generation,
-    nativePriceRevision: priceOnly ? source.getNativeTaskPriceRevision?.() : undefined,
+    operatingGeneration: operating.generation,
+    nativePriceRevision: priceOnly ? source.getNativeTaskPriceRevision() : undefined,
     allocationRoster: source.allocationRoster.read(nowMs),
     nowMs,
     timeZone,

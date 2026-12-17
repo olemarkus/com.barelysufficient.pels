@@ -102,12 +102,12 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
   public previewStarvationRescuePlan(
     deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,
   ): StarvationRescuePlanPreview {
-    const operating = this.evaluation.getOperatingMode?.();
+    const operating = this.evaluation.getOperatingMode();
     return {
       estimate: previewCandidate(this.openPreviewSession(deviceId, operating), candidate),
       deadlineAtMs: candidate.deadlineAtMs,
       hasExistingObjective: false,
-      dailyBudgetEnabled: operating !== null && operating?.mode !== 'price_only'
+      dailyBudgetEnabled: operating !== null && operating.mode !== 'price_only'
         && this.requireDailyBudget().isEnabled(),
     };
   }
@@ -129,10 +129,10 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
   }
 
   private openPreviewSession(
-    deviceId: string, operating = this.evaluation.getOperatingMode?.(),
+    deviceId: string, operating = this.evaluation.getOperatingMode(),
   ): PreviewSession<Device> {
     if (operating === null) return { state: 'unavailable' };
-    const priceOnly = operating?.mode === 'price_only';
+    const priceOnly = operating.mode === 'price_only';
     const dailyBudgetSnapshot = priceOnly ? null : this.requireDailyBudget().getSnapshot();
     const price = this.previewSource.getPrice();
     if (!price) throw new Error('PriceCoordinator must be initialized before previewing a smart task.');
@@ -195,9 +195,9 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     if (!this.source.getPlanHistoryRecorder() || !this.source.getActivePlanRecorder()) {
       return { ok: false, reason: 'unavailable' };
     }
-    const operating = this.evaluation.getOperatingMode?.();
+    const operating = this.evaluation.getOperatingMode();
     if (operating === null) return { ok: false, reason: 'unavailable' };
-    const priceOnly = operating?.mode === 'price_only';
+    const priceOnly = operating.mode === 'price_only';
     if (priceOnly && candidate.rescue) return { ok: false, reason: 'invalid_candidate' };
     const validated = validateSmartTaskWrite(this.source, deviceId, candidate);
     if (!validated.ok) return validated;

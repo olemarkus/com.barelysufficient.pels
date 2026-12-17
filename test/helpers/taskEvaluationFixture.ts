@@ -1,4 +1,5 @@
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
+import { taskReaderDefaults } from './taskEvaluationDefaults';
 import {
   buildDeferredObjectiveDiagnostics,
   type TaskEvaluationLane,
@@ -13,7 +14,9 @@ import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type Objective
 // with a shared roster owner for multi-cycle scenarios. Runtime keeps
 // the snapshot, readers and lane apart; a fixture is easier to read and override in one literal.
 export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot, 'allocationRoster' | 'devices' | 'priceBasis'>
-& Omit<TaskEvaluationReaders, 'currentPeriodNeedChecks' | 'prefersContinuousCharging' | 'evSmartTaskSettings'> & {
+& Omit<TaskEvaluationReaders, 'currentPeriodNeedChecks' | 'prefersContinuousCharging' | 'evSmartTaskSettings'
+  | 'getPlanPriceCostDisplay' | 'getEnergyIdleState'> & {
+  getEnergyIdleState?: TaskEvaluationReaders['getEnergyIdleState'];
   priceBasis?: TaskEvaluationSnapshot['priceBasis'];
   devices: readonly (ObjectiveDeviceInput
     | (ObjectiveDeviceSource & Pick<ObjectiveDeviceInput, 'currentDrawKw' | 'thermalDirection'>))[];
@@ -38,7 +41,7 @@ export const buildFixtureDiagnostics = (
     hasObservedTask,
     getDeliveredEnergyKWh,
     isReservationSuppressed,
-    getEnergyIdleState,
+    getEnergyIdleState = taskReaderDefaults.getEnergyIdleState,
     allocationRosterOwner,
     currentPeriodNeedChecks = new CurrentPeriodNeedChecks(),
     devices,
@@ -54,6 +57,7 @@ export const buildFixtureDiagnostics = (
   return buildDeferredObjectiveDiagnostics(
     { priceBasis: 'planning', ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs) },
     {
+      ...taskReaderDefaults,
       currentPeriodNeedChecks,
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging,

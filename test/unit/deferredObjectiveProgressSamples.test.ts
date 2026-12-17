@@ -103,7 +103,7 @@ describe('recordProgressSample (15-minute grid)', () => {
     };
     const ring = recordProgressSample(seedProgressSamples(initial, 0), misleadingReport.evaluation, QUARTER_MS);
     expect(drainProgressSamples(ring).at(-1)?.value).toBe(55);
-    const record = startRecord(initial, 0, undefined)!;
+    const record = startRecord(initial, 0, undefined);
     expect(mergeRecord(record, misleadingReport, QUARTER_MS, undefined).finalProgressValue).toBe(55);
   });
 
@@ -200,9 +200,8 @@ describe('drainProgressSamples', () => {
 describe('mergeRecord with accepted near-target progress', () => {
   it('keeps recording post-stall samples while finalProgress stays frozen at the plateau', () => {
     const record = startRecord(tempDiag(60.9), 0, undefined);
-    expect(record).not.toBeNull();
     const plateau = tempDiag(61.8);
-    const stalled = refreshRecordCompletion(record!, {
+    const stalled = refreshRecordCompletion(record, {
       ...plateau.evaluation, completion: { kind: 'accepted_near_target' },
     }, 3 * HOUR_MS);
     // Post-stall cooling tick a quarter-hour later: the sample ring is

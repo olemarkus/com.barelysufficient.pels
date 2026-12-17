@@ -45,10 +45,10 @@ export const bindModePreparationPlanning = (source: TaskEvaluationSource, reads:
     links: readonly ModePreparationChainLink[], nowMs: number,
   ): ModePreparationPlanningInput | null => {
     const roster = readDeferredObjectiveRoster(reads.settings);
-    const operating = source.getOperatingMode?.();
+    const operating = source.getOperatingMode();
     if (roster.status === 'unavailable' || operating === null) return null;
     const devices = reads.readDevices();
-    const budget = operating?.mode === 'price_only' ? null : reads.readBudget();
+    const budget = operating.mode === 'price_only' ? null : reads.readBudget();
     const snapshot = buildTaskEvaluationSnapshot(source, nowMs, devices, roster.settings, budget, {
       kind: 'preview', candidateDeviceId: '',
     }, operating);
@@ -65,7 +65,7 @@ export const bindModePreparationPlanning = (source: TaskEvaluationSource, reads:
     ) => {
       const inputs = readInputs(links, nowMs);
       if (!inputs) return 'unavailable' as const;
-      const revision = source.getNativeTaskPriceRevision?.(inputs.snapshot.priceBasis);
+      const revision = source.getNativeTaskPriceRevision(inputs.snapshot.priceBasis);
       return planner.plan(inputs, revision, acceptedLegs);
     },
     preview: (

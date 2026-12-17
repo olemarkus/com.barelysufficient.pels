@@ -112,7 +112,7 @@ export type DeferredObjectiveDiagnostic = {
   // Reporting-only device ceiling in the same unit, capped by a known car limit.
   // Energy sizing, allocation and completion always use the requested targetValue.
   reachableTargetValue: number;
-  deadlineAtMs: number | null;
+  deadlineAtMs: number;
   deadlineLocalTime: string;
   energyNeededKWh: number | null;
   // Mean-based estimate (no variance buffer). Pairs with the buffered
@@ -214,7 +214,7 @@ export type DeferredObjectiveDiagnostic = {
 
 /** Expired tasks remain observable for finalization, but no longer govern a device or publish live status. */
 export const isDeferredObjectiveExpired = (diagnostic: DeferredObjectiveDiagnostic, nowMs: number): boolean => (
-  diagnostic.deadlineAtMs !== null && diagnostic.deadlineAtMs <= nowMs
+  diagnostic.deadlineAtMs <= nowMs
 );
 
 /**

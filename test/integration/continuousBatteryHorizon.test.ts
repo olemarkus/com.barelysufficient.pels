@@ -1,3 +1,4 @@
+import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { describe, expect, it } from 'vitest';
 import { createContinuousBatteryPlanSource, type ContinuousBatteryHorizonSources } from '../../lib/battery/continuousBatteryHorizon';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
@@ -50,6 +51,7 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
   }),
   getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 5 }),
   taskReservations: new ObjectiveTaskReservationSource({
+    ...taskSourceDefaults,
     getChargingPhaseEnvelopes: () => new Map(),
     getDeferredObjectiveActivePlans: () => overrides.getActiveTasks?.() ?? { version: 2, plansByDeviceId: {} },
     getCapacitySettings: () => ({ limitKw: 5, marginKw: 0, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null }),

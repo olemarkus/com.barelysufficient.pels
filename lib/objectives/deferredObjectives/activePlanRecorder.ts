@@ -214,7 +214,6 @@ export class DeferredObjectiveActivePlanRecorder {
   // the persisted plan iff a replan trigger fires.
   observe(diagnostics: readonly DeferredObjectiveDiagnostic[], nowMs: number): void {
     for (const diag of diagnostics) {
-      if (diag.deadlineAtMs === null) continue;
       if (diag.deadlineAtMs <= nowMs) {
         this.dropPlanForRuntimeReason(diag.deviceId, 'deadline_passed');
         continue;
@@ -227,7 +226,6 @@ export class DeferredObjectiveActivePlanRecorder {
 
   private observeDiagnostic(diag: DeferredObjectiveDiagnostic, nowMs: number): void {
     const signature = buildSignatureFromDiagnostic(diag);
-    if (signature === null) return;
     const existing = this.plans[diag.deviceId];
     // A different occurrence or a user takeover starts a new run, even at the same deadline.
     if (existing && (existing.deadlineAtMs !== diag.deadlineAtMs
@@ -394,7 +392,7 @@ export class DeferredObjectiveActivePlanRecorder {
       objectiveKind: diag.objectiveKind,
       ...(diag.preparation ? { preparation: diag.preparation } : {}),
       targetValue: diag.targetValue,
-      deadlineAtMs: diag.deadlineAtMs as number,
+      deadlineAtMs: diag.deadlineAtMs,
       startedAtMs,
       pending: false,
       liveCompletion: resolveLiveCompletion(diag),

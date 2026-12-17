@@ -1,3 +1,4 @@
+import { taskReaderDefaults, taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
@@ -114,6 +115,7 @@ const snapshot = (
 });
 
 const readers = (night: number, gap: number): TaskEvaluationReaders => ({
+  ...taskReaderDefaults,
   currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
   evSmartTaskSettings: () => undefined,
   prefersContinuousCharging: () => false,
@@ -133,6 +135,7 @@ const readers = (night: number, gap: number): TaskEvaluationReaders => ({
 });
 
 const hourlyReaders = (): TaskEvaluationReaders => ({
+  ...taskReaderDefaults,
   ...readers(1, 100),
   buildPriceHorizon: () => Array.from({ length: 7 }, (_, index) => ({
     startMs: atHour(index + 2), endMs: atHour(index + 3), price: index + 1, moneyPrice: index + 1,
@@ -506,6 +509,7 @@ describe('price-aware mode preparation', () => {
     const revision = vi.fn((basis?: TaskEvaluationSnapshot['priceBasis']) => nativeTaskPriceRevision(periods, basis));
     const source: TaskEvaluationSource = {
       ...readers(100, 10),
+      ...taskSourceDefaults,
       getNativeTaskPriceRevision: revision,
       buildPriceHorizon: (startMs, endMs, basis) => buildPriceHorizonFromPeriods(periods, startMs, endMs, basis),
       getOperatingMode: () => ({ mode: 'metered', generation: 1 }),

@@ -207,7 +207,6 @@ export class DeferredObjectivePlanHistoryRecorder {
   ): void {
     const seenKeys = new Set<InProgressKey>();
     for (const diag of diagnostics) {
-      if (diag.deadlineAtMs === null) continue;
       const key = buildKey(diag.evaluation.deviceId, diag.evaluation.deadlineAtMs);
       seenKeys.add(key);
       const previous = this.inProgress.get(key);
@@ -294,7 +293,6 @@ export class DeferredObjectivePlanHistoryRecorder {
     if (diag.evaluation.deadlineAtMs <= nowMs) {
       if (restored === undefined) return;
       const recovered = startRecord(diag, nowMs, plan);
-      if (recovered === null) return;
       this.pushObservedEntry(finalizeRecord(
         mergeSavedRun(recovered, restored, diag.evaluation),
         nowMs,
@@ -304,7 +302,6 @@ export class DeferredObjectivePlanHistoryRecorder {
       return;
     }
     let next = startRecord(diag, nowMs, plan);
-    if (!next) return;
     if (restored !== undefined) {
       next = mergeSavedRun(next, restored, diag.evaluation);
     }

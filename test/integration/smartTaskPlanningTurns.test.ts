@@ -1,4 +1,5 @@
 import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
+import { taskReaderDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -75,6 +76,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   let readPrices = (_startMs: number, _endMs: number): PriceHorizonEntry[] => prices();
   let readEnergyIdle: TaskEvaluationReaders['getEnergyIdleState'];
   const readers: TaskEvaluationReaders = {
+    ...taskReaderDefaults,
     currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,

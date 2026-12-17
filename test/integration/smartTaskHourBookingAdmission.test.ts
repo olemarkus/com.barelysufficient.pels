@@ -98,6 +98,7 @@ const buildBuckets = (nowMs: number, zeroShareHours: ReadonlySet<number>): Defer
     const hourIndex = Math.round((hour - BASE_MS) / HOUR_MS);
     buckets.push({
       id: `h${hourIndex}`,
+      sourceBucketId: `h${hourIndex}`,
       startMs: Math.max(hour, nowMs),
       endMs: hour + HOUR_MS,
       price: PRICES[hourIndex] ?? null,

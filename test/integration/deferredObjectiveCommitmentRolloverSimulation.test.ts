@@ -60,8 +60,11 @@ const DEVICE_ID = 'water-heater';
 const bucketsTo = (nowMs: number, deadlineAtMs: number): DeferredObjectiveHorizonBucket[] => {
   const buckets: DeferredObjectiveHorizonBucket[] = [];
   for (let h = Math.floor(nowMs / HOUR_MS) * HOUR_MS; h < deadlineAtMs; h += HOUR_MS) {
+    const id = new Date(h).toISOString();
     buckets.push({
-      id: new Date(h).toISOString(),
+      id,
+      sourceBucketId: id,
+      price: null,
       startMs: Math.max(h, nowMs),
       endMs: h + HOUR_MS,
     });

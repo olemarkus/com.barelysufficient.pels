@@ -14,6 +14,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
   deviceId: string;
+  deadlineAtMs: number;
 }): DeferredObjectiveDiagnostic => (withTaskDiagnosticFixture({
   deviceName: 'Boiler',
   objectiveId: `${overrides.deviceId}:temperature`,
@@ -25,7 +26,6 @@ const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
   currentValue: 50,
   targetValue: 55,
   reachableTargetValue: 55,
-  deadlineAtMs: 0,
   deadlineLocalTime: '07:00',
   energyNeededKWh: 1.5,
   kWhPerUnitBanded: 0.3,
@@ -145,13 +145,15 @@ describe('deferred-objective hours-remaining crossings', () => {
     expect(events.map((e) => e.hoursRemaining)).toEqual([2, 1]);
   });
 
-  it('skips diagnostics without a usable deadline and re-arms cleanly afterwards', () => {
+  it('arms on the configured deadline while waiting for prices and stays armed when planning resumes', () => {
     const { events, observe } = setup();
     const deadlineAtMs = 100 * HOUR_MS;
-    // No deadline yet (waiting for a horizon): nothing emitted, no latch.
-    observe([baseDiagnostic({ deviceId: 'ev-1', deadlineAtMs: null })], deadlineAtMs - 2 * HOUR_MS);
-    expect(events).toHaveLength(0);
-    // Deadline appears: first observation arms and emits.
+    observe([baseDiagnostic({
+      deviceId: 'ev-1', deadlineAtMs,
+      trajectory: { kind: 'unavailable', reasonCode: 'objective_missing_price_horizon' },
+      reasonCode: 'objective_missing_price_horizon',
+    })], deadlineAtMs - 2 * HOUR_MS);
+    expect(events).toHaveLength(1);
     observe([baseDiagnostic({ deviceId: 'ev-1', deadlineAtMs })], deadlineAtMs - 2 * HOUR_MS);
     expect(events.map((e) => e.hoursRemaining)).toEqual([2]);
     expect(events[0]!.previousHoursRemaining).toBeNull();

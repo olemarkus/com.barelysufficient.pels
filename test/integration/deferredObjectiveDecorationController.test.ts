@@ -1,3 +1,4 @@
+import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { ContinuousBatteryEvHold } from '../../lib/battery/continuousBatteryEvHold';
 import { scheduledBattery, scheduledBatteryRead, noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
@@ -53,6 +54,7 @@ describe('DeferredObjectiveDecorationController', () => {
     const controller = new DeferredObjectiveDecorationController({
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
+      ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
@@ -94,6 +96,7 @@ describe('DeferredObjectiveDecorationController', () => {
     const controller = new DeferredObjectiveDecorationController({
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
+      ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
@@ -130,6 +133,7 @@ describe('DeferredObjectiveDecorationController', () => {
     const controller = new DeferredObjectiveDecorationController({
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
+      ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
@@ -171,6 +175,7 @@ describe('DeferredObjectiveDecorationController', () => {
     const controller = new DeferredObjectiveDecorationController({
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
+      ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
@@ -212,6 +217,7 @@ describe('DeferredObjectiveDecorationController latest cycle', () => {
   const buildController = () => new DeferredObjectiveDecorationController({
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
+    ...taskSourceDefaults,
     getChargingPhaseEnvelopes: () => new Map(),
     allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     hasSolarProduction: () => false,
@@ -295,6 +301,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const planning = createCommittedTaskPlanning({
       evSmartTaskSettings: () => pauseOnBatteryDischarge ? { pauseOnBatteryDischarge: true } : undefined,
       prefersContinuousCharging: () => false,
+      ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
       allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,

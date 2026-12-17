@@ -303,7 +303,7 @@ const resolveDeliveryRiskCause = (evidence: TaskDeliveryEvidence): TaskDeliveryC
 export const reportTaskDeliveryStatus = (
   diagnostic: DeferredObjectiveDiagnostic, read: TaskDeliveryReader,
 ): DeferredObjectiveDiagnostic => {
-  if (diagnostic.deadlineAtMs === null || diagnostic.trajectory.kind !== 'resolved') return diagnostic;
+  if (diagnostic.trajectory.kind !== 'resolved') return diagnostic;
   if (diagnostic.trajectory.status === 'satisfied' || diagnostic.trajectory.status === 'invalid') return diagnostic;
   const evidence = read(diagnostic.deviceId, diagnostic.deadlineAtMs, diagnostic.preparation);
   const cause = resolveDeliveryRiskCause(evidence);
