@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { resolveDeferredObjectiveDeadline } from '../../lib/objectives/deferredObjectives';
 import {
-  buildFixtureDiagnostics, buildFixtureDiagnosticsForLane, type TaskEvaluationFixture,
+  buildFixtureDiagnostics, type TaskEvaluationFixture,
 } from '../helpers/taskEvaluationFixture';
 import { SERVING_LANE } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
@@ -184,7 +184,7 @@ type HourOutcome = { hod: number; price: number; kWh: number; minutesDriven: num
 
 // Drive the real stack from the SDK boundary, cycle by cycle, against a bang-bang
 // thermal model. Only temperature/prices/clock are simulated.
-const runScenario = (mode: 'live' | 'queued'): { hours: HourOutcome[]; finalTempC: number } => {
+const runScenario = (mode: 'frozen' | 'queued'): { hours: HourOutcome[]; finalTempC: number } => {
   const settings = buildSettings();
   const recorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
   const byHour = new Map<number, HourOutcome>();
@@ -192,11 +192,8 @@ const runScenario = (mode: 'live' | 'queued'): { hours: HourOutcome[]; finalTemp
   const allocationRosterOwner = new TaskAllocationRoster(() => new Date(START_MS));
   let tempC = START_C;
 
-  // 5-minute grid from the top of the hour: the bootstrap cycle runs the real
-  // fresh allocator, and every later cycle is the frozen read (the grid never
-  // lands on the :58 settle mark). That is exactly the cold-start frozen-read case
-  // under test — the current-period check must release the peak hours there too. The queued variant additionally drains new hourly generations
-  // at the next sampled tick, then serves the freshly recorded commitment.
+  // Both variants serve committed plans. One keeps the bootstrap plan through the
+  // whole run, the other gives the queue another turn on every five-minute sample.
   for (let nowMs = START_MS; nowMs < END_MS; nowMs += STEP_MS) {
     const device = buildDevice(tempC, nowMs);
     const activePlans = recorder.getActivePlansSnapshot();
@@ -220,13 +217,10 @@ const runScenario = (mode: 'live' | 'queued'): { hours: HourOutcome[]; finalTemp
       activePlans,
       allocationRosterOwner,
     };
-    const scheduled = mode === 'queued'
-      ? buildFixtureDiagnosticsForLane(fixture, { kind: 'scheduled', turns })
-      : buildFixtureDiagnostics(fixture);
-    recorder.observe(scheduled, nowMs);
-    const [diag] = mode === 'queued'
-      ? buildFixtureDiagnosticsForLane({ ...fixture, activePlans: recorder.getActivePlansSnapshot() }, SERVING_LANE)
-      : scheduled;
+    if (mode === 'queued' || nowMs === START_MS) {
+      recorder.observe(buildFixtureDiagnostics(fixture, { kind: 'scheduled', turns }), nowMs);
+    }
+    const [diag] = buildFixtureDiagnostics({ ...fixture, activePlans: recorder.getActivePlansSnapshot() }, SERVING_LANE);
     const decision = diag ? applyDeferredObjectiveAdmission([diag.evaluation], [device]).get(DEVICE_ID) : undefined;
     const driven = decision?.kind === 'planned';
 
@@ -254,7 +248,7 @@ const runScenario = (mode: 'live' | 'queued'): { hours: HourOutcome[]; finalTemp
   return { hours: [...byHour.values()].sort((a, b) => a.hod - b.hod), finalTempC: tempC };
 };
 
-describe.each(['live', 'queued'] as const)('cold tank in an expensive window (SDK-boundary e2e, %s)', (mode) => {
+describe.each(['frozen', 'queued'] as const)('cold tank in an expensive window (SDK-boundary e2e, %s)', (mode) => {
   const { hours, finalTempC } = runScenario(mode);
   const sumKWh = (pred: (h: HourOutcome) => boolean): number => hours.filter(pred).reduce((s, h) => s + h.kWh, 0);
   const peakKWh = sumKWh((h) => h.price === EXPENSIVE);

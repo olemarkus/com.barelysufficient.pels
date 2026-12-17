@@ -21,9 +21,9 @@ import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helper
 // dispatch, not the allocator), which is a rule about what may be faked, not about
 // which folder the spec lives in.
 //
-// The 5-minute grid never lands on the `:58` settle mark, so the bootstrap cycle runs
-// the real fresh allocator and every later cycle is the frozen read — which is how
-// both producers of `currentHourClaim` get exercised, not just the fresh one.
+// Exercise the saved schedule between planning turns. Schedule at bootstrap
+// and again when the last booking expires. Keep the forecast fixed until then
+// so a later hourly settle cannot replace the zero-share bookings under test.
 //
 // What it deliberately does NOT cover: the plan layer. A device in a hour booked at
 // 0 kWh is modelled here as running, because this harness has no `PlanBuilder` to
@@ -38,7 +38,9 @@ import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import { describe, expect, it } from 'vitest';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { resolveDeferredObjectiveDeadline } from '../../lib/objectives/deferredObjectives';
-import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
+import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
+import { SERVING_LANE } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import { buildFixtureDiagnostics, type TaskEvaluationFixture } from '../helpers/taskEvaluationFixture';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
@@ -250,6 +252,7 @@ type Cycle = {
 // whether the hours it can book cover that need.
 const runScenario = (startC: number): { cycles: Cycle[]; finalTempC: number } => {
   const settings = buildSettings();
+  const turns = new TaskPlanningTurns();
   const recorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
   const cycles: Cycle[] = [];
   let tempC = startC;
@@ -257,7 +260,7 @@ const runScenario = (startC: number): { cycles: Cycle[]; finalTempC: number } =>
   for (let nowMs = START_MS; nowMs < END_MS; nowMs += STEP_MS) {
     const device = buildDevice(tempC, nowMs);
     const activePlans = recorder.getActivePlansSnapshot();
-    const [diag] = buildFixtureDiagnostics({
+    const fixture: TaskEvaluationFixture = {
       hasSolarProduction: false,
       resolveDeviceExclusion: noDeviceExclusion,
       getStallClassification: noStallEvidence,
@@ -275,9 +278,14 @@ const runScenario = (startC: number): { cycles: Cycle[]; finalTempC: number } =>
       buildPriceHorizon: (n, deadlineAtMs) => priceHorizonFromStore(buildCombinedPrices(), n, deadlineAtMs),
       priceOptimizationEnabled: true,
       activePlans,
-    });
-    recorder.observe(diag ? [diag] : [], nowMs);
-    const decision = diag ? applyDeferredObjectiveAdmission(([diag]).map((diagnostic) => diagnostic.evaluation), [device]).get(DEVICE_ID) : undefined;
+    };
+    let [diag] = buildFixtureDiagnostics(fixture, SERVING_LANE);
+    if (diag?.evaluation.planning.kind === 'awaiting_plan') {
+      const scheduled = buildFixtureDiagnostics(fixture, { kind: 'scheduled', turns });
+      recorder.observe(scheduled, nowMs);
+      [diag] = scheduled;
+    }
+    const decision = diag ? applyDeferredObjectiveAdmission([diag.evaluation], [device]).get(DEVICE_ID) : undefined;
 
     // What the device does with each decision. `planned` drives it: with no competing
     // load and no capacity pressure the planner runs it, also in a hour booked at

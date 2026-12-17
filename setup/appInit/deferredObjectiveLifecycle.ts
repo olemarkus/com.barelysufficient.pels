@@ -174,7 +174,7 @@ export const handleDeferredDeadlineReached = (
  * INVARIANT: this emitter is the sole WRITER to BOTH the plan-history recorder
  * AND the active-plan commitment recorder (`observeDeferredObjectiveActivePlans`
  * below). The planner/decoration only READS committed plans via
- * `resolveCommittedHours`; reads are free every power cycle, so the writes ride
+ * `resolveActiveCommittedPlan`; reads are free every power cycle, so the writes ride
  * this clock — the recorder gates replan revisions to once per hour at `:58`
  * (a first revision is immediate). The clock also CLEARS an ended task's plan via
  * `onDeadlineReached → disableDeferredObjectiveInSettings`. Do not reintroduce a

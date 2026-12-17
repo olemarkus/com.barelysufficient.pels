@@ -1,3 +1,6 @@
+import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
+import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
+import { SERVING_LANE, type TaskEvaluationLane } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { buildFixtureDiagnostics, type TaskEvaluationFixture } from '../helpers/taskEvaluationFixture';
 import { noDeviceExclusion, noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
@@ -390,12 +393,20 @@ const combinedFromSnapshot = (snapshot: DailyBudgetUiPayload | null): CombinedPr
   };
 };
 
+// Compare the two allocations after the higher task has had its own turn.
+// Both turns use the same observation so time does not change the available room.
+const planTaskPair = (fixture: TaskEvaluationFixture) => {
+  const recorder = new DeferredObjectiveActivePlanRecorder({ load: () => fixture.activePlans, save: () => undefined });
+  const lane = { kind: 'scheduled' as const, turns: new TaskPlanningTurns() };
+  recorder.observe(buildFixtureDiagnostics(fixture, lane), fixture.nowMs);
+  return buildFixtureDiagnostics({ ...fixture, activePlans: recorder.getActivePlansSnapshot() }, lane);
+};
+
 // Each case supplies only what differs from a fresh EV task at NOW_MS. Keep the
 // snapshot's legacy field presence intact, and derive prices from that same
 // snapshot so the budget and price layers see identical per-hour values.
-const buildDeferredObjectiveDiagnostics = (
-  overrides: Partial<Omit<TaskEvaluationFixture, 'buildPriceHorizon'>> = {},
-): ReturnType<typeof buildDeferredObjectiveDiagnosticsRaw> => {
+type DiagnosticOverrides = Partial<Omit<TaskEvaluationFixture, 'buildPriceHorizon'>>;
+const diagnosticsFixture = (overrides: DiagnosticOverrides): TaskEvaluationFixture => {
   const params = {
     hasSolarProduction: false,
     powerLimits: capacityOnlyPowerLimits(TEST_PLANNING_CEILING_KW),
@@ -409,7 +420,7 @@ const buildDeferredObjectiveDiagnostics = (
     ...overrides,
   };
   const combined = combinedFromSnapshot(params.dailyBudgetSnapshot);
-  return buildFixtureDiagnostics({
+  return {
     ...params,
     activePlans: params.activePlans ?? createEmptyActivePlans(),
     resolveDeviceExclusion: params.resolveDeviceExclusion ?? (() => null),
@@ -419,8 +430,14 @@ const buildDeferredObjectiveDiagnostics = (
     getDeliveredEnergyKWh: params.getDeliveredEnergyKWh ?? (() => 0),
     getPrioritiesForDevices: params.getPrioritiesForDevices ?? createFixturePriorityQuery(params.devices),
     buildPriceHorizon: (nowMs, deadlineAtMs) => priceHorizonFromStore(combined, nowMs, deadlineAtMs),
-  });
+  };
 };
+
+const buildDeferredObjectiveDiagnostics = (overrides: DiagnosticOverrides = {}, lane?: TaskEvaluationLane) => (
+  buildFixtureDiagnostics(diagnosticsFixture(overrides), lane)
+);
+
+const buildPairDiagnostics = (overrides: DiagnosticOverrides) => planTaskPair(diagnosticsFixture(overrides));
 
 // The lifecycle lane: the batch build, then the stall status rewrite it alone
 // applies over the result.
@@ -972,7 +989,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     ];
     const objective = { enabled: true, kind: 'energy' as const, enforcement: 'soft' as const,
       targetEnergyKWh: 1, deadlineAtMs };
-    const diagnostics = buildFixtureDiagnostics({
+    const diagnostics = planTaskPair({
       nowMs: NOW_MS, timeZone: 'UTC', devices,
       settings: objectiveRosterFor({ objectivesByDeviceId: { 'ev-1': objective, 'ev-2': objective } }),
       powerTracker: {}, dailyBudgetSnapshot: null, activePlans: createEmptyActivePlans(),
@@ -1006,7 +1023,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       },
     });
     const profile = buildPowerTracker().objectiveProfiles?.['ev-1'];
-    const diagnostics = buildDeferredObjectiveDiagnostics({
+    const diagnostics = buildPairDiagnostics({
       devices: [buildDevice({ priority: 1 }), buildDevice({ id: 'ev-2', name: 'Second EV', priority: 2 })],
       settings,
       powerTracker: buildPowerTracker({ objectiveProfiles: { 'ev-1': profile!, 'ev-2': profile! } }),
@@ -1056,7 +1073,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       },
     });
     const profile = buildPowerTracker().objectiveProfiles?.['ev-1'];
-    const diagnostics = buildDeferredObjectiveDiagnostics({
+    const diagnostics = buildPairDiagnostics({
       devices: [buildDevice({ priority: 1 }), buildDevice({ id: 'ev-2', name: 'Second EV', priority: 2 })],
       settings,
       powerTracker: buildPowerTracker({ objectiveProfiles: { 'ev-1': profile!, 'ev-2': profile! } }),
@@ -1096,7 +1113,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       priceOptimizationEnabled: true,
       powerLimits: capacityOnlyPowerLimits(1.5),
     };
-    const first = buildDeferredObjectiveDiagnostics({ ...common, devices: [highPending, lowDevice] });
+    const first = buildPairDiagnostics({ ...common, devices: [highPending, lowDevice] });
     const firstLow = first.find((diagnostic) => diagnostic.deviceId === 'ev-2')!;
     const firstLowHours = buildHoursFromHorizonPlan(firstLow.evaluation)!;
     const lowLatest = {
@@ -1136,7 +1153,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       },
     };
 
-    const coordinated = buildDeferredObjectiveDiagnostics({
+    const coordinated = buildPairDiagnostics({
       ...common,
       nowMs: NOW_MS + 30 * 60 * 1000,
       devices: [highReady, lowDevice],
@@ -1166,7 +1183,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     )))).toBe(true);
   });
 
-  it('immediately coordinates a legacy lower commitment with no allocation signature', () => {
+  it('replans a legacy lower commitment without an allocation signature on its turn', () => {
     const deadlineAtMs = NOW_MS + 5 * HOUR_MS;
     const objective = { ...buildSettings().objectivesByDeviceId['ev-1'], deadlineAtMs };
     const settings = objectiveRosterFor({
@@ -1203,7 +1220,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       latest: { ...latest, devicePriority: priority },
     });
     const profile = buildPowerTracker().objectiveProfiles?.['ev-1'];
-    const diagnostics = buildDeferredObjectiveDiagnostics({
+    const diagnostics = buildPairDiagnostics({
       nowMs: NOW_MS + 30 * 60 * 1000,
       devices: [buildDevice({ priority: 1 }), buildDevice({ id: 'ev-2', name: 'Second EV', priority: 2 })],
       settings,
@@ -1344,75 +1361,29 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const settings = objectiveRosterFor({
       objectivesByDeviceId: { 'ev-1': objective, 'ev-2': objective },
     });
-    const buildPlan = (params: {
-      deviceId: string;
-      deviceName: string;
-      priority: number;
-      hours: { startsAtMs: number; endsAtMs: number; plannedKWh: number; plannedAdmissionPowerKw: number }[];
-    }) => {
-      const latest = {
-        revision: 1,
-        revisedAtMs: NOW_MS,
-        computedFromPricesUpTo: deadlineAtMs,
-        reason: 'flow_card' as const,
-        hours: params.hours,
-        energyNeededKWh: params.hours.reduce((sum, hour) => sum + hour.plannedKWh, 0),
-        planStatus: 'on_track' as const,
-        devicePriority: params.priority,
-        allocationContextSignature: `signed-${params.deviceId}`,
-      };
-      return {
-        liveCompletion: { kind: 'unavailable' as const },
-        deviceId: params.deviceId,
-        deviceName: params.deviceName,
-        objectiveKind: 'ev_soc' as const,
-        targetValue: 50,
-        deadlineAtMs,
-        startedAtMs: NOW_MS,
-        pending: false,
-        objectiveSignature: buildObjectiveSignature({
-          objectiveKind: 'ev_soc',
-          targetValue: 50,
-          deadlineAtMs,
-          enforcement: 'soft',
-    progressDirection: 'increasing',
-        }),
-        commitment: { committedAtMs: NOW_MS, hours: params.hours },
-        original: latest,
-        latest,
-      };
-    };
     const high = buildDevice({ priority: 1 });
     const low = buildDevice({ id: 'ev-2', name: 'Second EV', priority: 2 });
-    const tracker = new TaskAllocationRoster(() => new Date(NOW_MS));
-    tracker.observe([high, low], NOW_MS, () => false);
     const profile = buildPowerTracker().objectiveProfiles?.['ev-1'];
-    const diagnostics = buildDeferredObjectiveDiagnostics({
-      nowMs: NOW_MS + 30 * 60 * 1000,
-      devices: [low],
+    const common = {
       settings,
       powerTracker: buildPowerTracker({ objectiveProfiles: { 'ev-1': profile!, 'ev-2': profile! } }),
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 5) }),
       powerLimits: capacityOnlyPowerLimits(1.5),
-      allocationRosterOwner: tracker,
-      activePlans: {
-        version: 2,
-        plansByDeviceId: {
-          'ev-1': buildPlan({
-            deviceId: 'ev-1',
-            deviceName: 'Driveway EV',
-            priority: 1,
-            hours: [{ startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 1, plannedAdmissionPowerKw: 1 }],
-          }),
-          'ev-2': buildPlan({
-            deviceId: 'ev-2',
-            deviceName: 'Second EV',
-            priority: 2,
-            hours: [{ startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 1, plannedAdmissionPowerKw: 1 }],
-          }),
-        },
-      },
-    });
+      allocationRosterOwner: new TaskAllocationRoster(() => new Date(NOW_MS)),
+      getPrioritiesForDevices: createFixturePriorityQuery([high, low]),
+    };
+    const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
+    const lane = { kind: 'scheduled' as const, turns: new TaskPlanningTurns() };
+    for (const nowMs of [NOW_MS, NOW_MS + 30_000]) {
+      recorder.observe(buildDeferredObjectiveDiagnostics({
+        ...common, devices: [high, low], nowMs, activePlans: recorder.getActivePlansSnapshot(),
+      }, lane), nowMs);
+    }
+    const activePlans = recorder.getActivePlansSnapshot();
+    expect(activePlans.plansByDeviceId['ev-2']?.latest?.allocationContextSignature).toBeDefined();
+    const diagnostics = buildDeferredObjectiveDiagnostics({
+      ...common, nowMs: NOW_MS + 30 * 60 * 1000, devices: [low], activePlans,
+    }, SERVING_LANE);
     const missingHigh = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-1');
     const signedLow = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2');
 
@@ -1757,7 +1728,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       settings,
       dailyBudgetSnapshot: buildSnapshot({ prices }),
       activePlans,
-    });
+    }, SERVING_LANE);
 
     const plannedBuckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
     expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('low');
@@ -1814,16 +1785,16 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const settings = objectiveRosterFor(buildSettings({ deadlineLocalTime: '20:00', targetPercent: 50 }));
     const deadlineAtMs = settings.objectivesByDeviceId['ev-1']!.deadlineAtMs;
     const activePlans = buildCommittedEvPlans(deadlineAtMs);
-    const run = (nowMs: number) => buildDeferredObjectiveDiagnostics({
+    const run = (nowMs: number, lane?: TaskEvaluationLane) => buildDeferredObjectiveDiagnostics({
       nowMs,
       settings,
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans,
-    })[0];
+    }, lane)[0];
 
     // Mid-hour (NOW_MS is :00) ⇒ frozen read: every planned bucket carries a
     // `frozen-` id, i.e. the allocator did NOT run.
-    const midHour = run(NOW_MS);
+    const midHour = run(NOW_MS, SERVING_LANE);
     const midBuckets = midHour?.horizonPlan?.plannedBuckets ?? [];
     expect(midBuckets.length).toBeGreaterThan(0);
     expect(midBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
@@ -1854,7 +1825,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       settings,
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans,
-    })[0]?.horizonPlan?.currentHourClaim;
+    }, SERVING_LANE)[0]?.horizonPlan?.currentHourClaim;
   };
 
   it('claims an unbooked frozen hour for a cause that needs every hour', () => {
@@ -1884,12 +1855,16 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       controlModel: 'binary_power',
       stateOfCharge: stateOfChargeFixture({ percent: 43, observedAtMs: NOW_MS }),
     });
-    const [diagnostic] = buildDeferredObjectiveDiagnostics({
+    const expired = {
       devices: [device],
       settings,
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans: buildCommittedEvPlans(deadlineAtMs),
-    });
+    };
+    // Expired tasks receive no planning turn. A direct preview still reaches
+    // the allocator's deadline check without borrowing the saved commitment.
+    expect(buildDeferredObjectiveDiagnostics(expired)[0]?.horizonPlan).toBeUndefined();
+    const [diagnostic] = buildDeferredObjectiveDiagnostics(expired, { kind: 'preview', candidateDeviceId: 'ev-1' });
 
     const buckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
     expect(buckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
@@ -1899,7 +1874,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
   });
 
   it('runs the allocator at bootstrap when no commitment covers the active hour', () => {
-    // No activePlans ⇒ resolveCommittedHours undefined ⇒ fresh allocation even mid-hour.
+    // No activePlans ⇒ resolveActiveCommittedPlan undefined ⇒ fresh allocation even mid-hour.
     const [diagnostic] = buildDeferredObjectiveDiagnostics({
       settings: objectiveRosterFor(buildSettings({ deadlineLocalTime: '20:00', targetPercent: 50 })),
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
@@ -1965,7 +1940,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       settings,
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans,
-    });
+    }, SERVING_LANE);
     // Frozen read mid-hour ⇒ current bucket reflects the SETTLED 3 kWh, not the stale 1.
     expect(diagnostic?.horizonPlan?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
     expect(diagnostic?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh).toBe(3);
@@ -2065,7 +2040,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       settings,
       dailyBudgetSnapshot: buildSnapshot({ prices }),
       activePlans,
-    });
+    }, SERVING_LANE);
 
     expect(diagnostic?.horizonPlan?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
     // The rest fits the cheaper next hour: a stepped charger drops to its lowest rung instead of being released.
@@ -2247,7 +2222,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       powerTracker: buildTemperaturePowerTracker(),
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans: plans,
-    })[0];
+    }, SERVING_LANE)[0];
 
     // Behind (55 °C vs 65 °C target) + current hour booked: NO cold-start routing —
     // the device is served frozen and delivers up to the committed hour's milestone.
@@ -3633,7 +3608,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
         ] },
       });
       const lower = { ...buildPromotableDevice('ev-1'), priority: 2 };
-      const diagnostics = buildDeferredObjectiveDiagnostics({
+      const diagnostics = buildPairDiagnostics({
         devices: [higher, lower],
         settings: objectiveRosterFor({
           objectivesByDeviceId: {
@@ -3660,7 +3635,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
 
     it('normalizes equal base priorities by device id without double-booking an hour', () => {
-      const diagnostics = buildDeferredObjectiveDiagnostics({
+      const diagnostics = buildPairDiagnostics({
         devices: [
           buildPromotableDevice('ev-1'),
           buildPromotableDevice('ev-2'),
@@ -3701,7 +3676,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       // room for ev-2 below it → on_track. ev-2 has no rescue permissions but
       // nothing ranks below it, so its lower-ranked load is known (none) and it
       // promotes within the room ev-1's booking leaves.
-      const diagnostics = buildDeferredObjectiveDiagnostics({
+      const diagnostics = buildPairDiagnostics({
         devices: [
           buildPromotableDevice('ev-1'),
           buildPromotableDevice('ev-2'),
@@ -3726,67 +3701,26 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
 
     const buildCommittedHigherTaskPlans = (deadlineAtMs: number): DeferredObjectiveActivePlansV2 => {
-      // Mirror the prior-cycle commitment shape that `activePlanRecorder`
-      // would persist for a fully-reserved top-priority EV: a 5-hour
-      // schedule at the (then-current) min-step floor. The exact hour
-      // values don't matter to the eligibility filter — what matters is
-      // that `resolveCommittedHours` returns a non-undefined commitment
-      // (kind/deadline/signature all match the live objective) so the
-      // committed-replan path actually engages.
-      const committedHours = Array.from({ length: 5 }, (_, index) => ({
-        startsAtMs: NOW_MS + index * HOUR_MS, endsAtMs: (NOW_MS + index * HOUR_MS) + 3_600_000,
-        plannedKWh: 1,
-      }));
-      // Signature must match `buildObjectiveSignature` for the live
-      // objective, otherwise `resolveCommittedHours` returns undefined and
-      // the test silently degrades to two fresh tasks. The objective uses
-      // `fullyReservedRescue`, so the signature's rescue tail is present.
-      const objectiveSignature = JSON.stringify([
-        'ev_soc',
-        null,
-        40 + (NEED_KWH_TO_REACH / 0.2),
-        deadlineAtMs,
-        'soft',
-        ['rescue', 'always', 'always'],
-      ]);
-      return {
-        version: 2,
-        plansByDeviceId: {
-          'ev-1': {
-            liveCompletion: { kind: 'unavailable' as const },
-            deviceId: 'ev-1',
-            deviceName: 'ev-1',
-            objectiveKind: 'ev_soc',
-            targetValue: 40 + (NEED_KWH_TO_REACH / 0.2),
-            deadlineAtMs,
-            startedAtMs: NOW_MS - HOUR_MS,
-            pending: false,
-            objectiveSignature,
-            commitment: {
-              committedAtMs: NOW_MS - HOUR_MS,
-              hours: committedHours,
-            },
-            original: {
-              revision: 1,
-              revisedAtMs: NOW_MS - HOUR_MS,
-              computedFromPricesUpTo: NOW_MS + 24 * HOUR_MS,
-              reason: 'flow_card',
-              hours: committedHours,
-              energyNeededKWh: NEED_KWH_TO_REACH,
-              planStatus: 'at_risk',
-            },
-            latest: {
-              revision: 1,
-              revisedAtMs: NOW_MS - HOUR_MS,
-              computedFromPricesUpTo: NOW_MS + 24 * HOUR_MS,
-              reason: 'flow_card',
-              hours: committedHours,
-              energyNeededKWh: NEED_KWH_TO_REACH,
-              planStatus: 'at_risk',
-            },
-          },
-        },
-      };
+      // Schedule the higher task first with only 1 kW free. This gives it a real
+      // current-generation signature so the lower task gets the next turn.
+      const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
+      const diagnostics = buildDeferredObjectiveDiagnostics({
+        devices: [buildPromotableDevice('ev-1')],
+        settings: objectiveRosterFor({ objectivesByDeviceId: buildPromotableSettings('ev-1', fullyReservedRescue) }),
+        powerTracker: buildPromotableTracker(['ev-1']),
+        dailyBudgetSnapshot: buildSnapshot({
+          prices: Array.from({ length: 24 }, () => 5),
+          allowedCumKWh: generousAllowedCumKWh,
+          plannedUncontrolledKWh: Array.from({ length: 24 }, () => 2),
+        }),
+        powerLimits: capacityOnlyPowerLimits(HARDCAP_KW),
+      });
+      recorder.observe(diagnostics, NOW_MS);
+      const plans = recorder.getActivePlansSnapshot();
+      const higher = plans.plansByDeviceId['ev-1'];
+      expect(higher?.deadlineAtMs).toBe(deadlineAtMs);
+      expect(higher?.latest?.hours.map((hour) => hour.plannedKWh)).toEqual([1, 1, 1, 1, 1]);
+      return plans;
     };
 
     it('promotes a lower rank whose every higher rank is booked, to the rung the residual admits', () => {
@@ -3917,14 +3851,14 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       });
 
       it('keeps an EV task unmet in both lanes despite thermostat evidence', () => {
-        // Thermal evidence cannot complete an EV task in either lane.
+        // The EV has only 5 kWh booked for a 6 kWh need. Thermal evidence cannot complete it.
         const deadlineAtMs = resolveDeadlineAtMsFor('22:00');
         const params = { ...buildTwoTaskParams(deadlineAtMs), getStallClassification: parkedAtTarget };
         const higherTask = (diagnostics: DeferredObjectiveDiagnostic[]) => diagnostics
           .find((diagnostic) => diagnostic.deviceId === 'ev-1');
-        expect(resolvedTrajectoryStatus(higherTask(buildDeferredObjectiveDiagnostics(params))!))
-          .toBe('at_risk');
-        expect(resolvedTrajectoryStatus(higherTask(buildReportedDiagnostics(params))!)).toBe('at_risk');
+        expect(resolvedTrajectoryStatus(higherTask(buildDeferredObjectiveDiagnostics(params, SERVING_LANE))!))
+          .toBe('cannot_meet');
+        expect(resolvedTrajectoryStatus(higherTask(buildReportedDiagnostics(params))!)).toBe('cannot_meet');
       });
     });
   });

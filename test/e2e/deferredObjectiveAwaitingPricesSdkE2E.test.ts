@@ -12,7 +12,7 @@ import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helper
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import { describe, expect, it } from 'vitest';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
-import { buildFixtureDiagnosticsForLane } from '../helpers/taskEvaluationFixture';
+import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
@@ -183,7 +183,7 @@ const runScenario = (
       turns = new TaskPlanningTurns();
     }
     const device = buildDevice(tempC, nowMs);
-    const [diag] = buildFixtureDiagnosticsForLane({
+    const [diag] = buildFixtureDiagnostics({
       hasSolarProduction: false,
       resolveDeviceExclusion: noDeviceExclusion,
       getStallClassification: noStallEvidence,

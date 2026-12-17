@@ -1,3 +1,4 @@
+import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
@@ -50,6 +51,7 @@ export const runHeaterTask = (scenario: {
   const settings = objectiveRosterFor({ objectivesByDeviceId: { [DEVICE_ID]: {
     enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: TARGET_C, deadlineAtMs,
   } } });
+  const turns = new TaskPlanningTurns();
   const recorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
   const currentPeriodNeedChecks = new CurrentPeriodNeedChecks();
   const cycles: HeaterCycle[] = [];
@@ -104,7 +106,7 @@ export const runHeaterTask = (scenario: {
         };
         return period.endMs > period.startMs ? [period] : [];
       }),
-    });
+    }, { kind: 'scheduled', turns });
     recorder.observe(diagnostics, nowMs);
     const [diagnostic] = diagnostics;
     const kind = diagnostic

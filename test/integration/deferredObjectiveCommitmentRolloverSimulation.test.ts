@@ -3,7 +3,7 @@ import { withTaskDiagnosticFixture } from '../helpers/taskDiagnosticFixture';
 // and runs past its committed hour window. It drives the REAL planner
 // (`planDeferredObjectiveHorizon`) into the REAL active-plan recorder
 // (`DeferredObjectiveActivePlanRecorder`) hour by hour, feeding each cycle's
-// committed schedule back via the REAL `resolveCommittedHours`. No device /
+// committed schedule back via the REAL `resolveActiveCommittedPlan`. No device /
 // profile bridge: the per-hour energy need is supplied directly by a physics
 // model so the test isolates the schedule pipeline (planner allocator +
 // commitment merge + committed read-back).
@@ -31,7 +31,7 @@ import {
   type ActivePlanFlowCardSeed,
   type ActivePlanPersistDeps,
 } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
-import { resolveCommittedHours } from '../../lib/objectives/deferredObjectives/resolveCommittedHours';
+import { resolveActiveCommittedPlan } from '../../lib/objectives/deferredObjectives/resolveCommittedHours';
 import {
   planDeferredObjectiveHorizon,
 } from '../../lib/objectives/deferredObjectives';
@@ -138,7 +138,7 @@ type HourRecord = {
   committedHourIndexes: number[];
 };
 
-// Drive the planner -> recorder -> resolveCommittedHours loop for `hours` ticks.
+// Drive the planner -> recorder -> resolveActiveCommittedPlan loop for `hours` ticks.
 // `nextNeed` is the physics model: given the hour index, the energy planned for
 // the current bucket, and the current need, it returns the need for the next
 // hour (i.e. it simulates delivery and/or standby cooling).
@@ -162,12 +162,12 @@ const runSimulation = (params: {
   let needKWh = params.initialNeedKWh;
   for (let hourIndex = 0; hourIndex < params.hours; hourIndex += 1) {
     const nowMs = BASE_HOUR + hourIndex * HOUR_MS + SCHEDULE_SETTLE_OFFSET_MS;
-    const committedHours = resolveCommittedHours(
+    const committedHours = resolveActiveCommittedPlan(
       DEVICE_ID,
       settingsEntry(deadlineAtMs),
       'increasing',
       recorder.getActivePlansSnapshot(),
-    );
+    )?.commitmentHours;
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
       nowMs,
@@ -180,12 +180,12 @@ const runSimulation = (params: {
     });
     recorder.observe([diagnosticFor(plan, deadlineAtMs, needKWh)], nowMs);
 
-    const committedAfter = resolveCommittedHours(
+    const committedAfter = resolveActiveCommittedPlan(
       DEVICE_ID,
       settingsEntry(deadlineAtMs),
       'increasing',
       recorder.getActivePlansSnapshot(),
-    ) ?? [];
+    )?.commitmentHours ?? [];
     records.push({
       hourIndex,
       status: plan.status,

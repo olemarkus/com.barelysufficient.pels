@@ -174,7 +174,6 @@ export { buildTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 // A preview walks through its candidate in priority order. A mode preparation
 // quote only needs the reservations in front of the candidate.
 export type TaskEvaluationLane =
-  | { kind: 'live' }
   | { kind: 'serving' }
   | { kind: 'scheduled'; turns: TaskPlanningTurns }
   | {
@@ -186,7 +185,6 @@ export type TaskEvaluationLane =
     ) => void;
   };
 
-export const LIVE_LANE: TaskEvaluationLane = { kind: 'live' };
 export const SERVING_LANE: TaskEvaluationLane = { kind: 'serving' };
 
 // A task holds its bookings against the tasks below while it may reserve, has not
@@ -292,13 +290,13 @@ export const buildDeferredObjectiveTaskResults = (
   const ordered = orderTasksForEvaluation(snapshot, readers, deviceById);
   const needsSignedContext = (snapshot.operatingGeneration ?? 0) > 0
     || snapshot.powerLimits.tariffSchedule !== undefined;
-  const bounded = lane.kind === 'scheduled' || lane.kind === 'serving';
+  const bounded = lane.kind !== 'preview';
   const selected = lane.kind === 'scheduled'
     ? lane.turns.begin(ordered, snapshot, (task) => hasNewTaskPrices(task, snapshot, readers.buildPriceHorizon))
     : new Set<string>();
   const reservations: DeferredObjectivePriorityReservation[] = [];
   const reservationEndMs = resolvePriorityReservationEnd(ordered, nowMs);
-  const serveLiveRelease = lane.kind === 'live' || lane.kind === 'serving';
+  const serveLiveRelease = lane.kind === 'serving';
   let higherTaskBootstrapped = false;
   const knownLoadHigherDeviceIds = new Set<string>();
   const higherLoad = new HigherRankedLoad(deviceById);

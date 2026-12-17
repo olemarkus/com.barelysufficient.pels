@@ -17,6 +17,7 @@ import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectiv
 import { applyDeferredObjectiveAdmission, applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { type MeteredPlanInputDevice, withBinaryDiscriminant } from '../../lib/plan/planTypes';
+import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
@@ -176,6 +177,7 @@ const createScenario = (
     load: () => persisted === undefined ? null : normalizeDeferredObjectiveActivePlans(persisted),
     save: (plans) => { persisted = JSON.parse(JSON.stringify(plans)); },
   });
+  let turns = new TaskPlanningTurns();
   let recorder = createRecorder();
 
   const cycle = (minutes: number) => {
@@ -205,7 +207,7 @@ const createScenario = (
       buildPriceHorizon: (startMs, endMs) => service.buildPriceHorizon(startMs, endMs),
       priceOptimizationEnabled: true,
       activePlans: recorder.getActivePlansSnapshot(),
-    });
+    }, { kind: 'scheduled', turns });
     recorder.observe(diagnostics, nowMs);
     recorder.flushIfDirty();
     const [diagnostic] = diagnostics;
@@ -232,6 +234,7 @@ const createScenario = (
       recorder.flushIfDirty();
       energyTracker.flushIfDirty();
       recorder = createRecorder();
+      turns = new TaskPlanningTurns();
       energyTracker = new EnergyTaskDeliveryTracker(energyStore, everyReadingLive);
     },
   };

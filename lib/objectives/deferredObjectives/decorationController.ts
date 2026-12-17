@@ -154,7 +154,7 @@ export class DeferredObjectiveDecorationController {
     // The active-plan RECORD (revisions) is written on the lifecycle clock
     // (`DeferredObjectiveLifecycleEmitter`), not here. This stage only READS the
     // committed plan (via the diagnostics build above, which consults
-    // `resolveCommittedHours`) to decorate the device inputs — reading is free
+    // `resolveActiveCommittedPlan`) to decorate the device inputs — reading is free
     // every cycle; only the write rides the clock. See the carve-out note.
     const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
     for (const [id, { decision }] of preparation) taskDecisions.set(id, decision);

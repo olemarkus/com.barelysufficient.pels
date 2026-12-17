@@ -17,9 +17,9 @@ import {
 import { DeferredObjectivePlanHistoryRecorder, type PlanHistoryLoadResult } from '../../lib/objectives/deferredObjectives/planHistory';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
-import { buildFixtureDiagnosticsForLane } from '../helpers/taskEvaluationFixture';
+import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import {
-  LIVE_LANE, SERVING_LANE, type TaskEvaluationLane,
+  SERVING_LANE,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
@@ -228,7 +228,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
     energy.flushIfDirty();
     return reported;
   };
-  const build = (nowMs: number, lane: TaskEvaluationLane = LIVE_LANE) => buildFixtureDiagnosticsForLane({
+  const build = (nowMs: number) => buildFixtureDiagnostics({
     hasSolarProduction: false,
     nowMs, timeZone: 'UTC', devices, settings, powerTracker,
     dailyBudgetSnapshot: null, buildPriceHorizon: priceHorizon,
@@ -240,7 +240,7 @@ const createScenario = (settings: DeferredObjectiveRoster, provisionalIdle = fal
     ...(provisionalIdle ? {
       getEnergyIdleState: (deviceId, deadlineAtMs) => history.getDeliveryEvidence(deviceId, deadlineAtMs).energyIdle,
     } : {}),
-  }, lane);
+  }, SERVING_LANE);
   return {
     tick, build, restart,
     setPlanDecision: (control: TaskDeliveryControl | null) => { planDecision = control; },
@@ -308,7 +308,10 @@ describe('task delivery evidence at the device boundary', () => {
     for (let atMs = confirmedAt + MIN_MS; atMs <= settleAt; atMs += MIN_MS) {
       scenario.tick(atMs, observed(atMs, 0));
     }
-    const freed = plannedKWh(task(scenario.build(settleAt), LOW_ID));
+    // The lower task plans on the next tick after the higher one.
+    const lowerTurn = settleAt + 30_000;
+    scenario.tick(lowerTurn, observed(lowerTurn, 0));
+    const freed = plannedKWh(task(scenario.build(lowerTurn), LOW_ID));
     expect(freed).toBeGreaterThan(before);
 
     const resumedAt = START_MS + HOUR_MS;
@@ -318,7 +321,8 @@ describe('task delivery evidence at the device boundary', () => {
     const nextSettle = START_MS + HOUR_MS + 58 * MIN_MS;
     scenario.tick(nextSettle, observed(nextSettle, 2));
     expect(scenario.delivered()).toBeGreaterThan(beforeCount);
-    expect(plannedKWh(task(scenario.build(nextSettle), LOW_ID))).toBeLessThan(freed);
+    scenario.tick(nextSettle + 30_000, observed(nextSettle + 30_000, 2));
+    expect(plannedKWh(task(scenario.build(nextSettle + 30_000), LOW_ID))).toBeLessThan(freed);
   });
 
   it('keeps governing the idle relay after its last booked interval', () => {
@@ -329,7 +333,7 @@ describe('task delivery evidence at the device boundary', () => {
     }
     const nowMs = START_MS + 181 * MIN_MS;
     expect(scenario.activePlan().latest?.hours.every((hour) => hour.endsAtMs <= nowMs)).toBe(true);
-    const served = task(scenario.build(nowMs, SERVING_LANE), HIGH_ID);
+    const served = task(scenario.build(nowMs), HIGH_ID);
     expect(served.evaluation.planning).toMatchObject({ kind: 'allocated', plan: { currentHourClaim: 'released' } });
     const decisions = applyDeferredObjectiveAdmission([served.evaluation], [relay(HIGH_ID, 0, nowMs)]);
     expect(decisions.get(HIGH_ID)).toMatchObject({ kind: 'idle' });
@@ -355,7 +359,7 @@ describe('task delivery evidence at the device boundary', () => {
     const cycle = sample(118, 2);
     expect(task(cycle, LOW_ID).evaluation.planning.kind).toBe('allocated');
     expect(scenario.activePlan(LOW_ID).latest).toEqual(lowerCommitment);
-    const served = scenario.build(START_MS + 118 * MIN_MS, SERVING_LANE);
+    const served = scenario.build(START_MS + 118 * MIN_MS);
     expect(task(served, LOW_ID).evaluation.planning.kind).toBe('allocated');
     expect(scenario.activePlan().latest?.hours.some((hour) => (
       hour.endsAtMs > START_MS + 118 * MIN_MS && hour.plannedKWh > 0

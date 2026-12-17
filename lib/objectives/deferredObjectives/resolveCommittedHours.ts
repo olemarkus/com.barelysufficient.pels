@@ -10,6 +10,7 @@ import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { matchesTaskCapacityContext } from './taskCapacityContext';
 
 export type ResolvedActiveCommittedPlan = {
+  /** An empty list is still a commitment. Only an absent plan is uncommitted. */
   commitmentHours: DeferredObjectivePlanInterval[];
   latest: DeferredObjectiveActivePlanRevisionV1;
   departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;
@@ -65,20 +66,3 @@ export const resolveActiveCommittedPlan = (
     ...(plan.departureTail ? { departureTail: plan.departureTail } : {}),
   };
 };
-
-// Returns `undefined` when there is no active commitment for this objective
-// (no persisted plan, plan still pending, missing latest revision, signature
-// mismatch, etc.) and the caller should let the horizon planner run the fresh
-// optimizer. Returns `plan.commitment.hours` — which may be an empty array, e.g.
-// when the first revision was a `cannot_meet` plan that allocated zero hours —
-// when there is an active commitment. The caller distinguishes "no commitment"
-// from "commitment with no hours" via the `undefined` vs `[]` boundary;
-// downstream consumers must not collapse the two cases.
-export const resolveCommittedHours = (
-  deviceId: string,
-  objective: DeferredObjectiveSettingsEntry,
-  progressDirection: ObjectiveProgressDirectionRead,
-  activePlans: DeferredObjectiveActivePlansV2,
-): DeferredObjectivePlanInterval[] | undefined => (
-  resolveActiveCommittedPlan(deviceId, objective, progressDirection, activePlans)?.commitmentHours
-);

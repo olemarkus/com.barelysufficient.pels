@@ -335,7 +335,7 @@ Two changes, on the principle **write on a schedule, read freely**:
 
 1. **The WRITE rides the clock.** `observe()` is now called from `DeferredObjectiveLifecycleEmitter`
    (the 30 s lifecycle clock), not from `DecorationController` on the power cycle. The decoration
-   controller only **reads** the committed plan (via the diagnostics build → `resolveCommittedHours`)
+   controller only **reads** the committed plan (via the diagnostics build → `resolveActiveCommittedPlan`)
    to decorate device inputs. Reads are free every power cycle; only the write is scheduled. The 30 s
    clock reliably ticks inside any minute, so the settle can never be starved by power-reading timing.
 2. **The recorder gates the write to once per hour at `:58`** (`isReplanDueThisCycle` +
