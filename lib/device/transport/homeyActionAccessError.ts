@@ -1,6 +1,10 @@
 export type AccessFailure = 'permission_denied' | 'unavailable';
 
-/** Deliberately excludes HTTP response bodies and credentials from errors. */
+/**
+ * The owner's Homey API key cannot be used: none is saved, it has not been
+ * confirmed, it changed while the command was being prepared, or it lacks
+ * Flow permission. Deliberately excludes HTTP response bodies and credentials.
+ */
 export class HomeyActionAccessError extends Error {
   constructor(readonly reason: AccessFailure) {
     super(reason === 'permission_denied'
