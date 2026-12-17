@@ -202,7 +202,9 @@ const suppressesReservations = (
   task: OrderedDeferredObjective,
   readers: TaskEvaluationReaders,
 ): boolean => evaluation.usesAvailablePower === true
-  || readers.isReservationSuppressed(task.deviceId, task.objective.deadlineAtMs, task.objective.preparation);
+  || readers.isReservationSuppressed(
+    task.deviceId, task.objective.deadlineAtMs, task.objective.preparation, task.objective.goalIdentity,
+  );
 
 // A task that no longer governs its device reaches the tasks below as the
 // device's maximum step, not also as the bookings it settled. Only a device with

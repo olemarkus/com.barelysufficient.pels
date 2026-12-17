@@ -329,6 +329,7 @@ type PreviewContext = {
   settings?: DeferredObjectiveRoster;
   activePlans?: DeferredObjectiveActivePlansV2;
   getPrioritiesForDevices?: ReturnType<typeof createFixturePriorityQuery>;
+  getDeliveredEnergyKWh?: TaskEvaluationSource['getDeliveredEnergyKWh'];
   powerTracker: PowerTrackerState;
   dailyBudgetSnapshot: DailyBudgetUiPayload | null;
   priceOptimizationEnabled: boolean;
@@ -387,7 +388,7 @@ const runPreview = (params: {
     getStallClassification: noStallEvidence,
     hasObservedTask: () => false,
     isReservationSuppressed: noReservationSuppression,
-    getDeliveredEnergyKWh: noDeliveredEnergy,
+    getDeliveredEnergyKWh: params.ctx.getDeliveredEnergyKWh ?? noDeliveredEnergy,
   };
   const snapshot = buildTaskEvaluationSnapshot(
     source,
@@ -430,6 +431,22 @@ const temperatureCandidate = (
 } as DeferredObjectivePlanPreviewCandidate);
 
 describe('previewDeferredObjectivePlan', () => {
+  it('keeps charged energy when editing the same scheduled goal', () => {
+    const candidate = {
+      kind: 'energy', enforcement: 'soft', targetEnergyKWh: 6, deadlineAtMs: DEADLINE_NEAR_MS,
+      scheduleSource: { id: 'weekday-charge', name: 'Weekday charge' },
+    } as const;
+    const ctx: PreviewContext = {
+      device: buildEvDevice(), powerTracker: buildEvPowerTracker(), dailyBudgetSnapshot: buildSnapshot(),
+      priceOptimizationEnabled: true, capacitySettings: { limitKw: 10, marginKw: 0 },
+      settings: { objectivesByDeviceId: { 'ev-1': { ...candidate, enabled: true } } },
+      getDeliveredEnergyKWh: () => 2,
+    };
+    expect(runPreview({ deviceId: 'ev-1', candidate, ctx }).energyEstimateKWh).toBe(4);
+    const { scheduleSource: _previousSchedule, ...newCandidate } = candidate;
+    expect(runPreview({ deviceId: 'ev-1', candidate: newCandidate, ctx }).energyEstimateKWh).toBe(6);
+  });
+
   it('books eligible EV energy against native prices without a household cap or budget in price control', () => {
     const candidate = evCandidate();
     const device = buildEvDevice();

@@ -46,14 +46,15 @@ export class TaskDeliveryTracker {
 
   private goals = new Map<string, DeliveryGoal>();
 
-  getDeliveryEvidence: TaskDeliveryReader = (id, deadline, origin) => {
+  getDeliveryEvidence: TaskDeliveryReader = (id, deadline, origin, identity) => {
     const current = this.observations.get(keyFor(id, deadline));
     return current && samePreparationOrigin(current.preparation, origin)
+      && (identity === undefined || hasSameGoalIdentity(current, identity))
       ? current.evidence : EMPTY_DELIVERY_EVIDENCE;
   };
 
-  isReservationSuppressed: TaskReservationReader = (id, deadline, origin) => (
-    this.getDeliveryEvidence(id, deadline, origin).nonDelivery.kind === 'confirmed'
+  isReservationSuppressed: TaskReservationReader = (...args) => (
+    this.getDeliveryEvidence(...args).nonDelivery.kind === 'confirmed'
   );
 
   /** Keep a restored latch. Never consider the downtime a continuous watch. */
@@ -72,7 +73,7 @@ export class TaskDeliveryTracker {
       const goal = this.goals.get(observation.deviceId);
       if (!goal || goal.deadlineAtMs !== observation.deadlineAtMs
         || !samePreparationOrigin(goal.preparation, observation.preparation)
-        || !hasSameGoalIdentity(observation, goal)) {
+        || !hasSameGoalIdentity(observation, goal.identity)) {
         this.observations.delete(key);
       }
     }
@@ -100,8 +101,7 @@ export class TaskDeliveryTracker {
   }
 }
 
-function hasSameGoalIdentity(observation: Observation, goal: DeliveryGoal): boolean {
-  const { identity } = goal;
+function hasSameGoalIdentity(observation: Observation, identity: GoalIdentity | undefined): boolean {
   if (observation.goalId !== undefined) return identity?.id === observation.goalId;
   return identity === undefined
     || (observation.startedAtMs !== undefined && observation.startedAtMs >= identity.startsAtMs);

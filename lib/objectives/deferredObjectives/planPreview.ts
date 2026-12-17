@@ -83,6 +83,12 @@ export const previewDeferredObjectivePlan = (
     getDeliveredEnergyKWh: (...args: Parameters<TaskEvaluationReaders['getDeliveredEnergyKWh']>) => (
       args[0] === deviceId ? 0 : readers.getDeliveredEnergyKWh(...args)
     ),
+    getEnergyIdleState: (...args: Parameters<TaskEvaluationReaders['getEnergyIdleState']>) => (
+      args[0] === deviceId ? undefined : readers.getEnergyIdleState(...args)
+    ),
+    isReservationSuppressed: (...args: Parameters<TaskEvaluationReaders['isReservationSuppressed']>) => (
+      args[0] !== deviceId && readers.isReservationSuppressed(...args)
+    ),
   };
   const diag = buildDeferredObjectiveDiagnostics({
     ...snapshot,
@@ -205,6 +211,7 @@ const withEnabled = (
       enforcement: 'soft',
       targetEnergyKWh: candidate.targetEnergyKWh,
       deadlineAtMs: candidate.deadlineAtMs,
+      ...(candidate.scheduleSource ? { scheduleSource: candidate.scheduleSource } : {}),
       ...(candidate.rescue ? { rescue: candidate.rescue } : {}),
     };
   }
