@@ -269,7 +269,7 @@ describe('price-aware mode preparation', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
     if (!fresh) throw new Error('Expected a higher-ranked heating plan.');
     recorder.observe([fresh.diagnostic], nowMs);
-    const activePlans = recorder.getActivePlansSnapshot();
+    const activePlans = recorder.getPlanningSnapshot();
     const expected = { startMs: nowMs, endMs: nowMs + HOUR_MS, plannedKWh: 0.25 };
     const freshRead = readLowerTaskPolicy(input, source);
     const frozenRead = readLowerTaskPolicy({
@@ -304,7 +304,7 @@ describe('price-aware mode preparation', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
     const turns = new TaskPlanningTurns();
     const tick = (state: TaskEvaluationSnapshot) => {
-      const activePlans = recorder.getActivePlansSnapshot();
+      const activePlans = recorder.getPlanningSnapshot();
       const [report] = buildDeferredObjectiveTaskResults(
         { ...state, activePlans }, hourlyReaders(), { kind: 'scheduled', turns },
       );
@@ -330,7 +330,8 @@ describe('price-aware mode preparation', () => {
       ...withRate(0.9, 120), devices: [{ ...input.devices[0]!, currentTemperature: 21 }],
     });
     expect(satisfied.replaceCommitment).toBeUndefined();
-    expect(recorder.getActivePlansSnapshot().plansByDeviceId.preparation?.commitment).toEqual(commitment);
+    // A fresh empty allocation replaces the earlier work once the target is satisfied.
+    expect(recorder.getActivePlansSnapshot().plansByDeviceId.preparation?.commitment?.hours).toEqual([]);
   });
 
   it('replans settled heating when the learned rate expires across a restart', () => {
@@ -342,7 +343,7 @@ describe('price-aware mode preparation', () => {
     };
     const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
     const start = (atMs: number) => {
-      const activePlans = recorder.getActivePlansSnapshot();
+      const activePlans = recorder.getPlanningSnapshot();
       const [report] = buildDeferredObjectiveTaskResults(
         { ...input, nowMs: atMs, activePlans }, hourlyReaders(), { kind: 'scheduled', turns: new TaskPlanningTurns() },
       );
@@ -477,22 +478,14 @@ describe('price-aware mode preparation', () => {
 
   it('keeps a lower live commitment frozen when higher preparation makes no energy booking', () => {
     const input = snapshot({ higher: { ...first, targetTemperatureC: 19 }, preparation: higherTask });
-    const hours = [{ startsAtMs: atHour(2), endsAtMs: atHour(3), plannedKWh: 1, plannedAdmissionPowerKw: 4 }];
-    const latest: DeferredObjectiveActivePlanRevisionV1 = {
-      revision: 1, revisedAtMs: nowMs, computedFromPricesUpTo: atHour(8.5), reason: 'flow_card',
-      hours, energyNeededKWh: 6, planStatus: 'on_track',
-    };
-    const reports = buildDeferredObjectiveTaskResults({
-      ...input, activePlans: { version: 2, plansByDeviceId: {
-        preparation: {
-          deviceId: 'preparation', deviceName: 'Heater', objectiveKind: 'temperature',
-          targetValue: higherTask.targetTemperatureC, deadlineAtMs: higherTask.deadlineAtMs, startedAtMs: nowMs,
-          pending: false, liveCompletion: { kind: 'unmet', status: 'on_track' },
-          objectiveSignature: buildObjectiveSignatureForEntry(higherTask, 'increasing'),
-          commitment: { committedAtMs: nowMs, hours }, latest, original: latest,
-        },
-      } },
-    }, readers(1, 100), { kind: 'scheduled', turns: new TaskPlanningTurns() });
+    const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
+    const lane = { kind: 'scheduled' as const, turns: new TaskPlanningTurns() };
+    const tick = () => buildDeferredObjectiveTaskResults(
+      { ...input, activePlans: recorder.getPlanningSnapshot() }, readers(1, 100), lane,
+    );
+    recorder.observe(tick().map(({ diagnostic }) => diagnostic), nowMs);
+    recorder.observe(tick().map(({ diagnostic }) => diagnostic), nowMs);
+    const reports = tick();
     expect(reports.find(({ evaluation }) => evaluation.deviceId === 'preparation')?.evaluation.planning)
       .toMatchObject({ kind: 'allocated', plan: { frozenRead: true } });
   });

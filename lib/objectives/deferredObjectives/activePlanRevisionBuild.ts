@@ -17,7 +17,6 @@ import type {
   DeferredObjectiveActivePlanRevisionReason,
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanV1,
-  DeferredObjectiveActivePlansV2,
   DeferredObjectivePartialPriceSchedule,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
@@ -42,6 +41,7 @@ import {
   buildReservationSegmentsFromHorizonPlan,
   resolveProjectedFinishAtMs,
 } from './activePlanSchedule';
+import { actionSegments, type RecordedDevicePlans } from './deviceCommitment';
 import { roundKWh } from './activePlanMath';
 import { buildObjectiveSignature, type ObjectiveSignatureDiff } from './activePlanSignature';
 import type {
@@ -63,8 +63,8 @@ export const reportedPlanStatus = (
 };
 
 export type ActivePlanPersistDeps = {
-  load: () => DeferredObjectiveActivePlansV2 | null;
-  save: (plans: DeferredObjectiveActivePlansV2) => void;
+  load: () => RecordedDevicePlans | null;
+  save: (plans: RecordedDevicePlans) => void;
   onRevisionWritten?: (event: DeferredObjectivePlanRevisionEvent) => void;
 };
 
@@ -224,26 +224,11 @@ export const preserveLowerPriorityContext = (
   };
 };
 
-/**
- * A queue turn that could not allocate keeps its revision and records the
- * context it was reviewed in, so the saved commitment is served there.
- */
-const withReviewedContext = (
-  current: DeferredObjectiveActivePlanV1,
-  diag: DeferredObjectiveDiagnostic,
-): DeferredObjectiveActivePlanV1 => {
-  const { latest } = current;
-  const reviewed = diag.allocationContextSignature;
-  if (diag.contextReviewed !== true || latest === null || reviewed === undefined
-    || latest.allocationContextSignature === reviewed) return current;
-  return { ...current, latest: { ...latest, allocationContextSignature: reviewed } };
-};
-
 /** Refresh the public live facts while preserving the settled revision. */
 export const withDiagnosticOverlay = (
   current: DeferredObjectiveActivePlanV1,
   diag: DeferredObjectiveDiagnostic,
-): DeferredObjectiveActivePlanV1 => withReviewedContext(refreshActivePlanLiveFacts(current, diag), diag);
+): DeferredObjectiveActivePlanV1 => refreshActivePlanLiveFacts(current, diag);
 
 /** Fill a display field on a compatible plan without invalidating lower commitments. */
 export const withBackfilledAllocationRank = (
@@ -445,7 +430,8 @@ export const buildRevision = (
   // byte-stable across revisions and the UI's range collapses to one number.
   const energyExpectedKWhRaw = diag.energyExpectedKWh;
   const energyExpectedKWh = typeof energyExpectedKWhRaw === 'number' ? roundKWh(energyExpectedKWhRaw) : null;
-  const reservationSegments = buildReservationSegmentsFromHorizonPlan(diag, hours, previousReservationSegments);
+  const reservationSegments = diag.allocation ? actionSegments(diag.allocation)
+    : buildReservationSegmentsFromHorizonPlan(diag, hours, previousReservationSegments);
   return {
     revision,
     revisedAtMs: nowMs,

@@ -7,7 +7,7 @@ import type {
   TaskAdmissionReservation, TaskEnergyReservation, TaskReservationSource, TaskReservationsRead,
 } from '../../ports/taskReservations';
 import {
-  resolveObjectiveDeviceInputs, resolveObjectiveProgressDirectionRead, withPermittedChargingEnvelopes,
+  resolveObjectiveDeviceInputs, withPermittedChargingEnvelopes,
   type ObjectiveDeviceSource,
 } from '../types';
 import type { DeferredObjectivePriorityReservation } from './policyHorizon';
@@ -15,10 +15,8 @@ import {
   withTaskAllocationContexts, committedPriorityReservations, narrowPriorityReservations,
   orderDeferredObjectives, type ContextualDeferredObjective,
 } from './priorityAllocation';
-import { resolveActiveCommittedPlan } from './resolveCommittedHours';
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
-import { matchesTaskCapacityContext, taskPlanningPowerLimits } from './taskCapacityContext';
-import { servesSavedCommitment } from './taskPlanningTurns';
+import { taskPlanningPowerLimits } from './taskCapacityContext';
 import { bookedHeatingPowerKw } from './objectiveStepPower';
 import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 
@@ -55,7 +53,7 @@ function readTaskReservations(
   nowMs: number,
 ): TaskReservationsRead {
   const { deviceId, objective, device } = task;
-  const allocationContext = task.planningContextSignature;
+  const committed = task.commitment;
   const plan = activePlans.plansByDeviceId[deviceId];
   if (plan === undefined) return { kind: 'waiting' };
   // A charger with no creditable session (no car plugged in, or an EV state
@@ -65,24 +63,10 @@ function readTaskReservations(
   if (plan.diagnosticReasonCode === 'objective_invalid_session') {
     return { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };
   }
-  const committed = resolveActiveCommittedPlan(deviceId, objective, resolveObjectiveProgressDirectionRead({
-    objectiveKind: objective.kind, thermalDirection: device?.thermalDirection ?? 'unknown',
-  }), activePlans);
-  if (committed === undefined) return { kind: 'waiting' };
-  // Only the matching obligation's completion can suppress reservations.
+  if (committed.kind !== 'accepted'
+    || plan.diagnosticReasonCode === 'objective_waiting_for_plan') return { kind: 'waiting' };
   if (plan.liveCompletion.kind === 'satisfied') {
     return { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };
-  }
-  // A queued plan retains its last revision for history, but those bookings
-  // cannot be spent by battery planning. Compare the current higher revisions
-  // directly: the lifecycle overlay may not have observed their latest write yet.
-  // Every saved plan the evaluator serves in a changed context spends its bookings too.
-  const heldContext = committed.latest.allocationContextSignature;
-  if (!matchesTaskCapacityContext(heldContext, powerLimits)
-    || plan.diagnosticReasonCode === 'objective_waiting_for_plan'
-    || (heldContext !== allocationContext
-      && !servesSavedCommitment(heldContext, allocationContext, task.rosterSignature))) {
-    return { kind: 'waiting' };
   }
   const reservations = committedPriorityReservations(
     deviceId, committed.latest, device, powerLimits, objective.deadlineAtMs, false,

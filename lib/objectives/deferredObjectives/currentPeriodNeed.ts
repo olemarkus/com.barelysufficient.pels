@@ -1,8 +1,7 @@
 import { sortSteppedLoadSteps } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
-import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { ObjectiveDeviceInput } from '../types';
-import { buildObjectiveSignatureForEntry } from './activePlanSignature';
+import { planningGoalKey } from './deviceCommitment';
 import {
   allocateEnergyToBuckets, normalizeHorizonBuckets, selectBucketsInIntervals, type StepForBucket,
 } from './bucketAllocation';
@@ -40,10 +39,13 @@ export class CurrentPeriodNeedChecks {
 
   /** `check` returns null when it cannot answer; nothing is held then and the task keeps its period. */
   isCoveredLater(
-    deviceId: string, objective: DeferredObjectiveSettingsEntry, nowMs: number, check: () => boolean | null,
+    task: CoordinatedDeferredObjective, nowMs: number, frozen: boolean, check: () => boolean | null,
   ): boolean {
     const interval = Math.floor(nowMs / CHECK_INTERVAL_MS);
-    const taskSignature = buildObjectiveSignatureForEntry(objective, 'unknown');
+    const { deviceId, objective, commitment } = task;
+    // A fresh turn and the first frozen read of its revision share the same answer.
+    const revisedAtMs = frozen && commitment.kind === 'accepted' ? commitment.latest.revisedAtMs : nowMs;
+    const taskSignature = JSON.stringify([planningGoalKey(objective), revisedAtMs]);
     const held = this.heldByDeviceId.get(deviceId);
     if (held?.interval === interval && held.taskSignature === taskSignature) return held.coveredLater;
     const coveredLater = check();
@@ -174,7 +176,7 @@ export const withCurrentPeriodNeed = (
   const fromMs = booking === 'booked_continuous' && lowestStepId === null
     ? resolveRunEndMs(plan) : snapshot.nowMs;
   const coveredLater = readers.currentPeriodNeedChecks.isCoveredLater(
-    task.deviceId, task.objective, snapshot.nowMs,
+    task, snapshot.nowMs, plan.frozenRead === true,
     () => fitsInCheaperBookedPeriods({ ...task, device }, plan, snapshot, readers, reservations, fromMs),
   );
   if (!coveredLater) return diagnostic;

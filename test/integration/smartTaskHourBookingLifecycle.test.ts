@@ -259,7 +259,7 @@ const runScenario = (startC: number): { cycles: Cycle[]; finalTempC: number } =>
 
   for (let nowMs = START_MS; nowMs < END_MS; nowMs += STEP_MS) {
     const device = buildDevice(tempC, nowMs);
-    const activePlans = recorder.getActivePlansSnapshot();
+    const activePlans = recorder.getPlanningSnapshot();
     const fixture: TaskEvaluationFixture = {
       hasSolarProduction: false,
       resolveDeviceExclusion: noDeviceExclusion,

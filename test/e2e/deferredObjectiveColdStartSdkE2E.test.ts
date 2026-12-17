@@ -196,7 +196,7 @@ const runScenario = (mode: 'frozen' | 'queued'): { hours: HourOutcome[]; finalTe
   // whole run, the other gives the queue another turn on every five-minute sample.
   for (let nowMs = START_MS; nowMs < END_MS; nowMs += STEP_MS) {
     const device = buildDevice(tempC, nowMs);
-    const activePlans = recorder.getActivePlansSnapshot();
+    const activePlans = recorder.getPlanningSnapshot();
     const fixture: TaskEvaluationFixture = {
       hasSolarProduction: false,
       resolveDeviceExclusion: noDeviceExclusion,
@@ -220,7 +220,7 @@ const runScenario = (mode: 'frozen' | 'queued'): { hours: HourOutcome[]; finalTe
     if (mode === 'queued' || nowMs === START_MS) {
       recorder.observe(buildFixtureDiagnostics(fixture, { kind: 'scheduled', turns }), nowMs);
     }
-    const [diag] = buildFixtureDiagnostics({ ...fixture, activePlans: recorder.getActivePlansSnapshot() }, SERVING_LANE);
+    const [diag] = buildFixtureDiagnostics({ ...fixture, activePlans: recorder.getPlanningSnapshot() }, SERVING_LANE);
     const decision = diag ? applyDeferredObjectiveAdmission([diag.evaluation], [device]).get(DEVICE_ID) : undefined;
     const driven = decision?.kind === 'planned';
 

@@ -97,7 +97,7 @@ export const runHeaterTask = (scenario: {
         acceptedSamples: 8, rejectedSamples: 0,
       } } },
       dailyBudgetSnapshot: null, priceOptimizationEnabled: true,
-      activePlans: recorder.getActivePlansSnapshot(),
+      activePlans: recorder.getPlanningSnapshot(),
       buildPriceHorizon: (startMs, endMs) => prices.flatMap((price, hour) => {
         const period = {
           startMs: Math.max(startMs, BASE_MS + hour * HOUR_MS),

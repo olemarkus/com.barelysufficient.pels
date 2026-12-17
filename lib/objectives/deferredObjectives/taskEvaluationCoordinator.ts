@@ -6,7 +6,7 @@ import {
   taskPermissionsForObjective, withDeadlineRecovery,
 } from './taskEvaluationProducer';
 import { reportAppliedPermissions } from './completionDiagnostic';
-import { NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
+import { allocatedTaskPlan, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 import { assessTaskProgress, isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
 import type { TaskReservationReader } from './taskDeliveryState';
 import {
@@ -56,13 +56,13 @@ import {
   withUnavailableTrajectory,
 } from './diagnosticFields';
 import { buildDiagnosticWithPolicyHorizon } from './allocationDiagnostic';
+import { singletonAllocation } from './deviceCommitment';
 import { CurrentPeriodNeedChecks, withCurrentPeriodNeed } from './currentPeriodNeed';
 import {
   buildHorizonUnavailableDiagnostic, withAwaitingPricesPlanning,
 } from './freshDiagnostic';
 import {
-  hasPlanningCommitment, isFreshTaskEvaluation, isReviewedTurn, readAllocationContext,
-  resolveReportedContext,
+  isFreshTaskEvaluation,
   resolveTaskAllocationMode, resolveTaskPlanningFallback,
   type TaskAllocationMode, type TaskPlanningTurns,
 } from './taskPlanningTurns';
@@ -241,8 +241,8 @@ const accountHigherPriorityTask = (
   const suppressed = suppressesReservations(evaluation, task, readers);
   const holdsBookings = holdsItsBookings(task, evaluation.completion, suppressed);
   const governs = holdsBookings && governsItsDevice(task, evaluation, nowMs);
-  const keepBookings = evaluation.planning.kind !== 'awaiting_plan'
-    && reservesItsBookings(holdsBookings, governs, device);
+  const keepBookings = (isFreshTaskEvaluation(evaluation) || task.commitment.kind === 'accepted')
+    && evaluation.planning.kind !== 'awaiting_plan' && reservesItsBookings(holdsBookings, governs, device);
   const bookings = keepBookings
     ? buildPriorityReservations(
       evaluatedBeforeCompletion.evaluation, objective, device, activePlans, powerLimits, nowMs,
@@ -299,8 +299,6 @@ function walkTasks(
   const { nowMs, activePlans } = snapshot;
   const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
   const ordered = orderTasksForEvaluation(snapshot, readers, deviceById);
-  const needsSignedContext = (snapshot.operatingGeneration ?? 0) > 0
-    || snapshot.powerLimits.tariffSchedule !== undefined;
   const selected = lane.kind === 'scheduled'
     ? lane.turns.begin(ordered, snapshot, (task) => hasNewTaskPrices(task, snapshot, readers.buildPriceHorizon))
     : new Set<string>();
@@ -321,28 +319,13 @@ function walkTasks(
       ? task.planningContextSignature
       : buildTaskAllocationContextSignature({ rosterSignature, higherPriorityReservations: reservations });
     const latestSignature = activePlans.plansByDeviceId[deviceId]?.latest?.allocationContextSignature;
-    // Legacy single-task revisions have no coordination signature, but their
-    // frozen commitment is still safe to serve until the ordinary :58 settle.
-    // Legacy lower tasks must replan immediately to prevent residual overbooking.
-    const context = readAllocationContext(
-      bounded, latestSignature, allocationContextSignature, rosterSignature,
-      reservations.length > 0, needsSignedContext,
-    );
-    const allocationContextChanged = context.changed;
-    // Ordinary priority-context drift settles at `:58`, but two one-shot
-    // bootstrap cases must coordinate the whole affected prefix immediately:
-    // (1) a higher task just allocated fresh and made its first physical claim;
-    // leaving lower commitments frozen would double-book that claim, and (2) a
-    // legacy lower revision has no coordination signature and therefore predates
-    // residual allocation entirely. These are bootstrap/migration reseeds, not a
-    // second per-cycle allocator clock. The preview's candidate is also
-    // explicitly fresh because it is never written by the recorder.
+    const allocationContextChanged = task.commitment.kind === 'waiting';
     const forceFreshAllocation = shouldForceFreshAllocation(
       higherTaskBootstrapped,
       latestSignature === undefined && reservations.length > 0,
       isCandidate,
     );
-    const allocation = resolveTaskAllocationMode(bounded, hasTurn, context.needsTurn, forceFreshAllocation);
+    const allocation = resolveTaskAllocationMode(bounded, hasTurn, allocationContextChanged, forceFreshAllocation);
     const progress = captureTaskProgress(task, readers);
     const planned = resolveTaskAllocationDiagnostic(
       task,
@@ -359,13 +342,11 @@ function walkTasks(
     const freshAllocation = isFreshTaskEvaluation(evaluation);
     const coordinated: DeferredObjectiveDiagnostic = {
       ...diagnostic,
-      ...resolveReportedContext(
-        bounded && !freshAllocation,
-        isReviewedTurn(hasTurn, allocationContextChanged, diagnostic, () => hasPlanningCommitment(task, snapshot)),
-        latestSignature, allocationContextSignature,
-      ),
+      allocationContextSignature: bounded && !freshAllocation ? latestSignature : allocationContextSignature,
       ...(hasTurn && freshAllocation
-        ? { scheduledReplan: true as const } : {}),
+        ? { scheduledReplan: true as const, allocation: singletonAllocation(
+          task.objective, allocationContextSignature, allocatedTaskPlan(evaluation).plannedBuckets,
+        ) } : {}),
       ...(shouldReplaceCommitment(
         diagnostic, freshAllocation, allocationContextChanged, holdsHigherPriorityLoad(task, reservations),
       )
@@ -527,6 +508,9 @@ const buildDeferredObjectiveDiagnostic = (
       buildTaskDiagnosticBase(snapshot, task), progress,
       { buckets: [], horizonBucketCount: 0, reasonCode: horizonReason }, task, profiles,
     );
+  }
+  if (task.commitment.kind === 'waiting' && horizonReason !== null) {
+    return buildWaitingForPlanDiagnostic(buildTaskDiagnosticBase(snapshot, task), objective, progress, 'replanning');
   }
   if (!frozenFallback && horizonReason !== null) {
     // Bootstrap (or empty/all-elapsed commitment) with no usable horizon

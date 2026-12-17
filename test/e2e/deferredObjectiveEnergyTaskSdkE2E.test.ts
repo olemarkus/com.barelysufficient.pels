@@ -172,7 +172,7 @@ const runScenario = (tankFullAfterKWh: number, meterOnlyHourOfDay: number | null
       dailyBudgetSnapshot: null,
       buildPriceHorizon: (n, deadline) => priceHorizonFromStore(buildCombinedPrices(), n, deadline),
       priceOptimizationEnabled: true,
-      activePlans: recorder.getActivePlansSnapshot(),
+      activePlans: recorder.getPlanningSnapshot(),
     }, { kind: 'scheduled', turns });
     recorder.observe(diag ? [diag] : [], nowMs);
     const decision = diag ? applyDeferredObjectiveAdmission([diag.evaluation], [device]).get(DEVICE_ID) : undefined;

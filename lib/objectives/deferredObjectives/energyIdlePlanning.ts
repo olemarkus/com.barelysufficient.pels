@@ -2,16 +2,14 @@ import type {
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { EnergyTaskIdleState } from '../../../packages/contracts/src/taskDelivery';
-import { resolveObjectiveProgressDirectionRead } from '../types';
 import { resolveHigherPriorityContentionEvaluation } from './contentionOverlay';
 import { reportHigherPriorityContention } from './contentionReporting';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectivePriorityReservation } from './policyHorizon';
 import {
   committedPriorityReservations, narrowPriorityReservations, type CoordinatedDeferredObjective,
-  type OrderedDeferredObjective,
+  type ContextualDeferredObjective,
 } from './priorityAllocation';
-import { resolveActiveCommittedPlan } from './resolveCommittedHours';
 import { bookedHeatingPowerKw } from './objectiveStepPower';
 import { isTaskSatisfied } from './taskCompletion';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
@@ -20,7 +18,7 @@ import type { TaskReservationReader } from './taskDeliveryState';
 import type { TaskAllocationMode } from './taskPlanningTurns';
 import type { GoalIdentity } from './goalIdentity';
 
-const supportsEnergyIdle = (task: OrderedDeferredObjective): boolean => {
+const supportsEnergyIdle = (task: ContextualDeferredObjective): boolean => {
   const { objective, device } = task;
   return objective.kind === 'energy' && device?.energyIdleCapable === true;
 };
@@ -39,14 +37,14 @@ export type EnergyTaskIdleReader = (
 ) => EnergyTaskIdleState | undefined;
 
 export const resolveEnergyIdlePlanning = (
-  task: OrderedDeferredObjective, snapshot: TaskEvaluationSnapshot, read: EnergyTaskIdleReader,
+  task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot, read: EnergyTaskIdleReader,
   selected: boolean,
 ): EnergyIdlePlanning => {
   if (!supportsEnergyIdle(task)) return 'ineligible';
   const { deviceId, objective } = task;
   const state = read(deviceId, objective.deadlineAtMs, objective.goalIdentity);
   if (state === undefined) return 'eligible';
-  const latest = snapshot.activePlans.plansByDeviceId[deviceId]?.latest;
+  const latest = task.commitment.kind === 'accepted' ? task.commitment.latest : undefined;
   if (hasBookingAfterDrawResumed(state, latest, snapshot.nowMs)) return 'rebooked';
   return state.kind === 'reopened' && selected ? 'reopening' : 'available_power';
 };
@@ -143,16 +141,11 @@ export const resolveTaskAllocationDiagnostic = (
 /** A reopening task seeks only room left by already settled promises. */
 const reserveExistingTaskBookings = (
   snapshot: TaskEvaluationSnapshot,
-  task: OrderedDeferredObjective,
+  task: ContextualDeferredObjective,
 ): DeferredObjectivePriorityReservation[] => {
   const { deviceId, objective, device } = task;
-  const direction = resolveObjectiveProgressDirectionRead({
-    objectiveKind: objective.kind, thermalDirection: device?.thermalDirection ?? 'unknown',
-  });
-  const current = resolveActiveCommittedPlan(
-    deviceId, objective, direction, snapshot.activePlans, snapshot.powerLimits,
-  );
-  if (current === undefined) return [];
+  const current = task.commitment;
+  if (current.kind !== 'accepted') return [];
   return narrowPriorityReservations(committedPriorityReservations(
     deviceId, current.latest, device, snapshot.powerLimits, objective.deadlineAtMs,
     objective.rescue?.exemptFromBudget === 'always',
@@ -160,7 +153,7 @@ const reserveExistingTaskBookings = (
 };
 
 export const preserveOtherTaskBookings = (
-  snapshot: TaskEvaluationSnapshot, tasks: readonly OrderedDeferredObjective[],
+  snapshot: TaskEvaluationSnapshot, tasks: readonly ContextualDeferredObjective[],
   isSuppressed: TaskReservationReader, read: EnergyTaskIdleReader,
 ): DeferredObjectivePriorityReservation[] => tasks
   .filter((task) => task.reservationEligible

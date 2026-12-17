@@ -58,7 +58,10 @@ export type FrozenReadInputs = {
   departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;
 };
 
-export type FrozenDrawWindow = { startMs: number; endMs: number; plannedKWh: number };
+export type FrozenDrawWindow = {
+  startMs: number; endMs: number; plannedKWh: number; sourceBucketId?: string;
+  physicalSpanStartMs?: number; plannedAdmissionPowerKw?: number; stepId?: string;
+};
 
 // Representative `statusDetail` for a frozen status. This placeholder is never
 // persisted: the recorder refuses to settle a replan revision from a
@@ -118,11 +121,15 @@ const buildFrozenPlannedBuckets = (
   futureHours: readonly DeferredObjectivePlanInterval[],
   nowMs: number,
   prefersContinuousCharging: boolean,
+  draws: ReadonlyMap<number, FrozenDrawWindow>,
 ): DeferredObjectivePlannedBucket[] => futureHours.map((hour) => {
   const startMs = bookingStartMs(hour);
+  const action = draws.get(startMs);
   return {
     id: `frozen-${hour.startsAtMs}`,
-    sourceBucketId: new Date(hour.startsAtMs).toISOString(),
+    sourceBucketId: action?.sourceBucketId ?? new Date(hour.startsAtMs).toISOString(),
+    physicalSpanStartMs: action?.physicalSpanStartMs,
+    availableStepId: action?.stepId,
     startMs,
     endMs: hour.endsAtMs,
     durationHours: (hour.endsAtMs - startMs) / ONE_HOUR_MS,
@@ -173,7 +180,8 @@ export const buildFrozenHorizonPlan = (
   const futureHours = frozenRead.hours
     .filter((hour) => hour.endsAtMs > nowMs)
     .sort((left, right) => left.startsAtMs - right.startsAtMs);
-  const plannedBuckets = buildFrozenPlannedBuckets(futureHours, nowMs, prefersContinuousCharging);
+  const draws = new Map(frozenRead.drawWindows.map((action) => [action.startMs, action]));
+  const plannedBuckets = buildFrozenPlannedBuckets(futureHours, nowMs, prefersContinuousCharging, draws);
 
   // The current bucket is the saved window that covers now, as the fresh allocation's
   // current bucket was: its energy over its own duration, so the requested step
@@ -187,7 +195,7 @@ export const buildFrozenHorizonPlan = (
   const currentBookedKWh = currentWindow?.plannedKWh ?? 0;
   const requestedStep = currentWindow
     ? selectMinimumStepForEnergy(
-      steps,
+      steps.filter((step) => step.admissionPowerKw <= (currentWindow.plannedAdmissionPowerKw ?? Infinity)),
       currentWindow.plannedKWh,
       (currentWindow.endMs - currentWindow.startMs) / ONE_HOUR_MS,
       FROZEN_EPSILON_KWH,
@@ -197,7 +205,7 @@ export const buildFrozenHorizonPlan = (
     ? {
       keepCharging: prefersContinuousCharging && currentHour.keepCharging === true,
       bucketId: `frozen-${currentHour.startsAtMs}`,
-      sourceBucketId: new Date(currentHour.startsAtMs).toISOString(),
+      sourceBucketId: currentWindow?.sourceBucketId ?? new Date(currentHour.startsAtMs).toISOString(),
       plannedUsefulEnergyKWh: currentBookedKWh,
       booked: true,
       expectedStepId: requestedStep?.id ?? null,

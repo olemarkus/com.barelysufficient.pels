@@ -86,6 +86,23 @@ describe('buildFrozenHorizonPlan', () => {
     expect(insideWindow.currentBucket?.expectedStepId).toBe('low');
   });
 
+  it('keeps exact source identity and cannot raise the requested rung beyond a saved power bound', () => {
+    const startsAtMs = NOW_MS + HOUR_MS / 4;
+    const endsAtMs = NOW_MS + HOUR_MS / 2;
+    const plan = build({
+      nowMs: startsAtMs + 1,
+      committedHours: [{ startsAtMs, endsAtMs, plannedKWh: 0.6, plannedAdmissionPowerKw: 2 }],
+      drawWindows: [{
+        startMs: startsAtMs, endMs: endsAtMs, sourceBucketId: 'original', physicalSpanStartMs: NOW_MS,
+        stepId: 'low', plannedAdmissionPowerKw: 2, plannedKWh: 0.6,
+      }],
+    });
+    expect(plan.currentBucket).toMatchObject({ sourceBucketId: 'original', expectedStepId: 'low' });
+    expect(plan.plannedBuckets[0]).toMatchObject({
+      sourceBucketId: 'original', physicalSpanStartMs: NOW_MS, availableStepId: 'low',
+    });
+  });
+
   it('reads the step off the saved window, not the whole hour', () => {
     const committedHours = [{ startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 1.5 }];
     // 1.5 kWh in a 30-minute window needs 3 kW: 'high' (4 kW), where the whole hour

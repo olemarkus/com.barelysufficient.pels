@@ -21,7 +21,7 @@ export const createCommittedTaskPlanning = (original: TaskEvaluationSource) => {
   });
   const turns = new TaskPlanningTurns();
   const source: TaskEvaluationSource = {
-    ...original, getDeferredObjectiveActivePlans: () => recorder.getActivePlansSnapshot(),
+    ...original, getDeferredObjectiveActivePlans: () => recorder.getPlanningSnapshot(),
   };
   return {
     source,
