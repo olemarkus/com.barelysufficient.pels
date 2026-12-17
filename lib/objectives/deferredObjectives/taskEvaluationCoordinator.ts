@@ -156,7 +156,7 @@ export type TaskEvaluationReaders = {
 // create-task preview all evaluate through it, so they differ only in the
 // per-cycle inputs they hand `captureTaskInputs`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
-  readPreparationGoals?: (nowMs: number) => TaskEvaluationSnapshot['preparationGoals'];
+  readPreparationGoals: (nowMs: number) => TaskEvaluationSnapshot['preparationGoals'] | 'legacy';
   isCurrentPreparation: (
     origin: import('../../../packages/contracts/src/deferredObjectiveSettings').DeferredObjectivePreparationOrigin,
   ) => boolean;

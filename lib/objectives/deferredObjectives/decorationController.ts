@@ -1,5 +1,7 @@
 import { captureTaskInputs, observeTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
-import type { TemperatureHoldsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
+import type { PreparedModeTarget, TemperatureHoldsByDevice }
+  from '../../../packages/planner-types/src/temperatureSetpoints';
+import type { DeferredObjectiveActivePlanV1 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type {
   DeferredDecorationBundle,
@@ -35,8 +37,9 @@ import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/de
 import { getDebugEmitter } from '../../logging/logger';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import type { StoredObjectiveEntry } from './goalIdentity';
-import { resolveModePreparationAdmission, type ModePreparationAdmission } from './modePreparationAdmission';
-import { resolveGroupedAdmission } from './groupedAdmission';
+import { planningGoalKey } from './deviceCommitment';
+import { resolveModePreparationAdmission } from './modePreparationAdmission';
+import { groupedStandingPreparationEnd, resolveGroupedAdmission } from './groupedAdmission';
 import type { ChargingPhaseEnvelope } from '../../../packages/planner-types/src/chargingPhases';
 
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
@@ -57,10 +60,44 @@ const hasAdmittedBooking = (decision: DeferredAdmissionDecision | undefined): bo
 );
 
 type PreparationTemperatureClaim = TaskIntervalClaim & {
-  targetC: number;
+  target: PreparedModeTarget;
+  revision: number | undefined;
   revisedAtMs: number | undefined;
   pending: boolean | undefined;
 };
+
+function findPreparedGoal(
+  goals: readonly StoredObjectiveEntry[] | undefined, target: PreparedModeTarget, nowMs: number,
+): StoredObjectiveEntry | undefined {
+  const matches = goals?.filter((goal) => goal.enabled && goal.kind === 'temperature'
+    && (goal.goalIdentity?.startsAtMs ?? 0) <= nowMs && nowMs < goal.deadlineAtMs
+    && goal.targetTemperatureC === target.targetC && goal.preparation?.scheduleId === target.scheduleId
+    && goal.preparation.atMs === target.atMs && goal.preparation.mode === target.mode);
+  return matches?.length === 1 ? matches[0] : undefined;
+}
+
+function devicePreparationGoals(
+  goals: ReturnType<TaskEvaluationSource['readPreparationGoals']>, deviceId: string,
+  legacy: StoredObjectiveEntry | undefined,
+): readonly StoredObjectiveEntry[] | undefined {
+  if (goals !== 'legacy') return goals?.get(deviceId);
+  return legacy ? [legacy] : undefined;
+}
+
+function claimedPreparationTarget(decision: DeferredAdmissionDecision | undefined): PreparedModeTarget | undefined {
+  const posture = decision?.kind === 'mode_preparation' ? decision.temperature
+    : (decision?.kind === 'planned' && decision.modePreparationTemperature);
+  return posture && posture.kind === 'claimed' ? posture.target : undefined;
+}
+
+function matchesPreparationRevision(
+  claim: PreparationTemperatureClaim, plan: DeferredObjectiveActivePlanV1 | undefined,
+): boolean {
+  return plan?.latest?.revision === claim.revision && plan?.latest?.revisedAtMs === claim.revisedAtMs
+    && plan?.pending === claim.pending;
+}
+
+type DeviceAdmission = { decision: DeferredAdmissionDecision; claimEndsAtMs?: number };
 
 /**
  * Whether the task lets its charger run this cycle, so battery discharge can pause
@@ -194,16 +231,18 @@ export class DeferredObjectiveDecorationController {
     reports: readonly TaskEvaluationReport[], devices: PlanInputDevice[], nowTs: number,
   ) {
     const evaluations: TaskEvaluation[] = [];
-    const preparation = new Map<string, ModePreparationAdmission>();
-    const grouped = new Map<string, DeferredAdmissionDecision>();
+    const preparation = new Map<string, DeviceAdmission>();
     const byId = new Map(devices.map((device) => [device.id, device]));
     for (const report of reports) {
       const { deviceId } = report.evaluation;
       if (report.grouped) {
         const device = byId.get(deviceId);
-        if (device) grouped.set(deviceId, resolveGroupedAdmission(
-          report.grouped, device, nowTs, this.readSuppressedGoalIds(report),
-        ));
+        if (device) {
+          const decision = resolveGroupedAdmission(report.grouped, device, nowTs, this.readSuppressedGoalIds(report));
+          preparation.set(deviceId, {
+            decision, claimEndsAtMs: groupedStandingPreparationEnd(report.grouped.currentAction, decision),
+          });
+        }
         continue;
       }
       if (!report.diagnostic.preparation) {
@@ -221,7 +260,6 @@ export class DeferredObjectiveDecorationController {
     // every cycle; only the write rides the clock. See the carve-out note.
     const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
     for (const [id, { decision }] of preparation) taskDecisions.set(id, decision);
-    for (const [id, decision] of grouped) taskDecisions.set(id, decision);
     return { taskDecisions, preparation };
   }
 
@@ -283,38 +321,39 @@ export class DeferredObjectiveDecorationController {
     const claim = this.preparationClaims.get(deviceId);
     if (!claim || nowMs < claim.startsAtMs || nowMs >= claim.endsAtMs
       || this.hasTemperatureHold(deviceId) || !this.source.getPriceOptimizationEnabled()) return null;
-    if (!this.matchesActivePreparation(deviceId, claim.taskSignature)) return null;
+    const goals = this.source.readPreparationGoals(nowMs);
+    const legacy = goals === 'legacy' ? this.getDeferredObjectiveSettings()?.objectivesByDeviceId[deviceId] : undefined;
+    const task = findPreparedGoal(devicePreparationGoals(goals, deviceId, legacy), claim.target, nowMs);
+    if (!task?.preparation || !this.source.isCurrentPreparation(task.preparation)
+      || planningGoalKey(task) !== claim.taskSignature) return null;
     const plan = this.source.getDeferredObjectiveActivePlans().plansByDeviceId[deviceId];
-    return plan?.latest?.revisedAtMs === claim.revisedAtMs && plan?.pending === claim.pending ? claim.targetC : null;
-  }
-
-  private matchesActivePreparation(deviceId: string, signature: string): boolean {
-    const task = this.getDeferredObjectiveSettings()?.objectivesByDeviceId[deviceId];
-    return Boolean(task?.enabled && task.preparation
-      && this.source.isCurrentPreparation(task.preparation)
-      && buildObjectiveSignatureForEntry(task, 'unknown') === signature);
+    return matchesPreparationRevision(claim, plan) ? claim.target.targetC : null;
   }
 
   private recordPreparationClaims(
-    preparation: ReadonlyMap<string, ModePreparationAdmission>,
+    preparation: ReadonlyMap<string, DeviceAdmission>,
     decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
     settings: DeferredObjectiveRoster | undefined,
     nowMs: number,
   ): ReadonlyMap<string, PreparationTemperatureClaim> {
     const claims = new Map<string, PreparationTemperatureClaim>();
+    if (preparation.size === 0) return claims;
+    const goals = this.source.readPreparationGoals(nowMs);
     let activePlans: ReturnType<TaskEvaluationSource['getDeferredObjectiveActivePlans']> | undefined;
     for (const [deviceId, { claimEndsAtMs }] of preparation) {
-      const decision = decisions.get(deviceId);
-      const task = settings?.objectivesByDeviceId[deviceId];
-      if (decision?.kind !== 'mode_preparation' || decision.temperature.kind !== 'claimed'
-        || claimEndsAtMs === undefined || !task) continue;
+      const target = claimedPreparationTarget(decisions.get(deviceId));
+      if (!target || claimEndsAtMs === undefined) continue;
+      const active = devicePreparationGoals(goals, deviceId, settings?.objectivesByDeviceId[deviceId]);
+      const task = findPreparedGoal(active, target, nowMs);
+      if (!task?.preparation || !this.source.isCurrentPreparation(task.preparation)) continue;
       activePlans ??= this.source.getDeferredObjectiveActivePlans();
       const plan = activePlans.plansByDeviceId[deviceId];
       claims.set(deviceId, {
-        taskSignature: buildObjectiveSignatureForEntry(task, 'unknown'),
+        taskSignature: planningGoalKey(task),
         startsAtMs: nowMs,
-        endsAtMs: claimEndsAtMs,
-        targetC: decision.temperature.target.targetC,
+        endsAtMs: Math.min(claimEndsAtMs, task.deadlineAtMs),
+        target,
+        revision: plan?.latest?.revision,
         revisedAtMs: plan?.latest?.revisedAtMs,
         pending: plan?.pending,
       });
