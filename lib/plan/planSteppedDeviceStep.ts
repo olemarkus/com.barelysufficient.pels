@@ -1,7 +1,7 @@
 import type { SteppedLoadProfile, SteppedLoadStep } from '../../packages/contracts/src/types';
 import type { PlanInputDevice } from './planTypes';
 import {
-  getSteppedLoadHighestStep, getSteppedLoadStep, isSteppedLoadOffStep,
+  getSteppedLoadHighestStep, getSteppedLoadStep, isSteppedLoadOffStep, sortSteppedLoadSteps,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 
 /**
@@ -47,13 +47,8 @@ export function resolveHighestPermittedStep(
   const { steppedLoadProfile: profile, maximumStepId, maximumStepPowerW } = device;
   if (!hasMaximumStep(device)) return getSteppedLoadHighestStep(profile);
   const known = maximumStepId === undefined ? null : getSteppedLoadStep(profile, maximumStepId);
-  const ceiling = Math.min(known?.planningPowerW ?? Infinity, maximumStepPowerW ?? Infinity);
-  // A missing legacy ID supplies no usable power evidence. Off is the most
-  // demanding remaining step we can prove safe.
-  const permittedW = Number.isFinite(ceiling) ? ceiling : 0;
-  let highest: SteppedLoadStep | null = null;
-  for (const step of profile.steps) {
-    if (step.planningPowerW <= permittedW && (!highest || step.planningPowerW > highest.planningPowerW)) highest = step;
-  }
-  return highest;
+  if (known && known.planningPowerW <= (maximumStepPowerW ?? Infinity)) return known;
+  // A missing ID supplies no power bound. Without a physical bound, stop.
+  const permittedW = maximumStepPowerW ?? 0;
+  return sortSteppedLoadSteps(profile.steps).filter((step) => step.planningPowerW <= permittedW).at(-1) ?? null;
 }

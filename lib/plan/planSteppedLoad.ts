@@ -373,7 +373,7 @@ export const clampStepToMaximum = (
   if (!step || !hasMaximumStep(device)) return step;
   const maximum = resolveHighestPermittedStep(device);
   if (!maximum) return null;
-  return step.planningPowerW > maximum.planningPowerW ? maximum : step;
+  return isSteppedLoadStepBelow(device, maximum.id, step.id) ? maximum : step;
 };
 
 export const resolveMaximumStepKw = (device: StepCapableDevice & MaximumStep): number | undefined => {

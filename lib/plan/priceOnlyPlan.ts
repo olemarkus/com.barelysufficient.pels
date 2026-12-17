@@ -11,7 +11,7 @@ import { buildInitialPlanDevices } from './planDevices';
 import { finalizePlanDevices } from './planReasonsValidation';
 import { deferredHoldReason } from './planReasons';
 import { NO_SHEDDING_OUTCOME, type PlanEngineState } from './planState';
-import { isSteppedLoadDevice, resolveMaximumStepKw } from './planSteppedLoad';
+import { clampStepToMaximum, isSteppedLoadDevice } from './planSteppedLoad';
 import { getSteppedLoadLowestActiveStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isTemperaturePlanDevice } from './planTemperatureDevice';
 import type { DevicePlan, DevicePlanDevice } from './planTypes';
@@ -85,13 +85,13 @@ function decidePricePlan(
     let desired = getSteppedLoadLowestActiveStep(row.steppedLoadProfile);
     if (kw !== undefined) {
       for (const step of row.steppedLoadProfile.steps) {
-        if (step.planningPowerW / 1000 > (resolveMaximumStepKw(row) ?? Infinity)) continue;
         if (step.planningPowerW > (desired?.planningPowerW ?? 0) && step.planningPowerW <= kw * 1000 + 1) {
           desired = step;
         }
       }
     }
-    return desired ? { ...row, desiredStepId: desired.id, stepDownToRetire: undefined } : row;
+    const permitted = clampStepToMaximum(row, desired);
+    return { ...row, desiredStepId: permitted?.id, stepDownToRetire: undefined };
   });
   const released = attachDeferredReleaseIntents(
     stepped, decoration.deferredReleaseIntentByDeviceId, true, deps.getShedBehavior,

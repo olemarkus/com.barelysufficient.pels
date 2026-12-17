@@ -36,6 +36,7 @@ type Setup = {
   mixed?: 'unmanaged' | 'power limit off' | 'missing charger id';
   additionalDevices?: MockDevice[];
   dailyBudget?: boolean;
+  gridImportEnabled?: boolean;
   noLadder?: boolean;
   primaryMode?: 'device' | 'homey';
   splitMeterArea?: boolean;
@@ -211,7 +212,7 @@ async function boot(setup: Setup = {}) {
   settings.set(CAPACITY_ENABLED, false);
   settings.set(CAPACITY_LIMIT_KW, 20);
   settings.set(CAPACITY_MARGIN_KW, 0);
-  settings.set(GRID_IMPORT_ENABLED, true);
+  settings.set(GRID_IMPORT_ENABLED, setup.gridImportEnabled ?? true);
   settings.set(GRID_IMPORT_LIMIT_KW, 10);
   settings.set(CAPACITY_DRY_RUN, false);
   settings.set(DAILY_BUDGET_ENABLED, setup.dailyBudget === true);
@@ -710,8 +711,11 @@ describe('shared Zaptec load through the Homey SDK', () => {
     expect(sim.currentWrites()).toEqual([]);
   });
 
-  it('attributes a booked secondary task’s budget exemption to that car’s share of the installation', async () => {
-    const sim = await boot({ dailyBudget: true });
+  it.each([
+    { scenario: 'without a positive booking', gridImportEnabled: true, booked: false },
+    { scenario: 'with a positive booking', gridImportEnabled: false, booked: true },
+  ])('attributes a secondary task’s budget exemption $scenario', async ({ gridImportEnabled, booked }) => {
+    const sim = await boot({ dailyBudget: true, gridImportEnabled });
     await advance(90);
     const taskSettings = {
       deviceId: SECONDARY, kind: 'ev_soc', target: 80, readyByLocalTime: '21:00', deadlineAtMs: NOW_MS + 3 * 3_600_000,
@@ -719,7 +723,7 @@ describe('shared Zaptec load through the Homey SDK', () => {
     };
     expect(await api.ui_smart_task_create({ homey: homey(), body: taskSettings })).toMatchObject({ ok: true });
     await advance(120);
-    const { deferredObjectives } = await api.ui_bootstrap({ homey: homey() });
+    const { deferredObjectives, deferredObjectiveActivePlans, plan } = await api.ui_bootstrap({ homey: homey() });
     expect(deferredObjectives).toMatchObject({
       objectivesByDeviceId: {
         [SECONDARY]: {
@@ -729,8 +733,10 @@ describe('shared Zaptec load through the Homey SDK', () => {
     });
     expect(sim.drawW(PRIMARY)).toBeGreaterThan(0);
     expect(sim.drawW(SECONDARY)).toBeGreaterThan(0);
-    const { plan } = await api.ui_plan({ homey: homey() });
-    expect(plan?.meta?.projectedExemptKw).toBe(Number((sim.drawW(SECONDARY) / 1000).toFixed(1)));
+    const hours = deferredObjectiveActivePlans?.plansByDeviceId[SECONDARY]?.latest?.hours;
+    expect(hours?.some((hour) => hour.plannedKWh > 0 && hour.startsAtMs <= Date.now() && Date.now() < hour.endsAtMs))
+      .toBe(booked);
+    expect(plan?.meta?.projectedExemptKw).toBe(booked ? Number((sim.drawW(SECONDARY) / 1000).toFixed(1)) : 0);
   });
 
   it('applies a connected secondary car’s upper bound through the primary until the car finishes', async () => {

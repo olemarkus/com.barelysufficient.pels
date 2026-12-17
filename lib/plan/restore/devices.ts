@@ -1,5 +1,4 @@
 import {
-  getSteppedLoadHighestStep,
   getSteppedLoadStep,
   isSteppedLoadOffStep,
 } from '../../../packages/shared-domain/src/deviceControlProfiles';
@@ -11,7 +10,7 @@ import type {
 import { isMeteredPlanDevice } from '../planMeteredDevice';
 import { isBinaryPlanDevice } from '../planBinaryDevice';
 import { compareDeviceIdAsc, sortByPriorityAsc, sortByPriorityDesc } from '../planSort';
-import { isSteppedLoadDevice, isSteppedLoadStepBelow } from '../planSteppedLoad';
+import { isSteppedLoadDevice, isSteppedLoadStepBelow, resolveHighestPermittedStep } from '../planSteppedLoad';
 import { buildChargeTargetHoldReason } from '../shedding/chargeTargetHold';
 import { resolveShedLever } from '../shedding/shedLever';
 import type { TemperatureSetpointsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
@@ -173,13 +172,10 @@ export function isSteppedRestoreCandidate(
   if (!isSteppedLoadDevice(device) || device.steppedLoadProfile.steps.length === 0) return false;
   if (!isRestoreLiveEligibleDevice(device)) return false;
   const observedState = resolveRestoreObservedState(device);
-  return observedState === 'off'
-    || (
-      observedState === 'on'
-      && (device.maximumStepId !== undefined
-        ? isSteppedLoadStepBelow(device, device.selectedStepId, device.maximumStepId)
-        : device.selectedStepId !== getSteppedLoadHighestStep(device.steppedLoadProfile)?.id)
-    );
+  if (observedState === 'off') return true;
+  const maximum = resolveHighestPermittedStep(device);
+  return observedState === 'on' && maximum !== null
+    && isSteppedLoadStepBelow(device, device.selectedStepId, maximum.id);
 }
 
 export function isOffSteppedRestoreCandidate(device: DevicePlanDevice): boolean {
