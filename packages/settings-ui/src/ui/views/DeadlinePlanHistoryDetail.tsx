@@ -1,3 +1,4 @@
+import { bookingStartMs } from '../../../../shared-domain/src/deferredPlanBookedHours.ts';
 import { Chip } from './components/Chip.tsx';
 import { chipToneForOutcome } from './components/chipTone.ts';
 import { buildChargeByStartMs } from '../deadlinePlanHourMaps.ts';
@@ -122,8 +123,8 @@ export const buildHistoryDetailRows = (
   const overlay = final ? original : null;
   const boundaries = [...new Set([
     window.startedAtMs, window.deadlineAtMs,
-    ...(primary?.hours ?? []).flatMap((hour) => [hour.coversFromMs ?? hour.startsAtMs, hour.endsAtMs]),
-    ...(overlay?.hours ?? []).flatMap((hour) => [hour.coversFromMs ?? hour.startsAtMs, hour.endsAtMs]),
+    ...(primary?.hours ?? []).flatMap((hour) => [bookingStartMs(hour), hour.endsAtMs]),
+    ...(overlay?.hours ?? []).flatMap((hour) => [bookingStartMs(hour), hour.endsAtMs]),
   ])].filter((atMs) => atMs >= window.startedAtMs && atMs <= window.deadlineAtMs)
     .sort((a, b) => a - b);
   const periods = boundaries.slice(0, -1).map((startsAtMs, index) => ({ startsAtMs, endMs: boundaries[index + 1]! }));

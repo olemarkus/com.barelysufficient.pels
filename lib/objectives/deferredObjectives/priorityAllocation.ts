@@ -1,3 +1,4 @@
+import { bookingStartMs } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import {
   resolveEvChargingManualAllowance, type EvChargingSessionSmoothingPreference,
 } from '../../../packages/shared-domain/src/settings/evChargingSessionSmoothing';
@@ -30,6 +31,7 @@ import {
 } from './stepSelection';
 import type { DeferredObjectiveStep } from './types';
 import { resolveActiveCommittedPlan } from './resolveCommittedHours';
+import type { PlanningCeilingSchedule } from '../../ports/planningCeilingSchedule';
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { isTaskSatisfied } from './taskCompletion';
 import { taskCapacityFingerprint, TARIFF_CAPACITY_CONTEXT } from './taskCapacityContext';
@@ -298,81 +300,16 @@ export const buildTaskAllocationContextSignature = (params: {
   ]);
 };
 
-type ReservationHour = DeferredObjectivePlanInterval & {
-  energySegments: Array<{ startMs: number; endMs: number; plannedKWh: number }>;
-};
-
-const resolveLegacyAdmissionPowerKw = (
-  hour: DeferredObjectivePlanInterval,
-  device: ObjectiveDeviceInput | undefined,
-  planningCeilingKw: number | null,
-  deadlineAtMs: number,
-): number => {
-  const persisted = hour.plannedAdmissionPowerKw;
-  if (typeof persisted === 'number' && Number.isFinite(persisted) && persisted > 0) return persisted;
-  const durationHours = Math.min(
-    1,
-    Math.max(
-      Number.EPSILON,
-      (
-        Math.min(hour.endsAtMs, deadlineAtMs)
-        - (hour.coversFromMs ?? hour.startsAtMs)
-      ) / HOUR_MS,
-    ),
-  );
-  if (device) {
-    const step = selectMinimumStepForEnergy(
-      resolveObjectiveSteps(onBookingLadder(device)),
-      hour.plannedKWh,
-      durationHours,
-      EPSILON_KWH,
-    );
-    if (step) return step.admissionPowerKw;
-  }
-  // No rung to read (a missing device, or none active): the booking may take the
-  // whole planning ceiling, the conservative reading. With no power limit enabled
-  // there is no ceiling to take, and nothing reserves room under one
-  // (`resolveReservedHeadroomKw`), so the booking's own average rate, its energy
-  // over the span it covers, is the only figure the facts support.
-  return planningCeilingKw ?? hour.plannedKWh / durationHours;
-};
-
-const reservationsFromHours = (
-  deviceId: string,
-  hours: readonly ReservationHour[],
-  device: ObjectiveDeviceInput | undefined,
-  powerLimits: ScheduledPowerLimits,
-  exemptFromBudget: boolean,
-  deadlineAtMs: number,
-): DeferredObjectivePriorityReservation[] => {
-  const ceiling = planningCeilingSchedule(powerLimits);
-  return hours.flatMap((hour) => {
-    if (hour.plannedKWh <= 0) return [];
-    const startsAtMs = hour.coversFromMs ?? hour.startsAtMs;
-    const ceilingCandidates = [startsAtMs, ...ceiling.transitions(startsAtMs, Math.min(hour.endsAtMs, deadlineAtMs))]
-      .flatMap((startMs) => {
-        const kw = ceiling.at(startMs);
-        return kw === null ? [] : [kw];
-      });
-    return [{
-      deviceId,
-      topologyKey: `legacy:${hour.startsAtMs}:${hour.energySegments.map((segment) => (
-        `${segment.startMs}-${segment.endMs}`
-      )).join(',')}`,
-      startsAtMs: hour.startsAtMs,
-      plannedKWh: hour.plannedKWh,
-      admissionPowerKw: resolveLegacyAdmissionPowerKw(
-        hour,
-        device,
-        // A legacy booking may occupy any part of its span; reserve the
-        // greatest possible draw when its actual ladder is unavailable.
-        ceilingCandidates.length > 0 ? Math.max(...ceilingCandidates) : null,
-        deadlineAtMs,
-      ),
-      exemptFromBudget,
-      energySegments: hour.energySegments,
-    }];
+// A legacy booking without a known rung can draw up to the greatest ceiling
+// across its covered span. With limits off, only its average power is known.
+const legacyBookingCeilingKw = (
+  ceiling: PlanningCeilingSchedule, startMs: number, endMs: number,
+): number | null => {
+  const limits = [startMs, ...ceiling.transitions(startMs, endMs)].flatMap((atMs) => {
+    const kw = ceiling.at(atMs);
+    return kw === null ? [] : [kw];
   });
+  return limits.length > 0 ? Math.max(...limits) : null;
 };
 
 const reservationsFromSegments = (
@@ -465,15 +402,34 @@ export const committedPriorityReservations = (
   if (latest.reservationSegments !== undefined) {
     return reservationsFromSegments(deviceId, latest.reservationSegments, exemptFromBudget);
   }
-  const persistedHours = latest.hours.flatMap((hour): ReservationHour[] => {
-    const startMs = hour.coversFromMs ?? hour.startsAtMs;
+  // Legacy revisions only recorded hours. Resolve missing power on the
+  // booking ladder once per revision, keeping the original price-period key.
+  let steps: DeferredObjectiveStep[] | undefined;
+  let ceiling: PlanningCeilingSchedule | undefined;
+  const admissionPowerKw = (hour: DeferredObjectivePlanInterval, startMs: number, endMs: number): number => {
+    const persisted = hour.plannedAdmissionPowerKw;
+    if (typeof persisted === 'number' && Number.isFinite(persisted) && persisted > 0) return persisted;
+    const durationHours = Math.min(1, Math.max(Number.EPSILON, (endMs - startMs) / HOUR_MS));
+    steps ??= device ? resolveObjectiveSteps(onBookingLadder(device)) : [];
+    const step = selectMinimumStepForEnergy(steps, hour.plannedKWh, durationHours, EPSILON_KWH);
+    if (step) return step.admissionPowerKw;
+    ceiling ??= planningCeilingSchedule(powerLimits);
+    return legacyBookingCeilingKw(ceiling, startMs, endMs) ?? hour.plannedKWh / durationHours;
+  };
+  return latest.hours.flatMap((hour) => {
+    const startMs = bookingStartMs(hour);
     const endMs = Math.min(hour.endsAtMs, deadlineAtMs);
-    if (endMs <= startMs) return [];
-    return [{ ...hour, energySegments: [{ startMs, endMs, plannedKWh: hour.plannedKWh }] }];
+    if (endMs <= startMs || hour.plannedKWh <= 0) return [];
+    return [{
+      deviceId,
+      topologyKey: `legacy:${hour.startsAtMs}:${startMs}-${endMs}`,
+      startsAtMs: hour.startsAtMs,
+      plannedKWh: hour.plannedKWh,
+      admissionPowerKw: admissionPowerKw(hour, startMs, endMs),
+      exemptFromBudget,
+      energySegments: [{ startMs, endMs, plannedKWh: hour.plannedKWh }],
+    }];
   });
-  return reservationsFromHours(
-    deviceId, persistedHours, device, powerLimits, exemptFromBudget, deadlineAtMs,
-  );
 };
 
 export const buildPriorityReservations = (

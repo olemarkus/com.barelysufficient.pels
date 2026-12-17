@@ -24,7 +24,7 @@ import {
 import { formatProgressValueForUnit } from '../../../shared-domain/src/smartTaskCopy/valueFormat.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import {
-  resolveRemainingPlannedKWh, scheduledTaskIntervals,
+  bookingStartMs, resolveRemainingPlannedKWh, scheduledTaskIntervals,
 } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 import { formatDeadlineFull, formatHourLabel } from './deadlinePlanFormatters.ts';
 import {
@@ -130,7 +130,7 @@ const buildPlannedStaircase = (
     const step = remainingKwh * progressPerKWh;
     const next = applyDirectionalStep(progressDirection, projected, step, targetValue);
     if (!movedInDirection(progressDirection, projected, next)) continue;
-    const startMs = Math.max(hour.coversFromMs ?? hour.startsAtMs, nowMs);
+    const startMs = Math.max(bookingStartMs(hour), nowMs);
     // An unpriced window can span hours, so show its progress across the run.
     const endMs = fallbackWindows?.includes(hour) ? Math.min(hour.endsAtMs, deadlineAtMs) : startMs;
     points.push([startMs, projected], [endMs, next]);

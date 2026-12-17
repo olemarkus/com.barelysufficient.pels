@@ -8,7 +8,7 @@ import type {
 import type { Schedule, ScheduleEntry, SchedulesSnapshot } from '../../packages/contracts/src/schedules';
 import type { SupportReportSection, SupportReportValue } from '../../packages/contracts/src/supportReport';
 import type { TaskDeliveryExplanation, TaskDeliveryInterval } from '../../packages/contracts/src/taskDelivery';
-import { hoursWithPlannedEnergy } from '../../packages/shared-domain/src/deferredPlanBookedHours';
+import { bookingStartMs, hoursWithPlannedEnergy } from '../../packages/shared-domain/src/deferredPlanBookedHours';
 import { pickScheduledHours } from '../../packages/shared-domain/src/deferredPlanHistoryShared';
 import { plannedDurationHours } from '../objectives/deferredObjectives/plannedDuration';
 import type { DeferredObjectivePlanHistoryRecorder } from '../objectives/deferredObjectives/planHistory';
@@ -113,7 +113,7 @@ const sumByHour = (
  */
 const reportHourlyBookings = (hours: readonly DeferredObjectivePlanInterval[]): SupportReportValue[] => (
   [...sumByHour(hours.map((hour) => ({
-    fromMs: hour.coversFromMs ?? hour.startsAtMs, toMs: hour.endsAtMs, kWh: hour.plannedKWh,
+    fromMs: bookingStartMs(hour), toMs: hour.endsAtMs, kWh: hour.plannedKWh,
   })))]
     .sort(([a], [b]) => a - b)
     .map(([hour, planned]) => [hour, kWh(planned)])
@@ -139,7 +139,7 @@ const reportSmartTaskRevision = (
   // device, so whether this hour is booked is reported apart from its energy.
   const running = hoursWithPlannedEnergy(revision.hours);
   const currentHour = revision.hours.find((hour) => (
-    (hour.coversFromMs ?? hour.startsAtMs) <= capturedAtMs && capturedAtMs < hour.endsAtMs
+    bookingStartMs(hour) <= capturedAtMs && capturedAtMs < hour.endsAtMs
   ));
   const nextHour = running.find((hour) => hour.startsAtMs > capturedAtMs);
   return {

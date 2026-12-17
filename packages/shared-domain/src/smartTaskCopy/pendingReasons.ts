@@ -1,5 +1,6 @@
 // Why a smart task is waiting or paused: the pending and exclusion reasons and
 // the one-line copy each surface shares for them.
+import { bookingStartMs } from '../deferredPlanBookedHours';
 import type {
   DeferredObjectiveActivePlanV1,
   DeferredObjectiveActivePlanDiagnosticReason,
@@ -202,7 +203,7 @@ export const resolveEvCardStateLine = (
     // 03:00); during a gap the card should show "Waiting · charging starts
     // HH:MM" with the next planned hour, not the active-charging line.
     const insidePlannedHour = hours.some(
-      (hour) => (hour.coversFromMs ?? hour.startsAtMs) <= nowMs && hour.endsAtMs > nowMs,
+      (hour) => bookingStartMs(hour) <= nowMs && hour.endsAtMs > nowMs,
     );
     if (insidePlannedHour) {
       return { kind: 'active_charging', text: `Charging · planned finish ${formatTime(lastHourEndMs)}` };

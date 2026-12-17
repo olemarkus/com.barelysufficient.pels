@@ -14,6 +14,7 @@
 // `feedback_layering_resolution_in_producer.md`, the view layer never
 // inspects the entry's optional fields — it consumes the flat payload this
 // module produces.
+import { bookingStartMs } from './deferredPlanBookedHours';
 import type {
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
@@ -120,7 +121,7 @@ export type DeferredPlanHistoryChartData = {
 };
 
 // Resolves the scheduled-run bands from a plan snapshot's hours: each hour
-// with booked energy spans `[coversFromMs ?? startsAtMs, startsAtMs + 1h]`
+// with booked energy spans `[bookingStartMs(hour), hour.endsAtMs)`
 // (the same coverage semantics as the staircase integration below), clamped to
 // the chart window; contiguous/overlapping spans merge into one band so a
 // 3-hour block reads as one shaded run, not three abutting rects. Exported so
@@ -139,7 +140,7 @@ export const resolveRunBands = (
     // `coversFromMs` would sail through the `toMs <= fromMs` skip below
     // (`NaN <= NaN` is false) and push a NaN band into the chart markArea,
     // so drop malformed hours outright.
-    const coverFromMs = hour.coversFromMs ?? hour.startsAtMs;
+    const coverFromMs = bookingStartMs(hour);
     if (!Number.isFinite(hour.startsAtMs) || !Number.isFinite(coverFromMs)) continue;
     const fromMs = Math.max(windowStartMs, coverFromMs);
     const toMs = Math.min(windowEndMs, hour.endsAtMs);
@@ -239,10 +240,7 @@ export const integratePlannedStaircase = (
   let cumulativeProgress = anchorValue;
   let lastAnchorAtMs = anchorAtMs;
   for (const hour of sortedHours) {
-    // Anchor end-of-hour at `startsAtMs + 1h` so the stepped line draws a
-    // horizontal segment across the hour's full duration. Clamp to the
-    // deadline so a plan that overshoots the window doesn't push the last
-    // point past the chart's right edge.
+    // Draw the full booked interval up to the chart's right edge.
     const endOfHour = Math.min(windowEndMs, hour.endsAtMs);
     // Drop hours that fully elapsed before the anchor (only possible on a
     // re-anchored revised staircase). The original staircase anchors at the
@@ -263,7 +261,7 @@ export const integratePlannedStaircase = (
     //     dropping the `[coverStart, anchor]` sliver that predates the anchor.
     // Hours fully after the anchor (`coverStart >= anchorAtMs`) keep fraction 1,
     // so the original staircase and the deadline-clamp behaviour are unchanged.
-    const coverStartMs = hour.coversFromMs ?? hour.startsAtMs;
+    const coverStartMs = bookingStartMs(hour);
     const coveredSpanMs = endOfHour - coverStartMs;
     const postAnchorFraction = coveredSpanMs > 0
       ? Math.max(0, Math.min(1, (endOfHour - Math.max(anchorAtMs, coverStartMs)) / coveredSpanMs))
@@ -318,7 +316,7 @@ export const observedValueAt = (
   return before === null ? null : before.value;
 };
 
-// Start of the first hour that actually books energy (`coversFromMs ?? startsAtMs`
+// Start of the first hour that actually books energy (`bookingStartMs`
 // of the earliest hour with `plannedKWh > 0`), or `null` when no hour books any.
 // This is where the staircase should anchor at observed reality — the device
 // only departs from its current value once booked work begins, so anchoring here
@@ -330,7 +328,7 @@ const firstBookedHourStartMs = (
   for (const hour of snapshot.hours) {
     const plannedKWh = Number.isFinite(hour.plannedKWh) ? hour.plannedKWh : 0;
     if (plannedKWh <= 0) continue;
-    const coverStartMs = hour.coversFromMs ?? hour.startsAtMs;
+    const coverStartMs = bookingStartMs(hour);
     if (earliest === null || coverStartMs < earliest) earliest = coverStartMs;
   }
   return earliest;

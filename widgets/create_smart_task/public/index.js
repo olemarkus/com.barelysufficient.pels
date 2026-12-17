@@ -4,6 +4,9 @@
   // packages/shared-domain/src/objectiveWriteStrings.ts
   var SMART_TASK_SUB_HOME_UNAVAILABLE = "Smart tasks aren\u2019t available yet for devices on a separate meter.";
 
+  // packages/shared-domain/src/deferredPlanBookedHours.ts
+  var bookingStartMs = (interval) => interval.coversFromMs ?? interval.startsAtMs;
+
   // packages/shared-domain/src/smartTaskCopy/pendingReasons.ts
   var PENDING_REASON_MISSING_CAPACITY_COPY = "Learning energy use \u2014 PELS learns how much energy each degree takes from this device\u2019s power and temperature readings while it runs.";
   var SMART_TASK_DEVICE_UNMANAGED_WHY = "PELS isn\u2019t managing this device.";
@@ -1117,7 +1120,7 @@
     for (const hour of hours) {
       const plannedKWh = Number.isFinite(hour.plannedKWh) ? hour.plannedKWh : 0;
       if (plannedKWh <= 0) continue;
-      const coverFromMs = hour.coversFromMs ?? hour.startsAtMs;
+      const coverFromMs = bookingStartMs(hour);
       if (!Number.isFinite(hour.startsAtMs) || !Number.isFinite(coverFromMs)) continue;
       const fromMs = Math.max(windowStartMs, coverFromMs);
       const toMs = Math.min(windowEndMs, hour.endsAtMs);

@@ -6,7 +6,7 @@ import type {
   DeferredObjectivePartialPriceSchedule,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
-  resolveRemainingPlannedKWh, scheduledTaskIntervals,
+  bookingStartMs, resolveRemainingPlannedKWh, scheduledTaskIntervals,
 } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
 import { selectMinimumStepForEnergy } from './stepSelection';
@@ -118,21 +118,24 @@ const buildFrozenPlannedBuckets = (
   futureHours: readonly DeferredObjectivePlanInterval[],
   nowMs: number,
   prefersContinuousCharging: boolean,
-): DeferredObjectivePlannedBucket[] => futureHours.map((hour) => ({
-  id: `frozen-${hour.startsAtMs}`,
-  sourceBucketId: new Date(hour.startsAtMs).toISOString(),
-  startMs: hour.coversFromMs ?? hour.startsAtMs,
-  endMs: hour.endsAtMs,
-  durationHours: (hour.endsAtMs - (hour.coversFromMs ?? hour.startsAtMs)) / ONE_HOUR_MS,
-  price: null,
-  reserve: false,
-  current: (hour.coversFromMs ?? hour.startsAtMs) <= nowMs && nowMs < hour.endsAtMs,
-  usefulEnergyCapacityKWh: hour.plannedKWh,
-  plannedUsefulEnergyKWh: hour.plannedKWh,
-  plannedAdmissionPowerKw: hour.plannedAdmissionPowerKw ?? 0,
-  booked: true,
-  keepCharging: prefersContinuousCharging && hour.keepCharging === true,
-}));
+): DeferredObjectivePlannedBucket[] => futureHours.map((hour) => {
+  const startMs = bookingStartMs(hour);
+  return {
+    id: `frozen-${hour.startsAtMs}`,
+    sourceBucketId: new Date(hour.startsAtMs).toISOString(),
+    startMs,
+    endMs: hour.endsAtMs,
+    durationHours: (hour.endsAtMs - startMs) / ONE_HOUR_MS,
+    price: null,
+    reserve: false,
+    current: startMs <= nowMs && nowMs < hour.endsAtMs,
+    usefulEnergyCapacityKWh: hour.plannedKWh,
+    plannedUsefulEnergyKWh: hour.plannedKWh,
+    plannedAdmissionPowerKw: hour.plannedAdmissionPowerKw ?? 0,
+    booked: true,
+    keepCharging: prefersContinuousCharging && hour.keepCharging === true,
+  };
+});
 
 // Build a `DeferredObjectiveHorizonPlan` from the PERSISTED commitment + live
 // inputs, WITHOUT running the bucket allocator. Used on the per-cycle (mid-hour)
@@ -165,7 +168,7 @@ export const buildFrozenHorizonPlan = (
   const { energyNeededKWh, energyExpectedKWh } = energy;
   // Every saved hour is a booking; its kWh is what it promises, possibly 0.
   const currentHour = frozenRead.hours.find((hour) => (
-    (hour.coversFromMs ?? hour.startsAtMs) <= nowMs && nowMs < hour.endsAtMs
+    bookingStartMs(hour) <= nowMs && nowMs < hour.endsAtMs
   )) ?? null;
   const futureHours = frozenRead.hours
     .filter((hour) => hour.endsAtMs > nowMs)

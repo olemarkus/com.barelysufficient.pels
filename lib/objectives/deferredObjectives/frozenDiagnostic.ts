@@ -1,3 +1,4 @@
+import { bookingStartMs } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { isInDeadlineReserve } from './deadline';
 import { reportAppliedPermissions } from './completionDiagnostic';
 import { buildAllocatedTaskEvaluation } from './taskEvaluationProducer';
@@ -106,7 +107,7 @@ const resolveDrawWindows = (
 ): FrozenDrawWindow[] => latest.reservationSegments?.map(({ startMs, endMs, plannedKWh }) => ({
   startMs, endMs, plannedKWh,
 })) ?? latest.hours.flatMap((hour) => {
-  const startMs = hour.coversFromMs ?? hour.startsAtMs;
+  const startMs = bookingStartMs(hour);
   const endMs = Math.min(hour.endsAtMs, deadlineAtMs);
   return hour.plannedKWh > 0 && endMs > startMs ? [{ startMs, endMs, plannedKWh: hour.plannedKWh }] : [];
 });

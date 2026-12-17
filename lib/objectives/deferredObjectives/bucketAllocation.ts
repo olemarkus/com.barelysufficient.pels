@@ -5,7 +5,7 @@ import type {
   DeferredObjectiveStep,
 } from './types';
 import { comparePrice, resolvePriceAnchor } from './priceBand';
-import { hasPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
+import { bookingStartMs, hasPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -206,7 +206,7 @@ export const selectBucketsInIntervals = (
 const isInJoinedRun = (
   bucket: NormalizedBucket, intervals: readonly DeferredObjectiveCommittedInterval[],
 ): boolean => intervals.some((interval) => interval.keepCharging === true
-  && (interval.coversFromMs ?? interval.startsAtMs) <= bucket.startMs && interval.endsAtMs >= bucket.endMs);
+  && bookingStartMs(interval) <= bucket.startMs && interval.endsAtMs >= bucket.endMs);
 
 const averagePrice = (buckets: readonly NormalizedBucket[]): number | null => {
   let cost = 0;
@@ -282,7 +282,7 @@ const isCommittedBucket = (
   bucket: NormalizedBucket,
   intervals: readonly BookedInterval[],
 ): boolean => intervals.some((interval) => (
-  (interval.coversFromMs ?? interval.startsAtMs) <= bucket.startMs && interval.endsAtMs >= bucket.endMs
+  bookingStartMs(interval) <= bucket.startMs && interval.endsAtMs >= bucket.endMs
 ));
 
 // A new source grid may cross old commitment edges. Split before allocation so
@@ -292,7 +292,7 @@ const splitAtCommitmentBoundaries = (
   intervals: readonly BookedInterval[],
 ): NormalizedBucket[] => buckets.flatMap((bucket) => {
   const edges = [...new Set([bucket.startMs, bucket.endMs, ...intervals.flatMap((interval) => [
-    interval.coversFromMs ?? interval.startsAtMs, interval.endsAtMs,
+    bookingStartMs(interval), interval.endsAtMs,
   ]).filter((edge) => edge > bucket.startMs && edge < bucket.endMs)])].sort((left, right) => left - right);
   if (edges.length === 2) return [bucket];
   return edges.slice(0, -1).flatMap((startMs, index) => {
