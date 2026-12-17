@@ -67,6 +67,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'powerTracker'
   | 'getTrackerStore'
   | 'getUserdataDatabase'
+  | 'readUserObjectiveStore'
   | 'observer'
   | 'surplusPool'
   | 'getLatestPlanSnapshotForUi'

@@ -1,7 +1,9 @@
 import { SETTINGS_PATH, type RemoteRequest } from './remoteHomeyClient.ts';
 import type { RealtimeStatus } from './remoteRealtime.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
-import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT } from '../../../shared-domain/src/settings/settingsKeys.ts';
+import {
+  DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT,
+} from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { SETTINGS_UI_BOOTSTRAP_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { PELS_APP_ID } from './remoteConnection.ts';
 
@@ -74,15 +76,18 @@ export const createSettingsResync = (
       : seeded.get(key) !== (current.get(key) ?? 'null')));
     for (const key of changedKeys) dispatch(current.has(key) ? 'settings.set' : 'settings.unset', key);
     const changed = changedKeys.length > 0;
-    if (previous || offline) await catchUpActivePlans(generation);
+    if (previous || offline) await catchUpTaskViews(generation);
     if (offline && changed && generation === connectionGeneration) dispatch(DEVICES_UPDATED_EVENT, undefined);
   };
 
-  const catchUpActivePlans = async (generation: number) => {
+  const catchUpTaskViews = async (generation: number) => {
     const bootstrap = await request('GET', `/api/app/${PELS_APP_ID}${SETTINGS_UI_BOOTSTRAP_PATH}`).catch(() => null);
     if (generation !== connectionGeneration || !isUnknownRecord(bootstrap)) return;
     // The UI validates the payload as it validates the push itself.
     dispatch(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, bootstrap.deferredObjectiveActivePlans);
+    if (isUnknownRecord(bootstrap.deferredObjectives)) {
+      dispatch(DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT, bootstrap.deferredObjectives);
+    }
   };
 
   return {

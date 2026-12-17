@@ -1,3 +1,4 @@
+import { readRuntimeUserObjectives } from './runtimeUserObjectives';
 import type { AppContext } from '../../lib/app/appContext';
 import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
 import {
@@ -29,17 +30,23 @@ import type { AppRuntimeHandles } from '../appRuntimeHandles';
  */
 export type MainTaskEvaluationSource = TaskEvaluationSource & {
   readTrustedObjectiveSettings: TrustedObjectiveSettingsReader;
+  readPreparationContinuation(deviceId: string, nowMs: number): 'continues' | 'none' | 'unavailable';
 };
 
 export const buildTaskEvaluationSource = (
   ctx: AppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
-  handles?: Pick<AppRuntimeHandles, 'modePreparationLifecycle'>,
+  handles?: Pick<AppRuntimeHandles, 'modePreparationLifecycle' | 'modePreparationGoals'>,
 ): MainTaskEvaluationSource => ({
   readTrustedObjectiveSettings: createTrustedDeferredObjectiveSettingsReader(
-    ctx.homey.settings, () => ctx.getNow().getTime(),
+    () => readRuntimeUserObjectives(ctx), () => ctx.getNow().getTime(),
   ),
-  isCurrentPreparation: (origin) => handles?.modePreparationLifecycle?.isCurrent(origin) ?? false,
+  isCurrentPreparation: (origin) => handles?.modePreparationGoals?.isCurrent(origin, ctx.getNow().getTime())
+    ?? handles?.modePreparationLifecycle?.isCurrent(origin) ?? false,
+  readPreparationGoals: (nowMs) => handles?.modePreparationGoals?.readSmartGoalsByDevice(nowMs),
+  readPreparationContinuation: (deviceId, nowMs) => (
+    handles?.modePreparationGoals?.readContinuation(deviceId, nowMs) ?? 'none'
+  ),
   getOperatingMode: () => getMainDecisionMode(ctx),
   getChargingPhaseEnvelopes: (_nowMs) => requirePlanService(ctx).readChargingPhaseEnvelopes(),
   getChargingPhaseControl: (deviceId) => requirePlanService(ctx).readChargingPhaseControl(deviceId),

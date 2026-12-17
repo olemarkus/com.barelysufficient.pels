@@ -5,6 +5,7 @@ import type {
 } from '../packages/contracts/src/realtimeEventPayloads';
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT,
+  DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT,
   MAIN_HOME_ID,
   PLAN_STATUS_PUBLISHED_EVENT,
   POWER_TRACKER_PERSISTED_EVENT,
@@ -198,6 +199,16 @@ export const emitDeferredObjectiveActivePlansUpdatedForApp = (
   if (typeof realtime !== 'function') return;
   realtime.call(api, DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, payload)
     .catch((error: unknown) => onError('Failed to emit deferred_objective_active_plans_updated event', error as Error));
+};
+
+export const emitDeferredObjectiveRosterUpdatedForApp = (
+  homey: Homey.App['homey'], onError: (message: string, error: Error) => void,
+): void => {
+  const api = homey.api as { realtime?: (event: string, data: unknown) => Promise<unknown> } | undefined;
+  const realtime = api?.realtime;
+  if (typeof realtime !== 'function') return;
+  realtime.call(api, DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT, null)
+    .catch((error: unknown) => onError('Failed to emit deferred_objective_roster_updated event', error as Error));
 };
 
 /**

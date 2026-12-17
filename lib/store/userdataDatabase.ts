@@ -20,12 +20,12 @@
  * a store install, for `homey app run --remote` and for a local docker run
  * alike (the CLI mounts one from `~/.athom-cli`), so a runtime without it is
  * not one this app claims to serve, and opening fails at boot rather than
- * quietly running without history. A DAMAGED file is not: everything in it is
- * regenerable by ruling, a Pro has no shell to repair it from, and the only
- * remedy an owner would have left is uninstalling the app — which deletes the
- * settings too. So a file SQLite refuses to open is set aside under a
- * timestamped name and a fresh one is started, logged once at error.
+ * quietly running without history. A file SQLite refuses to open is set aside
+ * under a timestamped name and a fresh one is started for regenerable data.
+ * The continuity record lets an authoritative repository recognize loss and
+ * report unavailability across later boots.
  */
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
@@ -42,6 +42,8 @@ export type PreparedStatement = StatementSync;
 const USERDATA_DIR = '/userdata';
 const USERDATA_DATABASE_FILE = 'pels.sqlite';
 const QUARANTINE_SUFFIX = '.corrupt-';
+const CONTINUITY_SUFFIX = '.continuity';
+const CONTINUITY_KEY = 'userdata_database_identity';
 const PROTECT_BACKUPS_SUFFIX = '.preserve-backups';
 // The first device inventory poll runs around minute five.
 const BACKUP_BOOT_DELAY_MS = 7 * 60 * 1000;
@@ -58,10 +60,14 @@ export const IN_MEMORY_DATABASE = ':memory:';
 
 export type UserdataDatabase = {
   readonly location: string;
+  /** A replacement database cannot prove that authority was never recorded. */
+  readonly continuity: 'verified' | 'unavailable';
   prepare(sql: string): PreparedStatement;
   exec(sql: string): void;
   /** Run `work` inside one transaction; a throw rolls it back and rethrows. */
   transaction<T>(work: () => T): T;
+  /** Commit acknowledged authority and command changes with a fully synchronized WAL. */
+  durableTransaction<T>(work: () => T): T;
   /** Whether a transaction is open: a write that needs its own must wait until it closes. */
   inTransaction(): boolean;
   /**
@@ -129,17 +135,95 @@ const quarantineDamagedFile = (location: string): string => {
   return `${location}${suffix}`;
 };
 
+type ContinuityRecord = { kind: 'open'; identity: string } | { kind: 'new' | 'replaced' | 'unavailable' };
+
+function writeContinuity(location: string, value: string): void {
+  const marker = `${location}${CONTINUITY_SUFFIX}`;
+  const temporary = `${marker}.tmp`;
+  fs.writeFileSync(temporary, value, { mode: 0o600 });
+  syncPath(temporary);
+  fs.renameSync(temporary, marker);
+  syncPath(path.dirname(location));
+}
+
+function isDatabaseIdentity(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
+}
+
+function inspectContinuity(location: string): ContinuityRecord {
+  const names = new Set(fs.readdirSync(path.dirname(location)));
+  const basename = path.basename(location);
+  const markerName = `${basename}${CONTINUITY_SUFFIX}`;
+  const identity = names.has(markerName) ? fs.readFileSync(`${location}${CONTINUITY_SUFFIX}`, 'utf8') : undefined;
+  if (identity === 'replaced') return { kind: 'replaced' };
+  if (identity !== undefined && !isDatabaseIdentity(identity)) return { kind: 'unavailable' };
+
+  const hasQuarantine = [...names].some((name) => name.startsWith(`${basename}${QUARANTINE_SUFFIX}`));
+  const lostPrimary = !names.has(basename) && (
+    identity !== undefined || backupSlots(location).some((slot) => names.has(path.basename(slot)))
+    || names.has(`${basename}-wal`) || names.has(`${basename}-shm`) || names.has(`${basename}-journal`)
+  );
+  if (hasQuarantine || lostPrimary) {
+    // Record the loss before SQLite can create a healthy file at the old path.
+    writeContinuity(location, 'replaced');
+    return { kind: 'replaced' };
+  }
+  return identity === undefined ? { kind: 'new' } : { kind: 'open', identity };
+}
+
+function withDurableWrites<T>(db: DatabaseSync, work: () => T): T {
+  const prior = db.prepare('PRAGMA synchronous').get()?.synchronous;
+  if (typeof prior !== 'number' || !Number.isInteger(prior) || prior < 0 || prior > 3) {
+    throw new Error('Could not verify SQLite synchronization');
+  }
+  if (prior >= 2) return work();
+  db.exec('PRAGMA synchronous = FULL');
+  try {
+    return work();
+  } finally {
+    db.exec(`PRAGMA synchronous = ${prior}`);
+  }
+}
+
+function verifyContinuity(
+  db: DatabaseSync, location: string, record: ContinuityRecord,
+): UserdataDatabase['continuity'] {
+  if (record.kind === 'replaced' || record.kind === 'unavailable') return 'unavailable';
+  try {
+    const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(CONTINUITY_KEY);
+    if (record.kind === 'open') {
+      if (row?.value === record.identity) return 'verified';
+      writeContinuity(location, 'replaced');
+      return 'unavailable';
+    }
+    const identity = row === undefined ? randomUUID() : row.value;
+    if (!isDatabaseIdentity(identity)) return 'unavailable';
+    if (row === undefined) {
+      withDurableWrites(db, () => db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(CONTINUITY_KEY, identity));
+    }
+    // New authority is possible only after future file loss is detectable.
+    writeContinuity(location, identity);
+    return 'verified';
+  } catch (error) {
+    storeLogger.error({ event: 'userdata_database_continuity_unavailable', err: normalizeError(error) });
+    return 'unavailable';
+  }
+}
+
 /**
  * Open (creating if absent) the database at `location`. A file that exists but
  * cannot be opened as a database is quarantined and replaced; a location that
  * cannot be created at all throws.
  */
 export const openUserdataDatabase = (location: string): UserdataDatabase => {
+  let provenance: ContinuityRecord = location === IN_MEMORY_DATABASE ? { kind: 'new' } : inspectContinuity(location);
   let db: DatabaseSync;
   try {
     db = openWithPragmas(location);
   } catch (error) {
     if (location === IN_MEMORY_DATABASE || !fs.existsSync(location) || !isDamagedFileError(error)) throw error;
+    writeContinuity(location, 'replaced');
+    provenance = { kind: 'replaced' };
     const quarantinedTo = quarantineDamagedFile(location);
     storeLogger.error({
       event: 'userdata_database_quarantined',
@@ -149,6 +233,7 @@ export const openUserdataDatabase = (location: string): UserdataDatabase => {
     });
     db = openWithPragmas(location);
   }
+  const continuity = location === IN_MEMORY_DATABASE ? 'verified' : verifyContinuity(db, location, provenance);
   let closed = false;
   let rollbacks = 0;
   let transactionOpen = false;
@@ -156,26 +241,29 @@ export const openUserdataDatabase = (location: string): UserdataDatabase => {
     if (closed) throw new Error(`userdata database at ${location} is closed`);
     return db;
   };
+  const transaction = <T>(work: () => T): T => {
+    const live = open();
+    live.exec('BEGIN');
+    transactionOpen = true;
+    try {
+      const result = work();
+      live.exec('COMMIT');
+      return result;
+    } catch (error) {
+      rollbacks += 1;
+      live.exec('ROLLBACK');
+      throw error;
+    } finally {
+      transactionOpen = false;
+    }
+  };
   return {
     location,
+    continuity,
     prepare: (sql) => open().prepare(sql),
     exec: (sql) => open().exec(sql),
-    transaction: (work) => {
-      const live = open();
-      live.exec('BEGIN');
-      transactionOpen = true;
-      try {
-        const result = work();
-        live.exec('COMMIT');
-        return result;
-      } catch (error) {
-        rollbacks += 1;
-        live.exec('ROLLBACK');
-        throw error;
-      } finally {
-        transactionOpen = false;
-      }
-    },
+    transaction,
+    durableTransaction: (work) => withDurableWrites(open(), () => transaction(work)),
     inTransaction: () => transactionOpen,
     rollbacks: () => rollbacks,
     close: () => {

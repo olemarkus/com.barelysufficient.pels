@@ -150,6 +150,7 @@ export type AppServiceWiringDeps = {
   controlContests: ControlContestRecording;
   /** First: every repository is open before any step can reach for one. */
   openUserdataStores: () => void;
+  bindUserObjectiveAuthority: () => void;
   /** Last: every tracker has flushed by now, and nothing reads the file after this. */
   closeUserdataDatabase: () => void;
   /** Reload Main's mode catalog (`HomeModeCatalog.reload`). */
@@ -240,6 +241,7 @@ export class AppServiceWiring {
       () => runStartupSettingsMigrations(ctx.homey),
       logStartupStepFailure,
     );
+    await runStartupStep('bindUserObjectiveAuthority', this.deps.bindUserObjectiveAuthority, logStartupStepFailure);
     await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));
     await runStartupStep('loadCapacitySettings', () => ctx.loadCapacitySettings(), logStartupStepFailure);
     await runStartupStep('initDailyBudgetService', () => this.initDailyBudgetService(), logStartupStepFailure);

@@ -1,3 +1,4 @@
+import { readRuntimeUserObjectives } from './runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
 import { isRuntimePlannedDevice } from '../appDeviceSupport';
@@ -45,7 +46,7 @@ export function createDeferredObjectivePlanHistoryRecorder(
       watermarkStore: createPlanHistoryWatermarkStore(
         ctx.homey.settings, ctx.getStructuredLogger('deferred_objectives'),
       ),
-      readFreshRoster: () => readDeferredObjectiveRoster(ctx.homey.settings),
+      readFreshRoster: () => readDeferredObjectiveRoster(readRuntimeUserObjectives(ctx)),
       bootAtMs: ctx.getNow().getTime(),
     },
   });
@@ -145,7 +146,7 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
   const activePlanRecorder = requireDeferredObjectiveActivePlanRecorder(ctx);
   const planHistoryRecorder = requireDeferredObjectivePlanHistoryRecorder(ctx);
   return {
-    store: ctx.homey.settings,
+    store: readRuntimeUserObjectives(ctx),
     activePlanRecorder,
     planHistoryRecorder,
     hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,

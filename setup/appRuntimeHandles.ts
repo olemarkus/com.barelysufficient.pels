@@ -5,6 +5,7 @@ import type { createHomeCapacityGuard } from './homeRuntime/createHomeCapacityGu
 import type { BackgroundCollectors } from './appInit/startBackgroundCollectors';
 import type { LogTailRecorder } from '../lib/diagnostics/logTailRecorder';
 import type { ModePreparationLifecycle } from '../lib/objectives/deferredObjectives/modePreparationLifecycle';
+import type { ModePreparationGoalProducer } from '../lib/objectives/deferredObjectives/modePreparationGoalProducer';
 
 /**
  * Handles to the services ordered startup constructs, held by `PelsApp` — the
@@ -29,4 +30,5 @@ export type AppRuntimeHandles = {
    */
   backgroundCollectors?: BackgroundCollectors;
   modePreparationLifecycle?: ModePreparationLifecycle;
+  modePreparationGoals?: ModePreparationGoalProducer;
 };

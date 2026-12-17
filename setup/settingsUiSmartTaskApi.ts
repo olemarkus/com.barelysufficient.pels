@@ -19,11 +19,10 @@ type ApiContext = {
 };
 
 // All request lanes share the same startup host, settings store and clock.
-const requestPorts = (homey: ApiContext['homey']) => ({
-  host: readPelsHost(homey),
-  store: homey.settings,
-  clock: homey.clock,
-});
+const requestPorts = (homey: ApiContext['homey']) => {
+  const host = readPelsHost(homey);
+  return { host, store: host?.readUserObjectiveStore?.() ?? homey.settings, clock: homey.clock };
+};
 
 export const previewSettingsUiSmartTask = (
   { homey, body }: ApiContext & { body?: unknown },

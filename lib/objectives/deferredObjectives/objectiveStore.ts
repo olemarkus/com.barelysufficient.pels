@@ -39,6 +39,29 @@ export type ObjectiveSettingsStore = {
   getKeys(): string[];
 };
 
+export type UserObjectiveReader = {
+  readGoal(deviceId: string): ObjectiveForDeviceRead;
+  readRoster(): DeferredObjectiveRosterRead;
+};
+
+export type TrustedObjectiveSlot = Exclude<ObjectiveForDeviceRead, { state: 'unavailable' }>;
+
+/** Commands on the authoritative user roster use the slot that was validated. */
+export type UserObjectiveRepository = UserObjectiveReader & {
+  writeGoal(deviceId: string, expected: TrustedObjectiveSlot, entry: StoredObjectiveEntry): boolean;
+  removeGoal(deviceId: string, expected: TrustedObjectiveSlot): boolean;
+};
+
+export type ObjectiveGoalReadSource = Pick<ObjectiveSettingsStore, 'get' | 'getKeys'> | UserObjectiveReader;
+export type ObjectiveGoalWriteSource = ObjectiveSettingsStore | UserObjectiveRepository;
+
+export const UNAVAILABLE_USER_OBJECTIVES: UserObjectiveRepository = {
+  readGoal: () => ({ state: 'unavailable' }),
+  readRoster: () => ({ status: 'unavailable' }),
+  writeGoal: () => false,
+  removeGoal: () => false,
+};
+
 // Mirror the one-hour abandon window used by the smart-task active-plan,
 // history, and priority caches. A transient settings gap keeps the last trusted
 // roster, but a persistent outage must eventually stop stale tasks from driving
@@ -54,11 +77,15 @@ const deviceIdFromKey = (key: string): string => key.slice(PER_DEVICE_OBJECTIVE_
  * malformed (the normalizer rejects malformed shapes to `null`).
  */
 export const readObjectiveForDevice = (
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalReadSource,
   deviceId: string,
-): DeferredObjectiveSettingsEntry | undefined => (
-  normalizeDeferredObjectiveSettingsEntry(store.get(perDeviceKey(deviceId))) ?? undefined
-);
+): DeferredObjectiveSettingsEntry | undefined => {
+  if ('readGoal' in store) {
+    const read = store.readGoal(deviceId);
+    return read.state === 'present' ? read.entry : undefined;
+  }
+  return normalizeDeferredObjectiveSettingsEntry(store.get(perDeviceKey(deviceId))) ?? undefined;
+};
 
 export const isUserObjective = (
   entry: DeferredObjectiveSettingsEntry | undefined,
@@ -74,7 +101,7 @@ export const isUserObjective = (
  * rescue forever.
  */
 export const hasOpenDeferredObjective = (
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalReadSource,
   deviceId: string,
   nowMs: number,
 ): boolean => {
@@ -103,9 +130,10 @@ export type ObjectiveForDeviceRead =
  * `unavailable`, never `none`.
  */
 export const readObjectiveForDeviceState = (
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalReadSource,
   deviceId: string,
 ): ObjectiveForDeviceRead => {
+  if ('readGoal' in store) return store.readGoal(deviceId);
   try {
     const raw = store.get(perDeviceKey(deviceId));
     const entry = normalizeStoredObjectiveEntry(raw);
@@ -123,7 +151,7 @@ export const readObjectiveForDeviceState = (
  * a transient read is `unavailable`, never `none`.
  */
 export const readSmartTaskInProgress = (
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalReadSource,
   deviceId: string,
   nowMs: number,
 ): SmartTaskInProgressRead => {
@@ -155,7 +183,14 @@ export const objectiveAbsenceIsTrustworthy = (
  * uses `readDeferredObjectiveRoster` instead.
  */
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-export const readAllObjectives = (store: ObjectiveSettingsStore): DeferredObjectiveRoster => {
+export const readAllObjectives = (store: ObjectiveGoalReadSource): DeferredObjectiveRoster => {
+  if ('readRoster' in store) {
+    const read = store.readRoster();
+    if (read.status === 'unavailable') throw new Error('Current Smart tasks are unavailable. Try again.');
+    return { objectivesByDeviceId: Object.fromEntries(
+      Object.entries(read.settings.objectivesByDeviceId).map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
+    ) };
+  }
   const result = createEmptyDeferredObjectiveRoster();
   for (const key of store.getKeys()) {
     if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) continue;
@@ -169,7 +204,7 @@ export const readAllObjectives = (store: ObjectiveSettingsStore): DeferredObject
 };
 /* eslint-enable functional/immutable-data */
 
-export const readUserObjectiveRoster = (store: ObjectiveSettingsStore): DeferredObjectiveRoster => ({
+export const readUserObjectiveRoster = (store: ObjectiveGoalReadSource): DeferredObjectiveRoster => ({
   objectivesByDeviceId: Object.fromEntries(
     Object.entries(readAllObjectives(store).objectivesByDeviceId).filter(([, entry]) => isUserObjective(entry)),
   ),
@@ -190,8 +225,9 @@ export type DeferredObjectiveRosterRead = {
  * store with no tasks.
  */
 export const readDeferredObjectiveRoster = (
-  store: Pick<ObjectiveSettingsStore, 'get' | 'getKeys'>,
+  store: ObjectiveGoalReadSource,
 ): DeferredObjectiveRosterRead => {
+  if ('readRoster' in store) return store.readRoster();
   const keyList = readSettingsKeyList(store);
   if (keyList.status !== 'resolved') return { status: 'unavailable' };
   const byDeviceId = new Map<string, StoredObjectiveEntry>();
@@ -218,7 +254,7 @@ export const readDeferredObjectiveRoster = (
  * `none`, so a read gap never reads as a device free for a new task.
  */
 export const readSmartTaskOpen = (
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalReadSource,
   deviceId: string,
   nowMs: number,
 ): 'open' | 'none' | 'unavailable' => {
@@ -229,19 +265,25 @@ export const readSmartTaskOpen = (
 
 /** Persist one device's objective under its own key. */
 export const writeObjectiveForDevice = (
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalWriteSource,
   deviceId: string,
   entry: StoredObjectiveEntry,
-): void => {
+  expected?: TrustedObjectiveSlot,
+): boolean => {
+  if ('writeGoal' in store) return expected !== undefined && store.writeGoal(deviceId, expected, entry);
   store.set(perDeviceKey(deviceId), entry);
+  return true;
 };
 
 /** Remove one device's objective key. */
 export const clearObjectiveForDevice = (
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalWriteSource,
   deviceId: string,
-): void => {
+  expected?: TrustedObjectiveSlot,
+): boolean => {
+  if ('removeGoal' in store) return expected !== undefined && store.removeGoal(deviceId, expected);
   store.unset(perDeviceKey(deviceId));
+  return true;
 };
 
 export type TrustedObjectiveSettingsReader = () => DeferredObjectiveRoster | undefined;
@@ -256,14 +298,14 @@ export type TrustedObjectiveSettingsReader = () => DeferredObjectiveRoster | und
  * no tasks.
  */
 export const createTrustedDeferredObjectiveSettingsReader = (
-  store: ObjectiveSettingsStore,
+  source: ObjectiveGoalReadSource | (() => ObjectiveGoalReadSource),
   now: () => number,
 ): TrustedObjectiveSettingsReader => {
   let accepted: { roster: DeferredObjectiveRoster; atMs: number } | undefined;
   return () => {
     const nowMs = now();
     if (!Number.isFinite(nowMs)) return undefined;
-    const roster = readDeferredObjectiveRoster(store);
+    const roster = readDeferredObjectiveRoster(typeof source === 'function' ? source() : source);
     if (roster.status === 'resolved') {
       accepted = { roster: roster.settings, atMs: nowMs };
       return roster.settings;

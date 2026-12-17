@@ -48,16 +48,16 @@ export type ModePreparationLifecycleStore = {
   pruneTakeovers(nowMs: number): number | undefined;
 };
 
-const parseLink = (raw: unknown): ModePreparationChainLink | undefined => {
+export const readModePreparationChainLink = (raw: unknown): ModePreparationChainLink | undefined => {
   if (!isUnknownRecord(raw) || typeof raw.at !== 'string' || typeof raw.prepare !== 'boolean') return undefined;
   const origin = normalizeDeferredObjectivePreparationOrigin(raw);
   if (origin === null || raw.at !== origin.occurrenceKey.slice(11)) return undefined;
   return { ...origin, at: raw.at, prepare: raw.prepare };
 };
 
-const parseLeg = (raw: unknown): ModePreparationLeg | undefined => {
+export const readModePreparationLeg = (raw: unknown): ModePreparationLeg | undefined => {
   if (!isUnknownRecord(raw) || !isFiniteNumber(raw.targetC) || !isFiniteNumber(raw.milestoneTargetC)) return undefined;
-  const link = parseLink(raw.link);
+  const link = readModePreparationChainLink(raw.link);
   if (!link?.prepare) return undefined;
   const atRisk = raw.atRisk === true;
   return { link, targetC: raw.targetC, milestoneTargetC: raw.milestoneTargetC, ...(atRisk ? { atRisk } : {}) };
@@ -71,7 +71,7 @@ const parseDisplacedUser = (raw: unknown): DeferredObjectiveSettingsEntry | unde
 const parseParticipant = (raw: unknown): ModePreparationParticipant | undefined => {
   if (!isUnknownRecord(raw) || typeof raw.deviceId !== 'string' || !raw.deviceId) return undefined;
   if (typeof raw.deviceName !== 'string') return undefined;
-  const leg = parseLeg(raw.leg);
+  const leg = readModePreparationLeg(raw.leg);
   if (!leg) return undefined;
   const displacedUser = parseDisplacedUser(raw.displacedUser);
   if (raw.displacedUser !== undefined && !displacedUser) return undefined;
@@ -81,10 +81,10 @@ const parseParticipant = (raw: unknown): ModePreparationParticipant | undefined 
 const parseChain = (raw: unknown): ModePreparationChainState | undefined => {
   if (!isUnknownRecord(raw) || !isFiniteNumber(raw.endsAtMs) || !Array.isArray(raw.links)
     || !Array.isArray(raw.participants)) return undefined;
-  const anchor = parseLink(raw.anchor);
+  const anchor = readModePreparationChainLink(raw.anchor);
   if (!anchor || raw.endsAtMs < anchor.atMs
     || raw.endsAtMs > anchor.atMs + MAX_MODE_PREPARATION_LEAD_MS + SCHEDULE_CATCH_UP_MS) return undefined;
-  const links = raw.links.map(parseLink);
+  const links = raw.links.map(readModePreparationChainLink);
   const participants = raw.participants.map(parseParticipant);
   if (!links.every((link) => link !== undefined) || !participants.every((participant) => participant !== undefined)) {
     return undefined;
@@ -97,7 +97,7 @@ const recoveredTask = (raw: unknown): ModePreparationRecoveredTask | undefined =
   if (!isUnknownRecord(raw) || typeof raw.deviceId !== 'string' || !raw.deviceId || !isUnknownRecord(raw.leg)) {
     return undefined;
   }
-  const origin = parseLink(raw.leg.link);
+  const origin = readModePreparationChainLink(raw.leg.link);
   const displacedUser = parseDisplacedUser(raw.displacedUser);
   if (!origin?.prepare || !displacedUser) return undefined;
   const deviceName = typeof raw.deviceName === 'string' ? raw.deviceName : raw.deviceId;

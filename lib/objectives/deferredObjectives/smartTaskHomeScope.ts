@@ -1,4 +1,4 @@
-import { readDeferredObjectiveRoster, type ObjectiveSettingsStore } from './objectiveStore';
+import { readDeferredObjectiveRoster, type ObjectiveGoalReadSource } from './objectiveStore';
 import type { HomeMembershipPort } from '../../home/membership';
 import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTaskHomeScope';
 import type { ChargingPhaseRead } from '../../../packages/contracts/src/chargingPhases';
@@ -75,7 +75,7 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
   membership: HomeMembershipPort,
   devices: readonly T[],
   readModeTargetC: (deviceId: string) => number | null,
-  store: ObjectiveSettingsStore,
+  store: ObjectiveGoalReadSource,
   readChargingPhaseControl: (deviceId: string) => ChargingPhaseRead,
 ): CreateSmartTaskCandidateDevicesRead => {
   if (membership.isMainHomeActuationFenced()) return { state: 'unavailable' };

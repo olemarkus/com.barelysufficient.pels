@@ -1,3 +1,4 @@
+import { readRuntimeUserObjectives } from './appInit/runtimeUserObjectives';
 import type { AppContext } from '../lib/app/appContext';
 import { updateUserObjectivePermission } from '../lib/objectives/deferredObjectives/objectiveWrite';
 import type { SmartTaskCommandPort } from '../lib/objectives/deferredObjectives/smartTaskCommands';
@@ -10,7 +11,7 @@ import type { SmartTaskCandidateDevice } from '../packages/contracts/src/smartTa
 export const createSmartTaskCommandPort = (
   ctx: AppContext, preparationWrites?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ): SmartTaskCommandPort => ({
-  getDeferredObjectiveSettings: () => readAllObjectives(ctx.homey.settings),
+  getDeferredObjectiveSettings: () => readAllObjectives(readRuntimeUserObjectives(ctx)),
   updateUserObjectivePermission: (deviceId, key, mode) => updateUserObjectivePermission(
     buildDeferredObjectiveDeviceWriteDeps(ctx, ctx.getNow().getTime(), preparationWrites), deviceId, key, mode,
   ),

@@ -1,0 +1,76 @@
+import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
+import { applyDeferredObjectiveAdmission, type DeferredAdmissionDecision } from './admission';
+import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationCoordinator';
+import { isTaskSatisfied } from './taskCompletion';
+import { NO_TASK_PERMISSIONS } from './taskEvaluation';
+import { taskPermissionsForObjective } from './taskEvaluationProducer';
+
+const INACTIVE = { kind: 'inactive', budgetExempt: false } as const;
+const WAITING = { kind: 'waiting', budgetExempt: false } as const;
+
+const withinGoal = ({ objective }: GroupedGoalReport, nowMs: number): boolean => (
+  objective.enabled && (objective.goalIdentity?.startsAtMs ?? 0) <= nowMs && nowMs < objective.deadlineAtMs
+);
+
+const hasLiveWork = ({ evaluation }: GroupedGoalReport): boolean => (
+  evaluation.progress.kind === 'known' && !isTaskSatisfied(evaluation.completion)
+  && evaluation.completion.kind !== 'inactive' && evaluation.usesAvailablePower !== true
+);
+
+function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
+  const { witness, permissions } = action;
+  if (!witness) return !permissions.budgetExempt && !permissions.limitLowerPriority && !permissions.pauseLowerPriority;
+  const goal = goals.find(({ objective }) => objective.goalIdentity?.id === witness.id
+    && objective.goalIdentity.revision === witness.revision);
+  if (!goal || !hasLiveWork(goal)) return false;
+  const live = taskPermissionsForObjective(goal.objective);
+  return (!permissions.budgetExempt || live.budgetExempt)
+    && (!permissions.limitLowerPriority || live.limitLowerPriority)
+    && (!permissions.pauseLowerPriority || live.pauseLowerPriority);
+}
+
+function reachedActionBound(action: CurrentDeviceAction, device: PlanInputDevice): boolean {
+  if (device.controlModel !== 'stepped_load') return true;
+  const step = device.steppedLoadProfile?.steps.find(({ id }) => id === action.stepId);
+  return step !== undefined && step.planningPowerW <= action.plannedAdmissionPowerKw * 1000 + 1e-6;
+}
+
+/** Use the current proof once. A missing proof leaves all of its grants with the goal. */
+export function resolveGroupedAdmission(
+  group: GroupedDeviceReport, device: PlanInputDevice, nowMs: number, suppressed: ReadonlySet<string>,
+): DeferredAdmissionDecision {
+  if (device.lastResort) return INACTIVE;
+  const active = group.goals.filter((goal) => withinGoal(goal, nowMs)
+    && !suppressed.has(goal.objective.goalIdentity?.id ?? ''));
+  if (active.length === 0) return INACTIVE;
+  const { currentAction: action } = group;
+  if (!action) {
+    const user = active.find(({ objective }) => objective.preparation === undefined);
+    if (!user || group.kind === 'waiting' || user.evaluation.planning.kind !== 'allocated') {
+      return user ? WAITING : INACTIVE;
+    }
+    const plan = user.evaluation.planning.plan;
+    const released = {
+      ...user.evaluation, permissions: NO_TASK_PERMISSIONS,
+      planning: { kind: 'allocated' as const, plan: { ...plan, currentHourClaim: 'released' as const } },
+    };
+    return applyDeferredObjectiveAdmission([released], [device]).get(device.id) ?? INACTIVE;
+  }
+  if (nowMs < action.startMs || nowMs >= action.endMs || action.plannedKWh <= 0
+    || !active.some(hasLiveWork) || !reachedActionBound(action, device) || !verifiesWitness(action, active)) return WAITING;
+
+  const { permissions, target } = action;
+  return {
+    kind: 'planned', budgetExempt: permissions.budgetExempt,
+    engageBoost: permissions.limitLowerPriority, reservesStartupPower: permissions.pauseLowerPriority,
+    ...(target.kind === 'temperature' ? {
+      deadlineFloorTargetC: target.targetC,
+      goalTemperatureSource: active.some(({ objective }) => objective.preparation === undefined)
+        ? 'user_goal' : 'mode_preparation',
+    } : {}),
+    ...(device.controlModel === 'stepped_load' ? {
+      maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000,
+    } : {}),
+    ...(device.controlModel === 'binary_power' ? { releaseIntent: 'binary_restore' } : {}),
+  };
+}

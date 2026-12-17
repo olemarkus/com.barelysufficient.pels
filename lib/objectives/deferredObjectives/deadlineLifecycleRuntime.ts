@@ -12,6 +12,7 @@ type DeadlineLifecyclePorts = {
   isManaged(deviceId: string): boolean;
   hasManualControl(deviceId: string): boolean;
   hasStandingControl(deviceId: string): boolean | undefined;
+  readPreparationContinuation?(deviceId: string, nowMs: number): 'continues' | 'none' | 'unavailable';
   convergeFallback(deviceId: string): DeadlineFallbackResult;
   abandonFallback(deviceId: string): void;
   expireGoal(deviceId: string, expected: StoredObjectiveEntry, nowMs: number): void;
@@ -29,6 +30,12 @@ export function createDeadlineLifecycle(ports: DeadlineLifecyclePorts) {
     const previousFallback = fallbacks.get(deviceId);
     if (current.state !== 'present' || !isEndingUserGoal(expected, current.entry, nowMs)) {
       if (previousFallback && isEndingUserGoal(expected, previousFallback, nowMs)) onFallbackInactive(deviceId);
+      return;
+    }
+    const preparation = ports.readPreparationContinuation?.(deviceId, nowMs);
+    if (preparation === 'continues' || preparation === 'unavailable') {
+      onFallbackInactive(deviceId);
+      ports.expireGoal(deviceId, expected, nowMs);
       return;
     }
     const scope = ports.readScope(deviceId);

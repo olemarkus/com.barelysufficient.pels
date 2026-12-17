@@ -1,3 +1,4 @@
+import { readRuntimeUserObjectives } from './runtimeUserObjectives';
 import type { MainTaskEvaluationSource } from './taskEvaluationSource';
 import { createDeadlineLifecycle } from '../../lib/objectives/deferredObjectives/deadlineLifecycleRuntime';
 import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
@@ -55,8 +56,10 @@ const convergeLifecycleFallback = (
   return lifecycleFallback.converge(resolution.request).settled ? 'settled' : 'pending';
 };
 
-export const bindDeadlineLifecycle = (ctx: AppContext) => createDeadlineLifecycle({
-  readGoal: (deviceId) => readObjectiveForDeviceState(ctx.homey.settings, deviceId),
+export const bindDeadlineLifecycle = (
+  ctx: AppContext, source?: Pick<MainTaskEvaluationSource, 'readPreparationContinuation'>,
+) => createDeadlineLifecycle({
+  readGoal: (deviceId) => readObjectiveForDeviceState(readRuntimeUserObjectives(ctx), deviceId),
   readScope: (deviceId) => resolveSmartTaskHomeScope(ctx, deviceId),
   // An empty managed map carries no decision during startup. The
   // fallback's fresh observer and writable-axis gate still applies.
@@ -68,11 +71,12 @@ export const bindDeadlineLifecycle = (ctx: AppContext) => createDeadlineLifecycl
     id => requirePriceCoordinator(ctx).getPriceOptimizationSettings()[id]?.enabled === true,
     id => ctx.isCapacityControlEnabled(id),
   ),
+  readPreparationContinuation: source?.readPreparationContinuation,
   convergeFallback: (deviceId) => convergeLifecycleFallback(ctx, deviceId),
   abandonFallback: (deviceId) => ctx.lifecycleFallback?.abandon(deviceId),
   expireGoal: (deviceId, expected, nowMs) => {
     expireUserObjective({
-      store: ctx.homey.settings,
+      store: readRuntimeUserObjectives(ctx),
       activePlanRecorder: requireDeferredObjectiveActivePlanRecorder(ctx),
       planHistoryRecorder: requireDeferredObjectivePlanHistoryRecorder(ctx),
       hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,
@@ -96,7 +100,7 @@ export function createDeferredObjectiveLifecycleEmitter(
     getDailyBudgetSnapshot: () => ctx.dailyBudgetService?.getSnapshot() ?? null,
     deferredObjectiveHoursRemainingBus: ctx.deferredObjectiveHoursRemainingBus,
     deferredObjectiveHoursRemainingTracker: ctx.deferredObjectiveHoursRemainingTracker,
-    ...bindDeadlineLifecycle(ctx),
+    ...bindDeadlineLifecycle(ctx, taskEvaluationSource),
     observeDeferredObjectivePlanHistory: (...args) => history.observeTick(...args),
     // Active-plan commitment WRITE, on the clock. The recorder gates replan
     // revisions to once per hour at :58 (first revision immediate); the planner

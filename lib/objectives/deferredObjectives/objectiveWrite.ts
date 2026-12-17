@@ -15,7 +15,8 @@ import {
   readObjectiveForDeviceState,
   writeObjectiveForDevice,
   type ObjectiveForDeviceRead,
-  type ObjectiveSettingsStore,
+  type ObjectiveGoalWriteSource,
+  type TrustedObjectiveSlot,
 } from './objectiveStore';
 import type {
   DeferredObjectiveRescueMode, DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
@@ -83,7 +84,7 @@ export type PreparationObjectiveWrites = {
 };
 
 export type DeferredObjectiveDeviceWriteDeps = PreparationObjectiveWrites & {
-  store: ObjectiveSettingsStore;
+  store: ObjectiveGoalWriteSource;
   planHistoryRecorder: DeferredObjectivePlanHistoryRecorder;
   activePlanRecorder: DeferredObjectiveActivePlanRecorder;
   nowMs: number;
@@ -127,7 +128,7 @@ const preparePreparationTakeover = (
 
 /** Settings listeners may throw after the write. Resolve the slot before treating it as a takeover. */
 const checkTakeoverAfterThrow = (
-  store: ObjectiveSettingsStore, deviceId: string, takeover: PreparedObjectiveTakeover | undefined,
+  store: ObjectiveGoalWriteSource, deviceId: string, takeover: PreparedObjectiveTakeover | undefined,
   expected: StoredObjectiveEntry | undefined,
 ): void => {
   if (!takeover) return;
@@ -146,16 +147,17 @@ const stampGoal = (
 };
 
 const persistReplacement = (
-  store: ObjectiveSettingsStore, deviceId: string, entry: StoredObjectiveEntry,
+  store: ObjectiveGoalWriteSource, deviceId: string, entry: StoredObjectiveEntry, expected: TrustedObjectiveSlot,
   takeover: PreparedObjectiveTakeover | undefined,
-): void => {
+): boolean => {
   try {
-    writeObjectiveForDevice(store, deviceId, entry);
+    if (!writeObjectiveForDevice(store, deviceId, entry, expected)) return false;
   } catch (error) {
     checkTakeoverAfterThrow(store, deviceId, takeover, entry);
     throw error;
   }
   takeover?.commit();
+  return true;
 };
 
 // Emit a topic-gated debug breadcrumb for a refused write and return the
@@ -305,7 +307,9 @@ function writeObjective(
   if (!checked.accepted) return { persisted: false, reason: checked.reason };
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
   const nextEntry = stampGoal(checked.entry, prevEntry, deps.nowMs);
-  persistReplacement(deps.store, deviceId, nextEntry, takeover);
+  if (!persistReplacement(deps.store, deviceId, nextEntry, stored, takeover)) {
+    return refuse(deviceId, 'untrusted_absence');
+  }
   notifyAndFlush(deps, { deviceId, deviceName, prevEntry, nextEntry, nowMs: deps.nowMs, previousEvaluation });
   return { persisted: true };
 }
@@ -338,7 +342,7 @@ export const updateUserObjectivePermission = (
 
   if (previous.rescue?.[key] === mode) return { persisted: true };
   const next = stampGoal(candidate, previous, deps.nowMs);
-  writeObjectiveForDevice(deps.store, deviceId, next);
+  if (!writeObjectiveForDevice(deps.store, deviceId, next, stored)) return refuse(deviceId, 'untrusted_absence');
   notifyAndFlush(deps, { deviceId, deviceName: null, prevEntry: previous, nextEntry: next, nowMs: deps.nowMs });
   return { persisted: true };
 };
@@ -365,7 +369,7 @@ export function expireUserObjective(
   if (current.state !== 'present' || !isEndingUserGoal(expected, current.entry, deps.nowMs)) return false;
   const previous = current.entry;
   const ended = stampGoal({ ...previous, enabled: false }, previous, deps.nowMs);
-  writeObjectiveForDevice(deps.store, deviceId, ended);
+  if (!writeObjectiveForDevice(deps.store, deviceId, ended, current)) return false;
   finishGoalChange(deps, {
     deviceId, deviceName: null, prevEntry: previous, nextEntry: ended, nowMs: deps.nowMs,
   });
@@ -376,12 +380,13 @@ type GoalDevice = { deviceId: string; deviceName: string | null };
 
 const clearCurrentObjective = (
   deps: DeferredObjectiveDeviceWriteDeps, { deviceId, deviceName }: GoalDevice,
-  prevEntry: StoredObjectiveEntry | undefined,
-): void => {
+  slot: ObjectiveForDeviceRead,
+): boolean => {
+  const prevEntry = slot.state === 'present' ? slot.entry : undefined;
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
   const takeover = isUserObjective(prevEntry) ? preparePreparationTakeover(deps, deviceId, prevEntry) : undefined;
   try {
-    clearObjectiveKey(deps.store, deviceId);
+    if (!clearObjectiveKey(deps.store, deviceId, slot.state === 'unavailable' ? undefined : slot)) return false;
   } catch (error) {
     checkTakeoverAfterThrow(deps.store, deviceId, takeover, undefined);
     throw error;
@@ -390,13 +395,14 @@ const clearCurrentObjective = (
   finishGoalChange(deps, {
     deviceId, deviceName, prevEntry, nextEntry: undefined, nowMs: deps.nowMs, previousEvaluation,
   });
+  return true;
 };
 
 /** Clear a device's slot, including a listed entry that could not be decoded. */
 export function clearObjectiveForDevice(deps: DeferredObjectiveDeviceWriteDeps, device: GoalDevice): void {
   const slot = readObjectiveForDeviceState(deps.store, device.deviceId);
   if (slot.state === 'none') return;
-  clearCurrentObjective(deps, device, slot.state === 'present' ? slot.entry : undefined);
+  clearCurrentObjective(deps, device, slot);
 }
 
 type UserObjectiveClearResult = 'cleared' | 'not_found' | 'unavailable';
@@ -409,16 +415,14 @@ const clearUserObjective = (
   const slot = readObjectiveForDeviceState(deps.store, params.deviceId);
   if (slot.state === 'none') return 'not_found';
   if (slot.state === 'present' && isUserObjective(slot.entry)) {
-    clearCurrentObjective(deps, params, slot.entry);
-    return 'cleared';
+    return clearCurrentObjective(deps, params, slot) ? 'cleared' : 'unavailable';
   }
   if (slot.state === 'present' && policy === 'visible_only') return 'not_found';
   const result = deps.clearPreparationDisplacedUser?.(params.deviceId, slot) ?? 'none';
   if (result === 'cleared') deps.hoursRemaining.forgetDevice(params.deviceId);
   if (result !== 'none') return result;
   if (slot.state === 'present') return 'not_found';
-  clearCurrentObjective(deps, params, undefined);
-  return 'cleared';
+  return clearCurrentObjective(deps, params, slot) ? 'cleared' : 'unavailable';
 };
 
 export const clearUserObjectiveForDevice = (
@@ -466,8 +470,9 @@ export const reconcilePreparationObjective = (
   if (sameJson(prevEntry, normalized)) return 'unchanged';
   if (!allowsPreparationTransition(deps, deviceId, prevEntry, normalized)) return 'refused';
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
-  if (normalized === undefined) clearObjectiveKey(deps.store, deviceId);
-  else writeObjectiveForDevice(deps.store, deviceId, normalized);
+  const written = normalized === undefined ? clearObjectiveKey(deps.store, deviceId, current)
+    : writeObjectiveForDevice(deps.store, deviceId, normalized, current);
+  if (!written) return 'refused';
   notifyAndFlush(deps, {
     deviceId, deviceName, prevEntry, nextEntry: normalized, nowMs: deps.nowMs, previousEvaluation,
   });

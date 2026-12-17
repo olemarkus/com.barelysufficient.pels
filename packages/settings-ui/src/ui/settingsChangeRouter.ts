@@ -93,7 +93,9 @@ import {
   invalidateApiCacheForAllHomes,
   invalidateApiCacheForScopedHomes,
   invalidateSettingCache,
+  primeApiCache,
 } from './homey.ts';
+import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import { notifyInverterCurtailmentSettingChanged, reloadPriceConfigSettings } from './priceConfig.ts';
 import { refreshBudgetAdjust } from './budgetAdjustController.ts';
 import { refreshDailyBudgetPlan } from './dailyBudget.ts';
@@ -444,10 +446,12 @@ const refreshAreaPowerTracker = (homeId: string, context: string) => {
 // dropped + reloaded too, or the deadline list + PlanDeviceCards chips keep
 // showing the pre-change state for the rest of the WebView session. Fires for
 // BOTH `settings.set` (create/change) and `settings.unset` (clear).
-const reloadObjectivesIfObjectiveKey = (key: string, context: string): void => {
-  if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) return;
+const reloadObjectiveRoster = (context: string, roster?: unknown): void => {
   invalidateDeferredObjectiveHistoryRead();
   invalidateApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH);
+  if (isUnknownRecord(roster) && isUnknownRecord(roster.objectivesByDeviceId)) {
+    primeApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH, roster);
+  }
   runLoggedTask(loadDeferredObjectiveSettings(), 'Failed to reload deferred objectives', context);
   // Each page refreshes on activation when hidden.
   if (isPanelVisible('#deadlines-panel')) {
@@ -457,6 +461,14 @@ const reloadObjectivesIfObjectiveKey = (key: string, context: string): void => {
     runLoggedTask(refreshDeadlinesHistory(), 'Failed to load past tasks', context);
   }
 };
+
+const reloadObjectivesIfObjectiveKey = (key: string, context: string): void => {
+  if (key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) reloadObjectiveRoster(context);
+};
+
+export const handleDeferredObjectiveRosterUpdated = (roster?: unknown): void => (
+  reloadObjectiveRoster('smartTaskRosterUpdated', roster)
+);
 
 /**
  * The runtime saved the smart-task active plans

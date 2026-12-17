@@ -121,6 +121,7 @@ export type AppContext = {
    * the boot step that opens it.
    */
   getUserdataDatabase: () => UserdataDatabase;
+  readUserObjectiveStore?: () => import('../objectives/deferredObjectives/objectiveStore').ObjectiveGoalWriteSource;
   /**
    * The device power calibration store on the userdata database, which the
    * device transport feeds from its first observation; throws before the boot

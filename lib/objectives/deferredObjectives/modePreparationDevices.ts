@@ -6,10 +6,6 @@ import type {
   DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlansV2, DeferredObjectiveActivePlanStatusV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ModePreparationPlanDevice } from '../../../packages/contracts/src/schedules';
-import {
-  getPrimaryTargetCapability, normalizeTargetCapabilityValue,
-} from '../../../packages/shared-domain/src/targetCapabilities';
-import { isTemperatureControlDevice } from '../../../packages/shared-domain/src/temperatureDeviceKind';
 import type {
   ModePreparationChainLink, ModePreparationDevicePlan, ModePreparationLeg,
   ModePreparationOccurrence, ModePreparationPreviewParticipant,
@@ -27,6 +23,12 @@ import { budgetHorizonSignature } from './policyHorizon';
 import { selectLearnedRate } from './profileEnergyResolution';
 import { isMaterialHeatingPowerChange, isMaterialRateChange, resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
+
+import {
+  resolvePreparationMilestones, supportsPreparation, type PreparationMilestoneWindow,
+} from './modePreparationMilestones';
+
+export type { ModePreparationModeReads } from './modePreparationMilestones';
 
 const HOUR_MS = 3_600_000;
 const UNLEARNED_LEAD_MS = 2 * HOUR_MS;
@@ -79,18 +81,10 @@ export const applySmartPreparationTemperatureHolds = (
   return state === undefined ? row : { deviceId, name, fromC, targetC, state };
 });
 
-type ModeTemperatureTargets = Readonly<Record<string, Readonly<Record<string, number>>>>;
-export type ModePreparationModeReads = {
-  currentMode(): string;
-  modeTargets(): ModeTemperatureTargets;
-};
 type TemperatureDeviceTargets = { id: string; targets: TargetCapabilitySnapshot[] };
-export type ModePreparationPlanningInput = {
+export type ModePreparationPlanningInput = Omit<PreparationMilestoneWindow, 'nowMs'> & {
   snapshot: TaskEvaluationSnapshot;
   devices: readonly TemperatureDeviceTargets[];
-  links: readonly ModePreparationChainLink[];
-  mode: string;
-  targets: ModeTemperatureTargets;
   canSetTemperature(id: string): boolean;
 };
 
@@ -124,37 +118,6 @@ const reservationIdentity = (plan: DeferredObjectiveActivePlanV1): unknown => [
     hour.startsAtMs, hour.endsAtMs, hour.coversFromMs, hour.plannedKWh, hour.plannedAdmissionPowerKw,
   ]),
 ];
-
-function resolveMilestones(
-  deviceId: string,
-  target: TargetCapabilitySnapshot,
-  links: readonly ModePreparationChainLink[],
-  fromC: number,
-  targets: ModeTemperatureTargets,
-  nowMs: number,
-): ModePreparationLeg[] {
-  let lowest = fromC;
-  const legs: ModePreparationLeg[] = [];
-  for (const link of links) {
-    const value = targets[link.mode]?.[deviceId];
-    if (value === undefined) break;
-    const targetC = normalizeTargetCapabilityValue({ target, value });
-    if (link.prepare && link.atMs > nowMs && targetC > lowest) {
-      // eslint-disable-next-line functional/immutable-data -- The accumulator is owned by this projection.
-      legs.push({ link, targetC, milestoneTargetC: targetC });
-    }
-    lowest = Math.min(lowest, targetC);
-  }
-  return legs;
-}
-
-const supportsPreparation = (
-  device: ObjectiveDeviceInput, readers: TaskEvaluationReaders,
-): device is ObjectiveDeviceInput & { currentTemperature: number } => (
-  isTemperatureControlDevice(device) && device.thermalDirection === 'heating'
-  && device.control.managed && device.control.commandAuthority
-  && device.currentTemperature !== undefined && readers.resolveDeviceExclusion(device.id) === null
-);
 
 const originFor = ({ scheduleId, occurrenceKey, atMs, mode }: ModePreparationChainLink) => ({
   scheduleId, occurrenceKey, atMs, mode,
@@ -268,16 +231,14 @@ export class ModePreparationDevicePlanner {
   private eligibleDevices(input: ModePreparationPlanningInput): EligibleDevice[] {
     const { snapshot, devices, links, mode, targets, canSetTemperature } = input;
     const byId = new Map(devices.map((device) => [device.id, device.targets]));
+    const window = { mode, targets, links, nowMs: snapshot.nowMs };
     return snapshot.devices.flatMap<EligibleDevice>((device) => {
       const existing = snapshot.settings.objectivesByDeviceId[device.id];
-      if (!supportsPreparation(device, this.readers) || !canSetTemperature(device.id)) return [];
+      if (!supportsPreparation(device, device.thermalDirection) || !canSetTemperature(device.id)
+        || this.readers.resolveDeviceExclusion(device.id) !== null) return [];
       const userTaskOpen = isUserObjective(existing) && isSmartTaskOpen(existing, snapshot.nowMs);
-      const target = getPrimaryTargetCapability(byId.get(device.id));
-      const current = targets[mode]?.[device.id];
-      if (target === null || current === undefined) return [];
-      const fromC = normalizeTargetCapabilityValue({ target, value: current });
-      const [first, ...later] = resolveMilestones(device.id, target, links, fromC, targets, snapshot.nowMs);
-      return first ? [{ device, target, fromC, legs: [first, ...later], userTaskOpen }] : [];
+      const milestones = resolvePreparationMilestones(device.id, byId.get(device.id), window);
+      return milestones ? [{ device, ...milestones, userTaskOpen }] : [];
     });
   }
 

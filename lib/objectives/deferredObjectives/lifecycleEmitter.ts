@@ -1,5 +1,7 @@
 import { goalRunFor } from './goalRun';
 import type { StoredObjectiveEntry } from './goalIdentity';
+import { goalRunFor } from './goalRun';
+import { samePreparationOrigin } from './activePlanSignature';
 import type { TaskDeviceConstraint, TaskDeliveryControl } from '../../../packages/contracts/src/taskDelivery';
 import { reportTaskDeliveryStatus, resolveTaskDeliveryFacts } from './deliveryEvidence';
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
@@ -9,7 +11,7 @@ import { getDebugEmitter, isDebugTopicEnabled } from '../../logging/logger';
 import type { EnergyTaskDeliveryTracker } from './energyDelivery';
 import type { DeviceDeliveryIntervals } from './deviceDelivery';
 import {
-  buildDeferredObjectiveDiagnostics,
+  buildDeferredObjectiveTaskResults,
   emitDeferredObjectiveDiagnostics,
   reportTaskCompletionDiagnostic,
   type DeferredObjectiveDiagnostic,
@@ -165,16 +167,24 @@ export class DeferredObjectiveLifecycleEmitter {
       operating.mode === 'price_only' ? null : this.deps.getDailyBudgetSnapshot(), operating,
     );
     const snapshot = observeTaskEvaluationSnapshot(source, inputs);
-    const intervals = this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs);
+    const intervals = this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs, snapshot.preparationGoals);
     // Reporting projects the evaluator's completion without re-reading evidence.
-    let diagnostics = buildDeferredObjectiveDiagnostics(
+    const reports = buildDeferredObjectiveTaskResults(
       snapshot, source, { kind: 'scheduled', turns: this.planningTurns },
-    ).map((diagnostic) => {
+    );
+    const record = (diagnostic: DeferredObjectiveDiagnostic): DeferredObjectiveDiagnostic => {
       const report = reportTaskCompletionDiagnostic(diagnostic);
-      const entry = settings.objectivesByDeviceId[diagnostic.deviceId];
+      const entry = diagnostic.preparation
+        ? snapshot.preparationGoals?.get(diagnostic.deviceId)?.find(({ preparation }) => (
+          samePreparationOrigin(preparation, diagnostic.preparation)
+        ))
+        : settings.objectivesByDeviceId[diagnostic.deviceId];
       const run = entry && goalRunFor(entry);
       return run ? { ...report, run } : report;
-    });
+    };
+    let diagnostics = reports.flatMap((report) => (
+      report.grouped?.goals.map((goal) => record(goal.diagnostic)) ?? [record(report.diagnostic)]
+    ));
 
     this.observeDeliveryEvidence(diagnostics, nowMs);
 
@@ -193,7 +203,10 @@ export class DeferredObjectiveLifecycleEmitter {
     // starved by power-reading timing. Written after the plan-history observe
     // above, which intentionally uses the pre-write snapshot (see note above).
     // See notes/state-management/deferred-objective-lifecycle-carveout.md.
-    this.deps.observeDeferredObjectiveActivePlans(diagnostics, nowMs);
+    const byDeviceId = new Map(diagnostics.map((diagnostic) => [diagnostic.deviceId, diagnostic]));
+    this.deps.observeDeferredObjectiveActivePlans(reports.map((report) => (
+      report.grouped ? report.diagnostic : byDeviceId.get(report.diagnostic.deviceId) ?? report.diagnostic
+    )), nowMs);
 
     this.lifecycleDeviceIds = emitDeferredObjectiveLifecycleTransitions(
       diagnostics, this.lifecycleDeviceIds, nowMs, {
@@ -205,6 +218,13 @@ export class DeferredObjectiveLifecycleEmitter {
         },
       },
     );
+    // A surviving preparation goal can represent the device after its user
+    // goal has ended. The user slot still needs its own expiry transition.
+    for (const [deviceId, entry] of Object.entries(settings.objectivesByDeviceId)) {
+      if (entry.enabled && !entry.preparation && nowMs >= entry.deadlineAtMs && !this.lifecycleDeviceIds.has(deviceId)) {
+        this.deps.onDeadlineReached?.(deviceId, entry, nowMs);
+      }
+    }
 
     // Finalization and terminal fallback still observe expired tasks. Their
     // history outcome is authoritative; no live verdict survives the deadline.
