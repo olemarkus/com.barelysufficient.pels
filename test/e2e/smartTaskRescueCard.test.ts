@@ -1,6 +1,7 @@
 import { registerAllowSmartTaskRescueCard } from '../../flowCards/smartTaskRescueCard';
 import type { DeferredObjectiveSettingsEntry } from '../../lib/objectives/deferredObjectives';
-import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
+import { setMockSteppedLoadFlow } from '../helpers/mockSteppedLoadFlow';
+import { DEVICE_CONTROL_PROFILES, MANAGED_DEVICES, PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 
@@ -33,12 +34,20 @@ describe('allow_smart_task_rescue flow card', () => {
   });
 
   const initApp = async (deviceId = 'dev-1') => {
-    const device = new MockDevice(deviceId, 'Heater', ['measure_power', 'onoff']);
+    const device = new MockDevice(deviceId, 'Heater', ['measure_power', 'onoff', 'target_temperature']);
+    await device.setCapabilityValue('target_temperature', 60);
+    await device.setCapabilityValue('measure_temperature', 50);
+    mockHomeyInstance.settings.set(MANAGED_DEVICES, { [deviceId]: true });
+    mockHomeyInstance.settings.set(DEVICE_CONTROL_PROFILES, {
+      [deviceId]: { steps: [{ id: 'off', planningPowerW: 0 }, { id: 'on', planningPowerW: 2000 }] },
+    });
+    setMockSteppedLoadFlow(deviceId);
     await device.setCapabilityValue('onoff', true);
     await device.setCapabilityValue('measure_power', 0);
     setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
     const app = createApp();
     await app.onInit();
+    await app.refreshFlowConflictsForUi();
     return app;
   };
 
@@ -166,6 +175,7 @@ describe('allow_smart_task_rescue flow card', () => {
         settings: { get: () => undefined, set: () => {}, unset: () => {}, getKeys: () => [] },
       },
       getDeferredObjectiveSettings: () => ({ objectivesByDeviceId: { 'dev-1': existing } }),
+      readObjective: () => ({ state: 'present' as const, entry: existing }),
       getSnapshot: async () => [],
       upsertDeferredObjectiveForDevice,
     } as unknown as Parameters<typeof registerAllowSmartTaskRescueCard>[0];

@@ -1,12 +1,10 @@
 import type {
-  DeferredObjectivePlanPreviewCandidate,
-} from '../../../packages/contracts/src/deferredObjectivePlanPreview';
-import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
+  DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
+} from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type {
   MeasuredPowerObservedFields,
   MeasuredPowerObservedProbe,
 } from '../../../packages/contracts/src/types';
-import type { WidgetObjectiveWriteResult } from '../../../packages/contracts/src/widgetHostApi';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import {
   normalizeDeferredObjectiveSettingsEntry,
@@ -21,7 +19,7 @@ import { gateCandidateExtraPermissions, type GateDevice } from './limitGrantGate
 /** Runtime device facts used to check the goal, its bounds and its grants. */
 export type SmartTaskWriteDevice = SmartTaskDeviceLike & GateDevice & MeasuredPowerObservedProbe;
 
-type WriteRejectReason = Extract<WidgetObjectiveWriteResult, { ok: false }>['reason'];
+type WriteRejectReason = 'device_not_eligible' | 'invalid_candidate';
 
 type ValidatedSmartTaskWrite =
   | { ok: true; entry: DeferredObjectiveSettingsEntry }
@@ -30,8 +28,8 @@ type ValidatedSmartTaskWrite =
 /** Check a goal against the device and normalize the accepted write. */
 export const validateSmartTaskWrite = (
   device: SmartTaskWriteDevice & MeasuredPowerObservedFields,
-  candidate: DeferredObjectivePlanPreviewCandidate,
-  previous: DeferredObjectiveSettingsEntry | undefined,
+  candidate: DeferredObjectiveSettingsEntry,
+  standing: DeferredObjectiveRescuePermissions | undefined,
 ): ValidatedSmartTaskWrite => {
   if (!supportsSmartTaskKind(device, candidate.kind)) {
     return { ok: false, reason: 'device_not_eligible' };
@@ -51,12 +49,10 @@ export const validateSmartTaskWrite = (
   // is normalised/persisted (drops an ineligible limit-lower-priority grant),
   // so a tampered or stale client can never persist a permission this device
   // can't honour. Matches the gate the preview applies.
-  const gatedCandidate = gateCandidateExtraPermissions(device, candidate, previous);
-  // Re-validate via the canonical normalizer with `enabled: true`; a creation
-  // is implicitly an enabled objective. This rejects malformed deadlines and
-  // the generic target envelope exactly as the Flow-card / settings paths do.
+  const gatedCandidate = gateCandidateExtraPermissions(device, candidate, standing);
+  // Keep the command's enabled state for permission-only changes to a paused task.
   const entry = normalizeDeferredObjectiveSettingsEntry(
-    { ...gatedCandidate, enabled: true },
+    { ...candidate, rescue: gatedCandidate.rescue },
   );
   if (!entry) return { ok: false, reason: 'invalid_candidate' };
   return { ok: true, entry };

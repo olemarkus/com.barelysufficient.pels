@@ -4,8 +4,6 @@ import type { WidgetObjectiveWriteResult } from '../packages/contracts/src/widge
 import type { TaskEvaluationSource } from '../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { SmartTaskRequests } from '../lib/objectives/deferredObjectives/smartTaskRequests';
 import { buildDeferredObjectiveDeviceWriteDeps, toPlanDevice } from './appInit';
-import { resolveSmartTaskHomeScope } from './appInit/smartTaskHomeScope';
-import { isRuntimePlannedDevice } from './appDeviceSupport';
 
 export type SmartTaskWriteResult = WidgetObjectiveWriteResult;
 export type AppSmartTaskApi = SmartTaskRequests<PlanInputSnapshotDevice>;
@@ -19,9 +17,6 @@ export const createAppSmartTaskApi = (
   new SmartTaskRequests<PlanInputSnapshotDevice>({
     findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
       .find((entry) => entry.id === deviceId),
-    isRuntimePlanned: isRuntimePlannedDevice,
-    isPickerDevice: (deviceId) => ctx.getUiPickerDevices().some((entry) => entry.id === deviceId),
-    resolveHomeScope: (deviceId) => resolveSmartTaskHomeScope(ctx, deviceId),
     store: ctx.homey.settings,
     getNow: () => ctx.getNow(),
     getActivePlanRecorder: () => ctx.deferredObjectiveActivePlanRecorder,

@@ -13,6 +13,7 @@ import {
   DAILY_BUDGET_KWH,
   DEVICE_CONTROL_PROFILES,
   MANAGED_DEVICES,
+  MAIN_POWER_CONTROL_MODE,
   PER_DEVICE_OBJECTIVE_KEY_PREFIX,
 } from '../../lib/utils/settingsKeys';
 import { buildCreateSmartTaskDevicesPayload } from '../../widgets/create_smart_task/src/createSmartTaskWidgetPayload';
@@ -317,6 +318,24 @@ describe('createDeferredObjective (app)', () => {
       );
       expect(result).toEqual({ ok: false, reason: 'write_refused' });
       expect(readStored().objectivesByDeviceId['heater-1']).toBeUndefined();
+      await app.onUninit?.();
+    });
+
+    it('updates and revokes an existing grant in price-only mode', async () => {
+      const settings = mockHomeyInstance.settings;
+      settings.set(MAIN_POWER_CONTROL_MODE, { mode: 'price_only', generation: 1 });
+      const app = await initApp();
+      const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
+      const granted = withRescue({ exemptFromBudget: 'always' });
+      settings.set(key, { ...granted, enabled: true });
+
+      expect(app.createDeferredObjective('heater-1', granted, 'replace')).toEqual({ ok: true });
+      expect(readStored().objectivesByDeviceId['heater-1']).not.toHaveProperty('rescue');
+
+      settings.set(key, { ...granted, enabled: true });
+      expect(app.createDeferredObjective('heater-1', tempCandidate(62), 'replace')).toEqual({ ok: true });
+      expect(readStored().objectivesByDeviceId['heater-1']).toMatchObject({ targetTemperatureC: 62 });
+      expect(readStored().objectivesByDeviceId['heater-1']).not.toHaveProperty('rescue');
       await app.onUninit?.();
     });
 

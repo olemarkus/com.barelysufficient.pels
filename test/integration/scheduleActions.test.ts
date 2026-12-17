@@ -22,6 +22,10 @@ const host = () => {
     resolveSmartTaskHomeScope: vi.fn<ActionHost['resolveSmartTaskHomeScope']>(() => 'main'),
     listTaskDevices: () => [partialDouble<SmartTaskCandidateDevice>({ deviceId: 'charger', deviceName: 'Charger' })],
     getDeferredObjectiveSettings: () => ({ objectivesByDeviceId }),
+    readObjective: (deviceId: string) => {
+      const entry = objectivesByDeviceId[deviceId];
+      return entry ? { state: 'present' as const, entry } : { state: 'none' as const };
+    },
     upsertDeferredObjectiveForDevice: vi.fn<ActionHost['upsertDeferredObjectiveForDevice']>((deviceId, _name, entry) => {
       objectivesByDeviceId[deviceId] = entry;
       return { persisted: true };
@@ -53,18 +57,18 @@ describe('scheduled action integration', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('upserts the overnight deadline then grants selected permissions with the schedule source', async () => {
+  it('saves the overnight deadline and its grants in one write', async () => {
     const commands = host();
     const executor = new ScheduleActionExecutor(commands, { getTimezone: () => 'Europe/Oslo' });
     await executor.execute(schedule, Date.parse('2026-10-28T20:00:00Z'));
-    expect(commands.upsertDeferredObjectiveForDevice).toHaveBeenNthCalledWith(1, 'charger', 'Charger', expect.objectContaining({
+    expect(commands.upsertDeferredObjectiveForDevice).toHaveBeenCalledExactlyOnceWith('charger', 'Charger', expect.objectContaining({
       kind: 'ev_soc', targetPercent: 80, deadlineAtMs: Date.parse('2026-10-29T06:00:00Z'),
       scheduleSource: { id: 'charging', name: 'Overnight charging' },
-    }), 'preserve', 'preserve');
+      rescue: { exemptFromBudget: 'always', pauseLowerPriorityDevices: 'always' },
+    }), 'merge', 'preserve');
     expect(commands.getDeferredObjectiveSettings().objectivesByDeviceId.charger.rescue).toEqual({
       exemptFromBudget: 'always', pauseLowerPriorityDevices: 'always',
     });
-    expect(commands.upsertDeferredObjectiveForDevice).toHaveBeenCalledTimes(3);
     expect(commands.handleOperatingModeChange).not.toHaveBeenCalled();
   });
   it('words an unavailable write for a consumed schedule occurrence', async () => {
@@ -137,7 +141,7 @@ describe('scheduled action integration', () => {
       .execute(fold, Date.parse('2026-10-25T00:45:00Z'));
     expect(commands.upsertDeferredObjectiveForDevice).toHaveBeenCalledWith('charger', 'Charger', expect.objectContaining({
       deadlineAtMs: Date.parse('2026-10-26T01:30:00Z'),
-    }), 'preserve', 'preserve');
+    }), 'merge', 'preserve');
   });
 
   it.each(['2026-10-28T20:01:00Z', '2026-10-28T20:01:30Z'])(
@@ -164,7 +168,7 @@ describe('scheduled action integration', () => {
       .execute(short, Date.parse('2026-10-28T20:00:00Z'));
     expect(commands.upsertDeferredObjectiveForDevice).toHaveBeenCalledWith('charger', 'Charger', expect.objectContaining({
       deadlineAtMs: Date.parse('2026-10-28T20:01:00Z'),
-    }), 'preserve', 'preserve');
+    }), 'merge', 'preserve');
   });
 
   it('refuses an invalid goal before attempting persistence', async () => {

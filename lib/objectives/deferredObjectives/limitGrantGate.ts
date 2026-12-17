@@ -5,7 +5,7 @@ import type {
 } from '../../../packages/contracts/src/types';
 import { isSteppedLoadSnapshot } from '../../../packages/shared-domain/src/steppedLoadObservedState';
 import { getDebugEmitter } from '../../logging/logger';
-import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type { DeferredObjectiveRescuePermissions } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type {
   DeferredObjectivePlanPreviewCandidate,
 } from '../../../packages/contracts/src/deferredObjectivePlanPreview';
@@ -26,10 +26,6 @@ export type GateDevice = Pick<ObservedDeviceState, 'id' | 'name'>
 export const deviceSupportsLimitLowerPriority = (device: GateDevice): boolean => (
   device.controlAdapter?.chargingInstallation !== undefined
   || (device.controlModel === 'stepped_load' && isSteppedLoadSnapshot(device))
-);
-
-const hasStandingLimitGrant = (stored: DeferredObjectiveSettingsEntry | undefined): boolean => (
-  stored !== undefined && stored.preparation === undefined && stored.rescue?.limitLowerPriorityDevices !== undefined
 );
 
 /**
@@ -62,11 +58,11 @@ const hasStandingLimitGrant = (stored: DeferredObjectiveSettingsEntry | undefine
 export const gateCandidateExtraPermissions = (
   device: GateDevice | undefined,
   candidate: DeferredObjectivePlanPreviewCandidate,
-  stored: DeferredObjectiveSettingsEntry | undefined,
+  standing: DeferredObjectiveRescuePermissions | undefined,
 ): DeferredObjectivePlanPreviewCandidate => {
   const rescue = candidate.rescue;
   if (!rescue?.limitLowerPriorityDevices) return candidate;
-  if (hasStandingLimitGrant(stored)) return candidate;
+  if (standing?.limitLowerPriorityDevices !== undefined) return candidate;
   if (device !== undefined && deviceSupportsLimitLowerPriority(device)) return candidate;
   // A withheld grant is otherwise invisible: the write succeeds, the task looks
   // created, and the device simply never gets the priority it was promised.

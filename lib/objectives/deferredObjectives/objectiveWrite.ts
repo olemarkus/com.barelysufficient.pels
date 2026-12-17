@@ -1,3 +1,4 @@
+import { applyTaskPermissionChanges } from './taskPermissions';
 import { randomUUID } from 'node:crypto';
 import { resolveGoalIdentity, type StoredObjectiveEntry } from './goalIdentity';
 import type { TaskEvaluation } from './taskEvaluation';
@@ -52,13 +53,19 @@ export type ObjectiveWriteOutcome =
   | { persisted: true }
   | {
     persisted: false;
-    reason: 'untrusted_absence' | 'device_in_sub_home' | 'device_not_planned' | 'ownership_unavailable';
+    reason: 'untrusted_absence' | 'device_in_sub_home' | 'device_not_planned' | 'ownership_unavailable'
+      | 'device_not_eligible' | 'device_not_found' | 'invalid_candidate';
   };
 
 /** `createObjectiveForDevice`'s outcome: an upsert's, plus the open-task refusal. */
 export type CreateObjectiveWriteOutcome =
   | ObjectiveWriteOutcome
   | { persisted: false; reason: 'open_task_exists' };
+
+export type SmartTaskWriteCheck = (
+  deviceId: string, entry: DeferredObjectiveSettingsEntry, standing: DeferredObjectiveRescuePermissions | undefined,
+) => { accepted: true; entry: DeferredObjectiveSettingsEntry }
+  | { accepted: false; reason: Extract<ObjectiveWriteOutcome, { persisted: false }>['reason'] };
 
 export type PreparedObjectiveTakeover = {
   rescue?: DeferredObjectiveRescuePermissions;
@@ -91,6 +98,7 @@ export type DeferredObjectiveDeviceWriteDeps = PreparationObjectiveWrites & {
   // pass-through behavior.
   // Clearing is deliberately NOT gated — a user must always be able to clear a
   // task whose device was later moved to a sub-home.
+  validateUserGoal: SmartTaskWriteCheck;
   resolveDeviceHomeScope?: (deviceId: string) => SmartTaskHomeScope;
 };
 
@@ -199,7 +207,7 @@ export const upsertObjectiveForDevice = (
   deviceId: string,
   deviceName: string | null,
   entry: DeferredObjectiveSettingsEntry,
-  rescue: 'preserve' | 'replace' = 'preserve',
+  rescue: RescuePolicy = 'preserve',
   departure: DeparturePreferencePolicy = 'replace',
 ): ObjectiveWriteOutcome => writeObjective(deps, deviceId, deviceName, entry, rescue, 'replace', departure);
 
@@ -229,7 +237,17 @@ const refuseForHomeScope = (
   return null;
 };
 
-type RescuePolicy = 'preserve' | 'replace';
+export type RescuePolicy = 'preserve' | 'replace' | 'merge';
+
+const resolveRescuePermissions = (
+  policy: RescuePolicy,
+  standing: DeferredObjectiveRescuePermissions | undefined,
+  requested: DeferredObjectiveRescuePermissions | undefined,
+): DeferredObjectiveRescuePermissions | undefined => {
+  if (policy === 'merge' && requested) return applyTaskPermissionChanges(standing, requested);
+  if (policy === 'replace') return requested;
+  return requested ?? standing;
+};
 export type DeparturePreferencePolicy = 'preserve' | 'replace';
 
 function retainDeparturePreference(
@@ -278,17 +296,16 @@ function writeObjective(
   }
   // Preserve a standing rescue permission unless the caller is authoritative
   // about rescue or the new entry already sets its own.
-  const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
   const takeover = entry.preparation === undefined ? preparePreparationTakeover(deps, deviceId, prevEntry) : undefined;
   const savedRescue = prevEntry?.rescue ?? takeover?.rescue;
-  const withRescue: DeferredObjectiveSettingsEntry = rescuePolicy === 'preserve'
-    && entry.rescue === undefined
-    && savedRescue !== undefined
-    ? { ...entry, rescue: savedRescue }
-    : entry;
+  const rescue = resolveRescuePermissions(rescuePolicy, savedRescue, entry.rescue);
+  const withRescue = rescue === undefined ? entry : { ...entry, rescue };
 
   const candidate = retainDeparturePreference(withRescue, prevEntry, departurePolicy);
-  const nextEntry = stampGoal(candidate, prevEntry, deps.nowMs);
+  const checked = deps.validateUserGoal(deviceId, candidate, savedRescue);
+  if (!checked.accepted) return { persisted: false, reason: checked.reason };
+  const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
+  const nextEntry = stampGoal(checked.entry, prevEntry, deps.nowMs);
   persistReplacement(deps.store, deviceId, nextEntry, takeover);
   notifyAndFlush(deps, { deviceId, deviceName, prevEntry, nextEntry, nowMs: deps.nowMs, previousEvaluation });
   return { persisted: true };

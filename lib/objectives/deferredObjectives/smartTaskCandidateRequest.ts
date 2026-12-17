@@ -1,3 +1,4 @@
+import { applyTaskPermissionChanges, TASK_PERMISSIONS } from './taskPermissions';
 import type {
   DeferredObjectivePlanPreviewCandidate,
 } from '../../../packages/contracts/src/deferredObjectivePlanPreview';
@@ -10,7 +11,6 @@ import {
   normalizeDeferredObjectiveSettingsEntry,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import type {
-  DeferredObjectiveRescueMode,
   DeferredObjectiveRescuePermissions,
   DeferredObjectiveSettingsKind,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -161,47 +161,17 @@ export const resolveSmartTaskWriteDeadline = (
   return { ok: true, deadlineAtMs };
 };
 
-// Absence preserves a standing mode; false revokes. An editor's true keeps
-// the existing mode, whereas an explicit creation grant upgrades to always.
-const resolveGrantedMode = (
-  requested: boolean | undefined,
-  current: DeferredObjectiveRescueMode | undefined,
-  grantMode: 'preserve' | 'always',
-): DeferredObjectiveRescueMode | undefined => {
-  if (requested === undefined) return current;
-  if (!requested) return undefined;
-  return grantMode === 'always' ? 'always' : current ?? 'always';
-};
-
-// Resolve the candidate's COMPLETE `rescue` field from the request plus the
-// task's standing permissions. Per-key: an unmentioned permission survives, an
-// explicit `false` revokes. This is the single owner of that merge — callers
-// write the result verbatim (`rescue: 'replace'`) rather than re-deriving it, so
-// the preview and the persist can't diverge. `undefined` when nothing is granted.
-//
-// Creation grants explicitly upgrade to always; edits preserve existing modes.
 const buildCandidateRescue = (
   request: SmartTaskCandidateRequest,
   standing: DeferredObjectiveRescuePermissions | undefined,
   grantMode: 'preserve' | 'always',
 ): DeferredObjectiveRescuePermissions | undefined => {
-  const exemptFromBudget = resolveGrantedMode(request.exemptFromBudget, standing?.exemptFromBudget, grantMode);
-  const limitLowerPriorityDevices = resolveGrantedMode(
-    request.limitLowerPriorityDevices,
-    standing?.limitLowerPriorityDevices,
-    grantMode,
-  );
-  const pauseLowerPriorityDevices = resolveGrantedMode(
-    request.pauseLowerPriorityDevices,
-    standing?.pauseLowerPriorityDevices,
-    grantMode,
-  );
-  if (!exemptFromBudget && !limitLowerPriorityDevices && !pauseLowerPriorityDevices) return undefined;
-  return {
-    ...(exemptFromBudget ? { exemptFromBudget } : {}),
-    ...(limitLowerPriorityDevices ? { limitLowerPriorityDevices } : {}),
-    ...(pauseLowerPriorityDevices ? { pauseLowerPriorityDevices } : {}),
-  };
+  const selectedMode = grantMode === 'always' ? 'always' : 'keep_or_grant';
+  const changes = TASK_PERMISSIONS.flatMap((permission) => {
+    const selected = request[permission];
+    return selected === undefined ? [] : [[permission, selected ? selectedMode : 'revoke'] as const];
+  });
+  return applyTaskPermissionChanges(standing, Object.fromEntries(changes));
 };
 
 // A kind's one `target` number read as the kind's own target field. No

@@ -1,3 +1,6 @@
+import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
+import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
+import { isRuntimePlannedDevice } from '../appDeviceSupport';
 import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
 import { createCurrentTaskEvaluationReader } from '../../lib/objectives/deferredObjectives/currentTaskEvaluation';
@@ -277,6 +280,12 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
     // is the retryable `ownership_unavailable` lane. Every write surface builds
     // its deps here, so no caller can accidentally collapse the two states.
     resolveDeviceHomeScope: (deviceId) => resolveSmartTaskHomeScope(ctx, deviceId),
+    validateUserGoal: bindSmartTaskWriteCheck<PlanInputSnapshotDevice>({
+      findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
+        .find((entry) => entry.id === deviceId),
+      isRuntimePlanned: isRuntimePlannedDevice,
+      isPickerDevice: (deviceId) => ctx.getUiPickerDevices().some((entry) => entry.id === deviceId),
+    }, () => getMainDecisionMode(ctx)),
   };
 };
 
