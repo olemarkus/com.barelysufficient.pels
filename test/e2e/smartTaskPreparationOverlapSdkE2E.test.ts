@@ -97,16 +97,19 @@ describe('a smart task and a scheduled preparation on the same thermostat', () =
     await expect(preparing()).resolves.toBe(true);
     expect(await api.ui_smart_task_create({
       homey, body: {
-        deviceId: DEVICE, kind: 'temperature', target: 22,
+        deviceId: DEVICE, kind: 'temperature', target: 24,
         readyByLocalTime: '16:30', deadlineAtMs: Date.UTC(2026, 10, 14, 16, 30),
       },
     })).toEqual({ ok: true });
     await tick();
     expect(await api.ui_deferred_objective_settings({ homey })).toMatchObject({
-      objectivesByDeviceId: { [DEVICE]: { targetTemperatureC: 22 } },
+      objectivesByDeviceId: { [DEVICE]: { targetTemperatureC: 24 } },
     });
     expect(plan()?.authority?.goals).toHaveLength(2);
     expect(plan()?.authority?.goals).toContain(occurrence?.[0]);
+    const action = plan()?.authority?.actions.find(({ startMs, endMs }) => startMs <= Date.now() && Date.now() < endMs);
+    expect(action?.target).toEqual({ kind: 'temperature', targetC: 24 });
+    await expect(preparing()).resolves.toBe(true);
     expect(await api.ui_smart_task_cancel({ homey, body: { deviceId: DEVICE } })).toEqual({ ok: true });
     await tick();
     expect(await api.ui_deferred_objective_settings({ homey })).toEqual({ objectivesByDeviceId: {} });

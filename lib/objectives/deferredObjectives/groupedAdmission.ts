@@ -1,7 +1,9 @@
+import type { ModePreparationTemperaturePosture } from '../../../packages/planner-types/src/temperatureSetpoints';
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import { applyDeferredObjectiveAdmission, type DeferredAdmissionDecision } from './admission';
 import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationCoordinator';
 import { isTaskSatisfied } from './taskCompletion';
+import { resolveModePreparationAdmission } from './modePreparationAdmission';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
 
@@ -16,6 +18,12 @@ const hasLiveWork = ({ evaluation }: GroupedGoalReport): boolean => (
   evaluation.progress.kind === 'known' && !isTaskSatisfied(evaluation.completion)
   && evaluation.completion.kind !== 'inactive' && evaluation.usesAvailablePower !== true
 );
+
+function hasWorkForAction(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
+  const { target } = action;
+  return goals.some((goal) => hasLiveWork(goal) && (target.kind === 'energy'
+    || goal.objective.kind === 'temperature' && goal.objective.targetTemperatureC === target.targetC));
+}
 
 function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
   const { witness, permissions } = action;
@@ -51,6 +59,32 @@ function resolveGroupWithoutAction(
   return applyDeferredObjectiveAdmission([released], [device]).get(device.id) ?? INACTIVE;
 }
 
+function resolvePreparationPosture(
+  active: readonly GroupedGoalReport[], device: PlanInputDevice, targetC: number, nowMs: number,
+): Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }> | undefined {
+  let first: Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }> | undefined;
+  for (const goal of active) {
+    const { objective } = goal;
+    if (objective.kind !== 'temperature' || !objective.preparation || objective.targetTemperatureC !== targetC
+      || first && first.target.atMs <= objective.deadlineAtMs) continue;
+    const temperature = resolveModePreparationAdmission(goal, device, nowMs)?.decision.temperature;
+    if (temperature?.kind === 'claimed') first = temperature;
+  }
+  return first;
+}
+
+function resolveThermalAction(
+  targetC: number, active: readonly GroupedGoalReport[], device: PlanInputDevice, nowMs: number,
+): Pick<Extract<DeferredAdmissionDecision, { kind: 'planned' }>,
+'deadlineFloorTargetC' | 'goalTemperatureSource' | 'modePreparationTemperature'> {
+  return {
+    deadlineFloorTargetC: targetC,
+    goalTemperatureSource: active.some(({ objective }) => objective.preparation === undefined)
+      ? 'user_goal' : 'mode_preparation',
+    modePreparationTemperature: resolvePreparationPosture(active, device, targetC, nowMs),
+  };
+}
+
 /** Use the current proof once. A missing proof leaves all of its grants with the goal. */
 export function resolveGroupedAdmission(
   group: GroupedDeviceReport, device: PlanInputDevice, nowMs: number, suppressed: ReadonlySet<string>,
@@ -62,7 +96,7 @@ export function resolveGroupedAdmission(
   const { currentAction: action } = group;
   if (!action) return resolveGroupWithoutAction(group, device, active);
   if (nowMs < action.startMs || nowMs >= action.endMs || action.plannedKWh <= 0
-    || !active.some(hasLiveWork) || !reachedActionBound(action, device) || !verifiesWitness(action, active)) {
+    || !hasWorkForAction(action, active) || !reachedActionBound(action, device) || !verifiesWitness(action, active)) {
     return WAITING;
   }
 
@@ -70,11 +104,7 @@ export function resolveGroupedAdmission(
   return {
     kind: 'planned', budgetExempt: permissions.budgetExempt,
     engageBoost: permissions.limitLowerPriority, reservesStartupPower: permissions.pauseLowerPriority,
-    ...(target.kind === 'temperature' ? {
-      deadlineFloorTargetC: target.targetC,
-      goalTemperatureSource: active.some(({ objective }) => objective.preparation === undefined)
-        ? 'user_goal' : 'mode_preparation',
-    } : {}),
+    ...(target.kind === 'temperature' ? resolveThermalAction(target.targetC, active, device, nowMs) : {}),
     ...(device.controlModel === 'stepped_load' ? {
       maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000,
     } : {}),

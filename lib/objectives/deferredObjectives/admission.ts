@@ -33,6 +33,7 @@ export type DeferredAdmissionDecision = (
       maximumStepId?: string;
       maximumStepPowerW?: number;
       goalTemperatureSource?: 'user_goal' | 'mode_preparation';
+      modePreparationTemperature?: Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }>;
       releaseIntent?: 'binary_restore';
     }
   | {
@@ -499,12 +500,13 @@ function finishAdmissionDecoration(
 ): PlanInputDevice {
   const claims = resolveHourClaims(decision, device);
   const temperature = resolveGoalTemperatureIntent(decision, override, claims);
-  const { maximumStepId, maximumStepPowerW } = decision.kind === 'planned' ? decision : {};
+  const { maximumStepId, maximumStepPowerW, modePreparationTemperature } = decision.kind === 'planned' ? decision : {};
   if (!override && !deferredHold && !temperature && !claimsAnything(claims)
     && maximumStepId === undefined && maximumStepPowerW === undefined) return device;
   return {
     ...device,
     ...buildAdmissionDecoration(device, override, claims, temperature),
+    ...(modePreparationTemperature ? { modePreparationTemperature } : {}),
     ...(deferredHold ? { deferredHold } : {}),
     ...(maximumStepId !== undefined ? { maximumStepId } : {}),
     ...(maximumStepPowerW !== undefined ? { maximumStepPowerW } : {}),

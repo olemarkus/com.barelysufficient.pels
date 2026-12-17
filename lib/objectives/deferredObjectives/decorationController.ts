@@ -229,7 +229,9 @@ export class DeferredObjectiveDecorationController {
     const { deviceId } = report.evaluation;
     return new Set(report.grouped?.goals.flatMap(({ objective }) => {
       const { preparation, deadlineAtMs, goalIdentity } = objective;
-      return goalIdentity && this.source.isReservationSuppressed(deviceId, deadlineAtMs, preparation, goalIdentity)
+      if (!goalIdentity) return [];
+      if (preparation && !this.source.isCurrentPreparation(preparation)) return [goalIdentity.id];
+      return this.source.isReservationSuppressed(deviceId, deadlineAtMs, preparation, goalIdentity)
         ? [goalIdentity.id] : [];
     }));
   }
