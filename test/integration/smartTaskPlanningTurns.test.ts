@@ -203,6 +203,75 @@ describe('bounded smart-task planning turns', () => {
     ]);
   });
 
+  it('lets the user goal learn while an unprofiled heater has compatible preparation', () => {
+    const home = createGroupedHarness();
+    const { id, now } = home;
+    const learned = home.powerTracker.objectiveProfiles;
+    home.powerTracker.objectiveProfiles = {};
+    const [report] = home.tick(now);
+    expect(report).toMatchObject({
+      diagnostic: { budgetExemptApplied: false },
+      evaluation: { planning: { kind: 'learning' }, targetControl: { kind: 'temperature', value: 22 } },
+    });
+    expect(report?.diagnostic.allocation).toBeUndefined();
+    expect(applyDeferredObjectiveAdmission([report!.evaluation]).get(id)).toMatchObject({
+      kind: 'planned', deadlineFloorTargetC: 22,
+      budgetExempt: false, engageBoost: false, reservesStartupPower: false,
+    });
+
+    home.powerTracker.objectiveProfiles = learned;
+    const [resumed] = home.tick(now + 30_000);
+    expect(resumed?.grouped?.goals.map(({ objective }) => objective.goalIdentity?.id)).toEqual([
+      'prepare', 'user',
+    ]);
+  });
+
+  it.each([0, 30 * 60_000])('uses the earliest preparation with a later start offset of %s ms', (startOffsetMs) => {
+    const home = createGroupedHarness();
+    const { id, now, deadlineAtMs, prepare } = home;
+    home.powerTracker.objectiveProfiles = {};
+    home.settings.objectivesByDeviceId[id] = { ...home.user, enabled: false };
+    const laterDeadline = deadlineAtMs + HOUR_MS;
+    const later = {
+      ...prepare, deadlineAtMs: laterDeadline, targetTemperatureC: 26,
+      goalIdentity: { ...prepare.goalIdentity, id: 'later', startsAtMs: now + startOffsetMs },
+      preparation: { ...prepare.preparation, scheduleId: 'later', occurrenceKey: '2026-01-14|20:00', atMs: laterDeadline },
+    };
+    home.preparationGoals.set(id, [later, prepare]);
+    for (const time of [now, now + 30 * 60_000]) {
+      const [report] = home.tick(time);
+      expect(report).toMatchObject({
+        diagnostic: { preparation: prepare.preparation },
+        evaluation: { planning: { kind: 'learning' }, targetControl: { kind: 'temperature', value: 24 } },
+      });
+      expect(report?.diagnostic.allocation).toBeUndefined();
+    }
+    const [next] = home.tick(deadlineAtMs);
+    expect(next).toMatchObject({
+      diagnostic: { preparation: later.preparation },
+      evaluation: { planning: { kind: 'learning' }, targetControl: { kind: 'temperature', value: 26 } },
+    });
+  });
+
+  it('retains the shared commitment when boot has yet to hydrate the heating rate', () => {
+    const first = createGroupedHarness();
+    const { id, now } = first;
+    first.tick(now);
+    const saved = first.recorder.getPlanningSnapshot();
+    expect(saved.plansByDeviceId[id]?.authority?.goals).toHaveLength(2);
+    const restarted = createGroupedHarness(() => saved);
+    const learned = restarted.powerTracker.objectiveProfiles;
+    restarted.powerTracker.objectiveProfiles = {};
+    const [waiting] = restarted.tick(now + 30_000);
+    expect(waiting?.grouped).toMatchObject({ kind: 'waiting' });
+    expect(restarted.recorder.getPlanningSnapshot().plansByDeviceId[id]?.authority)
+      .toEqual(saved.plansByDeviceId[id]?.authority);
+
+    restarted.powerTracker.objectiveProfiles = learned;
+    const [restored] = restarted.evaluate(now + 31_000, SERVING_LANE);
+    expect(restored?.grouped).toMatchObject({ kind: 'frozen', currentAction: { target: { targetC: 22 } } });
+  });
+
   it('replays the exact grant boundary on restart and waits on a revised sponsor without allocating', () => {
     const first = createGroupedHarness();
     const { now, id } = first;

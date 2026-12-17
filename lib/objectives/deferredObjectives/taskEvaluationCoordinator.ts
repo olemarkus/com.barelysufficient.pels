@@ -16,9 +16,6 @@ import type { ModePriorityOrder } from '../../../packages/shared-domain/src/sett
 import type { PowerTrackerState } from '../../power/tracker';
 import type { ObjectiveProfiles } from '../profileLadder';
 import type { BudgetOverlay } from './taskBudgetOverlay';
-import type {
-  DeferredObjectiveActivePlansV2,
-} from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeliveredEnergyReader } from './energyDelivery';
@@ -55,7 +52,7 @@ import {
   withUnavailableTrajectory,
 } from './diagnosticFields';
 import { buildDiagnosticWithPolicyHorizon } from './allocationDiagnostic';
-import { singletonAllocation } from './deviceCommitment';
+import { singletonAllocation, type RecordedDevicePlans } from './deviceCommitment';
 import {
   collectDeviceGoals, evaluateGroupedTask, type GroupedDeviceReport, type StampedPreparationGoal,
 } from './groupedTaskEvaluation';
@@ -112,7 +109,7 @@ export type TaskEvaluationSnapshot = {
   budgetOverlays: readonly BudgetOverlay[];
   tariffBackground?: TariffBackgroundForecast;
   priceOptimizationEnabled: boolean;
-  activePlans: DeferredObjectiveActivePlansV2;
+  activePlans: RecordedDevicePlans;
   // Configured limits and the active month-end override used by the policy
   // horizon and reservation ledger.
   powerLimits: ScheduledPowerLimits;
@@ -171,7 +168,7 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   getThermalDirection: (deviceId: string) => ThermalDirection;
   getPowerTracker: () => PowerTrackerState;
   getPriceOptimizationEnabled: () => boolean;
-  getDeferredObjectiveActivePlans: () => DeferredObjectiveActivePlansV2;
+  getDeferredObjectiveActivePlans: () => RecordedDevicePlans;
   // The power owner's configured limits and any active month-end override.
   getCapacitySettings: (nowMs: number) => ScheduledPowerLimits;
   getGrossBackgroundKwh: (hourOfDay: number) => number | undefined;
@@ -277,7 +274,7 @@ const orderTasksForEvaluation = (
   deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
 ): ContextualDeferredObjective[] => {
   const isDeviceExcluded = buildObjectiveDeviceExclusionPredicate(readers.resolveDeviceExclusion);
-  const { roster, groups } = collectDeviceGoals(snapshot);
+  const { roster, groups } = collectDeviceGoals(snapshot, deviceById);
   const ordered = orderDeferredObjectives(
     roster,
     deviceById,

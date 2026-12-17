@@ -36,6 +36,8 @@ When PELS accepts a preparation milestone without a learned heating rate, its wi
 opens two hours before that milestone's deadline, or immediately if less time remains.
 The resulting heating can teach PELS the rate, and the full target may take longer
 than two hours. Learning a rate leaves the accepted start in place.
+While the heater is learning, an active user Smart task takes priority. Otherwise
+it heats toward the earliest preparation milestone whose window has opened.
 
 Only the active leg can raise the setpoint. Outside its claimed intervals the heater
 follows the current mode and its ordinary temperature policy. Preparation has no rescue
