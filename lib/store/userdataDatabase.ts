@@ -44,6 +44,9 @@ const USERDATA_DATABASE_FILE = 'pels.sqlite';
 const QUARANTINE_SUFFIX = '.corrupt-';
 const CONTINUITY_SUFFIX = '.continuity';
 const CONTINUITY_KEY = 'userdata_database_identity';
+const PENDING_IDENTITY = 'pending:';
+/** A family writes its authority mark in meta only after database continuity is verified. */
+export const AUTHORITY_KEY_PREFIX = 'authority:';
 const PROTECT_BACKUPS_SUFFIX = '.preserve-backups';
 // The first device inventory poll runs around minute five.
 const BACKUP_BOOT_DELAY_MS = 7 * 60 * 1000;
@@ -60,8 +63,8 @@ export const IN_MEMORY_DATABASE = ':memory:';
 
 export type UserdataDatabase = {
   readonly location: string;
-  /** A replacement database cannot prove that authority was never recorded. */
-  readonly continuity: 'verified' | 'unavailable';
+  /** Pending means the first identity is not yet durable and no authority mark was observed. */
+  readonly continuity: 'verified' | 'pending' | 'unavailable';
   prepare(sql: string): PreparedStatement;
   exec(sql: string): void;
   /** Run `work` inside one transaction; a throw rolls it back and rethrows. */
@@ -135,7 +138,10 @@ const quarantineDamagedFile = (location: string): string => {
   return `${location}${suffix}`;
 };
 
-type ContinuityRecord = { kind: 'open'; identity: string } | { kind: 'new' | 'replaced' | 'unavailable' };
+type ContinuityRecord =
+  | { kind: 'new'; defer: boolean }
+  | { kind: 'open' | 'pending'; identity: string }
+  | { kind: 'unavailable' };
 
 function writeContinuity(location: string, value: string): void {
   const marker = `${location}${CONTINUITY_SUFFIX}`;
@@ -146,29 +152,57 @@ function writeContinuity(location: string, value: string): void {
   syncPath(path.dirname(location));
 }
 
-function isDatabaseIdentity(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
+function isDatabaseIdentity(value: string): boolean {
+  return /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
+}
+
+function hasAuthority(db: DatabaseSync): boolean {
+  return db.prepare('SELECT 1 FROM meta WHERE key GLOB ? LIMIT 1').get(`${AUTHORITY_KEY_PREFIX}*`) !== undefined;
+}
+
+function readIdentity(db: DatabaseSync) {
+  return db.prepare('SELECT value FROM meta WHERE key = ?').get(CONTINUITY_KEY);
+}
+
+/** An older snapshot can prove prior ownership, but it never supplies a replacement roster. */
+function backupHasIdentity(filename: string): boolean {
+  let backup: DatabaseSync | undefined;
+  try {
+    backup = new DatabaseSync(filename, { readOnly: true });
+    return readIdentity(backup) !== undefined || hasAuthority(backup);
+  } catch {
+    return false;
+  } finally {
+    backup?.close();
+  }
+}
+
+function recordReplacement(location: string): { kind: 'unavailable' } {
+  // Persist the loss before SQLite can create a healthy file at the old path.
+  writeContinuity(location, 'replaced');
+  return { kind: 'unavailable' };
 }
 
 function inspectContinuity(location: string): ContinuityRecord {
   const names = new Set(fs.readdirSync(path.dirname(location)));
   const basename = path.basename(location);
   const markerName = `${basename}${CONTINUITY_SUFFIX}`;
-  const identity = names.has(markerName) ? fs.readFileSync(`${location}${CONTINUITY_SUFFIX}`, 'utf8') : undefined;
-  if (identity === 'replaced') return { kind: 'replaced' };
-  if (identity !== undefined && !isDatabaseIdentity(identity)) return { kind: 'unavailable' };
-
-  const hasQuarantine = [...names].some((name) => name.startsWith(`${basename}${QUARANTINE_SUFFIX}`));
-  const lostPrimary = !names.has(basename) && (
-    identity !== undefined || backupSlots(location).some((slot) => names.has(path.basename(slot)))
-    || names.has(`${basename}-wal`) || names.has(`${basename}-shm`) || names.has(`${basename}-journal`)
-  );
-  if (hasQuarantine || lostPrimary) {
-    // Record the loss before SQLite can create a healthy file at the old path.
-    writeContinuity(location, 'replaced');
-    return { kind: 'replaced' };
+  if (names.has(markerName)) {
+    const value = fs.readFileSync(`${location}${CONTINUITY_SUFFIX}`, 'utf8');
+    if (isDatabaseIdentity(value)) {
+      return names.has(basename) ? { kind: 'open', identity: value } : recordReplacement(location);
+    }
+    const identity = value.slice(PENDING_IDENTITY.length);
+    return value.startsWith(PENDING_IDENTITY) && isDatabaseIdentity(identity)
+      ? { kind: 'pending', identity } : { kind: 'unavailable' };
   }
-  return identity === undefined ? { kind: 'new' } : { kind: 'open', identity };
+
+  const backups = backupSlots(location).filter((slot) => names.has(path.basename(slot)));
+  if (backups.some(backupHasIdentity)) return recordReplacement(location);
+  const hasQuarantine = [...names].some((name) => name.startsWith(`${basename}${QUARANTINE_SUFFIX}`));
+  const lostPrimary = !names.has(basename) && (backups.length > 0
+    || names.has(`${basename}-wal`) || names.has(`${basename}-shm`) || names.has(`${basename}-journal`));
+  return { kind: 'new', defer: hasQuarantine || lostPrimary };
 }
 
 function withDurableWrites<T>(db: DatabaseSync, work: () => T): T {
@@ -185,26 +219,47 @@ function withDurableWrites<T>(db: DatabaseSync, work: () => T): T {
   }
 }
 
+function publishIdentity(location: string, value: string): boolean {
+  try {
+    writeContinuity(location, value);
+    return true;
+  } catch (error) {
+    storeLogger.error({ event: 'userdata_database_continuity_unavailable', err: normalizeError(error) });
+    return false;
+  }
+}
+
+function finishIdentity(location: string, identity: string): UserdataDatabase['continuity'] {
+  if (publishIdentity(location, identity)) return 'verified';
+  // A directory sync can fail after the rename. Only the original pending file proves no acceptance.
+  const current = fs.readFileSync(`${location}${CONTINUITY_SUFFIX}`, 'utf8');
+  return current === `${PENDING_IDENTITY}${identity}` ? 'pending' : 'unavailable';
+}
+
 function verifyContinuity(
   db: DatabaseSync, location: string, record: ContinuityRecord,
 ): UserdataDatabase['continuity'] {
-  if (record.kind === 'replaced' || record.kind === 'unavailable') return 'unavailable';
+  if (record.kind === 'unavailable') return 'unavailable';
   try {
-    const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(CONTINUITY_KEY);
+    const row = readIdentity(db);
     if (record.kind === 'open') {
       if (row?.value === record.identity) return 'verified';
-      writeContinuity(location, 'replaced');
-      return 'unavailable';
+      return recordReplacement(location).kind;
     }
-    const identity = row === undefined ? randomUUID() : row.value;
-    if (!isDatabaseIdentity(identity)) return 'unavailable';
+    if (hasAuthority(db) || (row && (record.kind === 'new' || row.value !== record.identity))) {
+      return recordReplacement(location).kind;
+    }
+
+    // Only the pending sidecar can resume either side of the durable identity insert.
+    // A verified UUID must never be attached to a replacement database.
+    const identity = record.kind === 'new' ? randomUUID() : record.identity;
+    const pending = `${PENDING_IDENTITY}${identity}`;
+    if (record.kind === 'new' && (!publishIdentity(location, pending) || record.defer)) return 'pending';
     if (row === undefined) {
       const insert = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
       withDurableWrites(db, () => insert.run(CONTINUITY_KEY, identity));
     }
-    // New authority is possible only after future file loss is detectable.
-    writeContinuity(location, identity);
-    return 'verified';
+    return finishIdentity(location, identity);
   } catch (error) {
     storeLogger.error({ event: 'userdata_database_continuity_unavailable', err: normalizeError(error) });
     return 'unavailable';
@@ -217,14 +272,15 @@ function verifyContinuity(
  * cannot be created at all throws.
  */
 export const openUserdataDatabase = (location: string): UserdataDatabase => {
-  let provenance: ContinuityRecord = location === IN_MEMORY_DATABASE ? { kind: 'new' } : inspectContinuity(location);
+  let provenance: ContinuityRecord = location === IN_MEMORY_DATABASE
+    ? { kind: 'new', defer: false } : inspectContinuity(location);
   let db: DatabaseSync;
   try {
     db = openWithPragmas(location);
   } catch (error) {
     if (location === IN_MEMORY_DATABASE || !fs.existsSync(location) || !isDamagedFileError(error)) throw error;
-    writeContinuity(location, 'replaced');
-    provenance = { kind: 'replaced' };
+    if (provenance.kind === 'open') provenance = recordReplacement(location);
+    else if (provenance.kind === 'new') provenance = { kind: 'new', defer: true };
     const quarantinedTo = quarantineDamagedFile(location);
     storeLogger.error({
       event: 'userdata_database_quarantined',

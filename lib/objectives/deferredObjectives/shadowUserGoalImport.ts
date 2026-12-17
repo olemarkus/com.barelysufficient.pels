@@ -1,5 +1,5 @@
 import { getLogger } from '../../logging/logger';
-import type { UserdataDatabase } from '../../store/userdataDatabase';
+import { AUTHORITY_KEY_PREFIX, type UserdataDatabase } from '../../store/userdataDatabase';
 import { normalizeError } from '../../utils/errorUtils';
 import { samePreparationOrigin } from './activePlanSignature';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
@@ -18,7 +18,7 @@ type LegacyUserGoalRead =
   | { kind: 'source_unavailable' | 'store_unavailable' };
 
 const logger = getLogger('deferred_objectives');
-const USER_GOAL_AUTHORITY_KEY = 'authority:user_goals';
+const USER_GOAL_AUTHORITY_KEY = `${AUTHORITY_KEY_PREFIX}user_goals`;
 const USER_GOAL_AUTHORITY_VALUE = 'sqlite-v1';
 
 function readLegacyUserGoals(
@@ -79,9 +79,13 @@ class UserGoalImportInterrupted extends Error {
   }
 }
 
+function readAuthorityMark(db: UserdataDatabase) {
+  return db.prepare('SELECT value FROM meta WHERE key = ?').get(USER_GOAL_AUTHORITY_KEY);
+}
+
 function readAuthority(db: UserdataDatabase): 'unmarked' | 'canonical' | 'unavailable' {
   if (db.continuity !== 'verified') return 'unavailable';
-  const marker = db.prepare('SELECT value FROM meta WHERE key = ?').get(USER_GOAL_AUTHORITY_KEY);
+  const marker = readAuthorityMark(db);
   if (marker?.value === USER_GOAL_AUTHORITY_VALUE) return 'canonical';
   return marker === undefined ? 'unmarked' : 'unavailable';
 }
@@ -150,9 +154,12 @@ export function resolveUserGoalAuthority(
   db: UserdataDatabase | undefined, settings: LegacySettingsReader, preparation: PreparationChainReader, nowMs: number,
 ): UserGoalAuthority {
   if (!db) return { kind: 'unavailable' };
-  const imported = runUserGoalImport(db, settings, preparation, nowMs, 'cutover');
-  if (imported.kind === 'pending' && imported.reason === 'store_unavailable') return { kind: 'unavailable' };
   try {
+    if (db.continuity === 'pending') {
+      return readAuthorityMark(db) === undefined ? { kind: 'legacy' } : { kind: 'unavailable' };
+    }
+    const imported = runUserGoalImport(db, settings, preparation, nowMs, 'cutover');
+    if (imported.kind === 'pending' && imported.reason === 'store_unavailable') return { kind: 'unavailable' };
     const authority = readAuthority(db);
     if (authority === 'canonical') {
       return userGoalTableExists(db) ? { kind: 'canonical', goals: createUserGoalStore(db).canonical }
