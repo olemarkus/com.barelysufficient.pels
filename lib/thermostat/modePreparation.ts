@@ -70,11 +70,12 @@ export class ModePreparationResolver {
     const prepared = new Map<string, PreparedModeTarget>();
     for (const device of devices) {
       const candidate = this.candidate(device, currentMode, targets, links);
-      if (!candidate || now >= candidate.occurrence.atMs) continue;
+      if (!candidate) continue;
       const started = this.startedFor(device.id, candidate);
       const hold = holds.get(device.id)?.kind;
       if (this.preparationBlocker(device.id, started, hold) !== 'none') continue;
-      if (!started && now < this.startAt(device, candidate)) continue;
+      // Keep the accepted standing target through the scheduler's handoff.
+      if (!started && (now >= candidate.occurrence.atMs || now < this.startAt(device, candidate))) continue;
       this.started.set(device.id, { ...candidate, smartTaskState: 'none' });
       prepared.set(device.id, asPreparationTarget(candidate));
     }
@@ -86,7 +87,7 @@ export class ModePreparationResolver {
     const device = this.reads.readDevice(deviceId);
     if (!device) return null;
     const candidate = this.candidate(device, this.reads.currentMode(), this.reads.modeTargets(), this.readLinks());
-    if (!candidate || this.reads.nowMs() >= candidate.occurrence.atMs) return null;
+    if (!candidate) return null;
     const started = this.startedFor(deviceId, candidate);
     if (!started || this.preparationBlocker(deviceId, started, this.readTemperatureHold(deviceId)) !== 'none') {
       return null;
