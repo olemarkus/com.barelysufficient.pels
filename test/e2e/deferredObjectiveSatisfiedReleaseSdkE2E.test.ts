@@ -132,9 +132,8 @@ describe('satisfied smart-task release (SDK-boundary e2e)', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     await drainPending();
     expect(putSpy.mock.calls.filter(([path]) => path === CHARGING_PATH)).toHaveLength(1);
-    expect(mockHomeyInstance.settings.get(`deferred_objective.${CHARGER_ID}`)).toMatchObject({
-      enabled: true,
-    });
+    const roster = await api.ui_deferred_objective_settings({ homey: mockHomeyInstance as never });
+    expect(roster.objectivesByDeviceId[CHARGER_ID]).toMatchObject({ enabled: true });
 
     // The charger still reports charging, but the pending window
     // (CONTROL_COMMAND_CONFIRMATION_MS, 90 s) prevents overlapping writes
@@ -161,9 +160,8 @@ describe('satisfied smart-task release (SDK-boundary e2e)', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     await drainPending();
     expect(putSpy.mock.calls.filter(([path]) => path === CHARGING_PATH)).toHaveLength(2);
-    expect(mockHomeyInstance.settings.get(`deferred_objective.${CHARGER_ID}`)).toMatchObject({
-      enabled: true,
-    });
+    const settled = await api.ui_deferred_objective_settings({ homey: mockHomeyInstance as never });
+    expect(settled.objectivesByDeviceId[CHARGER_ID]).toMatchObject({ enabled: true });
   });
 
   it('pauses permission-armed EVs even when charging activity is not active', async () => {
@@ -228,9 +226,8 @@ describe('satisfied smart-task release (SDK-boundary e2e)', () => {
     await drainPending();
 
     expect(putSpy.mock.calls.filter(([path]) => path === THERMOSTAT_TARGET_PATH)).toHaveLength(0);
-    expect(mockHomeyInstance.settings.get(`deferred_objective.${THERMOSTAT_ID}`)).toMatchObject({
-      enabled: true,
-    });
+    const roster = await api.ui_deferred_objective_settings({ homey: mockHomeyInstance as never });
+    expect(roster.objectivesByDeviceId[THERMOSTAT_ID]).toMatchObject({ enabled: true });
 
     // The same persisted task can use its terminal fallback after a real
     // per-device meter observation reaches the SDK boundary.

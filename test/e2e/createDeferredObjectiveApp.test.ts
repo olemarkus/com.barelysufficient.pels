@@ -1,10 +1,10 @@
 import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { getSettingsUiDeferredObjectiveSettingsPayload } from '../../setup/settingsUiApi';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { setMockSteppedLoadFlow } from '../helpers/mockSteppedLoadFlow';
 import {
-  readAllObjectives,
   type DeferredObjectivePlanPreviewCandidate,
   type DeferredObjectiveRoster,
 } from '../../lib/objectives/deferredObjectives';
@@ -68,7 +68,7 @@ const rescueCandidate = (targetTemperatureC: number): DeferredObjectivePlanPrevi
 });
 
 const readStored = (): DeferredObjectiveRoster => (
-  readAllObjectives(mockHomeyInstance.settings)
+  getSettingsUiDeferredObjectiveSettingsPayload({ homey: mockHomeyInstance as never })
 );
 
 describe('createDeferredObjective (app)', () => {
@@ -156,13 +156,13 @@ describe('createDeferredObjective (app)', () => {
   });
 
   it('settings-UI create: saves exactly the permissions it names, dropping a finished run\'s', async () => {
-    const app = await initApp();
     mockHomeyInstance.settings.set('deferred_objective.heater-1', {
       ...tempCandidate(50),
       enabled: false,
       deadlineAtMs: Date.now() - 60 * 60 * 1000,
       rescue: { exemptFromBudget: 'always' },
     });
+    const app = await initApp();
     expect(app.createNewDeferredObjective('heater-1', tempCandidate(60))).toEqual({ ok: true });
     const stored = readStored().objectivesByDeviceId['heater-1'];
     expect(stored).toMatchObject({ enabled: true, targetTemperatureC: 60 });
@@ -304,39 +304,40 @@ describe('createDeferredObjective (app)', () => {
       await app.onUninit?.();
     });
 
-    it('refuses a grant when the current task cannot be read', async () => {
-      const app = await initApp();
+    it('refuses a grant when a legacy goal is unreadable during import and command handling', async () => {
       const settings = mockHomeyInstance.settings;
       const read = settings.get.bind(settings);
       const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
+      settings.set(key, { ...tempCandidate(57), enabled: true });
       const get = vi.spyOn(settings, 'get').mockImplementation((requestedKey) => {
         if (requestedKey !== key) return read(requestedKey);
-        get.mockRestore();
         throw new Error('Temporary settings failure');
       });
+      const app = await initApp();
       const result = app.createDeferredObjective(
         'heater-1', withRescue({ limitLowerPriorityDevices: 'always' }),
       );
       expect(result).toEqual({ ok: false, reason: 'write_refused' });
-      expect(readStored().objectivesByDeviceId['heater-1']).toBeUndefined();
+      get.mockRestore();
+      expect(readStored().objectivesByDeviceId['heater-1']).toMatchObject({ targetTemperatureC: 57 });
+      expect(readStored().objectivesByDeviceId['heater-1']).not.toHaveProperty('rescue');
       await app.onUninit?.();
     });
 
-    it('updates and revokes an existing grant in price-only mode', async () => {
+    it.each([true, false])('revokes an imported grant in price-only mode with explicit grant %s', async (explicit) => {
       const settings = mockHomeyInstance.settings;
       settings.set(MAIN_POWER_CONTROL_MODE, { mode: 'price_only', generation: 1 });
-      const app = await initApp();
       const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
       const granted = withRescue({ exemptFromBudget: 'always' });
       settings.set(key, { ...granted, enabled: true });
+      const app = await initApp();
+      expect(readStored().objectivesByDeviceId['heater-1'].rescue).toEqual({ exemptFromBudget: 'always' });
 
-      expect(app.createDeferredObjective('heater-1', granted, 'replace')).toEqual({ ok: true });
-      expect(readStored().objectivesByDeviceId['heater-1']).not.toHaveProperty('rescue');
-
-      settings.set(key, { ...granted, enabled: true });
-      expect(app.createDeferredObjective('heater-1', tempCandidate(62), 'replace')).toEqual({ ok: true });
-      expect(readStored().objectivesByDeviceId['heater-1']).toMatchObject({ targetTemperatureC: 62 });
-      expect(readStored().objectivesByDeviceId['heater-1']).not.toHaveProperty('rescue');
+      const candidate = explicit ? granted : tempCandidate(62);
+      expect(app.createDeferredObjective('heater-1', candidate, 'replace')).toEqual({ ok: true });
+      const stored = readStored().objectivesByDeviceId['heater-1'];
+      expect(stored).toMatchObject({ targetTemperatureC: explicit ? 60 : 62 });
+      expect(stored).not.toHaveProperty('rescue');
       await app.onUninit?.();
     });
 
@@ -606,7 +607,6 @@ describe('createDeferredObjective (app)', () => {
     });
 
     it('does not treat a disabled past objective as an open task for rescue', async () => {
-      const app = await initApp();
       const pastEntry = {
         enabled: false,
         kind: 'temperature',
@@ -615,6 +615,7 @@ describe('createDeferredObjective (app)', () => {
         deadlineAtMs: Date.now() - 60 * 1000,
       };
       mockHomeyInstance.settings.set('deferred_objective.heater-1', pastEntry);
+      const app = await initApp();
 
       expect(app.hasDeferredObjectiveForDevice('heater-1')).toBe(false);
       const result = app.rescueDeviceWithBudgetExemption('heater-1', rescueCandidate(65));
@@ -627,7 +628,6 @@ describe('createDeferredObjective (app)', () => {
     });
 
     it('still treats a disabled future objective as an open paused task', async () => {
-      const app = await initApp();
       const futureEntry = {
         enabled: false,
         kind: 'temperature',
@@ -636,6 +636,7 @@ describe('createDeferredObjective (app)', () => {
         deadlineAtMs: Date.now() + 60 * 60 * 1000,
       };
       mockHomeyInstance.settings.set('deferred_objective.heater-1', futureEntry);
+      const app = await initApp();
 
       expect(app.hasDeferredObjectiveForDevice('heater-1')).toBe(true);
       expect(app.rescueDeviceWithBudgetExemption('heater-1', rescueCandidate(65)))
@@ -652,7 +653,7 @@ describe('createDeferredObjective (app)', () => {
     it('clears the stored task, then forgets the hours-tracker memory', async () => {
       const app = await initApp();
       expect(app.createDeferredObjective('heater-1', tempCandidate(60))).toEqual({ ok: true });
-      const goal = readObjectiveForDeviceState(mockHomeyInstance.settings, 'heater-1');
+      const goal = readObjectiveForDeviceState(app.readUserObjectiveStore(), 'heater-1');
       if (goal.state !== 'present' || !goal.entry.goalIdentity) throw new Error('Expected a stamped Smart task');
       const forgetHours = vi.spyOn(app.deferredObjectiveHoursRemainingTracker, 'forgetDevice');
 
@@ -671,15 +672,16 @@ describe('createDeferredObjective (app)', () => {
       await app.onUninit?.();
     });
 
-    it('GUARDRAIL: a listed task whose value does not read back never reads as "already ended"; the clear lands', async () => {
-      const app = await initApp();
-      expect(app.createDeferredObjective('heater-1', tempCandidate(60))).toEqual({ ok: true });
-      const forgetHours = vi.spyOn(app.deferredObjectiveHoursRemainingTracker, 'forgetDevice');
+    it('allows clearing a listed unreadable legacy goal while import is pending', async () => {
       const settings = mockHomeyInstance.settings;
+      const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
+      settings.set(key, { ...tempCandidate(60), enabled: true });
       const get = settings.get.bind(settings);
-      const getSpy = vi.spyOn(settings, 'get').mockImplementation((key: string) => (
-        key === `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1` ? undefined : get(key)
+      const getSpy = vi.spyOn(settings, 'get').mockImplementation((requestedKey: string) => (
+        requestedKey === key ? undefined : get(requestedKey)
       ));
+      const app = await initApp();
+      const forgetHours = vi.spyOn(app.deferredObjectiveHoursRemainingTracker, 'forgetDevice');
 
       expect(app.cancelDeferredObjective('heater-1')).toEqual({ ok: true });
       getSpy.mockRestore();

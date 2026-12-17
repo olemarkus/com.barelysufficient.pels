@@ -111,7 +111,7 @@ describe('EV energy task through Homey SDK', () => {
       deviceId: DEVICE_ID, kind: 'energy', target: 0.6,
       readyByLocalTime: '22:00', deadlineAtMs: DEADLINE_MS,
     } })).toEqual({ ok: true });
-    expect(mockHomeyInstance.settings.get(`deferred_objective.${DEVICE_ID}`))
+    expect((await api.ui_deferred_objective_settings(context())).objectivesByDeviceId[DEVICE_ID])
       .toMatchObject({ kind: 'energy', targetEnergyKWh: 0.6 });
 
     await charger.setCapabilityValue('evcharger_charging', false);

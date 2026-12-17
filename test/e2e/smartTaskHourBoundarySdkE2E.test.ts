@@ -329,6 +329,7 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     expect(writes).not.toHaveBeenCalledWith(cap('onoff'), pelsCapabilityWrite(false));
     expect(writes).not.toHaveBeenCalledWith(cap('target_temperature'), pelsCapabilityWrite(40));
     await expect(heater.getCapabilityValue('onoff')).resolves.toBe(true);
-    expect(mockHomeyInstance.settings.get(`deferred_objective.${HEATER_ID}`)).toMatchObject({ enabled: false });
+    const roster = await api.ui_deferred_objective_settings({ homey: mockHomeyInstance as never });
+    expect(roster.objectivesByDeviceId[HEATER_ID]).toMatchObject({ enabled: false });
   });
 });
