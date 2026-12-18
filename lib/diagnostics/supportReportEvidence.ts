@@ -6,7 +6,6 @@ import type { ContinuousBatteryPlanRead } from '../../packages/contracts/src/con
 import { reportBatteryPlan } from './batteryPlanReport';
 import { reportHomeCarLinks, type CarLinkReportReads } from './supportReportCarLinks';
 import type { WriteAnswerTimesEntry } from '../device/transport/writeAnswerTimes';
-import type { MeterResponseTimingSummary } from '../device/meterResponseTimings';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import type { DailyBudgetUiRead } from '../../packages/contracts/src/dailyBudgetTypes';
 import type { MainMeterSelection } from '../../packages/contracts/src/mainMeterSelection';
@@ -124,8 +123,6 @@ export type SupportReportReads = AppDataSizeReads & CarLinkReportReads & {
   readPowerFigureChecks(nowMs: number): readonly PowerFigureCheckEntry[];
   /** How fast Homey answers PELS's writes to each device (`lib/device/transport/writeAnswerTimes.ts`). */
   readWriteAnswerTimes(nowMs: number): readonly WriteAnswerTimesEntry[];
-  /** How long devices' lone switches took to show on the home meter (`lib/device/meterResponseTimings.ts`). */
-  readMeterResponseTimings(nowMs: number): readonly MeterResponseTimingSummary[];
 };
 
 type ReportSubject = {
@@ -564,7 +561,6 @@ export class SupportReportEvidenceSource {
       ...heating,
       ...readAppDevicesSection(request, POWER_FIGURE_CHECKS_REPORT_TITLE, () => host.readPowerFigureChecks(at)),
       ...readAppDevicesSection(request, 'Device write answer times', () => host.readWriteAnswerTimes(at)),
-      ...readAppDevicesSection(request, 'Meter response times', () => host.readMeterResponseTimings(at)),
       ...readHomeSections(host, request.subject.homeId, plan, area),
       readSection('Current power source', () => request.subject.homeId === MAIN_HOME_ID
         ? reportMainPowerSource(

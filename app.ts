@@ -345,9 +345,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     recordBatteryDemandSample: (netW, genW, nowMs) => this.batteryLearning.recordNetSample(netW, genW, nowMs),
     observeSolarGeneration: (reading, nowMs) => this.surplusPool.observeGeneration(reading, nowMs),
     recordHeatingObservations: (devices, nowMs) => this.heatingShadow.record(devices, nowMs),
-    recordMeterResponseSample: (sample, nowMs, readDevices) => (
-      this.flowBacked.meterResponseTimings.recordWholeHomeSample(sample, nowMs, readDevices)
-    ),
     // Production for samples that do not carry their own; the factory bounds its
     // freshness. Main home only — a sub-home must not adopt this production.
     observedHomePower: this.observedHomePower,

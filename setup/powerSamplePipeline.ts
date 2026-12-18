@@ -24,8 +24,7 @@ import type { DeviceSurfaces } from '../packages/contracts/src/deviceSurfaces';
 import type { PowerSampleAdmission } from '../lib/app/appContext';
 import { configuredPowerLimits, type HeldPowerLimitSettings } from '../lib/power/heldCapacityLimit';
 import type { GenerationSegment } from '../lib/power/trackerTypes';
-import type { MeterImportCounter, WholeHomePowerObservation } from '../lib/ports/homeMeterReadings';
-import { WholeHomePowerObservationStream } from '../lib/power/wholeHomePowerObservationStream';
+import type { MeterImportCounter } from '../lib/ports/homeMeterReadings';
 import type { ThermalDirection } from '../packages/contracts/src/types';
 import { recordShortfallPeriodAvailability } from '../lib/plan/shedding/shortfallAvailability';
 
@@ -112,14 +111,6 @@ export type PowerSamplePipelineDeps = {
    * `getDeviceSurfaces` resolves them; meter areas omit it.
    */
   recordHeatingObservations?: (devices: readonly DeviceSurfaces[], nowMs: number) => void;
-  /**
-   * Main's accepted whole-home observations for response timing, after the
-   * tracker is updated and before the rebuild. The power owner resolves
-   * continuity. The recorder reads devices only as needed.
-   */
-  recordMeterResponseSample?: (
-    sample: WholeHomePowerObservation, nowMs: number, readDevices: () => readonly DeviceSurfaces[],
-  ) => void;
   /**
    * Publish the identity of the meter an INGESTED whole-home sample came from
    * (multi-home: membership's sampled-meter ownership fence). Called only after
@@ -230,7 +221,6 @@ const buildPowerSampleRequest = (
  * member (implemented by `AppRuntimeApi.recordPowerSample`) also routes here.
  */
 export class PowerSamplePipeline {
-  private readonly responseObservationStream = new WholeHomePowerObservationStream();
   private readonly deviceProfiles = new DeviceProfileSampler(
     (nowMs, deviceIds) => this.deps.getPlanService().getHeatingDemandObservations(nowMs, deviceIds),
   );
@@ -308,19 +298,6 @@ export class PowerSamplePipeline {
     }
   }
 
-  private recordMeterResponseSample(request: PowerSampleRequest): void {
-    const record = this.deps.recordMeterResponseSample;
-    if (!record) return;
-    try {
-      const observation = this.responseObservationStream.observe(
-        request.currentPowerW, request.generationW, request.meterDeviceId,
-      );
-      record(observation, request.nowMs, () => this.deps.getDeviceSurfaces());
-    } catch {
-      incPerfCounter('power_sample_meter_response_failed_total');
-    }
-  }
-
   private async runPowerSample(request: PowerSampleRequest): Promise<void> {
     const { currentPowerW, nowMs, generationW, generationSegments } = request;
     const sampleStart = Date.now();
@@ -385,7 +362,6 @@ export class PowerSamplePipeline {
           // identity - Main commanding from an area's watts. Publication is
           // contained, so a membership failure can never break the rebuild.
           this.publishResolvedHomeMeter(request);
-          this.recordMeterResponseSample(request);
           // A fresh sample proves the meter live, so the rebuild it triggers
           // plans without the startup restore hold. Cleared here, before that
           // rebuild, so whether the sample's own plan is held never depends on

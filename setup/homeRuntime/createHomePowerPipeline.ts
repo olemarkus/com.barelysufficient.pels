@@ -44,7 +44,6 @@ export type HomePowerPipelineDeps = Pick<PowerSamplePipelineDeps,
   | 'recordCurtailmentSample'
   | 'recordBatteryDemandSample'
   | 'recordHeatingObservations'
-  | 'recordMeterResponseSample'
   | 'noteResolvedHomeMeter'
 > & {
   ctx: AppContext;
@@ -116,7 +115,6 @@ export function createHomePowerPipeline(deps: HomePowerPipelineDeps): PowerSampl
       deps.observeSolarGeneration?.(resolveFreshGenerationReading(observedHomePower, nowMs), nowMs)
     ),
     recordHeatingObservations: deps.recordHeatingObservations,
-    recordMeterResponseSample: deps.recordMeterResponseSample,
     noteResolvedHomeMeter: deps.noteResolvedHomeMeter,
   });
 }

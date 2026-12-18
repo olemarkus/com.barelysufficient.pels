@@ -105,9 +105,6 @@ export const createSupportReportReads = (
     const transport = requireDeviceManager(app);
     return transport.writeAnswerTimes.describe(nowMs, (id) => transport.getSnapshotByDeviceId(id)?.name ?? null);
   },
-  readMeterResponseTimings: (nowMs) => (
-    app.flowBacked.meterResponseTimings.readAll(app.getSettingsUiManagedDevices(), nowMs)
-  ),
   readAppMemory: () => captureAppMemorySnapshot(appMemory),
   readUserdataTableSizes: () => readUserdataTableSizes(app.getUserdataDatabase()),
   readSettingsSizes: () => readSettingsSizes(objectiveSettings),
