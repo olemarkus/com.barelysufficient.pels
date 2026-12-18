@@ -162,6 +162,9 @@ const resolveCannotMeetCopy = (input: SmartTaskWidgetDetailInput): SmartTaskWidg
 export const resolveSmartTaskWidgetDetailCopy = (
   input: SmartTaskWidgetDetailInput,
 ): SmartTaskWidgetDetailCopy => {
+  if (input.statusId === 'paused_temperature_hold') {
+    return { whyLabel: SMART_TASK_WIDGET_WHY_BY_STATUS[input.statusId], recourseHint: null };
+  }
   if (input.pendingReason === 'device_in_sub_home') {
     return {
       whyLabel: SMART_TASK_WIDGET_WHY_BY_PENDING_REASON.device_in_sub_home

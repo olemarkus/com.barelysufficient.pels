@@ -155,7 +155,7 @@ describe('buildSmartTasksWidgetPayload', () => {
   });
 
   test('a temperature hold suppresses the current booking on the device widget', () => {
-    const input = buildInput({ dev: buildPlan({}) });
+    const input = buildInput({ dev: buildPlan({ diagnosticReasonCode: 'objective_waiting_for_plan' }) });
     input.activePlans.plansByDeviceId.dev!.controlPause = 'temperature_hold';
     expect(buildSmartTaskDeviceView(input, 'dev').active).toMatchObject({
       statusId: 'paused_temperature_hold',

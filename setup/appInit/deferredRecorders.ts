@@ -101,6 +101,7 @@ type GoalReportContext = Pick<AppContext,
 
 export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
   const roster = readDeferredObjectiveRoster(ctx.readUserObjectiveStore());
+  if (roster.status === 'unavailable') return null;
   const reports = userPlanReports(plans, roster,
     (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId));
   return assembleActivePlansUiView(
@@ -114,10 +115,11 @@ export function createDeferredObjectiveActivePlanRecorder(
 ): DeferredObjectiveActivePlanRecorder {
   const store = createActivePlanStore(ctx.getUserdataDatabase());
   importLegacyActivePlans(ctx.homey.settings, store);
-  const publish = (): void => emitDeferredObjectiveActivePlansUpdatedForApp(
-    ctx.homey, readUserPlanView(ctx, recorder.getPlanningSnapshot()),
-    (message, error) => ctx.error(message, error),
-  );
+  const publish = (): void => {
+    const view = readUserPlanView(ctx, recorder.getPlanningSnapshot());
+    if (view === null) return;
+    emitDeferredObjectiveActivePlansUpdatedForApp(ctx.homey, view, (message, error) => ctx.error(message, error));
+  };
   const recorder = new DeferredObjectiveActivePlanRecorder({
     ...createActivePlanPersistence(store, publish),
     onRevisionWritten: (event) => ctx.deferredObjectivePlanRevisionBus.publish(event),
