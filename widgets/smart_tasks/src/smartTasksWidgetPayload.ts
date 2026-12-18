@@ -353,7 +353,7 @@ const buildRow = (
 };
 
 const showActivePlan = (plan: ResolvedDeferredObjectiveActivePlanV1, nowMs: number): boolean => (
-  plan.liveCompletion.kind !== 'device_idle' || plan.deadlineAtMs > nowMs
+  plan.report.status !== 'device_idle' || plan.deadlineAtMs > nowMs
 );
 
 const buildCandidate = (

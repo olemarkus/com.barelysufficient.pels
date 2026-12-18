@@ -520,7 +520,7 @@ describe('DeadlinePlan after-task card', () => {
       },
       afterTask: { line: 'PELS turns Heater on whenever power allows.', onChange: vi.fn() },
     });
-    expect(mount.textContent).toContain('already meets the smart task target');
+    expect(mount.textContent).toContain('No more heating is needed.');
     expect(mount.textContent).toContain('Edit task');
     mount.querySelector<HTMLButtonElement>('.smart-task-edit__clear')?.click();
     expect(onClear).toHaveBeenCalledOnce();

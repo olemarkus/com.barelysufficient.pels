@@ -519,10 +519,17 @@ export type SmartTaskAssessment = {
   carChargeLimit: { limitValue: number; targetValue: number; reached: boolean } | null;
 };
 
+type PublishedRevision = Omit<
+  DeferredObjectiveActivePlanRevisionV1, 'allocationContext' | 'allocationContextSignature'
+>;
+
 type ResolvedDeferredObjectiveActivePlanBase = Omit<
   DeferredObjectiveActivePlanV1,
-  'progressDirection' | 'objectiveKind'
+  'objectiveKind' | 'pricePausePreviousStatus' | 'liveCompletion' | 'latest' | 'original' | 'history'
 > & {
+  latest: PublishedRevision | null;
+  original: PublishedRevision | null;
+  history?: PublishedRevision[];
   report: SmartTaskAssessment;
   /** Planned progress credited to a user sharing one physical schedule with other goals. */
   creditedKWh?: number;
@@ -567,27 +574,13 @@ export type ResolvedDeferredObjectiveActivePlansV2 = {
   liveUpdate?: DeferredObjectiveLiveUpdate;
 };
 
-// Narrow read-only view for the Overview surfaces — the ONLY fields the
-// Overview reads off the separately-loaded active-plans state
-// (`coerceDeferredObjectiveActivePlans` / `state.deferredObjectiveActivePlans`):
-// the device-card EV-state line (`latest.hours` + `diagnosticReasonCode`) and
-// the smart-task readiness row (`pending`/`pendingReason` +
-// `latest.planStatus` for `resolveSmartTaskListStatus`, plus
-// `deviceName`/`deadlineAtMs` for its copy).
-// That state is seeded once from the resolved bootstrap payload and then
-// replaced by the same resolved view on every
-// `deferred_objective_active_plans_updated` push. Typing the Overview state to
-// this narrow shape makes reading a value column there a compile error. The deadline-plan
-// surfaces read the fully-resolved `bootstrap.deferredObjectiveActivePlans`
-// instead, never this state.
+// Overview consumes the same accepted assessment and direction as the full task detail.
 export type OverviewDeferredObjectiveActivePlan = Pick<
-  DeferredObjectiveActivePlanV1,
+  ResolvedDeferredObjectiveActivePlanV1,
   'latest' | 'diagnosticReasonCode' | 'pending' | 'pendingReason' | 'deviceName' | 'deadlineAtMs' | 'carChargeLimit'
-  | 'liveCompletion' | 'targetValue'
+  | 'targetValue' | 'report' | 'progressDirection'
 > & {
-  report: SmartTaskAssessment;
   startedAtMs?: number;
-  progressDirection?: ResolvedDeferredObjectiveActivePlanV1['progressDirection'];
 };
 
 export type OverviewDeferredObjectiveActivePlans = {

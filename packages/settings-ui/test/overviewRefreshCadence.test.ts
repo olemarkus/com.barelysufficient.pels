@@ -191,7 +191,7 @@ describe('Overview refresh cadence', () => {
     const plan = {
       deviceId: 'heater', deviceName: 'Heater', objectiveKind: goal.kind, targetValue: 22, deadlineAtMs,
       startedAtMs: NOW_MS, progressDirection: 'unknown', pending: true, pendingReason: 'not_yet_planned',
-      original: null, latest: null, liveCompletion: { kind: 'unavailable' },
+      original: null, latest: null,
       report: { status: null, pause: 'not_yet_planned', simulation: false, cause: null, carChargeLimit: null },
     };
     const report = (sequence: number, observedValue?: number) => ({

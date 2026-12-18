@@ -1106,7 +1106,7 @@ describe('deadline plan page payload', () => {
     expect(headline(withStatus(true))).toBe('Planned to run now');
     expect(headline(base)).toBe('Planned to run now');
     const heater = base.deferredObjectiveActivePlans!.plansByDeviceId.heater!;
-    heater.report = resolveSmartTaskAssessment(heater, false, true);
+    heater.report = { ...heater.report, simulation: true };
     expect(headline(base)).toBe('Would run now');
   });
 
@@ -1343,19 +1343,20 @@ describe('deadline plan page payload', () => {
     });
   });
 
-  it('returns already_satisfied when the device is already at or above the target', () => {
-    // Reproduces the reported case: the planner wrote a revision but the device's current
-    // temperature already meets the target, so the UI must say "already at target" rather than
-    // "no energy estimate".
+  it.each([
+    [21.9, 'satisfied', 'unavailable'],
+    [23, 'on_track', 'ready'],
+    [21, 'on_track', 'ready'],
+  ] as const)('uses the accepted status at %s °C (%s)', (reading, planStatus, status) => {
     const now = new Date(2026, 0, 1, 13, 0, 0, 0);
     const deadline = atLocalHour(now, 6);
-    const devices = heaterDevices({ temperature: heaterTemperature(23, 20), planningPowerKw: 2 }); // > target 22
+    const devices = heaterDevices({ temperature: heaterTemperature(reading, 20), planningPowerKw: 2 });
     const prices = pricesPayload(hourlyPrices(now, [100, 101, 102, 103, 104, 105]));
     const bootstrap = buildBootstrap(heaterObjectiveSettings(deadline, 22), buildHeaterActivePlan({
       now,
       deadline,
       plannedHourOffsets: [0],
-      plannedKWhPerHour: 0,
+      plannedKWhPerHour: 0, planStatus,
     }));
 
     const result = resolveRenderInput({
@@ -1365,7 +1366,12 @@ describe('deadline plan page payload', () => {
       prices,
       nowMs: now.getTime(),
     });
-    expect(result.status).toBe('unavailable');
+    expect(result.status).toBe(status);
+    if (result.status === 'ready') {
+      expect(result.payload.trajectory.nowPoint).toEqual([now.getTime(), reading]);
+      if (reading > 22) expect(result.payload.trajectory.shortfall).toBeNull();
+      return;
+    }
     if (result.status !== 'unavailable') return;
     expect(result.reason).toBe('already_satisfied');
     // Nothing says the done task holds the device (no plan status), so the page does not claim it.
@@ -1380,7 +1386,7 @@ describe('deadline plan page payload', () => {
     const devices = heaterDevices({ temperature: heaterTemperature(23, 20), planningPowerKw: 2 });
     const prices = pricesPayload(hourlyPrices(now, [100, 101, 102, 103, 104, 105]));
     const base = buildBootstrap(heaterObjectiveSettings(deadline, 22), buildHeaterActivePlan({
-      now, deadline, plannedHourOffsets: [0], plannedKWhPerHour: 0,
+      now, deadline, plannedHourOffsets: [0], plannedKWhPerHour: 0, planStatus: 'satisfied',
     }));
     const body = (reason: { code: 'deferred_objective_satisfied' | 'capacity' }) => {
       const result = resolveRenderInput({
@@ -1675,7 +1681,7 @@ describe('deadline plan page payload', () => {
     if (!plan?.latest) throw new Error('Expected committed plan');
     plan.latest = { ...plan.latest, planStatus: 'cannot_meet', floorShortfallCause: 'budget' };
 
-    plan.report = resolveSmartTaskAssessment(plan);
+    plan.report = { ...plan.report, status: 'cannot_meet' };
     // Raising the car's limit would not finish a task today's budget cannot
     // fund, so the budget sentence and its Open Budget button stay.
     const payload = expectReady(resolveRenderInput(input));
@@ -4783,7 +4789,7 @@ describe('pending hero producer wiring', () => {
       now, deadline, plannedHourOffsets: [0, 1], plannedKWhPerHour: 2,
     }));
     const heater = bootstrap.deferredObjectiveActivePlans!.plansByDeviceId.heater!;
-    heater.report = resolveSmartTaskAssessment(heater, true);
+    heater.report = { ...heater.report, pause: 'temperature_hold' };
     expect(resolveRenderInput({
       bootstrap, deviceId: 'heater', nowMs: now.getTime(),
       devices: heaterDevices({ temperature: heaterTemperature(18, 20), planningPowerKw: 2 }),

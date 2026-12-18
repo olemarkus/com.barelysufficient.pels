@@ -25,10 +25,9 @@ export type FlowTaskAssessment = DeferredObjectiveReportedStatus | 'waiting';
 
 /** Compatibility projection for the public Flow vocabulary. */
 export function flowTaskAssessment(
-  plan: (DeferredObjectiveActivePlanV1 & { report?: SmartTaskAssessment }) | undefined,
+  plan: Pick<DeferredObjectiveActivePlanV1, 'latest' | 'diagnosticReasonCode'>,
+  { pause, status }: SmartTaskAssessment,
 ): FlowTaskAssessment | null {
-  if (!plan) return 'waiting';
-  const { pause, status } = plan.report ?? resolveSmartTaskAssessment(plan);
   if (pause === 'device_in_sub_home' || pause === 'device_unmanaged') return null;
   if (pause === 'price_feature_disabled' && plan.latest !== null) return null;
   if (isWaitingForSmartTaskPlan(plan)) return 'waiting';
@@ -75,8 +74,10 @@ export const publishOverlayOnlyStatusChange = (
   run?: GoalRun,
 ): void => {
   const latest = plan.latest;
-  if (plan.preparation || latest === null || flowTaskAssessment(plan) === null) return;
-  const after = effectivePlanStatusOf(plan);
+  if (plan.preparation || latest === null) return;
+  const status = flowTaskAssessment(plan, resolveSmartTaskAssessment(plan));
+  if (status === null) return;
+  const after = status === 'waiting' ? null : status;
   if (after === previousEffective) return;
   const historyRunId = run?.historyRunId;
   if (after === null) {

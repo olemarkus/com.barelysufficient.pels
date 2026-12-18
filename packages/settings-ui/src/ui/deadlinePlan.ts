@@ -243,11 +243,13 @@ const prepareObjectivePayload = (
   const progressDirection = ctx.activePlan.progressDirection;
   const directionUnavailable = resolveDirectionUnavailable(ctx.objective.kind, progressDirection);
   if (directionUnavailable !== null) return directionUnavailable;
-  const progress = resolveTaskProgress(ctx.device, ctx.objective, ctx.activePlan);
-  if (!progress) return resolveNoReadingResult(ctx.objective.kind, ctx.activePlan);
-  if (progress.remainingUnits <= 0) {
+  // Keep the car's own limit and measured progress visible when it stopped short of the task target.
+  const { report } = ctx.activePlan;
+  if (report.status === 'satisfied' && !report.carChargeLimit?.reached) {
     return alreadySatisfiedResult(ctx.objective.kind, progressDirection, ctx.deviceStatus);
   }
+  const progress = resolveTaskProgress(ctx.device, ctx.objective, ctx.activePlan);
+  if (!progress) return resolveNoReadingResult(ctx.objective.kind, ctx.activePlan);
 
   const windowStartMs = Math.min(ctx.nowMs, ctx.activePlan.original?.revisedAtMs ?? ctx.nowMs);
   const hours = splitHorizonAtBookings(

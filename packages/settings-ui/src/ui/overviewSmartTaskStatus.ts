@@ -53,7 +53,7 @@ const resolvePendingTaskStatus = (
   prices: SettingsUiPricesPayload | null,
   nowMs: number,
 ): OverviewSmartTaskStatus | null => {
-  const labels = deadlineLabels(objective.kind, plan.progressDirection ?? 'unknown');
+  const labels = deadlineLabels(objective.kind, plan.progressDirection);
   const reason = plan.report.pause;
   // A new task is normally planned on the next cycle; no blocker is known yet.
   if (reason === null || reason === 'not_yet_planned') return null;
@@ -132,7 +132,7 @@ const resolveTaskStatus = (
     return resolveScheduledTaskStatus(deviceId, deviceName, plan, nowMs);
   }
   if ((status === 'at_risk' || status === 'cannot_meet') && plan.latest !== null) {
-    const labels = deadlineLabels(objective.kind, plan.progressDirection ?? 'unknown');
+    const labels = deadlineLabels(objective.kind, plan.progressDirection);
     const budgetRole = resolveSmartTaskBudgetRole(plan.latest);
     const liveCause = resolveSmartTaskLiveCause(plan.report.cause);
     const forecastState = status === 'at_risk' ? 'at_risk' : 'not_met';

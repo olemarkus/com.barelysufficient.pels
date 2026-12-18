@@ -32,7 +32,6 @@ const planFor = (deviceId: string, revision: number): ResolvedDeferredObjectiveA
   version: 2,
   plansByDeviceId: {
     [deviceId]: {
-      liveCompletion: { kind: 'unavailable' as const },
       report: { simulation: false, status: 'on_track', pause: null, cause: null, carChargeLimit: null },
       progressDirection: 'increasing',
       deviceId,

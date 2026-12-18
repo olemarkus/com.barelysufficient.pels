@@ -6,6 +6,7 @@ import type { DeferredObjectiveDeviceWriteDeps } from '../../lib/objectives/defe
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/deferredObjectiveValues';
+import { resolveActivePlanFixtures } from '../helpers/activePlanFixtures';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { registerDeadlineObjectiveCards } from '../../flowCards/deadlineObjectiveCards';
 import {
@@ -342,11 +343,12 @@ const buildDeps = (overrides: {
     updateUserObjectivePermission: ((id, key, mode) => (
       updateUserObjectivePermission(buildWriteDeps(), id, key, mode)
     )) satisfies FlowCardDeps['updateUserObjectivePermission'],
-    getDeferredObjectiveActivePlans: () => (
-      Object.prototype.hasOwnProperty.call(overrides, 'activePlans')
+    getDeferredObjectiveActivePlans: () => {
+      const plans = Object.prototype.hasOwnProperty.call(overrides, 'activePlans')
         ? overrides.activePlans
-        : recorders.activePlanRecorder.getActivePlansSnapshot()
-    ),
+        : recorders.activePlanRecorder.getActivePlansSnapshot();
+      return plans ? resolveActivePlanFixtures(plans.plansByDeviceId) : null;
+    },
     deferredObjectivePlanRevisionBus: overrides.planRevisionBus ?? createDeferredObjectivePlanRevisionBus(),
     deferredObjectiveEndedBus: overrides.endedBus ?? createDeferredObjectiveEndedBus(),
     deferredObjectiveHoursRemainingBus: overrides.hoursRemainingBus ?? createDeferredObjectiveHoursRemainingBus(),
