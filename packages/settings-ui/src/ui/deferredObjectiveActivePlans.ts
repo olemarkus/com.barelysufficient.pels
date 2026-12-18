@@ -1,9 +1,11 @@
+import { isSmartTaskLiveCause } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards';
 import { readDeferredObjectiveLiveCompletion } from '../../../shared-domain/src/deferredObjectiveLiveCompletion';
 import type {
   DeferredObjectiveActivePlanStatusV1,
   OverviewDeferredObjectiveActivePlan,
   OverviewDeferredObjectiveActivePlans,
+  SmartTaskPause,
 } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import {
@@ -57,9 +59,25 @@ const isOverviewLatest = (latest: unknown): boolean => {
   return isPlanStatus(planStatus) && Array.isArray(hours) && hours.every(isOverviewHour) && validFallback;
 };
 
+const PAUSES: Record<SmartTaskPause, true> = {
+  awaiting_horizon_plan: true, device_data_missing: true, device_in_sub_home: true, device_unmanaged: true,
+  invalid_session: true, missing_capacity: true, not_yet_planned: true, price_feature_disabled: true,
+  temperature_hold: true, waiting_for_car: true,
+};
+
+const isAssessment = (value: unknown): boolean => {
+  if (!isUnknownRecord(value) || typeof value.simulation !== 'boolean') return false;
+  const { status, pause, cause, carChargeLimit } = value;
+  return (status === null ? pause !== null : status === 'device_idle' || isPlanStatus(status))
+    && (pause === null || (typeof pause === 'string' && Object.prototype.hasOwnProperty.call(PAUSES, pause)))
+    && (cause === null || isSmartTaskLiveCause(cause))
+    && (carChargeLimit === null || (isUnknownRecord(carChargeLimit) && isFiniteNumber(carChargeLimit.limitValue)
+      && isFiniteNumber(carChargeLimit.targetValue) && typeof carChargeLimit.reached === 'boolean'));
+};
+
 const isOverviewPlanShaped = (plan: unknown): plan is OverviewDeferredObjectiveActivePlan => (
   isUnknownRecord(plan)
-  && (plan.controlPause === undefined || plan.controlPause === 'temperature_hold')
+  && isAssessment(plan.report)
   && Number.isFinite(plan.deadlineAtMs)
   && isOverviewLatest(plan.latest)
 );

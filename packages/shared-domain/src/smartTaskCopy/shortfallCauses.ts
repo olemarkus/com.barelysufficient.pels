@@ -161,7 +161,7 @@ const LIVE_CAUSE_CAR_SCHEDULE: SmartTaskLiveCause = {
  * verdict (budget, time) itself.
  */
 export const resolveSmartTaskLiveCause = (
-  diagnosticReasonCode: DeferredObjectiveActivePlanDiagnosticReason | undefined,
+  diagnosticReasonCode: DeferredObjectiveActivePlanDiagnosticReason | null | undefined,
 ): SmartTaskLiveCause | null => {
   if (diagnosticReasonCode === 'objective_device_limit') return LIVE_CAUSE_CAR_LIMIT_UNKNOWN;
   if (diagnosticReasonCode === 'objective_device_schedule') return LIVE_CAUSE_CAR_SCHEDULE;

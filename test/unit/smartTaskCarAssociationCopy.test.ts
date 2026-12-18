@@ -1,9 +1,9 @@
+import { fixtureListStatus } from '../helpers/activePlanFixtures';
 import { describe, expect, it } from 'vitest';
 import {
   resolveSmartTaskPreviewUnavailableCopy,
 } from '../../packages/shared-domain/src/smartTaskCopy/createEditCopy';
 import { deadlineLabels } from '../../packages/shared-domain/src/smartTaskCopy/deadlineLabels';
-import { resolveSmartTaskListStatus } from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import { resolveSmartTaskWidgetDetailCopy } from '../../packages/shared-domain/src/smartTaskCopy/widgetCopy';
 
 const waitingCopy = 'Waiting to identify the connected car';
@@ -24,7 +24,7 @@ describe('smart-task car association', () => {
   });
 
   it('overrides a cached plan and car limit when the connected car is unidentified', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       liveCompletion: { kind: 'unavailable' }, pending: false,
       diagnosticReasonCode: 'objective_waiting_for_car',
       latest: { planStatus: 'on_track', hours: [{ startsAtMs: 1, endsAtMs: (1) + 3_600_000, plannedKWh: 1 }] },

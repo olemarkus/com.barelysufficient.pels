@@ -469,12 +469,22 @@ export type DeferredObjectiveActivePlanTrajectory = {
   progressSamples: ResolvedDeferredObjectiveActivePlanProgressSampleV1[];
 };
 
+// A pause suspends control independently of the live verdict. A task may
+// still be at risk while paused. Only a settled revision carries a verdict.
+export type SmartTaskPause = DeferredObjectiveActivePlanPendingReason | 'temperature_hold';
+export type SmartTaskAssessment = {
+  simulation: boolean;
+  status: DeferredObjectiveReportedStatus | null;
+  pause: SmartTaskPause | null;
+  cause: 'objective_not_accepting_energy' | 'objective_device_limit' | 'objective_device_schedule' | null;
+  carChargeLimit: { limitValue: number; targetValue: number; reached: boolean } | null;
+};
+
 type ResolvedDeferredObjectiveActivePlanBase = Omit<
   DeferredObjectiveActivePlanV1,
   'progressDirection' | 'objectiveKind'
 > & {
-  /** Live control state only. The saved forecast survives a hold. */
-  controlPause?: 'temperature_hold';
+  report: SmartTaskAssessment;
   /** Planned progress credited to a user sharing one physical schedule with other goals. */
   creditedKWh?: number;
   shortfallKWh?: number;
@@ -526,7 +536,7 @@ export type OverviewDeferredObjectiveActivePlan = Pick<
   'latest' | 'diagnosticReasonCode' | 'pending' | 'pendingReason' | 'deviceName' | 'deadlineAtMs' | 'carChargeLimit'
   | 'liveCompletion' | 'targetValue'
 > & {
-  controlPause?: ResolvedDeferredObjectiveActivePlanV1['controlPause'];
+  report: SmartTaskAssessment;
   progressDirection?: ResolvedDeferredObjectiveActivePlanV1['progressDirection'];
 };
 

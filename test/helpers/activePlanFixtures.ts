@@ -1,3 +1,6 @@
+import {
+  resolveSmartTaskAssessment, resolveSmartTaskListStatus,
+} from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import type {
   DeferredObjectiveActivePlanTrajectory,
   DeferredObjectiveActivePlanV1,
@@ -40,3 +43,8 @@ export const resolveActivePlanFixtures = (
     ]),
   ),
 });
+
+export const fixtureListStatus = (
+  plan: Parameters<typeof resolveSmartTaskAssessment>[0] & Pick<Parameters<typeof resolveSmartTaskListStatus>[0], 'latest'>,
+  nowMs: number,
+) => resolveSmartTaskListStatus({ latest: plan.latest, report: resolveSmartTaskAssessment(plan) }, nowMs);

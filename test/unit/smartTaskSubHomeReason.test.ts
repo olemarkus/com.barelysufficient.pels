@@ -1,3 +1,4 @@
+import { fixtureListStatus } from '../helpers/activePlanFixtures';
 // Unit coverage for the pure `device_in_sub_home` reason/copy plumbing
 // (multi-home v1 scopes smart tasks to the main home):
 // - both app→UI reject-reason mappers pass the typed reason through instead of
@@ -14,7 +15,6 @@ import {
   resolveCreateSmartTaskRejectCopy,
   resolveSmartTaskEditRejectCopy,
 } from '../../packages/shared-domain/src/smartTaskCopy/createEditCopy';
-import { resolveSmartTaskListStatus } from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import { resolveSmartTaskWidgetDetailCopy } from '../../packages/shared-domain/src/smartTaskCopy/widgetCopy';
 
 describe('device_in_sub_home reason mapping', () => {
@@ -43,7 +43,7 @@ describe('device_in_sub_home reject copy', () => {
 
 describe('device_in_sub_home active-task presentation', () => {
   it('overrides a cached on-track revision with the unavailable list status', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       liveCompletion: { kind: 'unavailable' },
       pending: false,
       diagnosticReasonCode: 'objective_device_in_sub_home',
@@ -53,7 +53,7 @@ describe('device_in_sub_home active-task presentation', () => {
   });
 
   it('maps a never-revised separate-meter task to unavailable instead of building-plan', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       liveCompletion: { kind: 'unavailable' },
       pending: true,
       pendingReason: 'device_in_sub_home',

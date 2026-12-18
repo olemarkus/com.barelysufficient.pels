@@ -1,3 +1,4 @@
+import { resolveSmartTaskAssessment } from '../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import { describe, expect, it } from 'vitest';
 import type {
   OverviewDeferredObjectiveActivePlan,
@@ -15,7 +16,8 @@ const roster: DeferredObjectiveRoster = {
   objectivesByDeviceId: { ev: { enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs } },
 };
 const devices = [{ id: 'ev', name: 'Charger' }];
-const plan = (patch: Partial<OverviewDeferredObjectiveActivePlan> = {}): OverviewDeferredObjectiveActivePlan => ({
+type Source = Omit<OverviewDeferredObjectiveActivePlan, 'report'>;
+const plan = (patch: Partial<Source> = {}): Source => ({
   pending: false,
   targetValue: 80,
   deviceName: 'Saved charger',
@@ -32,6 +34,9 @@ const plan = (patch: Partial<OverviewDeferredObjectiveActivePlan> = {}): Overvie
   },
   ...patch,
 });
+const reported = (source: Source): OverviewDeferredObjectiveActivePlan => ({
+  ...source, report: resolveSmartTaskAssessment(source),
+});
 const prices = (hasCurrentPrice: boolean, scheme = 'norway'): SettingsUiPricesPayload => (
   partialDouble<SettingsUiPricesPayload>({
     combinedPrices: {
@@ -41,9 +46,11 @@ const prices = (hasCurrentPrice: boolean, scheme = 'norway'): SettingsUiPricesPa
   })
 );
 const resolve = (
-  currentPlan: OverviewDeferredObjectiveActivePlan,
+  currentPlan: Source,
   currentPrices: SettingsUiPricesPayload | null = prices(true),
-) => resolveOverviewSmartTaskStatuses(roster, { version: 2, plansByDeviceId: { ev: currentPlan } }, devices,
+) => resolveOverviewSmartTaskStatuses(roster, { version: 2, plansByDeviceId: {
+  ev: reported(currentPlan),
+} }, devices,
   currentPrices, nowMs);
 
 describe('Overview current smart-task status', () => {
@@ -153,9 +160,9 @@ describe('Overview current smart-task status', () => {
   });
 
   it('filters disabled and expired objectives and tolerates a missing plan read', () => {
-    const activePlans: OverviewDeferredObjectiveActivePlans = { version: 2, plansByDeviceId: { ev: plan({
+    const activePlans: OverviewDeferredObjectiveActivePlans = { version: 2, plansByDeviceId: { ev: reported(plan({
       pending: true, latest: null, pendingReason: 'price_feature_disabled',
-    }) } };
+    })) } };
     for (const objective of [
       { ...roster.objectivesByDeviceId.ev, enabled: false },
       { ...roster.objectivesByDeviceId.ev, deadlineAtMs: nowMs },
@@ -171,8 +178,8 @@ describe('Overview current smart-task status', () => {
       objectivesByDeviceId: { ...roster.objectivesByDeviceId, other: roster.objectivesByDeviceId.ev },
     };
     const rows = resolveOverviewSmartTaskStatuses(secondRoster, { version: 2, plansByDeviceId: {
-      ev: plan({ pending: true, latest: null, pendingReason: 'awaiting_horizon_plan' }),
-      other: plan({ deviceName: undefined, pending: true, latest: null, pendingReason: 'price_feature_disabled' }),
+      ev: reported(plan({ pending: true, latest: null, pendingReason: 'awaiting_horizon_plan' })),
+      other: reported(plan({ deviceName: undefined, pending: true, latest: null, pendingReason: 'price_feature_disabled' })),
     } }, devices, prices(true), nowMs);
     expect(rows.map((row) => row.tone)).toEqual(['warn', 'muted']);
     expect(rows[0].deviceName).toBe('Device');

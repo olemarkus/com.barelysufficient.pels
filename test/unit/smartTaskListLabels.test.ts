@@ -1,3 +1,4 @@
+import { fixtureListStatus } from '../helpers/activePlanFixtures';
 import { SMART_TASK_LIST_CREATE_HINT } from '../../packages/shared-domain/src/smartTaskCopy/createEditCopy';
 import { deadlineLabels } from '../../packages/shared-domain/src/smartTaskCopy/deadlineLabels';
 import {
@@ -13,7 +14,6 @@ import {
   SMART_TASK_PAST_EMPTY_COPY,
 } from '../../packages/shared-domain/src/smartTaskCopy/listCopy';
 import {
-  resolveSmartTaskListStatus,
   resolveBuildingPlanChipTone,
   resolvePausedUnpluggedChipTone,
   resolveSmartTaskListReadyByStatusWord,
@@ -555,14 +555,14 @@ describe('resolveSmartTaskListStatus — blocked charger and plan-verdict preced
   });
 
   it('shows a waiting task instead of advertising its retained schedule as on track', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...plan('on_track', null), diagnosticReasonCode: 'objective_waiting_for_plan',
     }, 0)).toBe('building_plan');
     expect(SMART_TASK_LIST_STATUS_LABELS.building_plan).toBe('Waiting for a plan');
   });
 
   it('maps objective_invalid_session to paused_unplugged, overriding an on_track plan', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...plan('on_track', null), diagnosticReasonCode: 'objective_invalid_session',
     }, 0)).toBe('paused_unplugged');
   });
@@ -572,27 +572,27 @@ describe('resolveSmartTaskListStatus — blocked charger and plan-verdict preced
   // it win would paint an at-risk / cannot-finish / already-satisfied plan as
   // healthy just because its first hour hasn't started yet.
   it('keeps at_risk visible when the first hour is still ahead', () => {
-    expect(resolveSmartTaskListStatus(plan('at_risk', 10_000), 0)).toBe('at_risk');
+    expect(fixtureListStatus(plan('at_risk', 10_000), 0)).toBe('at_risk');
   });
 
   it('keeps cannot_meet visible when the first hour is still ahead', () => {
-    expect(resolveSmartTaskListStatus(plan('cannot_meet', 10_000), 0)).toBe('cannot_meet');
+    expect(fixtureListStatus(plan('cannot_meet', 10_000), 0)).toBe('cannot_meet');
   });
 
   it('keeps satisfied visible when the first hour is still ahead', () => {
-    expect(resolveSmartTaskListStatus(plan('satisfied', 10_000), 0)).toBe('satisfied');
+    expect(fixtureListStatus(plan('satisfied', 10_000), 0)).toBe('satisfied');
   });
 
   it('returns queued only for a healthy plan with a future first action', () => {
-    expect(resolveSmartTaskListStatus(plan('on_track', 10_000), 0)).toBe('queued');
-    expect(resolveSmartTaskListStatus(plan('on_track', null), 0)).toBe('on_track');
+    expect(fixtureListStatus(plan('on_track', 10_000), 0)).toBe('queued');
+    expect(fixtureListStatus(plan('on_track', null), 0)).toBe('on_track');
   });
 
   it('reads the first action off the first hour that promises energy', () => {
     const zeroKWhFirst = plan('on_track', null);
     zeroKWhFirst.latest.hours = [{ startsAtMs: 5_000, endsAtMs: (5_000) + 3_600_000, plannedKWh: 0 }, { startsAtMs: 10_000, endsAtMs: (10_000) + 3_600_000, plannedKWh: 1 }];
-    expect(resolveSmartTaskListStatus(zeroKWhFirst, 7_000)).toBe('queued');
-    expect(resolveSmartTaskListStatus(zeroKWhFirst, 10_000)).toBe('on_track');
+    expect(fixtureListStatus(zeroKWhFirst, 7_000)).toBe('queued');
+    expect(fixtureListStatus(zeroKWhFirst, 10_000)).toBe('on_track');
   });
 });
 

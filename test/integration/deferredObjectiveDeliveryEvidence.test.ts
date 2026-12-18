@@ -1,3 +1,4 @@
+import { fixtureListStatus } from '../helpers/activePlanFixtures';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
@@ -32,7 +33,6 @@ import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/sr
 import type { DeferredObjectivePlanRevisionEvent } from '../../lib/objectives/deferredObjectives/planRevisionBus';
 import type { TaskDeliveryControl } from '../../packages/contracts/src/taskDelivery';
 import { effectivePlanStatusOf } from '../../lib/objectives/deferredObjectives/effectivePlanStatusEvents';
-import { resolveSmartTaskListStatus } from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import { resolveSmartTaskWidgetDetailCopy } from '../../packages/shared-domain/src/smartTaskCopy/widgetCopy';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { resolveDeferredPlanHistoryMissAttribution } from '../../packages/shared-domain/src/deferredPlanHistoryAttribution';
@@ -291,7 +291,7 @@ describe('task delivery evidence at the device boundary', () => {
     // list chip and widget row say what the device needs, not "limited time".
     const plan = scenario.activePlan();
     expect(plan.diagnosticReasonCode).toBe('objective_not_accepting_energy');
-    const statusId = resolveSmartTaskListStatus(plan, confirmedAt);
+    const statusId = fixtureListStatus(plan, confirmedAt);
     expect(statusId).toBe('at_risk');
     expect(effectivePlanStatusOf(plan)).toBe('at_risk');
     expect(resolveSmartTaskWidgetDetailCopy({ statusId, diagnosticReasonCode: plan.diagnosticReasonCode }))

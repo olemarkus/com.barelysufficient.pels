@@ -93,7 +93,8 @@ export function requireDeferredObjectivePlanHistoryRecorder(
 }
 
 type GoalReportContext = Pick<AppContext,
-  'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder' | 'deviceControlSettings'
+  'capacityDryRun' | 'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder'
+  | 'deviceControlSettings'
 > & {
   readUserObjectiveStore(): UserObjectiveReader;
   observedTemperatureModeUpdates: Pick<AppContext['observedTemperatureModeUpdates'], 'hasTemperatureHold'>;
@@ -106,7 +107,7 @@ export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeo
     (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId));
   return assembleActivePlansUiView(
     reports, ctx.deferredObjectivePlanHistoryRecorder, requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
-    (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
+    (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId), ctx.capacityDryRun,
   );
 }
 

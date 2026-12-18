@@ -1,3 +1,4 @@
+import { fixtureListStatus } from '../helpers/activePlanFixtures';
 // Unit coverage for the "Paused — not managed" presentation plumbing: the
 // status/copy resolvers must surface the pause on every smart-task surface
 // (list chip, pending hero, widget detail, preview) rather than letting a
@@ -7,7 +8,6 @@ import { deadlineLabels } from '../../packages/shared-domain/src/smartTaskCopy/d
 import {
   resolvePausedPricesOffChipTone,
   resolvePausedUnmanagedChipTone,
-  resolveSmartTaskListStatus,
   SMART_TASK_LIST_STATUS_CHIP_VARIANT,
   SMART_TASK_LIST_STATUS_LABELS,
   SMART_TASK_WIDGET_STATUS_LABELS,
@@ -21,7 +21,7 @@ import { resolveSmartTaskWidgetDetailCopy } from '../../packages/shared-domain/s
 
 describe('un-managed device: list status', () => {
   it('overrides a cached on-track revision with the paused status', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       liveCompletion: { kind: 'unavailable' },
       pending: false,
       diagnosticReasonCode: 'objective_device_unmanaged',
@@ -31,7 +31,7 @@ describe('un-managed device: list status', () => {
   });
 
   it('maps a never-revised paused task to the pause, not "Building plan…"', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       liveCompletion: { kind: 'unavailable' },
       pending: true,
       pendingReason: 'device_unmanaged',
@@ -104,10 +104,10 @@ describe('Respond to prices off: paused, not waiting for a plan', () => {
   };
 
   it('reads paused on a committed plan and on a pending one', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...committed, diagnosticReasonCode: 'objective_price_feature_disabled',
     }, 0)).toBe('paused_prices_off');
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...committed, pending: true, latest: null, pendingReason: 'price_feature_disabled',
     }, 0)).toBe('paused_prices_off');
   });

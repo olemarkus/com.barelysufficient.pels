@@ -3,6 +3,8 @@
 import { bookingStartMs } from '../deferredPlanBookedHours';
 import type {
   DeferredObjectiveActivePlanV1,
+  SmartTaskPause,
+  DeferredObjectiveReportedStatus,
   DeferredObjectiveActivePlanDiagnosticReason,
   DeferredObjectiveActivePlanPendingReason,
 } from '../../../contracts/src/deferredObjectiveActivePlans';
@@ -13,9 +15,15 @@ export type DeadlinePlanUnavailableReason =
   | 'already_satisfied';
 
 // A live pause can displace a saved schedule without changing its pending reason.
-export type DeadlinePlanPendingReason = DeferredObjectiveActivePlanPendingReason | 'temperature_hold';
+export type DeadlinePlanPendingReason = SmartTaskPause;
 
 export const SMART_TASK_TEMPERATURE_HOLD_WHY = 'A temperature hold takes priority over this task.';
+
+export const temperatureHoldExplanation = (status: DeferredObjectiveReportedStatus | null): string => {
+  if (status === 'at_risk') return `${SMART_TASK_TEMPERATURE_HOLD_WHY} The target is at risk.`;
+  if (status === 'cannot_meet') return `${SMART_TASK_TEMPERATURE_HOLD_WHY} The target is out of reach.`;
+  return SMART_TASK_TEMPERATURE_HOLD_WHY;
+};
 
 // One-line user-facing copy for the cold-start `missing_capacity` pending
 // reason. Thermal smart tasks have no shipped bootstrap kWh/°C, so a new
@@ -154,27 +162,19 @@ export const suppressesSmartTaskConfidenceChip = (
 
 export type EvCardStateLine =
   | { kind: 'next_start'; text: string }
-  | { kind: 'active_charging'; text: string }
+  | { kind: 'planned_finish'; text: string }
   | { kind: 'plug_out_paused'; text: string }
   | { kind: 'none' };
 
-// Resolve the most-actionable EV state line for a device card.
-//
-// Priority (most actionable first):
-//   1. Active charging: current bucket is planned → show planned finish time.
-//   2. Next planned start: a future first bucket exists → show its start time.
-//   3. Plug-out paused: session is invalid (car unplugged) → static message.
-//
-// `isPlugOutPaused` comes from the diagnostic reason
-// `objective_invalid_session`. `formatTime` is supplied by the caller (UI
-// layer) so shared-domain stays free of locale/Date helpers — see the rule on
-// `DeadlinePendingContext`.
+// A booking predicts a finish, but only observed device status can confirm a draw.
 export const resolveEvCardStateLine = (
   hours: ReadonlyArray<{ startsAtMs: number; endsAtMs: number; coversFromMs?: number }>,
   nowMs: number,
   isPlugOutPaused: boolean,
   formatTime: (ms: number) => string,
+  simulation = false,
 ): EvCardStateLine => {
+  if (isPlugOutPaused) return { kind: 'plug_out_paused', text: EV_PLUG_OUT_PAUSED_CARD_LINE };
   // ES2020-safe last-element access (no Array#at): shared-domain is bundled
   // into the settings UI, which esbuild targets at es2020.
   const lastHour = hours[hours.length - 1];
@@ -189,16 +189,14 @@ export const resolveEvCardStateLine = (
       (hour) => bookingStartMs(hour) <= nowMs && hour.endsAtMs > nowMs,
     );
     if (insidePlannedHour) {
-      return { kind: 'active_charging', text: `Charging · planned finish ${formatTime(lastHourEndMs)}` };
+      const prefix = simulation ? 'Would charge until' : 'Charging planned until';
+      return { kind: 'planned_finish', text: `${prefix} ${formatTime(lastHourEndMs)}` };
     }
-    const nextHour = hours.find((hour) => hour.startsAtMs > nowMs);
+    const nextHour = hours.find((hour) => bookingStartMs(hour) > nowMs);
     if (nextHour !== undefined) {
-      return { kind: 'next_start', text: `Waiting · charging starts ${formatTime(nextHour.startsAtMs)}` };
+      const prefix = simulation ? 'Would start charging at' : 'Waiting · charging starts';
+      return { kind: 'next_start', text: `${prefix} ${formatTime(bookingStartMs(nextHour))}` };
     }
-  }
-
-  if (isPlugOutPaused) {
-    return { kind: 'plug_out_paused', text: EV_PLUG_OUT_PAUSED_CARD_LINE };
   }
 
   return { kind: 'none' };

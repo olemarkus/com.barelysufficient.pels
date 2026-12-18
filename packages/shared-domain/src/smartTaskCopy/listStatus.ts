@@ -2,7 +2,8 @@
 // the resolvers every surface reads its status through.
 import type {
   DeferredObjectiveActivePlanDiagnosticReason,
-  ResolvedDeferredObjectiveActivePlanV1,
+  SmartTaskAssessment,
+  SmartTaskPause,
   DeferredObjectiveLiveCompletion,
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanStatusV1,
@@ -10,7 +11,9 @@ import type {
   DeferredObjectiveActivePlanV1,
 } from '../../../contracts/src/deferredObjectiveActivePlans';
 import { resolveFirstPlannedHourMs } from '../deferredPlanBookedHours';
-import { resolveCurrentSmartTaskPendingReason, resolveExclusionPendingReason } from './pendingReasons';
+import {
+  resolveCurrentSmartTaskPendingReason, resolveExclusionPendingReason, resolveSmartTaskPendingReason,
+} from './pendingReasons';
 import {
   formatSmartTaskCarLimitListLine,
   resolveSmartTaskCarChargeLimit,
@@ -239,13 +242,16 @@ export const resolveSmartTaskListReadyByStatusWord = (
  * committed verdict already prices them in. Each code has its copy in
  * `resolveSmartTaskLiveCause`.
  */
-const LIVE_RISK_REASON_CODES: ReadonlySet<DeferredObjectiveActivePlanDiagnosticReason> = new Set([
+const LIVE_RISK_REASON_CODES: ReadonlySet<unknown> = new Set([
   'objective_not_accepting_energy',
   'objective_device_limit',
   'objective_device_schedule',
-]);
+] satisfies NonNullable<SmartTaskAssessment['cause']>[]);
 
-/** The plan's live facts that decide its reported status. */
+export const isSmartTaskLiveCause = (value: unknown): value is NonNullable<SmartTaskAssessment['cause']> => (
+  LIVE_RISK_REASON_CODES.has(value)
+);
+
 type SmartTaskLiveStatusFacts = Pick<
   DeferredObjectiveActivePlanV1, 'diagnosticReasonCode' | 'liveCompletion' | 'carChargeLimit' | 'targetValue'
 >;
@@ -280,7 +286,7 @@ const resolveReportedStatus = (
   const currentStatus = resolveCurrentStatus(planStatus, liveCompletion);
   if (currentStatus === 'device_idle' && (diagnosticReasonCode === 'objective_device_limit'
     || diagnosticReasonCode === 'objective_device_schedule')) return resolveCarLimitStatus(planStatus);
-  return diagnosticReasonCode !== undefined && LIVE_RISK_REASON_CODES.has(diagnosticReasonCode)
+  return isSmartTaskLiveCause(diagnosticReasonCode)
     && currentStatus === 'on_track'
     ? 'at_risk' : currentStatus;
 };
@@ -352,61 +358,53 @@ const resolveCompletionStatus = (
   completion: Exclude<DeferredObjectiveLiveCompletion, { kind: 'unavailable' }>,
 ): DeferredObjectiveReportedStatus => completion.kind === 'unmet' ? completion.status : completion.kind;
 
-// `nowMs` is used to distinguish the `queued` id (plan ready, first action in
-// future — labelled "On track" in the UI, same as `on_track`) from other
-// non-pending states.
-//
-// `diagnosticReasonCode` carries the recorder's "current cause" signal — it
-// is set even on plans with a cached `latest` revision (e.g. EV unplugged
-// mid-plan). When present, it takes precedence over `latest.planStatus` so the chip
-// matches the device-card line.
-// The live causes that outrank a cached revision, in precedence order.
-const resolveCurrentCauseListStatus = (plan: SmartTaskListStatusPlan): SmartTaskListStatusId | null => {
-  const { diagnosticReasonCode } = plan;
-  // Durable exclusions first: once the device belongs to a separate meter, or
-  // PELS no longer manages it, a committed schedule governs nothing, and the
-  // detail page and the Flow condition treat the task as paused
-  // (`isDeviceExclusionPaused`). No overlay, a car limit included, outranks it.
-  if (diagnosticReasonCode === 'objective_device_in_sub_home') return 'unavailable';
-  // Un-managed mid-plan: PELS plans nothing for a device it does not manage, so
-  // a cached revision is no longer being executed and the chip must say so
-  // instead of "On track".
-  if (diagnosticReasonCode === 'objective_device_unmanaged') return 'paused_unmanaged';
-  // Respond to prices is off: the task is paused, as every other surface says,
-  // not waiting for a plan that is on its way.
-  if (resolveCurrentSmartTaskPendingReason(diagnosticReasonCode) === 'price_feature_disabled') {
-    return 'paused_prices_off';
-  }
-  // A car limit from the preceding connection says nothing about this car.
-  if (diagnosticReasonCode === 'objective_waiting_for_car'
-    || diagnosticReasonCode === 'objective_waiting_for_plan') return 'building_plan';
-  // A car that stopped at its known limit below the target met the task there.
-  // A REACHED limit outranks "unplugged": the charger that ends the session at
-  // the car's limit reads unplugged with the car still in, and telling that
-  // owner to plug in would be wrong. A limit the car has not reached yet is the
-  // task's ordinary plan toward it, and falls through. A pending plan has no
-  // status to overlay and falls through to the pending ladder.
-  if (!plan.pending && plan.latest !== null && resolveReportedCarChargeLimit(plan)?.reached === true) {
-    return 'satisfied';
-  }
-  // Unplugged-mid-plan: the recorder refreshes `diagnosticReasonCode` even on
-  // non-pending plans so this branch fires regardless of whether `latest` is
-  // still cached. Without this, the list chip would say "On track" while the
-  // device-card line said "Charging paused — car unplugged".
-  if (diagnosticReasonCode === 'objective_invalid_session') return 'paused_unplugged';
-  return null;
-};
-
-/**
- * The plan as the Smart tasks list reads it when it picks a status chip: the
- * stored or resolved plan, narrowed to what decides the chip. The first planned
- * hour comes from `latest.hours`, the car limit from
- * `resolveReportedCarChargeLimit`, so every surface reads them the same way.
- */
-type SmartTaskListStatusPlan = Pick<
+type AssessmentSource = Pick<
   DeferredObjectiveActivePlanV1,
   'pending' | 'pendingReason' | 'diagnosticReasonCode' | 'liveCompletion' | 'carChargeLimit' | 'targetValue'
-> & Pick<ResolvedDeferredObjectiveActivePlanV1, 'controlPause'> & {
+> & { latest: Pick<DeferredObjectiveActivePlanRevisionV1, 'planStatus'> | null };
+
+const resolvePause = (
+  plan: AssessmentSource, status: SmartTaskAssessment['status'], held: boolean, reachedLimit: boolean,
+): SmartTaskPause | null => {
+  const code = plan.diagnosticReasonCode;
+  const policy = resolveCurrentSmartTaskPendingReason(code);
+  if (policy !== null) return policy;
+  const pending = plan.pending || !plan.latest;
+  const reason = pending ? resolveSmartTaskPendingReason(plan.pendingReason) : null;
+  if (reason === 'device_in_sub_home' || reason === 'device_unmanaged' || reason === 'price_feature_disabled') {
+    return reason;
+  }
+  if (held && status !== 'satisfied') return 'temperature_hold';
+  if (code === 'objective_waiting_for_car') return 'waiting_for_car';
+  if (code === 'objective_waiting_for_plan') return 'not_yet_planned';
+  if (code === 'objective_invalid_session' && !reachedLimit) return 'invalid_session';
+  return reason;
+};
+
+/** One assessment for the current goal. Never write these live facts back to its allocation. */
+export const resolveSmartTaskAssessment = (
+  plan: AssessmentSource, held = false, simulation = false,
+): SmartTaskAssessment => {
+  const code = plan.diagnosticReasonCode;
+  const carChargeLimit = resolveReportedCarChargeLimit(plan);
+  const status = plan.pending || !plan.latest ? null
+    : resolveReportedStatus(plan.latest.planStatus, code, plan.liveCompletion, carChargeLimit);
+  const pause = resolvePause(plan, status, held, status === 'satisfied' && carChargeLimit?.reached === true);
+  const cause = isSmartTaskLiveCause(code) ? code : null;
+  return { pause, status, carChargeLimit, cause, simulation };
+};
+
+export const resolvePendingLiveState = (reason: SmartTaskPause) => {
+  if (reason === 'temperature_hold') return 'paused_temperature_hold';
+  if (reason === 'device_in_sub_home') return 'unavailable';
+  if (reason === 'invalid_session') return 'paused_unplugged';
+  if (reason === 'device_unmanaged') return 'paused_unmanaged';
+  if (reason === 'price_feature_disabled') return 'paused_prices_off';
+  return 'building_plan';
+};
+
+type SmartTaskListStatusPlan = {
+  report: SmartTaskAssessment;
   latest: Pick<DeferredObjectiveActivePlanRevisionV1, 'planStatus' | 'hours' | 'partialPriceSchedule'> | null;
 };
 
@@ -414,40 +412,12 @@ export const resolveSmartTaskListStatus = (
   plan: SmartTaskListStatusPlan,
   nowMs: number,
 ): SmartTaskListStatusId => {
-  const { pendingReason, diagnosticReasonCode, latest } = plan;
-
-  if (plan.controlPause === 'temperature_hold') return 'paused_temperature_hold';
-  const current = resolveCurrentCauseListStatus(plan);
-  if (current !== null) return current;
-
-  if (plan.pending || latest === null) {
-    if (pendingReason === 'device_in_sub_home') return 'unavailable';
-    if (pendingReason === 'invalid_session') return 'paused_unplugged';
-    if (pendingReason === 'device_unmanaged') return 'paused_unmanaged';
-    if (pendingReason === 'price_feature_disabled') return 'paused_prices_off';
-    return 'building_plan';
-  }
-  // Live causes (a confirmed device-side stop)
-  // overlay the committed verdict, which is still the trajectory truth and says
-  // nothing about a device that is not running. The car-limit case returned above.
-  const reported = resolveReportedStatus(latest.planStatus, diagnosticReasonCode, plan.liveCompletion, null);
-
-  // Plan verdicts outrank the future-first-action check: `queued` renders the
-  // same green `On track` chip as `on_track`, so letting it win here would
-  // paint an at-risk / cannot-finish / already-satisfied plan as healthy just
-  // because its first hour hasn't started yet. (Pre-sweep this ordering only
-  // mislabelled those as a muted "Scheduled"; with the shared `On track`
-  // label it would actively assert health.)
-  if (reported !== 'on_track' && reported !== 'invalid') return reported;
-
-  // Plan is ready and healthy — a future first action keeps the `queued` id
-  // (label and tone identical to `on_track`; the distinction stays internal
-  // for log schemas and the queued "starts at HH:MM" why-line).
-  const firstActionAtMs = resolveFirstPlannedHourMs(latest);
-  if (firstActionAtMs !== null && firstActionAtMs > nowMs) return 'queued';
-
-  // 'invalid' collapses to on_track at the list level; the detail page shows more.
-  return 'on_track';
+  const { pause, status } = plan.report;
+  if (pause !== null) return resolvePendingLiveState(pause);
+  if (status === null) return 'building_plan';
+  if (status !== 'on_track' && status !== 'invalid') return status;
+  const firstActionAtMs = resolveFirstPlannedHourMs(plan.latest);
+  return firstActionAtMs !== null && firstActionAtMs > nowMs ? 'queued' : 'on_track';
 };
 
 // ─── Smart task status token id ──────────────────────────────────────────────

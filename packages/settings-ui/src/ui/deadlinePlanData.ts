@@ -54,6 +54,7 @@ export type ResolvedObjectiveContext = {
   // The plan's resolved status for the task's device, the one its Overview card
   // shows; null when the bootstrap carried no plan.
   deviceStatus: DeviceStatus | null;
+  operation: 'running' | 'planned' | 'simulation';
   objective: DeferredObjectiveSettingsEntry;
   deviceId: string;
   deadlineAtMs: number;
@@ -71,7 +72,10 @@ export const isInDepartureWindow = (ctx: ResolvedObjectiveContext, hour: Horizon
 // and either priced periods or planned work on available power.
 export type ObjectivePayloadReady = {
   ctx: ResolvedObjectiveContext & {
-    activePlan: ResolvedDeferredObjectiveActivePlanV1 & { latest: DeferredObjectiveActivePlanRevisionV1 };
+    activePlan: ResolvedDeferredObjectiveActivePlanV1 & {
+      latest: DeferredObjectiveActivePlanRevisionV1;
+      report: { status: DeferredObjectiveReportedStatus };
+    };
   };
   bootstrap: SettingsUiBootstrap;
   progress: DeadlineProgress;

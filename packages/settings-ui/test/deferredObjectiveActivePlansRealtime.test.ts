@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeferredObjectiveActivePlansV2 } from '../../contracts/src/deferredObjectiveActivePlans.ts';
+import type { ResolvedDeferredObjectiveActivePlansV2 } from '../../contracts/src/deferredObjectiveActivePlans.ts';
 
 // The active-plans recorder pushes every replan/session change as a
 // `deferred_objective_active_plans_updated` realtime event carrying the
@@ -26,11 +26,13 @@ import {
 } from '../src/ui/deferredObjectiveActivePlans.ts';
 import { state } from '../src/ui/state.ts';
 
-const planFor = (deviceId: string, revision: number): DeferredObjectiveActivePlansV2 => ({
+const planFor = (deviceId: string, revision: number): ResolvedDeferredObjectiveActivePlansV2 => ({
   version: 2,
   plansByDeviceId: {
     [deviceId]: {
       liveCompletion: { kind: 'unavailable' as const },
+      report: { simulation: false, status: 'on_track', pause: null, cause: null, carChargeLimit: null },
+      progressDirection: 'increasing',
       deviceId,
       deviceName: 'Test EV',
       objectiveKind: 'ev_soc',
@@ -98,6 +100,13 @@ describe('coerceDeferredObjectiveActivePlans', () => {
     expect(result?.plansByDeviceId['ev-1']?.latest?.hours[0]).toMatchObject({
       startsAtMs: 1000, endsAtMs: 1000 + 3_600_000, plannedKWh: 3,
     });
+  });
+
+  it('rejects a malformed assessment instead of using the saved booking', () => {
+    const plan = planFor('ev-1', 1).plansByDeviceId['ev-1']!;
+    const tampered = { ...plan, report: { ...plan.report, pause: 'toString' } };
+    expect(coerceDeferredObjectiveActivePlans({ version: 2, plansByDeviceId: { ev: tampered } })?.plansByDeviceId)
+      .toEqual({});
   });
 
   it('filters out non-object per-device entries', () => {

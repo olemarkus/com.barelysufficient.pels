@@ -28,6 +28,7 @@ import type { DeviceWidgetOverride, DeviceWidgetPayload, DeviceWidgetTask } from
 // device. Its cost per read is theirs, once a minute per tile.
 
 const resolveRunLabel = (run: SmartTaskRunTiming, timeZone: string | null): string | null => {
+  if (run.kind === 'would_run_now') return 'Would run now';
   if (run.kind === 'running_now') return DEVICE_WIDGET_RUNNING_NOW;
   return run.kind === 'next' ? formatDeviceWidgetNextRun(formatLocalHHMM(run.startsAtMs, timeZone)) : null;
 };

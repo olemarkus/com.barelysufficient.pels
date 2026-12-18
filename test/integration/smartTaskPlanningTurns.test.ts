@@ -382,7 +382,7 @@ describe('bounded smart-task planning turns', () => {
       status: 'resolved', settings: { objectivesByDeviceId: { [id]: goal } },
     }, () => false);
     const plans = assembleActivePlansUiView(view(), undefined, () => 0, () => true);
-    expect(plans.plansByDeviceId[id]?.controlPause).toBe('temperature_hold');
+    expect(plans.plansByDeviceId[id]?.report.pause).toBe('temperature_hold');
     const visible = plans.plansByDeviceId[id]!;
     expect(visible).toMatchObject({
       targetValue: 22, deadlineAtMs, creditedKWh: 4, shortfallKWh: 2,

@@ -14,7 +14,7 @@ const CHARGER_ID = 'zaptec-1';
 
 const seedEvTask = (
   hours: number[],
-  options: { diagnosticReasonCode?: string; enabled?: boolean; plannedKWh?: (startsAtMs: number) => number } = {},
+  options: { simulation?: boolean; pause?: 'invalid_session' | 'price_feature_disabled'; enabled?: boolean; plannedKWh?: (startsAtMs: number) => number } = {},
 ): void => {
   state.deferredObjectiveSettings = {
     objectivesByDeviceId: {
@@ -27,7 +27,7 @@ const seedEvTask = (
     plansByDeviceId: {
       [CHARGER_ID]: {
         latest: { hours: hours.map((startsAtMs) => ({ startsAtMs, endsAtMs: (startsAtMs) + 3_600_000, plannedKWh: options.plannedKWh?.(startsAtMs) ?? 1 })) },
-        ...(options.diagnosticReasonCode ? { diagnosticReasonCode: options.diagnosticReasonCode } : {}),
+        report: { simulation: options.simulation ?? false, status: 'on_track', pause: options.pause ?? null, cause: null, carChargeLimit: null },
       },
     },
   } as unknown as OverviewDeferredObjectiveActivePlans;
@@ -45,16 +45,26 @@ afterEach(() => {
 describe('resolveEvCardStateLines', () => {
   it('omits cached charging and next-start lines while price response is off', () => {
     for (const startsAtMs of [Date.UTC(2026, 0, 1, 1), Date.UTC(2026, 0, 1, 3)]) {
-      seedEvTask([startsAtMs], { diagnosticReasonCode: 'objective_price_feature_disabled' });
+      seedEvTask([startsAtMs], { pause: 'price_feature_disabled' });
       expect(resolveEvCardStateLines(NOW_MS).has(CHARGER_ID)).toBe(false);
     }
+  });
+
+  it('describes simulated charging as hypothetical', () => {
+    seedEvTask([NOW_MS], { simulation: true });
+    expect(resolveEvCardStateLines(NOW_MS).get(CHARGER_ID)).toBe(`Would charge until ${formatTime(NOW_MS + HOUR_MS)}`);
+  });
+
+  it('shows unplugging before the cached booking', () => {
+    seedEvTask([NOW_MS], { pause: 'invalid_session' });
+    expect(resolveEvCardStateLines(NOW_MS).get(CHARGER_ID)).toBe('Charging paused — car unplugged');
   });
 
   it('gives the planned finish while a planned hour runs', () => {
     const currentHour = Date.UTC(2026, 0, 1, 1, 0, 0);
     seedEvTask([currentHour, currentHour + HOUR_MS]);
     expect(resolveEvCardStateLines(NOW_MS).get(CHARGER_ID))
-      .toBe(`Charging · planned finish ${formatTime(currentHour + 2 * HOUR_MS)}`);
+      .toBe(`Charging planned until ${formatTime(currentHour + 2 * HOUR_MS)}`);
   });
 
   it('names the next planned start between planned hours', () => {
@@ -87,13 +97,13 @@ describe('on/off charger card EV smart-task line', () => {
   };
 
   it('fills the reason slot when the device status carries no reason', () => {
-    expect(renderReason({ currentState: 'on', plannedState: 'keep' }, 'Charging · planned finish 03:00'))
-      .toBe('Charging · planned finish 03:00');
+    expect(renderReason({ currentState: 'on', plannedState: 'keep' }, 'Charging planned until 03:00'))
+      .toBe('Charging planned until 03:00');
   });
 
   it('leaves the slot to the device reason when one renders', () => {
     expect(renderReason({ currentState: 'off', plannedState: 'shed',
-      reason: { code: PLAN_REASON_CODES.dailyBudget } }, 'Charging · planned finish 03:00'))
+      reason: { code: PLAN_REASON_CODES.dailyBudget } }, 'Charging planned until 03:00'))
       .not.toMatch(/planned finish/);
   });
 });
