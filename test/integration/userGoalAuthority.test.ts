@@ -126,28 +126,49 @@ describe('user goal cutover', () => {
     expect(db.rollbacks()).toBe(1);
   });
 
-  it('uses the legacy writer only with a trusted absent mark and unresolved legacy source', () => {
-    const h = fixture();
-    const first = h.open();
-    first.db.exec("INSERT INTO mode_preparation_chain (id, state) VALUES (1, '{}')");
-    expect(first.resolve()).toEqual({ kind: 'legacy' });
-    expect(first.readMark()).toBeUndefined();
-    first.preparation.clear();
-    h.settings.getKeys.mockReturnValueOnce([`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`]);
-    expect(first.resolve()).toEqual({ kind: 'legacy' });
-    expect(first.readMark()).toBeUndefined();
-    expect(first.resolve().kind).toBe('canonical');
-  });
-
-  it('does not mark authority when the normalized source changes before commit', () => {
+  // Until the store is marked, Smart tasks pause rather than run from the old
+  // settings: nothing writes that source, so a later boot imports it whole.
+  it('pauses Smart tasks while the settings source is unresolved, and imports it on a later boot', () => {
     const h = fixture();
     const first = h.open();
     writeLegacyObjective(h.settings, 'heater', legacy);
+    h.settings.set.mockClear();
+    first.db.exec("INSERT INTO mode_preparation_chain (id, state) VALUES (1, '{}')");
+    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.readMark()).toBeUndefined();
+    first.db.exec('DELETE FROM mode_preparation_chain');
+    h.settings.getKeys.mockReturnValueOnce([`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}other`]);
+    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.readMark()).toBeUndefined();
+    expect(h.settings.set).not.toHaveBeenCalled();
+    expect(h.settings.unset).not.toHaveBeenCalled();
+    expect(readExpected(requireGoals(first.resolve()), 'heater').entry).toMatchObject({ targetTemperatureC: 22 });
+  });
+
+  it.each([Number.NaN, -1])('pauses Smart tasks on an unusable clock (%s), and imports on a later boot', (now) => {
+    const h = fixture();
+    const first = h.open();
+    writeLegacyObjective(h.settings, 'heater', legacy);
+    h.settings.getKeys.mockClear();
+    expect(first.resolve(now)).toEqual({ kind: 'unavailable' });
+    expect(first.readMark()).toBeUndefined();
+    expect(h.settings.getKeys).not.toHaveBeenCalled();
+    expect(readExpected(requireGoals(first.resolve()), 'heater').entry).toMatchObject({ targetTemperatureC: 22 });
+  });
+
+  it('does not mark authority when the normalized source changes before commit, and imports on a later boot', () => {
+    const h = fixture();
+    const first = h.open();
+    writeLegacyObjective(h.settings, 'heater', legacy);
+    h.settings.set.mockClear();
     h.settings.getKeys.mockReturnValueOnce([`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`]).mockReturnValueOnce([]);
-    expect(first.resolve()).toEqual({ kind: 'legacy' });
+    expect(first.resolve()).toEqual({ kind: 'unavailable' });
     expect(first.readMark()).toBeUndefined();
     expect(createUserGoalStore(first.db).read('heater')).toEqual({ kind: 'absent' });
     expect(first.db.rollbacks()).toBe(1);
+    expect(h.settings.set).not.toHaveBeenCalled();
+    expect(h.settings.unset).not.toHaveBeenCalled();
+    expect(readExpected(requireGoals(first.resolve()), 'heater').entry).toMatchObject({ targetTemperatureC: 22 });
   });
 
   it('refuses authority with an unreadable mark, closed store or missing canonical table', () => {
@@ -163,7 +184,7 @@ describe('user goal cutover', () => {
     expect(first.resolve()).toEqual({ kind: 'unavailable' });
   });
 
-  it.each(['missing', 'truncated', 'corrupt'])('refuses legacy after a %s canonical database across multiple boots', (damage) => {
+  it.each(['missing', 'truncated', 'corrupt'])('stays unavailable after a %s canonical database across multiple boots', (damage) => {
     const location = filepath();
     const h = fixture(location);
     const first = h.open();
@@ -211,7 +232,7 @@ describe('user goal cutover', () => {
   });
 
   it.each(['blocked write', 'historical quarantine', 'first quarantine', 'orphaned backup'])(
-    'keeps the legacy writer on a first %s and imports the latest settings on retry', (failure) => {
+    'pauses Smart tasks on a first %s and imports the latest settings on retry', (failure) => {
       const location = filepath();
       const h = fixture(location);
       if (failure === 'blocked write') fs.mkdirSync(`${location}.continuity.tmp`);
@@ -221,11 +242,12 @@ describe('user goal cutover', () => {
       writeLegacyObjective(h.settings, 'heater', legacy);
       const first = h.open();
       expect(first.db.continuity).toBe('pending');
-      expect(first.resolve()).toEqual({ kind: 'legacy' });
+      expect(first.resolve()).toEqual({ kind: 'unavailable' });
       expect(first.db.rollbacks()).toBe(0);
       expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
       expect(first.readMark()).toBeUndefined();
       expect(h.settings.getKeys).not.toHaveBeenCalled();
+      expect(h.settings.unset).not.toHaveBeenCalled();
       writeLegacyObjective(h.settings, 'heater', { ...legacy, targetTemperatureC: 25 });
       first.db.close();
 
@@ -253,7 +275,7 @@ describe('user goal cutover', () => {
     expect(fs.readFileSync(`${location}.continuity`, 'utf8')).toBe(uuid);
   });
 
-  it('refuses legacy if a mark is observed after the initial pending read', () => {
+  it('stays unavailable when a mark is observed after the initial pending read', () => {
     const location = filepath();
     const h = fixture(location);
     fs.mkdirSync(`${location}.continuity.tmp`);

@@ -1,7 +1,7 @@
 import { createCreateSmartTask, previewCreateSmartTask } from '../../widgets/create_smart_task/src/api';
 import { previewSettingsUiSmartTask, updateSettingsUiSmartTask } from '../../setup/settingsUiSmartTaskApi';
 import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
-import { getSettingsUiDeferredObjectiveSettingsPayload } from '../../setup/settingsUiApi';
+import { buildSettingsUiBootstrap, getSettingsUiDeferredObjectiveSettingsPayload } from '../../setup/settingsUiApi';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
@@ -306,7 +306,9 @@ describe('createDeferredObjective (app)', () => {
       await app.onUninit?.();
     });
 
-    it('refuses a grant when a legacy goal is unreadable during import and command handling', async () => {
+    // A stored task the first start cannot read keeps every Smart task paused,
+    // never runs them from the old settings, and is imported by the next start.
+    it('pauses Smart tasks while a stored task cannot be read at start, and imports it on the next start', async () => {
       const settings = mockHomeyInstance.settings;
       const read = settings.get.bind(settings);
       const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
@@ -316,14 +318,20 @@ describe('createDeferredObjective (app)', () => {
         throw new Error('Temporary settings failure');
       });
       const app = await initApp();
-      const result = app.createDeferredObjective(
-        'heater-1', withRescue({ limitLowerPriorityDevices: 'always' }),
-      );
-      expect(result).toEqual({ ok: false, reason: 'write_refused' });
       get.mockRestore();
-      expect(readStored().objectivesByDeviceId['heater-1']).toMatchObject({ targetTemperatureC: 57 });
-      expect(readStored().objectivesByDeviceId['heater-1']).not.toHaveProperty('rescue');
+      const homey = mockHomeyInstance as never;
+      expect(app.createDeferredObjective('heater-1', tempCandidate(60))).toEqual({ ok: false, reason: 'write_refused' });
+      expect(() => readStored()).toThrow('Current Smart tasks are unavailable');
+      expect((await buildSettingsUiBootstrap({ homey })).deferredObjectives).toBeNull();
+      await expect(mockHomeyInstance.flow._conditionCardListeners.has_active_deadline({ device: { id: 'heater-1' } }))
+        .rejects.toThrow('Current Smart tasks are unavailable');
+      expect(settings.get(key)).toMatchObject({ targetTemperatureC: 57 });
       await app.onUninit?.();
+
+      const restarted = createApp();
+      await restarted.onInit();
+      expect(readStored().objectivesByDeviceId['heater-1']).toMatchObject({ targetTemperatureC: 57 });
+      await restarted.onUninit?.();
     });
 
     it('uses the same device bounds for widget and edit preview and save', async () => {
@@ -708,7 +716,7 @@ describe('createDeferredObjective (app)', () => {
       await app.onUninit?.();
     });
 
-    it('allows clearing a listed unreadable legacy goal while import is pending', async () => {
+    it('leaves a stored task in place when cancelled while Smart tasks are unavailable', async () => {
       const settings = mockHomeyInstance.settings;
       const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
       settings.set(key, { ...tempCandidate(60), enabled: true });
@@ -717,12 +725,10 @@ describe('createDeferredObjective (app)', () => {
         requestedKey === key ? undefined : get(requestedKey)
       ));
       const app = await initApp();
-      const forgetHours = vi.spyOn(app.deferredObjectiveHoursRemainingTracker, 'forgetDevice');
-
-      expect(app.cancelDeferredObjective('heater-1')).toEqual({ ok: true });
       getSpy.mockRestore();
-      expect(readStored().objectivesByDeviceId['heater-1']).toBeUndefined();
-      expect(forgetHours).toHaveBeenCalledWith('heater-1');
+
+      expect(app.cancelDeferredObjective('heater-1')).toEqual({ ok: false, reason: 'unavailable' });
+      expect(settings.get(key)).toMatchObject({ targetTemperatureC: 60 });
       await app.onUninit?.();
     });
   });
