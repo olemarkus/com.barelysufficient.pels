@@ -1,3 +1,4 @@
+import type { SmartTaskAssessment } from '../../../../contracts/src/deferredObjectiveActivePlans.ts';
 import type { StubWindow } from '../stubWindow';
 import { expect, type Page } from './test';
 
@@ -24,13 +25,20 @@ export const seedSecondOverviewTask = async (page: Page): Promise<void> => {
 export const pushOverviewTasks = async (page: Page, tasks: OverviewTaskFixture[]): Promise<void> => {
   await page.evaluate((entries) => {
     const nowMs = Date.now();
+    const stub = (window as unknown as StubWindow).Homey.__stub;
+    const simulation = stub.getSetting('capacity_dry_run') !== false;
+    const pauses: Record<OverviewTaskFixture['state'], SmartTaskAssessment['pause']> = {
+      healthy: null,
+      price_off: 'price_feature_disabled',
+      unmanaged: 'device_unmanaged',
+      awaiting_prices: 'awaiting_horizon_plan',
+    };
     const plansByDeviceId = Object.fromEntries(entries.map((task) => {
+      const awaitingPrices = task.state === 'awaiting_prices';
       const latest = {
         planStatus: 'on_track',
         hours: [{ startsAtMs: nowMs + 3_600_000, endsAtMs: nowMs + 2 * 3_600_000, plannedKWh: 2 }],
       };
-      const reason = task.state === 'price_off' ? 'objective_price_feature_disabled'
-        : task.state === 'unmanaged' ? 'objective_device_unmanaged' : undefined;
       return [task.deviceId, {
         deviceId: task.deviceId,
         deviceName: task.deviceName,
@@ -38,14 +46,16 @@ export const pushOverviewTasks = async (page: Page, tasks: OverviewTaskFixture[]
         progressDirection: 'increasing',
         targetValue: 65,
         deadlineAtMs: nowMs + 6 * 3_600_000,
-        pending: task.state === 'awaiting_prices',
-        pendingReason: task.state === 'awaiting_prices' ? 'awaiting_horizon_plan' : undefined,
-        diagnosticReasonCode: reason,
+        pending: awaitingPrices,
+        report: {
+          simulation, status: awaitingPrices ? null : 'on_track', pause: pauses[task.state], cause: null,
+          carChargeLimit: null,
+        } satisfies SmartTaskAssessment,
         liveCompletion: { kind: 'unavailable' },
-        latest: task.state === 'awaiting_prices' ? null : latest,
+        latest: awaitingPrices ? null : latest,
       }];
     }));
-    (window as unknown as StubWindow).Homey.__stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
+    stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
       version: 2, plansByDeviceId,
     });
   }, tasks);

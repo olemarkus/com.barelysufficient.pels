@@ -1485,6 +1485,13 @@
           startedAtMs: nowMs,
           pending: false,
           liveCompletion: { kind: 'unmet', status: latestRevision.planStatus },
+          report: {
+            simulation: typeof settings.capacity_dry_run === 'boolean' ? settings.capacity_dry_run : true,
+            status: latestRevision.planStatus,
+            pause: deadlinePlanSeparateMeter ? 'device_in_sub_home' : null,
+            cause: null,
+            carChargeLimit: null,
+          },
           objectiveSignature: 'stub',
           kwhPerUnitProvenance: {
             source: 'learned', kWhPerUnit: 0.8, acceptedSamples: 12,
