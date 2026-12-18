@@ -50,11 +50,11 @@ import {
   type DeviceOverride,
   type DeviceOverrideSetting,
 } from '../../packages/shared-domain/src/settings/deviceOverrides';
-import { readTemperatureControlModes } from '../../packages/shared-domain/src/settings/temperatureControl';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { getDebugEmitter } from '../logging/logger';
-import { TEMPERATURE_CONTROL_MODES, TEMPORARY_TEMPERATURE_TARGETS } from '../utils/settingsKeys';
+import { TEMPORARY_TEMPERATURE_TARGETS } from '../utils/settingsKeys';
+import { readTemperatureControlModesSetting } from '../utils/temperatureControlModesSetting';
 
 const emitOverrideDebug = getDebugEmitter('overrides', 'settings');
 
@@ -129,7 +129,7 @@ export type ActiveTemperatureOverride = { targetC: number; untilMs: number };
  * setpoint there, so nothing waits on the override either.
  */
 export function readActiveTemperatureOverride(
-  settings: Pick<SettingsPort, 'get'>,
+  settings: Pick<SettingsPort, 'get' | 'getKeys'>,
   deviceId: string,
   nowMs: number,
 ): ActiveTemperatureOverride | null {
@@ -145,15 +145,9 @@ export type DeviceOverrideWrite =
   | 'temperature_control_off'
   | 'unavailable';
 
-function temperatureControlAllows(settings: Pick<SettingsPort, 'get'>, deviceId: string): boolean | null {
-  try {
-    const raw = settings.get(TEMPERATURE_CONTROL_MODES);
-    if (raw === null || raw === undefined) return true;
-    const modes = readTemperatureControlModes(raw);
-    return modes ? modes[deviceId] !== 'external' : null;
-  } catch {
-    return null;
-  }
+function temperatureControlAllows(settings: Pick<SettingsPort, 'get' | 'getKeys'>, deviceId: string): boolean | null {
+  const modes = readTemperatureControlModesSetting(settings);
+  return modes.state === 'resolved' ? modes.modes[deviceId] !== 'external' : null;
 }
 
 /** Remove keys whose override ended long enough ago that nothing reads them. */
@@ -241,7 +235,7 @@ export class DeviceOverridePlanInputs {
   private readonly seen = new Map<string, ActiveTemperatureOverride | null>();
 
   constructor(
-    private readonly settings: Pick<SettingsPort, 'get'>,
+    private readonly settings: Pick<SettingsPort, 'get' | 'getKeys'>,
     private readonly getNowMs: () => number,
   ) {}
 

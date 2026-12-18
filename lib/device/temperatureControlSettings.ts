@@ -2,11 +2,11 @@ import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
 import { TEMPERATURE_CONTROL_DISABLED_DEVICES, TEMPERATURE_CONTROL_MODES } from '../utils/settingsKeys';
 import { isBooleanMap } from '../utils/appTypeGuards';
 import {
-  blocksTemperatureSmartTasks, readTemperatureControlModes, temperatureControlDisabledDevices,
-  type TemperatureControlMode,
+  blocksTemperatureSmartTasks, temperatureControlDisabledDevices, type TemperatureControlMode,
 } from '../../packages/shared-domain/src/settings/temperatureControl';
 import type { SettingsPort } from '../ports/homeyRuntime';
-import { readSettingsKeyList } from '../utils/settingsKeyList';
+import { isAbsentSetting } from '../utils/settingsKeyList';
+import { readTemperatureControlModesSetting } from '../utils/temperatureControlModesSetting';
 import type { SmartTaskInProgressRead } from '../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 
 /**
@@ -47,16 +47,13 @@ export function readTemperatureControlDisabledDevicesSetting(params: {
 } {
   try {
     const raw = params.settings.get(TEMPERATURE_CONTROL_DISABLED_DEVICES);
-    const modesRaw = params.settings.get(TEMPERATURE_CONTROL_MODES);
-    const modes = readTemperatureControlModes(modesRaw);
-    if (!modes && !isAbsent(params.settings, TEMPERATURE_CONTROL_MODES, modesRaw)) {
-      return params.current;
-    }
+    const modes = readTemperatureControlModesSetting(params.settings);
+    if (modes.state === 'unavailable') return params.current;
     if (isBooleanMap(raw)) return {
-      devices: temperatureControlDisabledDevices(modes ?? {}, raw), state: 'resolved',
+      devices: temperatureControlDisabledDevices(modes.modes, raw), state: 'resolved',
     };
-    if (isAbsent(params.settings, TEMPERATURE_CONTROL_DISABLED_DEVICES, raw)) {
-      return { devices: temperatureControlDisabledDevices(modes ?? {}, {}), state: 'resolved' };
+    if (isAbsentSetting(params.settings, TEMPERATURE_CONTROL_DISABLED_DEVICES, raw)) {
+      return { devices: temperatureControlDisabledDevices(modes.modes, {}), state: 'resolved' };
     }
   } catch {
     // The semantic unavailable state below retains a previously resolved value.
@@ -64,12 +61,6 @@ export function readTemperatureControlDisabledDevicesSetting(params: {
   return params.current.state === 'resolved'
     ? params.current
     : { devices: {}, state: 'unavailable' };
-}
-
-function isAbsent(settings: TemperatureControlSettingsPort, key: string, raw: unknown): boolean {
-  if (raw !== null && raw !== undefined) return false;
-  const keyList = readSettingsKeyList(settings);
-  return keyList.status === 'resolved' && !keyList.keys.includes(key);
 }
 
 /** Apply the owner-resolved temperature policy to the device's command authority. */
@@ -102,15 +93,9 @@ export function writeTemperatureControlMode(
   if (blocksTemperatureSmartTasks(mode) && smartTask !== 'none') {
     return smartTask === 'in_progress' ? 'blocked_by_smart_task' : 'unavailable';
   }
-  let current: Record<string, TemperatureControlMode> | null;
-  try {
-    const raw = settings.get(TEMPERATURE_CONTROL_MODES);
-    current = readTemperatureControlModes(raw) ?? (isAbsent(settings, TEMPERATURE_CONTROL_MODES, raw) ? {} : null);
-  } catch {
-    return 'unavailable';
-  }
-  if (current === null) return 'unavailable';
-  if (current[deviceId] === mode) return 'unchanged';
-  settings.set(TEMPERATURE_CONTROL_MODES, { ...current, [deviceId]: mode });
+  const current = readTemperatureControlModesSetting(settings);
+  if (current.state === 'unavailable') return 'unavailable';
+  if (current.modes[deviceId] === mode) return 'unchanged';
+  settings.set(TEMPERATURE_CONTROL_MODES, { ...current.modes, [deviceId]: mode });
   return 'written';
 }
