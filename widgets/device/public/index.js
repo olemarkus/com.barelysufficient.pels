@@ -135,9 +135,6 @@
     const { year, month, day } = parseDateKey(dateKey);
     return new Date(Date.UTC(year, month - 1, day + dayDelta, 0, 0, 0, 0)).toISOString().slice(0, 10);
   }
-  function formatTimeInTimeZone(date, options, timeZone) {
-    return date.toLocaleTimeString([], { timeZone, ...options });
-  }
 
   // packages/shared-domain/src/scheduleTime.ts
   var MINUTE_MS = 6e4;
@@ -153,6 +150,13 @@
     }
     return candidates.sort((a, b) => a - b)[0];
   };
+
+  // packages/shared-domain/src/utils/dateLabels.ts
+  var WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+  var formatHourMinute = (parts) => `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+  var formatWeekdayShort = (parts) => WEEKDAY_SHORT[new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay()] ?? "";
+  var formatDayMonthShort = (parts) => `${parts.day} ${MONTH_SHORT[parts.month - 1] ?? ""}`;
 
   // packages/shared-domain/src/settings/deviceOverrideDraft.ts
   var OVERRIDE_MORNING_AT = "08:00";
@@ -182,11 +186,11 @@
     smartTaskWaits: "The Smart task on this device waits until the override ends.",
     smartTaskEnds: "The Smart task on this device ends without running: its ready-by time comes first."
   };
-  var clock = (atMs, timeZone) => formatTimeInTimeZone(new Date(atMs), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, timeZone);
+  var clock = (atMs, timeZone) => formatHourMinute(getZonedParts(new Date(atMs), timeZone));
   var formatOverrideEnd = (untilMs, nowMs, timeZone) => {
     const sameDay = getDateKeyInTimeZone(new Date(untilMs), timeZone) === getDateKeyInTimeZone(new Date(nowMs), timeZone);
     if (sameDay) return clock(untilMs, timeZone);
-    const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone }).format(new Date(untilMs));
+    const day = formatWeekdayShort(getZonedParts(new Date(untilMs), timeZone));
     return `${day} ${clock(untilMs, timeZone)}`;
   };
   var formatTemperature = (targetC) => `${Number(targetC.toFixed(1))}\xB0`;
@@ -876,16 +880,21 @@
   var HOUR_MS2 = 60 * 60 * 1e3;
   var DAY_MS = 24 * HOUR_MS2;
   var formatLocalHHMMFallback = (date) => `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  var readWallClock = (date, timeZone) => {
+    if (timeZone !== null) return getZonedParts(date, timeZone);
+    return {
+      year: date.getFullYear(),
+      month: date.getMonth() + 1,
+      day: date.getDate(),
+      hour: date.getHours(),
+      minute: date.getMinutes()
+    };
+  };
   var formatLocalHHMM = (ms, timeZone) => {
     const date = new Date(ms);
     if (!Number.isFinite(date.getTime())) return "";
     try {
-      return new Intl.DateTimeFormat("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-        timeZone: timeZone ?? void 0
-      }).format(date);
+      return formatHourMinute(readWallClock(date, timeZone));
     } catch {
       return formatLocalHHMMFallback(date);
     }
@@ -893,22 +902,14 @@
   var calendarDayIndex = (ms, timeZone) => {
     let parts;
     try {
-      parts = new Intl.DateTimeFormat("en-CA", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        timeZone: timeZone ?? void 0
-      }).formatToParts(new Date(ms));
+      parts = readWallClock(new Date(ms), timeZone);
     } catch {
       const date = new Date(ms);
       return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
     }
-    const readPart = (type) => Number(parts.find((part) => part.type === type)?.value);
-    const y = readPart("year");
-    const m = readPart("month");
-    const d = readPart("day");
-    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return Number.NaN;
-    return Math.round(Date.UTC(y, m - 1, d) / DAY_MS);
+    const { year, month, day } = parts;
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return Number.NaN;
+    return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
   };
   var formatSmartTaskDeadlineLong = (ms, nowMs, timeZone) => {
     const date = new Date(ms);
@@ -918,19 +919,9 @@
     if (dayDiff === 0) return `Today ${timePart}`;
     if (dayDiff === 1) return `Tomorrow ${timePart}`;
     try {
-      if (dayDiff >= -6 && dayDiff <= 6) {
-        const weekday = new Intl.DateTimeFormat("en-GB", {
-          weekday: "short",
-          timeZone: timeZone ?? void 0
-        }).format(date);
-        return `${weekday} ${timePart}`;
-      }
-      const dayMonth = new Intl.DateTimeFormat("en-GB", {
-        day: "numeric",
-        month: "short",
-        timeZone: timeZone ?? void 0
-      }).format(date);
-      return `${dayMonth} ${timePart}`;
+      const parts = readWallClock(date, timeZone);
+      if (dayDiff >= -6 && dayDiff <= 6) return `${formatWeekdayShort(parts)} ${timePart}`;
+      return `${formatDayMonthShort(parts)} ${timePart}`;
     } catch {
       return formatLocalHHMMFallback(date);
     }

@@ -3,7 +3,8 @@ import type {
   DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
 } from '../../contracts/src/deferredObjectivePlanHistory';
-import { formatTimeInTimeZone } from './utils/dateUtils';
+import { formatHourMinute } from './utils/dateLabels';
+import { getZonedParts } from './utils/dateUtils';
 
 // Internal helpers shared between `deferredPlanHistory.ts` (the public entry)
 // and `deferredPlanHistoryPostmortem.ts` (the postmortem resolvers extracted to
@@ -55,11 +56,7 @@ export const formatClockTime = (ms: number, timeZone: string): string | null => 
   if (!Number.isFinite(ms)) return null;
   const date = new Date(ms);
   if (Number.isNaN(date.getTime())) return null;
-  return formatTimeInTimeZone(date, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }, timeZone);
+  return formatHourMinute(getZonedParts(date, timeZone));
 };
 
 export const pickLastPlan = (

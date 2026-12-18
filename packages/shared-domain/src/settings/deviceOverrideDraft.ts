@@ -1,8 +1,9 @@
 import type { DeviceOverride } from './deviceOverrides';
 import { MAX_DEVICE_OVERRIDE_MINUTES } from './deviceOverrides';
 import { scheduleInstant } from '../scheduleTime';
+import { formatHourMinute, formatWeekdayShort } from '../utils/dateLabels';
 import {
-  formatTimeInTimeZone, getDateKeyInTimeZone, getZonedParts, isCalendarDateKey, shiftDateKey,
+  getDateKeyInTimeZone, getZonedParts, isCalendarDateKey, shiftDateKey,
 } from '../utils/dateUtils';
 
 /**
@@ -53,15 +54,13 @@ export const OVERRIDE_COPY = {
   smartTaskEnds: 'The Smart task on this device ends without running: its ready-by time comes first.',
 } as const;
 
-const clock = (atMs: number, timeZone: string): string => (
-  formatTimeInTimeZone(new Date(atMs), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZone)
-);
+const clock = (atMs: number, timeZone: string): string => formatHourMinute(getZonedParts(new Date(atMs), timeZone));
 
 /** `21:30` for an end today, `Sun 21:30` for a later day. */
 export const formatOverrideEnd = (untilMs: number, nowMs: number, timeZone: string): string => {
   const sameDay = getDateKeyInTimeZone(new Date(untilMs), timeZone) === getDateKeyInTimeZone(new Date(nowMs), timeZone);
   if (sameDay) return clock(untilMs, timeZone);
-  const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone }).format(new Date(untilMs));
+  const day = formatWeekdayShort(getZonedParts(new Date(untilMs), timeZone));
   return `${day} ${clock(untilMs, timeZone)}`;
 };
 
