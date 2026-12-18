@@ -126,8 +126,9 @@ for (const file of fixedEntryPoints) {
 
 // keepNames records each function's CURRENT name, so a second pass over
 // minified output would rename every class to its mangled identifier. tsc
-// never emits esbuild's `configurable:!0` name helper; finding it means this
-// tree has been minified already and needs fresh tsc output.
+// never emits esbuild's `configurable:!0` name helper, and `app.js` is an
+// entry point that keeps its names; finding the helper there means this tree
+// has been minified already and needs fresh tsc output.
 if ((await fs.readFile(path.join(buildDir, 'app.js'), 'utf8')).includes('configurable:!0')) {
   fail('`.homeybuild` is already minified. Run `tsc` (or `npm run build`) for fresh output.');
 }
@@ -148,25 +149,51 @@ const { metafile } = await esbuild.build({
 const reachable = new Set(Object.keys(metafile.inputs).map((input) => path.join(buildDir, input)));
 
 let minifiedFiles = 0;
+let namedFiles = 0;
 let prunedFiles = 0;
 let bytesBefore = 0;
 let bytesAfter = 0;
 
+/**
+ * Which modules keep their function and class names.
+ *
+ * esbuild's `keepNames` wraps every function and class in a helper that
+ * redefines its `name`, and V8 gives a function whose `name` was redefined a
+ * property table of its own. Kept everywhere, that is a table of about 240
+ * bytes on each of some 4,600 function objects, on top of the helper calls in
+ * the source. Loading the four entry points with Node 22.23 and forcing a full
+ * GC left 19.2 MB of V8 heap with names kept in every module and 15.5 MB with
+ * the rule below.
+ *
+ * So names stay only where something reads them:
+ *
+ * - the entry points, because Homey's SDK subclasses and reflects on the App,
+ *   Driver and Device class names;
+ * - modules that declare an `Error` subclass, because the logger records an
+ *   error's constructor name as its `type`.
+ *
+ * In every other module a stack frame names the mangled identifier beside the
+ * module path and column, which still locate the function.
+ */
+const entryPointFiles = new Set(entryPoints.map((file) => path.join(buildDir, file)));
+const declaresErrorClass = (code) => /\bclass\s+\w+\s+extends\s+(?:\w+\.)*\w*Error\b/.test(code);
+const keepsNames = (absolute, code) => entryPointFiles.has(absolute) || declaresErrorClass(code);
+
 const minifyInPlace = async (absolute) => {
   const code = await fs.readFile(absolute, 'utf8');
+  const keepNames = keepsNames(absolute, code);
   const result = await esbuild.transform(code, {
     loader: 'js',
     format: 'cjs',
     platform: 'node',
     target: 'node22',
     minify: true,
-    // Homey's SDK subclasses and reflects on Driver/Device/App class names;
-    // mangling them changes what the platform and our own logs report.
-    keepNames: true,
+    keepNames,
     sourcefile: path.relative(buildDir, absolute),
   });
   await fs.writeFile(absolute, result.code, 'utf8');
   minifiedFiles += 1;
+  if (keepNames) namedFiles += 1;
   bytesBefore += Buffer.byteLength(code);
   bytesAfter += Buffer.byteLength(result.code);
 };
@@ -210,6 +237,6 @@ for (const file of ['app.js', 'api.js']) await minifyInPlace(path.join(buildDir,
 for (const dir of [...compiledDirs, 'drivers', 'widgets']) await walkCompiled(path.join(buildDir, dir));
 
 console.log(
-  `minify-homey-build: ${minifiedFiles} modules ${mb(bytesBefore)} -> ${mb(bytesAfter)}; `
-  + `${prunedFiles} unreachable modules removed`,
+  `minify-homey-build: ${minifiedFiles} modules ${mb(bytesBefore)} -> ${mb(bytesAfter)}, `
+  + `names kept in ${namedFiles}; ${prunedFiles} unreachable modules removed`,
 );
